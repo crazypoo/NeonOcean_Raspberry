@@ -17,6 +17,8 @@ var quality=Quality.new()
 var runtime_dir: String=""
 var heartbeat_timer:=0.0
 var quitting:=false
+var pairing: Dictionary={}
+var pairing_timer:=0.0
 var decoration_cache: Array=[]
 var decoration_key: String=""
 var accumulator: float = 0.0
@@ -60,6 +62,14 @@ func _process(delta: float) -> void:
 		quitting=true
 		get_tree().quit()
 		return
+	pairing_timer+=delta
+	if pairing_timer>=0.25 and not runtime_dir.is_empty():
+		pairing_timer=0.0
+		var pair_path:=runtime_dir.path_join("pairing.json")
+		if FileAccess.file_exists(pair_path):
+			var state=JSON.parse_string(FileAccess.get_file_as_string(pair_path))
+			if state is Dictionary:
+				pairing=state
 	quality.sample(delta)
 	Engine.max_fps=quality.target_fps()
 	feeding_ipc.poll()
@@ -120,11 +130,27 @@ func _on_event(event: Dictionary) -> void:
 	event.age = 0.0
 	expressions.append(event)
 
+func pairing_action(name: String) -> void:
+	if pairing.is_empty() or runtime_dir.is_empty():
+		return
+	var file:=FileAccess.open(runtime_dir.path_join(name),FileAccess.WRITE)
+	if file!=null:
+		file.close()
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and not pairing.is_empty():
+		var pos:=get_global_mouse_position()
+		if Rect2(940,0,340,90).has_point(pos):
+			pairing_action("pair-open")
+			return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		sim.drop_food(get_global_mouse_position().x)
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
+			KEY_F2:
+				pairing_action("pair-open")
+			KEY_F1:
+				pairing_action("pair-reset")
 			KEY_SPACE:
 				sim.drop_food(SIZE.x * 0.5)
 			KEY_F11:
@@ -279,6 +305,27 @@ func _draw() -> void:
 		draw_string(font, Vector2(16, 26), "FPS %d | visible %d / world %d | food %d | eaten %d | scale %s" % [Engine.get_frames_per_second(), sim.visible_count(), sim.creatures.size(), sim.foods.size(), sim.consumed, SCALE_NAMES[scale_mode]], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
 		draw_string(font, Vector2(16, 50), "Life %s x%d | births %d | broods %d | deaths %d | rare %d" % [sim.life.mode, sim.life.time_scale, sim.life.births, sim.life.broods.size(), sim.life.deaths, sim.life.mutations], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)
 		draw_string(font,Vector2(16,73),"Water O2 %.0f | quality %.0f | nutrients %.0f | captures %d | clashes %d | relations %d" % [sim.ecology.oxygen,sim.ecology.quality,sim.ecology.nutrients,sim.ecology.captures,sim.ecology.territory.clashes,sim.ecology.social.relations.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color.WHITE)
+
+	draw_pairing()
+
+func draw_pairing() -> void:
+	if pairing.is_empty():
+		return
+	var font:=ThemeDB.fallback_font
+	draw_rect(Rect2(940,0,340,76),Color("#102b3e"))
+	draw_string(font,Vector2(956,29),str(pairing.get("name","NeonOcean")),HORIZONTAL_ALIGNMENT_LEFT,-1,25,Color("#6be4ff"))
+	draw_string(font,Vector2(956,58),"Add phone  |  F2",HORIZONTAL_ALIGNMENT_LEFT,-1,23,Color.WHITE)
+	if pairing.get("resetPending",false):
+		draw_rect(Rect2(260,180,760,260),Color("#132431"))
+		draw_string(font,Vector2(290,270),"Remove all phone permissions?",HORIZONTAL_ALIGNMENT_LEFT,-1,38,Color.WHITE)
+		draw_string(font,Vector2(290,340),"Press F1 again within 10 seconds.",HORIZONTAL_ALIGNMENT_LEFT,-1,30,Color("#ffcb80"))
+	elif pairing.get("open",false):
+		draw_rect(Rect2(260,165,760,360),Color("#102331"))
+		draw_string(font,Vector2(300,230),"PAIR YOUR OCEAN",HORIZONTAL_ALIGNMENT_LEFT,-1,42,Color("#6be4ff"))
+		var code=pairing.get("code")
+		draw_string(font,Vector2(300,345),str(code) if code!=null else "Connect in NeonOcean App",HORIZONTAL_ALIGNMENT_LEFT,-1,76 if code!=null else 40,Color.WHITE)
+		draw_string(font,Vector2(300,410),"Enter code in system Bluetooth prompt",HORIZONTAL_ALIGNMENT_LEFT,-1,28,Color("#9bbdca"))
+		draw_string(font,Vector2(300,468),"%d seconds remaining" % int(pairing.get("remaining",0)),HORIZONTAL_ALIGNMENT_LEFT,-1,28,Color.WHITE)
 
 func _draw_decoration(d: Dictionary) -> void:
 	var p := Vector2(float(d.x)*1280.0,float(d.y)*720.0)

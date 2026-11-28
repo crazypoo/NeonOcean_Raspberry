@@ -4,6 +4,11 @@ import logging
 import os
 import re
 import signal
+import time
+from pathlib import Path
+from .binding import Binding, identity
+from .pairing_agent import Agent, PATH as AGENT_PATH
+from .neonpack import atomic_json
 
 import dbus
 import dbus.service
@@ -40,6 +45,10 @@ DEVICE_SERVICE="8d7e0030-6b5a-4c99-a110-4e454f4e0001"
 DEVICE_CONTROL="8d7e0031-6b5a-4c99-a110-4e454f4e0001"
 DEVICE_DATA="8d7e0032-6b5a-4c99-a110-4e454f4e0001"
 DEVICE_STATUS="8d7e0033-6b5a-4c99-a110-4e454f4e0001"
+BIND_SERVICE="8d7e0040-6b5a-4c99-a110-4e454f4e0001"
+BIND_INFO="8d7e0041-6b5a-4c99-a110-4e454f4e0001"
+BIND_CONTROL="8d7e0042-6b5a-4c99-a110-4e454f4e0001"
+BIND_STATUS="8d7e0043-6b5a-4c99-a110-4e454f4e0001"
 
 
 class NotPermitted(dbus.DBusException):
@@ -87,9 +96,11 @@ class Service(Object):
 class Characteristic(Object):
     def __init__(self, app, index, uuid, flags, role, service=None):
         self.app, self.uuid, self.flags, self.role = app, uuid, flags, role
+        if app.binding is not None and not role.startswith("bind_"):
+            self.flags = [flag.replace("encrypt-read","encrypt-authenticated-read").replace("encrypt-write","encrypt-authenticated-write") for flag in flags if flag != "notify"]
         self.notifying = False
         self.service = service or app.service
-        self.value = ack() if role == "status" else bytes([VERSION, 1 | (2 if app.ota else 0) | (4 if app.scenes else 0) | (8 if app.device else 0)])
+        self.value = ack() if role == "status" else bytes([VERSION, 1 | (2 if app.ota else 0) | (4 if app.scenes else 0) | (8 if app.device else 0) | (16 if app.binding else 0)])
         if role == "device_status":
             self.value=app.device.ack(0,0)
         if role == "scene_status":
@@ -101,14 +112,26 @@ class Characteristic(Object):
     def properties(self):
         props = {"UUID": self.uuid, "Service": dbus.ObjectPath(self.service.path),
                  "Flags": dbus.Array(self.flags, signature="s")}
-        if self.role in ("status", "info", "ota_status", "scene_status","device_status"):
+        if self.app.binding is None and self.role in ("status", "info", "ota_status", "scene_status","device_status"):
             props["Value"] = byte_array(self.value)
-        if self.role in ("status", "ota_status", "scene_status","device_status"):
+        if "notify" in self.flags:
             props["Notifying"] = dbus.Boolean(self.notifying)
         return props
 
     @dbus.service.method(CHAR, in_signature="a{sv}", out_signature="ay")
     def ReadValue(self, options):
+        if self.role in ("bind_info","bind_status"):
+            if self.role=="bind_info":
+                data=self.app.binding.info()
+            else:
+                path,info=self.app.peer(options)
+                key=identity(info)
+                slot,role=self.app.binding.role(key)
+                data=bytes([1,0,slot,role,len(self.app.binding.phones()),int(self.app.binding.active())])
+            offset=int(options.get("offset",0))
+            if offset>len(data):
+                raise InvalidArgs("offset")
+            return byte_array(data[offset:])
         self.app.authorize(options)
         if self.role not in ("status", "info", "ota_status", "scene_status","device_status"):
             raise NotPermitted("not readable")
@@ -119,8 +142,13 @@ class Characteristic(Object):
 
     @dbus.service.method(CHAR, in_signature="aya{sv}", out_signature="")
     def WriteValue(self, value, options):
-        owner = self.app.authorize(options)
         raw = bytes(value)
+        if self.role=="bind_control":
+            if int(options.get("offset",0)) or options.get("prepare-authorize"):
+                raise NotPermitted("prepared write")
+            self.app.bind_command(options,raw)
+            return
+        owner = self.app.authorize(options)
         if int(options.get("offset", 0)) or options.get("prepare-authorize"):
             raise NotPermitted("prepared/offset writes unsupported")
         if len(raw) < 2 or len(raw) > (MAX_FRAME if self.role in ("ota_data","scene_data","device_data") else 20):
@@ -129,13 +157,13 @@ class Characteristic(Object):
             if raw[1] not in ((33,) if self.role=="device_data" else (32,34,35,36)):
                 raise InvalidArgs("opcode on wrong device characteristic")
             self.app.feeding.expire()
-            self.app.device_status.publish(self.app.device.handle(self.app.allowed,raw,self.app.feeding.active is not None))
+            self.app.device_status.publish(self.app.device.handle(self.app.transaction_owner,raw,self.app.feeding.active is not None))
             return
         if self.role in ("scene_control","scene_data"):
             if raw[1] not in ((33,) if self.role=="scene_data" else (32,34,35,36)):
                 raise InvalidArgs("opcode on wrong scene characteristic")
             self.app.feeding.expire()
-            self.app.scene_status.publish(self.app.scenes.handle(self.app.allowed,raw,self.app.feeding.active is not None))
+            self.app.scene_status.publish(self.app.scenes.handle(self.app.transaction_owner,raw,self.app.feeding.active is not None))
             return
         if self.role in ("ota_control", "ota_data"):
             permitted = (OTA_DATA,) if self.role == "ota_data" else (OTA_BEGIN, OTA_QUERY, OTA_VERIFY, OTA_INSTALL, OTA_CANCEL, OTA_SELECT, OTA_CATALOG, OTA_SELECT_CATALOG)
@@ -143,7 +171,7 @@ class Characteristic(Object):
                 raise InvalidArgs("opcode on wrong OTA characteristic")
             self.app.feeding.expire()
             # Same allowlisted identity persists across reconnect / adapter path changes.
-            value = self.app.ota.handle(self.app.allowed, raw, self.app.feeding.active is not None)
+            value = self.app.ota.handle(self.app.transaction_owner, raw, self.app.feeding.active is not None)
             self.app.ota_status.publish(value)
             return
         if self.role == "control":
@@ -158,7 +186,7 @@ class Characteristic(Object):
 
     @dbus.service.method(CHAR, in_signature="", out_signature="")
     def StartNotify(self):
-        if self.role not in ("status", "ota_status", "scene_status","device_status"):
+        if "notify" not in self.flags:
             raise NotPermitted("not notifiable")
         self.notifying = True
         self.PropertiesChanged(CHAR, {"Notifying": dbus.Boolean(True)}, [])
@@ -175,9 +203,14 @@ class Characteristic(Object):
 
 
 class Application(dbus.service.Object):
-    def __init__(self, bus, allowed, feeding, ota=None, scenes=None, device=None):
+    def __init__(self, bus, allowed, feeding, ota=None, scenes=None, device=None, binding=None, adapter=None, changed=lambda:None):
         super().__init__(bus, BASE)
         self.bus, self.allowed, self.feeding = bus, allowed, feeding
+        self.binding=binding
+        self.adapter=adapter
+        self.changed=changed
+        self.active_path=None
+        self.transaction_owner=allowed
         self.ota = ota
         self.scenes = scenes
         self.device=device
@@ -217,26 +250,108 @@ class Application(dbus.service.Object):
                 Characteristic(self,2,DEVICE_STATUS,["read","notify","encrypt-read"],"device_status",service),
             ])
             self.device_status=self.chars[-1]
+        if binding is not None:
+            service=Service(bus,4,BIND_SERVICE)
+            self.services.append(service)
+            self.chars.extend([
+                Characteristic(self,0,BIND_INFO,["read"],"bind_info",service),
+                Characteristic(self,1,BIND_CONTROL,["write","encrypt-authenticated-write"],"bind_control",service),
+                Characteristic(self,2,BIND_STATUS,["read","encrypt-authenticated-read"],"bind_status",service),
+            ])
 
     @dbus.service.method(OM, out_signature="a{oa{sa{sv}}}")
     def GetManagedObjects(self):
         return {dbus.ObjectPath(o.path): {o.iface: o.properties()}
                 for o in self.services + self.chars}
 
-    def authorize(self, options):
-        path = str(options.get("device", ""))
+    def peer(self, options):
+        path=str(options.get("device",""))
         if not path.startswith("/org/bluez/"):
             raise NotPermitted("missing BlueZ device")
         try:
-            props = dbus.Interface(self.bus.get_object(BLUEZ, path), PROPS)
-            info = props.GetAll("org.bluez.Device1")
+            props=dbus.Interface(self.bus.get_object(BLUEZ,path),PROPS)
+            return path,props.GetAll("org.bluez.Device1")
         except dbus.DBusException as exc:
             raise NotPermitted("unknown device") from exc
-        if (str(info.get("Address", "")).upper() != self.allowed
-                or not info.get("Paired") or not info.get("Trusted")
-                or not info.get("Connected")):
-            raise NotPermitted("device not authorized")
+
+    def authorize(self, options):
+        path,info=self.peer(options)
+        if self.binding is None:
+            if (str(info.get("Address","")).upper()!=self.allowed or not info.get("Paired") or not info.get("Trusted") or not info.get("Connected")):
+                raise NotPermitted("device not authorized")
+            return path
+        try:
+            key=identity(info)
+        except ValueError as exc:
+            raise NotPermitted("bond required") from exc
+        slot,role=self.binding.role(key)
+        if not role:
+            raise NotPermitted("bind first")
+        if self.active_path not in (None,path):
+            raise NotPermitted("another phone is controlling")
+        if self.active_path is None:
+            self.clear_responses()
+        self.active_path=path
+        self.transaction_owner=key
         return path
+
+    def clear_responses(self):
+        # New control lease must never read another phone's cached response.
+        for char in self.chars:
+            if char.role=="status":
+                char.value=ack()
+            elif char.role=="scene_status":
+                char.value=self.scenes.ack(0,0)
+            elif char.role=="device_status":
+                char.value=self.device.ack(0,0)
+            elif char.role=="ota_status":
+                char.value=OTA_ACK_FRAME.pack(1,144,0,0,0,0,0)
+
+    def disconnected(self,path):
+        self.feeding.disconnect(path)
+        if self.active_path==path:
+            self.active_path=None
+            self.clear_responses()
+        if self.binding:
+            self.binding.cancel(path)
+            self.changed()
+
+    def remove_bonds(self,keys):
+        objects=dbus.Interface(self.bus.get_object(BLUEZ,"/"),OM).GetManagedObjects()
+        for path,interfaces in objects.items():
+            info=interfaces.get("org.bluez.Device1",{})
+            key=str(info.get("AddressType",""))+":"+str(info.get("Address","")).upper()
+            if key in keys:
+                self.disconnected(str(path))
+                try:
+                    self.adapter.RemoveDevice(path)
+                except dbus.DBusException:
+                    logging.warning("Could not remove revoked bond; app permission already revoked")
+
+    def bind_command(self,options,raw):
+        if len(raw) not in (2,3) or raw[0]!=1:
+            raise InvalidArgs("binding frame")
+        path,info=self.peer(options)
+        try:
+            key=identity(info)
+            op=raw[1]
+            if op==1 and len(raw)==2:
+                self.binding.claim(path,key)
+                try:
+                    dbus.Interface(self.bus.get_object(BLUEZ,path),PROPS).Set("org.bluez.Device1","Trusted",dbus.Boolean(True))
+                except dbus.DBusException:
+                    logging.warning("Trust flag unavailable; bond and app registry remain authoritative")
+            elif op==2 and len(raw)==2 and self.binding.role(key)[1]==2:
+                if not self.binding.open():
+                    raise ValueError("pairing unavailable")
+            elif op==3 and len(raw)==3:
+                removed=self.binding.remove(key,raw[2])
+                GLib.idle_add(lambda: (self.remove_bonds([removed]),False)[1])
+            else:
+                raise ValueError("unsupported or unauthorized command")
+        except ValueError as exc:
+            raise NotPermitted(str(exc)) from exc
+        self.changed()
 
 
 class Advertisement(Object):
@@ -261,7 +376,7 @@ def main():
     parser.add_argument("--ota-root", default=os.getenv("NEONOCEAN_OTA_ROOT", ""))
     parser.add_argument("--ota-public-key", default=os.getenv("NEONOCEAN_OTA_PUBLIC_KEY", ""))
     args = parser.parse_args()
-    if not re.fullmatch(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", args.allow_address):
+    if args.allow_address and not re.fullmatch(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", args.allow_address):
         parser.error("set an explicitly paired and trusted phone identity address")
     logging.basicConfig(level=logging.INFO)
     client = EngineClient(os.getenv("NEONOCEAN_IPC_TOKEN", ""), args.port)
@@ -277,9 +392,41 @@ def main():
     scenes=Scenes(scene_root,args.ota_root or None) if scene_root else None
     world_root=os.getenv("NEONOCEAN_WORLD_ROOT","")
     device=Device(world_root) if world_root else None
-    app = Application(bus, args.allow_address.upper(), Feeding(client.drop), ota, scenes,device)
-    adv = Advertisement(bus, "NeonOcean")
     adapter = bus.get_object(BLUEZ, "/org/bluez/" + args.adapter)
+    adapter_api=dbus.Interface(adapter,"org.bluez.Adapter1")
+    adapter_props=dbus.Interface(adapter,PROPS)
+    runtime=os.getenv("NEONOCEAN_RUNTIME_DIR","")
+    binding=None
+    agent=None
+    manager=None
+    last_screen=None
+    last_pairable=None
+    reset_until=0
+    if not args.allow_address:
+        if not runtime:
+            parser.error("use deployment/run_ble_preview.sh for pairing display")
+        root=os.getenv("NEONOCEAN_BINDING_ROOT",str(Path.home()/".local/share/neonocean/binding"))
+        binding=Binding(root)
+    def changed():
+        nonlocal last_screen,last_pairable
+        if binding:
+            screen=binding.screen()
+            screen["resetPending"]=time.monotonic()<reset_until
+            if screen!=last_screen:
+                atomic_json(Path(runtime)/"pairing.json",screen)
+                last_screen=screen
+            if last_pairable!=binding.active():
+                adapter_props.Set("org.bluez.Adapter1","Pairable",dbus.Boolean(binding.active()))
+                last_pairable=binding.active()
+    if binding:
+        agent=Agent(bus,binding,changed)
+        manager=dbus.Interface(bus.get_object(BLUEZ,"/org/bluez"),"org.bluez.AgentManager1")
+        manager.RegisterAgent(dbus.ObjectPath(AGENT_PATH),"DisplayOnly")
+        manager.RequestDefaultAgent(dbus.ObjectPath(AGENT_PATH))
+        adapter_props.Set("org.bluez.Adapter1","Powered",dbus.Boolean(True))
+        changed()
+    app = Application(bus, args.allow_address.upper(), Feeding(client.drop), ota, scenes,device,binding,adapter_api,changed)
+    adv = Advertisement(bus,binding.name if binding else "NeonOcean")
     gatt = dbus.Interface(adapter, "org.bluez.GattManager1")
     advertising = dbus.Interface(adapter, "org.bluez.LEAdvertisingManager1")
     registered = {"gatt": False, "adv": False}
@@ -301,7 +448,29 @@ def main():
 
     def disconnected(interface, changed, invalidated, path=None):
         if interface == "org.bluez.Device1" and "Connected" in changed and not changed["Connected"]:
-            app.feeding.disconnect(str(path))
+            app.disconnected(str(path))
+
+    def pairing_tick():
+        nonlocal reset_until
+        if not binding:
+            return False
+        try:
+            for name in ("pair-open","pair-reset"):
+                marker=Path(runtime)/name
+                if not marker.exists():
+                    continue
+                marker.unlink()
+                if name=="pair-open":
+                    binding.open()
+                elif time.monotonic()<reset_until:
+                    app.remove_bonds(binding.reset())
+                    reset_until=0
+                else:
+                    reset_until=time.monotonic()+10
+            changed()
+        except (OSError,dbus.DBusException):
+            logging.exception("pairing maintenance failed")
+        return True
 
     def watchdog():
         app.feeding.expire()
@@ -321,12 +490,21 @@ def main():
     bus.add_signal_receiver(disconnected, signal_name="PropertiesChanged",
                             dbus_interface=PROPS, bus_name=BLUEZ, path_keyword="path")
     GLib.timeout_add(50, watchdog)
+    if binding:
+        GLib.timeout_add(500,pairing_tick)
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, loop.quit)
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, loop.quit)
     gatt.RegisterApplication(dbus.ObjectPath(BASE), {}, reply_handler=app_ready, error_handler=failed)
     try:
         loop.run()
     finally:
+        if binding:
+            try:
+                adapter_props.Set("org.bluez.Adapter1","Pairable",dbus.Boolean(False))
+                manager.UnregisterAgent(dbus.ObjectPath(AGENT_PATH))
+            except dbus.DBusException:
+                pass
+            binding.db.close()
         if ota is not None:
             ota.close()
         if registered["adv"]:

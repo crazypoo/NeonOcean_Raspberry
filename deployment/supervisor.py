@@ -13,15 +13,13 @@ def run(ble=False,headless=False,extra=()):
     repo=Path(__file__).resolve().parents[1]
     env=os.environ.copy()
     base=Path(env.get("XDG_DATA_HOME",Path.home()/".local/share"))/"neonocean"
-    for key,child in (("WORLD","world"),("SCENE","scenes"),("OTA","ota")):
+    for key,child in (("WORLD","world"),("SCENE","scenes"),("OTA","ota"),("BINDING","binding")):
         env.setdefault("NEONOCEAN_"+key+"_ROOT",str(base/child))
     world=Path(env["NEONOCEAN_WORLD_ROOT"])
     world.mkdir(parents=True,exist_ok=True,mode=0o700)
     import fcntl
     lock=(world/"engine.lock").open("a")
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-    if ble and not env.get("NEONOCEAN_PHONE_ADDRESS"):
-        raise ValueError("set paired phone identity")
     import secrets
     env["NEONOCEAN_IPC_TOKEN"]=secrets.token_hex(32)
     env.setdefault("NEONOCEAN_IPC_PORT","47831")
