@@ -43,6 +43,8 @@ var lineage: Dictionary = {}
 var births: int = 0
 var deaths: int = 0
 var mutations: int = 0
+var events: Array[Dictionary] = []
+const MAX_EVENTS := 512
 
 func reset(seed_value: int) -> void:
 	rng.seed = seed_value
@@ -51,6 +53,7 @@ func reset(seed_value: int) -> void:
 	pairs.clear()
 	broods.clear()
 	lineage.clear()
+	events.clear()
 	births = 0
 	deaths = 0
 	mutations = 0
@@ -123,6 +126,9 @@ func available(sim) -> int:
 func emit(sim, kind: String, c: Dictionary, label: String, extra: Dictionary = {}) -> void:
 	var event := {"type":kind, "id":c.id, "uuid":c.uuid, "position":c.pos, "text":label, "life_time":clock}
 	event.merge(extra, true)
+	events.append(event.duplicate(true))
+	if events.size()>MAX_EVENTS:
+		events.pop_front()
 	sim.ocean_event.emit(event)
 
 static func size_factor(c: Dictionary) -> float:
@@ -264,7 +270,7 @@ func step(sim) -> void:
 		var b: Dictionary = by_id.get(pair.b,{})
 		var valid: bool = not a.is_empty() and not b.is_empty()
 		if valid:
-			valid = a.action!="escape" and b.action!="escape" and float(a.health)>=65.0 and float(b.health)>=65.0
+			valid = a.action!="escape" and b.action!="escape" and float(a.health)>=65.0 and float(b.health)>=65.0 and float(a.satiety)>=50.0 and float(b.satiety)>=50.0
 		if not valid or clock>=float(pair.expires) or not breeding_enabled:
 			for c in [a,b]:
 				if not c.is_empty():

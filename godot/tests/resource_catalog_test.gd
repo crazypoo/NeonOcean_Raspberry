@@ -27,13 +27,16 @@ func _initialize() -> void:
 		return
 	var individual: Dictionary = sim.creatures[original_count]
 	var old_id: int = individual.id
+	var old_uuid: String = individual.uuid
+	var old_genome: Dictionary = individual.genome.duplicate(true)
+	var old_age: float = individual.age_seconds
 	individual.satiety = 41.0
 	catalog.refresh()
 	ok = ok and sim.creatures.size() == original_count + 4
 	var updated := spec.duplicate(true)
 	updated.color = "#55FFFF"
 	sim.apply_installed_species({"rainbow_fish":updated})
-	ok = ok and individual.id == old_id and individual.satiety == 41.0 and individual.spec.color == "#55FFFF"
+	ok = ok and individual.id == old_id and individual.satiety == 41.0 and individual.spec.color == "#55FFFF" and individual.uuid == old_uuid and individual.genome == old_genome and individual.age_seconds == old_age
 	sim.apply_installed_species({})
 	ok = ok and sim.creatures.size() == original_count + 4 and sim.installed_specs.is_empty()
 	sim.apply_installed_species({"rainbow_fish":spec})

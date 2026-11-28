@@ -38,8 +38,19 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _on_event(event: Dictionary) -> void:
+	# Birth/brood/courtship/death get priority over routine feeding labels.
+	var important: bool = str(event.type) in ["creature.life.birth","creature.life.brood","creature.life.courtship","creature.life.mutation","creature.life.death"]
 	if expressions.size() >= 6:
-		expressions.pop_front()
+		var replace_index := -1
+		for i in range(expressions.size()):
+			if not expressions[i].get("important",false):
+				replace_index = i
+				break
+		if replace_index < 0 and not important:
+			return
+		expressions.remove_at(maxi(0,replace_index))
+	event = event.duplicate(true)
+	event.important = important
 	event.age = 0.0
 	expressions.append(event)
 
@@ -125,7 +136,16 @@ func _draw() -> void:
 		var tint := Color("#FFDA73")
 		if str(event.type).begins_with("creature.life."):
 			tint = Color("#FF90C0")
-			if event.type == "creature.life.birth":
+			if event.type == "creature.life.courtship":
+				for side in [-1,1]:
+					var center: Vector2 = pos+Vector2(side*11.0,-46.0-float(event.age)*16.0)
+					var points := PackedVector2Array()
+					for i in range(33):
+						var a := float(i)*TAU/32.0
+						points.append(center+Vector2(16.0*pow(sin(a),3.0),-(13.0*cos(a)-5.0*cos(2*a)-2.0*cos(3*a)-cos(4*a)))*0.36)
+					glow(points,Color(tint,1.0-float(event.age)/1.6),1.5)
+				label = ""
+			elif event.type == "creature.life.birth":
 				tint = Color("#83EFB8")
 			elif event.type == "creature.life.mutation":
 				tint = Color("#F6D26E")

@@ -54,10 +54,9 @@ func spawn_child(spec: Dictionary, origin: Vector2, parents: Array, genome: Dict
 	# Brood slot is reserved before conception; still enforce absolute limits.
 	if creatures.size()>=MAX_VISIBLE_CREATURES or life.lineage.size()>=Life.MAX_LINEAGE:
 		return {}
-	var bounds: Vector2 = Behavior.bounds(spec.shape)
-	var pos := Vector2(clampf(origin.x+rng.randf_range(-18,18),bounds.x,bounds.y),clampf(origin.y+rng.randf_range(-8,8),float(spec.min_y),float(spec.max_y)))
-	# A pending brood resolves against the active resource definition where available.
 	var current: Dictionary = installed_specs.get(spec.id,spec)
+	var bounds: Vector2 = Behavior.bounds(current.shape)
+	var pos := Vector2(clampf(origin.x+rng.randf_range(-18,18),bounds.x,bounds.y),clampf(origin.y+rng.randf_range(-8,8),float(current.min_y),float(current.max_y)))
 	return _spawn_individual(current,pos,1.0,parents,genome,generation)
 
 
@@ -198,7 +197,7 @@ func tick(dt: float = STEP) -> void:
 				if elapsed - float(c.last_expression) > 1.5:
 					c.last_expression = elapsed
 					ocean_event.emit({"type":"creature.feeding.success", "id":c.id, "position":p, "text":"gulp" if rng.randf() < 0.5 else "*chomp*"})
-		if not anchored and not offscreen and c.action == "cruise" and not str(c.partner_uuid).is_empty():
+		if life.mode != "view" and life.breeding_enabled and not anchored and not offscreen and c.action == "cruise" and not str(c.partner_uuid).is_empty():
 			for mate in creatures:
 				if mate.uuid == c.partner_uuid:
 					desired = (Vector2(mate.pos)-p).normalized()*speed*0.7
