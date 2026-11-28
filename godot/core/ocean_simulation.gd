@@ -295,8 +295,11 @@ func tick(dt: float = STEP) -> void:
 	snapshot_us=Time.get_ticks_usec()-indexed
 	var native_started:=Time.get_ticks_usec()
 	native_desired=PackedVector2Array()
+	native_backend="gdscript"
 	if native_ok:
 		native_desired=native_motion.kernel.desired_batch(shape_codes,speeds,phases,directions,elapsed)
+	if native_ok and native_desired.size()==n:
+		native_backend=native_motion.backend
 	if native_ok and native_desired.size()==n and not parallel_neighbors:
 		neighbor_solver.solve_native(native_motion.kernel,native_positions,native_velocities,shape_codes,species_codes,diet_masks,decision_tick,decision_interval,invalidated)
 	else:

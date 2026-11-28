@@ -35,16 +35,25 @@ func _initialize() -> void:
 			quit(1)
 			return
 	var solver=Solver.new()
-	solver.positions=[]
-	solver.velocities=[]
-	solver.shapes=[]
-	solver.species_ids=[]
+	var input_positions: Array[Vector2]=[]
+	solver.positions=input_positions
+	var input_velocities: Array[Vector2]=[]
+	solver.velocities=input_velocities
+	var input_shapes: Array[String]=[]
+	solver.shapes=input_shapes
+	var input_species_ids: Array[String]=[]
+	solver.species_ids=input_species_ids
 	solver.diets=[]
-	solver.predators=[]
-	solver.hungry=[]
-	solver.schooling=[]
-	solver.escape=[]
-	solver.eligible=[]
+	var input_predators: Array[bool]=[]
+	solver.predators=input_predators
+	var input_hungry: Array[bool]=[]
+	solver.hungry=input_hungry
+	var input_schooling: Array[bool]=[]
+	solver.schooling=input_schooling
+	var input_escape: Array[bool]=[]
+	solver.escape=input_escape
+	var input_eligible: Array[bool]=[]
+	solver.eligible=input_eligible
 	var codes:=PackedInt32Array()
 	var species:=PackedInt32Array()
 	var masks:=PackedInt32Array()
@@ -72,5 +81,16 @@ func _initialize() -> void:
 			push_error("native neighbor mismatch")
 			quit(1)
 			return
+	var previous: Array[Vector3]=solver.results.duplicate()
+	solver.solve_native(native.kernel,PackedVector2Array(solver.positions),PackedVector2Array(solver.velocities),codes,species,masks,1,3,false)
+	for i in range(100):
+		if (i+1)%3!=0 and solver.results[i]!=previous[i]:
+			push_error("unselected steering changed")
+			quit(1)
+			return
+	if native.kernel.desired_batch(shapes,PackedFloat64Array(),phases,dirs,3.1).size()!=0:
+		push_error("malformed native arrays not rejected")
+		quit(1)
+		return
 	print("native all species/neighbor parity: PASS (",native.backend,")")
 	quit()

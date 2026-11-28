@@ -56,7 +56,7 @@ jobs:
           GODOT=/tmp/neon-release-godot/Godot_v4.3-stable_linux.arm64
           chmod +x "$GODOT"
           for test in native_motion_test performance_test sim_pipeline_test; do
-            NEONOCEAN_NATIVE=1 NEONOCEAN_REQUIRE_NATIVE=1 "$GODOT" --headless --path godot --script "res://tests/$test.gd" 2>&1 | tee "/tmp/release-$test.log"
+            NEONOCEAN_NATIVE=1 NEONOCEAN_REQUIRE_NATIVE=1 timeout 120s "$GODOT" --headless --path godot --script "res://tests/$test.gd" 2>&1 | tee "/tmp/release-$test.log"
             ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "/tmp/release-$test.log"
             grep -q PASS "/tmp/release-$test.log"
           done
