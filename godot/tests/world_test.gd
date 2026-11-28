@@ -71,6 +71,7 @@ func _initialize() -> void:
 	prey.vel = Vector2.ZERO
 	shark.pos = Vector2(560, 320)
 	shark.vel = Vector2.ZERO
+	shark.satiety = 50.0 # Explicitly hungry predator; healthy founders no longer start hungry.
 	predator_test.tick()
 	check(prey.action == "escape" and prey.vel.x > 0.0, "school fish steers away from predator")
 	check(shark.action == "pursuit", "shark pursues without killing prey")

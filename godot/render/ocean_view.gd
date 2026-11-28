@@ -514,6 +514,8 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	for c in ordered:
 		var pos: Vector2=visual_positions.get(c.uuid,c.pos)
+		if c.action not in ["courtship","challenge"] and not c.brooding:
+			continue
 		if not Simulation.Behavior.visible(pos,30.0):
 			continue
 		if scenes.shows_event("creature.life.courtship") and c.action=="courtship":

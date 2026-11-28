@@ -182,11 +182,11 @@ func step(sim, live: Dictionary, social, dt: float) -> void:
 				sim.life.emit(sim,"creature.territory.claim",c,"Home!",{"site":site.id})
 				break
 			var owner: Dictionary = live[site.owner]
-			if owner.action=="escape" or engaged(owner.uuid) or float(cooldowns.get(owner.uuid,0.0))>clock:
+			if owner.action in ["escape","surface","courtship"] or not str(owner.partner_uuid).is_empty() or engaged(owner.uuid) or float(cooldowns.get(owner.uuid,0.0))>clock:
 				continue
 			if owner.pos.distance_to(home_position(owner,site))>float(site.radius)+70.0:
 				continue
-			if float(c.genome.boldness)<[0.5,0.18,0.05][intensity] or float(c.personality.territoriality)<0.5 or float(c.energy)<[55.0,35.0,28.0][intensity]:
+			if float(c.genome.boldness)<[0.5,0.18,0.05][intensity] or float(c.personality.territoriality)<0.5 or float(c.energy)<[55.0,35.0,28.0][intensity] or float(c.health)<45.0:
 				retreat(c,site)
 				continue
 			contests[site.id] = {"owner":owner.uuid,"challenger":c.uuid,"due":clock+2.0}

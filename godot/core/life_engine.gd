@@ -177,7 +177,7 @@ func inherit(a: Dictionary, b: Dictionary) -> Dictionary:
 	return genes
 
 func eligible(c: Dictionary) -> bool:
-	return c.stage == "adult" and float(c.health)>=(65.0 if mode=="pet" else 75.0) and float(c.satiety)>=(58.0 if mode=="pet" else 70.0) and float(c.energy)>=50.0 and float(c.stress)<60.0 and clock>=float(c.cooldown_until) and not c.brooding and c.partner_uuid=="" and c.action not in ["escape","retreat"]
+	return c.stage == "adult" and float(c.health)>=(65.0 if mode=="pet" else 75.0) and float(c.satiety)>=(58.0 if mode=="pet" else 70.0) and float(c.energy)>=50.0 and float(c.stress)<60.0 and clock>=float(c.cooldown_until) and not c.brooding and c.partner_uuid=="" and c.action not in ["escape","retreat","challenge","surface"]
 
 func unrelated(a: Dictionary, b: Dictionary) -> bool:
 	# Block parent/child and siblings (including half siblings); deeper genealogy retained.
@@ -306,7 +306,7 @@ func step(sim) -> void:
 					c.partner_uuid = ""
 					c.cooldown_until = clock+25.0
 			continue
-		if clock>=float(pair.ready) and a.action not in ["escape","retreat","surface"] and b.action not in ["escape","retreat","surface"] and a.pos.distance_to(b.pos)<=65.0:
+		if clock>=float(pair.ready) and a.action not in ["escape","retreat","surface","challenge"] and b.action not in ["escape","retreat","surface","challenge"] and a.pos.distance_to(b.pos)<=65.0:
 			a.partner_uuid = ""
 			b.partner_uuid = ""
 			start_brood(sim,a,b,int(pair.count))
@@ -338,7 +338,7 @@ func step(sim) -> void:
 			if a.sex!="female":
 				continue
 			var best: Dictionary = {}
-			var distance: float=[420.0,900.0,1800.0][activity]
+			var distance: float=[420.0,1500.0,2400.0][activity]
 			for b in members:
 				if b.sex!="male" or not eligible(b) or not unrelated(a,b):
 					continue
