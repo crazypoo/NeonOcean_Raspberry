@@ -45,6 +45,21 @@ def local_ip():
 
 def validate_request(endpoint,raw):
     command=json.loads(raw)
+    if endpoint=="settings":
+        if not isinstance(command,dict) or set(command) not in ({"kind"},{"kind","frame"}):
+            raise ValueError("settings envelope")
+        kind=command["kind"]
+        if not isinstance(kind,str) or kind not in ("graphics","ecology","combat","software-status"):
+            raise ValueError("settings kind")
+        if "frame" in command:
+            frame=command["frame"]
+            length={"graphics":9,"ecology":9,"combat":7}.get(kind)
+            if length is None or not isinstance(frame,str) or len(frame)!=length*2:
+                raise ValueError("settings frame")
+            command["frame"]=bytes.fromhex(frame)
+            if len(command["frame"])!=length:
+                raise ValueError("settings frame length")
+        return command
     if endpoint=="scene-write":
         if not isinstance(command,dict) or set(command)!={"requestId","command"}:
             raise ValueError("write envelope")
@@ -52,7 +67,7 @@ def validate_request(endpoint,raw):
         if not isinstance(rid,str) or str(uuid.UUID(rid))!=rid:
             raise ValueError("request id")
         payload=command["command"]
-        if not isinstance(payload,dict) or payload.get("op") not in SCENE_WRITE_OPS:
+        if not isinstance(payload,dict) or not isinstance(payload.get("op"),str) or payload["op"] not in SCENE_WRITE_OPS:
             raise ValueError("write operation")
         if len(json.dumps(payload,separators=(",",":")).encode())>MAX_BODY:
             raise ValueError("command size")
@@ -95,6 +110,7 @@ class Tickets:
         self.entries={p:e for p,e in self.entries.items() if e[2]>now}
         old=self.entries.get(path)
         if old and old[1]==key:
+            self.entries[path]=(old[0],key,now+600)
             return old[0]
         if len(self.entries)>=4:
             raise ValueError("ticket capacity")
@@ -138,7 +154,7 @@ class LAN:
                 pass
             def do_POST(self):
                 try:
-                    if self.path not in ("/v1/device","/v1/scene","/v1/scene-write","/v1/resource-data"):
+                    if self.path not in ("/v1/device","/v1/scene","/v1/scene-write","/v1/resource-data","/v1/settings"):
                         self.send_error(404);return
                     length=int(self.headers.get("Content-Length","0"))
                     endpoint=self.path.split("/")[-1]

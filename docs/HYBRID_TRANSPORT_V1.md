@@ -7,3 +7,5 @@ Optional GATT service 0080, encrypted/authenticated read 0081, discovered withou
 
 ## Resource upload
 0083 negotiates POST /v1/resource-data, binary little-endian UInt32 transfer ID + UInt32 offset + 1..65536 payload bytes, JSON {ack: hex of existing OTA ACK}. Live owner binding, shared transfer and append_data, exact offset/duplicate bytes, fsync; no new install or verification route. BEGIN/QUERY/VERIFY/INSTALL remain existing BLE and signature verification remains mandatory. Failed LAN data transfer may resume using the existing ID and queried offset; no implicit install retry.
+
+0084 negotiates settings requests: POST /v1/settings JSON {kind,frame?}; kind graphics/ecology/combat/software-status, optional existing revisioned hex SET frame only for first three. Owner permission and same GLib reservation; return {status:hex}. Software status read-only; software CHECK/INSTALL remain BLE. No automatic write replay. Ticket expiry refreshed only by authenticated BLE ticket read.

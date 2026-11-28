@@ -110,3 +110,10 @@ class LANTests(unittest.TestCase):
                 self.assertEqual(ota.offset(),65536)
             finally:
                 ota.close()
+
+    def test_settings_closed_wire(self):
+        import json
+        self.assertEqual(validate_request("settings",b'{"kind":"graphics"}'),{"kind":"graphics"})
+        self.assertEqual(validate_request("settings",b'{"kind":"combat","frame":"01010200000000"}')["frame"],bytes.fromhex("01010200000000"))
+        for payload in ({"kind":"software-status","frame":"0102"},{"kind":"feeding"},{"kind":"graphics","frame":"zz"*9},{"kind":"combat","frame":"00"}):
+            with self.assertRaises(ValueError): validate_request("settings",json.dumps(payload).encode())

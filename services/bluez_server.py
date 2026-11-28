@@ -70,6 +70,7 @@ LAN_SERVICE="8d7e0080-6b5a-4c99-a110-4e454f4e0001"
 LAN_TICKET="8d7e0081-6b5a-4c99-a110-4e454f4e0001"
 LAN_WRITE="8d7e0082-6b5a-4c99-a110-4e454f4e0001"
 LAN_RESOURCE="8d7e0083-6b5a-4c99-a110-4e454f4e0001"
+LAN_SETTINGS="8d7e0084-6b5a-4c99-a110-4e454f4e0001"
 
 
 class NotPermitted(dbus.DBusException):
@@ -160,7 +161,7 @@ class Characteristic(Object):
                 raise InvalidArgs("offset")
             return byte_array(data[offset:])
         self.app.authorize(options,self.role)
-        if self.role in ("lan_write","lan_resource"):
+        if self.role in ("lan_write","lan_resource","lan_settings"):
             return byte_array(bytes([1]) if int(options.get("offset",0))==0 else b"")
         if self.role=="lan_ticket":
             try:
@@ -374,6 +375,8 @@ class Application(dbus.service.Object):
             self.chars.append(Characteristic(self,1,LAN_WRITE,["read","encrypt-read"],"lan_write",service))
         if self.ota is not None:
             self.chars.append(Characteristic(self,2,LAN_RESOURCE,["read","encrypt-read"],"lan_resource",service))
+        if self.graphics or self.ecology_settings or self.software:
+            self.chars.append(Characteristic(self,3,LAN_SETTINGS,["read","encrypt-read"],"lan_settings",service))
 
     def lan_dispatch(self,token,endpoint,command):
         # HTTP worker never touches SQLite binding or business state directly.
@@ -384,12 +387,31 @@ class Application(dbus.service.Object):
                 if event.is_set() or self.lan.closed:
                     return False
                 path,key=self.lan.tickets.resolve(token)
-                self.authorize({"device":path},{"device":"device_control","resource-data":"ota_data"}.get(endpoint,"scene_control"))
+                role={"device":"device_control","resource-data":"ota_data"}.get(endpoint,"scene_control")
+                if endpoint=="settings":
+                    role={"graphics":"graphics_control","ecology":"ecology_control","combat":"ecology_combat","software-status":"software_status"}[command["kind"]]
+                self.authorize({"device":path},role)
                 if self.transaction_owner!=key:
                     raise PermissionError("identity changed")
                 self.feeding.expire()
                 if self.feeding.active is not None or (self.software and self.software.installing()):
                     raise ValueError("busy")
+                if endpoint=="settings":
+                    kind=command["kind"]
+                    target={"graphics":self.graphics,"ecology":self.ecology_settings,"combat":self.ecology_settings,"software-status":self.software}[kind]
+                    if target is None:
+                        raise ValueError("setting unavailable")
+                    if "frame" in command:
+                        if kind=="software-status":
+                            raise ValueError("software write denied")
+                        if self.ota and (self.ota.future is not None or self.ota.state.get("phase") in (1,2,3,4)):
+                            raise ValueError("resource busy")
+                        if self.scenes and self.scenes.transfer and self.scenes.clock()-self.scenes.transfer["last"]<=60:
+                            raise ValueError("scene busy")
+                        (target.write_combat if kind=="combat" else target.write)(command["frame"])
+                    value=target.combat_status() if kind=="combat" else target.status()
+                    result.append({"status":value.hex()})
+                    return False
                 if endpoint=="resource-data":
                     if self.ota is None:
                         raise ValueError("resource unavailable")
