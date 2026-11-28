@@ -77,7 +77,7 @@ func _process(delta: float) -> void:
 		event.age += delta
 	expressions = expressions.filter(func(e: Dictionary) -> bool: return float(e.age) < 1.6)
 	persistence.poll(delta)
-	var key:=scenes.last_key+JSON.stringify(scenes.preview)
+	var key: String=str(scenes.last_key)+JSON.stringify(scenes.preview)
 	if key!=decoration_key:
 		decoration_key=key
 		decoration_cache=scenes.decorations()
