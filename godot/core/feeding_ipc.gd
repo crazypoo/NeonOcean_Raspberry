@@ -9,7 +9,7 @@ var token: String = ""
 var deadline: int = 0
 var receipts: Dictionary = {}
 var receipt_order: Array[String] = []
-var sim: RefCounted
+var sim
 
 func start(simulation: RefCounted) -> void:
 	sim = simulation

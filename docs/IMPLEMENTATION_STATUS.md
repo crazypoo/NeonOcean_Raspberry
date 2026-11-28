@@ -20,5 +20,5 @@ No Godot executable or Raspberry Pi hardware was available in the authoring envi
 - BlueZ D-Bus GATT advertisement and four characteristics, encrypted writes, one paired/trusted allowlisted phone.
 - Compact 7/14/13-byte frames, cumulative counts, application ACK, deduplication, limits, disconnect and monotonic watchdog.
 - Authenticated localhost bridge with bounded request receipts, actual simulation drop_food integration, dev launcher and protocol docs.
-- Python protocol tests and Godot receipt test authored, not run in authoring environment.
+- Python protocol tests: 8/8 PASS using byte-identical local copies verified against GitHub blob hashes (feeding.py 8da602443c3bbb4c5abcce77d8553741c526b621; test_feeding.py 217bc122283935d606ecad2e2b884e2c27ab6594). Godot receipt test authored but not executed; BlueZ registration and hardware validation pending.
 - PI-BLE discovery/auth/feeding/flow and PI-FEED-026–040 partially addressed. Production pairing UI, multi-phone identity/security, full shared command router, full OTA and physical validation pending. The original not-implemented list above refers to the Phase 00/01 snapshot; this section supersedes its BLE status. Localhost TCP is an interim substitute for planned Unix sockets.
