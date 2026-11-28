@@ -4,3 +4,6 @@ Optional GATT service 0080, encrypted/authenticated read 0081, discovered withou
 
 ## Optional scene writes
 0082 signals support for POST /v1/scene-write with {requestId,command}. Recheck the live BLE identity and owner role, serialize on the same GLib owner and reject while feeding, OTA or a scene transfer is active. Closed mutation allowlist, bounded request receipt cache (32), payload fingerprint conflict protection, no retry after ambiguous result. Scene revision and population request UUID retain their existing persistent semantics. Cache itself is process-local; no automatic cross-restart or cross-transport mutation replay. Feeding and OTA remain BLE-only. Old clients continue using 0081 reads.
+
+## Resource upload
+0083 negotiates POST /v1/resource-data, binary little-endian UInt32 transfer ID + UInt32 offset + 1..65536 payload bytes, JSON {ack: hex of existing OTA ACK}. Live owner binding, shared transfer and append_data, exact offset/duplicate bytes, fsync; no new install or verification route. BEGIN/QUERY/VERIFY/INSTALL remain existing BLE and signature verification remains mandatory. Failed LAN data transfer may resume using the existing ID and queried offset; no implicit install retry.

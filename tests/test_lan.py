@@ -84,3 +84,29 @@ class LANTests(unittest.TestCase):
         for op in ("feeding","install","status"):
             with self.assertRaises(ValueError):
                 validate_request("scene-write",json.dumps(dict(envelope,command={"op":op})).encode())
+
+
+    def test_resource_chunk_wire_and_resume(self):
+        import struct
+        import tempfile
+        from pathlib import Path
+        from services.lan import parse_chunk
+        from services.ota import OTA,ACK_FRAME,BEGIN_FRAME,BEGIN,OK,OFFSET,STATE
+        payload=b"a"*32768
+        self.assertEqual(parse_chunk(struct.pack("<II",7,0)+payload),(7,0,payload))
+        with self.assertRaises(ValueError): parse_chunk(b"short")
+        with self.assertRaises(ValueError): parse_chunk(struct.pack("<II",7,0)+b"a"*65537)
+        with tempfile.TemporaryDirectory() as root:
+            ota=OTA(Path(root),Path(root)/"unused.pem")
+            try:
+                ota.handle("owner",BEGIN_FRAME.pack(1,BEGIN,7,65536))
+                reply=ota.append_data("owner",7,0,payload)
+                self.assertEqual(ACK_FRAME.unpack(reply)[3],OK)
+                self.assertEqual(ota.offset(),32768)
+                self.assertEqual(ota.append_data("owner",7,0,payload),reply)
+                self.assertEqual(ACK_FRAME.unpack(ota.append_data("owner",7,0,b"b"*32768))[3],OFFSET)
+                self.assertEqual(ACK_FRAME.unpack(ota.append_data("other",7,32768,payload))[3],STATE)
+                self.assertEqual(ACK_FRAME.unpack(ota.append_data("owner",7,32768,payload))[3],OK)
+                self.assertEqual(ota.offset(),65536)
+            finally:
+                ota.close()

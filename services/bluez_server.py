@@ -69,6 +69,7 @@ ECO_COMBAT="8d7e0073-6b5a-4c99-a110-4e454f4e0001"
 LAN_SERVICE="8d7e0080-6b5a-4c99-a110-4e454f4e0001"
 LAN_TICKET="8d7e0081-6b5a-4c99-a110-4e454f4e0001"
 LAN_WRITE="8d7e0082-6b5a-4c99-a110-4e454f4e0001"
+LAN_RESOURCE="8d7e0083-6b5a-4c99-a110-4e454f4e0001"
 
 
 class NotPermitted(dbus.DBusException):
@@ -159,7 +160,7 @@ class Characteristic(Object):
                 raise InvalidArgs("offset")
             return byte_array(data[offset:])
         self.app.authorize(options,self.role)
-        if self.role=="lan_write":
+        if self.role in ("lan_write","lan_resource"):
             return byte_array(bytes([1]) if int(options.get("offset",0))==0 else b"")
         if self.role=="lan_ticket":
             try:
@@ -369,6 +370,8 @@ class Application(dbus.service.Object):
         self.chars.append(Characteristic(self,0,LAN_TICKET,["read","encrypt-read"],"lan_ticket",service))
         if self.scenes is not None:
             self.chars.append(Characteristic(self,1,LAN_WRITE,["read","encrypt-read"],"lan_write",service))
+        if self.ota is not None:
+            self.chars.append(Characteristic(self,2,LAN_RESOURCE,["read","encrypt-read"],"lan_resource",service))
 
     def lan_dispatch(self,token,endpoint,command):
         # HTTP worker never touches SQLite binding or business state directly.
@@ -379,12 +382,22 @@ class Application(dbus.service.Object):
                 if event.is_set() or self.lan.closed:
                     return False
                 path,key=self.lan.tickets.resolve(token)
-                self.authorize({"device":path},"device_control" if endpoint=="device" else "scene_control")
+                self.authorize({"device":path},{"device":"device_control","resource-data":"ota_data"}.get(endpoint,"scene_control"))
                 if self.transaction_owner!=key:
                     raise PermissionError("identity changed")
                 self.feeding.expire()
                 if self.feeding.active is not None or (self.software and self.software.installing()):
                     raise ValueError("busy")
+                if endpoint=="resource-data":
+                    if self.ota is None:
+                        raise ValueError("resource unavailable")
+                    if self.scenes and self.scenes.transfer and self.scenes.clock()-self.scenes.transfer["last"]<=60:
+                        raise ValueError("scene busy")
+                    sid,offset,payload=command
+                    reply=self.ota.append_data(key,sid,offset,payload)
+                    self.ota_status.publish(reply)
+                    result.append({"ack":reply.hex()})
+                    return False
                 target=self.device if endpoint=="device" else self.scenes
                 if target is None or (target.transfer and target.clock()-target.transfer["last"]<=60):
                     raise ValueError("busy")

@@ -22,6 +22,15 @@ SCENE_OPS=frozenset(("list","get","export","population_catalog","population_list
 SCENE_WRITE_OPS=frozenset(("save","import","clone","patch","preview","activate","cancel_preview","delete","schedule","population_add","population_remove"))
 MAX_BODY=16384
 MAX_WIRE=MAX_BODY+256
+MAX_CHUNK=65536
+
+def parse_chunk(raw):
+    if not 9<=len(raw)<=MAX_CHUNK+8:
+        raise ValueError("chunk size")
+    sid,start=struct.unpack_from("<II",raw)
+    if not sid:
+        raise ValueError("transfer id")
+    return sid,start,raw[8:]
 MAX_REPLY=65535
 
 def local_ip():
@@ -129,10 +138,12 @@ class LAN:
                 pass
             def do_POST(self):
                 try:
-                    if self.path not in ("/v1/device","/v1/scene","/v1/scene-write"):
+                    if self.path not in ("/v1/device","/v1/scene","/v1/scene-write","/v1/resource-data"):
                         self.send_error(404);return
                     length=int(self.headers.get("Content-Length","0"))
-                    if not 0<length<=MAX_WIRE or self.headers.get("Transfer-Encoding"):
+                    endpoint=self.path.split("/")[-1]
+                    maximum=MAX_CHUNK+8 if endpoint=="resource-data" else MAX_WIRE
+                    if not 0<length<=maximum or self.headers.get("Transfer-Encoding"):
                         raise ValueError("length")
                     auth=self.headers.get("Authorization","")
                     if not auth.startswith("Bearer ") or len(auth)!=71:
@@ -141,8 +152,8 @@ class LAN:
                     raw=self.rfile.read(length)
                     if len(raw)!=length:
                         raise ValueError("short body")
-                    cmd=validate_request(self.path.split("/")[-1],raw)
-                    result=owner.dispatch(token,self.path.split("/")[-1],cmd)
+                    cmd=parse_chunk(raw) if endpoint=="resource-data" else validate_request(endpoint,raw)
+                    result=owner.dispatch(token,endpoint,cmd)
                     body=json.dumps(result,separators=(",",":"),allow_nan=False).encode()
                     if len(body)>MAX_REPLY:
                         raise ValueError("reply too large")

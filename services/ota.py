@@ -95,6 +95,37 @@ class OTA:
         self.registry.install(record, dry_run=not install)
         return {"phase": INSTALLED if install else VERIFIED, "species": record["speciesId"], "packageType":record.get("packageType","creature")}
 
+    def append_data(self,owner,sid,start,payload,feeding=False):
+        """Shared BLE/LAN append path. Identical already-written chunks are idempotent."""
+        self.poll()
+        if not sid or owner!=self.state.get("owner") or sid!=self.state.get("sid"):
+            return ACK_FRAME.pack(VERSION,ACK,sid,STATE,EMPTY,0,0)
+        if feeding:
+            return self.receipt(sid,FEEDING)
+        if self.future is not None:
+            return self.receipt(sid,BUSY)
+        if self.state.get("phase")!=RECEIVING or not 0<len(payload)<=65536 or start<0:
+            return self.receipt(sid,STATE)
+        try:
+            offset=self.offset()
+            if start+len(payload)>self.state["size"]:
+                return self.receipt(sid,INVALID)
+            if start<offset:
+                if start+len(payload)>offset:
+                    return self.receipt(sid,OFFSET)
+                with self.part.open("rb") as f:
+                    f.seek(start)
+                    return self.receipt(sid,OK if f.read(len(payload))==payload else OFFSET)
+            if start!=offset:
+                return self.receipt(sid,OFFSET)
+            with self.part.open("ab") as f:
+                f.write(payload)
+                f.flush()
+                os.fsync(f.fileno())
+            return self.receipt(sid)
+        except (OSError,ValueError,KeyError):
+            return self.receipt(sid,ERROR)
+
     def handle(self, owner, raw, feeding=False):
         self.poll()
         raw = bytes(raw)
@@ -170,23 +201,7 @@ class OTA:
             phase = self.state["phase"]
             if op == DATA and 10 < len(raw) <= MAX_FRAME and phase == RECEIVING:
                 start = struct.unpack_from("<I", raw, HEADER.size)[0]
-                payload = raw[10:]
-                offset = self.offset()
-                if start + len(payload) > self.state["size"]:
-                    return self.receipt(sid, INVALID)
-                if start < offset:
-                    if start + len(payload) > offset:
-                        return self.receipt(sid, OFFSET)
-                    with self.part.open("rb") as f:
-                        f.seek(start)
-                        return self.receipt(sid, OK if f.read(len(payload)) == payload else OFFSET)
-                if start != offset:
-                    return self.receipt(sid, OFFSET)
-                with self.part.open("ab") as f:
-                    f.write(payload)
-                    f.flush()
-                    os.fsync(f.fileno())
-                return self.receipt(sid)
+                return self.append_data(owner,sid,start,raw[10:],feeding)
             if op == VERIFY and len(raw) == HEADER.size:
                 if phase in (VERIFIED, INSTALLED):
                     return self.receipt(sid)
