@@ -28,7 +28,7 @@ DATA length must also fit negotiated write-with-response value length. At minimu
 
 ACK status: 0 OK, 1 invalid, 2 busy, 3 offset mismatch, 4 state/owner mismatch, 5 error, 6 feeding active. Phase: 0 empty, 1 receiving, 2 verifying, 3 verified, 4 installing, 5 installed, 6 failed, 7 cancelled. QUERY returns error on failed transfer. Status characteristic contains latest receipt; QUERY refreshes status after async work. Verify error details are local logs/transfer metadata, not a BLE text channel yet.
 
-SELECT selects an exact retained version of the species associated with the current INSTALLED transfer; 65535.65535.65535 means deactivate. It is idempotent. Older species catalog listing/selection is currently available via offline operator CLI; full mobile catalog query and arbitrary species selection require a later protocol extension. New transfers replace terminal staging. Cancel failed/receiving/verified transfer before a new attempt; use fresh ID. No automatic retries into another ID after ambiguous install. INSTALL receipt confirms durable registry, not that Godot has already rendered it.
+SELECT selects an exact retained version of the species associated with the current INSTALLED transfer; 65535.65535.65535 means deactivate. It is idempotent. Use CATALOG and SELECT_CATALOG below for other installed species. New transfers replace terminal staging. Cancel failed/receiving/verified transfer before a new attempt; use fresh ID. No automatic retries into another ID after ambiguous install. INSTALL receipt confirms durable registry, not that Godot has already rendered it.
 
 Example with transferId 0x12345678, size 100:
 - BEGIN: 01107856341264000000
@@ -37,3 +37,13 @@ Example with transferId 0x12345678, size 100:
 - ACK receiving offset 3 size 100: 01907856341200010300000064000000
 
 Security: exact signed manifest bytes, SHA-256 payload hash, operator-provisioned Ed25519 key, strict schema and ZIP entry bounds. Entire archive SHA-256 recorded in registry for identity/audit; wire v1 does not separately exchange expected archive digest. Ordinary packages cannot include executable scripts or arbitrary filesystem paths. Do not expose or ship private signing keys.
+
+## Catalog browsing and arbitrary retained version selection
+
+| Operation | Opcode | Payload after 6-byte header | Total |
+|---|---:|---|---:|
+| CATALOG | 23 | u16 byteOffset | 8 |
+| CATALOG_REPLY | 145 | u16 totalLength, u16 byteOffset, up to 10 bytes UTF-8 | 10..20 |
+| SELECT_CATALOG | 24 | 8 raw key bytes, u16 major, minor, patch | 20 |
+
+Use a fresh nonzero request ID (same field as transferId) and offset 0 to obtain a snapshot. Request consecutive byte offsets using that same ID; concatenate until totalLength, then decode UTF-8 JSON. Shape: {"revision":1,"species":[{"id":"rainbow_fish","key":"16 lowercase hex chars","active":"1.0.0","versions":["1.0.0"]}]}. active=null means inactive. Only OTA-added species appear, not built-ins. Keys are the first 8 SHA-256 bytes of the ASCII species ID, returned in hex; decode to raw bytes for selection. Ambiguous keys reject. Selection is explicit and idempotent; success returns normal ACK with phase=0. Reserved all-65535 version deactivates. Restart catalog query after selection or new install. Catalog operations pause while feeding or worker busy. Full catalog streaming is a conservative MTU-safe control path, not a performance-optimized bulk protocol.

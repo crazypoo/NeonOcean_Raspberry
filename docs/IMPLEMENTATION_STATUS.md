@@ -27,3 +27,5 @@ No Godot executable or Raspberry Pi hardware was available in the authoring envi
 - Strict signed creature packages, SHA-256 payload validation, bounded ZIP reading (no extraction), dependency and engine-version checks, atomic retained-version registry.
 - One resumable transfer, persisted staging, byte-offset ACK, duplicates, async verify/install, cancellation and retained version selection. Encrypted GATT OTA service, feeding priority, offline tooling, Godot polling and resource application.
 - Existing renderer shapes only; no new executable behavior, geometry, scene packs or engine A/B update. Existing runtime individuals keep identity and state; deactivation removes the catalog entry but does not delete living creatures. Runtime state remains nonpersistent until later database phase. Physical power-failure, BLE, Godot and mobile end-to-end acceptance pending.
+
+- Follow-up: staged part filenames are transfer-specific; metadata switch precedes old part cleanup. Catalog pagination and stable species-key selection support browsing/rollback beyond the latest transfer. Tests are authored; actual runtime verification status must be recorded separately.

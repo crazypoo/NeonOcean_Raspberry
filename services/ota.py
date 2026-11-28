@@ -1,13 +1,14 @@
 """Resumable single-phone OTA state machine; verify/install on a worker."""
 import logging
 import fcntl
+import hashlib
 import os
 import struct
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .neonpack import MAX_PACK, PackError, Registry, atomic_json, strict_json, verify_pack, sync_dir
+from .neonpack import MAX_PACK, PackError, Registry, atomic_json, canonical, strict_json, verify_pack, sync_dir
 
 VERSION = 1
 BEGIN, DATA, QUERY, VERIFY, INSTALL, CANCEL, SELECT, ACK = 16, 17, 18, 19, 20, 21, 22, 144
@@ -18,6 +19,14 @@ BEGIN_FRAME = struct.Struct("<BBII")
 SELECT_FRAME = struct.Struct("<BBIHHH")
 ACK_FRAME = struct.Struct("<BBIBBII")
 MAX_FRAME = 180
+CATALOG, SELECT_CATALOG, CATALOG_REPLY = 23, 24, 145
+CATALOG_FRAME = struct.Struct("<BBIH")
+CATALOG_HEADER = struct.Struct("<BBIHH")
+SELECT_CATALOG_FRAME = struct.Struct("<BBI8sHHH")
+
+
+def species_key(sid):
+    return hashlib.sha256(sid.encode("ascii")).digest()[:8]
 
 
 class OTA:
@@ -32,8 +41,17 @@ class OTA:
             self.transfer_lock.close()
             raise
         self.meta = self.root / "transfer.json"
-        self.part = self.root / "transfer.part"
         self.state = strict_json(self.meta.read_bytes()) if self.meta.exists() else {}
+        self.part = self.root / ("transfer-%08x.part" % self.state.get("sid", 0))
+        # Compatibility with the earlier development staging format.
+        legacy = self.root / "transfer.part"
+        if self.state and legacy.exists() and not self.part.exists():
+            os.replace(legacy, self.part)
+            sync_dir(self.root)
+        for stale in self.root.glob("transfer-*.part"):
+            if stale != self.part:
+                stale.unlink(missing_ok=True)
+        self.catalog_snapshot = None
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.future = None
         # A crashed verify/install is retryable. Registry commit itself is atomic.
@@ -92,6 +110,32 @@ class OTA:
         if self.future is not None:
             return self.receipt(sid, BUSY)
         try:
+            if op == CATALOG and len(raw) == CATALOG_FRAME.size:
+                _, _, _, offset = CATALOG_FRAME.unpack(raw)
+                if offset == 0:
+                    registry = self.registry.read()
+                    summary = {"revision": registry["revision"], "species": [
+                        {"id": name, "key": species_key(name).hex(), "active": item["active"],
+                         "versions": sorted(item["versions"])}
+                        for name, item in sorted(registry["species"].items())]}
+                    encoded = canonical(summary)
+                    if len(encoded) > 65535:
+                        return self.receipt(sid, ERROR)
+                    self.catalog_snapshot = (owner, sid, encoded)
+                snapshot = self.catalog_snapshot
+                if snapshot is None or snapshot[:2] != (owner, sid) or offset > len(snapshot[2]):
+                    return self.receipt(sid, STATE)
+                encoded = snapshot[2]
+                return CATALOG_HEADER.pack(VERSION, CATALOG_REPLY, sid, len(encoded), offset) + encoded[offset:offset + 10]
+            if op == SELECT_CATALOG and len(raw) == SELECT_CATALOG_FRAME.size:
+                _, _, _, key, a, b, c = SELECT_CATALOG_FRAME.unpack(raw)
+                matches = [name for name in self.registry.read()["species"] if species_key(name) == key]
+                if len(matches) != 1:
+                    return self.receipt(sid, STATE)
+                target = None if (a, b, c) == (65535, 65535, 65535) else f"{a}.{b}.{c}"
+                self.registry.select(matches[0], target)
+                self.catalog_snapshot = None
+                return ACK_FRAME.pack(VERSION, ACK, sid, OK, EMPTY, 0, 0)
             if op == BEGIN and len(raw) == BEGIN_FRAME.size:
                 _, _, _, size = BEGIN_FRAME.unpack(raw)
                 if not 0 < size <= MAX_PACK:
@@ -100,14 +144,22 @@ class OTA:
                     return self.receipt(sid, OK if size == self.state["size"] else INVALID)
                 if self.state.get("phase") in (RECEIVING, VERIFIED, VERIFYING, INSTALLING):
                     return self.receipt(sid, BUSY)
-                # Persist new identity before accepting bytes. Reset part first; only
-                # terminal transfers can be replaced. A crash here leaves no new ACK.
-                with self.part.open("wb") as f:
-                    f.flush()
-                    os.fsync(f.fileno())
+                # Stage a new part before atomically switching the metadata pointer.
+                # A crash before the switch leaves the old transfer intact.
+                if sid == self.state.get("sid"):
+                    return self.receipt(sid, STATE)
+                previous_part = self.part
+                new_part = self.root / ("transfer-%08x.part" % sid)
+                with new_part.open("wb") as file:
+                    file.flush()
+                    os.fsync(file.fileno())
                 sync_dir(self.root)
-                self.state = {"sid": sid, "owner": owner, "size": size, "phase": RECEIVING}
-                self.save()
+                new_state = {"sid": sid, "owner": owner, "size": size, "phase": RECEIVING}
+                atomic_json(self.meta, new_state)
+                self.state, self.part = new_state, new_part
+                if previous_part != new_part:
+                    previous_part.unlink(missing_ok=True)
+                    sync_dir(self.root)
                 return self.receipt(sid)
             if not same:
                 return ACK_FRAME.pack(VERSION, ACK, sid, STATE, EMPTY, 0, 0)

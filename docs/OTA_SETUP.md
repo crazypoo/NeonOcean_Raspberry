@@ -49,7 +49,7 @@ export NEONOCEAN_OTA_PUBLIC_KEY="$HOME/.neonocean-signing/dev.pem"
 export NEONOCEAN_OTA_ROOT="$HOME/.local/share/neonocean/ota"
 bash deployment/run_ble_preview.sh
 ```
-Use actual address and key path. Use a scripted GATT central or future mobile App following OTA_PROTOCOL_V1.md. Test BEGIN/DATA/QUERY/VERIFY/INSTALL, disconnect mid-transfer and reconnect, wrong key/hash, rollback, feeding priority. Staging files and registry are in the configured root, on local persistent storage. Keep the same root after restart. If key is unset OTA GATT is not registered; feeding remains enabled. Do not expose local service ports or allow arbitrary pairing.
+Use actual address and key path. Use a scripted GATT central or future mobile App following OTA_PROTOCOL_V1.md, including catalog browsing and selecting any retained species version. Test BEGIN/DATA/QUERY/VERIFY/INSTALL, disconnect mid-transfer and reconnect, wrong key/hash, rollback, feeding priority. Staging files and registry are in the configured root, on local persistent storage. Keep the same root after restart. If key is unset OTA GATT is not registered; feeding remains enabled. Do not expose local service ports or allow arbitrary pairing.
 
 ## Automated checks
 ```sh

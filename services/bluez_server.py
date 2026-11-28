@@ -12,7 +12,7 @@ from gi.repository import GLib
 
 from .feeding import Feeding, ack, VERSION, BEGIN, STREAM, END
 from .ipc import EngineClient
-from .ota import OTA, MAX_FRAME, DATA as OTA_DATA, BEGIN as OTA_BEGIN, QUERY as OTA_QUERY, VERIFY as OTA_VERIFY, INSTALL as OTA_INSTALL, CANCEL as OTA_CANCEL, SELECT as OTA_SELECT, ACK_FRAME as OTA_ACK_FRAME
+from .ota import OTA, MAX_FRAME, DATA as OTA_DATA, BEGIN as OTA_BEGIN, QUERY as OTA_QUERY, VERIFY as OTA_VERIFY, INSTALL as OTA_INSTALL, CANCEL as OTA_CANCEL, SELECT as OTA_SELECT, ACK_FRAME as OTA_ACK_FRAME, CATALOG as OTA_CATALOG, SELECT_CATALOG as OTA_SELECT_CATALOG
 
 BLUEZ = "org.bluez"
 OM = "org.freedesktop.DBus.ObjectManager"
@@ -112,7 +112,7 @@ class Characteristic(Object):
         if len(raw) < 2 or len(raw) > (MAX_FRAME if self.role == "ota_data" else 20):
             raise InvalidArgs("invalid compact frame")
         if self.role in ("ota_control", "ota_data"):
-            permitted = (OTA_DATA,) if self.role == "ota_data" else (OTA_BEGIN, OTA_QUERY, OTA_VERIFY, OTA_INSTALL, OTA_CANCEL, OTA_SELECT)
+            permitted = (OTA_DATA,) if self.role == "ota_data" else (OTA_BEGIN, OTA_QUERY, OTA_VERIFY, OTA_INSTALL, OTA_CANCEL, OTA_SELECT, OTA_CATALOG, OTA_SELECT_CATALOG)
             if raw[1] not in permitted:
                 raise InvalidArgs("opcode on wrong OTA characteristic")
             self.app.feeding.expire()

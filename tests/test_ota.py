@@ -12,7 +12,9 @@ from pathlib import Path
 from services.neonpack import PackError, Registry, verify_pack
 from services.ota import (OTA, HEADER, BEGIN_FRAME, SELECT_FRAME, ACK_FRAME,
     BEGIN, DATA, QUERY, VERIFY, INSTALL, CANCEL, SELECT, RECEIVING, VERIFIED,
-    INSTALLED, FAILED, CANCELLED, OK, INVALID, BUSY, OFFSET, STATE, FEEDING)
+    INSTALLED, FAILED, CANCELLED, OK, INVALID, BUSY, OFFSET, STATE, FEEDING,
+    CATALOG, CATALOG_FRAME, CATALOG_HEADER, CATALOG_REPLY, SELECT_CATALOG,
+    SELECT_CATALOG_FRAME, species_key)
 from tools.build_neonpack import build
 
 
@@ -158,6 +160,24 @@ class OTATests(unittest.TestCase):
             time.sleep(.01)
         self.assertEqual(self.cmd(QUERY, 8)[4], FAILED)
         self.assertEqual(self.ota.registry.path.read_bytes(), before)
+
+    def test_catalog_and_select_previous_species(self):
+        self.install(self.pack(), 7)
+        second = dict(self.spec, id="pink_jelly", shape="jelly", school=False)
+        self.install(self.pack("1.1.0", spec=second), 8)
+        data = bytearray()
+        while True:
+            response = self.ota.handle("PHONE", CATALOG_FRAME.pack(1, CATALOG, 99, len(data)))
+            v, op, sid, size, offset = CATALOG_HEADER.unpack_from(response)
+            self.assertEqual((v, op, sid, offset), (1, CATALOG_REPLY, 99, len(data)))
+            data.extend(response[CATALOG_HEADER.size:])
+            if len(data) >= size:
+                break
+        summary = json.loads(data)
+        self.assertEqual({item["id"] for item in summary["species"]}, {"rainbow_fish", "pink_jelly"})
+        select = SELECT_CATALOG_FRAME.pack(1, SELECT_CATALOG, 100, species_key("rainbow_fish"), 65535, 65535, 65535)
+        self.assertEqual(self.send(select)[3], OK)
+        self.assertIsNone(self.ota.registry.read()["species"]["rainbow_fish"]["active"])
 
     def test_cancel_and_limits(self):
         self.assertEqual(self.begin(0)[3], INVALID)
