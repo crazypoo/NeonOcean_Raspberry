@@ -67,7 +67,12 @@ func _initialize() -> void:
 	var saved:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(p,ps)))
 	check(Snapshot.restore(restored,saved),"population snapshot restored")
 	check(restored.population_revision==2 and restored.population_managed.has("sea_turtle"),"population metadata persists")
-	check(restored.population_mutate(add_cmd)==added and restored.creatures.size()==base_count,"durable duplicate receipt")
+	var replay:Dictionary=restored.population_mutate(add_cmd)
+	check(replay==added and restored.creatures.size()==base_count,"durable duplicate receipt")
+	var wire_replay:Dictionary=JSON.parse_string(JSON.stringify(add_cmd))
+	check(restored.population_mutate(wire_replay)==added,"JSON numeric wire replay")
+	wire_replay.count=2
+	check(not restored.population_mutate(wire_replay).ok and restored.creatures.size()==base_count,"same request different count rejected")
 	var page:Dictionary=restored.population_catalog()
 	check(page.species.size()==12 and page.next!=null,"bounded population catalog")
 	check(restored.population_catalog(str(page.next)).species[0].id>page.species[-1].id,"catalog cursor")

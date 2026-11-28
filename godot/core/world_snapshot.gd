@@ -108,6 +108,23 @@ static func restore(sim,data: Dictionary) -> bool:
 	if not managed is Dictionary or managed.size()>128 or not receipts is Dictionary or receipts.size()>32 or not (rev is int or rev is float) or not is_finite(float(rev)) or rev<0 or rev>2147483646:
 		return false
 	sim.population_managed=managed
+	# Restore integer fields exactly as they were before JSON serialization.
+	for request in receipts:
+		var entry:Variant=receipts[request]
+		if not entry is Dictionary or not entry.get("fingerprint") is Dictionary or not entry.get("reply") is Dictionary:
+			return false
+		var fp:Dictionary=entry.fingerprint
+		var reply:Dictionary=entry.reply
+		for value in [fp.get("revision"),reply.get("revision")]:
+			if not (value is int or value is float) or not is_finite(float(value)) or value!=int(value) or value<0 or value>2147483646:
+				return false
+		fp.revision=int(fp.revision)
+		reply.revision=int(reply.revision)
+		if fp.has("count"):
+			var count:Variant=fp.count
+			if not (count is int or count is float) or not is_finite(float(count)) or count!=int(count) or count<1 or count>12:
+				return false
+			fp.count=int(count)
 	sim.population_receipts=receipts
 	sim.population_revision=int(rev)
 	apply_fields(sim.life,l,LIFE_FIELDS)

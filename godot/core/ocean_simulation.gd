@@ -214,9 +214,16 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 	var sid:Variant=cmd.get("speciesId")
 	if not request is String or request.length()!=36 or not (rev is int or rev is float) or not is_finite(float(rev)) or rev!=int(rev) or not sid is String or sid.length()>48:
 		return {"ok":false,"error":"invalid"}
+	# JSON restores numbers as floats; normalize wire integers before storing or comparing.
 	var fingerprint:Dictionary=cmd.duplicate(true)
 	fingerprint.erase("token")
 	fingerprint.erase("id")
+	fingerprint.revision=int(rev)
+	if cmd.get("op")=="population_add":
+		var wire_count:Variant=cmd.get("count")
+		if not (wire_count is int or wire_count is float) or not is_finite(float(wire_count)) or wire_count!=int(wire_count) or wire_count<1 or wire_count>12:
+			return {"ok":false,"error":"invalid"}
+		fingerprint.count=int(wire_count)
 	if population_receipts.has(request):
 		var old:Dictionary=population_receipts[request]
 		return old.reply if old.fingerprint==fingerprint else {"ok":false,"error":"conflict"}
