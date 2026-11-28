@@ -1,0 +1,94 @@
+extends RefCounted
+## Bounded lazy cache of SVG-rasterized sprites; no viewport readbacks, no per-frame line tessellation.
+const Geometry=preload("res://render/creature_geometry.gd")
+const SHAPES=["fish","shark","orca","whale","dolphin","seal","squid","shrimp","jelly","clownfish","seahorse","octopus","krill","crab","hermit","turtle","coral","anemone","starfish","snail","seaweed","phyto","zoo"]
+const FRAMES=12
+const SIZE=208
+const ORIGIN=104
+var geometry=Geometry.new()
+var textures: Dictionary={}
+var stripe_textures: Dictionary={}
+var pending: Array[String]=[]
+var generation_us:=0
+var failed:=false
+
+func frequency(shape: String) -> float:
+	if shape in ["whale","orca","turtle"]:
+		return 2.4
+	if shape in ["squid","shrimp","krill"]:
+		return 12.0
+	return 7.0
+
+func request(shape: String,frame: int,tier: int) -> Texture2D:
+	var key: String="%s:%d:%d" % [shape,frame,tier]
+	if textures.has(key):
+		return textures[key]
+	if not pending.has(key):
+		pending.append(key)
+	# Until the animated variant is ready, use a previously generated frame.
+	for i in range(FRAMES):
+		var other: String="%s:%d:%d" % [shape,i,tier]
+		if textures.has(other):
+			return textures[other]
+	return null
+
+func build_one() -> void:
+	if pending.is_empty():
+		return
+	var started:=Time.get_ticks_usec()
+	var key: String=pending.pop_front()
+	var parts:=key.split(":")
+	var shape: String=parts[0]
+	var frame:=int(parts[1])
+	var tier:=int(parts[2])
+	var angle:=float(frame)*TAU/FRAMES
+	# One normalized cycle; tentacles and limbs remain animated in the cached path.
+	var t:=angle/2.0 if shape in ["squid","jelly","anemone"] else (angle/3.0 if shape=="octopus" else (angle/1.2 if shape=="seaweed" else angle/8.0))
+	var strokes: Array[Dictionary]=geometry.generate(shape,t,sin(angle)*5.0)
+	var svg:=svg_for(strokes,tier,false)
+	var image:=Image.new()
+	if image.load_svg_from_string(svg)!=OK:
+		failed=true
+		return
+	textures[key]=ImageTexture.create_from_image(image)
+	if shape=="clownfish":
+		var stripe:=Image.new()
+		if stripe.load_svg_from_string(svg_for(strokes,tier,true))==OK:
+			stripe_textures[key]=ImageTexture.create_from_image(stripe)
+	generation_us=Time.get_ticks_usec()-started
+
+func stripe(shape: String,frame: int,tier: int) -> Texture2D:
+	return stripe_textures.get("%s:%d:%d" % [shape,frame,tier])
+
+func svg_for(strokes: Array[Dictionary],tier: int,stripes: bool) -> String:
+	var svg: String='<svg xmlns="http://www.w3.org/2000/svg" width="208" height="208" viewBox="-104 -104 208 208">'
+	for stroke in strokes:
+		var is_stripe: bool=stroke.color!=Color.WHITE
+		if is_stripe!=stripes:
+			continue
+		var points:=PackedStringArray()
+		for p in stroke.points:
+			points.append("%.2f,%.2f" % [p.x,p.y])
+		var coords: String=" ".join(points)
+		var width: float=stroke.width
+		var layers: Array=[Vector2(width,1.0)]
+		if tier==1:
+			layers.push_front(Vector2(width*2.0,0.24))
+		elif tier==2:
+			layers.push_front(Vector2(width*2.0,0.24))
+			layers.push_front(Vector2(width*3.8,0.10))
+		for layer in layers:
+			svg+='<polyline points="%s" fill="none" stroke="#ffffff" stroke-width="%.2f" stroke-opacity="%.2f" stroke-linecap="round" stroke-linejoin="round"/>' % [coords,layer.x,layer.y]
+	return svg+"</svg>"
+
+func frame_for(shape: String,time: float,phase: float) -> int:
+	var rate: float=frequency(shape)
+	if shape in ["squid","jelly","anemone"]:
+		rate=2.0
+	elif shape=="octopus":
+		rate=3.0
+	elif shape=="seaweed":
+		rate=1.2
+	elif shape in ["crab","hermit"]:
+		rate=8.0
+	return int(floor(fposmod(time*rate+phase,TAU)*FRAMES/TAU))%FRAMES
