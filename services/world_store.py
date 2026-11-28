@@ -31,7 +31,9 @@ def validate(data):
     ids=[c.get("uuid") for c in w["creatures"]]
     if any(not isinstance(uid,str) or len(uid)!=36 or uid not in l["lineage"] for uid in ids) or len(set(ids))!=len(ids):
         raise ValueError("invalid creature identity")
-    reserved=sum(int(x["count"]) for x in l["pairs"]+l["broods"])
+    if any(type(x.get("count")) not in (int,float) or x["count"]<1 or x["count"]!=int(x["count"]) for x in l["pairs"]+l["broods"]):
+        raise ValueError("invalid brood reservation")
+    reserved=sum(x["count"] for x in l["pairs"]+l["broods"])
     if reserved<0 or len(ids)+reserved>100 or len(l["lineage"])+reserved>4096:
         raise ValueError("reserved capacity")
     raw=canonical(data)

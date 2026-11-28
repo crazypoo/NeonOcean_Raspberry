@@ -65,6 +65,17 @@ static func apply_fields(obj,data: Dictionary,fields: Array) -> void:
 		else:
 			obj.set(field,value)
 
+static func compatible(obj,data: Dictionary,fields: Array) -> bool:
+	for field in fields:
+		var old: Variant=obj.get(field)
+		var value: Variant=decode(data[field])
+		if old is int or old is float:
+			if not (value is int or value is float) or not is_finite(float(value)):
+				return false
+		elif typeof(old)!=typeof(value):
+			return false
+	return true
+
 static func restore(sim,data: Dictionary) -> bool:
 	if data.get("schemaVersion")!=1:
 		return false
@@ -78,6 +89,8 @@ static func restore(sim,data: Dictionary) -> bool:
 	if not has_fields(w,WORLD_FIELDS+["rng"]) or not has_fields(l,LIFE_FIELDS+["rng"]) or not has_fields(e,ECO_FIELDS) or not has_fields(t,TERRITORY_FIELDS) or not data.social.get("relations") is Dictionary:
 		return false
 	if not w.creatures is Array or w.creatures.size()>100 or not l.lineage is Dictionary or l.lineage.size()>4096:
+		return false
+	if not compatible(sim,w,WORLD_FIELDS) or not compatible(sim.life,l,LIFE_FIELDS) or not compatible(sim.ecology,e,ECO_FIELDS) or not compatible(sim.ecology.territory,t,TERRITORY_FIELDS):
 		return false
 	var seen: Dictionary={}
 	for c in w.creatures:

@@ -1,0 +1,56 @@
+"""Read-only device queries via bounded Scene V1 transaction framing."""
+import time
+import platform
+import sqlite3
+from pathlib import Path
+from .scenes import Scenes
+from .world_store import WorldStore, SCHEMA
+
+class Device(Scenes):
+    def __init__(self,root):
+        self.root=Path(root)
+        self.clock=time.time
+        self.state={"revision":0}
+        self.transfer=None
+        self.reply=None
+        self.last=None
+    def command(self,cmd):
+        try:
+            return self.query(cmd)
+        except sqlite3.Error as exc:
+            raise OSError("world database unavailable") from exc
+    def query(self,cmd):
+        op=cmd.get("op")
+        if op=="info":
+            return {"protocol":1,"resourceEngine":"1.2.0","databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":["status","creatures","individual","lineage","events","territories","relations"]}
+        if not (self.root/"world.sqlite3").exists():
+            return {"available":False}
+        store=WorldStore(self.root)
+        try:
+            result=store.load()
+        finally:
+            store.close()
+        if not result:
+            return {"available":False}
+        data=result["data"]
+        w,l,e,t,s=(data[k] for k in ("world","life","ecology","territory","social"))
+        common={"available":True,"snapshotId":result["snapshotId"],"savedAt":result["savedAt"],"recovered":result["recovered"]}
+        if op=="status":
+            return dict(common,population=len(w["creatures"]),births=l["births"],deaths=l["deaths"],mutations=l["mutations"],mode=l["mode"],timeScale=l["time_scale"],scene=data["scene"]["active"],oxygen=e["oxygen"],quality=e["quality"],nutrients=e["nutrients"],broods=len(l["broods"]),territories=len(t["sites"]),relations=len(s["relations"]))
+        if op in ("individual","lineage"):
+            uid=cmd.get("uuid")
+            if not isinstance(uid,str) or len(uid)!=36:
+                raise ValueError("uuid")
+            record=l["lineage"].get(uid) if op=="lineage" else next((c for c in w["creatures"] if c["uuid"]==uid),None)
+            return dict(common,record=record)
+        collections={"creatures":w["creatures"],"events":l["events"],"territories":t["sites"],"relations":list(s["relations"].values())}
+        if op not in collections:
+            raise ValueError("unsupported device command")
+        offset=cmd.get("offset",0)
+        limit=cmd.get("limit",10)
+        if type(offset) is not int or type(limit) is not int or offset<0 or not 1<=limit<=20:
+            raise ValueError("page")
+        rows=collections[op]
+        if op=="creatures":
+            rows=[{"uuid":c["uuid"],"species":c["spec"]["id"],"sex":c["sex"],"age":c["age_seconds"],"stage":c["stage"],"health":c["health"],"generation":c["generation"],"protected":c["protected"]} for c in rows]
+        return dict(common,total=len(rows),offset=offset,items=rows[offset:offset+limit])
