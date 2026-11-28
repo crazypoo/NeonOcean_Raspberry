@@ -56,3 +56,11 @@ jobs:
           cat /tmp/supervisor.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:|Final world save failed' /tmp/supervisor.log; then exit 1; fi
           python3 -c 'import os; from services.world_store import WorldStore; s=WorldStore(os.environ["NEONOCEAN_WORLD_ROOT"]); assert s.load()["data"]["world"]["creatures"]; s.close(); print("Supervisor graceful save: PASS")'
+
+      - name: Async worker and latest-state flush
+        run: |
+          set -euo pipefail
+          export NEONOCEAN_WORLD_ROOT="$(mktemp -d)"
+          Godot_v4.3-stable_linux.x86_64 --headless --path godot --script res://tests/async_save_test.gd 2>&1 | tee /tmp/async-save.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/async-save.log; then exit 1; fi
+          grep -q 'async worker and final flush: PASS' /tmp/async-save.log

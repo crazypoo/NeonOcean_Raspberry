@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from types import SimpleNamespace
 from deployment.switch_release import switch
 from deployment.diagnostics import collect
 
@@ -17,6 +18,7 @@ class DeploymentTests(unittest.TestCase):
                 (root/name/"deployment/supervisor.py").touch()
             pointer=root/"releases"
             with patch("deployment.switch_release.subprocess.run") as smoke:
+                smoke.return_value=SimpleNamespace(stdout="",stderr="")
                 switch(pointer,root/"world",root/"a")
                 switch(pointer,root/"world",root/"b")
                 self.assertEqual((pointer/"current").resolve(),root/"b")
@@ -24,6 +26,10 @@ class DeploymentTests(unittest.TestCase):
                 switch(pointer,root/"world",rollback=True)
                 self.assertEqual((pointer/"current").resolve(),root/"a")
                 self.assertEqual(smoke.call_count,3)
+                smoke.return_value=SimpleNamespace(stdout="",stderr="SCRIPT ERROR")
+                with self.assertRaises(ValueError):
+                    switch(pointer,root/"world",root/"b")
+                self.assertEqual((pointer/"current").resolve(),root/"a")
                 smoke.side_effect=RuntimeError("failed smoke")
                 with self.assertRaises(RuntimeError):
                     switch(pointer,root/"world",root/"b")

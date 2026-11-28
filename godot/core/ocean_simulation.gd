@@ -8,6 +8,7 @@ var ecology = Ecology.new()
 const Grid = preload("res://core/spatial_grid.gd")
 const Behavior = preload("res://core/ocean_behavior.gd")
 var grid = Grid.new()
+var food_grid=Grid.new()
 const SIZE := Vector2(1280, 720)
 const STEP := 1.0 / 30.0
 const MAX_FOOD := 180
@@ -102,6 +103,10 @@ func tick(dt: float = STEP) -> void:
 		fp.y = minf(SIZE.y - 26, fp.y + maxf(5.0,float(food.speed)+current.y) * dt)
 		fp.x = clampf(fp.x + (sin(elapsed + fp.y * 0.012) * 5.0 + current.x) * dt, 8, SIZE.x - 8)
 		food.pos = fp
+	var food_positions: Array[Vector2]=[]
+	for food in foods:
+		food_positions.append(food.pos)
+	food_grid.rebuild(food_positions)
 	# Snapshot positions before decisions to avoid update-order bias in schooling.
 	var positions: Array[Vector2] = []
 	var velocities: Array[Vector2] = []
@@ -196,7 +201,10 @@ func tick(dt: float = STEP) -> void:
 		var target: Dictionary = {}
 		var best := 260.0 * 260.0
 		if not offscreen and not fleeing and c.action not in ["surface","retreat"] and float(c.satiety) < 95.0:
-			for food in foods:
+			var candidates: Array[int]=food_grid.nearby(p,260.0)
+			candidates.sort() # Preserve original tie-breaking and consumption order.
+			for food_index in candidates:
+				var food: Dictionary=foods[food_index]
 				if food.used or not spec.food.has(food.kind):
 					continue
 				var distance_sq: float = p.distance_squared_to(food.pos)
@@ -218,11 +226,10 @@ func tick(dt: float = STEP) -> void:
 					c.last_expression = elapsed
 					ocean_event.emit({"type":"creature.feeding.success", "id":c.id, "position":p, "text":"gulp" if rng.randf() < 0.5 else "*chomp*"})
 		if life.mode != "view" and life.breeding_enabled and not anchored and not offscreen and c.action == "cruise" and not str(c.partner_uuid).is_empty():
-			for mate in creatures:
-				if mate.uuid == c.partner_uuid:
-					desired = (Vector2(mate.pos)-p).normalized()*speed*0.7
-					c.action = "courtship"
-					break
+			var mate: Dictionary=live.get(c.partner_uuid,{})
+			if not mate.is_empty():
+				desired = (Vector2(mate.pos)-p).normalized()*speed*0.7
+				c.action = "courtship"
 		if life.mode!="view" and not anchored and not offscreen and c.action=="cruise":
 			var local_goal: Dictionary = ecology.steering(c,live)
 			if local_goal.get("action","") in ["territory","retreat","scavenge","guard"]:

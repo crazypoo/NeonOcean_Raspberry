@@ -42,7 +42,7 @@ class Device(Scenes):
         if not (self.root/"world.sqlite3").exists():
             return {"available":False}
         if self.cached is None or time.monotonic()-self.cached_at>2:
-            store=WorldStore(self.root)
+            store=WorldStore(self.root,readonly=True)
             try:
                 self.cached=store.load()
                 self.cached_at=time.monotonic()

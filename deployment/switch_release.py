@@ -22,7 +22,9 @@ def switch(root,world,target=None,rollback=False,godot="godot"):
         env=os.environ.copy()
         for key in ("NEONOCEAN_WORLD_ROOT","NEONOCEAN_OTA_ROOT","NEONOCEAN_SCENE_ROOT","NEONOCEAN_RUNTIME_DIR","NEONOCEAN_IPC_TOKEN"):
             env.pop(key,None)
-        subprocess.run([godot,"--headless","--path",str(dest/"godot"),"--quit-after","30"],env=env,check=True,timeout=60)
+        smoke=subprocess.run([godot,"--headless","--path",str(dest/"godot"),"--quit-after","30"],env=env,check=True,timeout=60,capture_output=True,text=True)
+        if any(marker in smoke.stdout+smoke.stderr for marker in ("SCRIPT ERROR","Parse Error","ERROR:")):
+            raise ValueError("release smoke test emitted an engine error")
         if (world/"world.sqlite3").exists():
             store=WorldStore(world)
             try:

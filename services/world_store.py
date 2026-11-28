@@ -42,10 +42,14 @@ def validate(data):
     return raw
 
 class WorldStore:
-    def __init__(self,root):
+    def __init__(self,root,readonly=False):
         self.root=Path(root)
-        self.root.mkdir(parents=True,exist_ok=True,mode=0o700)
         self.path=self.root/"world.sqlite3"
+        if readonly:
+            self.db=sqlite3.connect(self.path.resolve().as_uri()+"?mode=ro",uri=True,timeout=.08)
+            self.db.execute("PRAGMA query_only=ON")
+            return
+        self.root.mkdir(parents=True,exist_ok=True,mode=0o700)
         self.db=sqlite3.connect(self.path,timeout=5)
         try:
             self.db.execute("PRAGMA journal_mode=WAL")

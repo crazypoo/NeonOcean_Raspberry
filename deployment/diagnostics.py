@@ -22,7 +22,7 @@ def collect():
     if (root/"world.sqlite3").exists():
         from services.world_store import WorldStore
         try:
-            store=WorldStore(root)
+            store=WorldStore(root,readonly=True)
             try:
                 snap=store.load()
                 result["world"]={k:snap.get(k) for k in ("snapshotId","savedAt","recovered")}
