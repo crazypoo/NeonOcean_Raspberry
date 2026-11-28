@@ -12,6 +12,7 @@ var pending: Array[String]=[]
 var generation_us:=0
 var failed:=false
 var resolved_key: String=""
+var active_tier: int=-1
 
 func frequency(shape: String) -> float:
 	if shape in ["whale","orca","turtle"]:
@@ -21,6 +22,11 @@ func frequency(shape: String) -> float:
 	return 7.0
 
 func request(shape: String,frame: int,tier: int) -> Texture2D:
+	if active_tier!=tier:
+		textures.clear()
+		stripe_textures.clear()
+		pending.clear()
+		active_tier=tier
 	var key: String="%s:%d:%d" % [shape,frame,tier]
 	if textures.has(key):
 		resolved_key=key

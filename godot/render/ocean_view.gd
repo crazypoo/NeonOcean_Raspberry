@@ -68,6 +68,10 @@ func _ready() -> void:
 	cached_renderer=OS.get_environment("NEONOCEAN_RENDERER")!="vector" and DisplayServer.get_name()!="headless"
 	if cached_renderer:
 		ambient_ready=ambient.prepare()
+	var pi_profile: bool=OS.get_environment("NEONOCEAN_PI_PROFILE")=="1"
+	if pi_profile:
+		internal_scale=0.5
+		quality.tier=0
 	var scale_setting:=OS.get_environment("NEONOCEAN_INTERNAL_SCALE")
 	if scale_setting.is_valid_float():
 		internal_scale=clampf(float(scale_setting),0.375,1.0)
@@ -82,6 +86,7 @@ func _ready() -> void:
 	if OS.get_environment("NEONOCEAN_FULLSCREEN")=="1" and DisplayServer.get_name()!="headless":
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	scale_mode=int(scenes.visual.scale)
+	print("NeonOcean renderer: ",RenderingServer.get_video_adapter_name(),"; internal scale: ",internal_scale,"; parallel neighbors: ",sim.parallel_neighbors)
 
 func _process(delta: float) -> void:
 	if not initialized:
@@ -158,7 +163,7 @@ func write_health() -> void:
 	var file:=FileAccess.open(runtime_dir.path_join("health.tmp"),FileAccess.WRITE)
 	if file==null:
 		return
-	file.store_string(JSON.stringify({"fps":quality.fps,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":sim.creatures.size(),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(sim.tick_us)/1000.0,"movementMs":float(sim.movement_us)/1000.0,"ecologyMs":float(sim.ecology_us)/1000.0,"lifeMs":float(sim.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"internalScale":internal_scale,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
+	file.store_string(JSON.stringify({"fps":quality.fps,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":sim.creatures.size(),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(sim.tick_us)/1000.0,"movementMs":float(sim.movement_us)/1000.0,"ecologyMs":float(sim.ecology_us)/1000.0,"lifeMs":float(sim.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"parallelNeighbors":sim.parallel_neighbors,"neighborMs":float(sim.neighbor_solver.worker_us)/1000.0,"internalScale":internal_scale,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
 	file.close()
 	DirAccess.rename_absolute(runtime_dir.path_join("health.tmp"),runtime_dir.path_join("health.json"))
 

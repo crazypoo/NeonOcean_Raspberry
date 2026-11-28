@@ -20,6 +20,11 @@ def run(ble=False,headless=False,extra=()):
     import fcntl
     lock=(world/"engine.lock").open("a")
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    try:
+        if b"Raspberry Pi" in Path("/proc/device-tree/model").read_bytes():
+            env.setdefault("NEONOCEAN_PI_PROFILE","1")
+    except OSError:
+        pass
     import secrets
     env["NEONOCEAN_IPC_TOKEN"]=secrets.token_hex(32)
     env.setdefault("NEONOCEAN_IPC_PORT","47831")

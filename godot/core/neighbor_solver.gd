@@ -1,0 +1,68 @@
+extends RefCounted
+## Read-only tick snapshot. Parallel workers write disjoint slots of a fixed-size Array.
+## No node, RNG, lifecycle, ecology, persistence or BLE access on worker threads.
+var positions: Array[Vector2]
+var velocities: Array[Vector2]
+var shapes: Array[String]
+var species_ids: Array[String]
+var diets: Array
+var predators: Array[bool]
+var hungry: Array[bool]
+var schooling: Array[bool]
+var escape: Array[bool]
+var eligible: Array[bool]
+var grid
+var results: Array[Vector3]=[]
+var worker_us:=0
+var parallel:=false
+
+func solve() -> void:
+	results.resize(positions.size())
+	var started:=Time.get_ticks_usec()
+	if parallel and positions.size()>=32:
+		var task:=WorkerThreadPool.add_group_task(solve_one,positions.size(),4,false,"NeonOcean neighbor steering")
+		WorkerThreadPool.wait_for_group_task_completion(task)
+	else:
+		for index in range(positions.size()):
+			solve_one(index)
+	worker_us=Time.get_ticks_usec()-started
+
+func solve_one(index: int) -> void:
+	if not eligible[index]:
+		results[index]=Vector3.ZERO
+		return
+	var p: Vector2=positions[index]
+	var v: Vector2=velocities[index]
+	var shape: String=shapes[index]
+	var species: String=species_ids[index]
+	var school: bool=schooling[index]
+	var can_escape: bool=escape[index]
+	var desired:=Vector2.ZERO
+	var fleeing:=false
+	var near_count:=0
+	var center:=Vector2.ZERO
+	var alignment:=Vector2.ZERO
+	var repel:=Vector2.ZERO
+	for j in grid.nearby(p,165.0):
+		if j==index:
+			continue
+		var offset: Vector2=positions[j]-p
+		var distance_sq: float=offset.length_squared()
+		if distance_sq>=27225.0:
+			continue
+		var same_species: bool=species_ids[j]==species
+		if can_escape and not same_species and predators[j] and hungry[j] and diets[j].has(shape) and distance_sq>0.0001:
+			var distance: float=sqrt(distance_sq)
+			desired-=offset*((165.0-distance)*1.8/distance)
+			fleeing=true
+		if not school or not same_species or distance_sq>=13225.0:
+			continue
+		near_count+=1
+		center+=positions[j]
+		alignment+=velocities[j]
+		if distance_sq<1444.0 and distance_sq>0.0001:
+			var distance: float=sqrt(distance_sq)
+			repel-=offset*((38.0-distance)/distance)
+	if near_count>0:
+		desired+=(center/near_count-p)*0.6+(alignment/near_count-v)*0.7+repel*2.0
+	results[index]=Vector3(desired.x,desired.y,1.0 if fleeing else 0.0)

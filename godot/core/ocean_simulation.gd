@@ -22,6 +22,12 @@ var shapes: Array[String]=[]
 var species_ids: Array[String]=[]
 var predators: Array[bool]=[]
 var hungry: Array[bool]=[]
+const NeighborSolver=preload("res://core/neighbor_solver.gd")
+var neighbor_solver=NeighborSolver.new()
+var parallel_neighbors:=OS.get_environment("NEONOCEAN_PARALLEL")=="1"
+var schooling: Array[bool]=[]
+var escape: Array[bool]=[]
+var eligible: Array[bool]=[]
 const SIZE := Vector2(1280, 720)
 const STEP := 1.0 / 30.0
 const MAX_FOOD := 180
@@ -130,6 +136,9 @@ func tick(dt: float = STEP) -> void:
 	shape_diets.clear()
 	predators.clear()
 	hungry.clear()
+	schooling.clear()
+	escape.clear()
+	eligible.clear()
 	var hunting: bool=life.mode!="view" and ecology.predation_enabled
 	for c in creatures:
 		positions.append(c.pos)
@@ -142,7 +151,25 @@ func tick(dt: float = STEP) -> void:
 		shape_diets.append(diet)
 		predators.append(not diet.is_empty() and not Ecology.FILTER_FEEDERS.has(shape) and not Behavior.ANCHORED.has(shape))
 		hungry.append(float(c.satiety)<80.0)
+		var school: bool=bool(c.spec.get("school",false))
+		var can_escape: bool=hunting and not Ecology.PRODUCERS.has(shape)
+		schooling.append(school)
+		escape.append(can_escape)
+		eligible.append(Behavior.visible(c.pos,250.0) and not Behavior.ANCHORED.has(shape) and (school or can_escape))
 	grid.rebuild(positions)
+	neighbor_solver.positions=positions
+	neighbor_solver.velocities=velocities
+	neighbor_solver.shapes=shapes
+	neighbor_solver.species_ids=species_ids
+	neighbor_solver.diets=shape_diets
+	neighbor_solver.predators=predators
+	neighbor_solver.hungry=hungry
+	neighbor_solver.schooling=schooling
+	neighbor_solver.escape=escape
+	neighbor_solver.eligible=eligible
+	neighbor_solver.grid=grid
+	neighbor_solver.parallel=parallel_neighbors
+	neighbor_solver.solve()
 	for index in range(creatures.size()):
 		var c: Dictionary = creatures[index]
 		var p: Vector2 = positions[index]
@@ -150,8 +177,6 @@ func tick(dt: float = STEP) -> void:
 		var spec: Dictionary = c.spec
 		var speed: float = float(spec.speed)
 		var shape: String = shapes[index]
-		var school: bool=bool(spec.get("school",false))
-		var can_escape: bool=hunting and not Ecology.PRODUCERS.has(shape)
 		var anchored: bool = Behavior.ANCHORED.has(shape)
 		var migratory: bool = Behavior.MIGRATORY.has(shape)
 		var local_dt: float = dt
@@ -169,34 +194,9 @@ func tick(dt: float = STEP) -> void:
 		c.action = "cruise"
 		if anchored:
 			c.action = "anchored"
-		var fleeing := false
-		if not offscreen and not anchored and (school or can_escape):
-			var near_count := 0
-			var center := Vector2.ZERO
-			var alignment := Vector2.ZERO
-			var repel := Vector2.ZERO
-			for j in grid.nearby(p, 165.0):
-				if j == index:
-					continue
-				var offset: Vector2 = positions[j] - p
-				var distance_sq: float=offset.length_squared()
-				if distance_sq>=27225.0:
-					continue
-				var same_species: bool=species_ids[j]==species_ids[index]
-				if can_escape and not same_species and predators[j] and hungry[j] and shape_diets[j].has(shape) and distance_sq>0.0001:
-					var distance: float=sqrt(distance_sq)
-					desired -= offset * ((165.0-distance)*1.8/distance)
-					fleeing=true
-				if not school or not same_species or distance_sq>=13225.0:
-					continue
-				near_count+=1
-				center+=positions[j]
-				alignment+=velocities[j]
-				if distance_sq<1444.0 and distance_sq>0.0001:
-					var distance: float=sqrt(distance_sq)
-					repel-=offset*((38.0-distance)/distance)
-			if near_count > 0:
-				desired += (center / near_count - p) * 0.6 + (alignment / near_count - v) * 0.7 + repel * 2.0
+		var neighbor: Vector3=neighbor_solver.results[index]
+		desired+=Vector2(neighbor.x,neighbor.y)
+		var fleeing: bool=neighbor.z>0.5
 		if fleeing:
 			c.action = "escape"
 			if shape == "squid" and elapsed - float(c.last_action) > 6.0:
