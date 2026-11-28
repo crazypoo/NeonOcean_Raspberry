@@ -1,0 +1,43 @@
+extends SceneTree
+const Sim = preload("res://core/ocean_simulation.gd")
+const Catalog = preload("res://core/resource_catalog.gd")
+
+func _initialize() -> void:
+	var sim = Sim.new()
+	if not sim.setup():
+		quit(1)
+		return
+	var spec := {"id":"rainbow_fish", "shape":"fish", "color":"#FF85D4", "scale":0.65, "speed":64, "food":["flake"], "count":4, "school":true, "min_y":130, "max_y":520}
+	var catalog = Catalog.new()
+	catalog.sim = sim
+	catalog.path = "user://test-resource-catalog-%s.json" % str(Time.get_ticks_usec())
+	var file := FileAccess.open(catalog.path, FileAccess.WRITE)
+	if file == null:
+		quit(1)
+		return
+	var data := {"schemaVersion":1, "revision":1, "species":{"rainbow_fish":{"active":"1.0.0","versions":{"1.0.0":{"spec":spec}}}}}
+	file.store_string(JSON.stringify(data))
+	file.close()
+	var original_count: int = sim.creatures.size()
+	catalog.refresh()
+	var ok: bool = sim.creatures.size() == original_count + 4 and catalog.revision == 1
+	if not ok:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(catalog.path))
+		quit(1)
+		return
+	var individual: Dictionary = sim.creatures[original_count]
+	var old_id: int = individual.id
+	individual.satiety = 41.0
+	catalog.refresh()
+	ok = ok and sim.creatures.size() == original_count + 4
+	var updated := spec.duplicate(true)
+	updated.color = "#55FFFF"
+	sim.apply_installed_species({"rainbow_fish":updated})
+	ok = ok and individual.id == old_id and individual.satiety == 41.0 and individual.spec.color == "#55FFFF"
+	sim.apply_installed_species({})
+	ok = ok and sim.creatures.size() == original_count + 4 and sim.installed_specs.is_empty()
+	sim.apply_installed_species({"rainbow_fish":spec})
+	ok = ok and sim.creatures.size() == original_count + 4 and individual.spec.color == "#FF85D4"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(catalog.path))
+	print("resource catalog tests: ", "PASS" if ok else "FAIL")
+	quit(0 if ok else 1)

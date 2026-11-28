@@ -1,0 +1,175 @@
+import hashlib
+import json
+import shutil
+import struct
+import subprocess
+import tempfile
+import time
+import unittest
+import zipfile
+from pathlib import Path
+
+from services.neonpack import PackError, Registry, verify_pack
+from services.ota import (OTA, HEADER, BEGIN_FRAME, SELECT_FRAME, ACK_FRAME,
+    BEGIN, DATA, QUERY, VERIFY, INSTALL, CANCEL, SELECT, RECEIVING, VERIFIED,
+    INSTALLED, FAILED, CANCELLED, OK, INVALID, BUSY, OFFSET, STATE, FEEDING)
+from tools.build_neonpack import build
+
+
+@unittest.skipUnless(shutil.which("openssl"), "OpenSSL is required")
+class OTATests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.key = self.root / "sign.key"
+        self.pub = self.root / "sign.pub"
+        subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", str(self.key)], check=True)
+        subprocess.run(["openssl", "pkey", "-in", str(self.key), "-pubout", "-out", str(self.pub)], check=True)
+        self.spec = json.loads(Path("packages/examples/rainbow_fish.json").read_text())
+        self.ota = OTA(self.root / "state", self.pub)
+        self.addCleanup(self.cleanup_ota)
+
+    def cleanup_ota(self):
+        if self.ota is not None:
+            self.ota.close()
+
+    def pack(self, v="1.0.0", dependencies=None, spec=None):
+        path = self.root / (v + ".json")
+        path.write_text(json.dumps(spec or self.spec))
+        output = self.root / (v + ".neonpack")
+        build(path, output, self.key, self.pub, v, dependencies)
+        return output
+
+    def send(self, raw, owner="PHONE", feeding=False):
+        return ACK_FRAME.unpack(self.ota.handle(owner, raw, feeding))
+
+    def cmd(self, op, sid=7, **kw):
+        return self.send(HEADER.pack(1, op, sid), **kw)
+
+    def begin(self, size, sid=7):
+        return self.send(BEGIN_FRAME.pack(1, BEGIN, sid, size))
+
+    def data(self, start, payload, sid=7, **kw):
+        return self.send(HEADER.pack(1, DATA, sid) + struct.pack("<I", start) + payload, **kw)
+
+    def transfer(self, path, sid=7):
+        content = path.read_bytes()
+        self.assertEqual(self.begin(len(content), sid)[3], OK)
+        for offset in range(0, len(content), 100):
+            result = self.data(offset, content[offset:offset + 100], sid)
+            self.assertEqual(result[3], OK)
+            self.assertEqual(result[5], min(offset + 100, len(content)))
+
+    def wait_phase(self, desired, sid=7):
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            result = self.cmd(QUERY, sid)
+            if result[4] == desired:
+                return result
+            if result[4] == FAILED:
+                self.fail("unexpected OTA failure: " + str(self.ota.state))
+            time.sleep(.01)
+        self.fail("OTA worker timeout")
+
+    def install(self, path, sid=7):
+        self.transfer(path, sid)
+        self.assertEqual(self.cmd(VERIFY, sid)[3], OK)
+        self.wait_phase(VERIFIED, sid)
+        self.assertEqual(self.cmd(INSTALL, sid)[3], OK)
+        return self.wait_phase(INSTALLED, sid)
+
+    def test_signed_package_and_payload_tamper(self):
+        path = self.pack()
+        record = verify_pack(path, self.pub)
+        self.assertEqual(record["sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
+        bad = self.root / "bad.neonpack"
+        with zipfile.ZipFile(path) as z, zipfile.ZipFile(bad, "w") as out:
+            for name in z.namelist():
+                out.writestr(name, b'{}' if name == "creature.json" else z.read(name))
+        with self.assertRaises(PackError):
+            verify_pack(bad, self.pub)
+
+    def test_zip_paths_and_extra_executable_rejected(self):
+        path = self.pack()
+        for name in ("../escape", "behavior.gd", "manifest.json"):
+            bad = self.root / "bad.neonpack"
+            with zipfile.ZipFile(path) as z, zipfile.ZipFile(bad, "w") as out:
+                for old in z.namelist():
+                    out.writestr(old, z.read(old))
+                out.writestr(name, b"no")
+            with self.assertRaises(PackError):
+                verify_pack(bad, self.pub)
+
+    def test_wrong_key_rejected(self):
+        path = self.pack()
+        other = self.root / "other.key"
+        pub = self.root / "other.pub"
+        subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", str(other)], check=True)
+        subprocess.run(["openssl", "pkey", "-in", str(other), "-pubout", "-out", str(pub)], check=True)
+        with self.assertRaises(PackError):
+            verify_pack(path, pub)
+
+    def test_resume_and_duplicates(self):
+        path = self.pack()
+        payload = path.read_bytes()
+        self.assertEqual(self.begin(len(payload))[4], RECEIVING)
+        self.assertEqual(self.data(0, payload[:80])[5], 80)
+        self.assertEqual(self.data(0, payload[:80])[5], 80)
+        self.assertEqual(self.data(0, b"X" * 80)[3], OFFSET)
+        self.assertEqual(self.data(90, b"X")[3], OFFSET)
+        self.assertEqual(self.data(80, b"X", owner="OTHER")[3], STATE)
+        self.assertEqual(self.data(80, payload[80:90], feeding=True)[3], FEEDING)
+        self.ota.close()
+        self.ota = OTA(self.root / "state", self.pub)
+        self.assertEqual(self.cmd(QUERY)[5], 80)
+        self.assertEqual(self.begin(len(payload))[5], 80)
+        for offset in range(80, len(payload), 100):
+            self.assertEqual(self.data(offset, payload[offset:offset + 100])[3], OK)
+        self.assertEqual(self.cmd(VERIFY)[3], OK)
+        self.wait_phase(VERIFIED)
+        self.assertFalse(self.ota.registry.path.exists())
+        self.assertEqual(self.cmd(INSTALL)[3], OK)
+        self.wait_phase(INSTALLED)
+        self.assertEqual(self.ota.registry.read()["species"]["rainbow_fish"]["active"], "1.0.0")
+
+    def test_install_rollback_and_deactivate(self):
+        self.install(self.pack(), 7)
+        newer = dict(self.spec, color="#55FFFF")
+        self.install(self.pack("1.1.0", spec=newer), 8)
+        registry = self.ota.registry
+        self.assertEqual(registry.read()["species"]["rainbow_fish"]["active"], "1.1.0")
+        frame = SELECT_FRAME.pack(1, SELECT, 8, 1, 0, 0)
+        self.assertEqual(self.send(frame)[3], OK)
+        revision = registry.read()["revision"]
+        self.assertEqual(self.send(frame)[3], OK)
+        self.assertEqual(registry.read()["revision"], revision)
+        self.assertEqual(registry.read()["species"]["rainbow_fish"]["active"], "1.0.0")
+        self.assertEqual(self.send(SELECT_FRAME.pack(1, SELECT, 8, 65535, 65535, 65535))[3], OK)
+        self.assertIsNone(registry.read()["species"]["rainbow_fish"]["active"])
+
+    def test_dependency_failure_keeps_old_registry(self):
+        self.install(self.pack(), 7)
+        before = self.ota.registry.path.read_bytes()
+        self.transfer(self.pack("1.1.0", {"missing_species": "1.0.0"}), 8)
+        self.assertEqual(self.cmd(VERIFY, 8)[3], OK)
+        deadline = time.monotonic() + 8
+        while self.cmd(QUERY, 8)[4] != FAILED and time.monotonic() < deadline:
+            time.sleep(.01)
+        self.assertEqual(self.cmd(QUERY, 8)[4], FAILED)
+        self.assertEqual(self.ota.registry.path.read_bytes(), before)
+
+    def test_cancel_and_limits(self):
+        self.assertEqual(self.begin(0)[3], INVALID)
+        self.assertEqual(self.begin(300000)[3], INVALID)
+        self.assertEqual(self.begin(20)[3], OK)
+        self.assertEqual(self.begin(20, 8)[3], BUSY)
+        self.assertEqual(self.cmd(INSTALL)[3], STATE)
+        self.assertEqual(self.data(0, b"X" * 21)[3], INVALID)
+        self.assertEqual(self.cmd(CANCEL)[4], CANCELLED)
+        self.assertEqual(self.cmd(QUERY)[5], 0)
+        self.assertEqual(self.begin(5, 8)[3], OK)
+
+
+if __name__ == "__main__":
+    unittest.main()
