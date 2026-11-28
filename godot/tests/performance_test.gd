@@ -34,6 +34,9 @@ func _initialize() -> void:
 	var move_total:=0
 	var eco_total:=0
 	var life_total:=0
+	var neighbor_total:=0
+	var food_total:=0
+	var pursuit_total:=0
 	for i in range(3600):
 		if i%15==0:
 			sim.drop_food(float(i%1200),32,"flake")
@@ -42,6 +45,9 @@ func _initialize() -> void:
 		move_total+=sim.movement_us
 		eco_total+=sim.ecology_us
 		life_total+=sim.life_us
+		neighbor_total+=sim.neighbor_solver.worker_us
+		food_total+=sim.food_query_us
+		pursuit_total+=sim.pursuit_us
 		if i%60==0:
 			check(sim.creatures.size()+sim.life.reserved_count()<=100,"population bound")
 			check(sim.foods.size()<=180 and sim.ecology.detritus.size()<=96,"particle bounds")
@@ -52,5 +58,6 @@ func _initialize() -> void:
 	print("stress 3600 ticks elapsed ms: ",Time.get_ticks_msec()-started)
 	samples.sort()
 	print("tick mean components ms: movement %.3f ecology %.3f life %.3f; p50 %.3f p95 %.3f max %.3f" % [move_total/3600000.0,eco_total/3600000.0,life_total/3600000.0,samples[1800]/1000.0,samples[3420]/1000.0,samples[-1]/1000.0])
+	print("AI interval %d; mean neighbor %.3f ms food %.3f ms pursuit %.3f ms" % [sim.decision_interval,neighbor_total/3600000.0,food_total/3600000.0,pursuit_total/3600000.0])
 	print("quality and stress tests: ","PASS" if failures==0 else "FAIL")
 	quit(0 if failures==0 else 1)

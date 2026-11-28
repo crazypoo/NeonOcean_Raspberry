@@ -16,13 +16,21 @@ var results: Array[Vector3]=[]
 var candidates: Array=[]
 var worker_us:=0
 var parallel:=false
+var selected: Array[bool]=[]
+var evaluated:=0
 
-func solve() -> void:
+func solve(tick: int=0,interval: int=1,force: bool=true) -> void:
+	force=force or results.size()!=positions.size()
 	results.resize(positions.size())
+	selected.resize(positions.size())
+	evaluated=0
 	var started:=Time.get_ticks_usec()
 	candidates.resize(positions.size())
 	for index in range(positions.size()):
-		candidates[index]=grid.cached_nearby(positions[index],165.0) if eligible[index] else []
+		selected[index]=force or (tick+index)%interval==0
+		if selected[index]:
+			evaluated+=1
+			candidates[index]=grid.cached_nearby(positions[index],165.0) if eligible[index] else []
 	if parallel and positions.size()>=32:
 		var task:=WorkerThreadPool.add_group_task(solve_one,positions.size(),4,false,"NeonOcean neighbor steering")
 		WorkerThreadPool.wait_for_group_task_completion(task)
@@ -32,6 +40,8 @@ func solve() -> void:
 	worker_us=Time.get_ticks_usec()-started
 
 func solve_one(index: int) -> void:
+	if not selected[index]:
+		return
 	if not eligible[index]:
 		results[index]=Vector3.ZERO
 		return

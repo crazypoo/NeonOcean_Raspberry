@@ -28,6 +28,16 @@ var parallel_neighbors:=OS.get_environment("NEONOCEAN_PARALLEL")=="1"
 var schooling: Array[bool]=[]
 var escape: Array[bool]=[]
 var eligible: Array[bool]=[]
+# Decision cadence only; motion, contacts and ecology retain fixed 30Hz ticks.
+var decision_interval:=clampi(int(OS.get_environment("NEONOCEAN_AI_INTERVAL")) if OS.has_environment("NEONOCEAN_AI_INTERVAL") else 3,1,4)
+var decision_tick:=0
+var previous_signature: Array=[]
+var decision_ids: Array=[]
+var food_by_kind: Dictionary={}
+var food_kind_grids: Dictionary={}
+var pursuit_cache: Dictionary={}
+var food_query_us:=0
+var pursuit_us:=0
 const SIZE := Vector2(1280, 720)
 const STEP := 1.0 / 30.0
 const MAX_FOOD := 180
@@ -47,6 +57,10 @@ func setup(seed_value: int = 42) -> bool:
 	creatures.clear()
 	installed_specs.clear()
 	foods.clear()
+	previous_signature.clear()
+	decision_ids.clear()
+	pursuit_cache.clear()
+	decision_tick=0
 	elapsed = 0.0
 	consumed = 0
 	next_id = 1
@@ -124,9 +138,22 @@ func tick(dt: float = STEP) -> void:
 		fp.x = clampf(fp.x + (sin(elapsed + fp.y * 0.012) * 5.0 + current.x) * dt, 8, SIZE.x - 8)
 		food.pos = fp
 	food_positions.clear()
-	for food in foods:
+	food_by_kind.clear()
+	for i in range(foods.size()):
+		var food: Dictionary=foods[i]
 		food_positions.append(food.pos)
-	food_grid.rebuild(food_positions)
+		var kind: String=food.kind
+		if not food_by_kind.has(kind):
+			food_by_kind[kind]=[]
+		food_by_kind[kind].append(i)
+	# Per-food-kind index eliminates wrong-kind scanning under continuous feeding.
+	for kind in food_by_kind:
+		if not food_kind_grids.has(kind):
+			food_kind_grids[kind]=Grid.new()
+		var local: Array[Vector2]=[]
+		for i in food_by_kind[kind]:
+			local.append(food_positions[i])
+		food_kind_grids[kind].rebuild(local)
 	# Snapshot positions before decisions to avoid update-order bias in schooling.
 	positions.clear()
 	velocities.clear()
@@ -140,6 +167,8 @@ func tick(dt: float = STEP) -> void:
 	escape.clear()
 	eligible.clear()
 	var hunting: bool=life.mode!="view" and ecology.predation_enabled
+	var signature: Array=[hunting]
+	var ids: Array=[]
 	for c in creatures:
 		positions.append(c.pos)
 		velocities.append(c.vel)
@@ -156,6 +185,8 @@ func tick(dt: float = STEP) -> void:
 		schooling.append(school)
 		escape.append(can_escape)
 		eligible.append(Behavior.visible(c.pos,250.0) and not Behavior.ANCHORED.has(shape) and (school or can_escape))
+		ids.append(c.uuid)
+		signature.append([c.spec.id,shape,school,hungry[-1],eligible[-1]])
 	grid.rebuild(positions)
 	neighbor_solver.positions=positions
 	neighbor_solver.velocities=velocities
@@ -169,7 +200,14 @@ func tick(dt: float = STEP) -> void:
 	neighbor_solver.eligible=eligible
 	neighbor_solver.grid=grid
 	neighbor_solver.parallel=parallel_neighbors
-	neighbor_solver.solve()
+	var invalidated: bool=ids!=decision_ids or signature!=previous_signature
+	if invalidated:
+		pursuit_cache.clear()
+	decision_ids=ids
+	previous_signature=signature
+	neighbor_solver.solve(decision_tick,decision_interval,invalidated)
+	food_query_us=0
+	pursuit_us=0
 	for index in range(creatures.size()):
 		var c: Dictionary = creatures[index]
 		var p: Vector2 = positions[index]
@@ -210,15 +248,23 @@ func tick(dt: float = STEP) -> void:
 				desired=(Vector2(goal.pos)-p).normalized()*speed*1.3
 				c.action="pursuit"
 			else:
-				var closest := 180.0*180.0
-				for j in grid.cached_nearby(p,180.0):
-					if j==index or species_ids[j]==species_ids[index] or not shape_diets[index].has(shapes[j]):
-						continue
-					var dist: float = p.distance_squared_to(positions[j])
-					if dist<closest:
-						closest=dist
-						desired=(positions[j]-p).normalized()*speed*1.3
-						c.action="pursuit"
+				var pursuit_started:=Time.get_ticks_usec()
+				var target_index: int=int(pursuit_cache.get(c.uuid,-1))
+				if invalidated or (decision_tick+index)%decision_interval==0 or (target_index>=0 and (target_index>=positions.size() or p.distance_squared_to(positions[target_index])>=32400.0)):
+					var closest:=32400.0
+					target_index=-1
+					for j in grid.cached_nearby(p,180.0):
+						if j==index or species_ids[j]==species_ids[index] or not shape_diets[index].has(shapes[j]):
+							continue
+						var dist: float=p.distance_squared_to(positions[j])
+						if dist<closest:
+							closest=dist
+							target_index=j
+					pursuit_cache[c.uuid]=target_index
+				if target_index>=0:
+					desired=(positions[target_index]-p).normalized()*speed*1.3
+					c.action="pursuit"
+				pursuit_us+=Time.get_ticks_usec()-pursuit_started
 		# Periodic surface visit (visual, not respiratory physiology).
 		if Behavior.BREATHERS.has(shape) and fposmod(elapsed + float(c.phase) * 4.0, 28.0) < 6.0:
 			desired.y = -speed
@@ -234,16 +280,23 @@ func tick(dt: float = STEP) -> void:
 		var target: Dictionary = {}
 		var best := 260.0 * 260.0
 		if not foods.is_empty() and not spec.food.is_empty() and not offscreen and not fleeing and c.action not in ["surface","retreat"] and float(c.satiety) < 95.0:
-			var candidates: Array[int]=food_grid.nearby(p,260.0)
-			candidates.sort() # Preserve original tie-breaking and consumption order.
-			for food_index in candidates:
-				var food: Dictionary=foods[food_index]
-				if food.used or not spec.food.has(food.kind):
+			var food_started:=Time.get_ticks_usec()
+			var best_index:=2147483647
+			for kind in spec.food:
+				if not food_by_kind.has(kind):
 					continue
-				var distance_sq: float = p.distance_squared_to(food.pos)
-				if distance_sq < best:
-					best = distance_sq
-					target = food
+				var indices: Array=food_by_kind[kind]
+				for local_index in food_kind_grids[kind].cached_nearby(p,260.0):
+					var food_index: int=indices[local_index]
+					var food: Dictionary=foods[food_index]
+					if food.used:
+						continue
+					var distance_sq: float=p.distance_squared_to(food.pos)
+					if distance_sq<best or (distance_sq==best and not target.is_empty() and food_index<best_index):
+						best=distance_sq
+						best_index=food_index
+						target=food
+			food_query_us+=Time.get_ticks_usec()-food_started
 		if not target.is_empty():
 			var fp: Vector2 = target.pos
 			if not anchored:
@@ -314,3 +367,4 @@ func tick(dt: float = STEP) -> void:
 	ecology_us=ecological-moved
 	life_us=finished-ecological
 	tick_us=finished-started
+	decision_tick+=1
