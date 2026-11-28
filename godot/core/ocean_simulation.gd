@@ -186,9 +186,14 @@ func tick(dt: float = STEP) -> void:
 			if not offscreen and p.y <= float(spec.min_y) + 12.0 and elapsed - float(c.last_action) > 20.0:
 				c.last_action = elapsed
 				ocean_event.emit({"type":"creature.surface", "id":c.id, "position":p, "text":"puff"})
+		# Retreat has priority over foraging/courtship, but not immediate escape or surfacing.
+		if life.mode!="view" and not anchored and not offscreen and not fleeing and c.action!="surface" and ecology.territory_enabled and ecology.territory.retreats.has(c.uuid):
+			var retreat_goal: Dictionary = ecology.territory.goal(c)
+			desired=(Vector2(retreat_goal.pos)-p).limit_length(speed*1.2)
+			c.action="retreat"
 		var target: Dictionary = {}
 		var best := 260.0 * 260.0
-		if not offscreen and not fleeing and c.action != "surface" and float(c.satiety) < 95.0:
+		if not offscreen and not fleeing and c.action not in ["surface","retreat"] and float(c.satiety) < 95.0:
 			for food in foods:
 				if food.used or not spec.food.has(food.kind):
 					continue

@@ -29,7 +29,7 @@ func add_site(id: String, kind: String, pos: Vector2, radius: float, source: Str
 	for site in sites:
 		if site.id==id:
 			return false
-	sites.append({"id":id,"kind":kind,"pos":pos,"radius":radius,"owner":"","source":source})
+	sites.append({"id":id,"kind":kind,"pos":pos,"radius":radius,"owner":"","source":source,"away_since":-1.0})
 	return true
 
 func matches(c: Dictionary, site: Dictionary) -> bool:
@@ -118,7 +118,20 @@ func step(sim, live: Dictionary, social, dt: float) -> void:
 	for site in sites:
 		if site.owner!="" and (not live.has(site.owner) or not matches(live[site.owner],site)):
 			site.owner = ""
+			site.away_since = -1.0
 			contests.erase(site.id)
+		if site.owner!="" and not contests.has(site.id):
+			var current_owner: Dictionary = live[site.owner]
+			if current_owner.pos.distance_to(home_position(current_owner,site))>float(site.radius)+100.0:
+				if float(site.away_since)<0.0:
+					site.away_since=clock
+				elif clock-float(site.away_since)>=25.0:
+					site.owner=""
+					site.away_since=-1.0
+					cooldowns[current_owner.uuid]=clock+12.0
+					sim.life.emit(sim,"creature.territory.release",current_owner,"Leaving",{"site":site.id})
+			else:
+				site.away_since=-1.0
 		if contests.has(site.id):
 			var duel: Dictionary = contests[site.id]
 			var a: Dictionary = live.get(duel.owner,{})
@@ -144,6 +157,7 @@ func step(sim, live: Dictionary, social, dt: float) -> void:
 			sim.life.emit(sim,"creature.territory.clash",winner,"CLASH!",{"opponent":loser.uuid,"site":site.id})
 			if winner.uuid!=a.uuid:
 				site.owner = winner.uuid
+				site.away_since = -1.0
 				takeovers += 1
 				sim.life.emit(sim,"creature.territory.takeover",winner,"Mine!",{"site":site.id})
 			retreat(loser,site)
@@ -158,6 +172,7 @@ func step(sim, live: Dictionary, social, dt: float) -> void:
 				continue
 			if site.owner=="":
 				site.owner = c.uuid
+				site.away_since = -1.0
 				sim.life.emit(sim,"creature.territory.claim",c,"Home!",{"site":site.id})
 				break
 			var owner: Dictionary = live[site.owner]

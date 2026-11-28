@@ -107,6 +107,47 @@ func territory_case() -> void:
 	sim.ecology.step(sim)
 	check(ter.sites[0].owner!=b.uuid,"dead or removed owner released")
 
+func guard_and_release_case() -> void:
+	var sim=Sim.new()
+	sim.setup(77)
+	var parent: Dictionary=pick(sim,"clownfish")[0]
+	var shark: Dictionary=pick(sim,"shark")[0]
+	sim.creatures.assign([parent,shark])
+	place(parent,Vector2(680,440))
+	place(shark,Vector2(500,440))
+	var child: Dictionary=sim.spawn_child(parent.spec,Vector2(610,440),[parent.uuid],parent.genome,1)
+	place(child,Vector2(610,440))
+	parent.satiety=95.0
+	sim.ecology.step(sim)
+	check(sim.ecology.guard_targets.get(parent.uuid,"")==child.uuid,"juvenile threat creates guard goal")
+	check(sim.ecology.steering(parent,{child.uuid:child}).get("action","")=="guard","parent guard steering")
+	check(sim.ecology.social.relationship(parent,child).get("family","")=="parent_child","parent child relation")
+	var release=Sim.new()
+	release.setup(78)
+	var crab: Dictionary=pick(release,"crab")[0]
+	release.creatures.assign([crab])
+	place(crab,Vector2(350,650))
+	release.ecology.step(release)
+	var ter=release.ecology.territory
+	check(ter.sites[0].owner==crab.uuid,"owner established")
+	crab.pos=Vector2(900,650)
+	for i in range(132):
+		release.ecology.step(release)
+	check(ter.sites[0].owner=="" and has_event(release,"creature.territory.release"),"abandoned territory released")
+
+func single_capture_case() -> void:
+	var sim=Sim.new()
+	sim.setup(79)
+	var shark: Dictionary=pick(sim,"shark")[0]
+	var seal: Dictionary=pick(sim,"seal")[0]
+	var fish: Dictionary=pick(sim,"neon_fish")[0]
+	sim.creatures.assign([shark,seal,fish])
+	place(shark,Vector2(590,320))
+	place(seal,Vector2(615,320))
+	place(fish,Vector2(600,320))
+	sim.ecology.step(sim)
+	check(sim.ecology.captures==1,"shared prey captured once by independent predators")
+
 func mutualism_case() -> void:
 	var sim=Sim.new()
 	sim.setup(44)
@@ -169,6 +210,8 @@ func _initialize() -> void:
 	predator_case("view",false,true)
 	pack_case()
 	territory_case()
+	guard_and_release_case()
+	single_capture_case()
 	mutualism_case()
 	water_case()
 	print("ecosystem and territory tests: ","PASS" if failures==0 else "FAIL")

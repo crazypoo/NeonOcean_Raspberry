@@ -213,7 +213,7 @@ func plan_guards(sim, live: Dictionary) -> void:
 func plan_hunts(sim, live: Dictionary) -> void:
 	var orcas: Array[Dictionary] = []
 	for c in sim.creatures:
-		if float(c.satiety)>=80.0 or float(c.energy)<20.0 or hunt_cooldown.has(c.uuid) or c.action in ["escape","surface"] or c.stage=="juvenile" or not Behavior.visible(c.pos,100.0):
+		if float(c.satiety)>=80.0 or float(c.energy)<20.0 or hunt_cooldown.has(c.uuid) or c.action in ["escape","surface","retreat"] or c.stage=="juvenile" or not Behavior.visible(c.pos,100.0):
 			continue
 		var near: Array = []
 		for j in grid.nearby(c.pos,180.0):

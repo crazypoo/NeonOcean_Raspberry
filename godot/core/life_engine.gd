@@ -205,6 +205,10 @@ func step(sim) -> void:
 		var p := profile(c)
 		c.age_seconds += 1.0
 		var age: float = c.age_seconds
+		if natural_death and not c.protected and (age>=float(p[2]) or float(c.health)<=0.0):
+			dead.append(c.uuid)
+			record_death(sim,c,"age" if age>=float(p[2]) else "health")
+			continue
 		c.stage = "juvenile" if age<float(p[1]) else ("elder" if age>=float(p[2])*0.8 else "adult")
 		var passive: bool = c.spec.food.is_empty()
 		c.satiety = clampf(float(c.satiety)+(0.12 if passive else -0.025),0.0,100.0)
@@ -279,7 +283,7 @@ func step(sim) -> void:
 		var b: Dictionary = by_id.get(pair.b,{})
 		var valid: bool = not a.is_empty() and not b.is_empty()
 		if valid:
-			valid = a.action!="escape" and b.action!="escape" and float(a.health)>=65.0 and float(b.health)>=65.0 and float(a.satiety)>=50.0 and float(b.satiety)>=50.0
+			valid = a.action not in ["escape","retreat"] and b.action not in ["escape","retreat"] and float(a.health)>=65.0 and float(b.health)>=65.0 and float(a.satiety)>=50.0 and float(b.satiety)>=50.0
 		if not valid or clock>=float(pair.expires) or not breeding_enabled:
 			for c in [a,b]:
 				if not c.is_empty():
