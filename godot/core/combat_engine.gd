@@ -4,11 +4,13 @@ const Life=preload("res://core/life_engine.gd")
 const LARGE=["whale","humpback","sperm","pilot","orca","shark"]
 const WHALES=["whale","humpback","sperm"]
 var intensity:int=2
+var encounter_clock:float=0.0
 var goals:Dictionary={}
 var strikes:int=0
 var defenses:int=0
 var interventions:int=0
 func reset() -> void:
+	encounter_clock=0.0
 	goals.clear()
 	strikes=0
 	defenses=0
@@ -20,12 +22,16 @@ func recovering(c:Dictionary,clock:float) -> bool:
 func attack_interval() -> float:
 	return [10.0,8.0,5.0,3.5][intensity]
 func is_large_encounter(a:Dictionary,b:Dictionary) -> bool:
-	return a.spec.shape in LARGE and b.spec.shape in LARGE
+	return (a.spec.shape in LARGE and b.spec.shape in LARGE) or is_turtle_encounter(a,b)
+func is_turtle_encounter(a:Dictionary,b:Dictionary) -> bool:
+	return a.spec.shape=="orca" and b.spec.shape=="turtle"
 func requires_pack(a:Dictionary,b:Dictionary) -> bool:
 	return a.spec.shape=="orca" and b.spec.shape in WHALES and b.stage!="juvenile"
 func power(c:Dictionary) -> float:
 	return float(c.spec.scale)*Life.size_factor(c)*maxf(0.2,float(c.health)/100.0)*maxf(0.3,float(c.energy)/100.0)*(0.8+float(c.genome.boldness)*0.4)
 func can_target(a:Dictionary,b:Dictionary,live:Dictionary) -> bool:
+	if is_turtle_encounter(a,b):
+		return float(a.health)>=40.0 and float(a.energy)>=30.0 and not recovering(b, encounter_clock)
 	if a.spec.shape!="orca" or not b.spec.shape in LARGE:
 		return true
 	if a.health<40.0 or a.energy<30.0:
@@ -39,6 +45,9 @@ func can_target(a:Dictionary,b:Dictionary,live:Dictionary) -> bool:
 	return false
 func attack_damage(a:Dictionary,b:Dictionary,team:int) -> float:
 	var ratio:=power(a)*sqrt(float(team))/maxf(0.2,power(b))
+	if is_turtle_encounter(a,b):
+		# Shell reduces the damage of a single encounter; pack multiplier is applied by ecology.
+		return clampf(9.0*ratio*[0.0,0.65,1.0,1.3][intensity],3.0,15.0)
 	return clampf(20.0*ratio*[0.0,0.65,1.0,1.3][intensity],7.0,38.0)
 func goal(c:Dictionary,live:Dictionary,clock:float) -> Dictionary:
 	if recovering(c,clock):
@@ -129,5 +138,5 @@ func resolve(sim,live:Dictionary,eco) -> void:
 func record_strike(sim,a:Dictionary,b:Dictionary,team:int,clock:float) -> void:
 	strikes+=1
 	sim.life.emit(sim,"creature.eco.strike",a,"Pack attack!" if team>1 else "Strike!",{"target":b.uuid,"team":team})
-	if float(b.health)>0.0 and (float(b.health)<45.0 or float(b.energy)<25.0):
+	if float(b.health)>0.0 and (is_turtle_encounter(a,b) or float(b.health)<45.0 or float(b.energy)<25.0):
 		retreat(b,a,clock)

@@ -21,6 +21,7 @@ func place(c:Dictionary,p:Vector2,satiety:float=50.0) -> void:
 func _initialize() -> void:
 	var sim=Sim.new()
 	sim.setup(42)
+	var original_turtle:Dictionary=pick(sim,"sea_turtle")[0]
 	var orcas:=pick(sim,"orca",2)
 	var whale:Dictionary=pick(sim,"blue_whale")[0]
 	var hump:Dictionary=pick(sim,"humpback_whale")[0]
@@ -108,5 +109,17 @@ func _initialize() -> void:
 	place(shark,Vector2(610,320))
 	sim.ecology.step(sim)
 	check(shark.health==100.0 and sim.ecology.combat.strikes==0,"combat off")
+	# Isolate a turtle encounter; protected/pet individuals must survive and retreat.
+	var turtle:Dictionary=original_turtle
+	sim.ecology.reset()
+	orcas[0].erase("combat_recover_until")
+	place(orcas[0],Vector2(600,320),30.0)
+	place(turtle,Vector2(610,320),95.0)
+	sim.creatures.assign([orcas[0],turtle])
+	sim.ecology.combat.intensity=2
+	sim.ecology.step(sim)
+	check(sim.ecology.combat.strikes==1 and turtle.health<100.0 and turtle.health>0.0,"orca turtle nonlethal encounter")
+	check(sim.ecology.combat.recovering(turtle,sim.ecology.clock),"turtle retreats after encounter")
+	check(not sim.ecology.combat.can_target(orcas[0],turtle,{}),"turtle protected during retreat")
 	print("marine combat tests: ","FAIL" if failed else "PASS")
 	quit(1 if failed else 0)

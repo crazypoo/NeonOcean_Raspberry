@@ -9,7 +9,7 @@ const Grid = preload("res://core/spatial_grid.gd")
 const DIET := {
 	"fish":["zoo"],"clownfish":["zoo"],"seahorse":["krill","zoo"],
 	"shark":["fish","clownfish","krill","squid","seal"],
-	"orca":["fish","clownfish","squid","seal","shark","whale","humpback","pilot","sperm"],
+	"orca":["fish","clownfish","squid","seal","shark","whale","humpback","pilot","sperm","turtle"],
 	"whale":["krill","zoo"],"humpback":["krill","zoo","fish"],"pilot":["squid","fish"],"sperm":["squid","fish"],"dolphin":["fish","squid"],"seal":["fish","squid","krill"],
 	"turtle":["seaweed","jelly"],"squid":["fish","shrimp","krill"],"octopus":["shrimp","crab","snail"],
 	"shrimp":["phyto","zoo"],"krill":["phyto"],"crab":["snail","shrimp"],"hermit":["seaweed"],
@@ -155,6 +155,7 @@ func step(sim, dt: float = STEP) -> void:
 	if sim.life.mode=="view":
 		return
 	clock+=dt
+	combat.encounter_clock=clock
 	var live: Dictionary = {}
 	var positions: Array[Vector2] = []
 	for c in sim.creatures:
