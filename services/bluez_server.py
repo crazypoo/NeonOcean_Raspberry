@@ -12,6 +12,7 @@ from gi.repository import GLib
 
 from .feeding import Feeding, ack, VERSION, BEGIN, STREAM, END
 from .ipc import EngineClient
+from .scenes import Scenes
 from .ota import OTA, MAX_FRAME, DATA as OTA_DATA, BEGIN as OTA_BEGIN, QUERY as OTA_QUERY, VERIFY as OTA_VERIFY, INSTALL as OTA_INSTALL, CANCEL as OTA_CANCEL, SELECT as OTA_SELECT, ACK_FRAME as OTA_ACK_FRAME, CATALOG as OTA_CATALOG, SELECT_CATALOG as OTA_SELECT_CATALOG
 
 BLUEZ = "org.bluez"
@@ -30,6 +31,10 @@ OTA_SERVICE = "8d7e0010-6b5a-4c99-a110-4e454f4e0001"
 OTA_CONTROL = "8d7e0011-6b5a-4c99-a110-4e454f4e0001"
 OTA_STREAM = "8d7e0012-6b5a-4c99-a110-4e454f4e0001"
 OTA_STATUS = "8d7e0013-6b5a-4c99-a110-4e454f4e0001"
+SCENE_SERVICE = "8d7e0020-6b5a-4c99-a110-4e454f4e0001"
+SCENE_CONTROL = "8d7e0021-6b5a-4c99-a110-4e454f4e0001"
+SCENE_DATA = "8d7e0022-6b5a-4c99-a110-4e454f4e0001"
+SCENE_STATUS = "8d7e0023-6b5a-4c99-a110-4e454f4e0001"
 
 
 class NotPermitted(dbus.DBusException):
@@ -79,7 +84,9 @@ class Characteristic(Object):
         self.app, self.uuid, self.flags, self.role = app, uuid, flags, role
         self.notifying = False
         self.service = service or app.service
-        self.value = ack() if role == "status" else bytes([VERSION, 3 if app.ota else 1])
+        self.value = ack() if role == "status" else bytes([VERSION, 1 | (2 if app.ota else 0) | (4 if app.scenes else 0)])
+        if role == "scene_status":
+            self.value = app.scenes.ack(0,0)
         if role == "ota_status":
             self.value = OTA_ACK_FRAME.pack(1, 144, 0, 0, 0, 0, 0)
         super().__init__(app.bus, self.service.path + "/char" + str(index), CHAR)
@@ -87,16 +94,16 @@ class Characteristic(Object):
     def properties(self):
         props = {"UUID": self.uuid, "Service": dbus.ObjectPath(self.service.path),
                  "Flags": dbus.Array(self.flags, signature="s")}
-        if self.role in ("status", "info", "ota_status"):
+        if self.role in ("status", "info", "ota_status", "scene_status"):
             props["Value"] = byte_array(self.value)
-        if self.role in ("status", "ota_status"):
+        if self.role in ("status", "ota_status", "scene_status"):
             props["Notifying"] = dbus.Boolean(self.notifying)
         return props
 
     @dbus.service.method(CHAR, in_signature="a{sv}", out_signature="ay")
     def ReadValue(self, options):
         self.app.authorize(options)
-        if self.role not in ("status", "info", "ota_status"):
+        if self.role not in ("status", "info", "ota_status", "scene_status"):
             raise NotPermitted("not readable")
         offset = int(options.get("offset", 0))
         if offset > len(self.value):
@@ -109,8 +116,14 @@ class Characteristic(Object):
         raw = bytes(value)
         if int(options.get("offset", 0)) or options.get("prepare-authorize"):
             raise NotPermitted("prepared/offset writes unsupported")
-        if len(raw) < 2 or len(raw) > (MAX_FRAME if self.role == "ota_data" else 20):
+        if len(raw) < 2 or len(raw) > (MAX_FRAME if self.role in ("ota_data","scene_data") else 20):
             raise InvalidArgs("invalid compact frame")
+        if self.role in ("scene_control","scene_data"):
+            if raw[1] not in ((33,) if self.role=="scene_data" else (32,34,35,36)):
+                raise InvalidArgs("opcode on wrong scene characteristic")
+            self.app.feeding.expire()
+            self.app.scene_status.publish(self.app.scenes.handle(self.app.allowed,raw,self.app.feeding.active is not None))
+            return
         if self.role in ("ota_control", "ota_data"):
             permitted = (OTA_DATA,) if self.role == "ota_data" else (OTA_BEGIN, OTA_QUERY, OTA_VERIFY, OTA_INSTALL, OTA_CANCEL, OTA_SELECT, OTA_CATALOG, OTA_SELECT_CATALOG)
             if raw[1] not in permitted:
@@ -132,7 +145,7 @@ class Characteristic(Object):
 
     @dbus.service.method(CHAR, in_signature="", out_signature="")
     def StartNotify(self):
-        if self.role not in ("status", "ota_status"):
+        if self.role not in ("status", "ota_status", "scene_status"):
             raise NotPermitted("not notifiable")
         self.notifying = True
         self.PropertiesChanged(CHAR, {"Notifying": dbus.Boolean(True)}, [])
@@ -149,10 +162,11 @@ class Characteristic(Object):
 
 
 class Application(dbus.service.Object):
-    def __init__(self, bus, allowed, feeding, ota=None):
+    def __init__(self, bus, allowed, feeding, ota=None, scenes=None):
         super().__init__(bus, BASE)
         self.bus, self.allowed, self.feeding = bus, allowed, feeding
         self.ota = ota
+        self.scenes = scenes
         self.service = Service(bus)
         self.chars = [
             Characteristic(self, 0, CONTROL, ["write", "encrypt-write"], "control"),
@@ -171,6 +185,15 @@ class Application(dbus.service.Object):
                 Characteristic(self, 2, OTA_STATUS, ["read", "notify", "encrypt-read"], "ota_status", service),
             ])
             self.ota_status = self.chars[-1]
+        if scenes is not None:
+            service = Service(bus, 2, SCENE_SERVICE)
+            self.services.append(service)
+            self.chars.extend([
+                Characteristic(self,0,SCENE_CONTROL,["write","encrypt-write"],"scene_control",service),
+                Characteristic(self,1,SCENE_DATA,["write","encrypt-write"],"scene_data",service),
+                Characteristic(self,2,SCENE_STATUS,["read","notify","encrypt-read"],"scene_status",service),
+            ])
+            self.scene_status=self.chars[-1]
 
     @dbus.service.method(OM, out_signature="a{oa{sa{sv}}}")
     def GetManagedObjects(self):
@@ -227,7 +250,9 @@ def main():
         if not args.ota_root or not os.path.isfile(args.ota_public_key):
             parser.error("OTA requires a resource directory and existing public key")
         ota = OTA(args.ota_root, args.ota_public_key)
-    app = Application(bus, args.allow_address.upper(), Feeding(client.drop), ota)
+    scene_root=os.getenv("NEONOCEAN_SCENE_ROOT","")
+    scenes=Scenes(scene_root,args.ota_root or None) if scene_root else None
+    app = Application(bus, args.allow_address.upper(), Feeding(client.drop), ota, scenes)
     adv = Advertisement(bus, "NeonOcean")
     adapter = bus.get_object(BLUEZ, "/org/bluez/" + args.adapter)
     gatt = dbus.Interface(adapter, "org.bluez.GattManager1")

@@ -1,0 +1,194 @@
+extends RefCounted
+## One living world; scene activation never deletes existing individuals.
+var presets: Dictionary = {}
+var catalog: Dictionary = {}
+var state: Dictionary = {}
+var active: Dictionary = {}
+var visual: Dictionary = {}
+var preview: Dictionary = {}
+var sim
+var path := ""
+var ota_path := ""
+var timer := 0.0
+var manual_id := ""
+var last_key := ""
+var revision: int = 0
+var missing: Array[String] = []
+var transition: float = 1.0
+var previous_background := Color("#02070c")
+
+func start(simulation) -> void:
+	sim=simulation
+	var raw = JSON.parse_string(FileAccess.get_file_as_string("res://data/scenes.json"))
+	for scene in raw:
+		presets[scene.id]=scene
+	catalog=presets.duplicate(true)
+	var root := OS.get_environment("NEONOCEAN_SCENE_ROOT")
+	if not root.is_empty():
+		path=root.path_join("scenes.json")
+	var ota_root := OS.get_environment("NEONOCEAN_OTA_ROOT")
+	if not ota_root.is_empty():
+		ota_path=ota_root.path_join("registry.json")
+	refresh()
+
+func read_json(file_path: String, limit: int) -> Dictionary:
+	if file_path.is_empty():
+		return {}
+	var file := FileAccess.open(file_path,FileAccess.READ)
+	if file==null or file.get_length()>limit:
+		return {}
+	var raw = JSON.parse_string(file.get_as_text())
+	return raw if raw is Dictionary else {}
+
+func poll(delta: float) -> void:
+	transition=minf(1.0,transition+delta*2.0)
+	timer+=delta
+	if timer>=1.0:
+		timer=0.0
+		refresh()
+
+func valid(scene: Variant) -> bool:
+	if not scene is Dictionary:
+		return false
+	for k in ["visual","environment","rules","population"]:
+		if not scene.get(k) is Dictionary:
+			return false
+	return scene.get("id") is String and scene.get("decorations") is Array and scene.get("schemaVersion")==1
+
+func refresh() -> void:
+	catalog=presets.duplicate(true)
+	var registry := read_json(ota_path,524288)
+	for sid in registry.get("scenes",{}):
+		var item: Dictionary=registry.scenes[sid]
+		if item.get("active")!=null and not presets.has(sid):
+			var record: Dictionary=item.versions.get(item.active,{})
+			if valid(record.get("spec")):
+				catalog[sid]=record.spec
+	var disk := read_json(path,262144)
+	if not disk.is_empty() and disk.get("schemaVersion")==1:
+		if int(disk.get("revision",0))!=revision:
+			manual_id=""
+		state=disk
+		revision=int(state.get("revision",0))
+	for sid in state.get("custom",{}):
+		if valid(state.custom[sid]) and not presets.has(sid):
+			catalog[sid]=state.custom[sid]
+	var sid: String=state.get("active","mixed_ocean")
+	var schedule: Array=state.get("schedule",[])
+	if not schedule.is_empty():
+		var now := Time.get_time_dict_from_system()
+		sid=scheduled_id(schedule,int(now.hour)*60+int(now.minute),sid)
+	if not manual_id.is_empty():
+		sid=manual_id
+	var scene: Dictionary=catalog.get(sid,presets["mixed_ocean"])
+	var key := JSON.stringify(scene)
+	if key!=last_key:
+		apply(scene)
+		last_key=key
+	var p: Dictionary=state.get("preview",{})
+	var next_preview: Dictionary={}
+	if float(p.get("until",0))>Time.get_unix_time_from_system() and valid(p.get("scene")) and manual_id.is_empty():
+		next_preview=p.scene
+	if next_preview!=preview:
+		previous_background=background()
+		transition=0.0
+		preview=next_preview
+	visual=preview.visual if not preview.is_empty() else active.visual
+
+static func scheduled_id(entries: Array, minute: int, fallback: String) -> String:
+	if entries.is_empty():
+		return fallback
+	var result: String=entries[-1].id
+	for entry in entries:
+		if int(entry.minute)<=minute:
+			result=entry.id
+	return result
+
+func cycle() -> void:
+	var ids: Array=catalog.keys()
+	var index: int=ids.find(active.id)
+	manual_id=ids[(index+1)%ids.size()]
+	refresh()
+
+func apply(scene: Dictionary) -> void:
+	if not visual.is_empty():
+		previous_background=background()
+	transition=0.0
+	active=scene.duplicate(true)
+	visual=active.visual
+	var e: Dictionary=active.environment
+	var r: Dictionary=active.rules
+	sim.current=Vector2(float(e.currentX),float(e.currentY))
+	sim.ecology.temperature=float(e.temperature)
+	sim.ecology.salinity=float(e.salinity)
+	sim.ecology.aeration=float(e.aeration)
+	sim.ecology.light=float(e.light)
+	sim.life.set_mode(r.mode)
+	sim.life.breeding_enabled=bool(r.breeding) and r.mode!="view"
+	sim.life.genetics_enabled=bool(r.genetics) and r.mode!="view"
+	sim.ecology.predation_enabled=r.predation
+	sim.ecology.lethal_predation=r.lethal
+	sim.ecology.territory_enabled=r.territory
+	sim.ecology.symbiosis_enabled=r.symbiosis
+	sim.ecology.environment_enabled=r.environment
+	# Retain unchanged territory records; remove only scene-owned changed shelters.
+	var ter=sim.ecology.territory
+	var wanted: Dictionary={}
+	for d in active.decorations:
+		if d.kind in ["cave","shell","weed","anemone"]:
+			wanted[d.id]=d
+	for i in range(ter.sites.size()-1,-1,-1):
+		var site: Dictionary=ter.sites[i]
+		if site.source!="":
+			continue
+		var d: Dictionary=wanted.get(site.id,{})
+		var same: bool=not d.is_empty() and site.kind==d.kind and Vector2(site.pos).is_equal_approx(Vector2(float(d.x)*1280,float(d.y)*720)) and is_equal_approx(float(site.radius),float(d.radius))
+		if same:
+			wanted.erase(site.id)
+		else:
+			ter.contests.erase(site.id)
+			ter.sites.remove_at(i)
+	for id in wanted:
+		var d: Dictionary=wanted[id]
+		ter.add_site(id,d.kind,Vector2(float(d.x)*1280,float(d.y)*720),float(d.radius))
+	var definitions: Dictionary={}
+	var raw=JSON.parse_string(FileAccess.get_file_as_string("res://data/species.json"))
+	for spec in raw:
+		definitions[spec.id]=spec
+	definitions.merge(sim.installed_specs,true)
+	missing.clear()
+	for id in active.population:
+		if not definitions.has(id):
+			missing.append(id)
+			continue
+		var n:=0
+		for c in sim.creatures:
+			if c.spec.id==id:
+				n+=1
+		var spec: Dictionary=definitions[id].duplicate(true)
+		spec.count=maxi(0,int(active.population[id])-n)
+		sim._spawn_species(spec)
+	print("NeonOcean scene applied ",active.id," missing species ",missing.size())
+
+func background() -> Color:
+	if visual.is_empty():
+		return Color("#02070c")
+	return previous_background.lerp(Color(str(visual.background)),transition)
+
+func daylight() -> float:
+	if visual.is_empty() or not visual.dayNight:
+		return 1.0
+	var now := Time.get_time_dict_from_system()
+	var hour := float(now.hour)+float(now.minute)/60.0
+	return 0.45+0.55*maxf(0.0,sin((hour-6.0)*PI/12.0))
+
+func decorations() -> Array:
+	var source: Dictionary=preview if not preview.is_empty() else active
+	var result: Array=source.get("decorations",[]).duplicate(true)
+	result.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return int(a.z)<int(b.z))
+	return result
+
+func shows_event(kind: String) -> bool:
+	var parts := kind.split(".")
+	var category: String=parts[1] if parts.size()>1 and parts[1] in ["feeding","life","territory","eco"] else "other"
+	return visual.is_empty() or visual.expressions.has(category)

@@ -18,6 +18,7 @@ var rng := RandomNumberGenerator.new()
 var elapsed: float = 0.0
 var consumed: int = 0
 var next_id: int = 1
+var current := Vector2.ZERO
 
 func setup(seed_value: int = 42) -> bool:
 	rng.seed = seed_value
@@ -29,6 +30,7 @@ func setup(seed_value: int = 42) -> bool:
 	elapsed = 0.0
 	consumed = 0
 	next_id = 1
+	current=Vector2.ZERO
 	var raw = JSON.parse_string(FileAccess.get_file_as_string("res://data/species.json"))
 	if not raw is Array:
 		return false
@@ -97,8 +99,8 @@ func tick(dt: float = STEP) -> void:
 	for food in foods:
 		food.age += dt
 		var fp: Vector2 = food.pos
-		fp.y = minf(SIZE.y - 26, fp.y + float(food.speed) * dt)
-		fp.x = clampf(fp.x + sin(elapsed + fp.y * 0.012) * dt * 5.0, 8, SIZE.x - 8)
+		fp.y = minf(SIZE.y - 26, fp.y + maxf(5.0,float(food.speed)+current.y) * dt)
+		fp.x = clampf(fp.x + (sin(elapsed + fp.y * 0.012) * 5.0 + current.x) * dt, 8, SIZE.x - 8)
 		food.pos = fp
 	# Snapshot positions before decisions to avoid update-order bias in schooling.
 	var positions: Array[Vector2] = []
@@ -241,6 +243,8 @@ func tick(dt: float = STEP) -> void:
 			desired.y += (low - p.y) * 2.0
 		elif p.y > high:
 			desired.y -= (p.y - high) * 2.0
+		if not anchored:
+			desired += current
 		if anchored:
 			desired = Vector2.ZERO
 			v = Vector2.ZERO

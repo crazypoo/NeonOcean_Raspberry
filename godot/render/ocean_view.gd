@@ -7,6 +7,8 @@ const FeedingIPC = preload("res://core/feeding_ipc.gd")
 var feeding_ipc = FeedingIPC.new()
 const ResourceCatalog = preload("res://core/resource_catalog.gd")
 var resource_catalog = ResourceCatalog.new()
+const SceneEngine = preload("res://core/scene_engine.gd")
+var scenes = SceneEngine.new()
 var accumulator: float = 0.0
 var visual_time: float = 0.0
 var expressions: Array[Dictionary] = []
@@ -24,10 +26,16 @@ func _ready() -> void:
 	Engine.max_fps = 60
 	feeding_ipc.start(sim)
 	resource_catalog.start(sim)
+	scenes.start(sim)
+	scale_mode=int(scenes.visual.scale)
 
 func _process(delta: float) -> void:
 	feeding_ipc.poll()
 	resource_catalog.poll(delta)
+	var before: Dictionary=scenes.visual
+	scenes.poll(delta)
+	if before!=scenes.visual:
+		scale_mode=int(scenes.visual.scale)
 	visual_time += delta
 	accumulator = minf(accumulator + delta, 0.2)
 	while accumulator >= Simulation.STEP:
@@ -39,6 +47,8 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _on_event(event: Dictionary) -> void:
+	if not scenes.shows_event(str(event.type)):
+		return
 	# Birth/brood/courtship/death get priority over routine feeding labels.
 	var important: bool = str(event.type) in ["creature.life.birth","creature.life.brood","creature.life.courtship","creature.life.mutation","creature.life.death","creature.territory.clash","creature.territory.takeover","creature.eco.capture"]
 	if expressions.size() >= 6:
@@ -76,6 +86,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				sim.life.set_mode(Simulation.Life.MODES[(index+1)%3])
 			KEY_F7:
 				territory_visible = not territory_visible
+			KEY_F8:
+				scenes.cycle()
+				scale_mode=int(scenes.visual.scale)
 			KEY_ESCAPE:
 				if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN:
 					DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
@@ -83,8 +96,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					get_tree().quit()
 
 func glow(points: PackedVector2Array, color: Color, width: float = 2.4) -> void:
-	draw_polyline(points, Color(color, 0.10), width * 3.8, true)
-	draw_polyline(points, Color(color, 0.24), width * 2.0, true)
+	var glow_level: float=float(scenes.visual.get("glow",1.0))
+	if glow_level>0.0:
+		draw_polyline(points, Color(color, 0.10*glow_level), width * 3.8, true)
+		draw_polyline(points, Color(color, 0.24*glow_level), width * 2.0, true)
 	draw_polyline(points, color, width, true)
 
 func path(coords: Array, color: Color, width: float = 2.4) -> void:
@@ -99,39 +114,28 @@ func ring(pos: Vector2, radius: float, color: Color, width: float = 1.6) -> void
 
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
-	draw_rect(Rect2(Vector2.ZERO, SIZE), BG)
+	draw_rect(Rect2(Vector2.ZERO, SIZE), scenes.background())
 	var t := visual_time
-	for i in range(16):
-		var x := float(25 + i * 79)
+	for i in range(int(scenes.visual.get("seaweed",16))):
+		var x := 25.0+float(i)*1230.0/maxf(1.0,float(scenes.visual.get("seaweed",16)))
 		var h := float(45 + (i * 29) % 95)
 		var pts := PackedVector2Array()
 		for j in range(21):
 			var f := float(j) / 20.0
 			pts.append(Vector2(x + sin(t * 1.1 + f * 4.5 + i) * 16.0 * f, SIZE.y - 5 - h * f))
 		glow(pts, Color("#36E7A2"), 2.1)
-	for i in range(24):
+	for i in range(int(scenes.visual.get("bubbles",24))):
 		var p := Vector2(18 + (i * 137) % 1230 + sin(t * 0.9 + i) * 7, SIZE.y - fposmod(t * (18 + i % 5 * 5) + i * 83, SIZE.y))
 		ring(p, float(2 + i % 6), Color("#428EAF"), 1.0)
-	for site in sim.ecology.territory.sites:
-		var p: Vector2 = site.pos
-		var c := Color("#416C91")
-		if site.kind=="cave":
-			glow(PackedVector2Array([p+Vector2(-44,29),p+Vector2(-33,-4),p+Vector2(-15,-22),p+Vector2(12,-28),p+Vector2(38,-9),p+Vector2(48,29)]),c,2.1)
-			glow(PackedVector2Array([p+Vector2(-20,29),p+Vector2(-16,2),p+Vector2(1,-7),p+Vector2(17,2),p+Vector2(21,29)]),c,1.5)
-		elif site.kind=="shell":
-			var shell := PackedVector2Array()
-			for i in range(42):
-				var a := float(i)*TAU/17.0
-				shell.append(p+Vector2(cos(a),sin(a))*float(i)*0.55)
-			glow(shell,Color("#997D60"),1.8)
-		elif site.kind=="weed":
-			for i in range(3):
-				glow(PackedVector2Array([p+Vector2((i-1)*14,45),p+Vector2((i-1)*17+sin(t+i)*8,15),p+Vector2((i-1)*13,-12)]),Color("#338A70"),2.0)
-		if territory_visible:
+	for d in scenes.decorations():
+		if int(d.z)<=0:
+			_draw_decoration(d)
+	if territory_visible and scenes.preview.is_empty():
+		for site in sim.ecology.territory.sites:
 			var tint := Color("#64DDBD") if site.owner!="" else Color("#526878")
 			if sim.ecology.territory.contests.has(site.id):
 				tint=Color("#FF996B")
-			draw_arc(p,float(site.radius),0,TAU,48,Color(tint,0.45),1.6,true)
+			draw_arc(site.pos,float(site.radius),0,TAU,48,Color(tint,0.45),1.6,true)
 	for item in sim.ecology.detritus:
 		draw_circle(item.pos,clampf(float(item.amount)*1.2,1.0,5.0),Color("#9B8660"),true)
 	for food in sim.foods:
@@ -152,10 +156,18 @@ func _draw() -> void:
 		if Simulation.Behavior.visible(creature.pos, 400.0):
 			_draw_creature(creature)
 	draw_set_transform(Vector2.ZERO)
+	for d in scenes.decorations():
+		if int(d.z)>0:
+			_draw_decoration(d)
+	var dim: float=1.0-float(scenes.visual.get("brightness",1.0))*scenes.daylight()
+	if dim>0.0:
+		draw_rect(Rect2(Vector2.ZERO,SIZE),Color(0,0,0,dim))
 	var font := ThemeDB.fallback_font
 	for event in expressions:
 		var pos: Vector2 = event.position
 		var label: String = event.text
+		if not scenes.shows_event(str(event.type)):
+			continue
 		if not Simulation.Behavior.visible(pos, 50.0):
 			continue
 		var tint := Color("#FFDA73")
@@ -201,6 +213,34 @@ func _draw() -> void:
 		draw_string(font, Vector2(16, 26), "FPS %d | visible %d / world %d | food %d | eaten %d | scale %s" % [Engine.get_frames_per_second(), sim.visible_count(), sim.creatures.size(), sim.foods.size(), sim.consumed, SCALE_NAMES[scale_mode]], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
 		draw_string(font, Vector2(16, 50), "Life %s x%d | births %d | broods %d | deaths %d | rare %d" % [sim.life.mode, sim.life.time_scale, sim.life.births, sim.life.broods.size(), sim.life.deaths, sim.life.mutations], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)
 		draw_string(font,Vector2(16,73),"Water O2 %.0f | quality %.0f | nutrients %.0f | captures %d | clashes %d | relations %d" % [sim.ecology.oxygen,sim.ecology.quality,sim.ecology.nutrients,sim.ecology.captures,sim.ecology.territory.clashes,sim.ecology.social.relations.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color.WHITE)
+
+func _draw_decoration(d: Dictionary) -> void:
+	var p := Vector2(float(d.x)*1280.0,float(d.y)*720.0)
+	var c := Color(str(d.color))
+	draw_set_transform(p,deg_to_rad(float(d.rotation)),Vector2.ONE*float(d.scale))
+	match str(d.kind):
+		"cave":
+			path([[-44,29],[-33,-4],[-15,-22],[12,-28],[38,-9],[48,29]],c)
+			path([[-20,29],[-16,2],[1,-7],[17,2],[21,29]],c)
+		"shell":
+			var shell := PackedVector2Array()
+			for i in range(42):
+				var a := float(i)*TAU/17.0
+				shell.append(Vector2(cos(a),sin(a))*float(i)*0.55)
+			glow(shell,c)
+		"weed","coral","anemone":
+			for i in range(5):
+				path([[(i-2)*10,12],[(i-2)*13+sin(visual_time+i)*7,-10],[(i-2)*16,-35-float(i%3)*9]],c)
+		"rock":
+			path([[-42,20],[-30,-8],[-8,-30],[23,-21],[40,20],[-42,20]],c)
+		"wreck":
+			path([[-60,4],[50,4],[34,28],[-40,28],[-60,4]],c)
+			path([[-12,4],[-12,-48],[25,-15],[-12,-15]],c)
+		"chest":
+			path([[-28,20],[-28,-12],[-20,-24],[20,-24],[28,-12],[28,20],[-28,20]],c)
+			path([[-28,-6],[28,-6]],c)
+			ring(Vector2(0,2),4,c)
+	draw_set_transform(Vector2.ZERO)
 
 func _draw_creature(c: Dictionary) -> void:
 	var spec: Dictionary = c.spec

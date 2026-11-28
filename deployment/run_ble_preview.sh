@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 export NEONOCEAN_IPC_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
 export NEONOCEAN_IPC_PORT="${NEONOCEAN_IPC_PORT:-47831}"
 export NEONOCEAN_OTA_ROOT="${NEONOCEAN_OTA_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/neonocean/ota}"
+export NEONOCEAN_SCENE_ROOT="${NEONOCEAN_SCENE_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/neonocean/scenes}"
 godot_bin="${GODOT_BIN:-godot}"
 python3 -m services.bluez_server --port "$NEONOCEAN_IPC_PORT" &
 ble_pid=$!
