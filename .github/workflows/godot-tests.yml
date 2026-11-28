@@ -25,7 +25,7 @@ jobs:
           GODOT=Godot_v4.3-stable_linux.x86_64
           "$GODOT" --headless --path godot --quit-after 30 2>&1 | tee /tmp/neonocean-early-start.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/neonocean-early-start.log; then exit 1; fi
-          for test in simulation_test feeding_ipc_test resource_catalog_test world_test life_test ecology_test scene_test persistence_test performance_test render_cache_test neighbor_parallel_test; do
+          for test in simulation_test feeding_ipc_test resource_catalog_test world_test life_test ecology_test scene_test persistence_test performance_test render_cache_test neighbor_parallel_test sim_pipeline_test; do
             "$GODOT" --headless --path godot --script "res://tests/$test.gd" 2>&1 | tee "/tmp/$test.log"
             if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "/tmp/$test.log"; then exit 1; fi
             grep -q 'PASS' "/tmp/$test.log"
@@ -72,6 +72,6 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb libgl1-mesa-dri
-          export NEONOCEAN_QUALITY=low NEONOCEAN_INTERNAL_SCALE=0.5 NEONOCEAN_PARALLEL=1
+          export NEONOCEAN_QUALITY=low NEONOCEAN_INTERNAL_SCALE=0.5 NEONOCEAN_PARALLEL=0 NEONOCEAN_ASYNC_SIM=1
           timeout 90s xvfb-run -a -s '-screen 0 1024x768x24' Godot_v4.3-stable_linux.x86_64 --path godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 640x360 --quit-after 180 2>&1 | tee /tmp/render-gl.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:|Shader compilation failed' /tmp/render-gl.log; then exit 1; fi

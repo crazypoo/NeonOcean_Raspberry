@@ -3,6 +3,12 @@ const Simulation = preload("res://core/ocean_simulation.gd")
 const SIZE := Vector2(1280, 720)
 const BG := Color("#02070c")
 var sim = Simulation.new()
+const Pipeline=preload("res://core/sim_pipeline.gd")
+var pipeline=Pipeline.new()
+var async_sim:=false
+var render_world
+var scheduled_steps:=0
+var maintenance_debt:=0.0
 const FeedingIPC = preload("res://core/feeding_ipc.gd")
 var feeding_ipc = FeedingIPC.new()
 const ResourceCatalog = preload("res://core/resource_catalog.gd")
@@ -62,7 +68,11 @@ func _ready() -> void:
 		push_error("Invalid bundled species catalog")
 		get_tree().quit(1)
 		return
-	sim.ocean_event.connect(_on_event)
+	async_sim=OS.get_environment("NEONOCEAN_ASYNC_SIM")=="1"
+	if async_sim:
+		pipeline.start(sim)
+	else:
+		sim.ocean_event.connect(_on_event)
 	Engine.max_fps = 60
 	feeding_ipc.start(sim)
 	resource_catalog.start(sim)
@@ -75,6 +85,7 @@ func _ready() -> void:
 		resource_catalog.revision=-1
 		resource_catalog.refresh()
 	initialized=true
+	render_world=pipeline.snapshot() if async_sim else sim
 	cached_renderer=OS.get_environment("NEONOCEAN_RENDERER")!="vector" and DisplayServer.get_name()!="headless"
 	if cached_renderer:
 		ambient_ready=ambient.prepare()
@@ -101,7 +112,7 @@ func _ready() -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	scale_mode=int(scenes.visual.scale)
 	var renderer_name: String=RenderingServer.get_video_adapter_name()
-	print("NeonOcean renderer: ",renderer_name,"; internal scale: ",internal_scale,"; parallel neighbors: ",sim.parallel_neighbors)
+	print("NeonOcean renderer: ",renderer_name,"; internal scale: ",internal_scale,"; parallel neighbors: ",sim.parallel_neighbors,"; async sim: ",async_sim)
 	if renderer_name.to_lower().contains("llvmpipe") or renderer_name.to_lower().contains("softpipe"):
 		push_warning("Software GL detected; verify Mesa/V3D hardware acceleration")
 	var budget:=OS.get_environment("NEONOCEAN_SIM_BUDGET_MS")
@@ -131,33 +142,42 @@ func _process(delta: float) -> void:
 		creature_cache.build_one()
 	quality.sample(wall_delta)
 	Engine.max_fps=quality.target_fps()
-	feeding_ipc.poll()
-	resource_catalog.poll(delta)
-	var before: Dictionary=scenes.visual
-	scenes.poll(delta)
-	if before!=scenes.visual:
-		scale_mode=int(scenes.visual.scale)
-	visual_time += delta
+	visual_time+=delta
 	var debt: float=accumulator+wall_delta
 	accumulator=minf(debt,Simulation.STEP*2.0)
 	dropped_sim_seconds+=maxf(0.0,debt-accumulator)
-	var started:=Time.get_ticks_usec()
-	var steps:=0
-	while accumulator>=Simulation.STEP and steps<steps_per_frame:
-		last_tick_positions=current_tick_positions
-		sim.tick()
-		current_tick_positions={}
-		for c in sim.creatures:
-			current_tick_positions[c.uuid]=c.pos
-		accumulator-=Simulation.STEP
-		steps+=1
-		if Time.get_ticks_usec()-started>=sim_budget_us:
-			break
-	sim_frame_us=Time.get_ticks_usec()-started
+	maintenance_debt+=wall_delta
+	if async_sim:
+		finish_async()
+	if not async_sim or not pipeline.busy():
+		feeding_ipc.poll()
+		resource_catalog.poll(maintenance_debt)
+		var before: Dictionary=scenes.visual
+		scenes.poll(maintenance_debt)
+		if before!=scenes.visual:
+			scale_mode=int(scenes.visual.scale)
+		persistence.poll(maintenance_debt)
+		maintenance_debt=0.0
+		if async_sim:
+			if accumulator>=Simulation.STEP:
+				scheduled_steps=mini(steps_per_frame,int(floor(accumulator/Simulation.STEP)))
+				accumulator-=float(scheduled_steps)*Simulation.STEP
+				pipeline.dispatch(scheduled_steps,sim_budget_us)
+		else:
+			var started:=Time.get_ticks_usec()
+			var steps:=0
+			while accumulator>=Simulation.STEP and steps<steps_per_frame:
+				sim.tick()
+				capture_positions(sim.creatures)
+				accumulator-=Simulation.STEP
+				steps+=1
+				if Time.get_ticks_usec()-started>=sim_budget_us:
+					break
+			sim_frame_us=Time.get_ticks_usec()-started
 	if interpolate_motion:
 		visual_positions.clear()
 		var alpha:=clampf(accumulator/Simulation.STEP,0.0,1.0)
-		for c in sim.creatures:
+		for c in render_world.creatures:
 			var now: Vector2=c.pos
 			var prev: Vector2=last_tick_positions.get(c.uuid,now)
 			visual_positions[c.uuid]=now if now.distance_squared_to(prev)>10000.0 else prev.lerp(now,alpha)
@@ -168,7 +188,6 @@ func _process(delta: float) -> void:
 	for event in expressions:
 		event.age += delta
 	expressions = expressions.filter(func(e: Dictionary) -> bool: return float(e.age) < 1.6)
-	persistence.poll(wall_delta)
 	var key: String=str(scenes.last_key)+JSON.stringify(scenes.preview)
 	if key!=decoration_key:
 		decoration_key=key
@@ -179,8 +198,28 @@ func _process(delta: float) -> void:
 		write_health()
 	queue_redraw()
 
+func capture_positions(creatures: Array) -> void:
+	last_tick_positions=current_tick_positions
+	current_tick_positions={}
+	for c in creatures:
+		current_tick_positions[c.uuid]=c.pos
+
+func finish_async(block: bool=false) -> void:
+	var result: Dictionary=pipeline.take(block)
+	if result.is_empty():
+		return
+	render_world=result.snapshot
+	capture_positions(render_world.creatures)
+	accumulator=minf(accumulator+float(scheduled_steps-int(result.steps))*Simulation.STEP,Simulation.STEP*2.0)
+	sim_frame_us=int(result.elapsed_us)
+	for event in result.events:
+		_on_event(event)
+
 func _exit_tree() -> void:
 	if initialized:
+		if async_sim:
+			finish_async(true)
+			pipeline.close()
 		if not persistence.flush():
 			push_warning("Final world save failed")
 			get_tree().quit(1)
@@ -193,7 +232,7 @@ func write_health() -> void:
 	var file:=FileAccess.open(runtime_dir.path_join("health.tmp"),FileAccess.WRITE)
 	if file==null:
 		return
-	file.store_string(JSON.stringify({"fps":quality.fps,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":sim.creatures.size(),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(sim.tick_us)/1000.0,"movementMs":float(sim.movement_us)/1000.0,"ecologyMs":float(sim.ecology_us)/1000.0,"lifeMs":float(sim.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"parallelNeighbors":sim.parallel_neighbors,"neighborMs":float(sim.neighbor_solver.worker_us)/1000.0,"decisionInterval":sim.decision_interval,"decisionEvaluated":sim.neighbor_solver.evaluated,"foodQueryMs":float(sim.food_query_us)/1000.0,"pursuitMs":float(sim.pursuit_us)/1000.0,"internalScale":internal_scale,"creatureBatches":sprite_batch.batches,"spriteInstances":sprite_batch.instances,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
+	file.store_string(JSON.stringify({"fps":quality.fps,"asyncSimulation":async_sim,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":render_world.creatures.size(),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(render_world.tick_us)/1000.0,"movementMs":float(render_world.movement_us)/1000.0,"ecologyMs":float(render_world.ecology_us)/1000.0,"lifeMs":float(render_world.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"parallelNeighbors":render_world.parallel_neighbors,"neighborMs":float(render_world.neighbor_solver.worker_us)/1000.0,"decisionInterval":render_world.decision_interval,"decisionEvaluated":render_world.neighbor_solver.evaluated,"foodQueryMs":float(render_world.food_query_us)/1000.0,"pursuitMs":float(render_world.pursuit_us)/1000.0,"internalScale":internal_scale,"creatureBatches":sprite_batch.batches,"spriteInstances":sprite_batch.instances,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
 	file.close()
 	DirAccess.rename_absolute(runtime_dir.path_join("health.tmp"),runtime_dir.path_join("health.json"))
 
@@ -224,6 +263,8 @@ func pairing_action(name: String) -> void:
 		file.close()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if async_sim and ((event is InputEventMouseButton and event.pressed) or (event is InputEventKey and event.pressed and not event.echo)):
+		finish_async(true)
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and not pairing.is_empty():
 		var pos:=get_local_mouse_position()
 		if Rect2(940,0,340,76).has_point(pos):
@@ -316,18 +357,18 @@ func _draw() -> void:
 		if int(d.z)<=0:
 			_draw_decoration(d)
 	if territory_visible and scenes.preview.is_empty():
-		for site in sim.ecology.territory.sites:
+		for site in render_world.ecology.territory.sites:
 			var tint := Color("#64DDBD") if site.owner!="" else Color("#526878")
-			if sim.ecology.territory.contests.has(site.id):
+			if render_world.ecology.territory.contests.has(site.id):
 				tint=Color("#FF996B")
 			draw_arc(site.pos,float(site.radius),0,TAU,48,Color(tint,0.45),1.6,true)
-	for item in sim.ecology.detritus:
+	for item in render_world.ecology.detritus:
 		draw_circle(item.pos,clampf(float(item.amount)*1.2,1.0,5.0),Color("#9B8660"),true)
-	for food in sim.foods:
+	for food in render_world.foods:
 		var c := Color("#FFDC72")
 		draw_circle(food.pos, 6.0, Color(c, 0.12))
 		draw_circle(food.pos, 2.8, c)
-	for brood in sim.life.broods:
+	for brood in render_world.life.broods:
 		if brood.kind not in ["egg","bud"]:
 			continue
 		var p: Vector2 = brood.pos
@@ -335,7 +376,7 @@ func _draw() -> void:
 			continue
 		for i in range(int(brood.count)):
 			ring(p+Vector2((i-(float(brood.count)-1.0)/2.0)*10.0,8.0+sin(i*2.0)*3.0),3.5,Color("#F4BB75"),1.3)
-	var ordered: Array = sim.creatures.duplicate()
+	var ordered: Array = render_world.creatures.duplicate()
 	ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.pos.y < b.pos.y)
 	if batch_creatures:
 		sprite_batch.begin()
@@ -406,16 +447,16 @@ func _draw() -> void:
 		pos += Vector2(-font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x * 0.5, -35.0 - float(event.age) * 16.0)
 		draw_string(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(tint, 1.0 - float(event.age) / 1.6))
 	if debug_visible and get_window().size.x<700:
-		draw_string(font,Vector2(16,34),"FPS %d | %s | pop %d" % [Engine.get_frames_per_second(),Quality.NAMES[quality.tier],sim.creatures.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,30,Color.WHITE)
-		draw_string(font,Vector2(16,70),"Save errors %d | food %d" % [persistence.save_errors,sim.foods.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,30,Color.WHITE)
+		draw_string(font,Vector2(16,34),"FPS %d | %s | pop %d" % [Engine.get_frames_per_second(),Quality.NAMES[quality.tier],render_world.creatures.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,30,Color.WHITE)
+		draw_string(font,Vector2(16,70),"Save errors %d | food %d" % [persistence.save_errors,render_world.foods.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,30,Color.WHITE)
 	elif debug_visible:
-		draw_string(font, Vector2(16, 26), "FPS %d | visible %d / world %d | food %d | eaten %d | scale %s" % [Engine.get_frames_per_second(), sim.visible_count(), sim.creatures.size(), sim.foods.size(), sim.consumed, SCALE_NAMES[scale_mode]], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
-		draw_string(font, Vector2(16, 50), "Life %s x%d | births %d | broods %d | deaths %d | rare %d" % [sim.life.mode, sim.life.time_scale, sim.life.births, sim.life.broods.size(), sim.life.deaths, sim.life.mutations], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)
-		draw_string(font,Vector2(16,73),"Water O2 %.0f | quality %.0f | nutrients %.0f | captures %d | clashes %d | relations %d" % [sim.ecology.oxygen,sim.ecology.quality,sim.ecology.nutrients,sim.ecology.captures,sim.ecology.territory.clashes,sim.ecology.social.relations.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color.WHITE)
+		draw_string(font, Vector2(16, 26), "FPS %d | visible %d / world %d | food %d | eaten %d | scale %s" % [Engine.get_frames_per_second(), (int(render_world.visible) if async_sim else sim.visible_count()), render_world.creatures.size(), render_world.foods.size(), render_world.consumed, SCALE_NAMES[scale_mode]], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
+		draw_string(font, Vector2(16, 50), "Life %s x%d | births %d | broods %d | deaths %d | rare %d" % [render_world.life.mode, render_world.life.time_scale, render_world.life.births, render_world.life.broods.size(), render_world.life.deaths, render_world.life.mutations], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)
+		draw_string(font,Vector2(16,73),"Water O2 %.0f | quality %.0f | nutrients %.0f | captures %d | clashes %d | relations %d" % [render_world.ecology.oxygen,render_world.ecology.quality,render_world.ecology.nutrients,render_world.ecology.captures,render_world.ecology.territory.clashes,(int(render_world.ecology.relation_count) if async_sim else sim.ecology.social.relations.size())],HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color.WHITE)
 
 	draw_pairing()
 	if debug_visible:
-		draw_string(ThemeDB.fallback_font,Vector2(16,105),"Tick %.1f ms | Sim %.1f ms | Draw CPU %.1f ms | Lost %.1fs" % [float(sim.tick_us)/1000.0,float(sim_frame_us)/1000.0,float(draw_us)/1000.0,dropped_sim_seconds],HORIZONTAL_ALIGNMENT_LEFT,-1,22,Color.WHITE)
+		draw_string(ThemeDB.fallback_font,Vector2(16,105),"Tick %.1f ms | Sim %.1f ms | Draw CPU %.1f ms | Lost %.1fs" % [float(render_world.tick_us)/1000.0,float(sim_frame_us)/1000.0,float(draw_us)/1000.0,dropped_sim_seconds],HORIZONTAL_ALIGNMENT_LEFT,-1,22,Color.WHITE)
 	draw_us=Time.get_ticks_usec()-draw_started
 
 func draw_pairing() -> void:
