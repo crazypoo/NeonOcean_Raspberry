@@ -342,6 +342,11 @@ def launch(root,ble):
                         break
                     time.sleep(.25)
                 code=child.wait()
+                # A crashed supervisor can leave a child in its process group. Stop it before touching saved data.
+                try:
+                    os.killpg(child.pid,signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
             child=None
             if stopping:
                 if trial: rollback(root,world)

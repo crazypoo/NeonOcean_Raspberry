@@ -48,6 +48,7 @@ def run(ble=False,headless=False,extra=()):
             if ble:
                 radio=subprocess.Popen([env.get("NEONOCEAN_PYTHON","python3"),"-m","services.bluez_server","--port",env["NEONOCEAN_IPC_PORT"]],cwd=repo,env=env)
             started=time.monotonic()
+            started_wall=time.time()
             health=Path(runtime)/"health.json"
             while not stopping:
                 marker=Path(runtime)/"software-restart"
@@ -58,7 +59,7 @@ def run(ble=False,headless=False,extra=()):
                 if ready and time.monotonic()-started>=20 and health.exists() and time.time()-health.stat().st_mtime<5 and (not ble or Path(runtime,"radio-ready").exists()):
                     try:
                         sample=json.loads(health.read_text())
-                        if not sample.get("saveErrors",1):
+                        if not sample.get("saveErrors",1) and float(sample.get("savedAt",0))>=started_wall:
                             Path(ready).touch()
                     except (OSError,ValueError):
                         pass

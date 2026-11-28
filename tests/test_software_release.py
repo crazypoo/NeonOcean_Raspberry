@@ -115,3 +115,33 @@ class ReleaseTests(unittest.TestCase):
         self.assertTrue((runtime/"software-restart").exists())
         self.assertTrue(ota.installing())
         self.assertEqual(struct.unpack("<BBBBIII",ota.status())[1],r.QUEUED)
+
+    def test_bootstrap_actual_child_switch_and_commit(self):
+        self._exercise_bootstrap(True)
+
+    def test_bootstrap_actual_child_failure_rolls_back(self):
+        self._exercise_bootstrap(False)
+
+    def _exercise_bootstrap(self,success):
+        (self.old/"deployment").mkdir()
+        (self.old/"deployment/supervisor.py").write_text(
+            'import os,json,sys\nfrom pathlib import Path\np=Path(os.environ["NEONOCEAN_RELEASE_ROOT"])/"software-state.json"\nd=json.loads(p.read_text())\nif d.get("phase")==8: sys.exit(0)\nd.update(phase=3,candidate=1)\np.write_text(json.dumps(d))\nsys.exit(75)\n')
+        child='import os,time,sys\nfrom pathlib import Path\n'
+        if success:
+            child+='Path(os.environ["NEONOCEAN_LAUNCH_READY"]).touch()\ntime.sleep(0.8)\n'
+        else:
+            child+='sys.exit(1)\n'
+        self.make_bundle(extra={"deployment/supervisor.py":child.encode()})
+        r.state(self.root,phase=r.AVAILABLE,candidate=1)
+        # Preserve test runner handlers; launch installs its own.
+        import signal
+        handlers={sig:signal.getsignal(sig) for sig in (signal.SIGTERM,signal.SIGINT)}
+        try:
+            with patch.dict(os.environ,{"NEONOCEAN_WORLD_ROOT":str(self.world),"NEONOCEAN_SOFTWARE_PUBLIC_KEY":str(self.pub)}),patch.object(r,"smoke"):
+                self.assertEqual(r.launch(self.root,False),0)
+        finally:
+            for sig,handler in handlers.items(): signal.signal(sig,handler)
+        result=r.read(self.root/"software-state.json")
+        self.assertEqual(result["phase"],r.INSTALLED if success else r.ROLLED_BACK)
+        self.assertEqual(result["current"],1 if success else 0)
+        self.assertFalse((self.root/"trial.json").exists())
