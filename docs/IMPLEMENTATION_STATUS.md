@@ -1,0 +1,17 @@
+# Implementation status — Phase 00/01 foundation
+
+Target Pi 4B 8 GB, Godot 4 Compatibility, no physical screen required for development if VNC exposes an accelerated desktop.
+
+Implemented in this patch (pending execution verification):
+- Project setup, logical 1280x720 viewport, fixed-step simulation and separate renderer.
+- 9 bundled resource definitions (neon fish, shark, orca, blue whale, dolphin, seal, squid, shrimp, jellyfish); basic swimming/shape animation; 35 initial creatures.
+- Fish schooling and nonlethal shark avoidance. Simple satiety, food targeting and consumption.
+- Neon outlines using layered strokes, bubbles and seaweed. Feeding events drive gulp/chomp labels, limited to six.
+- Local test feeding (click/space), fullscreen toggle and FPS overlay.
+- Seeded simulation tests and VNC launch instructions.
+
+Task alignment: PI-CORE-001/005/008/015, PI-RENDER-001/002/004 (layered glow)/006/007/018/019, PI-SPEC (partial), PI-SCHOOL (partial), PI-FEED (partial), PI-EXP (partial), PI-VNC (partial). No numbered task is marked fully closed without acceptance evidence.
+
+Not implemented: BLE/BlueZ, phone connection, actual OTA, signed packages, database and recovery, breeding/genetics, territory/social behavior, real food web, offscreen world, scene editor, remaining species, systemd production deployment, advanced performance optimization. The preview uses simplified game rules and is not a biologically validated simulation. The repository is Pi-only, not the original monorepo proposal.
+
+No Godot executable or Raspberry Pi hardware was available in the authoring environment; compilation, headless tests, GUI/VNC and performance must be verified. See README.

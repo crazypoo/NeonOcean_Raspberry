@@ -1,0 +1,126 @@
+extends RefCounted
+## Fixed-step state, independent of rendering. All coordinates are logical pixels.
+signal ocean_event(event: Dictionary)
+const SIZE := Vector2(1280, 720)
+const STEP := 1.0 / 30.0
+const MAX_FOOD := 180
+const FOOD_TYPES := ["flake", "meat", "krill", "shrimp", "plankton"]
+var creatures: Array[Dictionary] = []
+var foods: Array[Dictionary] = []
+var rng := RandomNumberGenerator.new()
+var elapsed: float = 0.0
+var consumed: int = 0
+var next_id: int = 1
+
+func setup(seed_value: int = 42) -> bool:
+	rng.seed = seed_value
+	creatures.clear()
+	foods.clear()
+	elapsed = 0.0
+	consumed = 0
+	next_id = 1
+	var raw = JSON.parse_string(FileAccess.get_file_as_string("res://data/species.json"))
+	if not raw is Array:
+		return false
+	for spec in raw:
+		for i in range(int(spec.count)):
+			var pos := Vector2(rng.randf_range(100, SIZE.x - 100), rng.randf_range(float(spec.min_y), float(spec.max_y)))
+			var dir := -1.0 if rng.randf() < 0.5 else 1.0
+			creatures.append({"id": next_id, "spec": spec, "pos": pos, "vel": Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 65.0, "last_expression": -10.0})
+			next_id += 1
+	return true
+
+func drop_food(x: float, count: int = 8, kind: String = "flake") -> int:
+	if not FOOD_TYPES.has(kind) or not is_finite(x):
+		return 0
+	var accepted := clampi(count, 0, MAX_FOOD - foods.size())
+	for i in range(accepted):
+		foods.append({"pos": Vector2(clampf(x + rng.randf_range(-25, 25), 8, SIZE.x - 8), 12), "kind": kind, "age": 0.0, "speed": rng.randf_range(25, 44), "used": false})
+	return accepted
+
+func tick(dt: float = STEP) -> void:
+	elapsed += dt
+	for food in foods:
+		food.age += dt
+		var fp: Vector2 = food.pos
+		fp.y = minf(SIZE.y - 26, fp.y + float(food.speed) * dt)
+		fp.x = clampf(fp.x + sin(elapsed + fp.y * 0.012) * dt * 5.0, 8, SIZE.x - 8)
+		food.pos = fp
+	# Snapshot positions before decisions to avoid update-order bias in schooling.
+	var positions: Array[Vector2] = []
+	var velocities: Array[Vector2] = []
+	for c in creatures:
+		positions.append(c.pos)
+		velocities.append(c.vel)
+	for index in range(creatures.size()):
+		var c: Dictionary = creatures[index]
+		var p: Vector2 = positions[index]
+		var v: Vector2 = velocities[index]
+		var spec: Dictionary = c.spec
+		var speed: float = float(spec.speed)
+		var desired := Vector2(float(c.dir) * speed, sin(elapsed * 0.8 + float(c.phase)) * speed * 0.28)
+		var fleeing := false
+		if bool(spec.get("school", false)):
+			var near_count := 0
+			var center := Vector2.ZERO
+			var alignment := Vector2.ZERO
+			var repel := Vector2.ZERO
+			for j in range(creatures.size()):
+				if j == index:
+					continue
+				var offset: Vector2 = positions[j] - p
+				var distance: float = offset.length()
+				var other: Dictionary = creatures[j]
+				if other.spec.id == "shark" and distance < 165.0 and distance > 0.01:
+					desired -= offset.normalized() * (165.0 - distance) * 1.8
+					fleeing = true
+				if other.spec.id != spec.id or distance >= 115.0:
+					continue
+				near_count += 1
+				center += positions[j]
+				alignment += velocities[j]
+				if distance < 38.0 and distance > 0.01:
+					repel -= offset.normalized() * (38.0 - distance)
+			if near_count > 0:
+				desired += (center / near_count - p) * 0.6 + (alignment / near_count - v) * 0.7 + repel * 2.0
+		var target: Dictionary = {}
+		var best := 260.0 * 260.0
+		if not fleeing and float(c.satiety) < 95.0:
+			for food in foods:
+				if food.used or not spec.food.has(food.kind):
+					continue
+				var distance_sq: float = p.distance_squared_to(food.pos)
+				if distance_sq < best:
+					best = distance_sq
+					target = food
+		if not target.is_empty():
+			var fp: Vector2 = target.pos
+			desired = (fp - p).normalized() * speed * 1.25
+			if p.distance_to(fp) < 24.0 * maxf(0.6, float(spec.scale)):
+				target.used = true
+				consumed += 1
+				c.satiety = minf(100.0, float(c.satiety) + 7.0)
+				if elapsed - float(c.last_expression) > 1.5:
+					c.last_expression = elapsed
+					ocean_event.emit({"type":"creature.feeding.success", "id":c.id, "position":p, "text":"gulp" if rng.randf() < 0.5 else "*chomp*"})
+		# Keep the demo within a visible habitat; offscreen world is a later milestone.
+		var low: float = float(spec.min_y)
+		var high: float = float(spec.max_y)
+		if p.x < 95.0:
+			desired.x = maxf(desired.x, speed)
+		elif p.x > SIZE.x - 95.0:
+			desired.x = minf(desired.x, -speed)
+		if p.y < low:
+			desired.y += (low - p.y) * 2.0
+		elif p.y > high:
+			desired.y -= (p.y - high) * 2.0
+		v = v.lerp(desired.limit_length(speed * (1.8 if fleeing else 1.3)), minf(1.0, dt * 2.5))
+		p += v * dt
+		p.x = clampf(p.x, 12, SIZE.x - 12)
+		p.y = clampf(p.y, low - 15.0, high + 15.0)
+		c.pos = p
+		c.vel = v
+		if absf(v.x) > 3.0:
+			c.dir = signf(v.x)
+		c.satiety = maxf(0.0, float(c.satiety) - dt * 0.025)
+	foods = foods.filter(func(f: Dictionary) -> bool: return not f.used and float(f.age) < 35.0)

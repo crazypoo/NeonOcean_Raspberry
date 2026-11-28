@@ -1,0 +1,120 @@
+[
+  {
+    "id": "neon_fish",
+    "shape": "fish",
+    "color": "#54E6FF",
+    "scale": 0.48,
+    "speed": 76,
+    "food": [
+      "flake"
+    ],
+    "count": 20,
+    "school": true,
+    "min_y": 120,
+    "max_y": 570
+  },
+  {
+    "id": "shark",
+    "shape": "shark",
+    "color": "#809DFF",
+    "scale": 1.08,
+    "speed": 62,
+    "food": [
+      "meat"
+    ],
+    "count": 1,
+    "min_y": 240,
+    "max_y": 570
+  },
+  {
+    "id": "orca",
+    "shape": "orca",
+    "color": "#E0EDFF",
+    "scale": 1.15,
+    "speed": 48,
+    "food": [
+      "meat"
+    ],
+    "count": 1,
+    "min_y": 125,
+    "max_y": 380
+  },
+  {
+    "id": "blue_whale",
+    "shape": "whale",
+    "color": "#589FFF",
+    "scale": 1.65,
+    "speed": 30,
+    "food": [
+      "krill"
+    ],
+    "count": 1,
+    "min_y": 95,
+    "max_y": 280
+  },
+  {
+    "id": "dolphin",
+    "shape": "dolphin",
+    "color": "#60DCF7",
+    "scale": 0.8,
+    "speed": 88,
+    "food": [
+      "meat"
+    ],
+    "count": 2,
+    "min_y": 100,
+    "max_y": 370
+  },
+  {
+    "id": "seal",
+    "shape": "seal",
+    "color": "#B9C8ED",
+    "scale": 0.72,
+    "speed": 62,
+    "food": [
+      "meat"
+    ],
+    "count": 1,
+    "min_y": 210,
+    "max_y": 490
+  },
+  {
+    "id": "squid",
+    "shape": "squid",
+    "color": "#C38BFF",
+    "scale": 0.75,
+    "speed": 56,
+    "food": [
+      "shrimp"
+    ],
+    "count": 2,
+    "min_y": 180,
+    "max_y": 510
+  },
+  {
+    "id": "shrimp",
+    "shape": "shrimp",
+    "color": "#FFAA76",
+    "scale": 0.45,
+    "speed": 32,
+    "food": [
+      "flake"
+    ],
+    "count": 4,
+    "min_y": 590,
+    "max_y": 660
+  },
+  {
+    "id": "jellyfish",
+    "shape": "jelly",
+    "color": "#CA94FF",
+    "scale": 0.68,
+    "speed": 27,
+    "food": [
+      "plankton"
+    ],
+    "count": 3,
+    "min_y": 110,
+    "max_y": 470
+  }
+]

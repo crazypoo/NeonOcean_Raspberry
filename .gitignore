@@ -1,0 +1,10 @@
+.godot/
+**/.godot/
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+build/
+*.db
+*.db-wal
+*.db-shm
