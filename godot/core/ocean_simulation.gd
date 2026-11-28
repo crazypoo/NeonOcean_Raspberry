@@ -211,7 +211,7 @@ func tick(dt: float = STEP) -> void:
 				c.action="pursuit"
 			else:
 				var closest := 180.0*180.0
-				for j in grid.nearby(p,180.0):
+				for j in grid.cached_nearby(p,180.0):
 					if j==index or species_ids[j]==species_ids[index] or not shape_diets[index].has(shapes[j]):
 						continue
 					var dist: float = p.distance_squared_to(positions[j])

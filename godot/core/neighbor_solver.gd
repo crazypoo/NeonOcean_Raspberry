@@ -13,12 +13,16 @@ var escape: Array[bool]
 var eligible: Array[bool]
 var grid
 var results: Array[Vector3]=[]
+var candidates: Array=[]
 var worker_us:=0
 var parallel:=false
 
 func solve() -> void:
 	results.resize(positions.size())
 	var started:=Time.get_ticks_usec()
+	candidates.resize(positions.size())
+	for index in range(positions.size()):
+		candidates[index]=grid.cached_nearby(positions[index],165.0) if eligible[index] else []
 	if parallel and positions.size()>=32:
 		var task:=WorkerThreadPool.add_group_task(solve_one,positions.size(),4,false,"NeonOcean neighbor steering")
 		WorkerThreadPool.wait_for_group_task_completion(task)
@@ -43,7 +47,7 @@ func solve_one(index: int) -> void:
 	var center:=Vector2.ZERO
 	var alignment:=Vector2.ZERO
 	var repel:=Vector2.ZERO
-	for j in grid.nearby(p,165.0):
+	for j in candidates[index]:
 		if j==index:
 			continue
 		var offset: Vector2=positions[j]-p

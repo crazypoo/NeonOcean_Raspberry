@@ -18,6 +18,11 @@ const CreatureCache=preload("res://render/creature_cache.gd")
 const Geometry=preload("res://render/creature_geometry.gd")
 var creature_cache=CreatureCache.new()
 var geometry=Geometry.new()
+const DecorGeometry=preload("res://render/decoration_geometry.gd")
+const DecorTextures=preload("res://render/decoration_textures.gd")
+var decor_geometry=DecorGeometry.new()
+var decor_textures=DecorTextures.new()
+var previous_frame_us:=0
 var cached_renderer:=true
 const AmbientBatch=preload("res://render/ambient_batch.gd")
 var ambient=AmbientBatch.new()
@@ -95,11 +100,21 @@ func _ready() -> void:
 	if OS.get_environment("NEONOCEAN_FULLSCREEN")=="1" and DisplayServer.get_name()!="headless":
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	scale_mode=int(scenes.visual.scale)
-	print("NeonOcean renderer: ",RenderingServer.get_video_adapter_name(),"; internal scale: ",internal_scale,"; parallel neighbors: ",sim.parallel_neighbors)
+	var renderer_name: String=RenderingServer.get_video_adapter_name()
+	print("NeonOcean renderer: ",renderer_name,"; internal scale: ",internal_scale,"; parallel neighbors: ",sim.parallel_neighbors)
+	if renderer_name.to_lower().contains("llvmpipe") or renderer_name.to_lower().contains("softpipe"):
+		push_warning("Software GL detected; verify Mesa/V3D hardware acceleration")
+	var budget:=OS.get_environment("NEONOCEAN_SIM_BUDGET_MS")
+	if budget.is_valid_int():
+		sim_budget_us=clampi(int(budget),4,30)*1000
+	previous_frame_us=Time.get_ticks_usec()
 
 func _process(delta: float) -> void:
 	if not initialized:
 		return
+	var frame_now:=Time.get_ticks_usec()
+	var wall_delta:=float(frame_now-previous_frame_us)/1000000.0
+	previous_frame_us=frame_now
 	if not runtime_dir.is_empty() and FileAccess.file_exists(runtime_dir.path_join("stop")):
 		quitting=true
 		get_tree().quit()
@@ -114,7 +129,7 @@ func _process(delta: float) -> void:
 				pairing=state
 	if cached_renderer and not creature_cache.failed:
 		creature_cache.build_one()
-	quality.sample(delta)
+	quality.sample(wall_delta)
 	Engine.max_fps=quality.target_fps()
 	feeding_ipc.poll()
 	resource_catalog.poll(delta)
@@ -123,7 +138,7 @@ func _process(delta: float) -> void:
 	if before!=scenes.visual:
 		scale_mode=int(scenes.visual.scale)
 	visual_time += delta
-	var debt: float=accumulator+delta
+	var debt: float=accumulator+wall_delta
 	accumulator=minf(debt,Simulation.STEP*2.0)
 	dropped_sim_seconds+=maxf(0.0,debt-accumulator)
 	var started:=Time.get_ticks_usec()
@@ -153,12 +168,12 @@ func _process(delta: float) -> void:
 	for event in expressions:
 		event.age += delta
 	expressions = expressions.filter(func(e: Dictionary) -> bool: return float(e.age) < 1.6)
-	persistence.poll(delta)
+	persistence.poll(wall_delta)
 	var key: String=str(scenes.last_key)+JSON.stringify(scenes.preview)
 	if key!=decoration_key:
 		decoration_key=key
 		decoration_cache=scenes.decorations()
-	heartbeat_timer+=delta
+	heartbeat_timer+=wall_delta
 	if heartbeat_timer>=2.0 and not runtime_dir.is_empty():
 		heartbeat_timer=0.0
 		write_health()
@@ -427,28 +442,15 @@ func _draw_decoration(d: Dictionary) -> void:
 	var p := Vector2(float(d.x)*1280.0,float(d.y)*720.0)
 	var c := Color(str(d.color))
 	draw_set_transform(p,deg_to_rad(float(d.rotation)),Vector2.ONE*float(d.scale))
-	match str(d.kind):
-		"cave":
-			path([[-44,29],[-33,-4],[-15,-22],[12,-28],[38,-9],[48,29]],c)
-			path([[-20,29],[-16,2],[1,-7],[17,2],[21,29]],c)
-		"shell":
-			var shell := PackedVector2Array()
-			for i in range(42):
-				var a := float(i)*TAU/17.0
-				shell.append(Vector2(cos(a),sin(a))*float(i)*0.55)
-			glow(shell,c)
-		"weed","coral","anemone":
-			for i in range(5):
-				path([[(i-2)*10,12],[(i-2)*13+sin(visual_time+i)*7,-10],[(i-2)*16,-35-float(i%3)*9]],c)
-		"rock":
-			path([[-42,20],[-30,-8],[-8,-30],[23,-21],[40,20],[-42,20]],c)
-		"wreck":
-			path([[-60,4],[50,4],[34,28],[-40,28],[-60,4]],c)
-			path([[-12,4],[-12,-48],[25,-15],[-12,-15]],c)
-		"chest":
-			path([[-28,20],[-28,-12],[-20,-24],[20,-24],[28,-12],[28,20],[-28,20]],c)
-			path([[-28,-6],[28,-6]],c)
-			ring(Vector2(0,2),4,c)
+	var kind: String=d.kind
+	var tex: Texture2D=null
+	if cached_renderer:
+		tex=decor_textures.get_texture(kind,quality.tier if float(scenes.visual.get("glow",1.0))>0.0 else 0)
+	if tex!=null:
+		draw_texture(tex,Vector2(-104,-104),c)
+	else:
+		for stroke in decor_geometry.generate_decor(kind,visual_time,c):
+			glow(stroke.points,stroke.color,float(stroke.width))
 	draw_set_transform(Vector2.ZERO)
 
 func _draw_creature(c: Dictionary,band: int=-1) -> void:
