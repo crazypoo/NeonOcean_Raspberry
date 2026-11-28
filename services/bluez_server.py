@@ -531,8 +531,23 @@ def main():
     release_root=os.getenv("NEONOCEAN_RELEASE_ROOT","")
     release_url=os.getenv("NEONOCEAN_SOFTWARE_URL","")
     release_key=os.getenv("NEONOCEAN_SOFTWARE_PUBLIC_KEY","")
-    if binding and os.getenv("NEONOCEAN_MANAGED_RELEASE")=="1" and release_root and runtime and release_url.startswith("https://") and Path(release_key).is_file():
+    # Report why capability 0x20 is absent without logging keys, tokens or URLs.
+    software_blockers=[]
+    if binding is None:
+        software_blockers.append("owner binding disabled (legacy MAC mode)")
+    if os.getenv("NEONOCEAN_MANAGED_RELEASE")!="1":
+        software_blockers.append("not launched by managed OTA bootstrap")
+    if not release_root or not runtime:
+        software_blockers.append("managed release/runtime directory missing")
+    if not release_url.startswith("https://"):
+        software_blockers.append("HTTPS release URL not configured")
+    if not release_key or not Path(release_key).is_file():
+        software_blockers.append("pinned software signing public key missing")
+    if software_blockers:
+        logging.warning("Software OTA disabled: %s", "; ".join(software_blockers))
+    else:
         software=SoftwareOTA(release_root,runtime,release_url,release_key)
+        logging.info("Software OTA enabled: GATT 0050 (owner only)")
     graphics=Graphics(os.environ["NEONOCEAN_GRAPHICS_ROOT"],runtime,os.environ) if binding and runtime and os.getenv("NEONOCEAN_GRAPHICS_ROOT") else None
     ecology_settings=EcologySettings(os.environ["NEONOCEAN_ECOLOGY_ROOT"],runtime) if binding and runtime and os.getenv("NEONOCEAN_ECOLOGY_ROOT") else None
     app = Application(bus, args.allow_address.upper(), Feeding(client.drop), ota, scenes,device,binding,adapter_api,changed,software,graphics,ecology_settings)
