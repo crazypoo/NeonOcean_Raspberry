@@ -182,7 +182,7 @@ class OTATests(unittest.TestCase):
     def test_phase04_shapes_and_reserved_species(self):
         from services.neonpack import BUILTINS, SHAPES, validate_spec
         bundled = json.loads(Path("godot/data/species.json").read_text())
-        self.assertEqual(len(bundled), 23)
+        self.assertEqual(len(bundled), 26)
         self.assertEqual(BUILTINS, {s["id"] for s in bundled})
         self.assertEqual(SHAPES, {s["shape"] for s in bundled})
         with self.assertRaises(PackError):

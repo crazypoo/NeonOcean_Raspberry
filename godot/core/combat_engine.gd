@@ -50,7 +50,7 @@ func goal(c:Dictionary,live:Dictionary,clock:float) -> Dictionary:
 	var other:Dictionary=live.get(g.target,{})
 	if other.is_empty():
 		return {}
-	return {"pos":other.pos,"action":g.action}
+	return {"pos":g.get("position",other.pos),"action":g.action}
 func plan(live:Dictionary,eco) -> void:
 	var orcas:Array[Dictionary]=[]
 	for c in live.values():
@@ -68,6 +68,9 @@ func plan(live:Dictionary,eco) -> void:
 			var victim:Dictionary=live.get(eco.hunt_targets.get(orca.uuid,""),{})
 			var direct:bool=not victim.is_empty() and victim.uuid==c.uuid
 			var defending_young:bool=not victim.is_empty() and victim.parents.has(c.uuid)
+			var group_defense:bool=false
+			if shape=="sperm" and not victim.is_empty() and victim.spec.shape=="sperm" and victim.pos.distance_squared_to(c.pos)<40000.0:
+				group_defense=true
 			var rescue:bool=shape=="humpback" and not victim.is_empty() and victim.spec.shape in ["seal","whale","humpback","sperm","pilot","shark"]
 			var mob:bool=false
 			if shape=="pilot" and (intensity>=2 or direct):
@@ -76,11 +79,18 @@ func plan(live:Dictionary,eco) -> void:
 						mob=true
 						break
 			var d:float=c.pos.distance_squared_to(orca.pos)
-			if d<distance and (direct or defending_young or rescue or mob):
+			if d<distance and (direct or defending_young or rescue or mob or group_defense):
 				best=orca
 				distance=d
 		if not best.is_empty():
 			goals[c.uuid]={"target":best.uuid,"action":"intervene" if shape in ["humpback","pilot"] else "defend"}
+			# Sperm whales converge near an attacked pod member, facing the threat.
+			if shape=="sperm":
+				var protected_whale:Dictionary=live.get(eco.hunt_targets.get(best.uuid,""),{})
+				if not protected_whale.is_empty() and protected_whale.spec.shape=="sperm" and protected_whale.uuid!=c.uuid:
+					var toward:Vector2=(best.pos-protected_whale.pos).normalized()
+					var flank:float=-1.0 if int(c.id)%2==0 else 1.0
+					goals[c.uuid].position=protected_whale.pos+toward*25.0+toward.orthogonal()*flank*38.0
 func retreat(c:Dictionary,attacker:Dictionary,clock:float) -> void:
 	var delta:Vector2=c.pos-attacker.pos
 	if delta.length_squared()<1.0:

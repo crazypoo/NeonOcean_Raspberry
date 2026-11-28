@@ -58,7 +58,7 @@ func _initialize() -> void:
 	var species:=PackedInt32Array()
 	var masks:=PackedInt32Array()
 	for i in range(100):
-		solver.positions.append(Vector2(i*17%190,i*29%Native.SHAPES.size()0))
+		solver.positions.append(Vector2(i*17%190,i*29%230))
 		solver.velocities.append(Vector2(i%13,i%7))
 		solver.shapes.append(Native.SHAPES[i%Native.SHAPES.size()])
 		solver.species_ids.append(str(i%5))

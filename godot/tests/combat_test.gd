@@ -68,6 +68,41 @@ func _initialize() -> void:
 	check(sim.ecology.combat.strikes==1 and shark.health<100.0,"orca attacks shark")
 	check(shark.health>0.0,"nonlethal shark capture")
 	sim.ecology.reset()
+	for c in [orcas[0],orcas[1],whale]:
+		c.erase("combat_recover_until")
+		c.erase("combat_strike_until")
+	place(orcas[0],Vector2(600,220))
+	place(orcas[1],Vector2(610,220))
+	place(whale,Vector2(620,220),90.0)
+	whale.energy=15.0
+	sim.creatures.assign([orcas[0],orcas[1],whale])
+	sim.ecology.step(sim)
+	check(sim.ecology.combat.strikes==1 and sim.ecology.cooperative_captures==1 and whale.health<100.0,"pack can capture exhausted adult whale")
+	sim.ecology.reset()
+	for c in [orcas[0],orcas[1],sperm]:
+		c.erase("combat_recover_until")
+		c.erase("combat_strike_until")
+	place(orcas[0],Vector2(600,220))
+	place(orcas[1],Vector2(610,220))
+	place(sperm,Vector2(620,220),90.0)
+	sim.creatures.assign([orcas[0],orcas[1],sperm])
+	sim.ecology.step(sim)
+	check(sim.ecology.combat.defenses>0,"sperm whale defensive strike")
+	sim.ecology.reset()
+	for c in [orcas[0],shark]:
+		c.erase("combat_recover_until")
+		c.erase("combat_strike_until")
+	place(orcas[0],Vector2(600,320))
+	place(shark,Vector2(630,320),95.0)
+	shark.energy=15.0
+	shark.health=5.0
+	sim.life.set_mode("natural")
+	sim.creatures.assign([orcas[0],shark])
+	sim.ecology.step(sim)
+	check(sim.creatures.size()==1 and sim.life.deaths==1,"natural mode permits lethal shark capture")
+	sim.ecology.reset()
+	sim.life.set_mode("pet")
+	sim.creatures.assign([orcas[0],shark])
 	sim.ecology.combat.intensity=0
 	place(orcas[0],Vector2(600,320))
 	place(shark,Vector2(610,320))

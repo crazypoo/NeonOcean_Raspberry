@@ -231,14 +231,14 @@ func step(sim) -> void:
 		if mode=="pet" and not passive and float(c.satiety)<72.0:
 			nutrition=0.09
 		c.satiety=clampf(float(c.satiety)+nutrition,0.0,100.0)
-		c.stress = clampf(float(c.stress)+(1.0 if c.action=="escape" else -0.35),0.0,100.0)
+		c.stress = clampf(float(c.stress)+(1.0 if c.action in ["escape","defend","intervene","combat_retreat"] else (-0.8 if c.action=="combat_rest" else -0.35)),0.0,100.0)
 		if float(c.energy)<22.0:
 			if not c.resting:
 				c.resting = true
 				emit(sim,"creature.life.rest",c,"zZz")
 		elif float(c.energy)>72.0:
 			c.resting = false
-		c.energy = clampf(float(c.energy)+(0.65 if c.resting or passive else (-0.32 if c.action in ["escape","pursuit","defend","intervene","combat_retreat"] else (0.12 if mode=="pet" and c.action in ["cruise","territory","courtship","follow","combat_rest"] else -0.04))),0.0,100.0)
+		c.energy = clampf(float(c.energy)+(0.65 if c.resting or passive or c.action=="combat_rest" else (-0.32 if c.action in ["escape","pursuit","defend","intervene","combat_retreat"] else (0.12 if mode=="pet" and c.action in ["cruise","territory","courtship","follow","combat_rest"] else -0.04))),0.0,100.0)
 		if float(c.satiety)<12.0 or float(c.stress)>85.0:
 			c.health = maxf(0.0,float(c.health)-0.15)
 		elif float(c.satiety)>60.0:
