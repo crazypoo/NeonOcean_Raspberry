@@ -22,13 +22,14 @@ func _initialize() -> void:
 			anchor = c
 		if c.spec.id == "blue_whale":
 			migrant = c
-	check(ids.size() == 23 and sim.creatures.size() == 73, "complete species and population")
+	check(ids.size() == 26 and sim.creatures.size() == 80, "complete species and population")
 	var anchor_pos: Vector2 = anchor.pos
 	var whale_id: int = migrant.id
 	# Isolate migration from new food-web and habitat goals.
 	sim.ecology.predation_enabled=false
 	sim.ecology.territory_enabled=false
 	sim.ecology.symbiosis_enabled=false
+	sim.life.breeding_enabled=false
 	migrant.pos = Vector2(1270, 160)
 	migrant.dir = 1.0
 	migrant.vel = Vector2(30, 0)
@@ -56,7 +57,7 @@ func _initialize() -> void:
 		var p: Vector2 = c.pos
 		var bounds: Vector2 = Sim.Behavior.bounds(c.spec.shape)
 		check(p.is_finite() and p.x >= bounds.x and p.x <= bounds.y and p.y >= float(c.spec.min_y) and p.y <= float(c.spec.max_y), "habitat bounds " + str(c.spec.id))
-	check(sim.creatures.size() == 73, "nonlethal world preserves population")
+	check(sim.creatures.size() == 80, "nonlethal world preserves population")
 	# Deterministic local predator encounter and food-independent flee response.
 	var predator_test = Sim.new()
 	predator_test.setup(9)

@@ -83,7 +83,7 @@ func _initialize() -> void:
 		ids[c.uuid] = true
 		check(str(c.uuid).length()==36 and str(c.uuid)[14]=="4","UUID v4")
 		check(Life.PROFILES.has(c.spec.shape),"profile "+str(c.spec.id))
-	check(ids.size()==73 and sim.life.lineage.size()==73,"unique initial identity")
+	check(ids.size()==80 and sim.life.lineage.size()==80,"unique initial identity")
 	sexual_case("neon_fish","egg")
 	sexual_case("dolphin","live")
 	sexual_case("seahorse","male_brood")

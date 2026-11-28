@@ -12,7 +12,7 @@ func _initialize() -> void:
 	var a = Simulation.new()
 	var b = Simulation.new()
 	check(a.setup(17) and b.setup(17), "catalog loads")
-	check(a.creatures.size() == 73, "expected initial population")
+	check(a.creatures.size() == 80, "expected initial population")
 	check(a.creatures[0].pos == b.creatures[0].pos, "seed reproducibility")
 	check(a.drop_food(640, -2) == 0, "reject negative count")
 	check(a.drop_food(640, 10, "unknown") == 0, "reject unknown food")

@@ -62,6 +62,7 @@ GRAPHICS_STATUS="8d7e0062-6b5a-4c99-a110-4e454f4e0001"
 ECO_SERVICE="8d7e0070-6b5a-4c99-a110-4e454f4e0001"
 ECO_CONTROL="8d7e0071-6b5a-4c99-a110-4e454f4e0001"
 ECO_STATUS="8d7e0072-6b5a-4c99-a110-4e454f4e0001"
+ECO_COMBAT="8d7e0073-6b5a-4c99-a110-4e454f4e0001"
 
 
 class NotPermitted(dbus.DBusException):
@@ -152,6 +153,12 @@ class Characteristic(Object):
                 raise InvalidArgs("offset")
             return byte_array(data[offset:])
         self.app.authorize(options,self.role)
+        if self.role=="ecology_combat":
+            data=self.app.ecology_settings.combat_status()
+            offset=int(options.get("offset",0))
+            if offset>len(data):
+                raise InvalidArgs("invalid offset")
+            return byte_array(data[offset:])
         if self.role in ("software_status","graphics_status","ecology_status"):
             data={"software_status":self.app.software,"graphics_status":self.app.graphics,"ecology_status":self.app.ecology_settings}[self.role].status()
             offset=int(options.get("offset",0))
@@ -178,6 +185,12 @@ class Characteristic(Object):
         owner = self.app.authorize(options,self.role)
         if int(options.get("offset", 0)) or options.get("prepare-authorize"):
             raise NotPermitted("prepared/offset writes unsupported")
+        if self.role=="ecology_combat":
+            try:
+                self.app.ecology_settings.write_combat(raw)
+            except (ValueError,OSError) as exc:
+                raise NotPermitted(str(exc)) from exc
+            return
         if self.role in ("graphics_control","ecology_control"):
             try:
                 (self.app.graphics if self.role=="graphics_control" else self.app.ecology_settings).write(raw)
@@ -328,6 +341,7 @@ class Application(dbus.service.Object):
             self.chars.extend([
                 Characteristic(self,0,ECO_CONTROL,["write","encrypt-write"],"ecology_control",service),
                 Characteristic(self,1,ECO_STATUS,["read","encrypt-read"],"ecology_status",service),
+                Characteristic(self,2,ECO_COMBAT,["read","write","encrypt-read","encrypt-write"],"ecology_combat",service),
             ])
 
     @dbus.service.method(OM, out_signature="a{oa{sa{sv}}}")

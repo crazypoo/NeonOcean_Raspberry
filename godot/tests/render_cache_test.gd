@@ -33,5 +33,5 @@ func _initialize() -> void:
 		quit(1)
 		return
 	root.queue_free()
-	print("all 23 cached creature geometries: PASS")
+	print("all 26 cached creature geometries: PASS")
 	quit()
