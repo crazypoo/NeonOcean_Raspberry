@@ -184,6 +184,10 @@ func _exit_tree() -> void:
 		if not persistence.flush():
 			push_warning("Final world save failed")
 			get_tree().quit(1)
+		elif not runtime_dir.is_empty():
+			var marker:=FileAccess.open(runtime_dir.path_join("save-ok"),FileAccess.WRITE)
+			if marker!=null:
+				marker.close()
 
 func write_health() -> void:
 	var file:=FileAccess.open(runtime_dir.path_join("health.tmp"),FileAccess.WRITE)

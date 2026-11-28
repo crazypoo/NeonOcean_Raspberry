@@ -2,6 +2,7 @@
 Only locally configured HTTPS source and pinned Ed25519 key; no phone-provided URL/code.
 """
 import argparse
+from contextlib import closing
 import hashlib
 import json
 import os
@@ -176,7 +177,7 @@ def backup_world(world,backup):
     src=world/"world.sqlite3"
     if not src.exists():
         return False
-    with sqlite3.connect(src) as a, sqlite3.connect(backup) as b:
+    with closing(sqlite3.connect(src)) as a, closing(sqlite3.connect(backup)) as b:
         a.backup(b)
     with Path(backup).open("rb") as f: os.fsync(f.fileno())
     sync_dir(Path(backup).parent)
@@ -206,6 +207,13 @@ def smoke(dest,env):
     require(result.returncode==0,"Python compile failed")
 
 def activate(root,world,key,env):
+    import fcntl
+    Path(world).mkdir(parents=True,exist_ok=True,mode=0o700)
+    with (Path(world)/"engine.lock").open("a") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        return activate_locked(root,world,key,env)
+
+def activate_locked(root,world,key,env):
     root=Path(root)
     current=root/"current"
     old=current.resolve(strict=True)
@@ -214,6 +222,7 @@ def activate(root,world,key,env):
     state(root,phase=INSTALLING,error=0)
     releases=root/"releases"
     releases.mkdir(exist_ok=True)
+    require(shutil.disk_usage(root).free>=MAX_EXPANDED*3,"insufficient disk space")
     with tempfile.TemporaryDirectory(dir=releases,prefix=".stage-") as stage:
         stage=Path(stage)
         m=verify_bundle(root/"candidate.zip",key,max(old_state.get("current",0),old_state.get("highest",0)),stage)
@@ -235,6 +244,13 @@ def activate(root,world,key,env):
     return journal
 
 def rollback(root,world):
+    import fcntl
+    Path(world).mkdir(parents=True,exist_ok=True,mode=0o700)
+    with (Path(world)/"engine.lock").open("a") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        return rollback_locked(root,world)
+
+def rollback_locked(root,world):
     root=Path(root)
     j=read(root/"trial.json")
     if not j: return
@@ -253,6 +269,10 @@ def commit(root,j):
     state(root,phase=INSTALLED,current=j["newBuild"],candidate=0,highest=j["newBuild"],error=0)
     (root/"trial.json").unlink(missing_ok=True)
     (root/"candidate.zip").unlink(missing_ok=True)
+    keep={(root/"current").resolve(),(root/"previous").resolve()}
+    for item in (root/"releases").glob("*"):
+        if item.name.isdecimal() and item.is_dir() and not item.is_symlink() and item.resolve() not in keep:
+            shutil.rmtree(item)
     sync_dir(root)
 
 def recover(root,world):
@@ -273,6 +293,8 @@ def launch(root,ble):
     base=Path(os.environ.get("XDG_DATA_HOME",Path.home()/".local/share"))/"neonocean"
     world=Path(os.environ.get("NEONOCEAN_WORLD_ROOT",str(base/"world")))
     key=os.environ.get("NEONOCEAN_SOFTWARE_PUBLIC_KEY","")
+    if key:
+        key=str(Path(key).expanduser().resolve())
     env=os.environ.copy()
     env["NEONOCEAN_RELEASE_ROOT"]=str(root)
     env["NEONOCEAN_MANAGED_RELEASE"]="1"

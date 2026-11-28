@@ -13,6 +13,7 @@ class SoftwareOTA:
         self.key=key
         self.pool=ThreadPoolExecutor(max_workers=1)
         self.future=None
+        self.queued=False
 
     def poll(self):
         if self.future is not None and self.future.done():
@@ -40,12 +41,13 @@ class SoftwareOTA:
             if data.get("phase")!=release.AVAILABLE or not (self.root/"candidate.zip").is_file():
                 raise ValueError("verified candidate required")
             release.state(self.root,phase=release.QUEUED,error=0)
+            self.queued=True
             (self.runtime/"software-restart").touch()
         else:
             raise ValueError("unknown software operation")
 
     def installing(self):
-        return release.read(self.root/"software-state.json").get("phase")==release.QUEUED
+        return self.queued
 
     def close(self):
         self.pool.shutdown(wait=False,cancel_futures=True)

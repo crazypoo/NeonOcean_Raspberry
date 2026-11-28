@@ -55,7 +55,7 @@ class Binding:
         return row or (0,0)
     def allowed(self,key,service):
         role=self.role(key)[1]
-        return role==2 or (role==1 and not service.startswith(("scene_","ota_")))
+        return role==2 or (role==1 and not service.startswith(("scene_","ota_","software_")))
     def active(self):
         return self.clock()<self.until and self.clock()>=self.blocked_until
     def open(self):

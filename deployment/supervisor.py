@@ -36,6 +36,7 @@ def run(ble=False,headless=False,extra=()):
     signal.signal(signal.SIGINT,stop)
     engine=radio=None
     result=0
+    update_requested=False
     with tempfile.TemporaryDirectory(prefix="neonocean-",dir=env.get("XDG_RUNTIME_DIR") or None) as runtime:
         env["NEONOCEAN_RUNTIME_DIR"]=runtime
         command=[env.get("GODOT_BIN","godot"),"--path",str(repo/"godot")]
@@ -49,6 +50,18 @@ def run(ble=False,headless=False,extra=()):
             started=time.monotonic()
             health=Path(runtime)/"health.json"
             while not stopping:
+                marker=Path(runtime)/"software-restart"
+                if env.get("NEONOCEAN_MANAGED_RELEASE")=="1" and marker.exists() and time.time()-marker.stat().st_mtime>=1.0:
+                    update_requested=True
+                    break
+                ready=env.get("NEONOCEAN_LAUNCH_READY")
+                if ready and time.monotonic()-started>=20 and health.exists() and time.time()-health.stat().st_mtime<5 and (not ble or Path(runtime,"radio-ready").exists()):
+                    try:
+                        sample=json.loads(health.read_text())
+                        if not sample.get("saveErrors",1):
+                            Path(ready).touch()
+                    except (OSError,ValueError):
+                        pass
                 if engine.poll() is not None:
                     result=engine.returncode or 0
                     break
@@ -80,6 +93,11 @@ def run(ble=False,headless=False,extra=()):
                 except subprocess.TimeoutExpired:
                     radio.kill()
                     radio.wait()
+        if update_requested:
+            if not result and Path(runtime,"save-ok").exists():
+                result=75
+            else:
+                result=1
         lock.close()
     return result
 

@@ -7,13 +7,13 @@ StartLimitBurst=4
 
 [Service]
 Type=simple
-WorkingDirectory=%h/.local/share/neonocean-release/current
+WorkingDirectory=%h/.local/share/neonocean-release
 EnvironmentFile=-%h/.config/neonocean/engine.env
 Environment=NEONOCEAN_FULLSCREEN=1
-ExecStart=/usr/bin/python3 -m deployment.supervisor
+ExecStart=/usr/bin/python3 %h/.local/share/neonocean-release/bootstrap.py --root %h/.local/share/neonocean-release
 Restart=on-failure
 RestartSec=5
-TimeoutStopSec=35
+TimeoutStopSec=45
 KillMode=mixed
 NoNewPrivileges=true
 UMask=0077
