@@ -130,7 +130,10 @@ func spawn_child(spec: Dictionary, origin: Vector2, parents: Array, genome: Dict
 
 func apply_installed_species(specs: Dictionary) -> void:
 	static_profiles.clear()
+	species_numbers.clear()
+	next_species_number=0
 	previous_flags.clear()
+	decision_ids.clear()
 	# Existing individuals retain IDs and state on version change or deactivation.
 	# Deactivation removes the catalog entry, not the already living individuals.
 	for sid in specs:
@@ -164,7 +167,7 @@ func static_profile(spec: Dictionary) -> Dictionary:
 	var shape: String=spec.shape
 	var cached: Dictionary=static_profiles.get(sid,{})
 	# Existing individuals may retain an older spec after restoring a world.
-	if not cached.is_empty() and cached.spec==spec:
+	if not cached.is_empty() and is_same(cached.spec,spec):
 		return cached
 	var code: int=NativeMotion.SHAPES.find(shape)
 	var diet: Array=Ecology.DIET.get(shape,[])
