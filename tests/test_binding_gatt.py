@@ -97,3 +97,15 @@ class GattTests(unittest.TestCase):
             control.WriteValue(bytes([1,1,1,0,1,0,0,0,0]),{"device":"/peer2"})
         control.WriteValue(bytes([1,1,1,0,1,0,0,0,0]),{"device":"/peer1"})
         self.assertEqual(bytes(status.ReadValue({"device":"/peer1"}))[4],1)
+
+    def test_ecology_owner_only(self):
+        from services.ecology_settings import EcologySettings
+        settings=EcologySettings(Path(self.tmp.name)/"ecology",self.tmp.name)
+        a=self.s.Application(None,"",Feeding(lambda *args:0),binding=self.b,ecology_settings=settings)
+        a.peer=self.a.peer
+        control=next(c for c in a.chars if c.role=="ecology_control")
+        status=next(c for c in a.chars if c.role=="ecology_status")
+        with self.assertRaises(self.s.NotPermitted):
+            control.WriteValue(bytes([1,1,2,2,2,0,0,0,0]),{"device":"/peer2"})
+        control.WriteValue(bytes([1,1,2,2,2,0,0,0,0]),{"device":"/peer1"})
+        self.assertEqual(bytes(status.ReadValue({"device":"/peer1"}))[4],1)

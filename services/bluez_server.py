@@ -11,6 +11,7 @@ from .pairing_agent import Agent, PATH as AGENT_PATH
 from .neonpack import atomic_json
 from .software_ota import SoftwareOTA
 from .graphics import Graphics
+from .ecology_settings import EcologySettings
 
 import dbus
 import dbus.service
@@ -58,6 +59,9 @@ SOFTWARE_STATUS="8d7e0052-6b5a-4c99-a110-4e454f4e0001"
 GRAPHICS_SERVICE="8d7e0060-6b5a-4c99-a110-4e454f4e0001"
 GRAPHICS_CONTROL="8d7e0061-6b5a-4c99-a110-4e454f4e0001"
 GRAPHICS_STATUS="8d7e0062-6b5a-4c99-a110-4e454f4e0001"
+ECO_SERVICE="8d7e0070-6b5a-4c99-a110-4e454f4e0001"
+ECO_CONTROL="8d7e0071-6b5a-4c99-a110-4e454f4e0001"
+ECO_STATUS="8d7e0072-6b5a-4c99-a110-4e454f4e0001"
 
 
 class NotPermitted(dbus.DBusException):
@@ -109,7 +113,7 @@ class Characteristic(Object):
             self.flags = [flag.replace("encrypt-read","encrypt-authenticated-read").replace("encrypt-write","encrypt-authenticated-write") for flag in flags if flag != "notify"]
         self.notifying = False
         self.service = service or app.service
-        self.value = ack() if role == "status" else bytes([VERSION, 1 | (2 if app.ota else 0) | (4 if app.scenes else 0) | (8 if app.device else 0) | (16 if app.binding else 0) | (32 if app.software else 0) | (64 if app.graphics else 0)])
+        self.value = ack() if role == "status" else bytes([VERSION, 1 | (2 if app.ota else 0) | (4 if app.scenes else 0) | (8 if app.device else 0) | (16 if app.binding else 0) | (32 if app.software else 0) | (64 if app.graphics else 0) | (128 if app.ecology_settings else 0)])
         if role == "device_status":
             self.value=app.device.ack(0,0)
         if role == "scene_status":
@@ -148,8 +152,8 @@ class Characteristic(Object):
                 raise InvalidArgs("offset")
             return byte_array(data[offset:])
         self.app.authorize(options,self.role)
-        if self.role in ("software_status","graphics_status"):
-            data=self.app.software.status() if self.role=="software_status" else self.app.graphics.status()
+        if self.role in ("software_status","graphics_status","ecology_status"):
+            data={"software_status":self.app.software,"graphics_status":self.app.graphics,"ecology_status":self.app.ecology_settings}[self.role].status()
             offset=int(options.get("offset",0))
             if offset>len(data):
                 raise InvalidArgs("invalid offset")
@@ -174,9 +178,9 @@ class Characteristic(Object):
         owner = self.app.authorize(options,self.role)
         if int(options.get("offset", 0)) or options.get("prepare-authorize"):
             raise NotPermitted("prepared/offset writes unsupported")
-        if self.role=="graphics_control":
+        if self.role in ("graphics_control","ecology_control"):
             try:
-                self.app.graphics.write(raw)
+                (self.app.graphics if self.role=="graphics_control" else self.app.ecology_settings).write(raw)
             except (ValueError,OSError) as exc:
                 raise NotPermitted(str(exc)) from exc
             return
@@ -241,12 +245,13 @@ class Characteristic(Object):
 
 
 class Application(dbus.service.Object):
-    def __init__(self, bus, allowed, feeding, ota=None, scenes=None, device=None, binding=None, adapter=None, changed=lambda:None, software=None, graphics=None):
+    def __init__(self, bus, allowed, feeding, ota=None, scenes=None, device=None, binding=None, adapter=None, changed=lambda:None, software=None, graphics=None, ecology_settings=None):
         super().__init__(bus, BASE)
         self.bus, self.allowed, self.feeding = bus, allowed, feeding
         self.binding=binding
         self.software=software if binding is not None else None
         self.graphics=graphics if binding is not None else None
+        self.ecology_settings=ecology_settings if binding is not None else None
         self.adapter=adapter
         self.changed=changed
         self.active_path=None
@@ -315,6 +320,14 @@ class Application(dbus.service.Object):
             self.chars.extend([
                 Characteristic(self,0,GRAPHICS_CONTROL,["write","encrypt-write"],"graphics_control",service),
                 Characteristic(self,1,GRAPHICS_STATUS,["read","encrypt-read"],"graphics_status",service),
+            ])
+
+        if self.ecology_settings:
+            service=Service(bus,7,ECO_SERVICE)
+            self.services.append(service)
+            self.chars.extend([
+                Characteristic(self,0,ECO_CONTROL,["write","encrypt-write"],"ecology_control",service),
+                Characteristic(self,1,ECO_STATUS,["read","encrypt-read"],"ecology_status",service),
             ])
 
     @dbus.service.method(OM, out_signature="a{oa{sa{sv}}}")
@@ -504,7 +517,8 @@ def main():
     if binding and os.getenv("NEONOCEAN_MANAGED_RELEASE")=="1" and release_root and runtime and release_url.startswith("https://") and Path(release_key).is_file():
         software=SoftwareOTA(release_root,runtime,release_url,release_key)
     graphics=Graphics(os.environ["NEONOCEAN_GRAPHICS_ROOT"],runtime,os.environ) if binding and runtime and os.getenv("NEONOCEAN_GRAPHICS_ROOT") else None
-    app = Application(bus, args.allow_address.upper(), Feeding(client.drop), ota, scenes,device,binding,adapter_api,changed,software,graphics)
+    ecology_settings=EcologySettings(os.environ["NEONOCEAN_ECOLOGY_ROOT"],runtime) if binding and runtime and os.getenv("NEONOCEAN_ECOLOGY_ROOT") else None
+    app = Application(bus, args.allow_address.upper(), Feeding(client.drop), ota, scenes,device,binding,adapter_api,changed,software,graphics,ecology_settings)
     adv = Advertisement(bus,binding.name if binding else "NeonOcean")
     gatt = dbus.Interface(adapter, "org.bluez.GattManager1")
     advertising = dbus.Interface(adapter, "org.bluez.LEAdvertisingManager1")

@@ -47,6 +47,8 @@ func home_position(c: Dictionary, site: Dictionary) -> Vector2:
 	return Vector2(p.x,clampf(p.y,float(c.spec.min_y),float(c.spec.max_y)))
 
 func goal(c: Dictionary) -> Dictionary:
+	if not PREFERRED.has(c.spec.shape) or c.stage=="juvenile":
+		return {}
 	if retreats.has(c.uuid):
 		return {"pos":retreats[c.uuid].pos,"action":"retreat"}
 	for site in sites:

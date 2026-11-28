@@ -478,7 +478,7 @@ func tick(dt: float = STEP) -> void:
 				desired = (Vector2(mate.pos)-p).limit_length(speed*0.95)
 				c.action = "courtship"
 		# Active contests and seeking a home interrupt non-urgent pursuit, never escape/surface/feeding.
-		if life.mode!="view" and not anchored and not offscreen and not fleeing and c.action in ["cruise","pursuit","courtship"] and ecology.territory_enabled and (ecology.territory.engaged(c.uuid) or (c.action!="courtship" and float(c.satiety)>=55.0)):
+		if life.mode!="view" and not anchored and not offscreen and not fleeing and c.action in ["cruise","pursuit","courtship"] and ecology.territory_enabled and ecology.territory.PREFERRED.has(shape) and (ecology.territory.engaged(c.uuid) or (c.action!="courtship" and float(c.satiety)>=55.0)):
 			var home_goal: Dictionary=ecology.territory.goal(c)
 			if home_goal.get("action","") in ["territory","challenge"]:
 				desired=(Vector2(home_goal.pos)-p).limit_length(speed*1.15)

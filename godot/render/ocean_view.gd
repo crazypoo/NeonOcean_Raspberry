@@ -44,6 +44,8 @@ const DynamicScale=preload("res://render/dynamic_scale.gd")
 var dynamic_scale=DynamicScale.new()
 var dynamic_scale_enabled:=false
 var graphics_revision: int=0
+var ecology_revision: int=0
+var ecology_poll_timer:=0.0
 var graphics_timer:=0.0
 var requested_quality: int=0
 var requested_scale:=1.0
@@ -98,6 +100,7 @@ func _ready() -> void:
 	if persistence.restored:
 		resource_catalog.revision=-1
 		resource_catalog.refresh()
+	poll_ecology()
 	initialized=true
 	render_world=pipeline.snapshot() if async_sim else sim
 	cached_renderer=OS.get_environment("NEONOCEAN_RENDERER")!="vector" and DisplayServer.get_name()!="headless"
@@ -180,6 +183,10 @@ func _process(delta: float) -> void:
 	if async_sim:
 		finish_async()
 	if not async_sim or not pipeline.busy():
+		ecology_poll_timer+=maintenance_debt
+		if ecology_poll_timer>=0.5:
+			ecology_poll_timer=0.0
+			poll_ecology()
 		feeding_ipc.poll()
 		resource_catalog.poll(maintenance_debt)
 		var before: Dictionary=scenes.visual
@@ -217,7 +224,7 @@ func _process(delta: float) -> void:
 		weed_layer.update_scene(scenes.background(),ceili(float(scenes.visual.get("seaweed",16))*quality.density()),quality.tier,visual_time)
 	for event in expressions:
 		event.age += delta
-	expressions = expressions.filter(func(e: Dictionary) -> bool: return float(e.age) < 1.6)
+	expressions = expressions.filter(func(e: Dictionary) -> bool: return float(e.age) < float(e.get("duration",1.6)))
 	var key: String=str(scenes.last_key)+JSON.stringify(scenes.preview)
 	if key!=decoration_key:
 		decoration_key=key
@@ -237,6 +244,22 @@ func read_small_json(path: String) -> Dictionary:
 	var data=JSON.parse_string(file.get_as_text())
 	file.close()
 	return data if data is Dictionary else {}
+
+func poll_ecology() -> void:
+	# Only called while the simulation worker is idle.
+	var root:=OS.get_environment("NEONOCEAN_ECOLOGY_ROOT")
+	if root.is_empty():
+		return
+	var d:=read_small_json(root.path_join("ecology.json"))
+	if not d.has("revision") or not d.has("activity") or not d.has("breeding") or not d.has("competition"):
+		return
+	var rev:=int(d.revision)
+	if rev<0 or rev>4294967295 or rev==ecology_revision:
+		return
+	if int(d.activity) not in [0,1,2] or int(d.breeding) not in [0,1,2] or int(d.competition) not in [0,1,2]:
+		return
+	sim.life.apply_policy(int(d.activity),int(d.breeding),int(d.competition))
+	ecology_revision=rev
 
 func poll_graphics() -> void:
 	var root:=OS.get_environment("NEONOCEAN_GRAPHICS_ROOT")
@@ -317,7 +340,7 @@ func write_health() -> void:
 	var file:=FileAccess.open(runtime_dir.path_join("health.tmp"),FileAccess.WRITE)
 	if file==null:
 		return
-	file.store_string(JSON.stringify({"graphicsRevision":graphics_revision,"atlasEnabled":creature_cache.atlas_enabled,"thermalLevel":thermal_level,"temperatureTenths":temperature_tenths,"throttled":throttled_flags,"nativeExtended":render_world.extended_backend,"nativeBackend":render_world.native_backend,"snapshotMs":float(render_world.snapshot_us)/1000.0,"foodIndexMs":float(render_world.food_index_us)/1000.0,"behaviorMs":float(render_world.behavior_us)/1000.0,"integrationMs":float(render_world.integration_us)/1000.0,"nativeMs":float(render_world.native_us)/1000.0,"fps":quality.fps,"asyncSimulation":async_sim,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":render_world.creatures.size(),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(render_world.tick_us)/1000.0,"movementMs":float(render_world.movement_us)/1000.0,"ecologyMs":float(render_world.ecology_us)/1000.0,"lifeMs":float(render_world.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"parallelNeighbors":render_world.parallel_neighbors,"neighborMs":float(render_world.neighbor_solver.worker_us)/1000.0,"decisionInterval":render_world.decision_interval,"decisionEvaluated":render_world.neighbor_solver.evaluated,"foodQueryMs":float(render_world.food_query_us)/1000.0,"pursuitMs":float(render_world.pursuit_us)/1000.0,"internalScale":internal_scale,"dynamicScale":dynamic_scale_enabled,"atlasPages":creature_cache.atlas_pages.size(),"snapshotPublishMs":float(publish_us)/1000.0,"creatureBatches":sprite_batch.batches,"spriteInstances":sprite_batch.instances,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
+	file.store_string(JSON.stringify({"ecologyRevision":ecology_revision,"lifeMode":render_world.life.mode,"lifeClock":render_world.life.clock,"breedingEnabled":render_world.life.breeding_enabled,"territoryEnabled":render_world.ecology.territory_enabled,"courtshipPairs":render_world.life.pairs.size(),"broods":render_world.life.broods.size(),"births":render_world.life.births,"clashes":render_world.ecology.territory.clashes,"graphicsRevision":graphics_revision,"atlasEnabled":creature_cache.atlas_enabled,"thermalLevel":thermal_level,"temperatureTenths":temperature_tenths,"throttled":throttled_flags,"nativeExtended":render_world.extended_backend,"nativeBackend":render_world.native_backend,"snapshotMs":float(render_world.snapshot_us)/1000.0,"foodIndexMs":float(render_world.food_index_us)/1000.0,"behaviorMs":float(render_world.behavior_us)/1000.0,"integrationMs":float(render_world.integration_us)/1000.0,"nativeMs":float(render_world.native_us)/1000.0,"fps":quality.fps,"asyncSimulation":async_sim,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":render_world.creatures.size(),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(render_world.tick_us)/1000.0,"movementMs":float(render_world.movement_us)/1000.0,"ecologyMs":float(render_world.ecology_us)/1000.0,"lifeMs":float(render_world.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"parallelNeighbors":render_world.parallel_neighbors,"neighborMs":float(render_world.neighbor_solver.worker_us)/1000.0,"decisionInterval":render_world.decision_interval,"decisionEvaluated":render_world.neighbor_solver.evaluated,"foodQueryMs":float(render_world.food_query_us)/1000.0,"pursuitMs":float(render_world.pursuit_us)/1000.0,"internalScale":internal_scale,"dynamicScale":dynamic_scale_enabled,"atlasPages":creature_cache.atlas_pages.size(),"snapshotPublishMs":float(publish_us)/1000.0,"creatureBatches":sprite_batch.batches,"spriteInstances":sprite_batch.instances,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
 	file.close()
 	DirAccess.rename_absolute(runtime_dir.path_join("health.tmp"),runtime_dir.path_join("health.json"))
 
@@ -325,7 +348,7 @@ func _on_event(event: Dictionary) -> void:
 	if not scenes.shows_event(str(event.type)):
 		return
 	# Birth/brood/courtship/death get priority over routine feeding labels.
-	var important: bool = str(event.type) in ["creature.life.birth","creature.life.brood","creature.life.courtship","creature.life.mutation","creature.life.death","creature.territory.clash","creature.territory.takeover","creature.eco.capture"]
+	var important: bool = str(event.type) in ["creature.territory.claim","creature.territory.warning","creature.territory.retreat","creature.life.birth","creature.life.brood","creature.life.courtship","creature.life.mutation","creature.life.death","creature.territory.clash","creature.territory.takeover","creature.eco.capture"]
 	if expressions.size() >= 6:
 		var replace_index := -1
 		for i in range(expressions.size()):
@@ -338,6 +361,7 @@ func _on_event(event: Dictionary) -> void:
 	event = event.duplicate(true)
 	event.important = important
 	event.age = 0.0
+	event.duration=3.8 if important else 1.6
 	expressions.append(event)
 
 func pairing_action(name: String) -> void:
@@ -488,6 +512,17 @@ func _draw() -> void:
 	if dim>0.0:
 		draw_rect(Rect2(Vector2.ZERO,SIZE),Color(0,0,0,dim))
 	var font := ThemeDB.fallback_font
+	for c in ordered:
+		var pos: Vector2=visual_positions.get(c.uuid,c.pos)
+		if not Simulation.Behavior.visible(pos,30.0):
+			continue
+		if scenes.shows_event("creature.life.courtship") and c.action=="courtship":
+			var center: Vector2=pos+Vector2(0,-34.0+sin(visual_time*3.0)*3.0)
+			ring(center,5.5,Color("#FF90C0"),1.8)
+		elif scenes.shows_event("creature.territory.clash") and c.action=="challenge":
+			ring(pos,22.0+sin(visual_time*6.0)*4.0,Color("#FF9875"),1.8)
+		if scenes.shows_event("creature.life.brood") and c.brooding:
+			ring(pos+Vector2(0,16),8.0,Color("#F4BB75"),1.5)
 	for event in expressions:
 		var pos: Vector2 = event.position
 		var label: String = event.text
@@ -505,7 +540,7 @@ func _draw() -> void:
 					for i in range(33):
 						var a := float(i)*TAU/32.0
 						points.append(center+Vector2(16.0*pow(sin(a),3.0),-(13.0*cos(a)-5.0*cos(2*a)-2.0*cos(3*a)-cos(4*a)))*0.36)
-					glow(points,Color(tint,1.0-float(event.age)/1.6),1.5)
+					glow(points,Color(tint,1.0-float(event.age)/float(event.get("duration",1.6))),1.5)
 				label = ""
 			elif event.type == "creature.life.birth":
 				tint = Color("#83EFB8")
@@ -526,7 +561,7 @@ func _draw() -> void:
 			tint = Color("#BA86FF")
 			for i in range(6):
 				var offset := Vector2(cos(i * TAU / 6.0), sin(i * TAU / 6.0)) * (10.0 + float(event.age) * 34.0)
-				draw_circle(pos + offset, 6.0 + float(event.age) * 7.0, Color(tint, 0.15 * (1.0 - float(event.age) / 1.6)))
+				draw_circle(pos + offset, 6.0 + float(event.age) * 7.0, Color(tint, 0.15 * (1.0 - float(event.age) / float(event.get("duration",1.6)))))
 		elif event.type == "creature.surface":
 			tint = Color("#8CEBFF")
 			for i in range(3):
@@ -537,7 +572,7 @@ func _draw() -> void:
 		draw_string(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(tint, 1.0 - float(event.age) / 1.6))
 	if debug_visible and get_window().size.x<700:
 		draw_string(font,Vector2(16,34),"FPS %d | %s | pop %d" % [Engine.get_frames_per_second(),Quality.NAMES[quality.tier],render_world.creatures.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,30,Color.WHITE)
-		draw_string(font,Vector2(16,70),"Save errors %d | food %d" % [persistence.save_errors,render_world.foods.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,30,Color.WHITE)
+		draw_string(font,Vector2(16,70),"Birth %d | brood %d | clash %d" % [render_world.life.births,render_world.life.broods.size(),render_world.ecology.territory.clashes],HORIZONTAL_ALIGNMENT_LEFT,-1,30,Color.WHITE)
 	elif debug_visible:
 		draw_string(font, Vector2(16, 26), "FPS %d | visible %d / world %d | food %d | eaten %d | scale %s" % [Engine.get_frames_per_second(), (int(render_world.visible) if async_sim else sim.visible_count()), render_world.creatures.size(), render_world.foods.size(), render_world.consumed, SCALE_NAMES[scale_mode]], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
 		draw_string(font, Vector2(16, 50), "Life %s x%d | births %d | broods %d | deaths %d | rare %d" % [render_world.life.mode, render_world.life.time_scale, render_world.life.births, render_world.life.broods.size(), render_world.life.deaths, render_world.life.mutations], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)

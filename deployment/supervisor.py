@@ -14,7 +14,7 @@ def run(ble=False,headless=False,extra=()):
     repo=Path(__file__).resolve().parents[1]
     env=os.environ.copy()
     base=Path(env.get("XDG_DATA_HOME",Path.home()/".local/share"))/"neonocean"
-    for key,child in (("WORLD","world"),("SCENE","scenes"),("OTA","ota"),("BINDING","binding"),("GRAPHICS","graphics")):
+    for key,child in (("WORLD","world"),("SCENE","scenes"),("OTA","ota"),("BINDING","binding"),("GRAPHICS","graphics"),("ECOLOGY","ecology")):
         env.setdefault("NEONOCEAN_"+key+"_ROOT",str(base/child))
     world=Path(env["NEONOCEAN_WORLD_ROOT"])
     world.mkdir(parents=True,exist_ok=True,mode=0o700)
