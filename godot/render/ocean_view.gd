@@ -22,6 +22,11 @@ var pairing_timer:=0.0
 var decoration_cache: Array=[]
 var decoration_key: String=""
 var accumulator: float = 0.0
+var dropped_sim_seconds:=0.0
+var sim_frame_us:=0
+var draw_us:=0
+var steps_per_frame:=2
+var sim_budget_us:=10000
 var visual_time: float = 0.0
 var expressions: Array[Dictionary] = []
 var debug_visible: bool = false
@@ -79,10 +84,18 @@ func _process(delta: float) -> void:
 	if before!=scenes.visual:
 		scale_mode=int(scenes.visual.scale)
 	visual_time += delta
-	accumulator = minf(accumulator + delta, 0.2)
-	while accumulator >= Simulation.STEP:
+	var debt: float=accumulator+delta
+	accumulator=minf(debt,Simulation.STEP*2.0)
+	dropped_sim_seconds+=maxf(0.0,debt-accumulator)
+	var started:=Time.get_ticks_usec()
+	var steps:=0
+	while accumulator>=Simulation.STEP and steps<steps_per_frame:
 		sim.tick()
-		accumulator -= Simulation.STEP
+		accumulator-=Simulation.STEP
+		steps+=1
+		if Time.get_ticks_usec()-started>=sim_budget_us:
+			break
+	sim_frame_us=Time.get_ticks_usec()-started
 	for event in expressions:
 		event.age += delta
 	expressions = expressions.filter(func(e: Dictionary) -> bool: return float(e.age) < 1.6)
@@ -107,7 +120,7 @@ func write_health() -> void:
 	var file:=FileAccess.open(runtime_dir.path_join("health.tmp"),FileAccess.WRITE)
 	if file==null:
 		return
-	file.store_string(JSON.stringify({"fps":quality.fps,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":sim.creatures.size(),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"scene":scenes.active.get("id",""),"timestamp":Time.get_unix_time_from_system()}))
+	file.store_string(JSON.stringify({"fps":quality.fps,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":sim.creatures.size(),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(sim.tick_us)/1000.0,"movementMs":float(sim.movement_us)/1000.0,"ecologyMs":float(sim.ecology_us)/1000.0,"lifeMs":float(sim.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
 	file.close()
 	DirAccess.rename_absolute(runtime_dir.path_join("health.tmp"),runtime_dir.path_join("health.json"))
 
@@ -193,7 +206,7 @@ func glow(points: PackedVector2Array, color: Color, width: float = 2.4) -> void:
 		if quality.tier==2:
 			draw_polyline(points, Color(color, 0.10*glow_level), width * 3.8, true)
 		draw_polyline(points, Color(color, 0.24*glow_level), width * 2.0, true)
-	draw_polyline(points, color, width, true)
+	draw_polyline(points, color, width, quality.tier>0)
 
 func path(coords: Array, color: Color, width: float = 2.4) -> void:
 	var points := PackedVector2Array()
@@ -204,9 +217,10 @@ func path(coords: Array, color: Color, width: float = 2.4) -> void:
 func ring(pos: Vector2, radius: float, color: Color, width: float = 1.6) -> void:
 	if quality.tier>0:
 		draw_arc(pos, radius, 0, TAU, quality.arc_segments(), Color(color, 0.15), width * 3, true)
-	draw_arc(pos, radius, 0, TAU, quality.arc_segments(), color, width, true)
+	draw_arc(pos, radius, 0, TAU, quality.arc_segments(), color, width, quality.tier>0)
 
 func _draw() -> void:
+	var draw_started:=Time.get_ticks_usec()
 	draw_set_transform(Vector2.ZERO)
 	draw_rect(Rect2(Vector2.ZERO, SIZE), scenes.background())
 	var t := visual_time
@@ -247,7 +261,7 @@ func _draw() -> void:
 	var ordered: Array = sim.creatures.duplicate()
 	ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.pos.y < b.pos.y)
 	for creature in ordered:
-		if Simulation.Behavior.visible(creature.pos, 400.0):
+		if Simulation.Behavior.visible(creature.pos, minf(400.0,100.0*float(creature.spec.scale)*1.8)):
 			_draw_creature(creature)
 	draw_set_transform(Vector2.ZERO)
 	for d in decoration_cache:
@@ -313,6 +327,9 @@ func _draw() -> void:
 		draw_string(font,Vector2(16,73),"Water O2 %.0f | quality %.0f | nutrients %.0f | captures %d | clashes %d | relations %d" % [sim.ecology.oxygen,sim.ecology.quality,sim.ecology.nutrients,sim.ecology.captures,sim.ecology.territory.clashes,sim.ecology.social.relations.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color.WHITE)
 
 	draw_pairing()
+	if debug_visible:
+		draw_string(ThemeDB.fallback_font,Vector2(16,105),"Tick %.1f ms | Sim %.1f ms | Draw CPU %.1f ms | Lost %.1fs" % [float(sim.tick_us)/1000.0,float(sim_frame_us)/1000.0,float(draw_us)/1000.0,dropped_sim_seconds],HORIZONTAL_ALIGNMENT_LEFT,-1,22,Color.WHITE)
+	draw_us=Time.get_ticks_usec()-draw_started
 
 func draw_pairing() -> void:
 	if pairing.is_empty():

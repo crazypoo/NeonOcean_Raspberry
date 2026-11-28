@@ -9,6 +9,19 @@ const Grid = preload("res://core/spatial_grid.gd")
 const Behavior = preload("res://core/ocean_behavior.gd")
 var grid = Grid.new()
 var food_grid=Grid.new()
+var tick_us: int=0
+var movement_us: int=0
+var ecology_us: int=0
+var life_us: int=0
+var positions: Array[Vector2]=[]
+var velocities: Array[Vector2]=[]
+var food_positions: Array[Vector2]=[]
+var live: Dictionary={}
+var shape_diets: Array=[]
+var shapes: Array[String]=[]
+var species_ids: Array[String]=[]
+var predators: Array[bool]=[]
+var hungry: Array[bool]=[]
 const SIZE := Vector2(1280, 720)
 const STEP := 1.0 / 30.0
 const MAX_FOOD := 180
@@ -96,6 +109,7 @@ func drop_food(x: float, count: int = 8, kind: String = "flake") -> int:
 	return accepted
 
 func tick(dt: float = STEP) -> void:
+	var started:=Time.get_ticks_usec()
 	elapsed += dt
 	for food in foods:
 		food.age += dt
@@ -103,18 +117,31 @@ func tick(dt: float = STEP) -> void:
 		fp.y = minf(SIZE.y - 26, fp.y + maxf(5.0,float(food.speed)+current.y) * dt)
 		fp.x = clampf(fp.x + (sin(elapsed + fp.y * 0.012) * 5.0 + current.x) * dt, 8, SIZE.x - 8)
 		food.pos = fp
-	var food_positions: Array[Vector2]=[]
+	food_positions.clear()
 	for food in foods:
 		food_positions.append(food.pos)
 	food_grid.rebuild(food_positions)
 	# Snapshot positions before decisions to avoid update-order bias in schooling.
-	var positions: Array[Vector2] = []
-	var velocities: Array[Vector2] = []
-	var live: Dictionary = {}
+	positions.clear()
+	velocities.clear()
+	live.clear()
+	shapes.clear()
+	species_ids.clear()
+	shape_diets.clear()
+	predators.clear()
+	hungry.clear()
+	var hunting: bool=life.mode!="view" and ecology.predation_enabled
 	for c in creatures:
 		positions.append(c.pos)
 		velocities.append(c.vel)
 		live[c.uuid] = c
+		var shape: String=c.spec.shape
+		shapes.append(shape)
+		species_ids.append(c.spec.id)
+		var diet: Array=Ecology.DIET.get(shape,[])
+		shape_diets.append(diet)
+		predators.append(not diet.is_empty() and not Ecology.FILTER_FEEDERS.has(shape) and not Behavior.ANCHORED.has(shape))
+		hungry.append(float(c.satiety)<80.0)
 	grid.rebuild(positions)
 	for index in range(creatures.size()):
 		var c: Dictionary = creatures[index]
@@ -122,7 +149,9 @@ func tick(dt: float = STEP) -> void:
 		var v: Vector2 = velocities[index]
 		var spec: Dictionary = c.spec
 		var speed: float = float(spec.speed)
-		var shape: String = spec.shape
+		var shape: String = shapes[index]
+		var school: bool=bool(spec.get("school",false))
+		var can_escape: bool=hunting and not Ecology.PRODUCERS.has(shape)
 		var anchored: bool = Behavior.ANCHORED.has(shape)
 		var migratory: bool = Behavior.MIGRATORY.has(shape)
 		var local_dt: float = dt
@@ -141,7 +170,7 @@ func tick(dt: float = STEP) -> void:
 		if anchored:
 			c.action = "anchored"
 		var fleeing := false
-		if not offscreen and not anchored:
+		if not offscreen and not anchored and (school or can_escape):
 			var near_count := 0
 			var center := Vector2.ZERO
 			var alignment := Vector2.ZERO
@@ -150,18 +179,22 @@ func tick(dt: float = STEP) -> void:
 				if j == index:
 					continue
 				var offset: Vector2 = positions[j] - p
-				var distance: float = offset.length()
-				var other: Dictionary = creatures[j]
-				if life.mode!="view" and ecology.predation_enabled and Ecology.dangerous(other,c) and float(other.satiety)<80.0 and distance < 165.0 and distance > 0.01:
-					desired -= offset.normalized() * (165.0 - distance) * 1.8
-					fleeing = true
-				if not bool(spec.get("school", false)) or other.spec.id != spec.id or distance >= 115.0:
+				var distance_sq: float=offset.length_squared()
+				if distance_sq>=27225.0:
 					continue
-				near_count += 1
-				center += positions[j]
-				alignment += velocities[j]
-				if distance < 38.0 and distance > 0.01:
-					repel -= offset.normalized() * (38.0 - distance)
+				var same_species: bool=species_ids[j]==species_ids[index]
+				if can_escape and not same_species and predators[j] and hungry[j] and shape_diets[j].has(shape) and distance_sq>0.0001:
+					var distance: float=sqrt(distance_sq)
+					desired -= offset * ((165.0-distance)*1.8/distance)
+					fleeing=true
+				if not school or not same_species or distance_sq>=13225.0:
+					continue
+				near_count+=1
+				center+=positions[j]
+				alignment+=velocities[j]
+				if distance_sq<1444.0 and distance_sq>0.0001:
+					var distance: float=sqrt(distance_sq)
+					repel-=offset*((38.0-distance)/distance)
 			if near_count > 0:
 				desired += (center / near_count - p) * 0.6 + (alignment / near_count - v) * 0.7 + repel * 2.0
 		if fleeing:
@@ -171,7 +204,7 @@ func tick(dt: float = STEP) -> void:
 				ocean_event.emit({"type":"creature.escape.ink", "id":c.id, "position":p, "text":"*ink*"})
 		# Food-web pursuit: use cooperative target if planned, otherwise local snapshot.
 		# Feeding, surface visits and escape retain priority.
-		if life.mode!="view" and ecology.predation_enabled and not offscreen and not anchored and not fleeing and float(c.satiety)<80.0 and float(c.energy)>=20.0 and c.stage!="juvenile" and not ecology.hunt_cooldown.has(c.uuid):
+		if hunting and not shape_diets[index].is_empty() and not offscreen and not anchored and not fleeing and float(c.satiety)<80.0 and float(c.energy)>=20.0 and c.stage!="juvenile" and not ecology.hunt_cooldown.has(c.uuid):
 			var goal: Dictionary = ecology.steering(c,live)
 			if goal.get("action","")=="pursuit":
 				desired=(Vector2(goal.pos)-p).normalized()*speed*1.3
@@ -179,7 +212,7 @@ func tick(dt: float = STEP) -> void:
 			else:
 				var closest := 180.0*180.0
 				for j in grid.nearby(p,180.0):
-					if j==index or not Ecology.eats(c,creatures[j]):
+					if j==index or species_ids[j]==species_ids[index] or not shape_diets[index].has(shapes[j]):
 						continue
 					var dist: float = p.distance_squared_to(positions[j])
 					if dist<closest:
@@ -200,7 +233,7 @@ func tick(dt: float = STEP) -> void:
 			c.action="retreat"
 		var target: Dictionary = {}
 		var best := 260.0 * 260.0
-		if not offscreen and not fleeing and c.action not in ["surface","retreat"] and float(c.satiety) < 95.0:
+		if not foods.is_empty() and not spec.food.is_empty() and not offscreen and not fleeing and c.action not in ["surface","retreat"] and float(c.satiety) < 95.0:
 			var candidates: Array[int]=food_grid.nearby(p,260.0)
 			candidates.sort() # Preserve original tie-breaking and consumption order.
 			for food_index in candidates:
@@ -272,5 +305,12 @@ func tick(dt: float = STEP) -> void:
 			if not food.used and float(food.age)>=35.0:
 				ecology.add_waste(food.pos,1.0)
 	foods = foods.filter(func(f: Dictionary) -> bool: return not f.used and float(f.age) < 35.0)
+	var moved:=Time.get_ticks_usec()
 	ecology.tick(self,dt)
+	var ecological:=Time.get_ticks_usec()
 	life.tick(self,dt)
+	var finished:=Time.get_ticks_usec()
+	movement_us=moved-started
+	ecology_us=ecological-moved
+	life_us=finished-ecological
+	tick_us=finished-started

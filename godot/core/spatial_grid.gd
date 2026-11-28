@@ -17,6 +17,7 @@ func nearby(p: Vector2, radius: float) -> Array[int]:
 	var high := cell(p + Vector2.ONE * radius)
 	for y in range(low.y, high.y + 1):
 		for x in range(low.x, high.x + 1):
-			for i in buckets.get(Vector2i(x, y), []):
-				result.append(i)
+			var key:=Vector2i(x,y)
+			if buckets.has(key):
+				result.append_array(buckets[key])
 	return result

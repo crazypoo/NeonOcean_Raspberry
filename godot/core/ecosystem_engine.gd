@@ -213,12 +213,19 @@ func plan_guards(sim, live: Dictionary) -> void:
 func plan_hunts(sim, live: Dictionary) -> void:
 	var orcas: Array[Dictionary] = []
 	for c in sim.creatures:
-		if float(c.satiety)>=80.0 or float(c.energy)<20.0 or hunt_cooldown.has(c.uuid) or c.action in ["escape","surface","retreat"] or c.stage=="juvenile" or not Behavior.visible(c.pos,100.0):
+		if DIET.get(c.spec.shape,[]).is_empty() or float(c.satiety)>=80.0 or float(c.energy)<20.0 or hunt_cooldown.has(c.uuid) or c.action in ["escape","surface","retreat"] or c.stage=="juvenile" or not Behavior.visible(c.pos,100.0):
 			continue
-		var near: Array = []
+		var prey: Dictionary={}
+		var best:=32400.0
+		var diet: Array=DIET.get(c.spec.shape,[])
 		for j in grid.nearby(c.pos,180.0):
-			near.append(sim.creatures[j])
-		var prey := closest_target(c,near,180.0)
+			var other: Dictionary=sim.creatures[j]
+			if other.spec.id==c.spec.id or not diet.has(other.spec.shape) or float(other.health)<=0.0:
+				continue
+			var d: float=c.pos.distance_squared_to(other.pos)
+			if d<best:
+				best=d
+				prey=other
 		if not prey.is_empty():
 			hunt_targets[c.uuid]=prey.uuid
 		if c.spec.shape=="orca":
