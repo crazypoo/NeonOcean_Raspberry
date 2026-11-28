@@ -44,6 +44,9 @@ static func capture_fields(obj,fields: Array) -> Dictionary:
 static func capture(sim,scenes) -> Dictionary:
 	var world:=capture_fields(sim,WORLD_FIELDS)
 	world.rng=str(sim.rng.state)
+	world.population_managed=encode(sim.population_managed)
+	world.population_revision=sim.population_revision
+	world.population_receipts=encode(sim.population_receipts)
 	var life:=capture_fields(sim.life,LIFE_FIELDS)
 	life.rng=str(sim.life.rng.state)
 	return {"schemaVersion":1,"world":world,"life":life,"ecology":capture_fields(sim.ecology,ECO_FIELDS),"territory":capture_fields(sim.ecology.territory,TERRITORY_FIELDS),"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(sim.ecology.social.relations)},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
@@ -98,6 +101,15 @@ static func restore(sim,data: Dictionary) -> bool:
 			return false
 		seen[c.uuid]=true
 	apply_fields(sim,w,WORLD_FIELDS)
+	# Optional additions retain compatibility with existing schema-1 saves.
+	var managed:Variant=w.get("population_managed",{})
+	var receipts:Variant=w.get("population_receipts",{})
+	var rev:Variant=w.get("population_revision",0)
+	if not managed is Dictionary or managed.size()>128 or not receipts is Dictionary or receipts.size()>32 or not (rev is int or rev is float) or not is_finite(float(rev)) or rev<0 or rev>2147483646:
+		return false
+	sim.population_managed=managed
+	sim.population_receipts=receipts
+	sim.population_revision=int(rev)
 	apply_fields(sim.life,l,LIFE_FIELDS)
 	apply_fields(sim.ecology,e,ECO_FIELDS)
 	apply_fields(sim.ecology.territory,t,TERRITORY_FIELDS)

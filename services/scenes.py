@@ -16,12 +16,13 @@ OK,INVALID,CONFLICT,BUSY,OFFSET,ERROR=range(6)
 class Conflict(ValueError):
     pass
 class Scenes:
-    def __init__(self,root,ota_root=None,clock=time.time):
+    def __init__(self,root,ota_root=None,clock=time.time,engine=None):
         self.root=Path(root)
         self.root.mkdir(parents=True,exist_ok=True,mode=0o700)
         self.path=self.root/"scenes.json"
         self.ota_root=ota_root
         self.clock=clock
+        self.engine=engine
         bundled=Path(__file__).resolve().parents[1]/"godot/data/scenes.json"
         self.presets={s["id"]:validate_scene(s) for s in strict_json(bundled.read_bytes())}
         self.state=self.read()
@@ -57,6 +58,30 @@ class Scenes:
         if not isinstance(cmd,dict):
             raise ValueError("command")
         op=cmd.get("op")
+        if op in ("population_catalog","population_list","population_add","population_remove"):
+            import re
+            import uuid
+            expected = {"population_catalog":{"op"}, "population_list":{"op","speciesId"},
+                        "population_add":{"op","speciesId","request","revision","count"},
+                        "population_remove":{"op","speciesId","request","revision","uuid"}}[op]
+            if self.engine is None or set(cmd) != expected:
+                raise ValueError("population unavailable or invalid fields")
+            if "speciesId" in cmd and (not isinstance(cmd["speciesId"],str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,47}",cmd["speciesId"])):
+                raise ValueError("species id")
+            for field in ("request","uuid"):
+                if field in cmd and (not isinstance(cmd[field],str) or str(uuid.UUID(cmd[field])) != cmd[field].lower()):
+                    raise ValueError("uuid")
+                if field in cmd:
+                    cmd[field] = cmd[field].lower()
+            if "revision" in cmd and (type(cmd["revision"]) is not int or not 0<=cmd["revision"]<2147483647):
+                raise ValueError("population revision")
+            if "count" in cmd and (type(cmd["count"]) is not int or not 1<=cmd["count"]<=12):
+                raise ValueError("population count")
+            try:
+                return self.engine.population(cmd)
+            except (OSError,ValueError):
+                # A dropped connection after mutation is ambiguous. Never resend automatically.
+                return {"ok":False,"error":"engine_uncertain"}
         catalog=self.catalog()
         sid=cmd.get("id")
         if op=="list":

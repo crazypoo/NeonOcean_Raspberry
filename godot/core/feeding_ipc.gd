@@ -10,6 +10,7 @@ var deadline: int = 0
 var receipts: Dictionary = {}
 var receipt_order: Array[String] = []
 var sim
+var persistence
 
 func start(simulation: RefCounted) -> void:
 	sim = simulation
@@ -66,7 +67,25 @@ func handle(raw: Variant) -> Dictionary:
 	if not raw is Dictionary or raw.get("token", "") != token or token.length() < 32:
 		return {"ok": false}
 	var rid: String = str(raw.get("id", ""))
-	if rid.length() < 1 or rid.length() > 80 or raw.get("op") != "drop":
+	if rid.length() < 1 or rid.length() > 80:
+		return {"ok":false,"id":rid}
+	if str(raw.get("op","")).begins_with("population_"):
+		var result:Dictionary
+		match raw.op:
+			"population_catalog": result=sim.population_catalog()
+			"population_list": result=sim.population_list(str(raw.get("speciesId","")))
+			"population_add","population_remove":
+				if persistence==null or not persistence.enabled:
+					result={"ok":false,"error":"persistence_disabled"}
+				else:
+					result=sim.population_mutate(raw)
+					if result.ok and not persistence.flush():
+						result={"ok":false,"error":"save_uncertain"}
+			_: result={"ok":false,"error":"invalid"}
+		result=result.duplicate(true)
+		result.id=rid
+		return result
+	if raw.get("op") != "drop":
 		return {"ok": false, "id": rid}
 	var kind: String = str(raw.get("food", ""))
 	var n = raw.get("count")

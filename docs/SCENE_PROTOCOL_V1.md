@@ -27,3 +27,11 @@ JSON commands:
 - {"op":"delete","id":"my_scene","revision":5}: only custom not active/scheduled.
 - {"op":"schedule","revision":5,"entries":[{"minute":420,"id":"classic"},{"minute":1320,"id":"deep_ocean"}]}: repeating local-time schedule, empty entries clears. Last entry wraps across midnight.
 All examples illustrative; query actual revision. Patch nested visual/environment/rules fields; population and decorations replace whole collection. Schema in godot/data/scenes.json and services/scene_schema.py. Import/export is plain config, not a trusted signed OTA archive. No executable code. Scene config JSON is separate from creature and future life persistence.
+
+## Owner-only live population extension
+The existing owner-authorized Scene Service framing (32–36) also accepts these JSON commands; its ACK revision remains the scene revision, while the JSON reply carries an independent population revision:
+- {"op":"population_catalog"} returns ok, revision, capacity (unreserved slots), and species rows (id/count/available/managed).
+- {"op":"population_list","speciesId":"sea_turtle"} returns live individuals, not the periodic device database snapshot.
+- {"op":"population_add","speciesId":"sea_turtle","count":1,"request":"<UUID>","revision":0}
+- {"op":"population_remove","speciesId":"sea_turtle","uuid":"<individual UUID>","request":"<UUID>","revision":1}
+Mutations use fresh request UUIDs and the actual population revision, return affected UUIDs, and flush the world snapshot before success. Duplicate same-ID/same-body commands replay a bounded durable receipt; stale revisions reject after receipt eviction. No automatic resend after ambiguous failures: refresh current catalog/list and reconcile. Manual removal does not increment ecological deaths; active reproduction blocks removal. Managed species are excluded from automatic scene and OTA founder replenishment, persisted across restart. Natural breeding/death remain active. The engine must have world persistence enabled for mutations. Legacy phones keep unchanged scene framing. The extension is available only through the existing owner-authorized scene path.

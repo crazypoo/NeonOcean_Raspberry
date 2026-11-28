@@ -490,7 +490,7 @@ def main():
             parser.error("OTA requires a resource directory and existing public key")
         ota = OTA(args.ota_root, args.ota_public_key, args.ota_creator_public_key or None)
     scene_root=os.getenv("NEONOCEAN_SCENE_ROOT","")
-    scenes=Scenes(scene_root,args.ota_root or None) if scene_root else None
+    scenes=Scenes(scene_root,args.ota_root or None,engine=client) if scene_root else None
     world_root=os.getenv("NEONOCEAN_WORLD_ROOT","")
     device=Device(world_root) if world_root else None
     adapter = bus.get_object(BLUEZ, "/org/bluez/" + args.adapter)

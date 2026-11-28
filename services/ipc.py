@@ -24,3 +24,22 @@ class EngineClient:
             if not isinstance(reply, dict) or reply.get("id") != request_id or reply.get("ok") is not True:
                 raise ValueError("engine rejected request")
             return reply.get("accepted")
+
+    def population(self, command):
+        import uuid
+        request_id = str(uuid.uuid4())
+        frame = dict(command, token=self.token, id=request_id)
+        wire = json.dumps(frame, separators=(",", ":")).encode() + b"\n"
+        if len(wire) > 512:
+            raise ValueError("population request too large")
+        with socket.create_connection(("127.0.0.1", self.port), timeout=0.5) as conn:
+            conn.settimeout(4.0)
+            conn.sendall(wire)
+            with conn.makefile("rb") as reader:
+                line = reader.readline(32769)
+        if not line.endswith(b"\n") or len(line) > 32768:
+            raise OSError("missing population receipt")
+        reply = json.loads(line)
+        if not isinstance(reply, dict) or reply.pop("id", None) != request_id:
+            raise OSError("invalid population receipt")
+        return reply

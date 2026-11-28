@@ -158,6 +158,8 @@ func apply(scene: Dictionary) -> void:
 	definitions.merge(sim.installed_specs,true)
 	missing.clear()
 	for id in active.population:
+		if sim.population_managed.has(id):
+			continue
 		if not definitions.has(id):
 			missing.append(id)
 			continue

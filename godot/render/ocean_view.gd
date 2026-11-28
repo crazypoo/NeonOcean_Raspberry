@@ -92,6 +92,7 @@ func _ready() -> void:
 		sim.ocean_event.connect(_on_event)
 	Engine.max_fps = 60
 	feeding_ipc.start(sim)
+	feeding_ipc.persistence=persistence
 	resource_catalog.start(sim)
 	scenes.start(sim)
 	if not persistence.start(sim,scenes):

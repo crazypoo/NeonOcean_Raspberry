@@ -89,6 +89,9 @@ func setup(seed_value: int = 42) -> bool:
 	ecology.reset()
 	creatures.clear()
 	installed_specs.clear()
+	population_managed.clear()
+	population_receipts.clear()
+	population_revision=0
 	foods.clear()
 	previous_signature.clear()
 	decision_ids.clear()
@@ -107,6 +110,10 @@ func setup(seed_value: int = 42) -> bool:
 
 const MAX_VISIBLE_CREATURES := 100
 var installed_specs: Dictionary = {}
+# Explicitly managed species are not replenished by scene/OTA defaults.
+var population_managed: Dictionary = {}
+var population_revision: int = 0
+var population_receipts: Dictionary = {}
 
 func introduce_combat_species() -> void:
 	var known: Dictionary={}
@@ -114,7 +121,7 @@ func introduce_combat_species() -> void:
 		known[record.species_id]=true
 	var raw=JSON.parse_string(FileAccess.get_file_as_string("res://data/species.json"))
 	for spec in raw:
-		if spec.id in ["humpback_whale","pilot_whale","sperm_whale"] and not known.has(spec.id) and life.available(self)>=int(spec.count):
+		if spec.id in ["humpback_whale","pilot_whale","sperm_whale"] and not population_managed.has(spec.id) and not known.has(spec.id) and life.available(self)>=int(spec.count):
 			_spawn_species(spec)
 
 func _spawn_species(spec: Dictionary) -> void:
@@ -156,9 +163,99 @@ func apply_installed_species(specs: Dictionary) -> void:
 			if c.spec.id == sid:
 				c.spec = spec
 				found = true
-		if not found and not installed_specs.has(sid):
+		if not found and not installed_specs.has(sid) and not population_managed.has(sid):
 			_spawn_species(spec)
 	installed_specs = specs.duplicate(true)
+
+func population_definitions() -> Dictionary:
+	var result:Dictionary={}
+	var raw=JSON.parse_string(FileAccess.get_file_as_string("res://data/species.json"))
+	for spec in raw:
+		result[spec.id]=spec
+	result.merge(installed_specs,true)
+	return result
+
+func population_catalog() -> Dictionary:
+	var definitions:=population_definitions()
+	var counts:Dictionary={}
+	for c in creatures:
+		counts[c.spec.id]=int(counts.get(c.spec.id,0))+1
+	var ids:Array=definitions.keys()
+	for sid in counts:
+		if not definitions.has(sid):
+			ids.append(sid)
+	ids.sort()
+	var rows:Array=[]
+	for sid in ids:
+		rows.append({"id":sid,"count":int(counts.get(sid,0)),"available":definitions.has(sid),"managed":population_managed.has(sid)})
+	return {"ok":true,"revision":population_revision,"capacity":life.available(self),"species":rows}
+
+func population_list(sid:String) -> Dictionary:
+	var rows:Array=[]
+	for c in creatures:
+		if c.spec.id==sid:
+			rows.append({"uuid":c.uuid,"sex":c.sex,"stage":c.stage,"age":c.age_seconds,"health":c.health,"energy":c.energy,"satiety":c.satiety,"stress":c.stress,"action":c.action})
+	return {"ok":true,"revision":population_revision,"individuals":rows}
+
+func population_mutate(cmd:Dictionary) -> Dictionary:
+	var request:Variant=cmd.get("request")
+	var rev:Variant=cmd.get("revision")
+	var sid:Variant=cmd.get("speciesId")
+	if not request is String or request.length()!=36 or not (rev is int or rev is float) or not is_finite(float(rev)) or rev!=int(rev) or not sid is String or sid.length()>48:
+		return {"ok":false,"error":"invalid"}
+	var fingerprint:Dictionary=cmd.duplicate(true)
+	fingerprint.erase("token")
+	fingerprint.erase("id")
+	if population_receipts.has(request):
+		var old:Dictionary=population_receipts[request]
+		return old.reply if old.fingerprint==fingerprint else {"ok":false,"error":"conflict"}
+	if int(rev)!=population_revision or population_revision>=2147483646:
+		return {"ok":false,"error":"conflict"}
+	var affected:Array=[]
+	if cmd.op=="population_add":
+		var definitions:=population_definitions()
+		var amount:Variant=cmd.get("count")
+		if not definitions.has(sid) or not (amount is int or amount is float) or not is_finite(float(amount)) or amount!=int(amount) or int(amount)<1 or int(amount)>12 or int(amount)>life.available(self):
+			return {"ok":false,"error":"capacity_or_species"}
+		var spec:Dictionary=definitions[sid]
+		for i in range(int(amount)):
+			var pos:=Vector2(rng.randf_range(100,SIZE.x-100),rng.randf_range(float(spec.min_y),float(spec.max_y)))
+			var c:=_spawn_individual(spec,pos,-1.0 if rng.randf()<0.5 else 1.0)
+			affected.append(c.uuid)
+	elif cmd.op=="population_remove":
+		var uid:Variant=cmd.get("uuid")
+		if not uid is String or uid.length()!=36:
+			return {"ok":false,"error":"invalid"}
+		var selected:Dictionary={}
+		for c in creatures:
+			if c.uuid==uid and c.spec.id==sid:
+				selected=c
+				break
+		if selected.is_empty():
+			return {"ok":false,"error":"not_found"}
+		# Do not break an in-flight brood or courtship. Retry after it finishes.
+		for pair in life.pairs:
+			if pair.a==uid or pair.b==uid:
+				return {"ok":false,"error":"reproduction_busy"}
+		for brood in life.broods:
+			if brood.parents.has(uid):
+				return {"ok":false,"error":"reproduction_busy"}
+		life.lineage[uid]["removed_at"]=life.clock
+		creatures.erase(selected)
+		ecology.hunt_cooldown.erase(uid)
+		ecology.hunt_targets.erase(uid)
+		ecology.pack_targets.erase(uid)
+		ecology.guard_targets.erase(uid)
+		affected.append(uid)
+	else:
+		return {"ok":false,"error":"invalid"}
+	population_managed[sid]=true
+	population_revision+=1
+	var reply:Dictionary={"ok":true,"revision":population_revision,"affected":affected}
+	population_receipts[request]={"fingerprint":fingerprint,"reply":reply}
+	while population_receipts.size()>32:
+		population_receipts.erase(population_receipts.keys()[0])
+	return reply
 
 func visible_count() -> int:
 	var result := 0
