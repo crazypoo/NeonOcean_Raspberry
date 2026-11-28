@@ -11,6 +11,8 @@ var accumulator: float = 0.0
 var visual_time: float = 0.0
 var expressions: Array[Dictionary] = []
 var debug_visible: bool = false
+var scale_mode: int = 0
+const SCALE_NAMES := ["balanced", "emphasized", "compact"]
 
 func _ready() -> void:
 	if not sim.setup():
@@ -53,6 +55,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 			KEY_F3:
 				debug_visible = not debug_visible
+			KEY_F4:
+				scale_mode = (scale_mode + 1) % SCALE_NAMES.size()
 			KEY_ESCAPE:
 				if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN:
 					DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
@@ -93,28 +97,56 @@ func _draw() -> void:
 		var c := Color("#FFDC72")
 		draw_circle(food.pos, 6.0, Color(c, 0.12))
 		draw_circle(food.pos, 2.8, c)
-	for creature in sim.creatures:
-		_draw_creature(creature)
+	var ordered: Array = sim.creatures.duplicate()
+	ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.pos.y < b.pos.y)
+	for creature in ordered:
+		if Simulation.Behavior.visible(creature.pos, 400.0):
+			_draw_creature(creature)
 	draw_set_transform(Vector2.ZERO)
 	var font := ThemeDB.fallback_font
 	for event in expressions:
 		var pos: Vector2 = event.position
 		var label: String = event.text
+		if not Simulation.Behavior.visible(pos, 50.0):
+			continue
+		var tint := Color("#FFDA73")
+		if event.type == "creature.escape.ink":
+			tint = Color("#BA86FF")
+			for i in range(6):
+				var offset := Vector2(cos(i * TAU / 6.0), sin(i * TAU / 6.0)) * (10.0 + float(event.age) * 34.0)
+				draw_circle(pos + offset, 6.0 + float(event.age) * 7.0, Color(tint, 0.15 * (1.0 - float(event.age) / 1.6)))
+		elif event.type == "creature.surface":
+			tint = Color("#8CEBFF")
+			for i in range(3):
+				ring(pos + Vector2((i - 1) * 14.0, -16.0 - float(event.age) * 22.0 - i * 7.0), 3.0 + i, Color(tint, 0.6))
 		var size := 16
 		pos += Vector2(-font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x * 0.5, -35.0 - float(event.age) * 16.0)
-		draw_string(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(1, 0.85, 0.45, 1.0 - float(event.age) / 1.6))
+		draw_string(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(tint, 1.0 - float(event.age) / 1.6))
 	if debug_visible:
-		draw_string(font, Vector2(16, 26), "FPS %d | creatures %d | food %d | eaten %d" % [Engine.get_frames_per_second(), sim.creatures.size(), sim.foods.size(), sim.consumed], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
+		draw_string(font, Vector2(16, 26), "FPS %d | visible %d / world %d | food %d | eaten %d | scale %s" % [Engine.get_frames_per_second(), sim.visible_count(), sim.creatures.size(), sim.foods.size(), sim.consumed, SCALE_NAMES[scale_mode]], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
 
 func _draw_creature(c: Dictionary) -> void:
 	var spec: Dictionary = c.spec
 	var color := Color(str(spec.color))
 	var s: float = float(spec.scale)
-	var wave := sin(visual_time * 7.0 + float(c.phase)) * 5.0
+	var shape: String = spec.shape
+	if scale_mode == 1:
+		s *= 1.18 if Simulation.Behavior.MIGRATORY.has(shape) else 0.82
+	elif scale_mode == 2:
+		s *= 0.72 if Simulation.Behavior.MIGRATORY.has(shape) else 1.12
+	var frequency := 7.0
+	if shape in ["whale", "orca", "turtle"]:
+		frequency = 2.4
+	elif shape in ["squid", "shrimp", "krill"]:
+		frequency = 12.0
+	var wave := sin(visual_time * frequency + float(c.phase)) * 5.0
 	var direction: float = float(c.dir)
-	if spec.shape == "jelly" or spec.shape == "squid":
+	if shape in ["jelly", "squid", "coral", "anemone", "seaweed", "starfish", "phyto", "zoo", "octopus"]:
 		direction = 1.0
-	draw_set_transform(c.pos, 0.0, Vector2(s * direction, s))
+	var pulse := 1.0
+	if shape in ["jelly", "anemone", "octopus"]:
+		pulse += sin(visual_time * 2.5 + float(c.phase)) * 0.09
+	draw_set_transform(c.pos, 0.0, Vector2(s * direction * pulse, s / pulse))
 	match str(spec.shape):
 		"fish":
 			path([[-34,-12+wave],[-16,0],[-34,12-wave],[-34,-12+wave]],color)
@@ -172,4 +204,106 @@ func _draw_creature(c: Dictionary) -> void:
 			for i in range(4):
 				path([[-24+i*8,1],[-28+i*8,15+wave*0.3],[-22+i*8,23]],color,1.5)
 			ring(Vector2(-28,-9),2.5,color)
+		"clownfish":
+			path([[-38,0],[-20,-19],[8,-22],[28,-12],[39,0],[28,12],[8,22],[-20,19],[-38,0],[-53,-19+wave],[-53,19-wave],[-38,0]],color)
+			for x in [-18, 6]:
+				path([[x,-18],[x+6,-5],[x+6,5],[x,18]],Color("#F4EDFF"),4.0)
+			ring(Vector2(25,-5),3,color)
+		"seahorse":
+			path([[13,-43],[-3,-48],[-16,-34],[-6,-19],[-18,0],[-12,22],[1,34],[17,34],[23,23],[15,16],[5,21],[10,28]],color)
+			path([[13,-43],[31,-32],[31,-25],[12,-25],[7,-12],[12,1],[3,13]],color)
+			path([[-13,-5],[-30,-12+wave],[-20,12],[-11,14]],color)
+			ring(Vector2(9,-34),3,color)
+		"octopus":
+			path([[-25,0],[-27,-16],[-17,-32],[0,-38],[17,-32],[27,-16],[25,0],[10,11],[-10,11],[-25,0]],color)
+			for i in range(8):
+				var pts := PackedVector2Array()
+				for j in range(16):
+					var t := float(j)/15.0
+					pts.append(Vector2(-23.0+i*6.5+(i-3.5)*13.0*t+sin(visual_time*3.0+t*5.0+i)*12.0*t, 5+t*(32.0+float(i%3)*8.0)))
+				glow(pts,color,2.1)
+			ring(Vector2(-10,-9),3,color)
+			ring(Vector2(10,-9),3,color)
+		"krill":
+			path([[-40,-5],[-25,-16],[-6,-15],[12,-7],[23,7],[11,16],[-3,10],[-17,2],[-40,-5]],color,3.0)
+			path([[-38,-5],[-60,-22],[-73,-24]],color,2.3)
+			for i in range(5):
+				path([[-27+i*9,0],[-30+i*9,15+wave]],color,2.5)
+			ring(Vector2(-30,-8),4,color)
+		"crab", "hermit":
+			if shape == "hermit":
+				var spiral := PackedVector2Array()
+				for i in range(45):
+					var a := float(i)*TAU/18.0
+					var radius := float(i)*0.55
+					spiral.append(Vector2(-9,-13)+Vector2(cos(a),sin(a))*radius)
+				glow(spiral,color,2.5)
+			else:
+				path([[-25,0],[-21,-18],[0,-25],[21,-18],[25,0],[15,12],[-15,12],[-25,0]],color)
+			for sign_x in [-1, 1]:
+				for i in range(3):
+					var x: float = float(sign_x)*(12+i*6)
+					path([[x,7],[x+sign_x*13,17+sin(visual_time*8+i)*4],[x+sign_x*21,26]],color,1.8)
+				var sx: float = float(sign_x)
+				path([[sx*20,-6],[sx*37,-20],[sx*49,-15+wave],[sx*44,-6],[sx*37,-20],[sx*51,-27+wave]],color)
+			ring(Vector2(-9,-9),3,color)
+			ring(Vector2(9,-9),3,color)
+		"turtle":
+			path([[-39,0],[-29,-20],[0,-27],[29,-20],[39,0],[29,20],[0,27],[-29,20],[-39,0]],color)
+			path([[30,-9],[43,-15],[58,-9],[60,1],[48,9],[34,8]],color)
+			path([[-22,-17],[-6,-34-wave],[8,-27],[-1,-19]],color)
+			path([[14,18],[-6,44+wave],[-23,39],[-15,21]],color)
+			path([[-38,-2],[-53,0],[-38,6]],color)
+			path([[-19,-8],[0,-19],[19,-8],[19,8],[0,19],[-19,8],[-19,-8]],color,1.7)
+			ring(Vector2(51,-5),2,color)
+		"coral":
+			for i in range(5):
+				var x := float(i-2)*13.0
+				var h := 42.0+float((i*17)%31)
+				path([[0,10],[x*0.6,-15],[x,-h],[x-9,-h-12]],color,2.8)
+				path([[x*0.8,-h*0.6],[x+15,-h*0.8],[x+19,-h-5]],color,2.0)
+		"anemone":
+			path([[-24,8],[-22,-10],[0,-16],[22,-10],[24,8],[-24,8]],color)
+			for i in range(9):
+				var pts := PackedVector2Array()
+				for j in range(16):
+					var t := float(j)/15.0
+					pts.append(Vector2(-18+i*4.5+(i-4)*5.0*t+sin(visual_time*2.0+t*4.0+i)*7*t,-10-t*(30+i%3*7)))
+				glow(pts,color,1.9)
+		"starfish":
+			var pts := PackedVector2Array()
+			for i in range(11):
+				var a := -PI/2+float(i)*PI/5
+				var radius := 35.0+wave*0.3 if i%2==0 else 15.0
+				pts.append(Vector2(cos(a),sin(a))*radius)
+			glow(pts,color,2.8)
+			ring(Vector2.ZERO,6,color)
+		"snail":
+			path([[-36,12],[-28,3],[17,3],[30,-12],[35,-13],[42,8],[34,15],[-36,15],[-36,12]],color)
+			var spiral := PackedVector2Array()
+			for i in range(52):
+				var a := float(i)*TAU/20
+				var radius := float(i)*0.55
+				spiral.append(Vector2(-7,-12)+Vector2(cos(a),sin(a))*radius)
+			glow(spiral,color,2.6)
+			path([[33,-9],[37,-27],[40,-27]],color,1.8)
+			path([[29,-9],[27,-25],[30,-27]],color,1.8)
+		"seaweed":
+			for i in range(5):
+				var pts := PackedVector2Array()
+				for j in range(20):
+					var t := float(j)/19.0
+					pts.append(Vector2((i-2)*10.0*t+sin(visual_time*1.2+t*5.0+i)*11.0*t,-t*(55+i%3*14)))
+				glow(pts,color,2.4)
+		"phyto":
+			ring(Vector2.ZERO,14,color,4)
+			for i in range(6):
+				var a := float(i)*TAU/6
+				var p := Vector2(cos(a),sin(a))
+				glow(PackedVector2Array([p*15,p*25]),color,3.5)
+		"zoo":
+			path([[0,-24],[-14,-10],[-12,10],[0,20],[12,10],[14,-10],[0,-24]],color,3.5)
+			path([[-7,-14],[-25,-30+wave]],color,3.0)
+			path([[7,-14],[25,-30-wave]],color,3.0)
+			path([[0,18],[-6,30],[5,38]],color,3.0)
 	draw_set_transform(Vector2.ZERO)

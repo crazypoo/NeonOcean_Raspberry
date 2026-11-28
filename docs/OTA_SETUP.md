@@ -60,3 +60,6 @@ godot --headless --path godot --script res://tests/simulation_test.gd
 godot --headless --path godot --script res://tests/feeding_ipc_test.gd
 ```
 Power-loss recovery uses fsync of staged bytes and atomic registry replacement plus directory fsync. This is a design guarantee under normal POSIX filesystem semantics, not a physical power-loss test. Test actual Pi storage and VNC before closing Phase 03.
+
+## Phase 04 compatibility
+Engine resource capability is 1.1.0 for the 14 additional shape IDs; the builder writes the required minimum version for new shapes. Legacy shape packages remain compatible. Newly bundled IDs are reserved; a pre-Phase-04 custom resource with the same ID is shadowed (not deleted). Rename/re-sign such a package with a new ID if needed. Registry data remains intact. No new executable fields.

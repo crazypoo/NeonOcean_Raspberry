@@ -38,7 +38,7 @@ func _spawn_species(spec: Dictionary) -> void:
 	for i in range(count):
 		var pos := Vector2(rng.randf_range(100, SIZE.x - 100), rng.randf_range(float(spec.min_y), float(spec.max_y)))
 		var dir := -1.0 if rng.randf() < 0.5 else 1.0
-		creatures.append({"id": next_id, "spec": spec, "pos": pos, "vel": Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 65.0, "last_expression": -10.0, "offscreen_dt": 0.0, "last_action": -100.0, "action": "cruise"})
+		creatures.append({"id": next_id, "spec": spec, "pos": pos, "vel": Vector2.ZERO if Behavior.ANCHORED.has(spec.shape) else Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 65.0, "last_expression": -10.0, "offscreen_dt": 0.0, "last_action": -100.0, "action": "cruise"})
 		next_id += 1
 
 func apply_installed_species(specs: Dictionary) -> void:
@@ -110,7 +110,7 @@ func tick(dt: float = STEP) -> void:
 		if anchored:
 			c.action = "anchored"
 		var fleeing := false
-		if not offscreen and not anchored and (bool(spec.get("school", false)) or shape == "squid") :
+		if not offscreen and not anchored and (bool(spec.get("school", false)) or shape == "squid"):
 			var near_count := 0
 			var center := Vector2.ZERO
 			var alignment := Vector2.ZERO

@@ -179,6 +179,20 @@ class OTATests(unittest.TestCase):
         self.assertEqual(self.send(select)[3], OK)
         self.assertIsNone(self.ota.registry.read()["species"]["rainbow_fish"]["active"])
 
+    def test_phase04_shapes_and_reserved_species(self):
+        from services.neonpack import BUILTINS, SHAPES, validate_spec
+        bundled = json.loads(Path("godot/data/species.json").read_text())
+        self.assertEqual(len(bundled), 23)
+        self.assertEqual(BUILTINS, {s["id"] for s in bundled})
+        self.assertEqual(SHAPES, {s["shape"] for s in bundled})
+        with self.assertRaises(PackError):
+            validate_spec(dict(self.spec, id="octopus"), "octopus")
+        octo = dict(self.spec, id="purple_octopus", shape="octopus", school=False)
+        record = verify_pack(self.pack("1.0.0", spec=octo), self.pub)
+        self.assertEqual(record["spec"]["shape"], "octopus")
+        with zipfile.ZipFile(self.root / "1.0.0.neonpack") as z:
+            self.assertEqual(json.loads(z.read("manifest.json"))["minEngineVersion"], "1.1.0")
+
     def test_cancel_and_limits(self):
         self.assertEqual(self.begin(0)[3], INVALID)
         self.assertEqual(self.begin(300000)[3], INVALID)

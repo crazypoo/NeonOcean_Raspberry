@@ -35,3 +35,5 @@ See [OTA setup and package builder](docs/OTA_SETUP.md) and [wire protocol](docs/
 
 ## Phase 04 world preview
 23 built-in resource categories, 73 initial individuals/colonies, world X range -640..1920 for migratory species. F3 displays visible/world counts. Behavior is nonlethal and simplified; Phase 05/06 add life, reproduction and food web.
+
+F4 cycles balanced / emphasized large-creature / compact display ratios (visual only, not true physical scale). These are local debug controls; phone scene controls are Phase 07.
