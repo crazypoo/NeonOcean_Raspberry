@@ -1,0 +1,241 @@
+"""Strict data-only creature packages and crash-safe version registry."""
+import hashlib
+import json
+import os
+import re
+import subprocess
+import tempfile
+import zipfile
+from pathlib import Path
+
+MAX_PACK = 256 * 1024
+MAX_JSON = 16 * 1024
+MAX_REGISTRY = 512 * 1024
+MAX_SPECIES = 64
+MAX_VERSIONS = 4
+ENGINE = (1, 0, 0)
+BUILTINS = frozenset(("neon_fish", "shark", "orca", "blue_whale", "dolphin",
+                      "seal", "squid", "shrimp", "jellyfish"))
+SHAPES = frozenset(("fish", "shark", "orca", "whale", "dolphin", "seal",
+                    "squid", "shrimp", "jelly"))
+FOODS = frozenset(("flake", "meat", "krill", "shrimp", "plankton"))
+NAMES = frozenset(("manifest.json", "creature.json", "signature.bin"))
+
+
+class PackError(ValueError):
+    pass
+
+
+def require(condition, message):
+    if not condition:
+        raise PackError(message)
+
+
+def strict_json(data):
+    def pairs(items):
+        result = {}
+        for key, value in items:
+            require(key not in result, "duplicate JSON key")
+            result[key] = value
+        return result
+    def reject(value):
+        raise PackError("non-finite JSON number: " + value)
+    return json.loads(data.decode("utf-8"), object_pairs_hook=pairs, parse_constant=reject)
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True,
+                      allow_nan=False).encode("utf-8")
+
+
+def version(value):
+    require(isinstance(value, str) and re.fullmatch(r"(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})", value),
+            "invalid version")
+    parts = tuple(map(int, value.split(".")))
+    require(all(n <= 65535 for n in parts) and parts != (65535, 65535, 65535), "version exceeds wire range")
+    return parts
+
+
+def species_id(value):
+    return isinstance(value, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,47}", value) is not None
+
+
+def validate_spec(spec, expected):
+    require(isinstance(spec, dict) and set(spec) == {
+        "id", "shape", "color", "scale", "speed", "food", "count", "school",
+        "min_y", "max_y"}, "unsupported creature fields")
+    require(spec["id"] == expected and species_id(expected) and expected not in BUILTINS,
+            "invalid or reserved species ID")
+    require(isinstance(spec["shape"], str) and spec["shape"] in SHAPES, "unsupported shape")
+    require(isinstance(spec["color"], str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", spec["color"]), "invalid color")
+    for key, low, high in (("scale", .15, 2.0), ("speed", 5, 150),
+                           ("min_y", 40, 660), ("max_y", 40, 680)):
+        require(type(spec[key]) in (int, float) and low <= spec[key] <= high, "invalid " + key)
+    require(spec["min_y"] <= spec["max_y"], "invalid habitat")
+    require(type(spec["count"]) is int and 0 <= spec["count"] <= 12, "invalid spawn count")
+    require(type(spec["school"]) is bool, "invalid schooling flag")
+    food = spec["food"]
+    require(isinstance(food, list) and 1 <= len(food) <= 5 and
+            all(isinstance(f, str) and f in FOODS for f in food) and len(set(food)) == len(food),
+            "invalid food")
+    return spec
+
+
+def verify_signature(manifest, signature, public_key):
+    require(len(signature) == 64, "invalid Ed25519 signature size")
+    with tempfile.TemporaryDirectory() as tmp:
+        message, sig = Path(tmp) / "manifest", Path(tmp) / "sig"
+        message.write_bytes(manifest)
+        sig.write_bytes(signature)
+        result = subprocess.run(["openssl", "pkeyutl", "-verify", "-pubin",
+                                 "-inkey", str(public_key), "-rawin",
+                                 "-in", str(message), "-sigfile", str(sig)],
+                                capture_output=True, timeout=5, check=False)
+        require(result.returncode == 0, "signature verification failed")
+
+
+def verify_pack(path, public_key):
+    path = Path(path)
+    require(0 < path.stat().st_size <= MAX_PACK, "archive size")
+    archive = path.read_bytes()
+    digest = hashlib.sha256(archive).hexdigest()
+    import io
+    with zipfile.ZipFile(io.BytesIO(archive)) as z:
+        infos = z.infolist()
+        require(len(infos) == 3 and {i.filename for i in infos} == NAMES, "unexpected archive entries")
+        for i in infos:
+            # Never extract: only read three bounded regular data entries by exact name.
+            mode = (i.external_attr >> 16) & 0o170000
+            require(not i.is_dir() and mode in (0, 0o100000) and not (i.flag_bits & 1)
+                    and i.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
+                    and 0 < i.file_size <= MAX_JSON, "unsafe ZIP entry")
+        raw = z.read("manifest.json")
+        verify_signature(raw, z.read("signature.bin"), public_key)
+        manifest = strict_json(raw)
+        require(isinstance(manifest, dict) and set(manifest) == {
+            "schemaVersion", "packageType", "speciesId", "packageVersion",
+            "minEngineVersion", "dependencies", "files"}, "invalid manifest")
+        require(type(manifest["schemaVersion"]) is int and manifest["schemaVersion"] == 1
+                and manifest["packageType"] == "creature", "unsupported package type/schema")
+        sid = manifest["speciesId"]
+        require(species_id(sid) and sid not in BUILTINS, "reserved species")
+        version(manifest["packageVersion"])
+        require(version(manifest["minEngineVersion"]) <= ENGINE, "engine incompatible")
+        deps = manifest["dependencies"]
+        require(isinstance(deps, dict) and len(deps) <= 16, "invalid dependencies")
+        for dep, minimum in deps.items():
+            require(species_id(dep) and dep != sid, "invalid dependency")
+            version(minimum)
+        payload = z.read("creature.json")
+        require(manifest["files"] == {"creature.json": hashlib.sha256(payload).hexdigest()},
+                "payload hash mismatch")
+        spec = validate_spec(strict_json(payload), sid)
+    return {"speciesId": sid, "version": manifest["packageVersion"], "sha256": digest,
+            "dependencies": deps, "spec": spec}
+
+
+def sync_dir(path):
+    fd = os.open(path, os.O_DIRECTORY | os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def atomic_json(path, data):
+    path = Path(path)
+    fd, tmp = tempfile.mkstemp(prefix=".pending-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(canonical(data))
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+        sync_dir(path.parent)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+class Registry:
+    def __init__(self, root):
+        self.root = Path(root)
+        self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.path = self.root / "registry.json"
+
+    def read(self):
+        if not self.path.exists():
+            return {"schemaVersion": 1, "revision": 0, "species": {}}
+        require(self.path.stat().st_size <= MAX_REGISTRY, "registry too large")
+        data = strict_json(self.path.read_bytes())
+        require(isinstance(data, dict) and data.get("schemaVersion") == 1
+                and type(data.get("revision")) is int and isinstance(data.get("species"), dict),
+                "registry invalid")
+        return data
+
+    def check_dependencies(self, data):
+        entries = data["species"]
+        for sid, item in entries.items():
+            if item["active"] is None:
+                continue
+            record = item["versions"][item["active"]]
+            for dep, minimum in record["dependencies"].items():
+                if dep in BUILTINS:
+                    actual = ENGINE
+                else:
+                    other = entries.get(dep)
+                    require(other is not None and other["active"] is not None, "dependency absent: " + dep)
+                    actual = version(other["active"])
+                require(actual >= version(minimum), "dependency version: " + dep)
+        # Reject cycles among installed packages.
+        visiting, done = set(), set()
+        def visit(sid):
+            require(sid not in visiting, "dependency cycle")
+            if sid in done or sid in BUILTINS:
+                return
+            visiting.add(sid)
+            item = entries[sid]
+            for dep in item["versions"][item["active"]]["dependencies"]:
+                visit(dep)
+            visiting.remove(sid)
+            done.add(sid)
+        for sid, item in entries.items():
+            if item["active"] is not None:
+                visit(sid)
+
+    def save(self, data):
+        self.check_dependencies(data)
+        data["revision"] += 1
+        require(len(canonical(data)) <= MAX_REGISTRY, "registry size limit")
+        atomic_json(self.path, data)
+        return data["revision"]
+
+    def install(self, record, dry_run=False):
+        data = self.read()
+        sid, ver = record["speciesId"], record["version"]
+        entries = data["species"]
+        require(sid in entries or len(entries) < MAX_SPECIES, "species capacity")
+        item = entries.setdefault(sid, {"active": None, "versions": {}})
+        versions = item["versions"]
+        if ver in versions:
+            require(versions[ver] == record, "version already exists with different content")
+            require(item["active"] == ver, "use explicit version selection")
+            return data["revision"]
+        require(not versions or version(ver) > max(map(version, versions)), "version must increase")
+        require(len(versions) < MAX_VERSIONS, "version retention limit")
+        versions[ver] = record
+        item["active"] = ver
+        if dry_run:
+            self.check_dependencies(data)
+            require(len(canonical(data)) <= MAX_REGISTRY, "registry size limit")
+            return data["revision"]
+        return self.save(data)
+
+    def select(self, sid, ver):
+        data = self.read()
+        item = data["species"].get(sid)
+        require(item is not None and (ver is None or ver in item["versions"]), "unknown retained version")
+        if item["active"] == ver:
+            return data["revision"]
+        item["active"] = ver
+        return self.save(data)
