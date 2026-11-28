@@ -15,7 +15,8 @@ MAX_JSON = 16 * 1024
 MAX_REGISTRY = 512 * 1024
 MAX_SPECIES = 64
 MAX_VERSIONS = 4
-ENGINE = (1, 1, 0)
+ENGINE = (1, 2, 0)
+from .scene_schema import validate_scene, PRESETS
 LEGACY_SHAPES = frozenset(("fish", "shark", "orca", "whale", "dolphin", "seal", "squid", "shrimp", "jelly"))
 BUILTINS = frozenset(["neon_fish","shark","orca","blue_whale","dolphin","seal","squid","shrimp","jellyfish","clownfish","seahorse","octopus","krill","crab","hermit_crab","sea_turtle","coral","sea_anemone","starfish","sea_snail","seaweed","phytoplankton","zooplankton"])
 SHAPES = frozenset(["fish","shark","orca","whale","dolphin","seal","squid","shrimp","jelly","clownfish","seahorse","octopus","krill","crab","hermit","turtle","coral","anemone","starfish","snail","seaweed","phyto","zoo"])
@@ -105,7 +106,7 @@ def verify_pack(path, public_key):
     import io
     with zipfile.ZipFile(io.BytesIO(archive)) as z:
         infos = z.infolist()
-        require(len(infos) == 3 and {i.filename for i in infos} == NAMES, "unexpected archive entries")
+        require(len(infos) == 3 and {i.filename for i in infos} in (NAMES, {"manifest.json","scene.json","signature.bin"}), "unexpected archive entries")
         for i in infos:
             # Never extract: only read three bounded regular data entries by exact name.
             mode = (i.external_attr >> 16) & 0o170000
@@ -119,9 +120,10 @@ def verify_pack(path, public_key):
             "schemaVersion", "packageType", "speciesId", "packageVersion",
             "minEngineVersion", "dependencies", "files"}, "invalid manifest")
         require(type(manifest["schemaVersion"]) is int and manifest["schemaVersion"] == 1
-                and manifest["packageType"] == "creature", "unsupported package type/schema")
+                and manifest["packageType"] in ("creature","scene"), "unsupported package type/schema")
         sid = manifest["speciesId"]
-        require(species_id(sid) and sid not in BUILTINS, "reserved species")
+        is_scene = manifest["packageType"] == "scene"
+        require(species_id(sid) and sid not in (PRESETS if is_scene else BUILTINS), "reserved resource")
         version(manifest["packageVersion"])
         require(version(manifest["minEngineVersion"]) <= ENGINE, "engine incompatible")
         deps = manifest["dependencies"]
@@ -129,13 +131,19 @@ def verify_pack(path, public_key):
         for dep, minimum in deps.items():
             require(species_id(dep) and dep != sid, "invalid dependency")
             version(minimum)
-        payload = z.read("creature.json")
-        require(manifest["files"] == {"creature.json": hashlib.sha256(payload).hexdigest()},
-                "payload hash mismatch")
-        spec = validate_spec(strict_json(payload), sid)
-        require(spec["shape"] in LEGACY_SHAPES or version(manifest["minEngineVersion"]) >= (1, 1, 0), "new shape requires engine 1.1.0")
+        payload_name = "scene.json" if is_scene else "creature.json"
+        require({i.filename for i in infos} == {"manifest.json",payload_name,"signature.bin"}, "payload type mismatch")
+        payload = z.read(payload_name)
+        require(manifest["files"] == {payload_name: hashlib.sha256(payload).hexdigest()}, "payload hash mismatch")
+        if is_scene:
+            require(version(manifest["minEngineVersion"]) >= (1,2,0), "scene requires engine 1.2.0")
+            spec=validate_scene(strict_json(payload))
+            require(spec["id"]==sid,"scene ID mismatch")
+        else:
+            spec = validate_spec(strict_json(payload), sid)
+            require(spec["shape"] in LEGACY_SHAPES or version(manifest["minEngineVersion"]) >= (1, 1, 0), "new shape requires engine 1.1.0")
     return {"speciesId": sid, "version": manifest["packageVersion"], "sha256": digest,
-            "dependencies": deps, "spec": spec}
+            "dependencies": deps, "spec": spec, **({"packageType":"scene"} if is_scene else {})}
 
 
 def sync_dir(path):
@@ -179,7 +187,7 @@ class Registry:
 
     def check_dependencies(self, data):
         entries = data["species"]
-        for sid, item in entries.items():
+        for sid, item in list(entries.items())+list(data.get("scenes",{}).items()):
             if item["active"] is None:
                 continue
             record = item["versions"][item["active"]]
@@ -227,7 +235,7 @@ class Registry:
     def _install(self, record, dry_run=False):
         data = self.read()
         sid, ver = record["speciesId"], record["version"]
-        entries = data["species"]
+        entries = data.setdefault("scenes",{}) if record.get("packageType")=="scene" else data["species"]
         require(sid in entries or len(entries) < MAX_SPECIES, "species capacity")
         item = entries.setdefault(sid, {"active": None, "versions": {}})
         versions = item["versions"]
@@ -245,13 +253,13 @@ class Registry:
             return data["revision"]
         return self.save(data)
 
-    def select(self, sid, ver):
+    def select(self, sid, ver, package_type="creature"):
         with self.locked():
-            return self._select(sid, ver)
+            return self._select(sid, ver, package_type)
 
-    def _select(self, sid, ver):
+    def _select(self, sid, ver, package_type="creature"):
         data = self.read()
-        item = data["species"].get(sid)
+        item = data.get("scenes",{}).get(sid) if package_type=="scene" else data["species"].get(sid)
         require(item is not None and (ver is None or ver in item["versions"]), "unknown retained version")
         if item["active"] == ver:
             return data["revision"]

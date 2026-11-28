@@ -178,7 +178,7 @@ class Scenes:
         except Conflict:
             self.transfer=None
             return self.ack(rid,CONFLICT)
-        except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
+        except (ValueError,TypeError,KeyError,AttributeError,OverflowError,RecursionError):
             self.transfer=None
             return self.ack(rid,INVALID)
         except OSError:

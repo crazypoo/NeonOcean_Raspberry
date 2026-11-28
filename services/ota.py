@@ -25,8 +25,8 @@ CATALOG_HEADER = struct.Struct("<BBIHH")
 SELECT_CATALOG_FRAME = struct.Struct("<BBI8sHHH")
 
 
-def species_key(sid):
-    return hashlib.sha256(sid.encode("ascii")).digest()[:8]
+def species_key(sid, package_type="creature"):
+    return hashlib.sha256((("scene:"+sid) if package_type=="scene" else sid).encode("ascii")).digest()[:8]
 
 
 class OTA:
@@ -82,7 +82,7 @@ class OTA:
         future, self.future = self.future, None
         try:
             record = future.result()
-            self.state.update(phase=record["phase"], species=record["species"])
+            self.state.update(phase=record["phase"], species=record["species"], packageType=record.get("packageType","creature"))
             self.state.pop("error", None)
         except Exception as exc:
             logging.warning("OTA rejected: %s", exc)
@@ -92,7 +92,7 @@ class OTA:
     def work(self, install=False):
         record = verify_pack(self.part, self.public_key)
         self.registry.install(record, dry_run=not install)
-        return {"phase": INSTALLED if install else VERIFIED, "species": record["speciesId"]}
+        return {"phase": INSTALLED if install else VERIFIED, "species": record["speciesId"], "packageType":record.get("packageType","creature")}
 
     def handle(self, owner, raw, feeding=False):
         self.poll()
@@ -118,6 +118,8 @@ class OTA:
                         {"id": name, "key": species_key(name).hex(), "active": item["active"],
                          "versions": sorted(item["versions"])}
                         for name, item in sorted(registry["species"].items())]}
+                    if registry.get("scenes"):
+                        summary["scenes"]=[{"id":name,"key":species_key(name,"scene").hex(),"active":item["active"],"versions":sorted(item["versions"])} for name,item in sorted(registry["scenes"].items())]
                     encoded = canonical(summary)
                     if len(encoded) > 65535:
                         return self.receipt(sid, ERROR)
@@ -129,11 +131,12 @@ class OTA:
                 return CATALOG_HEADER.pack(VERSION, CATALOG_REPLY, sid, len(encoded), offset) + encoded[offset:offset + 10]
             if op == SELECT_CATALOG and len(raw) == SELECT_CATALOG_FRAME.size:
                 _, _, _, key, a, b, c = SELECT_CATALOG_FRAME.unpack(raw)
-                matches = [name for name in self.registry.read()["species"] if species_key(name) == key]
+                registry=self.registry.read()
+                matches = [(name,kind) for kind,entries in (("creature",registry["species"]),("scene",registry.get("scenes",{}))) for name in entries if species_key(name,kind)==key]
                 if len(matches) != 1:
                     return self.receipt(sid, STATE)
                 target = None if (a, b, c) == (65535, 65535, 65535) else f"{a}.{b}.{c}"
-                self.registry.select(matches[0], target)
+                self.registry.select(matches[0][0], target, matches[0][1])
                 self.catalog_snapshot = None
                 return ACK_FRAME.pack(VERSION, ACK, sid, OK, EMPTY, 0, 0)
             if op == BEGIN and len(raw) == BEGIN_FRAME.size:
@@ -211,7 +214,7 @@ class OTA:
                 _, _, _, a, b, c = SELECT_FRAME.unpack(raw)
                 # 65535.65535.65535 reserved for deactivation.
                 ver = None if (a, b, c) == (65535, 65535, 65535) else f"{a}.{b}.{c}"
-                self.registry.select(self.state["species"], ver)
+                self.registry.select(self.state["species"], ver, self.state.get("packageType","creature"))
                 return self.receipt(sid)
             return self.receipt(sid, STATE)
         except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:

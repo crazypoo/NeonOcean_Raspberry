@@ -40,3 +40,6 @@ UUID v4 identity, separate life clock, sex and life-stage state, condition/energ
 
 ## Phase 06 — autonomous ecology core
 Food-web profiles, spatial hunting/cooperative orca targets, protected prey, territory shelters and timed conflict/retreat/takeover, bounded social memory, symbiosis, detritus and normalized water indicators. Core integrations preserve Phase 05 lineage/death accounting and Phase 02/03 wire formats. CI and physical acceptance pending; details in docs/PHASE_06.md.
+
+## Phase 07 — scene engine core
+Seven presets, normalized decoration layout and scene-owned habitat sites, visual transition/preview, local-time daily schedule, environment/rule controls and additive population targets without deleting living individuals. Revisioned BLE scene transactions, persistent JSON config and signed scene OTA (resource engine 1.2.0). Full world persistence and physical acceptance pending. See docs/PHASE_07.md.

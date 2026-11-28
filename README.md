@@ -43,3 +43,6 @@ F5 toggles life-clock 1x / 10x; F6 cycles pet / natural / view (natural permits 
 
 ## Phase 06 autonomous ecology
 Food-web pursuits, nonlethal pet-mode captures, optional lethal natural-mode predation, territory resources/conflicts, sparse social relations and normalized water indices. F7 toggles the territory debug overlay. F3 shows ecosystem statistics. See docs/PHASE_06.md. Gameplay profiles are illustrative, not real aquarium care advice.
+
+## Phase 07 scenes
+F8 cycles seven presets (local temporary override); BLE Scene Service supports revisioned editing, 30-second visual preview, save/activate, schedule and import/export. Set NEONOCEAN_SCENE_ROOT and NEONOCEAN_OTA_ROOT for persisted config and signed scene packs. See docs/PHASE_07.md and docs/SCENE_PROTOCOL_V1.md.

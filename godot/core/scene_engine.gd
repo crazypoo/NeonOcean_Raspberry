@@ -82,7 +82,7 @@ func refresh() -> void:
 		sid=manual_id
 	var scene: Dictionary=catalog.get(sid,presets["mixed_ocean"])
 	var key := JSON.stringify(scene)
-	if key!=last_key:
+	if key!=last_key or missing.any(func(id: String) -> bool: return sim.installed_specs.has(id)):
 		apply(scene)
 		last_key=key
 	var p: Dictionary=state.get("preview",{})
