@@ -1,0 +1,171 @@
+extends RefCounted
+## Resource-based territories. All state uses UUID, never array indices.
+const Life = preload("res://core/life_engine.gd")
+const PREFERRED := {"octopus":["cave"],"crab":["cave"],"hermit":["shell"],"clownfish":["anemone"],"seahorse":["weed"]}
+const MAX_SITES := 64
+var sites: Array[Dictionary] = []
+var contests: Dictionary = {}
+var cooldowns: Dictionary = {}
+var retreats: Dictionary = {}
+var clock: float = 0.0
+var clashes: int = 0
+var takeovers: int = 0
+
+func reset() -> void:
+	sites.clear()
+	contests.clear()
+	cooldowns.clear()
+	retreats.clear()
+	clock = 0.0
+	clashes = 0
+	takeovers = 0
+	add_site("cave_1","cave",Vector2(350,642),80.0)
+	add_site("shell_1","shell",Vector2(810,663),60.0)
+	add_site("weed_1","weed",Vector2(1070,588),65.0)
+
+func add_site(id: String, kind: String, pos: Vector2, radius: float, source: String = "") -> bool:
+	if sites.size()>=MAX_SITES or not pos.is_finite() or radius<20.0 or radius>180.0 or not kind in ["cave","shell","weed","anemone"]:
+		return false
+	for site in sites:
+		if site.id==id:
+			return false
+	sites.append({"id":id,"kind":kind,"pos":pos,"radius":radius,"owner":"","source":source})
+	return true
+
+func matches(c: Dictionary, site: Dictionary) -> bool:
+	return PREFERRED.get(c.spec.shape,[]).has(site.kind) and c.stage!="juvenile"
+
+func owned(uid: String) -> Dictionary:
+	for site in sites:
+		if site.owner==uid:
+			return site
+	return {}
+
+func home_position(c: Dictionary, site: Dictionary) -> Vector2:
+	var p: Vector2 = site.pos
+	return Vector2(p.x,clampf(p.y,float(c.spec.min_y),float(c.spec.max_y)))
+
+func goal(c: Dictionary) -> Dictionary:
+	if retreats.has(c.uuid):
+		return {"pos":retreats[c.uuid].pos,"action":"retreat"}
+	for site in sites:
+		if contests.has(site.id):
+			var contest: Dictionary = contests[site.id]
+			if c.uuid in [contest.owner,contest.challenger]:
+				return {"pos":home_position(c,site),"action":"territory"}
+	var home := owned(c.uuid)
+	if not home.is_empty():
+		var p := home_position(c,home)
+		var phase: float = clock*0.38+float(c.phase)
+		p.x += sin(phase)*float(home.radius)*0.45
+		return {"pos":p,"action":"territory"}
+	if float(cooldowns.get(c.uuid,0.0))>clock:
+		return {}
+	var best: Dictionary = {}
+	var score := INF
+	for site in sites:
+		if not matches(c,site):
+			continue
+		var d: float = c.pos.distance_to(home_position(c,site))
+		var value: float = d+(0.0 if site.owner=="" else 120.0)
+		if value<score:
+			best = site
+			score = value
+	if best.is_empty():
+		return {}
+	return {"pos":home_position(c,best),"action":"territory"}
+
+func strength(c: Dictionary, home: bool) -> float:
+	return float(c.spec.scale)*Life.size_factor(c)*30.0+float(c.health)*0.24+float(c.energy)*0.24+float(c.genome.boldness)*22.0+(9.0 if home else 0.0)
+
+func retreat(c: Dictionary, site: Dictionary) -> void:
+	var p: Vector2 = c.pos
+	var direction: float = -1.0 if p.x<float(site.pos.x) else 1.0
+	if absf(p.x-float(site.pos.x))<1.0:
+		direction = -1.0 if int(c.id)%2==0 else 1.0
+	p.x = clampf(float(site.pos.x)+direction*(float(site.radius)+120.0),12.0,1268.0)
+	retreats[c.uuid] = {"pos":p,"until":clock+8.0}
+	cooldowns[c.uuid] = clock+30.0
+
+func sync_sources(live: Dictionary) -> void:
+	# Real anemones are dynamic shelter anchors, even after OTA / birth.
+	for i in range(sites.size()-1,-1,-1):
+		var site: Dictionary = sites[i]
+		if site.source!="" and (not live.has(site.source) or live[site.source].spec.shape!="anemone"):
+			contests.erase(site.id)
+			sites.remove_at(i)
+	for c in live.values():
+		if c.spec.shape=="anemone":
+			add_site("anemone_"+str(c.uuid),"anemone",c.pos,100.0,c.uuid)
+
+func engaged(uid: String) -> bool:
+	for contest in contests.values():
+		if uid==contest.owner or uid==contest.challenger:
+			return true
+	return false
+
+func step(sim, live: Dictionary, social, dt: float) -> void:
+	clock += dt
+	sync_sources(live)
+	for uid in retreats.keys():
+		if not live.has(uid) or float(retreats[uid].until)<=clock:
+			retreats.erase(uid)
+	for uid in cooldowns.keys():
+		if not live.has(uid) or float(cooldowns[uid])<=clock:
+			cooldowns.erase(uid)
+	for site in sites:
+		if site.owner!="" and (not live.has(site.owner) or not matches(live[site.owner],site)):
+			site.owner = ""
+			contests.erase(site.id)
+		if contests.has(site.id):
+			var duel: Dictionary = contests[site.id]
+			var a: Dictionary = live.get(duel.owner,{})
+			var b: Dictionary = live.get(duel.challenger,{})
+			if a.is_empty() or b.is_empty() or site.owner!=duel.owner or not matches(b,site):
+				contests.erase(site.id)
+				continue
+			if a.action=="escape" or b.action=="escape" or b.pos.distance_to(home_position(b,site))>float(site.radius)+45.0 or a.pos.distance_to(home_position(a,site))>float(site.radius)+70.0:
+				cooldowns[b.uuid] = clock+12.0
+				contests.erase(site.id)
+				continue
+			if clock<float(duel.due):
+				continue
+			var winner: Dictionary = a if strength(a,true)>=strength(b,false) else b
+			var loser: Dictionary = b if winner.uuid==a.uuid else a
+			clashes += 1
+			for c in [a,b]:
+				c.energy = maxf(0.0,float(c.energy)-8.0)
+				c.stress = minf(100.0,float(c.stress)+8.0)
+			# Territorial fighting is deliberately nonlethal in all modes.
+			loser.health = maxf(minf(1.0,float(loser.health)),float(loser.health)-5.0)
+			social.observe(a,b,"rival",sim.ecology.clock,winner.uuid)
+			sim.life.emit(sim,"creature.territory.clash",winner,"CLASH!",{"opponent":loser.uuid,"site":site.id})
+			if winner.uuid!=a.uuid:
+				site.owner = winner.uuid
+				takeovers += 1
+				sim.life.emit(sim,"creature.territory.takeover",winner,"Mine!",{"site":site.id})
+			retreat(loser,site)
+			sim.life.emit(sim,"creature.territory.retreat",loser,"Retreat",{"site":site.id})
+			cooldowns[winner.uuid] = clock+15.0
+			contests.erase(site.id)
+			continue
+		for c in live.values():
+			if not matches(c,site) or c.action=="escape" or retreats.has(c.uuid) or engaged(c.uuid) or float(cooldowns.get(c.uuid,0.0))>clock:
+				continue
+			if c.pos.distance_to(home_position(c,site))>float(site.radius) or not owned(c.uuid).is_empty():
+				continue
+			if site.owner=="":
+				site.owner = c.uuid
+				sim.life.emit(sim,"creature.territory.claim",c,"Home!",{"site":site.id})
+				break
+			var owner: Dictionary = live[site.owner]
+			if owner.action=="escape" or engaged(owner.uuid) or float(cooldowns.get(owner.uuid,0.0))>clock:
+				continue
+			if owner.pos.distance_to(home_position(owner,site))>float(site.radius)+70.0:
+				continue
+			if float(c.genome.boldness)<0.25 or float(c.energy)<40.0:
+				retreat(c,site)
+				continue
+			contests[site.id] = {"owner":owner.uuid,"challenger":c.uuid,"due":clock+2.0}
+			sim.life.emit(sim,"creature.territory.warning",owner,"!",{"opponent":c.uuid,"site":site.id})
+			break
