@@ -1,5 +1,7 @@
 """Read-only device queries via bounded Scene V1 transaction framing."""
 import time
+import os
+import json
 import platform
 import sqlite3
 from pathlib import Path
@@ -14,6 +16,8 @@ class Device(Scenes):
         self.transfer=None
         self.reply=None
         self.last=None
+        self.cached=None
+        self.cached_at=0.0
     def command(self,cmd):
         try:
             return self.query(cmd)
@@ -22,14 +26,29 @@ class Device(Scenes):
     def query(self,cmd):
         op=cmd.get("op")
         if op=="info":
-            return {"protocol":1,"resourceEngine":"1.2.0","databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":["status","creatures","individual","lineage","events","territories","relations"]}
+            return {"protocol":1,"resourceEngine":"1.2.0","databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":["status","creatures","individual","lineage","events","territories","relations","diagnostics"]}
+        if op=="diagnostics":
+            from deployment.diagnostics import collect
+            result=collect()
+            runtime=os.getenv("NEONOCEAN_RUNTIME_DIR")
+            if runtime:
+                try:
+                    path=Path(runtime)/"health.json"
+                    if path.stat().st_size<=8192:
+                        result["engine"]=json.loads(path.read_text())
+                except (OSError,ValueError):
+                    pass
+            return result
         if not (self.root/"world.sqlite3").exists():
             return {"available":False}
-        store=WorldStore(self.root)
-        try:
-            result=store.load()
-        finally:
-            store.close()
+        if self.cached is None or time.monotonic()-self.cached_at>2:
+            store=WorldStore(self.root)
+            try:
+                self.cached=store.load()
+                self.cached_at=time.monotonic()
+            finally:
+                store.close()
+        result=self.cached
         if not result:
             return {"available":False}
         data=result["data"]

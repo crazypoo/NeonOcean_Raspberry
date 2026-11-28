@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p "$HOME/.config/systemd/user" "$HOME/.config/neonocean" "$HOME/.local/share/neonocean-release"
+if [[ ! -e "$HOME/.local/share/neonocean-release/current" && ! -L "$HOME/.local/share/neonocean-release/current" ]]; then
+  ln -s "$PWD" "$HOME/.local/share/neonocean-release/current"
+fi
+install -m 644 deployment/neonocean.service deployment/neonocean-ble.service "$HOME/.config/systemd/user/"
+systemctl --user daemon-reload
+echo "Configure ~/.config/neonocean/engine.env; enable ONE unit after graphical-session validation."

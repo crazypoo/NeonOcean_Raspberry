@@ -312,6 +312,12 @@ def main():
                 logging.exception("OTA state persistence failed")
         return True
 
+    def bluez_owner(name, old, new):
+        if name == BLUEZ and old and old != new:
+            failure.append("BlueZ restarted")
+            loop.quit()
+
+    bus.add_signal_receiver(bluez_owner, signal_name="NameOwnerChanged", dbus_interface="org.freedesktop.DBus", arg0=BLUEZ)
     bus.add_signal_receiver(disconnected, signal_name="PropertiesChanged",
                             dbus_interface=PROPS, bus_name=BLUEZ, path_keyword="path")
     GLib.timeout_add(50, watchdog)

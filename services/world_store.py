@@ -92,7 +92,7 @@ class WorldStore:
         for old in sorted(directory.glob("auto-*.sqlite3"),reverse=True)[3:]:
             old.unlink()
     def load(self):
-        rows=self.db.execute("SELECT id,saved_at,payload,digest FROM snapshots ORDER BY id DESC").fetchall()
+        rows=self.db.execute("SELECT id,saved_at,payload,digest FROM snapshots ORDER BY id DESC LIMIT 3").fetchall()
         for sid,stamp,raw,digest in rows:
             try:
                 if len(raw)>MAX_BYTES or hashlib.sha256(raw).hexdigest()!=digest:
