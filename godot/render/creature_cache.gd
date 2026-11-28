@@ -31,6 +31,9 @@ func request(shape: String,frame: int,tier: int) -> Texture2D:
 	if textures.has(key):
 		resolved_key=key
 		return textures[key]
+	var base_key: String="%s:0:%d" % [shape,tier]
+	if not textures.has(base_key) and not pending.has(base_key):
+		pending.push_front(base_key)
 	if not pending.has(key):
 		pending.append(key)
 	# Until the animated variant is ready, use a previously generated frame.

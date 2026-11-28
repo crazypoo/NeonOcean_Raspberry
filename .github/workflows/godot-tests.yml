@@ -66,3 +66,12 @@ jobs:
           Godot_v4.3-stable_linux.x86_64 --headless --path godot --script res://tests/async_save_test.gd 2>&1 | tee /tmp/async-save.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/async-save.log; then exit 1; fi
           grep -q 'async worker and final flush: PASS' /tmp/async-save.log
+
+      - name: Graphical GL Compatibility smoke (software Mesa, not Pi benchmark)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri
+          export NEONOCEAN_QUALITY=low NEONOCEAN_INTERNAL_SCALE=0.5 NEONOCEAN_PARALLEL=1
+          timeout 90s xvfb-run -a -s '-screen 0 1024x768x24' Godot_v4.3-stable_linux.x86_64 --path godot --rendering-method gl_compatibility --resolution 640x360 --quit-after 180 2>&1 | tee /tmp/render-gl.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:|Shader compilation failed' /tmp/render-gl.log; then exit 1; fi

@@ -22,6 +22,11 @@ var cached_renderer:=true
 const AmbientBatch=preload("res://render/ambient_batch.gd")
 var ambient=AmbientBatch.new()
 var ambient_ready:=false
+const SpriteBatch=preload("res://render/sprite_batch.gd")
+var sprite_batch=SpriteBatch.new()
+var batch_creatures:=false
+const WeedLayer=preload("res://render/weed_layer.gd")
+var weed_layer: Node2D
 var internal_scale:=1.0
 var last_tick_positions: Dictionary={}
 var current_tick_positions: Dictionary={}
@@ -68,6 +73,10 @@ func _ready() -> void:
 	cached_renderer=OS.get_environment("NEONOCEAN_RENDERER")!="vector" and DisplayServer.get_name()!="headless"
 	if cached_renderer:
 		ambient_ready=ambient.prepare()
+		batch_creatures=OS.get_environment("NEONOCEAN_BATCH_CREATURES")!="0"
+		if OS.get_environment("NEONOCEAN_GPU_WEEDS")!="0":
+			weed_layer=WeedLayer.new()
+			add_child(weed_layer)
 	var pi_profile: bool=OS.get_environment("NEONOCEAN_PI_PROFILE")=="1"
 	if pi_profile:
 		internal_scale=0.5
@@ -139,6 +148,8 @@ func _process(delta: float) -> void:
 			visual_positions[c.uuid]=now if now.distance_squared_to(prev)>10000.0 else prev.lerp(now,alpha)
 	if ambient_ready:
 		ambient.update(ceili(float(scenes.visual.get("bubbles",24))*quality.density()),visual_time)
+	if weed_layer!=null:
+		weed_layer.update_scene(scenes.background(),ceili(float(scenes.visual.get("seaweed",16))*quality.density()),quality.tier,visual_time)
 	for event in expressions:
 		event.age += delta
 	expressions = expressions.filter(func(e: Dictionary) -> bool: return float(e.age) < 1.6)
@@ -163,7 +174,7 @@ func write_health() -> void:
 	var file:=FileAccess.open(runtime_dir.path_join("health.tmp"),FileAccess.WRITE)
 	if file==null:
 		return
-	file.store_string(JSON.stringify({"fps":quality.fps,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":sim.creatures.size(),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(sim.tick_us)/1000.0,"movementMs":float(sim.movement_us)/1000.0,"ecologyMs":float(sim.ecology_us)/1000.0,"lifeMs":float(sim.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"parallelNeighbors":sim.parallel_neighbors,"neighborMs":float(sim.neighbor_solver.worker_us)/1000.0,"internalScale":internal_scale,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
+	file.store_string(JSON.stringify({"fps":quality.fps,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":sim.creatures.size(),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(sim.tick_us)/1000.0,"movementMs":float(sim.movement_us)/1000.0,"ecologyMs":float(sim.ecology_us)/1000.0,"lifeMs":float(sim.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"parallelNeighbors":sim.parallel_neighbors,"neighborMs":float(sim.neighbor_solver.worker_us)/1000.0,"internalScale":internal_scale,"creatureBatches":sprite_batch.batches,"spriteInstances":sprite_batch.instances,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
 	file.close()
 	DirAccess.rename_absolute(runtime_dir.path_join("health.tmp"),runtime_dir.path_join("health.json"))
 
@@ -265,16 +276,17 @@ func ring(pos: Vector2, radius: float, color: Color, width: float = 1.6) -> void
 func _draw() -> void:
 	var draw_started:=Time.get_ticks_usec()
 	draw_set_transform(Vector2.ZERO)
-	draw_rect(Rect2(Vector2.ZERO, SIZE), scenes.background())
 	var t := visual_time
-	for i in range(ceili(float(scenes.visual.get("seaweed",16))*quality.density())):
-		var x := 25.0+float(i)*1230.0/maxf(1.0,float(ceili(float(scenes.visual.get("seaweed",16))*quality.density())))
-		var h := float(45 + (i * 29) % 95)
-		var pts := PackedVector2Array()
-		for j in range(21):
-			var f := float(j) / 20.0
-			pts.append(Vector2(x + sin(t * 1.1 + f * 4.5 + i) * 16.0 * f, SIZE.y - 5 - h * f))
-		glow(pts, Color("#36E7A2"), 2.1)
+	if weed_layer==null:
+		draw_rect(Rect2(Vector2.ZERO, SIZE), scenes.background())
+		for i in range(ceili(float(scenes.visual.get("seaweed",16))*quality.density())):
+			var x := 25.0+float(i)*1230.0/maxf(1.0,float(ceili(float(scenes.visual.get("seaweed",16))*quality.density())))
+			var h := float(45 + (i * 29) % 95)
+			var pts := PackedVector2Array()
+			for j in range(21):
+				var f := float(j) / 20.0
+				pts.append(Vector2(x + sin(t * 1.1 + f * 4.5 + i) * 16.0 * f, SIZE.y - 5 - h * f))
+			glow(pts, Color("#36E7A2"), 2.1)
 	if ambient_ready:
 		draw_multimesh(ambient.mesh,ambient.texture)
 	else:
@@ -306,9 +318,19 @@ func _draw() -> void:
 			ring(p+Vector2((i-(float(brood.count)-1.0)/2.0)*10.0,8.0+sin(i*2.0)*3.0),3.5,Color("#F4BB75"),1.3)
 	var ordered: Array = sim.creatures.duplicate()
 	ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.pos.y < b.pos.y)
-	for creature in ordered:
-		if Simulation.Behavior.visible(creature.pos, minf(400.0,100.0*float(creature.spec.scale)*1.8)):
-			_draw_creature(creature)
+	if batch_creatures:
+		sprite_batch.begin()
+		for band in range(4):
+			for creature in ordered:
+				if clampi(floori(float(creature.pos.y)/180.0),0,3)!=band:
+					continue
+				if Simulation.Behavior.visible(creature.pos,minf(400.0,104.0*float(creature.spec.scale)*1.85)):
+					_draw_creature(creature,band)
+			sprite_batch.flush(self,band)
+	else:
+		for creature in ordered:
+			if Simulation.Behavior.visible(creature.pos,minf(400.0,104.0*float(creature.spec.scale)*1.85)):
+				_draw_creature(creature)
 	draw_set_transform(Vector2.ZERO)
 	for d in decoration_cache:
 		if int(d.z)>0:
@@ -429,7 +451,7 @@ func _draw_decoration(d: Dictionary) -> void:
 			ring(Vector2(0,2),4,c)
 	draw_set_transform(Vector2.ZERO)
 
-func _draw_creature(c: Dictionary) -> void:
+func _draw_creature(c: Dictionary,band: int=-1) -> void:
 	var spec: Dictionary = c.spec
 	var color: Color = Simulation.Life.color_for(c)
 	var s: float = float(spec.scale) * Simulation.Life.size_factor(c)
@@ -458,11 +480,18 @@ func _draw_creature(c: Dictionary) -> void:
 	if cached_renderer:
 		tex=creature_cache.request(shape,frame,tier)
 	if tex!=null:
-		draw_texture(tex,Vector2(-104,-104),color)
+		var transform_2d:=Transform2D(0.0,Vector2(s*direction*pulse,s/pulse),0.0,render_pos)
+		if band>=0:
+			sprite_batch.add(tex,transform_2d,color,band)
+		else:
+			draw_texture(tex,Vector2(-104,-104),color)
 		if shape=="clownfish":
 			var stripe: Texture2D=creature_cache.stripe(shape,frame,tier)
 			if stripe!=null:
-				draw_texture(stripe,Vector2(-104,-104),Color("#F4EDFF"))
+				if band>=0:
+					sprite_batch.add(stripe,transform_2d,Color("#F4EDFF"),band,true)
+				else:
+					draw_texture(stripe,Vector2(-104,-104),Color("#F4EDFF"))
 	else:
 		for stroke in geometry.generate(shape,visual_time,wave,color):
 			glow(stroke.points,stroke.color,float(stroke.width))
