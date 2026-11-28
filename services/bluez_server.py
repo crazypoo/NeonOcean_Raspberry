@@ -165,8 +165,10 @@ class Characteristic(Object):
         if self.role=="lan_ticket":
             try:
                 data=self.app.lan.ticket(str(options.get("device")),self.app.transaction_owner)
-            except (ValueError,OSError) as exc:
-                raise NotPermitted("LAN unavailable") from exc
+            except (ValueError,OSError):
+                # Optional transport unavailable is not an ATT failure: some clients
+                # quarantine a link on any read error. Return version 0, keep BLE ready.
+                data=b"\x00"
             offset=int(options.get("offset",0))
             if not 0<=offset<=len(data):
                 raise InvalidArgs("offset")
