@@ -1,0 +1,116 @@
+import json
+import shutil
+import subprocess
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from services.scenes import Scenes, Conflict, HEADER, BEGIN, DATA, ACK, PAGE, OK, OFFSET, CONFLICT, BUSY
+from services.scene_schema import validate_scene
+from services.neonpack import Registry, verify_pack
+from services.ota import OTA, BEGIN_FRAME, HEADER as OTA_HEADER, ACK_FRAME, VERIFY, INSTALL, QUERY, VERIFIED, INSTALLED, FAILED, SELECT_CATALOG_FRAME, SELECT_CATALOG, species_key
+from tools.build_neonpack import build
+
+class SceneTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root=Path(self.tmp.name)
+        self.now=1000
+        self.scenes=Scenes(self.root/"scenes",self.root/"ota",lambda:self.now)
+
+    def cmd(self,op,**kwargs):
+        return self.scenes.command({"op":op,"revision":self.scenes.state["revision"],**kwargs})
+
+    def test_presets_and_validation(self):
+        self.assertEqual(len(self.scenes.catalog()),7)
+        bad=self.scenes.presets["classic"].copy()
+        bad["visual"]=dict(bad["visual"],bubbles=10000)
+        with self.assertRaises(ValueError):
+            validate_scene(bad)
+        with self.assertRaises(ValueError):
+            self.cmd("patch",id="classic",patch={"visual":{"glow":0}})
+        self.assertEqual(self.scenes.state["revision"],0)
+
+    def test_revision_preview_patch_schedule_restart(self):
+        self.cmd("clone",id="classic",newId="my_scene",name="My Scene")
+        self.cmd("patch",id="my_scene",patch={"visual":{"glow":1.4},"environment":{"currentX":12}})
+        self.assertEqual(self.scenes.catalog()["my_scene"]["visual"]["glow"],1.4)
+        with self.assertRaises(Conflict):
+            self.scenes.command({"op":"activate","id":"my_scene","revision":0})
+        self.cmd("preview",id="my_scene",patch={"visual":{"brightness":.4},"rules":{"mode":"natural"}})
+        self.assertEqual(self.scenes.state["active"],"mixed_ocean")
+        self.assertEqual(self.scenes.state["preview"]["until"],1030)
+        self.assertEqual(self.scenes.catalog()["my_scene"]["rules"]["mode"],"pet")
+        self.cmd("activate",id="my_scene")
+        self.cmd("schedule",entries=[{"minute":1200,"id":"deep_ocean"},{"minute":420,"id":"my_scene"}])
+        self.assertEqual(self.scenes.state["schedule"][0]["minute"],420)
+        with self.assertRaises(ValueError):
+            self.cmd("delete",id="my_scene")
+        restored=Scenes(self.root/"scenes",self.root/"ota")
+        self.assertEqual(restored.state,self.scenes.state)
+        self.assertEqual(restored.command({"op":"export","id":"my_scene"})["scene"]["environment"]["currentX"],12)
+
+    def test_fragmented_command_and_replay(self):
+        s=self.scenes
+        body=json.dumps({"op":"clone","revision":0,"id":"classic","newId":"custom_a"}).encode()
+        self.assertEqual(ACK.unpack(s.handle("P",BEGIN.pack(1,32,9,len(body))))[3],OK)
+        self.assertEqual(ACK.unpack(s.handle("P",DATA.pack(1,33,9,10)+b"a"))[3],OFFSET)
+        self.assertEqual(ACK.unpack(s.handle("P",DATA.pack(1,33,9,0)+body[:12],True))[3],BUSY)
+        for offset in range(0,len(body),12):
+            packet=DATA.pack(1,33,9,offset)+body[offset:offset+12]
+            first=s.handle("P",packet)
+            self.assertEqual(ACK.unpack(first)[3],OK)
+            self.assertEqual(s.handle("P",packet),first)
+        execute=HEADER.pack(1,34,9)
+        receipt=s.handle("P",execute)
+        self.assertEqual(ACK.unpack(receipt)[3],OK)
+        self.assertEqual(s.handle("P",execute),receipt)
+        self.assertEqual(s.state["revision"],1)
+        data=bytearray()
+        while True:
+            frame=s.handle("P",DATA.pack(1,36,9,len(data)))
+            _,opcode,rid,total,off=PAGE.unpack_from(frame)
+            self.assertEqual((opcode,rid,off),(161,9,len(data)))
+            data.extend(frame[PAGE.size:])
+            if len(data)>=total:
+                break
+        self.assertEqual(json.loads(data)["revision"],1)
+
+    @unittest.skipUnless(shutil.which("openssl"),"OpenSSL required")
+    def test_signed_scene_ota_and_rollback(self):
+        key=self.root/"key.pem"
+        pub=self.root/"pub.pem"
+        subprocess.run(["openssl","genpkey","-algorithm","ED25519","-out",str(key)],check=True)
+        subprocess.run(["openssl","pkey","-in",str(key),"-pubout","-out",str(pub)],check=True)
+        source=Path("packages/examples/violet_trench.json")
+        pack=self.root/"scene.neonpack"
+        record=build(source,pack,key,pub,"1.0.0",package_type="scene")
+        self.assertEqual(record["packageType"],"scene")
+        ota=OTA(self.root/"ota",pub)
+        self.addCleanup(ota.close)
+        payload=pack.read_bytes()
+        self.assertEqual(ACK_FRAME.unpack(ota.handle("P",BEGIN_FRAME.pack(1,16,7,len(payload))))[3],0)
+        for offset in range(0,len(payload),100):
+            packet=OTA_HEADER.pack(1,17,7)+offset.to_bytes(4,"little")+payload[offset:offset+100]
+            self.assertEqual(ACK_FRAME.unpack(ota.handle("P",packet))[3],0)
+        for op,expected in ((VERIFY,VERIFIED),(INSTALL,INSTALLED)):
+            ota.handle("P",OTA_HEADER.pack(1,op,7))
+            deadline=time.monotonic()+8
+            while time.monotonic()<deadline:
+                phase=ACK_FRAME.unpack(ota.handle("P",OTA_HEADER.pack(1,QUERY,7)))[4]
+                if phase in (expected,FAILED):
+                    break
+                time.sleep(.01)
+            self.assertEqual(phase,expected)
+        self.assertIn("violet_trench",self.scenes.catalog())
+        self.assertEqual(Registry(self.root/"ota").read()["species"],{})
+        self.cmd("activate",id="violet_trench")
+        self.assertEqual(self.scenes.state["active"],"violet_trench")
+        select=SELECT_CATALOG_FRAME.pack(1,SELECT_CATALOG,8,species_key("violet_trench","scene"),65535,65535,65535)
+        self.assertEqual(ACK_FRAME.unpack(ota.handle("P",select))[3],0)
+        self.assertNotIn("violet_trench",self.scenes.catalog())
+        self.assertNotEqual(species_key("violet_trench"),species_key("violet_trench","scene"))
+
+if __name__=="__main__":
+    unittest.main()
