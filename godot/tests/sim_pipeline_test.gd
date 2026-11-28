@@ -8,6 +8,7 @@ func _initialize() -> void:
 	pipeline.start(sim)
 	var first: Dictionary=pipeline.snapshot()
 	var pos: Vector2=first.creatures[0].pos
+	var displayed: Dictionary=pipeline.snapshot()
 	for i in range(60):
 		pipeline.dispatch(2,1000000)
 		var result: Dictionary=pipeline.take(true)
@@ -19,6 +20,9 @@ func _initialize() -> void:
 			push_error("snapshot mutated")
 			quit(1)
 			return
+		var old:=displayed
+		displayed=result.snapshot
+		pipeline.recycle(old)
 		sim.drop_food(640,1)
 	pipeline.close()
 	if absf(sim.elapsed-4.0)>0.001:

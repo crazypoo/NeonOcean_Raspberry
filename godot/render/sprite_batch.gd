@@ -41,17 +41,36 @@ func flush(canvas: CanvasItem,band: int) -> void:
 				mesh.transform_format=MultiMesh.TRANSFORM_2D
 				mesh.use_colors=true
 				mesh.mesh=quad
-				buffers[key]={"mesh":mesh,"seen":serial}
+				buffers[key]={"mesh":mesh,"seen":serial,"data":PackedFloat32Array()}
 			else:
 				mesh=buffers[key].mesh
 			buffers[key].seen=serial
 			if mesh.instance_count<n:
 				mesh.instance_count=mini(100,maxi(n,mesh.instance_count*2))
 			mesh.visible_instance_count=n
+			var data: PackedFloat32Array=buffers[key].data
+			data.resize(mesh.instance_count*12)
 			for i in range(n):
-				mesh.set_instance_transform_2d(i,group.transforms[i])
-				mesh.set_instance_color(i,group.colors[i])
+				write_instance(data,i,group.transforms[i],group.colors[i])
+			mesh.buffer=data
+			buffers[key].data=data
 			canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 			canvas.draw_multimesh(mesh,group.texture)
 			batches+=1
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+# RenderingServer MultiMesh 2D transform = 2 rows of four floats, then RGBA.
+static func write_instance(data: PackedFloat32Array,i: int,t: Transform2D,c: Color) -> void:
+	var k:=i*12
+	data[k]=t.x.x
+	data[k+1]=t.y.x
+	data[k+2]=0.0
+	data[k+3]=t.origin.x
+	data[k+4]=t.x.y
+	data[k+5]=t.y.y
+	data[k+6]=0.0
+	data[k+7]=t.origin.y
+	data[k+8]=c.r
+	data[k+9]=c.g
+	data[k+10]=c.b
+	data[k+11]=c.a

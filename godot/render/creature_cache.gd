@@ -13,6 +13,13 @@ var generation_us:=0
 var failed:=false
 var resolved_key: String=""
 var active_tier: int=-1
+var atlas_enabled:=false
+const ATLAS_CELL=212
+const ATLAS_SIZE=848
+const ATLAS_SLOTS=16
+var atlas_pages: Array[Dictionary]=[]
+var atlas_regions: Dictionary={}
+var atlas_count:=0
 
 func frequency(shape: String) -> float:
 	if shape in ["whale","orca","turtle"]:
@@ -26,6 +33,9 @@ func request(shape: String,frame: int,tier: int) -> Texture2D:
 		textures.clear()
 		stripe_textures.clear()
 		pending.clear()
+		atlas_pages.clear()
+		atlas_regions.clear()
+		atlas_count=0
 		active_tier=tier
 	var key: String="%s:%d:%d" % [shape,frame,tier]
 	if textures.has(key):
@@ -62,11 +72,11 @@ func build_one() -> void:
 	if image.load_svg_from_string(svg)!=OK:
 		failed=true
 		return
-	textures[key]=ImageTexture.create_from_image(image)
+	textures[key]=store_texture(key,image)
 	if shape=="clownfish":
 		var stripe:=Image.new()
 		if stripe.load_svg_from_string(svg_for(strokes,tier,true))==OK:
-			stripe_textures[key]=ImageTexture.create_from_image(stripe)
+			stripe_textures[key]=store_texture(key+":stripe",stripe)
 	generation_us=Time.get_ticks_usec()-started
 
 func stripe(shape: String,frame: int,tier: int) -> Texture2D:
@@ -104,3 +114,26 @@ func frame_for(shape: String,time: float,phase: float) -> int:
 	elif shape in ["crab","hermit"]:
 		rate=8.0
 	return int(floor(fposmod(time*rate+phase,TAU)*FRAMES/TAU))%FRAMES
+
+# Optional small atlas pages. Updates upload one page only when a new animation frame is baked.
+# 2px transparent border prevents sampling adjacent sprites; default separate textures remain available.
+func store_texture(key: String,image: Image) -> Texture2D:
+	if not atlas_enabled:
+		return ImageTexture.create_from_image(image)
+	var page_id:=floori(float(atlas_count)/ATLAS_SLOTS)
+	var slot:=atlas_count%ATLAS_SLOTS
+	if page_id>=atlas_pages.size():
+		var page:=Image.create(ATLAS_SIZE,ATLAS_SIZE,false,Image.FORMAT_RGBA8)
+		page.fill(Color.TRANSPARENT)
+		atlas_pages.append({"image":page,"texture":ImageTexture.create_from_image(page)})
+	var item: Dictionary=atlas_pages[page_id]
+	image.convert(Image.FORMAT_RGBA8)
+	var origin:=Vector2i((slot%4)*ATLAS_CELL+2,floori(float(slot)/4.0)*ATLAS_CELL+2)
+	item.image.blit_rect(image,Rect2i(0,0,SIZE,SIZE),origin)
+	item.texture.update(item.image)
+	atlas_regions[key]=Rect2(Vector2(origin),Vector2(SIZE,SIZE))
+	atlas_count+=1
+	return item.texture
+
+func region(stripe_layer: bool) -> Rect2:
+	return atlas_regions.get(resolved_key+(":stripe" if stripe_layer else ""),Rect2())

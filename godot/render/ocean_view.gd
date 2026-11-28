@@ -39,6 +39,10 @@ var batch_creatures:=false
 const WeedLayer=preload("res://render/weed_layer.gd")
 var weed_layer: Node2D
 var internal_scale:=1.0
+var publish_us:=0
+const DynamicScale=preload("res://render/dynamic_scale.gd")
+var dynamic_scale=DynamicScale.new()
+var dynamic_scale_enabled:=false
 var last_tick_positions: Dictionary={}
 var current_tick_positions: Dictionary={}
 var visual_positions: Dictionary={}
@@ -89,7 +93,8 @@ func _ready() -> void:
 	cached_renderer=OS.get_environment("NEONOCEAN_RENDERER")!="vector" and DisplayServer.get_name()!="headless"
 	if cached_renderer:
 		ambient_ready=ambient.prepare()
-		batch_creatures=OS.get_environment("NEONOCEAN_BATCH_CREATURES")!="0"
+		creature_cache.atlas_enabled=OS.get_environment("NEONOCEAN_ATLAS")=="1"
+		batch_creatures=OS.get_environment("NEONOCEAN_BATCH_CREATURES")!="0" and not creature_cache.atlas_enabled
 		if OS.get_environment("NEONOCEAN_GPU_WEEDS")!="0":
 			weed_layer=WeedLayer.new()
 			add_child(weed_layer)
@@ -100,9 +105,9 @@ func _ready() -> void:
 	var scale_setting:=OS.get_environment("NEONOCEAN_INTERNAL_SCALE")
 	if scale_setting.is_valid_float():
 		internal_scale=clampf(float(scale_setting),0.375,1.0)
-	get_window().content_scale_mode=Window.CONTENT_SCALE_MODE_VIEWPORT
-	get_window().content_scale_size=Vector2i(roundi(1280*internal_scale),roundi(720*internal_scale))
-	scale=Vector2.ONE*internal_scale
+	dynamic_scale_enabled=OS.get_environment("NEONOCEAN_DYNAMIC_SCALE")=="1" and DisplayServer.get_name()!="headless"
+	dynamic_scale.maximum=internal_scale
+	apply_internal_scale(internal_scale)
 	interpolate_motion=OS.get_environment("NEONOCEAN_INTERPOLATE")!="0"
 	runtime_dir=OS.get_environment("NEONOCEAN_RUNTIME_DIR")
 	if OS.get_environment("NEONOCEAN_QUALITY") in Quality.NAMES:
@@ -141,6 +146,10 @@ func _process(delta: float) -> void:
 	if cached_renderer and not creature_cache.failed:
 		creature_cache.build_one()
 	quality.sample(wall_delta)
+	if dynamic_scale_enabled:
+		var adjusted: float=dynamic_scale.sample(wall_delta,internal_scale,quality.target_fps(),float(draw_us+sim_frame_us)/1000.0)
+		if not is_equal_approx(adjusted,internal_scale):
+			apply_internal_scale(adjusted)
 	Engine.max_fps=quality.target_fps()
 	visual_time+=delta
 	var debt: float=accumulator+wall_delta
@@ -198,9 +207,17 @@ func _process(delta: float) -> void:
 		write_health()
 	queue_redraw()
 
+func apply_internal_scale(value: float) -> void:
+	internal_scale=value
+	get_window().content_scale_mode=Window.CONTENT_SCALE_MODE_VIEWPORT
+	get_window().content_scale_size=Vector2i(roundi(1280*internal_scale),roundi(720*internal_scale))
+	scale=Vector2.ONE*internal_scale
+
 func capture_positions(creatures: Array) -> void:
+	var old:=last_tick_positions
 	last_tick_positions=current_tick_positions
-	current_tick_positions={}
+	current_tick_positions=old
+	current_tick_positions.clear()
 	for c in creatures:
 		current_tick_positions[c.uuid]=c.pos
 
@@ -208,7 +225,10 @@ func finish_async(block: bool=false) -> void:
 	var result: Dictionary=pipeline.take(block)
 	if result.is_empty():
 		return
+	var old: Dictionary=render_world
 	render_world=result.snapshot
+	pipeline.recycle(old)
+	publish_us=int(result.publish_us)
 	capture_positions(render_world.creatures)
 	accumulator=minf(accumulator+float(scheduled_steps-int(result.steps))*Simulation.STEP,Simulation.STEP*2.0)
 	sim_frame_us=int(result.elapsed_us)
@@ -232,7 +252,7 @@ func write_health() -> void:
 	var file:=FileAccess.open(runtime_dir.path_join("health.tmp"),FileAccess.WRITE)
 	if file==null:
 		return
-	file.store_string(JSON.stringify({"nativeBackend":render_world.native_backend,"snapshotMs":float(render_world.snapshot_us)/1000.0,"foodIndexMs":float(render_world.food_index_us)/1000.0,"behaviorMs":float(render_world.behavior_us)/1000.0,"integrationMs":float(render_world.integration_us)/1000.0,"nativeMs":float(render_world.native_us)/1000.0,"fps":quality.fps,"asyncSimulation":async_sim,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":render_world.creatures.size(),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(render_world.tick_us)/1000.0,"movementMs":float(render_world.movement_us)/1000.0,"ecologyMs":float(render_world.ecology_us)/1000.0,"lifeMs":float(render_world.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"parallelNeighbors":render_world.parallel_neighbors,"neighborMs":float(render_world.neighbor_solver.worker_us)/1000.0,"decisionInterval":render_world.decision_interval,"decisionEvaluated":render_world.neighbor_solver.evaluated,"foodQueryMs":float(render_world.food_query_us)/1000.0,"pursuitMs":float(render_world.pursuit_us)/1000.0,"internalScale":internal_scale,"creatureBatches":sprite_batch.batches,"spriteInstances":sprite_batch.instances,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
+	file.store_string(JSON.stringify({"nativeBackend":render_world.native_backend,"snapshotMs":float(render_world.snapshot_us)/1000.0,"foodIndexMs":float(render_world.food_index_us)/1000.0,"behaviorMs":float(render_world.behavior_us)/1000.0,"integrationMs":float(render_world.integration_us)/1000.0,"nativeMs":float(render_world.native_us)/1000.0,"fps":quality.fps,"asyncSimulation":async_sim,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":render_world.creatures.size(),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(render_world.tick_us)/1000.0,"movementMs":float(render_world.movement_us)/1000.0,"ecologyMs":float(render_world.ecology_us)/1000.0,"lifeMs":float(render_world.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"parallelNeighbors":render_world.parallel_neighbors,"neighborMs":float(render_world.neighbor_solver.worker_us)/1000.0,"decisionInterval":render_world.decision_interval,"decisionEvaluated":render_world.neighbor_solver.evaluated,"foodQueryMs":float(render_world.food_query_us)/1000.0,"pursuitMs":float(render_world.pursuit_us)/1000.0,"internalScale":internal_scale,"dynamicScale":dynamic_scale_enabled,"atlasPages":creature_cache.atlas_pages.size(),"snapshotPublishMs":float(publish_us)/1000.0,"creatureBatches":sprite_batch.batches,"spriteInstances":sprite_batch.instances,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
 	file.close()
 	DirAccess.rename_absolute(runtime_dir.path_join("health.tmp"),runtime_dir.path_join("health.json"))
 
@@ -530,14 +550,18 @@ func _draw_creature(c: Dictionary,band: int=-1) -> void:
 		tex=creature_cache.request(shape,frame,tier)
 	if tex!=null:
 		var transform_2d:=Transform2D(0.0,Vector2(s*direction*pulse,s/pulse),0.0,render_pos)
-		if band>=0:
+		if creature_cache.atlas_enabled:
+			draw_texture_rect_region(tex,Rect2(-104,-104,208,208),creature_cache.region(false),color,false,true)
+		elif band>=0:
 			sprite_batch.add(tex,transform_2d,color,band)
 		else:
 			draw_texture(tex,Vector2(-104,-104),color)
 		if shape=="clownfish":
 			var stripe: Texture2D=creature_cache.stripe(shape,frame,tier)
 			if stripe!=null:
-				if band>=0:
+				if creature_cache.atlas_enabled:
+					draw_texture_rect_region(stripe,Rect2(-104,-104,208,208),creature_cache.region(true),Color("#F4EDFF"),false,true)
+				elif band>=0:
 					sprite_batch.add(stripe,transform_2d,Color("#F4EDFF"),band,true)
 				else:
 					draw_texture(stripe,Vector2(-104,-104),Color("#F4EDFF"))
