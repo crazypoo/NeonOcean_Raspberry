@@ -154,3 +154,14 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(key,str(self.pub))
         self.assertEqual(url,"https://example.invalid/custom.zip")
         self.assertEqual(r.software_config({"NEONOCEAN_SOFTWARE_PUBLIC_KEY":""},self.tmp.name)[0],"")
+
+    def test_native_elf_packaging_guard(self):
+        from tools.build_software_bundle import native_payload
+        folder=Path(self.tmp.name)/"native"
+        folder.mkdir()
+        # Invalid ELF is rejected before any git descriptor lookup.
+        (folder/"libneon_motion.linux.template_release.arm64.so").write_bytes(b"not ELF")
+        with self.assertRaisesRegex(ValueError,"ELF"):
+            native_payload(self.root,"HEAD",folder,"aarch64")
+        with self.assertRaisesRegex(ValueError,"specific architecture"):
+            native_payload(self.root,"HEAD",folder,"any")

@@ -117,7 +117,7 @@ func _ready() -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	scale_mode=int(scenes.visual.scale)
 	var renderer_name: String=RenderingServer.get_video_adapter_name()
-	print("NeonOcean renderer: ",renderer_name,"; internal scale: ",internal_scale,"; parallel neighbors: ",sim.parallel_neighbors,"; async sim: ",async_sim)
+	print("NeonOcean renderer: ",renderer_name,"; internal scale: ",internal_scale,"; parallel neighbors: ",sim.parallel_neighbors,"; async sim: ",async_sim,"; native: ",sim.native_backend)
 	if renderer_name.to_lower().contains("llvmpipe") or renderer_name.to_lower().contains("softpipe"):
 		push_warning("Software GL detected; verify Mesa/V3D hardware acceleration")
 	var budget:=OS.get_environment("NEONOCEAN_SIM_BUDGET_MS")

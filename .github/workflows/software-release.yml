@@ -10,8 +10,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   release:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,6 +43,23 @@ jobs:
           printf 'SOFTWARE_VERSION=%s\nSOFTWARE_BUILD=%s\n' "$version" "$build" >> "$GITHUB_ENV"
       - name: Python regression
         run: python3 -m unittest discover -s tests -v
+      - name: Build and test ARM64 native module before signing
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq g++ scons unzip
+          g++ -std=c++17 -O3 -ffp-contract=off native/kernel_test.cpp -o /tmp/neon-kernel-test
+          /tmp/neon-kernel-test
+          NEONOCEAN_BUILD_JOBS=4 bash deployment/build_native.sh
+          curl -fL --retry 3 -o /tmp/neon-release-godot.zip https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_linux.arm64.zip
+          unzip -q /tmp/neon-release-godot.zip -d /tmp/neon-release-godot
+          GODOT=/tmp/neon-release-godot/Godot_v4.3-stable_linux.arm64
+          chmod +x "$GODOT"
+          for test in native_motion_test performance_test sim_pipeline_test; do
+            NEONOCEAN_NATIVE=1 NEONOCEAN_REQUIRE_NATIVE=1 "$GODOT" --headless --path godot --script "res://tests/$test.gd" 2>&1 | tee "/tmp/release-$test.log"
+            ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "/tmp/release-$test.log"
+            grep -q PASS "/tmp/release-$test.log"
+          done
       - name: Sign and independently verify bundle
         env:
           SIGNING_KEY: ${{ secrets.NEONOCEAN_SOFTWARE_SIGNING_KEY }}
@@ -58,7 +75,7 @@ jobs:
           openssl pkey -in "$key" -pubout -outform DER > "$RUNNER_TEMP/derived.der"
           openssl pkey -pubin -in deployment/keys/software-public.pem -outform DER > "$RUNNER_TEMP/pinned.der"
           cmp "$RUNNER_TEMP/derived.der" "$RUNNER_TEMP/pinned.der"
-          python3 -m tools.build_software_bundle --ref HEAD --key "$key" --build "$SOFTWARE_BUILD" --version "$SOFTWARE_VERSION" --architecture aarch64 --output "$RUNNER_TEMP/neonocean-release.zip"
+          python3 -m tools.build_software_bundle --ref HEAD --key "$key" --build "$SOFTWARE_BUILD" --version "$SOFTWARE_VERSION" --architecture aarch64 --native-dir godot/native --output "$RUNNER_TEMP/neonocean-release.zip"
           python3 -c 'import sys; from deployment.software_release import verify_bundle; print(verify_bundle(sys.argv[1],sys.argv[2],architecture="aarch64")["build"])' "$RUNNER_TEMP/neonocean-release.zip" deployment/keys/software-public.pem
       - name: Publish immutable release
         env:
@@ -66,4 +83,4 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          gh release create "$TAG" "$RUNNER_TEMP/neonocean-release.zip" --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "NeonOcean $SOFTWARE_VERSION (build $SOFTWARE_BUILD)" --notes "Signed ARM64 NeonOcean application update. Requires software OTA bootstrap API 1 and world schema 2."
+          gh release create "$TAG" "$RUNNER_TEMP/neonocean-release.zip" --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "NeonOcean $SOFTWARE_VERSION (build $SOFTWARE_BUILD)" --notes "Signed ARM64 NeonOcean application update including Godot 4.3 native motion library. Requires software OTA bootstrap API 1 and world schema 2."
