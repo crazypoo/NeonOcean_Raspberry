@@ -57,6 +57,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				debug_visible = not debug_visible
 			KEY_F4:
 				scale_mode = (scale_mode + 1) % SCALE_NAMES.size()
+			KEY_F5:
+				sim.life.time_scale = 10 if sim.life.time_scale == 1 else 1
+			KEY_F6:
+				var index: int = Simulation.Life.MODES.find(sim.life.mode)
+				sim.life.set_mode(Simulation.Life.MODES[(index+1)%3])
 			KEY_ESCAPE:
 				if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN:
 					DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
@@ -97,6 +102,14 @@ func _draw() -> void:
 		var c := Color("#FFDC72")
 		draw_circle(food.pos, 6.0, Color(c, 0.12))
 		draw_circle(food.pos, 2.8, c)
+	for brood in sim.life.broods:
+		if brood.kind not in ["egg","bud"]:
+			continue
+		var p: Vector2 = brood.pos
+		if not Simulation.Behavior.visible(p, 30.0):
+			continue
+		for i in range(int(brood.count)):
+			ring(p+Vector2((i-(float(brood.count)-1.0)/2.0)*10.0,8.0+sin(i*2.0)*3.0),3.5,Color("#F4BB75"),1.3)
 	var ordered: Array = sim.creatures.duplicate()
 	ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.pos.y < b.pos.y)
 	for creature in ordered:
@@ -110,7 +123,15 @@ func _draw() -> void:
 		if not Simulation.Behavior.visible(pos, 50.0):
 			continue
 		var tint := Color("#FFDA73")
-		if event.type == "creature.escape.ink":
+		if str(event.type).begins_with("creature.life."):
+			tint = Color("#FF90C0")
+			if event.type == "creature.life.birth":
+				tint = Color("#83EFB8")
+			elif event.type == "creature.life.mutation":
+				tint = Color("#F6D26E")
+			elif event.type == "creature.life.death":
+				tint = Color("#A4B1C4")
+		elif event.type == "creature.escape.ink":
 			tint = Color("#BA86FF")
 			for i in range(6):
 				var offset := Vector2(cos(i * TAU / 6.0), sin(i * TAU / 6.0)) * (10.0 + float(event.age) * 34.0)
@@ -124,11 +145,12 @@ func _draw() -> void:
 		draw_string(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(tint, 1.0 - float(event.age) / 1.6))
 	if debug_visible:
 		draw_string(font, Vector2(16, 26), "FPS %d | visible %d / world %d | food %d | eaten %d | scale %s" % [Engine.get_frames_per_second(), sim.visible_count(), sim.creatures.size(), sim.foods.size(), sim.consumed, SCALE_NAMES[scale_mode]], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
+		draw_string(font, Vector2(16, 50), "Life %s x%d | births %d | broods %d | deaths %d | rare %d" % [sim.life.mode, sim.life.time_scale, sim.life.births, sim.life.broods.size(), sim.life.deaths, sim.life.mutations], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)
 
 func _draw_creature(c: Dictionary) -> void:
 	var spec: Dictionary = c.spec
-	var color := Color(str(spec.color))
-	var s: float = float(spec.scale)
+	var color: Color = Simulation.Life.color_for(c)
+	var s: float = float(spec.scale) * Simulation.Life.size_factor(c)
 	var shape: String = spec.shape
 	if scale_mode == 1:
 		s *= 1.18 if Simulation.Behavior.MIGRATORY.has(shape) else 0.82

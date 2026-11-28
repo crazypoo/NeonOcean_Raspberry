@@ -37,3 +37,6 @@ See [OTA setup and package builder](docs/OTA_SETUP.md) and [wire protocol](docs/
 23 built-in resource categories, 73 initial individuals/colonies, world X range -640..1920 for migratory species. F3 displays visible/world counts. Behavior is nonlethal and simplified; Phase 05/06 add life, reproduction and food web.
 
 F4 cycles balanced / emphasized large-creature / compact display ratios (visual only, not true physical scale). These are local debug controls; phone scene controls are Phase 07.
+
+## Phase 05 artificial life
+F5 toggles life-clock 1x / 10x; F6 cycles pet / natural / view (natural permits permanent in-session death). F3 shows life counts. Default pet mode supports breeding and protects against permanent death. Life timers are illustrative game seconds, not real species durations. See docs/PHASE_05.md.

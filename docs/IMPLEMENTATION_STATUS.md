@@ -34,3 +34,6 @@ No Godot executable or Raspberry Pi hardware was available in the authoring envi
 
 ## Phase 04 — species/world expansion (implementation)
 23 bundled resource definitions; profile-based movement, 2D spatial grid, hidden migration margins and reduced-rate offscreen updates. New shape IDs require resource engine compatibility 1.1.0; existing Phase 03 wire format unchanged. More details in docs/PHASE_04.md. Pending CI and Pi hardware acceptance.
+
+## Phase 05 — artificial life core (code implementation)
+UUID v4 identity, separate life clock, sex and life-stage state, condition/energy, courtship, egg/live/male-brood/budding profiles, bounded reserved offspring slots, inheritance/mutation and lineage, mode controls and event labels. Existing resources inherit the profile of their renderer shape; OTA wire/schema unchanged. In-memory life state only until Phase 08. CI and Pi acceptance pending. See docs/PHASE_05.md.

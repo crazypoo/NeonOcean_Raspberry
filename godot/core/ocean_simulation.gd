@@ -1,6 +1,8 @@
 extends RefCounted
 ## Fixed-step state, independent of rendering. All coordinates are logical pixels.
 signal ocean_event(event: Dictionary)
+const Life = preload("res://core/life_engine.gd")
+var life = Life.new()
 const Grid = preload("res://core/spatial_grid.gd")
 const Behavior = preload("res://core/ocean_behavior.gd")
 var grid = Grid.new()
@@ -17,6 +19,7 @@ var next_id: int = 1
 
 func setup(seed_value: int = 42) -> bool:
 	rng.seed = seed_value
+	life.reset(seed_value)
 	creatures.clear()
 	installed_specs.clear()
 	foods.clear()
@@ -34,12 +37,29 @@ const MAX_VISIBLE_CREATURES := 100
 var installed_specs: Dictionary = {}
 
 func _spawn_species(spec: Dictionary) -> void:
-	var count: int = mini(int(spec.count), MAX_VISIBLE_CREATURES - creatures.size())
+	var count: int = mini(int(spec.count), life.available(self))
 	for i in range(count):
 		var pos := Vector2(rng.randf_range(100, SIZE.x - 100), rng.randf_range(float(spec.min_y), float(spec.max_y)))
 		var dir := -1.0 if rng.randf() < 0.5 else 1.0
-		creatures.append({"id": next_id, "spec": spec, "pos": pos, "vel": Vector2.ZERO if Behavior.ANCHORED.has(spec.shape) else Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 65.0, "last_expression": -10.0, "offscreen_dt": 0.0, "last_action": -100.0, "action": "cruise"})
-		next_id += 1
+		_spawn_individual(spec,pos,dir)
+
+func _spawn_individual(spec: Dictionary, pos: Vector2, dir: float, parents: Array = [], genome: Dictionary = {}, generation: int = 0) -> Dictionary:
+	var c := {"id": next_id, "spec": spec, "pos": pos, "vel": Vector2.ZERO if Behavior.ANCHORED.has(spec.shape) else Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 65.0, "last_expression": -10.0, "offscreen_dt": 0.0, "last_action": -100.0, "action": "cruise"}
+	next_id += 1
+	life.register(c,parents,genome,generation)
+	creatures.append(c)
+	return c
+
+func spawn_child(spec: Dictionary, origin: Vector2, parents: Array, genome: Dictionary, generation: int) -> Dictionary:
+	# Brood slot is reserved before conception; still enforce absolute limits.
+	if creatures.size()>=MAX_VISIBLE_CREATURES or life.lineage.size()>=Life.MAX_LINEAGE:
+		return {}
+	var bounds: Vector2 = Behavior.bounds(spec.shape)
+	var pos := Vector2(clampf(origin.x+rng.randf_range(-18,18),bounds.x,bounds.y),clampf(origin.y+rng.randf_range(-8,8),float(spec.min_y),float(spec.max_y)))
+	# A pending brood resolves against the active resource definition where available.
+	var current: Dictionary = installed_specs.get(spec.id,spec)
+	return _spawn_individual(current,pos,1.0,parents,genome,generation)
+
 
 func apply_installed_species(specs: Dictionary) -> void:
 	# Existing individuals retain IDs and state on version change or deactivation.
@@ -178,6 +198,14 @@ func tick(dt: float = STEP) -> void:
 				if elapsed - float(c.last_expression) > 1.5:
 					c.last_expression = elapsed
 					ocean_event.emit({"type":"creature.feeding.success", "id":c.id, "position":p, "text":"gulp" if rng.randf() < 0.5 else "*chomp*"})
+		if not anchored and not offscreen and c.action == "cruise" and not str(c.partner_uuid).is_empty():
+			for mate in creatures:
+				if mate.uuid == c.partner_uuid:
+					desired = (Vector2(mate.pos)-p).normalized()*speed*0.7
+					c.action = "courtship"
+					break
+		if c.action in ["cruise","anchored","courtship"]:
+			desired *= Life.motion_factor(c)
 		# Habitat bands are logical world coordinates. Migrants wrap only beyond both hidden margins.
 		var low: float = float(spec.min_y)
 		var high: float = float(spec.max_y)
@@ -205,5 +233,5 @@ func tick(dt: float = STEP) -> void:
 		c.vel = v
 		if absf(v.x) > 3.0:
 			c.dir = signf(v.x)
-		c.satiety = maxf(0.0, float(c.satiety) - local_dt * 0.025)
 	foods = foods.filter(func(f: Dictionary) -> bool: return not f.used and float(f.age) < 35.0)
+	life.tick(self,dt)
