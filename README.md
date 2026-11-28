@@ -29,3 +29,6 @@ See docs/IMPLEMENTATION_STATUS.md for scope and pending hardware validation.
 
 ## BLE feeding preview
 See [setup](docs/BLE_SETUP.md) and [wire protocol](docs/BLE_PROTOCOL_V1.md). Use the dev launcher on the Pi desktop. Python standard-library tests: `python3 -m unittest discover -s tests -v`.
+
+## Phase 03 resource OTA
+See [OTA setup and package builder](docs/OTA_SETUP.md) and [wire protocol](docs/OTA_PROTOCOL_V1.md). OTA is disabled unless an operator provisions a trusted Ed25519 public key; standalone visual preview and BLE feeding remain usable. Existing built-in resources require no key.

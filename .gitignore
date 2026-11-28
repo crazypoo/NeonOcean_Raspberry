@@ -8,3 +8,8 @@ build/
 *.db
 *.db-wal
 *.db-shm
+
+# OTA signing secrets and local package builds
+*.pem
+*.key
+*.neonpack

@@ -12,6 +12,7 @@ from gi.repository import GLib
 
 from .feeding import Feeding, ack, VERSION, BEGIN, STREAM, END
 from .ipc import EngineClient
+from .ota import OTA, MAX_FRAME, DATA as OTA_DATA, BEGIN as OTA_BEGIN, QUERY as OTA_QUERY, VERIFY as OTA_VERIFY, INSTALL as OTA_INSTALL, CANCEL as OTA_CANCEL, SELECT as OTA_SELECT, ACK_FRAME as OTA_ACK_FRAME
 
 BLUEZ = "org.bluez"
 OM = "org.freedesktop.DBus.ObjectManager"
@@ -25,6 +26,10 @@ CONTROL = "8d7e0002-6b5a-4c99-a110-4e454f4e0001"
 STREAM_UUID = "8d7e0003-6b5a-4c99-a110-4e454f4e0001"
 STATUS = "8d7e0004-6b5a-4c99-a110-4e454f4e0001"
 INFO = "8d7e0005-6b5a-4c99-a110-4e454f4e0001"
+OTA_SERVICE = "8d7e0010-6b5a-4c99-a110-4e454f4e0001"
+OTA_CONTROL = "8d7e0011-6b5a-4c99-a110-4e454f4e0001"
+OTA_STREAM = "8d7e0012-6b5a-4c99-a110-4e454f4e0001"
+OTA_STATUS = "8d7e0013-6b5a-4c99-a110-4e454f4e0001"
 
 
 class NotPermitted(dbus.DBusException):
@@ -60,34 +65,38 @@ class Object(dbus.service.Object):
 
 
 class Service(Object):
-    def __init__(self, bus):
-        super().__init__(bus, BASE + "/service0", GATT)
+    def __init__(self, bus, index=0, uuid=SERVICE):
+        self.uuid = uuid
+        super().__init__(bus, BASE + "/service" + str(index), GATT)
 
     def properties(self):
-        return {"UUID": SERVICE, "Primary": dbus.Boolean(True),
+        return {"UUID": self.uuid, "Primary": dbus.Boolean(True),
                 "Includes": dbus.Array([], signature="o")}
 
 
 class Characteristic(Object):
-    def __init__(self, app, index, uuid, flags, role):
+    def __init__(self, app, index, uuid, flags, role, service=None):
         self.app, self.uuid, self.flags, self.role = app, uuid, flags, role
         self.notifying = False
-        self.value = ack() if role == "status" else bytes([VERSION, 1])
-        super().__init__(app.bus, app.service.path + "/char" + str(index), CHAR)
+        self.service = service or app.service
+        self.value = ack() if role == "status" else bytes([VERSION, 3 if app.ota else 1])
+        if role == "ota_status":
+            self.value = OTA_ACK_FRAME.pack(1, 144, 0, 0, 0, 0, 0)
+        super().__init__(app.bus, self.service.path + "/char" + str(index), CHAR)
 
     def properties(self):
-        props = {"UUID": self.uuid, "Service": dbus.ObjectPath(self.app.service.path),
+        props = {"UUID": self.uuid, "Service": dbus.ObjectPath(self.service.path),
                  "Flags": dbus.Array(self.flags, signature="s")}
-        if self.role in ("status", "info"):
+        if self.role in ("status", "info", "ota_status"):
             props["Value"] = byte_array(self.value)
-        if self.role == "status":
+        if self.role in ("status", "ota_status"):
             props["Notifying"] = dbus.Boolean(self.notifying)
         return props
 
     @dbus.service.method(CHAR, in_signature="a{sv}", out_signature="ay")
     def ReadValue(self, options):
         self.app.authorize(options)
-        if self.role not in ("status", "info"):
+        if self.role not in ("status", "info", "ota_status"):
             raise NotPermitted("not readable")
         offset = int(options.get("offset", 0))
         if offset > len(self.value):
@@ -100,8 +109,17 @@ class Characteristic(Object):
         raw = bytes(value)
         if int(options.get("offset", 0)) or options.get("prepare-authorize"):
             raise NotPermitted("prepared/offset writes unsupported")
-        if len(raw) < 2 or len(raw) > 20:
+        if len(raw) < 2 or len(raw) > (MAX_FRAME if self.role == "ota_data" else 20):
             raise InvalidArgs("invalid compact frame")
+        if self.role in ("ota_control", "ota_data"):
+            permitted = (OTA_DATA,) if self.role == "ota_data" else (OTA_BEGIN, OTA_QUERY, OTA_VERIFY, OTA_INSTALL, OTA_CANCEL, OTA_SELECT)
+            if raw[1] not in permitted:
+                raise InvalidArgs("opcode on wrong OTA characteristic")
+            self.app.feeding.expire()
+            # Same allowlisted identity persists across reconnect / adapter path changes.
+            value = self.app.ota.handle(self.app.allowed, raw, self.app.feeding.active is not None)
+            self.app.ota_status.publish(value)
+            return
         if self.role == "control":
             permitted = (BEGIN, END)
         elif self.role == "stream":
@@ -114,7 +132,7 @@ class Characteristic(Object):
 
     @dbus.service.method(CHAR, in_signature="", out_signature="")
     def StartNotify(self):
-        if self.role != "status":
+        if self.role not in ("status", "ota_status"):
             raise NotPermitted("not notifiable")
         self.notifying = True
         self.PropertiesChanged(CHAR, {"Notifying": dbus.Boolean(True)}, [])
@@ -131,9 +149,10 @@ class Characteristic(Object):
 
 
 class Application(dbus.service.Object):
-    def __init__(self, bus, allowed, feeding):
+    def __init__(self, bus, allowed, feeding, ota=None):
         super().__init__(bus, BASE)
         self.bus, self.allowed, self.feeding = bus, allowed, feeding
+        self.ota = ota
         self.service = Service(bus)
         self.chars = [
             Characteristic(self, 0, CONTROL, ["write", "encrypt-write"], "control"),
@@ -142,11 +161,21 @@ class Application(dbus.service.Object):
             Characteristic(self, 3, INFO, ["read", "encrypt-read"], "info"),
         ]
         self.status = self.chars[2]
+        self.services = [self.service]
+        if ota is not None:
+            service = Service(bus, 1, OTA_SERVICE)
+            self.services.append(service)
+            self.chars.extend([
+                Characteristic(self, 0, OTA_CONTROL, ["write", "encrypt-write"], "ota_control", service),
+                Characteristic(self, 1, OTA_STREAM, ["write", "encrypt-write"], "ota_data", service),
+                Characteristic(self, 2, OTA_STATUS, ["read", "notify", "encrypt-read"], "ota_status", service),
+            ])
+            self.ota_status = self.chars[-1]
 
     @dbus.service.method(OM, out_signature="a{oa{sa{sv}}}")
     def GetManagedObjects(self):
         return {dbus.ObjectPath(o.path): {o.iface: o.properties()}
-                for o in [self.service] + self.chars}
+                for o in self.services + self.chars}
 
     def authorize(self, options):
         path = str(options.get("device", ""))
@@ -183,6 +212,8 @@ def main():
     parser.add_argument("--allow-address", default=os.getenv("NEONOCEAN_PHONE_ADDRESS", ""))
     parser.add_argument("--adapter", default="hci0")
     parser.add_argument("--port", type=int, default=47831)
+    parser.add_argument("--ota-root", default=os.getenv("NEONOCEAN_OTA_ROOT", ""))
+    parser.add_argument("--ota-public-key", default=os.getenv("NEONOCEAN_OTA_PUBLIC_KEY", ""))
     args = parser.parse_args()
     if not re.fullmatch(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", args.allow_address):
         parser.error("set an explicitly paired and trusted phone identity address")
@@ -191,7 +222,12 @@ def main():
     DBusGMainLoop(set_as_default=True)
     bus = dbus.SystemBus()
     loop = GLib.MainLoop()
-    app = Application(bus, args.allow_address.upper(), Feeding(client.drop))
+    ota = None
+    if args.ota_public_key:
+        if not args.ota_root or not os.path.isfile(args.ota_public_key):
+            parser.error("OTA requires a resource directory and existing public key")
+        ota = OTA(args.ota_root, args.ota_public_key)
+    app = Application(bus, args.allow_address.upper(), Feeding(client.drop), ota)
     adv = Advertisement(bus, "NeonOcean")
     adapter = bus.get_object(BLUEZ, "/org/bluez/" + args.adapter)
     gatt = dbus.Interface(adapter, "org.bluez.GattManager1")
@@ -219,6 +255,11 @@ def main():
 
     def watchdog():
         app.feeding.expire()
+        if ota is not None:
+            try:
+                ota.poll()
+            except OSError:
+                logging.exception("OTA state persistence failed")
         return True
 
     bus.add_signal_receiver(disconnected, signal_name="PropertiesChanged",
@@ -230,6 +271,8 @@ def main():
     try:
         loop.run()
     finally:
+        if ota is not None:
+            ota.close()
         if registered["adv"]:
             try:
                 advertising.UnregisterAdvertisement(dbus.ObjectPath(adv.path))

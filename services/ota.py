@@ -1,5 +1,6 @@
 """Resumable single-phone OTA state machine; verify/install on a worker."""
 import logging
+import fcntl
 import os
 import struct
 import zipfile
@@ -24,6 +25,12 @@ class OTA:
         self.root = Path(root)
         self.registry = Registry(self.root)
         self.public_key = Path(public_key)
+        self.transfer_lock = (self.root / "transfer.lock").open("a")
+        try:
+            fcntl.flock(self.transfer_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            self.transfer_lock.close()
+            raise
         self.meta = self.root / "transfer.json"
         self.part = self.root / "transfer.part"
         self.state = strict_json(self.meta.read_bytes()) if self.meta.exists() else {}
@@ -79,7 +86,7 @@ class OTA:
             return self.receipt(sid, INVALID)
         same = sid == self.state.get("sid") and owner == self.state.get("owner")
         if op == QUERY and len(raw) == HEADER.size:
-            return self.receipt(sid, OK) if same else ACK_FRAME.pack(VERSION, ACK, sid, STATE, EMPTY, 0, 0)
+            return self.receipt(sid, ERROR if self.state["phase"] == FAILED else OK) if same else ACK_FRAME.pack(VERSION, ACK, sid, STATE, EMPTY, 0, 0)
         if feeding:
             return self.receipt(sid, FEEDING)
         if self.future is not None:
@@ -161,4 +168,7 @@ class OTA:
 
     def close(self):
         self.pool.shutdown(wait=True)
-        self.poll()
+        try:
+            self.poll()
+        finally:
+            self.transfer_lock.close()

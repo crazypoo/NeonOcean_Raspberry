@@ -1,5 +1,7 @@
 """Strict data-only creature packages and crash-safe version registry."""
 import hashlib
+import fcntl
+from contextlib import contextmanager
 import json
 import os
 import re
@@ -83,6 +85,8 @@ def validate_spec(spec, expected):
 
 def verify_signature(manifest, signature, public_key):
     require(len(signature) == 64, "invalid Ed25519 signature size")
+    key = subprocess.run(["openssl", "pkey", "-pubin", "-in", str(public_key), "-outform", "DER"], capture_output=True, timeout=5, check=False)
+    require(key.returncode == 0 and len(key.stdout) == 44 and key.stdout.startswith(bytes.fromhex("302a300506032b6570032100")), "trusted key must be Ed25519")
     with tempfile.TemporaryDirectory() as tmp:
         message, sig = Path(tmp) / "manifest", Path(tmp) / "sig"
         message.write_bytes(manifest)
@@ -210,7 +214,17 @@ class Registry:
         atomic_json(self.path, data)
         return data["revision"]
 
+    @contextmanager
+    def locked(self):
+        with (self.root / "registry.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
+
     def install(self, record, dry_run=False):
+        with self.locked():
+            return self._install(record, dry_run)
+
+    def _install(self, record, dry_run=False):
         data = self.read()
         sid, ver = record["speciesId"], record["version"]
         entries = data["species"]
@@ -232,6 +246,10 @@ class Registry:
         return self.save(data)
 
     def select(self, sid, ver):
+        with self.locked():
+            return self._select(sid, ver)
+
+    def _select(self, sid, ver):
         data = self.read()
         item = data["species"].get(sid)
         require(item is not None and (ver is None or ver in item["versions"]), "unknown retained version")

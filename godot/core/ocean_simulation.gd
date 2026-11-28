@@ -15,6 +15,7 @@ var next_id: int = 1
 func setup(seed_value: int = 42) -> bool:
 	rng.seed = seed_value
 	creatures.clear()
+	installed_specs.clear()
 	foods.clear()
 	elapsed = 0.0
 	consumed = 0
@@ -23,12 +24,33 @@ func setup(seed_value: int = 42) -> bool:
 	if not raw is Array:
 		return false
 	for spec in raw:
-		for i in range(int(spec.count)):
-			var pos := Vector2(rng.randf_range(100, SIZE.x - 100), rng.randf_range(float(spec.min_y), float(spec.max_y)))
-			var dir := -1.0 if rng.randf() < 0.5 else 1.0
-			creatures.append({"id": next_id, "spec": spec, "pos": pos, "vel": Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 65.0, "last_expression": -10.0})
-			next_id += 1
+		_spawn_species(spec)
 	return true
+
+const MAX_VISIBLE_CREATURES := 100
+var installed_specs: Dictionary = {}
+
+func _spawn_species(spec: Dictionary) -> void:
+	var count: int = mini(int(spec.count), MAX_VISIBLE_CREATURES - creatures.size())
+	for i in range(count):
+		var pos := Vector2(rng.randf_range(100, SIZE.x - 100), rng.randf_range(float(spec.min_y), float(spec.max_y)))
+		var dir := -1.0 if rng.randf() < 0.5 else 1.0
+		creatures.append({"id": next_id, "spec": spec, "pos": pos, "vel": Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 65.0, "last_expression": -10.0})
+		next_id += 1
+
+func apply_installed_species(specs: Dictionary) -> void:
+	# Existing individuals retain IDs and state on version change or deactivation.
+	# Deactivation removes the catalog entry, not the already living individuals.
+	for sid in specs:
+		var spec: Dictionary = specs[sid]
+		var found := false
+		for c in creatures:
+			if c.spec.id == sid:
+				c.spec = spec
+				found = true
+		if not found and not installed_specs.has(sid):
+			_spawn_species(spec)
+	installed_specs = specs.duplicate(true)
 
 func drop_food(x: float, count: int = 8, kind: String = "flake") -> int:
 	if not FOOD_TYPES.has(kind) or not is_finite(x):
