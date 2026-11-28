@@ -301,7 +301,9 @@ class Application(dbus.service.Object):
             self.active_path=None
         if self.active_path not in (None,path):
             raise NotPermitted("another phone is controlling")
-        if self.active_path is None:
+        if self.active_path is None or self.transaction_owner!=key:
+            if self.active_path is not None:
+                self.feeding.disconnect(self.active_path)
             self.clear_responses()
         self.active_path=path
         self.active_at=time.monotonic()
@@ -444,7 +446,7 @@ def main():
         manager.RegisterAgent(dbus.ObjectPath(AGENT_PATH),"DisplayOnly")
         manager.RequestDefaultAgent(dbus.ObjectPath(AGENT_PATH))
         adapter_props.Set("org.bluez.Adapter1","Powered",dbus.Boolean(True))
-        adapter_props.Set("org.bluez.Adapter1","PairableTimeout",dbus.UInt32(0))
+        adapter_props.Set("org.bluez.Adapter1","PairableTimeout",dbus.UInt32(120))
         changed()
     app = Application(bus, args.allow_address.upper(), Feeding(client.drop), ota, scenes,device,binding,adapter_api,changed)
     adv = Advertisement(bus,binding.name if binding else "NeonOcean")

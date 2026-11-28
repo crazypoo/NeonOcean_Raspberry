@@ -22,3 +22,5 @@ Normal installation: install BlueZ dependencies and enable bluetooth.service onc
 |016|Automated regression and hardware checklist|automated tests added; hardware pending|
 
 Security: authenticated encrypted GATT access, no code in BLE application payload, no unsolicited full status notification, app role gate independent of BlueZ Trusted. Single lease; no multi-controller concurrent writes. Pairing UI uses private supervisor runtime directory. BlueZ system pairing agent replaces default during service lifetime; dedicated appliance assumption. If agent registration fails, service fails closed rather than silently downgrade. Local reset clears app authorization, not resources, world or OS settings. Cannot promise full production security until actual BlueZ/iOS/Android integration. 
+
+Migration from legacy manual pairing: if previously paired without the new authenticated passkey, remove the old bond on both devices once during developer testing, then bind again. Do not remove unrelated Bluetooth devices. The Pi uses a 120-second adapter PairableTimeout as an additional fail-safe if the application exits unexpectedly.

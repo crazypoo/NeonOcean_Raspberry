@@ -143,7 +143,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if Rect2(940,0,340,76).has_point(pos):
 			pairing_action("pair-open")
 			return
-		if Rect2(1100,76,180,64).has_point(pos) and int(pairing.get("count",0))>0:
+		if Rect2(1100,76,180,64).has_point(pos) and int(pairing.get("count",0))>0 and not pairing.get("resetPending",false):
 			pairing_action("pair-reset")
 			return
 		if pairing.get("resetPending",false) and Rect2(290,350,700,70).has_point(pos):
