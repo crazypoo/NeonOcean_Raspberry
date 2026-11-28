@@ -10,7 +10,7 @@ SCALES=(0.375,0.5,0.75,1.0)
 QUALITY=("auto","low","balanced","high")
 STATUS=struct.Struct("<BBBBIBBBBBhHB")
 # version, requested quality, flags, resolution, revision, applied quality,
-# applied flags, applied scale index, thermal level, applied revision match,
+# applied flags, applied scale in eighths, thermal level, applied revision match,
 # temperature tenths C (-32768 unknown), fps tenths, reserved
 def defaults(env):
     quality=env.get("NEONOCEAN_QUALITY","auto")
@@ -57,11 +57,12 @@ class Graphics:
             p=self.runtime/"health.json"
             if p.stat().st_size<=8192 and time.time()-p.stat().st_mtime<8:
                 h=json.loads(p.read_text())
+                if not isinstance(h,dict): h={}
         except (OSError,ValueError): pass
         q=h.get("quality","")
         scale=h.get("internalScale")
         applied=1 if h.get("graphicsRevision")==d["revision"] else 0
         return STATUS.pack(1,d["quality"],int(d["atlas"])|int(d["dynamic"])<<1,d["resolution"],d["revision"],
           QUALITY.index(q) if q in QUALITY else 255,int(bool(h.get("atlasEnabled")))|int(bool(h.get("dynamicScale")))<<1,
-          min(range(4),key=lambda i:abs(SCALES[i]-scale)) if isinstance(scale,(float,int)) else 255,
+          max(3,min(8,round(scale*8))) if isinstance(scale,(float,int)) and math.isfinite(scale) else 255,
           int(h.get("thermalLevel",0)),applied,int(h.get("temperatureTenths",-32768)),max(0,min(65535,round(float(h.get("fps",0))*10))),0)

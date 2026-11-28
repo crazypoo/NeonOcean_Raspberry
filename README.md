@@ -66,3 +66,6 @@ Software OTA defaults to [GitHub Releases](https://github.com/crazypoo/NeonOcean
 
 ## Native motion (PI-PERF-061–080)
 Build optional Godot 4.3 native kernel on Linux: `sudo apt install -y g++ scons git`, then `bash deployment/build_native.sh`. The generated godot/native directory is intentionally ignored; signed releases include the architecture-specific output automatically. Compare `bash deployment/perf_benchmark.sh` (native 0/1, identical AI interval 3). Native backend reported by benchmark and SSH health probe; if missing, fallback is GDScript. Optional `NEONOCEAN_ATLAS=1` and `NEONOCEAN_DYNAMIC_SCALE=1` are independent visual experiments. See docs/PI_PERF_061_080.md.
+
+## Thermal and mobile graphics
+Owner-only Graphics Service 0060 allows live quality, atlas, dynamic resolution and base internal resolution changes. Settings survive restart/OTA. See docs/GRAPHICS_PROTOCOL_V1.md and docs/PI_PERF_081_100.md. Native API 2 adds food/prey lookup and movement integration; rebuild native library or install signed ARM64 release. Set NEONOCEAN_NATIVE_EXTENDED=0 for previous native path.

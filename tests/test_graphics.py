@@ -18,7 +18,7 @@ class GraphicsTests(unittest.TestCase):
             atomic_json(p/"health.json",{"graphicsRevision":1,"quality":"low","internalScale":.375,"thermalLevel":2,"temperatureTenths":832,"fps":20,"atlasEnabled":True})
             status=STATUS.unpack(g.status())
             self.assertEqual(status[:5],(1,3,3,2,1))
-            self.assertEqual(status[5:10],(1,1,0,2,1))
+            self.assertEqual(status[5:10],(1,1,3,2,1))
             self.assertEqual(len(g.status()),18)
     def test_thermal_hysteresis(self):
         t=Thermal()
