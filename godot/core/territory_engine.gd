@@ -94,6 +94,8 @@ func sync_sources(live: Dictionary) -> void:
 		if site.source!="" and (not live.has(site.source) or live[site.source].spec.shape!="anemone"):
 			contests.erase(site.id)
 			sites.remove_at(i)
+		elif site.source!="":
+			site.pos=live[site.source].pos
 	for c in live.values():
 		if c.spec.shape=="anemone":
 			add_site("anemone_"+str(c.uuid),"anemone",c.pos,100.0,c.uuid)

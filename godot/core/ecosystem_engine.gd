@@ -109,7 +109,7 @@ func closest_target(c: Dictionary, candidates: Array, radius: float) -> Dictiona
 	return best
 
 func steering(c: Dictionary, live: Dictionary) -> Dictionary:
-	if predation_enabled and hunt_targets.has(c.uuid):
+	if predation_enabled and not hunt_cooldown.has(c.uuid) and hunt_targets.has(c.uuid):
 		var other: Dictionary = live.get(hunt_targets[c.uuid],{})
 		if not other.is_empty() and eats(c,other):
 			var target: Vector2 = other.pos
@@ -224,7 +224,7 @@ func plan_hunts(sim, live: Dictionary) -> void:
 func resolve_hunts(sim, live: Dictionary) -> void:
 	var dead: Array[String] = []
 	for uid in hunt_targets.keys():
-		if not live.has(uid) or hunt_cooldown.has(uid):
+		if not live.has(uid) or not hunt_targets.has(uid) or hunt_cooldown.has(uid):
 			continue
 		var predator: Dictionary = live[uid]
 		var prey: Dictionary = live.get(hunt_targets[uid],{})
@@ -257,7 +257,6 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 		sim.life.emit(sim,"creature.eco.injury",prey,"Ouch!")
 		if lethal and float(prey.health)<=0.0:
 			sim.life.record_death(sim,prey,"predation")
-			add_waste(prey.pos,5.0)
 			dead.append(prey.uuid)
 			live.erase(prey.uuid)
 		# Others cannot attack this same target until next step.

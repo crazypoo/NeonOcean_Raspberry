@@ -11,6 +11,7 @@ var accumulator: float = 0.0
 var visual_time: float = 0.0
 var expressions: Array[Dictionary] = []
 var debug_visible: bool = false
+var territory_visible: bool = false
 var scale_mode: int = 0
 const SCALE_NAMES := ["balanced", "emphasized", "compact"]
 
@@ -39,7 +40,7 @@ func _process(delta: float) -> void:
 
 func _on_event(event: Dictionary) -> void:
 	# Birth/brood/courtship/death get priority over routine feeding labels.
-	var important: bool = str(event.type) in ["creature.life.birth","creature.life.brood","creature.life.courtship","creature.life.mutation","creature.life.death"]
+	var important: bool = str(event.type) in ["creature.life.birth","creature.life.brood","creature.life.courtship","creature.life.mutation","creature.life.death","creature.territory.clash","creature.territory.takeover","creature.eco.capture"]
 	if expressions.size() >= 6:
 		var replace_index := -1
 		for i in range(expressions.size()):
@@ -73,6 +74,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F6:
 				var index: int = Simulation.Life.MODES.find(sim.life.mode)
 				sim.life.set_mode(Simulation.Life.MODES[(index+1)%3])
+			KEY_F7:
+				territory_visible = not territory_visible
 			KEY_ESCAPE:
 				if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN:
 					DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
@@ -109,6 +112,28 @@ func _draw() -> void:
 	for i in range(24):
 		var p := Vector2(18 + (i * 137) % 1230 + sin(t * 0.9 + i) * 7, SIZE.y - fposmod(t * (18 + i % 5 * 5) + i * 83, SIZE.y))
 		ring(p, float(2 + i % 6), Color("#428EAF"), 1.0)
+	for site in sim.ecology.territory.sites:
+		var p: Vector2 = site.pos
+		var c := Color("#416C91")
+		if site.kind=="cave":
+			glow(PackedVector2Array([p+Vector2(-44,29),p+Vector2(-33,-4),p+Vector2(-15,-22),p+Vector2(12,-28),p+Vector2(38,-9),p+Vector2(48,29)]),c,2.1)
+			glow(PackedVector2Array([p+Vector2(-20,29),p+Vector2(-16,2),p+Vector2(1,-7),p+Vector2(17,2),p+Vector2(21,29)]),c,1.5)
+		elif site.kind=="shell":
+			var shell := PackedVector2Array()
+			for i in range(42):
+				var a := float(i)*TAU/17.0
+				shell.append(p+Vector2(cos(a),sin(a))*float(i)*0.55)
+			glow(shell,Color("#997D60"),1.8)
+		elif site.kind=="weed":
+			for i in range(3):
+				glow(PackedVector2Array([p+Vector2((i-1)*14,45),p+Vector2((i-1)*17+sin(t+i)*8,15),p+Vector2((i-1)*13,-12)]),Color("#338A70"),2.0)
+		if territory_visible:
+			var tint := Color("#64DDBD") if site.owner!="" else Color("#526878")
+			if sim.ecology.territory.contests.has(site.id):
+				tint=Color("#FF996B")
+			draw_arc(p,float(site.radius),0,TAU,48,Color(tint,0.45),1.6,true)
+	for item in sim.ecology.detritus:
+		draw_circle(item.pos,clampf(float(item.amount)*1.2,1.0,5.0),Color("#9B8660"),true)
 	for food in sim.foods:
 		var c := Color("#FFDC72")
 		draw_circle(food.pos, 6.0, Color(c, 0.12))
@@ -151,6 +176,15 @@ func _draw() -> void:
 				tint = Color("#F6D26E")
 			elif event.type == "creature.life.death":
 				tint = Color("#A4B1C4")
+		elif str(event.type).begins_with("creature.territory."):
+			tint=Color("#76DCEB") if event.type in ["creature.territory.claim","creature.territory.takeover"] else Color("#FF9875")
+			if event.type=="creature.territory.clash":
+				for i in range(8):
+					var ray := Vector2.from_angle(float(i)*TAU/8.0)
+					var radius := 8.0+float(event.age)*20.0
+					glow(PackedVector2Array([pos+ray*radius,pos+ray*(radius+10.0)]),Color(tint,1.0-float(event.age)/1.6),1.4)
+		elif str(event.type).begins_with("creature.eco."):
+			tint=Color("#8CE6C0") if event.type=="creature.eco.symbiosis" else Color("#FFC074")
 		elif event.type == "creature.escape.ink":
 			tint = Color("#BA86FF")
 			for i in range(6):
@@ -166,6 +200,7 @@ func _draw() -> void:
 	if debug_visible:
 		draw_string(font, Vector2(16, 26), "FPS %d | visible %d / world %d | food %d | eaten %d | scale %s" % [Engine.get_frames_per_second(), sim.visible_count(), sim.creatures.size(), sim.foods.size(), sim.consumed, SCALE_NAMES[scale_mode]], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
 		draw_string(font, Vector2(16, 50), "Life %s x%d | births %d | broods %d | deaths %d | rare %d" % [sim.life.mode, sim.life.time_scale, sim.life.births, sim.life.broods.size(), sim.life.deaths, sim.life.mutations], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)
+		draw_string(font,Vector2(16,73),"Water O2 %.0f | quality %.0f | nutrients %.0f | captures %d | clashes %d | relations %d" % [sim.ecology.oxygen,sim.ecology.quality,sim.ecology.nutrients,sim.ecology.captures,sim.ecology.territory.clashes,sim.ecology.social.relations.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color.WHITE)
 
 func _draw_creature(c: Dictionary) -> void:
 	var spec: Dictionary = c.spec

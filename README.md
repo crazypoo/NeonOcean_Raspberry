@@ -40,3 +40,6 @@ F4 cycles balanced / emphasized large-creature / compact display ratios (visual 
 
 ## Phase 05 artificial life
 F5 toggles life-clock 1x / 10x; F6 cycles pet / natural / view (natural permits permanent in-session death). F3 shows life counts. Default pet mode supports breeding and protects against permanent death. Life timers are illustrative game seconds, not real species durations. See docs/PHASE_05.md.
+
+## Phase 06 autonomous ecology
+Food-web pursuits, nonlethal pet-mode captures, optional lethal natural-mode predation, territory resources/conflicts, sparse social relations and normalized water indices. F7 toggles the territory debug overlay. F3 shows ecosystem statistics. See docs/PHASE_06.md. Gameplay profiles are illustrative, not real aquarium care advice.

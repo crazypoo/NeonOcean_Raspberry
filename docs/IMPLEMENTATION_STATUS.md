@@ -37,3 +37,6 @@ No Godot executable or Raspberry Pi hardware was available in the authoring envi
 
 ## Phase 05 — artificial life core (code implementation)
 UUID v4 identity, separate life clock, sex and life-stage state, condition/energy, courtship, egg/live/male-brood/budding profiles, bounded reserved offspring slots, inheritance/mutation and lineage, mode controls and event labels. Existing resources inherit the profile of their renderer shape; OTA wire/schema unchanged. In-memory life state only until Phase 08. CI and Pi acceptance pending. See docs/PHASE_05.md.
+
+## Phase 06 — autonomous ecology core
+Food-web profiles, spatial hunting/cooperative orca targets, protected prey, territory shelters and timed conflict/retreat/takeover, bounded social memory, symbiosis, detritus and normalized water indicators. Core integrations preserve Phase 05 lineage/death accounting and Phase 02/03 wire formats. CI and physical acceptance pending; details in docs/PHASE_06.md.

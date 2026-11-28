@@ -3,6 +3,8 @@ extends RefCounted
 signal ocean_event(event: Dictionary)
 const Life = preload("res://core/life_engine.gd")
 var life = Life.new()
+const Ecology = preload("res://core/ecosystem_engine.gd")
+var ecology = Ecology.new()
 const Grid = preload("res://core/spatial_grid.gd")
 const Behavior = preload("res://core/ocean_behavior.gd")
 var grid = Grid.new()
@@ -20,6 +22,7 @@ var next_id: int = 1
 func setup(seed_value: int = 42) -> bool:
 	rng.seed = seed_value
 	life.reset(seed_value)
+	ecology.reset()
 	creatures.clear()
 	installed_specs.clear()
 	foods.clear()
@@ -100,9 +103,11 @@ func tick(dt: float = STEP) -> void:
 	# Snapshot positions before decisions to avoid update-order bias in schooling.
 	var positions: Array[Vector2] = []
 	var velocities: Array[Vector2] = []
+	var live: Dictionary = {}
 	for c in creatures:
 		positions.append(c.pos)
 		velocities.append(c.vel)
+		live[c.uuid] = c
 	grid.rebuild(positions)
 	for index in range(creatures.size()):
 		var c: Dictionary = creatures[index]
@@ -129,7 +134,7 @@ func tick(dt: float = STEP) -> void:
 		if anchored:
 			c.action = "anchored"
 		var fleeing := false
-		if not offscreen and not anchored and (bool(spec.get("school", false)) or shape == "squid"):
+		if not offscreen and not anchored:
 			var near_count := 0
 			var center := Vector2.ZERO
 			var alignment := Vector2.ZERO
@@ -140,7 +145,7 @@ func tick(dt: float = STEP) -> void:
 				var offset: Vector2 = positions[j] - p
 				var distance: float = offset.length()
 				var other: Dictionary = creatures[j]
-				if not Behavior.PREDATORS.has(shape) and Behavior.PREDATORS.has(other.spec.shape) and distance < 165.0 and distance > 0.01:
+				if life.mode!="view" and ecology.predation_enabled and Ecology.dangerous(other,c) and float(other.satiety)<80.0 and distance < 165.0 and distance > 0.01:
 					desired -= offset.normalized() * (165.0 - distance) * 1.8
 					fleeing = true
 				if not bool(spec.get("school", false)) or other.spec.id != spec.id or distance >= 115.0:
@@ -157,17 +162,23 @@ func tick(dt: float = STEP) -> void:
 			if shape == "squid" and elapsed - float(c.last_action) > 6.0:
 				c.last_action = elapsed
 				ocean_event.emit({"type":"creature.escape.ink", "id":c.id, "position":p, "text":"*ink*"})
-		# Nonlethal pursuit only; actual predation is Phase 06.
-		if not offscreen and Behavior.PREDATORS.has(shape) and float(c.satiety) < 80.0:
-			var closest := 180.0 * 180.0
-			for j in grid.nearby(p, 180.0):
-				if j == index or not ["fish", "clownfish", "krill", "squid"].has(creatures[j].spec.shape):
-					continue
-				var dist: float = p.distance_squared_to(positions[j])
-				if dist < closest:
-					closest = dist
-					desired = (positions[j] - p).normalized() * speed * 1.3
-					c.action = "pursuit"
+		# Food-web pursuit: use cooperative target if planned, otherwise local snapshot.
+		# Feeding, surface visits and escape retain priority.
+		if life.mode!="view" and ecology.predation_enabled and not offscreen and not anchored and not fleeing and float(c.satiety)<80.0 and float(c.energy)>=20.0 and c.stage!="juvenile" and not ecology.hunt_cooldown.has(c.uuid):
+			var goal: Dictionary = ecology.steering(c,live)
+			if goal.get("action","")=="pursuit":
+				desired=(Vector2(goal.pos)-p).normalized()*speed*1.3
+				c.action="pursuit"
+			else:
+				var closest := 180.0*180.0
+				for j in grid.nearby(p,180.0):
+					if j==index or not Ecology.eats(c,creatures[j]):
+						continue
+					var dist: float = p.distance_squared_to(positions[j])
+					if dist<closest:
+						closest=dist
+						desired=(positions[j]-p).normalized()*speed*1.3
+						c.action="pursuit"
 		# Periodic surface visit (visual, not respiratory physiology).
 		if Behavior.BREATHERS.has(shape) and fposmod(elapsed + float(c.phase) * 4.0, 28.0) < 6.0:
 			desired.y = -speed
@@ -193,6 +204,8 @@ func tick(dt: float = STEP) -> void:
 			if p.distance_to(fp) < 24.0 * maxf(0.6, float(spec.scale)):
 				target.used = true
 				consumed += 1
+				if life.mode!="view":
+					ecology.add_waste(p,0.12)
 				c.satiety = minf(100.0, float(c.satiety) + 7.0)
 				if elapsed - float(c.last_expression) > 1.5:
 					c.last_expression = elapsed
@@ -203,7 +216,13 @@ func tick(dt: float = STEP) -> void:
 					desired = (Vector2(mate.pos)-p).normalized()*speed*0.7
 					c.action = "courtship"
 					break
-		if c.action in ["cruise","anchored","courtship"]:
+		if life.mode!="view" and not anchored and not offscreen and c.action=="cruise":
+			var local_goal: Dictionary = ecology.steering(c,live)
+			if local_goal.get("action","") in ["territory","retreat","scavenge"]:
+				var offset: Vector2 = Vector2(local_goal.pos)-p
+				desired=offset.limit_length(speed)
+				c.action=local_goal.action
+		if c.action in ["cruise","anchored","courtship","territory","scavenge"]:
 			desired *= Life.motion_factor(c)
 		# Habitat bands are logical world coordinates. Migrants wrap only beyond both hidden margins.
 		var low: float = float(spec.min_y)
@@ -232,5 +251,10 @@ func tick(dt: float = STEP) -> void:
 		c.vel = v
 		if absf(v.x) > 3.0:
 			c.dir = signf(v.x)
+	if life.mode!="view":
+		for food in foods:
+			if not food.used and float(food.age)>=35.0:
+				ecology.add_waste(food.pos,1.0)
 	foods = foods.filter(func(f: Dictionary) -> bool: return not f.used and float(f.age) < 35.0)
+	ecology.tick(self,dt)
 	life.tick(self,dt)

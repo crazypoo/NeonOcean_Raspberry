@@ -163,7 +163,7 @@ func inherit(a: Dictionary, b: Dictionary) -> Dictionary:
 	return genes
 
 func eligible(c: Dictionary) -> bool:
-	return c.stage == "adult" and float(c.health)>=75.0 and float(c.satiety)>=70.0 and float(c.energy)>=55.0 and float(c.stress)<50.0 and clock>=float(c.cooldown_until) and not c.brooding and c.partner_uuid=="" and c.action!="escape"
+	return c.stage == "adult" and float(c.health)>=75.0 and float(c.satiety)>=70.0 and float(c.energy)>=55.0 and float(c.stress)<50.0 and clock>=float(c.cooldown_until) and not c.brooding and c.partner_uuid=="" and c.action not in ["escape","retreat"]
 
 func unrelated(a: Dictionary, b: Dictionary) -> bool:
 	# Block parent/child and siblings (including half siblings); deeper genealogy retained.
@@ -181,6 +181,15 @@ func tick(sim, dt: float) -> void:
 	while accumulator >= 1.0:
 		accumulator -= 1.0
 		step(sim)
+
+func record_death(sim, c: Dictionary, cause: String) -> void:
+	if lineage.has(c.uuid) and lineage[c.uuid].death_at!=null:
+		return
+	lineage[c.uuid].death_at=clock
+	lineage[c.uuid].death_cause=cause
+	emit(sim,"creature.life.death",c,"RIP",{"cause":cause})
+	deaths+=1
+	sim.ecology.add_waste(c.pos,5.0)
 
 func step(sim) -> void:
 	if mode == "view":
@@ -214,9 +223,7 @@ func step(sim) -> void:
 			emit(sim,"creature.life.hungry",c,"Hungry!")
 		if natural_death and not c.protected and (age>=float(p[2]) or float(c.health)<=0.0):
 			dead.append(c.uuid)
-			lineage[c.uuid].death_at = clock
-			emit(sim,"creature.life.death",c,"RIP")
-			deaths += 1
+			record_death(sim,c,"age" if age>=float(p[2]) else "health")
 			continue
 		if not natural_death or c.protected:
 			c.health = maxf(1.0,float(c.health))

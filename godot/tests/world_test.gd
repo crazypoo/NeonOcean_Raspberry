@@ -25,6 +25,10 @@ func _initialize() -> void:
 	check(ids.size() == 23 and sim.creatures.size() == 73, "complete species and population")
 	var anchor_pos: Vector2 = anchor.pos
 	var whale_id: int = migrant.id
+	# Isolate migration from new food-web and habitat goals.
+	sim.ecology.predation_enabled=false
+	sim.ecology.territory_enabled=false
+	sim.ecology.symbiosis_enabled=false
 	migrant.pos = Vector2(1270, 160)
 	migrant.dir = 1.0
 	migrant.vel = Vector2(30, 0)
