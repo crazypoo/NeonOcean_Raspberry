@@ -52,3 +52,6 @@ Run `bash deployment/run_world_preview.sh` for standalone persistent VNC preview
 
 ## Phase 09 deployment
 F10 cycles auto / low / balanced / high visual quality. Launch via either preview script; both now use a signal-aware supervisor. Set NEONOCEAN_QUALITY=low for slow displays, NEONOCEAN_FULLSCREEN=1 for kiosk mode. Local diagnostics: `python3 -m deployment.diagnostics`. User-session systemd install: `bash deployment/install_user_service.sh` (does not enable/start automatically). See docs/PHASE_09.md and docs/V1_ACCEPTANCE.md before release.
+
+## Consumer BLE binding (BLE-UX)
+Start `bash deployment/run_ble_preview.sh` without NEONOCEAN_PHONE_ADDRESS. First-time pairing window opens automatically; tap Add phone or F2 to reopen. Phone discovers Feeding Service and Binding Service, reads public device info, writes CLAIM to authenticated characteristic (system passkey prompt), then reads binding status. Existing UUIDs and frame formats stay the same; **binding mode status is read-only, not notify**, to isolate phone responses. Legacy explicit MAC mode retains old notification behavior for development only. See docs/BINDING_PROTOCOL_V1.md and docs/BLE_UX.md.

@@ -45,12 +45,22 @@ class Binding:
         return "NeonOcean-"+self.device_id.hex[-4:].upper()
     def phones(self):
         return self.db.execute("SELECT slot,identity,role FROM phones ORDER BY slot").fetchall()
+    def members(self,key):
+        if self.role(key)[1]!=2:
+            raise ValueError("owner required")
+        roles={row[0]:row[2] for row in self.phones()}
+        return bytes([1]+[roles.get(i,0) for i in range(1,MAX_PHONES+1)])
     def role(self,key):
         row=self.db.execute("SELECT slot,role FROM phones WHERE identity=?",(key,)).fetchone()
         return row or (0,0)
+    def allowed(self,key,service):
+        role=self.role(key)[1]
+        return role==2 or (role==1 and not service.startswith(("scene_","ota_")))
     def active(self):
         return self.clock()<self.until and self.clock()>=self.blocked_until
     def open(self):
+        if self.active():
+            return True
         if self.clock()<self.blocked_until or len(self.phones())>=MAX_PHONES:
             return False
         self.until=self.clock()+WINDOW
@@ -62,6 +72,12 @@ class Binding:
         self.until=0
         self.candidate=None
         self.code=None
+    def expire(self):
+        if not self.active() and self.candidate is not None:
+            path=self.candidate
+            self.close()
+            return path
+        return None
     def cancel(self,path=None):
         if path is None or self.candidate==path:
             self.candidate=None

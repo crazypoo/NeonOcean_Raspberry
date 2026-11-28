@@ -140,8 +140,14 @@ func pairing_action(name: String) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and not pairing.is_empty():
 		var pos:=get_global_mouse_position()
-		if Rect2(940,0,340,90).has_point(pos):
+		if Rect2(940,0,340,76).has_point(pos):
 			pairing_action("pair-open")
+			return
+		if Rect2(1100,76,180,64).has_point(pos) and int(pairing.get("count",0))>0:
+			pairing_action("pair-reset")
+			return
+		if pairing.get("resetPending",false) and Rect2(290,350,700,70).has_point(pos):
+			pairing_action("pair-reset")
 			return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		sim.drop_food(get_global_mouse_position().x)
@@ -315,10 +321,15 @@ func draw_pairing() -> void:
 	draw_rect(Rect2(940,0,340,76),Color("#102b3e"))
 	draw_string(font,Vector2(956,29),str(pairing.get("name","NeonOcean")),HORIZONTAL_ALIGNMENT_LEFT,-1,25,Color("#6be4ff"))
 	draw_string(font,Vector2(956,58),"Add phone  |  F2",HORIZONTAL_ALIGNMENT_LEFT,-1,23,Color.WHITE)
+	if int(pairing.get("count",0))>0:
+		draw_rect(Rect2(1100,76,180,64),Color("#102b3e"))
+		draw_string(font,Vector2(1115,116),"Unbind all",HORIZONTAL_ALIGNMENT_LEFT,-1,25,Color("#ffcb80"))
 	if pairing.get("resetPending",false):
 		draw_rect(Rect2(260,180,760,260),Color("#132431"))
 		draw_string(font,Vector2(290,270),"Remove all phone permissions?",HORIZONTAL_ALIGNMENT_LEFT,-1,38,Color.WHITE)
-		draw_string(font,Vector2(290,340),"Press F1 again within 10 seconds.",HORIZONTAL_ALIGNMENT_LEFT,-1,30,Color("#ffcb80"))
+		draw_string(font,Vector2(290,340),"Tap Confirm or press F1 again.",HORIZONTAL_ALIGNMENT_LEFT,-1,30,Color("#ffcb80"))
+		draw_rect(Rect2(290,350,700,70),Color("#65442f"))
+		draw_string(font,Vector2(320,397),"Confirm unbind all phones",HORIZONTAL_ALIGNMENT_LEFT,-1,33,Color.WHITE)
 	elif pairing.get("open",false):
 		draw_rect(Rect2(260,165,760,360),Color("#102331"))
 		draw_string(font,Vector2(300,230),"PAIR YOUR OCEAN",HORIZONTAL_ALIGNMENT_LEFT,-1,42,Color("#6be4ff"))

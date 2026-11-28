@@ -7,4 +7,4 @@ if [[ ! -e "$HOME/.local/share/neonocean-release/current" && ! -L "$HOME/.local/
 fi
 install -m 644 deployment/neonocean.service deployment/neonocean-ble.service "$HOME/.config/systemd/user/"
 systemctl --user daemon-reload
-echo "Configure ~/.config/neonocean/engine.env; enable ONE unit after graphical-session validation."
+echo "Configure ~/.config/neonocean/engine.env; enable neonocean-ble.service for consumer setup (no phone address required), or neonocean.service for offline display only."

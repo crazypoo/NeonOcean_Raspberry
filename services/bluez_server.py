@@ -49,6 +49,7 @@ BIND_SERVICE="8d7e0040-6b5a-4c99-a110-4e454f4e0001"
 BIND_INFO="8d7e0041-6b5a-4c99-a110-4e454f4e0001"
 BIND_CONTROL="8d7e0042-6b5a-4c99-a110-4e454f4e0001"
 BIND_STATUS="8d7e0043-6b5a-4c99-a110-4e454f4e0001"
+BIND_MEMBERS="8d7e0044-6b5a-4c99-a110-4e454f4e0001"
 
 
 class NotPermitted(dbus.DBusException):
@@ -120,19 +121,25 @@ class Characteristic(Object):
 
     @dbus.service.method(CHAR, in_signature="a{sv}", out_signature="ay")
     def ReadValue(self, options):
-        if self.role in ("bind_info","bind_status"):
+        if self.role in ("bind_info","bind_status","bind_members"):
             if self.role=="bind_info":
                 data=self.app.binding.info()
             else:
                 path,info=self.app.peer(options)
-                key=identity(info)
-                slot,role=self.app.binding.role(key)
-                data=bytes([1,0,slot,role,len(self.app.binding.phones()),int(self.app.binding.active())])
+                try:
+                    key=identity(info)
+                    if self.role=="bind_members":
+                        data=self.app.binding.members(key)
+                    else:
+                        slot,role=self.app.binding.role(key)
+                        data=bytes([1,0,slot,role,len(self.app.binding.phones()),int(self.app.binding.active())])
+                except ValueError as exc:
+                    raise NotPermitted(str(exc)) from exc
             offset=int(options.get("offset",0))
             if offset>len(data):
                 raise InvalidArgs("offset")
             return byte_array(data[offset:])
-        self.app.authorize(options)
+        self.app.authorize(options,self.role)
         if self.role not in ("status", "info", "ota_status", "scene_status","device_status"):
             raise NotPermitted("not readable")
         offset = int(options.get("offset", 0))
@@ -148,7 +155,7 @@ class Characteristic(Object):
                 raise NotPermitted("prepared write")
             self.app.bind_command(options,raw)
             return
-        owner = self.app.authorize(options)
+        owner = self.app.authorize(options,self.role)
         if int(options.get("offset", 0)) or options.get("prepare-authorize"):
             raise NotPermitted("prepared/offset writes unsupported")
         if len(raw) < 2 or len(raw) > (MAX_FRAME if self.role in ("ota_data","scene_data","device_data") else 20):
@@ -210,6 +217,7 @@ class Application(dbus.service.Object):
         self.adapter=adapter
         self.changed=changed
         self.active_path=None
+        self.active_at=0.0
         self.transaction_owner=allowed
         self.ota = ota
         self.scenes = scenes
@@ -257,6 +265,7 @@ class Application(dbus.service.Object):
                 Characteristic(self,0,BIND_INFO,["read"],"bind_info",service),
                 Characteristic(self,1,BIND_CONTROL,["write","encrypt-authenticated-write"],"bind_control",service),
                 Characteristic(self,2,BIND_STATUS,["read","encrypt-authenticated-read"],"bind_status",service),
+                Characteristic(self,3,BIND_MEMBERS,["read","encrypt-authenticated-read"],"bind_members",service),
             ])
 
     @dbus.service.method(OM, out_signature="a{oa{sa{sv}}}")
@@ -274,7 +283,7 @@ class Application(dbus.service.Object):
         except dbus.DBusException as exc:
             raise NotPermitted("unknown device") from exc
 
-    def authorize(self, options):
+    def authorize(self, options, service="info"):
         path,info=self.peer(options)
         if self.binding is None:
             if (str(info.get("Address","")).upper()!=self.allowed or not info.get("Paired") or not info.get("Trusted") or not info.get("Connected")):
@@ -285,13 +294,17 @@ class Application(dbus.service.Object):
         except ValueError as exc:
             raise NotPermitted("bond required") from exc
         slot,role=self.binding.role(key)
-        if not role:
-            raise NotPermitted("bind first")
+        if not self.binding.allowed(key,service):
+            raise NotPermitted("insufficient binding permission")
+        if self.active_path is not None and time.monotonic()-self.active_at>30.0:
+            self.feeding.disconnect(self.active_path)
+            self.active_path=None
         if self.active_path not in (None,path):
             raise NotPermitted("another phone is controlling")
         if self.active_path is None:
             self.clear_responses()
         self.active_path=path
+        self.active_at=time.monotonic()
         self.transaction_owner=key
         return path
 
@@ -328,6 +341,13 @@ class Application(dbus.service.Object):
                 except dbus.DBusException:
                     logging.warning("Could not remove revoked bond; app permission already revoked")
 
+    def revoke_bonds(self,keys):
+        try:
+            self.remove_bonds(keys)
+        except dbus.DBusException:
+            logging.warning("Bond cleanup failed; permissions already revoked")
+        return False
+
     def bind_command(self,options,raw):
         if len(raw) not in (2,3) or raw[0]!=1:
             raise InvalidArgs("binding frame")
@@ -346,7 +366,7 @@ class Application(dbus.service.Object):
                     raise ValueError("pairing unavailable")
             elif op==3 and len(raw)==3:
                 removed=self.binding.remove(key,raw[2])
-                GLib.idle_add(lambda: (self.remove_bonds([removed]),False)[1])
+                GLib.idle_add(self.revoke_bonds,[removed])
             else:
                 raise ValueError("unsupported or unauthorized command")
         except ValueError as exc:
@@ -447,7 +467,7 @@ def main():
                                              reply_handler=advertised, error_handler=failed)
 
     def disconnected(interface, changed, invalidated, path=None):
-        if interface == "org.bluez.Device1" and "Connected" in changed and not changed["Connected"]:
+        if interface == "org.bluez.Device1" and (("Connected" in changed and not changed["Connected"]) or ("Paired" in changed and not changed["Paired"])):
             app.disconnected(str(path))
 
     def pairing_tick():
@@ -455,6 +475,12 @@ def main():
         if not binding:
             return False
         try:
+            expired=binding.expire()
+            if expired:
+                try:
+                    adapter_api.RemoveDevice(dbus.ObjectPath(expired))
+                except dbus.DBusException:
+                    pass
             for name in ("pair-open","pair-reset"):
                 marker=Path(runtime)/name
                 if not marker.exists():
@@ -463,7 +489,13 @@ def main():
                 if name=="pair-open":
                     binding.open()
                 elif time.monotonic()<reset_until:
-                    app.remove_bonds(binding.reset())
+                    candidate=binding.candidate
+                    app.revoke_bonds(binding.reset())
+                    if candidate:
+                        try:
+                            adapter_api.RemoveDevice(dbus.ObjectPath(candidate))
+                        except dbus.DBusException:
+                            pass
                     reset_until=0
                 else:
                     reset_until=time.monotonic()+10

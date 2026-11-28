@@ -16,3 +16,5 @@ Status: development release candidate, not a production sign-off. Record Pi mode
 - [ ] Review known limitations and confirm whether remaining features are release blockers before merging or tagging.
 
 CI logs validate Linux headless behavior only. Do not mark hardware checks passed solely from CI.
+
+- [ ] Consumer BLE: fresh unowned Pi advertises without MAC, iOS/Android system passkey prompt, claim, reboot/reconnect, reject Just Works, expired window, wrong passkey, competing phones, member permission, local unbind/transfer and stale bond cleanup. Verify read-based ACK throughput and BlueZ Agent authorization under actual user service.
