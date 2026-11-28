@@ -205,7 +205,7 @@ class Characteristic(Object):
 
     def publish(self, value):
         self.value = value
-        if self.notifying:
+        if self.notifying and "notify" in self.flags:
             self.PropertiesChanged(CHAR, {"Value": byte_array(value)}, [])
 
 
@@ -444,6 +444,7 @@ def main():
         manager.RegisterAgent(dbus.ObjectPath(AGENT_PATH),"DisplayOnly")
         manager.RequestDefaultAgent(dbus.ObjectPath(AGENT_PATH))
         adapter_props.Set("org.bluez.Adapter1","Powered",dbus.Boolean(True))
+        adapter_props.Set("org.bluez.Adapter1","PairableTimeout",dbus.UInt32(0))
         changed()
     app = Application(bus, args.allow_address.upper(), Feeding(client.drop), ota, scenes,device,binding,adapter_api,changed)
     adv = Advertisement(bus,binding.name if binding else "NeonOcean")
