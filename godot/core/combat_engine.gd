@@ -1,0 +1,123 @@
+extends RefCounted
+## Arcade encounters. Goals are transient; retreat deadlines live in saved individuals.
+const Life=preload("res://core/life_engine.gd")
+const LARGE=["whale","humpback","sperm","pilot","orca","shark"]
+const WHALES=["whale","humpback","sperm"]
+var intensity:int=2
+var goals:Dictionary={}
+var strikes:int=0
+var defenses:int=0
+var interventions:int=0
+func reset() -> void:
+	goals.clear()
+	strikes=0
+	defenses=0
+	interventions=0
+func clear_goals() -> void:
+	goals.clear()
+func recovering(c:Dictionary,clock:float) -> bool:
+	return float(c.get("combat_recover_until",0.0))>clock
+func attack_interval() -> float:
+	return [10.0,8.0,5.0,3.5][intensity]
+func is_large_encounter(a:Dictionary,b:Dictionary) -> bool:
+	return a.spec.shape in LARGE and b.spec.shape in LARGE
+func requires_pack(a:Dictionary,b:Dictionary) -> bool:
+	return a.spec.shape=="orca" and b.spec.shape in WHALES and b.stage!="juvenile"
+func power(c:Dictionary) -> float:
+	return float(c.spec.scale)*Life.size_factor(c)*maxf(0.2,float(c.health)/100.0)*maxf(0.3,float(c.energy)/100.0)*(0.8+float(c.genome.boldness)*0.4)
+func can_target(a:Dictionary,b:Dictionary,live:Dictionary) -> bool:
+	if a.spec.shape!="orca" or not b.spec.shape in LARGE:
+		return true
+	if a.health<40.0 or a.energy<30.0:
+		return false
+	if not requires_pack(a,b):
+		return true
+	for ally in live.values():
+		if ally.uuid!=a.uuid and ally.spec.shape=="orca" and ally.stage=="adult" and float(ally.energy)>=30.0 and float(ally.health)>=50.0 and float(ally.satiety)<90.0 and ally.pos.distance_squared_to(a.pos)<67600.0:
+			if power(a)+power(ally)>=power(b)*0.85:
+				return true
+	return false
+func attack_damage(a:Dictionary,b:Dictionary,team:int) -> float:
+	var ratio:=power(a)*sqrt(float(team))/maxf(0.2,power(b))
+	return clampf(20.0*ratio*[0.0,0.65,1.0,1.3][intensity],7.0,38.0)
+func goal(c:Dictionary,live:Dictionary,clock:float) -> Dictionary:
+	if recovering(c,clock):
+		var target:Vector2=c.get("combat_retreat_pos",c.pos)
+		return {"pos":target,"action":"combat_retreat" if c.pos.distance_squared_to(target)>1600.0 else "combat_rest"}
+	var g:Dictionary=goals.get(c.uuid,{})
+	if g.is_empty():
+		return {}
+	var other:Dictionary=live.get(g.target,{})
+	if other.is_empty():
+		return {}
+	return {"pos":other.pos,"action":g.action}
+func plan(live:Dictionary,eco) -> void:
+	var orcas:Array[Dictionary]=[]
+	for c in live.values():
+		if c.spec.shape=="orca":
+			orcas.append(c)
+	for c in live.values():
+		var shape:String=c.spec.shape
+		if shape not in ["whale","humpback","pilot","sperm","shark"] or c.stage=="juvenile" or recovering(c,eco.clock) or float(c.energy)<28.0 or float(c.health)<35.0:
+			continue
+		var best:Dictionary={}
+		var distance:float=48400.0
+		for orca in orcas:
+			if recovering(orca,eco.clock):
+				continue
+			var victim:Dictionary=live.get(eco.hunt_targets.get(orca.uuid,""),{})
+			var direct:bool=not victim.is_empty() and victim.uuid==c.uuid
+			var defending_young:bool=not victim.is_empty() and victim.parents.has(c.uuid)
+			var rescue:bool=shape=="humpback" and not victim.is_empty() and victim.spec.shape in ["seal","whale","humpback","sperm","pilot","shark"]
+			var mob:bool=false
+			if shape=="pilot" and (intensity>=2 or direct):
+				for ally in live.values():
+					if ally.uuid!=c.uuid and ally.spec.shape=="pilot" and float(ally.energy)>30.0 and ally.pos.distance_squared_to(c.pos)<40000.0:
+						mob=true
+						break
+			var d:float=c.pos.distance_squared_to(orca.pos)
+			if d<distance and (direct or defending_young or rescue or mob):
+				best=orca
+				distance=d
+		if not best.is_empty():
+			goals[c.uuid]={"target":best.uuid,"action":"intervene" if shape in ["humpback","pilot"] else "defend"}
+func retreat(c:Dictionary,attacker:Dictionary,clock:float) -> void:
+	var delta:Vector2=c.pos-attacker.pos
+	if delta.length_squared()<1.0:
+		delta=Vector2(1,0)
+	var dest:Vector2=c.pos+delta.normalized()*220.0
+	dest.x=clampf(dest.x,20.0,1260.0)
+	dest.y=clampf(dest.y,float(c.spec.min_y),float(c.spec.max_y))
+	c.combat_retreat_pos=dest
+	c.combat_recover_until=clock+10.0
+func resolve(sim,live:Dictionary,eco) -> void:
+	for uid in goals.keys():
+		var defender:Dictionary=live.get(uid,{})
+		var g:Dictionary=goals[uid]
+		var attacker:Dictionary=live.get(g.target,{})
+		if defender.is_empty() or attacker.is_empty() or recovering(attacker,eco.clock) or float(defender.get("combat_strike_until",0.0))>eco.clock:
+			continue
+		var reach:=30.0+float(defender.spec.scale)*20.0
+		if defender.pos.distance_squared_to(attacker.pos)>reach*reach:
+			continue
+		var damage:=clampf(12.0*power(defender)/maxf(0.2,power(attacker))*[0.0,0.65,1.0,1.3][intensity],4.0,22.0)
+		attacker.health=maxf(minf(1.0,float(attacker.health)),float(attacker.health)-damage)
+		attacker.stress=minf(100.0,float(attacker.stress)+12.0)
+		defender.energy=maxf(0.0,float(defender.energy)-5.0)
+		defender.combat_strike_until=eco.clock+attack_interval()
+		retreat(attacker,defender,eco.clock)
+		eco.hunt_targets.erase(attacker.uuid)
+		eco.pack_targets.erase(attacker.uuid)
+		eco.hunt_cooldown[attacker.uuid]=eco.clock+10.0
+		goals.erase(uid)
+		defenses+=1
+		if g.action=="intervene":
+			interventions+=1
+		eco.social.observe(defender,attacker,"rival",eco.clock,defender.uuid)
+		sim.life.emit(sim,"creature.eco.defense",defender,"Drive off!" if g.action=="intervene" else "Tail strike!",{"target":attacker.uuid})
+		sim.life.emit(sim,"creature.eco.combat_retreat",attacker,"Retreat!",{"target":defender.uuid})
+func record_strike(sim,a:Dictionary,b:Dictionary,team:int,clock:float) -> void:
+	strikes+=1
+	sim.life.emit(sim,"creature.eco.strike",a,"Pack attack!" if team>1 else "Strike!",{"target":b.uuid,"team":team})
+	if float(b.health)>0.0 and (float(b.health)<45.0 or float(b.energy)<25.0):
+		retreat(b,a,clock)

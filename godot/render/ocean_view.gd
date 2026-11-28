@@ -340,7 +340,7 @@ func write_health() -> void:
 	var file:=FileAccess.open(runtime_dir.path_join("health.tmp"),FileAccess.WRITE)
 	if file==null:
 		return
-	file.store_string(JSON.stringify({"ecologyRevision":ecology_revision,"lifeMode":render_world.life.mode,"lifeClock":render_world.life.clock,"breedingEnabled":render_world.life.breeding_enabled,"territoryEnabled":render_world.ecology.territory_enabled,"courtshipPairs":render_world.life.pairs.size(),"broods":render_world.life.broods.size(),"births":render_world.life.births,"clashes":render_world.ecology.territory.clashes,"graphicsRevision":graphics_revision,"atlasEnabled":creature_cache.atlas_enabled,"thermalLevel":thermal_level,"temperatureTenths":temperature_tenths,"throttled":throttled_flags,"nativeExtended":render_world.extended_backend,"nativeBackend":render_world.native_backend,"snapshotMs":float(render_world.snapshot_us)/1000.0,"foodIndexMs":float(render_world.food_index_us)/1000.0,"behaviorMs":float(render_world.behavior_us)/1000.0,"integrationMs":float(render_world.integration_us)/1000.0,"nativeMs":float(render_world.native_us)/1000.0,"fps":quality.fps,"asyncSimulation":async_sim,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":render_world.creatures.size(),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(render_world.tick_us)/1000.0,"movementMs":float(render_world.movement_us)/1000.0,"ecologyMs":float(render_world.ecology_us)/1000.0,"lifeMs":float(render_world.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"parallelNeighbors":render_world.parallel_neighbors,"neighborMs":float(render_world.neighbor_solver.worker_us)/1000.0,"decisionInterval":render_world.decision_interval,"decisionEvaluated":render_world.neighbor_solver.evaluated,"foodQueryMs":float(render_world.food_query_us)/1000.0,"pursuitMs":float(render_world.pursuit_us)/1000.0,"internalScale":internal_scale,"dynamicScale":dynamic_scale_enabled,"atlasPages":creature_cache.atlas_pages.size(),"snapshotPublishMs":float(publish_us)/1000.0,"creatureBatches":sprite_batch.batches,"spriteInstances":sprite_batch.instances,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
+	file.store_string(JSON.stringify({"combatIntensity":render_world.ecology.combat.intensity,"combatStrikes":render_world.ecology.combat.strikes,"combatDefenses":render_world.ecology.combat.defenses,"combatInterventions":render_world.ecology.combat.interventions,"ecologyRevision":ecology_revision,"lifeMode":render_world.life.mode,"lifeClock":render_world.life.clock,"breedingEnabled":render_world.life.breeding_enabled,"territoryEnabled":render_world.ecology.territory_enabled,"courtshipPairs":render_world.life.pairs.size(),"broods":render_world.life.broods.size(),"births":render_world.life.births,"clashes":render_world.ecology.territory.clashes,"graphicsRevision":graphics_revision,"atlasEnabled":creature_cache.atlas_enabled,"thermalLevel":thermal_level,"temperatureTenths":temperature_tenths,"throttled":throttled_flags,"nativeExtended":render_world.extended_backend,"nativeBackend":render_world.native_backend,"snapshotMs":float(render_world.snapshot_us)/1000.0,"foodIndexMs":float(render_world.food_index_us)/1000.0,"behaviorMs":float(render_world.behavior_us)/1000.0,"integrationMs":float(render_world.integration_us)/1000.0,"nativeMs":float(render_world.native_us)/1000.0,"fps":quality.fps,"asyncSimulation":async_sim,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":render_world.creatures.size(),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(render_world.tick_us)/1000.0,"movementMs":float(render_world.movement_us)/1000.0,"ecologyMs":float(render_world.ecology_us)/1000.0,"lifeMs":float(render_world.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"parallelNeighbors":render_world.parallel_neighbors,"neighborMs":float(render_world.neighbor_solver.worker_us)/1000.0,"decisionInterval":render_world.decision_interval,"decisionEvaluated":render_world.neighbor_solver.evaluated,"foodQueryMs":float(render_world.food_query_us)/1000.0,"pursuitMs":float(render_world.pursuit_us)/1000.0,"internalScale":internal_scale,"dynamicScale":dynamic_scale_enabled,"atlasPages":creature_cache.atlas_pages.size(),"snapshotPublishMs":float(publish_us)/1000.0,"creatureBatches":sprite_batch.batches,"spriteInstances":sprite_batch.instances,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
 	file.close()
 	DirAccess.rename_absolute(runtime_dir.path_join("health.tmp"),runtime_dir.path_join("health.json"))
 
@@ -348,7 +348,7 @@ func _on_event(event: Dictionary) -> void:
 	if not scenes.shows_event(str(event.type)):
 		return
 	# Birth/brood/courtship/death get priority over routine feeding labels.
-	var important: bool = str(event.type) in ["creature.territory.claim","creature.territory.warning","creature.territory.retreat","creature.life.birth","creature.life.brood","creature.life.courtship","creature.life.mutation","creature.life.death","creature.territory.clash","creature.territory.takeover","creature.eco.capture"]
+	var important: bool = str(event.type) in ["creature.territory.claim","creature.territory.warning","creature.territory.retreat","creature.life.birth","creature.life.brood","creature.life.courtship","creature.life.mutation","creature.life.death","creature.territory.clash","creature.territory.takeover","creature.eco.capture","creature.eco.defense","creature.eco.strike","creature.eco.combat_retreat"]
 	if expressions.size() >= 6:
 		var replace_index := -1
 		for i in range(expressions.size()):
@@ -514,7 +514,7 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	for c in ordered:
 		var pos: Vector2=visual_positions.get(c.uuid,c.pos)
-		if c.action not in ["courtship","challenge"] and not c.brooding:
+		if c.action not in ["courtship","challenge","defend","intervene","combat_retreat"] and not c.brooding:
 			continue
 		if not Simulation.Behavior.visible(pos,30.0):
 			continue
@@ -523,6 +523,10 @@ func _draw() -> void:
 			ring(center,5.5,Color("#FF90C0"),1.8)
 		elif scenes.shows_event("creature.territory.clash") and c.action=="challenge":
 			ring(pos,22.0+sin(visual_time*6.0)*4.0,Color("#FF9875"),1.8)
+		elif scenes.shows_event("creature.eco.defense") and c.action in ["defend","intervene"]:
+			ring(pos,26.0+sin(visual_time*7.0)*5.0,Color("#85CFFF"),2.0)
+		elif scenes.shows_event("creature.eco.combat_retreat") and c.action=="combat_retreat":
+			ring(pos,18.0,Color("#F7B77D"),1.4)
 		if scenes.shows_event("creature.life.brood") and c.brooding:
 			ring(pos+Vector2(0,16),8.0,Color("#F4BB75"),1.5)
 	for event in expressions:
@@ -559,6 +563,9 @@ func _draw() -> void:
 					glow(PackedVector2Array([pos+ray*radius,pos+ray*(radius+10.0)]),Color(tint,1.0-float(event.age)/1.6),1.4)
 		elif str(event.type).begins_with("creature.eco."):
 			tint=Color("#8CE6C0") if event.type=="creature.eco.symbiosis" else Color("#FFC074")
+			if event.type in ["creature.eco.defense","creature.eco.strike"]:
+				for i in range(3):
+					ring(pos,12.0+float(i)*9.0+float(event.age)*18.0,Color(tint,maxf(0.0,1.0-float(event.age)/float(event.duration))),1.6)
 		elif event.type == "creature.escape.ink":
 			tint = Color("#BA86FF")
 			for i in range(6):
@@ -634,7 +641,7 @@ func _draw_creature(c: Dictionary,band: int=-1) -> void:
 	elif scale_mode == 2:
 		s *= 0.72 if Simulation.Behavior.MIGRATORY.has(shape) else 1.12
 	var frequency := 7.0
-	if shape in ["whale", "orca", "turtle"]:
+	if shape in ["whale", "orca", "turtle", "humpback", "sperm"]:
 		frequency = 2.4
 	elif shape in ["squid", "shrimp", "krill"]:
 		frequency = 12.0

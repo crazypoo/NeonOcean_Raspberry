@@ -108,6 +108,15 @@ func setup(seed_value: int = 42) -> bool:
 const MAX_VISIBLE_CREATURES := 100
 var installed_specs: Dictionary = {}
 
+func introduce_combat_species() -> void:
+	var known: Dictionary={}
+	for record in life.lineage.values():
+		known[record.species_id]=true
+	var raw=JSON.parse_string(FileAccess.get_file_as_string("res://data/species.json"))
+	for spec in raw:
+		if spec.id in ["humpback_whale","pilot_whale","sperm_whale"] and not known.has(spec.id) and life.available(self)>=int(spec.count):
+			_spawn_species(spec)
+
 func _spawn_species(spec: Dictionary) -> void:
 	var count: int = mini(int(spec.count), life.available(self))
 	for i in range(count):
@@ -244,7 +253,7 @@ func tick(dt: float = STEP) -> void:
 	schooling.clear()
 	escape.clear()
 	eligible.clear()
-	var hunting: bool=life.mode!="view" and ecology.predation_enabled
+	var hunting: bool=life.mode!="view" and ecology.predation_enabled and ecology.combat.intensity>0
 	var ids: Array=[]
 	var n:=creatures.size()
 	shape_codes.resize(n)
@@ -270,7 +279,7 @@ func tick(dt: float = STEP) -> void:
 		species_ids.append(c.spec.id)
 		shape_diets.append(profile.diet)
 		predators.append(profile.predator)
-		var is_hungry: bool=float(c.satiety)<life.hunger_threshold()
+		var is_hungry: bool=float(c.satiety)<ecology.hunt_threshold(self)
 		hungry.append(is_hungry)
 		var school: bool=profile.school
 		var can_escape: bool=hunting and not profile.producer
@@ -389,14 +398,14 @@ func tick(dt: float = STEP) -> void:
 				ocean_event.emit({"type":"creature.escape.ink", "id":c.id, "position":p, "text":"*ink*"})
 		# Food-web pursuit: use cooperative target if planned, otherwise local snapshot.
 		# Feeding, surface visits and escape retain priority.
-		if hunting and not shape_diets[index].is_empty() and not offscreen and not anchored and not fleeing and float(c.satiety)<80.0 and float(c.energy)>=20.0 and c.stage!="juvenile" and not ecology.hunt_cooldown.has(c.uuid) and (str(c.partner_uuid).is_empty() or float(c.satiety)<55.0):
+		if hunting and not shape_diets[index].is_empty() and not offscreen and not anchored and not fleeing and float(c.satiety)<ecology.hunt_threshold(self) and float(c.energy)>=20.0 and c.stage!="juvenile" and not ecology.hunt_cooldown.has(c.uuid) and not ecology.combat.recovering(c,ecology.clock) and (str(c.partner_uuid).is_empty() or float(c.satiety)<55.0):
 			cached_goal=ecology.steering(c,live)
 			goal_checked=true
 			var goal: Dictionary=cached_goal
 			if goal.get("action","")=="pursuit":
 				desired=(Vector2(goal.pos)-p).normalized()*speed*1.3
 				c.action="pursuit"
-			else:
+			elif shape!="orca":
 				var pursuit_started:=Time.get_ticks_usec()
 				var target_index: int=int(pursuit_cache.get(c.uuid,-1))
 				if invalidated or (decision_tick+index)%decision_interval==0 or (target_index>=0 and (target_index>=positions.size() or p.distance_squared_to(positions[target_index])>=32400.0)):
@@ -498,6 +507,14 @@ func tick(dt: float = STEP) -> void:
 				var offset: Vector2 = Vector2(local_goal.pos)-p
 				desired=offset.limit_length(speed)
 				c.action=local_goal.action
+		if hunting and not anchored and not offscreen and c.action!="surface" and shape in Ecology.Combat.LARGE:
+			var combat_goal:Dictionary=ecology.combat.goal(c,live,ecology.clock)
+			if not combat_goal.is_empty():
+				desired=(Vector2(combat_goal.pos)-p).limit_length(speed*1.3)
+				c.action=combat_goal.action
+				fleeing=c.action=="combat_retreat"
+				if c.action=="combat_rest":
+					desired*=0.2
 		if c.action in ["cruise","anchored","courtship","territory","challenge","scavenge","guard","follow"]:
 			desired *= Life.motion_factor(c)
 		behavior_us+=Time.get_ticks_usec()-behavior_started

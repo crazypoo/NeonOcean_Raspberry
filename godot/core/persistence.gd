@@ -42,6 +42,7 @@ func start(simulation,scene_engine) -> bool:
 	if not Snapshot.restore(sim,raw.data):
 		failed=true
 		return false
+	sim.introduce_combat_species()
 	restored=true
 	recovered=bool(raw.recovered)
 	last_saved=float(raw.savedAt)
