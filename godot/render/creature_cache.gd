@@ -11,6 +11,7 @@ var stripe_textures: Dictionary={}
 var pending: Array[String]=[]
 var generation_us:=0
 var failed:=false
+var resolved_key: String=""
 
 func frequency(shape: String) -> float:
 	if shape in ["whale","orca","turtle"]:
@@ -22,6 +23,7 @@ func frequency(shape: String) -> float:
 func request(shape: String,frame: int,tier: int) -> Texture2D:
 	var key: String="%s:%d:%d" % [shape,frame,tier]
 	if textures.has(key):
+		resolved_key=key
 		return textures[key]
 	if not pending.has(key):
 		pending.append(key)
@@ -29,6 +31,7 @@ func request(shape: String,frame: int,tier: int) -> Texture2D:
 	for i in range(FRAMES):
 		var other: String="%s:%d:%d" % [shape,i,tier]
 		if textures.has(other):
+			resolved_key=other
 			return textures[other]
 	return null
 
@@ -58,7 +61,7 @@ func build_one() -> void:
 	generation_us=Time.get_ticks_usec()-started
 
 func stripe(shape: String,frame: int,tier: int) -> Texture2D:
-	return stripe_textures.get("%s:%d:%d" % [shape,frame,tier])
+	return stripe_textures.get(resolved_key)
 
 func svg_for(strokes: Array[Dictionary],tier: int,stripes: bool) -> String:
 	var svg: String='<svg xmlns="http://www.w3.org/2000/svg" width="208" height="208" viewBox="-104 -104 208 208">'

@@ -30,10 +30,18 @@ func _initialize() -> void:
 	sim.apply_installed_species({"stress_fish":spec})
 	check(sim.creatures.size()==100,"capacity populated")
 	var started:=Time.get_ticks_msec()
+	var samples: Array[int]=[]
+	var move_total:=0
+	var eco_total:=0
+	var life_total:=0
 	for i in range(3600):
 		if i%15==0:
 			sim.drop_food(float(i%1200),32,"flake")
 		sim.tick()
+		samples.append(sim.tick_us)
+		move_total+=sim.movement_us
+		eco_total+=sim.ecology_us
+		life_total+=sim.life_us
 		if i%60==0:
 			check(sim.creatures.size()+sim.life.reserved_count()<=100,"population bound")
 			check(sim.foods.size()<=180 and sim.ecology.detritus.size()<=96,"particle bounds")
@@ -42,5 +50,7 @@ func _initialize() -> void:
 			for c in sim.creatures:
 				check(Vector2(c.pos).is_finite() and Vector2(c.vel).is_finite(),"finite movement")
 	print("stress 3600 ticks elapsed ms: ",Time.get_ticks_msec()-started)
+	samples.sort()
+	print("tick mean components ms: movement %.3f ecology %.3f life %.3f; p50 %.3f p95 %.3f max %.3f" % [move_total/3600000.0,eco_total/3600000.0,life_total/3600000.0,samples[1800]/1000.0,samples[3420]/1000.0,samples[-1]/1000.0])
 	print("quality and stress tests: ","PASS" if failures==0 else "FAIL")
 	quit(0 if failures==0 else 1)

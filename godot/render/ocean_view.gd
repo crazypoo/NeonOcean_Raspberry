@@ -19,7 +19,14 @@ const Geometry=preload("res://render/creature_geometry.gd")
 var creature_cache=CreatureCache.new()
 var geometry=Geometry.new()
 var cached_renderer:=true
-var cached_ambient: Dictionary={}
+const AmbientBatch=preload("res://render/ambient_batch.gd")
+var ambient=AmbientBatch.new()
+var ambient_ready:=false
+var internal_scale:=1.0
+var last_tick_positions: Dictionary={}
+var current_tick_positions: Dictionary={}
+var visual_positions: Dictionary={}
+var interpolate_motion:=true
 var runtime_dir: String=""
 var heartbeat_timer:=0.0
 var quitting:=false
@@ -59,6 +66,15 @@ func _ready() -> void:
 		resource_catalog.refresh()
 	initialized=true
 	cached_renderer=OS.get_environment("NEONOCEAN_RENDERER")!="vector" and DisplayServer.get_name()!="headless"
+	if cached_renderer:
+		ambient_ready=ambient.prepare()
+	var scale_setting:=OS.get_environment("NEONOCEAN_INTERNAL_SCALE")
+	if scale_setting.is_valid_float():
+		internal_scale=clampf(float(scale_setting),0.375,1.0)
+	get_window().content_scale_mode=Window.CONTENT_SCALE_MODE_VIEWPORT
+	get_window().content_scale_size=Vector2i(roundi(1280*internal_scale),roundi(720*internal_scale))
+	scale=Vector2.ONE*internal_scale
+	interpolate_motion=OS.get_environment("NEONOCEAN_INTERPOLATE")!="0"
 	runtime_dir=OS.get_environment("NEONOCEAN_RUNTIME_DIR")
 	if OS.get_environment("NEONOCEAN_QUALITY") in Quality.NAMES:
 		quality.automatic=false
@@ -99,12 +115,25 @@ func _process(delta: float) -> void:
 	var started:=Time.get_ticks_usec()
 	var steps:=0
 	while accumulator>=Simulation.STEP and steps<steps_per_frame:
+		last_tick_positions=current_tick_positions
 		sim.tick()
+		current_tick_positions={}
+		for c in sim.creatures:
+			current_tick_positions[c.uuid]=c.pos
 		accumulator-=Simulation.STEP
 		steps+=1
 		if Time.get_ticks_usec()-started>=sim_budget_us:
 			break
 	sim_frame_us=Time.get_ticks_usec()-started
+	if interpolate_motion:
+		visual_positions.clear()
+		var alpha:=clampf(accumulator/Simulation.STEP,0.0,1.0)
+		for c in sim.creatures:
+			var now: Vector2=c.pos
+			var prev: Vector2=last_tick_positions.get(c.uuid,now)
+			visual_positions[c.uuid]=now if now.distance_squared_to(prev)>10000.0 else prev.lerp(now,alpha)
+	if ambient_ready:
+		ambient.update(ceili(float(scenes.visual.get("bubbles",24))*quality.density()),visual_time)
 	for event in expressions:
 		event.age += delta
 	expressions = expressions.filter(func(e: Dictionary) -> bool: return float(e.age) < 1.6)
@@ -129,7 +158,7 @@ func write_health() -> void:
 	var file:=FileAccess.open(runtime_dir.path_join("health.tmp"),FileAccess.WRITE)
 	if file==null:
 		return
-	file.store_string(JSON.stringify({"fps":quality.fps,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":sim.creatures.size(),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(sim.tick_us)/1000.0,"movementMs":float(sim.movement_us)/1000.0,"ecologyMs":float(sim.ecology_us)/1000.0,"lifeMs":float(sim.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
+	file.store_string(JSON.stringify({"fps":quality.fps,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":sim.creatures.size(),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(sim.tick_us)/1000.0,"movementMs":float(sim.movement_us)/1000.0,"ecologyMs":float(sim.ecology_us)/1000.0,"lifeMs":float(sim.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"internalScale":internal_scale,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
 	file.close()
 	DirAccess.rename_absolute(runtime_dir.path_join("health.tmp"),runtime_dir.path_join("health.json"))
 
@@ -241,9 +270,12 @@ func _draw() -> void:
 			var f := float(j) / 20.0
 			pts.append(Vector2(x + sin(t * 1.1 + f * 4.5 + i) * 16.0 * f, SIZE.y - 5 - h * f))
 		glow(pts, Color("#36E7A2"), 2.1)
-	for i in range(ceili(float(scenes.visual.get("bubbles",24))*quality.density())):
-		var p := Vector2(18 + (i * 137) % 1230 + sin(t * 0.9 + i) * 7, SIZE.y - fposmod(t * (18 + i % 5 * 5) + i * 83, SIZE.y))
-		ring(p, float(2 + i % 6), Color("#428EAF"), 1.0)
+	if ambient_ready:
+		draw_multimesh(ambient.mesh,ambient.texture)
+	else:
+		for i in range(ceili(float(scenes.visual.get("bubbles",24))*quality.density())):
+			var p := Vector2(18 + (i * 137) % 1230 + sin(t * 0.9 + i) * 7, SIZE.y - fposmod(t * (18 + i % 5 * 5) + i * 83, SIZE.y))
+			ring(p, float(2 + i % 6), Color("#428EAF"), 1.0)
 	for d in decoration_cache:
 		if int(d.z)<=0:
 			_draw_decoration(d)
@@ -413,7 +445,8 @@ func _draw_creature(c: Dictionary) -> void:
 	var pulse := 1.0
 	if shape in ["jelly", "anemone", "octopus"]:
 		pulse += sin(visual_time * 2.5 + float(c.phase)) * 0.09
-	draw_set_transform(c.pos, 0.0, Vector2(s * direction * pulse, s / pulse))
+	var render_pos: Vector2=visual_positions.get(c.uuid,c.pos) if interpolate_motion else c.pos
+	draw_set_transform(render_pos, 0.0, Vector2(s * direction * pulse, s / pulse))
 	var frame: int=creature_cache.frame_for(shape,visual_time,float(c.phase))
 	var tier: int=quality.tier if float(scenes.visual.get("glow",1.0))>0.0 else 0
 	var tex: Texture2D=null
