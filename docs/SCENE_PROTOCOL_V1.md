@@ -18,7 +18,7 @@ DATA must also fit negotiated write size (12 data bytes at default 20-byte ATT p
 
 JSON commands:
 - {"op":"list"} returns revision, configured active ID, catalog (ID/name), daily schedule. The actual scheduled scene is resolved by Godot local time, not reflected in active ID.
-- {"op":"get","id":"classic"} or export returns full scene and revision.
+- {"op":"get","id":"classic"} or export returns full scene, revision, and missingSpecies (positive population targets absent from bundled/active OTA creature catalog). This reports resource availability, not live population.
 - {"op":"clone","id":"classic","newId":"my_scene","name":"My Scene","revision":0}
 - {"op":"patch","id":"my_scene","revision":1,"patch":{"visual":{"glow":1.2},"environment":{"currentX":10}}}
 - save/import: {"op":"save","revision":2,"scene":<complete schema>}; replaces custom scene. Built-in and OTA scenes are read-only; clone to edit.

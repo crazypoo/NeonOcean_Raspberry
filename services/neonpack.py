@@ -139,6 +139,7 @@ def verify_pack(path, public_key):
             require(version(manifest["minEngineVersion"]) >= (1,2,0), "scene requires engine 1.2.0")
             spec=validate_scene(strict_json(payload))
             require(spec["id"]==sid,"scene ID mismatch")
+            require(all(name in BUILTINS or name in deps for name,count in spec["population"].items() if count>0), "scene population dependency not declared")
         else:
             spec = validate_spec(strict_json(payload), sid)
             require(spec["shape"] in LEGACY_SHAPES or version(manifest["minEngineVersion"]) >= (1, 1, 0), "new shape requires engine 1.1.0")

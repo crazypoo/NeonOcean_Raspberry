@@ -31,6 +31,9 @@ class SceneTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.cmd("patch",id="classic",patch={"visual":{"glow":0}})
         self.assertEqual(self.scenes.state["revision"],0)
+        scene=dict(self.scenes.presets["classic"],id="needs_resource",population={"unknown_fish":3})
+        self.cmd("save",scene=scene)
+        self.assertEqual(self.scenes.command({"op":"get","id":"needs_resource"})["missingSpecies"],["unknown_fish"])
 
     def test_revision_preview_patch_schedule_restart(self):
         self.cmd("clone",id="classic",newId="my_scene",name="My Scene")
@@ -107,10 +110,25 @@ class SceneTests(unittest.TestCase):
         self.assertEqual(Registry(self.root/"ota").read()["species"],{})
         self.cmd("activate",id="violet_trench")
         self.assertEqual(self.scenes.state["active"],"violet_trench")
-        select=SELECT_CATALOG_FRAME.pack(1,SELECT_CATALOG,8,species_key("violet_trench","scene"),65535,65535,65535)
+        newer=self.root/"newer.json"
+        spec=json.loads(source.read_text())
+        spec["visual"]["glow"]=1.7
+        newer.write_text(json.dumps(spec))
+        second=self.root/"second.neonpack"
+        newer_record=build(newer,second,key,pub,"1.1.0",package_type="scene")
+        ota.registry.install(newer_record)
+        self.assertEqual(self.scenes.catalog()["violet_trench"]["visual"]["glow"],1.7)
+        rollback=SELECT_CATALOG_FRAME.pack(1,SELECT_CATALOG,8,species_key("violet_trench","scene"),1,0,0)
+        self.assertEqual(ACK_FRAME.unpack(ota.handle("P",rollback))[3],0)
+        self.assertEqual(self.scenes.catalog()["violet_trench"]["visual"]["glow"],1.3)
+        select=SELECT_CATALOG_FRAME.pack(1,SELECT_CATALOG,9,species_key("violet_trench","scene"),65535,65535,65535)
         self.assertEqual(ACK_FRAME.unpack(ota.handle("P",select))[3],0)
         self.assertNotIn("violet_trench",self.scenes.catalog())
         self.assertNotEqual(species_key("violet_trench"),species_key("violet_trench","scene"))
+        spec["population"]={"unknown_fish":2}
+        newer.write_text(json.dumps(spec))
+        with self.assertRaises(ValueError):
+            build(newer,second,key,pub,"1.2.0",package_type="scene")
 
 if __name__=="__main__":
     unittest.main()

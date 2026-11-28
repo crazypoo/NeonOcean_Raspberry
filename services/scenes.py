@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 from copy import deepcopy
 from .scene_schema import validate_scene, patch_scene, MAX_SCENE
-from .neonpack import atomic_json, canonical, strict_json, Registry
+from .neonpack import atomic_json, canonical, strict_json, Registry, BUILTINS
 HEADER=struct.Struct("<BBI")
 BEGIN=struct.Struct("<BBIH")
 DATA=BEGIN
@@ -42,6 +42,11 @@ class Scenes:
                     result[sid]=validate_scene(item["versions"][item["active"]]["spec"])
         result.update(self.state["custom"])
         return result
+    def missing_species(self,scene):
+        available=set(BUILTINS)
+        if self.ota_root:
+            available.update(name for name,item in Registry(self.ota_root).read()["species"].items() if item["active"] is not None)
+        return sorted(name for name,count in scene["population"].items() if count>0 and name not in available)
     def commit(self,state):
         state["revision"]+=1
         if len(canonical(state))>MAX_STORE:
@@ -59,7 +64,7 @@ class Scenes:
         if op in ("get","export"):
             if sid not in catalog:
                 raise ValueError("unknown scene")
-            return {"revision":self.state["revision"],"scene":catalog[sid]}
+            return {"revision":self.state["revision"],"scene":catalog[sid],"missingSpecies":self.missing_species(catalog[sid])}
         if type(cmd.get("revision")) is not int or cmd["revision"]!=self.state["revision"]:
             raise Conflict("revision")
         state=deepcopy(self.state)
