@@ -55,3 +55,32 @@ class LANTests(unittest.TestCase):
                 self.assertEqual(len(calls),2)
             finally:
                 lan.close()
+
+
+    def test_write_envelope_and_duplicate_fence(self):
+        import json
+        from services.lan import WriteReceipts
+        envelope={"requestId":"00000000-0000-4000-8000-000000000001","command":{"op":"activate","id":"seabed","revision":0}}
+        self.assertEqual(validate_request("scene-write",json.dumps(envelope).encode()),envelope)
+        receipts=WriteReceipts()
+        calls=[]
+        def action(command):
+            calls.append(command)
+            return {"revision":1}
+        self.assertEqual(receipts.execute("owner",envelope,action),{"revision":1})
+        self.assertEqual(receipts.execute("owner",envelope,action),{"revision":1})
+        self.assertEqual(len(calls),1)
+        changed=dict(envelope,command=dict(envelope["command"],id="classic"))
+        with self.assertRaises(ValueError):
+            receipts.execute("owner",changed,action)
+        failed=dict(envelope,requestId="00000000-0000-4000-8000-000000000002")
+        def fail(command):
+            raise OSError("uncertain")
+        with self.assertRaises(OSError):
+            receipts.execute("owner",failed,fail)
+        with self.assertRaises(ValueError):
+            receipts.execute("owner",failed,action)
+        self.assertEqual(len(calls),1)
+        for op in ("feeding","install","status"):
+            with self.assertRaises(ValueError):
+                validate_request("scene-write",json.dumps(dict(envelope,command={"op":op})).encode())

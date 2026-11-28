@@ -1,4 +1,4 @@
-"""Optional BLE-authorized TLS read transport. No LAN writes or feeding.
+"""Optional BLE-authorized TLS transport. Feeding remains BLE-only.
 The radio main loop retains ownership of binding and the existing device/scene objects.
 """
 import hashlib
@@ -13,11 +13,15 @@ import struct
 import subprocess
 import threading
 import time
+import uuid
+from collections import OrderedDict
 from pathlib import Path
 
 DEVICE_OPS=frozenset(("info","status","diagnostics","creatures","individual","lineage","events","territories","relations"))
 SCENE_OPS=frozenset(("list","get","export","population_catalog","population_list"))
+SCENE_WRITE_OPS=frozenset(("save","import","clone","patch","preview","activate","cancel_preview","delete","schedule","population_add","population_remove"))
 MAX_BODY=16384
+MAX_WIRE=MAX_BODY+256
 MAX_REPLY=65535
 
 def local_ip():
@@ -32,12 +36,46 @@ def local_ip():
 
 def validate_request(endpoint,raw):
     command=json.loads(raw)
+    if endpoint=="scene-write":
+        if not isinstance(command,dict) or set(command)!={"requestId","command"}:
+            raise ValueError("write envelope")
+        rid=command["requestId"]
+        if not isinstance(rid,str) or str(uuid.UUID(rid))!=rid:
+            raise ValueError("request id")
+        payload=command["command"]
+        if not isinstance(payload,dict) or payload.get("op") not in SCENE_WRITE_OPS:
+            raise ValueError("write operation")
+        if len(json.dumps(payload,separators=(",",":")).encode())>MAX_BODY:
+            raise ValueError("command size")
+        return command
+    if len(raw)>MAX_BODY:
+        raise ValueError("command size")
     if not isinstance(command,dict) or not isinstance(command.get("op"),str):
         raise ValueError("invalid command")
     allowed={"device":DEVICE_OPS,"scene":SCENE_OPS}.get(endpoint,())
     if command["op"] not in allowed:
         raise ValueError("LAN read-only operation")
     return command
+
+class WriteReceipts:
+    """In-process, bounded duplicate protection. Revision/engine UUID fence persists independently."""
+    def __init__(self,limit=32):
+        self.limit=limit
+        self.entries=OrderedDict()
+    def execute(self,identity,envelope,action):
+        key=(identity,envelope["requestId"])
+        fingerprint=hashlib.sha256(json.dumps(envelope["command"],sort_keys=True,separators=(",",":"),allow_nan=False).encode()).digest()
+        if key in self.entries:
+            old,reply=self.entries[key]
+            if old!=fingerprint or reply is None:
+                raise ValueError("request conflict or uncertain")
+            return reply
+        self.entries[key]=(fingerprint,None)
+        while len(self.entries)>self.limit:
+            self.entries.popitem(last=False)
+        reply=action(envelope["command"])
+        self.entries[key]=(fingerprint,reply)
+        return reply
 
 class Tickets:
     def __init__(self,clock=time.monotonic):
@@ -74,6 +112,7 @@ class LAN:
     def __init__(self,runtime,dispatch):
         self.dispatch=dispatch
         self.tickets=Tickets()
+        self.writes=WriteReceipts()
         self.closed=False
         folder=Path(runtime)/"lan"
         folder.mkdir(mode=0o700,exist_ok=True)
@@ -90,10 +129,10 @@ class LAN:
                 pass
             def do_POST(self):
                 try:
-                    if self.path not in ("/v1/device","/v1/scene"):
+                    if self.path not in ("/v1/device","/v1/scene","/v1/scene-write"):
                         self.send_error(404);return
                     length=int(self.headers.get("Content-Length","0"))
-                    if not 0<length<=MAX_BODY or self.headers.get("Transfer-Encoding"):
+                    if not 0<length<=MAX_WIRE or self.headers.get("Transfer-Encoding"):
                         raise ValueError("length")
                     auth=self.headers.get("Authorization","")
                     if not auth.startswith("Bearer ") or len(auth)!=71:

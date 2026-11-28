@@ -68,6 +68,7 @@ ECO_STATUS="8d7e0072-6b5a-4c99-a110-4e454f4e0001"
 ECO_COMBAT="8d7e0073-6b5a-4c99-a110-4e454f4e0001"
 LAN_SERVICE="8d7e0080-6b5a-4c99-a110-4e454f4e0001"
 LAN_TICKET="8d7e0081-6b5a-4c99-a110-4e454f4e0001"
+LAN_WRITE="8d7e0082-6b5a-4c99-a110-4e454f4e0001"
 
 
 class NotPermitted(dbus.DBusException):
@@ -158,6 +159,8 @@ class Characteristic(Object):
                 raise InvalidArgs("offset")
             return byte_array(data[offset:])
         self.app.authorize(options,self.role)
+        if self.role=="lan_write":
+            return byte_array(bytes([1]) if int(options.get("offset",0))==0 else b"")
         if self.role=="lan_ticket":
             try:
                 data=self.app.lan.ticket(str(options.get("device")),self.app.transaction_owner)
@@ -364,6 +367,8 @@ class Application(dbus.service.Object):
         service=Service(self.bus,8,LAN_SERVICE)
         self.services.append(service)
         self.chars.append(Characteristic(self,0,LAN_TICKET,["read","encrypt-read"],"lan_ticket",service))
+        if self.scenes is not None:
+            self.chars.append(Characteristic(self,1,LAN_WRITE,["read","encrypt-read"],"lan_write",service))
 
     def lan_dispatch(self,token,endpoint,command):
         # HTTP worker never touches SQLite binding or business state directly.
@@ -374,7 +379,7 @@ class Application(dbus.service.Object):
                 if event.is_set() or self.lan.closed:
                     return False
                 path,key=self.lan.tickets.resolve(token)
-                self.authorize({"device":path},endpoint+"_control")
+                self.authorize({"device":path},"device_control" if endpoint=="device" else "scene_control")
                 if self.transaction_owner!=key:
                     raise PermissionError("identity changed")
                 self.feeding.expire()
@@ -383,11 +388,19 @@ class Application(dbus.service.Object):
                 target=self.device if endpoint=="device" else self.scenes
                 if target is None or (target.transfer and target.clock()-target.transfer["last"]<=60):
                     raise ValueError("busy")
-                revision=target.state["revision"]
-                data=target.command(command)
-                if target.state["revision"]!=revision:
-                    raise ValueError("read changed revision")
-                result.append({"revision":revision,"data":data})
+                if endpoint=="scene-write":
+                    if self.ota is not None and (self.ota.future is not None or self.ota.state.get("phase") in (1,2,3,4)):
+                        raise ValueError("resource busy")
+                    def execute(payload):
+                        data=target.command(payload)
+                        return {"revision":target.state["revision"],"data":data,"requestId":command["requestId"]}
+                    result.append(self.lan.writes.execute(key,command,execute))
+                else:
+                    revision=target.state["revision"]
+                    data=target.command(command)
+                    if target.state["revision"]!=revision:
+                        raise ValueError("read changed revision")
+                    result.append({"revision":revision,"data":data})
             except (ValueError,NotPermitted,PermissionError):
                 result.append(PermissionError("LAN request unavailable"))
             except Exception:
