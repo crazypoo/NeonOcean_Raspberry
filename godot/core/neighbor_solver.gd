@@ -84,7 +84,7 @@ func solve_one(index: int) -> void:
 
 # Native scan uses the same predicates as the grid path, in stable index order.
 # It returns old steering for unselected cohorts and does not touch world state.
-func solve_native(kernel,p: PackedVector2Array,v: PackedVector2Array,codes: PackedInt32Array,species: PackedInt32Array,masks: PackedInt32Array,tick: int,interval: int,force: bool) -> void:
+func solve_native(kernel,p: PackedVector2Array,v: PackedVector2Array,codes: PackedInt32Array,species: PackedInt32Array,masks: PackedInt32Array,tick: int,interval: int,force: bool) -> bool:
 	var started:=Time.get_ticks_usec()
 	force=force or results.size()!=p.size()
 	results.resize(p.size())
@@ -97,8 +97,10 @@ func solve_native(kernel,p: PackedVector2Array,v: PackedVector2Array,codes: Pack
 		native_flags[i]=int(predators[i])|int(hungry[i])<<1|int(schooling[i])<<2|int(escape[i])<<3|int(eligible[i])<<4|int(choose)<<5
 	var result: PackedVector3Array=kernel.neighbor_batch(p,v,codes,species,masks,native_flags,PackedVector3Array(results))
 	if result.size()!=p.size():
+		grid.rebuild(positions)
 		solve(tick,interval,force)
-		return
+		return false
 	for i in range(result.size()):
 		results[i]=result[i]
 	worker_us=Time.get_ticks_usec()-started
+	return true

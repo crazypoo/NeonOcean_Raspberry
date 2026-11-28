@@ -36,6 +36,10 @@ var decision_ids: Array=[]
 var food_by_kind: Dictionary={}
 var food_kind_grids: Dictionary={}
 var pursuit_cache: Dictionary={}
+var native_food_positions:=PackedVector2Array()
+var native_food_kinds:=PackedInt32Array()
+var native_food_used:=PackedInt32Array()
+var extended_backend:=false
 var food_query_us:=0
 var pursuit_us:=0
 var snapshot_us:=0
@@ -179,7 +183,12 @@ func static_profile(spec: Dictionary) -> Dictionary:
 	if not species_numbers.has(sid):
 		species_numbers[sid]=next_species_number
 		next_species_number+=1
-	cached={"spec":spec,"shape":code,"species":species_numbers[sid],"diet":diet,"mask":mask,"anchored":Behavior.ANCHORED.has(shape),"migratory":Behavior.MIGRATORY.has(shape),"predator":not diet.is_empty() and not Ecology.FILTER_FEEDERS.has(shape) and not Behavior.ANCHORED.has(shape),"producer":Ecology.PRODUCERS.has(shape),"school":bool(spec.get("school",false)),"breather":Behavior.BREATHERS.has(shape),"speed":float(spec.speed)}
+	var food_mask:=0
+	for kind in spec.food:
+		var food_code: int=FOOD_TYPES.find(kind)
+		if food_code>=0:
+			food_mask|=1<<food_code
+	cached={"food_mask":food_mask,"spec":spec,"shape":code,"species":species_numbers[sid],"diet":diet,"mask":mask,"anchored":Behavior.ANCHORED.has(shape),"migratory":Behavior.MIGRATORY.has(shape),"predator":not diet.is_empty() and not Ecology.FILTER_FEEDERS.has(shape) and not Behavior.ANCHORED.has(shape),"producer":Ecology.PRODUCERS.has(shape),"school":bool(spec.get("school",false)),"breather":Behavior.BREATHERS.has(shape),"speed":float(spec.speed)}
 	static_profiles[sid]=cached
 	return cached
 
@@ -192,23 +201,35 @@ func tick(dt: float = STEP) -> void:
 		fp.y = minf(SIZE.y - 26, fp.y + maxf(5.0,float(food.speed)+current.y) * dt)
 		fp.x = clampf(fp.x + (sin(elapsed + fp.y * 0.012) * 5.0 + current.x) * dt, 8, SIZE.x - 8)
 		food.pos = fp
+	extended_backend=native_motion.extended() and not parallel_neighbors
 	food_positions.clear()
 	food_by_kind.clear()
-	for i in range(foods.size()):
-		var food: Dictionary=foods[i]
-		food_positions.append(food.pos)
-		var kind: String=food.kind
-		if not food_by_kind.has(kind):
-			food_by_kind[kind]=[]
-		food_by_kind[kind].append(i)
-	# Per-food-kind index eliminates wrong-kind scanning under continuous feeding.
-	for kind in food_by_kind:
-		if not food_kind_grids.has(kind):
-			food_kind_grids[kind]=Grid.new()
-		var local: Array[Vector2]=[]
-		for i in food_by_kind[kind]:
-			local.append(food_positions[i])
-		food_kind_grids[kind].rebuild(local)
+	if extended_backend:
+		native_food_positions.resize(foods.size())
+		native_food_kinds.resize(foods.size())
+		native_food_used.resize(foods.size())
+		for i in range(foods.size()):
+			native_food_positions[i]=foods[i].pos
+			native_food_kinds[i]=FOOD_TYPES.find(foods[i].kind)
+			native_food_used[i]=int(foods[i].used)
+		extended_backend=native_motion.kernel.prepare_food(native_food_positions,native_food_kinds,native_food_used)
+	if not extended_backend:
+		for i in range(foods.size()):
+			var food: Dictionary=foods[i]
+			food_positions.append(food.pos)
+			var kind: String=food.kind
+			if not food_by_kind.has(kind):
+				food_by_kind[kind]=[]
+			food_by_kind[kind].append(i)
+		# Per-food-kind index eliminates wrong-kind scanning under continuous feeding.
+		for kind in food_by_kind:
+			if not food_kind_grids.has(kind):
+				food_kind_grids[kind]=Grid.new()
+			var local: Array[Vector2]=[]
+			for i in food_by_kind[kind]:
+				local.append(food_positions[i])
+			food_kind_grids[kind].rebuild(local)
+	var skipped_food_index:=extended_backend
 	var indexed:=Time.get_ticks_usec()
 	food_index_us=indexed-started
 	# Snapshot positions before decisions to avoid update-order bias in schooling.
@@ -271,7 +292,8 @@ func tick(dt: float = STEP) -> void:
 			native_positions[i]=c.pos
 			native_velocities[i]=c.vel
 		
-	grid.rebuild(positions)
+	if not extended_backend:
+		grid.rebuild(positions)
 	neighbor_solver.positions=positions
 	neighbor_solver.velocities=velocities
 	neighbor_solver.shapes=shapes
@@ -301,9 +323,28 @@ func tick(dt: float = STEP) -> void:
 	if native_ok and native_desired.size()==n:
 		native_backend=native_motion.backend
 	if native_ok and native_desired.size()==n and not parallel_neighbors:
-		neighbor_solver.solve_native(native_motion.kernel,native_positions,native_velocities,shape_codes,species_codes,diet_masks,decision_tick,decision_interval,invalidated)
+		extended_backend=neighbor_solver.solve_native(native_motion.kernel,native_positions,native_velocities,shape_codes,species_codes,diet_masks,decision_tick,decision_interval,invalidated) and extended_backend
 	else:
+		extended_backend=false
+		grid.rebuild(positions)
 		neighbor_solver.solve(decision_tick,decision_interval,invalidated)
+	if skipped_food_index and not extended_backend:
+		for i in range(foods.size()):
+			var food: Dictionary=foods[i]
+			food_positions.append(food.pos)
+			var kind: String=food.kind
+			if not food_by_kind.has(kind):
+				food_by_kind[kind]=[]
+			food_by_kind[kind].append(i)
+		# Per-food-kind index eliminates wrong-kind scanning under continuous feeding.
+		for kind in food_by_kind:
+			if not food_kind_grids.has(kind):
+				food_kind_grids[kind]=Grid.new()
+			var local: Array[Vector2]=[]
+			for i in food_by_kind[kind]:
+				local.append(food_positions[i])
+			food_kind_grids[kind].rebuild(local)
+		native_backend="gdscript"
 	native_us=Time.get_ticks_usec()-native_started if native_ok else 0
 	behavior_us=0
 	integration_us=0
@@ -360,13 +401,16 @@ func tick(dt: float = STEP) -> void:
 				if invalidated or (decision_tick+index)%decision_interval==0 or (target_index>=0 and (target_index>=positions.size() or p.distance_squared_to(positions[target_index])>=32400.0)):
 					var closest:=32400.0
 					target_index=-1
-					for j in grid.cached_nearby(p,180.0):
-						if j==index or species_ids[j]==species_ids[index] or not shape_diets[index].has(shapes[j]):
-							continue
-						var dist: float=p.distance_squared_to(positions[j])
-						if dist<closest:
-							closest=dist
-							target_index=j
+					if extended_backend:
+						target_index=native_motion.kernel.nearest_prey(index)
+					else:
+						for j in grid.cached_nearby(p,180.0):
+							if j==index or species_ids[j]==species_ids[index] or not shape_diets[index].has(shapes[j]):
+								continue
+							var dist: float=p.distance_squared_to(positions[j])
+							if dist<closest:
+								closest=dist
+								target_index=j
 					pursuit_cache[c.uuid]=target_index
 				if target_index>=0:
 					desired=(positions[target_index]-p).normalized()*speed*1.3
@@ -384,25 +428,32 @@ func tick(dt: float = STEP) -> void:
 			var retreat_goal: Dictionary = ecology.territory.goal(c)
 			desired=(Vector2(retreat_goal.pos)-p).limit_length(speed*1.2)
 			c.action="retreat"
+		var best_index_native: int=-1
 		var target: Dictionary = {}
 		var best := 260.0 * 260.0
 		if not foods.is_empty() and not spec.food.is_empty() and not offscreen and not fleeing and c.action not in ["surface","retreat"] and float(c.satiety) < 95.0:
 			var food_started:=Time.get_ticks_usec()
-			var best_index:=2147483647
-			for kind in spec.food:
-				if not food_by_kind.has(kind):
-					continue
-				var indices: Array=food_by_kind[kind]
-				for local_index in food_kind_grids[kind].cached_nearby(p,260.0):
-					var food_index: int=indices[local_index]
-					var food: Dictionary=foods[food_index]
-					if food.used:
+			if extended_backend:
+				var chosen: int=native_motion.kernel.nearest_food(p,profile.food_mask)
+				if chosen>=0:
+					target=foods[chosen]
+					best_index_native=chosen
+			else:
+				var best_index:=2147483647
+				for kind in spec.food:
+					if not food_by_kind.has(kind):
 						continue
-					var distance_sq: float=p.distance_squared_to(food.pos)
-					if distance_sq<best or (distance_sq==best and not target.is_empty() and food_index<best_index):
-						best=distance_sq
-						best_index=food_index
-						target=food
+					var indices: Array=food_by_kind[kind]
+					for local_index in food_kind_grids[kind].cached_nearby(p,260.0):
+						var food_index: int=indices[local_index]
+						var food: Dictionary=foods[food_index]
+						if food.used:
+							continue
+						var distance_sq: float=p.distance_squared_to(food.pos)
+						if distance_sq<best or (distance_sq==best and not target.is_empty() and food_index<best_index):
+							best=distance_sq
+							best_index=food_index
+							target=food
 			food_query_us+=Time.get_ticks_usec()-food_started
 		if not target.is_empty():
 			var fp: Vector2 = target.pos
@@ -411,6 +462,8 @@ func tick(dt: float = STEP) -> void:
 				c.action = "feed"
 			if p.distance_to(fp) < 24.0 * maxf(0.6, float(spec.scale)):
 				target.used = true
+				if extended_backend:
+					native_motion.kernel.consume_food(best_index_native)
 				consumed += 1
 				if life.mode!="view":
 					ecology.add_waste(p,0.12)
@@ -436,28 +489,33 @@ func tick(dt: float = STEP) -> void:
 		# Habitat bands are logical world coordinates. Migrants wrap only beyond both hidden margins.
 		var low: float = float(spec.min_y)
 		var high: float = float(spec.max_y)
-		if not migratory and not anchored:
-			if p.x < 95.0:
-				desired.x = maxf(desired.x, speed)
-			elif p.x > SIZE.x - 95.0:
-				desired.x = minf(desired.x, -speed)
-		if p.y < low:
-			desired.y += (low - p.y) * 2.0
-		elif p.y > high:
-			desired.y -= (p.y - high) * 2.0
-		if not anchored:
-			desired += current
-		if anchored:
-			desired = Vector2.ZERO
-			v = Vector2.ZERO
-		v = v.lerp(desired.limit_length(speed * (1.8 if fleeing else 1.3)), minf(1.0, local_dt * 2.5))
-		p += v * local_dt
-		var bounds: Vector2 = Behavior.bounds(shape)
-		if migratory:
-			p.x = wrapf(p.x, bounds.x, bounds.y)
+		if extended_backend:
+			var integrated: PackedVector2Array=native_motion.kernel.integrate(p,v,desired,current,speed,local_dt,low,high,int(anchored)|int(migratory)<<1|int(fleeing)<<2)
+			p=integrated[0]
+			v=integrated[1]
 		else:
-			p.x = clampf(p.x, bounds.x, bounds.y)
-		p.y = clampf(p.y, low, high)
+			if not migratory and not anchored:
+				if p.x < 95.0:
+					desired.x = maxf(desired.x, speed)
+				elif p.x > SIZE.x - 95.0:
+					desired.x = minf(desired.x, -speed)
+			if p.y < low:
+				desired.y += (low - p.y) * 2.0
+			elif p.y > high:
+				desired.y -= (p.y - high) * 2.0
+			if not anchored:
+				desired += current
+			if anchored:
+				desired = Vector2.ZERO
+				v = Vector2.ZERO
+			v = v.lerp(desired.limit_length(speed * (1.8 if fleeing else 1.3)), minf(1.0, local_dt * 2.5))
+			p += v * local_dt
+			var bounds: Vector2 = Behavior.bounds(shape)
+			if migratory:
+				p.x = wrapf(p.x, bounds.x, bounds.y)
+			else:
+				p.x = clampf(p.x, bounds.x, bounds.y)
+			p.y = clampf(p.y, low, high)
 		c.pos = p
 		c.vel = v
 		if absf(v.x) > 3.0:

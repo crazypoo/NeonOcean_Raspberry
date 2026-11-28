@@ -9,15 +9,50 @@
 using namespace godot;
 class NeonMotionKernel : public RefCounted {
     GDCLASS(NeonMotionKernel,RefCounted)
+    neon::Snapshot world;
+    std::array<neon::V,180> food_pos{};
+    std::array<int,180> food_kind{};
+    std::array<bool,180> food_used{};
+    int food_count=0;
 protected:
     static void _bind_methods(){
+        ClassDB::bind_method(D_METHOD("prepare_food","positions","kinds","used"),&NeonMotionKernel::prepare_food);
+        ClassDB::bind_method(D_METHOD("nearest_food","position","mask"),&NeonMotionKernel::nearest_food);
+        ClassDB::bind_method(D_METHOD("consume_food","index"),&NeonMotionKernel::consume_food);
+        ClassDB::bind_method(D_METHOD("nearest_prey","index"),&NeonMotionKernel::nearest_prey);
+        ClassDB::bind_method(D_METHOD("integrate","position","velocity","desired","current","speed","dt","low","high","flags"),&NeonMotionKernel::integrate);
         ClassDB::bind_method(D_METHOD("api_version"),&NeonMotionKernel::api_version);
         ClassDB::bind_method(D_METHOD("backend"),&NeonMotionKernel::backend);
         ClassDB::bind_method(D_METHOD("desired_batch","shapes","speeds","phases","dirs","now"),&NeonMotionKernel::desired_batch);
         ClassDB::bind_method(D_METHOD("neighbor_batch","positions","velocities","shapes","species","diets","flags","previous"),&NeonMotionKernel::neighbor_batch);
     }
 public:
-    int api_version()const{return 1;}
+    int api_version()const{return 2;}
+    bool prepare_food(const PackedVector2Array &positions,const PackedInt32Array &kinds,const PackedInt32Array &used){
+        food_count=0;int n=positions.size();if(n>180||kinds.size()!=n||used.size()!=n)return false;
+        for(int i=0;i<n;++i){if(kinds[i]<0||kinds[i]>4||!positions[i].is_finite())return false;food_pos[i]={positions[i].x,positions[i].y};food_kind[i]=kinds[i];food_used[i]=used[i]!=0;}
+        food_count=n;return true;
+    }
+    int nearest_food(Vector2 p,int mask)const{
+        float best=67600.f;int index=-1;
+        for(int i=0;i<food_count;++i){if(food_used[i]||!(mask&(1<<food_kind[i])))continue;float dx=food_pos[i].x-p.x,dy=food_pos[i].y-p.y,d=dx*dx+dy*dy;if(d<best){best=d;index=i;}}
+        return index;
+    }
+    void consume_food(int index){if(index>=0&&index<food_count)food_used[index]=true;}
+    int nearest_prey(int i)const{
+        if(i<0||i>=world.n)return -1;float best=32400.f;int index=-1;
+        for(int j=0;j<world.n;++j){if(j==i||world.species[j]==world.species[i]||!(uint32_t(world.diet[i])&(1u<<world.shape[j])))continue;float dx=world.x[j]-world.x[i],dy=world.y[j]-world.y[i],d=dx*dx+dy*dy;if(d<best){best=d;index=j;}}
+        return index;
+    }
+    PackedVector2Array integrate(Vector2 p,Vector2 v,Vector2 desired,Vector2 current,double speed,double dt,double low,double high,int flags)const{
+        bool anchored=flags&1,migratory=flags&2,fleeing=flags&4;
+        if(!migratory&&!anchored){if(p.x<95)desired.x=std::max(desired.x,float(speed));else if(p.x>1185)desired.x=std::min(desired.x,float(-speed));}
+        if(p.y<low)desired.y+=(low-p.y)*2;else if(p.y>high)desired.y-=(p.y-high)*2;
+        if(!anchored)desired+=current;else{desired=Vector2();v=Vector2();}
+        v=v.lerp(desired.limit_length(speed*(fleeing?1.8:1.3)),std::min(1.0,dt*2.5));p+=v*dt;
+        if(migratory){double x=std::fmod(double(p.x)+640.0,2560.0);if(x<0)x+=2560.0;p.x=x-640.0;}else p.x=std::clamp(p.x,12.f,1268.f);
+        p.y=std::clamp(p.y,float(low),float(high));PackedVector2Array result;result.append(p);result.append(v);return result;
+    }
     String backend()const{
 #if defined(__aarch64__) && defined(__ARM_NEON)
         return "arm64-neon";
@@ -39,7 +74,7 @@ public:
         PackedVector3Array out;
         int n=positions.size();
         if(n<0||n>neon::capacity||velocities.size()!=n||shapes.size()!=n||species.size()!=n||diets.size()!=n||flags.size()!=n||previous.size()!=n)return out;
-        neon::Snapshot s;s.n=n;
+        auto &s=world;s.n=n;
         for(int i=0;i<n;++i){
             if(shapes[i]<0||shapes[i]>22||!positions[i].is_finite()||!velocities[i].is_finite())return out;
             s.x[i]=positions[i].x;s.y[i]=positions[i].y;s.vx[i]=velocities[i].x;s.vy[i]=velocities[i].y;

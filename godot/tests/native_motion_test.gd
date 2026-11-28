@@ -92,5 +92,21 @@ func _initialize() -> void:
 		push_error("malformed native arrays not rejected")
 		quit(1)
 		return
+	if native.extended():
+		var ok: bool=native.kernel.prepare_food(PackedVector2Array([Vector2(1,0),Vector2(2,0),Vector2(1,0)]),PackedInt32Array([0,1,0]),PackedInt32Array([0,0,0]))
+		if not ok or native.kernel.nearest_food(Vector2.ZERO,1)!=0:
+			push_error("native nearest food")
+			quit(1)
+			return
+		native.kernel.consume_food(0)
+		if native.kernel.nearest_food(Vector2.ZERO,1)!=2:
+			push_error("native food consumption order")
+			quit(1)
+			return
+		var motion: PackedVector2Array=native.kernel.integrate(Vector2(1919,300),Vector2(90,0),Vector2(90,0),Vector2.ZERO,90.0,1.0/30.0,10.0,600.0,2)
+		if motion.size()!=2 or absf(motion[0].x+638.0)>0.01:
+			push_error("native migration wrap")
+			quit(1)
+			return
 	print("native all species/neighbor parity: PASS (",native.backend,")")
 	quit()

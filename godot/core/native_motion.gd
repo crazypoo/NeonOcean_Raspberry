@@ -11,8 +11,11 @@ func start() -> void:
 		GDExtensionManager.load_extension(path)
 	if ClassDB.class_exists("NeonMotionKernel"):
 		var candidate=ClassDB.instantiate("NeonMotionKernel")
-		if candidate!=null and candidate.api_version()==1:
+		if candidate!=null and candidate.api_version() in [1,2]:
 			kernel=candidate
 			backend=kernel.backend()
 func active() -> bool:
 	return kernel!=null
+
+func extended() -> bool:
+	return active() and kernel.api_version()>=2 and OS.get_environment("NEONOCEAN_NATIVE_EXTENDED")!="0"
