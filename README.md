@@ -32,3 +32,6 @@ See [setup](docs/BLE_SETUP.md) and [wire protocol](docs/BLE_PROTOCOL_V1.md). Use
 
 ## Phase 03 resource OTA
 See [OTA setup and package builder](docs/OTA_SETUP.md) and [wire protocol](docs/OTA_PROTOCOL_V1.md). OTA is disabled unless an operator provisions a trusted Ed25519 public key; standalone visual preview and BLE feeding remain usable. Existing built-in resources require no key.
+
+## Phase 04 world preview
+23 built-in resource categories, 73 initial individuals/colonies, world X range -640..1920 for migratory species. F3 displays visible/world counts. Behavior is nonlethal and simplified; Phase 05/06 add life, reproduction and food web.

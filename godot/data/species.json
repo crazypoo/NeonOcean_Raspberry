@@ -24,7 +24,8 @@
     ],
     "count": 1,
     "min_y": 240,
-    "max_y": 570
+    "max_y": 570,
+    "school": false
   },
   {
     "id": "orca",
@@ -35,9 +36,10 @@
     "food": [
       "meat"
     ],
-    "count": 1,
-    "min_y": 125,
-    "max_y": 380
+    "count": 2,
+    "min_y": 55,
+    "max_y": 380,
+    "school": true
   },
   {
     "id": "blue_whale",
@@ -49,8 +51,9 @@
       "krill"
     ],
     "count": 1,
-    "min_y": 95,
-    "max_y": 280
+    "min_y": 45,
+    "max_y": 280,
+    "school": false
   },
   {
     "id": "dolphin",
@@ -62,8 +65,9 @@
       "meat"
     ],
     "count": 2,
-    "min_y": 100,
-    "max_y": 370
+    "min_y": 45,
+    "max_y": 370,
+    "school": true
   },
   {
     "id": "seal",
@@ -75,8 +79,9 @@
       "meat"
     ],
     "count": 1,
-    "min_y": 210,
-    "max_y": 490
+    "min_y": 45,
+    "max_y": 490,
+    "school": false
   },
   {
     "id": "squid",
@@ -89,7 +94,8 @@
     ],
     "count": 2,
     "min_y": 180,
-    "max_y": 510
+    "max_y": 510,
+    "school": false
   },
   {
     "id": "shrimp",
@@ -102,7 +108,8 @@
     ],
     "count": 4,
     "min_y": 590,
-    "max_y": 660
+    "max_y": 660,
+    "school": false
   },
   {
     "id": "jellyfish",
@@ -115,6 +122,204 @@
     ],
     "count": 3,
     "min_y": 110,
-    "max_y": 470
+    "max_y": 470,
+    "school": false
+  },
+  {
+    "id": "clownfish",
+    "shape": "clownfish",
+    "color": "#FF9C53",
+    "scale": 0.54,
+    "speed": 48,
+    "food": [
+      "flake"
+    ],
+    "count": 3,
+    "school": true,
+    "min_y": 360,
+    "max_y": 570
+  },
+  {
+    "id": "seahorse",
+    "shape": "seahorse",
+    "color": "#F5D278",
+    "scale": 0.58,
+    "speed": 22,
+    "food": [
+      "shrimp",
+      "plankton"
+    ],
+    "count": 2,
+    "school": false,
+    "min_y": 400,
+    "max_y": 615
+  },
+  {
+    "id": "octopus",
+    "shape": "octopus",
+    "color": "#F48EBA",
+    "scale": 0.75,
+    "speed": 32,
+    "food": [
+      "shrimp",
+      "meat"
+    ],
+    "count": 2,
+    "school": false,
+    "min_y": 500,
+    "max_y": 655
+  },
+  {
+    "id": "krill",
+    "shape": "krill",
+    "color": "#F28F9A",
+    "scale": 0.22,
+    "speed": 36,
+    "food": [
+      "plankton"
+    ],
+    "count": 6,
+    "school": true,
+    "min_y": 130,
+    "max_y": 500
+  },
+  {
+    "id": "crab",
+    "shape": "crab",
+    "color": "#FF735E",
+    "scale": 0.63,
+    "speed": 26,
+    "food": [
+      "flake",
+      "shrimp"
+    ],
+    "count": 2,
+    "school": false,
+    "min_y": 645,
+    "max_y": 670
+  },
+  {
+    "id": "hermit_crab",
+    "shape": "hermit",
+    "color": "#F9BC77",
+    "scale": 0.58,
+    "speed": 18,
+    "food": [
+      "flake"
+    ],
+    "count": 2,
+    "school": false,
+    "min_y": 650,
+    "max_y": 670
+  },
+  {
+    "id": "sea_turtle",
+    "shape": "turtle",
+    "color": "#75E9A2",
+    "scale": 0.92,
+    "speed": 39,
+    "food": [
+      "plankton",
+      "shrimp"
+    ],
+    "count": 1,
+    "school": false,
+    "min_y": 45,
+    "max_y": 480
+  },
+  {
+    "id": "coral",
+    "shape": "coral",
+    "color": "#FF7CB7",
+    "scale": 0.8,
+    "speed": 5,
+    "food": [
+      "plankton"
+    ],
+    "count": 2,
+    "school": false,
+    "min_y": 665,
+    "max_y": 665
+  },
+  {
+    "id": "sea_anemone",
+    "shape": "anemone",
+    "color": "#C786FF",
+    "scale": 0.72,
+    "speed": 5,
+    "food": [
+      "plankton",
+      "shrimp"
+    ],
+    "count": 2,
+    "school": false,
+    "min_y": 645,
+    "max_y": 645
+  },
+  {
+    "id": "starfish",
+    "shape": "starfish",
+    "color": "#FFD078",
+    "scale": 0.58,
+    "speed": 9,
+    "food": [
+      "flake"
+    ],
+    "count": 2,
+    "school": false,
+    "min_y": 650,
+    "max_y": 670
+  },
+  {
+    "id": "sea_snail",
+    "shape": "snail",
+    "color": "#B2E0F6",
+    "scale": 0.49,
+    "speed": 7,
+    "food": [
+      "flake"
+    ],
+    "count": 2,
+    "school": false,
+    "min_y": 655,
+    "max_y": 670
+  },
+  {
+    "id": "seaweed",
+    "shape": "seaweed",
+    "color": "#3BE5A0",
+    "scale": 0.85,
+    "speed": 5,
+    "food": [],
+    "count": 3,
+    "school": false,
+    "min_y": 675,
+    "max_y": 675
+  },
+  {
+    "id": "phytoplankton",
+    "shape": "phyto",
+    "color": "#8BEF87",
+    "scale": 0.2,
+    "speed": 9,
+    "food": [],
+    "count": 4,
+    "school": false,
+    "min_y": 90,
+    "max_y": 330
+  },
+  {
+    "id": "zooplankton",
+    "shape": "zoo",
+    "color": "#B9F1FF",
+    "scale": 0.22,
+    "speed": 15,
+    "food": [
+      "plankton"
+    ],
+    "count": 4,
+    "school": false,
+    "min_y": 120,
+    "max_y": 490
   }
 ]

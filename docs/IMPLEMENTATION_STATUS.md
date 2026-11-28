@@ -31,3 +31,6 @@ No Godot executable or Raspberry Pi hardware was available in the authoring envi
 - Follow-up: staged part filenames are transfer-specific; metadata switch precedes old part cleanup. Catalog pagination and stable species-key selection support browsing/rollback beyond the latest transfer. Tests are authored; actual runtime verification status must be recorded separately.
 
 - Python CI verified 16/16 tests passing (8 feeding + 8 OTA), compileall passed, on commit d88ba1c03a350b3780d572b1043d302a01841e61: https://github.com/crazypoo/NeonOcean_Raspberry/actions/runs/46145097943. Godot headless CI added for further verification; Pi/phone remain untested.
+
+## Phase 04 — species/world expansion (implementation)
+23 bundled resource definitions; profile-based movement, 2D spatial grid, hidden migration margins and reduced-rate offscreen updates. New shape IDs require resource engine compatibility 1.1.0; existing Phase 03 wire format unchanged. More details in docs/PHASE_04.md. Pending CI and Pi hardware acceptance.

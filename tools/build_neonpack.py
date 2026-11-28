@@ -6,7 +6,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from services.neonpack import canonical, strict_json, validate_spec, verify_pack, version
+from services.neonpack import canonical, strict_json, validate_spec, verify_pack, version, LEGACY_SHAPES
 
 
 def build(spec_path, output, private_key, public_key, package_version, dependencies=None):
@@ -16,7 +16,7 @@ def build(spec_path, output, private_key, public_key, package_version, dependenc
     payload = canonical(spec)
     manifest = canonical({"schemaVersion": 1, "packageType": "creature",
                           "speciesId": spec["id"], "packageVersion": package_version,
-                          "minEngineVersion": "1.0.0", "dependencies": dependencies or {},
+                          "minEngineVersion": "1.0.0" if spec["shape"] in LEGACY_SHAPES else "1.1.0", "dependencies": dependencies or {},
                           "files": {"creature.json": hashlib.sha256(payload).hexdigest()}})
     output = Path(output)
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:

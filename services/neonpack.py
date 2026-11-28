@@ -15,11 +15,10 @@ MAX_JSON = 16 * 1024
 MAX_REGISTRY = 512 * 1024
 MAX_SPECIES = 64
 MAX_VERSIONS = 4
-ENGINE = (1, 0, 0)
-BUILTINS = frozenset(("neon_fish", "shark", "orca", "blue_whale", "dolphin",
-                      "seal", "squid", "shrimp", "jellyfish"))
-SHAPES = frozenset(("fish", "shark", "orca", "whale", "dolphin", "seal",
-                    "squid", "shrimp", "jelly"))
+ENGINE = (1, 1, 0)
+LEGACY_SHAPES = frozenset(("fish", "shark", "orca", "whale", "dolphin", "seal", "squid", "shrimp", "jelly"))
+BUILTINS = frozenset(["neon_fish","shark","orca","blue_whale","dolphin","seal","squid","shrimp","jellyfish","clownfish","seahorse","octopus","krill","crab","hermit_crab","sea_turtle","coral","sea_anemone","starfish","sea_snail","seaweed","phytoplankton","zooplankton"])
+SHAPES = frozenset(["fish","shark","orca","whale","dolphin","seal","squid","shrimp","jelly","clownfish","seahorse","octopus","krill","crab","hermit","turtle","coral","anemone","starfish","snail","seaweed","phyto","zoo"])
 FOODS = frozenset(("flake", "meat", "krill", "shrimp", "plankton"))
 NAMES = frozenset(("manifest.json", "creature.json", "signature.bin"))
 
@@ -77,7 +76,7 @@ def validate_spec(spec, expected):
     require(type(spec["count"]) is int and 0 <= spec["count"] <= 12, "invalid spawn count")
     require(type(spec["school"]) is bool, "invalid schooling flag")
     food = spec["food"]
-    require(isinstance(food, list) and 1 <= len(food) <= 5 and
+    require(isinstance(food, list) and (1 <= len(food) <= 5 or (not food and spec["shape"] in ("seaweed", "phyto"))) and
             all(isinstance(f, str) and f in FOODS for f in food) and len(set(food)) == len(food),
             "invalid food")
     return spec
@@ -134,6 +133,7 @@ def verify_pack(path, public_key):
         require(manifest["files"] == {"creature.json": hashlib.sha256(payload).hexdigest()},
                 "payload hash mismatch")
         spec = validate_spec(strict_json(payload), sid)
+        require(spec["shape"] in LEGACY_SHAPES or version(manifest["minEngineVersion"]) >= (1, 1, 0), "new shape requires engine 1.1.0")
     return {"speciesId": sid, "version": manifest["packageVersion"], "sha256": digest,
             "dependencies": deps, "spec": spec}
 
@@ -185,7 +185,7 @@ class Registry:
             record = item["versions"][item["active"]]
             for dep, minimum in record["dependencies"].items():
                 if dep in BUILTINS:
-                    actual = ENGINE
+                    actual = (1, 0, 0) if dep in ("neon_fish", "shark", "orca", "blue_whale", "dolphin", "seal", "squid", "shrimp", "jellyfish") else (1, 1, 0)
                 else:
                     other = entries.get(dep)
                     require(other is not None and other["active"] is not None, "dependency absent: " + dep)

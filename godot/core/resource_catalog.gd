@@ -1,8 +1,8 @@
 extends RefCounted
 ## Read the atomically published, validated registry, never the ZIP or executable code.
 const MAX_REGISTRY := 524288
-const SHAPES := ["fish", "shark", "orca", "whale", "dolphin", "seal", "squid", "shrimp", "jelly"]
-const BUILTINS := ["neon_fish", "shark", "orca", "blue_whale", "dolphin", "seal", "squid", "shrimp", "jellyfish"]
+const SHAPES := ["fish","shark","orca","whale","dolphin","seal","squid","shrimp","jelly","clownfish","seahorse","octopus","krill","crab","hermit","turtle","coral","anemone","starfish","snail","seaweed","phyto","zoo"]
+const BUILTINS := ["neon_fish","shark","orca","blue_whale","dolphin","seal","squid","shrimp","jellyfish","clownfish","seahorse","octopus","krill","crab","hermit_crab","sea_turtle","coral","sea_anemone","starfish","sea_snail","seaweed","phytoplankton","zooplankton"]
 var sim
 var path: String = ""
 var timer: float = 0.0
@@ -40,7 +40,9 @@ func refresh() -> void:
 		return
 	for sid in entries:
 		var item = entries[sid]
-		if not item is Dictionary or BUILTINS.has(sid):
+		if BUILTINS.has(sid):
+			continue # Earlier custom ID is shadowed by the new bundled species.
+		if not item is Dictionary:
 			return
 		if item.get("active") == null:
 			continue

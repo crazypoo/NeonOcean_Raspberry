@@ -1,6 +1,9 @@
 extends RefCounted
 ## Fixed-step state, independent of rendering. All coordinates are logical pixels.
 signal ocean_event(event: Dictionary)
+const Grid = preload("res://core/spatial_grid.gd")
+const Behavior = preload("res://core/ocean_behavior.gd")
+var grid = Grid.new()
 const SIZE := Vector2(1280, 720)
 const STEP := 1.0 / 30.0
 const MAX_FOOD := 180
@@ -35,7 +38,7 @@ func _spawn_species(spec: Dictionary) -> void:
 	for i in range(count):
 		var pos := Vector2(rng.randf_range(100, SIZE.x - 100), rng.randf_range(float(spec.min_y), float(spec.max_y)))
 		var dir := -1.0 if rng.randf() < 0.5 else 1.0
-		creatures.append({"id": next_id, "spec": spec, "pos": pos, "vel": Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 65.0, "last_expression": -10.0})
+		creatures.append({"id": next_id, "spec": spec, "pos": pos, "vel": Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 65.0, "last_expression": -10.0, "offscreen_dt": 0.0, "last_action": -100.0, "action": "cruise"})
 		next_id += 1
 
 func apply_installed_species(specs: Dictionary) -> void:
@@ -51,6 +54,13 @@ func apply_installed_species(specs: Dictionary) -> void:
 		if not found and not installed_specs.has(sid):
 			_spawn_species(spec)
 	installed_specs = specs.duplicate(true)
+
+func visible_count() -> int:
+	var result := 0
+	for c in creatures:
+		if Behavior.visible(c.pos):
+			result += 1
+	return result
 
 func drop_food(x: float, count: int = 8, kind: String = "flake") -> int:
 	if not FOOD_TYPES.has(kind) or not is_finite(x):
@@ -74,29 +84,47 @@ func tick(dt: float = STEP) -> void:
 	for c in creatures:
 		positions.append(c.pos)
 		velocities.append(c.vel)
+	grid.rebuild(positions)
 	for index in range(creatures.size()):
 		var c: Dictionary = creatures[index]
 		var p: Vector2 = positions[index]
 		var v: Vector2 = velocities[index]
 		var spec: Dictionary = c.spec
 		var speed: float = float(spec.speed)
-		var desired := Vector2(float(c.dir) * speed, sin(elapsed * 0.8 + float(c.phase)) * speed * 0.28)
+		var shape: String = spec.shape
+		var anchored: bool = Behavior.ANCHORED.has(shape)
+		var migratory: bool = Behavior.MIGRATORY.has(shape)
+		var local_dt: float = dt
+		var offscreen: bool = not Behavior.visible(p, 250.0)
+		if offscreen:
+			c.offscreen_dt += dt
+			if float(c.offscreen_dt) < 0.19:
+				continue
+			local_dt = float(c.offscreen_dt)
+			c.offscreen_dt = 0.0
+		else:
+			local_dt += float(c.offscreen_dt)
+			c.offscreen_dt = 0.0
+		var desired: Vector2 = Behavior.desired(c, elapsed)
+		c.action = "cruise"
+		if anchored:
+			c.action = "anchored"
 		var fleeing := false
-		if bool(spec.get("school", false)):
+		if not offscreen and not anchored and (bool(spec.get("school", false)) or shape == "squid") :
 			var near_count := 0
 			var center := Vector2.ZERO
 			var alignment := Vector2.ZERO
 			var repel := Vector2.ZERO
-			for j in range(creatures.size()):
+			for j in grid.nearby(p, 165.0):
 				if j == index:
 					continue
 				var offset: Vector2 = positions[j] - p
 				var distance: float = offset.length()
 				var other: Dictionary = creatures[j]
-				if other.spec.id == "shark" and distance < 165.0 and distance > 0.01:
+				if not Behavior.PREDATORS.has(shape) and Behavior.PREDATORS.has(other.spec.shape) and distance < 165.0 and distance > 0.01:
 					desired -= offset.normalized() * (165.0 - distance) * 1.8
 					fleeing = true
-				if other.spec.id != spec.id or distance >= 115.0:
+				if not bool(spec.get("school", false)) or other.spec.id != spec.id or distance >= 115.0:
 					continue
 				near_count += 1
 				center += positions[j]
@@ -105,9 +133,32 @@ func tick(dt: float = STEP) -> void:
 					repel -= offset.normalized() * (38.0 - distance)
 			if near_count > 0:
 				desired += (center / near_count - p) * 0.6 + (alignment / near_count - v) * 0.7 + repel * 2.0
+		if fleeing:
+			c.action = "escape"
+			if shape == "squid" and elapsed - float(c.last_action) > 6.0:
+				c.last_action = elapsed
+				ocean_event.emit({"type":"creature.escape.ink", "id":c.id, "position":p, "text":"*ink*"})
+		# Nonlethal pursuit only; actual predation is Phase 06.
+		if not offscreen and Behavior.PREDATORS.has(shape) and float(c.satiety) < 80.0:
+			var closest := 180.0 * 180.0
+			for j in grid.nearby(p, 180.0):
+				if j == index or not ["fish", "clownfish", "krill", "squid"].has(creatures[j].spec.shape):
+					continue
+				var dist: float = p.distance_squared_to(positions[j])
+				if dist < closest:
+					closest = dist
+					desired = (positions[j] - p).normalized() * speed * 1.3
+					c.action = "pursuit"
+		# Periodic surface visit (visual, not respiratory physiology).
+		if Behavior.BREATHERS.has(shape) and fposmod(elapsed + float(c.phase) * 4.0, 28.0) < 6.0:
+			desired.y = -speed
+			c.action = "surface"
+			if not offscreen and p.y <= float(spec.min_y) + 12.0 and elapsed - float(c.last_action) > 20.0:
+				c.last_action = elapsed
+				ocean_event.emit({"type":"creature.surface", "id":c.id, "position":p, "text":"puff"})
 		var target: Dictionary = {}
 		var best := 260.0 * 260.0
-		if not fleeing and float(c.satiety) < 95.0:
+		if not offscreen and not fleeing and c.action != "surface" and float(c.satiety) < 95.0:
 			for food in foods:
 				if food.used or not spec.food.has(food.kind):
 					continue
@@ -117,7 +168,9 @@ func tick(dt: float = STEP) -> void:
 					target = food
 		if not target.is_empty():
 			var fp: Vector2 = target.pos
-			desired = (fp - p).normalized() * speed * 1.25
+			if not anchored:
+				desired = (fp - p).normalized() * speed * 1.25
+				c.action = "feed"
 			if p.distance_to(fp) < 24.0 * maxf(0.6, float(spec.scale)):
 				target.used = true
 				consumed += 1
@@ -125,24 +178,32 @@ func tick(dt: float = STEP) -> void:
 				if elapsed - float(c.last_expression) > 1.5:
 					c.last_expression = elapsed
 					ocean_event.emit({"type":"creature.feeding.success", "id":c.id, "position":p, "text":"gulp" if rng.randf() < 0.5 else "*chomp*"})
-		# Keep the demo within a visible habitat; offscreen world is a later milestone.
+		# Habitat bands are logical world coordinates. Migrants wrap only beyond both hidden margins.
 		var low: float = float(spec.min_y)
 		var high: float = float(spec.max_y)
-		if p.x < 95.0:
-			desired.x = maxf(desired.x, speed)
-		elif p.x > SIZE.x - 95.0:
-			desired.x = minf(desired.x, -speed)
+		if not migratory and not anchored:
+			if p.x < 95.0:
+				desired.x = maxf(desired.x, speed)
+			elif p.x > SIZE.x - 95.0:
+				desired.x = minf(desired.x, -speed)
 		if p.y < low:
 			desired.y += (low - p.y) * 2.0
 		elif p.y > high:
 			desired.y -= (p.y - high) * 2.0
-		v = v.lerp(desired.limit_length(speed * (1.8 if fleeing else 1.3)), minf(1.0, dt * 2.5))
-		p += v * dt
-		p.x = clampf(p.x, 12, SIZE.x - 12)
-		p.y = clampf(p.y, low - 15.0, high + 15.0)
+		if anchored:
+			desired = Vector2.ZERO
+			v = Vector2.ZERO
+		v = v.lerp(desired.limit_length(speed * (1.8 if fleeing else 1.3)), minf(1.0, local_dt * 2.5))
+		p += v * local_dt
+		var bounds: Vector2 = Behavior.bounds(shape)
+		if migratory:
+			p.x = wrapf(p.x, bounds.x, bounds.y)
+		else:
+			p.x = clampf(p.x, bounds.x, bounds.y)
+		p.y = clampf(p.y, low, high)
 		c.pos = p
 		c.vel = v
 		if absf(v.x) > 3.0:
 			c.dir = signf(v.x)
-		c.satiety = maxf(0.0, float(c.satiety) - dt * 0.025)
+		c.satiety = maxf(0.0, float(c.satiety) - local_dt * 0.025)
 	foods = foods.filter(func(f: Dictionary) -> bool: return not f.used and float(f.age) < 35.0)

@@ -12,7 +12,7 @@ func _initialize() -> void:
 	var a = Simulation.new()
 	var b = Simulation.new()
 	check(a.setup(17) and b.setup(17), "catalog loads")
-	check(a.creatures.size() == 35, "expected initial population")
+	check(a.creatures.size() == 73, "expected initial population")
 	check(a.creatures[0].pos == b.creatures[0].pos, "seed reproducibility")
 	check(a.drop_food(640, -2) == 0, "reject negative count")
 	check(a.drop_food(640, 10, "unknown") == 0, "reject unknown food")
@@ -30,6 +30,6 @@ func _initialize() -> void:
 		a.tick()
 	for creature in a.creatures:
 		var p: Vector2 = creature.pos
-		check(p.is_finite() and p.x >= 0 and p.x <= Simulation.SIZE.x and p.y >= 0 and p.y <= Simulation.SIZE.y, "bounded finite movement")
+		check(p.is_finite() and p.x >= -640 and p.x <= 1920 and p.y >= 0 and p.y <= Simulation.SIZE.y, "bounded finite movement")
 	print("NeonOcean simulation checks: ", "PASS" if failures == 0 else "FAIL")
 	quit(0 if failures == 0 else 1)
