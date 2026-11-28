@@ -46,3 +46,6 @@ Seven presets, normalized decoration layout and scene-owned habitat sites, visua
 
 ## Phase 08 — permanent world state
 SQLite WAL/FULL snapshots, schema migration, bounded snapshot retention and checksum recovery, explicit Godot state codec, autosave and graceful exit, backup/restore/reset operator tools, opt-in capped offline life steps, read-only BLE device snapshot queries. See docs/PHASE_08.md. CI and Pi acceptance tracked separately.
+
+## Phase 09 — performance and supervised runtime
+Adaptive visual quality with hysteresis; low resolution aspect-preserving canvas and larger labels; cached decoration ordering, reduced glow passes and decorative density; asynchronous single-worker snapshots and final flush; signal-aware supervised launch, heartbeat watchdog, user-session systemd units, diagnostics and explicit local trusted release pointer rollback. Existing protocol formats and snapshot schema unchanged. Tests and hardware acceptance documented separately.
