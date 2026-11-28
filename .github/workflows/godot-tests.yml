@@ -73,5 +73,5 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb libgl1-mesa-dri
           export NEONOCEAN_QUALITY=low NEONOCEAN_INTERNAL_SCALE=0.5 NEONOCEAN_PARALLEL=1
-          timeout 90s xvfb-run -a -s '-screen 0 1024x768x24' Godot_v4.3-stable_linux.x86_64 --path godot --rendering-method gl_compatibility --resolution 640x360 --quit-after 180 2>&1 | tee /tmp/render-gl.log
+          timeout 90s xvfb-run -a -s '-screen 0 1024x768x24' Godot_v4.3-stable_linux.x86_64 --path godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 640x360 --quit-after 180 2>&1 | tee /tmp/render-gl.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:|Shader compilation failed' /tmp/render-gl.log; then exit 1; fi

@@ -1,5 +1,5 @@
 extends "res://render/creature_geometry.gd"
-func generate_decor(kind: String,animation_time: float,color: Color=Color.WHITE) -> Array[Dictionary]:
+func generate_decor(kind: String,animation_time: float,c: Color=Color.WHITE) -> Array[Dictionary]:
 	strokes=[]
 	match kind:
 		"cave":
