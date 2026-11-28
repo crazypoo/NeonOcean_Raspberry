@@ -15,3 +15,10 @@ Task alignment: PI-CORE-001/005/008/015, PI-RENDER-001/002/004 (layered glow)/00
 Not implemented: BLE/BlueZ, phone connection, actual OTA, signed packages, database and recovery, breeding/genetics, territory/social behavior, real food web, offscreen world, scene editor, remaining species, systemd production deployment, advanced performance optimization. The preview uses simplified game rules and is not a biologically validated simulation. The repository is Pi-only, not the original monorepo proposal.
 
 No Godot executable or Raspberry Pi hardware was available in the authoring environment; compilation, headless tests, GUI/VNC and performance must be verified. See README.
+
+## Phase 02 — BLE feeding (code submitted; acceptance pending)
+- BlueZ D-Bus GATT advertisement and four characteristics, encrypted writes, one paired/trusted allowlisted phone.
+- Compact 7/14/13-byte frames, cumulative counts, application ACK, deduplication, limits, disconnect and monotonic watchdog.
+- Authenticated localhost bridge with bounded request receipts, actual simulation drop_food integration, dev launcher and protocol docs.
+- Python protocol tests and Godot receipt test authored, not run in authoring environment.
+- PI-BLE discovery/auth/feeding/flow and PI-FEED-026–040 partially addressed. Production pairing UI, multi-phone identity/security, full shared command router, full OTA and physical validation pending. The original not-implemented list above refers to the Phase 00/01 snapshot; this section supersedes its BLE status. Localhost TCP is an interim substitute for planned Unix sockets.

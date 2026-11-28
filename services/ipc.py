@@ -1,0 +1,26 @@
+"""Local authenticated request/reply transport to Godot. No public listener."""
+import json
+import socket
+
+
+class EngineClient:
+    def __init__(self, token, port=47831):
+        if len(token) < 32:
+            raise ValueError("IPC token must contain at least 32 characters")
+        self.token = token
+        self.port = port
+
+    def drop(self, request_id, food, count, x):
+        frame = {"token": self.token, "id": request_id, "op": "drop",
+                 "food": food, "count": count, "x": x}
+        with socket.create_connection(("127.0.0.1", self.port), timeout=0.18) as conn:
+            conn.settimeout(0.18)
+            conn.sendall(json.dumps(frame, separators=(",", ":")).encode() + b"\n")
+            with conn.makefile("rb") as reader:
+                line = reader.readline(513)
+            if not line.endswith(b"\n") or len(line) > 512:
+                raise ValueError("missing or oversized engine reply")
+            reply = json.loads(line)
+            if not isinstance(reply, dict) or reply.get("id") != request_id or reply.get("ok") is not True:
+                raise ValueError("engine rejected request")
+            return reply.get("accepted")

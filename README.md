@@ -1,7 +1,7 @@
 # NeonOcean Raspberry Pi
 
 Raspberry Pi 4B (8 GB), Godot 4.3+ Compatibility renderer, Raspberry Pi OS 64-bit Desktop.
-This is the first development milestone, not the complete V1.0 ecosystem.
+Phase 00/01 foundation plus Phase 02 BLE feeding draft; not the complete V1.0 ecosystem.
 
 ## Run on Pi / Mac
 Install a Godot 4 ARM64 build appropriate for the OS. On Raspberry Pi OS Desktop enable VNC with raspi-config, connect to the graphical desktop, and run from its terminal:
@@ -11,7 +11,7 @@ cd NeonOcean_Raspberry
 git switch feature/pi-foundation # only until PR is merged
 godot --path godot
 ```
-Use the actual Godot executable name/path (e.g. godot4) if different. No Python dependencies are needed for this milestone. The application defaults to a 1280x720 logical canvas and scales to the window.
+Use the actual Godot executable name/path (e.g. godot4) if different. No Python dependencies are needed for standalone visual preview. The application defaults to a 1280x720 logical canvas and scales to the window.
 
 - Left click: drop food at pointer X from the top.
 - Space: drop food in the middle.
@@ -26,3 +26,6 @@ VNC must share a running graphical session with a usable OpenGL renderer. Godot 
 godot --headless --path godot --script res://tests/simulation_test.gd
 ```
 See docs/IMPLEMENTATION_STATUS.md for scope and pending hardware validation.
+
+## BLE feeding preview
+See [setup](docs/BLE_SETUP.md) and [wire protocol](docs/BLE_PROTOCOL_V1.md). Use the dev launcher on the Pi desktop. Python standard-library tests: `python3 -m unittest discover -s tests -v`.

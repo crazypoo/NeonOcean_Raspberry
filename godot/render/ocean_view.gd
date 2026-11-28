@@ -3,6 +3,8 @@ const Simulation = preload("res://core/ocean_simulation.gd")
 const SIZE := Vector2(1280, 720)
 const BG := Color("#02070c")
 var sim = Simulation.new()
+const FeedingIPC = preload("res://core/feeding_ipc.gd")
+var feeding_ipc = FeedingIPC.new()
 var accumulator: float = 0.0
 var visual_time: float = 0.0
 var expressions: Array[Dictionary] = []
@@ -15,8 +17,10 @@ func _ready() -> void:
 		return
 	sim.ocean_event.connect(_on_event)
 	Engine.max_fps = 60
+	feeding_ipc.start(sim)
 
 func _process(delta: float) -> void:
+	feeding_ipc.poll()
 	visual_time += delta
 	accumulator = minf(accumulator + delta, 0.2)
 	while accumulator >= Simulation.STEP:
