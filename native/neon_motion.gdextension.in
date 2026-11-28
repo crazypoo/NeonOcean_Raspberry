@@ -1,0 +1,8 @@
+[configuration]
+entry_symbol = "neon_motion_init"
+compatibility_minimum = "4.3"
+reloadable = false
+
+[libraries]
+linux.arm64 = "res://native/libneon_motion.linux.template_release.arm64.so"
+linux.x86_64 = "res://native/libneon_motion.linux.template_release.x86_64.so"
