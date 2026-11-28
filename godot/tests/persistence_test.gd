@@ -45,5 +45,31 @@ func _initialize() -> void:
 	var bad: Dictionary=raw.duplicate(true)
 	bad.world.erase("creatures")
 	check(not Snapshot.restore(b,bad),"reject malformed snapshot")
+	# Admin population changes survive snapshot restore, without natural death or scene refill.
+	var p=Sim.new()
+	p.setup(7)
+	var ps=Scenes.new()
+	ps.start(p)
+	var base_count:int=p.creatures.size()
+	var add_cmd:Dictionary={"op":"population_add","speciesId":"sea_turtle","count":1,"revision":0,"request":"00000000-0000-4000-8000-000000000001"}
+	var added:Dictionary=p.population_mutate(add_cmd)
+	check(added.get("ok",false) and p.creatures.size()==base_count+1,"population add")
+	var added_uid:String=added.affected[0]
+	check(p.population_mutate(add_cmd)==added and p.creatures.size()==base_count+1,"idempotent add")
+	var stale:Dictionary=add_cmd.duplicate()
+	stale.request="00000000-0000-4000-8000-000000000002"
+	check(not p.population_mutate(stale).ok,"stale revision rejected")
+	var remove_cmd:Dictionary={"op":"population_remove","speciesId":"sea_turtle","uuid":added_uid,"revision":1,"request":"00000000-0000-4000-8000-000000000003"}
+	check(p.population_mutate(remove_cmd).ok and p.creatures.size()==base_count and p.life.deaths==0,"manual removal separate from death")
+	check(p.life.lineage[added_uid].has("removed_at"),"manual removal lineage marker")
+	var restored=Sim.new()
+	restored.setup(8)
+	var saved:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(p,ps)))
+	check(Snapshot.restore(restored,saved),"population snapshot restored")
+	check(restored.population_revision==2 and restored.population_managed.has("sea_turtle"),"population metadata persists")
+	check(restored.population_mutate(add_cmd)==added and restored.creatures.size()==base_count,"durable duplicate receipt")
+	var page:Dictionary=restored.population_catalog()
+	check(page.species.size()==12 and page.next!=null,"bounded population catalog")
+	check(restored.population_catalog(str(page.next)).species[0].id>page.species[-1].id,"catalog cursor")
 	print("world persistence tests: ","PASS" if failures==0 else "FAIL")
 	quit(0 if failures==0 else 1)

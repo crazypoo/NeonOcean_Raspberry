@@ -63,3 +63,6 @@ Power-loss recovery uses fsync of staged bytes and atomic registry replacement p
 
 ## Phase 04 compatibility
 Engine resource capability is 1.1.0 for the 14 additional shape IDs; the builder writes the required minimum version for new shapes. Legacy shape packages remain compatible. Newly bundled IDs are reserved; a pre-Phase-04 custom resource with the same ID is shadowed (not deleted). Rename/re-sign such a package with a new ID if needed. Registry data remains intact. No new executable fields.
+
+### Phone-created resource packs (manual provisioning)
+In the iOS Resource OTA creator, share the Ed25519 public PEM. Copy only that public text to a file readable by the BLE service, for example `$HOME/.config/neonocean/creator-public.pem`. Verify its origin with the device owner. Set `NEONOCEAN_OTA_CREATOR_PUBLIC_KEY` to the absolute path in `~/.config/neonocean/engine.env` when using the user service (or export it before a preview launch); retain the existing `NEONOCEAN_OTA_PUBLIC_KEY`. Restart the BLE service. The creator key is optional and independent of software OTA. Remove this setting and restart to stop accepting future packages signed by that key. Do not copy any private signing key. Installing a creature package with `count: 0` makes the species available without spawning founders; add individuals separately using live population management.

@@ -175,7 +175,7 @@ func population_definitions() -> Dictionary:
 	result.merge(installed_specs,true)
 	return result
 
-func population_catalog() -> Dictionary:
+func population_catalog(after:String="") -> Dictionary:
 	var definitions:=population_definitions()
 	var counts:Dictionary={}
 	for c in creatures:
@@ -186,16 +186,27 @@ func population_catalog() -> Dictionary:
 			ids.append(sid)
 	ids.sort()
 	var rows:Array=[]
+	var next:Variant=null
 	for sid in ids:
+		if not after.is_empty() and str(sid)<=after:
+			continue
+		if rows.size()==12:
+			next=rows[-1].id
+			break
 		rows.append({"id":sid,"count":int(counts.get(sid,0)),"available":definitions.has(sid),"managed":population_managed.has(sid)})
-	return {"ok":true,"revision":population_revision,"capacity":life.available(self),"species":rows}
+	return {"ok":true,"revision":population_revision,"capacity":life.available(self),"species":rows,"next":next}
 
-func population_list(sid:String) -> Dictionary:
-	var rows:Array=[]
+func population_list(sid:String,after:String="") -> Dictionary:
+	var candidates:Array[Dictionary]=[]
 	for c in creatures:
-		if c.spec.id==sid:
-			rows.append({"uuid":c.uuid,"sex":c.sex,"stage":c.stage,"age":c.age_seconds,"health":c.health,"energy":c.energy,"satiety":c.satiety,"stress":c.stress,"action":c.action})
-	return {"ok":true,"revision":population_revision,"individuals":rows}
+		if c.spec.id==sid and (after.is_empty() or str(c.uuid)>after):
+			candidates.append(c)
+	candidates.sort_custom(func(a:Dictionary,b:Dictionary)->bool: return str(a.uuid)<str(b.uuid))
+	var rows:Array=[]
+	for c in candidates.slice(0,8):
+		rows.append({"uuid":c.uuid,"sex":c.sex,"stage":c.stage,"age":c.age_seconds,"health":c.health,"energy":c.energy,"satiety":c.satiety,"stress":c.stress,"action":c.action})
+	var next:Variant=rows[-1].uuid if candidates.size()>8 else null
+	return {"ok":true,"revision":population_revision,"individuals":rows,"next":next}
 
 func population_mutate(cmd:Dictionary) -> Dictionary:
 	var request:Variant=cmd.get("request")
@@ -211,6 +222,8 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 		return old.reply if old.fingerprint==fingerprint else {"ok":false,"error":"conflict"}
 	if int(rev)!=population_revision or population_revision>=2147483646:
 		return {"ok":false,"error":"conflict"}
+	if not population_managed.has(sid) and population_managed.size()>=128:
+		return {"ok":false,"error":"capacity_or_species"}
 	var affected:Array=[]
 	if cmd.op=="population_add":
 		var definitions:=population_definitions()

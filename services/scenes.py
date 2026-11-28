@@ -64,6 +64,11 @@ class Scenes:
             expected = {"population_catalog":{"op"}, "population_list":{"op","speciesId"},
                         "population_add":{"op","speciesId","request","revision","count"},
                         "population_remove":{"op","speciesId","request","revision","uuid"}}[op]
+            if op in ("population_catalog","population_list") and "after" in cmd:
+                expected = expected | {"after"}
+                pattern = r"[a-z][a-z0-9_]{0,47}" if op == "population_catalog" else r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+                if not isinstance(cmd["after"],str) or not re.fullmatch(pattern,cmd["after"]):
+                    raise ValueError("population cursor")
             if self.engine is None or set(cmd) != expected:
                 raise ValueError("population unavailable or invalid fields")
             if "speciesId" in cmd and (not isinstance(cmd["speciesId"],str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,47}",cmd["speciesId"])):

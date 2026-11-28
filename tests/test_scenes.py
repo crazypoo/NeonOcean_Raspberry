@@ -22,6 +22,25 @@ class SceneTests(unittest.TestCase):
     def cmd(self,op,**kwargs):
         return self.scenes.command({"op":op,"revision":self.scenes.state["revision"],**kwargs})
 
+    def test_population_command_validation_and_scene_revision(self):
+        class Engine:
+            def __init__(self):
+                self.calls=[]
+            def population(self,cmd):
+                self.calls.append(dict(cmd))
+                return {"ok":True,"revision":1,"affected":[]}
+        engine=Engine()
+        self.scenes.engine=engine
+        self.assertTrue(self.scenes.command({"op":"population_catalog"})["ok"])
+        self.assertTrue(self.scenes.command({"op":"population_catalog","after":"orca"})["ok"])
+        with self.assertRaises(ValueError):
+            self.scenes.command({"op":"population_add","speciesId":"orca","count":True,"revision":0,"request":"00000000-0000-4000-8000-000000000001"})
+        with self.assertRaises(ValueError):
+            self.scenes.command({"op":"population_remove","speciesId":"orca","uuid":"bad","revision":0,"request":"00000000-0000-4000-8000-000000000001"})
+        self.assertTrue(self.scenes.command({"op":"population_add","speciesId":"orca","count":1,"revision":0,"request":"00000000-0000-4000-8000-000000000001"})["ok"])
+        self.assertEqual(self.scenes.state["revision"],0)
+        self.assertEqual(len(engine.calls),3)
+
     def test_presets_and_validation(self):
         self.assertEqual(len(self.scenes.catalog()),7)
         bad=self.scenes.presets["classic"].copy()
