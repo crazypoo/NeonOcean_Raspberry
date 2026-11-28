@@ -334,6 +334,8 @@ func ring(pos: Vector2, radius: float, color: Color, width: float = 1.6) -> void
 	draw_arc(pos, radius, 0, TAU, quality.arc_segments(), color, width, quality.tier>0)
 
 func _draw() -> void:
+	if not initialized or render_world==null:
+		return
 	var draw_started:=Time.get_ticks_usec()
 	draw_set_transform(Vector2.ZERO)
 	var t := visual_time

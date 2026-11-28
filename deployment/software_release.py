@@ -84,7 +84,7 @@ def verify_signature(raw,sig,key):
         result=subprocess.run(["openssl","pkeyutl","-verify","-pubin","-inkey",str(key),"-rawin","-in",str(msg),"-sigfile",str(signature)],capture_output=True,timeout=5)
         require(result.returncode==0,"signature rejected")
 
-def verify_bundle(path,key,min_build=0,destination=None):
+def verify_bundle(path,key,min_build=0,destination=None,architecture=None):
     path=Path(path)
     require(0<path.stat().st_size<=MAX_ARCHIVE,"bundle size")
     with zipfile.ZipFile(path) as archive:
@@ -105,7 +105,7 @@ def verify_bundle(path,key,min_build=0,destination=None):
         require(m["format"]==1 and m["launcherAPI"]==API and m["worldSchema"]==2,"incompatible release")
         require(type(m["build"]) is int and min_build<m["build"]<=0xffffffff,"downgrade or replay")
         require(isinstance(m["version"],str) and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+",m["version"]),"version")
-        require(m["architecture"] in ("any",platform.machine()),"architecture")
+        require(m["architecture"] in ("any",architecture or platform.machine()),"architecture")
         files=m["files"]
         require(isinstance(files,dict) and REQUIRED<=set(files) and set(files)==set(names)-{"manifest.json","signature.bin"},"file manifest mismatch")
         for name,digest in files.items():
@@ -201,8 +201,10 @@ def restore_world(world,backup,existed):
 
 def smoke(dest,env):
     clean={k:v for k,v in env.items() if not k.startswith("NEONOCEAN_")}
-    result=subprocess.run([env.get("GODOT_BIN","godot"),"--headless","--path",str(dest/"godot"),"--quit-after","30"],cwd=dest,env=clean,timeout=60,capture_output=True,text=True)
-    require(result.returncode==0 and not any(x in result.stdout+result.stderr for x in ("SCRIPT ERROR","Parse Error","ERROR:")),"release smoke failed")
+    with tempfile.TemporaryDirectory(prefix="neonocean-smoke-") as home:
+        clean.update(HOME=home,XDG_DATA_HOME=home+"/data",XDG_CONFIG_HOME=home+"/config",XDG_CACHE_HOME=home+"/cache")
+        result=subprocess.run([env.get("GODOT_BIN","godot"),"--headless","--path",str(dest/"godot"),"--quit-after","30"],cwd=dest,env=clean,timeout=60,capture_output=True,text=True)
+        require(result.returncode==0 and not any(x in result.stdout+result.stderr for x in ("SCRIPT ERROR","Parse Error","ERROR:")),"release smoke failed")
     result=subprocess.run([sys.executable,"-m","compileall","-q","services","deployment"],cwd=dest,env=clean,timeout=30,capture_output=True)
     require(result.returncode==0,"Python compile failed")
 
@@ -229,8 +231,12 @@ def activate_locked(root,world,key,env):
         require(m["build"]==old_state.get("candidate"),"candidate changed")
         smoke(stage,env)
         dest=releases/str(m["build"])
-        require(not dest.exists(),"release already staged")
+        if dest.exists():
+            require(dest.is_dir() and not dest.is_symlink() and dest.resolve() not in {old,(root/"previous").resolve()},"release already in use")
+            shutil.rmtree(dest)
         # Copy/rename verified tree, then persist pointer journal before switching.
+        for folder,dirs,files in os.walk(stage,topdown=False):
+            sync_dir(folder)
         os.replace(stage,dest)
         sync_dir(releases)
     backup=root/"trial-world.sqlite3"
@@ -261,6 +267,9 @@ def rollback_locked(root,world):
     state(root,phase=ROLLED_BACK,current=j["oldBuild"],candidate=j["newBuild"],highest=j["newBuild"],error=3)
     (root/"trial.json").unlink(missing_ok=True)
     sync_dir(root)
+    failed=Path(j["new"])
+    if failed.parent==root/"releases" and failed.name.isdecimal() and failed.is_dir() and not failed.is_symlink():
+        shutil.rmtree(failed)
 
 def commit(root,j):
     root=Path(root)
@@ -318,7 +327,7 @@ def launch(root,ble):
                 ready=Path(tmp)/"ready"
                 env["NEONOCEAN_LAUNCH_READY"]=str(ready)
                 args=[sys.executable,"-m","deployment.supervisor"]+(["--ble"] if ble else [])
-                child=subprocess.Popen(args,cwd=dest,env=env)
+                child=subprocess.Popen(args,cwd=dest,env=env,start_new_session=True)
                 deadline=time.monotonic()+75
                 while child.poll() is None and not stopping:
                     if trial and ready.exists():
@@ -328,7 +337,7 @@ def launch(root,ble):
                         child.terminate()
                         try: child.wait(timeout=30)
                         except subprocess.TimeoutExpired:
-                            child.kill()
+                            os.killpg(child.pid,signal.SIGKILL)
                             child.wait()
                         break
                     time.sleep(.25)
