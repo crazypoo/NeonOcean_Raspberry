@@ -12,6 +12,10 @@ var offline_steps:=0
 var failed:=false
 var python: String="python3"
 var repo: String=""
+var worker: Thread
+var queued:=false
+var save_errors:=0
+var last_duration_ms:=0
 func start(simulation,scene_engine) -> bool:
 	sim=simulation
 	scenes=scene_engine
@@ -53,23 +57,65 @@ func invoke(op: String,file_path: String) -> bool:
 		push_warning("NeonOcean world store "+op+" failed")
 		return false
 	return true
-func save() -> bool:
-	if not enabled or failed:
-		return false
+# Snapshot capture is main-thread only; immutable detached data goes to one worker.
+func write_snapshot(data: Dictionary) -> Dictionary:
+	var started:=Time.get_ticks_msec()
 	var file_path:=root.path_join("pending.json")
 	var file:=FileAccess.open(file_path,FileAccess.WRITE)
 	if file==null:
-		return false
-	file.store_string(JSON.stringify(Snapshot.capture(sim,scenes)))
+		return {"ok":false,"ms":Time.get_ticks_msec()-started}
+	file.store_string(JSON.stringify(data))
 	file.close()
 	var ok:=invoke("save",file_path)
 	DirAccess.remove_absolute(file_path)
-	if ok:
-		last_saved=Time.get_unix_time_from_system()
-	return ok
+	return {"ok":ok,"ms":Time.get_ticks_msec()-started,"at":Time.get_unix_time_from_system()}
+
+func reap(block: bool=false) -> void:
+	if worker==null or (not block and worker.is_alive()):
+		return
+	var result: Dictionary=worker.wait_to_finish()
+	worker=null
+	last_duration_ms=int(result.ms)
+	if result.ok:
+		last_saved=float(result.at)
+	else:
+		save_errors+=1
+
+func save() -> bool:
+	if not enabled or failed:
+		return false
+	reap()
+	if worker!=null:
+		queued=true
+		return true
+	queued=false
+	var data:=Snapshot.capture(sim,scenes)
+	worker=Thread.new()
+	if worker.start(write_snapshot.bind(data))!=OK:
+		worker=null
+		save_errors+=1
+		return false
+	return true
+
+func flush() -> bool:
+	if not enabled or failed:
+		return not enabled
+	reap(true)
+	queued=false
+	var result:=write_snapshot(Snapshot.capture(sim,scenes))
+	last_duration_ms=int(result.ms)
+	if result.ok:
+		last_saved=float(result.at)
+	else:
+		save_errors+=1
+	return bool(result.ok)
+
 func poll(delta: float) -> void:
 	if not enabled:
 		return
+	reap()
+	if queued and worker==null:
+		save()
 	timer+=delta
 	if timer>=30.0:
 		timer=0.0

@@ -12,6 +12,13 @@ var scenes = SceneEngine.new()
 const Persistence=preload("res://core/persistence.gd")
 var persistence=Persistence.new()
 var initialized:=false
+const Quality=preload("res://core/quality_controller.gd")
+var quality=Quality.new()
+var runtime_dir: String=""
+var heartbeat_timer:=0.0
+var quitting:=false
+var decoration_cache: Array=[]
+var decoration_key: String=""
 var accumulator: float = 0.0
 var visual_time: float = 0.0
 var expressions: Array[Dictionary] = []
@@ -38,11 +45,23 @@ func _ready() -> void:
 		resource_catalog.revision=-1
 		resource_catalog.refresh()
 	initialized=true
+	runtime_dir=OS.get_environment("NEONOCEAN_RUNTIME_DIR")
+	if OS.get_environment("NEONOCEAN_QUALITY") in Quality.NAMES:
+		quality.automatic=false
+		quality.tier=Quality.NAMES.find(OS.get_environment("NEONOCEAN_QUALITY"))
+	if OS.get_environment("NEONOCEAN_FULLSCREEN")=="1" and DisplayServer.get_name()!="headless":
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	scale_mode=int(scenes.visual.scale)
 
 func _process(delta: float) -> void:
 	if not initialized:
 		return
+	if not runtime_dir.is_empty() and FileAccess.file_exists(runtime_dir.path_join("stop")):
+		quitting=true
+		get_tree().quit()
+		return
+	quality.sample(delta)
+	Engine.max_fps=quality.target_fps()
 	feeding_ipc.poll()
 	resource_catalog.poll(delta)
 	var before: Dictionary=scenes.visual
@@ -58,11 +77,29 @@ func _process(delta: float) -> void:
 		event.age += delta
 	expressions = expressions.filter(func(e: Dictionary) -> bool: return float(e.age) < 1.6)
 	persistence.poll(delta)
+	var key:=scenes.last_key+JSON.stringify(scenes.preview)
+	if key!=decoration_key:
+		decoration_key=key
+		decoration_cache=scenes.decorations()
+	heartbeat_timer+=delta
+	if heartbeat_timer>=2.0 and not runtime_dir.is_empty():
+		heartbeat_timer=0.0
+		write_health()
 	queue_redraw()
 
 func _exit_tree() -> void:
 	if initialized:
-		persistence.save()
+		if not persistence.flush():
+			push_warning("Final world save failed")
+			get_tree().quit(1)
+
+func write_health() -> void:
+	var file:=FileAccess.open(runtime_dir.path_join("health.tmp"),FileAccess.WRITE)
+	if file==null:
+		return
+	file.store_string(JSON.stringify({"fps":quality.fps,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":sim.creatures.size(),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"scene":scenes.active.get("id",""),"timestamp":Time.get_unix_time_from_system()}))
+	file.close()
+	DirAccess.rename_absolute(runtime_dir.path_join("health.tmp"),runtime_dir.path_join("health.json"))
 
 func _on_event(event: Dictionary) -> void:
 	if not scenes.shows_event(str(event.type)):
@@ -110,6 +147,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F9:
 				if persistence.enabled:
 					persistence.save()
+			KEY_F10:
+				quality.cycle()
 			KEY_ESCAPE:
 				if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN:
 					DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
@@ -118,8 +157,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func glow(points: PackedVector2Array, color: Color, width: float = 2.4) -> void:
 	var glow_level: float=float(scenes.visual.get("glow",1.0))
-	if glow_level>0.0:
-		draw_polyline(points, Color(color, 0.10*glow_level), width * 3.8, true)
+	if glow_level>0.0 and quality.tier>0:
+		if quality.tier==2:
+			draw_polyline(points, Color(color, 0.10*glow_level), width * 3.8, true)
 		draw_polyline(points, Color(color, 0.24*glow_level), width * 2.0, true)
 	draw_polyline(points, color, width, true)
 
@@ -130,25 +170,26 @@ func path(coords: Array, color: Color, width: float = 2.4) -> void:
 	glow(points, color, width)
 
 func ring(pos: Vector2, radius: float, color: Color, width: float = 1.6) -> void:
-	draw_arc(pos, radius, 0, TAU, 22, Color(color, 0.15), width * 3, true)
-	draw_arc(pos, radius, 0, TAU, 22, color, width, true)
+	if quality.tier>0:
+		draw_arc(pos, radius, 0, TAU, quality.arc_segments(), Color(color, 0.15), width * 3, true)
+	draw_arc(pos, radius, 0, TAU, quality.arc_segments(), color, width, true)
 
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	draw_rect(Rect2(Vector2.ZERO, SIZE), scenes.background())
 	var t := visual_time
-	for i in range(int(scenes.visual.get("seaweed",16))):
-		var x := 25.0+float(i)*1230.0/maxf(1.0,float(scenes.visual.get("seaweed",16)))
+	for i in range(ceili(float(scenes.visual.get("seaweed",16))*quality.density())):
+		var x := 25.0+float(i)*1230.0/maxf(1.0,float(ceili(float(scenes.visual.get("seaweed",16))*quality.density())))
 		var h := float(45 + (i * 29) % 95)
 		var pts := PackedVector2Array()
 		for j in range(21):
 			var f := float(j) / 20.0
 			pts.append(Vector2(x + sin(t * 1.1 + f * 4.5 + i) * 16.0 * f, SIZE.y - 5 - h * f))
 		glow(pts, Color("#36E7A2"), 2.1)
-	for i in range(int(scenes.visual.get("bubbles",24))):
+	for i in range(ceili(float(scenes.visual.get("bubbles",24))*quality.density())):
 		var p := Vector2(18 + (i * 137) % 1230 + sin(t * 0.9 + i) * 7, SIZE.y - fposmod(t * (18 + i % 5 * 5) + i * 83, SIZE.y))
 		ring(p, float(2 + i % 6), Color("#428EAF"), 1.0)
-	for d in scenes.decorations():
+	for d in decoration_cache:
 		if int(d.z)<=0:
 			_draw_decoration(d)
 	if territory_visible and scenes.preview.is_empty():
@@ -177,7 +218,7 @@ func _draw() -> void:
 		if Simulation.Behavior.visible(creature.pos, 400.0):
 			_draw_creature(creature)
 	draw_set_transform(Vector2.ZERO)
-	for d in scenes.decorations():
+	for d in decoration_cache:
 		if int(d.z)>0:
 			_draw_decoration(d)
 	var dim: float=1.0-float(scenes.visual.get("brightness",1.0))*scenes.daylight()
@@ -227,10 +268,14 @@ func _draw() -> void:
 			tint = Color("#8CEBFF")
 			for i in range(3):
 				ring(pos + Vector2((i - 1) * 14.0, -16.0 - float(event.age) * 22.0 - i * 7.0), 3.0 + i, Color(tint, 0.6))
-		var size := 16
+		var screen_scale:=maxf(0.2,minf(float(get_window().size.x)/1280.0,float(get_window().size.y)/720.0))
+		var size:=clampi(ceili(11.0/screen_scale),16,34)
 		pos += Vector2(-font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x * 0.5, -35.0 - float(event.age) * 16.0)
 		draw_string(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(tint, 1.0 - float(event.age) / 1.6))
-	if debug_visible:
+	if debug_visible and get_window().size.x<700:
+		draw_string(font,Vector2(16,34),"FPS %d | %s | pop %d" % [Engine.get_frames_per_second(),Quality.NAMES[quality.tier],sim.creatures.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,30,Color.WHITE)
+		draw_string(font,Vector2(16,70),"Save errors %d | food %d" % [persistence.save_errors,sim.foods.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,30,Color.WHITE)
+	elif debug_visible:
 		draw_string(font, Vector2(16, 26), "FPS %d | visible %d / world %d | food %d | eaten %d | scale %s" % [Engine.get_frames_per_second(), sim.visible_count(), sim.creatures.size(), sim.foods.size(), sim.consumed, SCALE_NAMES[scale_mode]], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
 		draw_string(font, Vector2(16, 50), "Life %s x%d | births %d | broods %d | deaths %d | rare %d" % [sim.life.mode, sim.life.time_scale, sim.life.births, sim.life.broods.size(), sim.life.deaths, sim.life.mutations], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)
 		draw_string(font,Vector2(16,73),"Water O2 %.0f | quality %.0f | nutrients %.0f | captures %d | clashes %d | relations %d" % [sim.ecology.oxygen,sim.ecology.quality,sim.ecology.nutrients,sim.ecology.captures,sim.ecology.territory.clashes,sim.ecology.social.relations.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color.WHITE)
