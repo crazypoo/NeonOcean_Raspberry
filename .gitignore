@@ -17,3 +17,11 @@ build/
 # Never commit software release private keys or local bundles
 software-private.pem
 neonocean-release.zip
+
+# Generated native build outputs; the descriptor is present only with a compiled module.
+/native/godot-cpp/
+/native/.sconsign.dblite
+/native/*.os
+/native/*.o
+/godot/native/
+!/deployment/keys/software-public.pem

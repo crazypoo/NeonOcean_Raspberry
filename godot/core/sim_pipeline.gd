@@ -25,7 +25,7 @@ func snapshot() -> Dictionary:
 	return {"creatures":creatures,"foods":sim.foods.duplicate(true),"consumed":sim.consumed,"visible":sim.visible_count(),
 		"life":{"broods":sim.life.broods.duplicate(true),"mode":sim.life.mode,"time_scale":sim.life.time_scale,"births":sim.life.births,"deaths":sim.life.deaths,"mutations":sim.life.mutations},
 		"ecology":{"detritus":sim.ecology.detritus.duplicate(true),"oxygen":sim.ecology.oxygen,"quality":sim.ecology.quality,"nutrients":sim.ecology.nutrients,"captures":sim.ecology.captures,"relation_count":sim.ecology.social.relations.size(),"territory":{"sites":sim.ecology.territory.sites.duplicate(true),"contests":sim.ecology.territory.contests.duplicate(true),"clashes":sim.ecology.territory.clashes}},
-		"tick_us":sim.tick_us,"movement_us":sim.movement_us,"ecology_us":sim.ecology_us,"life_us":sim.life_us,"parallel_neighbors":false,"decision_interval":sim.decision_interval,"food_query_us":sim.food_query_us,"pursuit_us":sim.pursuit_us,"neighbor_solver":{"worker_us":sim.neighbor_solver.worker_us,"evaluated":sim.neighbor_solver.evaluated}}
+		"native_backend":sim.native_backend,"snapshot_us":sim.snapshot_us,"food_index_us":sim.food_index_us,"behavior_us":sim.behavior_us,"integration_us":sim.integration_us,"native_us":sim.native_us,"tick_us":sim.tick_us,"movement_us":sim.movement_us,"ecology_us":sim.ecology_us,"life_us":sim.life_us,"parallel_neighbors":false,"decision_interval":sim.decision_interval,"food_query_us":sim.food_query_us,"pursuit_us":sim.pursuit_us,"neighbor_solver":{"worker_us":sim.neighbor_solver.worker_us,"evaluated":sim.neighbor_solver.evaluated}}
 
 func busy() -> bool:
 	return task_id>=0

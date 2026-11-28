@@ -38,6 +38,28 @@ var food_kind_grids: Dictionary={}
 var pursuit_cache: Dictionary={}
 var food_query_us:=0
 var pursuit_us:=0
+var snapshot_us:=0
+var food_index_us:=0
+var behavior_us:=0
+var integration_us:=0
+var native_us:=0
+const NativeMotion=preload("res://core/native_motion.gd")
+var native_motion=NativeMotion.new()
+var native_backend: String="gdscript"
+var shape_codes:=PackedInt32Array()
+var species_codes:=PackedInt32Array()
+var diet_masks:=PackedInt32Array()
+var speeds:=PackedFloat64Array()
+var phases:=PackedFloat64Array()
+var directions:=PackedFloat64Array()
+var native_positions:=PackedVector2Array()
+var native_velocities:=PackedVector2Array()
+var native_desired:=PackedVector2Array()
+var static_profiles: Dictionary={}
+var species_numbers: Dictionary={}
+var next_species_number:=0
+var previous_flags:=PackedInt32Array()
+var current_flags:=PackedInt32Array()
 const SIZE := Vector2(1280, 720)
 const STEP := 1.0 / 30.0
 const MAX_FOOD := 180
@@ -51,6 +73,13 @@ var next_id: int = 1
 var current := Vector2.ZERO
 
 func setup(seed_value: int = 42) -> bool:
+	native_motion.start()
+	native_backend=native_motion.backend
+	static_profiles.clear()
+	species_numbers.clear()
+	next_species_number=0
+	previous_flags.clear()
+	current_flags.clear()
 	rng.seed = seed_value
 	life.reset(seed_value)
 	ecology.reset()
@@ -100,6 +129,8 @@ func spawn_child(spec: Dictionary, origin: Vector2, parents: Array, genome: Dict
 
 
 func apply_installed_species(specs: Dictionary) -> void:
+	static_profiles.clear()
+	previous_flags.clear()
 	# Existing individuals retain IDs and state on version change or deactivation.
 	# Deactivation removes the catalog entry, not the already living individuals.
 	for sid in specs:
@@ -128,6 +159,27 @@ func drop_food(x: float, count: int = 8, kind: String = "flake") -> int:
 		foods.append({"pos": Vector2(clampf(x + rng.randf_range(-25, 25), 8, SIZE.x - 8), 12), "kind": kind, "age": 0.0, "speed": rng.randf_range(25, 44), "used": false})
 	return accepted
 
+func static_profile(spec: Dictionary) -> Dictionary:
+	var sid: String=spec.id
+	var shape: String=spec.shape
+	var cached: Dictionary=static_profiles.get(sid,{})
+	# Existing individuals may retain an older spec after restoring a world.
+	if not cached.is_empty() and cached.spec==spec:
+		return cached
+	var code: int=NativeMotion.SHAPES.find(shape)
+	var diet: Array=Ecology.DIET.get(shape,[])
+	var mask:=0
+	for item in diet:
+		var prey: int=NativeMotion.SHAPES.find(item)
+		if prey>=0:
+			mask|=1<<prey
+	if not species_numbers.has(sid):
+		species_numbers[sid]=next_species_number
+		next_species_number+=1
+	cached={"spec":spec,"shape":code,"species":species_numbers[sid],"diet":diet,"mask":mask,"anchored":Behavior.ANCHORED.has(shape),"migratory":Behavior.MIGRATORY.has(shape),"predator":not diet.is_empty() and not Ecology.FILTER_FEEDERS.has(shape) and not Behavior.ANCHORED.has(shape),"producer":Ecology.PRODUCERS.has(shape),"school":bool(spec.get("school",false)),"breather":Behavior.BREATHERS.has(shape),"speed":float(spec.speed)}
+	static_profiles[sid]=cached
+	return cached
+
 func tick(dt: float = STEP) -> void:
 	var started:=Time.get_ticks_usec()
 	elapsed += dt
@@ -154,6 +206,8 @@ func tick(dt: float = STEP) -> void:
 		for i in food_by_kind[kind]:
 			local.append(food_positions[i])
 		food_kind_grids[kind].rebuild(local)
+	var indexed:=Time.get_ticks_usec()
+	food_index_us=indexed-started
 	# Snapshot positions before decisions to avoid update-order bias in schooling.
 	positions.clear()
 	velocities.clear()
@@ -167,26 +221,53 @@ func tick(dt: float = STEP) -> void:
 	escape.clear()
 	eligible.clear()
 	var hunting: bool=life.mode!="view" and ecology.predation_enabled
-	var signature: Array=[hunting]
 	var ids: Array=[]
-	for c in creatures:
+	var n:=creatures.size()
+	shape_codes.resize(n)
+	species_codes.resize(n)
+	diet_masks.resize(n)
+	speeds.resize(n)
+	phases.resize(n)
+	directions.resize(n)
+	native_positions.resize(n)
+	native_velocities.resize(n)
+	current_flags.resize(n)
+	var profiles: Array[Dictionary]=[]
+	var native_ok: bool=native_motion.active()
+	for i in range(n):
+		var c: Dictionary=creatures[i]
+		var profile:=static_profile(c.spec)
+		profiles.append(profile)
 		positions.append(c.pos)
 		velocities.append(c.vel)
 		live[c.uuid] = c
 		var shape: String=c.spec.shape
 		shapes.append(shape)
 		species_ids.append(c.spec.id)
-		var diet: Array=Ecology.DIET.get(shape,[])
-		shape_diets.append(diet)
-		predators.append(not diet.is_empty() and not Ecology.FILTER_FEEDERS.has(shape) and not Behavior.ANCHORED.has(shape))
-		hungry.append(float(c.satiety)<80.0)
-		var school: bool=bool(c.spec.get("school",false))
-		var can_escape: bool=hunting and not Ecology.PRODUCERS.has(shape)
+		shape_diets.append(profile.diet)
+		predators.append(profile.predator)
+		var is_hungry: bool=float(c.satiety)<80.0
+		hungry.append(is_hungry)
+		var school: bool=profile.school
+		var can_escape: bool=hunting and not profile.producer
 		schooling.append(school)
 		escape.append(can_escape)
-		eligible.append(Behavior.visible(c.pos,250.0) and not Behavior.ANCHORED.has(shape) and (school or can_escape))
+		var active: bool=Behavior.visible(c.pos,250.0) and not profile.anchored and (school or can_escape)
+		eligible.append(active)
 		ids.append(c.uuid)
-		signature.append([c.spec.id,shape,school,hungry[-1],eligible[-1]])
+		var flags: int=int(profile.predator)|int(is_hungry)<<1|int(school)<<2|int(can_escape)<<3|int(active)<<4
+		# Packed signature replaces nested arrays. Species, shape and flags invalidate stale decisions.
+		current_flags[i]=(int(profile.species)<<10)|((int(profile.shape)+1)<<5)|flags
+		if native_ok:
+			shape_codes[i]=profile.shape
+			species_codes[i]=profile.species
+			diet_masks[i]=profile.mask
+			speeds[i]=profile.speed
+			phases[i]=c.phase
+			directions[i]=c.dir
+			native_positions[i]=c.pos
+			native_velocities[i]=c.vel
+		
 	grid.rebuild(positions)
 	neighbor_solver.positions=positions
 	neighbor_solver.velocities=velocities
@@ -200,12 +281,26 @@ func tick(dt: float = STEP) -> void:
 	neighbor_solver.eligible=eligible
 	neighbor_solver.grid=grid
 	neighbor_solver.parallel=parallel_neighbors
-	var invalidated: bool=ids!=decision_ids or signature!=previous_signature
+	var invalidated: bool=ids!=decision_ids or current_flags!=previous_flags or previous_signature!=[hunting]
 	if invalidated:
 		pursuit_cache.clear()
 	decision_ids=ids
-	previous_signature=signature
-	neighbor_solver.solve(decision_tick,decision_interval,invalidated)
+	previous_signature=[hunting]
+	var old_flags:=previous_flags
+	previous_flags=current_flags
+	current_flags=old_flags
+	snapshot_us=Time.get_ticks_usec()-indexed
+	var native_started:=Time.get_ticks_usec()
+	native_desired=PackedVector2Array()
+	if native_ok:
+		native_desired=native_motion.kernel.desired_batch(shape_codes,speeds,phases,directions,elapsed)
+	if native_ok and native_desired.size()==n and not parallel_neighbors:
+		neighbor_solver.solve_native(native_motion.kernel,native_positions,native_velocities,shape_codes,species_codes,diet_masks,decision_tick,decision_interval,invalidated)
+	else:
+		neighbor_solver.solve(decision_tick,decision_interval,invalidated)
+	native_us=Time.get_ticks_usec()-native_started if native_ok else 0
+	behavior_us=0
+	integration_us=0
 	food_query_us=0
 	pursuit_us=0
 	for index in range(creatures.size()):
@@ -213,10 +308,11 @@ func tick(dt: float = STEP) -> void:
 		var p: Vector2 = positions[index]
 		var v: Vector2 = velocities[index]
 		var spec: Dictionary = c.spec
-		var speed: float = float(spec.speed)
-		var shape: String = shapes[index]
-		var anchored: bool = Behavior.ANCHORED.has(shape)
-		var migratory: bool = Behavior.MIGRATORY.has(shape)
+		var profile: Dictionary=profiles[index]
+		var speed: float=profile.speed
+		var shape: String=shapes[index]
+		var anchored: bool=profile.anchored
+		var migratory: bool=profile.migratory
 		var local_dt: float = dt
 		var offscreen: bool = not Behavior.visible(p, 250.0)
 		if offscreen:
@@ -228,7 +324,10 @@ func tick(dt: float = STEP) -> void:
 		else:
 			local_dt += float(c.offscreen_dt)
 			c.offscreen_dt = 0.0
-		var desired: Vector2 = Behavior.desired(c, elapsed)
+		var behavior_started:=Time.get_ticks_usec()
+		var desired: Vector2=native_desired[index] if native_desired.size()==n else Behavior.desired(c,elapsed)
+		var cached_goal: Dictionary={}
+		var goal_checked:=false
 		c.action = "cruise"
 		if anchored:
 			c.action = "anchored"
@@ -243,7 +342,9 @@ func tick(dt: float = STEP) -> void:
 		# Food-web pursuit: use cooperative target if planned, otherwise local snapshot.
 		# Feeding, surface visits and escape retain priority.
 		if hunting and not shape_diets[index].is_empty() and not offscreen and not anchored and not fleeing and float(c.satiety)<80.0 and float(c.energy)>=20.0 and c.stage!="juvenile" and not ecology.hunt_cooldown.has(c.uuid):
-			var goal: Dictionary = ecology.steering(c,live)
+			cached_goal=ecology.steering(c,live)
+			goal_checked=true
+			var goal: Dictionary=cached_goal
 			if goal.get("action","")=="pursuit":
 				desired=(Vector2(goal.pos)-p).normalized()*speed*1.3
 				c.action="pursuit"
@@ -266,7 +367,7 @@ func tick(dt: float = STEP) -> void:
 					c.action="pursuit"
 				pursuit_us+=Time.get_ticks_usec()-pursuit_started
 		# Periodic surface visit (visual, not respiratory physiology).
-		if Behavior.BREATHERS.has(shape) and fposmod(elapsed + float(c.phase) * 4.0, 28.0) < 6.0:
+		if profile.breather and fposmod(elapsed + float(c.phase) * 4.0, 28.0) < 6.0:
 			desired.y = -speed
 			c.action = "surface"
 			if not offscreen and p.y <= float(spec.min_y) + 12.0 and elapsed - float(c.last_action) > 20.0:
@@ -317,13 +418,15 @@ func tick(dt: float = STEP) -> void:
 				desired = (Vector2(mate.pos)-p).normalized()*speed*0.7
 				c.action = "courtship"
 		if life.mode!="view" and not anchored and not offscreen and c.action=="cruise":
-			var local_goal: Dictionary = ecology.steering(c,live)
+			var local_goal: Dictionary=cached_goal if goal_checked else ecology.steering(c,live)
 			if local_goal.get("action","") in ["territory","retreat","scavenge","guard"]:
 				var offset: Vector2 = Vector2(local_goal.pos)-p
 				desired=offset.limit_length(speed)
 				c.action=local_goal.action
 		if c.action in ["cruise","anchored","courtship","territory","scavenge","guard"]:
 			desired *= Life.motion_factor(c)
+		behavior_us+=Time.get_ticks_usec()-behavior_started
+		var integration_started:=Time.get_ticks_usec()
 		# Habitat bands are logical world coordinates. Migrants wrap only beyond both hidden margins.
 		var low: float = float(spec.min_y)
 		var high: float = float(spec.max_y)
@@ -353,6 +456,7 @@ func tick(dt: float = STEP) -> void:
 		c.vel = v
 		if absf(v.x) > 3.0:
 			c.dir = signf(v.x)
+		integration_us+=Time.get_ticks_usec()-integration_started
 	if life.mode!="view":
 		for food in foods:
 			if not food.used and float(food.age)>=35.0:

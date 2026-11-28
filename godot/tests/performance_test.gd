@@ -37,6 +37,11 @@ func _initialize() -> void:
 	var neighbor_total:=0
 	var food_total:=0
 	var pursuit_total:=0
+	var snapshot_total:=0
+	var food_index_total:=0
+	var behavior_total:=0
+	var integration_total:=0
+	var native_total:=0
 	for i in range(3600):
 		if i%15==0:
 			sim.drop_food(float(i%1200),32,"flake")
@@ -48,6 +53,11 @@ func _initialize() -> void:
 		neighbor_total+=sim.neighbor_solver.worker_us
 		food_total+=sim.food_query_us
 		pursuit_total+=sim.pursuit_us
+		snapshot_total+=sim.snapshot_us
+		food_index_total+=sim.food_index_us
+		behavior_total+=sim.behavior_us
+		integration_total+=sim.integration_us
+		native_total+=sim.native_us
 		if i%60==0:
 			check(sim.creatures.size()+sim.life.reserved_count()<=100,"population bound")
 			check(sim.foods.size()<=180 and sim.ecology.detritus.size()<=96,"particle bounds")
@@ -59,5 +69,6 @@ func _initialize() -> void:
 	samples.sort()
 	print("tick mean components ms: movement %.3f ecology %.3f life %.3f; p50 %.3f p95 %.3f max %.3f" % [move_total/3600000.0,eco_total/3600000.0,life_total/3600000.0,samples[1800]/1000.0,samples[3420]/1000.0,samples[-1]/1000.0])
 	print("AI interval %d; mean neighbor %.3f ms food %.3f ms pursuit %.3f ms" % [sim.decision_interval,neighbor_total/3600000.0,food_total/3600000.0,pursuit_total/3600000.0])
+	print("backend %s; mean snapshot %.3f ms food index %.3f ms behavior %.3f ms integration %.3f ms native span %.3f ms" % [sim.native_backend,snapshot_total/3600000.0,food_index_total/3600000.0,behavior_total/3600000.0,integration_total/3600000.0,native_total/3600000.0])
 	print("quality and stress tests: ","PASS" if failures==0 else "FAIL")
 	quit(0 if failures==0 else 1)
