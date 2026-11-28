@@ -1,0 +1,32 @@
+name: Godot headless resource regression
+on:
+  pull_request:
+  push:
+    branches: [main, feature/pi-foundation]
+permissions:
+  contents: read
+jobs:
+  godot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Godot 4.3 stable Linux
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --output /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp/neonocean-godot
+          chmod +x /tmp/neonocean-godot/Godot_v4.3-stable_linux.x86_64
+          /tmp/neonocean-godot/Godot_v4.3-stable_linux.x86_64 --version
+          echo "/tmp/neonocean-godot" >> "$GITHUB_PATH"
+      - name: Run Godot headless tests and scene startup
+        run: |
+          set -euo pipefail
+          GODOT=Godot_v4.3-stable_linux.x86_64
+          for test in simulation_test feeding_ipc_test resource_catalog_test; do
+            "$GODOT" --headless --path godot --script "res://tests/$test.gd" 2>&1 | tee "/tmp/$test.log"
+            if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "/tmp/$test.log"; then exit 1; fi
+            grep -q 'PASS' "/tmp/$test.log"
+          done
+          "$GODOT" --headless --path godot --quit-after 30 2>&1 | tee /tmp/neonocean-start.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/neonocean-start.log; then exit 1; fi

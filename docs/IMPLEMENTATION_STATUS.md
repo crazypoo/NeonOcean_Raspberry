@@ -29,3 +29,5 @@ No Godot executable or Raspberry Pi hardware was available in the authoring envi
 - Existing renderer shapes only; no new executable behavior, geometry, scene packs or engine A/B update. Existing runtime individuals keep identity and state; deactivation removes the catalog entry but does not delete living creatures. Runtime state remains nonpersistent until later database phase. Physical power-failure, BLE, Godot and mobile end-to-end acceptance pending.
 
 - Follow-up: staged part filenames are transfer-specific; metadata switch precedes old part cleanup. Catalog pagination and stable species-key selection support browsing/rollback beyond the latest transfer. Tests are authored; actual runtime verification status must be recorded separately.
+
+- Python CI verified 16/16 tests passing (8 feeding + 8 OTA), compileall passed, on commit d88ba1c03a350b3780d572b1043d302a01841e61: https://github.com/crazypoo/NeonOcean_Raspberry/actions/runs/46145097943. Godot headless CI added for further verification; Pi/phone remain untested.
