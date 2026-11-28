@@ -167,6 +167,7 @@ func step(sim, dt: float = STEP) -> void:
 		resolve_hunts(sim,live)
 	plan_guards(sim,live)
 	if territory_enabled:
+		territory.intensity=sim.life.competition
 		territory.step(sim,live,social,dt)
 	if environment_enabled:
 		for item in detritus:
@@ -213,7 +214,7 @@ func plan_guards(sim, live: Dictionary) -> void:
 func plan_hunts(sim, live: Dictionary) -> void:
 	var orcas: Array[Dictionary] = []
 	for c in sim.creatures:
-		if DIET.get(c.spec.shape,[]).is_empty() or float(c.satiety)>=80.0 or float(c.energy)<20.0 or hunt_cooldown.has(c.uuid) or c.action in ["escape","surface","retreat"] or c.stage=="juvenile" or not Behavior.visible(c.pos,100.0):
+		if DIET.get(c.spec.shape,[]).is_empty() or float(c.satiety)>=sim.life.hunger_threshold() or float(c.energy)<20.0 or hunt_cooldown.has(c.uuid) or c.action in ["escape","surface","retreat","challenge"] or (not str(c.partner_uuid).is_empty() and float(c.satiety)>=55.0) or c.stage=="juvenile" or not Behavior.visible(c.pos,100.0):
 			continue
 		var prey: Dictionary={}
 		var best:=32400.0

@@ -2,7 +2,19 @@ extends RefCounted
 ## Game-time artificial life. No biological duration or real genetics claims.
 const MODES := ["view", "pet", "natural"]
 const MAX_LINEAGE := 4096
-const START_COOLDOWN := 180.0
+const START_COOLDOWN := 60.0
+# User policy is stored separately from world schema; 0 calm, 1 standard, 2 active.
+var activity: int=1
+var breeding_rate: int=1
+var competition: int=1
+func breeding_multiplier() -> float:
+	return [1.6,1.0,0.6][breeding_rate]
+func hunger_threshold() -> float:
+	return 65.0 if mode=="pet" else 80.0
+func apply_policy(a: int,b: int,c: int) -> void:
+	activity=clampi(a,0,2)
+	breeding_rate=clampi(b,0,2)
+	competition=clampi(c,0,2)
 const PROFILES := {
 	"fish": ["egg", 300, 3600, 25, 180, 2, 5],
 	"clownfish": ["egg", 360, 4200, 35, 220, 2, 4],
@@ -100,7 +112,7 @@ func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, gener
 	c.genome = genome.duplicate(true) if not genome.is_empty() else {"hue":0.0, "size":rng.randf_range(0.9,1.1), "speed":rng.randf_range(0.95,1.05), "boldness":rng.randf(), "mutated":false}
 	var bold: float = float(c.genome.boldness)
 	c.personality = {"aggression":clampf(0.15+bold*0.65,0.0,1.0),"territoriality":0.8 if c.spec.shape in ["octopus","crab","hermit","clownfish","seahorse"] else 0.1,"sociability":0.8 if bool(c.spec.school) else 0.25,"parental_care":0.8 if c.spec.shape in ["orca","whale","dolphin","seal","clownfish","seahorse","octopus"] else 0.2}
-	c.cooldown_until = clock + START_COOLDOWN
+	c.cooldown_until = clock + START_COOLDOWN * breeding_multiplier() + rng.randf_range(0.0,12.0)
 	c.partner_uuid = ""
 	c.brooding = false
 	c.resting = false
@@ -165,7 +177,7 @@ func inherit(a: Dictionary, b: Dictionary) -> Dictionary:
 	return genes
 
 func eligible(c: Dictionary) -> bool:
-	return c.stage == "adult" and float(c.health)>=75.0 and float(c.satiety)>=70.0 and float(c.energy)>=55.0 and float(c.stress)<50.0 and clock>=float(c.cooldown_until) and not c.brooding and c.partner_uuid=="" and c.action not in ["escape","retreat"]
+	return c.stage == "adult" and float(c.health)>=(65.0 if mode=="pet" else 75.0) and float(c.satiety)>=(58.0 if mode=="pet" else 70.0) and float(c.energy)>=50.0 and float(c.stress)<60.0 and clock>=float(c.cooldown_until) and not c.brooding and c.partner_uuid=="" and c.action not in ["escape","retreat"]
 
 func unrelated(a: Dictionary, b: Dictionary) -> bool:
 	# Block parent/child and siblings (including half siblings); deeper genealogy retained.
@@ -211,7 +223,11 @@ func step(sim) -> void:
 			continue
 		c.stage = "juvenile" if age<float(p[1]) else ("elder" if age>=float(p[2])*0.8 else "adult")
 		var passive: bool = c.spec.food.is_empty()
-		c.satiety = clampf(float(c.satiety)+(0.12 if passive else -0.025),0.0,100.0)
+		# Pet mode includes background micro-food; no artificial feeding events or forced births.
+		var nutrition: float=0.12 if passive else -0.025
+		if mode=="pet" and not passive and float(c.satiety)<72.0:
+			nutrition=0.09
+		c.satiety=clampf(float(c.satiety)+nutrition,0.0,100.0)
 		c.stress = clampf(float(c.stress)+(1.0 if c.action=="escape" else -0.35),0.0,100.0)
 		if float(c.energy)<22.0:
 			if not c.resting:
@@ -219,11 +235,11 @@ func step(sim) -> void:
 				emit(sim,"creature.life.rest",c,"zZz")
 		elif float(c.energy)>72.0:
 			c.resting = false
-		c.energy = clampf(float(c.energy)+(0.65 if c.resting or passive else (-0.32 if c.action in ["escape","pursuit"] else -0.04)),0.0,100.0)
+		c.energy = clampf(float(c.energy)+(0.65 if c.resting or passive else (-0.32 if c.action in ["escape","pursuit"] else (0.12 if mode=="pet" and c.action in ["cruise","territory","courtship","follow"] else -0.04))),0.0,100.0)
 		if float(c.satiety)<12.0 or float(c.stress)>85.0:
 			c.health = maxf(0.0,float(c.health)-0.15)
 		elif float(c.satiety)>60.0:
-			c.health = minf(100.0,float(c.health)+0.08)
+			c.health = minf(100.0,float(c.health)+(0.18 if mode=="pet" else 0.08))
 		if float(c.satiety)<20.0 and clock-float(c.last_life_event)>60.0:
 			c.last_life_event = clock
 			emit(sim,"creature.life.hungry",c,"Hungry!")
@@ -283,14 +299,14 @@ func step(sim) -> void:
 		var b: Dictionary = by_id.get(pair.b,{})
 		var valid: bool = not a.is_empty() and not b.is_empty()
 		if valid:
-			valid = a.action not in ["escape","retreat"] and b.action not in ["escape","retreat"] and float(a.health)>=65.0 and float(b.health)>=65.0 and float(a.satiety)>=50.0 and float(b.satiety)>=50.0
+			valid = float(a.health)>=55.0 and float(b.health)>=55.0 and float(a.satiety)>=45.0 and float(b.satiety)>=45.0 and a.stage=="adult" and b.stage=="adult"
 		if not valid or clock>=float(pair.expires) or not breeding_enabled:
 			for c in [a,b]:
 				if not c.is_empty():
 					c.partner_uuid = ""
 					c.cooldown_until = clock+25.0
 			continue
-		if clock>=float(pair.ready) and a.pos.distance_to(b.pos)<=65.0:
+		if clock>=float(pair.ready) and a.action not in ["escape","retreat","surface"] and b.action not in ["escape","retreat","surface"] and a.pos.distance_to(b.pos)<=65.0:
 			a.partner_uuid = ""
 			b.partner_uuid = ""
 			start_brood(sim,a,b,int(pair.count))
@@ -299,22 +315,30 @@ func step(sim) -> void:
 	pairs = courting
 	if not breeding_enabled:
 		return
-	# Species-local candidate search; bounded by the existing 100-world entity cap.
-	for sid in groups:
-		var members: Array = groups[sid]
+	# Rotate species order per second, and reserve space for rarer sexual species.
+	var species_order: Array=groups.keys()
+	if species_order.is_empty():
+		return
+	var offset: int=int(clock)%species_order.size()
+	for k in range(species_order.size()):
+		var sid: String=species_order[(offset+k)%species_order.size()]
+		var members: Array=groups[sid]
 		for a in members:
 			if available(sim)<=0:
 				return
 			if not eligible(a):
 				continue
 			var p := profile(a)
+			var room: int=species_room(sim,a,members.size())
+			if room<=0:
+				continue
 			if p[0]=="bud":
-				start_brood(sim,a,{},mini(available(sim),rng.randi_range(int(p[5]),int(p[6]))))
+				start_brood(sim,a,{},mini(room,rng.randi_range(int(p[5]),int(p[6]))))
 				continue
 			if a.sex!="female":
 				continue
 			var best: Dictionary = {}
-			var distance := 160.0
+			var distance: float=[420.0,900.0,1800.0][activity]
 			for b in members:
 				if b.sex!="male" or not eligible(b) or not unrelated(a,b):
 					continue
@@ -323,11 +347,38 @@ func step(sim) -> void:
 					distance = d
 					best = b
 			if not best.is_empty():
-				var count: int = mini(available(sim),rng.randi_range(int(p[5]),int(p[6])))
+				var count: int = mini(room,rng.randi_range(int(p[5]),int(p[6])))
 				a.partner_uuid = best.uuid
 				best.partner_uuid = a.uuid
-				pairs.append({"a":a.uuid,"b":best.uuid,"ready":clock+5.0,"expires":clock+25.0,"count":count})
+				pairs.append({"a":a.uuid,"b":best.uuid,"ready":clock+5.0,"expires":clock+90.0*float(time_scale),"count":count})
 				emit(sim,"creature.life.courtship",a,"<3 <3",{"partner_uuid":best.uuid})
+
+func species_room(sim,c: Dictionary,population: int) -> int:
+	var sid: String=c.spec.id
+	var reserved:=0
+	var asexual_reserved:=0
+	var asexual_young:=0
+	for brood in broods:
+		if brood.spec.id==sid:
+			reserved+=int(brood.count)
+		if brood.kind=="bud":
+			asexual_reserved+=int(brood.count)
+	for pair in pairs:
+		# Pair format remains backward-compatible with previous saves.
+		if lineage.get(pair.a,{}).get("species_id","")==sid:
+			reserved+=int(pair.count)
+	var founder_count:=maxi(2,int(c.spec.get("count",2)))
+	var quota:=founder_count+maxi(2,ceili(float(founder_count)*0.25))
+	var room:=mini(available(sim),maxi(0,quota-population-reserved))
+	if profile(c)[0]=="bud":
+		for individual in sim.creatures:
+			if profile(individual)[0]=="bud" and int(individual.generation)>0:
+				asexual_young+=1
+		room=mini(room,maxi(0,8-asexual_young-asexual_reserved))
+		# Do not reserve the final few slots for buds in a mixed world.
+		if sim.creatures.size()>10:
+			room=mini(room,maxi(0,available(sim)-5))
+	return room
 
 func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
 	if count<=0:
@@ -339,10 +390,10 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
 	var generation: int = int(a.generation)+1 if b.is_empty() else maxi(int(a.generation),int(b.generation))+1
 	for c in [a,b]:
 		if not c.is_empty():
-			c.cooldown_until = clock+float(p[4])
+			c.cooldown_until = clock+float(p[4])*breeding_multiplier()
 			c.energy = maxf(0.0,float(c.energy)-12.0)
 			c.satiety = maxf(0.0,float(c.satiety)-8.0)
 	carrier.brooding = kind in ["live","male_brood"]
-	broods.append({"kind":kind,"carrier":carrier.uuid,"parents":parents,"generation":generation,"count":count,"due":clock+float(p[3]),"pos":carrier.pos,"spec":a.spec.duplicate(true),"genome_a":a.genome.duplicate(true),"genome_b":a.genome.duplicate(true) if b.is_empty() else b.genome.duplicate(true)})
+	broods.append({"kind":kind,"carrier":carrier.uuid,"parents":parents,"generation":generation,"count":count,"due":clock+float(p[3])*breeding_multiplier(),"pos":carrier.pos,"spec":a.spec.duplicate(true),"genome_a":a.genome.duplicate(true),"genome_b":a.genome.duplicate(true) if b.is_empty() else b.genome.duplicate(true)})
 	var label := "Eggs!" if kind=="egg" else ("Bud!" if kind=="bud" else ("Brooding" if kind=="male_brood" else "Expecting"))
 	emit(sim,"creature.life.brood",carrier,label,{"parents":parents,"count":count,"kind":kind})

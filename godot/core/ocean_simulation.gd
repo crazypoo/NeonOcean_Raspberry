@@ -116,7 +116,7 @@ func _spawn_species(spec: Dictionary) -> void:
 		_spawn_individual(spec,pos,dir)
 
 func _spawn_individual(spec: Dictionary, pos: Vector2, dir: float, parents: Array = [], genome: Dictionary = {}, generation: int = 0) -> Dictionary:
-	var c := {"id": next_id, "spec": spec, "pos": pos, "vel": Vector2.ZERO if Behavior.ANCHORED.has(spec.shape) else Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 65.0, "last_expression": -10.0, "offscreen_dt": 0.0, "last_action": -100.0, "action": "cruise"}
+	var c := {"id": next_id, "spec": spec, "pos": pos, "vel": Vector2.ZERO if Behavior.ANCHORED.has(spec.shape) else Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 82.0, "last_expression": -10.0, "offscreen_dt": 0.0, "last_action": -100.0, "action": "cruise"}
 	next_id += 1
 	life.register(c,parents,genome,generation)
 	creatures.append(c)
@@ -270,7 +270,7 @@ func tick(dt: float = STEP) -> void:
 		species_ids.append(c.spec.id)
 		shape_diets.append(profile.diet)
 		predators.append(profile.predator)
-		var is_hungry: bool=float(c.satiety)<80.0
+		var is_hungry: bool=float(c.satiety)<life.hunger_threshold()
 		hungry.append(is_hungry)
 		var school: bool=profile.school
 		var can_escape: bool=hunting and not profile.producer
@@ -389,7 +389,7 @@ func tick(dt: float = STEP) -> void:
 				ocean_event.emit({"type":"creature.escape.ink", "id":c.id, "position":p, "text":"*ink*"})
 		# Food-web pursuit: use cooperative target if planned, otherwise local snapshot.
 		# Feeding, surface visits and escape retain priority.
-		if hunting and not shape_diets[index].is_empty() and not offscreen and not anchored and not fleeing and float(c.satiety)<80.0 and float(c.energy)>=20.0 and c.stage!="juvenile" and not ecology.hunt_cooldown.has(c.uuid):
+		if hunting and not shape_diets[index].is_empty() and not offscreen and not anchored and not fleeing and float(c.satiety)<80.0 and float(c.energy)>=20.0 and c.stage!="juvenile" and not ecology.hunt_cooldown.has(c.uuid) and (str(c.partner_uuid).is_empty() or float(c.satiety)<55.0):
 			cached_goal=ecology.steering(c,live)
 			goal_checked=true
 			var goal: Dictionary=cached_goal
@@ -432,7 +432,7 @@ func tick(dt: float = STEP) -> void:
 		var best_index_native: int=-1
 		var target: Dictionary = {}
 		var best := 260.0 * 260.0
-		if not foods.is_empty() and not spec.food.is_empty() and not offscreen and not fleeing and c.action not in ["surface","retreat"] and float(c.satiety) < 95.0:
+		if not foods.is_empty() and not spec.food.is_empty() and not offscreen and not fleeing and c.action not in ["surface","retreat"] and float(c.satiety) < (68.0 if not str(c.partner_uuid).is_empty() else 95.0):
 			var food_started:=Time.get_ticks_usec()
 			if extended_backend:
 				var chosen: int=native_motion.kernel.nearest_food(p,profile.food_mask)
@@ -472,18 +472,33 @@ func tick(dt: float = STEP) -> void:
 				if elapsed - float(c.last_expression) > 1.5:
 					c.last_expression = elapsed
 					ocean_event.emit({"type":"creature.feeding.success", "id":c.id, "position":p, "text":"gulp" if rng.randf() < 0.5 else "*chomp*"})
-		if life.mode != "view" and life.breeding_enabled and not anchored and not offscreen and c.action == "cruise" and not str(c.partner_uuid).is_empty():
+		if life.mode != "view" and life.breeding_enabled and not anchored and not offscreen and not fleeing and c.action not in ["surface","retreat","feed"] and float(c.satiety)>=55.0 and not str(c.partner_uuid).is_empty():
 			var mate: Dictionary=live.get(c.partner_uuid,{})
 			if not mate.is_empty():
-				desired = (Vector2(mate.pos)-p).normalized()*speed*0.7
+				desired = (Vector2(mate.pos)-p).limit_length(speed*0.95)
 				c.action = "courtship"
+		# Active contests and seeking a home interrupt non-urgent pursuit, never escape/surface/feeding.
+		if life.mode!="view" and not anchored and not offscreen and not fleeing and c.action in ["cruise","pursuit","courtship"] and ecology.territory_enabled and (ecology.territory.engaged(c.uuid) or (c.action!="courtship" and float(c.satiety)>=55.0)):
+			var home_goal: Dictionary=ecology.territory.goal(c)
+			if home_goal.get("action","") in ["territory","challenge"]:
+				desired=(Vector2(home_goal.pos)-p).limit_length(speed*1.15)
+				c.action=home_goal.action
+		if life.mode!="view" and not anchored and not offscreen and c.action=="cruise" and c.stage=="juvenile":
+			for parent_id in c.parents:
+				var parent: Dictionary=live.get(parent_id,{})
+				if not parent.is_empty() and float(parent.personality.parental_care)>=0.5 and p.distance_squared_to(parent.pos)<160000.0:
+					var offset: Vector2=Vector2(parent.pos)-p
+					if offset.length_squared()>2025.0:
+						desired=offset.limit_length(speed)
+						c.action="follow"
+					break
 		if life.mode!="view" and not anchored and not offscreen and c.action=="cruise":
 			var local_goal: Dictionary=cached_goal if goal_checked else ecology.steering(c,live)
-			if local_goal.get("action","") in ["territory","retreat","scavenge","guard"]:
+			if local_goal.get("action","") in ["territory","challenge","retreat","scavenge","guard"]:
 				var offset: Vector2 = Vector2(local_goal.pos)-p
 				desired=offset.limit_length(speed)
 				c.action=local_goal.action
-		if c.action in ["cruise","anchored","courtship","territory","scavenge","guard"]:
+		if c.action in ["cruise","anchored","courtship","territory","challenge","scavenge","guard","follow"]:
 			desired *= Life.motion_factor(c)
 		behavior_us+=Time.get_ticks_usec()-behavior_started
 		var integration_started:=Time.get_ticks_usec()

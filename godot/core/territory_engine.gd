@@ -10,6 +10,7 @@ var retreats: Dictionary = {}
 var clock: float = 0.0
 var clashes: int = 0
 var takeovers: int = 0
+var intensity: int=1
 
 func reset() -> void:
 	sites.clear()
@@ -52,7 +53,10 @@ func goal(c: Dictionary) -> Dictionary:
 		if contests.has(site.id):
 			var contest: Dictionary = contests[site.id]
 			if c.uuid in [contest.owner,contest.challenger]:
-				return {"pos":home_position(c,site),"action":"territory"}
+				var center:=home_position(c,site)
+				var side: float=-1.0 if c.uuid==contest.owner else 1.0
+				center.x+=side*(18.0+sin(clock*4.0)*10.0)
+				return {"pos":center,"action":"challenge"}
 	var home := owned(c.uuid)
 	if not home.is_empty():
 		var p := home_position(c,home)
@@ -67,7 +71,7 @@ func goal(c: Dictionary) -> Dictionary:
 		if not matches(c,site):
 			continue
 		var d: float = c.pos.distance_to(home_position(c,site))
-		var value: float = d+(0.0 if site.owner=="" else 120.0)
+		var value: float = d+(0.0 if site.owner=="" else [240.0,100.0,35.0][intensity])
 		if value<score:
 			best = site
 			score = value
@@ -85,7 +89,7 @@ func retreat(c: Dictionary, site: Dictionary) -> void:
 		direction = -1.0 if int(c.id)%2==0 else 1.0
 	p.x = clampf(float(site.pos.x)+direction*(float(site.radius)+120.0),12.0,1268.0)
 	retreats[c.uuid] = {"pos":p,"until":clock+8.0}
-	cooldowns[c.uuid] = clock+30.0
+	cooldowns[c.uuid] = clock+[55.0,25.0,14.0][intensity]
 
 func sync_sources(live: Dictionary) -> void:
 	# Real anemones are dynamic shelter anchors, even after OTA / birth.
@@ -162,11 +166,11 @@ func step(sim, live: Dictionary, social, dt: float) -> void:
 				sim.life.emit(sim,"creature.territory.takeover",winner,"Mine!",{"site":site.id})
 			retreat(loser,site)
 			sim.life.emit(sim,"creature.territory.retreat",loser,"Retreat",{"site":site.id})
-			cooldowns[winner.uuid] = clock+15.0
+			cooldowns[winner.uuid] = clock+[25.0,12.0,7.0][intensity]
 			contests.erase(site.id)
 			continue
 		for c in live.values():
-			if not matches(c,site) or c.action=="escape" or retreats.has(c.uuid) or engaged(c.uuid) or float(cooldowns.get(c.uuid,0.0))>clock:
+			if not matches(c,site) or c.action in ["escape","surface"] or not str(c.partner_uuid).is_empty() or retreats.has(c.uuid) or engaged(c.uuid) or float(cooldowns.get(c.uuid,0.0))>clock:
 				continue
 			if c.pos.distance_to(home_position(c,site))>float(site.radius) or not owned(c.uuid).is_empty():
 				continue
@@ -180,7 +184,7 @@ func step(sim, live: Dictionary, social, dt: float) -> void:
 				continue
 			if owner.pos.distance_to(home_position(owner,site))>float(site.radius)+70.0:
 				continue
-			if float(c.genome.boldness)<0.25 or float(c.personality.territoriality)<0.5 or float(c.energy)<40.0:
+			if float(c.genome.boldness)<[0.5,0.18,0.05][intensity] or float(c.personality.territoriality)<0.5 or float(c.energy)<[55.0,35.0,28.0][intensity]:
 				retreat(c,site)
 				continue
 			contests[site.id] = {"owner":owner.uuid,"challenger":c.uuid,"due":clock+2.0}
