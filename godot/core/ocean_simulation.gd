@@ -325,8 +325,9 @@ func tick(dt: float = STEP) -> void:
 	if native_ok and native_desired.size()==n and not parallel_neighbors:
 		extended_backend=neighbor_solver.solve_native(native_motion.kernel,native_positions,native_velocities,shape_codes,species_codes,diet_masks,decision_tick,decision_interval,invalidated) and extended_backend
 	else:
+		if extended_backend:
+			grid.rebuild(positions)
 		extended_backend=false
-		grid.rebuild(positions)
 		neighbor_solver.solve(decision_tick,decision_interval,invalidated)
 	if skipped_food_index and not extended_backend:
 		for i in range(foods.size()):
