@@ -43,11 +43,12 @@ func start(simulation,scene_engine) -> bool:
 	last_saved=float(raw.savedAt)
 	# Preserve saved configuration when the same persisted scene is selected.
 	scenes.last_key=str(raw.data.scene.get("key",""))
+	scenes.refresh()
 	offline_steps=Snapshot.compensate(sim,Time.get_unix_time_from_system()-last_saved,OS.get_environment("NEONOCEAN_OFFLINE_LIFE")=="1")
 	return true
 func invoke(op: String,file_path: String) -> bool:
 	var output: Array=[]
-	var status:=OS.execute(python,["-m","services.world_store","--root",root,op,file_path],output,true)
+	var status:=OS.execute(python,["-c","import sys,runpy;sys.path.insert(0,sys.argv.pop(1));runpy.run_module('services.world_store',run_name='__main__')",repo,"--root",root,op,file_path],output,true)
 	if status!=0:
 		push_warning("NeonOcean world store "+op+" failed")
 		return false

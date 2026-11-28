@@ -4,6 +4,7 @@ Only the aquarium process writes live snapshots; stop it before restore/reset.
 """
 import argparse
 import hashlib
+import fcntl
 import json
 import os
 import sqlite3
@@ -76,6 +77,18 @@ class WorldStore:
             self.db.execute("DELETE FROM snapshots WHERE id NOT IN (SELECT id FROM snapshots ORDER BY id DESC LIMIT ?)",(RETAIN,))
             self.db.execute("INSERT OR REPLACE INTO metadata VALUES('last_snapshot',?)",(str(cur.lastrowid),))
         return cur.lastrowid
+    def automatic_backup(self):
+        last=self.db.execute("SELECT value FROM metadata WHERE key='last_backup'").fetchone()
+        now=time.time()
+        if last and now-float(last[0])<900:
+            return
+        directory=self.root/"backups"
+        directory.mkdir(exist_ok=True,mode=0o700)
+        self.backup(directory/("auto-"+str(time.time_ns())+".sqlite3"))
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO metadata VALUES('last_backup',?)",(str(now),))
+        for old in sorted(directory.glob("auto-*.sqlite3"),reverse=True)[3:]:
+            old.unlink()
     def load(self):
         rows=self.db.execute("SELECT id,saved_at,payload,digest FROM snapshots ORDER BY id DESC").fetchall()
         for sid,stamp,raw,digest in rows:
@@ -129,6 +142,12 @@ def main():
     q.add_argument("--confirm-stopped",action="store_true",required=True)
     q.add_argument("--confirm",choices=["DELETE_WORLD"],required=True)
     args=p.parse_args()
+    lock=None
+    if args.op in ("restore","reset"):
+        root=Path(args.root)
+        root.mkdir(parents=True,exist_ok=True,mode=0o700)
+        lock=(root/"engine.lock").open("a")
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     store=WorldStore(args.root)
     try:
         if args.op=="save":
@@ -136,6 +155,10 @@ def main():
             if path.stat().st_size>MAX_BYTES:
                 raise ValueError("snapshot too large")
             print(store.save(strict_json(path.read_bytes())))
+            try:
+                store.automatic_backup()
+            except (OSError,sqlite3.Error,ValueError) as exc:
+                print("automatic backup failed: "+str(exc),file=sys.stderr)
         elif args.op=="load":
             atomic_json(Path(args.file),store.load())
         elif args.op=="backup":
@@ -148,5 +171,7 @@ def main():
             store.reset()
     finally:
         store.close()
+        if lock is not None:
+            lock.close()
 if __name__=="__main__":
     main()

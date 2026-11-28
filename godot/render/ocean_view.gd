@@ -9,6 +9,9 @@ const ResourceCatalog = preload("res://core/resource_catalog.gd")
 var resource_catalog = ResourceCatalog.new()
 const SceneEngine = preload("res://core/scene_engine.gd")
 var scenes = SceneEngine.new()
+const Persistence=preload("res://core/persistence.gd")
+var persistence=Persistence.new()
+var initialized:=false
 var accumulator: float = 0.0
 var visual_time: float = 0.0
 var expressions: Array[Dictionary] = []
@@ -27,9 +30,19 @@ func _ready() -> void:
 	feeding_ipc.start(sim)
 	resource_catalog.start(sim)
 	scenes.start(sim)
+	if not persistence.start(sim,scenes):
+		push_error("World recovery failed; refusing to replace saved world")
+		get_tree().quit(1)
+		return
+	if persistence.restored:
+		resource_catalog.revision=-1
+		resource_catalog.refresh()
+	initialized=true
 	scale_mode=int(scenes.visual.scale)
 
 func _process(delta: float) -> void:
+	if not initialized:
+		return
 	feeding_ipc.poll()
 	resource_catalog.poll(delta)
 	var before: Dictionary=scenes.visual
@@ -44,7 +57,12 @@ func _process(delta: float) -> void:
 	for event in expressions:
 		event.age += delta
 	expressions = expressions.filter(func(e: Dictionary) -> bool: return float(e.age) < 1.6)
+	persistence.poll(delta)
 	queue_redraw()
+
+func _exit_tree() -> void:
+	if initialized:
+		persistence.save()
 
 func _on_event(event: Dictionary) -> void:
 	if not scenes.shows_event(str(event.type)):
@@ -89,6 +107,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F8:
 				scenes.cycle()
 				scale_mode=int(scenes.visual.scale)
+			KEY_F9:
+				if persistence.enabled:
+					persistence.save()
 			KEY_ESCAPE:
 				if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN:
 					DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
