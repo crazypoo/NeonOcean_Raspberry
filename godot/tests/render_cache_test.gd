@@ -25,5 +25,13 @@ func _initialize() -> void:
 			push_error("empty pixels "+shape)
 			quit(1)
 			return
+	var root:=Node2D.new()
+	get_root().add_child(root)
+	root.scale=Vector2(0.5,0.5)
+	if root.to_local(Vector2(600,25)).distance_to(Vector2(1200,50))>0.01:
+		push_error("logical input transform")
+		quit(1)
+		return
+	root.queue_free()
 	print("all 23 cached creature geometries: PASS")
 	quit()

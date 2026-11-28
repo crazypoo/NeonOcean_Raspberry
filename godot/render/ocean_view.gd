@@ -221,7 +221,7 @@ func pairing_action(name: String) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and not pairing.is_empty():
-		var pos:=get_global_mouse_position()
+		var pos:=get_local_mouse_position()
 		if Rect2(940,0,340,76).has_point(pos):
 			pairing_action("pair-open")
 			return
@@ -232,7 +232,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			pairing_action("pair-reset")
 			return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		sim.drop_food(get_global_mouse_position().x)
+		sim.drop_food(get_local_mouse_position().x)
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_F2:
