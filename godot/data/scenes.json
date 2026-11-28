@@ -253,7 +253,10 @@
       "blue_whale": 1,
       "orca": 2,
       "dolphin": 3,
-      "shark": 1
+      "shark": 1,
+      "humpback_whale": 2,
+      "pilot_whale": 3,
+      "sperm_whale": 2
     },
     "decorations": []
   },
@@ -297,7 +300,8 @@
     },
     "population": {
       "squid": 4,
-      "jellyfish": 6
+      "jellyfish": 6,
+      "sperm_whale": 2
     },
     "decorations": [
       {

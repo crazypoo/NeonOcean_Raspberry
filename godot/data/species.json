@@ -321,5 +321,50 @@
     "school": false,
     "min_y": 120,
     "max_y": 490
+  },
+  {
+    "id": "humpback_whale",
+    "shape": "humpback",
+    "color": "#76B4E9",
+    "scale": 1.48,
+    "speed": 43,
+    "food": [
+      "krill",
+      "plankton"
+    ],
+    "count": 2,
+    "min_y": 55,
+    "max_y": 400,
+    "school": false
+  },
+  {
+    "id": "pilot_whale",
+    "shape": "pilot",
+    "color": "#B49CEB",
+    "scale": 0.89,
+    "speed": 70,
+    "food": [
+      "shrimp",
+      "meat"
+    ],
+    "count": 3,
+    "min_y": 75,
+    "max_y": 455,
+    "school": true
+  },
+  {
+    "id": "sperm_whale",
+    "shape": "sperm",
+    "color": "#9EAAD6",
+    "scale": 1.52,
+    "speed": 39,
+    "food": [
+      "shrimp",
+      "meat"
+    ],
+    "count": 2,
+    "min_y": 80,
+    "max_y": 570,
+    "school": true
   }
 ]

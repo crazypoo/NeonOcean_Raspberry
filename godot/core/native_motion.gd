@@ -1,6 +1,6 @@
 extends RefCounted
 ## Optional GDExtension. No descriptor is installed until a matching binary is built.
-const SHAPES=["fish","shark","orca","whale","dolphin","seal","squid","shrimp","jelly","clownfish","seahorse","octopus","krill","crab","hermit","turtle","coral","anemone","starfish","snail","seaweed","phyto","zoo"]
+const SHAPES=["fish","shark","orca","whale","dolphin","seal","squid","shrimp","jelly","clownfish","seahorse","octopus","krill","crab","hermit","turtle","coral","anemone","starfish","snail","seaweed","phyto","zoo","humpback","pilot","sperm"]
 var kernel
 var backend: String="gdscript"
 func start() -> void:
@@ -11,7 +11,7 @@ func start() -> void:
 		GDExtensionManager.load_extension(path)
 	if ClassDB.class_exists("NeonMotionKernel"):
 		var candidate=ClassDB.instantiate("NeonMotionKernel")
-		if candidate!=null and candidate.api_version() in [1,2]:
+		if candidate!=null and candidate.api_version() == 3:
 			kernel=candidate
 			backend=kernel.backend()
 func active() -> bool:

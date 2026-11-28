@@ -1,7 +1,7 @@
 extends RefCounted
 ## Bounded lazy cache of SVG-rasterized sprites; no viewport readbacks, no per-frame line tessellation.
 const Geometry=preload("res://render/creature_geometry.gd")
-const SHAPES=["fish","shark","orca","whale","dolphin","seal","squid","shrimp","jelly","clownfish","seahorse","octopus","krill","crab","hermit","turtle","coral","anemone","starfish","snail","seaweed","phyto","zoo"]
+const SHAPES=["fish","shark","orca","whale","dolphin","seal","squid","shrimp","jelly","clownfish","seahorse","octopus","krill","crab","hermit","turtle","coral","anemone","starfish","snail","seaweed","phyto","zoo","humpback","pilot","sperm"]
 const FRAMES=12
 const SIZE=208
 const ORIGIN=104
@@ -22,9 +22,9 @@ var atlas_regions: Dictionary={}
 var atlas_count:=0
 
 func frequency(shape: String) -> float:
-	if shape in ["whale","orca","turtle"]:
+	if shape in ["whale","orca","turtle","humpback","sperm"]:
 		return 2.4
-	if shape in ["squid","shrimp","krill"]:
+	if shape in ["squid","shrimp","krill","pilot"]:
 		return 12.0
 	return 7.0
 

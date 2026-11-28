@@ -9,7 +9,7 @@
 namespace neon {
 constexpr int capacity=100;
 struct V { float x=0,y=0; V operator+(V b)const{return {x+b.x,y+b.y};} V operator-(V b)const{return {x-b.x,y-b.y};} V operator*(float k)const{return {x*k,y*k};} };
-enum Shape { fish,shark,orca,whale,dolphin,seal,squid,shrimp,jelly,clownfish,seahorse,octopus,krill,crab,hermit,turtle,coral,anemone,starfish,snail,seaweed,phyto,zoo };
+enum Shape { fish,shark,orca,whale,dolphin,seal,squid,shrimp,jelly,clownfish,seahorse,octopus,krill,crab,hermit,turtle,coral,anemone,starfish,snail,seaweed,phyto,zoo,humpback,pilot,sperm };
 inline V desired(int shape,double speed,double phase,double dir,double now) {
     const double t=now+phase*4.0;
     auto v=[](double x,double y){return V{float(x),float(y)};};
@@ -23,8 +23,8 @@ inline V desired(int shape,double speed,double phase,double dir,double now) {
         case squid:return v(dir*speed*(.35+1.15*std::max(0.0,std::sin(t*3.0))),std::sin(t*1.6)*speed*.45);
         case seahorse:return v(dir*speed*.5,std::sin(t*1.2)*speed*.65);
         case phyto:case zoo:return v(dir*speed*.6,std::sin(t*.7)*speed*.7);
-        case whale:return v(dir*speed,std::sin(t*.28)*speed*.2);
-        case dolphin:return v(dir*speed*(.7+.3*std::abs(std::sin(t))),std::sin(t*1.4)*speed*.55);
+        case whale:case humpback:case sperm:return v(dir*speed,std::sin(t*.28)*speed*.2);
+        case dolphin:case pilot:return v(dir*speed*(.7+.3*std::abs(std::sin(t))),std::sin(t*1.4)*speed*.55);
         case turtle:case seal:return v(dir*speed,std::sin(t*.65)*speed*.42);
         default:return v(dir*speed,std::sin(t*.8)*speed*.28);
     }

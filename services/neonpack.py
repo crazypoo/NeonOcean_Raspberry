@@ -18,8 +18,8 @@ MAX_VERSIONS = 4
 ENGINE = (1, 2, 0)
 from .scene_schema import validate_scene, PRESETS
 LEGACY_SHAPES = frozenset(("fish", "shark", "orca", "whale", "dolphin", "seal", "squid", "shrimp", "jelly"))
-BUILTINS = frozenset(["neon_fish","shark","orca","blue_whale","dolphin","seal","squid","shrimp","jellyfish","clownfish","seahorse","octopus","krill","crab","hermit_crab","sea_turtle","coral","sea_anemone","starfish","sea_snail","seaweed","phytoplankton","zooplankton"])
-SHAPES = frozenset(["fish","shark","orca","whale","dolphin","seal","squid","shrimp","jelly","clownfish","seahorse","octopus","krill","crab","hermit","turtle","coral","anemone","starfish","snail","seaweed","phyto","zoo"])
+BUILTINS = frozenset(["neon_fish","shark","orca","blue_whale","dolphin","seal","squid","shrimp","jellyfish","clownfish","seahorse","octopus","krill","crab","hermit_crab","sea_turtle","coral","sea_anemone","starfish","sea_snail","seaweed","phytoplankton","zooplankton","humpback_whale","pilot_whale","sperm_whale"])
+SHAPES = frozenset(["fish","shark","orca","whale","dolphin","seal","squid","shrimp","jelly","clownfish","seahorse","octopus","krill","crab","hermit","turtle","coral","anemone","starfish","snail","seaweed","phyto","zoo","humpback","pilot","sperm"])
 FOODS = frozenset(("flake", "meat", "krill", "shrimp", "plankton"))
 NAMES = frozenset(("manifest.json", "creature.json", "signature.bin"))
 

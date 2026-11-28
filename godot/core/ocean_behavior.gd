@@ -1,9 +1,9 @@
 extends RefCounted
 ## Arcade behavior profiles, not a biological simulation.
-const MIGRATORY := ["shark", "orca", "whale", "dolphin", "seal", "turtle"]
+const MIGRATORY := ["shark", "orca", "whale", "dolphin", "seal", "turtle", "humpback", "pilot", "sperm"]
 const ANCHORED := ["coral", "anemone", "seaweed"]
 const BENTHIC := ["crab", "hermit", "starfish", "snail", "shrimp", "octopus"]
-const BREATHERS := ["orca", "whale", "dolphin", "seal", "turtle"]
+const BREATHERS := ["orca", "whale", "dolphin", "seal", "turtle", "humpback", "pilot", "sperm"]
 const PREDATORS := ["shark", "orca"]
 const WORLD_MIN := -640.0
 const WORLD_MAX := 1920.0
@@ -35,9 +35,9 @@ static func desired(c: Dictionary, now: float) -> Vector2:
 			return Vector2(dir * speed * 0.5, sin(phase * 1.2) * speed * 0.65)
 		"phyto", "zoo":
 			return Vector2(dir * speed * 0.6, sin(phase * 0.7) * speed * 0.7)
-		"whale":
+		"whale", "humpback", "sperm":
 			return Vector2(dir * speed, sin(phase * 0.28) * speed * 0.2)
-		"dolphin":
+		"dolphin", "pilot":
 			return Vector2(dir * speed * (0.7 + 0.3 * absf(sin(phase))), sin(phase * 1.4) * speed * 0.55)
 		"turtle", "seal":
 			return Vector2(dir * speed, sin(phase * 0.65) * speed * 0.42)

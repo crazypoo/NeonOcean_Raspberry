@@ -27,7 +27,7 @@ protected:
         ClassDB::bind_method(D_METHOD("neighbor_batch","positions","velocities","shapes","species","diets","flags","previous"),&NeonMotionKernel::neighbor_batch);
     }
 public:
-    int api_version()const{return 2;}
+    int api_version()const{return 3;}
     bool prepare_food(const PackedVector2Array &positions,const PackedInt32Array &kinds,const PackedInt32Array &used){
         food_count=0;int n=positions.size();if(n>180||kinds.size()!=n||used.size()!=n)return false;
         for(int i=0;i<n;++i){if(kinds[i]<0||kinds[i]>4||!positions[i].is_finite())return false;food_pos[i]={positions[i].x,positions[i].y};food_kind[i]=kinds[i];food_used[i]=used[i]!=0;}
@@ -64,7 +64,7 @@ public:
         PackedVector2Array out;
         int n=shapes.size();
         if(n<0||n>neon::capacity||speeds.size()!=n||phases.size()!=n||dirs.size()!=n||!std::isfinite(now))return out;
-        for(int i=0;i<n;++i)if(shapes[i]<0||shapes[i]>22||!std::isfinite(speeds[i])||!std::isfinite(phases[i])||!std::isfinite(dirs[i]))return out;
+        for(int i=0;i<n;++i)if(shapes[i]<0||shapes[i]>25||!std::isfinite(speeds[i])||!std::isfinite(phases[i])||!std::isfinite(dirs[i]))return out;
         out.resize(n);
         auto *p=out.ptrw();
         for(int i=0;i<n;++i){auto v=neon::desired(shapes[i],speeds[i],phases[i],dirs[i],now);p[i]=Vector2(v.x,v.y);}
@@ -76,7 +76,7 @@ public:
         if(n<0||n>neon::capacity||velocities.size()!=n||shapes.size()!=n||species.size()!=n||diets.size()!=n||flags.size()!=n||previous.size()!=n)return out;
         auto &s=world;s.n=n;
         for(int i=0;i<n;++i){
-            if(shapes[i]<0||shapes[i]>22||!positions[i].is_finite()||!velocities[i].is_finite())return out;
+            if(shapes[i]<0||shapes[i]>25||!positions[i].is_finite()||!velocities[i].is_finite())return out;
             s.x[i]=positions[i].x;s.y[i]=positions[i].y;s.vx[i]=velocities[i].x;s.vy[i]=velocities[i].y;
             s.shape[i]=shapes[i];s.species[i]=species[i];s.diet[i]=diets[i];s.flags[i]=flags[i];
         }

@@ -22,6 +22,9 @@ const PROFILES := {
 	"shark": ["live", 900, 9000, 180, 600, 1, 2],
 	"orca": ["live", 1200, 14400, 240, 900, 1, 1],
 	"whale": ["live", 1400, 18000, 300, 1200, 1, 1],
+	"humpback": ["live", 1200, 16000, 240, 900, 1, 1],
+	"pilot": ["live", 800, 9000, 150, 550, 1, 1],
+	"sperm": ["live", 1400, 18000, 300, 1200, 1, 1],
 	"dolphin": ["live", 900, 10000, 160, 600, 1, 1],
 	"seal": ["live", 800, 8500, 150, 550, 1, 1],
 	"turtle": ["egg", 1000, 16000, 180, 700, 2, 4],
@@ -111,7 +114,7 @@ func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, gener
 	c.parents = parents.duplicate()
 	c.genome = genome.duplicate(true) if not genome.is_empty() else {"hue":0.0, "size":rng.randf_range(0.9,1.1), "speed":rng.randf_range(0.95,1.05), "boldness":rng.randf(), "mutated":false}
 	var bold: float = float(c.genome.boldness)
-	c.personality = {"aggression":clampf(0.15+bold*0.65,0.0,1.0),"territoriality":0.8 if c.spec.shape in ["octopus","crab","hermit","clownfish","seahorse"] else 0.1,"sociability":0.8 if bool(c.spec.school) else 0.25,"parental_care":0.8 if c.spec.shape in ["orca","whale","dolphin","seal","clownfish","seahorse","octopus"] else 0.2}
+	c.personality = {"aggression":clampf(0.15+bold*0.65,0.0,1.0),"territoriality":0.8 if c.spec.shape in ["octopus","crab","hermit","clownfish","seahorse"] else 0.1,"sociability":0.8 if bool(c.spec.school) else 0.25,"parental_care":0.8 if c.spec.shape in ["orca","whale","humpback","pilot","sperm","dolphin","seal","clownfish","seahorse","octopus"] else 0.2}
 	c.cooldown_until = clock + START_COOLDOWN * breeding_multiplier() + rng.randf_range(0.0,12.0)
 	c.partner_uuid = ""
 	c.brooding = false
@@ -177,7 +180,7 @@ func inherit(a: Dictionary, b: Dictionary) -> Dictionary:
 	return genes
 
 func eligible(c: Dictionary) -> bool:
-	return c.stage == "adult" and float(c.health)>=(65.0 if mode=="pet" else 75.0) and float(c.satiety)>=(58.0 if mode=="pet" else 70.0) and float(c.energy)>=50.0 and float(c.stress)<60.0 and clock>=float(c.cooldown_until) and not c.brooding and c.partner_uuid=="" and c.action not in ["escape","retreat","challenge","surface"]
+	return c.stage == "adult" and float(c.health)>=(65.0 if mode=="pet" else 75.0) and float(c.satiety)>=(58.0 if mode=="pet" else 70.0) and float(c.energy)>=50.0 and float(c.stress)<60.0 and clock>=float(c.cooldown_until) and not c.brooding and c.partner_uuid=="" and c.action not in ["escape","retreat","challenge","surface","defend","intervene","combat_retreat","combat_rest"]
 
 func unrelated(a: Dictionary, b: Dictionary) -> bool:
 	# Block parent/child and siblings (including half siblings); deeper genealogy retained.
@@ -235,7 +238,7 @@ func step(sim) -> void:
 				emit(sim,"creature.life.rest",c,"zZz")
 		elif float(c.energy)>72.0:
 			c.resting = false
-		c.energy = clampf(float(c.energy)+(0.65 if c.resting or passive else (-0.32 if c.action in ["escape","pursuit"] else (0.12 if mode=="pet" and c.action in ["cruise","territory","courtship","follow"] else -0.04))),0.0,100.0)
+		c.energy = clampf(float(c.energy)+(0.65 if c.resting or passive else (-0.32 if c.action in ["escape","pursuit","defend","intervene","combat_retreat"] else (0.12 if mode=="pet" and c.action in ["cruise","territory","courtship","follow","combat_rest"] else -0.04))),0.0,100.0)
 		if float(c.satiety)<12.0 or float(c.stress)>85.0:
 			c.health = maxf(0.0,float(c.health)-0.15)
 		elif float(c.satiety)>60.0:
