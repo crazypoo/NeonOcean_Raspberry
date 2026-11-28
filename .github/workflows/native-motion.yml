@@ -45,11 +45,11 @@ jobs:
           set -euo pipefail
           for test in native_motion_test simulation_test feeding_ipc_test resource_catalog_test world_test life_test ecology_test scene_test sim_pipeline_test performance_test; do
             NEONOCEAN_NATIVE=1 NEONOCEAN_REQUIRE_NATIVE=1 timeout 120s "$GODOT_BIN" --headless --path godot --script "res://tests/$test.gd" 2>&1 | tee "/tmp/$test.log"
-            ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "/tmp/$test.log"
+            if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "/tmp/$test.log"; then exit 1; fi
             grep -q PASS "/tmp/$test.log"
           done
           NEONOCEAN_NATIVE=0 timeout 120s "$GODOT_BIN" --headless --path godot --script res://tests/native_motion_test.gd 2>&1 | tee /tmp/native-fallback.log
-          ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/native-fallback.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/native-fallback.log; then exit 1; fi
           grep -q 'script fallback: PASS' /tmp/native-fallback.log
       - uses: actions/upload-artifact@v4
         with:
