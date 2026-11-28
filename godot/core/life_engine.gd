@@ -98,6 +98,8 @@ func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, gener
 	c.generation = generation
 	c.parents = parents.duplicate()
 	c.genome = genome.duplicate(true) if not genome.is_empty() else {"hue":0.0, "size":rng.randf_range(0.9,1.1), "speed":rng.randf_range(0.95,1.05), "boldness":rng.randf(), "mutated":false}
+	var bold: float = float(c.genome.boldness)
+	c.personality = {"aggression":clampf(0.15+bold*0.65,0.0,1.0),"territoriality":0.8 if c.spec.shape in ["octopus","crab","hermit","clownfish","seahorse"] else 0.1,"sociability":0.8 if bool(c.spec.school) else 0.25,"parental_care":0.8 if c.spec.shape in ["orca","whale","dolphin","seal","clownfish","seahorse","octopus"] else 0.2}
 	c.cooldown_until = clock + START_COOLDOWN
 	c.partner_uuid = ""
 	c.brooding = false

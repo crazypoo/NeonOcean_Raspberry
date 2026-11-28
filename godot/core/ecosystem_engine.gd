@@ -30,6 +30,7 @@ var social_accumulator: float = 0.0
 var hunt_cooldown: Dictionary = {}
 var hunt_targets: Dictionary = {}
 var pack_targets: Dictionary = {}
+var guard_targets: Dictionary = {}
 var detritus: Array[Dictionary] = []
 var oxygen: float = 90.0
 var quality: float = 95.0
@@ -58,6 +59,7 @@ func reset() -> void:
 	hunt_cooldown.clear()
 	hunt_targets.clear()
 	pack_targets.clear()
+	guard_targets.clear()
 	detritus.clear()
 	oxygen=90.0
 	quality=95.0
@@ -116,6 +118,10 @@ func steering(c: Dictionary, live: Dictionary) -> Dictionary:
 			if pack_targets.has(c.uuid):
 				target += Vector2(0.0,float(pack_targets[c.uuid].flank))
 			return {"pos":target,"action":"pursuit"}
+	if guard_targets.has(c.uuid):
+		var young: Dictionary = live.get(guard_targets[c.uuid],{})
+		if not young.is_empty():
+			return {"pos":young.pos,"action":"guard"}
 	if environment_enabled and SCAVENGERS.has(c.spec.shape) and float(c.satiety)<85.0:
 		var best: Dictionary = {}
 		var distance := 115.0*115.0
@@ -134,6 +140,7 @@ func tick(sim, dt: float) -> void:
 	if sim.life.mode=="view":
 		hunt_targets.clear()
 		pack_targets.clear()
+		guard_targets.clear()
 		return
 	accumulator+=dt
 	while accumulator>=STEP:
@@ -158,6 +165,7 @@ func step(sim, dt: float = STEP) -> void:
 	if predation_enabled:
 		plan_hunts(sim,live)
 		resolve_hunts(sim,live)
+	plan_guards(sim,live)
 	if territory_enabled:
 		territory.step(sim,live,social,dt)
 	if environment_enabled:
@@ -185,6 +193,22 @@ func step(sim, dt: float = STEP) -> void:
 		water_accumulator-=10.0
 		if environment_enabled:
 			update_water(sim)
+
+func plan_guards(sim, live: Dictionary) -> void:
+	guard_targets.clear()
+	if not predation_enabled:
+		return
+	for uid in hunt_targets:
+		var young: Dictionary = live.get(hunt_targets[uid],{})
+		if young.is_empty() or young.stage!="juvenile":
+			continue
+		for parent_id in young.parents:
+			var parent: Dictionary = live.get(parent_id,{})
+			if not parent.is_empty() and float(parent.personality.parental_care)>=0.5 and parent.pos.distance_to(young.pos)<150.0 and float(parent.energy)>30.0:
+				guard_targets[parent_id]=young.uuid
+				social.observe(parent,young,"family",clock)
+				# Nearby caregiving lowers juvenile stress without granting invulnerability.
+				young.stress=maxf(0.0,float(young.stress)-0.4)
 
 func plan_hunts(sim, live: Dictionary) -> void:
 	var orcas: Array[Dictionary] = []

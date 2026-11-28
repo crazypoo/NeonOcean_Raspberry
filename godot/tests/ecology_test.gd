@@ -1,0 +1,175 @@
+extends SceneTree
+const Sim = preload("res://core/ocean_simulation.gd")
+const Eco = preload("res://core/ecosystem_engine.gd")
+const Social = preload("res://core/social_engine.gd")
+var failures := 0
+
+func check(ok: bool, label: String) -> void:
+	if not ok:
+		failures+=1
+		push_error(label)
+
+func pick(sim, sid: String, n: int = 1) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for c in sim.creatures:
+		if c.spec.id==sid and result.size()<n:
+			result.append(c)
+	return result
+
+func place(c: Dictionary, p: Vector2) -> void:
+	c.pos=p
+	c.vel=Vector2.ZERO
+	c.action="cruise"
+	c.satiety=50.0
+	c.energy=90.0
+	c.health=100.0
+	c.stress=0.0
+
+func has_event(sim, kind: String) -> bool:
+	for event in sim.life.events:
+		if event.type==kind:
+			return true
+	return false
+
+func predator_case(mode: String, protect: bool, enabled: bool) -> void:
+	var sim = Sim.new()
+	sim.setup(11)
+	var prey: Dictionary=pick(sim,"neon_fish")[0]
+	var shark: Dictionary=pick(sim,"shark")[0]
+	sim.creatures.assign([shark,prey])
+	place(shark,Vector2(590,320))
+	place(prey,Vector2(600,320))
+	prey.health=10.0
+	prey.protected=protect
+	sim.life.set_mode(mode)
+	sim.ecology.lethal_predation=enabled
+	sim.ecology.step(sim)
+	var dead: bool=mode=="natural" and not protect and enabled
+	check(sim.creatures.size()==(1 if dead else 2),"predation mode "+mode+" protected "+str(protect)+" enabled "+str(enabled))
+	if mode=="view":
+		check(sim.ecology.captures==0 and prey.health==10.0,"view mode freezes ecosystem")
+		return
+	check(sim.ecology.captures==1 and shark.satiety>50.0,"capture and nutrition")
+	check(has_event(sim,"creature.eco.capture"),"capture event")
+	if dead:
+		check(sim.life.deaths==1 and sim.life.lineage[prey.uuid].death_cause=="predation","death lineage")
+		check(sim.ecology.waste_total()==5.0,"death organic waste once")
+	else:
+		check(prey.health>0.0,"nonlethal floor")
+	sim.ecology.step(sim)
+	check(sim.ecology.captures==1,"capture cooldown")
+
+func pack_case() -> void:
+	var sim = Sim.new()
+	sim.setup(22)
+	var pack:=pick(sim,"orca",2)
+	var prey: Dictionary=pick(sim,"neon_fish")[0]
+	sim.creatures.assign([pack[0],pack[1],prey])
+	place(pack[0],Vector2(590,300))
+	place(pack[1],Vector2(610,310))
+	place(prey,Vector2(600,300))
+	sim.ecology.step(sim)
+	check(sim.ecology.cooperative_captures==1 and sim.ecology.captures==1,"one cooperative capture")
+	check(pack[0].satiety>50.0 and pack[1].satiety>50.0,"both pack members fed")
+	var edge: Dictionary=sim.ecology.social.relationship(pack[0],pack[1])
+	check(float(edge.get("affinity",0.0))>0.0,"cooperation memory")
+	check(sim.creatures.size()==3,"pet pack nonlethal")
+
+func territory_case() -> void:
+	var sim = Sim.new()
+	sim.setup(33)
+	var pair:=pick(sim,"octopus",2)
+	var a: Dictionary=pair[0]
+	var b: Dictionary=pair[1]
+	sim.creatures.assign(pair)
+	place(a,Vector2(350,642))
+	place(b,Vector2(600,642))
+	a.genome.boldness=0.3
+	b.genome.boldness=1.0
+	a.health=35.0
+	a.energy=45.0
+	var ter=sim.ecology.territory
+	ter.sites.clear()
+	check(ter.add_site("test_cave","cave",Vector2(350,642),80.0),"add shelter")
+	sim.ecology.step(sim)
+	check(ter.sites[0].owner==a.uuid,"initial owner")
+	place(b,Vector2(360,642))
+	sim.ecology.step(sim)
+	check(ter.contests.size()==1 and has_event(sim,"creature.territory.warning"),"warning before conflict")
+	for i in range(12):
+		sim.ecology.step(sim)
+	check(ter.clashes==1 and ter.takeovers==1 and ter.sites[0].owner==b.uuid,"stronger challenger takeover")
+	check(ter.retreats.has(a.uuid) and ter.goal(a).action=="retreat","loser retreat goal")
+	check(a.health>0.0 and has_event(sim,"creature.territory.clash"),"nonlethal clash event")
+	var edge: Dictionary=sim.ecology.social.relationship(a,b)
+	check(edge.get("dominant","")==b.uuid and float(edge.get("rivalry",0.0))>0.0,"dominance memory")
+	sim.creatures.assign([a])
+	sim.ecology.step(sim)
+	check(ter.sites[0].owner!=b.uuid,"dead or removed owner released")
+
+func mutualism_case() -> void:
+	var sim=Sim.new()
+	sim.setup(44)
+	var fish: Dictionary=pick(sim,"clownfish")[0]
+	var host: Dictionary=pick(sim,"sea_anemone")[0]
+	sim.creatures.assign([fish,host])
+	place(fish,Vector2(600,570))
+	place(host,Vector2(600,645))
+	fish.stress=20.0
+	sim.ecology.predation_enabled=false
+	for i in range(12):
+		sim.ecology.step(sim)
+	check(sim.ecology.symbioses>=1 and fish.stress<20.0,"clownfish/anemone mutualism")
+	check(sim.ecology.social.relationship(fish,host).get("kind","")=="symbiosis","mutualism memory")
+	check(sim.ecology.territory.sites.any(func(s: Dictionary) -> bool: return s.source==host.uuid),"anemone shelter source")
+
+func water_case() -> void:
+	var sim=Sim.new()
+	sim.setup(55)
+	sim.creatures.clear()
+	sim.foods.append({"pos":Vector2(400,690),"kind":"flake","age":35.0,"speed":0.0,"used":false})
+	sim.tick()
+	check(sim.foods.is_empty() and sim.ecology.waste_total()==1.0,"expired pellet becomes waste once")
+	sim.tick()
+	check(sim.ecology.waste_total()==1.0,"no duplicate expired waste")
+	var before: float=sim.ecology.nutrients
+	sim.ecology.update_water(sim)
+	check(sim.ecology.nutrients>before and sim.ecology.waste_total()<1.0,"decomposition nutrient cycle")
+	var shrimp: Dictionary={"spec":{}}
+	sim.setup(56)
+	shrimp=pick(sim,"shrimp")[0]
+	sim.creatures.assign([shrimp])
+	place(shrimp,Vector2(400,650))
+	sim.ecology.predation_enabled=false
+	sim.ecology.add_waste(shrimp.pos,2.0)
+	sim.ecology.step(sim)
+	check(sim.ecology.scavenged>0.0 and shrimp.satiety>50.0,"scavenger consumes waste")
+	sim.ecology.oxygen=0.0
+	sim.ecology.quality=0.0
+	sim.ecology.aeration=0.0
+	var health: float=shrimp.health
+	sim.ecology.update_water(sim)
+	check(shrimp.health<health and shrimp.stress>0.0,"poor water affects health")
+	for i in range(300):
+		sim.ecology.add_waste(Vector2(400,650),10.0)
+	check(sim.ecology.detritus.size()<=Eco.MAX_DETRITUS,"bounded detritus")
+	for i in range(20):
+		sim.ecology.update_water(sim)
+	check(sim.ecology.oxygen>=0.0 and sim.ecology.oxygen<=100.0 and sim.ecology.quality>=0.0 and sim.ecology.quality<=100.0 and sim.ecology.nutrients>=0.0 and sim.ecology.nutrients<=100.0,"bounded water indices")
+
+func _initialize() -> void:
+	var sim=Sim.new()
+	sim.setup()
+	for c in sim.creatures:
+		check(Eco.DIET.has(c.spec.shape),"diet profile "+str(c.spec.id))
+	predator_case("pet",false,true)
+	predator_case("natural",false,true)
+	predator_case("natural",true,true)
+	predator_case("natural",false,false)
+	predator_case("view",false,true)
+	pack_case()
+	territory_case()
+	mutualism_case()
+	water_case()
+	print("ecosystem and territory tests: ","PASS" if failures==0 else "FAIL")
+	quit(0 if failures==0 else 1)

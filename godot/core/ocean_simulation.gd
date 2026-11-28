@@ -218,11 +218,11 @@ func tick(dt: float = STEP) -> void:
 					break
 		if life.mode!="view" and not anchored and not offscreen and c.action=="cruise":
 			var local_goal: Dictionary = ecology.steering(c,live)
-			if local_goal.get("action","") in ["territory","retreat","scavenge"]:
+			if local_goal.get("action","") in ["territory","retreat","scavenge","guard"]:
 				var offset: Vector2 = Vector2(local_goal.pos)-p
 				desired=offset.limit_length(speed)
 				c.action=local_goal.action
-		if c.action in ["cruise","anchored","courtship","territory","scavenge"]:
+		if c.action in ["cruise","anchored","courtship","territory","scavenge","guard"]:
 			desired *= Life.motion_factor(c)
 		# Habitat bands are logical world coordinates. Migrants wrap only beyond both hidden margins.
 		var low: float = float(spec.min_y)

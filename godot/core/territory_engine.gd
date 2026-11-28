@@ -76,7 +76,7 @@ func goal(c: Dictionary) -> Dictionary:
 	return {"pos":home_position(c,best),"action":"territory"}
 
 func strength(c: Dictionary, home: bool) -> float:
-	return float(c.spec.scale)*Life.size_factor(c)*30.0+float(c.health)*0.24+float(c.energy)*0.24+float(c.genome.boldness)*22.0+(9.0 if home else 0.0)
+	return float(c.spec.scale)*Life.size_factor(c)*30.0+float(c.health)*0.24+float(c.energy)*0.24+float(c.genome.boldness)*16.0+float(c.personality.aggression)*6.0+(9.0 if home else 0.0)
 
 func retreat(c: Dictionary, site: Dictionary) -> void:
 	var p: Vector2 = c.pos
@@ -165,7 +165,7 @@ func step(sim, live: Dictionary, social, dt: float) -> void:
 				continue
 			if owner.pos.distance_to(home_position(owner,site))>float(site.radius)+70.0:
 				continue
-			if float(c.genome.boldness)<0.25 or float(c.energy)<40.0:
+			if float(c.genome.boldness)<0.25 or float(c.personality.territoriality)<0.5 or float(c.energy)<40.0:
 				retreat(c,site)
 				continue
 			contests[site.id] = {"owner":owner.uuid,"challenger":c.uuid,"due":clock+2.0}
