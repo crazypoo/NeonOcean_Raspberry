@@ -5,6 +5,9 @@ import os
 import re
 import signal
 import time
+import threading
+import subprocess
+from .lan import LAN
 from pathlib import Path
 from .binding import Binding, identity
 from .pairing_agent import Agent, PATH as AGENT_PATH
@@ -63,6 +66,8 @@ ECO_SERVICE="8d7e0070-6b5a-4c99-a110-4e454f4e0001"
 ECO_CONTROL="8d7e0071-6b5a-4c99-a110-4e454f4e0001"
 ECO_STATUS="8d7e0072-6b5a-4c99-a110-4e454f4e0001"
 ECO_COMBAT="8d7e0073-6b5a-4c99-a110-4e454f4e0001"
+LAN_SERVICE="8d7e0080-6b5a-4c99-a110-4e454f4e0001"
+LAN_TICKET="8d7e0081-6b5a-4c99-a110-4e454f4e0001"
 
 
 class NotPermitted(dbus.DBusException):
@@ -153,6 +158,15 @@ class Characteristic(Object):
                 raise InvalidArgs("offset")
             return byte_array(data[offset:])
         self.app.authorize(options,self.role)
+        if self.role=="lan_ticket":
+            try:
+                data=self.app.lan.ticket(str(options.get("device")),self.app.transaction_owner)
+            except (ValueError,OSError) as exc:
+                raise NotPermitted("LAN unavailable") from exc
+            offset=int(options.get("offset",0))
+            if not 0<=offset<=len(data):
+                raise InvalidArgs("offset")
+            return byte_array(data[offset:])
         if self.role=="ecology_combat":
             data=self.app.ecology_settings.combat_status()
             offset=int(options.get("offset",0))
@@ -262,6 +276,7 @@ class Application(dbus.service.Object):
         super().__init__(bus, BASE)
         self.bus, self.allowed, self.feeding = bus, allowed, feeding
         self.binding=binding
+        self.lan=None
         self.software=software if binding is not None else None
         self.graphics=graphics if binding is not None else None
         self.ecology_settings=ecology_settings if binding is not None else None
@@ -344,6 +359,50 @@ class Application(dbus.service.Object):
                 Characteristic(self,2,ECO_COMBAT,["read","write","encrypt-read","encrypt-write"],"ecology_combat",service),
             ])
 
+    def enable_lan(self,runtime):
+        self.lan=LAN(runtime,self.lan_dispatch)
+        service=Service(self.bus,8,LAN_SERVICE)
+        self.services.append(service)
+        self.chars.append(Characteristic(self,0,LAN_TICKET,["read","encrypt-read"],"lan_ticket",service))
+
+    def lan_dispatch(self,token,endpoint,command):
+        # HTTP worker never touches SQLite binding or business state directly.
+        event=threading.Event()
+        result=[]
+        def perform():
+            try:
+                if event.is_set() or self.lan.closed:
+                    return False
+                path,key=self.lan.tickets.resolve(token)
+                self.authorize({"device":path},endpoint+"_control")
+                if self.transaction_owner!=key:
+                    raise PermissionError("identity changed")
+                self.feeding.expire()
+                if self.feeding.active is not None or (self.software and self.software.installing()):
+                    raise ValueError("busy")
+                target=self.device if endpoint=="device" else self.scenes
+                if target is None or (target.transfer and target.clock()-target.transfer["last"]<=60):
+                    raise ValueError("busy")
+                revision=target.state["revision"]
+                data=target.command(command)
+                if target.state["revision"]!=revision:
+                    raise ValueError("read changed revision")
+                result.append({"revision":revision,"data":data})
+            except (ValueError,NotPermitted,PermissionError):
+                result.append(PermissionError("LAN request unavailable"))
+            except Exception:
+                result.append(OSError("LAN query failed"))
+            finally:
+                event.set()
+            return False
+        GLib.idle_add(perform)
+        if not event.wait(5):
+            event.set()
+            raise TimeoutError("LAN timeout")
+        if not result or isinstance(result[0],Exception):
+            raise result[0] if result else OSError("LAN closed")
+        return result[0]
+
     @dbus.service.method(OM, out_signature="a{oa{sa{sv}}}")
     def GetManagedObjects(self):
         return {dbus.ObjectPath(o.path): {o.iface: o.properties()}
@@ -399,6 +458,8 @@ class Application(dbus.service.Object):
                 char.value=OTA_ACK_FRAME.pack(1,144,0,0,0,0,0)
 
     def disconnected(self,path):
+        if self.lan:
+            self.lan.tickets.revoke(path)
         self.feeding.disconnect(path)
         if self.active_path==path:
             self.active_path=None
@@ -551,6 +612,12 @@ def main():
     graphics=Graphics(os.environ["NEONOCEAN_GRAPHICS_ROOT"],runtime,os.environ) if binding and runtime and os.getenv("NEONOCEAN_GRAPHICS_ROOT") else None
     ecology_settings=EcologySettings(os.environ["NEONOCEAN_ECOLOGY_ROOT"],runtime) if binding and runtime and os.getenv("NEONOCEAN_ECOLOGY_ROOT") else None
     app = Application(bus, args.allow_address.upper(), Feeding(client.drop), ota, scenes,device,binding,adapter_api,changed,software,graphics,ecology_settings)
+    if binding and runtime and device and os.getenv("NEONOCEAN_LAN","1")!="0":
+        try:
+            app.enable_lan(runtime)
+            logging.info("Hybrid LAN read transport enabled (0080)")
+        except (OSError,ValueError,subprocess.SubprocessError):
+            logging.warning("Hybrid LAN unavailable; BLE remains active")
     adv = Advertisement(bus,binding.name if binding else "NeonOcean")
     gatt = dbus.Interface(adapter, "org.bluez.GattManager1")
     advertising = dbus.Interface(adapter, "org.bluez.LEAdvertisingManager1")
@@ -639,6 +706,8 @@ def main():
     try:
         loop.run()
     finally:
+        if app.lan:
+            app.lan.close()
         if software:
             software.close()
         if binding:
