@@ -1,0 +1,186 @@
+"""Persistent scene settings; revisioned BLE transactions."""
+import struct
+import time
+from pathlib import Path
+from copy import deepcopy
+from .scene_schema import validate_scene, patch_scene, MAX_SCENE
+from .neonpack import atomic_json, canonical, strict_json, Registry
+HEADER=struct.Struct("<BBI")
+BEGIN=struct.Struct("<BBIH")
+DATA=BEGIN
+ACK=struct.Struct("<BBIBHI")
+PAGE=struct.Struct("<BBIHH")
+MAX_COMMAND=16384
+MAX_STORE=262144
+OK,INVALID,CONFLICT,BUSY,OFFSET,ERROR=range(6)
+class Conflict(ValueError):
+    pass
+class Scenes:
+    def __init__(self,root,ota_root=None,clock=time.time):
+        self.root=Path(root)
+        self.root.mkdir(parents=True,exist_ok=True,mode=0o700)
+        self.path=self.root/"scenes.json"
+        self.ota_root=ota_root
+        self.clock=clock
+        bundled=Path(__file__).resolve().parents[1]/"godot/data/scenes.json"
+        self.presets={s["id"]:validate_scene(s) for s in strict_json(bundled.read_bytes())}
+        self.state=self.read()
+        self.transfer=None
+        self.reply=None
+        self.last=None
+    def read(self):
+        if not self.path.exists():
+            return {"schemaVersion":1,"revision":0,"active":"mixed_ocean","custom":{},"schedule":[]}
+        if self.path.stat().st_size>MAX_STORE:
+            raise ValueError("scene store too large")
+        return strict_json(self.path.read_bytes())
+    def catalog(self):
+        result=dict(self.presets)
+        if self.ota_root:
+            for sid,item in Registry(self.ota_root).read().get("scenes",{}).items():
+                if item["active"] is not None:
+                    result[sid]=validate_scene(item["versions"][item["active"]]["spec"])
+        result.update(self.state["custom"])
+        return result
+    def commit(self,state):
+        state["revision"]+=1
+        if len(canonical(state))>MAX_STORE:
+            raise ValueError("scene store capacity")
+        atomic_json(self.path,state)
+        self.state=state
+    def command(self,cmd):
+        if not isinstance(cmd,dict):
+            raise ValueError("command")
+        op=cmd.get("op")
+        catalog=self.catalog()
+        sid=cmd.get("id")
+        if op=="list":
+            return {"revision":self.state["revision"],"active":self.state["active"],"scenes":[{"id":k,"name":v["name"]} for k,v in sorted(catalog.items())],"schedule":self.state["schedule"]}
+        if op in ("get","export"):
+            if sid not in catalog:
+                raise ValueError("unknown scene")
+            return {"revision":self.state["revision"],"scene":catalog[sid]}
+        if type(cmd.get("revision")) is not int or cmd["revision"]!=self.state["revision"]:
+            raise Conflict("revision")
+        state=deepcopy(self.state)
+        if op in ("save","import","clone","patch","preview"):
+            if op in ("patch","preview"):
+                scene=patch_scene(catalog[sid],cmd["patch"])
+            elif op=="clone":
+                scene=deepcopy(catalog[sid])
+                scene["id"]=cmd["newId"]
+                scene["name"]=cmd.get("name",scene["name"])
+            else:
+                scene=cmd["scene"]
+            scene=validate_scene(scene)
+            if len(canonical(scene))>MAX_SCENE:
+                raise ValueError("scene size")
+            if op=="preview":
+                state["preview"]={"scene":scene,"until":self.clock()+30}
+            else:
+                new_id=scene["id"]
+                if new_id in self.presets or (new_id in catalog and new_id not in state["custom"]):
+                    raise ValueError("clone read-only scene to edit")
+                if new_id not in state["custom"] and len(state["custom"])>=16:
+                    raise ValueError("custom capacity")
+                state["custom"][new_id]=scene
+                state.pop("preview",None)
+        elif op=="activate":
+            if sid not in catalog:
+                raise ValueError("unknown scene")
+            state["active"]=sid
+            state.pop("preview",None)
+            state["schedule"]=[]
+        elif op=="cancel_preview":
+            state.pop("preview",None)
+        elif op=="delete":
+            if sid not in state["custom"] or sid==state["active"] or any(x["id"]==sid for x in state["schedule"]):
+                raise ValueError("scene in use or read-only")
+            del state["custom"][sid]
+            state.pop("preview",None)
+        elif op=="schedule":
+            entries=cmd["entries"]
+            if not isinstance(entries,list) or len(entries)>24:
+                raise ValueError("schedule")
+            seen=set()
+            for e in entries:
+                if not isinstance(e,dict) or set(e)!={"minute","id"} or type(e["minute"]) is not int or not 0<=e["minute"]<1440 or e["minute"] in seen or e["id"] not in catalog:
+                    raise ValueError("schedule entry")
+                seen.add(e["minute"])
+            state["schedule"]=sorted(entries,key=lambda e:e["minute"])
+            state.pop("preview",None)
+        else:
+            raise ValueError("unknown operation")
+        self.commit(state)
+        return {"revision":state["revision"],"active":state["active"]}
+    def ack(self,rid,status,offset=0):
+        return ACK.pack(1,160,rid,status,offset,self.state["revision"])
+    def handle(self,owner,raw,feeding=False):
+        if not 6<=len(raw)<=180:
+            return self.ack(0,INVALID)
+        v,op,rid=HEADER.unpack_from(raw)
+        if v!=1 or not rid:
+            return self.ack(rid,INVALID)
+        if feeding:
+            return self.ack(rid,BUSY)
+        if self.transfer and self.clock()-self.transfer["last"]>60:
+            self.transfer=None
+        try:
+            if op==36 and len(raw)==8:
+                off=DATA.unpack(raw)[3]
+                if self.reply is None or self.reply[:2]!=(owner,rid) or off>len(self.reply[2]):
+                    return self.ack(rid,INVALID)
+                body=self.reply[2]
+                return PAGE.pack(1,161,rid,len(body),off)+body[off:off+10]
+            if op==32 and len(raw)==8:
+                size=BEGIN.unpack(raw)[3]
+                if not 0<size<=MAX_COMMAND:
+                    return self.ack(rid,INVALID)
+                if self.last and self.last[:2]==(owner,rid):
+                    return self.ack(rid,CONFLICT)
+                if self.transfer:
+                    t=self.transfer
+                    return self.ack(rid,OK,len(t["body"])) if (t["owner"],t["rid"],t["size"])==(owner,rid,size) else self.ack(rid,BUSY)
+                self.transfer={"owner":owner,"rid":rid,"size":size,"body":bytearray(),"last":self.clock()}
+                return self.ack(rid,OK)
+            if op==34 and len(raw)==6 and self.last and self.last[:2]==(owner,rid):
+                return self.last[2]
+            t=self.transfer
+            if not t or (t["owner"],t["rid"])!=(owner,rid):
+                return self.ack(rid,INVALID)
+            t["last"]=self.clock()
+            if op==33 and len(raw)>8:
+                off=DATA.unpack_from(raw)[3]
+                data=raw[8:]
+                n=len(t["body"])
+                if off+len(data)>t["size"]:
+                    return self.ack(rid,INVALID,n)
+                if off<n:
+                    return self.ack(rid,OK if off+len(data)<=n and t["body"][off:off+len(data)]==data else OFFSET,n)
+                if off!=n:
+                    return self.ack(rid,OFFSET,n)
+                t["body"].extend(data)
+                return self.ack(rid,OK,len(t["body"]))
+            if op==35 and len(raw)==6:
+                self.transfer=None
+                return self.ack(rid,OK)
+            if op==34 and len(raw)==6 and len(t["body"])==t["size"]:
+                result=self.command(strict_json(bytes(t["body"])))
+                body=canonical(result)
+                if len(body)>65535:
+                    raise ValueError("response size")
+                self.reply=(owner,rid,body)
+                self.transfer=None
+                receipt=self.ack(rid,OK,len(body))
+                self.last=(owner,rid,receipt)
+                return receipt
+            return self.ack(rid,INVALID)
+        except Conflict:
+            self.transfer=None
+            return self.ack(rid,CONFLICT)
+        except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
+            self.transfer=None
+            return self.ack(rid,INVALID)
+        except OSError:
+            self.transfer=None
+            return self.ack(rid,ERROR)
