@@ -1,0 +1,388 @@
+"""Stable user-mode release manager. Installed outside replaceable application slots.
+Only locally configured HTTPS source and pinned Ed25519 key; no phone-provided URL/code.
+"""
+import argparse
+from contextlib import closing
+import hashlib
+import json
+import os
+import platform
+import re
+import shutil
+import signal
+import sqlite3
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+import urllib.parse
+import zipfile
+from pathlib import Path
+
+MAX_ARCHIVE=32*1024*1024
+MAX_EXPANDED=64*1024*1024
+MAX_FILES=2048
+API=1
+DEFAULT_SOFTWARE_URL="https://github.com/crazypoo/NeonOcean_Raspberry/releases/latest/download/neonocean-release.zip"
+RESTART=75
+IDLE,CHECKING,AVAILABLE,QUEUED,INSTALLING,TRIAL,INSTALLED,FAILED,ROLLED_BACK,UP_TO_DATE=range(10)
+REQUIRED={"godot/project.godot","deployment/supervisor.py","services/bluez_server.py","services/world_store.py"}
+
+def require(ok,message):
+    if not ok:
+        raise ValueError(message)
+
+def sync_dir(path):
+    fd=os.open(path,os.O_RDONLY|os.O_DIRECTORY)
+    try: os.fsync(fd)
+    finally: os.close(fd)
+
+def atomic(path,obj):
+    path=Path(path)
+    fd,tmp=tempfile.mkstemp(dir=path.parent,prefix=".update-")
+    try:
+        with os.fdopen(fd,"w") as f:
+            json.dump(obj,f,sort_keys=True,separators=(",",":"),allow_nan=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp,path)
+        sync_dir(path.parent)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+def read(path,default=None):
+    path=Path(path)
+    if not path.exists():
+        return {} if default is None else default
+    require(path.stat().st_size<=65536,"state too large")
+    return json.loads(path.read_text())
+
+def state(root,**values):
+    path=Path(root)/"software-state.json"
+    data=read(path,{"phase":IDLE,"current":0,"candidate":0,"highest":0,"error":0})
+    data.update(values)
+    atomic(path,data)
+    return data
+
+def canonical(obj):
+    return json.dumps(obj,sort_keys=True,separators=(",",":"),ensure_ascii=True,allow_nan=False).encode()
+
+def safe_name(name):
+    return (isinstance(name,str) and len(name)<=240 and
+            re.fullmatch(r"(?:godot|services|deployment)/[A-Za-z0-9_./-]+",name) is not None and
+            all(p not in ("",".","..",".godot","__pycache__") and not p.startswith(".") for p in name.split("/")))
+
+def verify_signature(raw,sig,key):
+    require(len(sig)==64,"signature length")
+    result=subprocess.run(["openssl","pkey","-pubin","-in",str(key),"-outform","DER"],capture_output=True,timeout=5)
+    require(result.returncode==0 and len(result.stdout)==44 and result.stdout.startswith(bytes.fromhex("302a300506032b6570032100")),"Ed25519 key required")
+    with tempfile.TemporaryDirectory() as tmp:
+        msg,signature=Path(tmp)/"manifest",Path(tmp)/"signature"
+        msg.write_bytes(raw)
+        signature.write_bytes(sig)
+        result=subprocess.run(["openssl","pkeyutl","-verify","-pubin","-inkey",str(key),"-rawin","-in",str(msg),"-sigfile",str(signature)],capture_output=True,timeout=5)
+        require(result.returncode==0,"signature rejected")
+
+def verify_bundle(path,key,min_build=0,destination=None,architecture=None):
+    path=Path(path)
+    require(0<path.stat().st_size<=MAX_ARCHIVE,"bundle size")
+    with zipfile.ZipFile(path) as archive:
+        infos=archive.infolist()
+        names=[i.filename for i in infos]
+        require(len(names)<=MAX_FILES+2 and len(set(names))==len(names),"duplicate or excess files")
+        require("manifest.json" in names and "signature.bin" in names,"manifest missing")
+        require(sum(i.file_size for i in infos)<=MAX_EXPANDED,"expanded size")
+        for item in infos:
+            mode=(item.external_attr>>16)&0o170000
+            require(not item.is_dir() and mode in (0,stat.S_IFREG) and not item.flag_bits&1 and item.compress_type in (zipfile.ZIP_STORED,zipfile.ZIP_DEFLATED),"unsafe archive entry")
+            require(item.filename in ("manifest.json","signature.bin") or safe_name(item.filename),"unsafe path")
+        require(archive.getinfo("manifest.json").file_size<=256*1024 and archive.getinfo("signature.bin").file_size==64,"manifest bounds")
+        raw=archive.read("manifest.json")
+        verify_signature(raw,archive.read("signature.bin"),key)
+        m=json.loads(raw)
+        require(canonical(m)==raw and set(m)=={"format","build","version","architecture","launcherAPI","worldSchema","files"},"manifest schema")
+        require(m["format"]==1 and m["launcherAPI"]==API and m["worldSchema"]==2,"incompatible release")
+        require(type(m["build"]) is int and min_build<m["build"]<=0xffffffff,"downgrade or replay")
+        require(isinstance(m["version"],str) and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+",m["version"]),"version")
+        require(m["architecture"] in ("any",architecture or platform.machine()),"architecture")
+        files=m["files"]
+        require(isinstance(files,dict) and REQUIRED<=set(files) and set(files)==set(names)-{"manifest.json","signature.bin"},"file manifest mismatch")
+        for name,digest in files.items():
+            require(safe_name(name) and isinstance(digest,str) and re.fullmatch(r"[0-9a-f]{64}",digest),"file metadata")
+            data=archive.read(name)
+            require(hashlib.sha256(data).hexdigest()==digest,"file digest mismatch")
+            if destination is not None:
+                out=Path(destination)/name
+                out.parent.mkdir(parents=True,exist_ok=True)
+                with out.open("xb") as stream:
+                    stream.write(data)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+        return m
+
+class HTTPSOnly(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,req,fp,code,msg,headers,newurl):
+        require(urllib.parse.urlsplit(newurl).scheme=="https","insecure redirect")
+        return super().redirect_request(req,fp,code,msg,headers,newurl)
+
+def download(url,target):
+    parsed=urllib.parse.urlsplit(url)
+    require(parsed.scheme=="https" and parsed.hostname and not parsed.username and not parsed.password,"HTTPS release URL required")
+    deadline=time.monotonic()+180
+    opener=urllib.request.build_opener(HTTPSOnly())
+    with opener.open(urllib.request.Request(url,headers={"User-Agent":"NeonOcean/1"}),timeout=10) as response, Path(target).open("wb") as f:
+        require(urllib.parse.urlsplit(response.geturl()).scheme=="https","insecure response")
+        total=0
+        while True:
+            require(time.monotonic()<deadline,"download timeout")
+            chunk=response.read(65536)
+            if not chunk: break
+            total+=len(chunk)
+            require(total<=MAX_ARCHIVE,"download too large")
+            f.write(chunk)
+        f.flush()
+        os.fsync(f.fileno())
+
+def check(root,url,key):
+    root=Path(root)
+    data=read(root/"software-state.json")
+    fd,name=tempfile.mkstemp(dir=root,prefix=".download-")
+    os.close(fd)
+    tmp=Path(name)
+    try:
+        download(url,tmp)
+        # Equal build is up-to-date, never install older/equal packages.
+        m=verify_bundle(tmp,key)
+        if m["build"]<=max(data.get("current",0),data.get("highest",0)):
+            (root/"candidate.zip").unlink(missing_ok=True)
+            return state(root,phase=UP_TO_DATE,candidate=0,error=0)
+        os.replace(tmp,root/"candidate.zip")
+        sync_dir(root)
+        return state(root,phase=AVAILABLE,candidate=m["build"],error=0)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+def point(link,target):
+    link=Path(link)
+    require(not link.exists() or link.is_symlink(),"release pointer must be symlink")
+    tmp=link.with_name(link.name+".new")
+    tmp.unlink(missing_ok=True)
+    tmp.symlink_to(Path(target).resolve(strict=True),target_is_directory=True)
+    os.replace(tmp,link)
+    sync_dir(link.parent)
+
+def backup_world(world,backup):
+    world=Path(world)
+    src=world/"world.sqlite3"
+    if not src.exists():
+        return False
+    with closing(sqlite3.connect(src)) as a, closing(sqlite3.connect(backup)) as b:
+        a.backup(b)
+    with Path(backup).open("rb") as f: os.fsync(f.fileno())
+    sync_dir(Path(backup).parent)
+    return True
+
+def restore_world(world,backup,existed):
+    world=Path(world)
+    world.mkdir(parents=True,exist_ok=True)
+    dest=world/"world.sqlite3"
+    if existed:
+        require(Path(backup).is_file(),"rollback backup missing")
+        tmp=world/".release-restore.sqlite3"
+        shutil.copyfile(backup,tmp)
+        with tmp.open("rb") as f: os.fsync(f.fileno())
+        os.replace(tmp,dest)
+    else:
+        dest.unlink(missing_ok=True)
+    for suffix in ("-wal","-shm"):
+        Path(str(dest)+suffix).unlink(missing_ok=True)
+    sync_dir(world)
+
+def smoke(dest,env):
+    clean={k:v for k,v in env.items() if not k.startswith("NEONOCEAN_")}
+    with tempfile.TemporaryDirectory(prefix="neonocean-smoke-") as home:
+        clean.update(HOME=home,XDG_DATA_HOME=home+"/data",XDG_CONFIG_HOME=home+"/config",XDG_CACHE_HOME=home+"/cache")
+        result=subprocess.run([env.get("GODOT_BIN","godot"),"--headless","--path",str(dest/"godot"),"--quit-after","30"],cwd=dest,env=clean,timeout=60,capture_output=True,text=True)
+        require(result.returncode==0 and not any(x in result.stdout+result.stderr for x in ("SCRIPT ERROR","Parse Error","ERROR:")),"release smoke failed")
+    result=subprocess.run([sys.executable,"-m","compileall","-q","services","deployment"],cwd=dest,env=clean,timeout=30,capture_output=True)
+    require(result.returncode==0,"Python compile failed")
+
+def activate(root,world,key,env):
+    import fcntl
+    Path(world).mkdir(parents=True,exist_ok=True,mode=0o700)
+    with (Path(world)/"engine.lock").open("a") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        return activate_locked(root,world,key,env)
+
+def activate_locked(root,world,key,env):
+    root=Path(root)
+    current=root/"current"
+    old=current.resolve(strict=True)
+    old_state=read(root/"software-state.json")
+    require(old_state.get("phase")==QUEUED,"no queued release")
+    state(root,phase=INSTALLING,error=0)
+    releases=root/"releases"
+    releases.mkdir(exist_ok=True)
+    require(shutil.disk_usage(root).free>=MAX_EXPANDED*3,"insufficient disk space")
+    with tempfile.TemporaryDirectory(dir=releases,prefix=".stage-") as stage:
+        stage=Path(stage)
+        m=verify_bundle(root/"candidate.zip",key,max(old_state.get("current",0),old_state.get("highest",0)),stage)
+        require(m["build"]==old_state.get("candidate"),"candidate changed")
+        smoke(stage,env)
+        dest=releases/str(m["build"])
+        if dest.exists():
+            require(dest.is_dir() and not dest.is_symlink() and dest.resolve() not in {old,(root/"previous").resolve()},"release already in use")
+            shutil.rmtree(dest)
+        # Copy/rename verified tree, then persist pointer journal before switching.
+        for folder,dirs,files in os.walk(stage,topdown=False):
+            sync_dir(folder)
+        os.replace(stage,dest)
+        sync_dir(releases)
+    backup=root/"trial-world.sqlite3"
+    backup.unlink(missing_ok=True)
+    existed=backup_world(world,backup)
+    journal={"old":str(old),"new":str(dest),"oldBuild":old_state.get("current",0),"newBuild":m["build"],"worldExisted":existed}
+    atomic(root/"trial.json",journal)
+    state(root,phase=TRIAL,highest=m["build"],candidate=m["build"])
+    point(root/"previous",old)
+    point(current,dest)
+    return journal
+
+def rollback(root,world):
+    import fcntl
+    Path(world).mkdir(parents=True,exist_ok=True,mode=0o700)
+    with (Path(world)/"engine.lock").open("a") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        return rollback_locked(root,world)
+
+def rollback_locked(root,world):
+    root=Path(root)
+    j=read(root/"trial.json")
+    if not j: return
+    # On interrupted activation, the pointer may still be old and world unmodified.
+    if (root/"current").resolve(strict=True)==Path(j["new"]):
+        restore_world(world,root/"trial-world.sqlite3",j["worldExisted"])
+    point(root/"current",j["old"])
+    state(root,phase=ROLLED_BACK,current=j["oldBuild"],candidate=j["newBuild"],highest=j["newBuild"],error=3)
+    (root/"trial.json").unlink(missing_ok=True)
+    sync_dir(root)
+    failed=Path(j["new"])
+    if failed.parent==root/"releases" and failed.name.isdecimal() and failed.is_dir() and not failed.is_symlink():
+        shutil.rmtree(failed)
+
+def commit(root,j):
+    root=Path(root)
+    # Durable commit marker: after this, restart recovery must not restore the old world.
+    atomic(root/"committed.json",{"build":j["newBuild"]})
+    state(root,phase=INSTALLED,current=j["newBuild"],candidate=0,highest=j["newBuild"],error=0)
+    (root/"trial.json").unlink(missing_ok=True)
+    (root/"candidate.zip").unlink(missing_ok=True)
+    keep={(root/"current").resolve(),(root/"previous").resolve()}
+    for item in (root/"releases").glob("*"):
+        if item.name.isdecimal() and item.is_dir() and not item.is_symlink() and item.resolve() not in keep:
+            shutil.rmtree(item)
+    sync_dir(root)
+
+def recover(root,world):
+    root=Path(root)
+    j=read(root/"trial.json")
+    if j:
+        if read(root/"committed.json").get("build")==j["newBuild"]:
+            commit(root,j)
+        else:
+            rollback(root,world)
+    elif read(root/"software-state.json").get("phase") in (CHECKING,QUEUED,INSTALLING,TRIAL):
+        state(root,phase=FAILED,error=4)
+
+def software_config(env,home=None):
+    """Provisioned trust anchor is outside replaceable release slots; never fetch it remotely."""
+    home=Path.home() if home is None else Path(home)
+    key=env.get("NEONOCEAN_SOFTWARE_PUBLIC_KEY",str(home/".config/neonocean/software-public.pem"))
+    url=env.get("NEONOCEAN_SOFTWARE_URL",DEFAULT_SOFTWARE_URL)
+    return (str(Path(key).expanduser().resolve()) if key else "",url)
+
+def launch(root,ble):
+    import fcntl
+    root=Path(root).resolve()
+    root.mkdir(parents=True,exist_ok=True,mode=0o700)
+    base=Path(os.environ.get("XDG_DATA_HOME",Path.home()/".local/share"))/"neonocean"
+    world=Path(os.environ.get("NEONOCEAN_WORLD_ROOT",str(base/"world")))
+    env=os.environ.copy()
+    key,url=software_config(env)
+    env["NEONOCEAN_SOFTWARE_PUBLIC_KEY"]=key
+    env["NEONOCEAN_SOFTWARE_URL"]=url
+    env["NEONOCEAN_RELEASE_ROOT"]=str(root)
+    env["NEONOCEAN_MANAGED_RELEASE"]="1"
+    env["NEONOCEAN_WORLD_ROOT"]=str(world)
+    stopping=False
+    child=None
+    def stop(signum,frame):
+        nonlocal stopping
+        stopping=True
+        if child is not None and child.poll() is None:
+            child.terminate()
+    signal.signal(signal.SIGTERM,stop)
+    signal.signal(signal.SIGINT,stop)
+    with (root/"bootstrap.lock").open("a") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        recover(root,world)
+        trial=None
+        while not stopping:
+            dest=(root/"current").resolve(strict=True)
+            with tempfile.TemporaryDirectory(dir=root,prefix=".boot-") as tmp:
+                ready=Path(tmp)/"ready"
+                env["NEONOCEAN_LAUNCH_READY"]=str(ready)
+                args=[sys.executable,"-m","deployment.supervisor"]+(["--ble"] if ble else [])
+                child=subprocess.Popen(args,cwd=dest,env=env,start_new_session=True)
+                deadline=time.monotonic()+75
+                while child.poll() is None and not stopping:
+                    if trial and ready.exists():
+                        commit(root,trial)
+                        trial=None
+                    if trial and time.monotonic()>deadline:
+                        child.terminate()
+                        try: child.wait(timeout=30)
+                        except subprocess.TimeoutExpired:
+                            os.killpg(child.pid,signal.SIGKILL)
+                            child.wait()
+                        break
+                    time.sleep(.25)
+                code=child.wait()
+                # A crashed supervisor can leave a child in its process group. Stop it before touching saved data.
+                try:
+                    os.killpg(child.pid,signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            child=None
+            if stopping:
+                if trial: rollback(root,world)
+                return 0
+            if trial:
+                rollback(root,world)
+                trial=None
+                continue
+            if code!=RESTART:
+                return code if code>=0 else 1
+            try:
+                require(key and Path(key).is_file(),"release key missing")
+                trial=activate(root,world,key,env)
+            except Exception as exc:
+                print("NeonOcean release rejected:",type(exc).__name__,str(exc)[:200],flush=True)
+                if (root/"trial.json").exists():
+                    rollback(root,world)
+                else:
+                    state(root,phase=FAILED,error=2)
+                trial=None
+        return 0
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--root",required=True)
+    parser.add_argument("--ble",action="store_true")
+    args=parser.parse_args()
+    return launch(args.root,args.ble)
+
+if __name__=="__main__":
+    raise SystemExit(main())

@@ -1,0 +1,54 @@
+# Phase 03 resource OTA wire contract — draft 1
+
+Discover OTA service after connecting via existing advertised Feeding Service. All UUIDs use suffix -6b5a-4c99-a110-4e454f4e0001.
+
+| UUID prefix | Role | GATT operation |
+|---|---|---|
+| 8d7e0010 | OTA service | discover |
+| 8d7e0011 | control | write with response |
+| 8d7e0012 | data | write with response |
+| 8d7e0013 | status | read / notify |
+
+Device Info remains [version, capabilities]; bit 0 feeding, bit 1 OTA. OTA capability is present only if operator configured a trusted public key. Keep the feeding advertising UUID only to stay within legacy advertisement limits.
+
+Little endian; no native alignment. All operations share u8 version=1, u8 opcode, u32 nonzero transferId. One active staging transfer per device. Use a new random ID for a new archive, persist ID and exact archive on the phone. Resume with the same ID and size; different active ID returns busy. Identity is the previously paired/trusted allowlisted phone. No automatic transfer across different owners.
+
+| Operation | Opcode | Payload after 6-byte header | Total |
+|---|---:|---|---:|
+| BEGIN | 16 | u32 archiveSize (1..262144) | 10 |
+| DATA | 17 | u32 byteOffset, 1..170 data bytes | 11..180 |
+| QUERY | 18 | none | 6 |
+| VERIFY | 19 | none | 6 |
+| INSTALL | 20 | none | 6 |
+| CANCEL | 21 | none | 6 |
+| SELECT | 22 | u16 major, minor, patch | 12 |
+| ACK | 144 | u8 status, u8 phase, u32 durableOffset, u32 archiveSize | 16 |
+
+DATA length must also fit negotiated write-with-response value length. At minimum ATT MTU 23 send <=10 payload bytes per frame. Never assume 180-byte writes are supported. Wait for application ACK (not only ATT completion) before next DATA. Offset is contiguous persisted prefix; duplicate matching bytes ACK without rewrite, gaps or mismatched duplicates are rejected. A partial transfer is retained across disconnect and normal service restart. VERIFY is accepted only when offset equals size; asynchronously validate. Poll QUERY every 250–500 ms until VERIFIED or FAILED. INSTALL revalidates and commits atomically; poll until INSTALLED or FAILED. QUERY remains allowed while feeding; other OTA commands return FEEDING and should pause. A worker already verifying/installing can finish in background; performance isolation still needs measurement.
+
+ACK status: 0 OK, 1 invalid, 2 busy, 3 offset mismatch, 4 state/owner mismatch, 5 error, 6 feeding active. Phase: 0 empty, 1 receiving, 2 verifying, 3 verified, 4 installing, 5 installed, 6 failed, 7 cancelled. QUERY returns error on failed transfer. Status characteristic contains latest receipt; QUERY refreshes status after async work. Verify error details are local logs/transfer metadata, not a BLE text channel yet.
+
+SELECT selects an exact retained version of the species associated with the current INSTALLED transfer; 65535.65535.65535 means deactivate. It is idempotent. Use CATALOG and SELECT_CATALOG below for other installed species. New transfers replace terminal staging. Cancel failed/receiving/verified transfer before a new attempt; use fresh ID. No automatic retries into another ID after ambiguous install. INSTALL receipt confirms durable registry, not that Godot has already rendered it.
+
+Example with transferId 0x12345678, size 100:
+- BEGIN: 01107856341264000000
+- DATA offset 0, bytes 01 02 03: 01117856341200000000010203
+- QUERY: 011278563412
+- ACK receiving offset 3 size 100: 01907856341200010300000064000000
+
+Security: exact signed manifest bytes, SHA-256 payload hash, operator-provisioned Ed25519 key, strict schema and ZIP entry bounds. Entire archive SHA-256 recorded in registry for identity/audit; wire v1 does not separately exchange expected archive digest. Ordinary packages cannot include executable scripts or arbitrary filesystem paths. Do not expose or ship private signing keys.
+
+## Catalog browsing and arbitrary retained version selection
+
+| Operation | Opcode | Payload after 6-byte header | Total |
+|---|---:|---|---:|
+| CATALOG | 23 | u16 byteOffset | 8 |
+| CATALOG_REPLY | 145 | u16 totalLength, u16 byteOffset, up to 10 bytes UTF-8 | 10..20 |
+| SELECT_CATALOG | 24 | 8 raw key bytes, u16 major, minor, patch | 20 |
+
+Use a fresh nonzero request ID (same field as transferId) and offset 0 to obtain a snapshot. Request consecutive byte offsets using that same ID; concatenate until totalLength, then decode UTF-8 JSON. Shape: {"revision":1,"species":[{"id":"rainbow_fish","key":"16 lowercase hex chars","active":"1.0.0","versions":["1.0.0"]}]}. active=null means inactive. Only OTA-added species appear, not built-ins. Keys are the first 8 SHA-256 bytes of the ASCII species ID, returned in hex; decode to raw bytes for selection. Ambiguous keys reject. Selection is explicit and idempotent; success returns normal ACK with phase=0. Reserved all-65535 version deactivates. Restart catalog query after selection or new install. Catalog operations pause while feeding or worker busy. Full catalog streaming is a conservative MTU-safe control path, not a performance-optimized bulk protocol.
+
+Phase 04: resource engine capability 1.1.0, 23 bundled IDs and shape IDs. Existing OTA frame/schema version 1 stays unchanged. New shape packages must declare minEngineVersion >= 1.1.0; legacy shapes may still declare 1.0.0. The Device Info two-byte format remains unchanged; full engine version discovery is deferred.
+
+## Phase 07 scene package extension
+The same OTA transport also accepts packageType=scene and scene.json, minEngineVersion 1.2.0. Manifest speciesId remains the legacy resource ID field. Explicit dependencies refer to creature resources; declare each positive non-bundled population target. Registry and catalog include optional scenes namespace, with keys derived from SHA-256 of ASCII scene:<id> (first eight bytes). SELECT and SELECT_CATALOG support scene version selection/deactivation. Creature IDs/keys/frames are unchanged. Installation does not activate the rendered scene; use Scene Service. See SCENE_PROTOCOL_V1.md and PHASE_07.md.

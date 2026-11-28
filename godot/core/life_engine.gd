@@ -1,0 +1,402 @@
+extends RefCounted
+## Game-time artificial life. No biological duration or real genetics claims.
+const MODES := ["view", "pet", "natural"]
+const MAX_LINEAGE := 4096
+const START_COOLDOWN := 60.0
+# User policy is stored separately from world schema; 0 calm, 1 standard, 2 active.
+var activity: int=1
+var breeding_rate: int=1
+var competition: int=1
+func breeding_multiplier() -> float:
+	return [1.6,1.0,0.6][breeding_rate]
+func hunger_threshold() -> float:
+	return 65.0 if mode=="pet" else 80.0
+func apply_policy(a: int,b: int,c: int) -> void:
+	activity=clampi(a,0,2)
+	breeding_rate=clampi(b,0,2)
+	competition=clampi(c,0,2)
+const PROFILES := {
+	"fish": ["egg", 300, 3600, 25, 180, 2, 5],
+	"clownfish": ["egg", 360, 4200, 35, 220, 2, 4],
+	"seahorse": ["male_brood", 400, 4200, 55, 260, 2, 4],
+	"shark": ["live", 900, 9000, 180, 600, 1, 2],
+	"orca": ["live", 1200, 14400, 240, 900, 1, 1],
+	"whale": ["live", 1400, 18000, 300, 1200, 1, 1],
+	"humpback": ["live", 1200, 16000, 240, 900, 1, 1],
+	"pilot": ["live", 800, 9000, 150, 550, 1, 1],
+	"sperm": ["live", 1400, 18000, 300, 1200, 1, 1],
+	"dolphin": ["live", 900, 10000, 160, 600, 1, 1],
+	"seal": ["live", 800, 8500, 150, 550, 1, 1],
+	"turtle": ["egg", 1000, 16000, 180, 700, 2, 4],
+	"squid": ["egg", 240, 2400, 35, 180, 2, 4],
+	"octopus": ["egg", 300, 3000, 45, 240, 2, 4],
+	"shrimp": ["egg", 180, 2400, 20, 160, 2, 4],
+	"krill": ["egg", 160, 1800, 18, 140, 2, 3],
+	"crab": ["egg", 350, 4200, 40, 240, 2, 4],
+	"hermit": ["egg", 350, 4200, 45, 240, 2, 3],
+	"starfish": ["egg", 400, 6000, 60, 280, 1, 3],
+	"snail": ["egg", 300, 4200, 45, 220, 1, 3],
+	"jelly": ["egg", 220, 2400, 40, 180, 2, 3],
+	"coral": ["bud", 450, 12000, 70, 450, 1, 2],
+	"anemone": ["bud", 400, 10000, 60, 350, 1, 2],
+	"seaweed": ["bud", 300, 8000, 45, 300, 1, 2],
+	"phyto": ["bud", 120, 1800, 15, 120, 1, 2],
+	"zoo": ["egg", 150, 2200, 20, 140, 1, 3]
+}
+var rng := RandomNumberGenerator.new()
+var clock: float = 0.0
+var accumulator: float = 0.0
+var mode: String = "pet"
+var time_scale: int = 1
+var breeding_enabled: bool = true
+var genetics_enabled: bool = true
+var natural_death: bool = false
+var mutation_rate: float = 0.04
+var pairs: Array[Dictionary] = []
+var broods: Array[Dictionary] = []
+var lineage: Dictionary = {}
+var births: int = 0
+var deaths: int = 0
+var mutations: int = 0
+var events: Array[Dictionary] = []
+const MAX_EVENTS := 512
+
+func reset(seed_value: int) -> void:
+	rng.seed = seed_value
+	clock = 0.0
+	accumulator = 0.0
+	pairs.clear()
+	broods.clear()
+	lineage.clear()
+	events.clear()
+	births = 0
+	deaths = 0
+	mutations = 0
+	set_mode("pet")
+	time_scale = 1
+
+func set_mode(value: String) -> void:
+	if not MODES.has(value):
+		return
+	mode = value
+	breeding_enabled = value != "view"
+	genetics_enabled = value != "view"
+	natural_death = value == "natural"
+
+static func profile(c: Dictionary) -> Array:
+	return PROFILES.get(c.spec.shape, PROFILES["fish"])
+
+static func uuid_v4() -> String:
+	var bytes := Crypto.new().generate_random_bytes(16)
+	bytes[6] = (bytes[6] & 15) | 64
+	bytes[8] = (bytes[8] & 63) | 128
+	var h := bytes.hex_encode()
+	return h.substr(0,8)+"-"+h.substr(8,4)+"-"+h.substr(12,4)+"-"+h.substr(16,4)+"-"+h.substr(20,12)
+
+func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, generation: int = 0) -> void:
+	var p := profile(c)
+	var uid := uuid_v4()
+	while lineage.has(uid):
+		uid = uuid_v4()
+	var sex := "asexual" if p[0] == "bud" else ("male" if int(c.id)%2 == 0 else "female")
+	if c.spec.shape == "clownfish":
+		sex = "male"
+	var child := not parents.is_empty()
+	c.uuid = uid
+	c.sex = sex
+	c.age_seconds = 0.0 if child else float(p[1])*1.25
+	c.stage = "juvenile" if child else "adult"
+	c.health = 100.0
+	c.energy = 90.0
+	c.stress = 0.0
+	c.protected = false
+	c.generation = generation
+	c.parents = parents.duplicate()
+	c.genome = genome.duplicate(true) if not genome.is_empty() else {"hue":0.0, "size":rng.randf_range(0.9,1.1), "speed":rng.randf_range(0.95,1.05), "boldness":rng.randf(), "mutated":false}
+	var bold: float = float(c.genome.boldness)
+	c.personality = {"aggression":clampf(0.15+bold*0.65,0.0,1.0),"territoriality":0.8 if c.spec.shape in ["octopus","crab","hermit","clownfish","seahorse"] else 0.1,"sociability":0.8 if bool(c.spec.school) else 0.25,"parental_care":0.8 if c.spec.shape in ["orca","whale","humpback","pilot","sperm","dolphin","seal","clownfish","seahorse","octopus"] else 0.2}
+	c.cooldown_until = clock + START_COOLDOWN * breeding_multiplier() + rng.randf_range(0.0,12.0)
+	c.partner_uuid = ""
+	c.brooding = false
+	c.resting = false
+	c.last_life_event = -1000.0
+	lineage[uid] = {"uuid":uid, "species_id":c.spec.id, "parents":parents.duplicate(), "children":[], "generation":generation, "born_at":clock if child else null, "sex":sex, "genome":c.genome.duplicate(true), "death_at":null}
+	for parent in parents:
+		if lineage.has(parent):
+			lineage[parent].children.append(uid)
+	if child:
+		births += 1
+		if c.genome.mutated:
+			mutations += 1
+
+func reserved_count() -> int:
+	var n := 0
+	for brood in broods:
+		n += int(brood.count)
+	for pair in pairs:
+		n += int(pair.count)
+	return n
+
+func available(sim) -> int:
+	return maxi(0, mini(sim.MAX_VISIBLE_CREATURES - sim.creatures.size() - reserved_count(), MAX_LINEAGE - lineage.size() - reserved_count()))
+
+func emit(sim, kind: String, c: Dictionary, label: String, extra: Dictionary = {}) -> void:
+	var event := {"type":kind, "id":c.id, "uuid":c.uuid, "position":c.pos, "text":label, "life_time":clock}
+	event.merge(extra, true)
+	events.append(event.duplicate(true))
+	if events.size()>MAX_EVENTS:
+		events.pop_front()
+	sim.ocean_event.emit(event)
+
+static func size_factor(c: Dictionary) -> float:
+	var p := profile(c)
+	return lerpf(0.34, 1.0, clampf(float(c.age_seconds)/float(p[1]),0.0,1.0))*float(c.genome.size)
+
+static func color_for(c: Dictionary) -> Color:
+	var base := Color(str(c.spec.color))
+	return Color.from_hsv(fposmod(base.h+float(c.genome.hue),1.0),base.s,base.v,base.a)
+
+static func motion_factor(c: Dictionary) -> float:
+	var factor: float = float(c.genome.speed)
+	if c.stage == "juvenile":
+		factor *= 0.75
+	if c.stage == "elder":
+		factor *= 0.8
+	if c.resting:
+		factor *= 0.25
+	return factor
+
+func inherit(a: Dictionary, b: Dictionary) -> Dictionary:
+	var genes: Dictionary = {}
+	for key in ["hue","size","speed","boldness"]:
+		var x: float = float(a[key])
+		var y: float = float(b[key])
+		genes[key] = lerpf(x,y,rng.randf()) if genetics_enabled else (0.0 if key == "hue" else (0.5 if key == "boldness" else 1.0))
+	genes.mutated = genetics_enabled and rng.randf() < mutation_rate
+	if genes.mutated:
+		genes.hue = clampf(float(genes.hue) + rng.randf_range(0.12,0.28)*(-1.0 if rng.randf()<0.5 else 1.0),-0.45,0.45)
+		genes.size = clampf(float(genes.size)+rng.randf_range(-0.15,0.15),0.65,1.4)
+		genes.speed = clampf(float(genes.speed)+rng.randf_range(-0.1,0.1),0.7,1.3)
+	return genes
+
+func eligible(c: Dictionary) -> bool:
+	return c.stage == "adult" and float(c.health)>=(65.0 if mode=="pet" else 75.0) and float(c.satiety)>=(58.0 if mode=="pet" else 70.0) and float(c.energy)>=50.0 and float(c.stress)<60.0 and clock>=float(c.cooldown_until) and not c.brooding and c.partner_uuid=="" and c.action not in ["escape","retreat","challenge","surface","defend","intervene","combat_retreat","combat_rest"]
+
+func unrelated(a: Dictionary, b: Dictionary) -> bool:
+	# Block parent/child and siblings (including half siblings); deeper genealogy retained.
+	if a.parents.has(b.uuid) or b.parents.has(a.uuid):
+		return false
+	for parent in a.parents:
+		if b.parents.has(parent):
+			return false
+	return true
+
+func tick(sim, dt: float) -> void:
+	if mode == "view":
+		return
+	accumulator += dt * float(time_scale)
+	while accumulator >= 1.0:
+		accumulator -= 1.0
+		step(sim)
+
+func record_death(sim, c: Dictionary, cause: String) -> void:
+	if lineage.has(c.uuid) and lineage[c.uuid].death_at!=null:
+		return
+	lineage[c.uuid].death_at=clock
+	lineage[c.uuid].death_cause=cause
+	emit(sim,"creature.life.death",c,"RIP",{"cause":cause})
+	deaths+=1
+	sim.ecology.add_waste(c.pos,5.0)
+
+func step(sim) -> void:
+	if mode == "view":
+		return
+	clock += 1.0
+	var by_id: Dictionary = {}
+	var dead: Array[String] = []
+	var groups: Dictionary = {}
+	for c in sim.creatures:
+		by_id[c.uuid] = c
+		var p := profile(c)
+		c.age_seconds += 1.0
+		var age: float = c.age_seconds
+		if natural_death and not c.protected and (age>=float(p[2]) or float(c.health)<=0.0):
+			dead.append(c.uuid)
+			record_death(sim,c,"age" if age>=float(p[2]) else "health")
+			continue
+		c.stage = "juvenile" if age<float(p[1]) else ("elder" if age>=float(p[2])*0.8 else "adult")
+		var passive: bool = c.spec.food.is_empty()
+		# Pet mode includes background micro-food; no artificial feeding events or forced births.
+		var nutrition: float=0.12 if passive else -0.025
+		if mode=="pet" and not passive and float(c.satiety)<72.0:
+			nutrition=0.09
+		c.satiety=clampf(float(c.satiety)+nutrition,0.0,100.0)
+		c.stress = clampf(float(c.stress)+(1.0 if c.action in ["escape","defend","intervene","combat_retreat"] else (-0.8 if c.action=="combat_rest" else -0.35)),0.0,100.0)
+		if float(c.energy)<22.0:
+			if not c.resting:
+				c.resting = true
+				emit(sim,"creature.life.rest",c,"zZz")
+		elif float(c.energy)>72.0:
+			c.resting = false
+		c.energy = clampf(float(c.energy)+(0.65 if c.resting or passive or c.action=="combat_rest" else (-0.32 if c.action in ["escape","pursuit","defend","intervene","combat_retreat"] else (0.12 if mode=="pet" and c.action in ["cruise","territory","courtship","follow","combat_rest"] else -0.04))),0.0,100.0)
+		if float(c.satiety)<12.0 or float(c.stress)>85.0:
+			c.health = maxf(0.0,float(c.health)-0.15)
+		elif float(c.satiety)>60.0:
+			c.health = minf(100.0,float(c.health)+(0.18 if mode=="pet" else 0.08))
+		if float(c.satiety)<20.0 and clock-float(c.last_life_event)>60.0:
+			c.last_life_event = clock
+			emit(sim,"creature.life.hungry",c,"Hungry!")
+		if natural_death and not c.protected and (age>=float(p[2]) or float(c.health)<=0.0):
+			dead.append(c.uuid)
+			record_death(sim,c,"age" if age>=float(p[2]) else "health")
+			continue
+		if not natural_death or c.protected:
+			c.health = maxf(1.0,float(c.health))
+		if not groups.has(c.spec.id):
+			groups[c.spec.id] = []
+		groups[c.spec.id].append(c)
+	for uid in dead:
+		by_id.erase(uid)
+	if not dead.is_empty():
+		sim.creatures = sim.creatures.filter(func(c: Dictionary) -> bool: return not dead.has(c.uuid))
+	# Simplified protandry: largest adult male transitions only if no female exists.
+	for sid in groups:
+		var members: Array = groups[sid]
+		if members[0].spec.shape != "clownfish":
+			continue
+		var female := false
+		var candidate: Dictionary = {}
+		for c in members:
+			female = female or c.sex=="female"
+			if c.stage=="adult" and c.sex=="male" and not c.brooding and c.partner_uuid=="":
+				if candidate.is_empty() or size_factor(c)>size_factor(candidate):
+					candidate = c
+		if not female and not candidate.is_empty():
+			candidate.sex = "female"
+			lineage[candidate.uuid].sex = "female"
+			emit(sim,"creature.life.sex_change",candidate,"Sex change")
+	# Finish existing broods first; eggs survive parental loss, carried brood does not.
+	var pending: Array[Dictionary] = []
+	for brood in broods:
+		var carrier: Dictionary = by_id.get(brood.carrier,{})
+		if brood.kind in ["live","male_brood"] and carrier.is_empty():
+			continue
+		if not carrier.is_empty() and brood.kind in ["live","male_brood"]:
+			brood.pos = carrier.pos
+		if not breeding_enabled or clock < float(brood.due):
+			pending.append(brood)
+			continue
+		if not carrier.is_empty():
+			carrier.brooding = false
+		for i in range(int(brood.count)):
+			var genes := inherit(brood.genome_a,brood.genome_b)
+			var child: Dictionary = sim.spawn_child(brood.spec,brood.pos,brood.parents,genes,int(brood.generation))
+			if not child.is_empty():
+				emit(sim,"creature.life.birth",child,"Hello!" if brood.kind in ["live","male_brood"] else "Hatch!",{"parents":child.parents})
+				if genes.mutated:
+					emit(sim,"creature.life.mutation",child,"Rare!")
+	broods = pending
+	var courting: Array[Dictionary] = []
+	for pair in pairs:
+		var a: Dictionary = by_id.get(pair.a,{})
+		var b: Dictionary = by_id.get(pair.b,{})
+		var valid: bool = not a.is_empty() and not b.is_empty()
+		if valid:
+			valid = float(a.health)>=55.0 and float(b.health)>=55.0 and float(a.satiety)>=45.0 and float(b.satiety)>=45.0 and a.stage=="adult" and b.stage=="adult"
+		if not valid or clock>=float(pair.expires) or not breeding_enabled:
+			for c in [a,b]:
+				if not c.is_empty():
+					c.partner_uuid = ""
+					c.cooldown_until = clock+25.0
+			continue
+		if clock>=float(pair.ready) and a.action not in ["escape","retreat","surface","challenge"] and b.action not in ["escape","retreat","surface","challenge"] and a.pos.distance_to(b.pos)<=65.0:
+			a.partner_uuid = ""
+			b.partner_uuid = ""
+			start_brood(sim,a,b,int(pair.count))
+		else:
+			courting.append(pair)
+	pairs = courting
+	if not breeding_enabled:
+		return
+	# Rotate species order per second, and reserve space for rarer sexual species.
+	var species_order: Array=groups.keys()
+	if species_order.is_empty():
+		return
+	var offset: int=int(clock)%species_order.size()
+	for k in range(species_order.size()):
+		var sid: String=species_order[(offset+k)%species_order.size()]
+		var members: Array=groups[sid]
+		for a in members:
+			if available(sim)<=0:
+				return
+			if not eligible(a):
+				continue
+			var p := profile(a)
+			var room: int=species_room(sim,a,members.size())
+			if room<=0:
+				continue
+			if p[0]=="bud":
+				start_brood(sim,a,{},mini(room,rng.randi_range(int(p[5]),int(p[6]))))
+				continue
+			if a.sex!="female":
+				continue
+			var best: Dictionary = {}
+			var distance: float=[420.0,1500.0,2400.0][activity]
+			for b in members:
+				if b.sex!="male" or not eligible(b) or not unrelated(a,b):
+					continue
+				var d: float = a.pos.distance_to(b.pos)
+				if d<distance:
+					distance = d
+					best = b
+			if not best.is_empty():
+				var count: int = mini(room,rng.randi_range(int(p[5]),int(p[6])))
+				a.partner_uuid = best.uuid
+				best.partner_uuid = a.uuid
+				pairs.append({"a":a.uuid,"b":best.uuid,"ready":clock+5.0,"expires":clock+90.0*float(time_scale),"count":count})
+				emit(sim,"creature.life.courtship",a,"<3 <3",{"partner_uuid":best.uuid})
+
+func species_room(sim,c: Dictionary,population: int) -> int:
+	var sid: String=c.spec.id
+	var reserved:=0
+	var asexual_reserved:=0
+	var asexual_young:=0
+	for brood in broods:
+		if brood.spec.id==sid:
+			reserved+=int(brood.count)
+		if brood.kind=="bud":
+			asexual_reserved+=int(brood.count)
+	for pair in pairs:
+		# Pair format remains backward-compatible with previous saves.
+		if lineage.get(pair.a,{}).get("species_id","")==sid:
+			reserved+=int(pair.count)
+	var founder_count:=maxi(2,int(c.spec.get("count",2)))
+	var quota:=founder_count+maxi(2,ceili(float(founder_count)*0.25))
+	var room:=mini(available(sim),maxi(0,quota-population-reserved))
+	if profile(c)[0]=="bud":
+		for individual in sim.creatures:
+			if profile(individual)[0]=="bud" and int(individual.generation)>0:
+				asexual_young+=1
+		room=mini(room,maxi(0,8-asexual_young-asexual_reserved))
+		# Do not reserve the final few slots for buds in a mixed world.
+		if sim.creatures.size()>10:
+			room=mini(room,maxi(0,available(sim)-5))
+	return room
+
+func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
+	if count<=0:
+		return
+	var p := profile(a)
+	var kind: String = p[0]
+	var carrier: Dictionary = b if kind=="male_brood" else a
+	var parents: Array = [a.uuid] if b.is_empty() else [a.uuid,b.uuid]
+	var generation: int = int(a.generation)+1 if b.is_empty() else maxi(int(a.generation),int(b.generation))+1
+	for c in [a,b]:
+		if not c.is_empty():
+			c.cooldown_until = clock+float(p[4])*breeding_multiplier()
+			c.energy = maxf(0.0,float(c.energy)-12.0)
+			c.satiety = maxf(0.0,float(c.satiety)-8.0)
+	carrier.brooding = kind in ["live","male_brood"]
+	broods.append({"kind":kind,"carrier":carrier.uuid,"parents":parents,"generation":generation,"count":count,"due":clock+float(p[3])*breeding_multiplier(),"pos":carrier.pos,"spec":a.spec.duplicate(true),"genome_a":a.genome.duplicate(true),"genome_b":a.genome.duplicate(true) if b.is_empty() else b.genome.duplicate(true)})
+	var label := "Eggs!" if kind=="egg" else ("Bud!" if kind=="bud" else ("Brooding" if kind=="male_brood" else "Expecting"))
+	emit(sim,"creature.life.brood",carrier,label,{"parents":parents,"count":count,"kind":kind})

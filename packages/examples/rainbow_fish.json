@@ -1,0 +1,14 @@
+{
+  "id": "rainbow_fish",
+  "shape": "fish",
+  "color": "#FF85D4",
+  "scale": 0.65,
+  "speed": 64,
+  "food": [
+    "flake"
+  ],
+  "count": 4,
+  "school": true,
+  "min_y": 130,
+  "max_y": 520
+}

@@ -1,0 +1,649 @@
+"""Linux BlueZ GATT peripheral. Run as module, with system D-Bus access."""
+import argparse
+import logging
+import os
+import re
+import signal
+import time
+from pathlib import Path
+from .binding import Binding, identity
+from .pairing_agent import Agent, PATH as AGENT_PATH
+from .neonpack import atomic_json
+from .software_ota import SoftwareOTA
+from .graphics import Graphics
+from .ecology_settings import EcologySettings
+
+import dbus
+import dbus.service
+from dbus.mainloop.glib import DBusGMainLoop
+from gi.repository import GLib
+
+from .feeding import Feeding, ack, VERSION, BEGIN, STREAM, END
+from .ipc import EngineClient
+from .scenes import Scenes
+from .device import Device
+from .ota import OTA, MAX_FRAME, DATA as OTA_DATA, BEGIN as OTA_BEGIN, QUERY as OTA_QUERY, VERIFY as OTA_VERIFY, INSTALL as OTA_INSTALL, CANCEL as OTA_CANCEL, SELECT as OTA_SELECT, ACK_FRAME as OTA_ACK_FRAME, CATALOG as OTA_CATALOG, SELECT_CATALOG as OTA_SELECT_CATALOG
+
+BLUEZ = "org.bluez"
+OM = "org.freedesktop.DBus.ObjectManager"
+PROPS = "org.freedesktop.DBus.Properties"
+GATT = "org.bluez.GattService1"
+CHAR = "org.bluez.GattCharacteristic1"
+ADV = "org.bluez.LEAdvertisement1"
+BASE = "/org/neonocean"
+SERVICE = "8d7e0001-6b5a-4c99-a110-4e454f4e0001"
+CONTROL = "8d7e0002-6b5a-4c99-a110-4e454f4e0001"
+STREAM_UUID = "8d7e0003-6b5a-4c99-a110-4e454f4e0001"
+STATUS = "8d7e0004-6b5a-4c99-a110-4e454f4e0001"
+INFO = "8d7e0005-6b5a-4c99-a110-4e454f4e0001"
+OTA_SERVICE = "8d7e0010-6b5a-4c99-a110-4e454f4e0001"
+OTA_CONTROL = "8d7e0011-6b5a-4c99-a110-4e454f4e0001"
+OTA_STREAM = "8d7e0012-6b5a-4c99-a110-4e454f4e0001"
+OTA_STATUS = "8d7e0013-6b5a-4c99-a110-4e454f4e0001"
+SCENE_SERVICE = "8d7e0020-6b5a-4c99-a110-4e454f4e0001"
+SCENE_CONTROL = "8d7e0021-6b5a-4c99-a110-4e454f4e0001"
+SCENE_DATA = "8d7e0022-6b5a-4c99-a110-4e454f4e0001"
+SCENE_STATUS = "8d7e0023-6b5a-4c99-a110-4e454f4e0001"
+DEVICE_SERVICE="8d7e0030-6b5a-4c99-a110-4e454f4e0001"
+DEVICE_CONTROL="8d7e0031-6b5a-4c99-a110-4e454f4e0001"
+DEVICE_DATA="8d7e0032-6b5a-4c99-a110-4e454f4e0001"
+DEVICE_STATUS="8d7e0033-6b5a-4c99-a110-4e454f4e0001"
+BIND_SERVICE="8d7e0040-6b5a-4c99-a110-4e454f4e0001"
+BIND_INFO="8d7e0041-6b5a-4c99-a110-4e454f4e0001"
+BIND_CONTROL="8d7e0042-6b5a-4c99-a110-4e454f4e0001"
+BIND_STATUS="8d7e0043-6b5a-4c99-a110-4e454f4e0001"
+BIND_MEMBERS="8d7e0044-6b5a-4c99-a110-4e454f4e0001"
+SOFTWARE_SERVICE="8d7e0050-6b5a-4c99-a110-4e454f4e0001"
+SOFTWARE_CONTROL="8d7e0051-6b5a-4c99-a110-4e454f4e0001"
+SOFTWARE_STATUS="8d7e0052-6b5a-4c99-a110-4e454f4e0001"
+GRAPHICS_SERVICE="8d7e0060-6b5a-4c99-a110-4e454f4e0001"
+GRAPHICS_CONTROL="8d7e0061-6b5a-4c99-a110-4e454f4e0001"
+GRAPHICS_STATUS="8d7e0062-6b5a-4c99-a110-4e454f4e0001"
+ECO_SERVICE="8d7e0070-6b5a-4c99-a110-4e454f4e0001"
+ECO_CONTROL="8d7e0071-6b5a-4c99-a110-4e454f4e0001"
+ECO_STATUS="8d7e0072-6b5a-4c99-a110-4e454f4e0001"
+ECO_COMBAT="8d7e0073-6b5a-4c99-a110-4e454f4e0001"
+
+
+class NotPermitted(dbus.DBusException):
+    _dbus_error_name = "org.bluez.Error.NotPermitted"
+
+
+class InvalidArgs(dbus.DBusException):
+    _dbus_error_name = "org.bluez.Error.InvalidArguments"
+
+
+def byte_array(data):
+    return dbus.Array([dbus.Byte(x) for x in data], signature="y")
+
+
+class Object(dbus.service.Object):
+    def __init__(self, bus, path, iface):
+        self.path, self.iface = path, iface
+        super().__init__(bus, path)
+
+    @dbus.service.method(PROPS, in_signature="s", out_signature="a{sv}")
+    def GetAll(self, interface):
+        if interface != self.iface:
+            raise InvalidArgs("unknown interface")
+        return self.properties()
+
+    @dbus.service.method(PROPS, in_signature="ss", out_signature="v")
+    def Get(self, interface, prop):
+        return self.GetAll(interface)[prop]
+
+    @dbus.service.signal(PROPS, signature="sa{sv}as")
+    def PropertiesChanged(self, interface, changed, invalidated):
+        pass
+
+
+class Service(Object):
+    def __init__(self, bus, index=0, uuid=SERVICE):
+        self.uuid = uuid
+        super().__init__(bus, BASE + "/service" + str(index), GATT)
+
+    def properties(self):
+        return {"UUID": self.uuid, "Primary": dbus.Boolean(True),
+                "Includes": dbus.Array([], signature="o")}
+
+
+class Characteristic(Object):
+    def __init__(self, app, index, uuid, flags, role, service=None):
+        self.app, self.uuid, self.flags, self.role = app, uuid, flags, role
+        if app.binding is not None and not role.startswith("bind_"):
+            self.flags = [flag.replace("encrypt-read","encrypt-authenticated-read").replace("encrypt-write","encrypt-authenticated-write") for flag in flags if flag != "notify"]
+        self.notifying = False
+        self.service = service or app.service
+        self.value = ack() if role == "status" else bytes([VERSION, 1 | (2 if app.ota else 0) | (4 if app.scenes else 0) | (8 if app.device else 0) | (16 if app.binding else 0) | (32 if app.software else 0) | (64 if app.graphics else 0) | (128 if app.ecology_settings else 0)])
+        if role == "device_status":
+            self.value=app.device.ack(0,0)
+        if role == "scene_status":
+            self.value = app.scenes.ack(0,0)
+        if role == "ota_status":
+            self.value = OTA_ACK_FRAME.pack(1, 144, 0, 0, 0, 0, 0)
+        super().__init__(app.bus, self.service.path + "/char" + str(index), CHAR)
+
+    def properties(self):
+        props = {"UUID": self.uuid, "Service": dbus.ObjectPath(self.service.path),
+                 "Flags": dbus.Array(self.flags, signature="s")}
+        if self.app.binding is None and self.role in ("status", "info", "ota_status", "scene_status","device_status"):
+            props["Value"] = byte_array(self.value)
+        if "notify" in self.flags:
+            props["Notifying"] = dbus.Boolean(self.notifying)
+        return props
+
+    @dbus.service.method(CHAR, in_signature="a{sv}", out_signature="ay")
+    def ReadValue(self, options):
+        if self.role in ("bind_info","bind_status","bind_members"):
+            if self.role=="bind_info":
+                data=self.app.binding.info()
+            else:
+                path,info=self.app.peer(options)
+                try:
+                    key=identity(info)
+                    if self.role=="bind_members":
+                        data=self.app.binding.members(key)
+                    else:
+                        slot,role=self.app.binding.role(key)
+                        data=bytes([1,0,slot,role,len(self.app.binding.phones()),int(self.app.binding.active())])
+                except ValueError as exc:
+                    raise NotPermitted(str(exc)) from exc
+            offset=int(options.get("offset",0))
+            if offset>len(data):
+                raise InvalidArgs("offset")
+            return byte_array(data[offset:])
+        self.app.authorize(options,self.role)
+        if self.role=="ecology_combat":
+            data=self.app.ecology_settings.combat_status()
+            offset=int(options.get("offset",0))
+            if offset>len(data):
+                raise InvalidArgs("invalid offset")
+            return byte_array(data[offset:])
+        if self.role in ("software_status","graphics_status","ecology_status"):
+            data={"software_status":self.app.software,"graphics_status":self.app.graphics,"ecology_status":self.app.ecology_settings}[self.role].status()
+            offset=int(options.get("offset",0))
+            if offset>len(data):
+                raise InvalidArgs("invalid offset")
+            return byte_array(data[offset:])
+        if self.role not in ("status", "info", "ota_status", "scene_status","device_status"):
+            raise NotPermitted("not readable")
+        offset = int(options.get("offset", 0))
+        if offset > len(self.value):
+            raise InvalidArgs("invalid offset")
+        return byte_array(self.value[offset:])
+
+    @dbus.service.method(CHAR, in_signature="aya{sv}", out_signature="")
+    def WriteValue(self, value, options):
+        raw = bytes(value)
+        if self.app.software and self.app.software.installing():
+            raise NotPermitted("software restart queued")
+        if self.role=="bind_control":
+            if int(options.get("offset",0)) or options.get("prepare-authorize"):
+                raise NotPermitted("prepared write")
+            self.app.bind_command(options,raw)
+            return
+        owner = self.app.authorize(options,self.role)
+        if int(options.get("offset", 0)) or options.get("prepare-authorize"):
+            raise NotPermitted("prepared/offset writes unsupported")
+        if self.role=="ecology_combat":
+            try:
+                self.app.ecology_settings.write_combat(raw)
+            except (ValueError,OSError) as exc:
+                raise NotPermitted(str(exc)) from exc
+            return
+        if self.role in ("graphics_control","ecology_control"):
+            try:
+                (self.app.graphics if self.role=="graphics_control" else self.app.ecology_settings).write(raw)
+            except (ValueError,OSError) as exc:
+                raise NotPermitted(str(exc)) from exc
+            return
+        if self.role=="software_control":
+            self.app.feeding.expire()
+            resource_busy=self.app.ota is not None and (self.app.ota.future is not None or self.app.ota.state.get("phase") in (1,2,3,4))
+            scene_busy=self.app.scenes is not None and self.app.scenes.transfer is not None and self.app.scenes.clock()-self.app.scenes.transfer["last"]<=60
+            try:
+                self.app.software.handle(raw,self.app.feeding.active is not None or resource_busy or scene_busy)
+            except ValueError as exc:
+                raise NotPermitted(str(exc)) from exc
+            return
+        if len(raw) < 2 or len(raw) > (MAX_FRAME if self.role in ("ota_data","scene_data","device_data") else 20):
+            raise InvalidArgs("invalid compact frame")
+        if self.role in ("device_control","device_data"):
+            if raw[1] not in ((33,) if self.role=="device_data" else (32,34,35,36)):
+                raise InvalidArgs("opcode on wrong device characteristic")
+            self.app.feeding.expire()
+            self.app.device_status.publish(self.app.device.handle(self.app.transaction_owner,raw,self.app.feeding.active is not None))
+            return
+        if self.role in ("scene_control","scene_data"):
+            if raw[1] not in ((33,) if self.role=="scene_data" else (32,34,35,36)):
+                raise InvalidArgs("opcode on wrong scene characteristic")
+            self.app.feeding.expire()
+            self.app.scene_status.publish(self.app.scenes.handle(self.app.transaction_owner,raw,self.app.feeding.active is not None))
+            return
+        if self.role in ("ota_control", "ota_data"):
+            permitted = (OTA_DATA,) if self.role == "ota_data" else (OTA_BEGIN, OTA_QUERY, OTA_VERIFY, OTA_INSTALL, OTA_CANCEL, OTA_SELECT, OTA_CATALOG, OTA_SELECT_CATALOG)
+            if raw[1] not in permitted:
+                raise InvalidArgs("opcode on wrong OTA characteristic")
+            self.app.feeding.expire()
+            # Same allowlisted identity persists across reconnect / adapter path changes.
+            value = self.app.ota.handle(self.app.transaction_owner, raw, self.app.feeding.active is not None)
+            self.app.ota_status.publish(value)
+            return
+        if self.role == "control":
+            permitted = (BEGIN, END)
+        elif self.role == "stream":
+            permitted = (STREAM,)
+        else:
+            raise NotPermitted("not writable")
+        if raw[1] not in permitted:
+            raise InvalidArgs("opcode on wrong characteristic")
+        self.app.status.publish(self.app.feeding.handle(owner, raw))
+
+    @dbus.service.method(CHAR, in_signature="", out_signature="")
+    def StartNotify(self):
+        if "notify" not in self.flags:
+            raise NotPermitted("not notifiable")
+        self.notifying = True
+        self.PropertiesChanged(CHAR, {"Notifying": dbus.Boolean(True)}, [])
+
+    @dbus.service.method(CHAR, in_signature="", out_signature="")
+    def StopNotify(self):
+        self.notifying = False
+        self.PropertiesChanged(CHAR, {"Notifying": dbus.Boolean(False)}, [])
+
+    def publish(self, value):
+        self.value = value
+        if self.notifying and "notify" in self.flags:
+            self.PropertiesChanged(CHAR, {"Value": byte_array(value)}, [])
+
+
+class Application(dbus.service.Object):
+    def __init__(self, bus, allowed, feeding, ota=None, scenes=None, device=None, binding=None, adapter=None, changed=lambda:None, software=None, graphics=None, ecology_settings=None):
+        super().__init__(bus, BASE)
+        self.bus, self.allowed, self.feeding = bus, allowed, feeding
+        self.binding=binding
+        self.software=software if binding is not None else None
+        self.graphics=graphics if binding is not None else None
+        self.ecology_settings=ecology_settings if binding is not None else None
+        self.adapter=adapter
+        self.changed=changed
+        self.active_path=None
+        self.active_at=0.0
+        self.transaction_owner=allowed
+        self.ota = ota
+        self.scenes = scenes
+        self.device=device
+        self.service = Service(bus)
+        self.chars = [
+            Characteristic(self, 0, CONTROL, ["write", "encrypt-write"], "control"),
+            Characteristic(self, 1, STREAM_UUID, ["write-without-response", "encrypt-write"], "stream"),
+            Characteristic(self, 2, STATUS, ["read", "notify", "encrypt-read"], "status"),
+            Characteristic(self, 3, INFO, ["read", "encrypt-read"], "info"),
+        ]
+        self.status = self.chars[2]
+        self.services = [self.service]
+        if ota is not None:
+            service = Service(bus, 1, OTA_SERVICE)
+            self.services.append(service)
+            self.chars.extend([
+                Characteristic(self, 0, OTA_CONTROL, ["write", "encrypt-write"], "ota_control", service),
+                Characteristic(self, 1, OTA_STREAM, ["write", "encrypt-write"], "ota_data", service),
+                Characteristic(self, 2, OTA_STATUS, ["read", "notify", "encrypt-read"], "ota_status", service),
+            ])
+            self.ota_status = self.chars[-1]
+        if scenes is not None:
+            service = Service(bus, 2, SCENE_SERVICE)
+            self.services.append(service)
+            self.chars.extend([
+                Characteristic(self,0,SCENE_CONTROL,["write","encrypt-write"],"scene_control",service),
+                Characteristic(self,1,SCENE_DATA,["write","encrypt-write"],"scene_data",service),
+                Characteristic(self,2,SCENE_STATUS,["read","notify","encrypt-read"],"scene_status",service),
+            ])
+            self.scene_status=self.chars[-1]
+        if device is not None:
+            service=Service(bus,3,DEVICE_SERVICE)
+            self.services.append(service)
+            self.chars.extend([
+                Characteristic(self,0,DEVICE_CONTROL,["write","encrypt-write"],"device_control",service),
+                Characteristic(self,1,DEVICE_DATA,["write","encrypt-write"],"device_data",service),
+                Characteristic(self,2,DEVICE_STATUS,["read","notify","encrypt-read"],"device_status",service),
+            ])
+            self.device_status=self.chars[-1]
+        if binding is not None:
+            service=Service(bus,4,BIND_SERVICE)
+            self.services.append(service)
+            self.chars.extend([
+                Characteristic(self,0,BIND_INFO,["read"],"bind_info",service),
+                Characteristic(self,1,BIND_CONTROL,["write","encrypt-authenticated-write"],"bind_control",service),
+                Characteristic(self,2,BIND_STATUS,["read","encrypt-authenticated-read"],"bind_status",service),
+                Characteristic(self,3,BIND_MEMBERS,["read","encrypt-authenticated-read"],"bind_members",service),
+            ])
+
+        if self.software:
+            service=Service(bus,5,SOFTWARE_SERVICE)
+            self.services.append(service)
+            self.chars.extend([
+                Characteristic(self,0,SOFTWARE_CONTROL,["write","encrypt-write"],"software_control",service),
+                Characteristic(self,1,SOFTWARE_STATUS,["read","encrypt-read"],"software_status",service),
+            ])
+
+        if self.graphics:
+            service=Service(bus,6,GRAPHICS_SERVICE)
+            self.services.append(service)
+            self.chars.extend([
+                Characteristic(self,0,GRAPHICS_CONTROL,["write","encrypt-write"],"graphics_control",service),
+                Characteristic(self,1,GRAPHICS_STATUS,["read","encrypt-read"],"graphics_status",service),
+            ])
+
+        if self.ecology_settings:
+            service=Service(bus,7,ECO_SERVICE)
+            self.services.append(service)
+            self.chars.extend([
+                Characteristic(self,0,ECO_CONTROL,["write","encrypt-write"],"ecology_control",service),
+                Characteristic(self,1,ECO_STATUS,["read","encrypt-read"],"ecology_status",service),
+                Characteristic(self,2,ECO_COMBAT,["read","write","encrypt-read","encrypt-write"],"ecology_combat",service),
+            ])
+
+    @dbus.service.method(OM, out_signature="a{oa{sa{sv}}}")
+    def GetManagedObjects(self):
+        return {dbus.ObjectPath(o.path): {o.iface: o.properties()}
+                for o in self.services + self.chars}
+
+    def peer(self, options):
+        path=str(options.get("device",""))
+        if not path.startswith("/org/bluez/"):
+            raise NotPermitted("missing BlueZ device")
+        try:
+            props=dbus.Interface(self.bus.get_object(BLUEZ,path),PROPS)
+            return path,props.GetAll("org.bluez.Device1")
+        except dbus.DBusException as exc:
+            raise NotPermitted("unknown device") from exc
+
+    def authorize(self, options, service="info"):
+        path,info=self.peer(options)
+        if self.binding is None:
+            if (str(info.get("Address","")).upper()!=self.allowed or not info.get("Paired") or not info.get("Trusted") or not info.get("Connected")):
+                raise NotPermitted("device not authorized")
+            return path
+        try:
+            key=identity(info)
+        except ValueError as exc:
+            raise NotPermitted("bond required") from exc
+        slot,role=self.binding.role(key)
+        if not self.binding.allowed(key,service):
+            raise NotPermitted("insufficient binding permission")
+        if self.active_path is not None and time.monotonic()-self.active_at>30.0:
+            self.feeding.disconnect(self.active_path)
+            self.active_path=None
+        if self.active_path not in (None,path):
+            raise NotPermitted("another phone is controlling")
+        if self.active_path is None or self.transaction_owner!=key:
+            if self.active_path is not None:
+                self.feeding.disconnect(self.active_path)
+            self.clear_responses()
+        self.active_path=path
+        self.active_at=time.monotonic()
+        self.transaction_owner=key
+        return path
+
+    def clear_responses(self):
+        # New control lease must never read another phone's cached response.
+        for char in self.chars:
+            if char.role=="status":
+                char.value=ack()
+            elif char.role=="scene_status":
+                char.value=self.scenes.ack(0,0)
+            elif char.role=="device_status":
+                char.value=self.device.ack(0,0)
+            elif char.role=="ota_status":
+                char.value=OTA_ACK_FRAME.pack(1,144,0,0,0,0,0)
+
+    def disconnected(self,path):
+        self.feeding.disconnect(path)
+        if self.active_path==path:
+            self.active_path=None
+            self.clear_responses()
+        if self.binding:
+            self.binding.cancel(path)
+            self.changed()
+
+    def remove_bonds(self,keys):
+        objects=dbus.Interface(self.bus.get_object(BLUEZ,"/"),OM).GetManagedObjects()
+        for path,interfaces in objects.items():
+            info=interfaces.get("org.bluez.Device1",{})
+            key=str(info.get("AddressType",""))+":"+str(info.get("Address","")).upper()
+            if key in keys:
+                self.disconnected(str(path))
+                try:
+                    self.adapter.RemoveDevice(path)
+                except dbus.DBusException:
+                    logging.warning("Could not remove revoked bond; app permission already revoked")
+
+    def revoke_bonds(self,keys):
+        try:
+            self.remove_bonds(keys)
+        except dbus.DBusException:
+            logging.warning("Bond cleanup failed; permissions already revoked")
+        return False
+
+    def bind_command(self,options,raw):
+        if len(raw) not in (2,3) or raw[0]!=1:
+            raise InvalidArgs("binding frame")
+        path,info=self.peer(options)
+        try:
+            key=identity(info)
+            op=raw[1]
+            if op==1 and len(raw)==2:
+                self.binding.claim(path,key)
+                try:
+                    dbus.Interface(self.bus.get_object(BLUEZ,path),PROPS).Set("org.bluez.Device1","Trusted",dbus.Boolean(True))
+                except dbus.DBusException:
+                    logging.warning("Trust flag unavailable; bond and app registry remain authoritative")
+            elif op==2 and len(raw)==2 and self.binding.role(key)[1]==2:
+                if not self.binding.open():
+                    raise ValueError("pairing unavailable")
+            elif op==3 and len(raw)==3:
+                removed=self.binding.remove(key,raw[2])
+                GLib.idle_add(self.revoke_bonds,[removed])
+            else:
+                raise ValueError("unsupported or unauthorized command")
+        except ValueError as exc:
+            raise NotPermitted(str(exc)) from exc
+        self.changed()
+
+
+class Advertisement(Object):
+    def __init__(self, bus, name):
+        self.name = name
+        super().__init__(bus, BASE + "/advertisement0", ADV)
+
+    def properties(self):
+        return {"Type": "peripheral", "ServiceUUIDs": dbus.Array([SERVICE], signature="s"),
+                "LocalName": self.name}
+
+    @dbus.service.method(ADV, in_signature="", out_signature="")
+    def Release(self):
+        logging.info("advertisement released")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--allow-address", default=os.getenv("NEONOCEAN_PHONE_ADDRESS", ""))
+    parser.add_argument("--adapter", default="hci0")
+    parser.add_argument("--port", type=int, default=47831)
+    parser.add_argument("--ota-root", default=os.getenv("NEONOCEAN_OTA_ROOT", ""))
+    parser.add_argument("--ota-public-key", default=os.getenv("NEONOCEAN_OTA_PUBLIC_KEY", ""))
+    args = parser.parse_args()
+    if args.allow_address and not re.fullmatch(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", args.allow_address):
+        parser.error("set an explicitly paired and trusted phone identity address")
+    logging.basicConfig(level=logging.INFO)
+    client = EngineClient(os.getenv("NEONOCEAN_IPC_TOKEN", ""), args.port)
+    DBusGMainLoop(set_as_default=True)
+    bus = dbus.SystemBus()
+    loop = GLib.MainLoop()
+    ota = None
+    if args.ota_public_key:
+        if not args.ota_root or not os.path.isfile(args.ota_public_key):
+            parser.error("OTA requires a resource directory and existing public key")
+        ota = OTA(args.ota_root, args.ota_public_key)
+    scene_root=os.getenv("NEONOCEAN_SCENE_ROOT","")
+    scenes=Scenes(scene_root,args.ota_root or None) if scene_root else None
+    world_root=os.getenv("NEONOCEAN_WORLD_ROOT","")
+    device=Device(world_root) if world_root else None
+    adapter = bus.get_object(BLUEZ, "/org/bluez/" + args.adapter)
+    adapter_api=dbus.Interface(adapter,"org.bluez.Adapter1")
+    adapter_props=dbus.Interface(adapter,PROPS)
+    runtime=os.getenv("NEONOCEAN_RUNTIME_DIR","")
+    binding=None
+    agent=None
+    manager=None
+    last_screen=None
+    last_pairable=None
+    reset_until=0
+    if not args.allow_address:
+        if not runtime:
+            parser.error("use deployment/run_ble_preview.sh for pairing display")
+        root=os.getenv("NEONOCEAN_BINDING_ROOT",str(Path.home()/".local/share/neonocean/binding"))
+        binding=Binding(root)
+    def changed():
+        nonlocal last_screen,last_pairable
+        if binding:
+            screen=binding.screen()
+            screen["resetPending"]=time.monotonic()<reset_until
+            if screen!=last_screen:
+                atomic_json(Path(runtime)/"pairing.json",screen)
+                last_screen=screen
+            if last_pairable!=binding.active():
+                adapter_props.Set("org.bluez.Adapter1","Pairable",dbus.Boolean(binding.active()))
+                last_pairable=binding.active()
+    if binding:
+        agent=Agent(bus,binding,changed)
+        manager=dbus.Interface(bus.get_object(BLUEZ,"/org/bluez"),"org.bluez.AgentManager1")
+        manager.RegisterAgent(dbus.ObjectPath(AGENT_PATH),"DisplayOnly")
+        manager.RequestDefaultAgent(dbus.ObjectPath(AGENT_PATH))
+        adapter_props.Set("org.bluez.Adapter1","Powered",dbus.Boolean(True))
+        adapter_props.Set("org.bluez.Adapter1","PairableTimeout",dbus.UInt32(120))
+        changed()
+    software=None
+    release_root=os.getenv("NEONOCEAN_RELEASE_ROOT","")
+    release_url=os.getenv("NEONOCEAN_SOFTWARE_URL","")
+    release_key=os.getenv("NEONOCEAN_SOFTWARE_PUBLIC_KEY","")
+    if binding and os.getenv("NEONOCEAN_MANAGED_RELEASE")=="1" and release_root and runtime and release_url.startswith("https://") and Path(release_key).is_file():
+        software=SoftwareOTA(release_root,runtime,release_url,release_key)
+    graphics=Graphics(os.environ["NEONOCEAN_GRAPHICS_ROOT"],runtime,os.environ) if binding and runtime and os.getenv("NEONOCEAN_GRAPHICS_ROOT") else None
+    ecology_settings=EcologySettings(os.environ["NEONOCEAN_ECOLOGY_ROOT"],runtime) if binding and runtime and os.getenv("NEONOCEAN_ECOLOGY_ROOT") else None
+    app = Application(bus, args.allow_address.upper(), Feeding(client.drop), ota, scenes,device,binding,adapter_api,changed,software,graphics,ecology_settings)
+    adv = Advertisement(bus,binding.name if binding else "NeonOcean")
+    gatt = dbus.Interface(adapter, "org.bluez.GattManager1")
+    advertising = dbus.Interface(adapter, "org.bluez.LEAdvertisingManager1")
+    registered = {"gatt": False, "adv": False}
+    failure = []
+
+    def failed(exc):
+        logging.error("BlueZ registration failed: %s", exc)
+        failure.append(exc)
+        loop.quit()
+
+    def advertised():
+        registered["adv"] = True
+        logging.info("NeonOcean GATT ready")
+        if runtime:
+            Path(runtime,"radio-ready").touch()
+
+    def app_ready():
+        registered["gatt"] = True
+        advertising.RegisterAdvertisement(dbus.ObjectPath(adv.path), {},
+                                             reply_handler=advertised, error_handler=failed)
+
+    def disconnected(interface, changed, invalidated, path=None):
+        if interface == "org.bluez.Device1" and (("Connected" in changed and not changed["Connected"]) or ("Paired" in changed and not changed["Paired"])):
+            app.disconnected(str(path))
+
+    def pairing_tick():
+        nonlocal reset_until
+        if not binding:
+            return False
+        try:
+            expired=binding.expire()
+            if expired:
+                try:
+                    adapter_api.RemoveDevice(dbus.ObjectPath(expired))
+                except dbus.DBusException:
+                    pass
+            for name in ("pair-open","pair-reset"):
+                marker=Path(runtime)/name
+                if not marker.exists():
+                    continue
+                marker.unlink()
+                if name=="pair-open":
+                    binding.open()
+                elif time.monotonic()<reset_until:
+                    candidate=binding.candidate
+                    app.revoke_bonds(binding.reset())
+                    if candidate:
+                        try:
+                            adapter_api.RemoveDevice(dbus.ObjectPath(candidate))
+                        except dbus.DBusException:
+                            pass
+                    reset_until=0
+                else:
+                    reset_until=time.monotonic()+10
+            changed()
+        except (OSError,dbus.DBusException):
+            logging.exception("pairing maintenance failed")
+        return True
+
+    def watchdog():
+        app.feeding.expire()
+        if software:
+            software.poll()
+        if ota is not None:
+            try:
+                ota.poll()
+            except OSError:
+                logging.exception("OTA state persistence failed")
+        return True
+
+    def bluez_owner(name, old, new):
+        if name == BLUEZ and old and old != new:
+            failure.append("BlueZ restarted")
+            loop.quit()
+
+    bus.add_signal_receiver(bluez_owner, signal_name="NameOwnerChanged", dbus_interface="org.freedesktop.DBus", arg0=BLUEZ)
+    bus.add_signal_receiver(disconnected, signal_name="PropertiesChanged",
+                            dbus_interface=PROPS, bus_name=BLUEZ, path_keyword="path")
+    GLib.timeout_add(50, watchdog)
+    if binding:
+        GLib.timeout_add(500,pairing_tick)
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, loop.quit)
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, loop.quit)
+    gatt.RegisterApplication(dbus.ObjectPath(BASE), {}, reply_handler=app_ready, error_handler=failed)
+    try:
+        loop.run()
+    finally:
+        if software:
+            software.close()
+        if binding:
+            try:
+                adapter_props.Set("org.bluez.Adapter1","Pairable",dbus.Boolean(False))
+                manager.UnregisterAgent(dbus.ObjectPath(AGENT_PATH))
+            except dbus.DBusException:
+                pass
+            binding.db.close()
+        if ota is not None:
+            ota.close()
+        if registered["adv"]:
+            try:
+                advertising.UnregisterAdvertisement(dbus.ObjectPath(adv.path))
+            except dbus.DBusException:
+                pass
+        if registered["gatt"]:
+            try:
+                gatt.UnregisterApplication(dbus.ObjectPath(BASE))
+            except dbus.DBusException:
+                pass
+    return 1 if failure else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,383 @@
+extends RefCounted
+## Arcade food web and water budget. Values are game indices, not aquarium advice.
+const Behavior = preload("res://core/ocean_behavior.gd")
+const Life = preload("res://core/life_engine.gd")
+const Social = preload("res://core/social_engine.gd")
+const Territory = preload("res://core/territory_engine.gd")
+const Combat = preload("res://core/combat_engine.gd")
+const Grid = preload("res://core/spatial_grid.gd")
+const DIET := {
+	"fish":["zoo"],"clownfish":["zoo"],"seahorse":["krill","zoo"],
+	"shark":["fish","clownfish","krill","squid","seal"],
+	"orca":["fish","clownfish","squid","seal","shark","whale","humpback","pilot","sperm"],
+	"whale":["krill","zoo"],"humpback":["krill","zoo","fish"],"pilot":["squid","fish"],"sperm":["squid","fish"],"dolphin":["fish","squid"],"seal":["fish","squid","krill"],
+	"turtle":["seaweed","jelly"],"squid":["fish","shrimp","krill"],"octopus":["shrimp","crab","snail"],
+	"shrimp":["phyto","zoo"],"krill":["phyto"],"crab":["snail","shrimp"],"hermit":["seaweed"],
+	"starfish":["snail"],"snail":["seaweed"],"jelly":["zoo","krill"],
+	"coral":["zoo"],"anemone":["shrimp","zoo"],"seaweed":[],"phyto":[],"zoo":["phyto"]
+}
+const FILTER_FEEDERS := ["whale","humpback","coral","krill"]
+const SCAVENGERS := ["shrimp","crab","hermit","starfish","snail"]
+const PRODUCERS := ["seaweed","phyto"]
+const STEP := 0.2
+const MAX_DETRITUS := 96
+var combat = Combat.new()
+var social = Social.new()
+var territory = Territory.new()
+var grid = Grid.new()
+var clock: float = 0.0
+var accumulator: float = 0.0
+var water_accumulator: float = 0.0
+var social_accumulator: float = 0.0
+var hunt_cooldown: Dictionary = {}
+var hunt_targets: Dictionary = {}
+var pack_targets: Dictionary = {}
+var guard_targets: Dictionary = {}
+var detritus: Array[Dictionary] = []
+var oxygen: float = 90.0
+var quality: float = 95.0
+var nutrients: float = 12.0
+var temperature: float = 24.0
+var salinity: float = 35.0
+var aeration: float = 0.7
+var light: float = 0.8
+var captures: int = 0
+var cooperative_captures: int = 0
+var scavenged: float = 0.0
+var symbioses: int = 0
+var predation_enabled: bool = true
+var lethal_predation: bool = true # effective only in natural mode
+var territory_enabled: bool = true
+var symbiosis_enabled: bool = true
+var environment_enabled: bool = true
+
+func reset() -> void:
+	combat.reset()
+	social.reset()
+	territory.reset()
+	clock=0.0
+	accumulator=0.0
+	water_accumulator=0.0
+	social_accumulator=0.0
+	hunt_cooldown.clear()
+	hunt_targets.clear()
+	pack_targets.clear()
+	guard_targets.clear()
+	detritus.clear()
+	oxygen=90.0
+	quality=95.0
+	nutrients=12.0
+	temperature=24.0
+	salinity=35.0
+	aeration=0.7
+	light=0.8
+	captures=0
+	cooperative_captures=0
+	scavenged=0.0
+	symbioses=0
+	predation_enabled=true
+	lethal_predation=true
+	territory_enabled=true
+	symbiosis_enabled=true
+	environment_enabled=true
+
+static func eats(predator: Dictionary, prey: Dictionary) -> bool:
+	return predator.uuid!=prey.uuid and predator.spec.id!=prey.spec.id and DIET.get(predator.spec.shape,[]).has(prey.spec.shape)
+
+static func dangerous(predator: Dictionary, prey: Dictionary) -> bool:
+	return eats(predator,prey) and not FILTER_FEEDERS.has(predator.spec.shape) and not PRODUCERS.has(prey.spec.shape) and not Behavior.ANCHORED.has(predator.spec.shape)
+
+func add_waste(pos: Vector2, amount: float) -> void:
+	if not environment_enabled or amount<=0.0:
+		return
+	if detritus.size()>=MAX_DETRITUS:
+		nutrients = minf(100.0,nutrients+amount*0.3)
+		return
+	detritus.append({"pos":Vector2(clampf(pos.x,12.0,1268.0),clampf(pos.y,35.0,690.0)),"amount":minf(25.0,amount)})
+
+func waste_total() -> float:
+	var total := 0.0
+	for item in detritus:
+		total += float(item.amount)
+	return total
+
+func closest_target(c: Dictionary, candidates: Array, radius: float) -> Dictionary:
+	var best: Dictionary = {}
+	var distance := radius*radius
+	for other in candidates:
+		if not eats(c,other) or float(other.health)<=0.0:
+			continue
+		var d: float = c.pos.distance_squared_to(other.pos)
+		if d<distance:
+			distance = d
+			best = other
+	return best
+
+func steering(c: Dictionary, live: Dictionary) -> Dictionary:
+	if predation_enabled and not hunt_cooldown.has(c.uuid) and hunt_targets.has(c.uuid):
+		var other: Dictionary = live.get(hunt_targets[c.uuid],{})
+		if not other.is_empty() and eats(c,other):
+			var target: Vector2 = other.pos
+			if pack_targets.has(c.uuid):
+				target += Vector2(0.0,float(pack_targets[c.uuid].flank)*sin(clock*0.9))
+			return {"pos":target,"action":"pursuit"}
+	if guard_targets.has(c.uuid):
+		var young: Dictionary = live.get(guard_targets[c.uuid],{})
+		if not young.is_empty():
+			return {"pos":young.pos,"action":"guard"}
+	if environment_enabled and SCAVENGERS.has(c.spec.shape) and float(c.satiety)<85.0:
+		var best: Dictionary = {}
+		var distance := 115.0*115.0
+		for item in detritus:
+			var d: float = c.pos.distance_squared_to(item.pos)
+			if float(item.amount)>0.0 and d<distance:
+				best=item
+				distance=d
+		if not best.is_empty():
+			return {"pos":best.pos,"action":"scavenge"}
+	if territory_enabled:
+		return territory.goal(c)
+	return {}
+
+func tick(sim, dt: float) -> void:
+	if sim.life.mode=="view":
+		hunt_targets.clear()
+		pack_targets.clear()
+		guard_targets.clear()
+		combat.clear_goals()
+		return
+	accumulator+=dt
+	while accumulator>=STEP:
+		accumulator-=STEP
+		step(sim,STEP)
+
+func step(sim, dt: float = STEP) -> void:
+	if sim.life.mode=="view":
+		return
+	clock+=dt
+	var live: Dictionary = {}
+	var positions: Array[Vector2] = []
+	for c in sim.creatures:
+		live[c.uuid]=c
+		positions.append(c.pos)
+	grid.rebuild(positions)
+	for uid in hunt_cooldown.keys():
+		if not live.has(uid) or float(hunt_cooldown[uid])<=clock:
+			hunt_cooldown.erase(uid)
+	hunt_targets.clear()
+	pack_targets.clear()
+	combat.clear_goals()
+	if predation_enabled and combat.intensity>0:
+		plan_hunts(sim,live)
+		combat.plan(live,self)
+		plan_guards(sim,live)
+		combat.resolve(sim,live,self)
+		resolve_hunts(sim,live)
+	else:
+		guard_targets.clear()
+	if territory_enabled:
+		territory.intensity=sim.life.competition
+		territory.step(sim,live,social,dt)
+	if environment_enabled:
+		for item in detritus:
+			var p: Vector2 = item.pos
+			p.y = minf(690.0,p.y+dt*16.0)
+			item.pos=p
+		for c in live.values():
+			if not SCAVENGERS.has(c.spec.shape) or float(c.satiety)>=85.0:
+				continue
+			for item in detritus:
+				if float(item.amount)>0.0 and c.pos.distance_to(item.pos)<32.0:
+					var amount := minf(float(item.amount),dt*1.5)
+					item.amount-=amount
+					scavenged+=amount
+					c.satiety=minf(100.0,float(c.satiety)+amount*4.0)
+					break
+		detritus=detritus.filter(func(d: Dictionary) -> bool: return float(d.amount)>0.01)
+	social_accumulator+=dt
+	if social_accumulator>=2.0:
+		social_accumulator-=2.0
+		update_social(sim,live)
+	water_accumulator+=dt
+	if water_accumulator>=10.0:
+		water_accumulator-=10.0
+		if environment_enabled:
+			update_water(sim)
+
+func plan_guards(sim, live: Dictionary) -> void:
+	guard_targets.clear()
+	if not predation_enabled:
+		return
+	for uid in hunt_targets:
+		var young: Dictionary = live.get(hunt_targets[uid],{})
+		if young.is_empty() or young.stage!="juvenile":
+			continue
+		for parent_id in young.parents:
+			var parent: Dictionary = live.get(parent_id,{})
+			if not parent.is_empty() and float(parent.personality.parental_care)>=0.5 and parent.pos.distance_to(young.pos)<150.0 and float(parent.energy)>30.0:
+				guard_targets[parent_id]=young.uuid
+				social.observe(parent,young,"family",clock)
+				# Nearby caregiving lowers juvenile stress without granting invulnerability.
+				young.stress=maxf(0.0,float(young.stress)-0.4)
+
+func hunt_threshold(sim) -> float:
+	return minf(95.0,sim.life.hunger_threshold()+(10.0 if combat.intensity==3 else 0.0))
+
+func plan_hunts(sim, live: Dictionary) -> void:
+	var orcas: Array[Dictionary] = []
+	for c in sim.creatures:
+		if DIET.get(c.spec.shape,[]).is_empty() or float(c.satiety)>=hunt_threshold(sim) or float(c.energy)<20.0 or hunt_cooldown.has(c.uuid) or c.action in ["escape","surface","retreat","challenge","combat_retreat","combat_rest","defend","intervene"] or combat.recovering(c,clock) or (not str(c.partner_uuid).is_empty() and float(c.satiety)>=55.0) or c.stage=="juvenile" or not Behavior.visible(c.pos,100.0):
+			continue
+		var prey: Dictionary={}
+		var best:=32400.0
+		var diet: Array=DIET.get(c.spec.shape,[])
+		for j in grid.nearby(c.pos,180.0):
+			var other: Dictionary=sim.creatures[j]
+			if other.spec.id==c.spec.id or not diet.has(other.spec.shape) or float(other.health)<=0.0 or not combat.can_target(c,other,live):
+				continue
+			var d: float=c.pos.distance_squared_to(other.pos)
+			if d<best:
+				best=d
+				prey=other
+		if not prey.is_empty():
+			hunt_targets[c.uuid]=prey.uuid
+		if c.spec.shape=="orca":
+			orcas.append(c)
+	# Nearby orcas converge on one prey with alternating flank goals.
+	var assigned: Dictionary = {}
+	for leader in orcas:
+		if assigned.has(leader.uuid) or not hunt_targets.has(leader.uuid):
+			continue
+		var target: Dictionary = live[hunt_targets[leader.uuid]]
+		var team: Array[Dictionary] = [leader]
+		for ally in orcas:
+			if ally.uuid==leader.uuid or assigned.has(ally.uuid):
+				continue
+			if ally.pos.distance_to(leader.pos)<210.0 and ally.pos.distance_to(target.pos)<220.0 and eats(ally,target):
+				team.append(ally)
+		if team.size()<2:
+			continue
+		for i in range(team.size()):
+			var member: Dictionary = team[i]
+			assigned[member.uuid]=true
+			hunt_targets[member.uuid]=target.uuid
+			pack_targets[member.uuid]={"leader":leader.uuid,"flank":0.0 if i==0 else (22.0 if i%2==1 else -22.0)}
+			if i>0:
+				social.observe(leader,member,"cooperate",clock)
+
+func resolve_hunts(sim, live: Dictionary) -> void:
+	var dead: Array[String] = []
+	for uid in hunt_targets.keys():
+		if not live.has(uid) or not hunt_targets.has(uid) or hunt_cooldown.has(uid):
+			continue
+		var predator: Dictionary = live[uid]
+		var prey: Dictionary = live.get(hunt_targets[uid],{})
+		if prey.is_empty() or not eats(predator,prey) or combat.recovering(predator,clock) or not combat.can_target(predator,prey,live):
+			continue
+		var reach := 22.0+minf(35.0,float(predator.spec.scale)*12.0)
+		if predator.pos.distance_to(prey.pos)>reach:
+			continue
+		# At most one capture per prey per ecology step, including cooperative hunts.
+		var lethal: bool = sim.life.mode=="natural" and lethal_predation and sim.life.natural_death and not prey.protected
+		var damage := 45.0 if FILTER_FEEDERS.has(predator.spec.shape) or PRODUCERS.has(prey.spec.shape) else 26.0+float(predator.genome.boldness)*12.0
+		var members: Array[Dictionary] = [predator]
+		if pack_targets.has(uid):
+			for ally_id in pack_targets:
+				if ally_id!=uid and live.has(ally_id) and not hunt_cooldown.has(ally_id) and not combat.recovering(live[ally_id],clock) and hunt_targets.get(ally_id)==prey.uuid and live[ally_id].pos.distance_to(prey.pos)<reach+30.0:
+					members.append(live[ally_id])
+		if combat.is_large_encounter(predator,prey):
+			if combat.requires_pack(predator,prey) and members.size()<2:
+				continue
+			damage=combat.attack_damage(predator,prey,members.size())
+		if members.size()>1:
+			damage*=1.4
+			cooperative_captures+=1
+		var floor_health := 0.0 if lethal else minf(45.0,float(prey.health))
+		prey.health=maxf(floor_health,float(prey.health)-damage)
+		prey.stress=minf(100.0,float(prey.stress)+15.0)
+		for member in members:
+			hunt_cooldown[member.uuid]=clock+(combat.attack_interval() if combat.is_large_encounter(predator,prey) else 5.0)
+			member.satiety=minf(100.0,float(member.satiety)+9.0)
+			member.energy=maxf(0.0,float(member.energy)-4.0)
+			social.observe(member,prey,"predator",clock)
+		captures+=1
+		if combat.is_large_encounter(predator,prey):
+			combat.record_strike(sim,predator,prey,members.size(),clock)
+		sim.life.emit(sim,"creature.eco.capture",predator,"Team!" if members.size()>1 else "Chomp!",{"target":prey.uuid,"cooperative":members.size()>1})
+		sim.life.emit(sim,"creature.eco.injury",prey,"Ouch!")
+		if lethal and float(prey.health)<=0.0:
+			sim.life.record_death(sim,prey,"predation")
+			dead.append(prey.uuid)
+			live.erase(prey.uuid)
+		# Others cannot attack this same target until next step.
+		for other_id in hunt_targets.keys():
+			if hunt_targets[other_id]==prey.uuid:
+				hunt_targets.erase(other_id)
+	if not dead.is_empty():
+		sim.creatures=sim.creatures.filter(func(c: Dictionary) -> bool: return not dead.has(c.uuid))
+
+func update_social(sim, live: Dictionary) -> void:
+	# Rebuild a current grid: predation may have removed entities.
+	var positions: Array[Vector2] = []
+	for c in sim.creatures:
+		positions.append(c.pos)
+	grid.rebuild(positions)
+	for i in range(sim.creatures.size()):
+		var a: Dictionary = sim.creatures[i]
+		for j in grid.nearby(a.pos,110.0):
+			if j<=i:
+				continue
+			var b: Dictionary = sim.creatures[j]
+			var d: float = a.pos.distance_to(b.pos)
+			if d>110.0:
+				continue
+			if a.parents.has(b.uuid) or b.parents.has(a.uuid) or not sim.life.unrelated(a,b):
+				social.observe(a,b,"family",clock)
+			elif a.partner_uuid==b.uuid:
+				social.observe(a,b,"partner",clock)
+			elif a.spec.id==b.spec.id and bool(a.spec.school):
+				social.observe(a,b,"school",clock)
+			if not symbiosis_enabled:
+				continue
+			var pair: Array = [a.spec.shape,b.spec.shape]
+			var clown: bool = pair.has("clownfish") and pair.has("anemone")
+			var cleaner: bool = pair.has("shrimp") and (pair.has("fish") or pair.has("clownfish")) and d<65.0
+			if clown or cleaner:
+				var k: String = Social.key(a.uuid,b.uuid)
+				var before: Dictionary = social.relations.get(k,{})
+				var announce: bool = before.get("kind","")!="symbiosis"
+				social.observe(a,b,"symbiosis",clock)
+				for c in [a,b]:
+					c.stress=maxf(0.0,float(c.stress)-2.0)
+					c.health=minf(100.0,float(c.health)+0.25)
+				if cleaner:
+					var shrimp: Dictionary = a if a.spec.shape=="shrimp" else b
+					shrimp.satiety=minf(100.0,float(shrimp.satiety)+1.5)
+				if announce:
+					symbioses+=1
+					sim.life.emit(sim,"creature.eco.symbiosis",a,"Friends",{"partner":b.uuid})
+	social.decay(clock,live)
+
+func update_water(sim) -> void:
+	var plants := 0
+	var animals := 0
+	for c in sim.creatures:
+		if PRODUCERS.has(c.spec.shape):
+			plants+=1
+		else:
+			animals+=1
+	var decomposed := 0.0
+	for item in detritus:
+		var amount := minf(float(item.amount),0.4)
+		item.amount-=amount
+		decomposed+=amount
+	detritus=detritus.filter(func(d: Dictionary) -> bool: return float(d.amount)>0.01)
+	nutrients=clampf(nutrients+decomposed*0.4-float(plants)*0.08*clampf(light,0.0,1.0),0.0,100.0)
+	oxygen=clampf(oxygen+clampf(aeration,0.0,1.0)*2.0+float(plants)*0.12*clampf(light,0.0,1.0)-float(animals)*0.025-decomposed*0.08,0.0,100.0)
+	quality=clampf(quality+0.8-waste_total()*0.035-nutrients*0.012,0.0,100.0)
+	var stressor := maxf(0.0,40.0-oxygen)*0.05+maxf(0.0,45.0-quality)*0.04+maxf(0.0,absf(temperature-24.0)-4.0)*0.12+maxf(0.0,absf(salinity-35.0)-5.0)*0.1
+	if stressor>0.0:
+		for c in sim.creatures:
+			c.stress=minf(100.0,float(c.stress)+stressor)
+			var floor_health := 0.0 if sim.life.mode=="natural" and sim.life.natural_death and not c.protected else minf(1.0,float(c.health))
+			c.health=maxf(floor_health,float(c.health)-stressor*0.3)

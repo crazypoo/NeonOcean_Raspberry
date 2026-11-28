@@ -1,0 +1,58 @@
+name: Native motion GDExtension
+on:
+  pull_request:
+  push:
+    branches: [main, feature/pi-foundation]
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+            godot_arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+            godot_arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq g++ scons unzip
+      - name: Scalar / SIMD kernel regression
+        run: |
+          g++ -std=c++17 -O3 -ffp-contract=off native/kernel_test.cpp -o /tmp/neon-kernel-test
+          /tmp/neon-kernel-test
+      - name: Compile Godot 4.3 extension
+        run: NEONOCEAN_BUILD_JOBS=4 bash deployment/build_native.sh
+      - name: Install matching Godot
+        env:
+          GODOT_ARCH: ${{ matrix.godot_arch }}
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 -o /tmp/godot-native.zip "https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_linux.$GODOT_ARCH.zip"
+          unzip -q /tmp/godot-native.zip -d /tmp/neonocean-native
+          chmod +x "/tmp/neonocean-native/Godot_v4.3-stable_linux.$GODOT_ARCH"
+          echo "GODOT_BIN=/tmp/neonocean-native/Godot_v4.3-stable_linux.$GODOT_ARCH" >> "$GITHUB_ENV"
+      - name: Native parity, full stress and script fallback
+        run: |
+          set -euo pipefail
+          for test in native_motion_test simulation_test feeding_ipc_test resource_catalog_test world_test life_test ecology_test ecology_activity_test combat_test scene_test sim_pipeline_test performance_test; do
+            NEONOCEAN_NATIVE=1 NEONOCEAN_REQUIRE_NATIVE=1 timeout 120s "$GODOT_BIN" --headless --path godot --script "res://tests/$test.gd" 2>&1 | tee "/tmp/$test.log"
+            if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "/tmp/$test.log"; then exit 1; fi
+            grep -q PASS "/tmp/$test.log"
+          done
+          NEONOCEAN_NATIVE=0 timeout 120s "$GODOT_BIN" --headless --path godot --script res://tests/native_motion_test.gd 2>&1 | tee /tmp/native-fallback.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/native-fallback.log; then exit 1; fi
+          grep -q 'script fallback: PASS' /tmp/native-fallback.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neon-motion-${{ matrix.arch }}
+          path: godot/native/
+          if-no-files-found: error

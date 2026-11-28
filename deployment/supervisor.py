@@ -1,0 +1,119 @@
+"""User-session supervisor. No root, no shell execution, no remote administration."""
+import argparse
+import json
+import os
+import signal
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from services.neonpack import atomic_json
+from .thermal import Thermal
+
+def run(ble=False,headless=False,extra=()):
+    repo=Path(__file__).resolve().parents[1]
+    env=os.environ.copy()
+    base=Path(env.get("XDG_DATA_HOME",Path.home()/".local/share"))/"neonocean"
+    for key,child in (("WORLD","world"),("SCENE","scenes"),("OTA","ota"),("BINDING","binding"),("GRAPHICS","graphics"),("ECOLOGY","ecology")):
+        env.setdefault("NEONOCEAN_"+key+"_ROOT",str(base/child))
+    world=Path(env["NEONOCEAN_WORLD_ROOT"])
+    world.mkdir(parents=True,exist_ok=True,mode=0o700)
+    import fcntl
+    lock=(world/"engine.lock").open("a")
+    fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    try:
+        if b"Raspberry Pi" in Path("/proc/device-tree/model").read_bytes():
+            env.setdefault("NEONOCEAN_PI_PROFILE","1")
+    except OSError:
+        pass
+    import secrets
+    env["NEONOCEAN_IPC_TOKEN"]=secrets.token_hex(32)
+    env.setdefault("NEONOCEAN_IPC_PORT","47831")
+    stopping=False
+    def stop(signum,frame):
+        nonlocal stopping
+        stopping=True
+    signal.signal(signal.SIGTERM,stop)
+    signal.signal(signal.SIGINT,stop)
+    engine=radio=None
+    result=0
+    update_requested=False
+    with tempfile.TemporaryDirectory(prefix="neonocean-",dir=env.get("XDG_RUNTIME_DIR") or None) as runtime:
+        env["NEONOCEAN_RUNTIME_DIR"]=runtime
+        command=[env.get("GODOT_BIN","godot"),"--path",str(repo/"godot")]
+        if headless:
+            command.append("--headless")
+        command.extend(extra)
+        try:
+            engine=subprocess.Popen(command,cwd=repo,env=env)
+            if ble:
+                radio=subprocess.Popen([env.get("NEONOCEAN_PYTHON","python3"),"-m","services.bluez_server","--port",env["NEONOCEAN_IPC_PORT"]],cwd=repo,env=env)
+            started=time.monotonic()
+            started_wall=time.time()
+            health=Path(runtime)/"health.json"
+            thermal=Thermal()
+            next_thermal=0.0
+            while not stopping:
+                if time.monotonic()>=next_thermal:
+                    next_thermal=time.monotonic()+2
+                    if env.get("NEONOCEAN_PI_PROFILE")=="1":
+                        atomic_json(Path(runtime)/"thermal.json",thermal.read())
+                marker=Path(runtime)/"software-restart"
+                if env.get("NEONOCEAN_MANAGED_RELEASE")=="1" and marker.exists() and time.time()-marker.stat().st_mtime>=1.0:
+                    update_requested=True
+                    break
+                ready=env.get("NEONOCEAN_LAUNCH_READY")
+                if ready and time.monotonic()-started>=20 and health.exists() and time.time()-health.stat().st_mtime<5 and (not ble or Path(runtime,"radio-ready").exists()):
+                    try:
+                        sample=json.loads(health.read_text())
+                        if not sample.get("saveErrors",1) and float(sample.get("savedAt",0))>=started_wall:
+                            Path(ready).touch()
+                    except (OSError,ValueError):
+                        pass
+                if engine.poll() is not None:
+                    result=engine.returncode or 0
+                    break
+                if radio is not None and radio.poll() is not None:
+                    result=1
+                    break
+                # A missing or stale heartbeat signals a wedged engine, not low FPS.
+                if time.monotonic()-started>45 and (not health.exists() or time.time()-health.stat().st_mtime>30):
+                    result=1
+                    print("NeonOcean heartbeat stale",flush=True)
+                    break
+                time.sleep(.25)
+        finally:
+            if radio is not None and radio.poll() is None:
+                radio.terminate()
+            if engine is not None and engine.poll() is None:
+                Path(runtime,"stop").touch()
+                try:
+                    engine.wait(timeout=20)
+                    if engine.returncode and not result:
+                        result=1
+                except subprocess.TimeoutExpired:
+                    engine.kill()
+                    engine.wait()
+                    result=1
+            if radio is not None and radio.poll() is None:
+                try:
+                    radio.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    radio.kill()
+                    radio.wait()
+        if update_requested:
+            if not result and Path(runtime,"save-ok").exists():
+                result=75
+            else:
+                result=1
+        lock.close()
+    return result
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("--ble",action="store_true")
+    p.add_argument("--headless",action="store_true")
+    args,extra=p.parse_known_args()
+    return run(args.ble,args.headless,extra)
+if __name__=="__main__":
+    raise SystemExit(main())

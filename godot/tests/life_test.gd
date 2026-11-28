@@ -1,0 +1,161 @@
+extends SceneTree
+const Sim = preload("res://core/ocean_simulation.gd")
+const Life = preload("res://core/life_engine.gd")
+var failures := 0
+
+func check(ok: bool, label: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(label)
+
+func isolate(sim, sid: String, n: int) -> Array[Dictionary]:
+	var selected: Array[Dictionary] = []
+	for c in sim.creatures:
+		if c.spec.id == sid and selected.size()<n:
+			selected.append(c)
+	sim.creatures.assign(selected)
+	return selected
+
+func ready(c: Dictionary, sex: String) -> void:
+	c.sex = sex
+	c.satiety = 95.0
+	c.health = 100.0
+	c.energy = 90.0
+	c.stress = 0.0
+	c.cooldown_until = 0.0
+	c.age_seconds = float(Life.profile(c)[1])*1.2
+	c.action = "cruise"
+
+func steps(sim, n: int) -> void:
+	for i in range(n):
+		sim.life.step(sim)
+
+func sexual_case(sid: String, kind: String) -> void:
+	var sim = Sim.new()
+	sim.setup(99)
+	var selected := isolate(sim,sid,2)
+	if selected.size()!=2:
+		check(false,"test pair exists "+sid)
+		return
+	var a: Dictionary = selected[0]
+	var b: Dictionary = selected[1]
+	ready(a,"female")
+	ready(b,"male")
+	a.pos = Vector2(600,float(a.spec.min_y))
+	b.pos = a.pos + Vector2(12,0)
+	var ua: String = a.uuid
+	var ub: String = b.uuid
+	sim.life.mutation_rate = 1.0
+	steps(sim,1)
+	check(sim.life.pairs.size()==1 and a.partner_uuid==ub,"courtship "+sid)
+	steps(sim,5)
+	check(sim.life.broods.size()==1 and sim.life.pairs.is_empty(),"brood created "+sid)
+	if sim.life.broods.is_empty():
+		return
+	var brood: Dictionary = sim.life.broods[0]
+	check(brood.kind==kind,"reproduction profile "+sid)
+	check(brood.carrier==(ub if kind=="male_brood" else ua),"carrier "+sid)
+	if kind=="male_brood":
+		check(b.brooding and not a.brooding,"male carries offspring")
+	var reserved: int = sim.life.reserved_count()
+	check(reserved==int(brood.count),"reserved capacity "+sid)
+	var expected: int = int(brood.count)
+	steps(sim,int(Life.profile(a)[3]))
+	check(sim.life.births==expected and sim.creatures.size()==2+expected,"birth count "+sid)
+	check(sim.life.broods.is_empty() and not a.brooding and not b.brooding,"brood completed "+sid)
+	if sim.creatures.size()>2:
+		var child: Dictionary = sim.creatures[2]
+		check(child.parents.has(ua) and child.parents.has(ub) and child.generation==1,"ancestry "+sid)
+		check(child.stage=="juvenile" and Life.size_factor(child)<0.6,"juvenile size "+sid)
+		check(child.uuid!=ua and child.uuid!=ub and sim.life.lineage[ua].children.has(child.uuid),"unique child lineage "+sid)
+		check(child.genome.mutated and absf(float(child.genome.hue))>=0.12,"forced mutation "+sid)
+		check(not sim.life.unrelated(a,child),"parent-child prevented")
+		child.age_seconds = float(Life.profile(child)[1])-1.0
+		steps(sim,1)
+		check(child.stage=="adult","growth transition "+sid)
+	check(sim.life.mutations==expected,"mutation count "+sid)
+
+func _initialize() -> void:
+	var sim = Sim.new()
+	check(sim.setup(27),"setup")
+	var ids: Dictionary = {}
+	for c in sim.creatures:
+		ids[c.uuid] = true
+		check(str(c.uuid).length()==36 and str(c.uuid)[14]=="4","UUID v4")
+		check(Life.PROFILES.has(c.spec.shape),"profile "+str(c.spec.id))
+	check(ids.size()==80 and sim.life.lineage.size()==80,"unique initial identity")
+	sexual_case("neon_fish","egg")
+	sexual_case("dolphin","live")
+	sexual_case("seahorse","male_brood")
+	var clone_sim = Sim.new()
+	clone_sim.setup(1)
+	var plant: Dictionary = isolate(clone_sim,"seaweed",1)[0]
+	ready(plant,"asexual")
+	steps(clone_sim,1)
+	check(clone_sim.life.broods.size()==1,"asexual budding")
+	steps(clone_sim,int(Life.profile(plant)[3]))
+	check(clone_sim.life.births>=1,"bud birth")
+	if clone_sim.creatures.size()>1:
+		check(clone_sim.creatures[1].parents==[plant.uuid],"single parent")
+	var clown_sim = Sim.new()
+	clown_sim.setup(2)
+	var clowns := isolate(clown_sim,"clownfish",3)
+	steps(clown_sim,1)
+	var females := 0
+	for c in clowns:
+		if c.sex=="female":
+			females += 1
+	check(females==1,"clownfish hierarchy")
+	# Pet protects against death; natural honors individual protection; view freezes life.
+	var mode_sim = Sim.new()
+	mode_sim.setup(3)
+	var pair := isolate(mode_sim,"neon_fish",2)
+	var old: Dictionary = pair[0]
+	var protected: Dictionary = pair[1]
+	old.age_seconds = float(Life.profile(old)[2])
+	protected.age_seconds = old.age_seconds
+	protected.protected = true
+	steps(mode_sim,1)
+	check(mode_sim.creatures.size()==2,"pet prevents permanent death")
+	mode_sim.life.set_mode("view")
+	var age: float = old.age_seconds
+	mode_sim.life.tick(mode_sim,100.0)
+	check(old.age_seconds==age,"view freezes clock")
+	mode_sim.life.set_mode("natural")
+	steps(mode_sim,1)
+	check(mode_sim.creatures.size()==1 and mode_sim.creatures[0].uuid==protected.uuid,"protected individual survives natural")
+	check(mode_sim.life.lineage[old.uuid].death_at!=null,"death retained in lineage")
+	# Population cap includes reservations for offspring; OTA cannot steal reserved slots.
+	var cap = Sim.new()
+	cap.setup(4)
+	var first: Dictionary = cap.creatures[0]
+	var second: Dictionary = cap.creatures[1]
+	ready(first,"female")
+	ready(second,"male")
+	first.pos=Vector2(600,300)
+	second.pos=Vector2(610,300)
+	for c in cap.creatures:
+		if c.uuid!=first.uuid and c.uuid!=second.uuid:
+			c.cooldown_until=10000.0
+	steps(cap,1)
+	var reserved: int = cap.life.reserved_count()
+	check(reserved>0,"reservation created")
+	var spec: Dictionary = first.spec.duplicate(true)
+	spec.id="test_extra"
+	spec.count=100
+	cap.apply_installed_species({"test_extra":spec})
+	check(cap.creatures.size()+reserved==100,"OTA respects reservation cap")
+	# Genetics off and clock multiplier are independent of physical motion.
+	var test_gen = Life.new()
+	test_gen.reset(5)
+	test_gen.genetics_enabled=false
+	test_gen.mutation_rate=1.0
+	var genes: Dictionary = test_gen.inherit(first.genome,second.genome)
+	check(not genes.mutated and genes.hue==0.0 and genes.size==1.0,"genetics off")
+	mode_sim.life.set_mode("pet")
+	mode_sim.life.time_scale=10
+	var time_before: float = mode_sim.life.clock
+	mode_sim.life.tick(mode_sim,1.0)
+	check(mode_sim.life.clock==time_before+10.0,"life time multiplier")
+	print("artificial life tests: ", "PASS" if failures==0 else "FAIL")
+	quit(0 if failures==0 else 1)

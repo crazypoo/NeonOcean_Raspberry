@@ -1,0 +1,112 @@
+extends SceneTree
+const Native=preload("res://core/native_motion.gd")
+const Behavior=preload("res://core/ocean_behavior.gd")
+const Solver=preload("res://core/neighbor_solver.gd")
+const Grid=preload("res://core/spatial_grid.gd")
+func _initialize() -> void:
+	var native=Native.new()
+	native.start()
+	if not native.active():
+		if OS.get_environment("NEONOCEAN_REQUIRE_NATIVE")=="1":
+			push_error("native module required")
+			quit(1)
+			return
+		print("native absent; script fallback: PASS")
+		quit()
+		return
+	var shapes:=PackedInt32Array()
+	var speeds:=PackedFloat64Array()
+	var phases:=PackedFloat64Array()
+	var dirs:=PackedFloat64Array()
+	for i in range(Native.SHAPES.size()):
+		shapes.append(i)
+		speeds.append(20.0+i)
+		phases.append(float(i)*0.21)
+		dirs.append(-1.0 if i%2==0 else 1.0)
+	var actual: PackedVector2Array=native.kernel.desired_batch(shapes,speeds,phases,dirs,3.1)
+	if actual.size()!=Native.SHAPES.size():
+		push_error("native shape length")
+		quit(1)
+		return
+	for i in range(Native.SHAPES.size()):
+		var expected:=Behavior.desired({"spec":{"shape":Native.SHAPES[i],"speed":speeds[i]},"phase":phases[i],"dir":dirs[i]},3.1)
+		if expected.distance_to(actual[i])>0.001:
+			push_error("native desired mismatch "+Native.SHAPES[i])
+			quit(1)
+			return
+	var solver=Solver.new()
+	var input_positions: Array[Vector2]=[]
+	solver.positions=input_positions
+	var input_velocities: Array[Vector2]=[]
+	solver.velocities=input_velocities
+	var input_shapes: Array[String]=[]
+	solver.shapes=input_shapes
+	var input_species_ids: Array[String]=[]
+	solver.species_ids=input_species_ids
+	solver.diets=[]
+	var input_predators: Array[bool]=[]
+	solver.predators=input_predators
+	var input_hungry: Array[bool]=[]
+	solver.hungry=input_hungry
+	var input_schooling: Array[bool]=[]
+	solver.schooling=input_schooling
+	var input_escape: Array[bool]=[]
+	solver.escape=input_escape
+	var input_eligible: Array[bool]=[]
+	solver.eligible=input_eligible
+	var codes:=PackedInt32Array()
+	var species:=PackedInt32Array()
+	var masks:=PackedInt32Array()
+	for i in range(100):
+		solver.positions.append(Vector2(i*17%190,i*29%230))
+		solver.velocities.append(Vector2(i%13,i%7))
+		solver.shapes.append(Native.SHAPES[i%Native.SHAPES.size()])
+		solver.species_ids.append(str(i%5))
+		solver.diets.append(Native.SHAPES)
+		solver.predators.append(true)
+		solver.hungry.append(true)
+		solver.schooling.append(true)
+		solver.escape.append(true)
+		solver.eligible.append(true)
+		codes.append(i%Native.SHAPES.size())
+		species.append(i%5)
+		masks.append(0x3ffffff)
+	solver.grid=Grid.new()
+	solver.grid.rebuild(solver.positions)
+	solver.solve()
+	var expected: Array[Vector3]=solver.results.duplicate()
+	solver.solve_native(native.kernel,PackedVector2Array(solver.positions),PackedVector2Array(solver.velocities),codes,species,masks,0,1,true)
+	for i in range(100):
+		if expected[i].distance_to(solver.results[i])>0.01:
+			push_error("native neighbor mismatch")
+			quit(1)
+			return
+	var previous: Array[Vector3]=solver.results.duplicate()
+	solver.solve_native(native.kernel,PackedVector2Array(solver.positions),PackedVector2Array(solver.velocities),codes,species,masks,1,3,false)
+	for i in range(100):
+		if (i+1)%3!=0 and solver.results[i]!=previous[i]:
+			push_error("unselected steering changed")
+			quit(1)
+			return
+	if native.kernel.desired_batch(shapes,PackedFloat64Array(),phases,dirs,3.1).size()!=0:
+		push_error("malformed native arrays not rejected")
+		quit(1)
+		return
+	if native.extended():
+		var ok: bool=native.kernel.prepare_food(PackedVector2Array([Vector2(1,0),Vector2(2,0),Vector2(1,0)]),PackedInt32Array([0,1,0]),PackedInt32Array([0,0,0]))
+		if not ok or native.kernel.nearest_food(Vector2.ZERO,1)!=0:
+			push_error("native nearest food")
+			quit(1)
+			return
+		native.kernel.consume_food(0)
+		if native.kernel.nearest_food(Vector2.ZERO,1)!=2:
+			push_error("native food consumption order")
+			quit(1)
+			return
+		var motion: PackedVector2Array=native.kernel.integrate(Vector2(1919,300),Vector2(90,0),Vector2(90,0),Vector2.ZERO,90.0,1.0/30.0,10.0,600.0,2)
+		if motion.size()!=2 or absf(motion[0].x+638.0)>0.01:
+			push_error("native migration wrap")
+			quit(1)
+			return
+	print("native all species/neighbor parity: PASS (",native.backend,")")
+	quit()

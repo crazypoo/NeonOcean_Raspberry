@@ -1,0 +1,134 @@
+"""Local ownership registry and bounded pairing window. BlueZ authenticates the link.
+No application passkey is transmitted or stored in SQLite.
+"""
+import secrets
+import sqlite3
+import time
+import uuid
+import re
+from pathlib import Path
+
+MAX_PHONES=4
+WINDOW=120
+MAX_ATTEMPTS=5
+
+def identity(info):
+    address=str(info.get("Address","")).upper()
+    kind=str(info.get("AddressType",""))
+    if not re.fullmatch(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}",address) or kind not in ("public","random"):
+        raise ValueError("invalid BlueZ identity")
+    if not info.get("Connected") or not info.get("Paired") or not info.get("Bonded",True):
+        raise ValueError("bond required")
+    return kind+":"+address
+
+class Binding:
+    def __init__(self,root,clock=time.monotonic):
+        root=Path(root)
+        root.mkdir(mode=0o700,parents=True,exist_ok=True)
+        self.db=sqlite3.connect(root/"binding.sqlite3")
+        self.db.execute("PRAGMA synchronous=FULL")
+        with self.db:
+            self.db.execute("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY,value TEXT NOT NULL)")
+            self.db.execute("CREATE TABLE IF NOT EXISTS phones(slot INTEGER PRIMARY KEY,identity TEXT UNIQUE NOT NULL,role INTEGER NOT NULL CHECK(role IN (1,2)))")
+            self.db.execute("INSERT OR IGNORE INTO meta VALUES('device_id',?)",(str(uuid.uuid4()),))
+        self.device_id=uuid.UUID(self.db.execute("SELECT value FROM meta WHERE key='device_id'").fetchone()[0])
+        self.clock=clock
+        self.until=0
+        self.candidate=None
+        self.code=None
+        self.attempts=0
+        self.blocked_until=0
+        if not self.phones():
+            self.open()
+    @property
+    def name(self):
+        return "NeonOcean-"+self.device_id.hex[-4:].upper()
+    def phones(self):
+        return self.db.execute("SELECT slot,identity,role FROM phones ORDER BY slot").fetchall()
+    def members(self,key):
+        if self.role(key)[1]!=2:
+            raise ValueError("owner required")
+        roles={row[0]:row[2] for row in self.phones()}
+        return bytes([1]+[roles.get(i,0) for i in range(1,MAX_PHONES+1)])
+    def role(self,key):
+        row=self.db.execute("SELECT slot,role FROM phones WHERE identity=?",(key,)).fetchone()
+        return row or (0,0)
+    def allowed(self,key,service):
+        role=self.role(key)[1]
+        return role==2 or (role==1 and not service.startswith(("scene_","ota_","software_","graphics_","ecology_")))
+    def active(self):
+        return self.clock()<self.until and self.clock()>=self.blocked_until
+    def open(self):
+        if self.active():
+            return True
+        if self.clock()<self.blocked_until or len(self.phones())>=MAX_PHONES:
+            return False
+        self.until=self.clock()+WINDOW
+        self.candidate=None
+        self.code=None
+        self.attempts=0
+        return True
+    def close(self):
+        self.until=0
+        self.candidate=None
+        self.code=None
+    def expire(self):
+        if not self.active() and self.candidate is not None:
+            path=self.candidate
+            self.close()
+            return path
+        return None
+    def cancel(self,path=None):
+        if path is None or self.candidate==path:
+            self.candidate=None
+            self.code=None
+    def display(self,path,passkey):
+        if not self.active() or self.candidate not in (None,path) or not 0<=passkey<=999999:
+            return False
+        if self.candidate is None:
+            self.attempts+=1
+            if self.attempts>MAX_ATTEMPTS:
+                self.close()
+                self.blocked_until=self.clock()+300
+                return False
+        self.candidate=path
+        self.code=f"{passkey:06d}"
+        return True
+    def claim(self,path,key):
+        existing=self.role(key)
+        if existing[0]:
+            return existing
+        if not self.active() or self.candidate!=path or self.code is None:
+            raise ValueError("fresh authenticated pairing required")
+        rows=self.phones()
+        if len(rows)>=MAX_PHONES:
+            raise ValueError("capacity")
+        slot=next(i for i in range(1,MAX_PHONES+1) if i not in {r[0] for r in rows})
+        role=2 if not rows else 1
+        with self.db:
+            self.db.execute("INSERT INTO phones VALUES(?,?,?)",(slot,key,role))
+        self.close()
+        return slot,role
+    def remove(self,actor,slot):
+        own,role=self.role(actor)
+        target=next((r for r in self.phones() if r[0]==slot),None)
+        if not own or target is None or (slot!=own and role!=2):
+            raise ValueError("not authorized")
+        if target[2]==2:
+            raise ValueError("owner requires local reset")
+        with self.db:
+            self.db.execute("DELETE FROM phones WHERE slot=?",(slot,))
+        return target[1]
+    def reset(self):
+        keys=[r[1] for r in self.phones()]
+        with self.db:
+            self.db.execute("DELETE FROM phones")
+        self.close()
+        self.blocked_until=0
+        self.open()
+        return keys
+    def info(self):
+        return bytes([1,int(self.active()),len(self.phones()),MAX_PHONES])+self.device_id.bytes
+    def screen(self):
+        return {"name":self.name,"open":self.active(),"code":self.code if self.active() else None,
+                "remaining":max(0,int(self.until-self.clock())) if self.active() else 0,"count":len(self.phones())}

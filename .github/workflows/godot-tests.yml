@@ -1,0 +1,84 @@
+name: Godot headless resource regression
+on:
+  pull_request:
+  push:
+    branches: [main, feature/pi-foundation]
+permissions:
+  contents: read
+jobs:
+  godot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Godot 4.3 stable Linux
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --output /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp/neonocean-godot
+          chmod +x /tmp/neonocean-godot/Godot_v4.3-stable_linux.x86_64
+          /tmp/neonocean-godot/Godot_v4.3-stable_linux.x86_64 --version
+          echo "/tmp/neonocean-godot" >> "$GITHUB_PATH"
+      - name: Run Godot headless tests and scene startup
+        run: |
+          set -euo pipefail
+          GODOT=Godot_v4.3-stable_linux.x86_64
+          "$GODOT" --headless --path godot --quit-after 30 2>&1 | tee /tmp/neonocean-early-start.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/neonocean-early-start.log; then exit 1; fi
+          for test in simulation_test feeding_ipc_test resource_catalog_test world_test life_test ecology_test ecology_activity_test combat_test scene_test persistence_test performance_test render_cache_test neighbor_parallel_test sim_pipeline_test native_motion_test render_buffers_test; do
+            "$GODOT" --headless --path godot --script "res://tests/$test.gd" 2>&1 | tee "/tmp/$test.log"
+            if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "/tmp/$test.log"; then exit 1; fi
+            grep -q 'PASS' "/tmp/$test.log"
+          done
+          "$GODOT" --headless --path godot --quit-after 30 2>&1 | tee /tmp/neonocean-start.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/neonocean-start.log; then exit 1; fi
+
+      - name: Verify real SQLite restart round trip
+        run: |
+          set -euo pipefail
+          export NEONOCEAN_WORLD_ROOT="$(mktemp -d)"
+          GODOT=Godot_v4.3-stable_linux.x86_64
+          "$GODOT" --headless --path godot --quit-after 30 2>&1 | tee /tmp/world-first.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:|world store .* failed' /tmp/world-first.log; then exit 1; fi
+          python3 -c 'import os,json; from services.world_store import WorldStore; s=WorldStore(os.environ["NEONOCEAN_WORLD_ROOT"]); d=s.load(); assert d["data"]["world"]["creatures"]; open("/tmp/first-uuid","w").write(d["data"]["world"]["creatures"][0]["uuid"]); s.close()'
+          "$GODOT" --headless --path godot --quit-after 30 2>&1 | tee /tmp/world-second.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:|world store .* failed' /tmp/world-second.log; then exit 1; fi
+          python3 -c 'import os; from services.world_store import WorldStore; s=WorldStore(os.environ["NEONOCEAN_WORLD_ROOT"]); d=s.load(); assert d["snapshotId"]>=2; assert d["data"]["world"]["creatures"][0]["uuid"]==open("/tmp/first-uuid").read(); s.close(); print("SQLite restart round trip: PASS")'
+
+      - name: Supervisor graceful signal and persistent restart
+        run: |
+          set -euo pipefail
+          export NEONOCEAN_WORLD_ROOT="$(mktemp -d)"
+          export GODOT_BIN=Godot_v4.3-stable_linux.x86_64
+          python3 -m deployment.supervisor --headless > /tmp/supervisor.log 2>&1 &
+          pid=$!
+          sleep 5
+          kill -TERM "$pid"
+          wait "$pid"
+          cat /tmp/supervisor.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:|Final world save failed' /tmp/supervisor.log; then exit 1; fi
+          python3 -c 'import os; from services.world_store import WorldStore; s=WorldStore(os.environ["NEONOCEAN_WORLD_ROOT"]); assert s.load()["data"]["world"]["creatures"]; s.close(); print("Supervisor graceful save: PASS")'
+
+      - name: Async worker and latest-state flush
+        run: |
+          set -euo pipefail
+          export NEONOCEAN_WORLD_ROOT="$(mktemp -d)"
+          Godot_v4.3-stable_linux.x86_64 --headless --path godot --script res://tests/async_save_test.gd 2>&1 | tee /tmp/async-save.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/async-save.log; then exit 1; fi
+          grep -q 'async worker and final flush: PASS' /tmp/async-save.log
+
+      - name: Graphical GL Compatibility smoke (software Mesa, not Pi benchmark)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri
+          export NEONOCEAN_QUALITY=low NEONOCEAN_INTERNAL_SCALE=0.5 NEONOCEAN_PARALLEL=0 NEONOCEAN_ASYNC_SIM=1
+          timeout 90s xvfb-run -a -s '-screen 0 1024x768x24' Godot_v4.3-stable_linux.x86_64 --path godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 640x360 --quit-after 180 2>&1 | tee /tmp/render-gl.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:|Shader compilation failed' /tmp/render-gl.log; then exit 1; fi
+
+      - name: Optional atlas rendering smoke
+        run: |
+          set -euo pipefail
+          export NEONOCEAN_ATLAS=1 NEONOCEAN_QUALITY=low NEONOCEAN_INTERNAL_SCALE=0.5 NEONOCEAN_DYNAMIC_SCALE=1 NEONOCEAN_ASYNC_SIM=1
+          timeout 90s xvfb-run -a -s '-screen 0 1024x768x24' Godot_v4.3-stable_linux.x86_64 --path godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 640x360 --quit-after 180 2>&1 | tee /tmp/atlas-gl.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:|Shader compilation failed' /tmp/atlas-gl.log; then exit 1; fi

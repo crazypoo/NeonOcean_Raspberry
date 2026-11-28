@@ -1,0 +1,75 @@
+extends SceneTree
+const Sim=preload("res://core/ocean_simulation.gd")
+const Quality=preload("res://core/quality_controller.gd")
+var failures:=0
+func check(ok: bool,label: String) -> void:
+	if not ok:
+		failures+=1
+		push_error(label)
+func _initialize() -> void:
+	var quality=Quality.new()
+	for i in range(3):
+		quality.observe(25.0)
+	check(quality.tier==1,"quality downshift")
+	for i in range(3):
+		quality.observe(25.0)
+	check(quality.tier==0 and quality.target_fps()==30,"low quality fallback")
+	for i in range(8):
+		quality.observe(30.0)
+	check(quality.tier==1,"quality recovery hysteresis")
+	quality.cycle()
+	check(not quality.automatic and quality.tier==0,"manual override")
+	for i in range(20):
+		quality.observe(120.0)
+	check(quality.tier==0,"manual remains stable")
+	var sim=Sim.new()
+	sim.setup(17)
+	var spec: Dictionary=sim.creatures[0].spec.duplicate(true)
+	spec.id="stress_fish"
+	spec.count=100
+	sim.apply_installed_species({"stress_fish":spec})
+	check(sim.creatures.size()==100,"capacity populated")
+	var started:=Time.get_ticks_msec()
+	var samples: Array[int]=[]
+	var move_total:=0
+	var eco_total:=0
+	var life_total:=0
+	var neighbor_total:=0
+	var food_total:=0
+	var pursuit_total:=0
+	var snapshot_total:=0
+	var food_index_total:=0
+	var behavior_total:=0
+	var integration_total:=0
+	var native_total:=0
+	for i in range(3600):
+		if i%15==0:
+			sim.drop_food(float(i%1200),32,"flake")
+		sim.tick()
+		samples.append(sim.tick_us)
+		move_total+=sim.movement_us
+		eco_total+=sim.ecology_us
+		life_total+=sim.life_us
+		neighbor_total+=sim.neighbor_solver.worker_us
+		food_total+=sim.food_query_us
+		pursuit_total+=sim.pursuit_us
+		snapshot_total+=sim.snapshot_us
+		food_index_total+=sim.food_index_us
+		behavior_total+=sim.behavior_us
+		integration_total+=sim.integration_us
+		native_total+=sim.native_us
+		if i%60==0:
+			check(sim.creatures.size()+sim.life.reserved_count()<=100,"population bound")
+			check(sim.foods.size()<=180 and sim.ecology.detritus.size()<=96,"particle bounds")
+			check(sim.life.events.size()<=512 and sim.ecology.social.relations.size()<=768,"history bounds")
+			check(sim.life.lineage.size()<=4096,"lineage bound")
+			for c in sim.creatures:
+				check(Vector2(c.pos).is_finite() and Vector2(c.vel).is_finite(),"finite movement")
+	print("stress 3600 ticks elapsed ms: ",Time.get_ticks_msec()-started)
+	samples.sort()
+	print("tick mean components ms: movement %.3f ecology %.3f life %.3f; p50 %.3f p95 %.3f max %.3f" % [move_total/3600000.0,eco_total/3600000.0,life_total/3600000.0,samples[1800]/1000.0,samples[3420]/1000.0,samples[-1]/1000.0])
+	print("AI interval %d; mean neighbor %.3f ms food %.3f ms pursuit %.3f ms" % [sim.decision_interval,neighbor_total/3600000.0,food_total/3600000.0,pursuit_total/3600000.0])
+	print("backend %s; mean snapshot %.3f ms food index %.3f ms behavior %.3f ms integration %.3f ms native span %.3f ms" % [sim.native_backend,snapshot_total/3600000.0,food_index_total/3600000.0,behavior_total/3600000.0,integration_total/3600000.0,native_total/3600000.0])
+	print("native extended food/prey/integration: ",sim.extended_backend)
+	print("quality and stress tests: ","PASS" if failures==0 else "FAIL")
+	quit(0 if failures==0 else 1)

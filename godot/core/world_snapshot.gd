@@ -1,0 +1,121 @@
+extends RefCounted
+## JSON-safe explicit snapshot. Vector2 encoded as tagged arrays; RNG state as decimal string.
+const WORLD_FIELDS := ["creatures","foods","elapsed","consumed","next_id","installed_specs","current"]
+const LIFE_FIELDS := ["clock","accumulator","mode","time_scale","breeding_enabled","genetics_enabled","natural_death","mutation_rate","pairs","broods","lineage","births","deaths","mutations","events"]
+const ECO_FIELDS := ["clock","accumulator","water_accumulator","social_accumulator","hunt_cooldown","hunt_targets","pack_targets","guard_targets","detritus","oxygen","quality","nutrients","temperature","salinity","aeration","light","captures","cooperative_captures","scavenged","symbioses","predation_enabled","lethal_predation","territory_enabled","symbiosis_enabled","environment_enabled"]
+const TERRITORY_FIELDS := ["sites","contests","cooldowns","retreats","clock","clashes","takeovers"]
+
+static func encode(value: Variant) -> Variant:
+	if value is Vector2:
+		return {"$vec2":[value.x,value.y]}
+	if value is Dictionary:
+		var out: Dictionary={}
+		for k in value:
+			out[str(k)]=encode(value[k])
+		return out
+	if value is Array:
+		var out: Array=[]
+		for item in value:
+			out.append(encode(item))
+		return out
+	return value
+
+static func decode(value: Variant) -> Variant:
+	if value is Dictionary:
+		if value.size()==1 and value.has("$vec2"):
+			return Vector2(float(value["$vec2"][0]),float(value["$vec2"][1]))
+		var out: Dictionary={}
+		for k in value:
+			out[k]=decode(value[k])
+		return out
+	if value is Array:
+		var out: Array=[]
+		for item in value:
+			out.append(decode(item))
+		return out
+	return value
+
+static func capture_fields(obj,fields: Array) -> Dictionary:
+	var result: Dictionary={}
+	for field in fields:
+		result[field]=encode(obj.get(field))
+	return result
+
+static func capture(sim,scenes) -> Dictionary:
+	var world:=capture_fields(sim,WORLD_FIELDS)
+	world.rng=str(sim.rng.state)
+	var life:=capture_fields(sim.life,LIFE_FIELDS)
+	life.rng=str(sim.life.rng.state)
+	return {"schemaVersion":1,"world":world,"life":life,"ecology":capture_fields(sim.ecology,ECO_FIELDS),"territory":capture_fields(sim.ecology.territory,TERRITORY_FIELDS),"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(sim.ecology.social.relations)},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
+
+static func has_fields(data: Dictionary,fields: Array) -> bool:
+	for field in fields:
+		if not data.has(field):
+			return false
+	return true
+
+static func apply_fields(obj,data: Dictionary,fields: Array) -> void:
+	for field in fields:
+		var value: Variant=decode(data[field])
+		var old: Variant=obj.get(field)
+		if old is Array:
+			old.assign(value)
+		elif old is int:
+			obj.set(field,int(value))
+		else:
+			obj.set(field,value)
+
+static func compatible(obj,data: Dictionary,fields: Array) -> bool:
+	for field in fields:
+		var old: Variant=obj.get(field)
+		var value: Variant=decode(data[field])
+		if old is int or old is float:
+			if not (value is int or value is float) or not is_finite(float(value)):
+				return false
+		elif typeof(old)!=typeof(value):
+			return false
+	return true
+
+static func restore(sim,data: Dictionary) -> bool:
+	if data.get("schemaVersion")!=1:
+		return false
+	for k in ["world","life","ecology","territory","social","scene"]:
+		if not data.get(k) is Dictionary:
+			return false
+	var w: Dictionary=data.world
+	var l: Dictionary=data.life
+	var e: Dictionary=data.ecology
+	var t: Dictionary=data.territory
+	if not has_fields(w,WORLD_FIELDS+["rng"]) or not has_fields(l,LIFE_FIELDS+["rng"]) or not has_fields(e,ECO_FIELDS) or not has_fields(t,TERRITORY_FIELDS) or not data.social.get("relations") is Dictionary:
+		return false
+	if not w.creatures is Array or w.creatures.size()>100 or not l.lineage is Dictionary or l.lineage.size()>4096:
+		return false
+	if not compatible(sim,w,WORLD_FIELDS) or not compatible(sim.life,l,LIFE_FIELDS) or not compatible(sim.ecology,e,ECO_FIELDS) or not compatible(sim.ecology.territory,t,TERRITORY_FIELDS):
+		return false
+	var seen: Dictionary={}
+	for c in w.creatures:
+		if not c is Dictionary or not c.get("uuid") is String or seen.has(c.uuid) or not l.lineage.has(c.uuid):
+			return false
+		seen[c.uuid]=true
+	apply_fields(sim,w,WORLD_FIELDS)
+	apply_fields(sim.life,l,LIFE_FIELDS)
+	apply_fields(sim.ecology,e,ECO_FIELDS)
+	apply_fields(sim.ecology.territory,t,TERRITORY_FIELDS)
+	sim.ecology.social.relations=decode(data.social.relations)
+	var combat: Dictionary=data.get("combat",{}) if data.get("combat",{}) is Dictionary else {}
+	for key in ["strikes","defenses","interventions"]:
+		var value: Variant=combat.get(key,0)
+		if value is int or value is float:
+			sim.ecology.combat.set(key,clampi(int(value),0,2147483647))
+	sim.rng.state=int(w.rng)
+	sim.life.rng.state=int(l.rng)
+	return true
+
+static func compensate(sim,seconds: float,enabled: bool) -> int:
+	# Opt-in conservative catch-up: life clock only, never replay physical hunting.
+	if not enabled or sim.life.mode=="view":
+		return 0
+	var count:=clampi(floori(seconds),0,300)
+	for i in range(count):
+		sim.life.step(sim)
+	return count

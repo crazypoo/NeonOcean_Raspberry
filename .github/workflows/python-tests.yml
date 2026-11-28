@@ -1,0 +1,21 @@
+name: Python protocol and OTA tests
+on:
+  pull_request:
+  push:
+    branches: [main, feature/pi-foundation]
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Python and OpenSSL
+        run: |
+          python3 --version
+          openssl version
+      - name: Compile Python files
+        run: python3 -m compileall -q services tools tests
+      - name: Run feeding and OTA regression tests
+        run: python3 -m unittest discover -s tests -v

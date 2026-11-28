@@ -1,0 +1,24 @@
+[Unit]
+Description=NeonOcean aquarium (BLE graphical user session)
+After=graphical-session.target
+PartOf=graphical-session.target
+StartLimitIntervalSec=120
+StartLimitBurst=4
+
+Conflicts=neonocean.service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/share/neonocean-release
+EnvironmentFile=-%h/.config/neonocean/engine.env
+Environment=NEONOCEAN_FULLSCREEN=1
+ExecStart=/usr/bin/python3 %h/.local/share/neonocean-release/bootstrap.py --root %h/.local/share/neonocean-release --ble
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=45
+KillMode=mixed
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=graphical-session.target
