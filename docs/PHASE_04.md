@@ -31,3 +31,5 @@ Run Python CI and Godot headless CI including world_test. Tests cover resource c
 
 ## Deferred
 Phase 05: sex, breeding, genetics, life state. Phase 06: full trophic web, actual cooperative hunting, symbiosis, territory/social relations, predation damage, decomposers. Phase 07: scene configuration and mobile controls. Phase 08: persistence, multiple worlds and recovery. Later performance: group leadership/splitting metrics, large population spatial benchmark, LOD batching, GPU tuning. This is the Phase 04 core milestone, not full closure of every PI-SPEC/SCHOOL/WORLD task number.
+
+The isolated feeding regression tests consumption with no nearby predator; a separate deterministic encounter checks escape direction and nonlethal pursuit. This avoids conflating survival priority with feed accounting.

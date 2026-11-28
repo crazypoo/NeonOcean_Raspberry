@@ -19,13 +19,17 @@ func _initialize() -> void:
 	check(a.drop_food(640, 999) == Simulation.MAX_FOOD, "food cap")
 	a.foods.clear()
 	a.ocean_event.connect(func(_event: Dictionary): seen += 1)
+	var population: Array[Dictionary] = a.creatures.duplicate()
 	var c: Dictionary = a.creatures[0]
+	# Isolate food consumption from the predator and schooling policies.
+	a.creatures.assign([c])
 	c.pos = Vector2(640, 320)
 	c.satiety = 30.0
 	a.foods.append({"pos":c.pos, "kind":"flake", "age":0.0, "speed":0.0, "used":false})
 	a.tick()
 	check(a.consumed == 1 and seen == 1, "feeding emits exactly one event")
 	check(a.foods.is_empty(), "food removed after eating")
+	a.creatures.assign(population)
 	for i in range(900):
 		a.tick()
 	for creature in a.creatures:
