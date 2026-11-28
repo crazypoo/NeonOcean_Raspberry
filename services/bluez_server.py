@@ -473,7 +473,10 @@ def main():
     parser.add_argument("--port", type=int, default=47831)
     parser.add_argument("--ota-root", default=os.getenv("NEONOCEAN_OTA_ROOT", ""))
     parser.add_argument("--ota-public-key", default=os.getenv("NEONOCEAN_OTA_PUBLIC_KEY", ""))
+    parser.add_argument("--ota-creator-public-key", default=os.getenv("NEONOCEAN_OTA_CREATOR_PUBLIC_KEY", ""))
     args = parser.parse_args()
+    if args.ota_creator_public_key and (not args.ota_public_key or not os.path.isfile(args.ota_creator_public_key)):
+        parser.error("creator OTA key requires the official resource key and an existing creator public key")
     if args.allow_address and not re.fullmatch(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", args.allow_address):
         parser.error("set an explicitly paired and trusted phone identity address")
     logging.basicConfig(level=logging.INFO)
@@ -485,7 +488,7 @@ def main():
     if args.ota_public_key:
         if not args.ota_root or not os.path.isfile(args.ota_public_key):
             parser.error("OTA requires a resource directory and existing public key")
-        ota = OTA(args.ota_root, args.ota_public_key)
+        ota = OTA(args.ota_root, args.ota_public_key, args.ota_creator_public_key or None)
     scene_root=os.getenv("NEONOCEAN_SCENE_ROOT","")
     scenes=Scenes(scene_root,args.ota_root or None) if scene_root else None
     world_root=os.getenv("NEONOCEAN_WORLD_ROOT","")

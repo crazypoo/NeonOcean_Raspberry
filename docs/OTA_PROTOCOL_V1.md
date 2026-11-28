@@ -52,3 +52,6 @@ Phase 04: resource engine capability 1.1.0, 23 bundled IDs and shape IDs. Existi
 
 ## Phase 07 scene package extension
 The same OTA transport also accepts packageType=scene and scene.json, minEngineVersion 1.2.0. Manifest speciesId remains the legacy resource ID field. Explicit dependencies refer to creature resources; declare each positive non-bundled population target. Registry and catalog include optional scenes namespace, with keys derived from SHA-256 of ASCII scene:<id> (first eight bytes). SELECT and SELECT_CATALOG support scene version selection/deactivation. Creature IDs/keys/frames are unchanged. Installation does not activate the rendered scene; use Scene Service. See SCENE_PROTOCOL_V1.md and PHASE_07.md.
+
+## Locally provisioned creator signing key
+An operator may configure `NEONOCEAN_OTA_CREATOR_PUBLIC_KEY` (or `--ota-creator-public-key`) on the BLE process to an additional Ed25519 public PEM file. The existing official resource key is still required. Both are accepted only by the data-only resource verifier, never software OTA. Never trust a key carried inside a pack. This is manual local provisioning, not remote key enrollment; removing the setting disables future creator verification. Restart the BLE process after changing configuration. Schema, hashes, dependency checks and atomic registry installation remain unchanged.

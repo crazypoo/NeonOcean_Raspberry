@@ -30,10 +30,11 @@ def species_key(sid, package_type="creature"):
 
 
 class OTA:
-    def __init__(self, root, public_key):
+    def __init__(self, root, public_key, creator_public_key=None):
         self.root = Path(root)
         self.registry = Registry(self.root)
         self.public_key = Path(public_key)
+        self.creator_public_key = Path(creator_public_key) if creator_public_key else None
         self.transfer_lock = (self.root / "transfer.lock").open("a")
         try:
             fcntl.flock(self.transfer_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -90,7 +91,7 @@ class OTA:
         self.save()
 
     def work(self, install=False):
-        record = verify_pack(self.part, self.public_key)
+        record = verify_pack(self.part, self.public_key, self.creator_public_key)
         self.registry.install(record, dry_run=not install)
         return {"phase": INSTALLED if install else VERIFIED, "species": record["speciesId"], "packageType":record.get("packageType","creature")}
 

@@ -98,7 +98,7 @@ def verify_signature(manifest, signature, public_key):
         require(result.returncode == 0, "signature verification failed")
 
 
-def verify_pack(path, public_key):
+def verify_pack(path, public_key, creator_public_key=None):
     path = Path(path)
     require(0 < path.stat().st_size <= MAX_PACK, "archive size")
     archive = path.read_bytes()
@@ -114,7 +114,14 @@ def verify_pack(path, public_key):
                     and i.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
                     and 0 < i.file_size <= MAX_JSON, "unsafe ZIP entry")
         raw = z.read("manifest.json")
-        verify_signature(raw, z.read("signature.bin"), public_key)
+        signature = z.read("signature.bin")
+        try:
+            verify_signature(raw, signature, public_key)
+        except PackError:
+            if creator_public_key is None:
+                raise
+            # Only a locally provisioned second key, never one supplied by an archive.
+            verify_signature(raw, signature, creator_public_key)
         manifest = strict_json(raw)
         require(isinstance(manifest, dict) and set(manifest) == {
             "schemaVersion", "packageType", "speciesId", "packageVersion",

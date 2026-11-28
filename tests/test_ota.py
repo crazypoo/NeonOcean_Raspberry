@@ -112,6 +112,23 @@ class OTATests(unittest.TestCase):
         with self.assertRaises(PackError):
             verify_pack(path, pub)
 
+    def test_locally_provisioned_creator_key(self):
+        creator = self.root / "creator.key"
+        creator_pub = self.root / "creator.pub"
+        subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", str(creator)], check=True)
+        subprocess.run(["openssl", "pkey", "-in", str(creator), "-pubout", "-out", str(creator_pub)], check=True)
+        source = self.root / "creator.json"
+        source.write_text(json.dumps(dict(self.spec, id="phone_fish", count=0)))
+        output = self.root / "creator.neonpack"
+        build(source, output, creator, creator_pub, "1.0.0", None)
+        with self.assertRaises(PackError):
+            verify_pack(output, self.pub)
+        self.assertEqual(verify_pack(output, self.pub, creator_pub)["speciesId"], "phone_fish")
+        self.assertEqual(verify_pack(self.pack(), self.pub, creator_pub)["speciesId"], "rainbow_fish")
+        self.ota.close()
+        self.ota = OTA(self.root / "state", self.pub, creator_pub)
+        self.install(output)
+
     def test_resume_and_duplicates(self):
         path = self.pack()
         payload = path.read_bytes()
