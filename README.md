@@ -46,3 +46,6 @@ Food-web pursuits, nonlethal pet-mode captures, optional lethal natural-mode pre
 
 ## Phase 07 scenes
 F8 cycles seven presets (local temporary override); BLE Scene Service supports revisioned editing, 30-second visual preview, save/activate, schedule and import/export. Set NEONOCEAN_SCENE_ROOT and NEONOCEAN_OTA_ROOT for persisted config and signed scene packs. See docs/PHASE_07.md and docs/SCENE_PROTOCOL_V1.md.
+
+## Phase 08 persistence
+Run `bash deployment/run_world_preview.sh` for standalone persistent VNC preview or the existing BLE launcher. F9 saves now; normal exit and 30-second autosave. See docs/PHASE_08.md and docs/DEVICE_PROTOCOL_V1.md. Plain `godot --path godot` without NEONOCEAN_WORLD_ROOT remains ephemeral.

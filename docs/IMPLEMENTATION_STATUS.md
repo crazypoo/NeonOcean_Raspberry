@@ -43,3 +43,6 @@ Food-web profiles, spatial hunting/cooperative orca targets, protected prey, ter
 
 ## Phase 07 — scene engine core
 Seven presets, normalized decoration layout and scene-owned habitat sites, visual transition/preview, local-time daily schedule, environment/rule controls and additive population targets without deleting living individuals. Revisioned BLE scene transactions, persistent JSON config and signed scene OTA (resource engine 1.2.0). Full world persistence and physical acceptance pending. See docs/PHASE_07.md.
+
+## Phase 08 — permanent world state
+SQLite WAL/FULL snapshots, schema migration, bounded snapshot retention and checksum recovery, explicit Godot state codec, autosave and graceful exit, backup/restore/reset operator tools, opt-in capped offline life steps, read-only BLE device snapshot queries. See docs/PHASE_08.md. CI and Pi acceptance tracked separately.

@@ -30,3 +30,15 @@ jobs:
           done
           "$GODOT" --headless --path godot --quit-after 30 2>&1 | tee /tmp/neonocean-start.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/neonocean-start.log; then exit 1; fi
+
+      - name: Verify real SQLite restart round trip
+        run: |
+          set -euo pipefail
+          export NEONOCEAN_WORLD_ROOT="$(mktemp -d)"
+          GODOT=Godot_v4.3-stable_linux.x86_64
+          "$GODOT" --headless --path godot --quit-after 30 2>&1 | tee /tmp/world-first.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:|world store .* failed' /tmp/world-first.log; then exit 1; fi
+          python3 -c 'import os,json; from services.world_store import WorldStore; s=WorldStore(os.environ["NEONOCEAN_WORLD_ROOT"]); d=s.load(); assert d["data"]["world"]["creatures"]; open("/tmp/first-uuid","w").write(d["data"]["world"]["creatures"][0]["uuid"]); s.close()'
+          "$GODOT" --headless --path godot --quit-after 30 2>&1 | tee /tmp/world-second.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:|world store .* failed' /tmp/world-second.log; then exit 1; fi
+          python3 -c 'import os; from services.world_store import WorldStore; s=WorldStore(os.environ["NEONOCEAN_WORLD_ROOT"]); d=s.load(); assert d["snapshotId"]>=2; assert d["data"]["world"]["creatures"][0]["uuid"]==open("/tmp/first-uuid").read(); s.close(); print("SQLite restart round trip: PASS")'

@@ -1,0 +1,82 @@
+import json
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+from services.world_store import WorldStore, SCHEMA
+from services.device import Device
+from services.scenes import BEGIN, DATA, HEADER, ACK, OK
+
+UID="12345678-1234-4234-8234-123456789abc"
+def sample(health=90):
+    return {"schemaVersion":1,"world":{"creatures":[{"uuid":UID,"spec":{"id":"neon_fish"},"sex":"male","age_seconds":30,"stage":"adult","health":health,"generation":0,"protected":False}],"foods":[]},"life":{"lineage":{UID:{"uuid":UID,"children":[],"parents":[]}},"events":[],"pairs":[],"broods":[],"births":0,"deaths":0,"mutations":0,"mode":"pet","time_scale":1},"ecology":{"detritus":[],"oxygen":90,"quality":95,"nutrients":12},"territory":{"sites":[]},"social":{"relations":{}},"scene":{"active":"mixed_ocean"}}
+
+class WorldTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root=Path(self.tmp.name)
+        self.store=WorldStore(self.root)
+        self.addCleanup(self.store.close)
+    def test_schema_transaction_retention_and_recovery(self):
+        self.assertEqual(self.store.db.execute("PRAGMA user_version").fetchone()[0],SCHEMA)
+        self.assertEqual(self.store.load(),{})
+        for health in (80,81,82,83):
+            self.store.save(sample(health))
+        self.assertEqual(self.store.db.execute("SELECT COUNT(*) FROM snapshots").fetchone()[0],3)
+        self.assertEqual(self.store.load()["data"]["world"]["creatures"][0]["health"],83)
+        with self.store.db:
+            self.store.db.execute("UPDATE snapshots SET digest='bad' WHERE id=(SELECT MAX(id) FROM snapshots)")
+        data=self.store.load()
+        self.assertTrue(data["recovered"])
+        self.assertEqual(data["data"]["world"]["creatures"][0]["health"],82)
+        bad=sample()
+        bad["world"]["creatures"].append(bad["world"]["creatures"][0])
+        with self.assertRaises(ValueError):
+            self.store.save(bad)
+        self.assertEqual(self.store.load()["snapshotId"],data["snapshotId"])
+        with self.store.db:
+            self.store.db.execute("UPDATE snapshots SET digest='bad'")
+        with self.assertRaises(ValueError):
+            self.store.load()
+    def test_backup_restore_reset(self):
+        self.store.save(sample(71))
+        backup=self.root/"manual.sqlite3"
+        self.store.backup(backup)
+        self.store.save(sample(22))
+        self.store.restore(backup)
+        self.assertEqual(self.store.load()["data"]["world"]["creatures"][0]["health"],71)
+        self.store.automatic_backup()
+        self.store.automatic_backup()
+        self.assertEqual(len(list((self.root/"backups").glob("auto-*"))),1)
+        self.store.reset()
+        self.assertEqual(self.store.load(),{})
+        self.store.restore(backup)
+        self.assertEqual(self.store.load()["data"]["world"]["creatures"][0]["uuid"],UID)
+    def test_v1_migration(self):
+        root=self.root/"legacy"
+        root.mkdir()
+        with sqlite3.connect(root/"world.sqlite3") as db:
+            db.execute("CREATE TABLE snapshots(id INTEGER PRIMARY KEY AUTOINCREMENT,saved_at REAL NOT NULL,payload BLOB NOT NULL,digest TEXT NOT NULL)")
+            db.execute("PRAGMA user_version=1")
+        migrated=WorldStore(root)
+        try:
+            self.assertEqual(migrated.db.execute("PRAGMA user_version").fetchone()[0],2)
+            migrated.save(sample())
+            self.assertEqual(migrated.load()["data"],sample())
+        finally:
+            migrated.close()
+    def test_device_queries_and_transport(self):
+        self.store.save(sample(81))
+        d=Device(self.root)
+        self.assertEqual(d.command({"op":"status"})["population"],1)
+        self.assertEqual(d.command({"op":"individual","uuid":UID})["record"]["health"],81)
+        self.assertEqual(d.command({"op":"lineage","uuid":UID})["record"]["uuid"],UID)
+        self.assertEqual(d.command({"op":"creatures","offset":0,"limit":1})["items"][0]["uuid"],UID)
+        with self.assertRaises(ValueError):
+            d.command({"op":"reset"})
+        body=b'{"op":"status"}'
+        self.assertEqual(ACK.unpack(d.handle("P",BEGIN.pack(1,32,7,len(body))))[3],OK)
+        self.assertEqual(ACK.unpack(d.handle("P",DATA.pack(1,33,7,0)+body))[3],OK)
+        self.assertEqual(ACK.unpack(d.handle("P",HEADER.pack(1,34,7)))[3],OK)
+        self.assertEqual(json.loads(d.reply[2])["population"],1)
