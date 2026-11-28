@@ -84,3 +84,16 @@ class GattTests(unittest.TestCase):
         legacy=self.s.Application(None,"AA:BB:CC:DD:EE:01",Feeding(lambda *args:0))
         self.assertIn("notify",legacy.status.flags)
         self.assertIn("encrypt-read",legacy.status.flags)
+
+    def test_graphics_owner_only(self):
+        from services.graphics import Graphics
+        g=Graphics(Path(self.tmp.name)/"graphics",self.tmp.name,{})
+        a=self.s.Application(None,"",Feeding(lambda *args:0),binding=self.b,graphics=g)
+        a.peer=self.a.peer
+        control=next(c for c in a.chars if c.role=="graphics_control")
+        status=next(c for c in a.chars if c.role=="graphics_status")
+        self.assertIn("encrypt-authenticated-write",control.flags)
+        with self.assertRaises(self.s.NotPermitted):
+            control.WriteValue(bytes([1,1,1,0,1,0,0,0,0]),{"device":"/peer2"})
+        control.WriteValue(bytes([1,1,1,0,1,0,0,0,0]),{"device":"/peer1"})
+        self.assertEqual(bytes(status.ReadValue({"device":"/peer1"}))[4],1)

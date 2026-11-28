@@ -8,12 +8,13 @@ import tempfile
 import time
 from pathlib import Path
 from services.neonpack import atomic_json
+from .thermal import Thermal
 
 def run(ble=False,headless=False,extra=()):
     repo=Path(__file__).resolve().parents[1]
     env=os.environ.copy()
     base=Path(env.get("XDG_DATA_HOME",Path.home()/".local/share"))/"neonocean"
-    for key,child in (("WORLD","world"),("SCENE","scenes"),("OTA","ota"),("BINDING","binding")):
+    for key,child in (("WORLD","world"),("SCENE","scenes"),("OTA","ota"),("BINDING","binding"),("GRAPHICS","graphics")):
         env.setdefault("NEONOCEAN_"+key+"_ROOT",str(base/child))
     world=Path(env["NEONOCEAN_WORLD_ROOT"])
     world.mkdir(parents=True,exist_ok=True,mode=0o700)
@@ -50,7 +51,13 @@ def run(ble=False,headless=False,extra=()):
             started=time.monotonic()
             started_wall=time.time()
             health=Path(runtime)/"health.json"
+            thermal=Thermal()
+            next_thermal=0.0
             while not stopping:
+                if time.monotonic()>=next_thermal:
+                    next_thermal=time.monotonic()+2
+                    if env.get("NEONOCEAN_PI_PROFILE")=="1":
+                        atomic_json(Path(runtime)/"thermal.json",thermal.read())
                 marker=Path(runtime)/"software-restart"
                 if env.get("NEONOCEAN_MANAGED_RELEASE")=="1" and marker.exists() and time.time()-marker.stat().st_mtime>=1.0:
                     update_requested=True

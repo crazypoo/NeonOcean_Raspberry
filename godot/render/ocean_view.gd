@@ -43,6 +43,15 @@ var publish_us:=0
 const DynamicScale=preload("res://render/dynamic_scale.gd")
 var dynamic_scale=DynamicScale.new()
 var dynamic_scale_enabled:=false
+var graphics_revision: int=0
+var graphics_timer:=0.0
+var requested_quality: int=0
+var requested_scale:=1.0
+var requested_dynamic:=false
+var thermal_level:=0
+var temperature_tenths: int=-32768
+var throttled_flags:=0
+var graphics_configured:=false
 var last_tick_positions: Dictionary={}
 var current_tick_positions: Dictionary={}
 var visual_positions: Dictionary={}
@@ -113,6 +122,10 @@ func _ready() -> void:
 	if OS.get_environment("NEONOCEAN_QUALITY") in Quality.NAMES:
 		quality.automatic=false
 		quality.tier=Quality.NAMES.find(OS.get_environment("NEONOCEAN_QUALITY"))
+	requested_quality=0 if quality.automatic else quality.tier+1
+	requested_scale=internal_scale
+	requested_dynamic=dynamic_scale_enabled
+	poll_graphics()
 	if OS.get_environment("NEONOCEAN_FULLSCREEN")=="1" and DisplayServer.get_name()!="headless":
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	scale_mode=int(scenes.visual.scale)
@@ -143,14 +156,20 @@ func _process(delta: float) -> void:
 			var state=JSON.parse_string(FileAccess.get_file_as_string(pair_path))
 			if state is Dictionary:
 				pairing=state
-	if cached_renderer and not creature_cache.failed:
+	graphics_timer+=wall_delta
+	if graphics_timer>=0.5:
+		graphics_timer=0.0
+		poll_graphics()
+	if cached_renderer and not creature_cache.failed and thermal_level<2:
 		creature_cache.build_one()
 	quality.sample(wall_delta)
-	if dynamic_scale_enabled:
+	if thermal_level>0:
+		quality.tier=0
+	if dynamic_scale_enabled and thermal_level==0:
 		var adjusted: float=dynamic_scale.sample(wall_delta,internal_scale,quality.target_fps(),float(draw_us+sim_frame_us)/1000.0)
 		if not is_equal_approx(adjusted,internal_scale):
 			apply_internal_scale(adjusted)
-	Engine.max_fps=quality.target_fps()
+	Engine.max_fps=20 if thermal_level==2 else quality.target_fps()
 	visual_time+=delta
 	var debt: float=accumulator+wall_delta
 	accumulator=minf(debt,Simulation.STEP*2.0)
@@ -207,6 +226,50 @@ func _process(delta: float) -> void:
 		write_health()
 	queue_redraw()
 
+func read_small_json(path: String) -> Dictionary:
+	if path.is_empty() or not FileAccess.file_exists(path):
+		return {}
+	var file:=FileAccess.open(path,FileAccess.READ)
+	if file==null or file.get_length()>2048:
+		return {}
+	var data=JSON.parse_string(file.get_as_text())
+	file.close()
+	return data if data is Dictionary else {}
+
+func poll_graphics() -> void:
+	var root:=OS.get_environment("NEONOCEAN_GRAPHICS_ROOT")
+	var changed:=false
+	if not root.is_empty():
+		var d:=read_small_json(root.path_join("graphics.json"))
+		if d.has("revision") and d.has("quality") and d.has("atlas") and d.has("dynamic") and d.has("resolution"):
+			var rev:=int(d.revision)
+			var q:=int(d.quality)
+			var res:=int(d.resolution)
+			if rev>=0 and q in [0,1,2,3] and res in [0,1,2,3] and d.atlas is bool and d.dynamic is bool and (not graphics_configured or rev!=graphics_revision):
+				graphics_configured=true
+				graphics_revision=rev
+				requested_quality=q
+				requested_scale=[0.375,0.5,0.75,1.0][res]
+				requested_dynamic=d.dynamic
+				if cached_renderer and creature_cache.atlas_enabled!=d.atlas:
+					creature_cache.atlas_enabled=d.atlas
+					creature_cache.active_tier=-1
+					batch_creatures=OS.get_environment("NEONOCEAN_BATCH_CREATURES")!="0" and not d.atlas
+				changed=true
+	var old_level:=thermal_level
+	if not runtime_dir.is_empty():
+		var heat:=read_small_json(runtime_dir.path_join("thermal.json"))
+		if not heat.is_empty():
+			thermal_level=clampi(int(heat.get("level",0)),0,2)
+			temperature_tenths=int(heat.get("temperatureTenths",-32768))
+			throttled_flags=int(heat.get("throttled",0))
+	if changed or old_level!=thermal_level:
+		quality.automatic=requested_quality==0 and thermal_level==0
+		quality.tier=0 if thermal_level>0 else (0 if requested_quality==0 else requested_quality-1)
+		dynamic_scale.maximum=requested_scale
+		dynamic_scale_enabled=requested_dynamic and DisplayServer.get_name()!="headless"
+		apply_internal_scale(minf(requested_scale,0.375) if thermal_level==2 else minf(requested_scale,0.5) if thermal_level==1 else requested_scale)
+
 func apply_internal_scale(value: float) -> void:
 	internal_scale=value
 	get_window().content_scale_mode=Window.CONTENT_SCALE_MODE_VIEWPORT
@@ -252,7 +315,7 @@ func write_health() -> void:
 	var file:=FileAccess.open(runtime_dir.path_join("health.tmp"),FileAccess.WRITE)
 	if file==null:
 		return
-	file.store_string(JSON.stringify({"nativeBackend":render_world.native_backend,"snapshotMs":float(render_world.snapshot_us)/1000.0,"foodIndexMs":float(render_world.food_index_us)/1000.0,"behaviorMs":float(render_world.behavior_us)/1000.0,"integrationMs":float(render_world.integration_us)/1000.0,"nativeMs":float(render_world.native_us)/1000.0,"fps":quality.fps,"asyncSimulation":async_sim,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":render_world.creatures.size(),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(render_world.tick_us)/1000.0,"movementMs":float(render_world.movement_us)/1000.0,"ecologyMs":float(render_world.ecology_us)/1000.0,"lifeMs":float(render_world.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"parallelNeighbors":render_world.parallel_neighbors,"neighborMs":float(render_world.neighbor_solver.worker_us)/1000.0,"decisionInterval":render_world.decision_interval,"decisionEvaluated":render_world.neighbor_solver.evaluated,"foodQueryMs":float(render_world.food_query_us)/1000.0,"pursuitMs":float(render_world.pursuit_us)/1000.0,"internalScale":internal_scale,"dynamicScale":dynamic_scale_enabled,"atlasPages":creature_cache.atlas_pages.size(),"snapshotPublishMs":float(publish_us)/1000.0,"creatureBatches":sprite_batch.batches,"spriteInstances":sprite_batch.instances,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
+	file.store_string(JSON.stringify({"graphicsRevision":graphics_revision,"atlasEnabled":creature_cache.atlas_enabled,"thermalLevel":thermal_level,"temperatureTenths":temperature_tenths,"throttled":throttled_flags,"nativeBackend":render_world.native_backend,"snapshotMs":float(render_world.snapshot_us)/1000.0,"foodIndexMs":float(render_world.food_index_us)/1000.0,"behaviorMs":float(render_world.behavior_us)/1000.0,"integrationMs":float(render_world.integration_us)/1000.0,"nativeMs":float(render_world.native_us)/1000.0,"fps":quality.fps,"asyncSimulation":async_sim,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":render_world.creatures.size(),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(render_world.tick_us)/1000.0,"movementMs":float(render_world.movement_us)/1000.0,"ecologyMs":float(render_world.ecology_us)/1000.0,"lifeMs":float(render_world.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"parallelNeighbors":render_world.parallel_neighbors,"neighborMs":float(render_world.neighbor_solver.worker_us)/1000.0,"decisionInterval":render_world.decision_interval,"decisionEvaluated":render_world.neighbor_solver.evaluated,"foodQueryMs":float(render_world.food_query_us)/1000.0,"pursuitMs":float(render_world.pursuit_us)/1000.0,"internalScale":internal_scale,"dynamicScale":dynamic_scale_enabled,"atlasPages":creature_cache.atlas_pages.size(),"snapshotPublishMs":float(publish_us)/1000.0,"creatureBatches":sprite_batch.batches,"spriteInstances":sprite_batch.instances,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
 	file.close()
 	DirAccess.rename_absolute(runtime_dir.path_join("health.tmp"),runtime_dir.path_join("health.json"))
 
@@ -327,7 +390,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				if persistence.enabled:
 					persistence.save()
 			KEY_F10:
-				quality.cycle()
+				if not graphics_configured and thermal_level==0:
+					quality.cycle()
+					requested_quality=0 if quality.automatic else quality.tier+1
 			KEY_ESCAPE:
 				if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN:
 					DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
