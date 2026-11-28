@@ -145,3 +145,12 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(result["phase"],r.INSTALLED if success else r.ROLLED_BACK)
         self.assertEqual(result["current"],1 if success else 0)
         self.assertFalse((self.root/"trial.json").exists())
+
+    def test_repository_default_release_configuration(self):
+        key,url=r.software_config({},self.tmp.name)
+        self.assertEqual(key,str(Path(self.tmp.name)/".config/neonocean/software-public.pem"))
+        self.assertEqual(url,"https://github.com/crazypoo/NeonOcean_Raspberry/releases/latest/download/neonocean-release.zip")
+        key,url=r.software_config({"NEONOCEAN_SOFTWARE_PUBLIC_KEY":str(self.pub),"NEONOCEAN_SOFTWARE_URL":"https://example.invalid/custom.zip"},self.tmp.name)
+        self.assertEqual(key,str(self.pub))
+        self.assertEqual(url,"https://example.invalid/custom.zip")
+        self.assertEqual(r.software_config({"NEONOCEAN_SOFTWARE_PUBLIC_KEY":""},self.tmp.name)[0],"")

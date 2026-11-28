@@ -2,25 +2,20 @@
 
 Owner-only BLE software update. Pi uses its own Internet connection to fetch one signed ZIP from a locally configured HTTPS URL. No phone-supplied URL, shell command, executable byte stream or sudo. This updates only NeonOcean application files; not Raspberry Pi OS, kernel, Mesa, Godot binary or the stable bootstrap. Offline phone-to-Pi software file transfer is not implemented.
 
-## One-time provisioning
+## GitHub Releases (default)
+The public repository crazypoo/NeonOcean_Raspberry is the release source. Stable asset URL:
+`https://github.com/crazypoo/NeonOcean_Raspberry/releases/latest/download/neonocean-release.zip`
 
-Stop the current aquarium, pull the new branch, run deployment/install_user_service.sh. This installs the stable bootstrap.py outside the application release directory, and points the graphical user service at that bootstrap. Existing current symlink remains unchanged; initial unmanaged checkout has software build 0. New release numbers must increase; choose a unique positive 32-bit build number. Keep the signing private key OFF the Pi and mobile app.
+The stable bootstrap defaults to that URL and the absolute path resolved from `$HOME/.config/neonocean/software-public.pem`. No manual engine.env entries are required for this default. Locally configured overrides are still supported. Never download a new public key automatically: this would allow replacing the trust anchor along with the software.
 
-On a trusted release computer, generate a separate Ed25519 software signing key:
-```sh
-openssl genpkey -algorithm ED25519 -out software-private.pem
-chmod 600 software-private.pem
-openssl pkey -in software-private.pem -pubout -out software-public.pem
-python3 -m tools.build_software_bundle --ref HEAD --key software-private.pem --build 1 --version 1.3.0 --output neonocean-release.zip
-```
-Upload the signed ZIP to your HTTPS release hosting, e.g. a public GitHub Release asset or your own HTTPS server. Configure a stable latest asset URL that serves the ZIP directly, not HTML. No release hosting, private key, public key or actual published binary is provisioned by this implementation.
+### One-time signing setup on the trusted Mac
+Run `bash tools/provision_software_signing.sh` in the repository. Keep the generated private key under ~/.config/neonocean-signing (outside the repository). Review and commit only deployment/keys/software-public.pem. Set GitHub Actions repository secret NEONOCEAN_SOFTWARE_SIGNING_KEY with the printed gh command, from the Mac. Do not paste the private key into chat, commit it, or copy it to the Pi. Back up the key securely. Do not replace it if a key already exists.
 
-Copy only software-public.pem to Pi ~/.config/neonocean/software-public.pem. Add absolute key path and your real HTTPS asset URL to ~/.config/neonocean/engine.env:
-```ini
-NEONOCEAN_SOFTWARE_PUBLIC_KEY=/home/your-user/.config/neonocean/software-public.pem
-NEONOCEAN_SOFTWARE_URL=https://your-release-host/neonocean-release.zip
-```
-Enable neonocean-ble.service as graphical user. Do not set legacy NEONOCEAN_PHONE_ADDRESS. Manual run_ble_preview.sh remains usable but does not advertise Software Service because it lacks the stable launcher. Use systemd --user for OTA testing. No OS driver changes.
+### Publish a release
+After reviewing and testing the target commit, create and push a unique tag e.g. `software-v1.3.0-b1`. The tag-triggered workflow checks increasing build, runs Python tests, verifies the private key matches the tracked public key, signs and publishes neonocean-release.zip to GitHub Releases. Keep the latest Release pointing to a software release with this asset. Tag only trusted reviewed commits; protect release tags and signing secret access. Increment the build for every subsequent release. The workflow has not published an asset until the key and secret are configured and a tag is pushed.
+
+### Pi provisioning
+Stop the running aquarium and pull the reviewed commit including the public key. Run `bash deployment/install_user_service.sh`; it copies the repository public key into the stable trust location only if absent, and installs the user-mode bootstrap. A mismatched existing key is preserved, not rotated. Without a pinned key the software OTA service stays disabled. Enable neonocean-ble.service in the graphical session; no legacy NEONOCEAN_PHONE_ADDRESS. Manual run_ble_preview.sh remains usable but does not advertise Software Service because it lacks the stable launcher. The original checkout is build 0 until the first signed installation.
 
 ## GATT contract
 

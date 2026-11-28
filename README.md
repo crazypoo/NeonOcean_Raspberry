@@ -61,3 +61,5 @@ The supervisor selects the Pi profile (initial low/auto, 640x360 internal canvas
 
 ## Deep performance and software OTA
 See docs/PI_PERF_041_060.md and docs/SOFTWARE_OTA_V1.md. Default AI decisions are staggered (`NEONOCEAN_AI_INTERVAL=3`), 30Hz movement retained. Optional `NEONOCEAN_ASYNC_SIM=1` uses isolated world tasks and detached render snapshots; compare actual FPS and latency against serial. Signed software updates use the separately installed stable user-mode bootstrap and locally configured HTTPS bundle/key, owner-only BLE Service 0050. Re-run install_user_service.sh with the aquarium stopped for one-time provisioning. No OS or Godot engine upgrade via this service.
+
+Software OTA defaults to [GitHub Releases](https://github.com/crazypoo/NeonOcean_Raspberry/releases/latest/download/neonocean-release.zip); first provision the reviewed repository signing public key using `tools/provision_software_signing.sh` on a trusted release computer and the user-service installer on Pi. A signed release must exist before checking for updates. See docs/SOFTWARE_OTA_V1.md.

@@ -25,6 +25,7 @@ MAX_ARCHIVE=32*1024*1024
 MAX_EXPANDED=64*1024*1024
 MAX_FILES=2048
 API=1
+DEFAULT_SOFTWARE_URL="https://github.com/crazypoo/NeonOcean_Raspberry/releases/latest/download/neonocean-release.zip"
 RESTART=75
 IDLE,CHECKING,AVAILABLE,QUEUED,INSTALLING,TRIAL,INSTALLED,FAILED,ROLLED_BACK,UP_TO_DATE=range(10)
 REQUIRED={"godot/project.godot","deployment/supervisor.py","services/bluez_server.py","services/world_store.py"}
@@ -295,16 +296,23 @@ def recover(root,world):
     elif read(root/"software-state.json").get("phase") in (CHECKING,QUEUED,INSTALLING,TRIAL):
         state(root,phase=FAILED,error=4)
 
+def software_config(env,home=None):
+    """Provisioned trust anchor is outside replaceable release slots; never fetch it remotely."""
+    home=Path.home() if home is None else Path(home)
+    key=env.get("NEONOCEAN_SOFTWARE_PUBLIC_KEY",str(home/".config/neonocean/software-public.pem"))
+    url=env.get("NEONOCEAN_SOFTWARE_URL",DEFAULT_SOFTWARE_URL)
+    return (str(Path(key).expanduser().resolve()) if key else "",url)
+
 def launch(root,ble):
     import fcntl
     root=Path(root).resolve()
     root.mkdir(parents=True,exist_ok=True,mode=0o700)
     base=Path(os.environ.get("XDG_DATA_HOME",Path.home()/".local/share"))/"neonocean"
     world=Path(os.environ.get("NEONOCEAN_WORLD_ROOT",str(base/"world")))
-    key=os.environ.get("NEONOCEAN_SOFTWARE_PUBLIC_KEY","")
-    if key:
-        key=str(Path(key).expanduser().resolve())
     env=os.environ.copy()
+    key,url=software_config(env)
+    env["NEONOCEAN_SOFTWARE_PUBLIC_KEY"]=key
+    env["NEONOCEAN_SOFTWARE_URL"]=url
     env["NEONOCEAN_RELEASE_ROOT"]=str(root)
     env["NEONOCEAN_MANAGED_RELEASE"]="1"
     env["NEONOCEAN_WORLD_ROOT"]=str(world)

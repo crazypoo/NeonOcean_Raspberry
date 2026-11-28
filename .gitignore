@@ -13,3 +13,7 @@ build/
 *.pem
 *.key
 *.neonpack
+
+# Never commit software release private keys or local bundles
+software-private.pem
+neonocean-release.zip
