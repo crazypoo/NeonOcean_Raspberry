@@ -110,19 +110,7 @@ func handle(raw: Variant) -> Dictionary:
 				elif persistence==null or not persistence.enabled or persistence.failed:
 					result={"ok":false,"error":"persistence_disabled"}
 				else:
-					var already_seen:bool=sim.population_receipts.has(str(raw.get("request","")))
-					result=sim.population_set_policy(raw) if raw.op=="population_policy" else sim.population_mutate(raw)
-					if result.ok and not persistence.flush():
-						# A failed child exit may follow SQLite COMMIT. Do not roll back
-						# blindly or autosave the uncertain in-memory mutation. Fail
-						# closed until the supervisor/operator restarts from disk.
-						persistence.failed=true
-						sim.world_ready=false
-						result={"ok":false,"error":"save_uncertain"}
-					elif result.ok and not already_seen and raw.get("op")=="population_add":
-						for creature in sim.creatures:
-							if result.affected.has(creature.uuid):
-								sim.ocean_event.emit({"type":"creature.life.arrival","uuid":creature.uuid,"position":creature.pos,"text":str(creature.spec.get("displayName",""))})
+					result=persistence.mutate_population(raw)
 			_: result={"ok":false,"error":"invalid"}
 		result=result.duplicate(true)
 		result.id=rid
