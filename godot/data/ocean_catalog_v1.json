@@ -1,0 +1,2252 @@
+{
+  "schemaVersion": 1,
+  "catalogVersion": 1,
+  "geometryStatus": "reference_only",
+  "sources": {
+    "regions": "https://www.marineregions.org/sources.php",
+    "obis": "https://obis.org/",
+    "worms": "https://www.marinespecies.org/",
+    "food": "https://www.noaa.gov/education/resource-collections/marine-life/aquatic-food-webs",
+    "reef": "https://www.noaa.gov/education/resource-collections/marine-life/coral-reef-ecosystems",
+    "kelp": "https://oceanservice.noaa.gov/facts/kelplives.html",
+    "snow": "https://oceanservice.noaa.gov/facts/marinesnow.html",
+    "arctic": "https://www.dfo-mpo.gc.ca/about-notre-sujet/publications/infographics-infographies/arctic-arctique-eng.html",
+    "southern": "https://www.antarctica.gov.au/about-antarctica/animals/food-web/",
+    "krill": "https://www.antarctica.gov.au/about-antarctica/animals/krill/",
+    "clown": "https://www.nparks.gov.sg/florafaunaweb/fauna/1/1/117",
+    "blue": "https://www.fisheries.noaa.gov/species/blue-whale",
+    "sperm": "https://www.fisheries.noaa.gov/species/sperm-whale",
+    "ice": "https://nsidc.org/learn/parts-cryosphere/sea-ice/why-sea-ice-matters",
+    "ecosystems": "https://sanctuaries.noaa.gov/visit/ecosystems/"
+  },
+  "oceans": [
+    {
+      "id": "pacific",
+      "names": {
+        "en": "Pacific Ocean",
+        "zh-Hans": "太平洋",
+        "zh-Hant": "太平洋"
+      },
+      "defaultBiome": "pacific_reef",
+      "featuredSpecies": [
+        "hawaiian_monk_seal",
+        "sea_otter",
+        "giant_pacific_octopus",
+        "pacific_bluefin_tuna"
+      ]
+    },
+    {
+      "id": "atlantic",
+      "names": {
+        "en": "Atlantic Ocean",
+        "zh-Hans": "大西洋",
+        "zh-Hant": "大西洋"
+      },
+      "defaultBiome": "atlantic_shelf",
+      "featuredSpecies": [
+        "atlantic_cod",
+        "atlantic_herring",
+        "north_atlantic_right_whale",
+        "american_lobster"
+      ]
+    },
+    {
+      "id": "indian",
+      "names": {
+        "en": "Indian Ocean",
+        "zh-Hans": "印度洋",
+        "zh-Hant": "印度洋"
+      },
+      "defaultBiome": "indian_reef",
+      "featuredSpecies": [
+        "seychelles_anemonefish",
+        "dugong",
+        "west_indian_ocean_coelacanth"
+      ]
+    },
+    {
+      "id": "arctic",
+      "names": {
+        "en": "Arctic Ocean",
+        "zh-Hans": "北冰洋",
+        "zh-Hant": "北冰洋"
+      },
+      "defaultBiome": "arctic_ice",
+      "featuredSpecies": [
+        "narwhal",
+        "bowhead_whale",
+        "greenland_shark",
+        "walrus"
+      ]
+    },
+    {
+      "id": "southern",
+      "names": {
+        "en": "Southern Ocean",
+        "zh-Hans": "南冰洋",
+        "zh-Hant": "南冰洋"
+      },
+      "defaultBiome": "southern_open",
+      "featuredSpecies": [
+        "emperor_penguin",
+        "antarctic_krill",
+        "antarctic_silverfish",
+        "leopard_seal"
+      ]
+    }
+  ],
+  "species": {
+    "neon_fish": {
+      "id": "neon_fish",
+      "role": "forage",
+      "scientificName": null,
+      "identity": "representative",
+      "sourceIds": [
+        "food",
+        "obis"
+      ]
+    },
+    "shark": {
+      "id": "shark",
+      "role": "predator",
+      "scientificName": null,
+      "identity": "representative",
+      "sourceIds": [
+        "food",
+        "obis"
+      ]
+    },
+    "orca": {
+      "id": "orca",
+      "role": "predator",
+      "scientificName": "Orcinus orca",
+      "identity": "species",
+      "sourceIds": [
+        "food",
+        "obis"
+      ]
+    },
+    "blue_whale": {
+      "id": "blue_whale",
+      "role": "filter_feeder",
+      "scientificName": "Balaenoptera musculus",
+      "identity": "species",
+      "sourceIds": [
+        "blue"
+      ]
+    },
+    "dolphin": {
+      "id": "dolphin",
+      "role": "predator",
+      "scientificName": null,
+      "identity": "representative",
+      "sourceIds": [
+        "food",
+        "obis"
+      ]
+    },
+    "seal": {
+      "id": "seal",
+      "role": "predator",
+      "scientificName": null,
+      "identity": "representative",
+      "sourceIds": [
+        "food",
+        "obis"
+      ]
+    },
+    "squid": {
+      "id": "squid",
+      "role": "predator",
+      "scientificName": null,
+      "identity": "representative",
+      "sourceIds": [
+        "food",
+        "obis"
+      ]
+    },
+    "shrimp": {
+      "id": "shrimp",
+      "role": "scavenger",
+      "scientificName": null,
+      "identity": "representative",
+      "sourceIds": [
+        "food",
+        "obis"
+      ]
+    },
+    "jellyfish": {
+      "id": "jellyfish",
+      "role": "predator",
+      "scientificName": null,
+      "identity": "representative",
+      "sourceIds": [
+        "food",
+        "obis"
+      ]
+    },
+    "clownfish": {
+      "id": "clownfish",
+      "role": "forage",
+      "scientificName": null,
+      "identity": "genus_group",
+      "sourceIds": [
+        "clown"
+      ]
+    },
+    "seahorse": {
+      "id": "seahorse",
+      "role": "predator",
+      "scientificName": null,
+      "identity": "representative",
+      "sourceIds": [
+        "food",
+        "obis"
+      ]
+    },
+    "octopus": {
+      "id": "octopus",
+      "role": "predator",
+      "scientificName": null,
+      "identity": "representative",
+      "sourceIds": [
+        "food",
+        "obis"
+      ]
+    },
+    "krill": {
+      "id": "krill",
+      "role": "grazer",
+      "scientificName": null,
+      "identity": "representative",
+      "sourceIds": [
+        "food",
+        "obis"
+      ]
+    },
+    "crab": {
+      "id": "crab",
+      "role": "scavenger",
+      "scientificName": null,
+      "identity": "representative",
+      "sourceIds": [
+        "food",
+        "obis"
+      ]
+    },
+    "hermit_crab": {
+      "id": "hermit_crab",
+      "role": "scavenger",
+      "scientificName": null,
+      "identity": "representative",
+      "sourceIds": [
+        "food",
+        "obis"
+      ]
+    },
+    "sea_turtle": {
+      "id": "sea_turtle",
+      "role": "grazer",
+      "scientificName": null,
+      "identity": "representative",
+      "sourceIds": [
+        "food",
+        "obis"
+      ]
+    },
+    "coral": {
+      "id": "coral",
+      "role": "filter_feeder",
+      "scientificName": null,
+      "identity": "representative",
+      "sourceIds": [
+        "food",
+        "obis"
+      ]
+    },
+    "sea_anemone": {
+      "id": "sea_anemone",
+      "role": "predator",
+      "scientificName": null,
+      "identity": "representative",
+      "sourceIds": [
+        "food",
+        "obis"
+      ]
+    },
+    "starfish": {
+      "id": "starfish",
+      "role": "scavenger",
+      "scientificName": null,
+      "identity": "representative",
+      "sourceIds": [
+        "food",
+        "obis"
+      ]
+    },
+    "sea_snail": {
+      "id": "sea_snail",
+      "role": "grazer",
+      "scientificName": null,
+      "identity": "representative",
+      "sourceIds": [
+        "food",
+        "obis"
+      ]
+    },
+    "seaweed": {
+      "id": "seaweed",
+      "role": "producer",
+      "scientificName": null,
+      "identity": "functional_group",
+      "sourceIds": [
+        "food",
+        "obis"
+      ]
+    },
+    "phytoplankton": {
+      "id": "phytoplankton",
+      "role": "producer",
+      "scientificName": null,
+      "identity": "functional_group",
+      "sourceIds": [
+        "food",
+        "obis"
+      ]
+    },
+    "zooplankton": {
+      "id": "zooplankton",
+      "role": "grazer",
+      "scientificName": null,
+      "identity": "functional_group",
+      "sourceIds": [
+        "food",
+        "obis"
+      ]
+    },
+    "humpback_whale": {
+      "id": "humpback_whale",
+      "role": "filter_feeder",
+      "scientificName": "Megaptera novaeangliae",
+      "identity": "species",
+      "sourceIds": [
+        "food",
+        "obis"
+      ]
+    },
+    "pilot_whale": {
+      "id": "pilot_whale",
+      "role": "predator",
+      "scientificName": null,
+      "identity": "representative",
+      "sourceIds": [
+        "food",
+        "obis"
+      ]
+    },
+    "sperm_whale": {
+      "id": "sperm_whale",
+      "role": "predator",
+      "scientificName": "Physeter macrocephalus",
+      "identity": "species",
+      "sourceIds": [
+        "sperm"
+      ]
+    }
+  },
+  "candidates": {
+    "giant_pacific_octopus": {
+      "id": "giant_pacific_octopus",
+      "name": "Giant Pacific octopus",
+      "scientificName": "Enteroctopus dofleini",
+      "role": "predator",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "sea_otter": {
+      "id": "sea_otter",
+      "name": "Sea otter",
+      "scientificName": "Enhydra lutris",
+      "role": "predator",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "hawaiian_monk_seal": {
+      "id": "hawaiian_monk_seal",
+      "name": "Hawaiian monk seal",
+      "scientificName": "Neomonachus schauinslandi",
+      "role": "predator",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "pacific_bluefin_tuna": {
+      "id": "pacific_bluefin_tuna",
+      "name": "Pacific bluefin tuna",
+      "scientificName": "Thunnus orientalis",
+      "role": "predator",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "japanese_spider_crab": {
+      "id": "japanese_spider_crab",
+      "name": "Japanese spider crab",
+      "scientificName": "Macrocheira kaempferi",
+      "role": "scavenger",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "wolf_eel": {
+      "id": "wolf_eel",
+      "name": "Wolf eel",
+      "scientificName": "Anarrhichthys ocellatus",
+      "role": "predator",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "atlantic_cod": {
+      "id": "atlantic_cod",
+      "name": "Atlantic cod",
+      "scientificName": "Gadus morhua",
+      "role": "predator",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "atlantic_herring": {
+      "id": "atlantic_herring",
+      "name": "Atlantic herring",
+      "scientificName": "Clupea harengus",
+      "role": "forage",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "north_atlantic_right_whale": {
+      "id": "north_atlantic_right_whale",
+      "name": "North Atlantic right whale",
+      "scientificName": "Eubalaena glacialis",
+      "role": "filter_feeder",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "american_lobster": {
+      "id": "american_lobster",
+      "name": "American lobster",
+      "scientificName": "Homarus americanus",
+      "role": "scavenger",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "atlantic_goliath_grouper": {
+      "id": "atlantic_goliath_grouper",
+      "name": "Atlantic goliath grouper",
+      "scientificName": "Epinephelus itajara",
+      "role": "predator",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "queen_conch": {
+      "id": "queen_conch",
+      "name": "Queen conch",
+      "scientificName": "Aliger gigas",
+      "role": "grazer",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "dugong": {
+      "id": "dugong",
+      "name": "Dugong",
+      "scientificName": "Dugong dugon",
+      "role": "grazer",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "west_indian_ocean_coelacanth": {
+      "id": "west_indian_ocean_coelacanth",
+      "name": "West Indian Ocean coelacanth",
+      "scientificName": "Latimeria chalumnae",
+      "role": "predator",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "indian_ocean_humpback_dolphin": {
+      "id": "indian_ocean_humpback_dolphin",
+      "name": "Indian Ocean humpback dolphin",
+      "scientificName": "Sousa plumbea",
+      "role": "predator",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "reef_manta_ray": {
+      "id": "reef_manta_ray",
+      "name": "Reef manta ray",
+      "scientificName": "Mobula alfredi",
+      "role": "filter_feeder",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "whale_shark": {
+      "id": "whale_shark",
+      "name": "Whale shark",
+      "scientificName": "Rhincodon typus",
+      "role": "filter_feeder",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "seychelles_anemonefish": {
+      "id": "seychelles_anemonefish",
+      "name": "Seychelles anemonefish",
+      "scientificName": "Amphiprion fuscocaudatus",
+      "role": "forage",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "seagrass": {
+      "id": "seagrass",
+      "name": "Seagrass",
+      "scientificName": null,
+      "role": "producer",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "narwhal": {
+      "id": "narwhal",
+      "name": "Narwhal",
+      "scientificName": "Monodon monoceros",
+      "role": "predator",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "beluga": {
+      "id": "beluga",
+      "name": "Beluga",
+      "scientificName": "Delphinapterus leucas",
+      "role": "predator",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "bowhead_whale": {
+      "id": "bowhead_whale",
+      "name": "Bowhead whale",
+      "scientificName": "Balaena mysticetus",
+      "role": "filter_feeder",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "greenland_shark": {
+      "id": "greenland_shark",
+      "name": "Greenland shark",
+      "scientificName": "Somniosus microcephalus",
+      "role": "predator",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "walrus": {
+      "id": "walrus",
+      "name": "Walrus",
+      "scientificName": "Odobenus rosmarus",
+      "role": "predator",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "arctic_cod": {
+      "id": "arctic_cod",
+      "name": "Arctic cod",
+      "scientificName": "Boreogadus saida",
+      "role": "forage",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "ringed_seal": {
+      "id": "ringed_seal",
+      "name": "Ringed seal",
+      "scientificName": "Pusa hispida",
+      "role": "predator",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "ice_algae": {
+      "id": "ice_algae",
+      "name": "Sea-ice algae",
+      "scientificName": null,
+      "role": "producer",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "emperor_penguin": {
+      "id": "emperor_penguin",
+      "name": "Emperor penguin",
+      "scientificName": "Aptenodytes forsteri",
+      "role": "predator",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "adelie_penguin": {
+      "id": "adelie_penguin",
+      "name": "Adélie penguin",
+      "scientificName": "Pygoscelis adeliae",
+      "role": "predator",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "leopard_seal": {
+      "id": "leopard_seal",
+      "name": "Leopard seal",
+      "scientificName": "Hydrurga leptonyx",
+      "role": "predator",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "crabeater_seal": {
+      "id": "crabeater_seal",
+      "name": "Crabeater seal",
+      "scientificName": "Lobodon carcinophaga",
+      "role": "filter_feeder",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "antarctic_silverfish": {
+      "id": "antarctic_silverfish",
+      "name": "Antarctic silverfish",
+      "scientificName": "Pleuragramma antarcticum",
+      "role": "forage",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "antarctic_krill": {
+      "id": "antarctic_krill",
+      "name": "Antarctic krill",
+      "scientificName": "Euphausia superba",
+      "role": "grazer",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "giant_squid": {
+      "id": "giant_squid",
+      "name": "Giant squid",
+      "scientificName": "Architeuthis dux",
+      "role": "predator",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "deep_sea_anglerfish": {
+      "id": "deep_sea_anglerfish",
+      "name": "Deep-sea anglerfish",
+      "scientificName": null,
+      "role": "predator",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "deep_sea_brittle_star": {
+      "id": "deep_sea_brittle_star",
+      "name": "Deep-sea brittle stars",
+      "scientificName": null,
+      "role": "scavenger",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "cold_water_coral": {
+      "id": "cold_water_coral",
+      "name": "Cold-water corals",
+      "scientificName": null,
+      "role": "filter_feeder",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "sea_cucumber": {
+      "id": "sea_cucumber",
+      "name": "Sea cucumbers",
+      "scientificName": null,
+      "role": "scavenger",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "sea_urchin": {
+      "id": "sea_urchin",
+      "name": "Sea urchins",
+      "scientificName": null,
+      "role": "grazer",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    },
+    "kelp": {
+      "id": "kelp",
+      "name": "Kelp",
+      "scientificName": null,
+      "role": "producer",
+      "status": "planned",
+      "evidence": "candidate_requires_species_review",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ]
+    }
+  },
+  "virtualNodes": {
+    "marine_snow": {
+      "role": "external_organic_input"
+    },
+    "detritus": {
+      "role": "organic_pool"
+    },
+    "microbial_decomposers": {
+      "role": "decomposer"
+    },
+    "nutrients": {
+      "role": "inorganic_pool"
+    },
+    "sunlight": {
+      "role": "energy_input"
+    }
+  },
+  "biomes": [
+    {
+      "id": "pacific_reef",
+      "oceanId": "pacific",
+      "names": {
+        "en": "Western Pacific tropical reef",
+        "zh-Hans": "西太平洋热带珊瑚礁",
+        "zh-Hant": "西太平洋熱帶珊瑚礁"
+      },
+      "habitat": "reef",
+      "depthMeters": [
+        0,
+        40
+      ],
+      "environment": {
+        "temperatureC": [
+          25,
+          29
+        ],
+        "salinityPSU": [
+          33,
+          36
+        ],
+        "light": 0.85,
+        "seaIceFraction": 0
+      },
+      "seedPopulation": {
+        "phytoplankton": 4,
+        "zooplankton": 6,
+        "seaweed": 4,
+        "coral": 4,
+        "sea_anemone": 3,
+        "shrimp": 5,
+        "hermit_crab": 3,
+        "sea_snail": 3,
+        "starfish": 2,
+        "octopus": 2,
+        "clownfish": 6,
+        "seahorse": 3,
+        "neon_fish": 8,
+        "sea_turtle": 1,
+        "crab": 2,
+        "jellyfish": 2
+      },
+      "visitorSpecies": [
+        "sea_turtle"
+      ],
+      "plannedSpecies": [
+        "reef_manta_ray",
+        "whale_shark"
+      ],
+      "foodPaths": [
+        {
+          "nodes": [
+            "phytoplankton",
+            "zooplankton",
+            "clownfish"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        },
+        {
+          "nodes": [
+            "seaweed",
+            "sea_snail",
+            "octopus"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        },
+        {
+          "nodes": [
+            "zooplankton",
+            "coral"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        }
+      ],
+      "sourceIds": [
+        "regions",
+        "reef",
+        "clown"
+      ],
+      "requirements": [
+        "world_bootstrap",
+        "region_specific_food_web"
+      ],
+      "activation": "catalog_only",
+      "evidence": "illustrative_habitat_preset",
+      "materialCycle": {
+        "organicInputs": [
+          "feces",
+          "carcasses",
+          "uneaten_food"
+        ],
+        "nodes": [
+          "detritus",
+          "microbial_decomposers",
+          "nutrients"
+        ],
+        "externalEnergy": "sunlight"
+      },
+      "resourcePack": "pacific_pack",
+      "seedCapacity": 58
+    },
+    {
+      "id": "pacific_kelp",
+      "oceanId": "pacific",
+      "names": {
+        "en": "North Pacific kelp forest",
+        "zh-Hans": "北太平洋海藻森林",
+        "zh-Hant": "北太平洋海藻森林"
+      },
+      "habitat": "kelp",
+      "depthMeters": [
+        0,
+        40
+      ],
+      "environment": {
+        "temperatureC": [
+          8,
+          16
+        ],
+        "salinityPSU": [
+          32,
+          35
+        ],
+        "light": 0.65,
+        "seaIceFraction": 0
+      },
+      "seedPopulation": {
+        "seaweed": 8,
+        "phytoplankton": 5,
+        "zooplankton": 6,
+        "krill": 5,
+        "shrimp": 4,
+        "crab": 3,
+        "sea_snail": 4,
+        "starfish": 2,
+        "octopus": 2,
+        "seal": 2,
+        "orca": 1,
+        "jellyfish": 2
+      },
+      "visitorSpecies": [
+        "orca"
+      ],
+      "plannedSpecies": [
+        "kelp",
+        "sea_urchin",
+        "sea_otter",
+        "giant_pacific_octopus",
+        "wolf_eel",
+        "pacific_bluefin_tuna"
+      ],
+      "foodPaths": [
+        {
+          "nodes": [
+            "kelp",
+            "sea_urchin",
+            "sea_otter"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        },
+        {
+          "nodes": [
+            "phytoplankton",
+            "krill",
+            "seal"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        }
+      ],
+      "sourceIds": [
+        "regions",
+        "kelp",
+        "food"
+      ],
+      "requirements": [
+        "world_bootstrap",
+        "region_specific_food_web"
+      ],
+      "activation": "catalog_only",
+      "evidence": "illustrative_habitat_preset",
+      "materialCycle": {
+        "organicInputs": [
+          "feces",
+          "carcasses",
+          "uneaten_food"
+        ],
+        "nodes": [
+          "detritus",
+          "microbial_decomposers",
+          "nutrients"
+        ],
+        "externalEnergy": "sunlight"
+      },
+      "resourcePack": "pacific_pack",
+      "seedCapacity": 44
+    },
+    {
+      "id": "pacific_deep",
+      "oceanId": "pacific",
+      "names": {
+        "en": "Pacific deep ocean",
+        "zh-Hans": "太平洋深海",
+        "zh-Hant": "太平洋深海"
+      },
+      "habitat": "deep",
+      "depthMeters": [
+        200,
+        4000
+      ],
+      "environment": {
+        "temperatureC": [
+          2,
+          8
+        ],
+        "salinityPSU": [
+          34,
+          35
+        ],
+        "light": 0.02,
+        "seaIceFraction": 0
+      },
+      "seedPopulation": {
+        "squid": 5,
+        "octopus": 2,
+        "crab": 3,
+        "starfish": 2,
+        "sperm_whale": 1
+      },
+      "visitorSpecies": [
+        "sperm_whale"
+      ],
+      "plannedSpecies": [
+        "giant_squid",
+        "japanese_spider_crab",
+        "deep_sea_anglerfish",
+        "deep_sea_brittle_star",
+        "cold_water_coral"
+      ],
+      "foodPaths": [
+        {
+          "nodes": [
+            "marine_snow",
+            "deep_sea_brittle_star"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        },
+        {
+          "nodes": [
+            "giant_squid",
+            "sperm_whale"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        }
+      ],
+      "sourceIds": [
+        "regions",
+        "snow",
+        "sperm"
+      ],
+      "requirements": [
+        "world_bootstrap",
+        "region_specific_food_web",
+        "depth_layers",
+        "surface_breathing",
+        "marine_snow_flux"
+      ],
+      "activation": "catalog_only",
+      "evidence": "illustrative_habitat_preset",
+      "materialCycle": {
+        "organicInputs": [
+          "feces",
+          "carcasses",
+          "uneaten_food"
+        ],
+        "nodes": [
+          "detritus",
+          "microbial_decomposers",
+          "nutrients"
+        ],
+        "externalEnergy": "marine_snow"
+      },
+      "resourcePack": "pacific_pack",
+      "seedCapacity": 13
+    },
+    {
+      "id": "atlantic_shelf",
+      "oceanId": "atlantic",
+      "names": {
+        "en": "North Atlantic temperate shelf",
+        "zh-Hans": "北大西洋温带大陆架",
+        "zh-Hant": "北大西洋溫帶大陸架"
+      },
+      "habitat": "shelf",
+      "depthMeters": [
+        0,
+        200
+      ],
+      "environment": {
+        "temperatureC": [
+          6,
+          16
+        ],
+        "salinityPSU": [
+          32,
+          36
+        ],
+        "light": 0.65,
+        "seaIceFraction": 0
+      },
+      "seedPopulation": {
+        "phytoplankton": 6,
+        "zooplankton": 8,
+        "krill": 10,
+        "squid": 3,
+        "blue_whale": 1,
+        "humpback_whale": 1,
+        "seaweed": 4,
+        "shrimp": 3,
+        "crab": 3,
+        "sea_snail": 3,
+        "seal": 2,
+        "orca": 1,
+        "pilot_whale": 2,
+        "dolphin": 2
+      },
+      "visitorSpecies": [
+        "blue_whale",
+        "humpback_whale",
+        "orca"
+      ],
+      "plannedSpecies": [
+        "atlantic_cod",
+        "atlantic_herring",
+        "north_atlantic_right_whale",
+        "american_lobster"
+      ],
+      "foodPaths": [
+        {
+          "nodes": [
+            "phytoplankton",
+            "zooplankton",
+            "atlantic_herring",
+            "atlantic_cod"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        },
+        {
+          "nodes": [
+            "zooplankton",
+            "north_atlantic_right_whale"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        }
+      ],
+      "sourceIds": [
+        "regions",
+        "food"
+      ],
+      "requirements": [
+        "world_bootstrap",
+        "region_specific_food_web"
+      ],
+      "activation": "catalog_only",
+      "evidence": "illustrative_habitat_preset",
+      "materialCycle": {
+        "organicInputs": [
+          "feces",
+          "carcasses",
+          "uneaten_food"
+        ],
+        "nodes": [
+          "detritus",
+          "microbial_decomposers",
+          "nutrients"
+        ],
+        "externalEnergy": "sunlight"
+      },
+      "resourcePack": "atlantic_pack",
+      "seedCapacity": 49
+    },
+    {
+      "id": "atlantic_reef",
+      "oceanId": "atlantic",
+      "names": {
+        "en": "Caribbean coral reef",
+        "zh-Hans": "加勒比海珊瑚礁",
+        "zh-Hant": "加勒比海珊瑚礁"
+      },
+      "habitat": "reef",
+      "depthMeters": [
+        0,
+        40
+      ],
+      "environment": {
+        "temperatureC": [
+          25,
+          29
+        ],
+        "salinityPSU": [
+          34,
+          37
+        ],
+        "light": 0.85,
+        "seaIceFraction": 0
+      },
+      "seedPopulation": {
+        "phytoplankton": 4,
+        "zooplankton": 6,
+        "seaweed": 4,
+        "coral": 4,
+        "sea_anemone": 3,
+        "shrimp": 5,
+        "hermit_crab": 3,
+        "sea_snail": 3,
+        "starfish": 2,
+        "octopus": 2,
+        "seahorse": 3,
+        "neon_fish": 8,
+        "sea_turtle": 1,
+        "crab": 2,
+        "jellyfish": 2
+      },
+      "visitorSpecies": [
+        "sea_turtle"
+      ],
+      "plannedSpecies": [
+        "atlantic_goliath_grouper",
+        "queen_conch"
+      ],
+      "foodPaths": [
+        {
+          "nodes": [
+            "seaweed",
+            "queen_conch"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        },
+        {
+          "nodes": [
+            "phytoplankton",
+            "zooplankton",
+            "coral"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        }
+      ],
+      "sourceIds": [
+        "regions",
+        "reef"
+      ],
+      "requirements": [
+        "world_bootstrap",
+        "region_specific_food_web"
+      ],
+      "activation": "catalog_only",
+      "evidence": "illustrative_habitat_preset",
+      "materialCycle": {
+        "organicInputs": [
+          "feces",
+          "carcasses",
+          "uneaten_food"
+        ],
+        "nodes": [
+          "detritus",
+          "microbial_decomposers",
+          "nutrients"
+        ],
+        "externalEnergy": "sunlight"
+      },
+      "resourcePack": "atlantic_pack",
+      "seedCapacity": 52
+    },
+    {
+      "id": "atlantic_deep",
+      "oceanId": "atlantic",
+      "names": {
+        "en": "Atlantic deep ocean",
+        "zh-Hans": "大西洋深海",
+        "zh-Hant": "大西洋深海"
+      },
+      "habitat": "deep",
+      "depthMeters": [
+        200,
+        4000
+      ],
+      "environment": {
+        "temperatureC": [
+          2,
+          8
+        ],
+        "salinityPSU": [
+          34,
+          35
+        ],
+        "light": 0.02,
+        "seaIceFraction": 0
+      },
+      "seedPopulation": {
+        "squid": 5,
+        "octopus": 2,
+        "crab": 3,
+        "starfish": 2,
+        "sperm_whale": 1
+      },
+      "visitorSpecies": [
+        "sperm_whale"
+      ],
+      "plannedSpecies": [
+        "giant_squid",
+        "deep_sea_anglerfish",
+        "cold_water_coral",
+        "sea_cucumber"
+      ],
+      "foodPaths": [
+        {
+          "nodes": [
+            "marine_snow",
+            "sea_cucumber"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        },
+        {
+          "nodes": [
+            "giant_squid",
+            "sperm_whale"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        }
+      ],
+      "sourceIds": [
+        "regions",
+        "snow",
+        "sperm"
+      ],
+      "requirements": [
+        "world_bootstrap",
+        "region_specific_food_web",
+        "depth_layers",
+        "surface_breathing",
+        "marine_snow_flux"
+      ],
+      "activation": "catalog_only",
+      "evidence": "illustrative_habitat_preset",
+      "materialCycle": {
+        "organicInputs": [
+          "feces",
+          "carcasses",
+          "uneaten_food"
+        ],
+        "nodes": [
+          "detritus",
+          "microbial_decomposers",
+          "nutrients"
+        ],
+        "externalEnergy": "marine_snow"
+      },
+      "resourcePack": "atlantic_pack",
+      "seedCapacity": 13
+    },
+    {
+      "id": "indian_reef",
+      "oceanId": "indian",
+      "names": {
+        "en": "Maldives coral reef",
+        "zh-Hans": "马尔代夫珊瑚礁",
+        "zh-Hant": "馬爾地夫珊瑚礁"
+      },
+      "habitat": "reef",
+      "depthMeters": [
+        0,
+        40
+      ],
+      "environment": {
+        "temperatureC": [
+          26,
+          30
+        ],
+        "salinityPSU": [
+          33,
+          36
+        ],
+        "light": 0.9,
+        "seaIceFraction": 0
+      },
+      "seedPopulation": {
+        "phytoplankton": 4,
+        "zooplankton": 6,
+        "seaweed": 4,
+        "coral": 4,
+        "sea_anemone": 3,
+        "shrimp": 5,
+        "hermit_crab": 3,
+        "sea_snail": 3,
+        "starfish": 2,
+        "octopus": 2,
+        "clownfish": 6,
+        "seahorse": 3,
+        "neon_fish": 8,
+        "sea_turtle": 1,
+        "crab": 2,
+        "jellyfish": 2
+      },
+      "visitorSpecies": [
+        "sea_turtle"
+      ],
+      "plannedSpecies": [
+        "reef_manta_ray",
+        "whale_shark"
+      ],
+      "foodPaths": [
+        {
+          "nodes": [
+            "phytoplankton",
+            "zooplankton",
+            "reef_manta_ray"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        },
+        {
+          "nodes": [
+            "zooplankton",
+            "coral"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        }
+      ],
+      "sourceIds": [
+        "regions",
+        "reef",
+        "clown"
+      ],
+      "requirements": [
+        "world_bootstrap",
+        "region_specific_food_web"
+      ],
+      "activation": "catalog_only",
+      "evidence": "illustrative_habitat_preset",
+      "materialCycle": {
+        "organicInputs": [
+          "feces",
+          "carcasses",
+          "uneaten_food"
+        ],
+        "nodes": [
+          "detritus",
+          "microbial_decomposers",
+          "nutrients"
+        ],
+        "externalEnergy": "sunlight"
+      },
+      "resourcePack": "indian_pack",
+      "seedCapacity": 58
+    },
+    {
+      "id": "indian_seagrass",
+      "oceanId": "indian",
+      "names": {
+        "en": "Western Indian Ocean seagrass",
+        "zh-Hans": "西印度洋海草床",
+        "zh-Hant": "西印度洋海草床"
+      },
+      "habitat": "seagrass",
+      "depthMeters": [
+        0,
+        30
+      ],
+      "environment": {
+        "temperatureC": [
+          23,
+          29
+        ],
+        "salinityPSU": [
+          31,
+          36
+        ],
+        "light": 0.8,
+        "seaIceFraction": 0
+      },
+      "seedPopulation": {
+        "seaweed": 6,
+        "phytoplankton": 5,
+        "zooplankton": 6,
+        "shrimp": 6,
+        "crab": 3,
+        "sea_snail": 4,
+        "seahorse": 4,
+        "neon_fish": 8,
+        "sea_turtle": 2,
+        "dolphin": 2
+      },
+      "visitorSpecies": [
+        "sea_turtle"
+      ],
+      "plannedSpecies": [
+        "seagrass",
+        "dugong",
+        "indian_ocean_humpback_dolphin"
+      ],
+      "foodPaths": [
+        {
+          "nodes": [
+            "seagrass",
+            "dugong"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        },
+        {
+          "nodes": [
+            "phytoplankton",
+            "zooplankton",
+            "neon_fish"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        }
+      ],
+      "sourceIds": [
+        "regions",
+        "ecosystems",
+        "food"
+      ],
+      "requirements": [
+        "world_bootstrap",
+        "region_specific_food_web"
+      ],
+      "activation": "catalog_only",
+      "evidence": "illustrative_habitat_preset",
+      "materialCycle": {
+        "organicInputs": [
+          "feces",
+          "carcasses",
+          "uneaten_food"
+        ],
+        "nodes": [
+          "detritus",
+          "microbial_decomposers",
+          "nutrients"
+        ],
+        "externalEnergy": "sunlight"
+      },
+      "resourcePack": "indian_pack",
+      "seedCapacity": 46
+    },
+    {
+      "id": "indian_deep",
+      "oceanId": "indian",
+      "names": {
+        "en": "Indian Ocean deep slopes",
+        "zh-Hans": "印度洋深海陆坡",
+        "zh-Hant": "印度洋深海陸坡"
+      },
+      "habitat": "deep",
+      "depthMeters": [
+        100,
+        4000
+      ],
+      "environment": {
+        "temperatureC": [
+          3,
+          15
+        ],
+        "salinityPSU": [
+          34,
+          36
+        ],
+        "light": 0.02,
+        "seaIceFraction": 0
+      },
+      "seedPopulation": {
+        "squid": 5,
+        "octopus": 2,
+        "crab": 3,
+        "starfish": 2,
+        "sperm_whale": 1
+      },
+      "visitorSpecies": [
+        "sperm_whale"
+      ],
+      "plannedSpecies": [
+        "west_indian_ocean_coelacanth",
+        "giant_squid",
+        "deep_sea_anglerfish",
+        "cold_water_coral"
+      ],
+      "foodPaths": [
+        {
+          "nodes": [
+            "marine_snow",
+            "cold_water_coral"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        },
+        {
+          "nodes": [
+            "giant_squid",
+            "sperm_whale"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        }
+      ],
+      "sourceIds": [
+        "regions",
+        "snow",
+        "sperm"
+      ],
+      "requirements": [
+        "world_bootstrap",
+        "region_specific_food_web",
+        "depth_layers",
+        "surface_breathing",
+        "marine_snow_flux"
+      ],
+      "activation": "catalog_only",
+      "evidence": "illustrative_habitat_preset",
+      "materialCycle": {
+        "organicInputs": [
+          "feces",
+          "carcasses",
+          "uneaten_food"
+        ],
+        "nodes": [
+          "detritus",
+          "microbial_decomposers",
+          "nutrients"
+        ],
+        "externalEnergy": "marine_snow"
+      },
+      "resourcePack": "indian_pack",
+      "seedCapacity": 13
+    },
+    {
+      "id": "arctic_ice",
+      "oceanId": "arctic",
+      "names": {
+        "en": "Arctic sea ice",
+        "zh-Hans": "北极浮冰",
+        "zh-Hant": "北極浮冰"
+      },
+      "habitat": "ice",
+      "depthMeters": [
+        0,
+        100
+      ],
+      "environment": {
+        "temperatureC": [
+          -1.8,
+          2
+        ],
+        "salinityPSU": [
+          28,
+          34
+        ],
+        "light": 0.35,
+        "seaIceFraction": 0.8
+      },
+      "seedPopulation": {
+        "phytoplankton": 5,
+        "zooplankton": 10,
+        "seal": 2,
+        "orca": 1
+      },
+      "visitorSpecies": [
+        "orca"
+      ],
+      "plannedSpecies": [
+        "ice_algae",
+        "arctic_cod",
+        "ringed_seal",
+        "narwhal",
+        "bowhead_whale",
+        "beluga"
+      ],
+      "foodPaths": [
+        {
+          "nodes": [
+            "ice_algae",
+            "zooplankton",
+            "arctic_cod",
+            "ringed_seal"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        },
+        {
+          "nodes": [
+            "zooplankton",
+            "bowhead_whale"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        }
+      ],
+      "sourceIds": [
+        "regions",
+        "arctic",
+        "ice"
+      ],
+      "requirements": [
+        "world_bootstrap",
+        "region_specific_food_web",
+        "polar_temperature_profiles",
+        "ice_habitat",
+        "polar_assets"
+      ],
+      "activation": "catalog_only",
+      "evidence": "illustrative_habitat_preset",
+      "materialCycle": {
+        "organicInputs": [
+          "feces",
+          "carcasses",
+          "uneaten_food"
+        ],
+        "nodes": [
+          "detritus",
+          "microbial_decomposers",
+          "nutrients"
+        ],
+        "externalEnergy": "sunlight"
+      },
+      "resourcePack": "arctic_pack",
+      "seedCapacity": 18
+    },
+    {
+      "id": "arctic_shelf",
+      "oceanId": "arctic",
+      "names": {
+        "en": "Arctic continental shelf",
+        "zh-Hans": "北极大陆架",
+        "zh-Hant": "北極大陸架"
+      },
+      "habitat": "shelf",
+      "depthMeters": [
+        0,
+        200
+      ],
+      "environment": {
+        "temperatureC": [
+          -1.8,
+          4
+        ],
+        "salinityPSU": [
+          29,
+          35
+        ],
+        "light": 0.45,
+        "seaIceFraction": 0.35
+      },
+      "seedPopulation": {
+        "phytoplankton": 6,
+        "zooplankton": 10,
+        "seal": 2,
+        "orca": 1
+      },
+      "visitorSpecies": [
+        "orca"
+      ],
+      "plannedSpecies": [
+        "arctic_cod",
+        "walrus",
+        "beluga",
+        "ringed_seal",
+        "greenland_shark",
+        "sea_cucumber"
+      ],
+      "foodPaths": [
+        {
+          "nodes": [
+            "phytoplankton",
+            "zooplankton",
+            "arctic_cod",
+            "beluga"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        },
+        {
+          "nodes": [
+            "arctic_cod",
+            "ringed_seal"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        }
+      ],
+      "sourceIds": [
+        "regions",
+        "arctic"
+      ],
+      "requirements": [
+        "world_bootstrap",
+        "region_specific_food_web",
+        "polar_temperature_profiles",
+        "polar_assets"
+      ],
+      "activation": "catalog_only",
+      "evidence": "illustrative_habitat_preset",
+      "materialCycle": {
+        "organicInputs": [
+          "feces",
+          "carcasses",
+          "uneaten_food"
+        ],
+        "nodes": [
+          "detritus",
+          "microbial_decomposers",
+          "nutrients"
+        ],
+        "externalEnergy": "sunlight"
+      },
+      "resourcePack": "arctic_pack",
+      "seedCapacity": 19
+    },
+    {
+      "id": "arctic_deep",
+      "oceanId": "arctic",
+      "names": {
+        "en": "Arctic deep basin",
+        "zh-Hans": "北极深海盆地",
+        "zh-Hant": "北極深海盆地"
+      },
+      "habitat": "deep",
+      "depthMeters": [
+        200,
+        4000
+      ],
+      "environment": {
+        "temperatureC": [
+          -0.8,
+          3
+        ],
+        "salinityPSU": [
+          34,
+          35
+        ],
+        "light": 0.01,
+        "seaIceFraction": 0
+      },
+      "seedPopulation": {},
+      "visitorSpecies": [],
+      "plannedSpecies": [
+        "greenland_shark",
+        "deep_sea_brittle_star",
+        "sea_cucumber",
+        "cold_water_coral"
+      ],
+      "foodPaths": [
+        {
+          "nodes": [
+            "marine_snow",
+            "deep_sea_brittle_star"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        },
+        {
+          "nodes": [
+            "marine_snow",
+            "sea_cucumber"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        }
+      ],
+      "sourceIds": [
+        "regions",
+        "snow",
+        "arctic"
+      ],
+      "requirements": [
+        "world_bootstrap",
+        "region_specific_food_web",
+        "depth_layers",
+        "polar_temperature_profiles",
+        "marine_snow_flux",
+        "polar_assets"
+      ],
+      "activation": "catalog_only",
+      "evidence": "illustrative_habitat_preset",
+      "materialCycle": {
+        "organicInputs": [
+          "feces",
+          "carcasses",
+          "uneaten_food"
+        ],
+        "nodes": [
+          "detritus",
+          "microbial_decomposers",
+          "nutrients"
+        ],
+        "externalEnergy": "marine_snow"
+      },
+      "resourcePack": "arctic_pack",
+      "seedCapacity": 0
+    },
+    {
+      "id": "southern_ice",
+      "oceanId": "southern",
+      "names": {
+        "en": "Antarctic sea ice",
+        "zh-Hans": "南极浮冰",
+        "zh-Hant": "南極浮冰"
+      },
+      "habitat": "ice",
+      "depthMeters": [
+        0,
+        100
+      ],
+      "environment": {
+        "temperatureC": [
+          -1.8,
+          2
+        ],
+        "salinityPSU": [
+          32,
+          35
+        ],
+        "light": 0.35,
+        "seaIceFraction": 0.8
+      },
+      "seedPopulation": {
+        "phytoplankton": 5,
+        "zooplankton": 6,
+        "krill": 12,
+        "orca": 1
+      },
+      "visitorSpecies": [
+        "orca"
+      ],
+      "plannedSpecies": [
+        "ice_algae",
+        "antarctic_krill",
+        "emperor_penguin",
+        "adelie_penguin",
+        "leopard_seal",
+        "crabeater_seal"
+      ],
+      "foodPaths": [
+        {
+          "nodes": [
+            "ice_algae",
+            "antarctic_krill",
+            "adelie_penguin",
+            "leopard_seal"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        },
+        {
+          "nodes": [
+            "antarctic_krill",
+            "crabeater_seal"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        }
+      ],
+      "sourceIds": [
+        "regions",
+        "southern",
+        "krill",
+        "ice"
+      ],
+      "requirements": [
+        "world_bootstrap",
+        "region_specific_food_web",
+        "polar_temperature_profiles",
+        "ice_habitat",
+        "polar_assets"
+      ],
+      "activation": "catalog_only",
+      "evidence": "illustrative_habitat_preset",
+      "materialCycle": {
+        "organicInputs": [
+          "feces",
+          "carcasses",
+          "uneaten_food"
+        ],
+        "nodes": [
+          "detritus",
+          "microbial_decomposers",
+          "nutrients"
+        ],
+        "externalEnergy": "sunlight"
+      },
+      "resourcePack": "southern_pack",
+      "seedCapacity": 24
+    },
+    {
+      "id": "southern_shelf",
+      "oceanId": "southern",
+      "names": {
+        "en": "Antarctic continental shelf",
+        "zh-Hans": "南极大陆架",
+        "zh-Hant": "南極大陸架"
+      },
+      "habitat": "shelf",
+      "depthMeters": [
+        0,
+        500
+      ],
+      "environment": {
+        "temperatureC": [
+          -1.8,
+          3
+        ],
+        "salinityPSU": [
+          33,
+          35
+        ],
+        "light": 0.4,
+        "seaIceFraction": 0.4
+      },
+      "seedPopulation": {
+        "phytoplankton": 6,
+        "zooplankton": 6,
+        "krill": 12,
+        "orca": 1,
+        "humpback_whale": 1
+      },
+      "visitorSpecies": [
+        "humpback_whale",
+        "orca"
+      ],
+      "plannedSpecies": [
+        "antarctic_silverfish",
+        "antarctic_krill",
+        "emperor_penguin",
+        "leopard_seal",
+        "sea_cucumber"
+      ],
+      "foodPaths": [
+        {
+          "nodes": [
+            "phytoplankton",
+            "antarctic_krill",
+            "antarctic_silverfish",
+            "emperor_penguin"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        },
+        {
+          "nodes": [
+            "antarctic_krill",
+            "humpback_whale"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        }
+      ],
+      "sourceIds": [
+        "regions",
+        "southern",
+        "krill"
+      ],
+      "requirements": [
+        "world_bootstrap",
+        "region_specific_food_web",
+        "polar_temperature_profiles",
+        "polar_assets"
+      ],
+      "activation": "catalog_only",
+      "evidence": "illustrative_habitat_preset",
+      "materialCycle": {
+        "organicInputs": [
+          "feces",
+          "carcasses",
+          "uneaten_food"
+        ],
+        "nodes": [
+          "detritus",
+          "microbial_decomposers",
+          "nutrients"
+        ],
+        "externalEnergy": "sunlight"
+      },
+      "resourcePack": "southern_pack",
+      "seedCapacity": 26
+    },
+    {
+      "id": "southern_open",
+      "oceanId": "southern",
+      "names": {
+        "en": "Southern Ocean open water",
+        "zh-Hans": "南极开阔海域",
+        "zh-Hant": "南極開闊海域"
+      },
+      "habitat": "pelagic",
+      "depthMeters": [
+        0,
+        200
+      ],
+      "environment": {
+        "temperatureC": [
+          -1,
+          7
+        ],
+        "salinityPSU": [
+          33,
+          35
+        ],
+        "light": 0.55,
+        "seaIceFraction": 0.1
+      },
+      "seedPopulation": {
+        "phytoplankton": 6,
+        "zooplankton": 8,
+        "krill": 10,
+        "squid": 3,
+        "blue_whale": 1,
+        "humpback_whale": 1,
+        "orca": 1
+      },
+      "visitorSpecies": [
+        "blue_whale",
+        "humpback_whale",
+        "orca"
+      ],
+      "plannedSpecies": [
+        "antarctic_krill",
+        "antarctic_silverfish",
+        "adelie_penguin",
+        "leopard_seal"
+      ],
+      "foodPaths": [
+        {
+          "nodes": [
+            "phytoplankton",
+            "antarctic_krill",
+            "blue_whale"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        },
+        {
+          "nodes": [
+            "antarctic_krill",
+            "antarctic_silverfish",
+            "adelie_penguin",
+            "leopard_seal"
+          ],
+          "relation": "resource_to_consumer",
+          "status": "illustrative"
+        }
+      ],
+      "sourceIds": [
+        "regions",
+        "southern",
+        "krill",
+        "blue"
+      ],
+      "requirements": [
+        "world_bootstrap",
+        "region_specific_food_web",
+        "polar_temperature_profiles",
+        "polar_assets"
+      ],
+      "activation": "catalog_only",
+      "evidence": "illustrative_habitat_preset",
+      "materialCycle": {
+        "organicInputs": [
+          "feces",
+          "carcasses",
+          "uneaten_food"
+        ],
+        "nodes": [
+          "detritus",
+          "microbial_decomposers",
+          "nutrients"
+        ],
+        "externalEnergy": "sunlight"
+      },
+      "resourcePack": "southern_pack",
+      "seedCapacity": 30
+    }
+  ]
+}
