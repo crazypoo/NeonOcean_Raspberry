@@ -339,6 +339,7 @@ func population_set_policy(cmd:Dictionary) -> Dictionary:
 	if int(rev)!=population_revision or population_revision>=2147483646:
 		return {"ok":false,"error":"conflict"}
 	habitat_policy=policy
+	ecology.mixing_policy=policy
 	population_revision+=1
 	var reply:Dictionary={"ok":true,"revision":population_revision,"affected":[],"habitatPolicy":habitat_policy}
 	population_receipts[request]={"fingerprint":fingerprint,"reply":reply}
