@@ -21,6 +21,20 @@ class FoodWebTests(unittest.TestCase):
         self.assertEqual(d["diet"]["dugong"],["seagrass"])
         self.assertFalse(d["diet"]["whale_shark"] and "neon_fish" in d["diet"]["whale_shark"])
         self.assertNotIn("green_sea_turtle",d["diet"]["reef_manta_ray"])
+    def test_every_builtin_has_structurally_compatible_catalog_region(self):
+        catalog=fw.oc._load()
+        data=fw.load()
+        specs=json.loads((fw.oc.DATA_ROOT/"species.json").read_text())
+        breathers={"orca","whale","dolphin","seal","turtle","humpback","pilot","sperm"}
+        for spec in specs:
+            candidates=[b for b in catalog["biomes"] if spec["id"] in data["regions"][b["id"]]]
+            if spec["shape"] in breathers|{"phyto","seaweed"}:
+                candidates=[b for b in candidates if b["runtime"]["surfaceAccess"]]
+            self.assertTrue(candidates,spec["id"])
+        self.assertIn("hawaiian_monk_seal",data["regions"]["pacific_reef"])
+        self.assertIn("seychelles_anemonefish",data["regions"]["indian_reef"])
+        self.assertIn("sperm_whale",data["regions"]["atlantic_shelf"])
+
     def test_all_regions_and_pages(self):
         d=fw.load()
         for region in ["legacy",*d["regions"]]:
