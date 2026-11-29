@@ -139,9 +139,11 @@ func air_step(c:Dictionary,p:Vector2,dt:float,natural:bool,allow_death:bool=fals
 		c.air_seconds=minf(600.0,float(c.get("air_seconds",0.0))+dt)
 	if natural and float(c.air_seconds)>breath_limit(c.spec):
 		c.stress=minf(100.0,float(c.stress)+dt*0.3)
-		var floor_health:=0.0 if allow_death and not bool(c.get("protected",false)) else minf(1.0,float(c.health))
-		c.health=maxf(floor_health,float(c.health)-dt*0.05)
-		if float(c.health)<=0.0:
+		var before:float=float(c.health)
+		var lethal:bool=allow_death and not bool(c.get("protected",false))
+		var floor_health:=0.0 if lethal else minf(1.0,before)
+		c.health=maxf(floor_health,before-dt*0.05)
+		if lethal and before>0.0 and float(c.health)<=0.0:
 			c.fatal_air_deprivation=true
 func can_reside(spec:Dictionary) -> bool:
 	if not active():
