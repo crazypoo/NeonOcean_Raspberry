@@ -103,6 +103,37 @@ class ReleaseTests(unittest.TestCase):
         with sqlite3.connect(target/"world.sqlite3") as db: self.assertEqual(db.execute("SELECT id FROM fish").fetchone()[0],42)
         with sqlite3.connect(self.world/"world.sqlite3") as db: self.assertEqual(db.execute("SELECT id FROM fish").fetchone()[0],7)
 
+    def test_habitat_policy_and_acclimation_survive_all_world_rollback(self):
+        import uuid
+        from services.world_store import WorldStore
+        from test_world_store import sample
+        uid=str(uuid.uuid4())
+        target=self.world/"instances"/uid/"world"
+        target.mkdir(parents=True)
+        expected={}
+        for name,root,policy,offset in (("legacy",self.world,"free",0.25),(uid,target,"fantasy",-0.75)):
+            data=sample()
+            data["world"]["habitat_policy"]=policy
+            data["world"]["creatures"][0]["thermal_acclimation"]=offset
+            store=WorldStore(root)
+            try: store.save(data)
+            finally: store.close()
+            expected[name]=data["world"]
+        r.atomic(self.world/"worlds-v1.json",{"schemaVersion":1,"revision":3,"active":uid,"worlds":{"legacy":{},uid:{}},"pending":None,"last":None})
+        self.queue()
+        with patch.object(r,"smoke"):
+            journal=r.activate(self.root,self.world,self.pub,{})
+        self.assertEqual(set(journal["worldBackups"]),{"legacy",uid})
+        for root in (self.world,target):
+            store=WorldStore(root)
+            try: store.save(sample(10))
+            finally: store.close()
+        r.recover(self.root,self.world)
+        for name,root in (("legacy",self.world),(uid,target)):
+            store=WorldStore(root,readonly=True)
+            try: self.assertEqual(store.load()["data"]["world"],expected[name])
+            finally: store.close()
+
     def test_corrupt_backup_prevents_any_restore(self):
         import uuid
         uid=str(uuid.uuid4())
