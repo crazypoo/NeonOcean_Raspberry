@@ -678,6 +678,8 @@ def main():
         root=os.getenv("NEONOCEAN_BINDING_ROOT",str(Path.home()/".local/share/neonocean/binding"))
         binding=Binding(root)
     if args.ota_root and (binding or args.ota_public_key or args.ota_creator_public_key):
+        if binding and args.ota_creator_public_key:
+            logging.info("Managed owner mode ignores legacy creator PEM; use phone authorization")
         ota=OTA(args.ota_root,args.ota_public_key or None,args.ota_creator_public_key or None,binding=binding)
         logging.info("Resource OTA enabled (owner authorization: %s; official key: %s)",bool(binding),bool(args.ota_public_key))
     else:

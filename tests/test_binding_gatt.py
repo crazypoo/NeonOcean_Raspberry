@@ -137,3 +137,27 @@ class GattTests(unittest.TestCase):
             a.authorize_lan("/peer1",owner,"device_control")
         with self.assertRaises(ValueError):
             a.lan.tickets.resolve(token)
+
+    def test_creator_authorization_actual_gatt_dispatch(self):
+        from services.ota import OTA,HEADER,CREATOR_CHUNK,CREATOR_COMMIT,CREATOR_REVOKE,ACK_FRAME,OK
+        ota=OTA(Path(self.tmp.name)/"ota",binding=self.b)
+        self.addCleanup(ota.close)
+        a=self.s.Application(None,"",Feeding(lambda *args:0),binding=self.b,ota=ota)
+        a.peer=self.a.peer
+        info=next(c for c in a.chars if c.role=="info")
+        control=next(c for c in a.chars if c.role=="ota_control")
+        status=next(c for c in a.chars if c.role=="ota_status")
+        self.assertTrue(bytes(info.ReadValue({"device":"/peer1"}))[1]&2)
+        self.assertIn("encrypt-authenticated-write",control.flags)
+        key=bytes(range(1,33))
+        with self.assertRaises(self.s.NotPermitted):
+            control.WriteValue(HEADER.pack(1,CREATOR_CHUNK,5)+bytes([0])+key[:13],{"device":"/peer2"})
+        for offset in (0,13,26):
+            control.WriteValue(HEADER.pack(1,CREATOR_CHUNK,5)+bytes([offset])+key[offset:offset+13],{"device":"/peer1"})
+            self.assertEqual(ACK_FRAME.unpack(bytes(status.ReadValue({"device":"/peer1"})))[3],OK)
+        control.WriteValue(HEADER.pack(1,CREATOR_COMMIT,5),{"device":"/peer1"})
+        self.assertEqual(ACK_FRAME.unpack(bytes(status.ReadValue({"device":"/peer1"})))[3],OK)
+        owner="public:"+self.peers["/peer1"]["Address"]
+        self.assertEqual(self.b.creator_key(owner),key)
+        control.WriteValue(HEADER.pack(1,CREATOR_REVOKE,6),{"device":"/peer1"})
+        self.assertIsNone(self.b.creator_key(owner))

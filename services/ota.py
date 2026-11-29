@@ -41,7 +41,8 @@ class OTA:
         self.public_key = Path(public_key) if public_key else None
         self.binding=binding
         self.creator_stage=None
-        self.creator_public_key = Path(creator_public_key) if creator_public_key else None
+        # A revoked managed owner key must never fall back to a manual creator PEM.
+        self.creator_public_key = Path(creator_public_key) if creator_public_key and binding is None else None
         self.transfer_lock = (self.root / "transfer.lock").open("a")
         try:
             fcntl.flock(self.transfer_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -121,6 +122,19 @@ class OTA:
             return ACK_FRAME.pack(VERSION,ACK,sid,status,EMPTY,0,0)
         if self.binding is None or self.binding.role(owner)[1]!=2:
             return reply(STATE)
+        if op==CREATOR_REVOKE:
+            if len(raw)!=HEADER.size: return reply(INVALID)
+            # Explicit owner-approved discard of any nonterminal upload. Worker
+            # and software-trial fences are checked by handle before this point.
+            if self.state.get("phase") in (RECEIVING,VERIFIED,FAILED):
+                self.state["phase"]=CANCELLED
+                self.save()
+                self.part.unlink(missing_ok=True)
+                sync_dir(self.root)
+            self.binding.revoke_creator(owner)
+            self.creator_stage=None
+            self.catalog_snapshot=None
+            return reply()
         if self.state.get("phase") in (RECEIVING,VERIFYING,VERIFIED,INSTALLING):
             return reply(BUSY)
         now=time.monotonic()
@@ -137,14 +151,15 @@ class OTA:
             stage[2].extend(payload)
             return reply()
         if len(raw)!=HEADER.size: return reply(INVALID)
-        if op==CREATOR_REVOKE:
-            self.binding.revoke_creator(owner)
-            self.creator_stage=None
-            return reply()
         stage=self.creator_stage
         if stage is None or stage[:2]!=(owner,sid) or len(stage[2])!=32: return reply(STATE)
-        self.binding.authorize_creator(owner,bytes(stage[2]))
+        try:
+            self.binding.authorize_creator(owner,bytes(stage[2]))
+        except ValueError:
+            self.creator_stage=None
+            return reply(STATE)
         self.creator_stage=None
+        self.catalog_snapshot=None
         return reply()
     def reset_owner(self):
         # Local physical reset must not race an installation worker.
@@ -160,6 +175,8 @@ class OTA:
     def append_data(self,owner,sid,start,payload,feeding=False):
         """Shared BLE/LAN append path. Identical already-written chunks are idempotent."""
         self.poll()
+        if self.binding is not None and self.binding.role(owner)[1]!=2:
+            return ACK_FRAME.pack(VERSION,ACK,sid,STATE,EMPTY,0,0)
         if not sid or owner!=self.state.get("owner") or sid!=self.state.get("sid"):
             return ACK_FRAME.pack(VERSION,ACK,sid,STATE,EMPTY,0,0)
         if feeding:
@@ -199,6 +216,8 @@ class OTA:
         v, op, sid = HEADER.unpack_from(raw)
         if v != VERSION or sid == 0:
             return ACK_FRAME.pack(VERSION, ACK, sid, INVALID, EMPTY, 0, 0)
+        if self.binding is not None and self.binding.role(owner)[1]!=2:
+            return ACK_FRAME.pack(VERSION,ACK,sid,STATE,EMPTY,0,0)
         same = sid == self.state.get("sid") and owner == self.state.get("owner")
         if sid==self.state.get("sid") and not same:
             return ACK_FRAME.pack(VERSION, ACK, sid, STATE, EMPTY, 0, 0)

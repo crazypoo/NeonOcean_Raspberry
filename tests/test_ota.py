@@ -151,6 +151,22 @@ class OTATests(unittest.TestCase):
         self.install(self.pack())
         self.assertEqual(self.cmd(CREATOR_REVOKE,101)[3],OK)
         self.assertIsNone(binding.creator_key("PHONE"))
+        # Even a legacy manual PEM cannot silently restore revoked trust.
+        self.ota.close()
+        self.ota=OTA(self.root/"state",creator_public_key=self.pub,binding=binding)
+        payload=self.pack("1.0.1").read_bytes()
+        self.assertEqual(self.send(BEGIN_FRAME.pack(1,BEGIN,8,len(payload)),owner="MEMBER")[3],STATE)
+        self.assertEqual(self.begin(len(payload),8)[3],OK)
+        self.assertEqual(ACK_FRAME.unpack(self.ota.append_data("MEMBER",8,0,payload))[3],STATE)
+        self.assertEqual(ACK_FRAME.unpack(self.ota.append_data("PHONE",8,0,payload))[5],len(payload))
+        self.assertEqual(self.cmd(VERIFY,8)[3],OK)
+        deadline=time.monotonic()+8
+        while time.monotonic()<deadline:
+            if self.cmd(QUERY,8)[4]==FAILED: break
+            time.sleep(.01)
+        self.assertEqual(self.cmd(QUERY,8)[4],FAILED)
+        self.assertEqual(self.cmd(CREATOR_REVOKE,102)[3],OK)
+        self.assertEqual(self.cmd(QUERY,8)[4],CANCELLED)
         with self.assertRaises(ValueError): verify_pack(self.pack("1.0.1"),None)
         binding.authorize_creator("PHONE",raw)
         with self.assertRaises(ValueError): binding.authorize_creator("PHONE",bytes([1])*32)
