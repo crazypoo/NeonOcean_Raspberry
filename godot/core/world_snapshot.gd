@@ -158,6 +158,9 @@ static func restore(sim,data: Dictionary) -> bool:
 			var amount:Variant=c.get(key,0.0)
 			if not (amount is int or amount is float) or not is_finite(float(amount)) or amount<0.0 or (key=="gut_waste" and amount>25.0):
 				return false
+		var recovery:Variant=c.get("air_recovery",0.0)
+		if not (recovery is int or recovery is float) or not is_finite(float(recovery)) or recovery<0.0 or recovery>3.0:
+			return false
 		var air:Variant=c.get("air_seconds",0.0)
 		if not (air is int or air is float) or not is_finite(float(air)) or air<0.0 or air>600.0:
 			return false

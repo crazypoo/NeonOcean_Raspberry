@@ -614,7 +614,7 @@ func tick(dt: float = STEP) -> void:
 					desired=(positions[target_index]-p).normalized()*speed*1.3
 					c.action="pursuit"
 				pursuit_us+=Time.get_ticks_usec()-pursuit_started
-		# Periodic surface visit (visual, not respiratory physiology).
+		# Predictive air seeking, with legacy visual fallback.
 		if profile.breather and (ecology.habitat.needs_air(c) if ecology.habitat.active() and life.mode!="view" else fposmod(elapsed + float(c.phase) * 4.0, 28.0) < 6.0) and ecology.habitat.has_surface():
 			desired.y = -speed
 			if ecology.habitat.active():
@@ -711,14 +711,21 @@ func tick(dt: float = STEP) -> void:
 				fleeing=c.action=="combat_retreat"
 				if c.action=="combat_rest":
 					desired*=0.2
-		if c.action=="cruise" and ecology.habitat.active() and not anchored:
-			desired.x+=ecology.habitat.seasonal_goal(c)*speed*0.35
+		if c.action=="cruise" and ecology.habitat.active() and not anchored and life.mode!="view" and ecology.environment_enabled:
+			var migration:float=ecology.habitat.seasonal_goal(c)
+			if migration!=0.0:
+				desired.x+=migration*speed*0.35
+			# Rest near the underside of ice, only with ample air reserve.
+			if ecology.habitat.ice_rest_available(c) and float(c.energy)<45.0 and float(c.get("air_seconds",0.0))<ecology.habitat.breath_limit(spec)*0.25:
+				desired=(ecology.habitat.ice_rest_target(c)-p).limit_length(speed*0.6)
+				if p.distance_to(ecology.habitat.ice_rest_target(c))<30.0:
+					c.energy=minf(100.0,float(c.energy)+local_dt*0.5)
 		if c.action in ["cruise","anchored","courtship","territory","challenge","scavenge","guard","follow"]:
 			desired *= Life.motion_factor(c)
 		behavior_us+=Time.get_ticks_usec()-behavior_started
 		var integration_started:=Time.get_ticks_usec()
 		# Habitat bands are logical world coordinates. Migrants wrap only beyond both hidden margins.
-		var low: float = ecology.habitat.SURFACE_Y if ecology.habitat.active() and c.action=="surface" else float(spec.min_y)
+		var low: float = ecology.habitat.SURFACE_Y if ecology.habitat.active() and (c.action=="surface" or (life.mode!="view" and ecology.habitat.ice_rest_available(c) and float(c.energy)<45.0)) else float(spec.min_y)
 		var high: float = float(spec.max_y)
 		if extended_backend:
 			var integrated: PackedVector2Array=native_motion.kernel.integrate(p,v,desired,current,speed,local_dt,low,high,int(anchored)|int(migratory)<<1|int(fleeing)<<2)

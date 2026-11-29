@@ -526,7 +526,7 @@ func step(sim,eco) -> void:
 		var offset:=int(clock/120.0)%maxi(1,candidates.size())
 		for j in range(candidates.size()):
 			var sid: String=candidates[(offset+j)%candidates.size()]
-			if not sim.regional_available(sid) or REGIONAL_PROFILES.has(sid) or sim.population_managed.has(sid) or sim.installed_specs.has(sid) or (not sim.bootstrap_config.is_empty() and not sim.bootstrap_config.get("seedSpecies",[]).has(sid)):
+			if not sim.regional_available(sid) or (REGIONAL_PROFILES.has(sid) and sim.bootstrap_config.is_empty()) or sim.population_managed.has(sid) or sim.installed_specs.has(sid) or (not sim.bootstrap_config.is_empty() and not sim.bootstrap_config.get("seedSpecies",[]).has(sid)):
 				continue
 			var spec: Dictionary=definitions[sid]
 			var count: int=int(counts.get(sid,0))

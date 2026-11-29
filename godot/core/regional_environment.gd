@@ -24,10 +24,13 @@ var migration_windows:int=0
 var migration_window:bool=false
 const Column=preload("res://core/water_column.gd")
 var column=Column.new()
+var route_phase:float=0.0
+const ICE_REST=["ringed_seal","bearded_seal","harp_seal","hooded_seal","weddell_seal","crabeater_seal","leopard_seal","emperor_penguin","walrus"]
 func clear() -> void:
 	biome=""
 	profile={}
 	column.clear()
+	route_phase=0.0
 	clock=0.0
 	event=""
 	event_until=0.0
@@ -115,16 +118,25 @@ func sync_column(eco) -> void:
 		column.reconcile(float(eco.nutrients))
 func breath_limit(spec:Dictionary) -> float:
 	# Deliberately conservative game dive intervals; not measured apnea limits.
-	if spec.shape=="sperm": return 120.0
-	if spec.shape in ["orca","whale","humpback","pilot","turtle"]: return 100.0
-	return 65.0
+	var intervals:Dictionary={"sperm_whale":240.0,"bowhead_whale":180.0,"blue_whale":160.0,"humpback_whale":150.0,"orca":120.0,"emperor_penguin":100.0,"ringed_seal":100.0,"beluga":110.0,"narwhal":120.0,"sea_otter":50.0,"dugong":80.0}
+	return float(intervals.get(spec.id,120.0 if spec.shape in ["whale","humpback","pilot","turtle"] else 75.0))
 func needs_air(c:Dictionary) -> bool:
-	return active() and Behavior.BREATHERS.has(c.spec.shape) and float(c.get("air_seconds",0.0))>=breath_limit(c.spec)*0.6
+	if not active() or not Behavior.BREATHERS.has(c.spec.shape):
+		return false
+	var distance:float=Vector2(c.pos).distance_to(Vector2(surface_x(c.pos.x),SURFACE_Y))
+	var travel:=distance/maxf(5.0,float(c.spec.speed)*0.65)
+	return float(c.get("air_seconds",0.0))+travel>=breath_limit(c.spec)*0.75 or float(c.get("air_recovery",0.0))>0.0
 func air_step(c:Dictionary,p:Vector2,dt:float,natural:bool) -> void:
 	if not active() or not Behavior.BREATHERS.has(c.spec.shape):
 		return
 	var exposed:bool=has_surface() and p.y<=SURFACE_Y+14.0 and surface_open(p.x)
-	c.air_seconds=0.0 if exposed else minf(600.0,float(c.get("air_seconds",0.0))+dt)
+	if exposed:
+		if float(c.get("air_seconds",0.0))>0.0:
+			c.air_recovery=3.0
+		c.air_seconds=0.0
+		c.air_recovery=maxf(0.0,float(c.get("air_recovery",0.0))-dt)
+	else:
+		c.air_seconds=minf(600.0,float(c.get("air_seconds",0.0))+dt)
 	if natural and float(c.air_seconds)>breath_limit(c.spec):
 		c.stress=minf(100.0,float(c.stress)+dt*0.3)
 		c.health=maxf(minf(1.0,float(c.health)),float(c.health)-dt*0.05)
@@ -132,10 +144,14 @@ func can_reside(spec:Dictionary) -> bool:
 	if not active():
 		return true
 	return has_surface() or not Behavior.BREATHERS.has(spec.shape)
+func ice_rest_available(c:Dictionary) -> bool:
+	return active() and has_surface() and sea_ice>=0.25 and ICE_REST.has(c.spec.id)
+func ice_rest_target(c:Dictionary) -> Vector2:
+	return Vector2(640.0,SURFACE_Y) if ice_rest_available(c) else c.pos
 func seasonal_goal(c:Dictionary) -> float:
 	if not active() or not migration_window or not Behavior.MIGRATORY.has(c.spec.shape):
 		return 0.0
-	return 1.0 if seasonal>=0.0 else -1.0
+	return 1.0 if route_phase<0.5 else -1.0
 func step(sim,eco,dt:float) -> void:
 	if not active() or not is_finite(dt) or dt<=0.0 or sim.life.mode=="view" or not eco.environment_enabled:
 		return
@@ -177,6 +193,8 @@ func step(sim,eco,dt:float) -> void:
 	if window and not migration_window:
 		migration_windows+=1
 	migration_window=window
+	if window:
+		route_phase=fposmod(route_phase+dt/(DAY*7.0),1.0)
 	if not has_surface() and bal.migration_enabled:
 		var snow:float=float(profile.runtime.marineSnow)*dt/10.0*(3.0 if event=="snow_pulse" else 1.0)
 		eco.add_waste(Vector2(640.0,540.0),snow,"marine_snow") # arriving at the bottom of the represented water column
@@ -192,7 +210,7 @@ func step(sim,eco,dt:float) -> void:
 			bal.ledger.add("detritusScavenged",transfer)
 			snow_recycled+=transfer
 func state() -> Dictionary:
-	return {"revision":1,"biomeId":biome,"clock":clock,"event":event,"eventUntil":event_until,"eventCount":event_count,"nextEvent":next_event,"seaIce":sea_ice,"daylight":daylight,"seasonal":seasonal,"snowImported":snow_imported,"snowRecycled":snow_recycled,"migrationWindows":migration_windows,"migrationWindow":migration_window,"waterColumn":column.rows.duplicate(true)}
+	return {"revision":1,"biomeId":biome,"clock":clock,"event":event,"eventUntil":event_until,"eventCount":event_count,"nextEvent":next_event,"seaIce":sea_ice,"daylight":daylight,"seasonal":seasonal,"snowImported":snow_imported,"snowRecycled":snow_recycled,"migrationWindows":migration_windows,"migrationWindow":migration_window,"waterColumn":column.rows.duplicate(true),"routePhase":route_phase}
 func restore(raw:Variant,id:String) -> bool:
 	clear()
 	if not configure(id):
@@ -222,11 +240,16 @@ func restore(raw:Variant,id:String) -> bool:
 	snow_recycled=float(recycled)
 	migration_windows=int(raw.migrationWindows)
 	migration_window=raw.migrationWindow
+	var phase:Variant=raw.get("routePhase",0.0)
+	if not (phase is int or phase is float) or not is_finite(float(phase)) or phase<0.0 or phase>=1.0:
+		return false
+	route_phase=float(phase)
 	return true
 func summary() -> Dictionary:
 	var out:=state()
 	out.surfaceAccess=has_surface()
 	out.openingHalfWidth=opening_half_width()
+	out.iceRestAvailable=has_surface() and sea_ice>=0.25
 	out.depthMin=float(profile.depthMeters[0]) if active() else 0.0
 	out.depthMax=float(profile.depthMeters[1]) if active() else 0.0
 	out.model="provisional_game_environment"
