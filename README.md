@@ -69,3 +69,6 @@ Build optional Godot 4.3 native kernel on Linux: `sudo apt install -y g++ scons 
 
 ## Thermal and mobile graphics
 Owner-only Graphics Service 0060 allows live quality, atlas, dynamic resolution and base internal resolution changes. Settings survive restart/OTA. See docs/GRAPHICS_PROTOCOL_V1.md and docs/PI_PERF_081_100.md. Native API 2 adds food/prey lookup and movement integration; rebuild native library or install signed ARM64 release. Set NEONOCEAN_NATIVE_EXTENDED=0 for previous native path.
+
+## Low-memory boards (up to 2 GiB)
+The Linux supervisor detects MemTotal <= 2 GiB and defaults to six cached poses per creature shape instead of twelve, 640x360 internal render size, adaptive resolution and separate textures (no CPU-backed atlas pages by default). The 30 Hz world simulation, population, AI and persistence are unchanged. Explicit environment settings and saved graphics settings are respected. Set `NEONOCEAN_LOW_MEMORY=0` to disable the reduced pose cache, or `=1` to force it. Health JSON includes `lowMemory` and `cacheFrameStride`. Compare RSS, swap, FPS and dropped simulation seconds on real hardware before declaring a board supported.

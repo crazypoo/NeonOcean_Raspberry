@@ -6,8 +6,28 @@ from unittest.mock import patch
 from types import SimpleNamespace
 from deployment.switch_release import switch
 from deployment.diagnostics import collect
+from deployment.supervisor import configure_memory_profile
 
 class DeploymentTests(unittest.TestCase):
+    def test_low_memory_defaults(self):
+        for total in (420000, 950000, 1900000, 2097152):
+            env={}
+            configure_memory_profile(env, f"MemTotal: {total} kB\n")
+            self.assertEqual(env, {"NEONOCEAN_LOW_MEMORY":"1","NEONOCEAN_INTERNAL_SCALE":"0.5",
+                                   "NEONOCEAN_DYNAMIC_SCALE":"1","NEONOCEAN_ATLAS":"0"})
+        for sample in ("", "MemTotal: bad kB", "MemTotal: 3900000 kB"):
+            env={}
+            configure_memory_profile(env, sample)
+            self.assertEqual(env,{})
+        env={"NEONOCEAN_LOW_MEMORY":"0"}
+        configure_memory_profile(env,"MemTotal: 1900000 kB")
+        self.assertEqual(env,{"NEONOCEAN_LOW_MEMORY":"0"})
+        env={"NEONOCEAN_ATLAS":"1","NEONOCEAN_DYNAMIC_SCALE":"0","NEONOCEAN_INTERNAL_SCALE":"0.75"}
+        configure_memory_profile(env,"MemTotal: 1900000 kB")
+        self.assertEqual(env["NEONOCEAN_ATLAS"],"1")
+        self.assertEqual(env["NEONOCEAN_DYNAMIC_SCALE"],"0")
+        self.assertEqual(env["NEONOCEAN_INTERNAL_SCALE"],"0.75")
+
     def test_release_switch_rollback(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp)

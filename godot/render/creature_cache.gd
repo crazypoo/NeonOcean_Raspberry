@@ -13,6 +13,8 @@ var generation_us:=0
 var failed:=false
 var resolved_key: String=""
 var active_tier: int=-1
+# Low-memory mode retains every shape, but caches six animation poses instead of twelve.
+var frame_stride: int=1
 var atlas_enabled:=false
 const ATLAS_CELL=212
 const ATLAS_SIZE=848
@@ -29,6 +31,7 @@ func frequency(shape: String) -> float:
 	return 7.0
 
 func request(shape: String,frame: int,tier: int) -> Texture2D:
+	frame=quantize_frame(frame)
 	if active_tier!=tier:
 		textures.clear()
 		stripe_textures.clear()
@@ -103,6 +106,10 @@ func svg_for(strokes: Array[Dictionary],tier: int,stripes: bool) -> String:
 			svg+='<polyline points="%s" fill="none" stroke="#ffffff" stroke-width="%.2f" stroke-opacity="%.2f" stroke-linecap="round" stroke-linejoin="round"/>' % [coords,layer.x,layer.y]
 	return svg+"</svg>"
 
+func quantize_frame(frame: int) -> int:
+	var stride:=clampi(frame_stride,1,2)
+	return posmod(frame,FRAMES)-posmod(frame,stride)
+
 func frame_for(shape: String,time: float,phase: float) -> int:
 	var rate: float=frequency(shape)
 	if shape in ["squid","jelly","anemone"]:
@@ -113,7 +120,7 @@ func frame_for(shape: String,time: float,phase: float) -> int:
 		rate=1.2
 	elif shape in ["crab","hermit"]:
 		rate=8.0
-	return int(floor(fposmod(time*rate+phase,TAU)*FRAMES/TAU))%FRAMES
+	return quantize_frame(int(floor(fposmod(time*rate+phase,TAU)*FRAMES/TAU)))
 
 # Optional small atlas pages. Updates upload one page only when a new animation frame is baked.
 # 2px transparent border prevents sampling adjacent sprites; default separate textures remain available.

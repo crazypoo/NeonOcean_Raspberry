@@ -25,6 +25,18 @@ func _initialize() -> void:
 			push_error("empty pixels "+shape)
 			quit(1)
 			return
+	cache.frame_stride=2
+	for frame in range(Cache.FRAMES):
+		if cache.quantize_frame(frame)!=frame-frame%2:
+			push_error("low-memory pose quantization")
+			quit(1)
+			return
+	cache.frame_stride=1
+	for frame in range(Cache.FRAMES):
+		if cache.quantize_frame(frame)!=frame:
+			push_error("standard pose quantization")
+			quit(1)
+			return
 	var root:=Node2D.new()
 	get_root().add_child(root)
 	root.scale=Vector2(0.5,0.5)

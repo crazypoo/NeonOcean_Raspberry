@@ -10,9 +10,32 @@ from pathlib import Path
 from services.neonpack import atomic_json
 from .thermal import Thermal
 
+def configure_memory_profile(env, meminfo=None):
+    """Conservative defaults for boards with up to 2 GiB installed RAM.
+    Explicit operator settings win; no changes to simulation or stored world.
+    """
+    if meminfo is None:
+        try:
+            meminfo=Path("/proc/meminfo").read_text()
+        except OSError:
+            meminfo=""
+    total=0
+    for line in meminfo.splitlines():
+        if line.startswith("MemTotal:"):
+            try: total=int(line.split()[1])
+            except (IndexError,ValueError): pass
+            break
+    if 0<total<=2*1024*1024:
+        env.setdefault("NEONOCEAN_LOW_MEMORY","1")
+    if env.get("NEONOCEAN_LOW_MEMORY")=="1":
+        env.setdefault("NEONOCEAN_INTERNAL_SCALE","0.5")
+        env.setdefault("NEONOCEAN_DYNAMIC_SCALE","1")
+        env.setdefault("NEONOCEAN_ATLAS","0")
+
 def run(ble=False,headless=False,extra=()):
     repo=Path(__file__).resolve().parents[1]
     env=os.environ.copy()
+    configure_memory_profile(env)
     base=Path(env.get("XDG_DATA_HOME",Path.home()/".local/share"))/"neonocean"
     for key,child in (("WORLD","world"),("SCENE","scenes"),("OTA","ota"),("BINDING","binding"),("GRAPHICS","graphics"),("ECOLOGY","ecology")):
         env.setdefault("NEONOCEAN_"+key+"_ROOT",str(base/child))
