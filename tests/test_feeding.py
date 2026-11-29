@@ -22,6 +22,27 @@ class FeedingTests(unittest.TestCase):
         raw = DATA_FRAME.pack(1, op, sid, seq, total, x, 90, 0)
         return ACK_FRAME.unpack(self.feed.handle(owner, raw))
 
+    def test_world_epoch_fences_begin_and_stream(self):
+        import struct
+        context={"worldId":"legacy","worldEpoch":7}
+        calls=[]
+        def drop(rid,kind,count,x,context):
+            calls.append((count,dict(context)))
+            return count
+        self.feed=Feeding(drop,lambda:self.now,world_context=lambda:dict(context))
+        self.assertEqual(self.begin()[3],INVALID)
+        def scoped(sid,epoch):
+            return ACK_FRAME.unpack(self.feed.handle("phone",BEGIN_FRAME.pack(1,BEGIN,sid,0)+struct.pack("<I",epoch)))[3]
+        self.assertEqual(scoped(1,6),EXPIRED)
+        self.assertEqual(scoped(1,7),OK)
+        self.assertEqual(self.data(1,2)[3],OK)
+        self.assertEqual(calls,[(2,{"worldId":"legacy","worldEpoch":7})])
+        context.update(worldId="other",worldEpoch=8)
+        self.assertEqual(self.data(2,4)[3],EXPIRED)
+        self.assertEqual(len(calls),1)
+        self.assertEqual(scoped(2,7),EXPIRED)
+        self.assertEqual(scoped(2,8),OK)
+
     def test_cumulative_and_duplicates(self):
         self.assertEqual(self.begin()[3], OK)
         first = self.data(1, 6)
