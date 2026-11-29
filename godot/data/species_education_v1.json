@@ -7,476 +7,736 @@
       "title": "Pelagic fish",
       "url": "https://oceanservice.noaa.gov/facts/pelagic.html",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "gills": {
       "organization": "NOAA National Ocean Service",
       "title": "Are dolphins fish?",
       "url": "https://oceanservice.noaa.gov/facts/dolphin.html",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "sharks": {
       "organization": "Smithsonian Ocean",
       "title": "Sharks",
       "url": "https://ocean.si.edu/ocean-life/sharks-rays/sharks",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "filter": {
       "organization": "Smithsonian Ocean",
       "title": "Filtering Giants",
       "url": "https://ocean.si.edu/ocean-life/sharks-rays/filtering-giants",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "whales": {
       "organization": "NOAA Fisheries",
       "title": "Whales",
       "url": "https://www.fisheries.noaa.gov/whales",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "seals": {
       "organization": "NOAA Fisheries",
       "title": "Seals and Sea Lions",
       "url": "https://www.fisheries.noaa.gov/seals-sea-lions",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "mammals": {
       "organization": "NOAA Fisheries",
       "title": "Marine Mammal Protection",
       "url": "https://www.fisheries.noaa.gov/topic/marine-mammal-protection",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "penguins": {
       "organization": "Australian Antarctic Program",
       "title": "Penguins",
       "url": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "polarfood": {
       "organization": "Australian Antarctic Program",
       "title": "Antarctic food web",
       "url": "https://www.antarctica.gov.au/about-antarctica/animals/food-web/",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "polar_seals": {
       "organization": "Australian Antarctic Program",
       "title": "Seals and sea lions",
       "url": "https://www.antarctica.gov.au/about-antarctica/animals/seals/",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "polar_fish": {
       "organization": "Australian Antarctic Program",
       "title": "Antarctic fish",
       "url": "https://www.antarctica.gov.au/about-antarctica/animals/fish/",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "ceph": {
       "organization": "Smithsonian Ocean",
       "title": "Cephalopods",
       "url": "https://ocean.si.edu/ocean-life/invertebrates/octopuses-squids-and-relatives",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "jelly": {
       "organization": "Smithsonian Ocean",
       "title": "Jellyfish and Comb Jellies",
       "url": "https://ocean.si.edu/ocean-life/invertebrates/jellyfish-and-comb-jellies",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "echino": {
       "organization": "Smithsonian Ocean",
       "title": "Echinoderms",
       "url": "https://ocean.si.edu/ocean-life/invertebrates/sea-stars-urchins-and-relatives",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "crust": {
       "organization": "Smithsonian Ocean",
       "title": "The Porcelain Crab",
       "url": "https://ocean.si.edu/holding-tank/beaches/porcelain-crab",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "bivalve": {
       "organization": "NOAA National Ocean Service",
       "title": "Bivalve mollusks",
       "url": "https://oceanservice.noaa.gov/facts/bivalve.html",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "snail": {
       "organization": "Smithsonian Ocean",
       "title": "Angels of the Sea",
       "url": "https://ocean.si.edu/ocean-life/invertebrates/angels-sea",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "coral": {
       "organization": "NOAA National Ocean Service",
       "title": "Are corals animals or plants?",
       "url": "https://oceanservice.noaa.gov/facts/coral.html",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "anemone": {
       "organization": "NOAA Ocean Exploration",
       "title": "Anemones and Shrimp",
       "url": "https://oceanexplorer.noaa.gov/multimedia/anemones-and-shrimp/",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "turtles": {
       "organization": "NOAA Fisheries",
       "title": "Sea turtle facts",
       "url": "https://www.fisheries.noaa.gov/feature-story/7-sea-turtle-facts-ocean-lover",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "phyto": {
       "organization": "NOAA National Ocean Service",
       "title": "Phytoplankton",
       "url": "https://oceanservice.noaa.gov/facts/phyto.html",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "plankton": {
       "organization": "NOAA National Ocean Service",
       "title": "Plankton",
       "url": "https://oceanservice.noaa.gov/facts/plankton.html",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "kelp": {
       "organization": "NOAA National Ocean Service",
       "title": "Kelp forests",
       "url": "https://oceanservice.noaa.gov/facts/kelp.html",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "seagrass": {
       "organization": "Smithsonian Ocean",
       "title": "Seagrass and Seagrass Beds",
       "url": "https://ocean.si.edu/ocean-life/plants-algae/seagrass-and-seagrass-beds",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "vent": {
       "organization": "Smithsonian Ocean",
       "title": "The Deep Sea",
       "url": "https://ocean.si.edu/ecosystems/deep-sea/deep-sea",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "seahorse": {
       "organization": "NOAA National Ocean Service",
       "title": "Seahorse reproduction",
       "url": "https://oceanservice.noaa.gov/facts/seahorse.html",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "krill": {
       "organization": "Australian Antarctic Program",
       "title": "Antarctic krill",
       "url": "https://www.antarctica.gov.au/about-antarctica/animals/krill/",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "group-reference"
     },
     "species_blue_whale": {
       "organization": "NOAA Fisheries",
       "title": "blue whale",
       "url": "https://www.fisheries.noaa.gov/species/blue-whale",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_orca": {
       "organization": "NOAA Fisheries",
       "title": "killer whale",
       "url": "https://www.fisheries.noaa.gov/species/killer-whale",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_humpback_whale": {
       "organization": "NOAA Fisheries",
       "title": "humpback whale",
       "url": "https://www.fisheries.noaa.gov/species/humpback-whale",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_sperm_whale": {
       "organization": "NOAA Fisheries",
       "title": "sperm whale",
       "url": "https://www.fisheries.noaa.gov/species/sperm-whale",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_bowhead_whale": {
       "organization": "NOAA Fisheries",
       "title": "bowhead whale",
       "url": "https://www.fisheries.noaa.gov/species/bowhead-whale",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_north_atlantic_right_whale": {
       "organization": "NOAA Fisheries",
       "title": "north atlantic right whale",
       "url": "https://www.fisheries.noaa.gov/species/north-atlantic-right-whale",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_beluga": {
       "organization": "NOAA Fisheries",
       "title": "beluga whale",
       "url": "https://www.fisheries.noaa.gov/species/beluga-whale",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_hawaiian_monk_seal": {
       "organization": "NOAA Fisheries",
       "title": "hawaiian monk seal",
       "url": "https://www.fisheries.noaa.gov/species/hawaiian-monk-seal",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_atlantic_cod": {
       "organization": "NOAA Fisheries",
       "title": "atlantic cod",
       "url": "https://www.fisheries.noaa.gov/species/atlantic-cod",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_pacific_bluefin_tuna": {
       "organization": "NOAA Fisheries",
       "title": "pacific bluefin tuna",
       "url": "https://www.fisheries.noaa.gov/species/pacific-bluefin-tuna",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_green_sea_turtle": {
       "organization": "NOAA Fisheries",
       "title": "green turtle",
       "url": "https://www.fisheries.noaa.gov/species/green-turtle",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_hawksbill_turtle": {
       "organization": "NOAA Fisheries",
       "title": "hawksbill turtle",
       "url": "https://www.fisheries.noaa.gov/species/hawksbill-turtle",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_oceanic_manta": {
       "organization": "NOAA Fisheries",
       "title": "giant manta ray",
       "url": "https://www.fisheries.noaa.gov/species/giant-manta-ray",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_emperor_penguin": {
       "organization": "Australian Antarctic Program",
       "title": "emperor-penguin",
       "url": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/emperor-penguin/",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_adelie_penguin": {
       "organization": "Australian Antarctic Program",
       "title": "adelie-penguin",
       "url": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/adelie-penguin/",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_chinstrap_penguin": {
       "organization": "Australian Antarctic Program",
       "title": "chinstrap-penguin",
       "url": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/chinstrap-penguin/",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_antarctic_krill": {
       "organization": "Australian Antarctic Program",
       "title": "Antarctic krill",
       "url": "https://www.antarctica.gov.au/about-antarctica/animals/krill/",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_pacific_halibut": {
       "organization": "NOAA Fisheries",
       "title": "pacific halibut",
       "url": "https://www.fisheries.noaa.gov/species/pacific-halibut",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_chum_salmon": {
       "organization": "NOAA Fisheries",
       "title": "chum salmon",
       "url": "https://www.fisheries.noaa.gov/species/chum-salmon",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_atlantic_herring": {
       "organization": "NOAA Fisheries",
       "title": "atlantic herring",
       "url": "https://www.fisheries.noaa.gov/species/atlantic-herring",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_atlantic_mackerel": {
       "organization": "NOAA Fisheries",
       "title": "atlantic mackerel",
       "url": "https://www.fisheries.noaa.gov/species/atlantic-mackerel",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_haddock": {
       "organization": "NOAA Fisheries",
       "title": "haddock",
       "url": "https://www.fisheries.noaa.gov/species/haddock",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_american_lobster": {
       "organization": "NOAA Fisheries",
       "title": "american lobster",
       "url": "https://www.fisheries.noaa.gov/species/american-lobster",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_caribbean_spiny_lobster": {
       "organization": "NOAA Fisheries",
       "title": "caribbean spiny lobster",
       "url": "https://www.fisheries.noaa.gov/species/caribbean-spiny-lobster",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_atlantic_sea_scallop": {
       "organization": "NOAA Fisheries",
       "title": "atlantic sea scallop",
       "url": "https://www.fisheries.noaa.gov/species/atlantic-sea-scallop",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_queen_conch": {
       "organization": "NOAA Fisheries",
       "title": "queen conch",
       "url": "https://www.fisheries.noaa.gov/species/queen-conch",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_atlantic_goliath_grouper": {
       "organization": "NOAA Fisheries",
       "title": "atlantic goliath grouper",
       "url": "https://www.fisheries.noaa.gov/species/atlantic-goliath-grouper",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_pacific_sardine": {
       "organization": "NOAA Fisheries",
       "title": "pacific sardine",
       "url": "https://www.fisheries.noaa.gov/species/pacific-sardine",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_harbor_porpoise": {
       "organization": "NOAA Fisheries",
       "title": "harbor porpoise",
       "url": "https://www.fisheries.noaa.gov/species/harbor-porpoise",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_pacific_white_sided_dolphin": {
       "organization": "NOAA Fisheries",
       "title": "pacific white sided dolphin",
       "url": "https://www.fisheries.noaa.gov/species/pacific-white-sided-dolphin",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_california_sea_lion": {
       "organization": "NOAA Fisheries",
       "title": "california sea lion",
       "url": "https://www.fisheries.noaa.gov/species/california-sea-lion",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_gray_seal": {
       "organization": "NOAA Fisheries",
       "title": "gray seal",
       "url": "https://www.fisheries.noaa.gov/species/gray-seal",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_ringed_seal": {
       "organization": "NOAA Fisheries",
       "title": "ringed seal",
       "url": "https://www.fisheries.noaa.gov/species/ringed-seal",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_bearded_seal": {
       "organization": "NOAA Fisheries",
       "title": "bearded seal",
       "url": "https://www.fisheries.noaa.gov/species/bearded-seal",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_harp_seal": {
       "organization": "NOAA Fisheries",
       "title": "harp seal",
       "url": "https://www.fisheries.noaa.gov/species/harp-seal",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_crabeater_seal": {
       "organization": "Australian Antarctic Program",
       "title": "crabeater seal",
       "url": "https://www.antarctica.gov.au/about-antarctica/animals/seals/crabeater-seal/",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_leopard_seal": {
       "organization": "Australian Antarctic Program",
       "title": "leopard seal",
       "url": "https://www.antarctica.gov.au/about-antarctica/animals/seals/leopard-seal/",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_weddell_seal": {
       "organization": "Australian Antarctic Program",
       "title": "weddell seal",
       "url": "https://www.antarctica.gov.au/about-antarctica/animals/seals/weddell-seal/",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_southern_elephant_seal": {
       "organization": "Australian Antarctic Program",
       "title": "southern elephant seal",
       "url": "https://www.antarctica.gov.au/about-antarctica/animals/seals/elephant-seal/",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_antarctic_toothfish": {
       "organization": "Australian Antarctic Program",
       "title": "antarctic toothfish",
       "url": "https://www.antarctica.gov.au/about-antarctica/animals/fish/",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
     },
     "species_mackerel_icefish": {
       "organization": "Australian Antarctic Program",
       "title": "mackerel icefish",
       "url": "https://www.antarctica.gov.au/about-antarctica/animals/fish/",
       "checkedAt": "2026-11-29",
-      "use": "original factual summary; no third-party media or copied database"
+      "use": "original factual summary; no third-party media or copied database",
+      "role": "species-profile"
+    },
+    "species_antarctic_silverfish": {
+      "organization": "Australian Antarctic Program",
+      "title": "Antarctic fish",
+      "url": "https://www.antarctica.gov.au/about-antarctica/animals/fish/",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_antarctic_silverfish_research": {
+      "organization": "Australian Government, State of the Environment",
+      "title": "Living environment: Antarctica",
+      "url": "https://soe.dcceew.gov.au/antarctica/environment/living-environment",
+      "role": "research",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_arctic_char": {
+      "organization": "Fisheries and Oceans Canada",
+      "title": "Arctic Char",
+      "url": "https://www.dfo-mpo.gc.ca/species-especes/profiles-profils/arctic-char-omble-chevalier-eng.html",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_arctic_cod": {
+      "organization": "NOAA Fisheries",
+      "title": "Arctic Cod: Age and Growth Research",
+      "url": "https://www.fisheries.noaa.gov/resource/document/arctic-cod-boreogadus-saida-age-and-growth-research",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_atlantic_bluefin_tuna": {
+      "organization": "NOAA Fisheries",
+      "title": "Western Atlantic Bluefin Tuna",
+      "url": "https://www.fisheries.noaa.gov/species/western-atlantic-bluefin-tuna",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_black_rockfish": {
+      "organization": "Washington Department of Fish and Wildlife",
+      "title": "Black Rockfish",
+      "url": "https://wdfw.wa.gov/species-habitats/species/sebastes-melanops",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_california_sheephead": {
+      "organization": "Aquarium of the Pacific",
+      "title": "California Sheephead",
+      "url": "https://www.aquariumofpacific.org/onlinelearningcenter/species/california_sheephead",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_capelin": {
+      "organization": "Fisheries and Oceans Canada",
+      "title": "Atlantic Capelin",
+      "url": "https://www.dfo-mpo.gc.ca/species-especes/profiles-profils/capelin-capelan-eng.html",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_common_octopus": {
+      "organization": "U.S. Geological Survey",
+      "title": "Common Octopus: Nonindigenous Aquatic Species Profile",
+      "url": "https://nas.er.usgs.gov/queries/FactSheet.aspx?speciesID=2343",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_common_octopus_id": {
+      "organization": "United Kingdom Marine Management Organisation",
+      "title": "Common octopus identification card",
+      "url": "https://assets.publishing.service.gov.uk/media/6a845f653d82f78d5c5144c1/MMO_species_ID_card_-_octopus.pdf",
+      "role": "research",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_crown_of_thorns": {
+      "organization": "Smithsonian Ocean",
+      "title": "Crown of Thorns Starfish",
+      "url": "https://ocean.si.edu/ocean-life/invertebrates/crown-thorns-starfish",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_crystal_krill": {
+      "organization": "Commission for the Conservation of Antarctic Marine Living Resources",
+      "title": "Common by-catch species in CCAMLR: Crystal krill",
+      "url": "https://www.ccamlr.org/en/system/files/e-CCAMLR%20Bycatch%20Guide%20Low%20Res_2019%20Update.pdf",
+      "role": "research",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_dugong": {
+      "organization": "Convention on the Conservation of Migratory Species",
+      "title": "Dugong facts",
+      "url": "https://dugong.cms.int/species/dugong-facts",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_european_hake": {
+      "organization": "European Commission EUMOFA",
+      "title": "European Hake",
+      "url": "https://fishery-aquaculture-market-observatory.ec.europa.eu/en/country-and-species-profiles/species-profiles/european-hake",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_garibaldi": {
+      "organization": "Aquarium of the Pacific",
+      "title": "Garibaldi",
+      "url": "https://www.aquariumofpacific.org/onlinelearningcenter/species/garabaldi/",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_gentoo_penguin": {
+      "organization": "Australian Antarctic Program",
+      "title": "Gentoo penguin",
+      "url": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/gentoo-penguin/",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_giant_pacific_octopus": {
+      "organization": "Monterey Bay Aquarium",
+      "title": "Giant Pacific octopus",
+      "url": "https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/giant-pacific-octopus",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_giant_squid": {
+      "organization": "Smithsonian Ocean",
+      "title": "Giant Squid",
+      "url": "https://ocean.si.edu/ocean-life/invertebrates/giant-squid",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_giant_tiger_prawn": {
+      "organization": "Food and Agriculture Organization of the United Nations",
+      "title": "Penaeus monodon: Cultured aquatic species information programme",
+      "url": "https://www.fao.org/fishery/docs/DOCUMENT/aquaculture/CulturedSpecies/file/en/en_gianttigerprawn.htm",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_giant_trevally": {
+      "organization": "Australian Museum",
+      "title": "Giant Trevally",
+      "url": "https://australian.museum/learn/animals/fishes/giant-trevally-caranx-ignobilis-forsskal-1775/",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_greenland_shark": {
+      "organization": "NOAA Ocean Service",
+      "title": "How long do Greenland sharks live?",
+      "url": "https://oceanservice.noaa.gov/facts/greenland-shark.html",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_hooded_seal": {
+      "organization": "Government of Northwest Territories",
+      "title": "Hooded Seal: NWT Species Search",
+      "url": "https://www.gov.nt.ca/species-search/cystophora-cristata",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_hooded_seal_research": {
+      "organization": "Arctic Genomics",
+      "title": "Hooded Seal",
+      "url": "https://arcticgenomics.org/species/hooded-seal/",
+      "role": "research",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_humphead_wrasse": {
+      "organization": "Australian Museum",
+      "title": "Humphead Maori Wrasse",
+      "url": "https://australian.museum/learn/animals/fishes/humphead-maori-wrasse-cheilinus-undulatus/",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
     }
   },
   "groups": {

@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 ROOT=Path(__file__).resolve().parents[1]/"godot/data"
 LANG={"en","zh-Hans","zh-Hant"}
 FIELDS={"habitat","diet","reproduction","lifespan","curiosity","conservation"}
-HOSTS={"www.fisheries.noaa.gov","oceanservice.noaa.gov","oceanexplorer.noaa.gov","ocean.si.edu","www.antarctica.gov.au"}
+HOSTS=["www.fisheries.noaa.gov","oceanservice.noaa.gov","oceanexplorer.noaa.gov","ocean.si.edu","www.antarctica.gov.au","soe.dcceew.gov.au","www.dfo-mpo.gc.ca","wdfw.wa.gov","www.aquariumofpacific.org","nas.er.usgs.gov","assets.publishing.service.gov.uk","www.ccamlr.org","dugong.cms.int","fishery-aquaculture-market-observatory.ec.europa.eu","www.montereybayaquarium.org","www.fao.org","www.australian.museum","australian.museum","www.gov.nt.ca","arcticgenomics.org","researcharchive.calacademy.org","doi.org","www.marinemammals.in","www.nhm.at","www.cms.int","www.floridamuseum.ufl.edu","www.canada.ca","www.fws.gov","pmc.ncbi.nlm.nih.gov","helcom.fi","www.adfg.alaska.gov"]
 
 class EducationTests(unittest.TestCase):
     def test_coverage_and_scope(self):
