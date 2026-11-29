@@ -2884,7 +2884,43 @@
     },
     "humphead_wrasse": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Crassilabrus undulatus",
+      "source": "species_humphead_wrasse",
+      "taxonomySource": "species_humphead_wrasse_taxonomy",
+      "facts": {
+        "habitat": {
+          "en": "Lives on tropical Indo-Pacific coral reefs, including steep outer reef slopes and lagoon reefs.",
+          "zh-Hans": "生活在印度洋—太平洋热带珊瑚礁，包括陡峭的外礁坡和潟湖礁。",
+          "zh-Hant": "生活在印度洋—太平洋热带珊瑚礁，包括陡峭的外礁坡和潟湖礁。"
+        },
+        "diet": {
+          "en": "Feeds on mollusks, fishes, sea urchins, crustaceans and other invertebrates.",
+          "zh-Hans": "以软体动物、鱼、海胆、甲壳动物和其他无脊椎动物为食。",
+          "zh-Hant": "以软体动物、鱼、海胆、甲壳动物和其他无脊椎动物为食。"
+        },
+        "curiosity": {
+          "en": "Adults develop a prominent hump on the forehead; juveniles look very different.",
+          "zh-Hans": "成鱼额头会长出明显的隆起；幼鱼的外观与成鱼差别很大。",
+          "zh-Hant": "成鱼额头会长出明显的隆起；幼鱼的外观与成鱼差别很大。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_humphead_wrasse"
+        ],
+        "diet": [
+          "species_humphead_wrasse"
+        ],
+        "curiosity": [
+          "species_humphead_wrasse"
+        ]
+      },
+      "taxonomyNote": {
+        "en": "Current accepted name: Crassilabrus undulatus. Older sources commonly use Cheilinus undulatus.",
+        "zh-Hans": "目前接受的学名为 Crassilabrus undulatus；较早资料常使用 Cheilinus undulatus。",
+        "zh-Hant": "目前接受的学名为 Crassilabrus undulatus；较早资料常使用 Cheilinus undulatus。"
+      }
     },
     "ice_algae": {
       "group": "phyto",
