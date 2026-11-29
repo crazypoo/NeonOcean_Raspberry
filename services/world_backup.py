@@ -28,7 +28,8 @@ def settled(worlds):
     return state
 
 def allowed_paths(worlds,state):
-    out={MANIFEST}
+    out={MANIFEST,"legacy-settings/scenes/scenes.json","resource-references.json"}
+    out.update("legacy-settings/ecology/"+name for name in POLICIES)
     for uid in {**state["worlds"],**state.get("archived",{})}:
         root=worlds.world_root(uid)
         rel=root.relative_to(worlds.root)
@@ -93,7 +94,7 @@ def locations(source,destination):
     require(not destination.is_relative_to(source) and not source.is_relative_to(destination),"source and destination must be separate")
     return source,destination
 
-def export(source,destination):
+def export(source,destination,legacy_scene_root=None,legacy_ecology_root=None,ota_root=None):
     root,dest=locations(source,destination)
     worlds=Worlds(root)
     with ExitStack() as stack:
@@ -123,6 +124,16 @@ def export(source,destination):
                 if src.name=="world.sqlite3" or not src.exists(): continue
                 require(src.resolve().is_relative_to(root) and src.stat().st_size<=1024*1024,"unsafe policy or bootstrap file")
                 copy_file(src,stage/name)
+            # Explicit optional external roots are copied as data, never as trust.
+            extras={}
+            if legacy_scene_root: extras["legacy-settings/scenes/scenes.json"]=Path(legacy_scene_root)/"scenes.json"
+            if legacy_ecology_root:
+                extras.update({"legacy-settings/ecology/"+name:Path(legacy_ecology_root)/name for name in POLICIES})
+            if ota_root: extras["resource-references.json"]=Path(ota_root)/"registry.json"
+            for name,src in extras.items():
+                if src.exists():
+                    require(src.stat().st_size<=16*1024*1024,"external metadata too large")
+                    copy_file(src,stage/name)
             validate_worlds(stage)
             # Check the source as well: an invalid existing DB must not be
             # interpreted as an intentionally empty world.
@@ -171,7 +182,10 @@ def main():
     parser.add_argument("operation",choices=["export","recover"])
     parser.add_argument("--source",required=True)
     parser.add_argument("--destination",required=True)
+    parser.add_argument("--legacy-scene-root")
+    parser.add_argument("--legacy-ecology-root")
+    parser.add_argument("--ota-root")
     parser.add_argument("--confirm-stopped",action="store_true",required=True)
     args=parser.parse_args()
-    print(export(args.source,args.destination) if args.operation=="export" else recover(args.source,args.destination))
+    print(export(args.source,args.destination,args.legacy_scene_root,args.legacy_ecology_root,args.ota_root) if args.operation=="export" else recover(args.source,args.destination))
 if __name__=="__main__": main()
