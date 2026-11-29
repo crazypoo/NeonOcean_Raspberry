@@ -39,6 +39,32 @@ class WorldTests(unittest.TestCase):
             self.store.db.execute("UPDATE snapshots SET digest='bad'")
         with self.assertRaises(ValueError):
             self.store.load()
+    def test_habitat_snapshot_validation_transport_and_backup(self):
+        legacy=sample()
+        self.store.save(legacy)
+        self.assertNotIn("thermal_acclimation",Device(self.root).query({"op":"individual","uuid":UID})["record"])
+        data=sample()
+        data["world"]["habitat_policy"]="fantasy"
+        data["world"]["creatures"][0]["thermal_acclimation"]=-0.75
+        self.store.save(data)
+        device=Device(self.root)
+        self.assertEqual(device.query({"op":"individual","uuid":UID})["record"]["thermal_acclimation"],-0.75)
+        backup=self.root/"habitat.sqlite3"
+        self.store.backup(backup)
+        self.store.save(legacy)
+        self.store.restore(backup)
+        self.assertEqual(self.store.load()["data"]["world"],data["world"])
+        for invalid in (2.0,-2.0,True,"0.5",None,float("inf"),float("nan")):
+            broken=sample()
+            broken["world"]["creatures"][0]["thermal_acclimation"]=invalid
+            with self.assertRaises(ValueError):
+                self.store.save(broken)
+        broken=sample()
+        broken["world"]["habitat_policy"]="unsupported"
+        with self.assertRaises(ValueError):
+            self.store.save(broken)
+        self.assertEqual(self.store.load()["data"]["world"],data["world"])
+
     def test_backup_restore_reset(self):
         self.store.save(sample(71))
         backup=self.root/"manual.sqlite3"
