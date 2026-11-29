@@ -2227,7 +2227,38 @@
     },
     "dugong": {
       "group": "other_mammal",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Dugong dugon",
+      "source": "species_dugong",
+      "taxonomySource": "species_dugong",
+      "facts": {
+        "habitat": {
+          "en": "Lives in shallow coastal waters across the tropical Indo-West Pacific, where seagrass beds grow.",
+          "zh-Hans": "生活在印度洋—西太平洋热带浅海沿岸，常出现在海草床附近。",
+          "zh-Hant": "生活在印度洋—西太平洋热带浅海沿岸，常出现在海草床附近。"
+        },
+        "diet": {
+          "en": "Feeds mainly on seagrass.",
+          "zh-Hans": "主要以海草为食。",
+          "zh-Hant": "主要以海草为食。"
+        },
+        "curiosity": {
+          "en": "The dugong is the only living marine mammal that is an obligate herbivore.",
+          "zh-Hans": "儒艮是现存唯一完全以植物为食的海洋哺乳动物。",
+          "zh-Hant": "儒艮是现存唯一完全以植物为食的海洋哺乳动物。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_dugong"
+        ],
+        "diet": [
+          "species_dugong"
+        ],
+        "curiosity": [
+          "species_dugong"
+        ]
+      }
     },
     "emperor_penguin": {
       "group": "penguin",
@@ -2254,7 +2285,30 @@
     },
     "european_hake": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Merluccius merluccius",
+      "source": "species_european_hake",
+      "taxonomySource": "species_european_hake",
+      "facts": {
+        "habitat": {
+          "en": "Lives in the Northeast and Eastern-Central Atlantic, Mediterranean and Black Sea.",
+          "zh-Hans": "分布于东北大西洋、东中大西洋、地中海和黑海。",
+          "zh-Hant": "分布于东北大西洋、东中大西洋、地中海和黑海。"
+        },
+        "curiosity": {
+          "en": "It has a large head and strong jaws lined with curved teeth.",
+          "zh-Hans": "它的头部较大，强壮的颌部排列着弯曲的牙齿。",
+          "zh-Hant": "它的头部较大，强壮的颌部排列着弯曲的牙齿。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_european_hake"
+        ],
+        "curiosity": [
+          "species_european_hake"
+        ]
+      }
     },
     "garibaldi": {
       "group": "bony_fish",
@@ -2262,7 +2316,38 @@
     },
     "gentoo_penguin": {
       "group": "penguin",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Pygoscelis papua",
+      "source": "species_gentoo_penguin",
+      "taxonomySource": "species_gentoo_penguin",
+      "facts": {
+        "habitat": {
+          "en": "Breeds on sub-Antarctic islands and the Antarctic Peninsula, usually close to the shore.",
+          "zh-Hans": "在亚南极岛屿和南极半岛繁殖，通常靠近海岸。",
+          "zh-Hant": "在亚南极岛屿和南极半岛繁殖，通常靠近海岸。"
+        },
+        "reproduction": {
+          "en": "Usually lays two eggs; parents share incubation and chick care.",
+          "zh-Hans": "通常产下两枚卵，亲鸟共同孵化并照顾幼鸟。",
+          "zh-Hant": "通常产下两枚卵，亲鸟共同孵化并照顾幼鸟。"
+        },
+        "curiosity": {
+          "en": "It is the third-largest living penguin and has a bright orange-red bill.",
+          "zh-Hans": "它是现存第三大的企鹅，喙呈鲜艳的橙红色。",
+          "zh-Hant": "它是现存第三大的企鹅，喙呈鲜艳的橙红色。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_gentoo_penguin"
+        ],
+        "reproduction": [
+          "species_gentoo_penguin"
+        ],
+        "curiosity": [
+          "species_gentoo_penguin"
+        ]
+      }
     },
     "giant_clam": {
       "group": "bivalve",
