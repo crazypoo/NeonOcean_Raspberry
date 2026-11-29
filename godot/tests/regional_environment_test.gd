@@ -136,6 +136,18 @@ func _initialize() -> void:
 					check(c.air_seconds==0.0 and c.air_recovery>0.0,"air replenished and recovery")
 					h.air_step(c,Vector2(h.surface_x(c.pos.x),35.0),3.0,true)
 					check(c.air_recovery==0.0,"recovery completes")
+					var suffocating:Dictionary=c.duplicate(true)
+					suffocating.health=0.01
+					suffocating.protected=false
+					suffocating.air_seconds=h.breath_limit(c.spec)
+					h.air_step(suffocating,Vector2(640,500),1.0,true,true)
+					check(suffocating.health==0.0 and sim.life.death_reason(suffocating,false,sim.ecology)=="air_deprivation","natural air death and attribution")
+					suffocating=c.duplicate(true)
+					suffocating.health=1.0
+					suffocating.protected=true
+					suffocating.air_seconds=h.breath_limit(c.spec)
+					h.air_step(suffocating,Vector2(640,500),1.0,true,true)
+					check(suffocating.health==1.0 and not suffocating.get("fatal_air_deprivation",false),"protected air floor")
 			check(absf(h.column.total()-sim.ecology.nutrients)<0.0001,"column total")
 			var before:float=h.column.total()
 			h.column.mix()
