@@ -22,6 +22,26 @@ class SceneTests(unittest.TestCase):
     def cmd(self,op,**kwargs):
         return self.scenes.command({"op":op,"revision":self.scenes.state["revision"],**kwargs})
 
+    def test_world_scoped_scene_and_setting(self):
+        from services.worlds import Worlds
+        from unittest.mock import patch
+        self.scenes.worlds=Worlds(self.root/"world")
+        self.scenes.settings=lambda kind,frame: bytes([1,2,3]) if frame is None else frame
+        with patch.dict("os.environ",{"NEONOCEAN_WORLD_ID":"legacy"}):
+            first=self.scenes.command({"op":"list"})
+            context={k:first[k] for k in ("worldId","worldEpoch")}
+            self.assertEqual(self.scenes.command({"op":"world_setting","kind":"mode"})["worldEpoch"],context["worldEpoch"])
+            command={"op":"activate","id":"classic","revision":first["revision"]}
+            with self.assertRaises(Conflict): self.scenes.command(command)
+            self.scenes.worlds.renew_activation()
+            with self.assertRaises(Conflict): self.scenes.command(dict(command,**context))
+            with self.assertRaises(ValueError): self.scenes.command(dict(context,op="world_setting",kind="mode",frame="01010100000000"))
+            current=self.scenes.worlds.context()
+            reply=self.scenes.command(dict(command,**current))
+            self.assertEqual(reply["active"],"classic")
+            self.assertEqual(reply["worldEpoch"],current["worldEpoch"])
+            self.assertEqual(self.scenes.command(dict(current,op="world_setting",kind="mode",frame="01010100000000"))["status"],"01010100000000")
+
     def test_population_command_validation_and_scene_revision(self):
         class Engine:
             def __init__(self):
