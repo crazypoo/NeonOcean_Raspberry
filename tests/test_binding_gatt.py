@@ -109,3 +109,31 @@ class GattTests(unittest.TestCase):
             control.WriteValue(bytes([1,1,2,2,2,0,0,0,0]),{"device":"/peer2"})
         control.WriteValue(bytes([1,1,2,2,2,0,0,0,0]),{"device":"/peer1"})
         self.assertEqual(bytes(status.ReadValue({"device":"/peer1"}))[4],1)
+
+
+    def test_detached_owner_member_and_revocation_policy(self):
+        from services.lan import Tickets
+        a=self.a
+        a.lan=types.SimpleNamespace(tickets=Tickets())
+        owner="public:"+self.peers["/peer1"]["Address"]
+        member="public:"+self.peers["/peer2"]["Address"]
+        token=a.lan.tickets.issue("/peer1",owner,independent=True)
+        self.peers["/peer1"]["Connected"]=False
+        a.disconnected("/peer1")
+        self.assertEqual(a.lan.tickets.resolve(token),("/peer1",owner))
+        a.authorize_lan("/peer1",owner,"scene_control")
+        self.assertEqual(a.transaction_owner,owner)
+        with self.assertRaises(self.s.NotPermitted):
+            a.authorize({"device":"/peer1"},"control")
+        with self.assertRaises(self.s.NotPermitted):
+            a.authorize_lan("/peer2",member,"device_control")
+        a.disconnected("/peer1")
+        a.authorize_lan("/peer2",member,"device_control",passive=True)
+        self.assertIsNone(a.active_path)
+        with self.assertRaises(self.s.NotPermitted):
+            a.authorize_lan("/peer2",member,"scene_control")
+        self.peers["/peer1"]["Paired"]=False
+        with self.assertRaises(self.s.NotPermitted):
+            a.authorize_lan("/peer1",owner,"device_control")
+        with self.assertRaises(ValueError):
+            a.lan.tickets.resolve(token)

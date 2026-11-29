@@ -176,3 +176,43 @@ class LANTests(unittest.TestCase):
                         sock.sendall(bytes([0x88,0x80])+b"abcd")
                         self.assertEqual(stream.read(2),bytes([0x88,0]))
             finally: lan.close()
+
+
+    def test_legacy_ticket_cannot_inherit_detached_privilege(self):
+        from services.lan import Tickets
+        t=Tickets()
+        old=t.issue("/a","owner")
+        new=t.issue("/a","owner",independent=True)
+        self.assertNotEqual(old,new)
+        with self.assertRaises(ValueError): t.resolve(old)
+        legacy=t.issue("/a","owner")
+        self.assertNotEqual(new,legacy)
+        self.assertFalse(t.independent("/a"))
+        t.disconnect("/a")
+        with self.assertRaises(ValueError): t.resolve(legacy)
+
+    def test_bounded_parallel_tls_reads(self):
+        import concurrent.futures,http.client,json,ssl,tempfile
+        from services.lan import LAN
+        def dispatch(token,endpoint,command):
+            if token!=b"x"*32: raise PermissionError("denied")
+            return {"revision":0,"data":{"ok":True}}
+        with tempfile.TemporaryDirectory() as runtime:
+            lan=LAN(runtime,dispatch)
+            try:
+                def request(index):
+                    ctx=ssl._create_unverified_context()
+                    c=http.client.HTTPSConnection("127.0.0.1",lan.server.server_port,context=ctx,timeout=8)
+                    try:
+                        c.connect()
+                        import hashlib
+                        if hashlib.sha256(c.sock.getpeercert(binary_form=True)).digest()!=lan.pin:
+                            raise ValueError("pin")
+                        c.request("POST","/v1/device",'{"op":"status"}',{"Authorization":"Bearer "+(b"x"*32).hex()})
+                        r=c.getresponse()
+                        return r.status,json.loads(r.read())
+                    finally: c.close()
+                with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+                    results=list(pool.map(request,range(32)))
+                self.assertTrue(all(code==200 and body["data"]["ok"] for code,body in results))
+            finally: lan.close()

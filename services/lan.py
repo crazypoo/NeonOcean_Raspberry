@@ -114,8 +114,7 @@ class Tickets:
         self.entries={p:e for p,e in self.entries.items() if e[2]>now}
         self.detached.intersection_update(self.entries)
         old=self.entries.get(path)
-        if old and old[1]==key:
-            if independent: self.detached.add(path)
+        if old and old[1]==key and self.independent(path)==independent:
             self.entries[path]=(old[0],key,now+600)
             return old[0]
         if old is None and len(self.entries)>=4:
