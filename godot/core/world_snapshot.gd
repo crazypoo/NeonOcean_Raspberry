@@ -154,6 +154,10 @@ static func restore(sim,data: Dictionary) -> bool:
 		var juvenile:Variant=c.get("parasite_juvenile",0.0)
 		if not (juvenile is int or juvenile is float) or not is_finite(float(juvenile)) or juvenile<0.0 or float(juvenile)+float(load)>1.000001:
 			return false
+		for key in ["digest_mass","gut_waste"]:
+			var amount:Variant=c.get(key,0.0)
+			if not (amount is int or amount is float) or not is_finite(float(amount)) or amount<0.0 or (key=="gut_waste" and amount>25.0):
+				return false
 		seen[c.uuid]=true
 	apply_fields(sim,w,WORLD_FIELDS)
 	# Optional additions retain compatibility with existing schema-1 saves.
@@ -209,6 +213,9 @@ static func restore(sim,data: Dictionary) -> bool:
 			return false
 	else:
 		sim.ecology.balance.ledger.reset(sim.ecology.balance.stock_total(),sim.ecology.waste_total())
+	var material:Variant=data.get("balance",{}).get("materialLedger")
+	if not sim.ecology.balance.material.restore(material,sim.creatures,float(sim.ecology.nutrients)):
+		return false
 	sim.life.reconcile_reproductive_policy(sim)
 	sim.bootstrap_config=bootstrap.duplicate(true)
 	sim.ecology.sync_region(sim)

@@ -494,6 +494,7 @@ func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, gener
 	c.resting = false
 	c.last_life_event = -1000.0
 	c.gut_waste=0.0
+	c.digest_mass=0.0
 	c.next_excretion=0.0
 	lineage[uid] = {"uuid":uid, "species_id":c.spec.id, "parents":parents.duplicate(), "children":[], "generation":generation, "born_at":clock if child else null, "sex":sex, "genome":c.genome.duplicate(true), "death_at":null}
 	for parent in parents:
@@ -611,8 +612,12 @@ func record_death(sim, c: Dictionary, cause: String) -> void:
 	deaths+=1
 	if mode=="natural":
 		sim.ecology.balance.record_death(c,cause)
-		sim.ecology.add_waste(c.pos,Balance.biomass(c)*(0.35 if cause=="predation" else 1.0)+float(c.get("gut_waste",0.0)),"carcass")
+		var body:=Balance.biomass(c)*(0.35 if cause=="predation" else 1.0)
+		sim.ecology.balance.material.add("bodyInput",body)
+		var reserves:float=sim.ecology.balance.drain_reserves(c,not sim.ecology.environment_enabled)
+		sim.ecology.add_waste(c.pos,body+reserves,"carcass")
 	else:
+		sim.ecology.balance.drain_reserves(c,true)
 		sim.ecology.add_waste(c.pos,5.0,"carcass")
 
 func death_reason(c: Dictionary,old: bool,eco) -> String:
@@ -650,7 +655,7 @@ func step(sim, biological_seconds: float=1.0) -> void:
 		# Pet mode includes background micro-food; no artificial feeding events or forced births.
 		var nutrition: float=0.12 if passive else -0.025
 		if mode=="natural" and not passive:
-			nutrition=sim.ecology.balance.digest(c)-Balance.metabolism(c)
+			nutrition=sim.ecology.balance.digest(c,sim.ecology)-Balance.metabolism(c)
 		if mode=="pet" and not passive and float(c.satiety)<72.0:
 			nutrition=0.09
 			# Background micro-food is also ingested organic matter.

@@ -302,6 +302,7 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 			if brood.parents.has(uid):
 				return {"ok":false,"error":"reproduction_busy"}
 		life.lineage[uid]["removed_at"]=life.clock
+		ecology.balance.drain_reserves(selected,true)
 		creatures.erase(selected)
 		ecology.hunt_cooldown.erase(uid)
 		ecology.hunt_targets.erase(uid)
