@@ -32,6 +32,60 @@ def validate_tree(value,depth=0):
     elif isinstance(value,list):
         for child in value: validate_tree(child,depth+1)
 
+def numeric(value,lo=None,hi=None):
+    return type(value) in (int,float) and math.isfinite(value) and (lo is None or value>=lo) and (hi is None or value<=hi)
+
+def validate_full_world(w,l,e,t):
+    # Actual engine snapshots carry RNG state; minimal historical diagnostic
+    # fixtures without it retain the legacy envelope validation.
+    if "rng" not in w and "rng" not in l: return
+    required={
+        "world":("creatures","foods","elapsed","consumed","next_id","installed_specs","current","rng"),
+        "life":("clock","accumulator","mode","time_scale","breeding_enabled","genetics_enabled","natural_death","mutation_rate","pairs","broods","lineage","births","deaths","mutations","events","rng"),
+        "ecology":("clock","accumulator","water_accumulator","social_accumulator","hunt_cooldown","hunt_targets","pack_targets","guard_targets","detritus","oxygen","quality","nutrients","temperature","salinity","aeration","light","captures","cooperative_captures","scavenged","symbioses","predation_enabled","lethal_predation","territory_enabled","symbiosis_enabled","environment_enabled"),
+        "territory":("sites","contests","cooldowns","retreats","clock","clashes","takeovers")}
+    for name,obj in (("world",w),("life",l),("ecology",e),("territory",t)):
+        if not set(required[name])<=set(obj): raise ValueError("incomplete "+name)
+    if l["mode"] not in ("view","pet","natural") or not numeric(l["time_scale"],1,365) or l["time_scale"]!=int(l["time_scale"]):
+        raise ValueError("life policy")
+    if not numeric(l["accumulator"],0) or l["accumulator"]>=1 or not numeric(l.get("age_credit",l["accumulator"]),0,l["accumulator"]*365+1e-6):
+        raise ValueError("age accumulator")
+    for name in ("oxygen","quality","nutrients"):
+        if not numeric(e[name],0,100): raise ValueError("water parameter "+name)
+    def vector(value):
+        return isinstance(value,dict) and set(value)=={"$vec2"} and isinstance(value["$vec2"],list) and len(value["$vec2"])==2 and all(numeric(n,-1e12,1e12) for n in value["$vec2"])
+    if not vector(w["current"]) or not isinstance(w["installed_specs"],dict): raise ValueError("world fields")
+    for row in l["lineage"].values():
+        if not isinstance(row,dict) or not isinstance(row.get("parents"),list) or not isinstance(row.get("children"),list):
+            raise ValueError("lineage row")
+    live_ids=set()
+    for c in w["creatures"]:
+        if not isinstance(c,dict) or not isinstance(c.get("spec"),dict) or not isinstance(c.get("genome"),dict) or not isinstance(c.get("personality"),dict) or not isinstance(c.get("parents"),list):
+            raise ValueError("creature fields")
+        for name in ("pos","vel"):
+            if not vector(c.get(name)): raise ValueError("creature vector")
+        for name in ("health","energy","satiety","stress"):
+            if not numeric(c.get(name),0,100): raise ValueError("creature condition")
+        if not numeric(c.get("age_seconds"),0) or not numeric(c.get("id"),1) or c["id"]!=int(c["id"]) or c["id"] in live_ids:
+            raise ValueError("creature id or age")
+        live_ids.add(c["id"])
+        spec=c["spec"]
+        if not isinstance(spec.get("id"),str) or not isinstance(spec.get("shape"),str) or not isinstance(spec.get("food"),list) or not isinstance(spec.get("school"),bool):
+            raise ValueError("creature spec")
+        if not all(numeric(c["genome"].get(k)) for k in ("hue","size","speed","boldness")):
+            raise ValueError("genome")
+    if not numeric(w["next_id"],1) or w["next_id"]!=int(w["next_id"]) or (live_ids and w["next_id"]<=max(live_ids)):
+        raise ValueError("next creature id")
+    for food in w["foods"]:
+        if not isinstance(food,dict) or not vector(food.get("pos")) or not numeric(food.get("age"),0) or not numeric(food.get("speed"),0) or not isinstance(food.get("used"),bool):
+            raise ValueError("food fields")
+    for pair in l["pairs"]:
+        if not isinstance(pair,dict) or not all(isinstance(pair.get(k),str) and pair[k] in l["lineage"] for k in ("a","b")) or pair["a"]==pair["b"]:
+            raise ValueError("pair identity")
+    for brood in l["broods"]:
+        if not isinstance(brood,dict) or not isinstance(brood.get("parents"),list) or not brood["parents"] or not all(isinstance(x,str) and x in l["lineage"] for x in brood["parents"]) or not isinstance(brood.get("spec"),dict) or not vector(brood.get("pos")):
+            raise ValueError("brood identity")
+
 def validate(data):
     validate_tree(data)
     if not isinstance(data,dict) or data.get("schemaVersion")!=1:
@@ -44,6 +98,7 @@ def validate(data):
         value=obj.get(key)
         if not isinstance(value,kind) or len(value)>limit:
             raise ValueError("invalid "+key)
+    validate_full_world(w,l,e,t)
     for obj in (w,l):
         if "rng" in obj and (not isinstance(obj["rng"],str) or not obj["rng"].lstrip("-").isdigit() or len(obj["rng"])>20 or not -(2**63)<=int(obj["rng"])<2**63):
             raise ValueError("invalid rng")
@@ -249,7 +304,9 @@ def main():
     args=p.parse_args()
     lock=None
     if args.op in ("restore","reset"):
-        root=Path(args.root)
+        root=Path(args.root).resolve()
+        if (root/"worlds-v1.json").exists() or (root.name=="world" and root.parent.parent.name=="instances" and (root.parent.parent.parent/"worlds-v1.json").exists()):
+            raise ValueError("managed world requires coordinated recovery into a new master root")
         root.mkdir(parents=True,exist_ok=True,mode=0o700)
         lock=(root/"engine.lock").open("a")
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
