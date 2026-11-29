@@ -141,16 +141,54 @@ static func valid_tree(value:Variant,depth:int=0) -> bool:
 				return false
 	return true
 
-static func restore(sim,data: Dictionary) -> bool:
+# Prepare once, then publish at a main-thread simulation boundary. No second
+# fallible decode/restore is performed against the live state.
+static func prepare(sim,data:Dictionary,preserve_runtime:bool=false):
 	if not valid_tree(data):
-		return false
-	# Validate the full restore on a detached simulation first. No mutation
-	# of the live instance is performed on a rejected candidate.
+		return null
 	var candidate=sim.get_script().new()
 	candidate.bundled_region_specs=sim.bundled_region_specs.duplicate(true)
 	if not restore_in_place(candidate,data.duplicate(true)):
+		return null
+	# Runtime preferences are controlled by scene/ecology policy files, not the snapshot.
+	for field in ["activity","breeding_rate","competition"]:
+		candidate.life.set(field,sim.life.get(field))
+	for field in ["migration_enabled","disease_enabled","cycle_enabled","events_enabled"]:
+		candidate.ecology.balance.set(field,sim.ecology.balance.get(field))
+	candidate.ecology.combat.intensity=sim.ecology.combat.intensity
+	if preserve_runtime:
+		for field in ["hunt_targets","pack_targets","guard_targets"]:
+			candidate.ecology.set(field,sim.ecology.get(field).duplicate(true))
+		candidate.ecology.combat.encounter_clock=sim.ecology.combat.encounter_clock
+		candidate.ecology.combat.goals=sim.ecology.combat.goals.duplicate(true)
+	return candidate
+
+static func adopt(sim,candidate) -> void:
+	for field in WORLD_FIELDS:
+		sim.set(field,candidate.get(field))
+	sim.life=candidate.life
+	sim.ecology=candidate.ecology
+	sim.rng.state=candidate.rng.state
+	sim.population_managed=candidate.population_managed
+	sim.population_revision=candidate.population_revision
+	sim.population_receipts=candidate.population_receipts
+	sim.habitat_policy=candidate.habitat_policy
+	sim.bootstrap_config=candidate.bootstrap_config
+	sim.world_ready=candidate.world_ready
+	# Force decision/cache rebuild after a state replacement.
+	sim.previous_signature.clear()
+	sim.decision_ids.clear()
+	sim.pursuit_cache.clear()
+	sim.static_profiles.clear()
+	sim.previous_flags.clear()
+	sim.current_flags.clear()
+
+static func restore(sim,data: Dictionary) -> bool:
+	var candidate=prepare(sim,data)
+	if candidate==null:
 		return false
-	return restore_in_place(sim,data.duplicate(true))
+	adopt(sim,candidate)
+	return true
 
 static func restore_in_place(sim,data: Dictionary) -> bool:
 	if data.get("schemaVersion")!=1:
