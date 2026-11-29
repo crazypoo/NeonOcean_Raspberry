@@ -20,7 +20,7 @@ import uuid
 from collections import OrderedDict
 from pathlib import Path
 
-DEVICE_OPS=frozenset(("info","status","diagnostics","creatures","individual","lineage","events","territories","relations"))
+DEVICE_OPS=frozenset(("info","status","diagnostics","creatures","individual","lineage","events","territories","relations","ocean_catalog","ocean_biomes","ocean_biome"))
 SCENE_OPS=frozenset(("list","get","export","population_catalog","population_list"))
 SCENE_WRITE_OPS=frozenset(("save","import","clone","patch","preview","activate","cancel_preview","delete","schedule","population_add","population_remove"))
 MAX_BODY=16384

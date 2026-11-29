@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "catalogVersion": 1,
-  "geometryStatus": "reference_only",
+  "geometryStatus": "reference_only_no_polygons",
   "sources": {
     "regions": "https://www.marineregions.org/sources.php",
     "obis": "https://obis.org/",
@@ -893,9 +893,9 @@
         "clownfish": 6,
         "seahorse": 3,
         "neon_fish": 8,
-        "sea_turtle": 1,
         "crab": 2,
-        "jellyfish": 2
+        "jellyfish": 2,
+        "shark": 1
       },
       "visitorSpecies": [
         "sea_turtle"
@@ -939,7 +939,8 @@
       ],
       "requirements": [
         "world_bootstrap",
-        "region_specific_food_web"
+        "region_specific_food_web",
+        "species_habitat_review"
       ],
       "activation": "catalog_only",
       "evidence": "illustrative_habitat_preset",
@@ -995,7 +996,6 @@
         "starfish": 2,
         "octopus": 2,
         "seal": 2,
-        "orca": 1,
         "jellyfish": 2
       },
       "visitorSpecies": [
@@ -1036,7 +1036,8 @@
       ],
       "requirements": [
         "world_bootstrap",
-        "region_specific_food_web"
+        "region_specific_food_web",
+        "species_habitat_review"
       ],
       "activation": "catalog_only",
       "evidence": "illustrative_habitat_preset",
@@ -1054,7 +1055,7 @@
         "externalEnergy": "sunlight"
       },
       "resourcePack": "pacific_pack",
-      "seedCapacity": 44
+      "seedCapacity": 43
     },
     {
       "id": "pacific_deep",
@@ -1085,8 +1086,7 @@
         "squid": 5,
         "octopus": 2,
         "crab": 3,
-        "starfish": 2,
-        "sperm_whale": 1
+        "starfish": 2
       },
       "visitorSpecies": [
         "sperm_whale"
@@ -1126,7 +1126,8 @@
         "region_specific_food_web",
         "depth_layers",
         "surface_breathing",
-        "marine_snow_flux"
+        "marine_snow_flux",
+        "species_habitat_review"
       ],
       "activation": "catalog_only",
       "evidence": "illustrative_habitat_preset",
@@ -1144,7 +1145,7 @@
         "externalEnergy": "marine_snow"
       },
       "resourcePack": "pacific_pack",
-      "seedCapacity": 13
+      "seedCapacity": 12
     },
     {
       "id": "atlantic_shelf",
@@ -1176,14 +1177,11 @@
         "zooplankton": 8,
         "krill": 10,
         "squid": 3,
-        "blue_whale": 1,
-        "humpback_whale": 1,
         "seaweed": 4,
         "shrimp": 3,
         "crab": 3,
         "sea_snail": 3,
         "seal": 2,
-        "orca": 1,
         "pilot_whale": 2,
         "dolphin": 2
       },
@@ -1224,7 +1222,8 @@
       ],
       "requirements": [
         "world_bootstrap",
-        "region_specific_food_web"
+        "region_specific_food_web",
+        "species_habitat_review"
       ],
       "activation": "catalog_only",
       "evidence": "illustrative_habitat_preset",
@@ -1242,7 +1241,7 @@
         "externalEnergy": "sunlight"
       },
       "resourcePack": "atlantic_pack",
-      "seedCapacity": 49
+      "seedCapacity": 46
     },
     {
       "id": "atlantic_reef",
@@ -1282,7 +1281,6 @@
         "octopus": 2,
         "seahorse": 3,
         "neon_fish": 8,
-        "sea_turtle": 1,
         "crab": 2,
         "jellyfish": 2
       },
@@ -1318,7 +1316,8 @@
       ],
       "requirements": [
         "world_bootstrap",
-        "region_specific_food_web"
+        "region_specific_food_web",
+        "species_habitat_review"
       ],
       "activation": "catalog_only",
       "evidence": "illustrative_habitat_preset",
@@ -1336,7 +1335,7 @@
         "externalEnergy": "sunlight"
       },
       "resourcePack": "atlantic_pack",
-      "seedCapacity": 52
+      "seedCapacity": 51
     },
     {
       "id": "atlantic_deep",
@@ -1367,8 +1366,7 @@
         "squid": 5,
         "octopus": 2,
         "crab": 3,
-        "starfish": 2,
-        "sperm_whale": 1
+        "starfish": 2
       },
       "visitorSpecies": [
         "sperm_whale"
@@ -1407,7 +1405,8 @@
         "region_specific_food_web",
         "depth_layers",
         "surface_breathing",
-        "marine_snow_flux"
+        "marine_snow_flux",
+        "species_habitat_review"
       ],
       "activation": "catalog_only",
       "evidence": "illustrative_habitat_preset",
@@ -1425,7 +1424,7 @@
         "externalEnergy": "marine_snow"
       },
       "resourcePack": "atlantic_pack",
-      "seedCapacity": 13
+      "seedCapacity": 12
     },
     {
       "id": "indian_reef",
@@ -1466,7 +1465,6 @@
         "clownfish": 6,
         "seahorse": 3,
         "neon_fish": 8,
-        "sea_turtle": 1,
         "crab": 2,
         "jellyfish": 2
       },
@@ -1503,7 +1501,8 @@
       ],
       "requirements": [
         "world_bootstrap",
-        "region_specific_food_web"
+        "region_specific_food_web",
+        "species_habitat_review"
       ],
       "activation": "catalog_only",
       "evidence": "illustrative_habitat_preset",
@@ -1521,7 +1520,7 @@
         "externalEnergy": "sunlight"
       },
       "resourcePack": "indian_pack",
-      "seedCapacity": 58
+      "seedCapacity": 57
     },
     {
       "id": "indian_seagrass",
@@ -1557,7 +1556,6 @@
         "sea_snail": 4,
         "seahorse": 4,
         "neon_fish": 8,
-        "sea_turtle": 2,
         "dolphin": 2
       },
       "visitorSpecies": [
@@ -1594,7 +1592,8 @@
       ],
       "requirements": [
         "world_bootstrap",
-        "region_specific_food_web"
+        "region_specific_food_web",
+        "species_habitat_review"
       ],
       "activation": "catalog_only",
       "evidence": "illustrative_habitat_preset",
@@ -1612,7 +1611,7 @@
         "externalEnergy": "sunlight"
       },
       "resourcePack": "indian_pack",
-      "seedCapacity": 46
+      "seedCapacity": 44
     },
     {
       "id": "indian_deep",
@@ -1624,13 +1623,13 @@
       },
       "habitat": "deep",
       "depthMeters": [
-        100,
+        200,
         4000
       ],
       "environment": {
         "temperatureC": [
           3,
-          15
+          12
         ],
         "salinityPSU": [
           34,
@@ -1643,8 +1642,7 @@
         "squid": 5,
         "octopus": 2,
         "crab": 3,
-        "starfish": 2,
-        "sperm_whale": 1
+        "starfish": 2
       },
       "visitorSpecies": [
         "sperm_whale"
@@ -1683,7 +1681,8 @@
         "region_specific_food_web",
         "depth_layers",
         "surface_breathing",
-        "marine_snow_flux"
+        "marine_snow_flux",
+        "species_habitat_review"
       ],
       "activation": "catalog_only",
       "evidence": "illustrative_habitat_preset",
@@ -1701,7 +1700,7 @@
         "externalEnergy": "marine_snow"
       },
       "resourcePack": "indian_pack",
-      "seedCapacity": 13
+      "seedCapacity": 12
     },
     {
       "id": "arctic_ice",
@@ -1730,9 +1729,7 @@
       },
       "seedPopulation": {
         "phytoplankton": 5,
-        "zooplankton": 10,
-        "seal": 2,
-        "orca": 1
+        "zooplankton": 10
       },
       "visitorSpecies": [
         "orca"
@@ -1775,7 +1772,8 @@
         "region_specific_food_web",
         "polar_temperature_profiles",
         "ice_habitat",
-        "polar_assets"
+        "polar_assets",
+        "species_habitat_review"
       ],
       "activation": "catalog_only",
       "evidence": "illustrative_habitat_preset",
@@ -1793,7 +1791,7 @@
         "externalEnergy": "sunlight"
       },
       "resourcePack": "arctic_pack",
-      "seedCapacity": 18
+      "seedCapacity": 15
     },
     {
       "id": "arctic_shelf",
@@ -1822,9 +1820,7 @@
       },
       "seedPopulation": {
         "phytoplankton": 6,
-        "zooplankton": 10,
-        "seal": 2,
-        "orca": 1
+        "zooplankton": 10
       },
       "visitorSpecies": [
         "orca"
@@ -1865,7 +1861,8 @@
         "world_bootstrap",
         "region_specific_food_web",
         "polar_temperature_profiles",
-        "polar_assets"
+        "polar_assets",
+        "species_habitat_review"
       ],
       "activation": "catalog_only",
       "evidence": "illustrative_habitat_preset",
@@ -1883,7 +1880,7 @@
         "externalEnergy": "sunlight"
       },
       "resourcePack": "arctic_pack",
-      "seedCapacity": 19
+      "seedCapacity": 16
     },
     {
       "id": "arctic_deep",
@@ -1947,7 +1944,8 @@
         "depth_layers",
         "polar_temperature_profiles",
         "marine_snow_flux",
-        "polar_assets"
+        "polar_assets",
+        "species_habitat_review"
       ],
       "activation": "catalog_only",
       "evidence": "illustrative_habitat_preset",
@@ -1995,8 +1993,7 @@
       "seedPopulation": {
         "phytoplankton": 5,
         "zooplankton": 6,
-        "krill": 12,
-        "orca": 1
+        "krill": 12
       },
       "visitorSpecies": [
         "orca"
@@ -2040,7 +2037,8 @@
         "region_specific_food_web",
         "polar_temperature_profiles",
         "ice_habitat",
-        "polar_assets"
+        "polar_assets",
+        "species_habitat_review"
       ],
       "activation": "catalog_only",
       "evidence": "illustrative_habitat_preset",
@@ -2058,7 +2056,7 @@
         "externalEnergy": "sunlight"
       },
       "resourcePack": "southern_pack",
-      "seedCapacity": 24
+      "seedCapacity": 23
     },
     {
       "id": "southern_shelf",
@@ -2088,9 +2086,7 @@
       "seedPopulation": {
         "phytoplankton": 6,
         "zooplankton": 6,
-        "krill": 12,
-        "orca": 1,
-        "humpback_whale": 1
+        "krill": 12
       },
       "visitorSpecies": [
         "humpback_whale",
@@ -2132,7 +2128,8 @@
         "world_bootstrap",
         "region_specific_food_web",
         "polar_temperature_profiles",
-        "polar_assets"
+        "polar_assets",
+        "species_habitat_review"
       ],
       "activation": "catalog_only",
       "evidence": "illustrative_habitat_preset",
@@ -2150,7 +2147,7 @@
         "externalEnergy": "sunlight"
       },
       "resourcePack": "southern_pack",
-      "seedCapacity": 26
+      "seedCapacity": 24
     },
     {
       "id": "southern_open",
@@ -2181,10 +2178,7 @@
         "phytoplankton": 6,
         "zooplankton": 8,
         "krill": 10,
-        "squid": 3,
-        "blue_whale": 1,
-        "humpback_whale": 1,
-        "orca": 1
+        "squid": 3
       },
       "visitorSpecies": [
         "blue_whale",
@@ -2228,7 +2222,8 @@
         "world_bootstrap",
         "region_specific_food_web",
         "polar_temperature_profiles",
-        "polar_assets"
+        "polar_assets",
+        "species_habitat_review"
       ],
       "activation": "catalog_only",
       "evidence": "illustrative_habitat_preset",
@@ -2246,7 +2241,8 @@
         "externalEnergy": "sunlight"
       },
       "resourcePack": "southern_pack",
-      "seedCapacity": 30
+      "seedCapacity": 27
     }
-  ]
+  ],
+  "notes": "Illustrative ecological preview, not occurrence or habitat suitability verification. Seed entries are available runtime assets only; generation is disabled in this phase. Visitors are non-resident and excluded from seed counts. Candidate assets are not installed. No location boundaries are shipped."
 }

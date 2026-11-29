@@ -7,6 +7,7 @@ import sqlite3
 from pathlib import Path
 from .scenes import Scenes
 from .world_store import WorldStore, SCHEMA
+from . import ocean_catalog
 
 class Device(Scenes):
     def __init__(self,root):
@@ -25,8 +26,10 @@ class Device(Scenes):
             raise OSError("world database unavailable") from exc
     def query(self,cmd):
         op=cmd.get("op")
+        if op in ("ocean_catalog","ocean_biomes","ocean_biome"):
+            return ocean_catalog.query(cmd)
         if op=="info":
-            return {"protocol":1,"resourceEngine":"1.3.0","databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":["status","creatures","individual","lineage","events","territories","relations","diagnostics"]}
+            return {"protocol":1,"resourceEngine":"1.3.0","databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":["status","creatures","individual","lineage","events","territories","relations","diagnostics","ocean_catalog","ocean_biomes","ocean_biome"]}
         if op=="diagnostics":
             from deployment.diagnostics import collect
             result=collect()
