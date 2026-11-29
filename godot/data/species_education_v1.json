@@ -386,6 +386,97 @@
       "url": "https://www.fisheries.noaa.gov/species/pacific-sardine",
       "checkedAt": "2026-11-29",
       "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_harbor_porpoise": {
+      "organization": "NOAA Fisheries",
+      "title": "harbor porpoise",
+      "url": "https://www.fisheries.noaa.gov/species/harbor-porpoise",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_pacific_white_sided_dolphin": {
+      "organization": "NOAA Fisheries",
+      "title": "pacific white sided dolphin",
+      "url": "https://www.fisheries.noaa.gov/species/pacific-white-sided-dolphin",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_california_sea_lion": {
+      "organization": "NOAA Fisheries",
+      "title": "california sea lion",
+      "url": "https://www.fisheries.noaa.gov/species/california-sea-lion",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_gray_seal": {
+      "organization": "NOAA Fisheries",
+      "title": "gray seal",
+      "url": "https://www.fisheries.noaa.gov/species/gray-seal",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_ringed_seal": {
+      "organization": "NOAA Fisheries",
+      "title": "ringed seal",
+      "url": "https://www.fisheries.noaa.gov/species/ringed-seal",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_bearded_seal": {
+      "organization": "NOAA Fisheries",
+      "title": "bearded seal",
+      "url": "https://www.fisheries.noaa.gov/species/bearded-seal",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_harp_seal": {
+      "organization": "NOAA Fisheries",
+      "title": "harp seal",
+      "url": "https://www.fisheries.noaa.gov/species/harp-seal",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_crabeater_seal": {
+      "organization": "Australian Antarctic Program",
+      "title": "crabeater seal",
+      "url": "https://www.antarctica.gov.au/about-antarctica/animals/seals/crabeater-seal/",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_leopard_seal": {
+      "organization": "Australian Antarctic Program",
+      "title": "leopard seal",
+      "url": "https://www.antarctica.gov.au/about-antarctica/animals/seals/leopard-seal/",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_weddell_seal": {
+      "organization": "Australian Antarctic Program",
+      "title": "weddell seal",
+      "url": "https://www.antarctica.gov.au/about-antarctica/animals/seals/weddell-seal/",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_southern_elephant_seal": {
+      "organization": "Australian Antarctic Program",
+      "title": "southern elephant seal",
+      "url": "https://www.antarctica.gov.au/about-antarctica/animals/seals/elephant-seal/",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_antarctic_toothfish": {
+      "organization": "Australian Antarctic Program",
+      "title": "antarctic toothfish",
+      "url": "https://www.antarctica.gov.au/about-antarctica/animals/fish/",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_mackerel_icefish": {
+      "organization": "Australian Antarctic Program",
+      "title": "mackerel icefish",
+      "url": "https://www.antarctica.gov.au/about-antarctica/animals/fish/",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
     }
   },
   "groups": {
@@ -886,7 +977,26 @@
     },
     "antarctic_toothfish": {
       "group": "antarctic_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Dissostichus mawsoni",
+      "source": "species_antarctic_toothfish",
+      "facts": {
+        "habitat": {
+          "en": "Cold waters near Antarctica, often near the seabed.",
+          "zh-Hans": "南极附近冷水，常靠近海底。",
+          "zh-Hant": "南極附近冷水，常靠近海底。"
+        },
+        "diet": {
+          "en": "Toothfish eat fish, squid and crustaceans.",
+          "zh-Hans": "犬牙鱼吃鱼、鱿鱼和甲壳动物。",
+          "zh-Hant": "犬牙魚吃魚、魷魚和甲殼動物。"
+        },
+        "curiosity": {
+          "en": "Antifreeze proteins help it survive icy water.",
+          "zh-Hans": "抗冻蛋白帮助它在冰冷海水中生存。",
+          "zh-Hant": "抗凍蛋白幫助牠在冰冷海水中生存。"
+        }
+      }
     },
     "arctic_char": {
       "group": "bony_fish",
@@ -1056,7 +1166,26 @@
     },
     "bearded_seal": {
       "group": "pinniped",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Erignathus barbatus",
+      "source": "species_bearded_seal",
+      "facts": {
+        "habitat": {
+          "en": "Arctic shallow waters and sea ice.",
+          "zh-Hans": "北极浅水与海冰区域。",
+          "zh-Hant": "北極淺水與海冰區域。"
+        },
+        "reproduction": {
+          "en": "Females give birth on floating sea ice.",
+          "zh-Hans": "雌海豹在浮冰上产仔。",
+          "zh-Hant": "雌海豹在浮冰上產仔。"
+        },
+        "curiosity": {
+          "en": "Pups begin diving while still nursing.",
+          "zh-Hans": "幼崽在哺乳阶段便开始潜水。",
+          "zh-Hant": "幼崽在哺乳階段便開始潛水。"
+        }
+      }
     },
     "beluga": {
       "group": "toothed",
@@ -1153,7 +1282,26 @@
     },
     "california_sea_lion": {
       "group": "pinniped",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Zalophus californianus",
+      "source": "species_california_sea_lion",
+      "facts": {
+        "habitat": {
+          "en": "Eastern North Pacific coastal waters.",
+          "zh-Hans": "东北太平洋沿岸水域。",
+          "zh-Hant": "東北太平洋沿岸水域。"
+        },
+        "reproduction": {
+          "en": "Mothers alternate trips to sea with nursing pups ashore.",
+          "zh-Hans": "母海狮轮流出海觅食和回岸哺育幼崽。",
+          "zh-Hant": "母海獅輪流出海覓食和回岸哺育幼崽。"
+        },
+        "curiosity": {
+          "en": "Nursing can continue for almost a year.",
+          "zh-Hans": "哺乳期可接近一年。",
+          "zh-Hant": "哺乳期可接近一年。"
+        }
+      }
     },
     "california_sheephead": {
       "group": "bony_fish",
@@ -1269,7 +1417,31 @@
     },
     "crabeater_seal": {
       "group": "polar_seal",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Lobodon carcinophaga",
+      "source": "species_crabeater_seal",
+      "facts": {
+        "habitat": {
+          "en": "Antarctic pack ice.",
+          "zh-Hans": "南极浮冰区。",
+          "zh-Hant": "南極浮冰區。"
+        },
+        "diet": {
+          "en": "Mainly Antarctic krill, despite its name.",
+          "zh-Hans": "尽管名字与蟹有关，它主要吃南极磷虾。",
+          "zh-Hant": "儘管名字與蟹有關，牠主要吃南極磷蝦。"
+        },
+        "reproduction": {
+          "en": "Gives birth on ice in spring.",
+          "zh-Hans": "春季在海冰上产仔。",
+          "zh-Hant": "春季在海冰上產仔。"
+        },
+        "curiosity": {
+          "en": "Specially shaped teeth strain krill from seawater.",
+          "zh-Hans": "特殊形状的牙齿帮助它从海水中滤取磷虾。",
+          "zh-Hant": "特殊形狀的牙齒幫助牠從海水中濾取磷蝦。"
+        }
+      }
     },
     "crown_of_thorns": {
       "group": "echinoderm",
@@ -1352,7 +1524,36 @@
     },
     "gray_seal": {
       "group": "pinniped",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Halichoerus grypus",
+      "source": "species_gray_seal",
+      "facts": {
+        "habitat": {
+          "en": "North Atlantic coastal habitats.",
+          "zh-Hans": "北大西洋沿岸栖息地。",
+          "zh-Hant": "北大西洋沿岸棲息地。"
+        },
+        "diet": {
+          "en": "Fish, crustaceans and cephalopods.",
+          "zh-Hans": "鱼类、甲壳动物与头足类。",
+          "zh-Hant": "魚類、甲殼動物與頭足類。"
+        },
+        "reproduction": {
+          "en": "One pup after about 11 months.",
+          "zh-Hans": "妊娠约11个月后产一仔。",
+          "zh-Hant": "妊娠約11個月後產一仔。"
+        },
+        "lifespan": {
+          "en": "25–35 years.",
+          "zh-Hans": "25–35年。",
+          "zh-Hant": "25–35年。"
+        },
+        "curiosity": {
+          "en": "Pups make calls that help their mothers find them.",
+          "zh-Hans": "幼崽通过叫声帮助母亲找到自己。",
+          "zh-Hant": "幼崽透過叫聲幫助母親找到自己。"
+        }
+      }
     },
     "green_sea_turtle": {
       "group": "turtle",
@@ -1426,11 +1627,59 @@
     },
     "harbor_porpoise": {
       "group": "toothed",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Phocoena phocoena",
+      "source": "species_harbor_porpoise",
+      "facts": {
+        "habitat": {
+          "en": "Northern temperate and Arctic waters, including bays and estuaries.",
+          "zh-Hans": "北半球温带及北极水域，包括海湾和河口。",
+          "zh-Hant": "北半球溫帶及北極水域，包括海灣和河口。"
+        },
+        "reproduction": {
+          "en": "Pregnancy lasts about 10–11 months.",
+          "zh-Hans": "妊娠约10–11个月。",
+          "zh-Hant": "妊娠約10–11個月。"
+        },
+        "curiosity": {
+          "en": "Underwater noise can interfere with communication.",
+          "zh-Hans": "水下噪音可能妨碍它们交流。",
+          "zh-Hant": "水下噪音可能妨礙牠們交流。"
+        }
+      }
     },
     "harp_seal": {
       "group": "pinniped",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Pagophilus groenlandicus",
+      "source": "species_harp_seal",
+      "facts": {
+        "habitat": {
+          "en": "North Atlantic and Arctic waters.",
+          "zh-Hans": "北大西洋与北极水域。",
+          "zh-Hant": "北大西洋與北極水域。"
+        },
+        "diet": {
+          "en": "Small fishes and invertebrates.",
+          "zh-Hans": "小型鱼类和无脊椎动物。",
+          "zh-Hant": "小型魚類和無脊椎動物。"
+        },
+        "reproduction": {
+          "en": "Gives birth on seasonal sea ice.",
+          "zh-Hans": "在季节性海冰上产仔。",
+          "zh-Hant": "在季節性海冰上產仔。"
+        },
+        "lifespan": {
+          "en": "Maximum approximately 30 years.",
+          "zh-Hans": "最长约30年。",
+          "zh-Hant": "最長約30年。"
+        },
+        "curiosity": {
+          "en": "Pups develop insulating fat while nursing.",
+          "zh-Hans": "幼崽在哺乳期间积累保温脂肪。",
+          "zh-Hant": "幼崽在哺乳期間累積保溫脂肪。"
+        }
+      }
     },
     "hawaiian_monk_seal": {
       "group": "pinniped",
@@ -1567,7 +1816,31 @@
     },
     "leopard_seal": {
       "group": "polar_seal",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Hydrurga leptonyx",
+      "source": "species_leopard_seal",
+      "facts": {
+        "habitat": {
+          "en": "Antarctic pack ice and nearby seas.",
+          "zh-Hans": "南极浮冰与附近海域。",
+          "zh-Hant": "南極浮冰與附近海域。"
+        },
+        "diet": {
+          "en": "Penguins, fish, squid, krill and young seals.",
+          "zh-Hans": "企鹅、鱼、鱿鱼、磷虾和幼年海豹。",
+          "zh-Hant": "企鵝、魚、魷魚、磷蝦和幼年海豹。"
+        },
+        "reproduction": {
+          "en": "Females usually give birth to one pup on sea ice.",
+          "zh-Hans": "雌海豹通常在海冰上产一仔。",
+          "zh-Hant": "雌海豹通常在海冰上產一仔。"
+        },
+        "curiosity": {
+          "en": "Different individuals may specialize in different prey.",
+          "zh-Hans": "不同个体可能偏好不同的猎物。",
+          "zh-Hant": "不同個體可能偏好不同的獵物。"
+        }
+      }
     },
     "longnose_butterflyfish": {
       "group": "bony_fish",
@@ -1575,7 +1848,26 @@
     },
     "mackerel_icefish": {
       "group": "antarctic_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Champsocephalus gunnari",
+      "source": "species_mackerel_icefish",
+      "facts": {
+        "habitat": {
+          "en": "Southern Ocean around subantarctic islands.",
+          "zh-Hans": "南大洋亚南极岛屿附近。",
+          "zh-Hant": "南大洋亞南極島嶼附近。"
+        },
+        "diet": {
+          "en": "Plankton and small fish.",
+          "zh-Hans": "浮游生物与小鱼。",
+          "zh-Hant": "浮游生物與小魚。"
+        },
+        "curiosity": {
+          "en": "Part of the white-blooded icefish group.",
+          "zh-Hans": "属于白血冰鱼类群。",
+          "zh-Hant": "屬於白血冰魚類群。"
+        }
+      }
     },
     "marine_diatoms": {
       "group": "phyto",
@@ -1799,7 +2091,31 @@
     },
     "pacific_white_sided_dolphin": {
       "group": "toothed",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Lagenorhynchus obliquidens",
+      "source": "species_pacific_white_sided_dolphin",
+      "facts": {
+        "habitat": {
+          "en": "Temperate North Pacific waters.",
+          "zh-Hans": "北太平洋温带水域。",
+          "zh-Hant": "北太平洋溫帶水域。"
+        },
+        "reproduction": {
+          "en": "Mothers nurse calves for up to 18 months.",
+          "zh-Hans": "母豚哺乳时间可达18个月。",
+          "zh-Hant": "母豚哺乳時間可達18個月。"
+        },
+        "lifespan": {
+          "en": "Can live beyond 40 years.",
+          "zh-Hans": "可活过40年。",
+          "zh-Hant": "可活過40年。"
+        },
+        "curiosity": {
+          "en": "Usually lives offshore rather than close to land.",
+          "zh-Hans": "通常生活在外海，而非紧邻陆地的水域。",
+          "zh-Hant": "通常生活在外海，而非緊鄰陸地的水域。"
+        }
+      }
     },
     "phytoplankton": {
       "group": "phyto",
@@ -1860,7 +2176,26 @@
     },
     "ringed_seal": {
       "group": "pinniped",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Pusa hispida",
+      "source": "species_ringed_seal",
+      "facts": {
+        "habitat": {
+          "en": "Arctic and other northern waters; some populations live in lakes.",
+          "zh-Hans": "北极及其他北方水域，部分种群生活在湖泊。",
+          "zh-Hant": "北極及其他北方水域，部分族群生活在湖泊。"
+        },
+        "reproduction": {
+          "en": "Many populations give birth in snow-covered shelters on ice.",
+          "zh-Hans": "许多种群在海冰积雪形成的隐蔽处产仔。",
+          "zh-Hant": "許多族群在海冰積雪形成的隱蔽處產仔。"
+        },
+        "curiosity": {
+          "en": "Young seals learn to dive soon after birth.",
+          "zh-Hans": "幼崽出生不久便学习潜水。",
+          "zh-Hant": "幼崽出生不久便學習潛水。"
+        }
+      }
     },
     "sea_anemone": {
       "group": "anemone",
@@ -1920,7 +2255,31 @@
     },
     "southern_elephant_seal": {
       "group": "polar_seal",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Mirounga leonina",
+      "source": "species_southern_elephant_seal",
+      "facts": {
+        "habitat": {
+          "en": "Subantarctic islands and Southern Ocean.",
+          "zh-Hans": "亚南极岛屿及南大洋。",
+          "zh-Hant": "亞南極島嶼及南大洋。"
+        },
+        "diet": {
+          "en": "Squid and fish.",
+          "zh-Hans": "鱿鱼和鱼类。",
+          "zh-Hant": "魷魚和魚類。"
+        },
+        "reproduction": {
+          "en": "Mothers nurse pups on beaches for several weeks.",
+          "zh-Hans": "母海豹在海滩上哺育幼崽数周。",
+          "zh-Hant": "母海豹在海灘上哺育幼崽數週。"
+        },
+        "curiosity": {
+          "en": "Feeding grounds can be thousands of kilometers from breeding islands.",
+          "zh-Hans": "觅食地可能距离繁殖岛屿数千公里。",
+          "zh-Hant": "覓食地可能距離繁殖島嶼數千公里。"
+        }
+      }
     },
     "sperm_whale": {
       "group": "toothed",
@@ -1976,7 +2335,26 @@
     },
     "weddell_seal": {
       "group": "polar_seal",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Leptonychotes weddellii",
+      "source": "species_weddell_seal",
+      "facts": {
+        "habitat": {
+          "en": "Coastal Antarctic waters around stable sea ice.",
+          "zh-Hans": "南极沿岸稳定海冰附近水域。",
+          "zh-Hant": "南極沿岸穩定海冰附近水域。"
+        },
+        "diet": {
+          "en": "Fish, squid, octopus and prawns.",
+          "zh-Hans": "鱼、鱿鱼、章鱼和虾。",
+          "zh-Hant": "魚、魷魚、章魚和蝦。"
+        },
+        "curiosity": {
+          "en": "Can remain underwater for about 45 minutes.",
+          "zh-Hans": "可在水下停留约45分钟。",
+          "zh-Hant": "可在水下停留約45分鐘。"
+        }
+      }
     },
     "west_indian_ocean_coelacanth": {
       "group": "bony_fish",
