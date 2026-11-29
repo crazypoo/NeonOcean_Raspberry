@@ -18,6 +18,7 @@ var scenes = SceneEngine.new()
 const Persistence=preload("res://core/persistence.gd")
 var persistence=Persistence.new()
 var initialized:=false
+var bootstrap_timer:=0.0
 const Quality=preload("res://core/quality_controller.gd")
 var quality=Quality.new()
 const CreatureCache=preload("res://render/creature_cache.gd")
@@ -87,7 +88,9 @@ var scale_mode: int = 0
 const SCALE_NAMES := ["balanced", "emphasized", "compact"]
 
 func _ready() -> void:
-	if not sim.setup():
+	# Managed persistent installations start empty; standalone developer previews
+	# retain the old demo behavior and never create a persistent world.
+	if not sim.setup(42,OS.get_environment("NEONOCEAN_WORLD_ROOT").is_empty()):
 		push_error("Invalid bundled species catalog")
 		get_tree().quit(1)
 		return
@@ -202,6 +205,17 @@ func _process(delta: float) -> void:
 			ecology_poll_timer=0.0
 			poll_ecology()
 		feeding_ipc.poll()
+		bootstrap_timer+=maintenance_debt
+		if not sim.world_ready and persistence.enabled and bootstrap_timer>=0.5:
+			bootstrap_timer=0.0
+			var request_path:=persistence.root.path_join("bootstrap-request.json")
+			if FileAccess.file_exists(request_path):
+				var record:=scenes.read_json(request_path,4096)
+				if not persistence.initialize_world(record):
+					push_error("Bootstrap failed; refusing to replace or run an uncertain world")
+					get_tree().quit(1)
+					return
+				render_world=pipeline.snapshot() if async_sim else sim
 		resource_catalog.poll(maintenance_debt)
 		var before: Dictionary=scenes.visual
 		scenes.poll(maintenance_debt)
@@ -209,7 +223,9 @@ func _process(delta: float) -> void:
 			scale_mode=int(scenes.visual.scale)
 		persistence.poll(maintenance_debt)
 		maintenance_debt=0.0
-		if async_sim:
+		if not sim.world_ready:
+			accumulator=0.0
+		elif async_sim:
 			if accumulator>=Simulation.STEP:
 				scheduled_steps=mini(steps_per_frame,int(floor(accumulator/Simulation.STEP)))
 				accumulator-=float(scheduled_steps)*Simulation.STEP
@@ -371,7 +387,7 @@ func write_health() -> void:
 	var file:=FileAccess.open(runtime_dir.path_join("health.tmp"),FileAccess.WRITE)
 	if file==null:
 		return
-	file.store_string(JSON.stringify({"combatRevision":combat_revision,"combatEnabled":render_world.life.mode!="view" and (render_world.ecology.get("predation_enabled",true) if async_sim else sim.ecology.predation_enabled) and render_world.ecology.combat.intensity>0,"combatIntensity":render_world.ecology.combat.intensity,"combatStrikes":render_world.ecology.combat.strikes,"combatDefenses":render_world.ecology.combat.defenses,"combatInterventions":render_world.ecology.combat.interventions,"ecologyRevision":ecology_revision,"lifeMode":render_world.life.mode,"modeRevision":scenes.mode_revision,"lifetimeRevision":scenes.lifetime_revision,"lifeTimeScale":render_world.life.time_scale,"balancePolicyRevision":scenes.balance_revision,"balanceFlags":sim.ecology.balance.flags(),"lifeClock":render_world.life.clock,"breedingEnabled":render_world.life.breeding_enabled,"territoryEnabled":render_world.ecology.territory_enabled,"courtshipPairs":render_world.life.pairs.size(),"broods":render_world.life.broods.size(),"births":render_world.life.births,"clashes":render_world.ecology.territory.clashes,"graphicsRevision":graphics_revision,"atlasEnabled":creature_cache.atlas_enabled,"thermalLevel":thermal_level,"temperatureTenths":temperature_tenths,"throttled":throttled_flags,"nativeExtended":render_world.extended_backend,"nativeBackend":render_world.native_backend,"snapshotMs":float(render_world.snapshot_us)/1000.0,"foodIndexMs":float(render_world.food_index_us)/1000.0,"behaviorMs":float(render_world.behavior_us)/1000.0,"integrationMs":float(render_world.integration_us)/1000.0,"nativeMs":float(render_world.native_us)/1000.0,"fps":quality.fps,"asyncSimulation":async_sim,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":render_world.creatures.size(),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(render_world.tick_us)/1000.0,"movementMs":float(render_world.movement_us)/1000.0,"ecologyMs":float(render_world.ecology_us)/1000.0,"lifeMs":float(render_world.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"parallelNeighbors":render_world.parallel_neighbors,"neighborMs":float(render_world.neighbor_solver.worker_us)/1000.0,"decisionInterval":render_world.decision_interval,"decisionEvaluated":render_world.neighbor_solver.evaluated,"foodQueryMs":float(render_world.food_query_us)/1000.0,"pursuitMs":float(render_world.pursuit_us)/1000.0,"internalScale":internal_scale,"dynamicScale":dynamic_scale_enabled,"memoryLevel":memory_level,"memoryAvailableKiB":memory_available_kib,"memoryTotalKiB":memory_total_kib,"memorySwapUsedKiB":memory_swap_kib,"lowMemory":creature_cache.frame_stride>1,"cacheFrameStride":creature_cache.frame_stride,"atlasPages":creature_cache.atlas_pages.size(),"snapshotPublishMs":float(publish_us)/1000.0,"creatureBatches":sprite_batch.batches,"spriteInstances":sprite_batch.instances,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
+	file.store_string(JSON.stringify({"combatRevision":combat_revision,"combatEnabled":render_world.life.mode!="view" and (render_world.ecology.get("predation_enabled",true) if async_sim else sim.ecology.predation_enabled) and render_world.ecology.combat.intensity>0,"combatIntensity":render_world.ecology.combat.intensity,"combatStrikes":render_world.ecology.combat.strikes,"combatDefenses":render_world.ecology.combat.defenses,"combatInterventions":render_world.ecology.combat.interventions,"ecologyRevision":ecology_revision,"lifeMode":render_world.life.mode,"modeRevision":scenes.mode_revision,"lifetimeRevision":scenes.lifetime_revision,"lifeTimeScale":render_world.life.time_scale,"balancePolicyRevision":scenes.balance_revision,"balanceFlags":sim.ecology.balance.flags(),"worldInitialized":sim.world_ready,"lifeClock":render_world.life.clock,"breedingEnabled":render_world.life.breeding_enabled,"territoryEnabled":render_world.ecology.territory_enabled,"courtshipPairs":render_world.life.pairs.size(),"broods":render_world.life.broods.size(),"births":render_world.life.births,"clashes":render_world.ecology.territory.clashes,"graphicsRevision":graphics_revision,"atlasEnabled":creature_cache.atlas_enabled,"thermalLevel":thermal_level,"temperatureTenths":temperature_tenths,"throttled":throttled_flags,"nativeExtended":render_world.extended_backend,"nativeBackend":render_world.native_backend,"snapshotMs":float(render_world.snapshot_us)/1000.0,"foodIndexMs":float(render_world.food_index_us)/1000.0,"behaviorMs":float(render_world.behavior_us)/1000.0,"integrationMs":float(render_world.integration_us)/1000.0,"nativeMs":float(render_world.native_us)/1000.0,"fps":quality.fps,"asyncSimulation":async_sim,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":render_world.creatures.size(),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(render_world.tick_us)/1000.0,"movementMs":float(render_world.movement_us)/1000.0,"ecologyMs":float(render_world.ecology_us)/1000.0,"lifeMs":float(render_world.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"parallelNeighbors":render_world.parallel_neighbors,"neighborMs":float(render_world.neighbor_solver.worker_us)/1000.0,"decisionInterval":render_world.decision_interval,"decisionEvaluated":render_world.neighbor_solver.evaluated,"foodQueryMs":float(render_world.food_query_us)/1000.0,"pursuitMs":float(render_world.pursuit_us)/1000.0,"internalScale":internal_scale,"dynamicScale":dynamic_scale_enabled,"memoryLevel":memory_level,"memoryAvailableKiB":memory_available_kib,"memoryTotalKiB":memory_total_kib,"memorySwapUsedKiB":memory_swap_kib,"lowMemory":creature_cache.frame_stride>1,"cacheFrameStride":creature_cache.frame_stride,"atlasPages":creature_cache.atlas_pages.size(),"snapshotPublishMs":float(publish_us)/1000.0,"creatureBatches":sprite_batch.batches,"spriteInstances":sprite_batch.instances,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
 	file.close()
 	DirAccess.rename_absolute(runtime_dir.path_join("health.tmp"),runtime_dir.path_join("health.json"))
 
@@ -444,7 +460,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F7:
 				territory_visible = not territory_visible
 			KEY_F8:
-				scenes.cycle()
+				if sim.world_ready:
+					scenes.cycle()
 				scale_mode=int(scenes.visual.scale)
 			KEY_F9:
 				if persistence.enabled:
@@ -633,6 +650,10 @@ func _draw() -> void:
 		draw_string(font, Vector2(16, 50), "Life %s x%d | births %d | broods %d | deaths %d | rare %d" % [render_world.life.mode, render_world.life.time_scale, render_world.life.births, render_world.life.broods.size(), render_world.life.deaths, render_world.life.mutations], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)
 		draw_string(font,Vector2(16,73),"Water O2 %.0f | quality %.0f | nutrients %.0f | captures %d | clashes %d | relations %d" % [render_world.ecology.oxygen,render_world.ecology.quality,render_world.ecology.nutrients,render_world.ecology.captures,render_world.ecology.territory.clashes,(int(render_world.ecology.relation_count) if async_sim else sim.ecology.social.relations.size())],HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color.WHITE)
 
+	if not sim.world_ready and not pairing.get("open",false) and not pairing.get("resetPending",false):
+		var setup_font:=ThemeDB.fallback_font
+		var hint: String="Pair your phone to configure your ocean" if int(pairing.get("count",0))==0 else "Choose your ocean and confirm in NeonOcean App"
+		draw_string(setup_font,Vector2(100,340),hint,HORIZONTAL_ALIGNMENT_CENTER,1080,32,Color("#b5e8f5"))
 	draw_pairing()
 	if debug_visible and get_window().size.x>800 and get_window().size.y>480:
 		draw_string(ThemeDB.fallback_font,Vector2(16,105),"Tick %.1f ms | Sim %.1f ms | Draw CPU %.1f ms | Lost %.1fs" % [float(render_world.tick_us)/1000.0,float(sim_frame_us)/1000.0,float(draw_us)/1000.0,dropped_sim_seconds],HORIZONTAL_ALIGNMENT_LEFT,-1,22,Color.WHITE)

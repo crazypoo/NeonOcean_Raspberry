@@ -77,7 +77,7 @@ static func capture(sim,scenes) -> Dictionary:
 	var life:=capture_fields(sim.life,LIFE_FIELDS)
 	life.rng=str(sim.life.rng.state)
 	life.age_credit=sim.life.age_credit
-	return {"schemaVersion":1,"lifeProfileVersion":Life.PROFILE_VERSION,"archiveCandidates":archive_candidates(sim),"balance":sim.ecology.balance.state(),"foodWeb":sim.ecology.DIET,"world":world,"life":life,"ecology":capture_fields(sim.ecology,ECO_FIELDS),"territory":capture_fields(sim.ecology.territory,TERRITORY_FIELDS),"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(sim.ecology.social.relations)},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
+	return {"bootstrap":sim.bootstrap_config.duplicate(true),"schemaVersion":1,"lifeProfileVersion":Life.PROFILE_VERSION,"archiveCandidates":archive_candidates(sim),"balance":sim.ecology.balance.state(),"foodWeb":sim.ecology.DIET,"world":world,"life":life,"ecology":capture_fields(sim.ecology,ECO_FIELDS),"territory":capture_fields(sim.ecology.territory,TERRITORY_FIELDS),"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(sim.ecology.social.relations)},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
 
 static func has_fields(data: Dictionary,fields: Array) -> bool:
 	for field in fields:
@@ -116,6 +116,11 @@ static func restore(sim,data: Dictionary) -> bool:
 	for k in ["world","life","ecology","territory","social","scene"]:
 		if not data.get(k) is Dictionary:
 			return false
+	var bootstrap: Variant=data.get("bootstrap",{})
+	if not bootstrap is Dictionary:
+		return false
+	if not bootstrap.is_empty() and (not bootstrap.get("config") is Dictionary or not bootstrap.get("requestId") is String or not bootstrap.has("modeRevision") or not bootstrap.has("lifetimeRevision")):
+		return false
 	var w: Dictionary=data.world
 	var l: Dictionary=data.life
 	var e: Dictionary=data.ecology
@@ -186,6 +191,8 @@ static func restore(sim,data: Dictionary) -> bool:
 	if data.has("balance"):
 		if not data.balance is Dictionary or not sim.ecology.balance.restore(data.balance):
 			return false
+	sim.bootstrap_config=bootstrap.duplicate(true)
+	sim.world_ready=true
 	return true
 
 static func compensate(sim,seconds: float,enabled: bool) -> int:

@@ -76,7 +76,12 @@ var consumed: int = 0
 var next_id: int = 1
 var current := Vector2.ZERO
 
-func setup(seed_value: int = 42) -> bool:
+var world_ready: bool=true
+var bootstrap_config: Dictionary={}
+
+func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
+	world_ready=spawn_defaults
+	bootstrap_config.clear()
 	native_motion.start()
 	native_backend=native_motion.backend
 	static_profiles.clear()
@@ -104,8 +109,9 @@ func setup(seed_value: int = 42) -> bool:
 	var raw = JSON.parse_string(FileAccess.get_file_as_string("res://data/species.json"))
 	if not raw is Array:
 		return false
-	for spec in raw:
-		_spawn_species(spec)
+	if spawn_defaults:
+		for spec in raw:
+			_spawn_species(spec)
 	return true
 
 const MAX_VISIBLE_CREATURES := 100
@@ -116,6 +122,8 @@ var population_revision: int = 0
 var population_receipts: Dictionary = {}
 
 func introduce_combat_species() -> void:
+	if not world_ready or not bootstrap_config.is_empty():
+		return
 	var known: Dictionary={}
 	for record in life.lineage.values():
 		known[record.species_id]=true
@@ -163,7 +171,7 @@ func apply_installed_species(specs: Dictionary) -> void:
 			if c.spec.id == sid:
 				c.spec = spec
 				found = true
-		if not found and not installed_specs.has(sid) and not population_managed.has(sid):
+		if world_ready and bootstrap_config.is_empty() and not found and not installed_specs.has(sid) and not population_managed.has(sid):
 			_spawn_species(spec)
 	installed_specs = specs.duplicate(true)
 
@@ -216,6 +224,8 @@ func population_list(sid:String,after:String="") -> Dictionary:
 	return {"ok":true,"revision":population_revision,"individuals":rows,"next":next}
 
 func population_mutate(cmd:Dictionary) -> Dictionary:
+	if not world_ready:
+		return {"ok":false,"error":"initialize_world_first"}
 	var request:Variant=cmd.get("request")
 	var rev:Variant=cmd.get("revision")
 	var sid:Variant=cmd.get("speciesId")
@@ -292,6 +302,8 @@ func visible_count() -> int:
 	return result
 
 func drop_food(x: float, count: int = 8, kind: String = "flake") -> int:
+	if not world_ready:
+		return 0
 	if not FOOD_TYPES.has(kind) or not is_finite(x):
 		return 0
 	var accepted := clampi(count, 0, MAX_FOOD - foods.size())
@@ -326,6 +338,8 @@ func static_profile(spec: Dictionary) -> Dictionary:
 	return cached
 
 func tick(dt: float = STEP) -> void:
+	if not world_ready:
+		return
 	var started:=Time.get_ticks_usec()
 	elapsed += dt
 	for food in foods:

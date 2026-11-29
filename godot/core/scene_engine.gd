@@ -100,6 +100,19 @@ func refresh() -> void:
 		sid=manual_id
 	var scene: Dictionary=catalog.get(sid,presets["mixed_ocean"])
 	var key := JSON.stringify(scene)
+	if not sim.world_ready:
+		# Ambient presentation only, with no policy or population effects.
+		active=presets["mixed_ocean"].duplicate(true)
+		visual=active.visual
+		last_key=""
+		return
+	if not sim.bootstrap_config.is_empty():
+		# Regional worlds retain their initialized environment until multi-world
+		# management is implemented. Legacy scene changes are visual only.
+		active=scene.duplicate(true)
+		visual=active.visual
+		last_key=key
+		return
 	if key!=last_key or missing.any(func(id: String) -> bool: return sim.installed_specs.has(id)):
 		apply(scene)
 		last_key=key
@@ -129,6 +142,8 @@ func cycle() -> void:
 	refresh()
 
 func apply(scene: Dictionary) -> void:
+	if not sim.world_ready:
+		return
 	if not visual.is_empty():
 		previous_background=background()
 	transition=0.0
@@ -210,6 +225,13 @@ func poll_balance() -> void:
 
 func poll_mode(force: bool=false) -> void:
 	var d:=read_json(mode_path,1024)
+	if not sim.bootstrap_config.is_empty():
+		var baseline: int=int(sim.bootstrap_config.modeRevision)
+		if d.is_empty() or float(d.get("revision",-1))<=baseline:
+			mode_revision=baseline
+			mode_override=str(sim.bootstrap_config.config.mode)
+			sim.life.set_mode(mode_override)
+			return
 	var next: Variant=d.get("mode")
 	var rev: Variant=d.get("revision")
 	if not (next is int or next is float) or not (rev is int or rev is float):
@@ -220,7 +242,9 @@ func poll_mode(force: bool=false) -> void:
 		return
 	mode_override=["view","pet","natural"][int(next)]
 	mode_revision=int(rev)
-	if not active.is_empty():
+	if not sim.bootstrap_config.is_empty():
+		sim.life.set_mode(mode_override)
+	elif not active.is_empty():
 		apply_life_mode(active.rules)
 
 func background() -> Color:
@@ -250,6 +274,12 @@ func poll_lifetime() -> void:
 	if lifetime_path.is_empty():
 		return
 	var d:=read_json(lifetime_path,1024)
+	if not sim.bootstrap_config.is_empty():
+		var baseline: int=int(sim.bootstrap_config.lifetimeRevision)
+		if d.is_empty() or float(d.get("revision",-1))<=baseline:
+			sim.life.time_scale=int(sim.bootstrap_config.config.timeScale)
+			lifetime_revision=baseline
+			return
 	if d.is_empty():
 		sim.life.time_scale=1
 		lifetime_revision=0

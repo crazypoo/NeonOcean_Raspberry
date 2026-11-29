@@ -62,7 +62,7 @@ func invoke(op: String,file_path: String) -> bool:
 		return false
 	return true
 # Snapshot capture is main-thread only; immutable detached data goes to one worker.
-func write_snapshot(data: Dictionary) -> Dictionary:
+func write_snapshot(data: Dictionary,initial: bool=false) -> Dictionary:
 	var started:=Time.get_ticks_msec()
 	var file_path:=root.path_join("pending.json")
 	var file:=FileAccess.open(file_path,FileAccess.WRITE)
@@ -70,7 +70,7 @@ func write_snapshot(data: Dictionary) -> Dictionary:
 		return {"ok":false,"ms":Time.get_ticks_msec()-started}
 	file.store_string(JSON.stringify(data))
 	file.close()
-	var ok:=invoke("save",file_path)
+	var ok:=invoke("initialize" if initial else "save",file_path)
 	DirAccess.remove_absolute(file_path)
 	return {"ok":ok,"ms":Time.get_ticks_msec()-started,"at":Time.get_unix_time_from_system(),"archived":data.get("archiveCandidates",[]) if ok else []}
 
@@ -94,7 +94,7 @@ func reap(block: bool=false) -> void:
 		save_errors+=1
 
 func save() -> bool:
-	if not enabled or failed:
+	if not enabled or failed or not sim.world_ready:
 		return false
 	reap()
 	if worker!=null:
@@ -112,6 +112,8 @@ func save() -> bool:
 func flush() -> bool:
 	if not enabled or failed:
 		return not enabled
+	if not sim.world_ready:
+		return true
 	reap(true)
 	queued=false
 	var result:=write_snapshot(Snapshot.capture(sim,scenes))
@@ -124,7 +126,7 @@ func flush() -> bool:
 	return bool(result.ok)
 
 func poll(delta: float) -> void:
-	if not enabled:
+	if not enabled or not sim.world_ready:
 		return
 	reap()
 	if queued and worker==null:
@@ -133,3 +135,24 @@ func poll(delta: float) -> void:
 	if timer>=30.0:
 		timer=0.0
 		save()
+
+# The first snapshot is committed once under SQLite BEGIN IMMEDIATE before the
+# renderer becomes live. Any uncertain commit stops the process for recovery.
+func initialize_world(record: Dictionary) -> bool:
+	if not enabled or failed or sim.world_ready or restored:
+		return false
+	var Bootstrap=preload("res://core/world_bootstrap.gd")
+	if not Bootstrap.generate(sim,scenes,record):
+		failed=true
+		return false
+	var data:=Snapshot.capture(sim,scenes)
+	var result:=write_snapshot(data,true)
+	last_duration_ms=int(result.ms)
+	if not result.ok:
+		failed=true
+		sim.world_ready=false
+		save_errors+=1
+		return false
+	last_saved=float(result.at)
+	sim.world_ready=true
+	return true

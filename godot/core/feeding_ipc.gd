@@ -90,7 +90,7 @@ func handle(raw: Variant) -> Dictionary:
 		result=result.duplicate(true)
 		result.id=rid
 		return result
-	if raw.get("op") != "drop":
+	if raw.get("op") != "drop" or not sim.world_ready:
 		return {"ok": false, "id": rid}
 	var kind: String = str(raw.get("food", ""))
 	var n = raw.get("count")
