@@ -104,3 +104,35 @@ class EcologySettings:
         actual={"view":0,"pet":1,"natural":2}.get(h.get("lifeMode"),255)
         applied=int(actual!=255 and h.get("modeRevision")==d["revision"] and (d["mode"]==255 or actual==d["mode"]))
         return struct.pack("<BBIBBB",1,d["mode"],d["revision"],applied,actual,int(actual!=255))
+
+    def read_balance(self):
+        import os
+        path=self.root/"balance-policy.json"
+        try:
+            if path.stat().st_size<=1024:
+                d=json.loads(path.read_text())
+                if (isinstance(d,dict) and set(d)=={"revision","flags"} and type(d["revision"]) is int and 0<=d["revision"]<=0xffffffff and type(d["flags"]) is int and 0<=d["flags"]<=15):
+                    return d
+        except (OSError,ValueError): pass
+        return {"revision":0,"flags":int(os.getenv("NEONOCEAN_ALLOW_EXTINCTION")!="1") | (2 if os.getenv("NEONOCEAN_DISEASE")=="1" else 0) | 4}
+    def write_balance(self,raw):
+        if len(raw)!=7 or raw[:2]!=b"\x01\x01" or raw[2]>15:
+            raise ValueError("balance policy format")
+        rev=int.from_bytes(raw[3:7],"little")
+        if rev!=self.read_balance()["revision"] or rev==0xffffffff:
+            raise ValueError("stale balance revision")
+        atomic_json(self.root/"balance-policy.json",{"revision":rev+1,"flags":raw[2]})
+    def balance_status(self):
+        d=self.read_balance()
+        h={}
+        try:
+            p=self.runtime/"health.json"
+            if p.stat().st_size<=8192 and time.time()-p.stat().st_mtime<8:
+                value=json.loads(p.read_text())
+                if isinstance(value,dict): h=value
+        except (OSError,ValueError): pass
+        actual=h.get("balanceFlags",255)
+        if type(actual) is not int or not 0<=actual<=15:
+            actual=255
+        applied=int(actual==d["flags"] and h.get("balancePolicyRevision")==d["revision"])
+        return struct.pack("<BBIBBB",1,d["flags"],d["revision"],applied,actual,int(actual!=255))

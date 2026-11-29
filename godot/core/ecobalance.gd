@@ -34,6 +34,19 @@ var deaths: Dictionary={}
 var disease_cases:=0
 var migration_enabled:=true
 var disease_enabled:=false
+var cycle_enabled:=true
+var events_enabled:=false
+var hazard_until:=0.0
+var hazard_kind: String=""
+var hazard_count:=0
+
+func flags() -> int:
+	return int(migration_enabled)|int(disease_enabled)<<1|int(cycle_enabled)<<2|int(events_enabled)<<3
+func set_flags(value: int) -> void:
+	migration_enabled=(value&1)!=0
+	disease_enabled=(value&2)!=0
+	cycle_enabled=(value&4)!=0
+	events_enabled=(value&8)!=0
 
 static func profile(c: Dictionary) -> Array:
 	return PROFILES.get(c.spec.shape,PROFILES["fish"])
@@ -60,6 +73,11 @@ func reset() -> void:
 	extinct.clear()
 	deaths.clear()
 	disease_cases=0
+	hazard_until=0.0
+	hazard_kind=""
+	hazard_count=0
+	cycle_enabled=true
+	events_enabled=false
 	migration_enabled=OS.get_environment("NEONOCEAN_ALLOW_EXTINCTION")!="1"
 	disease_enabled=OS.get_environment("NEONOCEAN_DISEASE")=="1"
 func take(key: String,amount: float) -> float:
@@ -91,7 +109,18 @@ func step(sim,eco) -> void:
 	clock+=10.0
 	var daylight:=0.2+0.8*maxf(0.0,sin(fposmod(clock,3600.0)/3600.0*TAU))
 	var season:=0.9+0.1*sin(clock/86400.0*TAU)
-	var irradiance:=clampf(float(eco.light)*daylight*season,0.0,1.0)
+	var irradiance:=clampf(float(eco.light)*(daylight*season if cycle_enabled else 1.0),0.0,1.0)
+	if events_enabled and hazard_until<=clock and int(clock)%3600==0 and sim.rng.randf()<0.35:
+		hazard_kind="algal_bloom" if sim.rng.randf()<0.5 else "low_oxygen"
+		hazard_until=clock+300.0
+		hazard_count+=1
+	if not events_enabled or hazard_until<=clock:
+		hazard_kind=""
+	if hazard_kind=="algal_bloom":
+		irradiance*=0.6
+		eco.quality=maxf(0.0,float(eco.quality)-0.6)
+	elif hazard_kind=="low_oxygen":
+		eco.oxygen=maxf(0.0,float(eco.oxygen)-1.0)
 	var fertility:=clampf(float(eco.nutrients)/18.0,0.0,1.0)
 	var grown:=grow("phyto",float(stocks.phyto)*0.15*irradiance*fertility*(1.0-float(stocks.phyto)/LIMIT))
 	grown+=grow("seaweed",float(stocks.seaweed)*0.045*irradiance*fertility*(1.0-float(stocks.seaweed)/LIMIT))
@@ -189,7 +218,7 @@ func step(sim,eco) -> void:
 		if history.size()>168:
 			history.pop_front()
 func state() -> Dictionary:
-	return {"stocks":stocks.duplicate(true),"clock":clock,"production":production,"recycling":recycling,"consumed":consumed,"respiration":respiration,"immigrants":immigrants,"lastMigration":last_migration,"lastSample":last_sample,"history":history.duplicate(true),"extinct":extinct.duplicate(true),"deathCauses":deaths.duplicate(true),"diseaseCases":disease_cases}
+	return {"stocks":stocks.duplicate(true),"clock":clock,"production":production,"recycling":recycling,"consumed":consumed,"respiration":respiration,"immigrants":immigrants,"lastMigration":last_migration,"lastSample":last_sample,"history":history.duplicate(true),"extinct":extinct.duplicate(true),"deathCauses":deaths.duplicate(true),"diseaseCases":disease_cases,"hazardKind":hazard_kind,"hazardUntil":hazard_until,"hazardCount":hazard_count}
 func restore(d: Dictionary) -> bool:
 	if not d.get("stocks") is Dictionary or d.stocks.size() not in [4,6]:
 		return false
@@ -218,4 +247,12 @@ func restore(d: Dictionary) -> bool:
 	deaths=d.deathCauses.duplicate(true)
 	clock=float(d.clock)
 	disease_cases=int(d.diseaseCases)
+	var kind: Variant=d.get("hazardKind","")
+	var until: Variant=d.get("hazardUntil",0.0)
+	var count: Variant=d.get("hazardCount",0)
+	if not kind is String or kind not in ["","algal_bloom","low_oxygen"] or not (until is int or until is float) or not is_finite(float(until)) or until<0 or not (count is int or count is float) or not is_finite(float(count)) or count<0:
+		return false
+	hazard_kind=kind
+	hazard_until=float(until)
+	hazard_count=int(count)
 	return true

@@ -31,3 +31,14 @@ class EcologySettingsTests(unittest.TestCase):
             self.assertEqual(struct.unpack("<BBIBBB",s.mode_status()),(1,2,1,0,1,1))
             atomic_json(p/"health.json",{"modeRevision":1,"lifeMode":"natural"})
             self.assertEqual(struct.unpack("<BBIBBB",s.mode_status()),(1,2,1,1,2,1))
+
+    def test_balance_policy_revision_and_ack(self):
+        import struct
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)
+            s=EcologySettings(p/"ecology",p)
+            s.write_balance(bytes([1,1,14,0,0,0,0]))
+            with self.assertRaises(ValueError): s.write_balance(bytes([1,1,14,0,0,0,0]))
+            with self.assertRaises(ValueError): s.write_balance(bytes([1,1,16,1,0,0,0]))
+            atomic_json(p/"health.json",{"balancePolicyRevision":1,"balanceFlags":14})
+            self.assertEqual(struct.unpack("<BBIBBB",s.balance_status()),(1,14,1,1,14,1))

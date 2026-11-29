@@ -16,6 +16,8 @@ var revision: int = 0
 var mode_revision: int=0
 var mode_override: String=""
 var mode_path: String=""
+var balance_path: String=""
+var balance_revision: int=0
 var missing: Array[String] = []
 var transition: float = 1.0
 var previous_background := Color("#02070c")
@@ -35,6 +37,8 @@ func start(simulation) -> void:
 	var ecology_root:=OS.get_environment("NEONOCEAN_ECOLOGY_ROOT")
 	if not ecology_root.is_empty():
 		mode_path=ecology_root.path_join("mode.json")
+		balance_path=ecology_root.path_join("balance-policy.json")
+	poll_balance()
 	poll_mode()
 	refresh()
 
@@ -52,6 +56,7 @@ func poll(delta: float) -> void:
 	timer+=delta
 	if timer>=1.0:
 		timer=0.0
+		poll_balance()
 		poll_mode()
 		refresh()
 
@@ -173,6 +178,8 @@ func apply(scene: Dictionary) -> void:
 		for c in sim.creatures:
 			if c.spec.id==id:
 				n+=1
+		if n==0 and sim.life.mode=="natural" and not sim.ecology.balance.migration_enabled and sim.life.lineage.values().any(func(row: Dictionary) -> bool: return row.species_id==id):
+			continue
 		var spec: Dictionary=definitions[id].duplicate(true)
 		spec.count=maxi(0,int(active.population[id])-n)
 		sim._spawn_species(spec)
@@ -184,6 +191,17 @@ func apply_life_mode(r: Dictionary) -> void:
 	sim.life.set_mode(effective)
 	sim.life.breeding_enabled=bool(r.breeding) and effective!="view"
 	sim.life.genetics_enabled=bool(r.genetics) and effective!="view"
+
+func poll_balance() -> void:
+	var d:=read_json(balance_path,1024)
+	var flags: Variant=d.get("flags")
+	var rev: Variant=d.get("revision")
+	if not (flags is int or flags is float) or not (rev is int or rev is float):
+		return
+	if not is_finite(float(flags)) or not is_finite(float(rev)) or flags!=int(flags) or rev!=int(rev) or flags<0 or flags>15 or rev<0 or rev>4294967295:
+		return
+	sim.ecology.balance.set_flags(int(flags))
+	balance_revision=int(rev)
 
 func poll_mode(force: bool=false) -> void:
 	var d:=read_json(mode_path,1024)
