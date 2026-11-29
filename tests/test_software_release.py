@@ -83,6 +83,31 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(r.read(self.root/"software-state.json")["phase"],r.ROLLED_BACK)
         self.assertEqual(r.read(self.root/"software-state.json")["highest"],1)
 
+    def test_active_nonlegacy_world_rollback(self):
+        import uuid
+        uid=str(uuid.uuid4())
+        target=self.world/"instances"/uid/"world"
+        target.mkdir(parents=True)
+        with sqlite3.connect(target/"world.sqlite3") as db:
+            db.execute("CREATE TABLE fish(id INTEGER)")
+            db.execute("INSERT INTO fish VALUES(42)")
+        r.atomic(self.world/"worlds-v1.json",{"schemaVersion":1,"revision":3,"active":uid,"worlds":{"legacy":{} ,uid:{}}, "pending":None,"last":None})
+        self.queue()
+        with patch.object(r,"smoke"):
+            j=r.activate(self.root,self.world,self.pub,{})
+        self.assertEqual(j["worldId"],uid)
+        with sqlite3.connect(target/"world.sqlite3") as db: db.execute("UPDATE fish SET id=99")
+        r.recover(self.root,self.world)
+        with sqlite3.connect(target/"world.sqlite3") as db: self.assertEqual(db.execute("SELECT id FROM fish").fetchone()[0],42)
+        with sqlite3.connect(self.world/"world.sqlite3") as db: self.assertEqual(db.execute("SELECT id FROM fish").fetchone()[0],7)
+
+    def test_pending_world_transition_blocks_software_trial(self):
+        r.atomic(self.world/"worlds-v1.json",{"schemaVersion":1,"revision":1,"active":"legacy","worlds":{"legacy":{}},"pending":{},"last":{"state":"activating"}})
+        self.queue()
+        with patch.object(r,"smoke"):
+            with self.assertRaises(ValueError): r.activate(self.root,self.world,self.pub,{})
+        self.assertEqual((self.root/"current").resolve(),self.old)
+
     def test_commit_and_recovery_no_downgrade(self):
         self.queue(2)
         with patch.object(r,"smoke"):

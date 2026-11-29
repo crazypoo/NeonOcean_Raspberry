@@ -81,6 +81,9 @@ class Worlds:
         expected={"op","requestId","revision","config","previewToken"} if op=="world_create" else {"op","requestId","revision","worldId"}
         if set(cmd)!=expected or not valid_request_id(cmd["requestId"]) or type(cmd["revision"]) is not int: raise ValueError("world command")
         with self.locked():
+            release=os.environ.get("NEONOCEAN_RELEASE_ROOT")
+            if release and (Path(release)/"trial.json").exists():
+                raise ValueError("software trial in progress")
             d=self.read()
             if d["pending"] or d["last"]:
                 previous=d["pending"] or d["last"].get("command")

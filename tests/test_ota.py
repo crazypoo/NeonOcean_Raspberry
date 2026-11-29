@@ -220,6 +220,47 @@ class OTATests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_spec(bad,bad["id"])
 
+    def test_verified_archive_digest_and_owner_isolation(self):
+        path=self.pack()
+        self.transfer(path)
+        self.cmd(VERIFY)
+        self.wait_phase(VERIFIED)
+        self.assertEqual(self.ota.state["verifiedDigest"],hashlib.sha256(path.read_bytes()).hexdigest())
+        for op in (QUERY,INSTALL,CANCEL):
+            for feeding in (False,True):
+                reply=self.cmd(op,owner="OTHER",feeding=feeding)
+                self.assertEqual(reply[3:],(STATE,0,0,0))
+        # A second valid signed archive may not replace the verified bytes.
+        newer=self.pack(spec=dict(self.spec,color="#112233"))
+        self.ota.part.write_bytes(newer.read_bytes())
+        self.ota.state["size"]=newer.stat().st_size
+        self.cmd(INSTALL)
+        deadline=time.monotonic()+8
+        while self.cmd(QUERY)[4]!=FAILED and time.monotonic()<deadline:
+            time.sleep(.01)
+        self.assertEqual(self.cmd(QUERY)[4],FAILED)
+        self.assertFalse(self.ota.registry.path.exists())
+
+    def test_catalog_engine_and_shadowed_resource(self):
+        registry=self.ota.registry
+        record=verify_pack(self.pack(),self.pub)
+        record["speciesId"]="blue_whale"
+        record["spec"]["id"]="blue_whale"
+        from services.neonpack import atomic_json
+        atomic_json(registry.path,{"schemaVersion":1,"revision":1,"species":{"blue_whale":{"active":"1.0.0","versions":{"1.0.0":record}}}})
+        raw=self.ota.handle("PHONE",CATALOG_FRAME.pack(1,CATALOG,99,0))
+        total=CATALOG_HEADER.unpack_from(raw)[3]
+        data=bytearray(raw[10:])
+        while len(data)<total:
+            data.extend(self.ota.handle("PHONE",CATALOG_FRAME.pack(1,CATALOG,99,len(data)))[10:])
+        summary=json.loads(data)
+        self.assertEqual(summary["engineVersion"],"1.3.0")
+        self.assertTrue(summary["species"][0]["shadowed"])
+        self.assertEqual(self.send(CATALOG_FRAME.pack(1,CATALOG,99,total))[3],STATE)
+        with self.assertRaises(PackError): registry.select("blue_whale","1.0.0")
+        registry.select("blue_whale",None)
+        self.assertIsNone(registry.read()["species"]["blue_whale"]["active"])
+
     def test_cancel_and_limits(self):
         self.assertEqual(self.begin(0)[3], INVALID)
         self.assertEqual(self.begin(300000)[3], INVALID)

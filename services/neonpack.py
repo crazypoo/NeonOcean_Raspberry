@@ -206,8 +206,8 @@ class Registry:
     def check_dependencies(self, data):
         entries = data["species"]
         for sid, item in list(entries.items())+list(data.get("scenes",{}).items()):
-            if item["active"] is None:
-                continue
+            if item["active"] is None or (sid in BUILTINS and sid in entries and item is entries[sid]) or (sid in PRESETS and item is data.get("scenes",{}).get(sid)):
+                continue # retained historical collisions are never effective resources
             record = item["versions"][item["active"]]
             for dep, minimum in record["dependencies"].items():
                 if dep in BUILTINS:
@@ -253,6 +253,7 @@ class Registry:
     def _install(self, record, dry_run=False):
         data = self.read()
         sid, ver = record["speciesId"], record["version"]
+        require(species_id(sid) and sid not in (PRESETS if record.get("packageType")=="scene" else BUILTINS), "reserved resource")
         entries = data.setdefault("scenes",{}) if record.get("packageType")=="scene" else data["species"]
         require(sid in entries or len(entries) < MAX_SPECIES, "species capacity")
         item = entries.setdefault(sid, {"active": None, "versions": {}})
@@ -279,6 +280,7 @@ class Registry:
         data = self.read()
         item = data.get("scenes",{}).get(sid) if package_type=="scene" else data["species"].get(sid)
         require(item is not None and (ver is None or ver in item["versions"]), "unknown retained version")
+        require(ver is None or sid not in (PRESETS if package_type=="scene" else BUILTINS), "resource shadowed by bundled ID")
         if item["active"] == ver:
             return data["revision"]
         item["active"] = ver

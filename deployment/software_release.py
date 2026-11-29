@@ -173,6 +173,23 @@ def point(link,target):
     os.replace(tmp,link)
     sync_dir(link.parent)
 
+def trial_world(master,record=None):
+    """Stable launcher cannot import the replaceable application services."""
+    master=Path(master)
+    path=master/"worlds-v1.json"
+    manifest={}
+    if path.exists():
+        require(path.stat().st_size<=32768,"world manifest size")
+        manifest=read(path)
+        require(manifest.get("schemaVersion")==1 and isinstance(manifest.get("worlds"),dict),"world manifest")
+    active=manifest.get("active","legacy")
+    require(active=="legacy" or (isinstance(active,str) and re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",active) and active in manifest.get("worlds",{})),"invalid active world")
+    require(not manifest.get("pending") and not (manifest.get("last") or {}).get("state")=="activating","world transition pending")
+    if record is not None:
+        # Old trial journals are safe only for legacy worlds.
+        require(record.get("worldId","legacy")==active and record.get("worldRevision",manifest.get("revision",0))==manifest.get("revision",0),"trial world changed; manual recovery required")
+    return active,manifest.get("revision",0),master if active=="legacy" else master/"instances"/active/"world"
+
 def backup_world(world,backup):
     world=Path(world)
     src=world/"world.sqlite3"
@@ -211,12 +228,18 @@ def smoke(dest,env):
 
 def activate(root,world,key,env):
     import fcntl
-    Path(world).mkdir(parents=True,exist_ok=True,mode=0o700)
-    with (Path(world)/"engine.lock").open("a") as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        return activate_locked(root,world,key,env)
+    master=Path(world)
+    master.mkdir(parents=True,exist_ok=True,mode=0o700)
+    with (master/"supervisor.lock").open("a") as supervisor, (master/"worlds.lock").open("a") as worlds:
+        fcntl.flock(supervisor,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        fcntl.flock(worlds,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        world_id,revision,selected=trial_world(master)
+        require(selected.is_dir(),"active world root missing")
+        with (selected/"engine.lock").open("a") as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            return activate_locked(root,selected,key,env,world_id,revision)
 
-def activate_locked(root,world,key,env):
+def activate_locked(root,world,key,env,world_id="legacy",revision=0):
     root=Path(root)
     current=root/"current"
     old=current.resolve(strict=True)
@@ -243,7 +266,7 @@ def activate_locked(root,world,key,env):
     backup=root/"trial-world.sqlite3"
     backup.unlink(missing_ok=True)
     existed=backup_world(world,backup)
-    journal={"old":str(old),"new":str(dest),"oldBuild":old_state.get("current",0),"newBuild":m["build"],"worldExisted":existed}
+    journal={"old":str(old),"new":str(dest),"oldBuild":old_state.get("current",0),"newBuild":m["build"],"worldExisted":existed,"worldId":world_id,"worldRevision":revision}
     atomic(root/"trial.json",journal)
     state(root,phase=TRIAL,highest=m["build"],candidate=m["build"])
     point(root/"previous",old)
@@ -252,10 +275,18 @@ def activate_locked(root,world,key,env):
 
 def rollback(root,world):
     import fcntl
-    Path(world).mkdir(parents=True,exist_ok=True,mode=0o700)
-    with (Path(world)/"engine.lock").open("a") as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        return rollback_locked(root,world)
+    master=Path(world)
+    master.mkdir(parents=True,exist_ok=True,mode=0o700)
+    with (master/"supervisor.lock").open("a") as supervisor, (master/"worlds.lock").open("a") as worlds:
+        fcntl.flock(supervisor,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        fcntl.flock(worlds,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        j=read(Path(root)/"trial.json")
+        if not j: return
+        _,_,selected=trial_world(master,j)
+        require(selected.is_dir(),"trial world root missing")
+        with (selected/"engine.lock").open("a") as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            return rollback_locked(root,selected)
 
 def rollback_locked(root,world):
     root=Path(root)

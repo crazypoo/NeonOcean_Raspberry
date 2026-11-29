@@ -8,7 +8,8 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .neonpack import MAX_PACK, PackError, Registry, atomic_json, canonical, strict_json, verify_pack, sync_dir
+from .neonpack import MAX_PACK, PackError, Registry, atomic_json, canonical, strict_json, verify_pack, sync_dir, ENGINE, BUILTINS
+from .scene_schema import PRESETS
 
 VERSION = 1
 BEGIN, DATA, QUERY, VERIFY, INSTALL, CANCEL, SELECT, ACK = 16, 17, 18, 19, 20, 21, 22, 144
@@ -62,6 +63,10 @@ class OTA:
         elif self.state.get("phase") == INSTALLING:
             self.state["phase"] = VERIFIED
             self.save()
+        # Legacy verified receipts have no archive digest; require re-verification.
+        if self.state.get("phase")==VERIFIED and not self.state.get("verifiedDigest"):
+            self.state["phase"]=RECEIVING
+            self.save()
 
     def save(self):
         atomic_json(self.meta, self.state)
@@ -83,7 +88,7 @@ class OTA:
         future, self.future = self.future, None
         try:
             record = future.result()
-            self.state.update(phase=record["phase"], species=record["species"], packageType=record.get("packageType","creature"))
+            self.state.update(phase=record["phase"], species=record["species"], packageType=record.get("packageType","creature"), verifiedDigest=record["digest"])
             self.state.pop("error", None)
         except Exception as exc:
             logging.warning("OTA rejected: %s", exc)
@@ -92,8 +97,10 @@ class OTA:
 
     def work(self, install=False):
         record = verify_pack(self.part, self.public_key, self.creator_public_key)
+        if install and record["sha256"]!=self.state.get("verifiedDigest"):
+            raise PackError("archive changed since verification")
         self.registry.install(record, dry_run=not install)
-        return {"phase": INSTALLED if install else VERIFIED, "species": record["speciesId"], "packageType":record.get("packageType","creature")}
+        return {"phase": INSTALLED if install else VERIFIED, "species": record["speciesId"], "packageType":record.get("packageType","creature"), "digest":record["sha256"]}
 
     def append_data(self,owner,sid,start,payload,feeding=False):
         """Shared BLE/LAN append path. Identical already-written chunks are idempotent."""
@@ -103,6 +110,9 @@ class OTA:
         if feeding:
             return self.receipt(sid,FEEDING)
         if self.future is not None:
+            return self.receipt(sid,BUSY)
+        release=os.environ.get("NEONOCEAN_RELEASE_ROOT")
+        if release and (Path(release)/"trial.json").exists():
             return self.receipt(sid,BUSY)
         if self.state.get("phase")!=RECEIVING or not 0<len(payload)<=65536 or start<0:
             return self.receipt(sid,STATE)
@@ -133,33 +143,39 @@ class OTA:
             return self.receipt(0, INVALID)
         v, op, sid = HEADER.unpack_from(raw)
         if v != VERSION or sid == 0:
-            return self.receipt(sid, INVALID)
+            return ACK_FRAME.pack(VERSION, ACK, sid, INVALID, EMPTY, 0, 0)
         same = sid == self.state.get("sid") and owner == self.state.get("owner")
+        if sid==self.state.get("sid") and not same:
+            return ACK_FRAME.pack(VERSION, ACK, sid, STATE, EMPTY, 0, 0)
         if op == QUERY and len(raw) == HEADER.size:
             return self.receipt(sid, ERROR if self.state["phase"] == FAILED else OK) if same else ACK_FRAME.pack(VERSION, ACK, sid, STATE, EMPTY, 0, 0)
         if feeding:
             return self.receipt(sid, FEEDING)
         if self.future is not None:
             return self.receipt(sid, BUSY)
+        release=os.environ.get("NEONOCEAN_RELEASE_ROOT")
+        if release and (Path(release)/"trial.json").exists() and op!=CATALOG:
+            return self.receipt(sid,BUSY)
         try:
             if op == CATALOG and len(raw) == CATALOG_FRAME.size:
                 _, _, _, offset = CATALOG_FRAME.unpack(raw)
                 if offset == 0:
                     registry = self.registry.read()
-                    summary = {"revision": registry["revision"], "species": [
+                    summary = {"revision": registry["revision"], "engineVersion":".".join(map(str,ENGINE)), "species": [
                         {"id": name, "key": species_key(name).hex(), "active": item["active"],
                          "versions": sorted(item["versions"]),
+                         **({"shadowed":True} if name in BUILTINS else {}),
                          **({"displayName":item["versions"][item["active"]]["spec"]["displayName"]}
                             if item["active"] is not None and "displayName" in item["versions"][item["active"]]["spec"] else {})}
                         for name, item in sorted(registry["species"].items())]}
                     if registry.get("scenes"):
-                        summary["scenes"]=[{"id":name,"key":species_key(name,"scene").hex(),"active":item["active"],"versions":sorted(item["versions"])} for name,item in sorted(registry["scenes"].items())]
+                        summary["scenes"]=[{"id":name,"key":species_key(name,"scene").hex(),"active":item["active"],"versions":sorted(item["versions"]),**({"shadowed":True} if name in PRESETS else {})} for name,item in sorted(registry["scenes"].items())]
                     encoded = canonical(summary)
                     if len(encoded) > 65535:
                         return self.receipt(sid, ERROR)
                     self.catalog_snapshot = (owner, sid, encoded)
                 snapshot = self.catalog_snapshot
-                if snapshot is None or snapshot[:2] != (owner, sid) or offset > len(snapshot[2]):
+                if snapshot is None or snapshot[:2] != (owner, sid) or offset >= len(snapshot[2]):
                     return self.receipt(sid, STATE)
                 encoded = snapshot[2]
                 return CATALOG_HEADER.pack(VERSION, CATALOG_REPLY, sid, len(encoded), offset) + encoded[offset:offset + 10]
