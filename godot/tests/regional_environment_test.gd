@@ -1,0 +1,87 @@
+extends SceneTree
+const Sim=preload("res://core/ocean_simulation.gd")
+const Catalog=preload("res://core/ocean_catalog.gd")
+const Bootstrap=preload("res://core/world_bootstrap.gd")
+const Scenes=preload("res://core/scene_engine.gd")
+const Snapshot=preload("res://core/world_snapshot.gd")
+var failures:=0
+func check(ok:bool,label:String) -> void:
+	if not ok:
+		failures+=1
+		push_error(label)
+func budget(sim) -> void:
+	var b=sim.ecology.balance
+	var v:Dictionary=b.material.summary(sim.creatures,sim.ecology.nutrients,b.stock_total(),sim.ecology.waste_total())
+	check(absf(float(v.residual))<0.005,"five-pool budget")
+func _initialize() -> void:
+	var cat=Catalog.new()
+	check(cat.load_catalog(),"catalog")
+	var ready:=0
+	for ocean in cat.oceans():
+		for biome in cat.biomes(ocean.id):
+			var sim=Sim.new()
+			sim.setup(42,false)
+			var scenes=Scenes.new()
+			var record:Dictionary={"schemaVersion":1,"requestId":"00000000-0000-4000-8000-000000000001","modeRevision":0,"lifetimeRevision":0,"config":{"catalogVersion":1,"oceanId":ocean.id,"biomeId":biome.id,"mode":"natural","timeScale":365,"acceptProvisional":true}}
+			var ok:bool=Bootstrap.generate(sim,scenes,record)
+			check(ok==biome.runtime.ready,"bootstrap "+biome.id)
+			if not ok:
+				check(sim.creatures.is_empty(),"blocked has no founders")
+				continue
+			ready+=1
+			check(sim.creatures.size()==biome.seedCapacity and not sim.world_ready,"seed fence "+biome.id)
+			sim.world_ready=true
+			var h=sim.ecology.habitat
+			var b=sim.ecology.balance
+			b.migration_enabled=false
+			b.events_enabled=false
+			check(h.has_surface()==biome.runtime.surfaceAccess,"surface access")
+			check(is_equal_approx(h.depth(35.0),float(biome.depthMeters[0])) and is_equal_approx(h.depth(690.0),float(biome.depthMeters[1])),"depth endpoints")
+			check(h.pressure_at(690.0)>=h.pressure_at(35.0),"pressure monotonic")
+			h.step(sim,sim.ecology,10.0)
+			check(h.clock==10.0,"independent environmental clock")
+			check(h.sea_ice>=0.0 and h.sea_ice<=0.92 and sim.ecology.light>=0.0 and sim.ecology.light<=1.0,"bounded environment")
+			check(h.snow_imported==0.0,"closed world no snow import")
+			if not h.has_surface():
+				check(float(b.stocks.phyto)==0.0 and float(b.stocks.seaweed)==0.0,"no initial surface producers")
+				b.migration_enabled=true
+				h.step(sim,sim.ecology,10.0)
+				check(h.snow_imported>0.0 and h.snow_recycled>0.0,"snow transfer")
+				check(not sim.regional_available("sperm_whale"),"air breather barred")
+				b.step(sim,sim.ecology)
+				check(float(b.stocks.phyto)==0.0 and float(b.stocks.seaweed)==0.0,"no deep photosynthesis")
+			for c in sim.creatures:
+				if h.Behavior.BREATHERS.has(c.spec.shape):
+					c.air_seconds=h.breath_limit(c.spec)
+					check(h.needs_air(c),"air seeking")
+					h.air_step(c,Vector2(h.surface_x(c.pos.x),35.0),1.0,true)
+					check(c.air_seconds==0.0,"air replenished")
+			budget(sim)
+			var clock:float=h.clock
+			sim.life.set_mode("view")
+			h.step(sim,sim.ecology,10.0)
+			check(h.clock==clock,"view freezes environment")
+			sim.life.set_mode("natural")
+			b.events_enabled=true
+			h.event="low_oxygen"
+			h.event_until=h.clock+100.0
+			var oxygen:float=sim.ecology.oxygen
+			h.step(sim,sim.ecology,10.0)
+			check(sim.ecology.oxygen<oxygen,"event affects water")
+			b.events_enabled=false
+			h.step(sim,sim.ecology,10.0)
+			check(h.event=="","event toggle")
+			var data:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(sim,scenes)))
+			var restored=Sim.new()
+			restored.setup(42,false)
+			check(Snapshot.restore(restored,data),"regional restore "+biome.id)
+			check(restored.ecology.habitat.clock==h.clock and restored.creatures.size()==sim.creatures.size(),"environment and population survive")
+			budget(restored)
+			var invalid:Dictionary=data.duplicate(true)
+			invalid.regionalEnvironment.biomeId="wrong"
+			check(not Snapshot.restore(restored,invalid),"cross-world state rejected")
+			data.erase("regionalEnvironment")
+			check(Snapshot.restore(restored,data),"legacy environment rebase")
+	check(ready==14,"fourteen provisional starters")
+	print("regional environment regression: ","PASS" if failures==0 else "FAIL")
+	quit(0 if failures==0 else 1)

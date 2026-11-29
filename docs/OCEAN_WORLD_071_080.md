@@ -1,0 +1,11 @@
+# OCEAN-WORLD-071–080 — provisional regional environment
+071 catalog runtime metadata and replacement regional founder presets (original four unchanged; 14 candidate starters, arctic_deep stays blocked).
+072 independent environmental clock (86400 simulated seconds/day, 31557600/year; not lifetime-scaled, not real wall time; inactive worlds and view freeze).
+073 mapped 2-D depth bands and pressure estimate, local thermal/oxygen/light proxies; no calibrated pressure physiology, independent layered nutrient reservoirs or actual 3-D vertical ocean.
+074 polar sea-ice index and two fixed surface openings; ice is an overlay, not a collision mesh.
+075 air-reserve counter, surface seeking and replenishment; no-surface habitats reject air breathers, including visitors. Representative dive timers, no actual species-specific respiratory calibration.
+076 seasonal current and local migratory steering; no automatic movement between world saves, no new unauthorized visitor species, existing migration flag controls resource imports/recruitment.
+077 heatwave, cold snap, storm, low oxygen, bloom, marine-snow pulse; optional existing events flag. Regional events use independent persisted scheduling. Legacy events unchanged.
+078 deep photosynthetic stock growth disabled, initial surface stocks removed via ledger, optional marine snow arrives near bottom and actual settled detritus transfers into benthos; benthos feeds deep background forage/zoo. No chemosynthesis or validated equilibrium.
+079 status telemetry and renderer overlay, old protocol keys retained. Existing catalog activation field remains catalog_only for compatibility; authoritative readiness is server preview and runtime.ready. Catalog version remains 1, new regions had no earlier approved requests. No automatic change to existing seed counts or identities.
+080 new Python/Godot regression fixtures and CI wiring. New catalog seeds are curated game approximations, not verified biological assemblages. Arctic deep lacks a validated founder web. Land/ice/freshwater/deep spawning remains blocked where previously restricted; no terrestrial breeding geometry or real seasonal breeding. No release. Must run all tests and hardware verification before distributing OTA.

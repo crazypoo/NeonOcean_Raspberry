@@ -536,7 +536,7 @@ func step(sim,eco) -> void:
 				continue
 			if not sexual and count>=1:
 				continue
-			var p: Array=PROFILES.get(spec.shape,PROFILES["fish"])
+			var p: Array=profile({"spec":spec})
 			if float(eco.temperature)<float(p[3])-5.0 or float(eco.temperature)>float(p[4])+5.0:
 				continue
 			var pos:=Vector2(sim.rng.randf_range(100,1180),sim.rng.randf_range(float(spec.min_y),float(spec.max_y)))

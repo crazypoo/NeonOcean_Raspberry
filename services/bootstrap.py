@@ -103,7 +103,7 @@ class Bootstrap:
             if state["state"]!="paired":
                 raise ValueError("world not available for configuration")
             b=config_valid(cmd["config"])
-            allowed=b["id"] in STARTERS and b["seedCapacity"]>0
+            allowed=b["id"] in STARTERS and b.get("runtime",{}).get("ready") is True and b["seedCapacity"]>0
             return {"schemaVersion":1,"state":"configuring","config":cmd["config"],"previewToken":token(cmd["config"]),"population":b["seedPopulation"],"count":b["seedCapacity"],"ready":allowed,"provisional":True,"blockedReason":None if allowed else "regional_runtime_pending","requirements":b["requirements"]}
         if op!="bootstrap_confirm" or set(cmd)!={"op","config","previewToken","requestId"}:
             raise ValueError("bootstrap operation")
@@ -115,7 +115,7 @@ class Bootstrap:
             if state.get("requestId")==cmd["requestId"] and state.get("config")==cmd["config"]:
                 return state
             raise ValueError("world exists or creation already queued")
-        if state["state"]!="paired" or b["id"] not in STARTERS or b["seedCapacity"]<=0:
+        if state["state"]!="paired" or b["id"] not in STARTERS or b.get("runtime",{}).get("ready") is not True or b["seedCapacity"]<=0:
             raise ValueError("bootstrap unavailable")
         mode_rev=self.settings.read_mode()["revision"] if self.settings else 0
         scale_rev=self.settings.read_lifetime()["revision"] if self.settings else 0

@@ -66,3 +66,20 @@ class OceanCatalogTests(unittest.TestCase):
             if b["habitat"]=="deep":
                 self.assertEqual(b["materialCycle"]["externalEnergy"],"marine_snow")
                 self.assertFalse(any(self.data["species"][k]["role"]=="producer" for k in b["seedPopulation"]))
+
+    def test_runtime_starters_and_thermal_profiles(self):
+        from services.bootstrap import STARTERS
+        runtime={b["id"] for b in self.data["biomes"] if b["runtime"]["ready"]}
+        self.assertEqual(runtime,set(STARTERS))
+        self.assertEqual(len(runtime),14)
+        self.assertNotIn("arctic_deep",runtime)
+        for b in self.data["biomes"]:
+            self.assertEqual(b["runtime"]["surfaceAccess"],b["depthMeters"][0]==0)
+            if b["runtime"]["ready"]:
+                self.assertGreater(b["seedCapacity"],0)
+            else:
+                self.assertIsNotNone(b["runtime"]["blockedReason"])
+            self.assertLess(len(json.dumps(oc.query({"op":"ocean_biome","biomeId":b["id"]}),ensure_ascii=True).encode()),16384)
+        source=(oc.DATA_ROOT.parent/"core"/"world_bootstrap.gd").read_text()
+        line=next(line for line in source.splitlines() if line.startswith("const STARTERS="))
+        self.assertEqual(set(json.loads(line.split("=",1)[1])),runtime)

@@ -571,7 +571,7 @@ func update_water(sim) -> void:
 	quality=clampf(quality+0.8-waste_total()*0.035-nutrients*0.012,0.0,100.0)
 	var stressor := maxf(0.0,40.0-oxygen)*0.05+maxf(0.0,45.0-quality)*0.04+maxf(0.0,absf(temperature-24.0)-4.0)*0.12+maxf(0.0,absf(salinity-35.0)-5.0)*0.1
 	for c in sim.creatures:
-		var impact: float=Balance.stressor(c,habitat.temperature_at(c.pos.y,temperature),salinity,oxygen,quality) if sim.life.mode=="natural" else stressor
+		var impact: float=Balance.stressor(c,habitat.temperature_at(c.pos.y,temperature),salinity,habitat.oxygen_at(c.pos.y,oxygen),quality) if sim.life.mode=="natural" else stressor
 		if impact>0.0:
 			c.stress=minf(100.0,float(c.stress)+impact)
 			var floor_health := 0.0 if sim.life.mode=="natural" and sim.life.natural_death and not c.protected else minf(1.0,float(c.health))

@@ -29,6 +29,11 @@ static func generate(sim,scenes,record: Dictionary) -> bool:
 	for sid in seed:
 		if not defs.has(sid) or not whole(seed[sid],1,20):
 			return false
+		var spec:Dictionary=defs[sid]
+		var thermal:Array=sim.ecology.Balance.profile({"spec":spec})
+		var temp:float=(float(b.environment.temperatureC[0])+float(b.environment.temperatureC[1]))*0.5
+		if temp<float(thermal[3]) or temp>float(thermal[4]) or (not b.runtime.surfaceAccess and sim.ecology.habitat.Behavior.BREATHERS.has(spec.shape)):
+			return false
 		total+=int(seed[sid])
 	if total<1 or total>80 or total!=int(b.seedCapacity):
 		return false

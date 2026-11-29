@@ -187,9 +187,11 @@ func population_definitions() -> Dictionary:
 # association and temperature, not the client's location.
 var regional_catalog
 func regional_available(sid: String) -> bool:
+	ecology.sync_region(self)
 	if not Ecology.FoodWeb.DIET.has(sid):
-		# Custom resources remain manually addable; never infer wild prey.
-		return true
+		# Custom resources remain manually addable, but never bypass air access.
+		var custom:Dictionary=installed_specs.get(sid,{})
+		return not custom.is_empty() and ecology.habitat.can_reside(custom)
 	if not Ecology.FoodWeb.region_allows(str(bootstrap_config.get("config",{}).get("biomeId","")),sid):
 		return false
 	ecology.sync_region(self)

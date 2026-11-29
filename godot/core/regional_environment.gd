@@ -75,6 +75,13 @@ func light_at(y:float,base:float) -> float:
 	if not active():
 		return base
 	return clampf(base*exp(-depth(y)/180.0),0.0,1.0)
+func oxygen_at(y:float,base:float) -> float:
+	if not active():
+		return base
+	var fraction:=clampf((y-SURFACE_Y)/(BOTTOM_Y-SURFACE_Y),0.0,1.0)
+	return clampf(base-(6.0 if has_surface() else 10.0)*fraction,0.0,100.0)
+func pressure_at(y:float) -> float:
+	return 1.0+depth(y)*0.1
 func surface_x(x:float) -> float:
 	if sea_ice<0.05:
 		return clampf(x,30.0,1250.0)
@@ -143,7 +150,7 @@ func step(sim,eco,dt:float) -> void:
 	migration_window=window
 	if not has_surface() and bal.migration_enabled:
 		var snow:float=float(profile.runtime.marineSnow)*dt/10.0*(3.0 if event=="snow_pulse" else 1.0)
-		eco.add_waste(Vector2(640.0,120.0),snow,"marine_snow")
+		eco.add_waste(Vector2(640.0,540.0),snow,"marine_snow") # arriving at the bottom of the represented water column
 		snow_imported+=snow
 	# Transfer actual settled detritus into the deep background food pool.
 	# No photosynthetic growth or automatic surface stock imports here.
@@ -169,7 +176,7 @@ func restore(raw:Variant,id:String) -> bool:
 		var v:Variant=raw.get(k)
 		if not (v is int or v is float) or not is_finite(float(v)) or (k!="seasonal" and v<0.0):
 			return false
-	if raw.seaIce>0.92 or raw.daylight>1.0 or absf(float(raw.seasonal))>1.0 or raw.eventCount!=floor(float(raw.eventCount)) or raw.migrationWindows!=floor(float(raw.migrationWindows)):
+	if raw.seaIce>0.92 or raw.daylight>1.0 or (id.is_empty() and (raw.seaIce!=0 or raw.event!="" or raw.migrationWindow)) or absf(float(raw.seasonal))>1.0 or raw.eventCount!=floor(float(raw.eventCount)) or raw.migrationWindows!=floor(float(raw.migrationWindows)):
 		return false
 	clock=float(raw.clock)
 	event=str(raw.event)
