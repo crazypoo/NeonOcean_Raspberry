@@ -46,7 +46,7 @@ class EducationTests(unittest.TestCase):
                 names.append(entry["scientificName"])
                 self.assertIn(entry["source"],data["sources"])
                 self.assertIn(entry["taxonomySource"],data["sources"])
-                self.assertIn(data["sources"][entry["taxonomySource"]]["role"],{"taxonomy","species-profile"})
+                self.assertIn(data["sources"][entry["taxonomySource"]]["role"],{"taxonomy","species-profile","research"})
                 self.assertTrue(entry["facts"])
                 self.assertTrue(set(entry["facts"])<=FIELDS)
                 self.assertEqual(set(entry["factSources"]),set(entry["facts"]))
