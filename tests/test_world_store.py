@@ -18,6 +18,53 @@ class WorldTests(unittest.TestCase):
         self.root=Path(self.tmp.name)
         self.store=WorldStore(self.root)
         self.addCleanup(self.store.close)
+    def test_renderer_candidate_promotes_only_after_verified_head(self):
+        old=self.store.save(sample(80))
+        head=self.store.save(sample(75))
+        latest=self.store.load()
+        self.assertEqual(latest["headSnapshotId"],head)
+        candidate=self.store.load(before=head)
+        self.assertEqual(candidate["snapshotId"],old)
+        self.assertEqual(candidate["headSnapshotId"],head)
+        self.assertTrue(candidate["recovered"])
+        promoted=self.store.promote_renderer_candidate(head,old)
+        self.assertGreater(promoted["snapshotId"],head)
+        self.assertEqual(promoted["data"]["world"]["creatures"][0]["health"],80)
+        self.assertTrue(promoted["recovered"])
+        self.assertEqual(len(list((self.root/"backups").glob("before-renderer-recovery-*.sqlite3"))),1)
+        with self.assertRaises(ValueError): self.store.load(before=promoted["snapshotId"])
+        with self.assertRaises(ValueError): self.store.promote_renderer_candidate(head,old)
+        next_id=self.store.save(sample(77))
+        self.assertEqual(self.store.load()["snapshotId"],next_id)
+        self.assertFalse(self.store.load()["recovered"])
+
+    def test_renderer_recovery_requires_approval_for_acknowledged_changes(self):
+        old=self.store.save(sample())
+        data=sample()
+        data["world"]["population_revision"]=1
+        head=self.store.save(data)
+        with self.assertRaisesRegex(ValueError,"local approval"):
+            self.store.promote_renderer_candidate(head,old)
+        self.assertEqual(self.store.load()["snapshotId"],head)
+        from unittest.mock import patch
+        trial=self.root/"release"
+        trial.mkdir()
+        (trial/"trial.json").write_text("{}")
+        with patch.dict("os.environ",{"NEONOCEAN_RELEASE_ROOT":str(trial)}):
+            with self.assertRaisesRegex(ValueError,"software trial"):
+                self.store.promote_renderer_candidate(head,old,approved=True)
+        self.assertEqual(self.store.load()["snapshotId"],head)
+        self.assertEqual(self.store.promote_renderer_candidate(head,old,approved=True)["data"]["world"].get("population_revision",0),0)
+
+    def test_renderer_recovery_respects_migration_floor(self):
+        old=self.store.save(sample(80))
+        head=self.store.save(sample(70))
+        with self.store.db:
+            self.store.db.execute("INSERT OR REPLACE INTO metadata VALUES('migration_floor',?)",(str(head),))
+        with self.assertRaises(ValueError): self.store.load(before=head)
+        with self.assertRaises(ValueError): self.store.promote_renderer_candidate(head,old,approved=True)
+        self.assertEqual(self.store.load()["snapshotId"],head)
+
     def test_schema_transaction_retention_and_recovery(self):
         self.assertEqual(self.store.db.execute("PRAGMA user_version").fetchone()[0],SCHEMA)
         self.assertEqual(self.store.load(),{})
