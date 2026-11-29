@@ -178,11 +178,18 @@ class WorldStore:
             self.db.execute("PRAGMA user_version="+str(version))
     def close(self):
         self.db.close()
-    def save(self,data,now=None,archive_source=None,initial=False):
+    def save(self,data,now=None,archive_source=None,initial=False,recovery=None):
         now=time.time() if now is None else now
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             data=dict(data)
+            if recovery is not None:
+                head,source=recovery
+                if self.db.execute("SELECT MAX(id) FROM snapshots").fetchone()[0]!=head:
+                    raise ValueError("recovery head changed")
+                chosen=self.load(before=source+1)
+                if not chosen or chosen["snapshotId"]!=source or chosen["headSnapshotId"]!=head or chosen["data"]!=data:
+                    raise ValueError("recovery source changed")
             if initial:
                 if self.db.execute("SELECT 1 FROM snapshots LIMIT 1").fetchone():
                     raise ValueError("initial world already exists")
@@ -202,7 +209,7 @@ class WorldStore:
                     raise ValueError("initial life policy mismatch")
             if archive_source is None and "archiveCandidates" in data:
                 previous=self.load()
-                if previous and previous["recovered"]:
+                if previous and previous["snapshotId"]!=previous["headSnapshotId"]:
                     archive_source=(self.db,previous["data"].get("archiveEpoch"),previous["snapshotId"])
             row=self.db.execute("SELECT value FROM metadata WHERE key='archive_epoch'").fetchone()
             epoch=uuid.uuid4().hex if archive_source is not None or not row else row[0]
@@ -225,6 +232,9 @@ class WorldStore:
                 self.db.execute("INSERT INTO lineage_archive VALUES(?,?,?,?,?) ON CONFLICT(epoch,uuid) DO UPDATE SET payload=excluded.payload,digest=excluded.digest,snapshot_id=MIN(lineage_archive.snapshot_id,excluded.snapshot_id)",(epoch,uid,sid,payload,hashlib.sha256(payload).hexdigest()))
             self.db.execute("DELETE FROM snapshots WHERE id NOT IN (SELECT id FROM snapshots ORDER BY id DESC LIMIT ?)",(RETAIN,))
             self.db.execute("INSERT OR REPLACE INTO metadata VALUES('last_snapshot',?)",(str(sid),))
+            if recovery is not None:
+                self.db.execute("INSERT OR REPLACE INTO metadata VALUES('recovery_floor',?)",(str(sid),))
+                self.db.execute("INSERT OR REPLACE INTO metadata VALUES('renderer_recovery',?)",(json.dumps({"from":recovery[1],"head":recovery[0],"promoted":sid},sort_keys=True),))
         return sid
     def archived_lineage(self,uid,data,snapshot_id):
         epoch=data.get("archiveEpoch")
@@ -246,25 +256,60 @@ class WorldStore:
             self.db.execute("INSERT OR REPLACE INTO metadata VALUES('last_backup',?)",(str(now),))
         for old in sorted(directory.glob("auto-*.sqlite3"),reverse=True)[3:]:
             old.unlink()
-    def load(self):
-        floor=self.db.execute("SELECT value FROM metadata WHERE key='migration_floor'").fetchone() if self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='metadata'").fetchone() else None
-        rows=self.db.execute("SELECT id,saved_at,payload,digest FROM snapshots WHERE id>=? ORDER BY id DESC LIMIT 3",(int(floor[0]) if floor else 0,)).fetchall()
-        if floor and not rows: raise ValueError("migration recovery floor missing")
+    def load(self,before=None):
+        # Never cross a migration or prior recovery boundary.
+        metadata=self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='metadata'").fetchone()
+        floors=self.db.execute("SELECT value FROM metadata WHERE key IN ('migration_floor','recovery_floor')").fetchall() if metadata else []
+        floor=max((int(row[0]) for row in floors),default=0)
+        rows=self.db.execute("SELECT id,saved_at,payload,digest FROM snapshots WHERE id>=? ORDER BY id DESC LIMIT ?",(floor,RETAIN)).fetchall()
+        if floor and not rows: raise ValueError("snapshot recovery floor missing")
+        if not rows: return {}
+        head=rows[0][0]
+        recovery=self.db.execute("SELECT value FROM metadata WHERE key='renderer_recovery'").fetchone() if metadata else None
+        promoted=json.loads(recovery[0]).get("promoted") if recovery else None
         for sid,stamp,raw,digest in rows:
+            if before is not None and sid>=before: continue
             try:
                 if len(raw)>MAX_BYTES or hashlib.sha256(raw).hexdigest()!=digest:
                     continue
                 data=strict_json(raw)
                 validate(data)
                 if data.get("archiveCandidates") and any(self.archived_lineage(uid,data,sid)!=data["life"]["lineage"][uid] for uid in data["archiveCandidates"]):
-                    # Retain original lineage in memory if archive verification fails.
                     data["archiveCandidates"]=[]
-                return {"snapshotId":sid,"savedAt":stamp,"recovered":sid!=rows[0][0],"data":data}
+                return {"snapshotId":sid,"headSnapshotId":head,"savedAt":stamp,"recovered":sid!=head or sid==promoted,"data":data}
             except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
                 continue
-        if rows:
-            raise ValueError("no valid snapshot; refusing to overwrite")
-        return {}
+        raise ValueError("no valid retained snapshot; refusing to overwrite")
+
+    def promote_renderer_candidate(self,head,source,approved=False):
+        if type(head) is not int or type(source) is not int or not 0<source<head:
+            raise ValueError("invalid recovery identity")
+        release=os.getenv("NEONOCEAN_RELEASE_ROOT")
+        if release and (Path(release)/"trial.json").exists():
+            raise ValueError("snapshot recovery forbidden during software trial")
+        latest=self.load()
+        selected=self.load(before=source+1)
+        if latest["headSnapshotId"]!=head or selected["headSnapshotId"]!=head or selected["snapshotId"]!=source:
+            raise ValueError("recovery head or candidate changed")
+        # Never silently discard acknowledged writes or changed living identities.
+        def identity(data):
+            world=data["world"]
+            return (data.get("bootstrap",{}),world.get("population_revision",0),
+                    world.get("population_receipts",{}),world.get("habitat_policy","strict"),
+                    sorted(c["uuid"] for c in world["creatures"]))
+        safe=latest["snapshotId"]==head and identity(latest["data"])==identity(selected["data"])
+        if not safe and not approved:
+            raise ValueError("recovery may roll back acknowledged changes; local approval required")
+        backup=Path(self.backup(self.root/"backups"/("before-renderer-recovery-"+str(time.time_ns())+".sqlite3")))
+        with backup.open("rb") as f: os.fsync(f.fileno())
+        from .neonpack import sync_dir
+        sync_dir(backup.parent)
+        sync_dir(self.root)
+        self.save(selected["data"],now=selected["savedAt"],
+                  archive_source=(self.db,selected["data"].get("archiveEpoch"),source),
+                  recovery=(head,source))
+        return self.load()
+
     def backup(self,dest):
         dest=Path(dest)
         if dest.exists():
@@ -300,9 +345,14 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("--root",required=True)
     sub=p.add_subparsers(dest="op",required=True)
-    for op in ("save","initialize","load","backup","restore"):
+    for op in ("save","initialize","load","backup","restore","promote-renderer"):
         q=sub.add_parser(op)
         q.add_argument("file")
+        if op=="load":
+            q.add_argument("--before",type=int)
+        if op=="promote-renderer":
+            q.add_argument("--head",type=int,required=True)
+            q.add_argument("--snapshot",type=int,required=True)
         if op=="restore":
             q.add_argument("--confirm-stopped",action="store_true",required=True)
     q=sub.add_parser("reset")
@@ -329,7 +379,15 @@ def main():
             except (OSError,sqlite3.Error,ValueError) as exc:
                 print("automatic backup failed: "+str(exc),file=sys.stderr)
         elif args.op=="load":
-            atomic_json(Path(args.file),store.load())
+            atomic_json(Path(args.file),store.load(before=args.before))
+        elif args.op=="promote-renderer":
+            approval=store.root/"renderer-recovery-approval.json"
+            approved=False
+            if approval.is_file() and not approval.is_symlink() and approval.stat().st_size<=1024:
+                approved=strict_json(approval.read_bytes())=={"head":args.head,"snapshot":args.snapshot}
+            result=store.promote_renderer_candidate(args.head,args.snapshot,approved)
+            if approved: approval.unlink()
+            atomic_json(Path(args.file),result)
         elif args.op=="backup":
             print(store.backup(args.file))
         elif args.op=="restore":
