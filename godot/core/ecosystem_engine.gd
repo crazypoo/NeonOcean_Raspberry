@@ -565,7 +565,7 @@ func update_water(sim) -> void:
 	balance.ledger.add("detritusMineralized",decomposed)
 	detritus=detritus.filter(func(d: Dictionary) -> bool: return float(d.amount)>0.0)
 	var legacy_plant_uptake:=0.0 if sim.life.mode=="natural" else float(plants)*0.08*clampf(light,0.0,1.0)
-	balance.withdraw_minerals(self,legacy_plant_uptake/Balance.Material.SCALE,true)
+	balance.withdraw_minerals(self,legacy_plant_uptake/Balance.MaterialLedger.SCALE,true)
 	var legacy_plant_oxygen:=0.0 if sim.life.mode=="natural" else float(plants)*0.12*clampf(light,0.0,1.0)
 	oxygen=clampf(oxygen+clampf(aeration,0.0,1.0)*2.0+legacy_plant_oxygen-float(animals)*0.025-decomposed*0.08,0.0,100.0)
 	quality=clampf(quality+0.8-waste_total()*0.035-nutrients*0.012,0.0,100.0)

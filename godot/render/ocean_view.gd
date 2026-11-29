@@ -208,7 +208,7 @@ func _process(delta: float) -> void:
 		bootstrap_timer+=maintenance_debt
 		if not sim.world_ready and persistence.enabled and bootstrap_timer>=0.5:
 			bootstrap_timer=0.0
-			var request_path:=persistence.root.path_join("bootstrap-request.json")
+			var request_path:String=persistence.root.path_join("bootstrap-request.json")
 			if FileAccess.file_exists(request_path):
 				var record:=scenes.read_json(request_path,4096)
 				if not persistence.initialize_world(record):

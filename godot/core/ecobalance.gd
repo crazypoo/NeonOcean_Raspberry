@@ -215,8 +215,8 @@ const LIMIT=1000.0
 const Ledger=preload("res://core/resource_ledger.gd")
 const FoodWeb=preload("res://core/food_web.gd")
 var ledger=Ledger.new()
-const Material=preload("res://core/material_ledger.gd")
-var material=Material.new()
+const MaterialLedger=preload("res://core/material_ledger.gd")
+var material=MaterialLedger.new()
 var parasite_eggs:=0.0
 var parasite_larvae:=0.0
 var parasite_attached:=0.0
@@ -271,7 +271,7 @@ static func stressor(c: Dictionary,temp: float,salinity: float,oxygen: float,qua
 func reset() -> void:
 	stocks=DEFAULT_STOCKS.duplicate(true)
 	ledger.reset(stock_total())
-	material.reset(0.0,0.0,12.0/Material.SCALE,stock_total())
+	material.reset(0.0,0.0,12.0/MaterialLedger.SCALE,stock_total())
 	parasite_eggs=0.0
 	parasite_larvae=0.0
 	parasite_attached=0.0
@@ -391,21 +391,21 @@ func digest(c: Dictionary,eco=null) -> float:
 func mineralize(eco,mass:float,y:float=690.0) -> void:
 	if not is_finite(mass) or mass<=0.0:
 		return
-	var accepted:=minf(mass,maxf(0.0,100.0-float(eco.nutrients))/Material.SCALE)
+	var accepted:=minf(mass,maxf(0.0,100.0-float(eco.nutrients))/MaterialLedger.SCALE)
 	if eco.habitat.active():
 		eco.habitat.sync_column(eco)
-		eco.habitat.column.deposit(eco.habitat.depth(y),accepted*Material.SCALE)
-	eco.nutrients=minf(100.0,float(eco.nutrients)+accepted*Material.SCALE)
+		eco.habitat.column.deposit(eco.habitat.depth(y),accepted*MaterialLedger.SCALE)
+	eco.nutrients=minf(100.0,float(eco.nutrients)+accepted*MaterialLedger.SCALE)
 	material.add("mineralIn",accepted)
 	material.add("mineralExport",mass-accepted)
 	material.add("externalOutput",mass-accepted)
 
 func withdraw_minerals(eco,mass:float,external:bool=false,y:float=100.0) -> float:
-	var actual:=minf(maxf(0.0,mass),float(eco.nutrients)/Material.SCALE)
+	var actual:=minf(maxf(0.0,mass),float(eco.nutrients)/MaterialLedger.SCALE)
 	if eco.habitat.active():
 		eco.habitat.sync_column(eco)
-		actual=eco.habitat.column.withdraw(eco.habitat.depth(y),actual*Material.SCALE)/Material.SCALE
-	eco.nutrients=maxf(0.0,float(eco.nutrients)-actual*Material.SCALE)
+		actual=eco.habitat.column.withdraw(eco.habitat.depth(y),actual*MaterialLedger.SCALE)/MaterialLedger.SCALE
+	eco.nutrients=maxf(0.0,float(eco.nutrients)-actual*MaterialLedger.SCALE)
 	material.add("mineralOut",actual)
 	if external:
 		material.add("externalOutput",actual)
