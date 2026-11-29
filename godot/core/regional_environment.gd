@@ -126,7 +126,7 @@ func needs_air(c:Dictionary) -> bool:
 	var distance:float=0.0 if nursery_air(c,Vector2(c.pos)) else Vector2(c.pos).distance_to(Vector2(surface_x(c.pos.x),SURFACE_Y))
 	var travel:=distance/maxf(5.0,float(c.spec.speed)*0.65)
 	return float(c.get("air_seconds",0.0))+travel>=breath_limit(c.spec)*0.75 or float(c.get("air_recovery",0.0))>0.0
-func air_step(c:Dictionary,p:Vector2,dt:float,natural:bool) -> void:
+func air_step(c:Dictionary,p:Vector2,dt:float,natural:bool,allow_death:bool=false) -> void:
 	if not active() or not Behavior.BREATHERS.has(c.spec.shape):
 		return
 	var exposed:bool=has_surface() and p.y<=SURFACE_Y+14.0 and (surface_open(p.x) or nursery_air(c,p))
@@ -139,7 +139,10 @@ func air_step(c:Dictionary,p:Vector2,dt:float,natural:bool) -> void:
 		c.air_seconds=minf(600.0,float(c.get("air_seconds",0.0))+dt)
 	if natural and float(c.air_seconds)>breath_limit(c.spec):
 		c.stress=minf(100.0,float(c.stress)+dt*0.3)
-		c.health=maxf(minf(1.0,float(c.health)),float(c.health)-dt*0.05)
+		var floor_health:=0.0 if allow_death and not bool(c.get("protected",false)) else minf(1.0,float(c.health))
+		c.health=maxf(floor_health,float(c.health)-dt*0.05)
+		if float(c.health)<=0.0:
+			c.fatal_air_deprivation=true
 func can_reside(spec:Dictionary) -> bool:
 	if not active():
 		return true
