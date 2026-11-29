@@ -213,6 +213,9 @@ class Characteristic(Object):
             return
         owner = self.app.authorize(options,self.role)
         worlds=getattr(self.app.scenes,"worlds",None)
+        release=os.getenv("NEONOCEAN_RELEASE_ROOT")
+        if release and (Path(release)/"trial.json").exists() and self.role not in ("device_control","device_data","scene_control","scene_data"):
+            raise NotPermitted("software trial pending")
         if worlds is not None and worlds.transitioning() and self.role not in ("device_control","device_data","scene_control","scene_data"):
             raise NotPermitted("world transition pending")
         if int(options.get("offset", 0)) or options.get("prepare-authorize"):
@@ -423,6 +426,9 @@ class Application(dbus.service.Object):
                 if self.feeding.active is not None or (self.software and self.software.installing()):
                     raise ValueError("busy")
                 worlds=getattr(self.scenes,"worlds",None)
+                release=os.getenv("NEONOCEAN_RELEASE_ROOT")
+                if release and (Path(release)/"trial.json").exists() and (endpoint=="scene-write" or endpoint=="resource-data" or (endpoint=="settings" and "frame" in command)):
+                    raise ValueError("software trial pending")
                 if worlds is not None and worlds.transitioning() and endpoint in ("settings","resource-data"):
                     raise ValueError("world transition pending")
                 if endpoint=="settings":
