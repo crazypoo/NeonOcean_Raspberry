@@ -10,6 +10,39 @@ FIELDS={"habitat","diet","reproduction","lifespan","curiosity","conservation"}
 HOSTS=["www.fisheries.noaa.gov","oceanservice.noaa.gov","oceanexplorer.noaa.gov","ocean.si.edu","www.antarctica.gov.au","soe.dcceew.gov.au","www.dfo-mpo.gc.ca","wdfw.wa.gov","www.aquariumofpacific.org","nas.er.usgs.gov","assets.publishing.service.gov.uk","www.ccamlr.org","dugong.cms.int","fishery-aquaculture-market-observatory.ec.europa.eu","www.montereybayaquarium.org","www.fao.org","www.australian.museum","australian.museum","www.gov.nt.ca","arcticgenomics.org","researcharchive.calacademy.org","doi.org","www.marinemammals.in","www.nhm.at","www.cms.int","www.floridamuseum.ufl.edu","www.canada.ca","www.fws.gov","pmc.ncbi.nlm.nih.gov","helcom.fi","www.adfg.alaska.gov","bie.ala.org.au","asmfc.org"]
 ROLES={"group-reference","species-profile","taxonomy","conservation","research"}
 class EducationTests(unittest.TestCase):
+    def test_gameplay_graph_separation_and_mobile_contract(self):
+        education=json.loads((ROOT/"species_education_v1.json").read_text())
+        graph=json.loads((ROOT/"food_web_v1.json").read_text())
+        self.assertEqual(graph["schemaVersion"],1)
+        self.assertEqual(graph["model"],"curated_gameplay_approximation")
+        self.assertGreater(graph["revision"],0)
+        ids=set(education["entries"])
+        self.assertEqual(set(graph["diet"]),ids)
+        self.assertEqual(set(graph["feedingKind"]),ids)
+        for consumer,prey in graph["diet"].items():
+            self.assertEqual(len(prey),len(set(prey)))
+            self.assertTrue(set(prey)<=ids-{consumer})
+        for key in ("mutualism","cleaning","competition"):
+            for pair in graph[key]:
+                self.assertEqual(len(pair),2)
+                self.assertEqual(len(set(pair)),2)
+                self.assertTrue(set(pair)<=ids)
+        for consumer,targets in graph["defense"].items():
+            self.assertIn(consumer,ids)
+            self.assertTrue(set(targets)<=ids-{consumer})
+            self.assertEqual(len(targets),len(set(targets)))
+        for key in ("scavengers","cooperative"):
+            self.assertTrue(set(graph[key])<=ids)
+            self.assertEqual(len(graph[key]),len(set(graph[key])))
+        # Educational examples must be supported by field-level scientific references.
+        for species in ("antarctic_krill","blue_whale","sea_otter","sperm_whale","orca"):
+            entry=education["entries"][species]
+            self.assertEqual(entry["kind"],"species")
+            self.assertEqual(set(entry["facts"]["diet"]),LANG)
+            self.assertTrue(entry["factSources"]["diet"])
+            self.assertTrue(set(entry["factSources"]["diet"])<=set(education["sources"]))
+        self.assertNotIn("fish_custom_test",graph["diet"])
+
     def test_coverage_taxonomy_and_field_provenance(self):
         data=json.loads((ROOT/"species_education_v1.json").read_text())
         self.assertEqual(data["schemaVersion"],1)
