@@ -66,7 +66,7 @@ const REAL_AGE := {
 	"wolf_eel":[4,4,20,20,2,1],
 	"american_lobster":[6,6,45,45,9,1],
 	"dugong":[10,10,65,65,14,4],
-	"west_indian_ocean_coelacanth":[50,50,100,100,60,5],
+	"west_indian_ocean_coelacanth":[50,60,100,100,60,5],
 	"reef_manta_ray":[10,10,40,40,13,3],
 	"whale_shark":[25,25,90,90,12,3],
 	"narwhal":[10,10,60,60,14,3],
@@ -201,7 +201,7 @@ const REPRODUCTION := {
 	"adelie_penguin":["egg","shore",1,2,0.8,false,false],
 	"crabeater_seal":["live","ice",1,1,0.8,false,false],
 	"deep_sea_anglerfish":["egg","deep",2,5,0.2,false,false],
-	"deep_sea_brittle_star":["egg","water",1,3,0.2,false,false],
+	"deep_sea_brittle_star":["egg","deep",1,3,0.2,false,false],
 	"sea_cucumber":["egg","water",1,3,0.2,false,false],
 	"sea_urchin":["egg","water",1,3,0.2,false,false],
 	"garibaldi":["egg","water",2,5,0.8,false,false],
@@ -255,7 +255,7 @@ const REPRODUCTION := {
 	"oceanic_manta":["live","water",1,1,0.2,false,false],
 	"moon_jelly":["egg","water",2,3,0.2,false,false],
 	"common_octopus":["egg","water",2,4,0.8,true,false],
-	"tube_worm":["egg","water",1,2,0.2,false,false],
+	"tube_worm":["egg","deep",1,2,0.2,false,false],
 	"marine_diatoms":["bud","water",1,2,0.2,false,false],
 	"marine_dinoflagellates":["bud","water",1,2,0.2,false,false]
 }
@@ -831,6 +831,10 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
 	var p := profile(a)
 	var kind: String = p[0]
 	if (kind=="bud" and not b.is_empty()) or (kind!="bud" and (b.is_empty() or a.uuid==b.uuid or a.spec.id!=b.spec.id or a.sex!="female" or b.sex!="male" or not unrelated(a,b) or not breeding_habitat(b,sim.ecology))):
+		return
+	if a.stage!="adult" or bool(a.brooding) or float(a.age_seconds)<float(a.get("breeding_age_until",0.0)):
+		return
+	if not b.is_empty() and (b.stage!="adult" or bool(b.brooding) or float(b.age_seconds)<float(b.get("breeding_age_until",0.0))):
 		return
 	if single_episode(a) and bool(a.get("reproduction_completed",false)):
 		return

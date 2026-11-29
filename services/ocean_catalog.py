@@ -54,8 +54,17 @@ def validate(data, bundled_ids):
             require(row.get("scientificName") is None or isinstance(row.get("scientificName"),str), "taxon")
     for row in candidates.values():
         require(row.get("status") == "planned", "planned asset status")
+    policy_version = data.get("reproductionPolicyVersion")
+    require(policy_version is None or (type(policy_version) is int and policy_version == 1), "reproduction policy version")
     for row in species.values():
         require(row.get("identity") in {"species","genus_group","functional_group","representative"}, "identity")
+        if policy_version is not None:
+            p = row.get("reproduction")
+            require(isinstance(p,dict) and set(p)=={"kind","habitat","simulationOffspring","singleEpisode","protandry","availability"}, "reproduction fields")
+            require(p["kind"] in ("egg","live","bud","male_brood") and p["habitat"] in ("water","shore","ice","freshwater","deep","unknown"), "reproduction strategy")
+            counts=p["simulationOffspring"]
+            require(isinstance(counts,list) and len(counts)==2 and all(type(n) is int and 1<=n<=5 for n in counts) and counts[0]<=counts[1], "reproduction offspring")
+            require(type(p["singleEpisode"]) is bool and type(p["protandry"]) is bool and p["availability"]==("conditional" if p["habitat"]=="water" else "blocked_missing_habitat_or_evidence"), "reproduction availability")
     for key,o in oceans.items():
         require(names(o.get("names")) and o.get("defaultBiome") in biomes and biomes[o["defaultBiome"]]["oceanId"] == key, "ocean default")
         require(sum(b["oceanId"] == key for b in biomes.values()) == 3, "ocean biome count")

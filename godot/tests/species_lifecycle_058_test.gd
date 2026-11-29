@@ -104,7 +104,7 @@ func _initialize() -> void:
 	for i in range(94):
 		var plant:Dictionary=cap._spawn_individual(filler,Vector2(800,620),1.0)
 		plant.cooldown_until=10000.0
-	cap.life.pairs=[{"a":one[0].uuid,"b":one[1].uuid,"ready":0.0,"expires":90.0,"count":1},{"a":two[0].uuid,"b":two[1].uuid,"ready":0.0,"expires":90.0,"count":1}]
+	cap.life.pairs.assign([{"a":one[0].uuid,"b":one[1].uuid,"ready":0.0,"expires":90.0,"count":1},{"a":two[0].uuid,"b":two[1].uuid,"ready":0.0,"expires":90.0,"count":1}])
 	cap.life.step(cap,1.0)
 	check(cap.life.pairs.is_empty() and cap.life.broods.size()==2 and cap.life.reserved_count()==2,"concurrent courtship capacity")
 	print("OCEAN-WORLD-058: ","PASS" if failures==0 else "FAIL")

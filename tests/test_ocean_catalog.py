@@ -39,6 +39,22 @@ class OceanCatalogTests(unittest.TestCase):
         for field,value in (("seedCapacity",100),("activation","ready"),("sourceIds",["not_found"]),("visitorSpecies",["clownfish"]),("foodPaths",[{"nodes":["phytoplankton","ghost"],"relation":"resource_to_consumer","status":"illustrative"}])):
             d=deepcopy(self.data); d["biomes"][0][field]=value
             with self.assertRaises(ValueError): oc.validate(d,self.ids)
+    def test_species_reproduction_policy(self):
+        self.assertEqual(self.data["reproductionPolicyVersion"],1)
+        source=(oc.DATA_ROOT.parent/"core"/"life_engine.gd").read_text(encoding="utf-8")
+        marker="const REPRODUCTION := "
+        start=source.index("{",source.index(marker))
+        end=source.index("\n}",start)+2
+        policy=json.loads(source[start:end])
+        self.assertEqual(set(policy),self.ids)
+        for sid,row in self.data["species"].items():
+            p=row["reproduction"]
+            runtime=policy[sid]
+            self.assertEqual([p["kind"],p["habitat"],*p["simulationOffspring"],p["singleEpisode"],p["protandry"]],runtime[:4]+runtime[5:])
+        for value in (None,{"kind":"egg"},dict(self.data["species"]["emperor_penguin"]["reproduction"],availability="conditional"),dict(self.data["species"]["emperor_penguin"]["reproduction"],simulationOffspring=[True,1])):
+            corrupt=deepcopy(self.data)
+            corrupt["species"]["emperor_penguin"]["reproduction"]=value
+            with self.assertRaises(ValueError): oc.validate(corrupt,self.ids)
     def test_all_regions_bounded_and_nonactivating(self):
         for b in self.data["biomes"]:
             detail=oc.query({"op":"ocean_biome","biomeId":b["id"]})

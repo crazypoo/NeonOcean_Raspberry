@@ -1575,14 +1575,14 @@
       "displayName": "Deep-sea brittle stars",
       "reproduction": {
         "kind": "egg",
-        "habitat": "water",
+        "habitat": "deep",
         "simulationOffspring": [
           1,
           3
         ],
         "singleEpisode": false,
         "protandry": false,
-        "availability": "conditional"
+        "availability": "blocked_missing_habitat_or_evidence"
       }
     },
     "sea_cucumber": {
@@ -2929,14 +2929,14 @@
       "displayName": "Marine tube worms",
       "reproduction": {
         "kind": "egg",
-        "habitat": "water",
+        "habitat": "deep",
         "simulationOffspring": [
           1,
           2
         ],
         "singleEpisode": false,
         "protandry": false,
-        "availability": "conditional"
+        "availability": "blocked_missing_habitat_or_evidence"
       }
     },
     "marine_diatoms": {
@@ -4486,5 +4486,6 @@
     }
   ],
   "notes": "Illustrative ecological preview, not occurrence or habitat suitability verification. Seed entries are available runtime assets only; generation is disabled in this phase. Visitors are non-resident and excluded from seed counts. Candidate assets are not installed. No location boundaries are shipped.",
-  "resourceRevision": 3
+  "resourceRevision": 3,
+  "reproductionPolicyVersion": 1
 }
