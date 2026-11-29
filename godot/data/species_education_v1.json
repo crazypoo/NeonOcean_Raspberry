@@ -774,7 +774,7 @@
       "organization": "Marine Mammal Research and Conservation Network of India",
       "title": "Indian Ocean humpback dolphin",
       "url": "https://www.marinemammals.in/mmi/identification-guide/character-matrix-2/indian-ocean-humpback-dolphin/",
-      "role": "research",
+      "role": "species-profile",
       "checkedAt": "2026-11-29",
       "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
     },
@@ -3374,7 +3374,7 @@
       "kind": "species",
       "scientificName": "Sousa plumbea",
       "source": "species_indian_ocean_humpback_dolphin_profile",
-      "taxonomySource": "species_indian_ocean_humpback_dolphin",
+      "taxonomySource": "species_indian_ocean_humpback_dolphin_profile",
       "facts": {
         "habitat": {
           "en": "Lives in shallow coastal waters of the western Indian Ocean, including bays and estuaries.",
