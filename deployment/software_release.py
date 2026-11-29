@@ -420,6 +420,8 @@ def launch(root,ble):
     env["NEONOCEAN_SOFTWARE_URL"]=url
     env["NEONOCEAN_RELEASE_ROOT"]=str(root)
     env["NEONOCEAN_MANAGED_RELEASE"]="1"
+    # Capability from the installed stable launcher, not the replaceable app.
+    env["NEONOCEAN_LAUNCHER_WORLDSET"]="2"
     env["NEONOCEAN_WORLD_ROOT"]=str(world)
     stopping=False
     child=None
