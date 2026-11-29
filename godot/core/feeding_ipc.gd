@@ -63,6 +63,36 @@ func poll() -> void:
 	peer.put_data((JSON.stringify(reply) + "\n").to_utf8_buffer())
 	close_peer()
 
+# The radio process also checks this fence. IPC independently rejects an
+# old session or queued transition so a delayed local request cannot commit.
+func world_write_allowed(raw:Dictionary) -> bool:
+	var master:=OS.get_environment("NEONOCEAN_WORLD_MASTER")
+	if master.is_empty():
+		return true
+	var path:=master.path_join("worlds-v1.json")
+	var manifest:Dictionary={"active":"legacy","revision":0,"pending":null,"last":null}
+	if FileAccess.file_exists(path):
+		var file:=FileAccess.open(path,FileAccess.READ)
+		if file==null or file.get_length()>32768:
+			return false
+		var data:Variant=JSON.parse_string(file.get_as_text())
+		file.close()
+		if not data is Dictionary:
+			return false
+		manifest=data
+	if manifest.get("active")!=OS.get_environment("NEONOCEAN_WORLD_ID") or manifest.get("pending")!=null:
+		return false
+	var last:Variant=manifest.get("last")
+	if last is Dictionary and last.get("state")=="activating":
+		return false
+	if str(raw.get("op","")).begins_with("population_"):
+		var epoch:Variant=raw.get("worldEpoch")
+		if raw.get("worldId")!=manifest.get("active") or not (epoch is int or epoch is float) or epoch!=manifest.get("revision"):
+			return false
+		if not raw.get("ownerHash") is String or raw.ownerHash.length()!=64:
+			return false
+	return true
+
 func handle(raw: Variant) -> Dictionary:
 	if not raw is Dictionary or raw.get("token", "") != token or token.length() < 32:
 		return {"ok": false}
@@ -75,7 +105,9 @@ func handle(raw: Variant) -> Dictionary:
 			"population_catalog": result=sim.population_catalog(str(raw.get("after","")))
 			"population_list": result=sim.population_list(str(raw.get("speciesId","")),str(raw.get("after","")))
 			"population_add","population_remove","population_policy":
-				if persistence==null or not persistence.enabled:
+				if not world_write_allowed(raw):
+					result={"ok":false,"error":"world_context_changed"}
+				elif persistence==null or not persistence.enabled or persistence.failed:
 					result={"ok":false,"error":"persistence_disabled"}
 				else:
 					var already_seen:bool=sim.population_receipts.has(str(raw.get("request","")))
@@ -95,7 +127,7 @@ func handle(raw: Variant) -> Dictionary:
 		result=result.duplicate(true)
 		result.id=rid
 		return result
-	if raw.get("op") != "drop" or not sim.world_ready:
+	if raw.get("op") != "drop" or not sim.world_ready or not world_write_allowed(raw):
 		return {"ok": false, "id": rid}
 	var kind: String = str(raw.get("food", ""))
 	var n = raw.get("count")
