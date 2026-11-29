@@ -630,6 +630,8 @@ func record_death(sim, c: Dictionary, cause: String) -> void:
 		sim.ecology.add_waste(c.pos,5.0,"carcass")
 
 func death_reason(c: Dictionary,old: bool,eco) -> String:
+	if bool(c.get("fatal_air_deprivation",false)):
+		return "air_deprivation"
 	if old:
 		return "age"
 	if float(c.get("illness",0.0))>0.0:
