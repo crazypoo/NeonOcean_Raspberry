@@ -1,6 +1,7 @@
 """Persistent scene settings; revisioned BLE transactions."""
 import struct
 import os
+import hashlib
 import time
 from pathlib import Path
 from copy import deepcopy
@@ -57,7 +58,7 @@ class Scenes:
             raise ValueError("scene store capacity")
         atomic_json(self.path,state)
         self.state=state
-    def command(self,cmd):
+    def command(self,cmd,owner=None):
         if not isinstance(cmd,dict):
             raise ValueError("command")
         op=cmd.get("op")
@@ -110,14 +111,20 @@ class Scenes:
             if "count" in cmd and (type(cmd["count"]) is not int or not 1<=cmd["count"]<=12):
                 raise ValueError("population count")
             if op=="population_receipt":
+                if not isinstance(owner,str) or not owner:
+                    raise ValueError("owner identity required")
                 if context is None or cmd["worldId"]!=context["worldId"] or type(cmd["worldEpoch"]) is not int or cmd["worldEpoch"]!=context["worldEpoch"]:
                     return {"ok":False,"error":"world_context_changed"}
                 snap=self.worlds.snapshot(context["worldId"])
                 receipt=snap.get("data",{}).get("world",{}).get("population_receipts",{}).get(cmd["request"])
-                if not receipt or receipt["fingerprint"].get("worldId")!=context["worldId"] or receipt["fingerprint"].get("worldEpoch")!=context["worldEpoch"]:
+                if not receipt or receipt["fingerprint"].get("worldId")!=context["worldId"] or receipt["fingerprint"].get("worldEpoch")!=context["worldEpoch"] or receipt["fingerprint"].get("ownerHash")!=hashlib.sha256(owner.encode()).hexdigest():
                     return dict(context,ok=False,error="receipt_unknown")
                 return dict(receipt["reply"],**context)
             try:
+                if context is not None and mutation:
+                    if not isinstance(owner,str) or not owner:
+                        raise ValueError("owner identity required")
+                    cmd=dict(cmd,ownerHash=hashlib.sha256(owner.encode()).hexdigest())
                 reply=self.engine.population(cmd)
                 return dict(reply,**context) if context is not None else reply
             except (OSError,ValueError):
@@ -236,7 +243,7 @@ class Scenes:
                 self.transfer=None
                 return self.ack(rid,OK)
             if op==34 and len(raw)==6 and len(t["body"])==t["size"]:
-                result=self.command(strict_json(bytes(t["body"])))
+                result=self.command(strict_json(bytes(t["body"])),owner=owner)
                 body=canonical(result)
                 if len(body)>65535:
                     raise ValueError("response size")
