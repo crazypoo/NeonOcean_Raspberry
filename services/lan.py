@@ -2,6 +2,9 @@
 The radio main loop retains ownership of binding and the existing device/scene objects.
 """
 import hashlib
+import base64
+import select
+import shutil
 import hmac
 import http.server
 import ipaddress
@@ -105,10 +108,13 @@ class Tickets:
     def __init__(self,clock=time.monotonic):
         self.clock=clock
         self.entries={}
-    def issue(self,path,key):
+        self.detached=set()
+    def issue(self,path,key,independent=False):
         now=self.clock()
         self.entries={p:e for p,e in self.entries.items() if e[2]>now}
+        self.detached.intersection_update(self.entries)
         old=self.entries.get(path)
+        if independent: self.detached.add(path)
         if old and old[1]==key:
             self.entries[path]=(old[0],key,now+600)
             return old[0]
@@ -123,22 +129,45 @@ class Tickets:
             if now<expiry and hmac.compare_digest(secret,token):
                 return path,key
         raise ValueError("ticket invalid")
+    def independent(self,path):
+        return path in self.detached
+    def disconnect(self,path):
+        if not self.independent(path): self.revoke(path)
     def revoke(self,path):
         self.entries.pop(path,None)
+        self.detached.discard(path)
+    def revoke_identity(self,key):
+        for path,entry in list(self.entries.items()):
+            if entry[1]==key: self.revoke(path)
 
-class BoundedHTTP(http.server.HTTPServer):
+class BoundedHTTP(http.server.ThreadingHTTPServer):
     allow_reuse_address=True
+    daemon_threads=True
+    def __init__(self,*args,**kwargs):
+        self.slots=threading.BoundedSemaphore(8)
+        super().__init__(*args,**kwargs)
+    def process_request(self,request,address):
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request); return
+        try: super().process_request(request,address)
+        except BaseException:
+            self.slots.release(); raise
+    def process_request_thread(self,request,address):
+        try: super().process_request_thread(request,address)
+        finally: self.slots.release()
     def get_request(self):
         sock,address=super().get_request()
         sock.settimeout(3)
         return sock,address
 
 class LAN:
-    def __init__(self,runtime,dispatch):
+    def __init__(self,runtime,dispatch,device_id=None):
         self.dispatch=dispatch
         self.tickets=Tickets()
         self.writes=WriteReceipts()
         self.closed=False
+        self.publisher=None
+        self.stream_slots=threading.BoundedSemaphore(2)
         folder=Path(runtime)/"lan"
         folder.mkdir(mode=0o700,exist_ok=True)
         key,cert=folder/"key.pem",folder/"cert.pem"
@@ -152,6 +181,71 @@ class LAN:
         class Handler(http.server.BaseHTTPRequestHandler):
             def log_message(self,*args):
                 pass
+            def do_GET(self):
+                if self.path!="/v1/events":
+                    self.send_error(404);return
+                auth=self.headers.get("Authorization","")
+                if not auth.startswith("Bearer ") or len(auth)!=71:
+                    self.send_error(403);return
+                try:
+                    token=bytes.fromhex(auth[7:])
+                    key=self.headers.get("Sec-WebSocket-Key","")
+                    if (self.headers.get("Upgrade","").lower()!="websocket" or
+                        "upgrade" not in self.headers.get("Connection","").lower().split(",") and
+                        "upgrade" not in [x.strip().lower() for x in self.headers.get("Connection","").split(",")] or
+                        self.headers.get("Sec-WebSocket-Version")!="13" or len(base64.b64decode(key,validate=True))!=16):
+                        raise ValueError("upgrade")
+                    first=owner.dispatch(token,"events",{"op":"status"})
+                except (ValueError,OSError,PermissionError):
+                    self.send_error(403);return
+                if not owner.stream_slots.acquire(blocking=False):
+                    self.send_error(503);return
+                try:
+                    accept=base64.b64encode(hashlib.sha1((key+"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
+                    self.send_response(101)
+                    self.send_header("Upgrade","websocket")
+                    self.send_header("Connection","Upgrade")
+                    self.send_header("Sec-WebSocket-Accept",accept)
+                    self.end_headers()
+                    self.close_connection=True
+                    def frame(op,payload):
+                        n=len(payload)
+                        if n>MAX_REPLY: raise ValueError("frame size")
+                        head=bytes([128|op,n]) if n<126 else bytes([128|op,126])+struct.pack("!H",n)
+                        self.connection.sendall(head+payload)
+                    def exact(n):
+                        data=b""
+                        while len(data)<n:
+                            part=self.connection.recv(n-len(data))
+                            if not part: raise OSError("closed")
+                            data+=part
+                        return data
+                    last=None
+                    until=time.monotonic()+60
+                    current=first
+                    while not owner.closed and time.monotonic()<until:
+                        payload=json.dumps(current,separators=(",",":"),allow_nan=False).encode()
+                        if payload!=last:
+                            frame(1,payload);last=payload
+                        if self.connection.pending() or select.select([self.connection],[],[],2)[0]:
+                            a,b=exact(2)
+                            if not a&128 or a&112 or not b&128 or (b&127)>125 or (a&15) not in (8,9,10):
+                                frame(8,struct.pack("!H",1002));break
+                            mask=exact(4);data=exact(b&127)
+                            data=bytes(v^mask[i%4] for i,v in enumerate(data))
+                            if a&15==8:
+                                frame(8,data);break
+                            if a&15==9: frame(10,data)
+                        try: current=owner.dispatch(token,"events",{"op":"status"})
+                        except ValueError: continue
+                        except PermissionError:
+                            frame(8,struct.pack("!H",1008));break
+                    else:
+                        frame(8,struct.pack("!H",1000))
+                except (OSError,ValueError):
+                    pass
+                finally:
+                    owner.stream_slots.release()
             def do_POST(self):
                 try:
                     if self.path not in ("/v1/device","/v1/scene","/v1/scene-write","/v1/resource-data","/v1/settings"):
@@ -187,10 +281,19 @@ class LAN:
         self.server.socket=context.wrap_socket(self.server.socket,server_side=True,do_handshake_on_connect=False)
         self.thread=threading.Thread(target=self.server.serve_forever,daemon=True)
         self.thread.start()
-    def ticket(self,path,key):
+        # Avahi is optional; BLE-advertised IPv4 remains the fallback.
+        if device_id and shutil.which("avahi-publish-service"):
+            try:
+                self.publisher=subprocess.Popen(["avahi-publish-service","NeonOcean-"+str(device_id),"_neonocean._tcp",str(self.server.server_port),"v=1"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            except OSError: pass
+    def ticket(self,path,key,independent=False):
         ip=local_ip()
-        return struct.pack("!B4sH",1,ip.packed,self.server.server_port)+self.pin+self.tickets.issue(path,key)
+        return struct.pack("!B4sH",1,ip.packed,self.server.server_port)+self.pin+self.tickets.issue(path,key,independent)
     def close(self):
         self.closed=True
+        if self.publisher:
+            self.publisher.terminate()
+            try: self.publisher.wait(timeout=2)
+            except subprocess.TimeoutExpired: self.publisher.kill(); self.publisher.wait()
         self.server.shutdown()
         self.server.server_close()

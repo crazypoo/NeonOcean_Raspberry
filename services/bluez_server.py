@@ -71,6 +71,8 @@ LAN_TICKET="8d7e0081-6b5a-4c99-a110-4e454f4e0001"
 LAN_WRITE="8d7e0082-6b5a-4c99-a110-4e454f4e0001"
 LAN_RESOURCE="8d7e0083-6b5a-4c99-a110-4e454f4e0001"
 LAN_SETTINGS="8d7e0084-6b5a-4c99-a110-4e454f4e0001"
+LAN_SESSION="8d7e0085-6b5a-4c99-a110-4e454f4e0001"
+LAN_EVENTS="8d7e0086-6b5a-4c99-a110-4e454f4e0001"
 
 
 class NotPermitted(dbus.DBusException):
@@ -161,11 +163,11 @@ class Characteristic(Object):
                 raise InvalidArgs("offset")
             return byte_array(data[offset:])
         self.app.authorize(options,self.role)
-        if self.role in ("lan_write","lan_resource","lan_settings"):
+        if self.role in ("lan_write","lan_resource","lan_settings","lan_events"):
             return byte_array(bytes([1]) if int(options.get("offset",0))==0 else b"")
-        if self.role=="lan_ticket":
+        if self.role in ("lan_ticket","lan_session"):
             try:
-                data=self.app.lan.ticket(str(options.get("device")),self.app.transaction_owner)
+                data=self.app.lan.ticket(str(options.get("device")),self.app.transaction_owner,self.role=="lan_session")
             except (ValueError,OSError):
                 # Optional transport unavailable is not an ATT failure: some clients
                 # quarantine a link on any read error. Return version 0, keep BLE ready.
@@ -367,7 +369,7 @@ class Application(dbus.service.Object):
             ])
 
     def enable_lan(self,runtime):
-        self.lan=LAN(runtime,self.lan_dispatch)
+        self.lan=LAN(runtime,self.lan_dispatch,self.binding.device_id)
         service=Service(self.bus,8,LAN_SERVICE)
         self.services.append(service)
         self.chars.append(Characteristic(self,0,LAN_TICKET,["read","encrypt-read"],"lan_ticket",service))
@@ -377,6 +379,8 @@ class Application(dbus.service.Object):
             self.chars.append(Characteristic(self,2,LAN_RESOURCE,["read","encrypt-read"],"lan_resource",service))
         if self.graphics or self.ecology_settings or self.software:
             self.chars.append(Characteristic(self,3,LAN_SETTINGS,["read","encrypt-read"],"lan_settings",service))
+        self.chars.append(Characteristic(self,4,LAN_SESSION,["read","encrypt-read"],"lan_session",service))
+        self.chars.append(Characteristic(self,5,LAN_EVENTS,["read","encrypt-read"],"lan_events",service))
 
     def lan_dispatch(self,token,endpoint,command):
         # HTTP worker never touches SQLite binding or business state directly.
@@ -387,13 +391,20 @@ class Application(dbus.service.Object):
                 if event.is_set() or self.lan.closed:
                     return False
                 path,key=self.lan.tickets.resolve(token)
-                role={"device":"device_control","resource-data":"ota_data"}.get(endpoint,"scene_control")
+                role={"device":"device_control","events":"device_control","resource-data":"ota_data"}.get(endpoint,"scene_control")
                 if endpoint=="settings":
                     role={"graphics":"graphics_control","ecology":"ecology_control","combat":"ecology_combat","software-status":"software_status"}[command["kind"]]
-                self.authorize({"device":path},role)
-                if self.transaction_owner!=key:
+                if self.lan.tickets.independent(path):
+                    self.authorize_lan(path,key,role,passive=endpoint=="events")
+                else:
+                    self.authorize({"device":path},role)
+                if endpoint!="events" and self.transaction_owner!=key:
                     raise PermissionError("identity changed")
                 self.feeding.expire()
+                if endpoint=="events":
+                    # Snapshot-only stream; never reserve the business lease or write.
+                    result.append({"revision":0,"data":self.device.command({"op":"status"})})
+                    return False
                 if self.feeding.active is not None or (self.software and self.software.installing()):
                     raise ValueError("busy")
                 if endpoint=="settings":
@@ -495,6 +506,30 @@ class Application(dbus.service.Object):
         self.transaction_owner=key
         return path
 
+    def authorize_lan(self,path,key,service,passive=False):
+        # Ticket was issued on authenticated BLE. Recheck registry and existing bond
+        # on every request, even after the physical connection has ended.
+        try:
+            _,info=self.peer({"device":path})
+            actual=str(info.get("AddressType",""))+":"+str(info.get("Address","")).upper()
+            if actual!=key or not info.get("Paired") or not info.get("Bonded",True) or not self.binding.allowed(key,service):
+                raise NotPermitted("LAN authorization revoked")
+        except (ValueError,NotPermitted):
+            self.lan.tickets.revoke(path)
+            raise
+        if passive:
+            return
+        if self.active_path is not None and time.monotonic()-self.active_at>30.0:
+            self.feeding.disconnect(self.active_path)
+            self.active_path=None
+        if self.active_path not in (None,path):
+            raise NotPermitted("another phone is controlling")
+        if self.active_path is None or self.transaction_owner!=key:
+            self.clear_responses()
+        self.active_path=path
+        self.active_at=time.monotonic()
+        self.transaction_owner=key
+
     def clear_responses(self):
         # New control lease must never read another phone's cached response.
         for char in self.chars:
@@ -509,7 +544,7 @@ class Application(dbus.service.Object):
 
     def disconnected(self,path):
         if self.lan:
-            self.lan.tickets.revoke(path)
+            self.lan.tickets.disconnect(path)
         self.feeding.disconnect(path)
         if self.active_path==path:
             self.active_path=None
@@ -519,6 +554,8 @@ class Application(dbus.service.Object):
             self.changed()
 
     def remove_bonds(self,keys):
+        if self.lan:
+            for key in keys: self.lan.tickets.revoke_identity(key)
         objects=dbus.Interface(self.bus.get_object(BLUEZ,"/"),OM).GetManagedObjects()
         for path,interfaces in objects.items():
             info=interfaces.get("org.bluez.Device1",{})

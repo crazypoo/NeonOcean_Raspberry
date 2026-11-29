@@ -117,3 +117,16 @@ class LANTests(unittest.TestCase):
         self.assertEqual(validate_request("settings",b'{"kind":"combat","frame":"01010200000000"}')["frame"],bytes.fromhex("01010200000000"))
         for payload in ({"kind":"software-status","frame":"0102"},{"kind":"feeding"},{"kind":"graphics","frame":"zz"*9},{"kind":"combat","frame":"00"}):
             with self.assertRaises(ValueError): validate_request("settings",json.dumps(payload).encode())
+
+    def test_independent_ticket_disconnect_and_revocation(self):
+        from services.lan import Tickets
+        now=[0]; tickets=Tickets(lambda:now[0])
+        token=tickets.issue("/a","owner",independent=True)
+        tickets.disconnect("/a")
+        self.assertEqual(tickets.resolve(token),("/a","owner"))
+        tickets.revoke_identity("owner")
+        with self.assertRaises(ValueError): tickets.resolve(token)
+        self.assertFalse(tickets.independent("/a"))
+        token=tickets.issue("/a","owner",independent=True)
+        now[0]=601
+        with self.assertRaises(ValueError): tickets.resolve(token)
