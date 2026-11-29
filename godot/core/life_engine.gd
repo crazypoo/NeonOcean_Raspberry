@@ -133,6 +133,132 @@ const REAL_AGE := {
 	"marine_diatoms":[0.0005,0.0005,0.003,0.003,0.02,0.003],
 	"marine_dinoflagellates":[0.0005,0.0005,0.004,0.004,0.02,0.004]
 }
+# Species-specific reproductive policy: kind, breeding habitat, representative
+# simulated offspring min/max (not real clutch size), parental care,
+# single reproductive episode, protandry. Separate from motion/visual classes.
+# Non-water breeding habitats are deliberately unavailable in the current engine.
+const REPRODUCTION := {
+	"neon_fish":["egg","water",2,5,0.2,false,false],
+	"shark":["live","water",1,2,0.2,false,false],
+	"orca":["live","water",1,1,0.8,false,false],
+	"blue_whale":["live","water",1,1,0.8,false,false],
+	"dolphin":["live","water",1,1,0.8,false,false],
+	"seal":["live","shore",1,1,0.8,false,false],
+	"squid":["egg","water",2,4,0.2,false,false],
+	"shrimp":["egg","water",2,4,0.2,false,false],
+	"jellyfish":["egg","water",2,3,0.2,false,false],
+	"clownfish":["egg","water",2,4,0.8,false,true],
+	"seahorse":["male_brood","water",2,4,0.8,false,false],
+	"octopus":["egg","water",2,4,0.8,true,false],
+	"krill":["egg","water",2,3,0.2,false,false],
+	"crab":["egg","water",2,4,0.2,false,false],
+	"hermit_crab":["egg","water",2,3,0.2,false,false],
+	"sea_turtle":["egg","shore",2,4,0.2,false,false],
+	"coral":["bud","water",1,2,0.2,false,false],
+	"sea_anemone":["bud","water",1,2,0.2,false,false],
+	"starfish":["egg","water",1,3,0.2,false,false],
+	"sea_snail":["egg","water",1,3,0.2,false,false],
+	"seaweed":["bud","water",1,2,0.2,false,false],
+	"phytoplankton":["bud","water",1,2,0.2,false,false],
+	"zooplankton":["egg","water",1,3,0.2,false,false],
+	"humpback_whale":["live","water",1,1,0.8,false,false],
+	"pilot_whale":["live","water",1,1,0.8,false,false],
+	"sperm_whale":["live","water",1,1,0.8,false,false],
+	"giant_pacific_octopus":["egg","water",2,4,0.8,true,false],
+	"hawaiian_monk_seal":["live","shore",1,1,0.8,false,false],
+	"pacific_bluefin_tuna":["egg","water",2,5,0.2,false,false],
+	"japanese_spider_crab":["egg","water",2,4,0.2,false,false],
+	"atlantic_cod":["egg","water",2,5,0.2,false,false],
+	"atlantic_herring":["egg","water",2,5,0.2,false,false],
+	"north_atlantic_right_whale":["live","water",1,1,0.8,false,false],
+	"atlantic_goliath_grouper":["egg","water",2,5,0.2,false,false],
+	"queen_conch":["egg","water",1,3,0.2,false,false],
+	"indian_ocean_humpback_dolphin":["live","water",1,1,0.8,false,false],
+	"seychelles_anemonefish":["egg","water",2,4,0.8,false,true],
+	"seagrass":["bud","water",1,2,0.2,false,false],
+	"beluga":["live","water",1,1,0.8,false,false],
+	"bowhead_whale":["live","water",1,1,0.8,false,false],
+	"greenland_shark":["live","unknown",1,2,0.2,false,false],
+	"arctic_cod":["egg","water",2,5,0.2,false,false],
+	"ringed_seal":["live","ice",1,1,0.8,false,false],
+	"ice_algae":["bud","water",1,2,0.2,false,false],
+	"leopard_seal":["live","ice",1,1,0.8,false,false],
+	"antarctic_silverfish":["egg","water",2,5,0.2,false,false],
+	"antarctic_krill":["egg","water",2,3,0.2,false,false],
+	"giant_squid":["egg","water",2,4,0.2,false,false],
+	"cold_water_coral":["bud","water",1,2,0.2,false,false],
+	"kelp":["bud","water",1,2,0.2,false,false],
+	"sea_otter":["live","water",1,1,0.8,false,false],
+	"wolf_eel":["egg","water",2,5,0.8,false,false],
+	"american_lobster":["egg","water",2,4,0.2,false,false],
+	"dugong":["live","water",1,1,0.8,false,false],
+	"west_indian_ocean_coelacanth":["live","deep",1,1,0.2,false,false],
+	"reef_manta_ray":["live","water",1,1,0.2,false,false],
+	"whale_shark":["live","water",1,3,0.2,false,false],
+	"narwhal":["live","water",1,1,0.8,false,false],
+	"walrus":["live","ice",1,1,0.8,false,false],
+	"emperor_penguin":["egg","ice",1,1,0.8,false,false],
+	"adelie_penguin":["egg","shore",1,2,0.8,false,false],
+	"crabeater_seal":["live","ice",1,1,0.8,false,false],
+	"deep_sea_anglerfish":["egg","deep",2,5,0.2,false,false],
+	"deep_sea_brittle_star":["egg","water",1,3,0.2,false,false],
+	"sea_cucumber":["egg","water",1,3,0.2,false,false],
+	"sea_urchin":["egg","water",1,3,0.2,false,false],
+	"garibaldi":["egg","water",2,5,0.8,false,false],
+	"california_sheephead":["egg","water",2,5,0.2,false,false],
+	"pacific_halibut":["egg","water",2,5,0.2,false,false],
+	"chum_salmon":["egg","freshwater",2,5,0.2,true,false],
+	"pacific_sardine":["egg","water",2,5,0.2,false,false],
+	"black_rockfish":["live","water",1,3,0.2,false,false],
+	"california_sea_lion":["live","shore",1,1,0.8,false,false],
+	"pacific_white_sided_dolphin":["live","water",1,1,0.8,false,false],
+	"crown_of_thorns":["egg","water",1,3,0.2,false,false],
+	"giant_clam":["egg","water",1,2,0.2,false,false],
+	"atlantic_mackerel":["egg","water",2,5,0.2,false,false],
+	"haddock":["egg","water",2,5,0.2,false,false],
+	"european_hake":["egg","water",2,5,0.2,false,false],
+	"atlantic_bluefin_tuna":["egg","water",2,5,0.2,false,false],
+	"harbor_porpoise":["live","water",1,1,0.8,false,false],
+	"gray_seal":["live","shore",1,1,0.8,false,false],
+	"queen_angelfish":["egg","water",2,5,0.2,false,false],
+	"stoplight_parrotfish":["egg","water",2,5,0.2,false,false],
+	"caribbean_spiny_lobster":["egg","water",2,4,0.2,false,false],
+	"atlantic_sea_scallop":["egg","water",1,2,0.2,false,false],
+	"powder_blue_tang":["egg","water",2,5,0.2,false,false],
+	"regal_angelfish":["egg","water",2,5,0.2,false,false],
+	"moorish_idol":["egg","water",2,5,0.2,false,false],
+	"humphead_wrasse":["egg","water",2,5,0.2,false,false],
+	"giant_trevally":["egg","water",2,5,0.2,false,false],
+	"indian_mackerel":["egg","water",2,5,0.2,false,false],
+	"longnose_butterflyfish":["egg","water",2,5,0.2,false,false],
+	"indian_ocean_bottlenose":["live","water",1,1,0.8,false,false],
+	"tiger_shark":["live","water",1,2,0.2,false,false],
+	"giant_tiger_prawn":["egg","water",2,4,0.2,false,false],
+	"shorthorn_sculpin":["egg","water",2,5,0.2,false,false],
+	"arctic_char":["egg","freshwater",2,5,0.2,false,false],
+	"capelin":["egg","water",2,5,0.2,false,false],
+	"northern_shrimp":["egg","water",2,4,0.2,false,false],
+	"bearded_seal":["live","ice",1,1,0.8,false,false],
+	"harp_seal":["live","ice",1,1,0.8,false,false],
+	"hooded_seal":["live","ice",1,1,0.8,false,false],
+	"arctic_copepod":["egg","water",1,3,0.2,false,false],
+	"weddell_seal":["live","ice",1,1,0.8,false,false],
+	"southern_elephant_seal":["live","shore",1,1,0.8,false,false],
+	"chinstrap_penguin":["egg","shore",1,2,0.8,false,false],
+	"gentoo_penguin":["egg","shore",1,2,0.8,false,false],
+	"antarctic_toothfish":["egg","water",2,5,0.2,false,false],
+	"mackerel_icefish":["egg","water",2,5,0.2,false,false],
+	"crystal_krill":["egg","water",2,3,0.2,false,false],
+	"antarctic_squid":["egg","water",2,4,0.2,false,false],
+	"green_sea_turtle":["egg","shore",2,4,0.2,false,false],
+	"hawksbill_turtle":["egg","shore",2,4,0.2,false,false],
+	"oceanic_manta":["live","water",1,1,0.2,false,false],
+	"moon_jelly":["egg","water",2,3,0.2,false,false],
+	"common_octopus":["egg","water",2,4,0.8,true,false],
+	"tube_worm":["egg","water",1,2,0.2,false,false],
+	"marine_diatoms":["bud","water",1,2,0.2,false,false],
+	"marine_dinoflagellates":["bud","water",1,2,0.2,false,false]
+}
 const START_COOLDOWN := 60.0
 # User policy is stored separately from world schema; 0 calm, 1 standard, 2 active.
 var activity: int=1
@@ -236,23 +362,40 @@ func set_mode(value: String) -> void:
 	genetics_enabled = value != "view"
 	natural_death = value == "natural"
 
-static func legacy_profile(c: Dictionary) -> Array:
-	var p: Array=PROFILES.get(c.spec.shape, PROFILES["fish"])
+static func reproductive_policy(c: Dictionary) -> Array:
 	var id: String=str(c.spec.get("id",""))
-	if id in ["emperor_penguin","adelie_penguin","chinstrap_penguin","gentoo_penguin"]:
-		p=p.duplicate()
-		p[0]="egg"
-		p[5]=1
-		p[6]=2
-	elif id in ["reef_manta_ray","oceanic_manta","whale_shark"]:
-		p=p.duplicate()
-		p[0]="live"
-		p[5]=1
-		p[6]=1
-	elif id in ["giant_clam","atlantic_sea_scallop","tube_worm"]:
-		p=p.duplicate()
-		p[0]="egg"
+	if REPRODUCTION.has(id):
+		return REPRODUCTION[id]
+	# Custom packages retain the existing shape-based compatibility contract.
+	var p: Array=PROFILES.get(c.spec.shape,PROFILES["fish"])
+	var care:=0.8 if c.spec.shape in ["orca","whale","humpback","pilot","sperm","dolphin","seal","clownfish","seahorse","octopus"] else 0.2
+	return [p[0],"water",p[5],p[6],care,false,c.spec.shape=="clownfish"]
+
+static func legacy_profile(c: Dictionary) -> Array:
+	var p: Array=PROFILES.get(c.spec.shape,PROFILES["fish"]).duplicate()
+	var r:=reproductive_policy(c)
+	p[0]=r[0]
+	p[5]=r[2]
+	p[6]=r[3]
 	return p
+
+# Pure guard for new courtship/conception. Catalog membership alone does not
+# imply that a nesting beach, pack ice, river or true deep-water layer exists.
+static func breeding_habitat(c: Dictionary, eco) -> bool:
+	if reproductive_policy(c)[1]!="water":
+		return false
+	# Maintain compatibility for unknown custom species; existing built-in
+	# generic profiles use water quality gates but lack regional thermal data.
+	if not Balance.REGIONAL_PROFILES.has(str(c.spec.id)):
+		return float(eco.oxygen)>=40.0 and float(eco.quality)>=45.0
+	var p:=Balance.profile(c)
+	return float(eco.temperature)>=float(p[3]) and float(eco.temperature)<=float(p[4]) and float(eco.oxygen)>=40.0 and float(eco.quality)>=45.0
+
+static func single_episode(c: Dictionary) -> bool:
+	return bool(reproductive_policy(c)[5])
+
+static func is_protandrous(c: Dictionary) -> bool:
+	return bool(reproductive_policy(c)[6])
 
 static func real_profile(c: Dictionary) -> Array:
 	return REAL_AGE.get(str(c.spec.get("id","")),[])
@@ -313,7 +456,7 @@ func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, gener
 	while lineage.has(uid):
 		uid = uuid_v4()
 	var sex := "asexual" if p[0] == "bud" else ("male" if int(c.id)%2 == 0 else "female")
-	if c.spec.shape == "clownfish":
+	if is_protandrous(c):
 		sex = "male"
 	var child := not parents.is_empty()
 	c.uuid = uid
@@ -329,9 +472,10 @@ func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, gener
 	c.parents = parents.duplicate()
 	c.genome = genome.duplicate(true) if not genome.is_empty() else {"hue":0.0, "size":rng.randf_range(0.9,1.1), "speed":rng.randf_range(0.95,1.05), "boldness":rng.randf(), "mutated":false}
 	var bold: float = float(c.genome.boldness)
-	c.personality = {"aggression":clampf(0.15+bold*0.65,0.0,1.0),"territoriality":0.8 if c.spec.shape in ["octopus","crab","hermit","clownfish","seahorse"] else 0.1,"sociability":0.8 if bool(c.spec.school) else 0.25,"parental_care":0.8 if c.spec.shape in ["orca","whale","humpback","pilot","sperm","dolphin","seal","clownfish","seahorse","octopus"] else 0.2}
+	c.personality = {"aggression":clampf(0.15+bold*0.65,0.0,1.0),"territoriality":0.8 if c.spec.shape in ["octopus","crab","hermit","clownfish","seahorse"] else 0.1,"sociability":0.8 if bool(c.spec.school) else 0.25,"parental_care":float(reproductive_policy(c)[4])}
 	c.cooldown_until = clock + START_COOLDOWN * breeding_multiplier() + rng.randf_range(0.0,12.0)
 	c.partner_uuid = ""
+	c.reproduction_completed=false
 	c.brooding = false
 	c.resting = false
 	c.last_life_event = -1000.0
@@ -397,7 +541,7 @@ func inherit(a: Dictionary, b: Dictionary) -> Dictionary:
 	return genes
 
 func eligible(c: Dictionary) -> bool:
-	return c.stage == "adult" and float(c.health)>=(65.0 if mode=="pet" else 75.0) and float(c.satiety)>=(58.0 if mode=="pet" else 70.0) and float(c.energy)>=50.0 and float(c.stress)<60.0 and clock>=float(c.cooldown_until) and float(c.age_seconds)>=float(c.get("breeding_age_until",0.0)) and not c.brooding and c.partner_uuid=="" and c.action not in ["escape","retreat","challenge","surface","defend","intervene","combat_retreat","combat_rest"]
+	return not (single_episode(c) and bool(c.get("reproduction_completed",false))) and c.stage == "adult" and float(c.health)>=(65.0 if mode=="pet" else 75.0) and float(c.satiety)>=(58.0 if mode=="pet" else 70.0) and float(c.energy)>=50.0 and float(c.stress)<60.0 and clock>=float(c.cooldown_until) and float(c.age_seconds)>=float(c.get("breeding_age_until",0.0)) and not c.brooding and c.partner_uuid=="" and c.action not in ["escape","retreat","challenge","surface","defend","intervene","combat_retreat","combat_rest"]
 
 func unrelated(a: Dictionary, b: Dictionary) -> bool:
 	# Block parent/child and siblings (including half siblings); deeper genealogy retained.
@@ -455,7 +599,7 @@ func death_reason(c: Dictionary,old: bool,eco) -> String:
 	return "health"
 
 func step(sim, biological_seconds: float=1.0) -> void:
-	if mode == "view":
+	if mode == "view" or not is_finite(biological_seconds) or biological_seconds<=0.0:
 		return
 	clock += 1.0
 	var by_id: Dictionary = {}
@@ -513,7 +657,7 @@ func step(sim, biological_seconds: float=1.0) -> void:
 	# Simplified protandry: largest adult male transitions only if no female exists.
 	for sid in groups:
 		var members: Array = groups[sid]
-		if members[0].spec.shape != "clownfish":
+		if not is_protandrous(members[0]):
 			continue
 		var female := false
 		var candidate: Dictionary = {}
@@ -537,19 +681,29 @@ func step(sim, biological_seconds: float=1.0) -> void:
 		var ready_to_birth: bool=clock>=float(brood.due)
 		if brood.has("remaining_biological"):
 			brood.remaining_biological=maxf(0.0,float(brood.remaining_biological)-biological_seconds)
+			# Estimated simulation-clock due time, not an absolute wall timestamp.
+			brood.due=clock+float(brood.remaining_biological)/float(time_scale)
 			ready_to_birth=float(brood.remaining_biological)<=0.0
-		if not breeding_enabled or not ready_to_birth:
+		# Breeding setting stops new conceptions, not existing pregnancies.
+		# View mode freezes the entire biological clock before reaching this.
+		if not ready_to_birth:
 			pending.append(brood)
 			continue
-		if not carrier.is_empty():
-			carrier.brooding = false
+		var delivered:=0
 		for i in range(int(brood.count)):
 			var genes := inherit(brood.genome_a,brood.genome_b)
 			var child: Dictionary = sim.spawn_child(brood.spec,brood.pos,brood.parents,genes,int(brood.generation))
 			if not child.is_empty():
+				delivered+=1
 				emit(sim,"creature.life.birth",child,"Hello!" if brood.kind in ["live","male_brood"] else "Hatch!",{"parents":child.parents})
 				if genes.mutated:
 					emit(sim,"creature.life.mutation",child,"Rare!")
+		# Do not discard reserved offspring on an unexpected capacity failure.
+		brood.count=int(brood.count)-delivered
+		if int(brood.count)>0:
+			pending.append(brood)
+		elif not carrier.is_empty():
+			carrier.brooding=false
 	broods = pending
 	var courting: Array[Dictionary] = []
 	for pair in pairs:
@@ -557,7 +711,7 @@ func step(sim, biological_seconds: float=1.0) -> void:
 		var b: Dictionary = by_id.get(pair.b,{})
 		var valid: bool = not a.is_empty() and not b.is_empty()
 		if valid:
-			valid = float(a.health)>=55.0 and float(b.health)>=55.0 and float(a.satiety)>=45.0 and float(b.satiety)>=45.0 and a.stage=="adult" and b.stage=="adult"
+			valid = a.spec.id==b.spec.id and a.sex=="female" and b.sex=="male" and unrelated(a,b) and breeding_habitat(a,sim.ecology) and breeding_habitat(b,sim.ecology) and float(a.health)>=55.0 and float(b.health)>=55.0 and float(a.satiety)>=45.0 and float(b.satiety)>=45.0 and a.stage=="adult" and b.stage=="adult"
 		if not valid or clock>=float(pair.expires) or not breeding_enabled:
 			for c in [a,b]:
 				if not c.is_empty():
@@ -584,7 +738,7 @@ func step(sim, biological_seconds: float=1.0) -> void:
 		for a in members:
 			if available(sim)<=0:
 				return
-			if not eligible(a):
+			if not eligible(a) or not breeding_habitat(a,sim.ecology):
 				continue
 			var p := profile(a)
 			var room: int=species_room(sim,a,members.size())
@@ -598,7 +752,7 @@ func step(sim, biological_seconds: float=1.0) -> void:
 			var best: Dictionary = {}
 			var distance: float=[420.0,1500.0,2400.0][activity]
 			for b in members:
-				if b.sex!="male" or not eligible(b) or not unrelated(a,b):
+				if b.sex!="male" or not eligible(b) or not breeding_habitat(b,sim.ecology) or not unrelated(a,b):
 					continue
 				var d: float = a.pos.distance_to(b.pos)
 				if d<distance:
@@ -639,10 +793,25 @@ func species_room(sim,c: Dictionary,population: int) -> int:
 	return room
 
 func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
-	if count<=0:
+	if count<=0 or not breeding_enabled or mode=="view" or not breeding_habitat(a,sim.ecology):
 		return
 	var p := profile(a)
 	var kind: String = p[0]
+	if (kind=="bud" and not b.is_empty()) or (kind!="bud" and (b.is_empty() or a.uuid==b.uuid or a.spec.id!=b.spec.id or a.sex!="female" or b.sex!="male" or not unrelated(a,b) or not breeding_habitat(b,sim.ecology))):
+		return
+	if single_episode(a) and bool(a.get("reproduction_completed",false)):
+		return
+	if not b.is_empty() and single_episode(b) and bool(b.get("reproduction_completed",false)):
+		return
+	# Converting a courtship uses its already reserved slots.
+	var credit:=0
+	for pair in pairs:
+		if pair.a==a.uuid and not b.is_empty() and pair.b==b.uuid:
+			credit=int(pair.count)
+			break
+	count=mini(count,mini(int(p[6]),available(sim)+credit))
+	if count<=0:
+		return
 	var carrier: Dictionary = b if kind=="male_brood" else a
 	var parents: Array = [a.uuid] if b.is_empty() else [a.uuid,b.uuid]
 	var generation: int = int(a.generation)+1 if b.is_empty() else maxi(int(a.generation),int(b.generation))+1
@@ -651,16 +820,18 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
 			c.cooldown_until = clock+float(p[4])*breeding_multiplier()
 			c.energy = maxf(0.0,float(c.energy)-12.0)
 			c.satiety = maxf(0.0,float(c.satiety)-8.0)
+			if single_episode(c):
+				c.reproduction_completed=true
 	carrier.brooding = kind in ["live","male_brood"]
 	broods.append({"kind":kind,"carrier":carrier.uuid,"parents":parents,"generation":generation,"count":count,"due":clock+float(p[3])*breeding_multiplier(),"pos":carrier.pos,"spec":a.spec.duplicate(true),"genome_a":a.genome.duplicate(true),"genome_b":a.genome.duplicate(true) if b.is_empty() else b.genome.duplicate(true)})
 	var real:=real_profile(a)
 	if not real.is_empty():
 		var duration:=float(real[4])*YEAR_SECONDS/12.0
 		broods[-1].remaining_biological=duration
-		broods[-1].due=clock+duration
-		carrier.breeding_age_until=float(carrier.age_seconds)+float(real[5])*YEAR_SECONDS
-		# Eggs/buds may outlast the parent; prevent repeated clutches while
-		# an existing biological brood is pending through the age cooldown.
-		carrier.breeding_age_until=maxf(float(carrier.breeding_age_until),float(carrier.age_seconds)+duration)
+		broods[-1].due=clock+duration/float(time_scale)
+		# Apply inter-birth spacing to the egg-producing parent even when the
+		# male carries the brood. The carrier is also reserved until term.
+		a.breeding_age_until=maxf(float(a.get("breeding_age_until",0.0)),float(a.age_seconds)+maxf(float(real[5])*YEAR_SECONDS,duration))
+		carrier.breeding_age_until=maxf(float(carrier.get("breeding_age_until",0.0)),float(carrier.age_seconds)+duration)
 	var label := "Eggs!" if kind=="egg" else ("Bud!" if kind=="bud" else ("Brooding" if kind=="male_brood" else "Expecting"))
 	emit(sim,"creature.life.brood",carrier,label,{"parents":parents,"count":count,"kind":kind})

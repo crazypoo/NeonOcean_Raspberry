@@ -22,7 +22,13 @@
     "noaa_cod": "https://www.fisheries.noaa.gov/species/atlantic-cod",
     "noaa_right": "https://www.fisheries.noaa.gov/species/north-atlantic-right-whale",
     "noaa_beluga": "https://www.fisheries.noaa.gov/species/beluga-whale/science",
-    "aad_krill": "https://www.antarctica.gov.au/about-antarctica/animals/krill/"
+    "aad_krill": "https://www.antarctica.gov.au/about-antarctica/animals/krill/",
+    "emperor_breeding": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/emperor-penguin/breeding-cycle/",
+    "salmon_lifecycle": "https://www.fisheries.noaa.gov/west-coast/sustainable-fisheries/salmon-life-cycle-and-seasonal-fishery-planning",
+    "turtle_nesting": "https://www.fisheries.noaa.gov/national/outreach-and-education/fun-facts-about-terrific-sea-turtles",
+    "coelacanth_repro": "https://www.fisheries.noaa.gov/species/african-coelacanth",
+    "manta_repro": "https://www.fisheries.noaa.gov/species/giant-manta-ray",
+    "whale_shark_repro": "https://www.fisheries.noaa.gov/feature-story/eight-surprising-shark-facts"
   },
   "oceans": [
     {
@@ -109,7 +115,18 @@
       "sourceIds": [
         "food",
         "obis"
-      ]
+      ],
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "shark": {
       "id": "shark",
@@ -119,7 +136,18 @@
       "sourceIds": [
         "food",
         "obis"
-      ]
+      ],
+      "reproduction": {
+        "kind": "live",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "orca": {
       "id": "orca",
@@ -129,7 +157,18 @@
       "sourceIds": [
         "food",
         "obis"
-      ]
+      ],
+      "reproduction": {
+        "kind": "live",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "blue_whale": {
       "id": "blue_whale",
@@ -138,7 +177,18 @@
       "identity": "species",
       "sourceIds": [
         "blue"
-      ]
+      ],
+      "reproduction": {
+        "kind": "live",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "dolphin": {
       "id": "dolphin",
@@ -148,7 +198,18 @@
       "sourceIds": [
         "food",
         "obis"
-      ]
+      ],
+      "reproduction": {
+        "kind": "live",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "seal": {
       "id": "seal",
@@ -158,7 +219,18 @@
       "sourceIds": [
         "food",
         "obis"
-      ]
+      ],
+      "reproduction": {
+        "kind": "live",
+        "habitat": "shore",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "blocked_missing_habitat_or_evidence"
+      }
     },
     "squid": {
       "id": "squid",
@@ -168,7 +240,18 @@
       "sourceIds": [
         "food",
         "obis"
-      ]
+      ],
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "shrimp": {
       "id": "shrimp",
@@ -178,7 +261,18 @@
       "sourceIds": [
         "food",
         "obis"
-      ]
+      ],
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "jellyfish": {
       "id": "jellyfish",
@@ -188,7 +282,18 @@
       "sourceIds": [
         "food",
         "obis"
-      ]
+      ],
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          3
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "clownfish": {
       "id": "clownfish",
@@ -197,7 +302,18 @@
       "identity": "genus_group",
       "sourceIds": [
         "clown"
-      ]
+      ],
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "protandry": true,
+        "availability": "conditional"
+      }
     },
     "seahorse": {
       "id": "seahorse",
@@ -207,7 +323,18 @@
       "sourceIds": [
         "food",
         "obis"
-      ]
+      ],
+      "reproduction": {
+        "kind": "male_brood",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "octopus": {
       "id": "octopus",
@@ -217,7 +344,18 @@
       "sourceIds": [
         "food",
         "obis"
-      ]
+      ],
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          4
+        ],
+        "singleEpisode": true,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "krill": {
       "id": "krill",
@@ -227,7 +365,18 @@
       "sourceIds": [
         "food",
         "obis"
-      ]
+      ],
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          3
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "crab": {
       "id": "crab",
@@ -237,7 +386,18 @@
       "sourceIds": [
         "food",
         "obis"
-      ]
+      ],
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "hermit_crab": {
       "id": "hermit_crab",
@@ -247,7 +407,18 @@
       "sourceIds": [
         "food",
         "obis"
-      ]
+      ],
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          3
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "sea_turtle": {
       "id": "sea_turtle",
@@ -256,8 +427,20 @@
       "identity": "representative",
       "sourceIds": [
         "food",
-        "obis"
-      ]
+        "obis",
+        "turtle_nesting"
+      ],
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "shore",
+        "simulationOffspring": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "blocked_missing_habitat_or_evidence"
+      }
     },
     "coral": {
       "id": "coral",
@@ -267,7 +450,18 @@
       "sourceIds": [
         "food",
         "obis"
-      ]
+      ],
+      "reproduction": {
+        "kind": "bud",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "sea_anemone": {
       "id": "sea_anemone",
@@ -277,7 +471,18 @@
       "sourceIds": [
         "food",
         "obis"
-      ]
+      ],
+      "reproduction": {
+        "kind": "bud",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "starfish": {
       "id": "starfish",
@@ -287,7 +492,18 @@
       "sourceIds": [
         "food",
         "obis"
-      ]
+      ],
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          3
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "sea_snail": {
       "id": "sea_snail",
@@ -297,7 +513,18 @@
       "sourceIds": [
         "food",
         "obis"
-      ]
+      ],
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          3
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "seaweed": {
       "id": "seaweed",
@@ -307,7 +534,18 @@
       "sourceIds": [
         "food",
         "obis"
-      ]
+      ],
+      "reproduction": {
+        "kind": "bud",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "phytoplankton": {
       "id": "phytoplankton",
@@ -317,7 +555,18 @@
       "sourceIds": [
         "food",
         "obis"
-      ]
+      ],
+      "reproduction": {
+        "kind": "bud",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "zooplankton": {
       "id": "zooplankton",
@@ -327,7 +576,18 @@
       "sourceIds": [
         "food",
         "obis"
-      ]
+      ],
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          3
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "humpback_whale": {
       "id": "humpback_whale",
@@ -337,7 +597,18 @@
       "sourceIds": [
         "food",
         "obis"
-      ]
+      ],
+      "reproduction": {
+        "kind": "live",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "pilot_whale": {
       "id": "pilot_whale",
@@ -347,7 +618,18 @@
       "sourceIds": [
         "food",
         "obis"
-      ]
+      ],
+      "reproduction": {
+        "kind": "live",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "sperm_whale": {
       "id": "sperm_whale",
@@ -356,7 +638,18 @@
       "identity": "species",
       "sourceIds": [
         "sperm"
-      ]
+      ],
+      "reproduction": {
+        "kind": "live",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "giant_pacific_octopus": {
       "id": "giant_pacific_octopus",
@@ -369,7 +662,18 @@
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
-      "renderShape": "octopus"
+      "renderShape": "octopus",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          4
+        ],
+        "singleEpisode": true,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "hawaiian_monk_seal": {
       "id": "hawaiian_monk_seal",
@@ -382,7 +686,18 @@
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
-      "renderShape": "seal"
+      "renderShape": "seal",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "shore",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "blocked_missing_habitat_or_evidence"
+      }
     },
     "pacific_bluefin_tuna": {
       "id": "pacific_bluefin_tuna",
@@ -396,7 +711,18 @@
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
-      "renderShape": "fish"
+      "renderShape": "fish",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "japanese_spider_crab": {
       "id": "japanese_spider_crab",
@@ -409,7 +735,18 @@
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
-      "renderShape": "crab"
+      "renderShape": "crab",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "atlantic_cod": {
       "id": "atlantic_cod",
@@ -423,7 +760,18 @@
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
-      "renderShape": "fish"
+      "renderShape": "fish",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "atlantic_herring": {
       "id": "atlantic_herring",
@@ -436,7 +784,18 @@
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
-      "renderShape": "fish"
+      "renderShape": "fish",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "north_atlantic_right_whale": {
       "id": "north_atlantic_right_whale",
@@ -450,7 +809,18 @@
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
-      "renderShape": "whale"
+      "renderShape": "whale",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "atlantic_goliath_grouper": {
       "id": "atlantic_goliath_grouper",
@@ -463,7 +833,18 @@
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
-      "renderShape": "fish"
+      "renderShape": "fish",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "queen_conch": {
       "id": "queen_conch",
@@ -476,7 +857,18 @@
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
-      "renderShape": "snail"
+      "renderShape": "snail",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          3
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "indian_ocean_humpback_dolphin": {
       "id": "indian_ocean_humpback_dolphin",
@@ -489,7 +881,18 @@
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
-      "renderShape": "dolphin"
+      "renderShape": "dolphin",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "seychelles_anemonefish": {
       "id": "seychelles_anemonefish",
@@ -502,7 +905,18 @@
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
-      "renderShape": "clownfish"
+      "renderShape": "clownfish",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "protandry": true,
+        "availability": "conditional"
+      }
     },
     "seagrass": {
       "id": "seagrass",
@@ -515,7 +929,18 @@
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
-      "renderShape": "seaweed"
+      "renderShape": "seaweed",
+      "reproduction": {
+        "kind": "bud",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "beluga": {
       "id": "beluga",
@@ -529,7 +954,18 @@
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
-      "renderShape": "dolphin"
+      "renderShape": "dolphin",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "bowhead_whale": {
       "id": "bowhead_whale",
@@ -542,7 +978,18 @@
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
-      "renderShape": "whale"
+      "renderShape": "whale",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "greenland_shark": {
       "id": "greenland_shark",
@@ -555,7 +1002,18 @@
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
-      "renderShape": "shark"
+      "renderShape": "shark",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "unknown",
+        "simulationOffspring": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "blocked_missing_habitat_or_evidence"
+      }
     },
     "arctic_cod": {
       "id": "arctic_cod",
@@ -568,7 +1026,18 @@
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
-      "renderShape": "fish"
+      "renderShape": "fish",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "ringed_seal": {
       "id": "ringed_seal",
@@ -581,7 +1050,18 @@
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
-      "renderShape": "seal"
+      "renderShape": "seal",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "ice",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "blocked_missing_habitat_or_evidence"
+      }
     },
     "ice_algae": {
       "id": "ice_algae",
@@ -594,7 +1074,18 @@
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
-      "renderShape": "phyto"
+      "renderShape": "phyto",
+      "reproduction": {
+        "kind": "bud",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "leopard_seal": {
       "id": "leopard_seal",
@@ -607,7 +1098,18 @@
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
-      "renderShape": "seal"
+      "renderShape": "seal",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "ice",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "blocked_missing_habitat_or_evidence"
+      }
     },
     "antarctic_silverfish": {
       "id": "antarctic_silverfish",
@@ -620,7 +1122,18 @@
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
-      "renderShape": "fish"
+      "renderShape": "fish",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "antarctic_krill": {
       "id": "antarctic_krill",
@@ -634,7 +1147,18 @@
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
-      "renderShape": "krill"
+      "renderShape": "krill",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          3
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "giant_squid": {
       "id": "giant_squid",
@@ -647,7 +1171,18 @@
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
-      "renderShape": "squid"
+      "renderShape": "squid",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "cold_water_coral": {
       "id": "cold_water_coral",
@@ -660,7 +1195,18 @@
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
-      "renderShape": "coral"
+      "renderShape": "coral",
+      "reproduction": {
+        "kind": "bud",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "kelp": {
       "id": "kelp",
@@ -673,7 +1219,18 @@
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
-      "renderShape": "seaweed"
+      "renderShape": "seaweed",
+      "reproduction": {
+        "kind": "bud",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "sea_otter": {
       "id": "sea_otter",
@@ -687,7 +1244,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "otter",
-      "displayName": "Sea otter"
+      "displayName": "Sea otter",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "wolf_eel": {
       "id": "wolf_eel",
@@ -701,7 +1269,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "eel",
-      "displayName": "Wolf eel"
+      "displayName": "Wolf eel",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "american_lobster": {
       "id": "american_lobster",
@@ -715,7 +1294,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "lobster",
-      "displayName": "American lobster"
+      "displayName": "American lobster",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "dugong": {
       "id": "dugong",
@@ -729,7 +1319,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "dugong",
-      "displayName": "Dugong"
+      "displayName": "Dugong",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "west_indian_ocean_coelacanth": {
       "id": "west_indian_ocean_coelacanth",
@@ -738,12 +1339,24 @@
       "role": "predator",
       "sourceIds": [
         "obis",
-        "worms"
+        "worms",
+        "coelacanth_repro"
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "coelacanth",
-      "displayName": "West Indian Ocean coelacanth"
+      "displayName": "West Indian Ocean coelacanth",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "deep",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "blocked_missing_habitat_or_evidence"
+      }
     },
     "reef_manta_ray": {
       "id": "reef_manta_ray",
@@ -757,7 +1370,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "manta",
-      "displayName": "Reef manta ray"
+      "displayName": "Reef manta ray",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "whale_shark": {
       "id": "whale_shark",
@@ -766,12 +1390,24 @@
       "role": "filter_feeder",
       "sourceIds": [
         "obis",
-        "worms"
+        "worms",
+        "whale_shark_repro"
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "whale_shark",
-      "displayName": "Whale shark"
+      "displayName": "Whale shark",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          3
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "narwhal": {
       "id": "narwhal",
@@ -785,7 +1421,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "narwhal",
-      "displayName": "Narwhal"
+      "displayName": "Narwhal",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "walrus": {
       "id": "walrus",
@@ -799,7 +1446,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "walrus",
-      "displayName": "Walrus"
+      "displayName": "Walrus",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "ice",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "blocked_missing_habitat_or_evidence"
+      }
     },
     "emperor_penguin": {
       "id": "emperor_penguin",
@@ -808,12 +1466,24 @@
       "role": "predator",
       "sourceIds": [
         "obis",
-        "worms"
+        "worms",
+        "emperor_breeding"
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "penguin",
-      "displayName": "Emperor penguin"
+      "displayName": "Emperor penguin",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "ice",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "blocked_missing_habitat_or_evidence"
+      }
     },
     "adelie_penguin": {
       "id": "adelie_penguin",
@@ -827,7 +1497,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "penguin",
-      "displayName": "Adélie penguin"
+      "displayName": "Adélie penguin",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "shore",
+        "simulationOffspring": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "blocked_missing_habitat_or_evidence"
+      }
     },
     "crabeater_seal": {
       "id": "crabeater_seal",
@@ -841,7 +1522,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "crabeater",
-      "displayName": "Crabeater seal"
+      "displayName": "Crabeater seal",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "ice",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "blocked_missing_habitat_or_evidence"
+      }
     },
     "deep_sea_anglerfish": {
       "id": "deep_sea_anglerfish",
@@ -855,7 +1547,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "angler",
-      "displayName": "Deep-sea anglerfish"
+      "displayName": "Deep-sea anglerfish",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "deep",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "blocked_missing_habitat_or_evidence"
+      }
     },
     "deep_sea_brittle_star": {
       "id": "deep_sea_brittle_star",
@@ -869,7 +1572,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "brittle",
-      "displayName": "Deep-sea brittle stars"
+      "displayName": "Deep-sea brittle stars",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          3
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "sea_cucumber": {
       "id": "sea_cucumber",
@@ -883,7 +1597,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "cucumber",
-      "displayName": "Sea cucumbers"
+      "displayName": "Sea cucumbers",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          3
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "sea_urchin": {
       "id": "sea_urchin",
@@ -897,7 +1622,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "urchin",
-      "displayName": "Sea urchins"
+      "displayName": "Sea urchins",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          3
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "garibaldi": {
       "id": "garibaldi",
@@ -911,7 +1647,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "fish",
-      "displayName": "Garibaldi"
+      "displayName": "Garibaldi",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "california_sheephead": {
       "id": "california_sheephead",
@@ -925,7 +1672,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "fish",
-      "displayName": "California sheephead"
+      "displayName": "California sheephead",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "pacific_halibut": {
       "id": "pacific_halibut",
@@ -939,7 +1697,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "flatfish",
-      "displayName": "Pacific halibut"
+      "displayName": "Pacific halibut",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "chum_salmon": {
       "id": "chum_salmon",
@@ -948,12 +1717,24 @@
       "role": "predator",
       "sourceIds": [
         "obis",
-        "worms"
+        "worms",
+        "salmon_lifecycle"
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "fish",
-      "displayName": "Chum salmon"
+      "displayName": "Chum salmon",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "freshwater",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": true,
+        "protandry": false,
+        "availability": "blocked_missing_habitat_or_evidence"
+      }
     },
     "pacific_sardine": {
       "id": "pacific_sardine",
@@ -967,7 +1748,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "fish",
-      "displayName": "Pacific sardine"
+      "displayName": "Pacific sardine",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "black_rockfish": {
       "id": "black_rockfish",
@@ -981,7 +1773,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "fish",
-      "displayName": "Black rockfish"
+      "displayName": "Black rockfish",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          3
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "california_sea_lion": {
       "id": "california_sea_lion",
@@ -995,7 +1798,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "seal",
-      "displayName": "California sea lion"
+      "displayName": "California sea lion",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "shore",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "blocked_missing_habitat_or_evidence"
+      }
     },
     "pacific_white_sided_dolphin": {
       "id": "pacific_white_sided_dolphin",
@@ -1009,7 +1823,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "dolphin",
-      "displayName": "Pacific white-sided dolphin"
+      "displayName": "Pacific white-sided dolphin",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "crown_of_thorns": {
       "id": "crown_of_thorns",
@@ -1023,7 +1848,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "urchin",
-      "displayName": "Crown-of-thorns starfish"
+      "displayName": "Crown-of-thorns starfish",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          3
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "giant_clam": {
       "id": "giant_clam",
@@ -1037,7 +1873,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "clam",
-      "displayName": "Giant clam"
+      "displayName": "Giant clam",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "atlantic_mackerel": {
       "id": "atlantic_mackerel",
@@ -1051,7 +1898,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "fish",
-      "displayName": "Atlantic mackerel"
+      "displayName": "Atlantic mackerel",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "haddock": {
       "id": "haddock",
@@ -1065,7 +1923,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "fish",
-      "displayName": "Haddock"
+      "displayName": "Haddock",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "european_hake": {
       "id": "european_hake",
@@ -1079,7 +1948,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "fish",
-      "displayName": "European hake"
+      "displayName": "European hake",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "atlantic_bluefin_tuna": {
       "id": "atlantic_bluefin_tuna",
@@ -1093,7 +1973,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "fish",
-      "displayName": "Atlantic bluefin tuna"
+      "displayName": "Atlantic bluefin tuna",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "harbor_porpoise": {
       "id": "harbor_porpoise",
@@ -1107,7 +1998,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "dolphin",
-      "displayName": "Harbor porpoise"
+      "displayName": "Harbor porpoise",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "gray_seal": {
       "id": "gray_seal",
@@ -1121,7 +2023,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "seal",
-      "displayName": "Gray seal"
+      "displayName": "Gray seal",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "shore",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "blocked_missing_habitat_or_evidence"
+      }
     },
     "queen_angelfish": {
       "id": "queen_angelfish",
@@ -1135,7 +2048,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "angelfish",
-      "displayName": "Queen angelfish"
+      "displayName": "Queen angelfish",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "stoplight_parrotfish": {
       "id": "stoplight_parrotfish",
@@ -1149,7 +2073,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "fish",
-      "displayName": "Stoplight parrotfish"
+      "displayName": "Stoplight parrotfish",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "caribbean_spiny_lobster": {
       "id": "caribbean_spiny_lobster",
@@ -1163,7 +2098,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "lobster",
-      "displayName": "Caribbean spiny lobster"
+      "displayName": "Caribbean spiny lobster",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "atlantic_sea_scallop": {
       "id": "atlantic_sea_scallop",
@@ -1177,7 +2123,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "clam",
-      "displayName": "Atlantic sea scallop"
+      "displayName": "Atlantic sea scallop",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "powder_blue_tang": {
       "id": "powder_blue_tang",
@@ -1191,7 +2148,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "angelfish",
-      "displayName": "Powder blue tang"
+      "displayName": "Powder blue tang",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "regal_angelfish": {
       "id": "regal_angelfish",
@@ -1205,7 +2173,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "angelfish",
-      "displayName": "Regal angelfish"
+      "displayName": "Regal angelfish",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "moorish_idol": {
       "id": "moorish_idol",
@@ -1219,7 +2198,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "angelfish",
-      "displayName": "Moorish idol"
+      "displayName": "Moorish idol",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "humphead_wrasse": {
       "id": "humphead_wrasse",
@@ -1233,7 +2223,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "fish",
-      "displayName": "Humphead wrasse"
+      "displayName": "Humphead wrasse",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "giant_trevally": {
       "id": "giant_trevally",
@@ -1247,7 +2248,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "fish",
-      "displayName": "Giant trevally"
+      "displayName": "Giant trevally",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "indian_mackerel": {
       "id": "indian_mackerel",
@@ -1261,7 +2273,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "fish",
-      "displayName": "Indian mackerel"
+      "displayName": "Indian mackerel",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "longnose_butterflyfish": {
       "id": "longnose_butterflyfish",
@@ -1275,7 +2298,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "angelfish",
-      "displayName": "Longnose butterflyfish"
+      "displayName": "Longnose butterflyfish",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "indian_ocean_bottlenose": {
       "id": "indian_ocean_bottlenose",
@@ -1289,7 +2323,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "dolphin",
-      "displayName": "Indo-Pacific bottlenose dolphin"
+      "displayName": "Indo-Pacific bottlenose dolphin",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "tiger_shark": {
       "id": "tiger_shark",
@@ -1303,7 +2348,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "shark",
-      "displayName": "Tiger shark"
+      "displayName": "Tiger shark",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "giant_tiger_prawn": {
       "id": "giant_tiger_prawn",
@@ -1317,7 +2373,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "shrimp",
-      "displayName": "Giant tiger prawn"
+      "displayName": "Giant tiger prawn",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "shorthorn_sculpin": {
       "id": "shorthorn_sculpin",
@@ -1331,7 +2398,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "fish",
-      "displayName": "Shorthorn sculpin"
+      "displayName": "Shorthorn sculpin",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "arctic_char": {
       "id": "arctic_char",
@@ -1345,7 +2423,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "fish",
-      "displayName": "Arctic char (marine phase)"
+      "displayName": "Arctic char (marine phase)",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "freshwater",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "blocked_missing_habitat_or_evidence"
+      }
     },
     "capelin": {
       "id": "capelin",
@@ -1359,7 +2448,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "fish",
-      "displayName": "Capelin"
+      "displayName": "Capelin",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "northern_shrimp": {
       "id": "northern_shrimp",
@@ -1373,7 +2473,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "shrimp",
-      "displayName": "Northern shrimp"
+      "displayName": "Northern shrimp",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "bearded_seal": {
       "id": "bearded_seal",
@@ -1387,7 +2498,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "seal",
-      "displayName": "Bearded seal"
+      "displayName": "Bearded seal",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "ice",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "blocked_missing_habitat_or_evidence"
+      }
     },
     "harp_seal": {
       "id": "harp_seal",
@@ -1401,7 +2523,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "seal",
-      "displayName": "Harp seal"
+      "displayName": "Harp seal",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "ice",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "blocked_missing_habitat_or_evidence"
+      }
     },
     "hooded_seal": {
       "id": "hooded_seal",
@@ -1415,7 +2548,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "seal",
-      "displayName": "Hooded seal"
+      "displayName": "Hooded seal",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "ice",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "blocked_missing_habitat_or_evidence"
+      }
     },
     "arctic_copepod": {
       "id": "arctic_copepod",
@@ -1429,7 +2573,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "zoo",
-      "displayName": "Arctic copepod"
+      "displayName": "Arctic copepod",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          3
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "weddell_seal": {
       "id": "weddell_seal",
@@ -1443,7 +2598,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "seal",
-      "displayName": "Weddell seal"
+      "displayName": "Weddell seal",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "ice",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "blocked_missing_habitat_or_evidence"
+      }
     },
     "southern_elephant_seal": {
       "id": "southern_elephant_seal",
@@ -1457,7 +2623,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "seal",
-      "displayName": "Southern elephant seal"
+      "displayName": "Southern elephant seal",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "shore",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "blocked_missing_habitat_or_evidence"
+      }
     },
     "chinstrap_penguin": {
       "id": "chinstrap_penguin",
@@ -1471,7 +2648,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "penguin",
-      "displayName": "Chinstrap penguin"
+      "displayName": "Chinstrap penguin",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "shore",
+        "simulationOffspring": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "blocked_missing_habitat_or_evidence"
+      }
     },
     "gentoo_penguin": {
       "id": "gentoo_penguin",
@@ -1485,7 +2673,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "penguin",
-      "displayName": "Gentoo penguin"
+      "displayName": "Gentoo penguin",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "shore",
+        "simulationOffspring": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "blocked_missing_habitat_or_evidence"
+      }
     },
     "antarctic_toothfish": {
       "id": "antarctic_toothfish",
@@ -1499,7 +2698,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "fish",
-      "displayName": "Antarctic toothfish"
+      "displayName": "Antarctic toothfish",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "mackerel_icefish": {
       "id": "mackerel_icefish",
@@ -1513,7 +2723,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "fish",
-      "displayName": "Mackerel icefish"
+      "displayName": "Mackerel icefish",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "crystal_krill": {
       "id": "crystal_krill",
@@ -1527,7 +2748,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "krill",
-      "displayName": "Ice krill"
+      "displayName": "Ice krill",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          3
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "antarctic_squid": {
       "id": "antarctic_squid",
@@ -1541,7 +2773,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "squid",
-      "displayName": "Glacial squid"
+      "displayName": "Glacial squid",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "green_sea_turtle": {
       "id": "green_sea_turtle",
@@ -1550,12 +2793,24 @@
       "role": "grazer",
       "sourceIds": [
         "obis",
-        "worms"
+        "worms",
+        "turtle_nesting"
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "turtle",
-      "displayName": "Green sea turtle"
+      "displayName": "Green sea turtle",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "shore",
+        "simulationOffspring": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "blocked_missing_habitat_or_evidence"
+      }
     },
     "hawksbill_turtle": {
       "id": "hawksbill_turtle",
@@ -1564,12 +2819,24 @@
       "role": "forage",
       "sourceIds": [
         "obis",
-        "worms"
+        "worms",
+        "turtle_nesting"
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "turtle",
-      "displayName": "Hawksbill turtle"
+      "displayName": "Hawksbill turtle",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "shore",
+        "simulationOffspring": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "blocked_missing_habitat_or_evidence"
+      }
     },
     "oceanic_manta": {
       "id": "oceanic_manta",
@@ -1578,12 +2845,24 @@
       "role": "filter_feeder",
       "sourceIds": [
         "obis",
-        "worms"
+        "worms",
+        "manta_repro"
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "manta",
-      "displayName": "Giant oceanic manta ray"
+      "displayName": "Giant oceanic manta ray",
+      "reproduction": {
+        "kind": "live",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "moon_jelly": {
       "id": "moon_jelly",
@@ -1597,7 +2876,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "jelly",
-      "displayName": "Moon jelly"
+      "displayName": "Moon jelly",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          3
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "common_octopus": {
       "id": "common_octopus",
@@ -1611,7 +2901,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "octopus",
-      "displayName": "Common octopus"
+      "displayName": "Common octopus",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          2,
+          4
+        ],
+        "singleEpisode": true,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "tube_worm": {
       "id": "tube_worm",
@@ -1625,7 +2926,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "tube_worm",
-      "displayName": "Marine tube worms"
+      "displayName": "Marine tube worms",
+      "reproduction": {
+        "kind": "egg",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "marine_diatoms": {
       "id": "marine_diatoms",
@@ -1639,7 +2951,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "phyto",
-      "displayName": "Marine diatoms"
+      "displayName": "Marine diatoms",
+      "reproduction": {
+        "kind": "bud",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     },
     "marine_dinoflagellates": {
       "id": "marine_dinoflagellates",
@@ -1653,7 +2976,18 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "phyto",
-      "displayName": "Marine dinoflagellates"
+      "displayName": "Marine dinoflagellates",
+      "reproduction": {
+        "kind": "bud",
+        "habitat": "water",
+        "simulationOffspring": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "protandry": false,
+        "availability": "conditional"
+      }
     }
   },
   "candidates": {},

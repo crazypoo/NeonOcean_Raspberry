@@ -20,6 +20,10 @@ func _initialize() -> void:
 	a.life.clock=87.0
 	a.life.time_scale=30
 	a.life.tick(a,0.5)
+	parent.sex="female"
+	mate.sex="male"
+	a.life.lineage[parent.uuid].sex="female"
+	a.life.lineage[mate.uuid].sex="male"
 	a.life.start_brood(a,parent,mate,2)
 	a.ecology.oxygen=61.5
 	a.ecology.territory.sites[0].owner=parent.uuid
