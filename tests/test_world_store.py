@@ -97,3 +97,33 @@ class WorldTests(unittest.TestCase):
         self.store.restore(backup)
         self.assertEqual(Device(self.root).query({"op":"lineage","uuid":dead})["record"]["death_at"],10)
         self.assertEqual(self.store.load()["data"]["world"]["creatures"][0]["uuid"],UID)
+
+    def test_corrupt_archive_candidate_is_not_pruned(self):
+        dead="12345678-1234-4234-8234-123456789abd"
+        data=sample()
+        data["life"]["lineage"][dead]={"uuid":dead,"children":[],"parents":[],"death_at":10}
+        data["archiveCandidates"]=[dead]
+        self.store.save(data)
+        with self.store.db:
+            self.store.db.execute("UPDATE lineage_archive SET digest='bad'")
+        recovered=self.store.load()
+        self.assertIn(dead,recovered["data"]["life"]["lineage"])
+        self.assertEqual(recovered["data"]["archiveCandidates"],[])
+        self.store.save(data)
+        self.assertEqual(self.store.load()["data"]["archiveCandidates"],[dead])
+    def test_corrupt_latest_snapshot_forks_archive(self):
+        dead="12345678-1234-4234-8234-123456789abd"
+        base=sample()
+        base["archiveCandidates"]=[]
+        self.store.save(base)
+        later=sample()
+        later["life"]["lineage"][dead]={"uuid":dead,"children":[],"parents":[],"death_at":10}
+        later["archiveCandidates"]=[dead]
+        self.store.save(later)
+        with self.store.db:
+            self.store.db.execute("UPDATE snapshots SET digest='bad' WHERE id=(SELECT MAX(id) FROM snapshots)")
+        recovered=self.store.load()
+        self.assertTrue(recovered["recovered"])
+        self.store.save(base)
+        latest=self.store.load()
+        self.assertIsNone(self.store.archived_lineage(dead,latest["data"],latest["snapshotId"]))

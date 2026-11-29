@@ -238,7 +238,7 @@ func step(sim) -> void:
 		var p := profile(c)
 		c.age_seconds += 1.0
 		var age: float = c.age_seconds
-		var lifespan: float=Balance.lifespan(c,float(p[2])) if mode=="natural" else float(p[2])
+		var lifespan: float=Balance.lifespan(c,float(p[2]))
 		if natural_death and not c.protected and (age>=lifespan or float(c.health)<=0.0):
 			dead.append(c.uuid)
 			record_death(sim,c,death_reason(c,age>=lifespan,sim.ecology))

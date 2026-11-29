@@ -86,6 +86,10 @@ class WorldStore:
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             data=dict(data)
+            if archive_source is None and "archiveCandidates" in data:
+                previous=self.load()
+                if previous and previous["recovered"]:
+                    archive_source=(self.db,previous["data"].get("archiveEpoch"),previous["snapshotId"])
             row=self.db.execute("SELECT value FROM metadata WHERE key='archive_epoch'").fetchone()
             epoch=uuid.uuid4().hex if archive_source is not None or not row else row[0]
             if "archiveCandidates" in data or archive_source is not None:
@@ -104,7 +108,7 @@ class WorldStore:
                         self.db.execute("INSERT INTO lineage_archive VALUES(?,?,?,?,?)",(epoch,uid,sid,payload,digest))
             for uid in data.get("archiveCandidates",[]):
                 payload=canonical(data["life"]["lineage"][uid])
-                self.db.execute("INSERT OR IGNORE INTO lineage_archive VALUES(?,?,?,?,?)",(epoch,uid,sid,payload,hashlib.sha256(payload).hexdigest()))
+                self.db.execute("INSERT INTO lineage_archive VALUES(?,?,?,?,?) ON CONFLICT(epoch,uuid) DO UPDATE SET payload=excluded.payload,digest=excluded.digest,snapshot_id=MIN(lineage_archive.snapshot_id,excluded.snapshot_id)",(epoch,uid,sid,payload,hashlib.sha256(payload).hexdigest()))
             self.db.execute("DELETE FROM snapshots WHERE id NOT IN (SELECT id FROM snapshots ORDER BY id DESC LIMIT ?)",(RETAIN,))
             self.db.execute("INSERT OR REPLACE INTO metadata VALUES('last_snapshot',?)",(str(sid),))
         return sid
@@ -136,6 +140,9 @@ class WorldStore:
                     continue
                 data=strict_json(raw)
                 validate(data)
+                if data.get("archiveCandidates") and any(self.archived_lineage(uid,data,sid)!=data["life"]["lineage"][uid] for uid in data["archiveCandidates"]):
+                    # Retain original lineage in memory if archive verification fails.
+                    data["archiveCandidates"]=[]
                 return {"snapshotId":sid,"savedAt":stamp,"recovered":sid!=rows[0][0],"data":data}
             except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
                 continue

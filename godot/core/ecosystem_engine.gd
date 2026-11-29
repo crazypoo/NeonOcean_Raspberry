@@ -195,7 +195,10 @@ func step(sim, dt: float = STEP) -> void:
 					var amount := minf(float(item.amount),dt*1.5)
 					item.amount-=amount
 					scavenged+=amount
-					c.satiety=minf(100.0,float(c.satiety)+amount*4.0)
+					if sim.life.mode=="natural":
+						balance.feed(c,amount)
+					else:
+						c.satiety=minf(100.0,float(c.satiety)+amount*4.0)
 					break
 		detritus=detritus.filter(func(d: Dictionary) -> bool: return float(d.amount)>0.01)
 	social_accumulator+=dt
