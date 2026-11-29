@@ -1,49 +1,82 @@
-"""Read-only hardware soak runner. No synthetic PASS for missing heartbeats."""
+"""Read-only physical hardware soak; no synthetic PASS for missing telemetry."""
 import argparse
 import json
+import math
 import time
 from pathlib import Path
 from .perf_probe import collect
 
-def run(hours, interval, output, min_fps):
+FIELDS=("enginePid","worldInitialized","lifeMode","population","fps","memoryBytes",
+        "memoryLevel","memoryAvailableKiB","memorySwapUsedKiB","savedAt","saveErrors",
+        "droppedSimSeconds","internalScale","thermalLevel","temperatureTenths",
+        "throttled","renderer","healthAgeSeconds","timestamp","ecologyMs","lifeMs","tickMs")
+
+def number(row,key):
+    value=row.get(key)
+    return value if type(value) in (int,float) and math.isfinite(value) else None
+
+class Monitor:
+    def __init__(self,min_fps,max_dropped):
+        self.min_fps=min_fps
+        self.max_dropped=max_dropped
+        self.previous=None
+        self.first=None
+    def check(self,row):
+        if not row: return ["missing_heartbeat"]
+        reasons=[]
+        for key in ("enginePid","healthAgeSeconds","timestamp","savedAt","saveErrors","droppedSimSeconds",
+                    "fps","memoryBytes","memoryLevel","population","thermalLevel","temperatureTenths","throttled"):
+            if number(row,key) is None: reasons.append("invalid_"+key)
+        if reasons: return reasons
+        if row["enginePid"]<=0 or not 0<=row["healthAgeSeconds"]<=8: reasons.append("missing_or_stale_heartbeat")
+        if row.get("worldInitialized") is not True: reasons.append("uninitialized_world")
+        if row.get("lifeMode") not in ("pet","natural"): reasons.append("inactive_life_mode")
+        if not 1<=row["population"]<=100: reasons.append("empty_or_invalid_population")
+        if not 0<=row["timestamp"]-row["savedAt"]<=90 or row["savedAt"]<=0: reasons.append("stale_save")
+        if row["saveErrors"]!=0: reasons.append("save_errors")
+        if row["fps"]<self.min_fps: reasons.append("fps_below_threshold")
+        if not 0<=row["memoryLevel"]<2: reasons.append("critical_memory")
+        if not 0<=row["thermalLevel"]<2 or not -200<=row["temperatureTenths"]<800: reasons.append("critical_or_unknown_temperature")
+        if row["throttled"]<0 or int(row["throttled"])&15: reasons.append("active_power_or_thermal_limit")
+        renderer=row.get("renderer")
+        if not isinstance(renderer,str) or not renderer.strip() or any(x in renderer.lower() for x in ("llvmpipe","softpipe","swiftshader","dummy")):
+            reasons.append("software_or_unknown_renderer")
+        if row["droppedSimSeconds"]<0: reasons.append("invalid_simulation_counter")
+        if self.first is None: self.first=dict(row)
+        if self.previous is not None:
+            prev=self.previous
+            if row["enginePid"]!=prev["enginePid"]: reasons.append("engine_restarted")
+            if row["timestamp"]<=prev["timestamp"]: reasons.append("clock_or_heartbeat_reset")
+            if row["savedAt"]<prev["savedAt"]: reasons.append("save_counter_reset")
+            if row["droppedSimSeconds"]<prev["droppedSimSeconds"]: reasons.append("simulation_counter_reset")
+        if row["droppedSimSeconds"]-self.first["droppedSimSeconds"]>self.max_dropped:
+            reasons.append("simulation_drop_budget_exceeded")
+        self.previous=dict(row)
+        return reasons
+
+def run(hours, interval, output, min_fps, max_dropped=60):
     start=time.monotonic()
     deadline=start+hours*3600
     samples=failures=0
-    last_timestamp=None
-    last_save_errors=None
-    last_dropped=None
+    monitor=Monitor(min_fps,max_dropped)
     with Path(output).open("x",encoding="utf-8") as handle:
+        handle.write(json.dumps({"schemaVersion":2,"requestedHours":hours,"intervalSeconds":interval,
+                                 "minFPS":min_fps,"maxDroppedSeconds":max_dropped})+"\n")
         while time.monotonic()<deadline:
             rows=collect()
             row=rows[0] if rows else {}
-            reasons=[]
-            if not row or row.get("healthAgeSeconds",999)>8 or row.get("timestamp")==last_timestamp:
-                reasons.append("missing_or_stale_heartbeat")
-            if row:
-                if last_timestamp is not None and row.get("timestamp",0)<last_timestamp:
-                    reasons.append("clock_or_engine_reset")
-                last_timestamp=row.get("timestamp")
-                errors=row.get("saveErrors",0)
-                dropped=row.get("droppedSimSeconds",0)
-                if last_save_errors is not None and errors!=last_save_errors:
-                    reasons.append("save_error_counter_changed")
-                if last_dropped is not None and dropped<last_dropped:
-                    reasons.append("simulation_counter_reset")
-                last_save_errors,last_dropped=errors,dropped
-                if errors: reasons.append("save_errors")
-                if row.get("fps",0)<min_fps: reasons.append("fps_below_threshold")
-                if row.get("memoryLevel",0)==2: reasons.append("critical_memory")
+            reasons=monitor.check(row)
             failures+=bool(reasons)
             samples+=1
-            fields=("fps","memoryBytes","memoryLevel","memoryAvailableKiB","memorySwapUsedKiB","population",
-                    "savedAt","saveErrors","droppedSimSeconds","internalScale","thermalLevel","renderer","healthAgeSeconds")
             handle.write(json.dumps({"elapsedSeconds":round(time.monotonic()-start,2),"failures":reasons,
-                                     **{k:row.get(k) for k in fields}})+"\n")
+                                     **{k:row.get(k) for k in FIELDS}},allow_nan=False)+"\n")
             handle.flush()
             time.sleep(min(interval,max(0,deadline-time.monotonic())))
-        passed=samples>0 and failures==0
+        elapsed=time.monotonic()-start
+        # A short or interrupted run cannot qualify for 72h acceptance.
+        passed=samples>=max(1,math.floor(hours*3600/interval)-1) and failures==0 and elapsed>=hours*3600
         handle.write(json.dumps({"summary":True,"passed":passed,"samples":samples,"failedSamples":failures,
-                                 "elapsedSeconds":time.monotonic()-start})+"\n")
+                                 "elapsedSeconds":elapsed,"durationQualified":passed and elapsed>=72*3600})+"\n")
     return 0 if passed else 1
 
 def main():
@@ -51,11 +84,12 @@ def main():
     p.add_argument("--hours",type=float,default=72)
     p.add_argument("--interval",type=float,default=10)
     p.add_argument("--min-fps",type=float,default=20)
+    p.add_argument("--max-dropped-seconds",type=float,default=60)
     p.add_argument("--output",required=True)
     args=p.parse_args()
-    if not 0<args.hours<=168 or not 3<=args.interval<=60 or not 0<args.min_fps<=60:
-        p.error("invalid duration, interval or FPS")
-    return run(args.hours,args.interval,args.output,args.min_fps)
+    if not 0<args.hours<=168 or not 3<=args.interval<=60 or not 0<args.min_fps<=60 or not 0<=args.max_dropped_seconds<=3600:
+        p.error("invalid duration, interval, FPS or drop budget")
+    return run(args.hours,args.interval,args.output,args.min_fps,args.max_dropped_seconds)
 
 if __name__=="__main__":
     raise SystemExit(main())

@@ -75,3 +75,21 @@ class DeploymentTests(unittest.TestCase):
                 self.assertGreater(result["diskFreeBytes"],0)
                 self.assertNotIn("secret",str(result))
                 self.assertNotIn("private",str(result))
+
+    def test_hardware_soak_monitor_fails_closed(self):
+        from deployment.soak_test import Monitor
+        sample=dict(enginePid=10,worldInitialized=True,lifeMode="natural",population=20,fps=29,
+                    memoryBytes=1000,memoryLevel=0,savedAt=990,saveErrors=0,droppedSimSeconds=2,
+                    thermalLevel=0,temperatureTenths=630,throttled=0,renderer="V3D",
+                    healthAgeSeconds=1,timestamp=1000)
+        m=Monitor(20,60)
+        self.assertEqual(m.check(sample),[])
+        self.assertEqual(m.check(dict(sample,timestamp=1010)),[])
+        self.assertIn("engine_restarted",m.check(dict(sample,enginePid=11,timestamp=1020)))
+        for key,value,reason in (("savedAt",800,"stale_save"),("population",0,"empty_or_invalid_population"),
+            ("worldInitialized",False,"uninitialized_world"),("renderer","llvmpipe","software_or_unknown_renderer"),
+            ("throttled",1,"active_power_or_thermal_limit"),("temperatureTenths",-32768,"critical_or_unknown_temperature"),
+            ("fps",float("nan"),"invalid_fps")):
+            self.assertIn(reason,Monitor(20,60).check(dict(sample,**{key:value})))
+        self.assertIn("missing_heartbeat",m.check({}))
+        self.assertIn("simulation_drop_budget_exceeded",m.check(dict(sample,timestamp=1030,droppedSimSeconds=63)))

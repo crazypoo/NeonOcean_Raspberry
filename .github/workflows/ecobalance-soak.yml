@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
     paths:
+      - 'godot/core/ocean_simulation.gd'
+      - 'godot/core/food_web.gd'
+      - 'godot/core/regional_environment.gd'
       - 'godot/core/ecobalance.gd'
       - 'godot/core/ecosystem_engine.gd'
       - 'godot/core/life_engine.gd'
