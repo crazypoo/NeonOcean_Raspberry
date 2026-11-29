@@ -41,7 +41,7 @@ class Device(Scenes):
                 raise ValueError("bootstrap unavailable")
             return self.bootstrap.status()
         if op=="info":
-            return {"protocol":1,"resourceEngine":".".join(map(str,ENGINE)),"databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":["status","creatures","individual","lineage","events","territories","relations","diagnostics","ocean_catalog","ocean_biomes","ocean_biome","food_web","food_web_extended"]+(["bootstrap_status","bootstrap_preview","bootstrap_confirm"] if self.bootstrap else [])+(["world_list","world_preview","world_create","world_switch"] if self.worlds else [])}
+            return {"protocol":1,"resourceEngine":".".join(map(str,ENGINE)),"databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":["status","creatures","individual","lineage","events","territories","relations","diagnostics","ocean_catalog","ocean_biomes","ocean_biome","food_web","food_web_extended"]+ (["world_context_v1","population_receipt"] if self.worlds else [])+(["bootstrap_status","bootstrap_preview","bootstrap_confirm"] if self.bootstrap else [])+(["world_list","world_preview","world_create","world_switch"] if self.worlds else [])}
         if op=="diagnostics":
             from deployment.diagnostics import collect
             result=collect()
@@ -54,6 +54,9 @@ class Device(Scenes):
                 except (OSError,ValueError):
                     pass
             return result
+        context=self.worlds.context() if self.worlds is not None else {}
+        if context and os.getenv("NEONOCEAN_WORLD_ID",context["worldId"])!=context["worldId"]:
+            return {"available":False}
         if not (self.root/"world.sqlite3").exists():
             return {"available":False}
         if self.cached is None or time.monotonic()-self.cached_at>2:
@@ -68,7 +71,7 @@ class Device(Scenes):
             return {"available":False}
         data=result["data"]
         w,l,e,t,s=(data[k] for k in ("world","life","ecology","territory","social"))
-        common={"available":True,"snapshotId":result["snapshotId"],"savedAt":result["savedAt"],"recovered":result["recovered"]}
+        common={"available":True,"snapshotId":result["snapshotId"],"savedAt":result["savedAt"],"recovered":result["recovered"],**context}
         if op=="status":
             reply=dict(common,population=len(w["creatures"]),births=l["births"],deaths=l["deaths"],mutations=l["mutations"],mode=l["mode"],timeScale=l["time_scale"],scene=data["scene"]["active"],oxygen=e["oxygen"],quality=e["quality"],nutrients=e["nutrients"],broods=len(l["broods"]),territories=len(t["sites"]),relations=len(s["relations"]))
             regional=data.get("regionalEnvironment")
