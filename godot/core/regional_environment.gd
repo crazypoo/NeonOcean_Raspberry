@@ -165,14 +165,25 @@ func nursery_target(kind:String) -> Vector2:
 func at_nursery(c:Dictionary,kind:String) -> bool:
 	return nursery_for(c.spec,kind) and Vector2(c.pos).distance_to(nursery_target(kind))<=24.0
 func nursery_air(c:Dictionary,p:Vector2) -> bool:
+	# Resting on a solid ice platform is air access, even before the
+	# higher minimum ice coverage required for a breeding reservation.
+	if ice_rest_available(c) and p.distance_to(ice_rest_target(c))<=24.0:
+		return true
 	for kind in ["ice","shore"]:
 		if nursery_for(c.spec,kind) and p.distance_to(nursery_target(kind))<=24.0:
 			return true
 	return false
 func ice_rest_available(c:Dictionary) -> bool:
-	return active() and has_surface() and sea_ice>=0.25 and ICE_REST.has(c.spec.id)
+	return active() and has_surface() and event!="storm" and sea_ice>=0.25 and profile.oceanId in ["arctic","southern"] and ICE_REST.has(c.spec.id)
 func ice_rest_target(c:Dictionary) -> Vector2:
 	return Vector2(640.0,SURFACE_Y) if ice_rest_available(c) else Vector2(c.pos)
+# Shared post-integration constraint for script and native motion.
+# A swimmer below solid ice cannot reach its top; platform-capable
+# animals may use the existing explicit nursery/rest access zones.
+func ice_collision_y(c:Dictionary,p:Vector2) -> float:
+	if not active() or not has_surface() or surface_open(p.x) or nursery_air(c,p):
+		return SURFACE_Y
+	return SURFACE_Y+15.0
 func seasonal_goal(c:Dictionary) -> float:
 	if not active() or not migration_window or not Behavior.MIGRATORY.has(c.spec.shape):
 		return 0.0

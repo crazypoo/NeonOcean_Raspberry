@@ -36,7 +36,15 @@ def config(data):
 def profile(biome):
     return query({"op":"ocean_biome","biomeId":biome})["biome"]
 
-def eligible(a,b,uid):
+def return_tombstone(row,previous,source_id,target_id):
+    return (isinstance(previous,dict) and previous.get("removed_at") is not None
+            and previous.get("death_at") is None and not previous.get("parents")
+            and not previous.get("children") and previous.get("migration_to")==source_id
+            and row.get("migration_from")==target_id
+            and previous.get("species_id")==row.get("species_id")
+            and previous.get("species_id") is not None)
+
+def eligible(a,b,uid,source_id=None,target_id=None):
     ca,cb=config(a),config(b)
     if not ca or not cb or ca["oceanId"]==cb["oceanId"]:
         raise ValueError("cross-ocean regional worlds required")
@@ -66,12 +74,14 @@ def eligible(a,b,uid):
         raise ValueError("active reproductive reservation")
     if any(uid in (s.get("owner"),s.get("source")) for s in a["territory"]["sites"]):
         raise ValueError("active territory")
-    if uid in b["life"]["lineage"] or any(c["uuid"]==uid for c in b["world"]["creatures"]):
+    previous=b["life"]["lineage"].get(uid)
+    returning=previous is not None and source_id is not None and target_id is not None and return_tombstone(row,previous,source_id,target_id)
+    if (uid in b["life"]["lineage"] and not returning) or any(c["uuid"]==uid for c in b["world"]["creatures"]):
         raise ValueError("destination identity already known")
     if sid in a["world"].get("installed_specs",{}) or sid in b["world"].get("installed_specs",{}):
         raise ValueError("custom resource overrides unsupported")
     reserved=sum(p["count"] for p in b["life"]["pairs"]+b["life"]["broods"])
-    if len(b["world"]["creatures"])+reserved>=100 or len(b["life"]["lineage"])+reserved>=4096:
+    if len(b["world"]["creatures"])+reserved>=100 or len(b["life"]["lineage"])+reserved+(0 if returning else 1)>4096:
         raise ValueError("destination capacity")
     if int(b["world"]["next_id"])>=2147483646:
         raise ValueError("destination id exhausted")
@@ -86,7 +96,7 @@ def eligible(a,b,uid):
 
 def transform(a,b,uid,source_id,target_id):
     a,b=deepcopy(a),deepcopy(b)
-    c,row=eligible(a,b,uid)
+    c,row=eligible(a,b,uid,source_id,target_id)
     moving=deepcopy(c)
     # Keep UUID, age, genome, health, digestion and parasite load. Only local
     # render ID, position and local-clock timestamps are rebased.
@@ -107,7 +117,12 @@ def transform(a,b,uid,source_id,target_id):
     b["life"]["lineage"][uid]=deepcopy(row)
     row["removed_at"]=a["life"]["clock"]
     row["migration_to"]=target_id
-    b["life"]["lineage"][uid]["migration_from"]=source_id
+    incoming=b["life"]["lineage"][uid]
+    incoming.pop("migration_to",None)
+    incoming["migration_from"]=source_id
+    incoming["removed_at"]=None
+    # A returning founder becomes live again only in the receiving world.
+    b["archiveCandidates"]=[x for x in b.get("archiveCandidates",[]) if x!=uid]
     # Purge transient source goals; other surviving creatures retain identity.
     # Transient hunt plans are reconstructed on the next engine restore.
     for k in ("hunt_targets","pack_targets","guard_targets"):

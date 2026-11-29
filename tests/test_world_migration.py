@@ -26,6 +26,7 @@ def fixture(ocean,biome,populated):
     d["balance"]={"materialLedger":m}
     if populated:
         c=d["world"]["creatures"][0]
+        d["life"]["lineage"][UID]["species_id"]="humpback_whale"
         c.update(spec={"id":"humpback_whale","min_y":80,"max_y":400},id=1,energy=80,satiety=80,digest_mass=2,gut_waste=3,genome={"size":1},age_seconds=315576000)
     else:
         d["world"]["creatures"]=[]
@@ -69,6 +70,30 @@ class MigrationTests(unittest.TestCase):
             with self.assertRaises(ValueError): store.load()
             with self.assertRaises(ValueError): store.reset()
         finally: store.close()
+    def test_round_trip_preserves_identity(self):
+        self.transfer()
+        request=str(uuid.uuid4())
+        self.assertEqual(move(self.root,self.target,"legacy",UID,request)["state"],"completed")
+        a,b=[self.w.snapshot(k)["data"] for k in ("legacy",self.target)]
+        self.assertEqual(len(a["world"]["creatures"]),1)
+        self.assertEqual(a["world"]["creatures"][0]["uuid"],UID)
+        self.assertEqual(a["world"]["creatures"][0]["age_seconds"],315576000)
+        self.assertEqual(a["world"]["creatures"][0]["digest_mass"],2)
+        self.assertIsNone(a["life"]["lineage"][UID]["removed_at"])
+        self.assertEqual(b["world"]["creatures"],[])
+        self.assertEqual(b["life"]["lineage"][UID]["migration_to"],"legacy")
+        self.assertEqual(move(self.root,self.target,"legacy",UID,request)["state"],"completed")
+        self.assertEqual(len(self.w.snapshot("legacy")["data"]["world"]["creatures"]),1)
+        self.assertEqual(a["balance"]["materialLedger"]["externalInput"],5)
+        self.assertEqual(b["balance"]["materialLedger"]["externalOutput"],5)
+    def test_return_rejects_unrelated_tombstone(self):
+        self.transfer()
+        a,b=[self.w.snapshot(k)["data"] for k in ("legacy",self.target)]
+        for field,value in (("migration_to","other"),("death_at",1),("children",["other"]),("species_id","orca")):
+            bad=deepcopy(a)
+            bad["life"]["lineage"][UID][field]=value
+            with self.assertRaises(ValueError):
+                transform(b,bad,UID,self.target,"legacy")
     def test_rollback_if_target_write_fails(self):
         with sqlite3.connect(self.w.world_root(self.target)/"world.sqlite3") as db:
             db.execute("CREATE TRIGGER fail_insert BEFORE INSERT ON snapshots BEGIN SELECT RAISE(ABORT,'injected'); END")

@@ -716,12 +716,14 @@ func tick(dt: float = STEP) -> void:
 			if not nursery.is_empty():
 				desired=(Vector2(nursery.pos)-p).limit_length(speed)
 				c.action="nursery"
+		var resting_on_ice:bool=false
 		if c.action=="cruise" and ecology.habitat.active() and not anchored and life.mode!="view" and ecology.environment_enabled:
 			var migration:float=ecology.habitat.seasonal_goal(c)
 			if migration!=0.0:
 				desired.x+=migration*speed*0.35
-			# Rest near the underside of ice, only with ample air reserve.
+			# Rest on the logical platform, only with ample air reserve.
 			if ecology.habitat.ice_rest_available(c) and float(c.energy)<45.0 and float(c.get("air_seconds",0.0))<ecology.habitat.breath_limit(spec)*0.25:
+				resting_on_ice=true
 				desired=(ecology.habitat.ice_rest_target(c)-p).limit_length(speed*0.6)
 				if p.distance_to(ecology.habitat.ice_rest_target(c))<30.0:
 					c.energy=minf(100.0,float(c.energy)+local_dt*0.5)
@@ -730,7 +732,7 @@ func tick(dt: float = STEP) -> void:
 		behavior_us+=Time.get_ticks_usec()-behavior_started
 		var integration_started:=Time.get_ticks_usec()
 		# Habitat bands are logical world coordinates. Migrants wrap only beyond both hidden margins.
-		var low: float = ecology.habitat.SURFACE_Y if ecology.habitat.active() and (c.action in ["surface","nursery"] or (life.mode!="view" and ecology.environment_enabled and ecology.habitat.ice_rest_available(c) and float(c.energy)<45.0 and float(c.get("air_seconds",0.0))<ecology.habitat.breath_limit(spec)*0.25)) else float(spec.min_y)
+		var low: float = ecology.habitat.SURFACE_Y if ecology.habitat.active() and (c.action in ["surface","nursery"] or resting_on_ice) else float(spec.min_y)
 		var high: float = float(spec.max_y)
 		if extended_backend:
 			var integrated: PackedVector2Array=native_motion.kernel.integrate(p,v,desired,current,speed,local_dt,low,high,int(anchored)|int(migratory)<<1|int(fleeing)<<2)
@@ -759,6 +761,11 @@ func tick(dt: float = STEP) -> void:
 			else:
 				p.x = clampf(p.x, bounds.x, bounds.y)
 			p.y = clampf(p.y, low, high)
+		if ecology.habitat.active() and ecology.environment_enabled and life.mode!="view":
+			var ice_limit:float=ecology.habitat.ice_collision_y(c,p)
+			if p.y<ice_limit:
+				p.y=ice_limit
+				v.y=maxf(0.0,v.y)
 		c.pos = p
 		if life.mode!="view" and ecology.environment_enabled:
 			ecology.habitat.air_step(c,p,local_dt,life.mode=="natural")

@@ -30,6 +30,19 @@ func _initialize() -> void:
 	a.sex="female"
 	b.sex="male"
 	check(Life.breeding_habitat(a,sim.ecology),"valid ice platform")
+	h.sea_ice=0.30
+	var platform:Vector2=h.ice_rest_target(a)
+	check(h.ice_rest_available(a) and not h.nursery_for(a.spec,"ice"),"rest before breeding ice threshold")
+	check(h.nursery_air(a,platform) and h.ice_collision_y(a,platform)==h.SURFACE_Y,"rest platform air and collision agree")
+	a.air_seconds=40.0
+	h.air_step(a,platform,1.0,false)
+	check(a.air_seconds==0.0,"resting animal breathes")
+	var swimmer:Dictionary={"spec":{"id":"orca","shape":"orca"}}
+	check(h.ice_collision_y(swimmer,Vector2(640.0,h.SURFACE_Y))>h.SURFACE_Y+14.0,"swimmer blocked under solid ice")
+	check(h.ice_collision_y(swimmer,Vector2(320.0,h.SURFACE_Y))==h.SURFACE_Y,"swimmer may use opening")
+	h.event="storm"
+	check(not h.ice_rest_available(a) and not h.nursery_air(a,platform),"storm closes rest platform")
+	h.event=""
 	h.sea_ice=0.0
 	check(not Life.breeding_habitat(a,sim.ecology),"melt blocks conception")
 	h.sea_ice=0.8
