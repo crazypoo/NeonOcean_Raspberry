@@ -1,0 +1,2 @@
+# Shared creature poses V1
+`godot/data/creature_poses_v1.json` is the canonical source for the seven creator shapes. Twelve sampled frames contain numeric polyline points, widths and semantic layers (body, stripe, fin, stripes, spots). Other species retain procedural geometry. Copy the exact file into iOS `NeonOcean_iOS/Resources/creature_poses_v1.json` when updating. Godot cached and vector paths and iOS preview read the same data. Different glow, scale and individual genetics can still affect visual appearance.

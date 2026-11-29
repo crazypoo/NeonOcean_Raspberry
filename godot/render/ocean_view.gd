@@ -715,10 +715,15 @@ func _draw_creature(c: Dictionary,band: int=-1) -> void:
 				else:
 					draw_texture(stripe,Vector2(-104,-104),Color("#F4EDFF"))
 	else:
-		for stroke in geometry.generate(shape,visual_time,wave,color):
-			glow(stroke.points,stroke.color,float(stroke.width))
-		if not appearance.is_empty():
-			_draw_custom_marks(shape,appearance,wave)
+		var shared_draw: Array[Dictionary]=geometry.shared_strokes(shape,frame,color,appearance)
+		if not shared_draw.is_empty():
+			for stroke in shared_draw:
+				glow(stroke.points,stroke.color,float(stroke.width))
+		else:
+			for stroke in geometry.generate(shape,visual_time,wave,color):
+				glow(stroke.points,stroke.color,float(stroke.width))
+			if not appearance.is_empty():
+				_draw_custom_marks(shape,appearance,wave)
 	draw_set_transform(Vector2.ZERO)
 
 

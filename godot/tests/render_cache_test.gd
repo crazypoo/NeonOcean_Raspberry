@@ -3,6 +3,12 @@ const Cache=preload("res://render/creature_cache.gd")
 const Geometry=preload("res://render/creature_geometry.gd")
 func _initialize() -> void:
 	var g=Geometry.new()
+	for shape in ["fish","shark","whale","dolphin","jelly","turtle","clownfish"]:
+		for frame in range(12):
+			if g.shared_strokes(shape,frame,Color.WHITE).is_empty():
+				push_error("missing shared pose "+shape)
+				quit(1)
+				return
 	var cache=Cache.new()
 	for shape in Cache.SHAPES:
 		var strokes: Array[Dictionary]=g.generate(shape,0.5,3.0)

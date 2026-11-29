@@ -1,6 +1,37 @@
 extends RefCounted
 ## Shared original vector outlines. Both cached and reference renderers consume them.
 var strokes: Array[Dictionary]=[]
+# Canonical sampled poses also bundled byte-for-byte in the iOS creator.
+var shared: Dictionary={}
+func shared_pose(shape:String,frame:int) -> Array:
+	if shared.is_empty():
+		var parsed=JSON.parse_string(FileAccess.get_file_as_string("res://data/creature_poses_v1.json"))
+		if parsed is Dictionary and parsed.get("version")==1:
+			shared=parsed.get("shapes",{})
+	var frames: Array=shared.get(shape,[])
+	return frames[posmod(frame,12)] if frames.size()==12 else []
+
+func shared_strokes(shape:String,frame:int,color:Color,appearance:Dictionary={}) -> Array[Dictionary]:
+	var result: Array[Dictionary]=[]
+	for item in shared_pose(shape,frame):
+		var layer: String=item.layer
+		var tint:=color
+		if layer=="stripe":
+			tint=Color("#F4EDFF")
+		elif layer=="fin":
+			if appearance.is_empty():
+				continue
+			tint=Color(str(appearance.get("finColor","#F4EDFF")))
+		elif layer in ["stripes","spots"]:
+			if appearance.get("pattern")!=layer:
+				continue
+			tint=Color(str(appearance.get("accent","#F4EDFF")))
+		var points:=PackedVector2Array()
+		for p in item.points:
+			points.append(Vector2(float(p[0]),float(p[1])))
+		result.append({"points":points,"color":tint,"width":float(item.width)})
+	return result
+
 func path(coords: Array,color: Color,width: float=2.4) -> void:
 	var points:=PackedVector2Array()
 	for xy in coords:
@@ -13,7 +44,11 @@ func ring(pos: Vector2,radius: float,color: Color,width: float=1.6) -> void:
 	for i in range(23):
 		points.append(pos+Vector2.from_angle(float(i)*TAU/22.0)*radius)
 	glow(points,color,width)
-func generate(shape: String,animation_time: float,wave: float,color: Color=Color.WHITE) -> Array[Dictionary]:
+func generate(shape: String,animation_time: float,wave: float,color: Color=Color.WHITE,pose:int=-1) -> Array[Dictionary]:
+	if pose>=0:
+		var sample:=shared_strokes(shape,pose,color)
+		if not sample.is_empty():
+			return sample
 	strokes=[]
 	match shape:
 		"fish":

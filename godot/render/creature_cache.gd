@@ -74,7 +74,7 @@ func build_one() -> void:
 	var angle:=float(frame)*TAU/FRAMES
 	# One normalized cycle; tentacles and limbs remain animated in the cached path.
 	var t:=angle/2.0 if shape in ["squid","jelly","anemone"] else (angle/3.0 if shape=="octopus" else (angle/1.2 if shape=="seaweed" else angle/8.0))
-	var strokes: Array[Dictionary]=geometry.generate(shape,t,sin(angle)*5.0)
+	var strokes: Array[Dictionary]=geometry.generate(shape,t,sin(angle)*5.0,Color.WHITE,frame)
 	var svg:=svg_for(strokes,tier,false)
 	var image:=Image.new()
 	if image.load_svg_from_string(svg)!=OK:
