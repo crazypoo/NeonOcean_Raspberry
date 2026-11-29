@@ -692,7 +692,7 @@
     },
     "species_humphead_wrasse_taxonomy": {
       "organization": "California Academy of Sciences, Catalog of Fishes",
-      "title": "Eschmeyer's Catalog of Fishes: Crassilabrus undulatus",
+      "title": "Eschmeyer's Catalog of Fishes: Cheilinus undulatus (2025 alternative combination Crassilabrus undulatus)",
       "url": "https://researcharchive.calacademy.org/research/ichthyology/catalog/fishcatget.asp?spid=19907",
       "role": "taxonomy",
       "checkedAt": "2026-11-29",
@@ -3273,7 +3273,7 @@
     "humphead_wrasse": {
       "group": "bony_fish",
       "kind": "species",
-      "scientificName": "Crassilabrus undulatus",
+      "scientificName": "Cheilinus undulatus",
       "source": "species_humphead_wrasse",
       "taxonomySource": "species_humphead_wrasse_taxonomy",
       "facts": {
@@ -3313,9 +3313,9 @@
         ]
       },
       "taxonomyNote": {
-        "en": "Current accepted name: Crassilabrus undulatus. Older sources commonly use Cheilinus undulatus.",
-        "zh-Hans": "目前接受的学名为 Crassilabrus undulatus；较早资料常使用 Cheilinus undulatus。",
-        "zh-Hant": "目前接受的學名為 Crassilabrus undulatus；较早資料常使用 Cheilinus undulatus。"
+        "en": "Eschmeyer's Catalog of Fishes currently lists Cheilinus undulatus. A 2025 classification treatment also uses Crassilabrus undulatus, so both combinations are disclosed.",
+        "zh-Hans": "Eschmeyer 鱼类目录目前列出 Cheilinus undulatus；2025年的一项分类研究也使用 Crassilabrus undulatus，因此这里同时说明两种学名组合。",
+        "zh-Hant": "Eschmeyer 魚類目錄目前列出 Cheilinus undulatus；2025年的一項分類研究也使用 Crassilabrus undulatus，因此這裡同時說明兩種學名組合。"
       }
     },
     "ice_algae": {

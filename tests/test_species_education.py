@@ -71,7 +71,7 @@ class EducationTests(unittest.TestCase):
                 if entry.get(key): used.add(entry[key])
             for refs in entry.get("factSources",{}).values(): used.update(refs)
         self.assertEqual(used,set(data["sources"]))
-        self.assertEqual(entries["humphead_wrasse"]["scientificName"],"Crassilabrus undulatus")
+        self.assertEqual(entries["humphead_wrasse"]["scientificName"],"Cheilinus undulatus")
         self.assertEqual(entries["giant_squid"]["scientificName"],"Architeuthis dux")
         self.assertEqual(entries["reef_manta_ray"]["scientificName"],"Mobula alfredi")
         self.assertEqual(entries["blue_whale"]["scientificName"],"Balaenoptera musculus")
