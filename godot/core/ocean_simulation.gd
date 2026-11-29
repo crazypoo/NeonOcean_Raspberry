@@ -185,6 +185,7 @@ func population_definitions() -> Dictionary:
 
 # Optional resources are never automatically introduced. Use current regional
 # association and temperature, not the client's location.
+var regional_catalog
 func regional_available(sid: String) -> bool:
 	if not Ecology.Balance.REGIONAL_PROFILES.has(sid):
 		return true
@@ -193,10 +194,12 @@ func regional_available(sid: String) -> bool:
 		return false
 	if bootstrap_config.is_empty():
 		return true
-	var catalog=preload("res://core/ocean_catalog.gd").new()
-	if not catalog.load_catalog():
-		return false
-	var b: Dictionary=catalog.biome(str(bootstrap_config.config.biomeId))
+	if regional_catalog==null:
+		regional_catalog=preload("res://core/ocean_catalog.gd").new()
+		if not regional_catalog.load_catalog():
+			regional_catalog=null
+			return false
+	var b: Dictionary=regional_catalog.biome(str(bootstrap_config.config.biomeId))
 	return b.get("availableSpecies",[]).has(sid)
 
 func population_catalog(after:String="") -> Dictionary:
@@ -536,7 +539,7 @@ func tick(dt: float = STEP) -> void:
 			local_dt += float(c.offscreen_dt)
 			c.offscreen_dt = 0.0
 		var behavior_started:=Time.get_ticks_usec()
-		var desired: Vector2=native_desired[index] if native_desired.size()==n else Behavior.desired(c,elapsed)
+		var desired: Vector2=native_desired[index] if native_desired.size()==n and not Behavior.special_motion(spec) else Behavior.desired(c,elapsed)
 		var cached_goal: Dictionary={}
 		var goal_checked:=false
 		c.action = "cruise"

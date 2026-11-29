@@ -31,6 +31,15 @@ func _initialize() -> void:
 		var c: Dictionary=fresh._spawn_individual(spec,Vector2(640,(float(spec.min_y)+float(spec.max_y))*0.5),1.0)
 		check(c.uuid.length()==36 and c.age_seconds>0 and c.spec.id==sid,"identity "+sid)
 		check(fresh.life.profile(c)[2]>fresh.life.profile(c)[1],"life stages "+sid)
+		fresh.world_ready=true
+		fresh.tick()
+		var scenes=SceneEngine.new()
+		var captured: Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(fresh,scenes)))
+		var restored=Sim.new()
+		restored.setup(44,false)
+		check(Snapshot.restore(restored,captured) and restored.creatures.size()==1,"snapshot "+sid)
+		if restored.creatures.size()==1:
+			check(restored.creatures[0].uuid==c.uuid and restored.creatures[0].spec==c.spec,"identity and spec restore "+sid)
 		check(fresh.regional_available(sid),"temperature midpoint "+sid)
 		fresh.ecology.temperature=float(p[4])+1.0
 		check(not fresh.regional_available(sid),"temperature rejection "+sid)

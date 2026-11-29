@@ -14,12 +14,28 @@ static func visible(p: Vector2, margin: float = 0.0) -> bool:
 static func bounds(shape: String) -> Vector2:
 	return Vector2(WORLD_MIN, WORLD_MAX) if MIGRATORY.has(shape) else Vector2(12, 1268)
 
+const SPECIAL_MOTION := ["manta","penguin","eel","otter","dugong","walrus","flatfish","coelacanth","angler"]
+static func special_motion(spec: Dictionary) -> bool:
+	return SPECIAL_MOTION.has(spec.get("visualShape",""))
+
 static func desired(c: Dictionary, now: float) -> Vector2:
 	var spec: Dictionary = c.spec
 	var shape: String = spec.shape
 	var speed: float = float(spec.speed)
 	var phase: float = now + float(c.phase) * 4.0
 	var dir: float = float(c.dir)
+	var visual: String=str(spec.get("visualShape",""))
+	match visual:
+		"manta":
+			return Vector2(dir*speed*(0.85+0.15*cos(phase*1.1)),sin(phase*0.65)*speed*0.4)
+		"penguin":
+			return Vector2(dir*speed*(0.65+0.35*absf(sin(phase*2.8))),sin(phase*1.5)*speed*0.48)
+		"eel":
+			return Vector2(dir*speed*(0.65+0.35*absf(sin(phase*2.0))),sin(phase*1.8)*speed*0.22)
+		"otter","dugong","walrus":
+			return Vector2(dir*speed*(0.72+0.28*absf(sin(phase))),sin(phase*0.7)*speed*0.28)
+		"flatfish","coelacanth","angler":
+			return Vector2(dir*speed*(0.38+0.62*absf(sin(phase*0.8))),sin(phase*0.45)*speed*0.18)
 	if ANCHORED.has(shape):
 		return Vector2.ZERO
 	if BENTHIC.has(shape):
