@@ -207,6 +207,11 @@ static func restore(sim,data: Dictionary) -> bool:
 			if not (value is int or value is float) or not is_finite(float(value)) or value!=int(value) or value<0 or value>2147483646:
 				return false
 		fp.revision=int(fp.revision)
+		if fp.has("worldEpoch"):
+			var epoch:Variant=fp.worldEpoch
+			if not fp.get("worldId") is String or not (epoch is int or epoch is float) or not is_finite(float(epoch)) or epoch!=int(epoch) or epoch<0 or epoch>2147483646:
+				return false
+			fp.worldEpoch=int(epoch)
 		reply.revision=int(reply.revision)
 		if fp.has("count"):
 			var count:Variant=fp.count
