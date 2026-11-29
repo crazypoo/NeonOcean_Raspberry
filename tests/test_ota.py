@@ -201,12 +201,21 @@ class OTATests(unittest.TestCase):
         graph_path=food_web.oc.DATA_ROOT/"food_web_v1.json"
         education_path=food_web.oc.DATA_ROOT/"species_education_v1.json"
         before=(graph_path.read_bytes(),education_path.read_bytes(),food_web.graph_blob())
+        from services.world_store import WorldStore
+        from test_world_store import sample
+        world=WorldStore(self.root/"world")
+        self.addCleanup(world.close)
+        data=sample()
+        data["world"]["habitat_policy"]="fantasy"
+        data["world"]["creatures"][0]["thermal_acclimation"]=0.5
+        world.save(data)
         self.install(self.pack(), 7)
         self.install(self.pack("1.1.0",spec=dict(self.spec,color="#55FFFF")),8)
         self.assertEqual(self.ota.registry.read()["species"]["rainbow_fish"]["active"],"1.1.0")
         self.assertEqual(self.send(SELECT_FRAME.pack(1,SELECT,8,1,0,0))[3],OK)
         self.assertEqual(self.ota.registry.read()["species"]["rainbow_fish"]["active"],"1.0.0")
         self.assertEqual((graph_path.read_bytes(),education_path.read_bytes(),food_web.graph_blob()),before)
+        self.assertEqual(world.load()["data"],data)
         self.assertNotIn("rainbow_fish",food_web.load()["diet"])
         self.assertIsNone(food_web.individual_scope({"foodWebRevision":1},"rainbow_fish"))
 
