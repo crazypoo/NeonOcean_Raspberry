@@ -123,7 +123,7 @@ func breath_limit(spec:Dictionary) -> float:
 func needs_air(c:Dictionary) -> bool:
 	if not active() or not Behavior.BREATHERS.has(c.spec.shape):
 		return false
-	var distance:float=Vector2(c.pos).distance_to(Vector2(surface_x(c.pos.x),SURFACE_Y))
+	var distance:float=0.0 if nursery_air(c,Vector2(c.pos)) else Vector2(c.pos).distance_to(Vector2(surface_x(c.pos.x),SURFACE_Y))
 	var travel:=distance/maxf(5.0,float(c.spec.speed)*0.65)
 	return float(c.get("air_seconds",0.0))+travel>=breath_limit(c.spec)*0.75 or float(c.get("air_recovery",0.0))>0.0
 func air_step(c:Dictionary,p:Vector2,dt:float,natural:bool) -> void:

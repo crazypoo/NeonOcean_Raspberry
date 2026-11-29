@@ -150,7 +150,9 @@ class WorldStore:
         for old in sorted(directory.glob("auto-*.sqlite3"),reverse=True)[3:]:
             old.unlink()
     def load(self):
-        rows=self.db.execute("SELECT id,saved_at,payload,digest FROM snapshots ORDER BY id DESC LIMIT 3").fetchall()
+        floor=self.db.execute("SELECT value FROM metadata WHERE key='migration_floor'").fetchone()
+        rows=self.db.execute("SELECT id,saved_at,payload,digest FROM snapshots WHERE id>=? ORDER BY id DESC LIMIT 3",(int(floor[0]) if floor else 0,)).fetchall()
+        if floor and not rows: raise ValueError("migration recovery floor missing")
         for sid,stamp,raw,digest in rows:
             try:
                 if len(raw)>MAX_BYTES or hashlib.sha256(raw).hexdigest()!=digest:
@@ -176,6 +178,8 @@ class WorldStore:
         os.chmod(dest,0o600)
         return str(dest)
     def restore(self,source):
+        if self.db.execute("SELECT 1 FROM metadata WHERE key='migration_floor'").fetchone():
+            raise ValueError("coordinated multi-world recovery required after migration")
         source=Path(source).resolve()
         if source==self.path.resolve():
             raise ValueError("backup must differ from live database")
@@ -188,6 +192,8 @@ class WorldStore:
                     return self.save(data,archive_source=(db,data.get("archiveEpoch"),sid))
         raise ValueError("no valid backup snapshot")
     def reset(self):
+        if self.db.execute("SELECT 1 FROM metadata WHERE key='migration_floor'").fetchone():
+            raise ValueError("coordinated multi-world reset required after migration")
         with self.db:
             self.db.execute("DELETE FROM snapshots")
             self.db.execute("DELETE FROM lineage_archive")
@@ -233,8 +239,8 @@ def main():
         else:
             store.backup(store.root/("before-reset-"+str(time.time_ns())+".sqlite3"))
             # Explicit local reset must not replay an old confirmed bootstrap request.
-            (store.root/"bootstrap-request.json").unlink(missing_ok=True)
             store.reset()
+            (store.root/"bootstrap-request.json").unlink(missing_ok=True)
     finally:
         store.close()
         if lock is not None:

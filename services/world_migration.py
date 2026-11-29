@@ -1,0 +1,205 @@
+"""Explicit, offline, same-device migration of a single independent founder.
+
+Both engines and supervisor must be stopped. SQLite rollback-journal super-journal
+commits both world databases atomically on one filesystem. No automatic migration.
+"""
+import argparse
+import fcntl
+import hashlib
+import json
+import math
+import sqlite3
+import time
+from contextlib import ExitStack
+from pathlib import Path
+from copy import deepcopy
+from .worlds import Worlds
+from .world_store import WorldStore, validate, RETAIN
+from .bootstrap import valid_request_id
+from .ocean_catalog import query
+
+# Gameplay routes, not tracked individual animal migration corridors.
+ROUTES={
+    "blue_whale": (("atlantic_shelf","southern_open"),),
+    "humpback_whale": (("atlantic_shelf","southern_open"),("atlantic_shelf","southern_shelf")),
+    "orca": (("atlantic_shelf","arctic_shelf"),("pacific_kelp","arctic_shelf"),("atlantic_shelf","southern_open")),
+}
+THERMAL={"blue_whale":(-2,27),"humpback_whale":(-2,28),"orca":(-2,28)}
+
+def route_allowed(species,source,target):
+    return any({source,target}==set(pair) for pair in ROUTES.get(species,()))
+
+def config(data):
+    return data.get("bootstrap",{}).get("config",{})
+
+def profile(biome):
+    return query({"op":"ocean_biome","biomeId":biome})["biome"]
+
+def eligible(a,b,uid):
+    ca,cb=config(a),config(b)
+    if not ca or not cb or ca["oceanId"]==cb["oceanId"]:
+        raise ValueError("cross-ocean regional worlds required")
+    src,dst=profile(ca["biomeId"]),profile(cb["biomeId"])
+    if not src["runtime"]["surfaceAccess"] or not dst["runtime"]["surfaceAccess"]:
+        raise ValueError("surface route required")
+    if a["life"]["mode"]!="natural" or b["life"]["mode"]!="natural" or not a.get("regionalEnvironment",{}).get("migrationWindow"):
+        raise ValueError("natural mode and source seasonal migration window required")
+    c=next((c for c in a["world"]["creatures"] if c["uuid"]==uid),None)
+    row=a["life"]["lineage"].get(uid)
+    if c is None or not row or row.get("death_at") is not None or row.get("removed_at") is not None:
+        raise ValueError("individual unavailable")
+    sid=c["spec"]["id"]
+    if not route_allowed(sid,ca["biomeId"],cb["biomeId"]):
+        raise ValueError("unconfigured migration route")
+    for p in (src,dst):
+        if sid not in set(p["seedPopulation"])|set(p["availableSpecies"])|set(p["visitorSpecies"]):
+            raise ValueError("species outside habitat")
+    lo,hi=THERMAL[sid]
+    for data in (a,b):
+        e=data["ecology"]
+        if not lo<=e["temperature"]<=hi or e["quality"]<50 or e["oxygen"]<45 or not e["environment_enabled"]:
+            raise ValueError("water conditions unsuitable")
+    if c.get("protected") or c.get("stage")!="adult" or c.get("health",0)<75 or c.get("energy",0)<50 or c.get("satiety",0)<60 or c.get("brooding") or c.get("partner_uuid") or c.get("parents") or row.get("parents") or row.get("children"):
+        raise ValueError("only healthy independent unprotected adult founders")
+    if any(uid in p.get("parents",[]) or uid in (p.get("a"),p.get("b"),p.get("carrier")) for p in a["life"]["pairs"]+a["life"]["broods"]):
+        raise ValueError("active reproductive reservation")
+    if any(uid in (s.get("owner"),s.get("source")) for s in a["territory"]["sites"]):
+        raise ValueError("active territory")
+    if uid in b["life"]["lineage"] or any(c["uuid"]==uid for c in b["world"]["creatures"]):
+        raise ValueError("destination identity already known")
+    if sid in a["world"].get("installed_specs",{}) or sid in b["world"].get("installed_specs",{}):
+        raise ValueError("custom resource overrides unsupported")
+    reserved=sum(p["count"] for p in b["life"]["pairs"]+b["life"]["broods"])
+    if len(b["world"]["creatures"])+reserved>=100 or len(b["life"]["lineage"])+reserved>=4096:
+        raise ValueError("destination capacity")
+    if int(b["world"]["next_id"])>=2147483646:
+        raise ValueError("destination id exhausted")
+    if any(int(x["world"].get("population_revision",0))>=2147483646 for x in (a,b)):
+        raise ValueError("population revision exhausted")
+    if a.get("lifeProfileVersion")!=b.get("lifeProfileVersion"):
+        raise ValueError("life profile mismatch")
+    for data in (a,b):
+        if not isinstance(data.get("balance",{}).get("materialLedger"),dict):
+            raise ValueError("material ledger required")
+    return c,row
+
+def transform(a,b,uid,source_id,target_id):
+    a,b=deepcopy(a),deepcopy(b)
+    c,row=eligible(a,b,uid)
+    moving=deepcopy(c)
+    # Keep UUID, age, genome, health, digestion and parasite load. Only local
+    # render ID, position and local-clock timestamps are rebased.
+    for k in ("cooldown_until","last_life_event"):
+        if k in moving: moving[k]=float(moving[k])-a["life"]["clock"]+b["life"]["clock"]
+    if moving.get("next_excretion",0)>0:
+        moving["next_excretion"]=max(0,float(moving["next_excretion"])-a["ecology"]["clock"])+b["ecology"]["clock"]
+    for k in ("last_expression","last_action"):
+        if k in moving: moving[k]=float(moving[k])-a["world"]["elapsed"]+b["world"]["elapsed"]
+    moving["id"]=int(b["world"]["next_id"])
+    b["world"]["next_id"]=moving["id"]+1
+    moving["pos"]={"$vec2":[640.0,(float(moving["spec"]["min_y"])+float(moving["spec"]["max_y"]))/2]}
+    moving["vel"]={"$vec2":[0.0,0.0]}
+    moving["action"]="cruise"
+    moving["offscreen_dt"]=0.0
+    a["world"]["creatures"]=[x for x in a["world"]["creatures"] if x["uuid"]!=uid]
+    b["world"]["creatures"].append(moving)
+    b["life"]["lineage"][uid]=deepcopy(row)
+    row["removed_at"]=a["life"]["clock"]
+    row["migration_to"]=target_id
+    b["life"]["lineage"][uid]["migration_from"]=source_id
+    # Purge transient source goals; other surviving creatures retain identity.
+    for k in ("hunt_targets","pack_targets","guard_targets","hunt_cooldown"):
+        a["ecology"][k]={}
+    a["social"]["relations"]={}
+    for k in ("contests","cooldowns","retreats"):
+        a["territory"][k]={}
+    for data in (a,b):
+        data["world"]["population_revision"]=int(data["world"].get("population_revision",0))+1
+        data["world"]["population_receipts"]={}
+    # Transfer actual reserve mass, not new food. Per-world boundary fluxes
+    # offset exactly across the two ledgers. Body mass is outside five pools.
+    d,g=float(c.get("digest_mass",0)),float(c.get("gut_waste",0))
+    if not all(math.isfinite(v) and v>=0 for v in (d,g)):
+        raise ValueError("invalid reserve")
+    for data,direction in ((a,"Out"),(b,"In")):
+        m=data["balance"]["materialLedger"]
+        m["digest"+direction]+=d
+        m["gut"+direction]+=g
+        m["externalOutput" if direction=="Out" else "externalInput"]+=d+g
+    a["archiveCandidates"]=[x for x in a.get("archiveCandidates",[]) if x!=uid]
+    return a,b
+
+def move(root,source,target,uid,request_id):
+    if source==target or not valid_request_id(uid) or not valid_request_id(request_id):
+        raise ValueError("invalid transfer identity")
+    worlds=Worlds(root)
+    with ExitStack() as stack:
+        root=Path(root)
+        supervisor=stack.enter_context((root/"supervisor.lock").open("a"))
+        fcntl.flock(supervisor,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        stack.enter_context(worlds.locked())
+        manifest=worlds.read()
+        if manifest["pending"] or (manifest["last"] and manifest["last"]["state"]=="activating"):
+            raise ValueError("world transition pending")
+        if source not in manifest["worlds"] or target not in manifest["worlds"]:
+            raise ValueError("unknown world")
+        roots=[worlds.world_root(x) for x in (source,target)]
+        for path in sorted(roots):
+            lock=stack.enter_context((path/"engine.lock").open("a"))
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        paths=[p/"world.sqlite3" for p in roots]
+        if not all(p.is_file() for p in paths) or paths[0].stat().st_dev!=paths[1].stat().st_dev:
+            raise ValueError("same filesystem durable worlds required")
+        # Disable WAL on each closed engine DB before attaching. SQLite's
+        # atomic multi-db commit is not guaranteed with WAL.
+        for path in paths:
+            with sqlite3.connect(path,timeout=5) as conn:
+                if conn.execute("PRAGMA journal_mode=DELETE").fetchone()[0].lower()!="delete":
+                    raise ValueError("rollback journal unavailable")
+            conn.close()
+        db=sqlite3.connect(paths[0],timeout=5)
+        stack.callback(db.close)
+        db.execute("ATTACH DATABASE ? AS target",(str(paths[1]),))
+        for schema in ("main","target"):
+            db.execute("PRAGMA "+schema+".synchronous=FULL")
+            if db.execute("PRAGMA "+schema+".journal_mode").fetchone()[0].lower()!="delete":
+                raise ValueError("rollback journal unavailable")
+        receipt=json.dumps({"source":source,"target":target,"uuid":uid},sort_keys=True)
+        key="migration:"+request_id
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            seen=[db.execute("SELECT value FROM "+s+".metadata WHERE key=?",(key,)).fetchone() for s in ("main","target")]
+            if any(seen):
+                if seen!=[(receipt,),(receipt,)]:
+                    raise ValueError("migration receipt conflict")
+                return {"requestId":request_id,"state":"completed","uuid":uid}
+            latest=[]
+            for schema in ("main","target"):
+                row=db.execute("SELECT id,payload,digest FROM "+schema+".snapshots ORDER BY id DESC LIMIT 1").fetchone()
+                if not row or hashlib.sha256(row[1]).hexdigest()!=row[2]:
+                    raise ValueError("latest snapshot invalid; no migration from fallback")
+                data=json.loads(row[1])
+                validate(data)
+                latest.append(data)
+            a,b=transform(*latest,uid,source,target)
+            for schema,data in (("main",a),("target",b)):
+                payload=validate(data)
+                cur=db.execute("INSERT INTO "+schema+".snapshots(saved_at,payload,digest) VALUES(?,?,?)",(time.time(),payload,hashlib.sha256(payload).hexdigest()))
+                sid=cur.lastrowid
+                for k,v in (("last_snapshot",str(sid)),("migration_floor",str(sid)),(key,receipt)):
+                    db.execute("INSERT OR REPLACE INTO "+schema+".metadata VALUES(?,?)",(k,v))
+                db.execute("DELETE FROM "+schema+".snapshots WHERE id NOT IN (SELECT id FROM "+schema+".snapshots ORDER BY id DESC LIMIT ?)",(RETAIN,))
+        return {"requestId":request_id,"state":"completed","uuid":uid}
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--root",required=True)
+    p.add_argument("--source",required=True)
+    p.add_argument("--target",required=True)
+    p.add_argument("--uuid",required=True)
+    p.add_argument("--request-id",required=True)
+    p.add_argument("--confirm-stopped",action="store_true",required=True)
+    args=p.parse_args()
+    print(json.dumps(move(args.root,args.source,args.target,args.uuid,args.request_id)))
+if __name__=="__main__":
+    main()

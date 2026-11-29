@@ -711,6 +711,8 @@ func step(sim, biological_seconds: float=1.0) -> void:
 	var pending: Array[Dictionary] = []
 	for brood in broods:
 		var carrier: Dictionary = by_id.get(brood.carrier,{})
+		if dead.has(brood.carrier):
+			carrier={}
 		if brood.kind in ["live","male_brood"] and carrier.is_empty():
 			continue
 		var nursery:String=str(brood.get("nursery",""))
