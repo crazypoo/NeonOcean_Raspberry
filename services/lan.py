@@ -21,8 +21,8 @@ from collections import OrderedDict
 from pathlib import Path
 
 DEVICE_OPS=frozenset(("info","status","diagnostics","creatures","individual","lineage","events","territories","relations","ocean_catalog","ocean_biomes","ocean_biome","food_web","food_web_extended","bootstrap_status","world_list"))
-SCENE_OPS=frozenset(("list","get","export","population_catalog","population_list","population_receipt","bootstrap_preview","world_preview"))
-SCENE_WRITE_OPS=frozenset(("save","import","clone","patch","preview","activate","cancel_preview","delete","schedule","population_add","population_remove","population_policy","bootstrap_confirm","world_create","world_switch","world_rename","world_archive","world_restore"))
+SCENE_OPS=frozenset(("list","get","export","population_catalog","population_list","population_receipt","bootstrap_preview","world_preview","world_setting"))
+SCENE_WRITE_OPS=frozenset(("save","import","clone","patch","preview","activate","cancel_preview","delete","schedule","population_add","population_remove","population_policy","bootstrap_confirm","world_create","world_switch","world_rename","world_archive","world_restore","world_setting"))
 MAX_BODY=16384
 MAX_WIRE=MAX_BODY+256
 MAX_CHUNK=65536
@@ -72,6 +72,8 @@ def validate_request(endpoint,raw):
         payload=command["command"]
         if not isinstance(payload,dict) or not isinstance(payload.get("op"),str) or payload["op"] not in SCENE_WRITE_OPS:
             raise ValueError("write operation")
+        if payload["op"]=="world_setting" and set(payload)!={"op","kind","frame","worldId","worldEpoch"}:
+            raise ValueError("world setting write envelope")
         if len(json.dumps(payload,separators=(",",":")).encode())>MAX_BODY:
             raise ValueError("command size")
         return command
@@ -82,6 +84,8 @@ def validate_request(endpoint,raw):
     allowed={"device":DEVICE_OPS,"scene":SCENE_OPS}.get(endpoint,())
     if command["op"] not in allowed:
         raise ValueError("LAN read-only operation")
+    if command["op"]=="world_setting" and set(command)!={"op","kind"}:
+        raise ValueError("world setting read envelope")
     return command
 
 class WriteReceipts:
