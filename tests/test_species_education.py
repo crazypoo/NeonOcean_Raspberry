@@ -65,6 +65,12 @@ class EducationTests(unittest.TestCase):
                 self.assertIn(set(entry),[{"group","kind"},{"group","kind","scopeNote"}])
                 if "scopeNote" in entry: localized(entry["scopeNote"])
         self.assertEqual(len(names),len(set(names)))
+        used={source for group in data["groups"].values() for source in group["sources"]}
+        for entry in entries.values():
+            for key in ("source","taxonomySource"):
+                if entry.get(key): used.add(entry[key])
+            for refs in entry.get("factSources",{}).values(): used.update(refs)
+        self.assertEqual(used,set(data["sources"]))
         self.assertEqual(entries["humphead_wrasse"]["scientificName"],"Crassilabrus undulatus")
         self.assertEqual(entries["giant_squid"]["scientificName"],"Architeuthis dux")
         self.assertEqual(entries["reef_manta_ray"]["scientificName"],"Mobula alfredi")
