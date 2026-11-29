@@ -75,6 +75,14 @@ func _initialize() -> void:
 	check(oct.life.broods.size()==1 and o[0].reproduction_completed and o[1].reproduction_completed,"single reproductive episode")
 	oct.life.start_brood(oct,o[0],o[1],1)
 	check(oct.life.broods.size()==1,"second episode rejected")
+	var old:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(oct,Scenes.new())))
+	for c in old.world.creatures:
+		c.erase("reproduction_completed")
+		c.erase("reproduction_policy_version")
+	var recovered=empty()
+	check(Snapshot.restore(recovered,old),"old policy snapshot")
+	check(recovered.creatures[0].uuid==o[0].uuid and recovered.creatures[0].age_seconds==o[0].age_seconds,"age and identity untouched")
+	check(recovered.creatures[0].reproduction_completed and recovered.creatures[1].reproduction_completed,"previous reproductive episode inferred from brood")
 	var cold=empty()
 	cold.ecology.temperature=28.0
 	var f:=pair(cold,"atlantic_cod")
@@ -87,5 +95,17 @@ func _initialize() -> void:
 	cold.ecology.oxygen=90.0
 	cold.life.start_brood(cold,f[0],f[1],1)
 	check(cold.life.broods.size()==1,"suitable water")
+	# Two simultaneous courtships occupy the last two slots. Converting one
+	# must not steal or suppress the other reservation.
+	var cap=empty()
+	var one:=pair(cap,"dolphin")
+	var two:=pair(cap,"orca")
+	var filler:Dictionary=defs["seaweed"]
+	for i in range(94):
+		var plant:Dictionary=cap._spawn_individual(filler,Vector2(800,620),1.0)
+		plant.cooldown_until=10000.0
+	cap.life.pairs=[{"a":one[0].uuid,"b":one[1].uuid,"ready":0.0,"expires":90.0,"count":1},{"a":two[0].uuid,"b":two[1].uuid,"ready":0.0,"expires":90.0,"count":1}]
+	cap.life.step(cap,1.0)
+	check(cap.life.pairs.is_empty() and cap.life.broods.size()==2 and cap.life.reserved_count()==2,"concurrent courtship capacity")
 	print("OCEAN-WORLD-058: ","PASS" if failures==0 else "FAIL")
 	quit(0 if failures==0 else 1)

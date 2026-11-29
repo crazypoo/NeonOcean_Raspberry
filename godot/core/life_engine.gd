@@ -405,7 +405,7 @@ static func profile(c: Dictionary) -> Array:
 	var real:=real_profile(c)
 	if real.is_empty():
 		return original
-	var p:=original.duplicate()
+	var p:=original
 	var female: bool=c.get("sex","")=="female"
 	p[1]=float(real[1] if female else real[0])*YEAR_SECONDS
 	p[2]=float(real[3] if female else real[2])*YEAR_SECONDS
@@ -456,6 +456,19 @@ func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, gener
 	while lineage.has(uid):
 		uid = uuid_v4()
 	var sex := "asexual" if p[0] == "bud" else ("male" if int(c.id)%2 == 0 else "female")
+	if p[0]!="bud" and REPRODUCTION.has(c.spec.id) and not is_protandrous(c):
+		if not parents.is_empty():
+			sex="male" if rng.randf()<0.5 else "female"
+		else:
+			# Balance founder sexes per species even when manually added singly.
+			var males:=0
+			var females:=0
+			for row in lineage.values():
+				if row.species_id==c.spec.id and row.get("death_at")==null and row.get("removed_at")==null:
+					males+=int(row.sex=="male")
+					females+=int(row.sex=="female")
+			if males!=females:
+				sex="male" if males<females else "female"
 	if is_protandrous(c):
 		sex = "male"
 	var child := not parents.is_empty()
@@ -476,6 +489,7 @@ func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, gener
 	c.cooldown_until = clock + START_COOLDOWN * breeding_multiplier() + rng.randf_range(0.0,12.0)
 	c.partner_uuid = ""
 	c.reproduction_completed=false
+	c.reproduction_policy_version=1
 	c.brooding = false
 	c.resting = false
 	c.last_life_event = -1000.0
@@ -508,6 +522,22 @@ func emit(sim, kind: String, c: Dictionary, label: String, extra: Dictionary = {
 	if events.size()>MAX_EVENTS:
 		events.pop_front()
 	sim.ocean_event.emit(event)
+
+# Upgrade policy-only fields without remapping biological age or identities.
+func reconcile_reproductive_policy(sim) -> void:
+	var prior: Dictionary={}
+	for brood in broods:
+		for uid in brood.parents:
+			prior[uid]=true
+	for c in sim.creatures:
+		if not REPRODUCTION.has(c.spec.id):
+			continue
+		if int(c.get("reproduction_policy_version",0))<1:
+			c.personality.parental_care=float(reproductive_policy(c)[4])
+			if single_episode(c):
+				var row: Dictionary=lineage.get(c.uuid,{})
+				c.reproduction_completed=bool(c.get("reproduction_completed",false)) or prior.has(c.uuid) or not row.get("children",[]).is_empty() or float(c.get("breeding_age_until",0.0))>0.0
+			c.reproduction_policy_version=1
 
 static func size_factor(c: Dictionary) -> float:
 	var p := profile(c)
@@ -691,6 +721,8 @@ func step(sim, biological_seconds: float=1.0) -> void:
 			continue
 		var delivered:=0
 		for i in range(int(brood.count)):
+			if sim.creatures.size()>=sim.MAX_VISIBLE_CREATURES or lineage.size()>=MAX_LINEAGE:
+				break
 			var genes := inherit(brood.genome_a,brood.genome_b)
 			var child: Dictionary = sim.spawn_child(brood.spec,brood.pos,brood.parents,genes,int(brood.generation))
 			if not child.is_empty():
@@ -705,26 +737,27 @@ func step(sim, biological_seconds: float=1.0) -> void:
 		elif not carrier.is_empty():
 			carrier.brooding=false
 	broods = pending
-	var courting: Array[Dictionary] = []
-	for pair in pairs:
+	# Remove each resolved reservation before creating its brood; other pairs
+	# retain their own slots, including when the aquarium is at capacity.
+	var previous_pairs: Array[Dictionary]=pairs.duplicate()
+	for pair in previous_pairs:
 		var a: Dictionary = by_id.get(pair.a,{})
 		var b: Dictionary = by_id.get(pair.b,{})
 		var valid: bool = not a.is_empty() and not b.is_empty()
 		if valid:
 			valid = a.spec.id==b.spec.id and a.sex=="female" and b.sex=="male" and unrelated(a,b) and breeding_habitat(a,sim.ecology) and breeding_habitat(b,sim.ecology) and float(a.health)>=55.0 and float(b.health)>=55.0 and float(a.satiety)>=45.0 and float(b.satiety)>=45.0 and a.stage=="adult" and b.stage=="adult"
 		if not valid or clock>=float(pair.expires) or not breeding_enabled:
+			pairs.erase(pair)
 			for c in [a,b]:
 				if not c.is_empty():
 					c.partner_uuid = ""
 					c.cooldown_until = clock+25.0
 			continue
 		if clock>=float(pair.ready) and a.action not in ["escape","retreat","surface","challenge"] and b.action not in ["escape","retreat","surface","challenge"] and a.pos.distance_to(b.pos)<=65.0:
+			pairs.erase(pair)
 			a.partner_uuid = ""
 			b.partner_uuid = ""
 			start_brood(sim,a,b,int(pair.count))
-		else:
-			courting.append(pair)
-	pairs = courting
 	if not breeding_enabled:
 		return
 	# Rotate species order per second, and reserve space for rarer sexual species.
@@ -803,13 +836,8 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
 		return
 	if not b.is_empty() and single_episode(b) and bool(b.get("reproduction_completed",false)):
 		return
-	# Converting a courtship uses its already reserved slots.
-	var credit:=0
-	for pair in pairs:
-		if pair.a==a.uuid and not b.is_empty() and pair.b==b.uuid:
-			credit=int(pair.count)
-			break
-	count=mini(count,mini(int(p[6]),available(sim)+credit))
+	# Courtship reservations are released by the caller before conversion.
+	count=mini(count,mini(int(p[6]),available(sim)))
 	if count<=0:
 		return
 	var carrier: Dictionary = b if kind=="male_brood" else a

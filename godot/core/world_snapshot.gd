@@ -191,6 +191,7 @@ static func restore(sim,data: Dictionary) -> bool:
 	if data.has("balance"):
 		if not data.balance is Dictionary or not sim.ecology.balance.restore(data.balance):
 			return false
+	sim.life.reconcile_reproductive_policy(sim)
 	sim.bootstrap_config=bootstrap.duplicate(true)
 	sim.world_ready=true
 	return true
