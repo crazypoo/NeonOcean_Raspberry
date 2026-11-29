@@ -20,9 +20,9 @@ import uuid
 from collections import OrderedDict
 from pathlib import Path
 
-DEVICE_OPS=frozenset(("info","status","diagnostics","creatures","individual","lineage","events","territories","relations","ocean_catalog","ocean_biomes","ocean_biome","bootstrap_status"))
-SCENE_OPS=frozenset(("list","get","export","population_catalog","population_list","bootstrap_preview"))
-SCENE_WRITE_OPS=frozenset(("save","import","clone","patch","preview","activate","cancel_preview","delete","schedule","population_add","population_remove","bootstrap_confirm"))
+DEVICE_OPS=frozenset(("info","status","diagnostics","creatures","individual","lineage","events","territories","relations","ocean_catalog","ocean_biomes","ocean_biome","bootstrap_status","world_list"))
+SCENE_OPS=frozenset(("list","get","export","population_catalog","population_list","bootstrap_preview","world_preview"))
+SCENE_WRITE_OPS=frozenset(("save","import","clone","patch","preview","activate","cancel_preview","delete","schedule","population_add","population_remove","bootstrap_confirm","world_create","world_switch"))
 MAX_BODY=16384
 MAX_WIRE=MAX_BODY+256
 MAX_CHUNK=65536

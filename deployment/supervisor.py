@@ -25,9 +25,9 @@ def configure_memory_profile(env, meminfo=None):
         env.setdefault("NEONOCEAN_DYNAMIC_SCALE","1")
         env.setdefault("NEONOCEAN_ATLAS","0")
 
-def run(ble=False,headless=False,extra=()):
+def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,active_id="legacy"):
     repo=Path(__file__).resolve().parents[1]
-    env=os.environ.copy()
+    env=dict(session_env) if session_env is not None else os.environ.copy()
     configure_memory_profile(env)
     base=Path(env.get("XDG_DATA_HOME",Path.home()/".local/share"))/"neonocean"
     for key,child in (("WORLD","world"),("SCENE","scenes"),("OTA","ota"),("BINDING","binding"),("GRAPHICS","graphics"),("ECOLOGY","ecology")):
@@ -54,6 +54,7 @@ def run(ble=False,headless=False,extra=()):
     engine=radio=None
     result=0
     update_requested=False
+    switch_requested=False
     with tempfile.TemporaryDirectory(prefix="neonocean-",dir=env.get("XDG_RUNTIME_DIR") or None) as runtime:
         env["NEONOCEAN_RUNTIME_DIR"]=runtime
         command=[env.get("GODOT_BIN","godot"),"--path",str(repo/"godot")]
@@ -71,6 +72,17 @@ def run(ble=False,headless=False,extra=()):
             memory=MemoryPressure()
             next_thermal=0.0
             while not stopping:
+                if worlds is not None:
+                    state=worlds.read()
+                    if state.get("last") and state["last"]["state"]=="activating" and health.exists():
+                        try:
+                            sample=json.loads(health.read_text())
+                            if sample.get("worldInitialized") is True and not sample.get("saveErrors",1) and worlds.snapshot(active_id):
+                                worlds.finish(active_id,True)
+                        except (OSError,ValueError): pass
+                    if state.get("pending") and time.monotonic()-started>=5:
+                        switch_requested=True
+                        break
                 if time.monotonic()>=next_thermal:
                     next_thermal=time.monotonic()+2
                     atomic_json(Path(runtime)/"memory.json",memory.sample())
@@ -84,7 +96,7 @@ def run(ble=False,headless=False,extra=()):
                 if ready and time.monotonic()-started>=20 and health.exists() and time.time()-health.stat().st_mtime<5 and (not ble or Path(runtime,"radio-ready").exists()):
                     try:
                         sample=json.loads(health.read_text())
-                        if not sample.get("saveErrors",1) and float(sample.get("savedAt",0))>=started_wall:
+                        if not sample.get("saveErrors",1) and (sample.get("worldInitialized") is False or float(sample.get("savedAt",0))>=started_wall):
                             Path(ready).touch()
                     except (OSError,ValueError):
                         pass
@@ -119,13 +131,48 @@ def run(ble=False,headless=False,extra=()):
                 except subprocess.TimeoutExpired:
                     radio.kill()
                     radio.wait()
-        if update_requested:
+        if switch_requested:
+            if not result and Path(runtime,"save-ok").exists(): result=76
+            else: result=1
+        elif update_requested:
             if not result and Path(runtime,"save-ok").exists():
                 result=75
             else:
                 result=1
         lock.close()
     return result
+
+def run(ble=False,headless=False,extra=()):
+    from services.worlds import Worlds
+    import fcntl
+    env=os.environ.copy()
+    base=Path(env.get("XDG_DATA_HOME",Path.home()/".local/share"))/"neonocean"
+    master=Path(env.get("NEONOCEAN_WORLD_ROOT",str(base/"world")))
+    master.mkdir(parents=True,exist_ok=True,mode=0o700)
+    worlds=Worlds(master)
+    # One supervisor across all world roots; each engine also holds its old lock.
+    with (master/"supervisor.lock").open("a") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        while True:
+            active=worlds.read()["active"]
+            child=dict(env,NEONOCEAN_WORLD_MASTER=str(master),NEONOCEAN_WORLD_ID=active,NEONOCEAN_WORLD_ROOT=str(worlds.world_root(active)))
+            if active!="legacy":
+                root=worlds.world_root(active).parent
+                child["NEONOCEAN_SCENE_ROOT"]=str(root/"scenes")
+                child["NEONOCEAN_ECOLOGY_ROOT"]=str(root/"ecology")
+                child["NEONOCEAN_OFFLINE_LIFE"]="0"
+            result=_run_session(ble,headless,extra,child,worlds,active)
+            if result==76:
+                try: worlds.activate(active)
+                except (OSError,ValueError,KeyError,TypeError):
+                    worlds.fail_pending(active)
+                continue
+            state=worlds.read()
+            if result!=0 and state.get("last") and state["last"]["state"]=="activating" and state["active"]==active:
+                worlds.finish(active,False)
+                continue
+            if result!=0: worlds.fail_pending(active)
+            return result
 
 def main():
     p=argparse.ArgumentParser()

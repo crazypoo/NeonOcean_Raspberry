@@ -717,6 +717,11 @@ def main():
         bootstrap=Bootstrap(world_root,binding,ecology_settings)
         device.bootstrap=bootstrap
         scenes.bootstrap=bootstrap
+        if os.getenv("NEONOCEAN_WORLD_MASTER"):
+            from .worlds import Worlds
+            worlds=Worlds(os.environ["NEONOCEAN_WORLD_MASTER"])
+            device.worlds=worlds
+            scenes.worlds=worlds
         if ecology_settings:
             ecology_settings.bootstrap=bootstrap
     app = Application(bus, args.allow_address.upper(), Feeding(client.drop), ota, scenes,device,binding,adapter_api,changed,software,graphics,ecology_settings)

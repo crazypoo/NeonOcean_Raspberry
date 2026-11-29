@@ -30,6 +30,7 @@ class Scenes:
         self.reply=None
         self.last=None
         self.bootstrap=None
+        self.worlds=None
     def read(self):
         if not self.path.exists():
             return {"schemaVersion":1,"revision":0,"active":"mixed_ocean","custom":{},"schedule":[]}
@@ -59,6 +60,11 @@ class Scenes:
         if not isinstance(cmd,dict):
             raise ValueError("command")
         op=cmd.get("op")
+        if op in ("world_preview","world_create","world_switch"):
+            if self.worlds is None: raise ValueError("worlds unavailable")
+            return self.worlds.command(cmd)
+        if self.worlds is not None and self.worlds.read()["pending"] and op not in ("list","get","export","population_catalog","population_list"):
+            raise ValueError("world transition pending")
         if op in ("bootstrap_preview","bootstrap_confirm"):
             if self.bootstrap is None:
                 raise ValueError("bootstrap unavailable")

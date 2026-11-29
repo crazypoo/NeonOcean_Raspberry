@@ -1,0 +1,139 @@
+"""Multi-world V1: a durable manifest and isolated SQLite/scene/ecology roots.
+Only the supervisor activates requests, after a successful renderer flush.
+"""
+import fcntl
+import os
+import shutil
+import sqlite3
+import time
+from pathlib import Path
+from contextlib import contextmanager
+from copy import deepcopy
+from .neonpack import atomic_json, strict_json
+from .world_store import WorldStore
+from .bootstrap import config_valid, token, valid_request_id, STARTERS
+
+LIMIT=8
+MANIFEST="worlds-v1.json"
+
+class Worlds:
+    def __init__(self,root):
+        self.root=Path(root)
+        self.path=self.root/MANIFEST
+    @contextmanager
+    def locked(self):
+        self.root.mkdir(parents=True,exist_ok=True,mode=0o700)
+        with (self.root/"worlds.lock").open("a") as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX)
+            yield
+    def read(self):
+        if not self.path.exists():
+            return {"schemaVersion":1,"revision":0,"active":"legacy","worlds":{"legacy":{"id":"legacy","config":None}},"pending":None,"last":None}
+        if self.path.stat().st_size>32768:
+            raise ValueError("world manifest size")
+        d=strict_json(self.path.read_bytes())
+        if d.get("schemaVersion")!=1 or type(d.get("revision")) is not int or not 0<=d["revision"]<2147483647 or not isinstance(d.get("worlds"),dict) or not 1<=len(d["worlds"])<=LIMIT or d.get("active") not in d["worlds"] or "legacy" not in d["worlds"]:
+            raise ValueError("world manifest")
+        for key,row in d["worlds"].items():
+            if key!="legacy" and not valid_request_id(key):
+                raise ValueError("world id")
+            if row.get("id")!=key:
+                raise ValueError("world row")
+            if key!="legacy": config_valid(row["config"])
+        return d
+    def commit(self,d):
+        d["revision"]+=1
+        atomic_json(self.path,d)
+    def world_root(self,key):
+        if key=="legacy": return self.root
+        if not valid_request_id(key): raise ValueError("world id")
+        return self.root/"instances"/key/"world"
+    def snapshot(self,key):
+        root=self.world_root(key)
+        if not (root/"world.sqlite3").exists(): return {}
+        store=WorldStore(root,readonly=True)
+        try: return store.load()
+        finally: store.close()
+    def summary(self):
+        d=self.read()
+        rows=[]
+        for key,row in d["worlds"].items():
+            try:
+                snap=self.snapshot(key)
+                cfg=snap.get("data",{}).get("bootstrap",{}).get("config") or row.get("config")
+                life=snap.get("data",{}).get("life",{})
+                rows.append({"id":key,"config":cfg,"population":len(snap["data"]["world"]["creatures"]) if snap else 0,"savedAt":snap.get("savedAt"),"mode":life.get("mode"),"timeScale":life.get("time_scale"),"state":"active" if key==d["active"] and snap else "paused" if snap else "creating"})
+            except (OSError,sqlite3.Error,ValueError,KeyError,TypeError):
+                rows.append({"id":key,"config":row.get("config"),"population":0,"state":"error"})
+        return {"schemaVersion":1,"revision":d["revision"],"activeWorldId":d["active"],"worlds":rows,"pending":d["pending"],"last":d["last"],"limit":LIMIT}
+    def command(self,cmd):
+        op=cmd.get("op")
+        if op=="world_list" and set(cmd)=={"op"}: return self.summary()
+        if op=="world_preview" and set(cmd)=={"op","config"}:
+            b=config_valid(cmd["config"])
+            d=self.read()
+            return {"schemaVersion":1,"revision":d["revision"],"config":cmd["config"],"previewToken":token(cmd["config"]),"population":b["seedPopulation"],"count":b["seedCapacity"],"ready":b["id"] in STARTERS and b["seedCapacity"]>0 and len(d["worlds"])<LIMIT and not d["pending"]}
+        if op not in ("world_create","world_switch"): raise ValueError("world operation")
+        expected={"op","requestId","revision","config","previewToken"} if op=="world_create" else {"op","requestId","revision","worldId"}
+        if set(cmd)!=expected or not valid_request_id(cmd["requestId"]) or type(cmd["revision"]) is not int: raise ValueError("world command")
+        with self.locked():
+            d=self.read()
+            if d["pending"] or d["last"]:
+                previous=d["pending"] or d["last"].get("command")
+                if previous and previous.get("requestId")==cmd["requestId"]:
+                    if previous!=cmd: raise ValueError("request conflict")
+                    return self.summary()
+                if d["pending"]: raise ValueError("world transition busy")
+            if cmd["revision"]!=d["revision"] or not self.snapshot(d["active"]): raise ValueError("world revision or initial setup")
+            if op=="world_create":
+                b=config_valid(cmd["config"])
+                if b["id"] not in STARTERS or b["seedCapacity"]<=0 or cmd["previewToken"]!=token(cmd["config"]) or len(d["worlds"])>=LIMIT or cmd["requestId"] in d["worlds"]:
+                    raise ValueError("world create blocked")
+                if shutil.disk_usage(self.root).free<128*1024*1024: raise ValueError("world disk capacity")
+            elif cmd["worldId"] not in d["worlds"] or cmd["worldId"]==d["active"] or not self.snapshot(cmd["worldId"]):
+                raise ValueError("world switch blocked")
+            d["pending"]=deepcopy(cmd)
+            self.commit(d)
+        return self.summary()
+    def activate(self,expected_active):
+        """Called only after old engine exits with save-ok, under supervisor lock."""
+        with self.locked():
+            d=self.read(); cmd=d["pending"]
+            if not cmd or d["active"]!=expected_active: raise ValueError("world transition changed")
+            if not self.snapshot(expected_active): raise ValueError("source not durable")
+            if cmd["op"]=="world_create":
+                key=cmd["requestId"]
+                root=self.world_root(key)
+                root.mkdir(parents=True,exist_ok=True,mode=0o700)
+                if self.snapshot(key): raise ValueError("unexpected existing world")
+                record={"schemaVersion":1,"requestId":key,"config":cmd["config"],"modeRevision":0,"lifetimeRevision":0}
+                atomic_json(root/"bootstrap-request.json",record)
+                d["worlds"][key]={"id":key,"config":cmd["config"]}
+            else:
+                key=cmd["worldId"]
+                if not self.snapshot(key): raise ValueError("destination unavailable")
+            d["active"]=key
+            d["pending"]=None
+            d["last"]={"command":cmd,"from":expected_active,"to":key,"state":"activating"}
+            self.commit(d)
+            return key
+    def finish(self,key,success):
+        with self.locked():
+            d=self.read(); last=d["last"]
+            if not last or last["state"]!="activating" or last["to"]!=key or d["active"]!=key: return
+            if success:
+                if not self.snapshot(key): raise ValueError("destination not durable")
+                last["state"]="completed"
+            else:
+                # Retain target files and registry row, even on failure. No deletion.
+                if not self.snapshot(last["from"]): raise ValueError("rollback source unavailable")
+                d["active"]=last["from"]
+                last["state"]="failed"
+            self.commit(d)
+    def fail_pending(self,key):
+        with self.locked():
+            d=self.read()
+            if d["active"]==key and d["pending"]:
+                d["last"]={"command":d["pending"],"from":key,"to":None,"state":"failed"}
+                d["pending"]=None
+                self.commit(d)

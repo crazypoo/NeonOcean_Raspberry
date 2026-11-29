@@ -20,6 +20,7 @@ class Device(Scenes):
         self.cached=None
         self.cached_at=0.0
         self.bootstrap=None
+        self.worlds=None
     def command(self,cmd):
         try:
             return self.query(cmd)
@@ -29,12 +30,15 @@ class Device(Scenes):
         op=cmd.get("op")
         if op in ("ocean_catalog","ocean_biomes","ocean_biome"):
             return ocean_catalog.query(cmd)
+        if op=="world_list":
+            if self.worlds is None: raise ValueError("worlds unavailable")
+            return self.worlds.command(cmd)
         if op=="bootstrap_status":
             if set(cmd)!={"op"} or self.bootstrap is None:
                 raise ValueError("bootstrap unavailable")
             return self.bootstrap.status()
         if op=="info":
-            return {"protocol":1,"resourceEngine":"1.3.0","databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":["status","creatures","individual","lineage","events","territories","relations","diagnostics","ocean_catalog","ocean_biomes","ocean_biome"]+(["bootstrap_status","bootstrap_preview","bootstrap_confirm"] if self.bootstrap else [])}
+            return {"protocol":1,"resourceEngine":"1.3.0","databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":["status","creatures","individual","lineage","events","territories","relations","diagnostics","ocean_catalog","ocean_biomes","ocean_biome"]+(["bootstrap_status","bootstrap_preview","bootstrap_confirm"] if self.bootstrap else [])+(["world_list","world_preview","world_create","world_switch"] if self.worlds else [])}
         if op=="diagnostics":
             from deployment.diagnostics import collect
             result=collect()

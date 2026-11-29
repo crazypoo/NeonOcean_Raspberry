@@ -52,7 +52,7 @@ func start(simulation,scene_engine) -> bool:
 	scenes.refresh()
 	scenes.poll_mode(true)
 	scenes.poll_lifetime()
-	offline_steps=Snapshot.compensate(sim,Time.get_unix_time_from_system()-last_saved,OS.get_environment("NEONOCEAN_OFFLINE_LIFE")=="1")
+	offline_steps=Snapshot.compensate(sim,Time.get_unix_time_from_system()-last_saved,OS.get_environment("NEONOCEAN_OFFLINE_LIFE")=="1" and not OS.has_environment("NEONOCEAN_WORLD_MASTER"))
 	return true
 func invoke(op: String,file_path: String) -> bool:
 	var output: Array=[]
