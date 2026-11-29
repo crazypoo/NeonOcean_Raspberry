@@ -14,6 +14,7 @@ from .world_store import WorldStore
 from .bootstrap import config_valid, token, valid_request_id, STARTERS
 
 LIMIT=8
+ARCHIVE_LIMIT=24
 MANIFEST="worlds-v1.json"
 
 class Worlds:
@@ -36,14 +37,22 @@ class Worlds:
             raise ValueError("world manifest")
         if d.get("pending") is not None and not isinstance(d["pending"],dict): raise ValueError("pending world transition")
         if d.get("last") is not None and (not isinstance(d["last"],dict) or d["last"].get("state") not in ("activating","completed","failed")): raise ValueError("last world transition")
-        for key,row in d["worlds"].items():
+        archived=d.get("archived",{})
+        if not isinstance(archived,dict) or len(archived)>ARCHIVE_LIMIT or "legacy" in archived or set(archived)&set(d["worlds"]): raise ValueError("world archive")
+        for key,row in {**d["worlds"],**archived}.items():
             if not isinstance(row,dict): raise ValueError("world row")
             if key!="legacy" and not valid_request_id(key):
                 raise ValueError("world id")
             if row.get("id")!=key:
                 raise ValueError("world row")
             if key!="legacy": config_valid(row["config"])
+            if "name" in row: self.validate_name(row["name"])
         return d
+    @staticmethod
+    def validate_name(value):
+        if not isinstance(value,str) or not 1<=len(value)<=40 or value!=value.strip() or any(ord(ch)<32 or ord(ch)==127 for ch in value):
+            raise ValueError("world name")
+        return value
     def transitioning(self):
         d=self.read()
         return bool(d["pending"] or (d["last"] and d["last"]["state"]=="activating"))
@@ -87,7 +96,10 @@ class Worlds:
                 rows.append({"id":key,"config":cfg,"population":len(snap["data"]["world"]["creatures"]) if snap else 0,"savedAt":snap.get("savedAt"),"mode":life.get("mode"),"timeScale":life.get("time_scale"),"state":"active" if key==d["active"] and snap else "paused" if snap else "creating"})
             except (OSError,sqlite3.Error,ValueError,KeyError,TypeError):
                 rows.append({"id":key,"config":row.get("config"),"population":0,"state":"error"})
-        return {"schemaVersion":1,"revision":d["revision"],"activeWorldId":d["active"],"worlds":rows,"pending":d["pending"],"last":d["last"],"limit":LIMIT}
+        for row in rows:
+            if "name" in d["worlds"][row["id"]]: row["name"]=d["worlds"][row["id"]]["name"]
+        archived=[{"id":key,"config":row["config"],"name":row.get("name"),"population":0,"state":"archived"} for key,row in d.get("archived",{}).items()]
+        return {"schemaVersion":1,"revision":d["revision"],"activeWorldId":d["active"],"worlds":rows,"pending":d["pending"],"last":d["last"],"limit":LIMIT,"archivedWorlds":archived,"archiveLimit":ARCHIVE_LIMIT,"lastMaintenance":d.get("lastMaintenance")}
     def command(self,cmd):
         op=cmd.get("op")
         if op=="world_list" and set(cmd)=={"op"}: return self.summary()
@@ -95,6 +107,8 @@ class Worlds:
             b=config_valid(cmd["config"])
             d=self.read()
             return {"schemaVersion":1,"revision":d["revision"],"config":cmd["config"],"previewToken":token(cmd["config"]),"population":b["seedPopulation"],"count":b["seedCapacity"],"ready":b["id"] in STARTERS and b.get("runtime",{}).get("ready") is True and b["seedCapacity"]>0 and len(d["worlds"])<LIMIT and not d["pending"] and not (d["last"] and d["last"]["state"]=="activating")}
+        if op in ("world_rename","world_archive","world_restore"):
+            return self.maintain(cmd)
         if op not in ("world_create","world_switch"): raise ValueError("world operation")
         expected={"op","requestId","revision","config","previewToken"} if op=="world_create" else {"op","requestId","revision","worldId"}
         if set(cmd)!=expected or not valid_request_id(cmd["requestId"]) or type(cmd["revision"]) is not int: raise ValueError("world command")
@@ -113,7 +127,7 @@ class Worlds:
             if cmd["revision"]!=d["revision"] or not self.snapshot(d["active"]): raise ValueError("world revision or initial setup")
             if op=="world_create":
                 b=config_valid(cmd["config"])
-                if b["id"] not in STARTERS or b.get("runtime",{}).get("ready") is not True or b["seedCapacity"]<=0 or cmd["previewToken"]!=token(cmd["config"]) or len(d["worlds"])>=LIMIT or cmd["requestId"] in d["worlds"]:
+                if b["id"] not in STARTERS or b.get("runtime",{}).get("ready") is not True or b["seedCapacity"]<=0 or cmd["previewToken"]!=token(cmd["config"]) or len(d["worlds"])>=LIMIT or cmd["requestId"] in d["worlds"] or cmd["requestId"] in d.get("archived",{}):
                     raise ValueError("world create blocked")
                 if shutil.disk_usage(self.root).free<128*1024*1024: raise ValueError("world disk capacity")
             elif not isinstance(cmd["worldId"],str) or cmd["worldId"] not in d["worlds"] or cmd["worldId"]==d["active"] or not self.snapshot(cmd["worldId"]):
@@ -121,6 +135,43 @@ class Worlds:
             d["pending"]=deepcopy(cmd)
             self.commit(d)
         return self.summary()
+    def maintain(self,cmd):
+        op=cmd["op"]
+        expected={"op","requestId","revision","worldId"}|({"name"} if op=="world_rename" else set())
+        if set(cmd)!=expected or not valid_request_id(cmd["requestId"]) or type(cmd["revision"]) is not int:
+            raise ValueError("world maintenance command")
+        key=cmd["worldId"]
+        if not isinstance(key,str) or (key!="legacy" and not valid_request_id(key)):
+            raise ValueError("world ID")
+        with self.locked():
+            release=os.environ.get("NEONOCEAN_RELEASE_ROOT")
+            if release and (Path(release)/"trial.json").exists(): raise ValueError("software trial in progress")
+            d=self.read()
+            previous=d.get("lastMaintenance")
+            if previous and previous["requestId"]==cmd["requestId"]:
+                if previous!=cmd: raise ValueError("request conflict")
+                return self.summary()
+            if d["pending"] or (d["last"] and d["last"]["state"]=="activating") or d["revision"]!=cmd["revision"]:
+                raise ValueError("world transition or revision")
+            archived=d.setdefault("archived",{})
+            if op=="world_rename":
+                row=d["worlds"].get(key) or archived.get(key)
+                if row is None: raise ValueError("unknown world")
+                row["name"]=self.validate_name(cmd["name"])
+            elif op=="world_archive":
+                if key in ("legacy",d["active"]) or key not in d["worlds"] or len(archived)>=ARCHIVE_LIMIT:
+                    raise ValueError("world archive blocked")
+                # Only change manifest membership. No recursive deletion, no DB mutation.
+                archived[key]=d["worlds"].pop(key)
+            elif op=="world_restore":
+                if key not in archived or len(d["worlds"])>=LIMIT or not self.snapshot(key):
+                    raise ValueError("world restore blocked")
+                d["worlds"][key]=archived.pop(key)
+            else: raise ValueError("world maintenance operation")
+            d["lastMaintenance"]=deepcopy(cmd)
+            self.commit(d)
+        return self.summary()
+
     def activate(self,expected_active):
         """Called only after old engine exits with save-ok, under supervisor lock."""
         with self.locked():
