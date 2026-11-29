@@ -1,6 +1,7 @@
 extends RefCounted
 ## Arcade encounters. Goals are transient; retreat deadlines live in saved individuals.
 const Life=preload("res://core/life_engine.gd")
+const FoodWeb=preload("res://core/food_web.gd")
 const LARGE=["whale","humpback","sperm","pilot","orca","shark"]
 const WHALES=["whale","humpback","sperm"]
 var intensity:int=2
@@ -24,22 +25,22 @@ func attack_interval() -> float:
 func is_large_encounter(a:Dictionary,b:Dictionary) -> bool:
 	return (a.spec.shape in LARGE and b.spec.shape in LARGE) or is_turtle_encounter(a,b)
 func is_turtle_encounter(a:Dictionary,b:Dictionary) -> bool:
-	return a.spec.shape=="orca" and b.spec.shape=="turtle"
+	return a.spec.id=="orca" and b.spec.shape=="turtle"
 func requires_pack(a:Dictionary,b:Dictionary) -> bool:
-	return a.spec.shape=="orca" and b.spec.shape in WHALES and b.stage!="juvenile"
+	return a.spec.id=="orca" and b.spec.shape in WHALES and b.stage!="juvenile"
 func power(c:Dictionary) -> float:
 	return float(c.spec.scale)*Life.size_factor(c)*maxf(0.2,float(c.health)/100.0)*maxf(0.3,float(c.energy)/100.0)*(0.8+float(c.genome.boldness)*0.4)
 func can_target(a:Dictionary,b:Dictionary,live:Dictionary) -> bool:
 	if is_turtle_encounter(a,b):
 		return float(a.health)>=40.0 and float(a.energy)>=30.0 and not recovering(b, encounter_clock)
-	if a.spec.shape!="orca" or not b.spec.shape in LARGE:
+	if a.spec.id!="orca" or not b.spec.shape in LARGE:
 		return true
 	if a.health<40.0 or a.energy<30.0:
 		return false
 	if not requires_pack(a,b):
 		return true
 	for ally in live.values():
-		if ally.uuid!=a.uuid and ally.spec.shape=="orca" and ally.stage=="adult" and float(ally.energy)>=30.0 and float(ally.health)>=50.0 and float(ally.satiety)<90.0 and ally.pos.distance_squared_to(a.pos)<67600.0:
+		if ally.uuid!=a.uuid and ally.spec.id=="orca" and ally.stage=="adult" and float(ally.energy)>=30.0 and float(ally.health)>=50.0 and float(ally.satiety)<90.0 and ally.pos.distance_squared_to(a.pos)<67600.0:
 			if power(a)+power(ally)>=power(b)*0.85:
 				return true
 	return false
@@ -63,7 +64,7 @@ func goal(c:Dictionary,live:Dictionary,clock:float) -> Dictionary:
 func plan(live:Dictionary,eco) -> void:
 	var orcas:Array[Dictionary]=[]
 	for c in live.values():
-		if c.spec.shape=="orca":
+		if c.spec.id=="orca":
 			orcas.append(c)
 	for c in live.values():
 		var shape:String=c.spec.shape
@@ -78,11 +79,11 @@ func plan(live:Dictionary,eco) -> void:
 			var direct:bool=not victim.is_empty() and victim.uuid==c.uuid
 			var defending_young:bool=not victim.is_empty() and victim.parents.has(c.uuid)
 			var group_defense:bool=false
-			if shape=="sperm" and not victim.is_empty() and victim.spec.shape=="sperm" and victim.pos.distance_squared_to(c.pos)<40000.0:
+			if c.spec.id=="sperm_whale" and not victim.is_empty() and victim.spec.id=="sperm_whale" and victim.pos.distance_squared_to(c.pos)<40000.0:
 				group_defense=true
-			var rescue:bool=shape=="humpback" and not victim.is_empty() and victim.spec.shape in ["seal","whale","humpback","sperm","pilot","shark"]
+			var rescue:bool=c.spec.id=="humpback_whale" and not victim.is_empty() and victim.spec.shape in ["seal","whale","humpback","sperm","pilot","shark"]
 			var mob:bool=false
-			if shape=="pilot" and (intensity>=2 or direct):
+			if FoodWeb.DEFENSE.get(c.spec.id,[]).has(orca.spec.id) and c.spec.id=="pilot_whale" and (intensity>=2 or direct):
 				for ally in live.values():
 					if ally.uuid!=c.uuid and ally.spec.shape=="pilot" and float(ally.energy)>30.0 and ally.pos.distance_squared_to(c.pos)<40000.0:
 						mob=true

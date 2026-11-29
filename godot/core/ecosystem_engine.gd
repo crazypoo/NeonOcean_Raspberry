@@ -7,6 +7,7 @@ const Territory = preload("res://core/territory_engine.gd")
 const Combat = preload("res://core/combat_engine.gd")
 const Grid = preload("res://core/spatial_grid.gd")
 const Balance = preload("res://core/ecobalance.gd")
+const FoodWeb = preload("res://core/food_web.gd")
 var balance=Balance.new()
 const DIET := {
 	"fish":["zoo"],"clownfish":["zoo"],"seahorse":["krill","zoo"],
@@ -115,17 +116,15 @@ const REGIONAL_DIET := {
 	"marine_dinoflagellates":[]
 }
 static func diet_for(spec: Dictionary) -> Array:
-	return REGIONAL_DIET.get(spec.id,DIET.get(spec.shape,[]))
+	return FoodWeb.prey_ids(spec)
 const FILTER_FEEDERS := ["whale","humpback","coral","krill"]
 const SCAVENGERS := ["shrimp","crab","hermit","starfish","snail"]
 const PRODUCERS := ["seaweed","phyto"]
 const REGIONAL_FILTER_FEEDERS := ["reef_manta_ray","oceanic_manta","whale_shark","crabeater_seal","north_atlantic_right_whale","bowhead_whale","giant_clam","atlantic_sea_scallop","tube_worm"]
 static func filter_feeder(spec:Dictionary) -> bool:
-	return REGIONAL_FILTER_FEEDERS.has(spec.id) or FILTER_FEEDERS.has(spec.shape)
+	return FoodWeb.filter_feeder(spec)
 static func scavenger(spec:Dictionary) -> bool:
-	if spec.id in ["sea_urchin","queen_conch"]:
-		return false
-	return SCAVENGERS.has(spec.shape)
+	return FoodWeb.scavenger(spec)
 
 const STEP := 0.2
 const MAX_DETRITUS := 96
@@ -191,10 +190,10 @@ func reset() -> void:
 	environment_enabled=true
 
 static func eats(predator: Dictionary, prey: Dictionary) -> bool:
-	return predator.uuid!=prey.uuid and predator.spec.id!=prey.spec.id and diet_for(predator.spec).has(prey.spec.shape)
+	return predator.uuid!=prey.uuid and FoodWeb.allows(predator.spec,prey.spec)
 
 static func dangerous(predator: Dictionary, prey: Dictionary) -> bool:
-	return eats(predator,prey) and not filter_feeder(predator.spec) and not PRODUCERS.has(prey.spec.shape) and not Behavior.ANCHORED.has(predator.spec.shape)
+	return eats(predator,prey) and not filter_feeder(predator.spec) and not FoodWeb.producer(prey.spec) and not Behavior.ANCHORED.has(predator.spec.shape)
 
 func add_waste(pos: Vector2, amount: float,kind: String="detritus") -> void:
 	if not environment_enabled or amount<=0.0:
@@ -212,11 +211,20 @@ func waste_total() -> float:
 		total += float(item.amount)
 	return total
 
+# A game-scale encounter bound, not a biological body-mass model.
+# Orca pack/large encounters retain the established combat engine.
+static func encounter_allowed(a:Dictionary,b:Dictionary) -> bool:
+	if not eats(a,b):
+		return false
+	if a.spec.id=="orca" or filter_feeder(a.spec) or FoodWeb.producer(b.spec):
+		return true
+	return Balance.biomass(b)<=Balance.biomass(a)*4.0
+
 func closest_target(c: Dictionary, candidates: Array, radius: float) -> Dictionary:
 	var best: Dictionary = {}
 	var distance := radius*radius
 	for other in candidates:
-		if not eats(c,other) or float(other.health)<=0.0:
+		if not encounter_allowed(c,other) or float(other.health)<=0.0:
 			continue
 		var d: float = c.pos.distance_squared_to(other.pos)
 		if d<distance:
@@ -227,7 +235,7 @@ func closest_target(c: Dictionary, candidates: Array, radius: float) -> Dictiona
 func steering(c: Dictionary, live: Dictionary) -> Dictionary:
 	if predation_enabled and not hunt_cooldown.has(c.uuid) and hunt_targets.has(c.uuid):
 		var other: Dictionary = live.get(hunt_targets[c.uuid],{})
-		if not other.is_empty() and eats(c,other):
+		if not other.is_empty() and encounter_allowed(c,other):
 			var target: Vector2 = other.pos
 			if pack_targets.has(c.uuid):
 				target += Vector2(0.0,float(pack_targets[c.uuid].flank)*sin(clock*0.9))
@@ -353,7 +361,7 @@ func plan_hunts(sim, live: Dictionary) -> void:
 		var diet: Array=diet_for(c.spec)
 		for j in grid.nearby(c.pos,180.0):
 			var other: Dictionary=sim.creatures[j]
-			if other.spec.id==c.spec.id or not diet.has(other.spec.shape) or float(other.health)<=0.0 or not combat.can_target(c,other,live):
+			if not diet.has(other.spec.id) or float(other.health)<=0.0 or not combat.can_target(c,other,live) or not encounter_allowed(c,other):
 				continue
 			var d: float=c.pos.distance_squared_to(other.pos)
 			if d<best:
@@ -361,7 +369,7 @@ func plan_hunts(sim, live: Dictionary) -> void:
 				prey=other
 		if not prey.is_empty():
 			hunt_targets[c.uuid]=prey.uuid
-		if c.spec.shape=="orca":
+		if FoodWeb.COOPERATIVE.has(c.spec.id):
 			orcas.append(c)
 	# Nearby orcas converge on one prey with alternating flank goals.
 	var assigned: Dictionary = {}
@@ -373,7 +381,7 @@ func plan_hunts(sim, live: Dictionary) -> void:
 		for ally in orcas:
 			if ally.uuid==leader.uuid or assigned.has(ally.uuid):
 				continue
-			if ally.pos.distance_to(leader.pos)<210.0 and ally.pos.distance_to(target.pos)<220.0 and eats(ally,target):
+			if ally.pos.distance_to(leader.pos)<210.0 and ally.pos.distance_to(target.pos)<220.0 and encounter_allowed(ally,target):
 				team.append(ally)
 		if team.size()<2:
 			continue
@@ -392,18 +400,18 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 			continue
 		var predator: Dictionary = live[uid]
 		var prey: Dictionary = live.get(hunt_targets[uid],{})
-		if prey.is_empty() or not eats(predator,prey) or combat.recovering(predator,clock) or not combat.can_target(predator,prey,live):
+		if prey.is_empty() or not eats(predator,prey) or combat.recovering(predator,clock) or not combat.can_target(predator,prey,live) or not encounter_allowed(predator,prey):
 			continue
 		var reach := 22.0+minf(35.0,float(predator.spec.scale)*12.0)
 		if predator.pos.distance_to(prey.pos)>reach:
 			continue
 		# At most one capture per prey per ecology step, including cooperative hunts.
 		var lethal: bool = sim.life.mode=="natural" and lethal_predation and sim.life.natural_death and not prey.protected
-		var damage := 45.0 if filter_feeder(predator.spec) or PRODUCERS.has(prey.spec.shape) else 26.0+float(predator.genome.boldness)*12.0
+		var damage := 45.0 if filter_feeder(predator.spec) or FoodWeb.producer(prey.spec) else 26.0+float(predator.genome.boldness)*12.0
 		var members: Array[Dictionary] = [predator]
 		if pack_targets.has(uid):
 			for ally_id in pack_targets:
-				if ally_id!=uid and live.has(ally_id) and not hunt_cooldown.has(ally_id) and not combat.recovering(live[ally_id],clock) and hunt_targets.get(ally_id)==prey.uuid and live[ally_id].pos.distance_to(prey.pos)<reach+30.0:
+				if ally_id!=uid and live.has(ally_id) and not hunt_cooldown.has(ally_id) and not combat.recovering(live[ally_id],clock) and hunt_targets.get(ally_id)==prey.uuid and encounter_allowed(live[ally_id],prey) and live[ally_id].pos.distance_to(prey.pos)<reach+30.0:
 					members.append(live[ally_id])
 		if combat.is_large_encounter(predator,prey):
 			if combat.requires_pack(predator,prey) and members.size()<2:
@@ -463,9 +471,13 @@ func update_social(sim, live: Dictionary) -> void:
 				social.observe(a,b,"school",clock)
 			if not symbiosis_enabled:
 				continue
-			var pair: Array = [a.spec.shape,b.spec.shape]
-			var clown: bool = pair.has("clownfish") and pair.has("anemone")
-			var cleaner: bool = pair.has("shrimp") and (pair.has("fish") or pair.has("clownfish")) and d<65.0
+			var relation:=FoodWeb.interaction(a.spec.id,b.spec.id)
+			var clown:bool=relation=="mutualism"
+			var cleaner:bool=relation=="cleaning" and d<65.0
+			if relation=="competition" and d<65.0 and float(a.satiety)<60.0 and float(b.satiety)<60.0:
+				social.observe(a,b,"rival",clock)
+				for c in [a,b]:
+					c.stress=minf(100.0,float(c.stress)+0.25)
 			if clown or cleaner:
 				var k: String = Social.key(a.uuid,b.uuid)
 				var before: Dictionary = social.relations.get(k,{})
@@ -475,7 +487,7 @@ func update_social(sim, live: Dictionary) -> void:
 					c.stress=maxf(0.0,float(c.stress)-2.0)
 					c.health=minf(100.0,float(c.health)+0.25)
 				if cleaner:
-					var shrimp: Dictionary = a if a.spec.shape=="shrimp" else b
+					var shrimp: Dictionary = a if a.spec.id=="shrimp" else b
 					shrimp.satiety=minf(100.0,float(shrimp.satiety)+1.5)
 				if announce:
 					symbioses+=1
@@ -486,7 +498,7 @@ func update_water(sim) -> void:
 	var plants := 0
 	var animals := 0
 	for c in sim.creatures:
-		if PRODUCERS.has(c.spec.shape):
+		if FoodWeb.producer(c.spec) or (not FoodWeb.DIET.has(c.spec.id) and PRODUCERS.has(c.spec.shape)):
 			plants+=1
 		else:
 			animals+=1

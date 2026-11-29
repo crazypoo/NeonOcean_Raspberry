@@ -6,6 +6,8 @@ var velocities: Array[Vector2]
 var shapes: Array[String]
 var species_ids: Array[String]
 var diets: Array
+var species_diets:bool=false
+var threat_rows:Array=[]
 var predators: Array[bool]
 var hungry: Array[bool]
 var schooling: Array[bool]
@@ -66,7 +68,7 @@ func solve_one(index: int) -> void:
 		if distance_sq>=27225.0:
 			continue
 		var same_species: bool=species_ids[j]==species
-		if can_escape and not same_species and predators[j] and hungry[j] and diets[j].has(shape) and distance_sq>0.0001:
+		if can_escape and not same_species and predators[j] and hungry[j] and (threat_rows[j].has(species) if species_diets else diets[j].has(shape)) and distance_sq>0.0001:
 			var distance: float=sqrt(distance_sq)
 			desired-=offset*((165.0-distance)*1.8/distance)
 			fleeing=true

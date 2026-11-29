@@ -341,7 +341,7 @@ func static_profile(spec: Dictionary) -> Dictionary:
 	var diet: Array=Ecology.diet_for(spec)
 	var mask:=0
 	for item in diet:
-		var prey: int=NativeMotion.SHAPES.find(item)
+		var prey: int=NativeMotion.SHAPES.find(item) # legacy ABI, never used for species hunting
 		if prey>=0:
 			mask|=1<<prey
 	if not species_numbers.has(sid):
@@ -367,7 +367,7 @@ func tick(dt: float = STEP) -> void:
 		fp.y = minf(SIZE.y - 26, fp.y + maxf(5.0,float(food.speed)+current.y) * dt)
 		fp.x = clampf(fp.x + (sin(elapsed + fp.y * 0.012) * 5.0 + current.x) * dt, 8, SIZE.x - 8)
 		food.pos = fp
-	extended_backend=native_motion.extended() and not parallel_neighbors
+	extended_backend=native_motion.extended() and not parallel_neighbors and not (life.mode!="view" and ecology.predation_enabled and ecology.combat.intensity>0)
 	food_positions.clear()
 	food_by_kind.clear()
 	if extended_backend:
@@ -465,6 +465,8 @@ func tick(dt: float = STEP) -> void:
 	neighbor_solver.shapes=shapes
 	neighbor_solver.species_ids=species_ids
 	neighbor_solver.diets=shape_diets
+	neighbor_solver.species_diets=true
+	neighbor_solver.threat_rows=shape_diets
 	neighbor_solver.predators=predators
 	neighbor_solver.hungry=hungry
 	neighbor_solver.schooling=schooling
@@ -488,7 +490,7 @@ func tick(dt: float = STEP) -> void:
 		native_desired=native_motion.kernel.desired_batch(shape_codes,speeds,phases,directions,elapsed)
 	if native_ok and native_desired.size()==n:
 		native_backend=native_motion.backend
-	if native_ok and native_desired.size()==n and not parallel_neighbors:
+	if native_ok and native_desired.size()==n and not parallel_neighbors and not hunting:
 		extended_backend=neighbor_solver.solve_native(native_motion.kernel,native_positions,native_velocities,shape_codes,species_codes,diet_masks,decision_tick,decision_interval,invalidated) and extended_backend
 	else:
 		if extended_backend:
@@ -568,18 +570,18 @@ func tick(dt: float = STEP) -> void:
 				if invalidated or (decision_tick+index)%decision_interval==0 or (target_index>=0 and (target_index>=positions.size() or p.distance_squared_to(positions[target_index])>=32400.0)):
 					var closest:=32400.0
 					target_index=-1
-					if extended_backend:
+					if extended_backend and not hunting:
 						target_index=native_motion.kernel.nearest_prey(index)
 					else:
 						for j in grid.cached_nearby(p,180.0):
-							if j==index or species_ids[j]==species_ids[index] or not shape_diets[index].has(shapes[j]):
+							if j==index or species_ids[j]==species_ids[index] or not Ecology.encounter_allowed(c,creatures[j]) or not ecology.combat.can_target(c,creatures[j],live):
 								continue
 							var dist: float=p.distance_squared_to(positions[j])
 							if dist<closest:
 								closest=dist
 								target_index=j
 					pursuit_cache[c.uuid]=target_index
-				if target_index>=0:
+				if target_index>=0 and target_index<creatures.size() and Ecology.encounter_allowed(c,creatures[target_index]) and ecology.combat.can_target(c,creatures[target_index],live):
 					desired=(positions[target_index]-p).normalized()*speed*1.3
 					c.action="pursuit"
 				pursuit_us+=Time.get_ticks_usec()-pursuit_started
