@@ -2445,15 +2445,116 @@
     },
     "giant_squid": {
       "group": "cephalopod",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Architeuthis dux",
+      "source": "species_giant_squid",
+      "taxonomySource": "species_giant_squid",
+      "facts": {
+        "habitat": {
+          "en": "A deep-ocean squid known from oceanic waters around the world, especially near continental and island slopes.",
+          "zh-Hans": "是一种深海鱿鱼，分布于世界各地的远洋水域，尤其是大陆坡和岛屿坡附近。",
+          "zh-Hant": "是一种深海鱿鱼，分布于世界各地的远洋水域，尤其是大陆坡和岛屿坡附近。"
+        },
+        "diet": {
+          "en": "Stomach contents indicate that it eats deep-water fish and other squid.",
+          "zh-Hans": "胃内容物显示它会吃深水鱼类和其他鱿鱼。",
+          "zh-Hant": "胃内容物显示它会吃深水鱼类和其他鱿鱼。"
+        },
+        "lifespan": {
+          "en": "Evidence suggests a life span of no more than about five years.",
+          "zh-Hans": "现有证据提示其寿命不超过约五年。",
+          "zh-Hant": "现有证据提示其寿命不超过约五年。"
+        },
+        "curiosity": {
+          "en": "Live giant squid are rarely seen; the longest recorded total length is about 13 metres.",
+          "zh-Hans": "活体巨型鱿鱼极少被观察到；有记录的最大总长度约13米。",
+          "zh-Hant": "活体巨型鱿鱼极少被观察到；有记录的最大总长度约13米。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_giant_squid"
+        ],
+        "diet": [
+          "species_giant_squid"
+        ],
+        "lifespan": [
+          "species_giant_squid"
+        ],
+        "curiosity": [
+          "species_giant_squid"
+        ]
+      }
     },
     "giant_tiger_prawn": {
       "group": "crustacean",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Penaeus monodon",
+      "source": "species_giant_tiger_prawn",
+      "taxonomySource": "species_giant_tiger_prawn",
+      "facts": {
+        "habitat": {
+          "en": "Native to tropical Indo-West Pacific coasts; juveniles use estuaries, lagoons and mangroves.",
+          "zh-Hans": "原生于印度洋—西太平洋热带沿岸；幼体会利用河口、潟湖和红树林。",
+          "zh-Hant": "原生于印度洋—西太平洋热带沿岸；幼体会利用河口、潟湖和红树林。"
+        },
+        "reproduction": {
+          "en": "Adults move offshore to mature and reproduce on sandy or muddy-sand bottoms.",
+          "zh-Hans": "成体会移向外海，在沙质或泥沙质海底成熟和繁殖。",
+          "zh-Hant": "成体会移向外海，在沙质或泥沙质海底成熟和繁殖。"
+        },
+        "curiosity": {
+          "en": "Its dark and pale body bands give it the name tiger prawn.",
+          "zh-Hans": "身体上的深浅条纹让它得名“虎虾”。",
+          "zh-Hant": "身体上的深浅条纹让它得名“虎虾”。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_giant_tiger_prawn"
+        ],
+        "reproduction": [
+          "species_giant_tiger_prawn"
+        ],
+        "curiosity": [
+          "species_giant_tiger_prawn"
+        ]
+      }
     },
     "giant_trevally": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Caranx ignobilis",
+      "source": "species_giant_trevally",
+      "taxonomySource": "species_giant_trevally",
+      "facts": {
+        "habitat": {
+          "en": "Adults live around clear lagoons and seaward reefs; juveniles may use estuaries.",
+          "zh-Hans": "成鱼生活在清澈潟湖和外海礁区；幼鱼也可能利用河口。",
+          "zh-Hant": "成鱼生活在清澈潟湖和外海礁区；幼鱼也可能利用河口。"
+        },
+        "diet": {
+          "en": "Adults feed on crustaceans and fishes, often at night.",
+          "zh-Hans": "成鱼捕食甲壳动物和鱼类，常在夜间觅食。",
+          "zh-Hant": "成鱼捕食甲壳动物和鱼类，常在夜间觅食。"
+        },
+        "curiosity": {
+          "en": "It is the largest trevally species found in Australian waters.",
+          "zh-Hans": "它是澳大利亚水域中体型最大的鲹类之一。",
+          "zh-Hant": "它是澳大利亚水域中体型最大的鲹类之一。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_giant_trevally"
+        ],
+        "diet": [
+          "species_giant_trevally"
+        ],
+        "curiosity": [
+          "species_giant_trevally"
+        ]
+      }
     },
     "gray_seal": {
       "group": "pinniped",
