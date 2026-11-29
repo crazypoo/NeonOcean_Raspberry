@@ -49,11 +49,11 @@ func predator_case(mode: String, protect: bool, enabled: bool) -> void:
 	if mode=="view":
 		check(sim.ecology.captures==0 and prey.health==10.0,"view mode freezes ecosystem")
 		return
-	check(sim.ecology.captures==1 and shark.satiety>50.0,"capture and nutrition")
+	check(sim.ecology.captures==1 and (float(shark.get("digest",0.0))>0.0 if dead else shark.satiety==50.0 if mode=="natural" else shark.satiety>50.0),"capture and nutrition")
 	check(has_event(sim,"creature.eco.capture"),"capture event")
 	if dead:
 		check(sim.life.deaths==1 and sim.life.lineage[prey.uuid].death_cause=="predation","death lineage")
-		check(sim.ecology.waste_total()==5.0,"death organic waste once")
+		check(is_equal_approx(sim.ecology.waste_total(),Eco.Balance.biomass(prey)*0.35),"death organic waste once")
 	else:
 		check(prey.health>0.0,"nonlethal floor")
 	sim.ecology.step(sim)

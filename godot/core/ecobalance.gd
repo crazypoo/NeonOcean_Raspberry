@@ -1,0 +1,203 @@
+extends RefCounted
+## Game-scale resource stocks. Visible plankton represent, rather than enumerate, stocks.
+const PROFILES := {
+	"phyto":[0.1,0.5,1,2,28],"seaweed":[1.0,0.5,1,4,29],
+	"zoo":[0.2,1.3,2,2,28],"krill":[0.4,1.2,2,-2,24],
+	"shrimp":[0.8,1.1,2,15,30],"hermit":[1.0,0.8,2,15,30],
+	"snail":[0.6,0.6,2,10,30],"fish":[1.0,1.0,3,18,29],
+	"clownfish":[1.1,1.0,3,22,31],"seahorse":[0.8,0.9,3,15,29],
+	"jelly":[1.2,0.6,3,5,29],"coral":[1.0,0.5,3,22,30],
+	"anemone":[1.0,0.6,3,18,30],"starfish":[1.0,0.7,3,5,28],
+	"crab":[1.8,0.8,3,8,30],"squid":[3.0,1.3,4,3,29],
+	"octopus":[3.5,1.0,4,5,29],"turtle":[8.0,0.7,3,18,30],
+	"seal":[12.0,1.1,4,-2,25],"dolphin":[14.0,1.2,4,8,30],
+	"shark":[18.0,1.0,4,10,30],"pilot":[25.0,1.1,4,5,28],
+	"orca":[40.0,1.2,5,-2,28],"whale":[65.0,0.8,3,-2,27],
+	"humpback":[50.0,0.9,3,-2,28],"sperm":[48.0,1.0,4,2,28]
+}
+const STOCK_KEYS=["phyto","zoo","krill","seaweed"]
+const LIMIT=1000.0
+var stocks: Dictionary={}
+var clock:=0.0
+var production:=0.0
+var recycling:=0.0
+var consumed:=0.0
+var respiration:=0.0
+var immigrants:=0
+var last_migration:=0.0
+var last_sample:=0.0
+var history: Array=[]
+var extinct: Dictionary={}
+var deaths: Dictionary={}
+var disease_cases:=0
+var migration_enabled:=true
+var disease_enabled:=false
+
+static func profile(c: Dictionary) -> Array:
+	return PROFILES.get(c.spec.shape,PROFILES["fish"])
+static func biomass(c: Dictionary) -> float:
+	return float(profile(c)[0])*(0.35 if c.stage=="juvenile" else 0.85 if c.stage=="elder" else 1.0)*float(c.genome.get("size",1.0))
+static func metabolism(c: Dictionary) -> float:
+	return 0.025*float(profile(c)[1])*(1.35 if c.action in ["escape","pursuit","defend","intervene"] else 1.0)
+static func lifespan(c: Dictionary,base: float) -> float:
+	return base*(0.85+float(abs(int(str(c.uuid).hash()))%1001)*0.0003)
+static func stressor(c: Dictionary,temp: float,salinity: float,oxygen: float,quality: float) -> float:
+	var p:=profile(c)
+	return maxf(0.0,maxf(float(p[3])-temp,temp-float(p[4])))*0.10+maxf(0.0,absf(salinity-35.0)-5.0)*0.1+maxf(0.0,40.0-oxygen)*0.05+maxf(0.0,45.0-quality)*0.04
+func reset() -> void:
+	stocks={"phyto":650.0,"zoo":360.0,"krill":300.0,"seaweed":400.0}
+	clock=0.0
+	production=0.0
+	recycling=0.0
+	consumed=0.0
+	respiration=0.0
+	immigrants=0
+	last_migration=0.0
+	last_sample=0.0
+	history.clear()
+	extinct.clear()
+	deaths.clear()
+	disease_cases=0
+	migration_enabled=OS.get_environment("NEONOCEAN_ALLOW_EXTINCTION")!="1"
+	disease_enabled=OS.get_environment("NEONOCEAN_DISEASE")=="1"
+func take(key: String,amount: float) -> float:
+	var n:=minf(float(stocks[key]),maxf(0.0,amount))
+	stocks[key]=float(stocks[key])-n
+	return n
+func grow(key: String,amount: float) -> float:
+	var n:=minf(LIMIT-float(stocks[key]),maxf(0.0,amount))
+	stocks[key]=float(stocks[key])+n
+	return n
+func feed(c: Dictionary,amount: float) -> void:
+	c.digest=minf(100.0,float(c.get("digest",0.0))+maxf(0.0,amount)/maxf(0.5,sqrt(biomass(c)))*8.0)
+	consumed+=maxf(0.0,amount)
+func digest(c: Dictionary) -> float:
+	var available:=float(c.get("digest",0.0))
+	var portion:=minf(available,0.25)
+	c.digest=available-portion
+	return portion
+func capture(predator: Dictionary,prey: Dictionary,share: float) -> void:
+	feed(predator,biomass(prey)*0.65*share)
+func record_death(c: Dictionary,cause: String) -> void:
+	deaths[cause]=int(deaths.get(cause,0))+1
+func population(sim) -> Dictionary:
+	var counts: Dictionary={}
+	for c in sim.creatures:
+		counts[c.spec.id]=int(counts.get(c.spec.id,0))+1
+	return counts
+func step(sim,eco) -> void:
+	clock+=10.0
+	var daylight:=0.2+0.8*maxf(0.0,sin(fposmod(clock,86400.0)/86400.0*TAU))
+	var season:=0.9+0.1*sin(clock/604800.0*TAU)
+	var irradiance:=clampf(float(eco.light)*daylight*season,0.0,1.0)
+	var fertility:=clampf(float(eco.nutrients)/18.0,0.0,1.0)
+	var grown:=grow("phyto",float(stocks.phyto)*0.028*irradiance*fertility*(1.0-float(stocks.phyto)/LIMIT))
+	grown+=grow("seaweed",float(stocks.seaweed)*0.009*irradiance*fertility*(1.0-float(stocks.seaweed)/LIMIT))
+	production+=grown
+	eco.nutrients=maxf(0.0,float(eco.nutrients)-grown*0.014)
+	eco.oxygen=minf(100.0,float(eco.oxygen)+grown*0.018)
+	var grazing:=take("phyto",float(stocks.zoo)*0.014)
+	grow("zoo",grazing*0.55)
+	var krill_food:=take("phyto",float(stocks.krill)*0.014)
+	grow("krill",krill_food*0.55)
+	for key in STOCK_KEYS:
+		var loss:=take(key,float(stocks[key])*0.0015)
+		eco.nutrients=minf(100.0,float(eco.nutrients)+loss*0.018)
+		recycling+=loss
+	var diseased:=0
+	for c in sim.creatures:
+		if float(c.get("illness",0.0))>0.0:
+			diseased+=1
+	for c in sim.creatures:
+		var shape: String=c.spec.shape
+		var demand:=sqrt(biomass(c))*0.65
+		if float(c.satiety)<90.0:
+			var options: Array=[]
+			if shape in ["zoo","krill","shrimp"]:
+				options=["phyto"]
+			elif shape in ["whale","humpback","seahorse","jelly"]:
+				options=["krill","zoo"]
+			elif shape in ["fish","clownfish","coral","anemone"]:
+				options=["zoo"]
+			elif shape in ["snail","hermit","turtle"]:
+				options=["seaweed"]
+			for key in options:
+				feed(c,take(key,demand/float(options.size())))
+		var usage:=metabolism(c)*10.0*sqrt(biomass(c))
+		respiration+=usage
+		eco.nutrients=minf(100.0,float(eco.nutrients)+usage*0.003)
+		if disease_enabled:
+			var illness:=float(c.get("illness",0.0))
+			var immunity:=float(c.get("immunity",0.0))
+			if illness>0.0:
+				c.illness=maxf(0.0,illness-0.025-immunity*0.015)
+				c.immunity=minf(1.0,immunity+0.004)
+				c.health=maxf(0.0,float(c.health)-illness*0.5)
+			elif immunity<0.5 and sim.rng.randf()<0.0008+float(diseased)*0.00015+maxf(0.0,50.0-float(eco.quality))*0.00008:
+				c.illness=1.0
+				disease_cases+=1
+	var counts:=population(sim)
+	var definitions: Dictionary=sim.population_definitions()
+	for sid in definitions:
+		if int(counts.get(sid,0))==0:
+			extinct[sid]=true
+		else:
+			extinct.erase(sid)
+	if migration_enabled and clock-last_migration>=120.0 and sim.life.available(sim)>5:
+		last_migration=clock
+		var candidates: Array=definitions.keys()
+		candidates.sort()
+		# Rotate order to avoid alphabetically first species starving all others.
+		var offset:=int(clock/120.0)%maxi(1,candidates.size())
+		for j in range(candidates.size()):
+			var sid: String=candidates[(offset+j)%candidates.size()]
+			if sim.population_managed.has(sid) or sim.installed_specs.has(sid):
+				continue
+			var spec: Dictionary=definitions[sid]
+			if int(counts.get(sid,0))>=mini(2,int(spec.count)):
+				continue
+			var p: Array=PROFILES.get(spec.shape,PROFILES["fish"])
+			if float(eco.temperature)<float(p[3])-5.0 or float(eco.temperature)>float(p[4])+5.0:
+				continue
+			var incoming:=spec.duplicate(true)
+			incoming.count=1
+			var old: int=sim.creatures.size()
+			sim._spawn_species(incoming)
+			if sim.creatures.size()>old:
+				immigrants+=1
+				sim.life.emit(sim,"creature.life.arrival",sim.creatures[-1],"Migration")
+			break
+	if history.is_empty() or clock-last_sample>=3600.0:
+		last_sample=clock
+		history.append({"clock":clock,"population":sim.creatures.size(),"species":counts.size(),"births":sim.life.births,"deaths":sim.life.deaths,"immigrants":immigrants})
+		if history.size()>168:
+			history.pop_front()
+func state() -> Dictionary:
+	return {"stocks":stocks.duplicate(true),"clock":clock,"production":production,"recycling":recycling,"consumed":consumed,"respiration":respiration,"immigrants":immigrants,"lastMigration":last_migration,"lastSample":last_sample,"history":history.duplicate(true),"extinct":extinct.duplicate(true),"deathCauses":deaths.duplicate(true),"diseaseCases":disease_cases}
+func restore(d: Dictionary) -> bool:
+	if not d.get("stocks") is Dictionary or d.stocks.size()!=4:
+		return false
+	for key in STOCK_KEYS:
+		var n: Variant=d.stocks.get(key)
+		if not (n is int or n is float) or not is_finite(float(n)) or n<0 or n>LIMIT:
+			return false
+	for key in ["production","respiration","recycling","consumed","immigrants","lastMigration","lastSample","clock","diseaseCases"]:
+		var n: Variant=d.get(key)
+		if not (n is int or n is float) or not is_finite(float(n)) or n<0:
+			return false
+	if not d.get("history") is Array or d.history.size()>168 or not d.get("extinct") is Dictionary or d.extinct.size()>128 or not d.get("deathCauses") is Dictionary or d.deathCauses.size()>16:
+		return false
+	stocks=d.stocks.duplicate(true)
+	production=float(d.production)
+	respiration=float(d.respiration)
+	recycling=float(d.recycling)
+	consumed=float(d.consumed)
+	immigrants=int(d.immigrants)
+	last_migration=float(d.lastMigration)
+	last_sample=float(d.lastSample)
+	history=d.history.duplicate(true)
+	extinct=d.extinct.duplicate(true)
+	deaths=d.deathCauses.duplicate(true)
+	clock=float(d.clock)
+	disease_cases=int(d.diseaseCases)
+	return true

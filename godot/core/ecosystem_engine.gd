@@ -6,6 +6,8 @@ const Social = preload("res://core/social_engine.gd")
 const Territory = preload("res://core/territory_engine.gd")
 const Combat = preload("res://core/combat_engine.gd")
 const Grid = preload("res://core/spatial_grid.gd")
+const Balance = preload("res://core/ecobalance.gd")
+var balance=Balance.new()
 const DIET := {
 	"fish":["zoo"],"clownfish":["zoo"],"seahorse":["krill","zoo"],
 	"shark":["fish","clownfish","krill","squid","seal"],
@@ -52,6 +54,7 @@ var symbiosis_enabled: bool = true
 var environment_enabled: bool = true
 
 func reset() -> void:
+	balance.reset()
 	combat.reset()
 	social.reset()
 	territory.reset()
@@ -204,6 +207,8 @@ func step(sim, dt: float = STEP) -> void:
 		water_accumulator-=10.0
 		if environment_enabled:
 			update_water(sim)
+			if sim.life.mode=="natural":
+				balance.step(sim,self)
 
 func plan_guards(sim, live: Dictionary) -> void:
 	guard_targets.clear()
@@ -298,7 +303,10 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 		prey.stress=minf(100.0,float(prey.stress)+15.0)
 		for member in members:
 			hunt_cooldown[member.uuid]=clock+(combat.attack_interval() if combat.is_large_encounter(predator,prey) else 5.0)
-			member.satiety=minf(100.0,float(member.satiety)+9.0)
+			if sim.life.mode!="natural":
+				member.satiety=minf(100.0,float(member.satiety)+9.0)
+			elif lethal and float(prey.health)<=0.0:
+				balance.capture(member,prey,1.0/float(members.size()))
 			member.energy=maxf(0.0,float(member.energy)-4.0)
 			social.observe(member,prey,"predator",clock)
 		captures+=1
@@ -377,8 +385,9 @@ func update_water(sim) -> void:
 	oxygen=clampf(oxygen+clampf(aeration,0.0,1.0)*2.0+float(plants)*0.12*clampf(light,0.0,1.0)-float(animals)*0.025-decomposed*0.08,0.0,100.0)
 	quality=clampf(quality+0.8-waste_total()*0.035-nutrients*0.012,0.0,100.0)
 	var stressor := maxf(0.0,40.0-oxygen)*0.05+maxf(0.0,45.0-quality)*0.04+maxf(0.0,absf(temperature-24.0)-4.0)*0.12+maxf(0.0,absf(salinity-35.0)-5.0)*0.1
-	if stressor>0.0:
-		for c in sim.creatures:
-			c.stress=minf(100.0,float(c.stress)+stressor)
+	for c in sim.creatures:
+		var impact: float=Balance.stressor(c,temperature,salinity,oxygen,quality) if sim.life.mode=="natural" else stressor
+		if impact>0.0:
+			c.stress=minf(100.0,float(c.stress)+impact)
 			var floor_health := 0.0 if sim.life.mode=="natural" and sim.life.natural_death and not c.protected else minf(1.0,float(c.health))
-			c.health=maxf(floor_health,float(c.health)-stressor*0.3)
+			c.health=maxf(floor_health,float(c.health)-impact*0.3)

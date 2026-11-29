@@ -1,5 +1,6 @@
 extends RefCounted
 ## Game-time artificial life. No biological duration or real genetics claims.
+const Balance=preload("res://core/ecobalance.gd")
 const MODES := ["view", "pet", "natural"]
 const MAX_LINEAGE := 4096
 const START_COOLDOWN := 60.0
@@ -206,7 +207,24 @@ func record_death(sim, c: Dictionary, cause: String) -> void:
 	lineage[c.uuid].death_cause=cause
 	emit(sim,"creature.life.death",c,"RIP",{"cause":cause})
 	deaths+=1
-	sim.ecology.add_waste(c.pos,5.0)
+	if mode=="natural":
+		sim.ecology.balance.record_death(c,cause)
+		sim.ecology.add_waste(c.pos,Balance.biomass(c)*(0.35 if cause=="predation" else 1.0))
+	else:
+		sim.ecology.add_waste(c.pos,5.0)
+
+func death_reason(c: Dictionary,old: bool,eco) -> String:
+	if old:
+		return "age"
+	if float(c.get("illness",0.0))>0.0:
+		return "disease"
+	if float(c.satiety)<12.0:
+		return "starvation"
+	if eco.oxygen<40.0:
+		return "hypoxia"
+	if eco.quality<45.0:
+		return "water_quality"
+	return "health"
 
 func step(sim) -> void:
 	if mode == "view":
@@ -220,14 +238,17 @@ func step(sim) -> void:
 		var p := profile(c)
 		c.age_seconds += 1.0
 		var age: float = c.age_seconds
-		if natural_death and not c.protected and (age>=float(p[2]) or float(c.health)<=0.0):
+		var lifespan: float=Balance.lifespan(c,float(p[2])) if mode=="natural" else float(p[2])
+		if natural_death and not c.protected and (age>=lifespan or float(c.health)<=0.0):
 			dead.append(c.uuid)
-			record_death(sim,c,"age" if age>=float(p[2]) else "health")
+			record_death(sim,c,death_reason(c,age>=lifespan,sim.ecology))
 			continue
-		c.stage = "juvenile" if age<float(p[1]) else ("elder" if age>=float(p[2])*0.8 else "adult")
+		c.stage = "juvenile" if age<float(p[1]) else ("elder" if age>=lifespan*0.8 else "adult")
 		var passive: bool = c.spec.food.is_empty()
 		# Pet mode includes background micro-food; no artificial feeding events or forced births.
 		var nutrition: float=0.12 if passive else -0.025
+		if mode=="natural" and not passive:
+			nutrition=sim.ecology.balance.digest(c)-Balance.metabolism(c)
 		if mode=="pet" and not passive and float(c.satiety)<72.0:
 			nutrition=0.09
 		c.satiety=clampf(float(c.satiety)+nutrition,0.0,100.0)
@@ -246,9 +267,9 @@ func step(sim) -> void:
 		if float(c.satiety)<20.0 and clock-float(c.last_life_event)>60.0:
 			c.last_life_event = clock
 			emit(sim,"creature.life.hungry",c,"Hungry!")
-		if natural_death and not c.protected and (age>=float(p[2]) or float(c.health)<=0.0):
+		if natural_death and not c.protected and (age>=lifespan or float(c.health)<=0.0):
 			dead.append(c.uuid)
-			record_death(sim,c,"age" if age>=float(p[2]) else "health")
+			record_death(sim,c,death_reason(c,age>=lifespan,sim.ecology))
 			continue
 		if not natural_death or c.protected:
 			c.health = maxf(1.0,float(c.health))
