@@ -2994,7 +2994,38 @@
     },
     "japanese_spider_crab": {
       "group": "crustacean",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Macrocheira kaempferi",
+      "source": "species_japanese_spider_crab",
+      "taxonomySource": "species_japanese_spider_crab",
+      "facts": {
+        "habitat": {
+          "en": "Lives on sandy and muddy seabeds in the Pacific around Japan, at depths of roughly 20 to 500 metres.",
+          "zh-Hans": "生活在日本周围太平洋的沙质和泥质海底，水深约20至500米。",
+          "zh-Hant": "生活在日本周围太平洋的沙质和泥质海底，水深约20至500米。"
+        },
+        "diet": {
+          "en": "An omnivore that eats plant material, carcasses and various bottom-dwelling animals.",
+          "zh-Hans": "属于杂食动物，会吃植物性物质、动物尸体和多种底栖动物。",
+          "zh-Hant": "属于杂食动物，会吃植物性物质、动物尸体和多种底栖动物。"
+        },
+        "curiosity": {
+          "en": "It is the largest living arthropod by leg span; it can camouflage its shell with sponges and algae.",
+          "zh-Hans": "按足展计算，它是现存最大的节肢动物；还能用海绵和藻类伪装甲壳。",
+          "zh-Hant": "按足展计算，它是现存最大的节肢动物；还能用海绵和藻类伪装甲壳。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_japanese_spider_crab"
+        ],
+        "diet": [
+          "species_japanese_spider_crab"
+        ],
+        "curiosity": [
+          "species_japanese_spider_crab"
+        ]
+      }
     },
     "jellyfish": {
       "group": "jelly",
