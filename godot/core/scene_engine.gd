@@ -116,6 +116,9 @@ func refresh() -> void:
 	if key!=last_key or missing.any(func(id: String) -> bool: return sim.installed_specs.has(id)):
 		apply(scene)
 		last_key=key
+	else:
+		active=scene.duplicate(true)
+		visual=active.visual
 	var p: Dictionary=state.get("preview",{})
 	var next_preview: Dictionary={}
 	if float(p.get("until",0))>Time.get_unix_time_from_system() and valid(p.get("scene")) and manual_id.is_empty():

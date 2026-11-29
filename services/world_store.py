@@ -86,8 +86,23 @@ class WorldStore:
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             data=dict(data)
-            if initial and (self.db.execute("SELECT 1 FROM snapshots LIMIT 1").fetchone() or not data.get("bootstrap")):
-                raise ValueError("initial world already exists or missing bootstrap record")
+            if initial:
+                if self.db.execute("SELECT 1 FROM snapshots LIMIT 1").fetchone():
+                    raise ValueError("initial world already exists")
+                # Compare the immutable owner-confirmed request and population
+                # inside the same transaction as the first snapshot.
+                from .bootstrap import Bootstrap
+                pending=Bootstrap(self.root).pending()
+                record=data.get("bootstrap")
+                if not pending or not isinstance(record,dict) or {k:v for k,v in record.items() if k!="seedSpecies"}!=pending:
+                    raise ValueError("initial world does not match request")
+                from .ocean_catalog import query
+                seed=query({"op":"ocean_biome","biomeId":pending["config"]["biomeId"]})["biome"]["seedPopulation"]
+                from collections import Counter
+                if Counter(c["spec"]["id"] for c in data["world"]["creatures"])!=Counter(seed) or sorted(record.get("seedSpecies",[]))!=sorted(seed):
+                    raise ValueError("initial population mismatch")
+                if data["life"]["mode"]!=pending["config"]["mode"] or data["life"]["time_scale"]!=pending["config"]["timeScale"]:
+                    raise ValueError("initial life policy mismatch")
             if archive_source is None and "archiveCandidates" in data:
                 previous=self.load()
                 if previous and previous["recovered"]:
