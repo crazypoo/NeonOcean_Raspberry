@@ -509,7 +509,12 @@ func _draw() -> void:
 				tint=Color("#FF996B")
 			draw_arc(site.pos,float(site.radius),0,TAU,48,Color(tint,0.45),1.6,true)
 	for item in render_world.ecology.detritus:
-		draw_circle(item.pos,clampf(float(item.amount)*1.2,1.0,5.0),Color("#9B8660"),true)
+		if item.get("kind","")=="feces":
+			var radius:=clampf(sqrt(float(item.amount))*2.4,1.8,6.0)
+			draw_circle(item.pos,radius,Color("#A67D49"),true)
+			draw_circle(item.pos+Vector2(radius*0.8,-radius*0.7),radius*0.6,Color("#B38B58"),true)
+		else:
+			draw_circle(item.pos,clampf(float(item.amount)*1.2,1.0,5.0),Color("#9B8660"),true)
 	for food in render_world.foods:
 		var c := Color("#FFDC72")
 		draw_circle(food.pos, 6.0, Color(c, 0.12))

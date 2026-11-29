@@ -28,7 +28,22 @@ func _initialize() -> void:
 	check(b.production>0.0 and b.consumed>0.0,"production and uptake")
 	check(b.stocks.size()==6,"six resource stocks")
 	check(b.stock_imported==0.0,"closed policy forbids resource imports")
-	check(sim.life.deaths>0,"natural lifecycle produces deaths")
+	var whale: Dictionary={}
+	for individual in sim.creatures:
+		if individual.spec.shape=="whale":
+			whale=individual
+			break
+	check(not whale.is_empty(),"whale survives one hour")
+	if not whale.is_empty():
+		whale.age_seconds=float(sim.life.profile(whale)[2])*1.2
+		sim.life.step(sim)
+		check(sim.life.lineage[whale.uuid].death_at!=null,"natural old-age death retained")
+	var animal: Dictionary=sim.creatures[0]
+	b.queue_waste(animal,1.0)
+	animal.next_excretion=1.0
+	sim.ecology.clock=120.0
+	b.release_waste(animal,sim.ecology)
+	check(b.excretions>0 and b.fecal_mass>0 and sim.ecology.detritus.any(func(item:Dictionary)->bool: return item.get("kind")=="feces"),"fecal resource release")
 	b.set_flags(5)
 	b.stocks.forage=0.0
 	b.clock=50.0

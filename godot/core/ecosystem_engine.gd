@@ -90,13 +90,15 @@ static func eats(predator: Dictionary, prey: Dictionary) -> bool:
 static func dangerous(predator: Dictionary, prey: Dictionary) -> bool:
 	return eats(predator,prey) and not FILTER_FEEDERS.has(predator.spec.shape) and not PRODUCERS.has(prey.spec.shape) and not Behavior.ANCHORED.has(predator.spec.shape)
 
-func add_waste(pos: Vector2, amount: float) -> void:
+func add_waste(pos: Vector2, amount: float,kind: String="detritus") -> void:
 	if not environment_enabled or amount<=0.0:
 		return
 	if detritus.size()>=MAX_DETRITUS:
 		nutrients = minf(100.0,nutrients+amount*0.3)
 		return
-	detritus.append({"pos":Vector2(clampf(pos.x,12.0,1268.0),clampf(pos.y,35.0,690.0)),"amount":minf(25.0,amount)})
+	detritus.append({"pos":Vector2(clampf(pos.x,12.0,1268.0),clampf(pos.y,35.0,690.0)),"amount":minf(25.0,amount),"kind":kind})
+	if amount>25.0:
+		nutrients=minf(100.0,nutrients+(amount-25.0)*0.3)
 
 func waste_total() -> float:
 	var total := 0.0
@@ -209,6 +211,8 @@ func step(sim, dt: float = STEP) -> void:
 	if water_accumulator>=10.0:
 		water_accumulator-=10.0
 		if environment_enabled:
+			for c in sim.creatures:
+				balance.release_waste(c,self)
 			update_water(sim)
 			if sim.life.mode=="natural":
 				balance.step(sim,self)
@@ -308,6 +312,7 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 			hunt_cooldown[member.uuid]=clock+(combat.attack_interval() if combat.is_large_encounter(predator,prey) else 5.0)
 			if sim.life.mode!="natural":
 				member.satiety=minf(100.0,float(member.satiety)+9.0)
+				balance.queue_waste(member,0.2)
 			elif lethal and float(prey.health)<=0.0:
 				balance.capture(member,prey,1.0/float(members.size()))
 			member.energy=maxf(0.0,float(member.energy)-4.0)

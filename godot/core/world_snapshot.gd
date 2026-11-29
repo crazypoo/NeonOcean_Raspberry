@@ -1,5 +1,6 @@
 extends RefCounted
 ## JSON-safe explicit snapshot. Vector2 encoded as tagged arrays; RNG state as decimal string.
+const Life=preload("res://core/life_engine.gd")
 const WORLD_FIELDS := ["creatures","foods","elapsed","consumed","next_id","installed_specs","current"]
 const LIFE_FIELDS := ["clock","accumulator","mode","time_scale","breeding_enabled","genetics_enabled","natural_death","mutation_rate","pairs","broods","lineage","births","deaths","mutations","events"]
 const ECO_FIELDS := ["clock","accumulator","water_accumulator","social_accumulator","hunt_cooldown","hunt_targets","pack_targets","guard_targets","detritus","oxygen","quality","nutrients","temperature","salinity","aeration","light","captures","cooperative_captures","scavenged","symbioses","predation_enabled","lethal_predation","territory_enabled","symbiosis_enabled","environment_enabled"]
@@ -75,7 +76,7 @@ static func capture(sim,scenes) -> Dictionary:
 	world.population_receipts=encode(sim.population_receipts)
 	var life:=capture_fields(sim.life,LIFE_FIELDS)
 	life.rng=str(sim.life.rng.state)
-	return {"schemaVersion":1,"archiveCandidates":archive_candidates(sim),"balance":sim.ecology.balance.state(),"foodWeb":sim.ecology.DIET,"world":world,"life":life,"ecology":capture_fields(sim.ecology,ECO_FIELDS),"territory":capture_fields(sim.ecology.territory,TERRITORY_FIELDS),"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(sim.ecology.social.relations)},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
+	return {"schemaVersion":1,"lifeProfileVersion":2,"archiveCandidates":archive_candidates(sim),"balance":sim.ecology.balance.state(),"foodWeb":sim.ecology.DIET,"world":world,"life":life,"ecology":capture_fields(sim.ecology,ECO_FIELDS),"territory":capture_fields(sim.ecology.territory,TERRITORY_FIELDS),"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(sim.ecology.social.relations)},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
 
 static func has_fields(data: Dictionary,fields: Array) -> bool:
 	for field in fields:
@@ -154,6 +155,9 @@ static func restore(sim,data: Dictionary) -> bool:
 	sim.population_receipts=receipts
 	sim.population_revision=int(rev)
 	apply_fields(sim.life,l,LIFE_FIELDS)
+	if data.get("lifeProfileVersion",1)==1:
+		for c in sim.creatures:
+			Life.migrate_legacy_age(c)
 	apply_fields(sim.ecology,e,ECO_FIELDS)
 	apply_fields(sim.ecology.territory,t,TERRITORY_FIELDS)
 	sim.ecology.social.relations=decode(data.social.relations)

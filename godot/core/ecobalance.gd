@@ -26,6 +26,8 @@ var recycling:=0.0
 var consumed:=0.0
 var respiration:=0.0
 var stock_imported:=0.0
+var fecal_mass:=0.0
+var excretions:=0
 var immigrants:=0
 var last_migration:=0.0
 var last_sample:=0.0
@@ -68,6 +70,8 @@ func reset() -> void:
 	consumed=0.0
 	respiration=0.0
 	stock_imported=0.0
+	fecal_mass=0.0
+	excretions=0
 	immigrants=0
 	last_migration=0.0
 	last_sample=0.0
@@ -96,8 +100,26 @@ func grow(key: String,amount: float) -> float:
 	stocks[key]=float(stocks[key])+n
 	return n
 func feed(c: Dictionary,amount: float) -> void:
-	c.digest=minf(100.0,float(c.get("digest",0.0))+maxf(0.0,amount)/maxf(0.5,sqrt(biomass(c)))*8.0)
-	consumed+=maxf(0.0,amount)
+	var mass:=maxf(0.0,amount)
+	var assimilated:=mass*0.75
+	c.digest=minf(100.0,float(c.get("digest",0.0))+assimilated/maxf(0.5,sqrt(biomass(c)))*8.0)
+	queue_waste(c,mass*0.25)
+	consumed+=mass
+func queue_waste(c: Dictionary,amount: float) -> void:
+	c.gut_waste=clampf(float(c.get("gut_waste",0.0))+maxf(0.0,amount),0.0,25.0)
+func release_waste(c: Dictionary,eco) -> void:
+	var amount: float=float(c.get("gut_waste",0.0))
+	if amount<0.08 or eco.clock<float(c.get("next_excretion",0.0)):
+		return
+	if float(c.get("next_excretion",0.0))==0.0:
+		c.next_excretion=eco.clock+60.0+float(abs(int(str(c.uuid).hash()))%61)
+		return
+	var released:=minf(amount,4.0)
+	c.gut_waste=amount-released
+	c.next_excretion=eco.clock+60.0+float(abs(int(str(c.uuid).hash()))%61)
+	eco.add_waste(c.pos+Vector2(-float(c.dir)*8.0,8.0),released,"feces")
+	fecal_mass+=released
+	excretions+=1
 func digest(c: Dictionary) -> float:
 	var available:=float(c.get("digest",0.0))
 	var portion:=minf(available,0.25)
@@ -230,7 +252,7 @@ func step(sim,eco) -> void:
 		if history.size()>168:
 			history.pop_front()
 func state() -> Dictionary:
-	return {"stocks":stocks.duplicate(true),"clock":clock,"production":production,"recycling":recycling,"consumed":consumed,"respiration":respiration,"stockImported":stock_imported,"immigrants":immigrants,"lastMigration":last_migration,"lastSample":last_sample,"history":history.duplicate(true),"extinct":extinct.duplicate(true),"deathCauses":deaths.duplicate(true),"diseaseCases":disease_cases,"hazardKind":hazard_kind,"hazardUntil":hazard_until,"hazardCount":hazard_count}
+	return {"stocks":stocks.duplicate(true),"clock":clock,"production":production,"recycling":recycling,"consumed":consumed,"respiration":respiration,"stockImported":stock_imported,"fecalMass":fecal_mass,"excretions":excretions,"immigrants":immigrants,"lastMigration":last_migration,"lastSample":last_sample,"history":history.duplicate(true),"extinct":extinct.duplicate(true),"deathCauses":deaths.duplicate(true),"diseaseCases":disease_cases,"hazardKind":hazard_kind,"hazardUntil":hazard_until,"hazardCount":hazard_count}
 func restore(d: Dictionary) -> bool:
 	if not d.get("stocks") is Dictionary or d.stocks.size() not in [4,6]:
 		return false
@@ -253,6 +275,12 @@ func restore(d: Dictionary) -> bool:
 	if not (imported is int or imported is float) or not is_finite(float(imported)) or imported<0.0:
 		return false
 	stock_imported=float(imported)
+	for key in ["fecalMass","excretions"]:
+		var n: Variant=d.get(key,0)
+		if not (n is int or n is float) or not is_finite(float(n)) or n<0:
+			return false
+	fecal_mass=float(d.get("fecalMass",0))
+	excretions=int(d.get("excretions",0))
 	recycling=float(d.recycling)
 	consumed=float(d.consumed)
 	immigrants=int(d.immigrants)

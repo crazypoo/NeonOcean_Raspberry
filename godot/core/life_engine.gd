@@ -17,33 +17,48 @@ func apply_policy(a: int,b: int,c: int) -> void:
 	breeding_rate=clampi(b,0,2)
 	competition=clampi(c,0,2)
 const PROFILES := {
-	"fish": ["egg", 300, 3600, 25, 180, 2, 5],
-	"clownfish": ["egg", 360, 4200, 35, 220, 2, 4],
-	"seahorse": ["male_brood", 400, 4200, 55, 260, 2, 4],
-	"shark": ["live", 900, 9000, 180, 600, 1, 2],
-	"orca": ["live", 1200, 14400, 240, 900, 1, 1],
-	"whale": ["live", 1400, 18000, 300, 1200, 1, 1],
-	"humpback": ["live", 1200, 16000, 240, 900, 1, 1],
-	"pilot": ["live", 800, 9000, 150, 550, 1, 1],
-	"sperm": ["live", 1400, 18000, 300, 1200, 1, 1],
-	"dolphin": ["live", 900, 10000, 160, 600, 1, 1],
-	"seal": ["live", 800, 8500, 150, 550, 1, 1],
-	"turtle": ["egg", 1000, 16000, 180, 700, 2, 4],
-	"squid": ["egg", 240, 2400, 35, 180, 2, 4],
-	"octopus": ["egg", 300, 3000, 45, 240, 2, 4],
-	"shrimp": ["egg", 180, 2400, 20, 160, 2, 4],
-	"krill": ["egg", 160, 1800, 18, 140, 2, 3],
-	"crab": ["egg", 350, 4200, 40, 240, 2, 4],
-	"hermit": ["egg", 350, 4200, 45, 240, 2, 3],
-	"starfish": ["egg", 400, 6000, 60, 280, 1, 3],
-	"snail": ["egg", 300, 4200, 45, 220, 1, 3],
-	"jelly": ["egg", 220, 2400, 40, 180, 2, 3],
-	"coral": ["bud", 450, 12000, 70, 450, 1, 2],
-	"anemone": ["bud", 400, 10000, 60, 350, 1, 2],
-	"seaweed": ["bud", 300, 8000, 45, 300, 1, 2],
-	"phyto": ["bud", 120, 1800, 15, 120, 1, 2],
-	"zoo": ["egg", 150, 2200, 20, 140, 1, 3]
+	"fish": ["egg", 3600, 604800, 25, 180, 2, 5],
+	"clownfish": ["egg", 7200, 1209600, 35, 220, 2, 4],
+	"seahorse": ["male_brood", 7200, 1209600, 55, 260, 2, 4],
+	"shark": ["live", 43200, 3888000, 180, 600, 1, 2],
+	"orca": ["live", 86400, 6480000, 240, 900, 1, 1],
+	"whale": ["live", 86400, 7776000, 300, 1200, 1, 1],
+	"humpback": ["live", 86400, 6480000, 240, 900, 1, 1],
+	"pilot": ["live", 43200, 3888000, 150, 550, 1, 1],
+	"sperm": ["live", 86400, 7776000, 300, 1200, 1, 1],
+	"dolphin": ["live", 43200, 3888000, 160, 600, 1, 1],
+	"seal": ["live", 21600, 2592000, 150, 550, 1, 1],
+	"turtle": ["egg", 86400, 7776000, 180, 700, 2, 4],
+	"squid": ["egg", 3600, 432000, 35, 180, 2, 4],
+	"octopus": ["egg", 7200, 864000, 45, 240, 2, 4],
+	"shrimp": ["egg", 1800, 432000, 20, 160, 2, 4],
+	"krill": ["egg", 600, 172800, 18, 140, 2, 3],
+	"crab": ["egg", 7200, 1209600, 40, 240, 2, 4],
+	"hermit": ["egg", 7200, 1209600, 45, 240, 2, 3],
+	"starfish": ["egg", 7200, 1814400, 60, 280, 1, 3],
+	"snail": ["egg", 3600, 1209600, 45, 220, 1, 3],
+	"jelly": ["egg", 1800, 432000, 40, 180, 2, 3],
+	"coral": ["bud", 7200, 5184000, 70, 450, 1, 2],
+	"anemone": ["bud", 7200, 3888000, 60, 350, 1, 2],
+	"seaweed": ["bud", 3600, 1814400, 45, 300, 1, 2],
+	"phyto": ["bud", 120, 86400, 15, 120, 1, 2],
+	"zoo": ["egg", 300, 172800, 20, 140, 1, 3]
 }
+# Legacy growth thresholds for a one-time age migration. Reproduction retains
+# short game-time intervals independently of the companion lifespan.
+const LEGACY_AGE := {"fish":[300,3600],"clownfish":[360,4200],"seahorse":[400,4200],"shark":[900,9000],"orca":[1200,14400],"whale":[1400,18000],"humpback":[1200,16000],"pilot":[800,9000],"sperm":[1400,18000],"dolphin":[900,10000],"seal":[800,8500],"turtle":[1000,16000],"squid":[240,2400],"octopus":[300,3000],"shrimp":[180,2400],"krill":[160,1800],"crab":[350,4200],"hermit":[350,4200],"starfish":[400,6000],"snail":[300,4200],"jelly":[220,2400],"coral":[450,12000],"anemone":[400,10000],"seaweed":[300,8000],"phyto":[120,1800],"zoo":[150,2200]}
+static func migrate_legacy_age(c: Dictionary) -> void:
+	var previous: Array=LEGACY_AGE.get(c.spec.shape,LEGACY_AGE["fish"])
+	var p:=profile(c)
+	var age: float=maxf(0.0,float(c.age_seconds))
+	if c.stage=="juvenile":
+		c.age_seconds=minf(float(p[1])-1.0,age/float(previous[0])*float(p[1]))
+	else:
+		var relative:=clampf((age-float(previous[0]))/maxf(1.0,float(previous[1])-float(previous[0])),0.0,0.65)
+		c.age_seconds=float(p[1])+relative*(float(p[2])-float(p[1]))
+		c.stage="adult"
+	# No resurrection or change of UUID, genome, health, parents or event history.
+
 var rng := RandomNumberGenerator.new()
 var clock: float = 0.0
 var accumulator: float = 0.0
@@ -121,6 +136,8 @@ func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, gener
 	c.brooding = false
 	c.resting = false
 	c.last_life_event = -1000.0
+	c.gut_waste=0.0
+	c.next_excretion=0.0
 	lineage[uid] = {"uuid":uid, "species_id":c.spec.id, "parents":parents.duplicate(), "children":[], "generation":generation, "born_at":clock if child else null, "sex":sex, "genome":c.genome.duplicate(true), "death_at":null}
 	for parent in parents:
 		if lineage.has(parent):
@@ -261,9 +278,9 @@ func step(sim) -> void:
 			c.resting = false
 		c.energy = clampf(float(c.energy)+(0.65 if c.resting or passive or c.action=="combat_rest" else (-0.32 if c.action in ["escape","pursuit","defend","intervene","combat_retreat"] else (0.12 if mode=="pet" and c.action in ["cruise","territory","courtship","follow","combat_rest"] else -0.04))),0.0,100.0)
 		if float(c.satiety)<12.0 or float(c.stress)>85.0:
-			c.health = maxf(0.0,float(c.health)-0.15)
+			c.health = maxf(0.0,float(c.health)-(0.002 if mode=="natural" else 0.15))
 		elif float(c.satiety)>60.0:
-			c.health = minf(100.0,float(c.health)+(0.18 if mode=="pet" else 0.08))
+			c.health = minf(100.0,float(c.health)+(0.18 if mode=="pet" else 0.015))
 		if float(c.satiety)<20.0 and clock-float(c.last_life_event)>60.0:
 			c.last_life_event = clock
 			emit(sim,"creature.life.hungry",c,"Hungry!")
