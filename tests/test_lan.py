@@ -12,6 +12,16 @@ class LANTests(unittest.TestCase):
         b=t.issue("/a","member")
         now[0]=601
         with self.assertRaises(ValueError): t.resolve(b)
+    def test_scoped_settings_cannot_write_through_read_endpoint(self):
+        import json,uuid
+        read={"op":"world_setting","kind":"mode"}
+        write=dict(read,frame="01010100000000",worldId="legacy",worldEpoch=1)
+        self.assertEqual(validate_request("scene",json.dumps(read).encode()),read)
+        with self.assertRaises(ValueError): validate_request("scene",json.dumps(write).encode())
+        envelope={"requestId":str(uuid.uuid4()),"command":write}
+        self.assertEqual(validate_request("scene-write",json.dumps(envelope).encode()),envelope)
+        with self.assertRaises(ValueError): validate_request("scene-write",json.dumps(dict(envelope,command=read)).encode())
+
     def test_read_allowlist(self):
         self.assertEqual(validate_request("device",b'{"op":"status"}'),{"op":"status"})
         self.assertEqual(validate_request("scene",b'{"op":"population_list"}'),{"op":"population_list"})
