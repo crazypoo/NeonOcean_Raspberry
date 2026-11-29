@@ -40,6 +40,12 @@ class SceneTests(unittest.TestCase):
         self.assertTrue(self.scenes.command({"op":"population_add","speciesId":"orca","count":1,"revision":0,"request":"00000000-0000-4000-8000-000000000001"})["ok"])
         self.assertEqual(self.scenes.state["revision"],0)
         self.assertEqual(len(engine.calls),3)
+        policy={"op":"population_policy","policy":"free","revision":1,"request":"00000000-0000-4000-8000-000000000002"}
+        self.assertTrue(self.scenes.command(policy.copy())["ok"])
+        self.assertEqual(engine.calls[-1],policy)
+        with self.assertRaises(ValueError): self.scenes.command(dict(policy,policy="anything"))
+        with self.assertRaises(ValueError): self.scenes.command(dict(policy,revision=True))
+        self.assertEqual(self.scenes.state["revision"],0)
 
     def test_presets_and_validation(self):
         self.assertEqual(len(self.scenes.catalog()),7)
