@@ -31,6 +31,13 @@ func _initialize() -> void:
 			push_error("low-memory pose quantization")
 			quit(1)
 			return
+	for stride in [3,4]:
+		cache.frame_stride=stride
+		for frame in range(Cache.FRAMES):
+			if cache.quantize_frame(frame)!=frame-frame%stride:
+				push_error("pressure pose quantization")
+				quit(1)
+				return
 	cache.frame_stride=1
 	for frame in range(Cache.FRAMES):
 		if cache.quantize_frame(frame)!=frame:

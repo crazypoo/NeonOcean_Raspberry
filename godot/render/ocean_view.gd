@@ -51,6 +51,12 @@ var graphics_timer:=0.0
 var requested_quality: int=0
 var requested_scale:=1.0
 var requested_dynamic:=false
+var requested_atlas:=false
+var base_cache_stride:=1
+var memory_level:=0
+var memory_available_kib: int=-1
+var memory_total_kib: int=0
+var memory_swap_kib: int=0
 var thermal_cache_counter:=0
 var thermal_level:=0
 var temperature_tenths: int=-32768
@@ -106,10 +112,15 @@ func _ready() -> void:
 	initialized=true
 	render_world=pipeline.snapshot() if async_sim else sim
 	cached_renderer=OS.get_environment("NEONOCEAN_RENDERER")!="vector" and DisplayServer.get_name()!="headless"
-	creature_cache.frame_stride=2 if OS.get_environment("NEONOCEAN_LOW_MEMORY")=="1" else 1
+	base_cache_stride=2 if OS.get_environment("NEONOCEAN_LOW_MEMORY")=="1" else 1
+	var stride_setting:=OS.get_environment("NEONOCEAN_CACHE_STRIDE")
+	if stride_setting.is_valid_int():
+		base_cache_stride=clampi(int(stride_setting),1,4)
+	creature_cache.frame_stride=base_cache_stride
+	requested_atlas=OS.get_environment("NEONOCEAN_ATLAS")=="1"
 	if cached_renderer:
 		ambient_ready=ambient.prepare()
-		creature_cache.atlas_enabled=OS.get_environment("NEONOCEAN_ATLAS")=="1"
+		creature_cache.atlas_enabled=requested_atlas
 		batch_creatures=OS.get_environment("NEONOCEAN_BATCH_CREATURES")!="0" and not creature_cache.atlas_enabled
 		if OS.get_environment("NEONOCEAN_GPU_WEEDS")!="0":
 			weed_layer=WeedLayer.new()
@@ -171,9 +182,9 @@ func _process(delta: float) -> void:
 	if cached_renderer and not creature_cache.failed and (thermal_level<2 or thermal_cache_counter==0):
 		creature_cache.build_one()
 	quality.sample(wall_delta)
-	if thermal_level>0:
+	if thermal_level>0 or memory_level>0:
 		quality.tier=0
-	if dynamic_scale_enabled and thermal_level==0:
+	if dynamic_scale_enabled and thermal_level==0 and memory_level==0:
 		var adjusted: float=dynamic_scale.sample(wall_delta,internal_scale,quality.target_fps(),float(draw_us+sim_frame_us)/1000.0)
 		if not is_equal_approx(adjusted,internal_scale):
 			apply_internal_scale(adjusted)
@@ -283,24 +294,37 @@ func poll_graphics() -> void:
 				requested_quality=q
 				requested_scale=[0.375,0.5,0.75,1.0][res]
 				requested_dynamic=d.dynamic
-				if cached_renderer and creature_cache.atlas_enabled!=d.atlas:
-					creature_cache.atlas_enabled=d.atlas
-					creature_cache.active_tier=-1
-					batch_creatures=OS.get_environment("NEONOCEAN_BATCH_CREATURES")!="0" and not d.atlas
+				requested_atlas=d.atlas
 				changed=true
 	var old_level:=thermal_level
+	var old_memory_level:=memory_level
 	if not runtime_dir.is_empty():
 		var heat:=read_small_json(runtime_dir.path_join("thermal.json"))
 		if not heat.is_empty():
 			thermal_level=clampi(int(heat.get("level",0)),0,2)
 			temperature_tenths=int(heat.get("temperatureTenths",-32768))
 			throttled_flags=int(heat.get("throttled",0))
-	if changed or old_level!=thermal_level:
-		quality.automatic=requested_quality==0 and thermal_level==0
-		quality.tier=0 if thermal_level>0 else (0 if requested_quality==0 else requested_quality-1)
+		var memory:=read_small_json(runtime_dir.path_join("memory.json"))
+		if not memory.is_empty():
+			memory_level=clampi(int(memory.get("level",0)),0,2)
+			memory_available_kib=int(memory.get("availableKiB",-1))
+			memory_total_kib=int(memory.get("totalKiB",0))
+			memory_swap_kib=int(memory.get("swapUsedKiB",0))
+	if changed or old_level!=thermal_level or old_memory_level!=memory_level:
+		var pressure:=maxi(thermal_level,memory_level)
+		quality.automatic=requested_quality==0 and pressure==0
+		quality.tier=0 if pressure>0 else (0 if requested_quality==0 else requested_quality-1)
+		var stride:=maxi(base_cache_stride,4 if memory_level==2 else 3 if memory_level==1 else 1)
+		var atlas:=requested_atlas and memory_level==0
+		if creature_cache.frame_stride!=stride or creature_cache.atlas_enabled!=atlas:
+			creature_cache.clear_cache()
+			decor_textures.textures.clear()
+			creature_cache.frame_stride=stride
+			creature_cache.atlas_enabled=atlas
+			batch_creatures=cached_renderer and OS.get_environment("NEONOCEAN_BATCH_CREATURES")!="0" and not atlas
 		dynamic_scale.maximum=requested_scale
-		dynamic_scale_enabled=requested_dynamic and thermal_level==0 and DisplayServer.get_name()!="headless"
-		apply_internal_scale(minf(requested_scale,0.375) if thermal_level==2 else minf(requested_scale,0.5) if thermal_level==1 else requested_scale)
+		dynamic_scale_enabled=requested_dynamic and pressure==0 and DisplayServer.get_name()!="headless"
+		apply_internal_scale(minf(requested_scale,0.375) if pressure==2 else minf(requested_scale,0.5) if pressure==1 else requested_scale)
 
 func apply_internal_scale(value: float) -> void:
 	internal_scale=value
@@ -347,7 +371,7 @@ func write_health() -> void:
 	var file:=FileAccess.open(runtime_dir.path_join("health.tmp"),FileAccess.WRITE)
 	if file==null:
 		return
-	file.store_string(JSON.stringify({"combatRevision":combat_revision,"combatEnabled":render_world.life.mode!="view" and (render_world.ecology.get("predation_enabled",true) if async_sim else sim.ecology.predation_enabled) and render_world.ecology.combat.intensity>0,"combatIntensity":render_world.ecology.combat.intensity,"combatStrikes":render_world.ecology.combat.strikes,"combatDefenses":render_world.ecology.combat.defenses,"combatInterventions":render_world.ecology.combat.interventions,"ecologyRevision":ecology_revision,"lifeMode":render_world.life.mode,"lifeClock":render_world.life.clock,"breedingEnabled":render_world.life.breeding_enabled,"territoryEnabled":render_world.ecology.territory_enabled,"courtshipPairs":render_world.life.pairs.size(),"broods":render_world.life.broods.size(),"births":render_world.life.births,"clashes":render_world.ecology.territory.clashes,"graphicsRevision":graphics_revision,"atlasEnabled":creature_cache.atlas_enabled,"thermalLevel":thermal_level,"temperatureTenths":temperature_tenths,"throttled":throttled_flags,"nativeExtended":render_world.extended_backend,"nativeBackend":render_world.native_backend,"snapshotMs":float(render_world.snapshot_us)/1000.0,"foodIndexMs":float(render_world.food_index_us)/1000.0,"behaviorMs":float(render_world.behavior_us)/1000.0,"integrationMs":float(render_world.integration_us)/1000.0,"nativeMs":float(render_world.native_us)/1000.0,"fps":quality.fps,"asyncSimulation":async_sim,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":render_world.creatures.size(),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(render_world.tick_us)/1000.0,"movementMs":float(render_world.movement_us)/1000.0,"ecologyMs":float(render_world.ecology_us)/1000.0,"lifeMs":float(render_world.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"parallelNeighbors":render_world.parallel_neighbors,"neighborMs":float(render_world.neighbor_solver.worker_us)/1000.0,"decisionInterval":render_world.decision_interval,"decisionEvaluated":render_world.neighbor_solver.evaluated,"foodQueryMs":float(render_world.food_query_us)/1000.0,"pursuitMs":float(render_world.pursuit_us)/1000.0,"internalScale":internal_scale,"dynamicScale":dynamic_scale_enabled,"lowMemory":creature_cache.frame_stride==2,"cacheFrameStride":creature_cache.frame_stride,"atlasPages":creature_cache.atlas_pages.size(),"snapshotPublishMs":float(publish_us)/1000.0,"creatureBatches":sprite_batch.batches,"spriteInstances":sprite_batch.instances,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
+	file.store_string(JSON.stringify({"combatRevision":combat_revision,"combatEnabled":render_world.life.mode!="view" and (render_world.ecology.get("predation_enabled",true) if async_sim else sim.ecology.predation_enabled) and render_world.ecology.combat.intensity>0,"combatIntensity":render_world.ecology.combat.intensity,"combatStrikes":render_world.ecology.combat.strikes,"combatDefenses":render_world.ecology.combat.defenses,"combatInterventions":render_world.ecology.combat.interventions,"ecologyRevision":ecology_revision,"lifeMode":render_world.life.mode,"lifeClock":render_world.life.clock,"breedingEnabled":render_world.life.breeding_enabled,"territoryEnabled":render_world.ecology.territory_enabled,"courtshipPairs":render_world.life.pairs.size(),"broods":render_world.life.broods.size(),"births":render_world.life.births,"clashes":render_world.ecology.territory.clashes,"graphicsRevision":graphics_revision,"atlasEnabled":creature_cache.atlas_enabled,"thermalLevel":thermal_level,"temperatureTenths":temperature_tenths,"throttled":throttled_flags,"nativeExtended":render_world.extended_backend,"nativeBackend":render_world.native_backend,"snapshotMs":float(render_world.snapshot_us)/1000.0,"foodIndexMs":float(render_world.food_index_us)/1000.0,"behaviorMs":float(render_world.behavior_us)/1000.0,"integrationMs":float(render_world.integration_us)/1000.0,"nativeMs":float(render_world.native_us)/1000.0,"fps":quality.fps,"asyncSimulation":async_sim,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":render_world.creatures.size(),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(render_world.tick_us)/1000.0,"movementMs":float(render_world.movement_us)/1000.0,"ecologyMs":float(render_world.ecology_us)/1000.0,"lifeMs":float(render_world.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"parallelNeighbors":render_world.parallel_neighbors,"neighborMs":float(render_world.neighbor_solver.worker_us)/1000.0,"decisionInterval":render_world.decision_interval,"decisionEvaluated":render_world.neighbor_solver.evaluated,"foodQueryMs":float(render_world.food_query_us)/1000.0,"pursuitMs":float(render_world.pursuit_us)/1000.0,"internalScale":internal_scale,"dynamicScale":dynamic_scale_enabled,"memoryLevel":memory_level,"memoryAvailableKiB":memory_available_kib,"memoryTotalKiB":memory_total_kib,"memorySwapUsedKiB":memory_swap_kib,"lowMemory":creature_cache.frame_stride>1,"cacheFrameStride":creature_cache.frame_stride,"atlasPages":creature_cache.atlas_pages.size(),"snapshotPublishMs":float(publish_us)/1000.0,"creatureBatches":sprite_batch.batches,"spriteInstances":sprite_batch.instances,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
 	file.close()
 	DirAccess.rename_absolute(runtime_dir.path_join("health.tmp"),runtime_dir.path_join("health.json"))
 
@@ -586,7 +610,7 @@ func _draw() -> void:
 		var size:=clampi(ceili(11.0/screen_scale),16,34)
 		pos += Vector2(-font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x * 0.5, -35.0 - float(event.age) * 16.0)
 		draw_string(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(tint, 1.0 - float(event.age) / 1.6))
-	if debug_visible and get_window().size.x<700:
+	if debug_visible and (get_window().size.x<=800 or get_window().size.y<=480):
 		draw_string(font,Vector2(16,34),"FPS %d | %s | pop %d" % [Engine.get_frames_per_second(),Quality.NAMES[quality.tier],render_world.creatures.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,30,Color.WHITE)
 		draw_string(font,Vector2(16,70),"Birth %d | brood %d | clash %d" % [render_world.life.births,render_world.life.broods.size(),render_world.ecology.territory.clashes],HORIZONTAL_ALIGNMENT_LEFT,-1,30,Color.WHITE)
 	elif debug_visible:
@@ -595,7 +619,7 @@ func _draw() -> void:
 		draw_string(font,Vector2(16,73),"Water O2 %.0f | quality %.0f | nutrients %.0f | captures %d | clashes %d | relations %d" % [render_world.ecology.oxygen,render_world.ecology.quality,render_world.ecology.nutrients,render_world.ecology.captures,render_world.ecology.territory.clashes,(int(render_world.ecology.relation_count) if async_sim else sim.ecology.social.relations.size())],HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color.WHITE)
 
 	draw_pairing()
-	if debug_visible:
+	if debug_visible and get_window().size.x>800 and get_window().size.y>480:
 		draw_string(ThemeDB.fallback_font,Vector2(16,105),"Tick %.1f ms | Sim %.1f ms | Draw CPU %.1f ms | Lost %.1fs" % [float(render_world.tick_us)/1000.0,float(sim_frame_us)/1000.0,float(draw_us)/1000.0,dropped_sim_seconds],HORIZONTAL_ALIGNMENT_LEFT,-1,22,Color.WHITE)
 	draw_us=Time.get_ticks_usec()-draw_started
 

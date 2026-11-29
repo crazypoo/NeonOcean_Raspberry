@@ -9,26 +9,19 @@ import time
 from pathlib import Path
 from services.neonpack import atomic_json
 from .thermal import Thermal
+from .memory_pressure import MemoryPressure, read_meminfo
 
 def configure_memory_profile(env, meminfo=None):
     """Conservative defaults for boards with up to 2 GiB installed RAM.
     Explicit operator settings win; no changes to simulation or stored world.
     """
-    if meminfo is None:
-        try:
-            meminfo=Path("/proc/meminfo").read_text()
-        except OSError:
-            meminfo=""
-    total=0
-    for line in meminfo.splitlines():
-        if line.startswith("MemTotal:"):
-            try: total=int(line.split()[1])
-            except (IndexError,ValueError): pass
-            break
+    total=read_meminfo(meminfo).get("MemTotal",0)
     if 0<total<=2*1024*1024:
         env.setdefault("NEONOCEAN_LOW_MEMORY","1")
     if env.get("NEONOCEAN_LOW_MEMORY")=="1":
-        env.setdefault("NEONOCEAN_INTERNAL_SCALE","0.5")
+        tiny=0<total<=1024*1024
+        env.setdefault("NEONOCEAN_INTERNAL_SCALE","0.375" if tiny else "0.5")
+        env.setdefault("NEONOCEAN_CACHE_STRIDE","3" if tiny else "2")
         env.setdefault("NEONOCEAN_DYNAMIC_SCALE","1")
         env.setdefault("NEONOCEAN_ATLAS","0")
 
@@ -75,10 +68,12 @@ def run(ble=False,headless=False,extra=()):
             started_wall=time.time()
             health=Path(runtime)/"health.json"
             thermal=Thermal()
+            memory=MemoryPressure()
             next_thermal=0.0
             while not stopping:
                 if time.monotonic()>=next_thermal:
                     next_thermal=time.monotonic()+2
+                    atomic_json(Path(runtime)/"memory.json",memory.sample())
                     if env.get("NEONOCEAN_PI_PROFILE")=="1":
                         atomic_json(Path(runtime)/"thermal.json",thermal.read())
                 marker=Path(runtime)/"software-restart"

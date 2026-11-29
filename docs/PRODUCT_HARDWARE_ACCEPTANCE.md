@@ -1,0 +1,19 @@
+# Product hardware acceptance (MEM/HW)
+
+No board is certified by this document alone. Use Raspberry Pi OS 64-bit or a compatible ARM64 Linux desktop, Godot 4.3+ Compatibility renderer, hardware GL, BlueZ and Wi-Fi. Native motion is optional; rebuild for the actual board.
+
+| Target | Profile | Status |
+|---|---|---|
+| Pi 4B 2 GB | 640×360, six poses, dynamic scale | Hardware soak pending |
+| Pi 4B 1 GB | 480×270, four poses, dynamic scale | Hardware soak pending |
+| Orange Pi 3B RK3566 | Linux ARM64, Mesa hardware GL, BlueZ | Port verification pending |
+| 800×480 HDMI | compact debug overlay, same logical coordinates | physical display verification pending |
+
+The supervisor reads Linux MemAvailable every two seconds. Warning/critical levels lower render scale and animation poses and clear existing caches on transitions. Restore after 30 seconds of sufficient available memory. No population or ecology rules change.
+
+## Hardware checks
+
+1. Run `python3 -m deployment.diagnostics` and `python3 -m deployment.perf_probe`. Confirm hardware renderer, not llvmpipe or softpipe, and inspect memory pressure.
+2. Verify fullscreen HDMI at 800×480 and pairing text, feeding coordinate mapping, BLE binding and Wi-Fi transport.
+3. Verify all scenes, 100-individual stress world, resource/software OTA and persistence recovery. Use a disposable test world; do not overwrite household world.
+4. With the graphical supervised service running, use `python3 -m deployment.soak_test --hours 72 --interval 10 --output soak.jsonl`. It does not launch or restart the service and exits nonzero on detected failures. Inspect dropped simulation seconds, swap growth, RSS externally, temperature and FPS; perform actual interaction tests. A short run is not a 72-hour certification.

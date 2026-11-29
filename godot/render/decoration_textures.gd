@@ -5,9 +5,13 @@ const STATIC_KINDS=["cave","shell","rock","wreck","chest"]
 var geometry=Geometry.new()
 var raster=Cache.new()
 var textures: Dictionary={}
+var active_tier: int=-1
 func get_texture(kind: String,tier: int) -> Texture2D:
 	if not STATIC_KINDS.has(kind):
 		return null
+	if active_tier!=tier:
+		textures.clear()
+		active_tier=tier
 	var key: String="%s:%d" % [kind,tier]
 	if textures.has(key):
 		return textures[key]

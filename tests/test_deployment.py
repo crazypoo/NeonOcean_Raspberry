@@ -7,13 +7,15 @@ from types import SimpleNamespace
 from deployment.switch_release import switch
 from deployment.diagnostics import collect
 from deployment.supervisor import configure_memory_profile
+from deployment.memory_pressure import MemoryPressure
 
 class DeploymentTests(unittest.TestCase):
     def test_low_memory_defaults(self):
         for total in (420000, 950000, 1900000, 2097152):
             env={}
             configure_memory_profile(env, f"MemTotal: {total} kB\n")
-            self.assertEqual(env, {"NEONOCEAN_LOW_MEMORY":"1","NEONOCEAN_INTERNAL_SCALE":"0.5",
+            self.assertEqual(env, {"NEONOCEAN_LOW_MEMORY":"1","NEONOCEAN_INTERNAL_SCALE":"0.375" if total<=1048576 else "0.5",
+                                   "NEONOCEAN_CACHE_STRIDE":"3" if total<=1048576 else "2",
                                    "NEONOCEAN_DYNAMIC_SCALE":"1","NEONOCEAN_ATLAS":"0"})
         for sample in ("", "MemTotal: bad kB", "MemTotal: 3900000 kB"):
             env={}
@@ -27,6 +29,18 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(env["NEONOCEAN_ATLAS"],"1")
         self.assertEqual(env["NEONOCEAN_DYNAMIC_SCALE"],"0")
         self.assertEqual(env["NEONOCEAN_INTERNAL_SCALE"],"0.75")
+
+    def test_memory_hysteresis(self):
+        m=MemoryPressure()
+        def sample(available):
+            return m.sample(f"MemTotal: 1000000 kB\nMemAvailable: {available} kB\n")["level"]
+        self.assertEqual(sample(100000),1)
+        self.assertEqual(sample(40000),2)
+        self.assertEqual(m.sample("")["level"],2)
+        for _ in range(14):
+            self.assertEqual(sample(400000),2)
+        self.assertEqual(sample(400000),0)
+        self.assertEqual(sample(500000),0)
 
     def test_release_switch_rollback(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -30,15 +30,20 @@ func frequency(shape: String) -> float:
 		return 12.0
 	return 7.0
 
+func clear_cache() -> void:
+	textures.clear()
+	stripe_textures.clear()
+	pending.clear()
+	atlas_pages.clear()
+	atlas_regions.clear()
+	atlas_count=0
+	resolved_key=""
+	active_tier=-1
+
 func request(shape: String,frame: int,tier: int) -> Texture2D:
 	frame=quantize_frame(frame)
 	if active_tier!=tier:
-		textures.clear()
-		stripe_textures.clear()
-		pending.clear()
-		atlas_pages.clear()
-		atlas_regions.clear()
-		atlas_count=0
+		clear_cache()
 		active_tier=tier
 	var key: String="%s:%d:%d" % [shape,frame,tier]
 	if textures.has(key):
@@ -107,7 +112,7 @@ func svg_for(strokes: Array[Dictionary],tier: int,stripes: bool) -> String:
 	return svg+"</svg>"
 
 func quantize_frame(frame: int) -> int:
-	var stride:=clampi(frame_stride,1,2)
+	var stride:=clampi(frame_stride,1,4)
 	return posmod(frame,FRAMES)-posmod(frame,stride)
 
 func frame_for(shape: String,time: float,phase: float) -> int:
