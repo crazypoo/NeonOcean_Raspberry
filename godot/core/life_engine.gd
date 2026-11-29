@@ -385,12 +385,18 @@ static func breeding_habitat(c: Dictionary, eco) -> bool:
 	var kind:String=reproductive_policy(c)[1]
 	if kind!="water" and (not eco.environment_enabled or not eco.habitat.nursery_for(c.spec,kind)):
 		return false
-	# Maintain compatibility for unknown custom species; existing built-in
-	# generic profiles use water quality gates but lack regional thermal data.
-	if not Balance.REGIONAL_PROFILES.has(str(c.spec.id)):
-		return float(eco.oxygen)>=40.0 and float(eco.quality)>=45.0
-	var p:=Balance.profile(c)
-	return float(eco.temperature)>=float(p[3]) and float(eco.temperature)<=float(p[4]) and float(eco.oxygen)>=40.0 and float(eco.quality)>=45.0
+	# Retain old strict-mode generic profile behavior; mixed worlds require
+	# physiological suitability before reproduction even in fantasy mode.
+	if eco.mixing_policy=="strict":
+		if not Balance.REGIONAL_PROFILES.has(str(c.spec.id)):
+			return float(eco.oxygen)>=40.0 and float(eco.quality)>=45.0
+		var strict_profile:=Balance.profile(c)
+		return float(eco.temperature)>=float(strict_profile[3]) and float(eco.temperature)<=float(strict_profile[4]) and float(eco.oxygen)>=40.0 and float(eco.quality)>=45.0
+	if not eco.runtime_region_spec(c.spec) or not eco.habitat.can_reside(c.spec):
+		return false
+	var bounds:=Balance.thermal_bounds(c,eco.mixing_policy)
+	var local_temp:float=eco.habitat.temperature_at(c.pos.y,eco.temperature)
+	return local_temp>=float(bounds[0]) and local_temp<=float(bounds[1]) and float(eco.oxygen)>=40.0 and float(eco.quality)>=45.0
 
 static func single_episode(c: Dictionary) -> bool:
 	return bool(reproductive_policy(c)[5])
@@ -494,6 +500,7 @@ func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, gener
 	c.brooding = false
 	c.resting = false
 	c.last_life_event = -1000.0
+	c.thermal_acclimation=0.0
 	c.gut_waste=0.0
 	c.digest_mass=0.0
 	c.next_excretion=0.0
