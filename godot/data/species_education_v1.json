@@ -1421,7 +1421,30 @@
     },
     "antarctic_silverfish": {
       "group": "antarctic_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Pleuragramma antarcticum",
+      "source": "species_antarctic_silverfish",
+      "taxonomySource": "species_antarctic_silverfish",
+      "facts": {
+        "habitat": {
+          "en": "Lives in the cold Southern Ocean around Antarctica, including waters beneath coastal sea ice.",
+          "zh-Hans": "生活在南极周围寒冷的南大洋，包括沿岸海冰下方的水域。",
+          "zh-Hant": "生活在南极周围寒冷的南大洋，包括沿岸海冰下方的水域。"
+        },
+        "curiosity": {
+          "en": "It lives in the water column; body fat helps it stay buoyant even though it has no swim bladder.",
+          "zh-Hans": "它生活在水体中层；虽然没有鱼鳔，身体脂肪仍帮助它保持浮力。",
+          "zh-Hant": "它生活在水体中层；虽然没有鱼鳔，身体脂肪仍帮助它保持浮力。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_antarctic_silverfish"
+        ],
+        "curiosity": [
+          "species_antarctic_silverfish_research"
+        ]
+      }
     },
     "antarctic_squid": {
       "group": "cephalopod",
@@ -1452,11 +1475,81 @@
     },
     "arctic_char": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Salvelinus alpinus",
+      "source": "species_arctic_char",
+      "taxonomySource": "species_arctic_char",
+      "facts": {
+        "habitat": {
+          "en": "Found across northern lakes and coastal seas; some populations move between freshwater and the ocean.",
+          "zh-Hans": "分布于北方湖泊和沿岸海域；部分种群会在淡水与海洋之间迁移。",
+          "zh-Hant": "分布于北方湖泊和沿岸海域；部分种群会在淡水与海洋之间迁移。"
+        },
+        "reproduction": {
+          "en": "Many populations spawn over gravel in autumn; some females spawn every two to three years.",
+          "zh-Hans": "许多种群在秋季的砾石底上产卵；部分雌鱼每两到三年繁殖一次。",
+          "zh-Hant": "许多种群在秋季的砾石底上产卵；部分雌鱼每两到三年繁殖一次。"
+        },
+        "lifespan": {
+          "en": "Some populations can live for 20 to 40 years.",
+          "zh-Hans": "部分种群的寿命可达20至40年。",
+          "zh-Hant": "部分种群的寿命可达20至40年。"
+        },
+        "curiosity": {
+          "en": "Spawning adults may turn bright red or orange.",
+          "zh-Hans": "繁殖期的成鱼可能变成鲜红色或橙色。",
+          "zh-Hant": "繁殖期的成鱼可能变成鲜红色或橙色。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_arctic_char"
+        ],
+        "reproduction": [
+          "species_arctic_char"
+        ],
+        "lifespan": [
+          "species_arctic_char"
+        ],
+        "curiosity": [
+          "species_arctic_char"
+        ]
+      }
     },
     "arctic_cod": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Boreogadus saida",
+      "source": "species_arctic_cod",
+      "taxonomySource": "species_arctic_cod",
+      "facts": {
+        "habitat": {
+          "en": "A cold-water fish of Arctic and sub-Arctic seas, often living beneath or near sea ice.",
+          "zh-Hans": "生活在北极和亚北极冷水海域，常出现在海冰下方或附近。",
+          "zh-Hant": "生活在北极和亚北极冷水海域，常出现在海冰下方或附近。"
+        },
+        "diet": {
+          "en": "Feeds on small crustaceans such as mysids, amphipods and copepods, and may also eat fish.",
+          "zh-Hans": "以糠虾、端足类和桡足类等小型甲壳动物为食，也会吃鱼。",
+          "zh-Hant": "以糠虾、端足类和桡足类等小型甲壳动物为食，也会吃鱼。"
+        },
+        "curiosity": {
+          "en": "It is an important link in Arctic food webs, feeding larger fish, seals and seabirds.",
+          "zh-Hans": "它是北极食物网的重要环节，也是大型鱼类、海豹和海鸟的食物。",
+          "zh-Hant": "它是北极食物网的重要环节，也是大型鱼类、海豹和海鸟的食物。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_arctic_cod"
+        ],
+        "diet": [
+          "species_arctic_cod"
+        ],
+        "curiosity": [
+          "species_arctic_cod"
+        ]
+      }
     },
     "arctic_copepod": {
       "group": "zoo",
@@ -1464,7 +1557,54 @@
     },
     "atlantic_bluefin_tuna": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Thunnus thynnus",
+      "source": "species_atlantic_bluefin_tuna",
+      "taxonomySource": "species_atlantic_bluefin_tuna",
+      "facts": {
+        "habitat": {
+          "en": "A highly migratory fish of the North Atlantic and adjacent seas.",
+          "zh-Hans": "是北大西洋及邻近海域的高度洄游鱼类。",
+          "zh-Hant": "是北大西洋及邻近海域的高度洄游鱼类。"
+        },
+        "diet": {
+          "en": "Adults mainly eat schooling fish such as herring and mackerel; younger fish also eat squid and crustaceans.",
+          "zh-Hans": "成鱼主要捕食鲱鱼、鲭鱼等群游鱼类；幼鱼也吃鱿鱼和甲壳动物。",
+          "zh-Hant": "成鱼主要捕食鲱鱼、鲭鱼等群游鱼类；幼鱼也吃鱿鱼和甲壳动物。"
+        },
+        "reproduction": {
+          "en": "Many do not spawn until about eight years of age; eggs are fertilized in open water.",
+          "zh-Hans": "许多个体约八岁才开始繁殖；卵在开放水域受精。",
+          "zh-Hant": "许多个体约八岁才开始繁殖；卵在开放水域受精。"
+        },
+        "lifespan": {
+          "en": "Can live for 20 years or more.",
+          "zh-Hans": "寿命可达20年以上。",
+          "zh-Hant": "寿命可达20年以上。"
+        },
+        "curiosity": {
+          "en": "Its torpedo-shaped body is built for powerful, sustained swimming.",
+          "zh-Hans": "它的身体呈鱼雷形，适合长时间快速游泳。",
+          "zh-Hant": "它的身体呈鱼雷形，适合长时间快速游泳。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_atlantic_bluefin_tuna"
+        ],
+        "diet": [
+          "species_atlantic_bluefin_tuna"
+        ],
+        "reproduction": [
+          "species_atlantic_bluefin_tuna"
+        ],
+        "lifespan": [
+          "species_atlantic_bluefin_tuna"
+        ],
+        "curiosity": [
+          "species_atlantic_bluefin_tuna"
+        ]
+      }
     },
     "atlantic_cod": {
       "group": "bony_fish",
@@ -1664,7 +1804,38 @@
     },
     "black_rockfish": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Sebastes melanops",
+      "source": "species_black_rockfish",
+      "taxonomySource": "species_black_rockfish",
+      "facts": {
+        "habitat": {
+          "en": "Lives around rocky reefs and kelp beds in the North Pacific, from Alaska to Baja California.",
+          "zh-Hans": "生活在北太平洋的岩礁和海带林附近，分布从阿拉斯加延伸至下加利福尼亚。",
+          "zh-Hant": "生活在北太平洋的岩礁和海带林附近，分布从阿拉斯加延伸至下加利福尼亚。"
+        },
+        "lifespan": {
+          "en": "Some individuals can live for at least 56 years.",
+          "zh-Hans": "部分个体至少可以活到56年。",
+          "zh-Hant": "部分个体至少可以活到56年。"
+        },
+        "curiosity": {
+          "en": "Black rockfish often gather in large schools around rocks and kelp.",
+          "zh-Hans": "黑岩鱼常在岩石和海带附近聚集成大鱼群。",
+          "zh-Hant": "黑岩鱼常在岩石和海带附近聚集成大鱼群。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_black_rockfish"
+        ],
+        "lifespan": [
+          "species_black_rockfish"
+        ],
+        "curiosity": [
+          "species_black_rockfish"
+        ]
+      }
     },
     "blue_whale": {
       "group": "baleen",
