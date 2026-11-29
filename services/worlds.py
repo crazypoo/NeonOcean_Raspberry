@@ -35,6 +35,8 @@ class Worlds:
         d=strict_json(self.path.read_bytes())
         if d.get("schemaVersion")!=1 or type(d.get("revision")) is not int or not 0<=d["revision"]<2147483647 or not isinstance(d.get("worlds"),dict) or not 1<=len(d["worlds"])<=LIMIT or d.get("active") not in d["worlds"] or "legacy" not in d["worlds"]:
             raise ValueError("world manifest")
+        epoch=d.get("activationEpoch",d["revision"])
+        if type(epoch) is not int or not d["revision"]<=epoch<2147483647: raise ValueError("world activation epoch")
         if d.get("pending") is not None and not isinstance(d["pending"],dict): raise ValueError("pending world transition")
         if d.get("last") is not None and (not isinstance(d["last"],dict) or d["last"].get("state") not in ("activating","completed","failed")): raise ValueError("last world transition")
         archived=d.get("archived",{})
@@ -60,7 +62,7 @@ class Worlds:
     def context(self):
         # Manifest revision is an activation fence, not a population revision.
         d=self.read()
-        return {"worldId":d["active"],"worldEpoch":d["revision"]}
+        return {"worldId":d["active"],"worldEpoch":d.get("activationEpoch",d["revision"])}
 
     def require_context(self,cmd,session_world=None):
         d=self.read()
@@ -68,12 +70,25 @@ class Worlds:
             raise ValueError("world transition pending")
         if session_world is not None and session_world!=d["active"]:
             raise ValueError("world session changed")
-        if cmd.get("worldId")!=d["active"] or type(cmd.get("worldEpoch")) is not int or cmd["worldEpoch"]!=d["revision"]:
+        if cmd.get("worldId")!=d["active"] or type(cmd.get("worldEpoch")) is not int or cmd["worldEpoch"]!=d.get("activationEpoch",d["revision"]):
             raise ValueError("world context changed")
 
+    def renew_activation(self):
+        # Each process activation gets a fresh persisted fence. Do not change
+        # manifest CAS revision: the stable OTA trial journal pins that revision.
+        with self.locked():
+            d=self.read()
+            epoch=d.get("activationEpoch",d["revision"])
+            if epoch>=2147483646: raise ValueError("world activation epoch exhausted")
+            d["activationEpoch"]=epoch+1
+            atomic_json(self.path,d)
+            return self.context()
+
     def commit(self,d):
-        if d["revision"]>=2147483646: raise ValueError("world revision exhausted")
+        epoch=d.get("activationEpoch",d["revision"])
+        if d["revision"]>=2147483646 or epoch>=2147483646: raise ValueError("world revision exhausted")
         d["revision"]+=1
+        d["activationEpoch"]=epoch+1
         atomic_json(self.path,d)
     def world_root(self,key):
         if key=="legacy": return self.root
