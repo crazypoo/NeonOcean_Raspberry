@@ -171,7 +171,8 @@ static func restore(sim,data: Dictionary) -> bool:
 			Life.migrate_legacy_age(c)
 	if profile_version<Life.PROFILE_VERSION:
 		for c in sim.creatures:
-			Life.migrate_real_age(c)
+			if profile_version<3 or not Life.V3_IDS.has(str(c.spec.get("id",""))):
+				Life.migrate_real_age(c)
 	apply_fields(sim.ecology,e,ECO_FIELDS)
 	apply_fields(sim.ecology.territory,t,TERRITORY_FIELDS)
 	sim.ecology.social.relations=decode(data.social.relations)

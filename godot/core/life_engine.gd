@@ -4,16 +4,40 @@ extends RefCounted
 const Balance=preload("res://core/ecobalance.gd")
 const MODES := ["view", "pet", "natural"]
 const MAX_LINEAGE := 4096
-const PROFILE_VERSION := 3
+const PROFILE_VERSION := 4
 const YEAR_SECONDS := 31557600.0
 # Male/female maturity and reference lifespan (years), gestation (months),
 # calving interval (years). Estimates, not fixed biological death dates.
-# Only explicitly identified built-in species; never infer from render shape.
+# All built-in IDs use biological-scale references; generic IDs use explicitly
+# documented representative estimates. Never infer biology from render shape.
+const V3_IDS := ["blue_whale","humpback_whale","orca","sperm_whale"]
 const REAL_AGE := {
 	"blue_whale":[10.0,10.0,85.0,85.0,11.0,2.5],
 	"humpback_whale":[7.0,7.0,85.0,85.0,11.0,2.5],
 	"orca":[15.0,11.5,30.0,50.0,16.5,5.0],
-	"sperm_whale":[20.0,9.0,60.0,60.0,15.0,6.0]
+	"sperm_whale":[20.0,9.0,60.0,60.0,15.0,6.0],
+	"neon_fish":[0.5,0.5,5.0,5.0,0.1,0.05],
+	"shark":[5.0,5.0,15.0,15.0,11.0,2.0],
+	"dolphin":[10.0,8.0,40.0,40.0,12.0,4.5],
+	"seal":[5.0,4.0,25.0,30.0,10.5,1.0],
+	"squid":[0.5,0.5,1.0,1.0,0.7,0.1],
+	"shrimp":[0.25,0.25,2.0,2.0,0.5,0.08],
+	"jellyfish":[0.2,0.2,0.83,0.83,0.5,0.1],
+	"clownfish":[1.0,1.0,10.0,10.0,0.25,0.05],
+	"seahorse":[0.5,0.5,4.0,4.0,0.6,0.08],
+	"octopus":[0.5,0.5,1.25,1.25,1.5,0.25],
+	"krill":[2.5,2.5,6.0,6.0,7.0/30.4375,0.25],
+	"crab":[1.0,1.0,5.0,5.0,0.75,0.25],
+	"hermit_crab":[0.5,0.5,5.0,5.0,0.75,0.25],
+	"sea_turtle":[30.0,30.0,80.0,80.0,2.0,3.0],
+	"coral":[2.0,2.0,30.0,30.0,0.5,0.1],
+	"sea_anemone":[1.0,1.0,20.0,20.0,0.5,0.1],
+	"starfish":[1.0,1.0,10.0,10.0,1.0,0.5],
+	"sea_snail":[0.5,0.5,3.0,3.0,0.5,0.25],
+	"seaweed":[0.25,0.25,2.0,2.0,0.25,0.1],
+	"phytoplankton":[0.0005,0.0005,0.003,0.003,0.02,0.003],
+	"zooplankton":[0.04,0.04,0.2,0.2,0.15,0.025],
+	"pilot_whale":[10.0,10.0,40.0,60.0,14.0,4.5]
 }
 const START_COOLDOWN := 60.0
 # User policy is stored separately from world schema; 0 calm, 1 standard, 2 active.
@@ -521,10 +545,13 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
 	carrier.brooding = kind in ["live","male_brood"]
 	broods.append({"kind":kind,"carrier":carrier.uuid,"parents":parents,"generation":generation,"count":count,"due":clock+float(p[3])*breeding_multiplier(),"pos":carrier.pos,"spec":a.spec.duplicate(true),"genome_a":a.genome.duplicate(true),"genome_b":a.genome.duplicate(true) if b.is_empty() else b.genome.duplicate(true)})
 	var real:=real_profile(a)
-	if not real.is_empty() and kind=="live":
+	if not real.is_empty():
 		var duration:=float(real[4])*YEAR_SECONDS/12.0
 		broods[-1].remaining_biological=duration
 		broods[-1].due=clock+duration
 		carrier.breeding_age_until=float(carrier.age_seconds)+float(real[5])*YEAR_SECONDS
+		# Eggs/buds may outlast the parent; prevent repeated clutches while
+		# an existing biological brood is pending through the age cooldown.
+		carrier.breeding_age_until=maxf(float(carrier.breeding_age_until),float(carrier.age_seconds)+duration)
 	var label := "Eggs!" if kind=="egg" else ("Bud!" if kind=="bud" else ("Brooding" if kind=="male_brood" else "Expecting"))
 	emit(sim,"creature.life.brood",carrier,label,{"parents":parents,"count":count,"kind":kind})

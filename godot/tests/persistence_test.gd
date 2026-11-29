@@ -66,6 +66,15 @@ func _initialize() -> void:
 			if c.uuid==old_whale.uuid:
 				check(c.age_seconds>31557600.0 and c.stage=="adult" and c.health==old_whale.health,"real age migration preserves identity and health")
 		var once: Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(migrated,scenes)))
+		# v3 already migrated four whale IDs; do not age-map them again.
+		var v3: Dictionary=once.duplicate(true)
+		v3.lifeProfileVersion=3
+		var from_v3=Sim.new()
+		from_v3.setup(13)
+		check(Snapshot.restore(from_v3,v3),"v3 to v4 restore")
+		for i in range(migrated.creatures.size()):
+			if migrated.creatures[i].spec.id in ["blue_whale","humpback_whale","orca","sperm_whale"]:
+				check(from_v3.creatures[i].age_seconds==migrated.creatures[i].age_seconds,"v3 whale ages unchanged")
 		var twice=Sim.new()
 		twice.setup(11)
 		check(Snapshot.restore(twice,once),"v3 restore")
