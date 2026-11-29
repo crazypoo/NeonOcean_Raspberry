@@ -26,7 +26,7 @@ class Device(Scenes):
     def query(self,cmd):
         op=cmd.get("op")
         if op=="info":
-            return {"protocol":1,"resourceEngine":"1.2.0","databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":["status","creatures","individual","lineage","events","territories","relations","diagnostics"]}
+            return {"protocol":1,"resourceEngine":"1.3.0","databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":["status","creatures","individual","lineage","events","territories","relations","diagnostics"]}
         if op=="diagnostics":
             from deployment.diagnostics import collect
             result=collect()

@@ -447,7 +447,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if persistence.enabled:
 					persistence.save()
 			KEY_F10:
-				if not graphics_configured and thermal_level==0:
+				if not graphics_configured and thermal_level==0 and memory_level==0:
 					quality.cycle()
 					requested_quality=0 if quality.automatic else quality.tier+1
 			KEY_ESCAPE:
@@ -579,8 +579,14 @@ func _draw() -> void:
 						points.append(center+Vector2(16.0*pow(sin(a),3.0),-(13.0*cos(a)-5.0*cos(2*a)-2.0*cos(3*a)-cos(4*a)))*0.36)
 					glow(points,Color(tint,1.0-float(event.age)/float(event.get("duration",1.6))),1.5)
 				label = ""
-			elif event.type == "creature.life.birth":
+			elif event.type in ["creature.life.arrival","creature.life.birth"]:
 				tint = Color("#83EFB8")
+				var progress:=clampf(float(event.age)/float(event.duration),0.0,1.0)
+				for i in range(3):
+					ring(pos,10.0+float(i)*12.0+progress*55.0,Color(tint,(1.0-progress)*0.8),1.7)
+				for i in range(6):
+					var ray:=Vector2.from_angle(float(i)*TAU/6.0+progress)
+					draw_circle(pos+ray*(12.0+progress*56.0),2.0,Color(tint,1.0-progress))
 			elif event.type == "creature.life.mutation":
 				tint = Color("#F6D26E")
 			elif event.type == "creature.life.death":
@@ -609,7 +615,7 @@ func _draw() -> void:
 		var screen_scale:=maxf(0.2,minf(float(get_window().size.x)/1280.0,float(get_window().size.y)/720.0))
 		var size:=clampi(ceili(11.0/screen_scale),16,34)
 		pos += Vector2(-font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x * 0.5, -35.0 - float(event.age) * 16.0)
-		draw_string(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(tint, 1.0 - float(event.age) / 1.6))
+		draw_string(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(tint, maxf(0.0,1.0 - float(event.age) / float(event.duration))))
 	if debug_visible and (get_window().size.x<=800 or get_window().size.y<=480):
 		draw_string(font,Vector2(16,34),"FPS %d | %s | pop %d" % [Engine.get_frames_per_second(),Quality.NAMES[quality.tier],render_world.creatures.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,30,Color.WHITE)
 		draw_string(font,Vector2(16,70),"Birth %d | brood %d | clash %d" % [render_world.life.births,render_world.life.broods.size(),render_world.ecology.territory.clashes],HORIZONTAL_ALIGNMENT_LEFT,-1,30,Color.WHITE)
