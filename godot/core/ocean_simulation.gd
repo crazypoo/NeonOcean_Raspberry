@@ -227,15 +227,30 @@ var habitat_policy: String="strict"
 
 func habitat_recommendations(sid:String) -> Array:
 	var result:Array=[]
+	var spec:Dictionary=installed_specs.get(sid,bundled_region_specs.get(sid,{}))
+	if spec.is_empty():
+		return result
+	if regional_catalog==null:
+		regional_catalog=preload("res://core/ocean_catalog.gd").new()
+		if not regional_catalog.load_catalog():
+			regional_catalog=null
+			return result
+	var candidates:Array=[]
 	if Ecology.FoodWeb.DIET.has(sid):
 		for biome in Ecology.FoodWeb.REGIONS:
 			if Ecology.FoodWeb.REGIONS[biome].has(sid):
-				result.append(biome)
+				candidates.append(biome)
 	else:
-		var spec:Dictionary=installed_specs.get(sid,{})
 		var declared:Variant=spec.get("habitat")
 		if declared is Dictionary and declared.get("biomes") is Array:
-			result=declared.biomes.duplicate()
+			candidates=declared.biomes.duplicate()
+	for biome in candidates:
+		var profile:Dictionary=regional_catalog.biome(str(biome))
+		if profile.is_empty():
+			continue
+		if not profile.get("runtime",{}).get("surfaceAccess",false) and (Ecology.Behavior.BREATHERS.has(spec.shape) or spec.shape in ["phyto","seaweed"]):
+			continue
+		result.append(biome)
 	result.sort()
 	return result
 
@@ -257,6 +272,8 @@ func habitat_reason(sid:String,policy:String="strict") -> String:
 		return "region_mismatch"
 	if ecology.habitat.active() and not ecology.habitat.can_reside(spec):
 		return "surface_required"
+	if ecology.habitat.active() and not ecology.habitat.has_surface() and spec.shape in ["phyto","seaweed"]:
+		return "light_required"
 	if policy!="fantasy":
 		if Ecology.Balance.REGIONAL_PROFILES.has(sid):
 			var p:Array=Ecology.Balance.REGIONAL_PROFILES[sid]
