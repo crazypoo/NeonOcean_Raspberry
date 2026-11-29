@@ -2624,7 +2624,38 @@
     },
     "greenland_shark": {
       "group": "shark",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Somniosus microcephalus",
+      "source": "species_greenland_shark",
+      "taxonomySource": "species_greenland_shark",
+      "facts": {
+        "habitat": {
+          "en": "Lives in cold Arctic and North Atlantic waters and can dive to great depths.",
+          "zh-Hans": "生活在北极和北大西洋冷水海域，也能潜入很深的水层。",
+          "zh-Hant": "生活在北极和北大西洋冷水海域，也能潜入很深的水层。"
+        },
+        "lifespan": {
+          "en": "Eye-lens radiocarbon studies estimate that some may live for centuries; the exact ages remain uncertain.",
+          "zh-Hans": "眼睛晶状体的放射性碳研究估计部分个体可能活数百年，但具体年龄仍有不确定性。",
+          "zh-Hant": "眼睛晶状体的放射性碳研究估计部分个体可能活数百年，但具体年龄仍有不确定性。"
+        },
+        "curiosity": {
+          "en": "It grows very slowly, often less than one centimetre per year.",
+          "zh-Hans": "它生长非常缓慢，通常每年不足一厘米。",
+          "zh-Hant": "它生长非常缓慢，通常每年不足一厘米。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_greenland_shark"
+        ],
+        "lifespan": [
+          "species_greenland_shark"
+        ],
+        "curiosity": [
+          "species_greenland_shark"
+        ]
+      }
     },
     "haddock": {
       "group": "bony_fish",
@@ -2787,7 +2818,46 @@
     },
     "hooded_seal": {
       "group": "pinniped",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Cystophora cristata",
+      "source": "species_hooded_seal",
+      "taxonomySource": "species_hooded_seal",
+      "facts": {
+        "habitat": {
+          "en": "Lives in the North Atlantic, often near the edge of Arctic pack ice.",
+          "zh-Hans": "生活在北大西洋，常出现在北极浮冰边缘附近。",
+          "zh-Hant": "生活在北大西洋，常出现在北极浮冰边缘附近。"
+        },
+        "lifespan": {
+          "en": "May live for up to about 32 years.",
+          "zh-Hans": "寿命可达约32年。",
+          "zh-Hant": "寿命可达约32年。"
+        },
+        "reproduction": {
+          "en": "Females generally reach maturity at about four to six years of age.",
+          "zh-Hans": "雌性通常在四至六岁左右达到性成熟。",
+          "zh-Hant": "雌性通常在四至六岁左右达到性成熟。"
+        },
+        "curiosity": {
+          "en": "Adult males have an inflatable nasal hood used in display and competition.",
+          "zh-Hans": "成年雄性有可膨胀的鼻囊，用于展示和竞争。",
+          "zh-Hant": "成年雄性有可膨胀的鼻囊，用于展示和竞争。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_hooded_seal"
+        ],
+        "lifespan": [
+          "species_hooded_seal"
+        ],
+        "reproduction": [
+          "species_hooded_seal"
+        ],
+        "curiosity": [
+          "species_hooded_seal_research"
+        ]
+      }
     },
     "humpback_whale": {
       "group": "baleen",
