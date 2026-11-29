@@ -66,7 +66,7 @@ def validate_worlds(root):
                     state.get("archived",{}).get(uid,{}).get("archiveIncomplete") is True,
                     "settled world snapshot missing")
             continue
-        require(not snap.get("recovered"),"latest world snapshot invalid")
+        require(snap.get("headSnapshotId",snap["snapshotId"])==snap["snapshotId"],"latest world snapshot invalid")
         for creature in snap["data"]["world"]["creatures"]:
             uid=creature["uuid"]
             require(uid not in live,"duplicate live individual across worlds")
