@@ -8,7 +8,7 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .neonpack import MAX_PACK, PackError, Registry, atomic_json, canonical, strict_json, verify_pack, sync_dir, ENGINE, BUILTINS
+from .neonpack import MAX_PACK, PackError, Registry, atomic_json, canonical, strict_json, verify_pack, sync_dir, ENGINE, BUILTINS, CAPABILITIES
 from .scene_schema import PRESETS
 
 VERSION = 1
@@ -161,7 +161,7 @@ class OTA:
                 _, _, _, offset = CATALOG_FRAME.unpack(raw)
                 if offset == 0:
                     registry = self.registry.read()
-                    summary = {"revision": registry["revision"], "engineVersion":".".join(map(str,ENGINE)), "species": [
+                    summary = {"revision": registry["revision"], "engineVersion":".".join(map(str,ENGINE)), "capabilities":CAPABILITIES, "species": [
                         {"id": name, "key": species_key(name).hex(), "active": item["active"],
                          "versions": sorted(item["versions"]),
                          **({"shadowed":True} if name in BUILTINS else {}),

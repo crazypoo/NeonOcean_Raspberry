@@ -68,7 +68,7 @@ func write_snapshot(data: Dictionary,initial: bool=false) -> Dictionary:
 	var file:=FileAccess.open(file_path,FileAccess.WRITE)
 	if file==null:
 		return {"ok":false,"ms":Time.get_ticks_msec()-started}
-	file.store_string(JSON.stringify(data))
+	file.store_string(JSON.stringify(data,"",true,true))
 	file.close()
 	var ok:=invoke("initialize" if initial else "save",file_path)
 	DirAccess.remove_absolute(file_path)

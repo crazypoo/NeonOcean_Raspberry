@@ -32,7 +32,7 @@ func _initialize() -> void:
 	a.ecology.add_waste(Vector2(550,640),2.0)
 	var uid: String=parent.uuid
 	var child_uid: String=child.uuid
-	var encoded:=JSON.stringify(Snapshot.capture(a,scenes))
+	var encoded:=JSON.stringify(Snapshot.capture(a,scenes),"",true,true)
 	var raw: Dictionary=JSON.parse_string(encoded)
 	var b=Sim.new()
 	b.setup(99)
@@ -69,7 +69,7 @@ func _initialize() -> void:
 		for c in migrated.creatures:
 			if c.uuid==old_whale.uuid:
 				check(c.age_seconds>31557600.0 and c.stage=="adult" and c.health==old_whale.health,"real age migration preserves identity and health")
-		var once: Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(migrated,scenes)))
+		var once: Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(migrated,scenes),"",true,true))
 		# v3 already migrated four whale IDs; do not age-map them again.
 		var v3: Dictionary=once.duplicate(true)
 		v3.lifeProfileVersion=3

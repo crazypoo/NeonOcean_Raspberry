@@ -154,6 +154,8 @@ func spawn_child(spec: Dictionary, origin: Vector2, parents: Array, genome: Dict
 	if creatures.size()>=MAX_VISIBLE_CREATURES or life.lineage.size()>=Life.MAX_LINEAGE:
 		return {}
 	var current: Dictionary = installed_specs.get(spec.id,spec)
+	if ecology.habitat.active() and not Ecology.FoodWeb.DIET.has(spec.id) and not custom_habitat_allows(current):
+		current=spec # do not replace an existing reserved brood with an incompatible update
 	var bounds: Vector2 = Behavior.bounds(current.shape)
 	var pos := Vector2(clampf(origin.x+rng.randf_range(-18,18),bounds.x,bounds.y),clampf(origin.y+rng.randf_range(-8,8),float(current.min_y),float(current.max_y)))
 	return _spawn_individual(current,pos,1.0,parents,genome,generation)
@@ -172,9 +174,10 @@ func apply_installed_species(specs: Dictionary) -> void:
 		var found := false
 		for c in creatures:
 			if c.spec.id == sid:
-				c.spec = spec
 				found = true
-		if world_ready and bootstrap_config.is_empty() and not found and not installed_specs.has(sid) and not population_managed.has(sid):
+				if not ecology.habitat.active() or custom_habitat_allows(spec):
+					c.spec = spec
+		if world_ready and bootstrap_config.is_empty() and not spec.has("habitat") and not found and not installed_specs.has(sid) and not population_managed.has(sid):
 			_spawn_species(spec)
 	installed_specs = specs.duplicate(true)
 
@@ -190,12 +193,40 @@ func population_definitions() -> Dictionary:
 # association and temperature, not the client's location.
 var regional_catalog
 var bundled_region_specs:Dictionary={}
+# V1.4 optional signed game habitat. Old custom packs remain manually
+# addable in surface worlds only, within the generic shape thermal profile.
+func custom_habitat_allows(spec:Dictionary) -> bool:
+	if spec.is_empty() or not ecology.habitat.can_reside(spec):
+		return false
+	var h=ecology.habitat
+	if not h.active():
+		return not spec.has("habitat") # region-specific assets need a regional world
+	if not h.has_surface() and spec.get("shape") in ["phyto","seaweed"]:
+		return false
+	var declared:Variant=spec.get("habitat")
+	if declared==null:
+		var limits:Array=Ecology.Balance.profile({"spec":spec})
+		return h.has_surface() and ecology.temperature>=float(limits[3]) and ecology.temperature<=float(limits[4])
+	if not declared is Dictionary or not declared.get("biomes") is Array or not declared.biomes.has(h.biome):
+		return false
+	for k in ["temperatureC","salinityPSU","depthMeters"]:
+		var span:Variant=declared.get(k)
+		if not span is Array or span.size()!=2:
+			return false
+		for value in span:
+			if not (value is int or value is float) or not is_finite(float(value)):
+				return false
+		if float(span[0])>float(span[1]):
+			return false
+	return (ecology.temperature>=float(declared.temperatureC[0]) and ecology.temperature<=float(declared.temperatureC[1])
+		and ecology.salinity>=float(declared.salinityPSU[0]) and ecology.salinity<=float(declared.salinityPSU[1])
+		and h.depth(float(spec.min_y))>=float(declared.depthMeters[0]) and h.depth(float(spec.max_y))<=float(declared.depthMeters[1]))
 func regional_available(sid: String) -> bool:
 	ecology.sync_region(self)
 	if not Ecology.FoodWeb.DIET.has(sid):
 		# Custom resources remain manually addable, but never bypass air access.
 		var custom:Dictionary=installed_specs.get(sid,{})
-		return not custom.is_empty() and ecology.habitat.can_reside(custom)
+		return custom_habitat_allows(custom)
 	if not Ecology.FoodWeb.region_allows(str(bootstrap_config.get("config",{}).get("biomeId","")),sid):
 		return false
 	ecology.sync_region(self)

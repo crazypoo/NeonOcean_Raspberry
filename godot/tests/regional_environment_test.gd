@@ -36,6 +36,16 @@ func _initialize() -> void:
 			b.migration_enabled=false
 			b.events_enabled=false
 			check(h.has_surface()==biome.runtime.surfaceAccess,"surface access")
+			var custom:Dictionary={"id":"custom_regional_test","shape":"fish","min_y":130,"max_y":520,"habitat":{"biomes":[biome.id],"temperatureC":[-2,40],"salinityPSU":[0,45],"depthMeters":[0,11000]}}
+			check(sim.custom_habitat_allows(custom),"declared regional admission")
+			custom.habitat.biomes=["not_this_biome"]
+			check(not sim.custom_habitat_allows(custom),"wrong region rejected")
+			custom.habitat.biomes=[biome.id]
+			custom.habitat.depthMeters=[0,1]
+			check(not sim.custom_habitat_allows(custom),"wrong depth rejected")
+			custom.habitat.depthMeters=[0,11000]
+			custom.habitat.salinityPSU=[0,0]
+			check(not sim.custom_habitat_allows(custom),"wrong salinity rejected")
 			check(is_equal_approx(h.depth(35.0),float(biome.depthMeters[0])) and is_equal_approx(h.depth(690.0),float(biome.depthMeters[1])),"depth endpoints")
 			check(h.pressure_at(690.0)>=h.pressure_at(35.0),"pressure monotonic")
 			h.step(sim,sim.ecology,10.0)

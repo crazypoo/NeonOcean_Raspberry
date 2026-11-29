@@ -254,12 +254,23 @@ class OTATests(unittest.TestCase):
         while len(data)<total:
             data.extend(self.ota.handle("PHONE",CATALOG_FRAME.pack(1,CATALOG,99,len(data)))[10:])
         summary=json.loads(data)
-        self.assertEqual(summary["engineVersion"],"1.3.0")
+        self.assertEqual(summary["engineVersion"],"1.4.0")
+        self.assertIn("regionalHabitat",summary["capabilities"]["features"])
         self.assertTrue(summary["species"][0]["shadowed"])
         self.assertEqual(self.send(CATALOG_FRAME.pack(1,CATALOG,99,total))[3],STATE)
         with self.assertRaises(PackError): registry.select("blue_whale","1.0.0")
         registry.select("blue_whale",None)
         self.assertIsNone(registry.read()["species"]["blue_whale"]["active"])
+
+    def test_signed_regional_habitat(self):
+        habitat={"biomes":["pacific_reef"],"temperatureC":[20,30],"salinityPSU":[30,40],"depthMeters":[0,100]}
+        path=self.pack(spec=dict(self.spec,habitat=habitat))
+        record=verify_pack(path,self.pub)
+        self.assertEqual(record["spec"]["habitat"],habitat)
+        with zipfile.ZipFile(path) as z:
+            self.assertEqual(json.loads(z.read("manifest.json"))["minEngineVersion"],"1.4.0")
+        for bad in (dict(habitat,biomes=["unknown"]),dict(habitat,temperatureC=[30,20]),dict(habitat,salinityPSU=[False,40]),dict(habitat,depthMeters=[0,11001])):
+            with self.assertRaises(PackError): self.pack(spec=dict(self.spec,habitat=bad))
 
     def test_cancel_and_limits(self):
         self.assertEqual(self.begin(0)[3], INVALID)
