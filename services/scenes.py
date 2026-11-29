@@ -1,5 +1,6 @@
 """Persistent scene settings; revisioned BLE transactions."""
 import struct
+import os
 import time
 from pathlib import Path
 from copy import deepcopy
@@ -63,7 +64,7 @@ class Scenes:
         if op in ("world_preview","world_create","world_switch"):
             if self.worlds is None: raise ValueError("worlds unavailable")
             return self.worlds.command(cmd)
-        if self.worlds is not None and self.worlds.read()["pending"] and op not in ("list","get","export","population_catalog","population_list"):
+        if self.worlds is not None and self.worlds.transitioning() and op not in ("list","get","export","population_catalog","population_list","population_receipt"):
             raise ValueError("world transition pending")
         if op in ("bootstrap_preview","bootstrap_confirm"):
             if self.bootstrap is None:
@@ -71,13 +72,23 @@ class Scenes:
             return self.bootstrap.command(cmd)
         if self.bootstrap is not None and self.bootstrap.status()["state"]!="running" and op not in ("list","get","export","population_catalog","population_list"):
             raise ValueError("initialize world first")
-        if op in ("population_catalog","population_list","population_add","population_remove","population_policy"):
+        if op in ("population_catalog","population_list","population_add","population_remove","population_policy","population_receipt"):
             import re
             import uuid
             expected = {"population_catalog":{"op"}, "population_list":{"op","speciesId"},
                         "population_add":{"op","speciesId","request","revision","count"},
                         "population_remove":{"op","speciesId","request","revision","uuid"},
-                        "population_policy":{"op","policy","request","revision"}}[op]
+                        "population_policy":{"op","policy","request","revision"}, "population_receipt":{"op","request","worldId","worldEpoch"}}[op]
+            mutation=op in ("population_add","population_remove","population_policy")
+            context=self.worlds.context() if self.worlds is not None else None
+            if context is not None and mutation:
+                if not {"worldId","worldEpoch"}<=set(cmd):
+                    return {"ok":False,"error":"world_context_required"}
+                expected|={"worldId","worldEpoch"}
+                try: self.worlds.require_context(cmd,os.getenv("NEONOCEAN_WORLD_ID"))
+                except ValueError: return {"ok":False,"error":"world_context_changed"}
+            if context is not None and os.getenv("NEONOCEAN_WORLD_ID",context["worldId"])!=context["worldId"]:
+                return {"ok":False,"error":"world_context_changed"}
             if op in ("population_catalog","population_list") and "after" in cmd:
                 expected = expected | {"after"}
                 pattern = r"[a-z][a-z0-9_]{0,47}" if op == "population_catalog" else r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
@@ -98,8 +109,17 @@ class Scenes:
                 raise ValueError("habitat policy")
             if "count" in cmd and (type(cmd["count"]) is not int or not 1<=cmd["count"]<=12):
                 raise ValueError("population count")
+            if op=="population_receipt":
+                if context is None or cmd["worldId"]!=context["worldId"] or type(cmd["worldEpoch"]) is not int or cmd["worldEpoch"]!=context["worldEpoch"]:
+                    return {"ok":False,"error":"world_context_changed"}
+                snap=self.worlds.snapshot(context["worldId"])
+                receipt=snap.get("data",{}).get("world",{}).get("population_receipts",{}).get(cmd["request"])
+                if not receipt or receipt["fingerprint"].get("worldId")!=context["worldId"] or receipt["fingerprint"].get("worldEpoch")!=context["worldEpoch"]:
+                    return dict(context,ok=False,error="receipt_unknown")
+                return dict(receipt["reply"],**context)
             try:
-                return self.engine.population(cmd)
+                reply=self.engine.population(cmd)
+                return dict(reply,**context) if context is not None else reply
             except (OSError,ValueError):
                 # A dropped connection after mutation is ambiguous. Never resend automatically.
                 return {"ok":False,"error":"engine_uncertain"}
