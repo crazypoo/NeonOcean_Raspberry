@@ -1,0 +1,85 @@
+import tempfile
+import unittest
+import uuid
+import sqlite3
+from pathlib import Path
+from copy import deepcopy
+from services.world_migration import move, transform, ROUTES
+from services.worlds import Worlds
+from services.world_store import WorldStore
+from services.neonpack import atomic_json
+from test_world_store import sample, UID
+
+def cfg(ocean,biome):
+    return dict(catalogVersion=1,oceanId=ocean,biomeId=biome,mode="natural",timeScale=1,acceptProvisional=True)
+
+def fixture(ocean,biome,populated):
+    d=sample()
+    d["bootstrap"]={"config":cfg(ocean,biome)}
+    d["lifeProfileVersion"]=4
+    d["life"].update(mode="natural",clock=100)
+    d["world"].update(next_id=2,elapsed=120,population_revision=0)
+    d["ecology"].update(temperature=10 if ocean=="atlantic" else 3,environment_enabled=True,clock=100,hunt_targets={},pack_targets={},guard_targets={},hunt_cooldown={})
+    d["territory"].update(contests={},cooldowns={},retreats={})
+    d["regionalEnvironment"]={"migrationWindow":True}
+    m=dict(digestOpening=2 if populated else 0,gutOpening=3 if populated else 0,digestIn=0,digestOut=0,gutIn=0,gutOut=0,externalInput=0,externalOutput=0)
+    d["balance"]={"materialLedger":m}
+    if populated:
+        c=d["world"]["creatures"][0]
+        c.update(spec={"id":"humpback_whale","min_y":80,"max_y":400},id=1,energy=80,satiety=80,digest_mass=2,gut_waste=3,genome={"size":1},age_seconds=315576000)
+    else:
+        d["world"]["creatures"]=[]
+        d["life"]["lineage"]={}
+    return d
+
+class MigrationTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root=Path(self.tmp.name)
+        self.target=str(uuid.uuid4())
+        self.request=str(uuid.uuid4())
+        self.w=Worlds(self.root)
+        state=self.w.read()
+        state["worlds"][self.target]={"id":self.target,"config":cfg("southern","southern_open")}
+        atomic_json(self.w.path,state)
+        for key,data in (("legacy",fixture("atlantic","atlantic_shelf",True)),(self.target,fixture("southern","southern_open",False))):
+            store=WorldStore(self.w.world_root(key))
+            try: store.save(data)
+            finally: store.close()
+    def transfer(self):
+        return move(self.root,"legacy",self.target,UID,self.request)
+    def test_atomic_and_idempotent(self):
+        self.assertEqual(self.transfer()["state"],"completed")
+        a,b=[self.w.snapshot(k)["data"] for k in ("legacy",self.target)]
+        self.assertEqual(a["world"]["creatures"],[])
+        c=b["world"]["creatures"][0]
+        self.assertEqual(c["uuid"],UID)
+        self.assertEqual(c["age_seconds"],315576000)
+        self.assertEqual(c["digest_mass"],2)
+        self.assertEqual(c["gut_waste"],3)
+        self.assertEqual(a["balance"]["materialLedger"]["externalOutput"],5)
+        self.assertEqual(b["balance"]["materialLedger"]["externalInput"],5)
+        self.assertEqual(a["life"]["lineage"][UID]["migration_to"],self.target)
+        self.assertEqual(self.transfer()["state"],"completed")
+        self.assertEqual(len(self.w.snapshot(self.target)["data"]["world"]["creatures"]),1)
+        store=WorldStore(self.root)
+        try:
+            with store.db: store.db.execute("UPDATE snapshots SET digest='bad' WHERE id=(SELECT MAX(id) FROM snapshots)")
+            with self.assertRaises(ValueError): store.load()
+            with self.assertRaises(ValueError): store.reset()
+        finally: store.close()
+    def test_rollback_if_target_write_fails(self):
+        with sqlite3.connect(self.w.world_root(self.target)/"world.sqlite3") as db:
+            db.execute("CREATE TRIGGER fail_insert BEFORE INSERT ON snapshots BEGIN SELECT RAISE(ABORT,'injected'); END")
+        with self.assertRaises(sqlite3.Error): self.transfer()
+        self.assertEqual(len(self.w.snapshot("legacy")["data"]["world"]["creatures"]),1)
+        self.assertEqual(self.w.snapshot(self.target)["data"]["world"]["creatures"],[])
+    def test_reject_unsafe(self):
+        a,b=[self.w.snapshot(k)["data"] for k in ("legacy",self.target)]
+        for key,value in (("protected",True),("brooding",True),("parents",["other"]),("health",30)):
+            bad=deepcopy(a)
+            bad["world"]["creatures"][0][key]=value
+            with self.assertRaises(ValueError): transform(bad,b,UID,"legacy",self.target)
+        a["regionalEnvironment"]["migrationWindow"]=False
+        with self.assertRaises(ValueError): transform(a,b,UID,"legacy",self.target)

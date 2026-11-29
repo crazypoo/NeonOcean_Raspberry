@@ -4,6 +4,9 @@ on:
     paths:
       - 'godot/**'
       - 'services/food_web.py'
+      - 'services/world_migration.py'
+      - 'services/world_store.py'
+      - 'tests/test_world_migration.py'
       - 'services/device.py'
       - 'tests/test_food_web.py'
       - '.github/workflows/food-web-regression.yml'
@@ -12,6 +15,9 @@ on:
     paths:
       - 'godot/**'
       - 'services/food_web.py'
+      - 'services/world_migration.py'
+      - 'services/world_store.py'
+      - 'tests/test_world_migration.py'
       - 'services/device.py'
       - 'tests/test_food_web.py'
       - '.github/workflows/food-web-regression.yml'
@@ -35,10 +41,11 @@ jobs:
           python3 -m unittest discover -s tests -p test_ocean_catalog.py -v
           python3 -m unittest discover -s tests -p test_bootstrap.py -v
           python3 -m unittest discover -s tests -p test_worlds.py -v
+          python3 -m unittest discover -s tests -p test_world_migration.py -v
       - name: Run Godot food web and balance tests
         run: |
           set -euo pipefail
-          for test in food_web_test food_web_continuation_test food_web_066_067_test regional_environment_test world_bootstrap_test ocean_catalog_test ecology_test ecobalance_test; do
+          for test in food_web_test food_web_continuation_test food_web_066_067_test regional_environment_test nursery_test world_bootstrap_test ocean_catalog_test ecology_test ecobalance_test; do
             timeout 180 /tmp/godot/Godot_v4.3-stable_linux.x86_64 --headless --path godot --script "res://tests/$test.gd" 2>&1 | tee "$test.log"
             if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "$test.log"; then exit 1; fi
             grep -q 'PASS' "$test.log"

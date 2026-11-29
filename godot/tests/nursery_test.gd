@@ -1,0 +1,63 @@
+extends SceneTree
+const Sim=preload("res://core/ocean_simulation.gd")
+const Life=preload("res://core/life_engine.gd")
+const Bootstrap=preload("res://core/world_bootstrap.gd")
+const Scenes=preload("res://core/scene_engine.gd")
+const Snapshot=preload("res://core/world_snapshot.gd")
+var failures:=0
+func check(ok:bool,label:String) -> void:
+	if not ok:
+		failures+=1
+		push_error(label)
+func _initialize() -> void:
+	var sim=Sim.new()
+	sim.setup(77,false)
+	var scenes=Scenes.new()
+	var request={"schemaVersion":1,"requestId":"00000000-0000-4000-8000-000000000001","modeRevision":0,"lifetimeRevision":0,"config":{"catalogVersion":1,"oceanId":"southern","biomeId":"southern_ice","mode":"pet","timeScale":365,"acceptProvisional":true}}
+	check(Bootstrap.generate(sim,scenes,request),"generate ice")
+	sim.world_ready=true
+	var h=sim.ecology.habitat
+	var parents:Array[Dictionary]=[]
+	for c in sim.creatures:
+		if c.spec.id=="emperor_penguin":
+			parents.append(c)
+	check(parents.size()>=2,"penguin parents")
+	if parents.size()<2:
+		quit(1)
+		return
+	var a:Dictionary=parents[0]
+	var b:Dictionary=parents[1]
+	a.sex="female"
+	b.sex="male"
+	check(Life.breeding_habitat(a,sim.ecology),"valid ice platform")
+	h.sea_ice=0.0
+	check(not Life.breeding_habitat(a,sim.ecology),"melt blocks conception")
+	h.sea_ice=0.8
+	sim.life.start_brood(sim,a,b,1)
+	check(sim.life.broods.size()==1,"reserve ice brood")
+	if sim.life.broods.is_empty():
+		quit(1)
+		return
+	var brood:Dictionary=sim.life.broods[0]
+	a.pos=Vector2(400,400)
+	check(not sim.life.nursery_goal(a,sim.ecology).is_empty(),"seek nesting platform")
+	sim.life.breeding_enabled=false
+	sim.life.step(sim)
+	check(not brood.laid,"no underwater laying")
+	a.pos=h.nursery_target("ice")
+	sim.life.step(sim)
+	check(brood.laid,"lay on platform")
+	h.sea_ice=0.0
+	brood.remaining_biological=0.0
+	var count:int=sim.creatures.size()
+	sim.life.step(sim)
+	check(sim.creatures.size()==count,"melt pauses hatch")
+	var data:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(sim,scenes)))
+	var restored=Sim.new()
+	restored.setup(77,false)
+	check(Snapshot.restore(restored,data),"nest restore")
+	h.sea_ice=0.8
+	sim.life.step(sim)
+	check(sim.creatures.size()==count+1,"hatch after ice returns")
+	print("nursery regression: ","PASS" if failures==0 else "FAIL")
+	quit(0 if failures==0 else 1)

@@ -14,7 +14,8 @@ from contextlib import ExitStack
 from pathlib import Path
 from copy import deepcopy
 from .worlds import Worlds
-from .world_store import WorldStore, validate, RETAIN
+from .world_store import validate, RETAIN
+from .neonpack import strict_json
 from .bootstrap import valid_request_id
 from .ocean_catalog import query
 
@@ -108,11 +109,14 @@ def transform(a,b,uid,source_id,target_id):
     row["migration_to"]=target_id
     b["life"]["lineage"][uid]["migration_from"]=source_id
     # Purge transient source goals; other surviving creatures retain identity.
-    for k in ("hunt_targets","pack_targets","guard_targets","hunt_cooldown"):
+    # Transient hunt plans are reconstructed on the next engine restore.
+    for k in ("hunt_targets","pack_targets","guard_targets"):
         a["ecology"][k]={}
-    a["social"]["relations"]={}
-    for k in ("contests","cooldowns","retreats"):
-        a["territory"][k]={}
+    a["ecology"]["hunt_cooldown"].pop(uid,None)
+    a["social"]["relations"]={k:v for k,v in a["social"]["relations"].items() if uid not in (v.get("a"),v.get("b"))}
+    a["territory"]["contests"]={k:v for k,v in a["territory"]["contests"].items() if uid not in (v.get("owner"),v.get("challenger"))}
+    for k in ("cooldowns","retreats"):
+        a["territory"][k].pop(uid,None)
     for data in (a,b):
         data["world"]["population_revision"]=int(data["world"].get("population_revision",0))+1
         data["world"]["population_receipts"]={}
@@ -178,9 +182,11 @@ def move(root,source,target,uid,request_id):
                 row=db.execute("SELECT id,payload,digest FROM "+schema+".snapshots ORDER BY id DESC LIMIT 1").fetchone()
                 if not row or hashlib.sha256(row[1]).hexdigest()!=row[2]:
                     raise ValueError("latest snapshot invalid; no migration from fallback")
-                data=json.loads(row[1])
+                data=strict_json(row[1])
                 validate(data)
                 latest.append(data)
+            if db.execute("SELECT 1 FROM target.lineage_archive WHERE uuid=? LIMIT 1",(uid,)).fetchone():
+                raise ValueError("destination archived identity already known")
             a,b=transform(*latest,uid,source,target)
             for schema,data in (("main",a),("target",b)):
                 payload=validate(data)

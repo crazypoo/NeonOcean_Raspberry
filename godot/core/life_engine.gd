@@ -379,8 +379,8 @@ static func legacy_profile(c: Dictionary) -> Array:
 	p[6]=r[3]
 	return p
 
-# Pure guard for new courtship/conception. Catalog membership alone does not
-# imply that a nesting beach, pack ice, river or true deep-water layer exists.
+# Pure guard for new courtship/conception. Ice/shore require an available
+# modeled platform. River and deep breeding remain blocked.
 static func breeding_habitat(c: Dictionary, eco) -> bool:
 	var kind:String=reproductive_policy(c)[1]
 	if kind!="water" and (not eco.environment_enabled or not eco.habitat.nursery_for(c.spec,kind)):

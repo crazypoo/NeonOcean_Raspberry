@@ -150,7 +150,7 @@ class WorldStore:
         for old in sorted(directory.glob("auto-*.sqlite3"),reverse=True)[3:]:
             old.unlink()
     def load(self):
-        floor=self.db.execute("SELECT value FROM metadata WHERE key='migration_floor'").fetchone()
+        floor=self.db.execute("SELECT value FROM metadata WHERE key='migration_floor'").fetchone() if self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='metadata'").fetchone() else None
         rows=self.db.execute("SELECT id,saved_at,payload,digest FROM snapshots WHERE id>=? ORDER BY id DESC LIMIT 3",(int(floor[0]) if floor else 0,)).fetchall()
         if floor and not rows: raise ValueError("migration recovery floor missing")
         for sid,stamp,raw,digest in rows:
