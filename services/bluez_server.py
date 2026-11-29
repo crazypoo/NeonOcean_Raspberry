@@ -213,7 +213,7 @@ class Characteristic(Object):
             return
         owner = self.app.authorize(options,self.role)
         worlds=getattr(self.app.scenes,"worlds",None)
-        if worlds is not None and worlds.read()["pending"] and self.role not in ("device_control","device_data","scene_control","scene_data"):
+        if worlds is not None and worlds.transitioning() and self.role not in ("device_control","device_data","scene_control","scene_data"):
             raise NotPermitted("world transition pending")
         if int(options.get("offset", 0)) or options.get("prepare-authorize"):
             raise NotPermitted("prepared/offset writes unsupported")
@@ -421,7 +421,7 @@ class Application(dbus.service.Object):
                 if self.feeding.active is not None or (self.software and self.software.installing()):
                     raise ValueError("busy")
                 worlds=getattr(self.scenes,"worlds",None)
-                if worlds is not None and worlds.read()["pending"] and endpoint in ("settings","resource-data"):
+                if worlds is not None and worlds.transitioning() and endpoint in ("settings","resource-data"):
                     raise ValueError("world transition pending")
                 if endpoint=="settings":
                     kind=command["kind"]
