@@ -3396,7 +3396,8 @@
       "visitorSpecies": [
         "blue_whale",
         "humpback_whale",
-        "orca"
+        "orca",
+        "sperm_whale"
       ],
       "plannedSpecies": [],
       "foodPaths": [
@@ -4578,7 +4579,8 @@
       "visitorSpecies": [
         "blue_whale",
         "humpback_whale",
-        "orca"
+        "orca",
+        "sperm_whale"
       ],
       "plannedSpecies": [],
       "foodPaths": [
