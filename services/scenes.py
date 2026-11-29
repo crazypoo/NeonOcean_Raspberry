@@ -33,6 +33,7 @@ class Scenes:
         self.last=None
         self.bootstrap=None
         self.worlds=None
+        self.settings=None
     def read(self):
         if not self.path.exists():
             return {"schemaVersion":1,"revision":0,"active":"mixed_ocean","custom":{},"schedule":[]}
@@ -134,14 +135,40 @@ class Scenes:
             except (OSError,ValueError):
                 # A dropped connection after mutation is ambiguous. Never resend automatically.
                 return {"ok":False,"error":"engine_uncertain"}
+        if op=="world_setting":
+            if self.worlds is None or self.settings is None:
+                raise ValueError("world settings unavailable")
+            if set(cmd) not in ({"op","kind"},{"op","kind","frame","worldId","worldEpoch"}):
+                raise ValueError("world settings fields")
+            context=self.worlds.context()
+            if self.worlds.transitioning() or os.getenv("NEONOCEAN_WORLD_ID",context["worldId"])!=context["worldId"]:
+                raise Conflict("world transition")
+            kind=cmd["kind"]
+            if kind not in ("ecology","mode","combat","balance","lifetime"):
+                raise ValueError("world setting kind")
+            frame=None
+            if "frame" in cmd:
+                self.worlds.require_context(cmd,os.getenv("NEONOCEAN_WORLD_ID"))
+                length={"ecology":9,"mode":7,"combat":7,"balance":7,"lifetime":8}[kind]
+                if not isinstance(cmd["frame"],str) or len(cmd["frame"])!=length*2:
+                    raise ValueError("setting frame")
+                frame=bytes.fromhex(cmd["frame"])
+                if len(frame)!=length: raise ValueError("setting frame length")
+            return dict(context,status=self.settings(kind,frame).hex())
         catalog=self.catalog()
         sid=cmd.get("id")
+        context=self.worlds.context() if self.worlds is not None else {}
+        if context and os.getenv("NEONOCEAN_WORLD_ID",context["worldId"])!=context["worldId"]:
+            raise Conflict("world session changed")
         if op=="list":
-            return {"revision":self.state["revision"],"active":self.state["active"],"scenes":[{"id":k,"name":v["name"]} for k,v in sorted(catalog.items())],"schedule":self.state["schedule"]}
+            return {**context,"revision":self.state["revision"],"active":self.state["active"],"scenes":[{"id":k,"name":v["name"]} for k,v in sorted(catalog.items())],"schedule":self.state["schedule"]}
         if op in ("get","export"):
             if sid not in catalog:
                 raise ValueError("unknown scene")
-            return {"revision":self.state["revision"],"scene":catalog[sid],"missingSpecies":self.missing_species(catalog[sid])}
+            return {**context,"revision":self.state["revision"],"scene":catalog[sid],"missingSpecies":self.missing_species(catalog[sid])}
+        if context:
+            try: self.worlds.require_context(cmd,os.getenv("NEONOCEAN_WORLD_ID"))
+            except ValueError as exc: raise Conflict("world context") from exc
         if type(cmd.get("revision")) is not int or cmd["revision"]!=self.state["revision"]:
             raise Conflict("revision")
         state=deepcopy(self.state)
@@ -194,7 +221,7 @@ class Scenes:
         else:
             raise ValueError("unknown operation")
         self.commit(state)
-        return {"revision":state["revision"],"active":state["active"]}
+        return {**context,"revision":state["revision"],"active":state["active"]}
     def ack(self,rid,status,offset=0):
         return ACK.pack(1,160,rid,status,offset,self.state["revision"])
     def handle(self,owner,raw,feeding=False):
