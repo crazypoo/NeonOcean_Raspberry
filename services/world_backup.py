@@ -96,6 +96,10 @@ def locations(source,destination):
 
 def export(source,destination,legacy_scene_root=None,legacy_ecology_root=None,ota_root=None):
     root,dest=locations(source,destination)
+    # Default layout beside the master; custom deployments can pass explicit roots.
+    legacy_scene_root=legacy_scene_root or os.getenv("NEONOCEAN_SCENE_ROOT") or root.parent/"scenes"
+    legacy_ecology_root=legacy_ecology_root or os.getenv("NEONOCEAN_ECOLOGY_ROOT") or root.parent/"ecology"
+    ota_root=ota_root or os.getenv("NEONOCEAN_OTA_ROOT") or root.parent/"ota"
     worlds=Worlds(root)
     with ExitStack() as stack:
         supervisor=stack.enter_context((root/"supervisor.lock").open("a"))
@@ -108,6 +112,13 @@ def export(source,destination,legacy_scene_root=None,legacy_ecology_root=None,ot
             lock=stack.enter_context((world/"engine.lock").open("a"))
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         estimate=sum((root/name).stat().st_size for name in allowed_paths(worlds,state) if (root/name).is_file())
+        for uid in {**state["worlds"],**state.get("archived",{})}:
+            wal=worlds.world_root(uid)/"world.sqlite3-wal"
+            if wal.is_file(): estimate+=wal.stat().st_size
+        for folder,names in ((legacy_scene_root,("scenes.json",)),(legacy_ecology_root,POLICIES),(ota_root,("registry.json",))):
+            for name in names:
+                p=Path(folder)/name
+                if p.is_file(): estimate+=p.stat().st_size
         require(shutil.disk_usage(dest.parent).free>estimate*2+64*1024*1024,"backup disk capacity")
         with tempfile.TemporaryDirectory(dir=dest.parent,prefix=".worldset-") as tmp:
             stage=Path(tmp)/"data"
@@ -160,6 +171,8 @@ def recover(source,destination):
     require(set(records)<=allowed,"unexpected backup path")
     # Reject an omitted file even if its bytes still exist in the backup.
     require(set(records)=={name for name in allowed if (root/name).is_file()},"backup index inventory mismatch")
+    estimate=sum((root/name).stat().st_size for name in records if (root/name).is_file())
+    require(shutil.disk_usage(dest.parent).free>estimate+64*1024*1024,"recovery disk capacity")
     with tempfile.TemporaryDirectory(dir=dest.parent,prefix=".worldset-") as tmp:
         stage=Path(tmp)/"data"
         stage.mkdir(mode=0o700)
@@ -177,7 +190,7 @@ def recover(source,destination):
         state["activationEpoch"]=epoch+1
         atomic_json(stage/MANIFEST,state)
         publish(stage,dest)
-    return {"state":"recovered","worlds":len(state["worlds"]),"path":str(dest)}
+    return {"state":"recovered","worlds":len(state["worlds"]),"archived":len(state.get("archived",{})),"path":str(dest),"legacySceneRoot":str(dest/"legacy-settings/scenes"),"legacyEcologyRoot":str(dest/"legacy-settings/ecology"),"resourceReferences":str(dest/"resource-references.json") if (dest/"resource-references.json").is_file() else None}
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
