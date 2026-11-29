@@ -48,11 +48,11 @@ func read_json(file_path: String, limit: int) -> Dictionary:
 	return raw if raw is Dictionary else {}
 
 func poll(delta: float) -> void:
-	poll_mode()
 	transition=minf(1.0,transition+delta*2.0)
 	timer+=delta
 	if timer>=1.0:
 		timer=0.0
+		poll_mode()
 		refresh()
 
 func valid(scene: Variant) -> bool:
