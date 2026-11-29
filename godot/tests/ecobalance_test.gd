@@ -34,7 +34,9 @@ func _initialize() -> void:
 	water.setup(9)
 	water.life.set_mode("natural")
 	water.ecology.balance.migration_enabled=false
-	water.ecology.balance.mineralize(water.ecology,60.0/ water.ecology.Balance.MaterialLedger.SCALE)
+	var injected:float=60.0/water.ecology.Balance.MaterialLedger.SCALE
+	water.ecology.balance.material.add("externalInput",injected)
+	water.ecology.balance.mineralize(water.ecology,injected)
 	var before:float=water.ecology.nutrients
 	for i in range(100):
 		water.ecology.update_water(water)

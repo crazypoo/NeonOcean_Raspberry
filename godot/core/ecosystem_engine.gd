@@ -230,6 +230,10 @@ func waste_total() -> float:
 static func encounter_allowed(a:Dictionary,b:Dictionary) -> bool:
 	if not eats(a,b):
 		return false
+	# Authored filter-feeders may graze producers or filter plankton-sized
+	# creatures, but do not inherit the built-in large-encounter bypass.
+	if not FoodWeb.DIET.has(a.spec.id) and filter_feeder(a.spec):
+		return FoodWeb.producer(b.spec) or b.spec.shape in ["zoo","krill"]
 	if a.spec.id=="orca" or filter_feeder(a.spec) or FoodWeb.producer(b.spec):
 		return true
 	return Balance.biomass(b)<=Balance.biomass(a)*4.0

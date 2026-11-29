@@ -44,6 +44,15 @@ func _initialize() -> void:
 			check(not sim.ecology.FoodWeb.allows(custom,{"id":"orca","shape":"orca"}),"no implicit prey")
 			check(sim.ecology.FoodWeb.region_spec(biome.id,custom),"custom region graph")
 			check(not sim.ecology.FoodWeb.region_spec("not_this_biome",custom),"custom graph region fence")
+			var predator:Dictionary={"uuid":"author-predator","spec":custom,"stage":"adult","genome":{"size":1.0}}
+			var shrimp:Dictionary={"uuid":"prey-shrimp","spec":{"id":"shrimp","shape":"shrimp"},"stage":"adult","genome":{"size":1.0}}
+			sim.ecology.sync_region(sim)
+			check(sim.ecology.eligible_encounter(predator,shrimp)==sim.ecology.FoodWeb.region_allows(biome.id,"shrimp"),"runtime custom prey region fence")
+			var filter:Dictionary=predator.duplicate(true)
+			filter.spec.trophic.role="filter"
+			filter.spec.trophic.prey=["orca"]
+			var whale:Dictionary={"uuid":"prey-orca","spec":{"id":"orca","shape":"orca"},"stage":"adult","genome":{"size":1.0}}
+			check(not sim.ecology.encounter_allowed(filter,whale),"authored filter cannot bypass large prey bound")
 			custom.habitat.biomes=["not_this_biome"]
 			check(not sim.custom_habitat_allows(custom),"wrong region rejected")
 			custom.habitat.biomes=[biome.id]
