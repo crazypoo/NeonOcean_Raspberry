@@ -218,6 +218,75 @@ def _stream_digest(f):
         h.update(chunk)
     return h.hexdigest()
 
+def trial_config_paths(master,roots,env):
+    """Enumerate only known per-world policy/bootstrap paths, never trust data."""
+    base=Path(env.get("XDG_DATA_HOME",Path.home()/".local/share"))/"neonocean"
+    policies=("mode.json","lifetime.json","ecology.json","combat.json","balance-policy.json")
+    paths={}
+    for uid,world in roots.items():
+        scenes=Path(env.get("NEONOCEAN_SCENE_ROOT",str(base/"scenes"))) if uid=="legacy" else world.parent/"scenes"
+        ecology=Path(env.get("NEONOCEAN_ECOLOGY_ROOT",str(base/"ecology"))) if uid=="legacy" else world.parent/"ecology"
+        paths[uid+"/bootstrap-request.json"]=world/"bootstrap-request.json"
+        paths[uid+"/scenes.json"]=scenes/"scenes.json"
+        for policy in policies: paths[uid+"/"+policy]=ecology/policy
+    return paths
+
+def backup_trial_configs(root,paths):
+    dest=Path(root)/"trial-configs"
+    if dest.exists():
+        require(dest.is_dir() and not dest.is_symlink(),"trial config directory invalid")
+        shutil.rmtree(dest)
+    dest.mkdir(mode=0o700)
+    records={}
+    for name,src in paths.items():
+        require(not src.is_symlink(),"unsafe trial config")
+        if not src.exists():
+            records[name]={"sha256":None}
+            continue
+        require(src.is_file() and src.stat().st_size<=1024*1024,"trial config size")
+        target=dest/name
+        target.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(src,target)
+        os.chmod(target,0o600)
+        with target.open("rb") as file: os.fsync(file.fileno())
+        records[name]={"sha256":file_digest(target)}
+    for folder,_,_ in os.walk(dest,topdown=False): sync_dir(folder)
+    sync_dir(Path(root))
+    return records
+
+def validate_trial_configs(root,paths,records):
+    require(isinstance(records,dict) and set(paths)==set(records),"trial config set changed")
+    dest=Path(root)/"trial-configs"
+    for name,row in records.items():
+        require(isinstance(row,dict) and set(row)=={"sha256"},"invalid trial config record")
+        source=dest/name
+        require(not source.is_symlink() and not paths[name].is_symlink(),"unsafe trial config path")
+        if row["sha256"] is None:
+            require(not source.exists(),"unexpected trial config")
+        else:
+            require(source.is_file() and source.stat().st_size<=1024*1024 and file_digest(source)==row["sha256"],"trial config digest mismatch")
+
+def restore_trial_configs(root,paths,records):
+    validate_trial_configs(root,paths,records)
+    for name,row in records.items():
+        target=paths[name]
+        if row["sha256"] is None:
+            if target.exists():
+                target.unlink()
+                sync_dir(target.parent)
+            continue
+        target.parent.mkdir(parents=True,exist_ok=True)
+        fd,tmp=tempfile.mkstemp(dir=target.parent,prefix=".trial-config-")
+        try:
+            with os.fdopen(fd,"wb") as out, (Path(root)/"trial-configs"/name).open("rb") as inp:
+                shutil.copyfileobj(inp,out)
+                out.flush()
+                os.fsync(out.fileno())
+            os.replace(tmp,target)
+            sync_dir(target.parent)
+        finally:
+            Path(tmp).unlink(missing_ok=True)
+
 def backup_world_set(root,roots):
     # Stage the entire set before the trial journal is published. A crash
     # before publication cannot change the active release pointer or any DB.
@@ -232,6 +301,9 @@ def backup_world_set(root,roots):
     for uid,world in roots.items():
         backup=destination/(uid+".sqlite3")
         existed=backup_world(world,backup)
+        if existed:
+            with closing(sqlite3.connect(backup.resolve().as_uri()+"?mode=ro",uri=True)) as db:
+                require(db.execute("PRAGMA quick_check").fetchone()==("ok",),"trial backup integrity")
         records[uid]={"existed":existed,"sha256":file_digest(backup) if existed else None}
     sync_dir(destination)
     sync_dir(root)
@@ -332,8 +404,15 @@ def activate_locked(root,world,key,env,world_id="legacy",revision=0,roots=None):
         os.replace(stage,dest)
         sync_dir(releases)
     roots=roots or {world_id:Path(world)}
+    master=roots["legacy"]
+    config_paths=trial_config_paths(master,roots,env)
+    # Estimate actual databases including WAL, not only bundle extraction.
+    db_bytes=sum(p.stat().st_size for world_root in roots.values() for p in (world_root/"world.sqlite3",world_root/"world.sqlite3-wal") if p.is_file())
+    config_bytes=sum(p.stat().st_size for p in config_paths.values() if p.is_file())
+    require(shutil.disk_usage(root).free>=db_bytes*2+config_bytes*2+64*1024*1024,"insufficient world backup space")
     records=backup_world_set(root,roots)
-    journal={"old":str(old),"new":str(dest),"oldBuild":old_state.get("current",0),"newBuild":m["build"],"worldExisted":records[world_id]["existed"],"worldId":world_id,"worldRevision":revision,"worldBackups":records}
+    config_records=backup_trial_configs(root,config_paths)
+    journal={"old":str(old),"new":str(dest),"oldBuild":old_state.get("current",0),"newBuild":m["build"],"worldExisted":records[world_id]["existed"],"worldId":world_id,"worldRevision":revision,"worldBackups":records,"configBackups":config_records}
     atomic(root/"trial.json",journal)
     state(root,phase=TRIAL,highest=m["build"],candidate=m["build"])
     point(root/"previous",old)
@@ -356,16 +435,22 @@ def rollback(root,world):
             for path in roots.values():
                 lock=stack.enter_context((path/"engine.lock").open("a"))
                 fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-            return rollback_locked(root,selected,roots)
+            return rollback_locked(root,selected,roots,os.environ)
 
-def rollback_locked(root,world,roots=None):
+def rollback_locked(root,world,roots=None,env=None):
     root=Path(root)
     j=read(root/"trial.json")
     if not j: return
     # On interrupted activation, the pointer may still be old and world unmodified.
     if (root/"current").resolve(strict=True)==Path(j["new"]):
         if "worldBackups" in j:
-            restore_world_set(root,roots or {j["worldId"]:Path(world)},j["worldBackups"])
+            scoped_roots=roots or {j["worldId"]:Path(world)}
+            configs=trial_config_paths(scoped_roots.get("legacy",Path(world)),scoped_roots,env if env is not None else os.environ)
+            if "configBackups" in j:
+                validate_trial_configs(root,configs,j["configBackups"])
+            restore_world_set(root,scoped_roots,j["worldBackups"])
+            if "configBackups" in j:
+                restore_trial_configs(root,configs,j["configBackups"])
         else:
             require(roots is None or len(roots)==1,"old trial lacks coordinated backups")
             restore_world(world,root/"trial-world.sqlite3",j["worldExisted"])
@@ -421,7 +506,7 @@ def launch(root,ble):
     env["NEONOCEAN_RELEASE_ROOT"]=str(root)
     env["NEONOCEAN_MANAGED_RELEASE"]="1"
     # Capability from the installed stable launcher, not the replaceable app.
-    env["NEONOCEAN_LAUNCHER_WORLDSET"]="2"
+    env["NEONOCEAN_LAUNCHER_WORLDSET"]="3"
     env["NEONOCEAN_WORLD_ROOT"]=str(world)
     stopping=False
     child=None
