@@ -71,12 +71,13 @@ class Scenes:
             return self.bootstrap.command(cmd)
         if self.bootstrap is not None and self.bootstrap.status()["state"]!="running" and op not in ("list","get","export","population_catalog","population_list"):
             raise ValueError("initialize world first")
-        if op in ("population_catalog","population_list","population_add","population_remove"):
+        if op in ("population_catalog","population_list","population_add","population_remove","population_policy"):
             import re
             import uuid
             expected = {"population_catalog":{"op"}, "population_list":{"op","speciesId"},
                         "population_add":{"op","speciesId","request","revision","count"},
-                        "population_remove":{"op","speciesId","request","revision","uuid"}}[op]
+                        "population_remove":{"op","speciesId","request","revision","uuid"},
+                        "population_policy":{"op","policy","request","revision"}}[op]
             if op in ("population_catalog","population_list") and "after" in cmd:
                 expected = expected | {"after"}
                 pattern = r"[a-z][a-z0-9_]{0,47}" if op == "population_catalog" else r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
@@ -93,6 +94,8 @@ class Scenes:
                     cmd[field] = cmd[field].lower()
             if "revision" in cmd and (type(cmd["revision"]) is not int or not 0<=cmd["revision"]<2147483647):
                 raise ValueError("population revision")
+            if op=="population_policy" and cmd["policy"] not in ("strict","free","fantasy"):
+                raise ValueError("habitat policy")
             if "count" in cmd and (type(cmd["count"]) is not int or not 1<=cmd["count"]<=12):
                 raise ValueError("population count")
             try:
