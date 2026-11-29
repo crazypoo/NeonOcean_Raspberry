@@ -30,6 +30,7 @@ class Session:
     last_ack: bytes = b""
     pending: bytes = b""
     namespace: str = ""
+    world_epoch: int | None = None
 
 
 def ack(sid=0, status=OK, seq=0, requested=0, accepted=0):
@@ -37,8 +38,9 @@ def ack(sid=0, status=OK, seq=0, requested=0, accepted=0):
 
 
 class Feeding:
-    def __init__(self, drop, clock=time.monotonic):
+    def __init__(self, drop, clock=time.monotonic, world_context=None):
         self.drop = drop
+        self.world_context=world_context
         self.clock = clock
         self.active = None
         # Never reuse a session ID within a service process. Bounded; fail closed.
@@ -68,9 +70,19 @@ class Feeding:
         if version != VERSION or sid == 0:
             return ack(sid, INVALID)
         s = self.active
+        context=None
+        if self.world_context is not None:
+            try: context=self.world_context()
+            except (OSError,ValueError):
+                self.close(); return ack(sid,EXPIRED)
+            if s and s.world_epoch!=context["worldEpoch"]:
+                self.close(); return ack(sid,EXPIRED)
         if op == BEGIN:
-            if len(data) != BEGIN_FRAME.size or data[6] >= len(FOODS):
+            expected=BEGIN_FRAME.size+(4 if context is not None else 0)
+            if len(data) != expected or data[6] >= len(FOODS):
                 return ack(sid, INVALID)
+            if context is not None and struct.unpack_from("<I",data,BEGIN_FRAME.size)[0]!=context["worldEpoch"]:
+                return ack(sid,EXPIRED)
             if s:
                 if (s.owner, s.sid, s.food) == (owner, sid, FOODS[data[6]]):
                     return ack(sid, OK, s.sequence, s.requested, s.accepted)
@@ -78,7 +90,7 @@ class Feeding:
             if (owner, sid) in self.closed or len(self.closed) >= MAX_SESSIONS:
                 return ack(sid, EXPIRED)
             self.active = Session(owner, sid, FOODS[data[6]], self.clock(),
-                                  namespace=uuid.uuid4().hex)
+                                  namespace=uuid.uuid4().hex,world_epoch=context["worldEpoch"] if context is not None else None)
             return ack(sid)
         if op not in (STREAM, END) or len(data) != DATA_FRAME.size:
             return ack(sid, INVALID)
@@ -103,7 +115,8 @@ class Feeding:
         if delta:
             s.pending = data
             try:
-                count = self.drop(s.namespace + ":" + str(seq), s.food, delta, x)
+                args=(s.namespace + ":" + str(seq),s.food,delta,x)
+                count=self.drop(*args,context=context) if context is not None else self.drop(*args)
                 if type(count) is not int or not 0 <= count <= delta:
                     raise ValueError("invalid engine receipt")
             except (OSError, ValueError, RuntimeError):
