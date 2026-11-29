@@ -74,12 +74,12 @@ func handle(raw: Variant) -> Dictionary:
 		match raw.op:
 			"population_catalog": result=sim.population_catalog(str(raw.get("after","")))
 			"population_list": result=sim.population_list(str(raw.get("speciesId","")),str(raw.get("after","")))
-			"population_add","population_remove":
+			"population_add","population_remove","population_policy":
 				if persistence==null or not persistence.enabled:
 					result={"ok":false,"error":"persistence_disabled"}
 				else:
 					var already_seen:bool=sim.population_receipts.has(str(raw.get("request","")))
-					result=sim.population_mutate(raw)
+					result=sim.population_set_policy(raw) if raw.op=="population_policy" else sim.population_mutate(raw)
 					if result.ok and not persistence.flush():
 						result={"ok":false,"error":"save_uncertain"}
 					elif result.ok and not already_seen and raw.get("op")=="population_add":
