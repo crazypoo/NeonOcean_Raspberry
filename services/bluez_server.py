@@ -217,6 +217,8 @@ class Characteristic(Object):
             raise NotPermitted("world transition pending")
         if int(options.get("offset", 0)) or options.get("prepare-authorize"):
             raise NotPermitted("prepared/offset writes unsupported")
+        if worlds is not None and self.role in ("ecology_control","ecology_combat","ecology_mode","ecology_balance","ecology_lifetime"):
+            raise NotPermitted("world-scoped setting required")
         if self.role in ("ecology_combat","ecology_mode","ecology_balance","ecology_lifetime"):
             try:
                 {"ecology_mode":self.app.ecology_settings.write_mode,"ecology_combat":self.app.ecology_settings.write_combat,"ecology_balance":self.app.ecology_settings.write_balance,"ecology_lifetime":self.app.ecology_settings.write_lifetime}[self.role](raw)
@@ -429,6 +431,8 @@ class Application(dbus.service.Object):
                     if target is None:
                         raise ValueError("setting unavailable")
                     if "frame" in command:
+                        if worlds is not None and kind in ("ecology","mode","combat","balance","lifetime"):
+                            raise ValueError("world-scoped setting required")
                         if kind=="software-status":
                             raise ValueError("software write denied")
                         if self.ota and (self.ota.future is not None or self.ota.state.get("phase") in (1,2,3,4)):
@@ -739,6 +743,15 @@ def main():
         if ecology_settings:
             ecology_settings.bootstrap=bootstrap
     app = Application(bus, args.allow_address.upper(), Feeding(client.drop), ota, scenes,device,binding,adapter_api,changed,software,graphics,ecology_settings)
+    if scenes and ecology_settings:
+        def world_setting(kind,frame):
+            target=ecology_settings
+            if frame is not None:
+                if app.feeding.active is not None or (app.software and app.software.installing()) or (app.ota and (app.ota.future is not None or app.ota.state.get("phase") in (1,2,3,4))):
+                    raise ValueError("busy")
+                {"ecology":target.write,"mode":target.write_mode,"combat":target.write_combat,"balance":target.write_balance,"lifetime":target.write_lifetime}[kind](frame)
+            return {"ecology":target.status,"mode":target.mode_status,"combat":target.combat_status,"balance":target.balance_status,"lifetime":target.lifetime_status}[kind]()
+        scenes.settings=world_setting
     if binding and runtime and device and os.getenv("NEONOCEAN_LAN","1")!="0":
         try:
             app.enable_lan(runtime)
