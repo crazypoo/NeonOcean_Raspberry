@@ -725,7 +725,7 @@ func tick(dt: float = STEP) -> void:
 		behavior_us+=Time.get_ticks_usec()-behavior_started
 		var integration_started:=Time.get_ticks_usec()
 		# Habitat bands are logical world coordinates. Migrants wrap only beyond both hidden margins.
-		var low: float = ecology.habitat.SURFACE_Y if ecology.habitat.active() and (c.action=="surface" or (life.mode!="view" and ecology.habitat.ice_rest_available(c) and float(c.energy)<45.0)) else float(spec.min_y)
+		var low: float = ecology.habitat.SURFACE_Y if ecology.habitat.active() and (c.action=="surface" or (life.mode!="view" and ecology.environment_enabled and ecology.habitat.ice_rest_available(c) and float(c.energy)<45.0 and float(c.get("air_seconds",0.0))<ecology.habitat.breath_limit(spec)*0.25)) else float(spec.min_y)
 		var high: float = float(spec.max_y)
 		if extended_backend:
 			var integrated: PackedVector2Array=native_motion.kernel.integrate(p,v,desired,current,speed,local_dt,low,high,int(anchored)|int(migratory)<<1|int(fleeing)<<2)

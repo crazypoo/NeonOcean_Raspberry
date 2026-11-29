@@ -147,7 +147,7 @@ func can_reside(spec:Dictionary) -> bool:
 func ice_rest_available(c:Dictionary) -> bool:
 	return active() and has_surface() and sea_ice>=0.25 and ICE_REST.has(c.spec.id)
 func ice_rest_target(c:Dictionary) -> Vector2:
-	return Vector2(640.0,SURFACE_Y) if ice_rest_available(c) else c.pos
+	return Vector2(640.0,SURFACE_Y) if ice_rest_available(c) else Vector2(c.pos)
 func seasonal_goal(c:Dictionary) -> float:
 	if not active() or not migration_window or not Behavior.MIGRATORY.has(c.spec.shape):
 		return 0.0

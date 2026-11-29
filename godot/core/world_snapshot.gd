@@ -228,7 +228,8 @@ static func restore(sim,data: Dictionary) -> bool:
 	if not sim.ecology.habitat.restore(data.get("regionalEnvironment"),str(bootstrap.get("config",{}).get("biomeId",""))):
 		return false
 	if sim.ecology.habitat.active():
-		var column:Variant=data.get("regionalEnvironment",{}).get("waterColumn")
+		var regional:Variant=data.get("regionalEnvironment")
+		var column:Variant=regional.get("waterColumn") if regional is Dictionary else null
 		if column is Array and column.is_empty():
 			column=null
 		if not sim.ecology.habitat.column.restore(column,sim.ecology.habitat.bands(),float(sim.ecology.nutrients)):

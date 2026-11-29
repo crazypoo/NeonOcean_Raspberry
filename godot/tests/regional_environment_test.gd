@@ -40,6 +40,7 @@ func _initialize() -> void:
 			check(h.pressure_at(690.0)>=h.pressure_at(35.0),"pressure monotonic")
 			h.step(sim,sim.ecology,10.0)
 			check(h.clock==10.0,"independent environmental clock")
+			check(h.route_phase>=0.0 and h.route_phase<1.0,"bounded route phase")
 			check(h.sea_ice>=0.0 and h.sea_ice<=0.92 and sim.ecology.light>=0.0 and sim.ecology.light<=1.0,"bounded environment")
 			check(h.snow_imported==0.0,"closed world no snow import")
 			if not h.has_surface():
@@ -56,6 +57,8 @@ func _initialize() -> void:
 					check(h.needs_air(c),"air seeking")
 					h.air_step(c,Vector2(h.surface_x(c.pos.x),35.0),1.0,true)
 					check(c.air_seconds==0.0 and c.air_recovery>0.0,"air replenished and recovery")
+					h.air_step(c,Vector2(h.surface_x(c.pos.x),35.0),3.0,true)
+					check(c.air_recovery==0.0,"recovery completes")
 			check(absf(h.column.total()-sim.ecology.nutrients)<0.0001,"column total")
 			var before:float=h.column.total()
 			h.column.mix()
