@@ -67,7 +67,7 @@ jobs:
           unzip -q /tmp/neon-release-godot.zip -d /tmp/neon-release-godot
           GODOT=/tmp/neon-release-godot/Godot_v4.3-stable_linux.arm64
           chmod +x "$GODOT"
-          for test in native_motion_test performance_test sim_pipeline_test ecology_activity_test ecobalance_test; do
+          for test in native_motion_test performance_test sim_pipeline_test ecology_activity_test ecobalance_test regional_environment_test persistence_test; do
             NEONOCEAN_NATIVE=1 NEONOCEAN_REQUIRE_NATIVE=1 timeout 120s "$GODOT" --headless --path godot --script "res://tests/$test.gd" 2>&1 | tee "/tmp/release-$test.log"
             if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "/tmp/release-$test.log"; then exit 1; fi
             grep -q PASS "/tmp/release-$test.log"
