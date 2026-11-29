@@ -15,7 +15,7 @@ MAX_JSON = 16 * 1024
 MAX_REGISTRY = 512 * 1024
 MAX_SPECIES = 64
 MAX_VERSIONS = 4
-ENGINE = (1, 2, 0)
+ENGINE = (1, 3, 0)
 from .scene_schema import validate_scene, PRESETS
 LEGACY_SHAPES = frozenset(("fish", "shark", "orca", "whale", "dolphin", "seal", "squid", "shrimp", "jelly"))
 BUILTINS = frozenset(["neon_fish","shark","orca","blue_whale","dolphin","seal","squid","shrimp","jellyfish","clownfish","seahorse","octopus","krill","crab","hermit_crab","sea_turtle","coral","sea_anemone","starfish","sea_snail","seaweed","phytoplankton","zooplankton","humpback_whale","pilot_whale","sperm_whale"])
@@ -63,9 +63,17 @@ def species_id(value):
 
 
 def validate_spec(spec, expected):
-    require(isinstance(spec, dict) and set(spec) == {
-        "id", "shape", "color", "scale", "speed", "food", "count", "school",
-        "min_y", "max_y"}, "unsupported creature fields")
+    required={"id", "shape", "color", "scale", "speed", "food", "count", "school", "min_y", "max_y"}
+    require(isinstance(spec,dict) and required<=set(spec)<=required|{"displayName","appearance"}, "unsupported creature fields")
+    if "displayName" in spec:
+        name=spec["displayName"]
+        require(isinstance(name,str) and 1<=len(name)<=60 and name.strip()==name and all(ch.isprintable() for ch in name),"invalid display name")
+    if "appearance" in spec:
+        appearance=spec["appearance"]
+        require(isinstance(appearance,dict) and set(appearance)=={"pattern","accent","finColor"},"invalid appearance")
+        require(appearance["pattern"] in ("none","stripes","spots"),"invalid pattern")
+        for field in ("accent","finColor"):
+            require(isinstance(appearance[field],str) and re.fullmatch(r"#[0-9A-Fa-f]{6}",appearance[field]),"invalid appearance color")
     require(spec["id"] == expected and species_id(expected) and expected not in BUILTINS,
             "invalid or reserved species ID")
     require(isinstance(spec["shape"], str) and spec["shape"] in SHAPES, "unsupported shape")
@@ -149,6 +157,8 @@ def verify_pack(path, public_key, creator_public_key=None):
             require(all(name in BUILTINS or name in deps for name,count in spec["population"].items() if count>0), "scene population dependency not declared")
         else:
             spec = validate_spec(strict_json(payload), sid)
+            if "displayName" in spec or "appearance" in spec:
+                require(version(manifest["minEngineVersion"]) >= (1,3,0), "custom appearance requires engine 1.3.0")
             require(spec["shape"] in LEGACY_SHAPES or version(manifest["minEngineVersion"]) >= (1, 1, 0), "new shape requires engine 1.1.0")
     return {"speciesId": sid, "version": manifest["packageVersion"], "sha256": digest,
             "dependencies": deps, "spec": spec, **({"packageType":"scene"} if is_scene else {})}

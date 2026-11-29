@@ -210,6 +210,16 @@ class OTATests(unittest.TestCase):
         with zipfile.ZipFile(self.root / "1.0.0.neonpack") as z:
             self.assertEqual(json.loads(z.read("manifest.json"))["minEngineVersion"], "1.1.0")
 
+    def test_named_appearance_package(self):
+        spec=dict(self.spec, displayName="小彩虹", appearance={"pattern":"spots","accent":"#AA55FF","finColor":"#55FFAA"})
+        record=verify_pack(self.pack(spec=spec),self.pub)
+        self.assertEqual(record["spec"]["displayName"],"小彩虹")
+        self.assertEqual(record["spec"]["appearance"]["pattern"],"spots")
+        from services.neonpack import validate_spec
+        for bad in (dict(spec,displayName="bad\nname"),dict(spec,appearance={"pattern":"script","accent":"#AA55FF","finColor":"#55FFAA"})):
+            with self.assertRaises(ValueError):
+                validate_spec(bad,bad["id"])
+
     def test_cancel_and_limits(self):
         self.assertEqual(self.begin(0)[3], INVALID)
         self.assertEqual(self.begin(300000)[3], INVALID)

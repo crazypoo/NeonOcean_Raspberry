@@ -78,9 +78,14 @@ func handle(raw: Variant) -> Dictionary:
 				if persistence==null or not persistence.enabled:
 					result={"ok":false,"error":"persistence_disabled"}
 				else:
+					var already_seen:bool=sim.population_receipts.has(str(raw.get("request","")))
 					result=sim.population_mutate(raw)
 					if result.ok and not persistence.flush():
 						result={"ok":false,"error":"save_uncertain"}
+					elif result.ok and not already_seen and raw.get("op")=="population_add":
+						for creature in sim.creatures:
+							if result.affected.has(creature.uuid):
+								sim.ocean_event.emit({"type":"creature.life.arrival","position":creature.pos,"text":str(creature.spec.get("displayName",""))})
 			_: result={"ok":false,"error":"invalid"}
 		result=result.duplicate(true)
 		result.id=rid

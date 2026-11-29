@@ -178,8 +178,11 @@ func population_definitions() -> Dictionary:
 func population_catalog(after:String="") -> Dictionary:
 	var definitions:=population_definitions()
 	var counts:Dictionary={}
+	var names:Dictionary={}
 	for c in creatures:
 		counts[c.spec.id]=int(counts.get(c.spec.id,0))+1
+		if c.spec.has("displayName"):
+			names[c.spec.id]=c.spec.displayName
 	var ids:Array=definitions.keys()
 	for sid in counts:
 		if not definitions.has(sid):
@@ -193,7 +196,11 @@ func population_catalog(after:String="") -> Dictionary:
 		if rows.size()==12:
 			next=rows[-1].id
 			break
-		rows.append({"id":sid,"count":int(counts.get(sid,0)),"available":definitions.has(sid),"managed":population_managed.has(sid)})
+		var row:Dictionary={"id":sid,"count":int(counts.get(sid,0)),"available":definitions.has(sid),"managed":population_managed.has(sid)}
+		var name:Variant=definitions.get(sid,{}).get("displayName",names.get(sid))
+		if name is String and not name.is_empty():
+			row.displayName=name
+		rows.append(row)
 	return {"ok":true,"revision":population_revision,"capacity":life.available(self),"species":rows,"next":next}
 
 func population_list(sid:String,after:String="") -> Dictionary:

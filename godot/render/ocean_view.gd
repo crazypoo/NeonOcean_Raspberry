@@ -379,7 +379,7 @@ func _on_event(event: Dictionary) -> void:
 	if not scenes.shows_event(str(event.type)):
 		return
 	# Birth/brood/courtship/death get priority over routine feeding labels.
-	var important: bool = str(event.type) in ["creature.territory.claim","creature.territory.warning","creature.territory.retreat","creature.life.birth","creature.life.brood","creature.life.courtship","creature.life.mutation","creature.life.death","creature.territory.clash","creature.territory.takeover","creature.eco.capture","creature.eco.defense","creature.eco.strike","creature.eco.combat_retreat"]
+	var important: bool = str(event.type) in ["creature.territory.claim","creature.territory.warning","creature.territory.retreat","creature.life.arrival","creature.life.birth","creature.life.brood","creature.life.courtship","creature.life.mutation","creature.life.death","creature.territory.clash","creature.territory.takeover","creature.eco.capture","creature.eco.defense","creature.eco.strike","creature.eco.combat_retreat"]
 	if expressions.size() >= 6:
 		var replace_index := -1
 		for i in range(expressions.size()):
@@ -688,7 +688,8 @@ func _draw_creature(c: Dictionary,band: int=-1) -> void:
 	var frame: int=creature_cache.frame_for(shape,visual_time,float(c.phase))
 	var tier: int=quality.tier if float(scenes.visual.get("glow",1.0))>0.0 else 0
 	var tex: Texture2D=null
-	if cached_renderer:
+	var appearance:Dictionary=spec.get("appearance",{})
+	if cached_renderer and appearance.is_empty():
 		tex=creature_cache.request(shape,frame,tier)
 	if tex!=null:
 		var transform_2d:=Transform2D(0.0,Vector2(s*direction*pulse,s/pulse),0.0,render_pos)
@@ -710,4 +711,41 @@ func _draw_creature(c: Dictionary,band: int=-1) -> void:
 	else:
 		for stroke in geometry.generate(shape,visual_time,wave,color):
 			glow(stroke.points,stroke.color,float(stroke.width))
+		if not appearance.is_empty():
+			_draw_custom_marks(shape,appearance,wave)
 	draw_set_transform(Vector2.ZERO)
+
+
+# Small render-only overlay; no extra textures or per-species cache keys.
+func _draw_custom_marks(shape:String,appearance:Dictionary,wave:float) -> void:
+	var accent:=Color(str(appearance.get("accent","#F4EDFF")))
+	var fin:=Color(str(appearance.get("finColor","#F4EDFF")))
+	var extent:=Vector2(24,12)
+	if shape in ["whale","orca","humpback","sperm","pilot","shark"]:
+		extent=Vector2(38,14)
+	elif shape=="jelly":
+		extent=Vector2(15,6)
+	elif shape=="turtle":
+		extent=Vector2(20,14)
+	if appearance.get("pattern")=="stripes":
+		for i in [-1,0,1]:
+			path([[float(i)*extent.x*0.55,-extent.y],[float(i)*extent.x*0.55+3,0],[float(i)*extent.x*0.55,extent.y]],accent,2.0)
+	elif appearance.get("pattern")=="spots":
+		for i in [-1,0,1]:
+			ring(Vector2(float(i)*extent.x*0.65,4.0*float(i%2)),3.0,accent,1.8)
+	match shape:
+		"fish":
+			path([[-34,-12+wave],[-16,0],[-34,12-wave]],fin,2.6)
+		"clownfish":
+			path([[-38,0],[-53,-19+wave],[-53,19-wave],[-38,0]],fin,2.6)
+		"shark":
+			path([[-18,-17],[-2,-41],[9,-16]],fin,2.6)
+		"whale","orca":
+			path([[-13,20],[-32,36],[-44,26],[-32,17]],fin,2.6)
+		"dolphin":
+			path([[-12,-21],[-11,-39],[7,-33],[4,-21]],fin,2.6)
+		"turtle":
+			path([[-22,-17],[-6,-34-wave],[8,-27],[-1,-19]],fin,2.6)
+		"jelly":
+			for x in [-14,0,14]:
+				path([[x,4],[x+wave,17],[x,28]],fin,2.0)
