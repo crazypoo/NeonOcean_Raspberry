@@ -85,11 +85,11 @@ func world_write_allowed(raw:Dictionary) -> bool:
 	var last:Variant=manifest.get("last")
 	if last is Dictionary and last.get("state")=="activating":
 		return false
-	if str(raw.get("op","")).begins_with("population_"):
+	if str(raw.get("op","")).begins_with("population_") or raw.get("op")=="drop":
 		var epoch:Variant=raw.get("worldEpoch")
 		if raw.get("worldId")!=manifest.get("active") or not (epoch is int or epoch is float) or epoch!=manifest.get("revision"):
 			return false
-		if not raw.get("ownerHash") is String or raw.ownerHash.length()!=64:
+		if raw.get("op")!="drop" and (not raw.get("ownerHash") is String or raw.ownerHash.length()!=64):
 			return false
 	return true
 
