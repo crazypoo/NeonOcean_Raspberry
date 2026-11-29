@@ -3891,11 +3891,81 @@
     },
     "stoplight_parrotfish": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Sparisoma viride",
+      "source": "species_stoplight_parrotfish",
+      "taxonomySource": "species_stoplight_parrotfish",
+      "facts": {
+        "habitat": {
+          "en": "Lives on clear-water coral reefs in the tropical western Atlantic and Caribbean.",
+          "zh-Hans": "生活在热带西大西洋和加勒比海的清澈珊瑚礁上。",
+          "zh-Hant": "生活在热带西大西洋和加勒比海的清澈珊瑚礁上。"
+        },
+        "curiosity": {
+          "en": "It changes color as it passes through life stages and can change from female to male.",
+          "zh-Hans": "它会随着成长阶段改变体色，也能由雌性转变为雄性。",
+          "zh-Hant": "它会随着成长阶段改变体色，也能由雌性转变为雄性。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_stoplight_parrotfish"
+        ],
+        "curiosity": [
+          "species_stoplight_parrotfish"
+        ]
+      }
     },
     "tiger_shark": {
       "group": "shark",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Galeocerdo cuvier",
+      "source": "species_tiger_shark",
+      "taxonomySource": "species_tiger_shark",
+      "facts": {
+        "habitat": {
+          "en": "Uses tropical and subtropical coastal waters, continental shelves, lagoons and estuaries.",
+          "zh-Hans": "利用热带和亚热带沿岸水域、大陆架、潟湖和河口。",
+          "zh-Hant": "利用热带和亚热带沿岸水域、大陆架、潟湖和河口。"
+        },
+        "diet": {
+          "en": "Eats a wide range of prey, including turtles, crustaceans, squid, fish and other sharks.",
+          "zh-Hans": "捕食多种猎物，包括海龟、甲壳动物、鱿鱼、鱼和其他鲨鱼。",
+          "zh-Hant": "捕食多种猎物，包括海龟、甲壳动物、鱿鱼、鱼和其他鲨鱼。"
+        },
+        "reproduction": {
+          "en": "Gives birth to live young; litters can contain many pups.",
+          "zh-Hans": "胎生，每胎可能产下多只幼鲨。",
+          "zh-Hant": "胎生，每胎可能产下多只幼鲨。"
+        },
+        "lifespan": {
+          "en": "Can live for more than 30 years.",
+          "zh-Hans": "寿命可超过30年。",
+          "zh-Hant": "寿命可超过30年。"
+        },
+        "curiosity": {
+          "en": "Young tiger sharks have dark bars and spots that often fade as they grow.",
+          "zh-Hans": "幼年虎鲨身上有深色条纹和斑点，长大后通常会逐渐变淡。",
+          "zh-Hant": "幼年虎鲨身上有深色条纹和斑点，长大后通常会逐渐变淡。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_tiger_shark"
+        ],
+        "diet": [
+          "species_tiger_shark"
+        ],
+        "reproduction": [
+          "species_tiger_shark"
+        ],
+        "lifespan": [
+          "species_tiger_shark"
+        ],
+        "curiosity": [
+          "species_tiger_shark"
+        ]
+      }
     },
     "tube_worm": {
       "group": "worm",
@@ -3903,7 +3973,54 @@
     },
     "walrus": {
       "group": "pinniped",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Odobenus rosmarus",
+      "source": "species_walrus",
+      "taxonomySource": "species_walrus",
+      "facts": {
+        "habitat": {
+          "en": "Lives in Arctic and sub-Arctic seas and rests on sea ice or shorelines.",
+          "zh-Hans": "生活在北极和亚北极海域，并在海冰或岸边休息。",
+          "zh-Hant": "生活在北极和亚北极海域，并在海冰或岸边休息。"
+        },
+        "diet": {
+          "en": "Feeds mainly on bottom-dwelling animals, especially clams and other mollusks.",
+          "zh-Hans": "主要捕食海底动物，尤其是蛤类和其他软体动物。",
+          "zh-Hant": "主要捕食海底动物，尤其是蛤类和其他软体动物。"
+        },
+        "reproduction": {
+          "en": "Females usually give birth to one calf every two to three years.",
+          "zh-Hans": "雌性通常每两到三年产下一只幼崽。",
+          "zh-Hant": "雌性通常每两到三年产下一只幼崽。"
+        },
+        "lifespan": {
+          "en": "Can live for about 40 years.",
+          "zh-Hans": "寿命可达约40年。",
+          "zh-Hant": "寿命可达约40年。"
+        },
+        "curiosity": {
+          "en": "Both males and females have long tusks, which are enlarged canine teeth.",
+          "zh-Hans": "雄性和雌性都有长牙，这些长牙其实是增大的犬齿。",
+          "zh-Hant": "雄性和雌性都有长牙，这些长牙其实是增大的犬齿。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_walrus"
+        ],
+        "diet": [
+          "species_walrus"
+        ],
+        "reproduction": [
+          "species_walrus"
+        ],
+        "lifespan": [
+          "species_walrus"
+        ],
+        "curiosity": [
+          "species_walrus"
+        ]
+      }
     },
     "weddell_seal": {
       "group": "polar_seal",
@@ -3930,15 +4047,132 @@
     },
     "west_indian_ocean_coelacanth": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Latimeria chalumnae",
+      "source": "species_west_indian_ocean_coelacanth",
+      "taxonomySource": "species_west_indian_ocean_coelacanth",
+      "facts": {
+        "habitat": {
+          "en": "Lives near steep rocky slopes and underwater caves in the western Indian Ocean.",
+          "zh-Hans": "生活在西印度洋陡峭岩坡和海底洞穴附近。",
+          "zh-Hant": "生活在西印度洋陡峭岩坡和海底洞穴附近。"
+        },
+        "diet": {
+          "en": "Feeds near the seabed on fish and cephalopods such as squid and octopus.",
+          "zh-Hans": "在海底附近捕食鱼类，以及鱿鱼和章鱼等头足类动物。",
+          "zh-Hant": "在海底附近捕食鱼类，以及鱿鱼和章鱼等头足类动物。"
+        },
+        "reproduction": {
+          "en": "Females give birth to fully formed young after internal development.",
+          "zh-Hans": "胚胎在体内发育后，雌性会产下已经成形的幼鱼。",
+          "zh-Hant": "胚胎在体内发育后，雌性会产下已经成形的幼鱼。"
+        },
+        "curiosity": {
+          "en": "It was thought extinct until a living specimen was found in 1938; its paired fins have a limb-like internal structure.",
+          "zh-Hans": "它曾被认为已经灭绝，直到1938年发现活体；它成对的鳍具有类似四肢的内部骨骼结构。",
+          "zh-Hant": "它曾被认为已经灭绝，直到1938年发现活体；它成对的鳍具有类似四肢的内部骨骼结构。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_west_indian_ocean_coelacanth"
+        ],
+        "diet": [
+          "species_west_indian_ocean_coelacanth"
+        ],
+        "reproduction": [
+          "species_west_indian_ocean_coelacanth"
+        ],
+        "curiosity": [
+          "species_west_indian_ocean_coelacanth"
+        ]
+      }
     },
     "whale_shark": {
       "group": "filter_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Rhincodon typus",
+      "source": "species_whale_shark",
+      "taxonomySource": "species_whale_shark",
+      "facts": {
+        "habitat": {
+          "en": "Found in tropical and warm temperate seas, in both coastal and offshore waters.",
+          "zh-Hans": "分布于热带和温暖温带海域，沿岸和外海都有记录。",
+          "zh-Hant": "分布于热带和温暖温带海域，沿岸和外海都有记录。"
+        },
+        "diet": {
+          "en": "A filter feeder that consumes plankton and small schooling animals.",
+          "zh-Hans": "它通过滤食摄取浮游生物和小型群游动物。",
+          "zh-Hant": "它通过滤食摄取浮游生物和小型群游动物。"
+        },
+        "lifespan": {
+          "en": "May live for about 70 to 100 years.",
+          "zh-Hans": "寿命可能约为70至100年。",
+          "zh-Hant": "寿命可能约为70至100年。"
+        },
+        "curiosity": {
+          "en": "It is the largest living fish and has a distinctive pattern of pale spots and stripes.",
+          "zh-Hans": "它是现存最大的鱼类，身体有独特的浅色斑点和条纹。",
+          "zh-Hant": "它是现存最大的鱼类，身体有独特的浅色斑点和条纹。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_whale_shark"
+        ],
+        "diet": [
+          "species_whale_shark"
+        ],
+        "lifespan": [
+          "species_whale_shark"
+        ],
+        "curiosity": [
+          "species_whale_shark"
+        ]
+      }
     },
     "wolf_eel": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Anarrhichthys ocellatus",
+      "source": "species_wolf_eel",
+      "taxonomySource": "species_wolf_eel",
+      "facts": {
+        "habitat": {
+          "en": "Lives among rocky reefs and kelp forests in the North Pacific.",
+          "zh-Hans": "生活在北太平洋的岩礁和海带林中。",
+          "zh-Hant": "生活在北太平洋的岩礁和海带林中。"
+        },
+        "diet": {
+          "en": "Feeds on crustaceans, sea urchins and small fish.",
+          "zh-Hans": "以甲壳动物、海胆和小鱼为食。",
+          "zh-Hant": "以甲壳动物、海胆和小鱼为食。"
+        },
+        "reproduction": {
+          "en": "Pairs form strong bonds; females can lay thousands of eggs.",
+          "zh-Hans": "配对的雌雄会形成稳定关系；雌鱼一次可产下数千枚卵。",
+          "zh-Hant": "配对的雌雄会形成稳定关系；雌鱼一次可产下数千枚卵。"
+        },
+        "curiosity": {
+          "en": "Despite its eel-like shape, it is a fish with large pectoral fins, not a true eel.",
+          "zh-Hans": "虽然身体像鳗鱼，但它是有大型胸鳍的鱼，并不是真正的鳗鱼。",
+          "zh-Hant": "虽然身体像鳗鱼，但它是有大型胸鳍的鱼，并不是真正的鳗鱼。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_wolf_eel"
+        ],
+        "diet": [
+          "species_wolf_eel"
+        ],
+        "reproduction": [
+          "species_wolf_eel"
+        ],
+        "curiosity": [
+          "species_wolf_eel"
+        ]
+      }
     },
     "zooplankton": {
       "group": "zoo",
