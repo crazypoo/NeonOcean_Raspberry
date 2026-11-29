@@ -1928,11 +1928,81 @@
     },
     "california_sheephead": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Semicossyphus pulcher",
+      "source": "species_california_sheephead",
+      "taxonomySource": "species_california_sheephead",
+      "facts": {
+        "habitat": {
+          "en": "Lives on rocky reefs and in kelp forests along the Pacific coast of California and Baja California.",
+          "zh-Hans": "生活在加利福尼亚及下加利福尼亚太平洋沿岸的岩礁和海带林中。",
+          "zh-Hant": "生活在加利福尼亚及下加利福尼亚太平洋沿岸的岩礁和海帶林中。"
+        },
+        "diet": {
+          "en": "Feeds on hard-shelled invertebrates, including sea urchins, crabs and mollusks.",
+          "zh-Hans": "以海胆、螃蟹和软体动物等带硬壳的无脊椎动物为食。",
+          "zh-Hant": "以海胆、螃蟹和軟体动物等帶硬殼的無脊椎动物為食。"
+        },
+        "curiosity": {
+          "en": "Its prominent dog-like teeth help it crush hard-shelled prey.",
+          "zh-Hans": "它明显的犬齿状牙齿有助于咬碎带硬壳的猎物。",
+          "zh-Hant": "它明显的犬齒狀牙齒有助于咬碎帶硬殼的猎物。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_california_sheephead"
+        ],
+        "diet": [
+          "species_california_sheephead"
+        ],
+        "curiosity": [
+          "species_california_sheephead"
+        ]
+      }
     },
     "capelin": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Mallotus villosus",
+      "source": "species_capelin",
+      "taxonomySource": "species_capelin",
+      "facts": {
+        "habitat": {
+          "en": "A small schooling fish of cold North Atlantic and Arctic waters.",
+          "zh-Hans": "是生活在北大西洋和北极冷水海域的小型群游鱼类。",
+          "zh-Hant": "是生活在北大西洋和北極冷水海域的小型群遊魚類。"
+        },
+        "diet": {
+          "en": "Feeds mainly on zooplankton.",
+          "zh-Hans": "主要以浮游动物为食。",
+          "zh-Hant": "主要以浮遊动物為食。"
+        },
+        "reproduction": {
+          "en": "Many capelin move inshore in summer and spawn on beaches or shallow seabeds.",
+          "zh-Hans": "许多毛鳞鱼会在夏季游向近岸，在海滩或浅海底产卵。",
+          "zh-Hant": "許多毛鳞魚會在夏季遊向近岸，在海滩或淺海底產卵。"
+        },
+        "curiosity": {
+          "en": "The mass arrival of spawning capelin is known as the capelin roll.",
+          "zh-Hans": "大量毛鳞鱼聚集到岸边繁殖的现象称为“毛鳞鱼潮”。",
+          "zh-Hant": "大量毛鳞魚聚集到岸邊繁殖的現象稱為“毛鳞魚潮”。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_capelin"
+        ],
+        "diet": [
+          "species_capelin"
+        ],
+        "reproduction": [
+          "species_capelin"
+        ],
+        "curiosity": [
+          "species_capelin"
+        ]
+      }
     },
     "caribbean_spiny_lobster": {
       "group": "crustacean",
@@ -2028,7 +2098,22 @@
     },
     "common_octopus": {
       "group": "cephalopod",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Octopus vulgaris",
+      "source": "species_common_octopus",
+      "taxonomySource": "species_common_octopus",
+      "facts": {
+        "curiosity": {
+          "en": "Its arms have two rows of suckers, and its skin can look warty or smooth.",
+          "zh-Hans": "它的腕上有两排吸盘，皮肤外观可以呈疣状或较平滑。",
+          "zh-Hant": "它的腕上有兩排吸盘，皮肤外觀可以呈疣狀或较平滑。"
+        }
+      },
+      "factSources": {
+        "curiosity": [
+          "species_common_octopus_id"
+        ]
+      }
     },
     "coral": {
       "group": "coral",
@@ -2068,11 +2153,65 @@
     },
     "crown_of_thorns": {
       "group": "echinoderm",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Acanthaster planci",
+      "source": "species_crown_of_thorns",
+      "taxonomySource": "species_crown_of_thorns",
+      "facts": {
+        "habitat": {
+          "en": "Lives on tropical coral reefs in the Indo-Pacific.",
+          "zh-Hans": "生活在印度洋—太平洋热带珊瑚礁上。",
+          "zh-Hant": "生活在印度洋—太平洋熱帶珊瑚礁上。"
+        },
+        "diet": {
+          "en": "Feeds on living coral tissue.",
+          "zh-Hans": "以活珊瑚的组织为食。",
+          "zh-Hant": "以活珊瑚的組織為食。"
+        },
+        "curiosity": {
+          "en": "When populations grow into outbreaks, these starfish can cause extensive coral loss.",
+          "zh-Hans": "当种群数量暴增时，这种海星可能造成大面积珊瑚损失。",
+          "zh-Hant": "当種群數量暴增時，这種海星可能造成大面积珊瑚损失。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_crown_of_thorns"
+        ],
+        "diet": [
+          "species_crown_of_thorns"
+        ],
+        "curiosity": [
+          "species_crown_of_thorns"
+        ]
+      }
     },
     "crystal_krill": {
       "group": "krill",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Euphausia crystallorophias",
+      "source": "species_crystal_krill",
+      "taxonomySource": "species_crystal_krill",
+      "facts": {
+        "habitat": {
+          "en": "Found in coastal Antarctic waters, commonly beneath or near sea ice.",
+          "zh-Hans": "生活在南极沿岸海域，常见于海冰下方或附近。",
+          "zh-Hant": "生活在南極沿岸海域，常见于海冰下方或附近。"
+        },
+        "curiosity": {
+          "en": "It is smaller than Antarctic krill and has relatively large eyes and a sharply pointed rostrum.",
+          "zh-Hans": "它比南极磷虾小，眼睛相对较大，额角尖而突出。",
+          "zh-Hant": "它比南極磷蝦小，眼睛相對较大，额角尖而突出。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_crystal_krill"
+        ],
+        "curiosity": [
+          "species_crystal_krill"
+        ]
+      }
     },
     "deep_sea_anglerfish": {
       "group": "bony_fish",
