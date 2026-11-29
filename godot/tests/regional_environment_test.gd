@@ -4,6 +4,7 @@ const Catalog=preload("res://core/ocean_catalog.gd")
 const Bootstrap=preload("res://core/world_bootstrap.gd")
 const Scenes=preload("res://core/scene_engine.gd")
 const Snapshot=preload("res://core/world_snapshot.gd")
+const Balance=preload("res://core/ecobalance.gd")
 var failures:=0
 func check(ok:bool,label:String) -> void:
 	if not ok:
@@ -16,21 +17,20 @@ func budget(sim) -> void:
 func test_acclimation() -> void:
 	var sim=Sim.new()
 	sim.setup(42)
-	var b=sim.ecology.Balance
 	var c:Dictionary={"spec":sim.population_definitions()["clownfish"],"health":100.0,"satiety":90.0}
-	var initial:float=b.stressor(c,32.0,35.0,80.0,90.0,"free")
+	var initial:float=Balance.stressor(c,32.0,35.0,80.0,90.0,"free")
 	for i in range(8640):
-		b.acclimation_step(c,32.0,80.0,90.0,"free",10.0)
+		Balance.acclimation_step(c,32.0,80.0,90.0,"free",10.0)
 	check(absf(float(c.thermal_acclimation)-0.9)<0.0001,"bounded species-dependent tolerance")
-	check(b.stressor(c,32.0,35.0,80.0,90.0,"free")<initial,"mild thermal stress reduced")
-	check(is_equal_approx(b.stressor(c,32.0,35.0,80.0,90.0,"strict"),initial),"strict ignores acclimation")
-	check(b.stressor(c,40.0,35.0,20.0,20.0,"fantasy")>initial,"severe environmental risk remains")
+	check(Balance.stressor(c,32.0,35.0,80.0,90.0,"free")<initial,"mild thermal stress reduced")
+	check(is_equal_approx(Balance.stressor(c,32.0,35.0,80.0,90.0,"strict"),initial),"strict ignores acclimation")
+	check(Balance.stressor(c,40.0,35.0,20.0,20.0,"fantasy")>initial,"severe environmental risk remains")
 	for i in range(8640):
-		b.acclimation_step(c,40.0,20.0,20.0,"fantasy",10.0)
+		Balance.acclimation_step(c,40.0,20.0,20.0,"fantasy",10.0)
 	check(is_zero_approx(float(c.thermal_acclimation)),"extreme stress cannot grow adaptation")
 	c.spec={"id":"custom_test","shape":"fish","habitat":{"temperatureC":[18,29]}}
 	for i in range(8640):
-		b.acclimation_step(c,30.0,80.0,90.0,"fantasy",10.0)
+		Balance.acclimation_step(c,30.0,80.0,90.0,"fantasy",10.0)
 	check(is_zero_approx(float(c.thermal_acclimation)),"signed custom constraints unchanged")
 func _initialize() -> void:
 	test_acclimation()
@@ -58,6 +58,22 @@ func _initialize() -> void:
 				check(sim.habitat_reason("emperor_penguin","fantasy")=="ok","fantasy manual admission")
 				check(sim.habitat_recommendations("emperor_penguin").has("southern_ice"),"polar recommendation")
 				check(sim.habitat_reason("hawaiian_monk_seal","strict")=="ok","formerly missing Pacific seal")
+			if biome.id=="atlantic_reef":
+				sim.ecology.temperature=27.0
+				var candidate:Dictionary={"spec":sim.population_definitions()["clownfish"],"pos":Vector2(640,350),"health":100.0,"satiety":90.0}
+				sim.ecology.oxygen=90.0
+				sim.ecology.quality=90.0
+				check(sim.ecology.balance.regional_birth_room(sim,candidate,1)==0,"strict breeding region fence")
+				sim.habitat_policy="free"
+				sim.ecology.sync_region(sim)
+				var old_stock:float=float(sim.ecology.balance.stocks.zoo)
+				sim.ecology.balance.stocks.zoo=300.0
+				check(sim.ecology.balance.regional_birth_room(sim,candidate,1)==1,"mixed viable breeding with resources")
+				sim.ecology.balance.stocks.zoo=0.0
+				check(sim.ecology.balance.regional_birth_room(sim,candidate,1)==0,"mixed breeding stock scarcity")
+				sim.ecology.balance.stocks.zoo=old_stock
+				sim.habitat_policy="strict"
+				sim.ecology.sync_region(sim)
 			if biome.id=="indian_reef":
 				sim.ecology.temperature=28.0
 				check(sim.habitat_reason("seychelles_anemonefish","strict")=="ok","formerly missing Indian anemonefish")
