@@ -271,13 +271,39 @@ static func metabolism(c: Dictionary) -> float:
 	return 0.025*float(profile(c)[1])*(1.35 if c.action in ["escape","pursuit","defend","intervene"] else 1.0)
 static func lifespan(c: Dictionary,base: float) -> float:
 	return base*(0.85+float(abs(int(str(c.uuid).hash()))%1001)*0.0003)
-static func stressor(c: Dictionary,temp: float,salinity: float,oxygen: float,quality: float) -> float:
+# Provisional gameplay acclimation, not a measured biological tolerance.
+# At most 1.5 C, attained gradually over environmental hours, never age-scaled.
+const ACCLIMATION_MAX:=1.5
+const ACCLIMATION_SECONDS:=86400.0
+static func thermal_offset(c:Dictionary) -> float:
+	return clampf(float(c.get("thermal_acclimation",0.0)),-ACCLIMATION_MAX,ACCLIMATION_MAX)
+
+static func acclimation_step(c:Dictionary,temp:float,oxygen:float,quality:float,policy:String,dt:float) -> void:
+	var target:=0.0
+	var p:=profile(c)
+	if policy!="strict" and FoodWeb.DIET.has(str(c.spec.id)) and oxygen>=45.0 and quality>=50.0 and float(c.health)>=65.0 and float(c.satiety)>=55.0:
+		var width:=float(p[4])-float(p[3])
+		var limit:=minf(ACCLIMATION_MAX,maxf(0.0,width*0.1))
+		var deviation:=temp-clampf(temp,float(p[3]),float(p[4]))
+		# Extreme mismatch does not cause adaptation; the normal stress remains.
+		if absf(deviation)<=3.0:
+			target=clampf(deviation,-limit,limit)
+	var current:=thermal_offset(c)
+	c.thermal_acclimation=move_toward(current,target,ACCLIMATION_MAX*clampf(dt,0.0,10.0)/ACCLIMATION_SECONDS)
+
+static func thermal_bounds(c:Dictionary,policy:String) -> Array:
+	var p:=profile(c)
+	var offset:=thermal_offset(c) if policy!="strict" and FoodWeb.DIET.has(str(c.spec.id)) else 0.0
+	return [float(p[3])+minf(0.0,offset),float(p[4])+maxf(0.0,offset)]
+
+static func stressor(c: Dictionary,temp: float,salinity: float,oxygen: float,quality: float,policy:String="strict") -> float:
 	var p:=profile(c)
 	var salt_stress:=maxf(0.0,absf(salinity-35.0)-5.0)
 	var declared:Variant=c.spec.get("habitat")
 	if not REGIONAL_PROFILES.has(c.spec.id) and declared is Dictionary and declared.get("salinityPSU") is Array and declared.salinityPSU.size()==2:
 		salt_stress=maxf(0.0,maxf(float(declared.salinityPSU[0])-salinity,salinity-float(declared.salinityPSU[1])))
-	return maxf(0.0,maxf(float(p[3])-temp,temp-float(p[4])))*0.10+salt_stress*0.1+maxf(0.0,40.0-oxygen)*0.05+maxf(0.0,45.0-quality)*0.04
+	var bounds:=thermal_bounds(c,policy)
+	return maxf(0.0,maxf(float(bounds[0])-temp,temp-float(bounds[1])))*0.10+salt_stress*0.1+maxf(0.0,40.0-oxygen)*0.05+maxf(0.0,45.0-quality)*0.04
 func reset() -> void:
 	stocks=DEFAULT_STOCKS.duplicate(true)
 	ledger.reset(stock_total())
@@ -673,22 +699,36 @@ func supports_recruitment(spec:Dictionary,eco) -> bool:
 func regional_birth_room(sim,c:Dictionary,room:int) -> int:
 	if sim.life.mode!="natural" or sim.bootstrap_config.is_empty():
 		return room
-	var thermal:=profile(c)
-	if not sim.regional_available(str(c.spec.id)) or float(sim.ecology.temperature)<float(thermal[3]) or float(sim.ecology.temperature)>float(thermal[4]) or not supports_recruitment(c.spec,sim.ecology):
+	var policy:String=sim.habitat_policy
+	# Fantasy admission is not permission to breed outside a viable habitat.
+	if not sim.ecology.runtime_region_spec(c.spec) or not sim.ecology.habitat.can_reside(c.spec):
 		return 0
-	var config:Dictionary=sim.bootstrap_config.get("config",{})
-	var members: Array=FoodWeb.REGIONS.get(config.get("biomeId",""),[])
-	if not members.has(c.spec.id) and (FoodWeb.DIET.has(c.spec.id) or not c.spec.has("trophic") or not FoodWeb.region_spec(str(config.get("biomeId","")),c.spec)):
+	if not FoodWeb.DIET.has(c.spec.id) and not sim.custom_habitat_allows(c.spec):
 		return 0
-	# Preserve space for other species; scarcity throttles new conception only.
+	if policy=="strict" and not sim.regional_available(str(c.spec.id)):
+		return 0
+	var bounds:=thermal_bounds(c,policy)
+	var temp:float=sim.ecology.habitat.temperature_at(c.pos.y,sim.ecology.temperature)
+	if temp<float(bounds[0]) or temp>float(bounds[1]) or not supports_recruitment(c.spec,sim.ecology):
+		return 0
+	# Preserve original strict capacity policy; mixed worlds share existing
+	# bounded stock pools and count reservations, without creating extra food.
 	var occupied:int=sim.creatures.size()+sim.life.reserved_count()
 	if occupied>=95 and int(profile(c)[2])<=2:
 		return 0
+	if policy!="strict":
+		var options:=stock_options(c.spec)
+		if not FoodWeb.producer(c.spec):
+			var demand:=0.0
+			for other in sim.creatures:
+				var other_options:=stock_options(other.spec)
+				for key in options:
+					if other_options.has(key):
+						demand+=sqrt(biomass(other))/maxf(1.0,float(other_options.size()))
+			var supply:=0.0
+			for key in options:
+				supply+=float(stocks.get(key,0.0))
+			# A bounded reserve margin in shared resource pools before conception.
+			if supply<35.0*float(options.size())+minf(80.0,demand):
+				return 0
 	return room
-
-func resource_conflict(a:Dictionary,b:Dictionary) -> bool:
-	var other:=stock_options(b)
-	for key in stock_options(a):
-		if other.has(key) and float(stocks.get(key,0.0))<80.0:
-			return true
-	return false
