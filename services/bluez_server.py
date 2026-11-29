@@ -56,6 +56,7 @@ BIND_INFO="8d7e0041-6b5a-4c99-a110-4e454f4e0001"
 BIND_CONTROL="8d7e0042-6b5a-4c99-a110-4e454f4e0001"
 BIND_STATUS="8d7e0043-6b5a-4c99-a110-4e454f4e0001"
 BIND_MEMBERS="8d7e0044-6b5a-4c99-a110-4e454f4e0001"
+BIND_FAMILY="8d7e0045-6b5a-4c99-a110-4e454f4e0001"
 SOFTWARE_SERVICE="8d7e0050-6b5a-4c99-a110-4e454f4e0001"
 SOFTWARE_CONTROL="8d7e0051-6b5a-4c99-a110-4e454f4e0001"
 SOFTWARE_STATUS="8d7e0052-6b5a-4c99-a110-4e454f4e0001"
@@ -144,7 +145,7 @@ class Characteristic(Object):
 
     @dbus.service.method(CHAR, in_signature="a{sv}", out_signature="ay")
     def ReadValue(self, options):
-        if self.role in ("bind_info","bind_status","bind_members"):
+        if self.role in ("bind_info","bind_status","bind_members","bind_family"):
             if self.role=="bind_info":
                 data=self.app.binding.info()
             else:
@@ -153,6 +154,8 @@ class Characteristic(Object):
                     key=identity(info)
                     if self.role=="bind_members":
                         data=self.app.binding.members(key)
+                    elif self.role=="bind_family":
+                        data=self.app.binding.family(key)
                     else:
                         slot,role=self.app.binding.role(key)
                         data=bytes([1,0,slot,role,len(self.app.binding.phones()),int(self.app.binding.active())])
@@ -341,6 +344,7 @@ class Application(dbus.service.Object):
                 Characteristic(self,1,BIND_CONTROL,["write","encrypt-authenticated-write"],"bind_control",service),
                 Characteristic(self,2,BIND_STATUS,["read","encrypt-authenticated-read"],"bind_status",service),
                 Characteristic(self,3,BIND_MEMBERS,["read","encrypt-authenticated-read"],"bind_members",service),
+                Characteristic(self,4,BIND_FAMILY,["read","encrypt-authenticated-read"],"bind_family",service),
             ])
 
         if self.software:
@@ -577,7 +581,7 @@ class Application(dbus.service.Object):
         return False
 
     def bind_command(self,options,raw):
-        if len(raw) not in (2,3) or raw[0]!=1:
+        if len(raw) not in (2,3,4) or raw[0]!=1:
             raise InvalidArgs("binding frame")
         path,info=self.peer(options)
         try:
@@ -595,6 +599,8 @@ class Application(dbus.service.Object):
             elif op==3 and len(raw)==3:
                 removed=self.binding.remove(key,raw[2])
                 GLib.idle_add(self.revoke_bonds,[removed])
+            elif op==4 and len(raw)==4:
+                self.binding.set_family(key,raw[2],raw[3])
             else:
                 raise ValueError("unsupported or unauthorized command")
         except ValueError as exc:

@@ -30,6 +30,7 @@ class Binding:
         with self.db:
             self.db.execute("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY,value TEXT NOT NULL)")
             self.db.execute("CREATE TABLE IF NOT EXISTS phones(slot INTEGER PRIMARY KEY,identity TEXT UNIQUE NOT NULL,role INTEGER NOT NULL CHECK(role IN (1,2)))")
+            self.db.execute("CREATE TABLE IF NOT EXISTS family_policy(identity TEXT PRIMARY KEY,feed INTEGER NOT NULL CHECK(feed IN (0,1)))")
             self.db.execute("INSERT OR IGNORE INTO meta VALUES('device_id',?)",(str(uuid.uuid4()),))
         self.device_id=uuid.UUID(self.db.execute("SELECT value FROM meta WHERE key='device_id'").fetchone()[0])
         self.clock=clock
@@ -55,7 +56,36 @@ class Binding:
         return row or (0,0)
     def allowed(self,key,service):
         role=self.role(key)[1]
-        return role==2 or (role==1 and not service.startswith(("scene_","ota_","software_","graphics_","ecology_")))
+        if role==2:
+            return True
+        if role!=1 or service.startswith(("scene_","ota_","software_","graphics_","ecology_")):
+            return False
+        return self.feeding_allowed(key) if service in ("control","stream") else True
+    def feeding_allowed(self,key):
+        role=self.role(key)[1]
+        if role==2:
+            return True
+        if role!=1:
+            return False
+        row=self.db.execute("SELECT feed FROM family_policy WHERE identity=?",(key,)).fetchone()
+        return bool(row[0]) if row else True
+    def family(self,key):
+        own,role=self.role(key)
+        if not own:
+            raise ValueError("bound phone required")
+        flags=[0]*MAX_PHONES
+        for slot,identity,kind in self.phones():
+            if role==2 or slot==own:
+                flags[slot-1]=3 if kind==2 else (2 if self.feeding_allowed(identity) else 1)
+        return bytes([1]+flags)
+    def set_family(self,actor,slot,feed):
+        if self.role(actor)[1]!=2 or feed not in (0,1):
+            raise ValueError("owner required")
+        target=next((r for r in self.phones() if r[0]==slot and r[2]==1),None)
+        if target is None:
+            raise ValueError("member required")
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO family_policy VALUES(?,?)",(target[1],feed))
     def active(self):
         return self.clock()<self.until and self.clock()>=self.blocked_until
     def open(self):
@@ -117,11 +147,13 @@ class Binding:
         if target[2]==2:
             raise ValueError("owner requires local reset")
         with self.db:
+            self.db.execute("DELETE FROM family_policy WHERE identity=?",(target[1],))
             self.db.execute("DELETE FROM phones WHERE slot=?",(slot,))
         return target[1]
     def reset(self):
         keys=[r[1] for r in self.phones()]
         with self.db:
+            self.db.execute("DELETE FROM family_policy")
             self.db.execute("DELETE FROM phones")
         self.close()
         self.blocked_until=0

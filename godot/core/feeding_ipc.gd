@@ -85,7 +85,7 @@ func handle(raw: Variant) -> Dictionary:
 					elif result.ok and not already_seen and raw.get("op")=="population_add":
 						for creature in sim.creatures:
 							if result.affected.has(creature.uuid):
-								sim.ocean_event.emit({"type":"creature.life.arrival","position":creature.pos,"text":str(creature.spec.get("displayName",""))})
+								sim.ocean_event.emit({"type":"creature.life.arrival","uuid":creature.uuid,"position":creature.pos,"text":str(creature.spec.get("displayName",""))})
 			_: result={"ok":false,"error":"invalid"}
 		result=result.duplicate(true)
 		result.id=rid

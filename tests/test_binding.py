@@ -92,6 +92,28 @@ class BindingTests(unittest.TestCase):
         self.assertEqual(b.phones(),[])
         self.assertEqual(self.enroll(MEMBER),(1,2))
 
+    def test_family_policy_persists_and_is_owner_only(self):
+        b=self.binding
+        self.enroll(OWNER)
+        self.enroll(MEMBER)
+        self.assertEqual(b.family(OWNER),bytes([1,3,2,0,0]))
+        self.assertEqual(b.family(MEMBER),bytes([1,0,2,0,0]))
+        with self.assertRaises(ValueError):
+            b.set_family(MEMBER,2,0)
+        with self.assertRaises(ValueError):
+            b.set_family(OWNER,1,0)
+        b.set_family(OWNER,2,0)
+        self.assertFalse(b.allowed(MEMBER,"control"))
+        self.assertFalse(b.allowed(MEMBER,"stream"))
+        self.assertTrue(b.allowed(MEMBER,"device_control"))
+        self.assertFalse(b.allowed(MEMBER,"ota_control"))
+        b.db.close()
+        self.binding=Binding(self.tmp.name,lambda:self.now)
+        self.assertFalse(self.binding.feeding_allowed(MEMBER))
+        self.binding.remove(OWNER,2)
+        self.enroll(MEMBER)
+        self.assertTrue(self.binding.feeding_allowed(MEMBER))
+
     def test_bond_identity(self):
         info={"Address":"aa:bb:cc:dd:ee:02","AddressType":"random","Connected":True,"Paired":True,"Bonded":True}
         self.assertEqual(identity(info),MEMBER)

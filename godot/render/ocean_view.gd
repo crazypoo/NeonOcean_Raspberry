@@ -582,6 +582,7 @@ func _draw() -> void:
 			elif event.type in ["creature.life.arrival","creature.life.birth"]:
 				tint = Color("#83EFB8")
 				var progress:=clampf(float(event.age)/float(event.duration),0.0,1.0)
+				_draw_hatch_shell(pos,progress,tint)
 				for i in range(3):
 					ring(pos,10.0+float(i)*12.0+progress*55.0,Color(tint,(1.0-progress)*0.8),1.7)
 				for i in range(6):
@@ -672,6 +673,13 @@ func _draw_creature(c: Dictionary,band: int=-1) -> void:
 	var spec: Dictionary = c.spec
 	var color: Color = Simulation.Life.color_for(c)
 	var s: float = float(spec.scale) * Simulation.Life.size_factor(c)
+	for event in expressions:
+		if event.type in ["creature.life.arrival","creature.life.birth"] and event.get("uuid","")==c.uuid:
+			var reveal:=smoothstep(0.28,0.67,float(event.age)/float(event.duration))
+			s*=reveal
+			if reveal<0.01:
+				return
+			break
 	var shape: String = spec.shape
 	if scale_mode == 1:
 		s *= 1.18 if Simulation.Behavior.MIGRATORY.has(shape) else 0.82
@@ -760,3 +768,22 @@ func _draw_custom_marks(shape:String,appearance:Dictionary,wave:float) -> void:
 		"jelly":
 			for x in [-14,0,14]:
 				path([[x,4],[x+wave,17],[x,28]],fin,2.0)
+
+
+# Visual only: shell opens in two halves, then fades as the real creature is revealed.
+func _draw_hatch_shell(pos:Vector2,progress:float,tint:Color) -> void:
+	if progress>=0.72:
+		return
+	var opening:=smoothstep(0.22,0.52,progress)
+	var alpha:=1.0-smoothstep(0.52,0.72,progress)
+	var radius:=18.0
+	for side in [-1,1]:
+		var points:=PackedVector2Array()
+		for i in range(13):
+			var angle:=PI*float(i)/12.0
+			points.append(pos+Vector2(cos(angle)*radius,float(side)*sin(angle)*radius*1.3)+Vector2(float(side)*opening*12.0,float(side)*opening*16.0))
+		glow(points,Color(tint,alpha),2.0)
+		var crack:=PackedVector2Array()
+		for i in range(7):
+			crack.append(pos+Vector2(-radius+float(i)*radius/3.0,float(i%2)*4.0+float(side)*opening*16.0)+Vector2(float(side)*opening*12.0,0))
+		glow(crack,Color(tint,alpha),1.5)
