@@ -546,14 +546,6 @@
       "use": "original factual summary; no third-party media or copied database",
       "role": "species-profile"
     },
-    "species_antarctic_silverfish": {
-      "organization": "Australian Antarctic Program",
-      "title": "Antarctic fish",
-      "url": "https://www.antarctica.gov.au/about-antarctica/animals/fish/",
-      "role": "species-profile",
-      "checkedAt": "2026-11-29",
-      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
-    },
     "species_antarctic_silverfish_research": {
       "organization": "Marine Ecology Progress Series",
       "title": "State-dependent energy allocation in pelagic Antarctic silverfish: trade-off between winter reserves and buoyancy",
@@ -606,30 +598,6 @@
       "organization": "Fisheries and Oceans Canada",
       "title": "Atlantic Capelin",
       "url": "https://www.dfo-mpo.gc.ca/species-especes/profiles-profils/capelin-capelan-eng.html",
-      "role": "species-profile",
-      "checkedAt": "2026-11-29",
-      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
-    },
-    "species_common_octopus": {
-      "organization": "U.S. Geological Survey",
-      "title": "Common Octopus: Nonindigenous Aquatic Species Profile",
-      "url": "https://nas.er.usgs.gov/queries/FactSheet.aspx?speciesID=2343",
-      "role": "species-profile",
-      "checkedAt": "2026-11-29",
-      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
-    },
-    "species_common_octopus_id": {
-      "organization": "United Kingdom Marine Management Organisation",
-      "title": "Common octopus identification card",
-      "url": "https://assets.publishing.service.gov.uk/media/6a845f653d82f78d5c5144c1/MMO_species_ID_card_-_octopus.pdf",
-      "role": "research",
-      "checkedAt": "2026-11-29",
-      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
-    },
-    "species_crown_of_thorns": {
-      "organization": "Smithsonian Ocean",
-      "title": "Crown of Thorns Starfish",
-      "url": "https://ocean.si.edu/ocean-life/invertebrates/crown-thorns-starfish",
       "role": "species-profile",
       "checkedAt": "2026-11-29",
       "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
@@ -711,22 +679,6 @@
       "title": "How long do Greenland sharks live?",
       "url": "https://oceanservice.noaa.gov/facts/greenland-shark.html",
       "role": "species-profile",
-      "checkedAt": "2026-11-29",
-      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
-    },
-    "species_hooded_seal": {
-      "organization": "Government of Northwest Territories",
-      "title": "Hooded Seal: NWT Species Search",
-      "url": "https://www.gov.nt.ca/species-search/cystophora-cristata",
-      "role": "species-profile",
-      "checkedAt": "2026-11-29",
-      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
-    },
-    "species_hooded_seal_research": {
-      "organization": "Arctic Genomics",
-      "title": "Hooded Seal",
-      "url": "https://arcticgenomics.org/species/hooded-seal/",
-      "role": "research",
       "checkedAt": "2026-11-29",
       "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
     },
@@ -953,6 +905,14 @@
       "role": "species-profile",
       "checkedAt": "2026-11-29",
       "use": "Species identification, Arctic habitat, feeding ecology and food-web role."
+    },
+    "species_hooded_seal_noaa": {
+      "organization": "NOAA Fisheries",
+      "title": "Hooded Seal: species profile, life history and protected status",
+      "url": "https://www.fisheries.noaa.gov/species/hooded-seal",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Species identity, habitat, diet, lifespan, male nasal hood and U.S. MMPA protection."
     }
   },
   "groups": {
@@ -3220,8 +3180,8 @@
       "group": "pinniped",
       "kind": "species",
       "scientificName": "Cystophora cristata",
-      "source": "species_hooded_seal",
-      "taxonomySource": "species_hooded_seal",
+      "source": "species_hooded_seal_noaa",
+      "taxonomySource": "species_hooded_seal_noaa",
       "facts": {
         "habitat": {
           "en": "Lives in the North Atlantic, often near the edge of Arctic pack ice.",
@@ -3229,33 +3189,49 @@
           "zh-Hant": "生活在北大西洋，常出現在北極浮冰邊缘附近。"
         },
         "lifespan": {
-          "en": "May live for up to about 32 years.",
-          "zh-Hans": "寿命可达约32年。",
-          "zh-Hant": "壽命可達約32年。"
+          "en": "NOAA reports a typical lifespan of about 25 to 35 years.",
+          "zh-Hans": "NOAA资料记载其寿命约为25至35年。",
+          "zh-Hant": "NOAA資料記載其壽命約為25至35年。"
         },
         "reproduction": {
-          "en": "Females generally reach maturity at about four to six years of age.",
-          "zh-Hans": "雌性通常在四至六岁左右达到性成熟。",
-          "zh-Hant": "雌性通常在四至六歲左右達到性成熟。"
+          "en": "Breeding adults gather on drifting pack ice in spring; females usually give birth to one pup.",
+          "zh-Hans": "繁殖期成体会在春季聚集到漂浮海冰上；雌性通常产下一只幼崽。",
+          "zh-Hant": "繁殖期成體會在春季聚集到漂浮海冰上；雌性通常產下一隻幼崽。"
         },
         "curiosity": {
-          "en": "Adult males have an inflatable nasal hood used in display and competition.",
-          "zh-Hans": "成年雄性有可膨胀的鼻囊，用于展示和竞争。",
-          "zh-Hant": "成年雄性有可膨胀的鼻囊，用于展示和竞争。"
+          "en": "Adult males can inflate a flexible nasal hood and a red balloon-like nasal membrane.",
+          "zh-Hans": "成年雄性可以膨胀柔软的鼻囊，还能从鼻孔伸出红色气球状鼻膜。",
+          "zh-Hant": "成年雄性可以膨脹柔軟的鼻囊，還能從鼻孔伸出紅色氣球狀鼻膜。"
+        },
+        "diet": {
+          "en": "Feeds on fish, squid, shrimp, mussels and other marine animals.",
+          "zh-Hans": "以鱼类、鱿鱼、虾、贻贝和其他海洋动物为食。",
+          "zh-Hant": "以魚類、魷魚、蝦、貽貝和其他海洋動物為食。"
+        },
+        "conservation": {
+          "en": "Protected throughout its range under the U.S. Marine Mammal Protection Act; this is a legal protection, not an IUCN threat category.",
+          "zh-Hans": "在其整个分布范围内受到美国《海洋哺乳动物保护法》保护；这是法律保护，不是IUCN受威胁等级。",
+          "zh-Hant": "在其整個分布範圍內受到美國《海洋哺乳動物保護法》保護；這是法律保護，不是IUCN受威脅等級。"
         }
       },
       "factSources": {
         "habitat": [
-          "species_hooded_seal"
+          "species_hooded_seal_noaa"
         ],
         "lifespan": [
-          "species_hooded_seal"
+          "species_hooded_seal_noaa"
         ],
         "reproduction": [
-          "species_hooded_seal"
+          "species_hooded_seal_noaa"
         ],
         "curiosity": [
-          "species_hooded_seal_research"
+          "species_hooded_seal_noaa"
+        ],
+        "diet": [
+          "species_hooded_seal_noaa"
+        ],
+        "conservation": [
+          "species_hooded_seal_noaa"
         ]
       }
     },
