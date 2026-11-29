@@ -3108,11 +3108,89 @@
     },
     "moorish_idol": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Zanclus cornutus",
+      "source": "species_moorish_idol",
+      "taxonomySource": "species_moorish_idol",
+      "facts": {
+        "habitat": {
+          "en": "Lives in a range of hard-bottom habitats, from reef flats to seaward coral reefs.",
+          "zh-Hans": "生活在多种硬质海底环境，从礁坪到外海珊瑚礁都有分布。",
+          "zh-Hant": "生活在多种硬质海底环境，从礁坪到外海珊瑚礁都有分布。"
+        },
+        "diet": {
+          "en": "Feeds on algae, sponges and other bottom-dwelling invertebrates.",
+          "zh-Hans": "以藻类、海绵和其他底栖无脊椎动物为食。",
+          "zh-Hant": "以藻类、海绵和其他底栖无脊椎动物为食。"
+        },
+        "curiosity": {
+          "en": "It is the only living species in the family Zanclidae.",
+          "zh-Hans": "它是镰鱼科中唯一现存的物种。",
+          "zh-Hant": "它是镰鱼科中唯一现存的物种。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_moorish_idol"
+        ],
+        "diet": [
+          "species_moorish_idol"
+        ],
+        "curiosity": [
+          "species_moorish_idol"
+        ]
+      }
     },
     "narwhal": {
       "group": "toothed",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Monodon monoceros",
+      "source": "species_narwhal",
+      "taxonomySource": "species_narwhal",
+      "facts": {
+        "habitat": {
+          "en": "Lives in Arctic waters and migrates with the seasonal movement of sea ice.",
+          "zh-Hans": "生活在北极海域，并随海冰季节性变化迁徙。",
+          "zh-Hant": "生活在北极海域，并随海冰季节性变化迁徙。"
+        },
+        "diet": {
+          "en": "Feeds on Arctic fish, squid and shrimp, often near the seabed.",
+          "zh-Hans": "以北极鱼类、鱿鱼和虾为食，常在靠近海底的水域觅食。",
+          "zh-Hant": "以北极鱼类、鱿鱼和虾为食，常在靠近海底的水域觅食。"
+        },
+        "reproduction": {
+          "en": "After about 13 to 16 months of pregnancy, females usually give birth to one calf.",
+          "zh-Hans": "妊娠约13至16个月后，雌性通常产下一只幼鲸。",
+          "zh-Hant": "妊娠约13至16个月后，雌性通常产下一只幼鲸。"
+        },
+        "lifespan": {
+          "en": "May live for up to about 50 years.",
+          "zh-Hans": "寿命可达约50年。",
+          "zh-Hant": "寿命可达约50年。"
+        },
+        "curiosity": {
+          "en": "The long spiral tusk is an enlarged tooth, usually found in males.",
+          "zh-Hans": "长长的螺旋“长角”其实是一颗增大的牙齿，通常出现在雄性身上。",
+          "zh-Hant": "长长的螺旋“长角”其实是一颗增大的牙齿，通常出现在雄性身上。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_narwhal"
+        ],
+        "diet": [
+          "species_narwhal"
+        ],
+        "reproduction": [
+          "species_narwhal"
+        ],
+        "lifespan": [
+          "species_narwhal"
+        ],
+        "curiosity": [
+          "species_narwhal"
+        ]
+      }
     },
     "neon_fish": {
       "group": "bony_fish",
@@ -3143,7 +3221,38 @@
     },
     "northern_shrimp": {
       "group": "crustacean",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Pandalus borealis",
+      "source": "species_northern_shrimp",
+      "taxonomySource": "species_northern_shrimp",
+      "facts": {
+        "habitat": {
+          "en": "Lives on soft muddy or clay seabeds in cold North Atlantic and North Pacific waters.",
+          "zh-Hans": "生活在北大西洋和北太平洋冷水海域的软泥或黏土海底。",
+          "zh-Hant": "生活在北大西洋和北太平洋冷水海域的软泥或黏土海底。"
+        },
+        "diet": {
+          "en": "Feeds on small planktonic animals such as copepods and krill.",
+          "zh-Hans": "以桡足类和磷虾等小型浮游动物为食。",
+          "zh-Hant": "以桡足类和磷虾等小型浮游动物为食。"
+        },
+        "reproduction": {
+          "en": "Females carry fertilized eggs attached beneath the body until they hatch.",
+          "zh-Hans": "雌虾会把受精卵附着在身体下方，直到孵化。",
+          "zh-Hant": "雌虾会把受精卵附着在身体下方，直到孵化。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_northern_shrimp"
+        ],
+        "diet": [
+          "species_northern_shrimp"
+        ],
+        "reproduction": [
+          "species_northern_shrimp"
+        ]
+      }
     },
     "oceanic_manta": {
       "group": "filter_fish",
@@ -3352,11 +3461,81 @@
     },
     "powder_blue_tang": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Acanthurus leucosternon",
+      "source": "species_powder_blue_tang",
+      "taxonomySource": "species_powder_blue_tang",
+      "facts": {
+        "habitat": {
+          "en": "Lives in clear, shallow water around Indian Ocean coral reefs.",
+          "zh-Hans": "生活在印度洋珊瑚礁周围清澈的浅水区。",
+          "zh-Hant": "生活在印度洋珊瑚礁周围清澈的浅水区。"
+        },
+        "diet": {
+          "en": "An herbivore that grazes mainly on algae.",
+          "zh-Hans": "它是草食性鱼类，主要啃食藻类。",
+          "zh-Hant": "它是草食性鱼类，主要啃食藻类。"
+        },
+        "curiosity": {
+          "en": "Adults are often solitary and territorial, with a vivid powder-blue body.",
+          "zh-Hans": "成鱼常独自活动并具有领地性，身体呈鲜明的粉蓝色。",
+          "zh-Hant": "成鱼常独自活动并具有领地性，身体呈鲜明的粉蓝色。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_powder_blue_tang"
+        ],
+        "diet": [
+          "species_powder_blue_tang"
+        ],
+        "curiosity": [
+          "species_powder_blue_tang"
+        ]
+      }
     },
     "queen_angelfish": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Holacanthus ciliaris",
+      "source": "species_queen_angelfish",
+      "taxonomySource": "species_queen_angelfish",
+      "facts": {
+        "habitat": {
+          "en": "Lives near the bottom of warm western Atlantic coral reefs.",
+          "zh-Hans": "生活在西大西洋温暖珊瑚礁的近底层水域。",
+          "zh-Hant": "生活在西大西洋温暖珊瑚礁的近底层水域。"
+        },
+        "diet": {
+          "en": "Feeds mainly on sponges, with algae and other small invertebrates also eaten.",
+          "zh-Hans": "主要以海绵为食，也会吃藻类和其他小型无脊椎动物。",
+          "zh-Hant": "主要以海绵为食，也会吃藻类和其他小型无脊椎动物。"
+        },
+        "lifespan": {
+          "en": "May live for up to about 15 years in the wild.",
+          "zh-Hans": "野外寿命可达约15年。",
+          "zh-Hant": "野外寿命可达约15年。"
+        },
+        "curiosity": {
+          "en": "A blue-ringed dark spot on its forehead resembles a crown.",
+          "zh-Hans": "额头上带蓝色环纹的深色斑点看起来像一顶皇冠。",
+          "zh-Hant": "额头上带蓝色环纹的深色斑点看起来像一顶皇冠。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_queen_angelfish"
+        ],
+        "diet": [
+          "species_queen_angelfish"
+        ],
+        "lifespan": [
+          "species_queen_angelfish"
+        ],
+        "curiosity": [
+          "species_queen_angelfish"
+        ]
+      }
     },
     "queen_conch": {
       "group": "gastropod",
