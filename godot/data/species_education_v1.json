@@ -2928,7 +2928,38 @@
     },
     "indian_mackerel": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Rastrelliger kanagurta",
+      "source": "species_indian_mackerel",
+      "taxonomySource": "species_indian_mackerel",
+      "facts": {
+        "habitat": {
+          "en": "A coastal, open-water fish of the tropical Indo-West Pacific, commonly found in shallow seas.",
+          "zh-Hans": "是印度洋—西太平洋热带海域的沿岸中上层鱼类，常见于浅海。",
+          "zh-Hant": "是印度洋—西太平洋热带海域的沿岸中上层鱼类，常见于浅海。"
+        },
+        "diet": {
+          "en": "Feeds mainly on plankton, including small crustacean larvae and fish larvae.",
+          "zh-Hans": "主要以浮游生物为食，包括小型甲壳动物幼体和鱼类幼体。",
+          "zh-Hant": "主要以浮游生物为食，包括小型甲壳动物幼体和鱼类幼体。"
+        },
+        "curiosity": {
+          "en": "Often forms large schools in coastal waters.",
+          "zh-Hans": "常在沿岸水域形成大型鱼群。",
+          "zh-Hant": "常在沿岸水域形成大型鱼群。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_indian_mackerel"
+        ],
+        "diet": [
+          "species_indian_mackerel"
+        ],
+        "curiosity": [
+          "species_indian_mackerel"
+        ]
+      }
     },
     "indian_ocean_bottlenose": {
       "group": "toothed",
@@ -2936,7 +2967,30 @@
     },
     "indian_ocean_humpback_dolphin": {
       "group": "toothed",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Sousa plumbea",
+      "source": "species_indian_ocean_humpback_dolphin_profile",
+      "taxonomySource": "species_indian_ocean_humpback_dolphin",
+      "facts": {
+        "habitat": {
+          "en": "Lives in shallow coastal waters of the western Indian Ocean, including bays and estuaries.",
+          "zh-Hans": "生活在西印度洋的浅海沿岸水域，包括海湾和河口。",
+          "zh-Hant": "生活在西印度洋的浅海沿岸水域，包括海湾和河口。"
+        },
+        "curiosity": {
+          "en": "Its back has a noticeable hump below the dorsal fin and adults are often dark slate-grey.",
+          "zh-Hans": "它的背部在背鳍下方有明显隆起，成体常呈深灰色。",
+          "zh-Hant": "它的背部在背鳍下方有明显隆起，成体常呈深灰色。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_indian_ocean_humpback_dolphin_profile"
+        ],
+        "curiosity": [
+          "species_indian_ocean_humpback_dolphin_profile"
+        ]
+      }
     },
     "japanese_spider_crab": {
       "group": "crustacean",
