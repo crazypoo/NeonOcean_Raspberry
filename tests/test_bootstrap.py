@@ -88,8 +88,8 @@ class BootstrapTests(unittest.TestCase):
     def test_unsupported_and_invalid_config(self):
         self.pair()
         polar=dict(CONFIG,oceanId="arctic",biomeId="arctic_deep")
-        self.assertFalse(self.b.command({"op":"bootstrap_preview","config":polar})["ready"])
-        for c in (polar,dict(CONFIG,timeScale=0),dict(CONFIG,acceptProvisional=False),dict(CONFIG,oceanId="atlantic")):
+        self.assertTrue(self.b.command({"op":"bootstrap_preview","config":polar})["ready"])
+        for c in (dict(polar,oceanId="pacific"),dict(CONFIG,timeScale=0),dict(CONFIG,acceptProvisional=False),dict(CONFIG,oceanId="atlantic")):
             with self.assertRaises(ValueError): self.confirm(c)
         self.assertFalse(self.b.path.exists())
     def test_lan_routes(self):

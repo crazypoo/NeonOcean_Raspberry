@@ -197,6 +197,9 @@ func step(sim,eco,dt:float) -> void:
 		route_phase=fposmod(route_phase+dt/(DAY*7.0),1.0)
 	if not has_surface() and bal.migration_enabled:
 		var snow:float=float(profile.runtime.marineSnow)*dt/10.0*(3.0 if event=="snow_pulse" else 1.0)
+		# Scale external flux for the cold deep food web, with no untracked biomass.
+		if biome=="arctic_deep":
+			snow*=1.6
 		eco.add_waste(Vector2(640.0,540.0),snow,"marine_snow") # arriving at the bottom of the represented water column
 		snow_imported+=snow
 	# Transfer actual settled detritus into the deep background food pool.

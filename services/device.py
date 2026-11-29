@@ -77,7 +77,7 @@ class Device(Scenes):
                 layers=[{"id":name,"minDepth":max(lo,start),"maxDepth":min(hi,end),"pressureBar":1+(max(lo,start)+min(hi,end))*0.05} for name,start,end in (("surface",0,200),("twilight",200,1000),("deep",1000,11000)) if min(hi,end)>max(lo,start)]
                 current=w.get("current",{}).get("$vec2",[0.0,0.0])
                 ph=max(7.0,min(8.3,8.2-max(0.0,e["nutrients"]-12.0)*0.009-max(0.0,80.0-e["quality"])*0.008))
-                reply["regionalEnvironment"]=dict(regional,model="provisional_game_environment",surfaceAccess=profile["runtime"]["surfaceAccess"],depthMin=lo,depthMax=hi,layers=layers,temperature=e["temperature"],salinity=e["salinity"],light=e["light"],phProxy=ph,currentX=current[0],currentY=current[1])
+                reply["regionalEnvironment"]=dict(regional,iceRestAvailable=profile["runtime"]["surfaceAccess"] and regional["seaIce"]>=0.25,model="provisional_game_environment",surfaceAccess=profile["runtime"]["surfaceAccess"],depthMin=lo,depthMax=hi,layers=layers,temperature=e["temperature"],salinity=e["salinity"],light=e["light"],phProxy=ph,currentX=current[0],currentY=current[1])
             balance=data.get("balance")
             if isinstance(balance,dict) and isinstance(balance.get("stocks"),dict):
                 counts={}

@@ -19,7 +19,7 @@ func _initialize() -> void:
 	check(sim.drop_food(500)==0,"feeding blocked")
 	var r={"schemaVersion":1,"requestId":"00000000-0000-4000-8000-000000000001","modeRevision":0,"lifetimeRevision":0,"config":{"catalogVersion":1,"oceanId":"pacific","biomeId":"pacific_reef","mode":"pet","timeScale":30,"acceptProvisional":true}}
 	var bad: Dictionary=r.duplicate(true)
-	bad.config.biomeId="arctic_deep"
+	bad.config.biomeId="unknown_biome"
 	check(not Bootstrap.generate(sim,scenes,bad) and sim.creatures.is_empty(),"unsupported biome rejected")
 	check(Bootstrap.generate(sim,scenes,r),"explicit regional starter")
 	check(not sim.world_ready and sim.creatures.size()==58 and sim.life.time_scale==30,"generation remains fenced until durable save")

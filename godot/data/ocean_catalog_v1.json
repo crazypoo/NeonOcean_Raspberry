@@ -4256,7 +4256,11 @@
         "light": 0.01,
         "seaIceFraction": 0
       },
-      "seedPopulation": {},
+      "seedPopulation": {
+        "greenland_shark": 1,
+        "deep_sea_brittle_star": 6,
+        "sea_cucumber": 6
+      },
       "visitorSpecies": [],
       "plannedSpecies": [],
       "foodPaths": [
@@ -4307,23 +4311,20 @@
         "externalEnergy": "marine_snow"
       },
       "resourcePack": "arctic_pack",
-      "seedCapacity": 0,
+      "seedCapacity": 13,
       "availableSpecies": [
-        "greenland_shark",
-        "cold_water_coral",
-        "deep_sea_brittle_star",
-        "sea_cucumber"
+        "cold_water_coral"
       ],
       "runtime": {
         "revision": 1,
-        "ready": false,
+        "ready": true,
         "model": "provisional_game_environment",
         "surfaceAccess": false,
         "daySeconds": 86400,
         "yearSeconds": 31557600,
         "seasonAmplitude": 0.35,
         "marineSnow": 0.25,
-        "blockedReason": "insufficient_cold_deep_seed_web"
+        "blockedReason": null
       }
     },
     {

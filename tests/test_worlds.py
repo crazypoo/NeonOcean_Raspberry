@@ -54,6 +54,6 @@ class MultiWorldTests(unittest.TestCase):
     def test_stale_revision_and_unsupported(self):
         with self.assertRaises(ValueError): self.w.command({"op":"world_switch","requestId":str(uuid.uuid4()),"revision":5,"worldId":"legacy"})
         c=dict(CONFIG,oceanId="arctic",biomeId="arctic_deep")
-        self.assertFalse(self.w.command({"op":"world_preview","config":c})["ready"])
-        with self.assertRaises(ValueError): self.w.command({"op":"world_create","requestId":str(uuid.uuid4()),"revision":0,"config":c,"previewToken":token(c)})
+        self.assertTrue(self.w.command({"op":"world_preview","config":c})["ready"])
+        with self.assertRaises(ValueError): self.w.command({"op":"world_create","requestId":str(uuid.uuid4()),"revision":999,"config":c,"previewToken":token(c)})
         self.assertEqual(self.w.read()["active"],"legacy")

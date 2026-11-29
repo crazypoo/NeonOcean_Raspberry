@@ -55,7 +55,11 @@ func _initialize() -> void:
 					c.air_seconds=h.breath_limit(c.spec)
 					check(h.needs_air(c),"air seeking")
 					h.air_step(c,Vector2(h.surface_x(c.pos.x),35.0),1.0,true)
-					check(c.air_seconds==0.0,"air replenished")
+					check(c.air_seconds==0.0 and c.air_recovery>0.0,"air replenished and recovery")
+			check(absf(h.column.total()-sim.ecology.nutrients)<0.0001,"column total")
+			var before:float=h.column.total()
+			h.column.mix()
+			check(absf(h.column.total()-before)<0.0001,"mix conservation")
 			budget(sim)
 			var clock:float=h.clock
 			sim.life.set_mode("view")
@@ -80,8 +84,11 @@ func _initialize() -> void:
 			var invalid:Dictionary=data.duplicate(true)
 			invalid.regionalEnvironment.biomeId="wrong"
 			check(not Snapshot.restore(restored,invalid),"cross-world state rejected")
+			var broken:Dictionary=data.duplicate(true)
+			broken.regionalEnvironment.waterColumn[0].nutrients+=1.0
+			check(not Snapshot.restore(restored,broken),"column sum rejected")
 			data.erase("regionalEnvironment")
 			check(Snapshot.restore(restored,data),"legacy environment rebase")
-	check(ready==14,"fourteen provisional starters")
+	check(ready==15,"fifteen provisional starters")
 	print("regional environment regression: ","PASS" if failures==0 else "FAIL")
 	quit(0 if failures==0 else 1)

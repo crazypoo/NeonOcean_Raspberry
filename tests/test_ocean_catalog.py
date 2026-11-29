@@ -71,8 +71,8 @@ class OceanCatalogTests(unittest.TestCase):
         from services.bootstrap import STARTERS
         runtime={b["id"] for b in self.data["biomes"] if b["runtime"]["ready"]}
         self.assertEqual(runtime,set(STARTERS))
-        self.assertEqual(len(runtime),14)
-        self.assertNotIn("arctic_deep",runtime)
+        self.assertEqual(len(runtime),15)
+        self.assertIn("arctic_deep",runtime)
         for b in self.data["biomes"]:
             self.assertEqual(b["runtime"]["surfaceAccess"],b["depthMeters"][0]==0)
             if b["runtime"]["ready"]:
