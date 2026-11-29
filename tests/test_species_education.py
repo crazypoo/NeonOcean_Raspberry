@@ -19,6 +19,7 @@ class EducationTests(unittest.TestCase):
         self.assertEqual(set(entries),species_ids)
         counts={kind:sum(1 for e in entries.values() if e["kind"]==kind) for kind in ("species","group","pendingSpecies")}
         self.assertEqual(counts,{"species":79,"group":41,"pendingSpecies":0})
+        self.assertEqual(sum(1 for e in entries.values() if "conservation" in e.get("facts",{})),14)
         def localized(value):
             self.assertEqual(set(value),LANG)
             for text in value.values():
