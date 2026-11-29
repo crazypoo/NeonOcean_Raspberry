@@ -162,11 +162,14 @@ class Worlds:
                 if key in ("legacy",d["active"]) or key not in d["worlds"] or len(archived)>=ARCHIVE_LIMIT:
                     raise ValueError("world archive blocked")
                 # Only change manifest membership. No recursive deletion, no DB mutation.
-                archived[key]=d["worlds"].pop(key)
+                row=d["worlds"].pop(key)
+                if not self.snapshot(key): row["archiveIncomplete"]=True
+                archived[key]=row
             elif op=="world_restore":
                 if key not in archived or len(d["worlds"])>=LIMIT or not self.snapshot(key):
                     raise ValueError("world restore blocked")
                 d["worlds"][key]=archived.pop(key)
+                d["worlds"][key].pop("archiveIncomplete",None)
             else: raise ValueError("world maintenance operation")
             d["lastMaintenance"]=deepcopy(cmd)
             self.commit(d)
