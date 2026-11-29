@@ -215,6 +215,10 @@ const LIMIT=1000.0
 const Ledger=preload("res://core/resource_ledger.gd")
 const FoodWeb=preload("res://core/food_web.gd")
 var ledger=Ledger.new()
+var parasite_eggs:=0.0
+var parasite_larvae:=0.0
+var parasite_attached:=0.0
+var parasite_cleaned:=0.0
 var stocks: Dictionary={}
 var clock:=0.0
 var production:=0.0
@@ -261,6 +265,10 @@ static func stressor(c: Dictionary,temp: float,salinity: float,oxygen: float,qua
 func reset() -> void:
 	stocks=DEFAULT_STOCKS.duplicate(true)
 	ledger.reset(stock_total())
+	parasite_eggs=0.0
+	parasite_larvae=0.0
+	parasite_attached=0.0
+	parasite_cleaned=0.0
 	clock=0.0
 	production=0.0
 	recycling=0.0
@@ -472,7 +480,7 @@ func step(sim,eco) -> void:
 		if history.size()>168:
 			history.pop_front()
 func state() -> Dictionary:
-	return {"resourceLedger":ledger.snapshot(),"stocks":stocks.duplicate(true),"clock":clock,"production":production,"recycling":recycling,"consumed":consumed,"respiration":respiration,"stockImported":stock_imported,"fecalMass":fecal_mass,"excretions":excretions,"immigrants":immigrants,"lastMigration":last_migration,"lastSample":last_sample,"history":history.duplicate(true),"extinct":extinct.duplicate(true),"deathCauses":deaths.duplicate(true),"diseaseCases":disease_cases,"hazardKind":hazard_kind,"hazardUntil":hazard_until,"hazardCount":hazard_count}
+	return {"parasiteStages":{"eggs":parasite_eggs,"larvae":parasite_larvae,"attached":parasite_attached,"cleaned":parasite_cleaned},"resourceLedger":ledger.snapshot(),"stocks":stocks.duplicate(true),"clock":clock,"production":production,"recycling":recycling,"consumed":consumed,"respiration":respiration,"stockImported":stock_imported,"fecalMass":fecal_mass,"excretions":excretions,"immigrants":immigrants,"lastMigration":last_migration,"lastSample":last_sample,"history":history.duplicate(true),"extinct":extinct.duplicate(true),"deathCauses":deaths.duplicate(true),"diseaseCases":disease_cases,"hazardKind":hazard_kind,"hazardUntil":hazard_until,"hazardCount":hazard_count}
 func restore(d: Dictionary) -> bool:
 	if not d.get("stocks") is Dictionary or d.stocks.size() not in [4,6]:
 		return false
@@ -488,6 +496,17 @@ func restore(d: Dictionary) -> bool:
 			return false
 	if not d.get("history") is Array or d.history.size()>168 or not d.get("extinct") is Dictionary or d.extinct.size()>128 or not d.get("deathCauses") is Dictionary or d.deathCauses.size()>16:
 		return false
+	var stages:Variant=d.get("parasiteStages",{"eggs":0.0,"larvae":0.0,"attached":0.0,"cleaned":0.0})
+	if not stages is Dictionary or stages.size()!=4:
+		return false
+	for k in ["eggs","larvae","attached","cleaned"]:
+		var value:Variant=stages.get(k)
+		if not (value is int or value is float) or not is_finite(float(value)) or value<0.0 or (k in ["eggs","larvae"] and value>10.0):
+			return false
+	parasite_eggs=float(stages.eggs)
+	parasite_larvae=float(stages.larvae)
+	parasite_attached=float(stages.attached)
+	parasite_cleaned=float(stages.cleaned)
 	stocks=restored_stocks
 	# Detritus is restored separately; the snapshot coordinator validates both pools.
 	ledger.reset(stock_total())

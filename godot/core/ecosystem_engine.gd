@@ -472,6 +472,8 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 func update_social(sim, live: Dictionary) -> void:
 	# Rebuild a current grid: predation may have removed entities.
 	var positions: Array[Vector2] = []
+	var served:Dictionary={}
+	var competed:Dictionary={}
 	for c in sim.creatures:
 		positions.append(c.pos)
 	grid.rebuild(positions)
@@ -495,18 +497,23 @@ func update_social(sim, live: Dictionary) -> void:
 			var relation:=FoodWeb.interaction(a.spec.id,b.spec.id)
 			var clown:bool=relation=="mutualism"
 			var cleaner:bool=relation=="cleaning" and d<65.0
-			if relation=="competition" and territory_enabled and sim.life.competition>0 and d<65.0 and float(a.satiety)<60.0 and float(b.satiety)<60.0:
+			if relation=="competition" and territory_enabled and sim.life.competition>0 and d<65.0 and float(a.satiety)<60.0 and float(b.satiety)<60.0 and not competed.has(a.uuid) and not competed.has(b.uuid):
+				competed[a.uuid]=true
+				competed[b.uuid]=true
 				social.observe(a,b,"rival",clock)
 				for c in [a,b]:
 					c.stress=minf(100.0,float(c.stress)+0.25)
-			if symbiosis_enabled and (clown or cleaner):
+			if symbiosis_enabled and (clown or cleaner) and float(a.health)>0.0 and float(b.health)>0.0 and not served.has(a.uuid) and not served.has(b.uuid):
+				served[a.uuid]=true
+				served[b.uuid]=true
 				var k: String = Social.key(a.uuid,b.uuid)
 				var before: Dictionary = social.relations.get(k,{})
 				var announce: bool = before.get("kind","")!="symbiosis"
 				social.observe(a,b,"symbiosis",clock)
 				for c in [a,b]:
 					c.stress=maxf(0.0,float(c.stress)-2.0)
-					c.health=minf(100.0,float(c.health)+0.25)
+					if sim.life.mode=="pet":
+						c.health=minf(100.0,float(c.health)+0.25)
 				if cleaner:
 					var shrimp: Dictionary = a if a.spec.id=="shrimp" else b
 					var host: Dictionary=b if a.spec.id=="shrimp" else a
@@ -555,25 +562,35 @@ func update_water(sim) -> void:
 func parasite_step(sim) -> void:
 	if sim.life.mode!="natural" or not environment_enabled or not balance.disease_enabled:
 		return
+	# Virtual waterborne ectoparasite guild, 10-second ecology cadence.
+	var hatch:float=balance.parasite_eggs*0.04
+	balance.parasite_eggs=maxf(0.0,balance.parasite_eggs-hatch-balance.parasite_eggs*0.01)
+	balance.parasite_larvae=minf(10.0,balance.parasite_larvae*0.94+hatch)
+	if balance.migration_enabled:
+		balance.parasite_larvae=minf(10.0,balance.parasite_larvae+0.001)
 	var hosts:Array[Dictionary]=[]
-	var pressure:=0.0
 	for c in sim.creatures:
 		if FoodWeb.PARASITE_HOSTS.has(c.spec.id) and FoodWeb.region_allows(biome_id,c.spec.id) and float(c.health)>0.0:
 			hosts.append(c)
-			pressure+=float(c.get("parasite_load",0.0))
-	if hosts.is_empty():
-		return
-	var density:=pressure/float(hosts.size())
+	var supply:float=balance.parasite_larvae/maxf(1.0,float(hosts.size()))
 	for c in hosts:
-		var old:=clampf(float(c.get("parasite_load",0.0)),0.0,1.0)
-		var exposure:=0.0005+density*0.004+maxf(0.0,60.0-quality)*0.00005
-		var load:=clampf(old+exposure*(1.0-old)-0.002*old,0.0,1.0)
-		c.parasite_load=load
-		if load>0.15:
-			c.stress=minf(100.0,float(c.stress)+load*0.12)
-			c.energy=maxf(0.0,float(c.energy)-load*0.08)
-			# Parasite pressure is sublethal; natural illness still uses its own policy.
-			c.health=maxf(minf(25.0,float(c.health)),float(c.health)-load*0.05)
+		var mature:=clampf(float(c.get("parasite_load",0.0)),0.0,1.0)
+		var juvenile:=clampf(float(c.get("parasite_juvenile",0.0)),0.0,1.0-mature)
+		var maturation:=juvenile*0.06
+		juvenile=maxf(0.0,juvenile-maturation-juvenile*0.025)
+		mature=clampf(mature*0.99+maturation,0.0,1.0)
+		var exposure:=clampf(0.08+maxf(0.0,60.0-quality)*0.002,0.0,0.2)
+		var attached:=minf(balance.parasite_larvae,minf(maxf(0.0,1.0-mature-juvenile),supply*exposure))
+		balance.parasite_larvae=maxf(0.0,balance.parasite_larvae-attached)
+		balance.parasite_attached+=attached
+		c.parasite_juvenile=juvenile+attached
+		c.parasite_load=mature
+		balance.parasite_eggs=minf(10.0,balance.parasite_eggs+mature*0.015)
+		var burden:=mature+float(c.parasite_juvenile)*0.5
+		if burden>0.15:
+			c.stress=minf(100.0,float(c.stress)+burden*0.12)
+			c.energy=maxf(0.0,float(c.energy)-burden*0.08)
+			c.health=maxf(minf(25.0,float(c.health)),float(c.health)-burden*0.05)
 
 func clean_parasites(host:Dictionary) -> float:
 	if not balance.disease_enabled or not environment_enabled or not symbiosis_enabled or not FoodWeb.PARASITE_HOSTS.has(host.spec.id) or not FoodWeb.region_allows(biome_id,host.spec.id):
@@ -581,4 +598,8 @@ func clean_parasites(host:Dictionary) -> float:
 	var old:=clampf(float(host.get("parasite_load",0.0)),0.0,1.0)
 	var removed:=minf(0.08,old)
 	host.parasite_load=old-removed
-	return removed
+	var juvenile:=float(host.get("parasite_juvenile",0.0))
+	var early:=minf(0.08-removed,juvenile)
+	host.parasite_juvenile=juvenile-early
+	balance.parasite_cleaned+=removed+early
+	return removed+early

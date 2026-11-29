@@ -151,6 +151,9 @@ static func restore(sim,data: Dictionary) -> bool:
 		var load:Variant=c.get("parasite_load",0.0)
 		if not (load is int or load is float) or not is_finite(float(load)) or float(load)<0.0 or float(load)>1.0:
 			return false
+		var juvenile:Variant=c.get("parasite_juvenile",0.0)
+		if not (juvenile is int or juvenile is float) or not is_finite(float(juvenile)) or juvenile<0.0 or float(juvenile)+float(load)>1.000001:
+			return false
 		seen[c.uuid]=true
 	apply_fields(sim,w,WORLD_FIELDS)
 	# Optional additions retain compatibility with existing schema-1 saves.
