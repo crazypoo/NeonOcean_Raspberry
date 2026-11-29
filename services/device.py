@@ -62,7 +62,7 @@ class Device(Scenes):
                 for creature in w["creatures"]:
                     sid=creature["spec"]["id"]
                     counts[sid]=counts.get(sid,0)+1
-                reply["balance"]={k:balance[k] for k in ("stocks","clock","production","recycling","consumed","respiration","immigrants","deathCauses","diseaseCases") if k in balance}
+                reply["balance"]={k:balance[k] for k in ("stocks","clock","production","recycling","consumed","respiration","immigrants","deathCauses","diseaseCases","stockImported","hazardKind","hazardCount") if k in balance}
                 reply["balance"]["speciesCounts"]=counts
                 reply["balance"]["history"]=balance.get("history",[])[-24:]
                 reply["balance"]["extinct"]=sorted(balance.get("extinct",{}))

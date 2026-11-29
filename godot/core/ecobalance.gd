@@ -25,6 +25,7 @@ var production:=0.0
 var recycling:=0.0
 var consumed:=0.0
 var respiration:=0.0
+var stock_imported:=0.0
 var immigrants:=0
 var last_migration:=0.0
 var last_sample:=0.0
@@ -66,6 +67,7 @@ func reset() -> void:
 	recycling=0.0
 	consumed=0.0
 	respiration=0.0
+	stock_imported=0.0
 	immigrants=0
 	last_migration=0.0
 	last_sample=0.0
@@ -84,6 +86,11 @@ func take(key: String,amount: float) -> float:
 	var n:=minf(float(stocks[key]),maxf(0.0,amount))
 	stocks[key]=float(stocks[key])-n
 	return n
+# Encounter rates fall when prey are scarce.
+func forage(key: String,demand: float) -> float:
+	var amount: float=float(stocks[key])
+	return take(key,demand*amount/(amount+100.0))
+
 func grow(key: String,amount: float) -> float:
 	var n:=minf(LIMIT-float(stocks[key]),maxf(0.0,amount))
 	stocks[key]=float(stocks[key])+n
@@ -127,13 +134,13 @@ func step(sim,eco) -> void:
 	production+=grown
 	eco.nutrients=maxf(0.0,float(eco.nutrients)-grown*0.014)
 	eco.oxygen=minf(100.0,float(eco.oxygen)+grown*0.018)
-	var grazing:=take("phyto",float(stocks.zoo)*0.006)
+	var grazing:=forage("phyto",float(stocks.zoo)*0.055*(1.0-float(stocks.zoo)/LIMIT))
 	grow("zoo",grazing*0.55)
-	var krill_food:=take("phyto",float(stocks.krill)*0.006)
+	var krill_food:=forage("phyto",float(stocks.krill)*0.055*(1.0-float(stocks.krill)/LIMIT))
 	grow("krill",krill_food*0.55)
-	var forage_food:=take("zoo",float(stocks.forage)*0.006)+take("krill",float(stocks.forage)*0.004)
+	var forage_food:=forage("zoo",float(stocks.forage)*0.035*(1.0-float(stocks.forage)/LIMIT))+forage("krill",float(stocks.forage)*0.025*(1.0-float(stocks.forage)/LIMIT))
 	grow("forage",forage_food*0.45)
-	var benthic_food:=take("seaweed",float(stocks.benthos)*0.006)
+	var benthic_food:=forage("seaweed",float(stocks.benthos)*0.055*(1.0-float(stocks.benthos)/LIMIT))
 	grow("benthos",benthic_food*0.5)
 	eco.nutrients=minf(100.0,float(eco.nutrients)+(grazing*0.45+krill_food*0.45+forage_food*0.55+benthic_food*0.5)*0.014)
 	for key in STOCK_KEYS:
@@ -153,7 +160,7 @@ func step(sim,eco) -> void:
 		if float(c.satiety)<88.0 and demand>0.0:
 			var options: Array=STOCK_DIET.get(shape,[])
 			for key in options:
-				feed(c,take(key,demand/float(options.size())))
+				feed(c,forage(key,demand/float(options.size())))
 		var usage:=metabolism(c)*10.0*sqrt(biomass(c))
 		respiration+=usage
 		eco.nutrients=minf(100.0,float(eco.nutrients)+usage*0.003)
@@ -167,6 +174,11 @@ func step(sim,eco) -> void:
 			elif immunity<0.5 and sim.rng.randf()<0.0008+float(diseased)*0.00015+maxf(0.0,50.0-float(eco.quality))*0.00008:
 				c.illness=1.0
 				disease_cases+=1
+	if migration_enabled and int(clock)%60==0:
+		# External current/larval input; explicitly accounted and optional.
+		for key in STOCK_KEYS:
+			if float(stocks[key])<80.0:
+				stock_imported+=grow(key,minf(15.0,80.0-float(stocks[key])))
 	var counts:=population(sim)
 	var definitions: Dictionary=sim.population_definitions()
 	for sid in definitions:
@@ -218,7 +230,7 @@ func step(sim,eco) -> void:
 		if history.size()>168:
 			history.pop_front()
 func state() -> Dictionary:
-	return {"stocks":stocks.duplicate(true),"clock":clock,"production":production,"recycling":recycling,"consumed":consumed,"respiration":respiration,"immigrants":immigrants,"lastMigration":last_migration,"lastSample":last_sample,"history":history.duplicate(true),"extinct":extinct.duplicate(true),"deathCauses":deaths.duplicate(true),"diseaseCases":disease_cases,"hazardKind":hazard_kind,"hazardUntil":hazard_until,"hazardCount":hazard_count}
+	return {"stocks":stocks.duplicate(true),"clock":clock,"production":production,"recycling":recycling,"consumed":consumed,"respiration":respiration,"stockImported":stock_imported,"immigrants":immigrants,"lastMigration":last_migration,"lastSample":last_sample,"history":history.duplicate(true),"extinct":extinct.duplicate(true),"deathCauses":deaths.duplicate(true),"diseaseCases":disease_cases,"hazardKind":hazard_kind,"hazardUntil":hazard_until,"hazardCount":hazard_count}
 func restore(d: Dictionary) -> bool:
 	if not d.get("stocks") is Dictionary or d.stocks.size() not in [4,6]:
 		return false
@@ -237,6 +249,10 @@ func restore(d: Dictionary) -> bool:
 	stocks=restored_stocks
 	production=float(d.production)
 	respiration=float(d.respiration)
+	var imported: Variant=d.get("stockImported",0.0)
+	if not (imported is int or imported is float) or not is_finite(float(imported)) or imported<0.0:
+		return false
+	stock_imported=float(imported)
 	recycling=float(d.recycling)
 	consumed=float(d.consumed)
 	immigrants=int(d.immigrants)
