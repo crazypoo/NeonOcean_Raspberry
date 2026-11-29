@@ -263,7 +263,7 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 		return false
 	if not w.creatures is Array or w.creatures.size()>100 or not l.lineage is Dictionary or l.lineage.size()>4096:
 		return false
-	if not w.rng is String or not l.rng is String or not w.rng.is_valid_int() or not l.rng.is_valid_int():
+	if not w.rng is String or not l.rng is String or not w.rng.is_valid_int() or not l.rng.is_valid_int() or str(int(w.rng))!=w.rng or str(int(l.rng))!=l.rng:
 		return false
 	if not compatible(sim,w,WORLD_FIELDS) or not compatible(sim.life,l,LIFE_FIELDS) or not compatible(sim.ecology,e,ECO_FIELDS) or not compatible(sim.ecology.territory,t,TERRITORY_FIELDS):
 		return false
@@ -334,10 +334,12 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 		for value in [fp.get("revision"),reply.get("revision")]:
 			if not (value is int or value is float) or not is_finite(float(value)) or value!=int(value) or value<0 or value>2147483646:
 				return false
+		if reply.get("ok")!=true or int(reply.revision)!=int(fp.revision)+1 or int(reply.revision)>int(rev):
+			return false
 		fp.revision=int(fp.revision)
 		if fp.has("worldEpoch"):
 			var epoch:Variant=fp.worldEpoch
-			if not fp.get("worldId") is String or not (epoch is int or epoch is float) or not is_finite(float(epoch)) or epoch!=int(epoch) or epoch<0 or epoch>2147483646:
+			if not fp.get("worldId") is String or not fp.get("ownerHash") is String or fp.ownerHash.length()!=64 or not (epoch is int or epoch is float) or not is_finite(float(epoch)) or epoch!=int(epoch) or epoch<0 or epoch>2147483646:
 				return false
 			fp.worldEpoch=int(epoch)
 		reply.revision=int(reply.revision)
