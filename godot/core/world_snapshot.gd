@@ -163,6 +163,9 @@ static func restore(sim,data: Dictionary) -> bool:
 	for c in w.creatures:
 		if not c is Dictionary or not c.get("uuid") is String or seen.has(c.uuid) or not l.lineage.has(c.uuid):
 			return false
+		var acclimation:Variant=c.get("thermal_acclimation",0.0)
+		if not (acclimation is int or acclimation is float) or not is_finite(float(acclimation)) or absf(float(acclimation))>1.5:
+			return false
 		var load:Variant=c.get("parasite_load",0.0)
 		if not (load is int or load is float) or not is_finite(float(load)) or float(load)<0.0 or float(load)>1.0:
 			return false
@@ -191,6 +194,7 @@ static func restore(sim,data: Dictionary) -> bool:
 	if not policy is String or not sim.HABITAT_POLICIES.has(policy):
 		return false
 	sim.habitat_policy=policy
+	sim.ecology.mixing_policy=policy
 	sim.population_managed=managed
 	# Restore integer fields exactly as they were before JSON serialization.
 	for request in receipts:
