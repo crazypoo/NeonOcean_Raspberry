@@ -171,8 +171,10 @@ def recover(source,destination):
         for uid in {**state["worlds"],**state.get("archived",{})}:
             Worlds(stage).world_root(uid).mkdir(parents=True,exist_ok=True)
         validate_worlds(stage)
-        require(state["revision"]<2147483646,"world revision exhausted")
+        epoch=state.get("activationEpoch",state["revision"])
+        require(state["revision"]<2147483646 and epoch<2147483646,"world revision exhausted")
         state["revision"]+=1
+        state["activationEpoch"]=epoch+1
         atomic_json(stage/MANIFEST,state)
         publish(stage,dest)
     return {"state":"recovered","worlds":len(state["worlds"]),"path":str(dest)}
