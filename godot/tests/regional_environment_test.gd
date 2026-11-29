@@ -31,6 +31,18 @@ func _initialize() -> void:
 			ready+=1
 			check(sim.creatures.size()==biome.seedCapacity and not sim.world_ready,"seed fence "+biome.id)
 			sim.world_ready=true
+			if biome.id=="pacific_reef":
+				sim.ecology.temperature=27.0
+				check(sim.habitat_reason("emperor_penguin","strict")=="region_mismatch","strict geography")
+				check(sim.habitat_reason("emperor_penguin","free")=="temperature_high","free thermal fence")
+				check(sim.habitat_reason("emperor_penguin","fantasy")=="ok","fantasy manual admission")
+				check(sim.habitat_recommendations("emperor_penguin").has("southern_ice"),"polar recommendation")
+			if biome.id=="atlantic_shelf":
+				sim.ecology.temperature=11.0
+				check(sim.habitat_reason("sperm_whale","strict")=="ok","surface-connected visitor")
+			if not biome.runtime.surfaceAccess:
+				check(sim.habitat_reason("sperm_whale","fantasy")=="surface_required","all policies retain air access")
+				check(sim.habitat_reason("phytoplankton","fantasy")=="light_required","all policies retain light access")
 			var h=sim.ecology.habitat
 			var b=sim.ecology.balance
 			b.migration_enabled=false
