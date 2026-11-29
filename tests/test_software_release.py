@@ -224,6 +224,23 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(r.read(self.root/"software-state.json")["current"],2)
         self.assertFalse((self.root/"trial.json").exists())
 
+    def test_managed_ota_requires_new_launcher_capability(self):
+        runtime=Path(self.tmp.name)/"runtime-guard"
+        runtime.mkdir()
+        self.make_bundle()
+        r.state(self.root,phase=r.AVAILABLE,candidate=1)
+        ota=SoftwareOTA(self.root,runtime,"https://example.invalid/release.zip",self.pub)
+        self.addCleanup(ota.close)
+        with patch.dict(os.environ,{"NEONOCEAN_WORLD_MASTER":str(self.world),
+                "NEONOCEAN_LAUNCHER_WORLDSET":"2","NEONOCEAN_LAUNCHER_TRIAL_CONFIG":""}):
+            with self.assertRaisesRegex(ValueError,"stable launcher"):
+                ota.handle(b"\x01\x02")
+            self.assertFalse((runtime/"software-restart").exists())
+            self.assertEqual(r.read(self.root/"software-state.json")["phase"],r.AVAILABLE)
+            os.environ["NEONOCEAN_LAUNCHER_TRIAL_CONFIG"]="1"
+            ota.handle(b"\x01\x02")
+            self.assertTrue((runtime/"software-restart").exists())
+
     def test_owner_only_and_queued_command(self):
         binding=Binding(Path(self.tmp.name)/"binding")
         self.addCleanup(binding.db.close)
