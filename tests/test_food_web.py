@@ -54,6 +54,28 @@ class FoodWebTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             cmd={"op":"food_web_extended","biomeId":"pacific_reef","offset":0,"limit":20}
             self.assertEqual(Device(tmp).command(validate_request("device",json.dumps(cmd).encode())),fw.query(cmd))
+    def test_committed_individual_scope(self):
+        def data(region, species):
+            return {"foodWebRevision":1,"bootstrap":{"config":{"biomeId":region}},
+                    "world":{"creatures":[{"spec":{"id":sid}} for sid in species]}}
+        first=data("southern_ice",["blue_whale","antarctic_krill","blue_whale","fish_custom_test"])
+        scope=fw.individual_scope(first,"blue_whale")
+        self.assertEqual(scope["schemaVersion"],1)
+        self.assertEqual(scope["revision"],fw.load()["revision"])
+        self.assertEqual(scope["biomeId"],"southern_ice")
+        self.assertEqual(scope["speciesIds"],["antarctic_krill","blue_whale"])
+        self.assertRegex(scope["sourceBlob"],r"^[a-f0-9]{40}$")
+        second=data("pacific_kelp",["blue_whale","orca"])
+        self.assertEqual(fw.individual_scope(second,"blue_whale")["speciesIds"],["blue_whale","orca"])
+        self.assertIsNone(fw.individual_scope(first,"fish_custom_test"))
+        self.assertIsNone(fw.individual_scope(first,"orca"))
+        self.assertIsNone(fw.individual_scope(dict(first,foodWebRevision=2),"blue_whale"))
+        self.assertIsNone(fw.individual_scope(data("unknown",["blue_whale"]),"blue_whale"))
+        self.assertIsNone(fw.individual_scope({"world":first["world"]},"blue_whale"))
+        # Scope remains small even with 100 distinct species in the snapshot.
+        many=data("legacy",list(fw.load()["diet"])[:100])
+        bounded=fw.individual_scope(many,many["world"]["creatures"][0]["spec"]["id"])
+        self.assertLess(len(json.dumps(bounded).encode()),4096)
     def test_read_only_and_validation(self):
         cmd={"op":"food_web","biomeId":"southern_ice","offset":0,"limit":20}
         with TemporaryDirectory() as tmp:
