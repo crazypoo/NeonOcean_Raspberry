@@ -97,6 +97,8 @@ def individual_scope(data, species):
     Include visitors/introduced built-ins actually present, not every biome candidate.
     Legacy snapshots without the explicit food-web revision stay unscoped.
     """
+    if data.get("foodWebRevision") != 1:
+        return None
     d=load()
     if data.get("foodWebRevision") != d["revision"] or species not in d["diet"]:
         return None
