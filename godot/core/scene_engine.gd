@@ -194,7 +194,7 @@ func apply(scene: Dictionary) -> void:
 	for id in active.population:
 		if sim.population_managed.has(id):
 			continue
-		if not definitions.has(id):
+		if not definitions.has(id) or not sim.regional_available(id):
 			missing.append(id)
 			continue
 		var n:=0

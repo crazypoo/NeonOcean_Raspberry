@@ -10,7 +10,7 @@ func _initialize() -> void:
 				quit(1)
 				return
 	var cache=Cache.new()
-	for shape in Cache.SHAPES:
+	for shape in Cache.SHAPES+Geometry.REGIONAL_SHAPES:
 		var strokes: Array[Dictionary]=g.generate(shape,0.5,3.0)
 		if strokes.is_empty():
 			push_error("missing geometry "+shape)
@@ -58,5 +58,5 @@ func _initialize() -> void:
 		quit(1)
 		return
 	root.queue_free()
-	print("all 26 cached creature geometries: PASS")
+	print("base and regional cached creature geometries: PASS")
 	quit()

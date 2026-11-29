@@ -728,12 +728,13 @@ func _draw_creature(c: Dictionary,band: int=-1) -> void:
 		pulse += sin(visual_time * 2.5 + float(c.phase)) * 0.09
 	var render_pos: Vector2=visual_positions.get(c.uuid,c.pos) if interpolate_motion else c.pos
 	draw_set_transform(render_pos, 0.0, Vector2(s * direction * pulse, s / pulse))
-	var frame: int=creature_cache.frame_for(shape,visual_time,float(c.phase))
+	var visual_shape: String=Geometry.visual_key(spec)
+	var frame: int=creature_cache.frame_for(visual_shape,visual_time,float(c.phase))
 	var tier: int=quality.tier if float(scenes.visual.get("glow",1.0))>0.0 else 0
 	var tex: Texture2D=null
 	var appearance:Dictionary=spec.get("appearance",{})
 	if cached_renderer and appearance.is_empty():
-		tex=creature_cache.request(shape,frame,tier)
+		tex=creature_cache.request(visual_shape,frame,tier)
 	if tex!=null:
 		var transform_2d:=Transform2D(0.0,Vector2(s*direction*pulse,s/pulse),0.0,render_pos)
 		if creature_cache.atlas_enabled:
@@ -742,8 +743,8 @@ func _draw_creature(c: Dictionary,band: int=-1) -> void:
 			sprite_batch.add(tex,transform_2d,color,band)
 		else:
 			draw_texture(tex,Vector2(-104,-104),color)
-		if shape=="clownfish":
-			var stripe: Texture2D=creature_cache.stripe(shape,frame,tier)
+		if visual_shape=="clownfish":
+			var stripe: Texture2D=creature_cache.stripe(visual_shape,frame,tier)
 			if stripe!=null:
 				if creature_cache.atlas_enabled:
 					draw_texture_rect_region(stripe,Rect2(-104,-104,208,208),creature_cache.region(true),Color("#F4EDFF"),false,true)
@@ -752,12 +753,12 @@ func _draw_creature(c: Dictionary,band: int=-1) -> void:
 				else:
 					draw_texture(stripe,Vector2(-104,-104),Color("#F4EDFF"))
 	else:
-		var shared_draw: Array[Dictionary]=geometry.shared_strokes(shape,frame,color,appearance)
+		var shared_draw: Array[Dictionary]=geometry.shared_strokes(visual_shape,frame,color,appearance)
 		if not shared_draw.is_empty():
 			for stroke in shared_draw:
 				glow(stroke.points,stroke.color,float(stroke.width))
 		else:
-			for stroke in geometry.generate(shape,visual_time,wave,color):
+			for stroke in geometry.generate(visual_shape,visual_time,wave,color):
 				glow(stroke.points,stroke.color,float(stroke.width))
 			if not appearance.is_empty():
 				_draw_custom_marks(shape,appearance,wave)

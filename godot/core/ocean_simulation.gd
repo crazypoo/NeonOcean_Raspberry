@@ -349,7 +349,7 @@ func static_profile(spec: Dictionary) -> Dictionary:
 		var food_code: int=FOOD_TYPES.find(kind)
 		if food_code>=0:
 			food_mask|=1<<food_code
-	cached={"food_mask":food_mask,"spec":spec,"shape":code,"species":species_numbers[sid],"diet":diet,"mask":mask,"anchored":Behavior.ANCHORED.has(shape),"migratory":Behavior.MIGRATORY.has(shape),"predator":not diet.is_empty() and not Ecology.FILTER_FEEDERS.has(shape) and not Behavior.ANCHORED.has(shape),"producer":Ecology.PRODUCERS.has(shape),"school":bool(spec.get("school",false)),"breather":Behavior.BREATHERS.has(shape),"speed":float(spec.speed)}
+	cached={"food_mask":food_mask,"spec":spec,"shape":code,"species":species_numbers[sid],"diet":diet,"mask":mask,"anchored":Behavior.ANCHORED.has(shape),"migratory":Behavior.MIGRATORY.has(shape),"predator":not diet.is_empty() and not Ecology.filter_feeder(spec) and not Behavior.ANCHORED.has(shape),"producer":Ecology.PRODUCERS.has(shape),"school":bool(spec.get("school",false)),"breather":Behavior.BREATHERS.has(shape),"speed":float(spec.speed)}
 	static_profiles[sid]=cached
 	return cached
 

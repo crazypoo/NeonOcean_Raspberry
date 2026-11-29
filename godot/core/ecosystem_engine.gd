@@ -119,6 +119,14 @@ static func diet_for(spec: Dictionary) -> Array:
 const FILTER_FEEDERS := ["whale","humpback","coral","krill"]
 const SCAVENGERS := ["shrimp","crab","hermit","starfish","snail"]
 const PRODUCERS := ["seaweed","phyto"]
+const REGIONAL_FILTER_FEEDERS := ["reef_manta_ray","oceanic_manta","whale_shark","crabeater_seal","north_atlantic_right_whale","bowhead_whale","giant_clam","atlantic_sea_scallop","tube_worm"]
+static func filter_feeder(spec:Dictionary) -> bool:
+	return REGIONAL_FILTER_FEEDERS.has(spec.id) or FILTER_FEEDERS.has(spec.shape)
+static func scavenger(spec:Dictionary) -> bool:
+	if spec.id in ["sea_urchin","queen_conch"]:
+		return false
+	return SCAVENGERS.has(spec.shape)
+
 const STEP := 0.2
 const MAX_DETRITUS := 96
 var combat = Combat.new()
@@ -186,7 +194,7 @@ static func eats(predator: Dictionary, prey: Dictionary) -> bool:
 	return predator.uuid!=prey.uuid and predator.spec.id!=prey.spec.id and diet_for(predator.spec).has(prey.spec.shape)
 
 static func dangerous(predator: Dictionary, prey: Dictionary) -> bool:
-	return eats(predator,prey) and not FILTER_FEEDERS.has(predator.spec.shape) and not PRODUCERS.has(prey.spec.shape) and not Behavior.ANCHORED.has(predator.spec.shape)
+	return eats(predator,prey) and not filter_feeder(predator.spec) and not PRODUCERS.has(prey.spec.shape) and not Behavior.ANCHORED.has(predator.spec.shape)
 
 func add_waste(pos: Vector2, amount: float,kind: String="detritus") -> void:
 	if not environment_enabled or amount<=0.0:
@@ -228,7 +236,7 @@ func steering(c: Dictionary, live: Dictionary) -> Dictionary:
 		var young: Dictionary = live.get(guard_targets[c.uuid],{})
 		if not young.is_empty():
 			return {"pos":young.pos,"action":"guard"}
-	if environment_enabled and SCAVENGERS.has(c.spec.shape) and float(c.satiety)<85.0:
+	if environment_enabled and scavenger(c.spec) and float(c.satiety)<85.0:
 		var best: Dictionary = {}
 		var distance := 115.0*115.0
 		for item in detritus:
@@ -288,7 +296,7 @@ func step(sim, dt: float = STEP) -> void:
 			p.y = minf(690.0,p.y+dt*16.0)
 			item.pos=p
 		for c in live.values():
-			if not SCAVENGERS.has(c.spec.shape) or float(c.satiety)>=85.0:
+			if not scavenger(c.spec) or float(c.satiety)>=85.0:
 				continue
 			for item in detritus:
 				if float(item.amount)>0.0 and c.pos.distance_to(item.pos)<32.0:
@@ -391,7 +399,7 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 			continue
 		# At most one capture per prey per ecology step, including cooperative hunts.
 		var lethal: bool = sim.life.mode=="natural" and lethal_predation and sim.life.natural_death and not prey.protected
-		var damage := 45.0 if FILTER_FEEDERS.has(predator.spec.shape) or PRODUCERS.has(prey.spec.shape) else 26.0+float(predator.genome.boldness)*12.0
+		var damage := 45.0 if filter_feeder(predator.spec) or PRODUCERS.has(prey.spec.shape) else 26.0+float(predator.genome.boldness)*12.0
 		var members: Array[Dictionary] = [predator]
 		if pack_targets.has(uid):
 			for ally_id in pack_targets:

@@ -4,6 +4,7 @@ const Catalog=preload("res://core/ocean_catalog.gd")
 const Snapshot=preload("res://core/world_snapshot.gd")
 const SceneEngine=preload("res://core/scene_engine.gd")
 const Regional=preload("res://core/ecobalance.gd")
+const Geometry=preload("res://render/creature_geometry.gd")
 var failures:=0
 func check(ok: bool,label: String) -> void:
 	if not ok:
@@ -23,6 +24,8 @@ func _initialize() -> void:
 		var fresh=Sim.new()
 		fresh.setup(42,false)
 		var spec: Dictionary=defs[sid].duplicate(true)
+		var geometry=Geometry.new()
+		check(not geometry.generate(Geometry.visual_key(spec),0.4,2.0).is_empty(),"render "+sid)
 		var p: Array=Regional.REGIONAL_PROFILES[sid]
 		fresh.ecology.temperature=(float(p[3])+float(p[4]))*0.5
 		var c: Dictionary=fresh._spawn_individual(spec,Vector2(640,(float(spec.min_y)+float(spec.max_y))*0.5),1.0)

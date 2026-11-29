@@ -3,6 +3,8 @@ extends RefCounted
 const Geometry=preload("res://render/creature_geometry.gd")
 const SHAPES=["fish","shark","orca","whale","dolphin","seal","squid","shrimp","jelly","clownfish","seahorse","octopus","krill","crab","hermit","turtle","coral","anemone","starfish","snail","seaweed","phyto","zoo","humpback","pilot","sperm"]
 const FRAMES=12
+const MAX_CACHED_FRAMES=384
+const MAX_PENDING=96
 const SIZE=208
 const ORIGIN=104
 var geometry=Geometry.new()
@@ -50,9 +52,9 @@ func request(shape: String,frame: int,tier: int) -> Texture2D:
 		resolved_key=key
 		return textures[key]
 	var base_key: String="%s:0:%d" % [shape,tier]
-	if not textures.has(base_key) and not pending.has(base_key):
+	if textures.size()+pending.size()<MAX_CACHED_FRAMES and pending.size()<MAX_PENDING and not textures.has(base_key) and not pending.has(base_key):
 		pending.push_front(base_key)
-	if not pending.has(key):
+	if textures.size()+pending.size()<MAX_CACHED_FRAMES and pending.size()<MAX_PENDING and not pending.has(key):
 		pending.append(key)
 	# Until the animated variant is ready, use a previously generated frame.
 	for i in range(FRAMES):

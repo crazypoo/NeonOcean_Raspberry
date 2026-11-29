@@ -1,6 +1,11 @@
 extends RefCounted
 ## Shared original vector outlines. Both cached and reference renderers consume them.
 var strokes: Array[Dictionary]=[]
+const REGIONAL_SHAPES := ["otter","eel","lobster","dugong","coelacanth","manta","whale_shark","narwhal","walrus","penguin","crabeater","angler","brittle","cucumber","urchin","flatfish","clam","angelfish","tube_worm"]
+static func visual_key(spec: Dictionary) -> String:
+	var key: String=str(spec.get("visualShape",""))
+	return key if REGIONAL_SHAPES.has(key) else str(spec.get("shape","fish"))
+
 # Canonical sampled poses also bundled byte-for-byte in the iOS creator.
 var shared: Dictionary={}
 func shared_pose(shape:String,frame:int) -> Array:
@@ -50,6 +55,9 @@ func generate(shape: String,animation_time: float,wave: float,color: Color=Color
 		if not sample.is_empty():
 			return sample
 	strokes=[]
+	if REGIONAL_SHAPES.has(shape):
+		regional_geometry(shape,animation_time,wave,color)
+		return strokes
 	match shape:
 		"fish":
 			path([[-34,-12+wave],[-16,0],[-34,12-wave],[-34,-12+wave]],color)
@@ -229,3 +237,146 @@ func generate(shape: String,animation_time: float,wave: float,color: Color=Color
 			path([[7,-14],[25,-30-wave]],color,3.0)
 			path([[0,18],[-6,30],[5,38]],color,3.0)
 	return strokes
+
+# Original stylized outlines, bounded within the existing 208px sprite tile.
+# All animate with the same normalized pose cycle as the cache.
+func regional_geometry(shape:String,t:float,w:float,c:Color) -> void:
+	match shape:
+		"otter":
+			path([[-55,3],[-42,-12],[-15,-22],[9,-18],[20,-28],[37,-30],[48,-17],[49,-5],[38,4],[19,6],[-2,17],[-33,17],[-55,3],[-79,10+w],[-88,3],[-63,-2],[-55,3]],c)
+			ring(Vector2(32,-24),5,c)
+			ring(Vector2(39,-13),2.5,c)
+			path([[9,5],[0,22+w],[-12,19],[-3,6]],c)
+			path([[-30,9],[-45,25-w],[-55,19],[-41,8]],c)
+		"eel":
+			var top:=PackedVector2Array()
+			var lower:=PackedVector2Array()
+			for i in range(25):
+				var f:=float(i)/24.0
+				var x:=lerpf(-91.0,48.0,f)
+				var y:=sin(t*8.0+f*7.0)*9.0*(1.0-f)
+				var radius:=lerpf(2.0,13.0,f)
+				top.append(Vector2(x,y-radius))
+				lower.push_front(Vector2(x,y+radius))
+			top.append_array(lower)
+			top.append(top[0])
+			glow(top,c,2.8)
+			path([[36,-12],[57,-9],[64,0],[53,12],[40,11]],c)
+			ring(Vector2(48,-5),3,c)
+		"lobster":
+			path([[-38,-7],[-16,-20],[10,-18],[28,-11],[32,5],[13,15],[-17,15],[-38,7],[-55,18],[-62,3],[-54,-15],[-38,-7]],c)
+			for i in range(4):
+				var x:=float(i)*9-26
+				path([[x,-15],[x+3,13]],c,1.5)
+				path([[x,10],[x-7,24+w],[x+4,31]],c,1.8)
+			for side in [-1,1]:
+				var sy:=float(side)
+				path([[21,sy*9],[38,sy*19],[57,sy*23],[68,sy*13],[58,sy*6],[51,sy*17],[68,sy*27]],c)
+				path([[25,sy*10],[52,sy*37],[75,sy*46+w]],c,1.5)
+		"dugong":
+			path([[-59,-5],[-37,-17],[-4,-27],[31,-26],[54,-13],[65,-1],[62,12],[48,18],[15,23],[-22,19],[-59,5],[-83,16+w],[-76,0],[-83,-16-w],[-59,-5]],c)
+			path([[10,18],[-9,36+w],[-24,27],[0,17]],c)
+			path([[53,-3],[52,11],[62,12]],c,1.8)
+			ring(Vector2(48,-8),2.5,c)
+		"coelacanth":
+			path([[-51,0],[-33,-15],[1,-21],[32,-18],[54,-7],[62,1],[48,13],[12,20],[-28,15],[-51,0],[-74,-20+w],[-78,0],[-74,20-w],[-51,0]],c)
+			path([[-51,0],[-86,0],[-77,-8],[-77,8]],c)
+			path([[-22,-16],[-12,-35],[1,-20]],c)
+			path([[5,13],[-7,28],[-19,29+w],[-11,16]],c)
+			path([[29,13],[18,33+w],[4,28],[17,17]],c)
+			for i in range(5):
+				ring(Vector2(-25.0+float(i)*13.0,-4.0+float(i%2)*9.0),2.0,c,1.4)
+			ring(Vector2(46,-6),3,c)
+		"manta":
+			path([[-27,1],[-13,-12],[10,-15],[32,-8],[43,0],[32,8],[10,15],[-13,12],[-27,1]],c)
+			path([[0,-14],[-22,-35-w],[-49,-75-w],[-9,-51],[33,-9]],c)
+			path([[0,14],[-22,35+w],[-49,75+w],[-9,51],[33,9]],c)
+			path([[-27,1],[-59,5+w],[-84,2-w]],c,1.8)
+			path([[32,-8],[48,-15],[53,-7],[42,0],[53,7],[48,15],[32,8]],c)
+			ring(Vector2(33,-7),2,c)
+			ring(Vector2(33,7),2,c)
+		"whale_shark":
+			path([[-63,0],[-35,-16],[0,-24],[38,-21],[65,-12],[74,-5],[74,6],[57,12],[12,21],[-36,14],[-63,0],[-89,-25+w],[-81,0],[-89,25-w],[-63,0]],c)
+			path([[-22,-19],[-8,-43],[3,-22]],c)
+			path([[2,19],[-21,39+w],[-35,22]],c)
+			path([[58,4],[74,4]],c)
+			for i in range(6):
+				ring(Vector2(-28.0+i*14.0,-8.0+float(i%2)*11.0),2.5,c,1.6)
+		"narwhal":
+			path([[-52,0],[-30,-17],[0,-24],[31,-20],[49,-9],[53,3],[43,14],[10,23],[-30,16],[-52,0],[-72,-17+w],[-64,0],[-72,17-w],[-52,0]],c)
+			path([[42,-4],[94,-2],[44,2]],c,2)
+			for i in range(5):
+				path([[51+i*8,-3],[55+i*8,0]],c,1.2)
+			path([[8,17],[-12,34+w],[-25,25],[-9,17]],c)
+			ring(Vector2(37,-7),2.4,c)
+		"walrus":
+			path([[-45,6],[-25,-17],[14,-23],[37,-23],[53,-10],[56,9],[44,22],[7,25],[-28,20],[-45,6],[-64,-5+w],[-60,10],[-68,27-w],[-45,6]],c)
+			path([[38,9],[43,36],[49,39],[49,10]],c,2.6)
+			path([[22,9],[25,33],[31,35],[34,10]],c,2.6)
+			path([[4,17],[-13,37+w],[-25,30],[-11,16]],c)
+			ring(Vector2(43,-10),3,c)
+			for i in range(3):
+				path([[40,i*4],[62,-2+i*6]],c,1.3)
+		"penguin":
+			path([[-43,4],[-33,-16],[-7,-24],[14,-19],[25,-28],[39,-25],[48,-12],[61,-7],[47,0],[34,1],[22,17],[2,25],[-24,23],[-43,4]],c)
+			path([[-8,-18],[-28,-43-w],[-44,-38-w],[-24,-12]],c)
+			path([[7,16],[-9,45+w],[-26,40+w],[-14,15]],c)
+			path([[-38,2],[-57,-7],[-59,8],[-44,13]],c)
+			path([[28,2],[13,16],[-12,18],[-27,9]],c,1.8)
+			ring(Vector2(40,-13),3,c)
+		"crabeater":
+			path([[-50,0],[-30,-15],[7,-21],[34,-20],[52,-12],[63,-4],[65,4],[50,13],[15,22],[-27,15],[-50,0],[-74,-14+w],[-66,3],[-74,19-w],[-50,0]],c)
+			path([[0,18],[-20,39+w],[-32,31],[-16,15]],c)
+			path([[39,5],[51,7],[62,2]],c,1.5)
+			ring(Vector2(48,-8),2.6,c)
+		"angler":
+			path([[-32,0],[-19,-23],[8,-29],[36,-18],[47,-5],[47,14],[28,27],[-6,27],[-30,14],[-32,0],[-52,-14+w],[-48,0],[-52,14-w],[-32,0]],c)
+			path([[5,-28],[17,-48],[37,-49],[43,-32]],c,1.8)
+			ring(Vector2(43,-31),5,c)
+			path([[19,5],[46,9],[31,20],[14,20],[19,5]],c)
+			for i in range(4):
+				path([[22+i*5,7],[24+i*5,13],[26+i*5,8]],c,1.4)
+			ring(Vector2(29,-12),4,c)
+		"brittle":
+			ring(Vector2.ZERO,12,c,2.3)
+			for i in range(5):
+				var a:=float(i)*TAU/5.0
+				var pts:=PackedVector2Array()
+				for j in range(16):
+					var f:=float(j)/15.0
+					pts.append(Vector2.from_angle(a+sin(f*5.0+t*8.0+i)*0.28*f)*(12.0+f*60.0))
+				glow(pts,c,2.0)
+		"cucumber":
+			path([[-42,4],[-36,-13],[-17,-20],[15,-18],[38,-9],[47,5],[36,17],[0,20],[-30,15],[-42,4]],c)
+			for i in range(7):
+				path([[-30+i*10,-8],[-27+i*10,-17-w*.25],[-24+i*10,-8]],c,1.6)
+				ring(Vector2(-30+i*10,7),2.5,c,1.4)
+		"urchin":
+			ring(Vector2.ZERO,25,c,2.8)
+			for i in range(22):
+				var a:=float(i)*TAU/22.0
+				var p:=Vector2.from_angle(a)
+				glow(PackedVector2Array([p*23,p*(44+sin(t*8+i)*3)]),c,1.6)
+			ring(Vector2.ZERO,11,c,1.5)
+		"flatfish":
+			path([[-43,0],[-24,-22],[9,-29],[40,-18],[54,-2],[41,17],[10,27],[-24,20],[-43,0],[-63,-13+w],[-63,13-w],[-43,0]],c)
+			ring(Vector2(28,-7),4,c)
+			ring(Vector2(38,-5),3,c)
+			path([[-18,-20],[0,-32-w],[28,-25]],c)
+		"clam":
+			path([[-39,9],[-43,-7],[-29,-30],[-10,-34],[8,-29],[26,-33],[43,-14],[38,8],[0,16],[-39,9]],c)
+			path([[-39,9],[-23,23],[0,26+w],[24,22],[38,8]],c)
+			for i in range(7):
+				path([[0,12],[-32+i*10,-19-absf(float(i-3))*2]],c,1.5)
+		"angelfish":
+			path([[-28,0],[-18,-27],[3,-44],[23,-21],[34,-6],[49,0],[34,6],[23,21],[3,44],[-18,27],[-28,0],[-51,-17+w],[-51,17-w],[-28,0]],c)
+			path([[-6,-34],[2,32]],c,2.0)
+			path([[14,-24],[18,20]],c,2.0)
+			ring(Vector2(29,-6),3,c)
+		"tube_worm":
+			for i in range(5):
+				var x:=float(i-2)*15.0
+				var h:=28.0+float(i%3)*11.0
+				path([[x-3,11],[x-3,-h],[x+3,-h],[x+3,11]],c,2.2)
+				for j in range(5):
+					path([[x,-h],[x+float(j-2)*6+w*.3,-h-14-absf(float(j-2))*2]],c,1.5)
