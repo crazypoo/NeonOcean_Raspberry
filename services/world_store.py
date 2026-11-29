@@ -266,7 +266,10 @@ class WorldStore:
         if not rows: return {}
         head=rows[0][0]
         recovery=self.db.execute("SELECT value FROM metadata WHERE key='renderer_recovery'").fetchone() if metadata else None
-        promoted=json.loads(recovery[0]).get("promoted") if recovery else None
+        record=json.loads(recovery[0]) if recovery else None
+        if record is not None and (not isinstance(record,dict) or set(record)!={"from","head","promoted"} or any(type(n) is not int for n in record.values()) or not 0<record["from"]<record["head"]<record["promoted"]<=head):
+            raise ValueError("invalid recovery history")
+        promoted=record["promoted"] if record else None
         for sid,stamp,raw,digest in rows:
             if before is not None and sid>=before: continue
             try:
@@ -276,7 +279,7 @@ class WorldStore:
                 validate(data)
                 if data.get("archiveCandidates") and any(self.archived_lineage(uid,data,sid)!=data["life"]["lineage"][uid] for uid in data["archiveCandidates"]):
                     data["archiveCandidates"]=[]
-                return {"snapshotId":sid,"headSnapshotId":head,"savedAt":stamp,"recovered":sid!=head or sid==promoted,"data":data}
+                return {"snapshotId":sid,"headSnapshotId":head,"savedAt":stamp,"recovered":sid!=head or sid==promoted,"rendererRecovery":record,"data":data}
             except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
                 continue
         raise ValueError("no valid retained snapshot; refusing to overwrite")
