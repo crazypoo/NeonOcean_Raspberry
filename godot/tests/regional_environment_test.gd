@@ -37,6 +37,10 @@ func _initialize() -> void:
 				check(sim.habitat_reason("emperor_penguin","free")=="temperature_high","free thermal fence")
 				check(sim.habitat_reason("emperor_penguin","fantasy")=="ok","fantasy manual admission")
 				check(sim.habitat_recommendations("emperor_penguin").has("southern_ice"),"polar recommendation")
+				check(sim.habitat_reason("hawaiian_monk_seal","strict")=="ok","formerly missing Pacific seal")
+			if biome.id=="indian_reef":
+				sim.ecology.temperature=28.0
+				check(sim.habitat_reason("seychelles_anemonefish","strict")=="ok","formerly missing Indian anemonefish")
 			if biome.id=="atlantic_shelf":
 				sim.ecology.temperature=11.0
 				check(sim.habitat_reason("sperm_whale","strict")=="ok","surface-connected visitor")
@@ -66,13 +70,13 @@ func _initialize() -> void:
 			var whale:Dictionary={"uuid":"prey-orca","spec":{"id":"orca","shape":"orca"},"stage":"adult","genome":{"size":1.0}}
 			check(not sim.ecology.encounter_allowed(filter,whale),"authored filter cannot bypass large prey bound")
 			custom.habitat.biomes=["not_this_biome"]
-			check(not sim.custom_habitat_allows(custom),"wrong region rejected")
+			check(sim.custom_habitat_reason(custom)=="region_mismatch","wrong region rejected")
 			custom.habitat.biomes=[biome.id]
 			custom.habitat.depthMeters=[0,1]
-			check(not sim.custom_habitat_allows(custom),"wrong depth rejected")
+			check(sim.custom_habitat_reason(custom)=="depth_mismatch","wrong depth rejected")
 			custom.habitat.depthMeters=[0,11000]
 			custom.habitat.salinityPSU=[0,0]
-			check(not sim.custom_habitat_allows(custom),"wrong salinity rejected")
+			check(sim.custom_habitat_reason(custom)=="salinity_high","wrong salinity rejected")
 			check(is_equal_approx(h.depth(35.0),float(biome.depthMeters[0])) and is_equal_approx(h.depth(690.0),float(biome.depthMeters[1])),"depth endpoints")
 			check(h.pressure_at(690.0)>=h.pressure_at(35.0),"pressure monotonic")
 			h.step(sim,sim.ecology,10.0)
