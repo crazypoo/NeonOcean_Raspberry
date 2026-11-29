@@ -63,7 +63,13 @@ var rng := RandomNumberGenerator.new()
 var clock: float = 0.0
 var accumulator: float = 0.0
 var mode: String = "pet"
-var time_scale: int = 1
+# Ecology/behavior clock stays unscaled; biological age uses this multiplier.
+const MAX_TIME_SCALE := 365
+var age_credit: float = 0.0
+var time_scale: int = 1:
+	set(value):
+		if value>=1 and value<=MAX_TIME_SCALE:
+			time_scale=value
 var breeding_enabled: bool = true
 var genetics_enabled: bool = true
 var natural_death: bool = false
@@ -81,6 +87,7 @@ func reset(seed_value: int) -> void:
 	rng.seed = seed_value
 	clock = 0.0
 	accumulator = 0.0
+	age_credit = 0.0
 	pairs.clear()
 	broods.clear()
 	lineage.clear()
@@ -212,10 +219,22 @@ func unrelated(a: Dictionary, b: Dictionary) -> bool:
 func tick(sim, dt: float) -> void:
 	if mode == "view":
 		return
-	accumulator += dt * float(time_scale)
-	while accumulator >= 1.0:
-		accumulator -= 1.0
-		step(sim)
+	if not is_finite(dt) or dt<=0.0:
+		return
+	# Preserve the rate of each fractional interval across a setting change.
+	var remaining:=dt
+	while remaining>0.0:
+		var portion:=minf(remaining,1.0-accumulator)
+		accumulator+=portion
+		age_credit+=portion*float(time_scale)
+		remaining-=portion
+		if accumulator>=1.0:
+			var biological_seconds:=age_credit
+			accumulator=0.0
+			age_credit=0.0
+			step(sim,biological_seconds)
+		else:
+			break
 
 func record_death(sim, c: Dictionary, cause: String) -> void:
 	if lineage.has(c.uuid) and lineage[c.uuid].death_at!=null:
@@ -243,7 +262,7 @@ func death_reason(c: Dictionary,old: bool,eco) -> String:
 		return "water_quality"
 	return "health"
 
-func step(sim) -> void:
+func step(sim, biological_seconds: float=1.0) -> void:
 	if mode == "view":
 		return
 	clock += 1.0
@@ -253,7 +272,7 @@ func step(sim) -> void:
 	for c in sim.creatures:
 		by_id[c.uuid] = c
 		var p := profile(c)
-		c.age_seconds += 1.0
+		c.age_seconds += biological_seconds
 		var age: float = c.age_seconds
 		var lifespan: float=Balance.lifespan(c,float(p[2]))
 		if natural_death and not c.protected and (age>=lifespan or float(c.health)<=0.0):
@@ -393,7 +412,7 @@ func step(sim) -> void:
 				var count: int = mini(room,rng.randi_range(int(p[5]),int(p[6])))
 				a.partner_uuid = best.uuid
 				best.partner_uuid = a.uuid
-				pairs.append({"a":a.uuid,"b":best.uuid,"ready":clock+5.0,"expires":clock+90.0*float(time_scale),"count":count})
+				pairs.append({"a":a.uuid,"b":best.uuid,"ready":clock+5.0,"expires":clock+90.0,"count":count})
 				emit(sim,"creature.life.courtship",a,"<3 <3",{"partner_uuid":best.uuid})
 
 func species_room(sim,c: Dictionary,population: int) -> int:

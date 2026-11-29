@@ -18,6 +18,8 @@ func _initialize() -> void:
 	parent.health=72.5
 	parent.protected=true
 	a.life.clock=87.0
+	a.life.time_scale=30
+	a.life.tick(a,0.5)
 	a.life.start_brood(a,parent,mate,2)
 	a.ecology.oxygen=61.5
 	a.ecology.territory.sites[0].owner=parent.uuid
@@ -38,6 +40,7 @@ func _initialize() -> void:
 	check(b.ecology.territory.sites[0].owner==uid and b.ecology.social.relations.size()==1,"territory and social memory")
 	check(b.ecology.oxygen==61.5 and b.ecology.detritus.size()==1 and b.foods.size()==3,"water and particles")
 	check(a.rng.state==b.rng.state and a.life.rng.state==b.life.rng.state,"lossless RNG state")
+	check(b.life.time_scale==30 and b.life.accumulator==0.5 and b.life.age_credit==15.0,"partial age interval restored")
 	check(Snapshot.compensate(b,3600.0,false)==0,"offline opt-in")
 	var clock: float=b.life.clock
 	check(Snapshot.compensate(b,3600.0,true)==300 and b.life.clock==clock+300,"bounded offline clock")

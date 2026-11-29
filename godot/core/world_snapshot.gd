@@ -76,6 +76,7 @@ static func capture(sim,scenes) -> Dictionary:
 	world.population_receipts=encode(sim.population_receipts)
 	var life:=capture_fields(sim.life,LIFE_FIELDS)
 	life.rng=str(sim.life.rng.state)
+	life.age_credit=sim.life.age_credit
 	return {"schemaVersion":1,"lifeProfileVersion":2,"archiveCandidates":archive_candidates(sim),"balance":sim.ecology.balance.state(),"foodWeb":sim.ecology.DIET,"world":world,"life":life,"ecology":capture_fields(sim.ecology,ECO_FIELDS),"territory":capture_fields(sim.ecology.territory,TERRITORY_FIELDS),"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(sim.ecology.social.relations)},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
 
 static func has_fields(data: Dictionary,fields: Array) -> bool:
@@ -122,6 +123,11 @@ static func restore(sim,data: Dictionary) -> bool:
 		return false
 	if not compatible(sim,w,WORLD_FIELDS) or not compatible(sim.life,l,LIFE_FIELDS) or not compatible(sim.ecology,e,ECO_FIELDS) or not compatible(sim.ecology.territory,t,TERRITORY_FIELDS):
 		return false
+	var credit: Variant=l.get("age_credit",l.accumulator)
+	if l.time_scale!=int(l.time_scale) or l.time_scale<1 or l.time_scale>Life.MAX_TIME_SCALE or l.accumulator<0.0 or l.accumulator>=1.0:
+		return false
+	if not (credit is int or credit is float) or not is_finite(float(credit)) or credit<0.0 or credit>float(l.accumulator)*Life.MAX_TIME_SCALE+0.000001:
+		return false
 	var seen: Dictionary={}
 	for c in w.creatures:
 		if not c is Dictionary or not c.get("uuid") is String or seen.has(c.uuid) or not l.lineage.has(c.uuid):
@@ -155,6 +161,8 @@ static func restore(sim,data: Dictionary) -> bool:
 	sim.population_receipts=receipts
 	sim.population_revision=int(rev)
 	apply_fields(sim.life,l,LIFE_FIELDS)
+	# Optional credit preserves the age of a partial tick across saves.
+	sim.life.age_credit=float(l.get("age_credit",sim.life.accumulator))
 	if data.get("lifeProfileVersion",1)==1:
 		for c in sim.creatures:
 			Life.migrate_legacy_age(c)

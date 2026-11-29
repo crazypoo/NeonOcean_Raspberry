@@ -155,7 +155,17 @@ func _initialize() -> void:
 	mode_sim.life.set_mode("pet")
 	mode_sim.life.time_scale=10
 	var time_before: float = mode_sim.life.clock
+	var age_before: float=protected.age_seconds
 	mode_sim.life.tick(mode_sim,1.0)
-	check(mode_sim.life.clock==time_before+10.0,"life time multiplier")
+	check(mode_sim.life.clock==time_before+1.0 and protected.age_seconds==age_before+10.0,"age multiplier does not accelerate metabolism clock")
+	age_before=protected.age_seconds
+	mode_sim.life.tick(mode_sim,0.5)
+	mode_sim.life.time_scale=2
+	mode_sim.life.tick(mode_sim,0.5)
+	check(protected.age_seconds==age_before+6.0,"fractional interval preserves previous multiplier")
+	mode_sim.life.time_scale=0
+	check(mode_sim.life.time_scale==2,"invalid multiplier rejected")
+	mode_sim.life.time_scale=366
+	check(mode_sim.life.time_scale==2,"excessive multiplier rejected")
 	print("artificial life tests: ", "PASS" if failures==0 else "FAIL")
 	quit(0 if failures==0 else 1)
