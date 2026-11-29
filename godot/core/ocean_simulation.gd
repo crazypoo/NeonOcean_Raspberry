@@ -195,32 +195,54 @@ var regional_catalog
 var bundled_region_specs:Dictionary={}
 # V1.4 optional signed game habitat. Old custom packs remain manually
 # addable in surface worlds only, within the generic shape thermal profile.
-func custom_habitat_allows(spec:Dictionary) -> bool:
-	if spec.is_empty() or not ecology.habitat.can_reside(spec):
-		return false
+func custom_habitat_reason(spec:Dictionary) -> String:
+	if spec.is_empty():
+		return "species_unavailable"
+	if not ecology.habitat.can_reside(spec):
+		return "surface_required"
 	var h=ecology.habitat
 	if not h.active():
-		return not spec.has("habitat") # region-specific assets need a regional world
+		return "regional_world_required" if spec.has("habitat") else "ok"
 	if not h.has_surface() and spec.get("shape") in ["phyto","seaweed"]:
-		return false
+		return "light_required"
 	var declared:Variant=spec.get("habitat")
 	if declared==null:
+		if not h.has_surface():
+			return "custom_habitat"
 		var limits:Array=Ecology.Balance.profile({"spec":spec})
-		return h.has_surface() and ecology.temperature>=float(limits[3]) and ecology.temperature<=float(limits[4])
-	if not declared is Dictionary or not declared.get("biomes") is Array or not declared.biomes.has(h.biome):
-		return false
+		if ecology.temperature<float(limits[3]):
+			return "temperature_low"
+		if ecology.temperature>float(limits[4]):
+			return "temperature_high"
+		return "ok"
+	if not declared is Dictionary or not declared.get("biomes") is Array:
+		return "custom_habitat"
+	if not declared.biomes.has(h.biome):
+		return "region_mismatch"
 	for k in ["temperatureC","salinityPSU","depthMeters"]:
 		var span:Variant=declared.get(k)
 		if not span is Array or span.size()!=2:
-			return false
+			return "custom_habitat"
 		for value in span:
 			if not (value is int or value is float) or not is_finite(float(value)):
-				return false
+				return "custom_habitat"
 		if float(span[0])>float(span[1]):
-			return false
-	return (ecology.temperature>=float(declared.temperatureC[0]) and ecology.temperature<=float(declared.temperatureC[1])
-		and ecology.salinity>=float(declared.salinityPSU[0]) and ecology.salinity<=float(declared.salinityPSU[1])
-		and h.depth(float(spec.min_y))>=float(declared.depthMeters[0]) and h.depth(float(spec.max_y))<=float(declared.depthMeters[1]))
+			return "custom_habitat"
+	if ecology.temperature<float(declared.temperatureC[0]):
+		return "temperature_low"
+	if ecology.temperature>float(declared.temperatureC[1]):
+		return "temperature_high"
+	if ecology.salinity<float(declared.salinityPSU[0]):
+		return "salinity_low"
+	if ecology.salinity>float(declared.salinityPSU[1]):
+		return "salinity_high"
+	if h.depth(float(spec.min_y))<float(declared.depthMeters[0]) or h.depth(float(spec.max_y))>float(declared.depthMeters[1]):
+		return "depth_mismatch"
+	return "ok"
+
+func custom_habitat_allows(spec:Dictionary) -> bool:
+	return custom_habitat_reason(spec)=="ok"
+
 # Manual admission policy belongs to this world, not to the global life mode.
 const HABITAT_POLICIES := ["strict","free","fantasy"]
 var habitat_policy: String="strict"
@@ -263,11 +285,7 @@ func habitat_reason(sid:String,policy:String="strict") -> String:
 		return "species_unavailable"
 	if not Ecology.FoodWeb.DIET.has(sid):
 		# Signed custom resources retain all declared constraints in every mode.
-		if not ecology.habitat.can_reside(spec):
-			return "surface_required"
-		if not custom_habitat_allows(spec):
-			return "custom_habitat"
-		return "ok"
+		return custom_habitat_reason(spec)
 	if policy=="strict" and not Ecology.FoodWeb.region_allows(ecology.biome_id,sid):
 		return "region_mismatch"
 	if ecology.habitat.active() and not ecology.habitat.can_reside(spec):
@@ -351,6 +369,10 @@ func population_catalog(after:String="") -> Dictionary:
 			break
 		var reason:String=population_admission(sid)
 		var row:Dictionary={"id":sid,"count":int(counts.get(sid,0)),"available":reason=="ok","managed":population_managed.has(sid),"habitatReason":reason,"recommendedBiomes":habitat_recommendations(sid)}
+		if reason=="ok" and habitat_policy=="fantasy" and Ecology.FoodWeb.DIET.has(sid):
+			var risk:String=habitat_reason(sid,"free")
+			if risk in ["temperature_low","temperature_high"]:
+				row.habitatWarning=risk
 		var name:Variant=definitions.get(sid,{}).get("displayName",names.get(sid))
 		if name is String and not name.is_empty():
 			row.displayName=name
