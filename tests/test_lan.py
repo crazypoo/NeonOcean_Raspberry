@@ -15,7 +15,7 @@ class LANTests(unittest.TestCase):
     def test_read_allowlist(self):
         self.assertEqual(validate_request("device",b'{"op":"status"}'),{"op":"status"})
         self.assertEqual(validate_request("scene",b'{"op":"population_list"}'),{"op":"population_list"})
-        for endpoint,op in (("scene","population_add"),("scene","activate"),("device","feeding"),("software","install")):
+        for endpoint,op in (("scene","population_add"),("scene","population_policy"),("scene","activate"),("device","feeding"),("software","install")):
             with self.assertRaises(ValueError):
                 validate_request(endpoint,('{"op":"'+op+'"}').encode())
 
