@@ -19,6 +19,7 @@ var sea_ice:float=0.0
 var daylight:float=1.0
 var seasonal:float=0.0
 var snow_imported:float=0.0
+var snow_recycled:float=0.0
 var migration_windows:int=0
 var migration_window:bool=false
 func clear() -> void:
@@ -33,6 +34,7 @@ func clear() -> void:
 	daylight=1.0
 	seasonal=0.0
 	snow_imported=0.0
+	snow_recycled=0.0
 	migration_windows=0
 	migration_window=false
 func configure(id:String) -> bool:
@@ -143,8 +145,18 @@ func step(sim,eco,dt:float) -> void:
 		var snow:float=float(profile.runtime.marineSnow)*dt/10.0*(3.0 if event=="snow_pulse" else 1.0)
 		eco.add_waste(Vector2(640.0,120.0),snow,"marine_snow")
 		snow_imported+=snow
+	# Transfer actual settled detritus into the deep background food pool.
+	# No photosynthetic growth or automatic surface stock imports here.
+	if not has_surface():
+		for item in eco.detritus:
+			if item.pos.y<500.0 or float(item.amount)<=0.0:
+				continue
+			var transfer:float=bal.grow("benthos",minf(float(item.amount),0.2),false)
+			item.amount=float(item.amount)-transfer
+			bal.ledger.add("detritusScavenged",transfer)
+			snow_recycled+=transfer
 func state() -> Dictionary:
-	return {"revision":1,"biomeId":biome,"clock":clock,"event":event,"eventUntil":event_until,"eventCount":event_count,"nextEvent":next_event,"seaIce":sea_ice,"daylight":daylight,"seasonal":seasonal,"snowImported":snow_imported,"migrationWindows":migration_windows,"migrationWindow":migration_window}
+	return {"revision":1,"biomeId":biome,"clock":clock,"event":event,"eventUntil":event_until,"eventCount":event_count,"nextEvent":next_event,"seaIce":sea_ice,"daylight":daylight,"seasonal":seasonal,"snowImported":snow_imported,"snowRecycled":snow_recycled,"migrationWindows":migration_windows,"migrationWindow":migration_window}
 func restore(raw:Variant,id:String) -> bool:
 	clear()
 	if not configure(id):
@@ -168,6 +180,10 @@ func restore(raw:Variant,id:String) -> bool:
 	daylight=float(raw.daylight)
 	seasonal=float(raw.seasonal)
 	snow_imported=float(raw.snowImported)
+	var recycled:Variant=raw.get("snowRecycled",0.0)
+	if not (recycled is int or recycled is float) or not is_finite(float(recycled)) or recycled<0.0:
+		return false
+	snow_recycled=float(recycled)
 	migration_windows=int(raw.migrationWindows)
 	migration_window=raw.migrationWindow
 	return true
@@ -177,4 +193,13 @@ func summary() -> Dictionary:
 	out.depthMin=float(profile.depthMeters[0]) if active() else 0.0
 	out.depthMax=float(profile.depthMeters[1]) if active() else 0.0
 	out.model="provisional_game_environment"
+	out.layers=[]
+	if active():
+		var lo:float=out.depthMin
+		var hi:float=out.depthMax
+		for band in [["surface",0.0,200.0],["twilight",200.0,1000.0],["deep",1000.0,11000.0]]:
+			var start:float=maxf(lo,float(band[1]))
+			var end:float=minf(hi,float(band[2]))
+			if end>start:
+				out.layers.append({"id":band[0],"minDepth":start,"maxDepth":end,"pressureBar":1.0+(start+end)*0.05})
 	return out

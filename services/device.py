@@ -70,6 +70,12 @@ class Device(Scenes):
         common={"available":True,"snapshotId":result["snapshotId"],"savedAt":result["savedAt"],"recovered":result["recovered"]}
         if op=="status":
             reply=dict(common,population=len(w["creatures"]),births=l["births"],deaths=l["deaths"],mutations=l["mutations"],mode=l["mode"],timeScale=l["time_scale"],scene=data["scene"]["active"],oxygen=e["oxygen"],quality=e["quality"],nutrients=e["nutrients"],broods=len(l["broods"]),territories=len(t["sites"]),relations=len(s["relations"]))
+            regional=data.get("regionalEnvironment")
+            if isinstance(regional,dict) and regional.get("biomeId"):
+                profile=ocean_catalog.query({"op":"ocean_biome","biomeId":regional["biomeId"]})["biome"]
+                lo,hi=profile["depthMeters"]
+                layers=[{"id":name,"minDepth":max(lo,start),"maxDepth":min(hi,end),"pressureBar":1+(max(lo,start)+min(hi,end))*0.05} for name,start,end in (("surface",0,200),("twilight",200,1000),("deep",1000,11000)) if min(hi,end)>max(lo,start)]
+                reply["regionalEnvironment"]=dict(regional,model="provisional_game_environment",surfaceAccess=profile["runtime"]["surfaceAccess"],depthMin=lo,depthMax=hi,layers=layers,temperature=e["temperature"],salinity=e["salinity"],light=e["light"])
             balance=data.get("balance")
             if isinstance(balance,dict) and isinstance(balance.get("stocks"),dict):
                 counts={}

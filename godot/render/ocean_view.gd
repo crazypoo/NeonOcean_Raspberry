@@ -511,6 +511,18 @@ func _draw() -> void:
 				var f := float(j) / 20.0
 				pts.append(Vector2(x + sin(t * 1.1 + f * 4.5 + i) * 16.0 * f, SIZE.y - 5 - h * f))
 			glow(pts, Color("#36E7A2"), 2.1)
+	var habitat:Dictionary=render_world.ecology.get("regional_environment",{}) if async_sim else sim.ecology.habitat.summary()
+	if not str(habitat.get("biomeId","")).is_empty():
+		if not bool(habitat.get("surfaceAccess",true)):
+			draw_rect(Rect2(Vector2.ZERO,SIZE),Color(0.01,0.025,0.08,0.50))
+		else:
+			var dim:float=0.20*(1.0-float(habitat.get("daylight",1.0)))
+			draw_rect(Rect2(Vector2.ZERO,SIZE),Color(0,0,0,dim))
+			var ice:float=float(habitat.get("seaIce",0.0))
+			if ice>=0.05:
+				# Same two openings as the air-seeking simulation, no collision mesh.
+				for bounds in [Vector2(0,278),Vector2(362,918),Vector2(1002,1280)]:
+					draw_rect(Rect2(bounds.x,0,bounds.y-bounds.x,24.0+ice*12.0),Color(0.64,0.85,0.94,0.25+ice*0.65))
 	if ambient_ready:
 		draw_multimesh(ambient.mesh,ambient.texture)
 	else:

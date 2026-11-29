@@ -124,7 +124,7 @@ def query(command):
         ocean = command["oceanId"]
         require(isinstance(ocean,str) and ocean in OCEANS,"ocean id")
         fields = ("id","oceanId","names","habitat","activation","seedCapacity","requirements")
-        return deepcopy(dict(common, oceanId=ocean, biomes=[{k:b[k] for k in fields} for b in data["biomes"] if b["oceanId"] == ocean]))
+        return deepcopy(dict(common, oceanId=ocean, biomes=[dict({k:b[k] for k in fields},runtime=b.get("runtime")) for b in data["biomes"] if b["oceanId"] == ocean]))
     if op == "ocean_biome" and set(command) == {"op","biomeId"}:
         key = command["biomeId"]
         require(valid_id(key),"biome id")

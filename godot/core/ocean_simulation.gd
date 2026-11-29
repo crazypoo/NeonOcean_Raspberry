@@ -193,11 +193,17 @@ func regional_available(sid: String) -> bool:
 	if not Ecology.FoodWeb.region_allows(str(bootstrap_config.get("config",{}).get("biomeId","")),sid):
 		return false
 	ecology.sync_region(self)
-	if ecology.habitat.active():
+	if ecology.habitat.active() and not ecology.habitat.has_surface():
 		var spec:Dictionary=population_definitions().get(sid,{})
 		if spec.is_empty() or not ecology.habitat.can_reside(spec):
 			return false
 	if not Ecology.Balance.REGIONAL_PROFILES.has(sid):
+		if ecology.habitat.active():
+			var generic:Dictionary=population_definitions().get(sid,{})
+			if generic.is_empty():
+				return false
+			var limits:Array=Ecology.Balance.profile({"spec":generic})
+			return ecology.temperature>=float(limits[3]) and ecology.temperature<=float(limits[4])
 		return true
 	var p: Array=Ecology.Balance.REGIONAL_PROFILES[sid]
 	if ecology.temperature<float(p[3]) or ecology.temperature>float(p[4]):

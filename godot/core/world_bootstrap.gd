@@ -49,6 +49,11 @@ static func generate(sim,scenes,record: Dictionary) -> bool:
 	sim.ecology.temperature=(float(b.environment.temperatureC[0])+float(b.environment.temperatureC[1]))*0.5
 	sim.ecology.salinity=(float(b.environment.salinityPSU[0])+float(b.environment.salinityPSU[1]))*0.5
 	sim.ecology.light=float(b.environment.light)
+	if not sim.ecology.habitat.has_surface():
+		for key in ["phyto","seaweed"]:
+			sim.ecology.balance.take(key,float(sim.ecology.balance.stocks[key]))
+		# Initial deep-water stocks are an explicitly accounted provision.
+		sim.ecology.balance.grow("benthos",120.0)
 	sim.life.set_mode(str(c.mode))
 	sim.life.time_scale=int(c.timeScale)
 	scenes.mode_override=str(c.mode)

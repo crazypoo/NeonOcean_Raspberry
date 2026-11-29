@@ -462,6 +462,11 @@ func step(sim,eco) -> void:
 	mineralize(eco,forage_food-grow("forage",forage_food*0.45,false))
 	var benthic_food:=forage("seaweed",float(stocks.benthos)*0.055*(1.0-float(stocks.benthos)/LIMIT))
 	mineralize(eco,benthic_food-grow("benthos",benthic_food*0.5,false))
+	if eco.habitat.active() and not eco.habitat.has_surface():
+		var deep_food:=forage("benthos",float(stocks.forage)*0.025+0.1)
+		mineralize(eco,deep_food-grow("forage",deep_food*0.45,false))
+		var suspended:=forage("benthos",float(stocks.zoo)*0.02+0.1)
+		mineralize(eco,suspended-grow("zoo",suspended*0.45,false))
 	for key in STOCK_KEYS:
 		var loss:=take(key,float(stocks[key])*0.0015,false)
 		mineralize(eco,loss)
