@@ -162,6 +162,7 @@ var symbiosis_enabled: bool = true
 var environment_enabled: bool = true
 
 func reset() -> void:
+	mixing_policy="strict"
 	biome_id=""
 	habitat.clear()
 	balance.reset()
@@ -600,7 +601,10 @@ func update_water(sim) -> void:
 		quality=clampf(quality+0.8-waste_total()*0.035-nutrients*0.012,0.0,100.0)
 	var stressor := maxf(0.0,40.0-oxygen)*0.05+maxf(0.0,45.0-quality)*0.04+maxf(0.0,absf(temperature-24.0)-4.0)*0.12+maxf(0.0,absf(salinity-35.0)-5.0)*0.1
 	for c in sim.creatures:
-		var impact: float=Balance.stressor(c,habitat.temperature_at(c.pos.y,temperature),salinity,habitat.oxygen_at(c.pos.y,oxygen),quality) if sim.life.mode=="natural" or habitat.active() else stressor
+		var local_temp:float=habitat.temperature_at(c.pos.y,temperature)
+		var local_oxygen:float=habitat.oxygen_at(c.pos.y,oxygen)
+		Balance.acclimation_step(c,local_temp,local_oxygen,quality,mixing_policy,10.0)
+		var impact: float=Balance.stressor(c,local_temp,salinity,local_oxygen,quality,mixing_policy) if sim.life.mode=="natural" or habitat.active() or mixing_policy!="strict" else stressor
 		if sim.life.mode=="natural" and habitat.active() and c.spec.id in ["coral","cold_water_coral","giant_clam"]:
 			impact+=maxf(0.0,7.8-habitat.ph_proxy(nutrients,quality))*0.2
 		if impact>0.0:
