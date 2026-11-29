@@ -26,3 +26,14 @@ bash Scripts/validate_protocols.sh
 From Raspberry repository: `python3 -m unittest discover -s tests -p test_species_education.py`.
 
 No OTA release created. No full closure claimed without runtime evidence.
+
+
+## Follow-up: NEON-LIFE-033 / 036 / 038 / 039 / 040
+
+- 033: Expanded curated teaching examples from four to nine groups (including seagrass/dugong, polar consumers, Atlantic tuna, algae grazers and filter feeders). All 54 species-level cited diet fields can now supply an individual feeding example; unknown/group-only entries are not promoted to species-level scientific facts. Existing citations are reused, not independently re-reviewed. This is not an exhaustive real-world food web.
+- 036: Added optional `individual.record.relationshipScope` (schemaVersion, revision, sourceBlob, biomeId, speciesIds) from the same committed world snapshot. Old snapshots/firmware omit the field; unknown custom species remain excluded. iOS validates structure and only uses resident filtering if the canonical source blob and revision match. Visitors and introduced built-ins actually present are retained; these are potential relationships, not observations of live encounters. A mismatched source uses explicitly labelled offline global fallback. No new BLE/LAN command is required.
+- 038: Existing signed NeonPack upgrade and rollback code remains unchanged. Added regression proving resource activation/rollback preserves the built-in graph/education files and does not silently attach scientific identity to custom taxa. Built-in resource data still follows software updates; this does not add a new official catalog OTA format. Actual hardware OTA and rollback remain unverified.
+- 039: Added Raspberry tests for resident filtering, legacy fallback, scope bounds, and OTA resource isolation; added iOS tests for scoped wire decoding, malformed scope rejection, graph fingerprint mismatch and world membership. Added iOS main/workflow_dispatch cross-repository CI for graph sync, education equality, Raspberry regression (including OTA), and Swift protocol/renderer checks.
+- 040: Remote source read-back confirms selected canonical graph fields, source blob and education bytes match across repositories; 120 built-in IDs and 54 cited diet entries. Static data checks confirm the Antarctic krill / blue whale and orca / blue whale resident-filter examples. Full CI results, Xcode application build, physical BLE/LAN and hardware OTA regression are not yet confirmed.
+
+The cross-platform workflow is `NeonOcean_iOS/.github/workflows/neon-life-regression.yml`. Run it via Actions or execute the documented local test commands plus `python3 -m unittest discover -s tests -p test_food_web.py` and `python3 -m unittest discover -s tests -p test_ota.py` in Raspberry. No OTA release has been published.
