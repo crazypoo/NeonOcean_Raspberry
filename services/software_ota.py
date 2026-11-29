@@ -38,6 +38,11 @@ class SoftwareOTA:
             release.state(self.root,phase=release.CHECKING,error=0,candidate=0)
             self.future=self.pool.submit(release.check,self.root,self.url,self.key)
         elif raw[1]==2:
+            import os
+            from .worlds import Worlds
+            master=os.getenv("NEONOCEAN_WORLD_MASTER")
+            if master and Worlds(master).read().get("archived") and os.getenv("NEONOCEAN_LAUNCHER_WORLDSET")!="2":
+                raise ValueError("update stable launcher before OTA with archived worlds")
             if data.get("phase")!=release.AVAILABLE or not (self.root/"candidate.zip").is_file():
                 raise ValueError("verified candidate required")
             release.state(self.root,phase=release.QUEUED,error=0)
