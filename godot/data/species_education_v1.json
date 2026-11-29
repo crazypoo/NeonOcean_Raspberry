@@ -3572,11 +3572,86 @@
     },
     "reef_manta_ray": {
       "group": "filter_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Mobula alfredi",
+      "source": "species_reef_manta_ray",
+      "taxonomySource": "species_reef_manta_ray",
+      "facts": {
+        "habitat": {
+          "en": "Often visits tropical and subtropical reefs, lagoons and productive coastal waters in the Indo-Pacific.",
+          "zh-Hans": "常出现在印度洋—太平洋热带和亚热带的礁区、潟湖及高生产力沿岸水域。",
+          "zh-Hant": "常出现在印度洋—太平洋热带和亚热带的礁区、潟湖及高生产力沿岸水域。"
+        },
+        "diet": {
+          "en": "Feeds mainly on planktonic animals filtered from the water.",
+          "zh-Hans": "主要过滤海水中的浮游动物为食。",
+          "zh-Hant": "主要过滤海水中的浮游动物为食。"
+        },
+        "reproduction": {
+          "en": "Reproduction is slow; pregnancy lasts about 12 to 13 months and usually produces one pup.",
+          "zh-Hans": "繁殖速度较慢；妊娠约12至13个月，通常只产一只幼体。",
+          "zh-Hant": "繁殖速度较慢；妊娠约12至13个月，通常只产一只幼体。"
+        },
+        "curiosity": {
+          "en": "Its belly markings can help researchers identify individual rays.",
+          "zh-Hans": "腹部斑纹可以帮助研究人员辨认不同个体。",
+          "zh-Hant": "腹部斑纹可以帮助研究人员辨认不同个体。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_reef_manta_ray"
+        ],
+        "diet": [
+          "species_reef_manta_ray"
+        ],
+        "reproduction": [
+          "species_reef_manta_ray"
+        ],
+        "curiosity": [
+          "species_reef_manta_ray"
+        ]
+      },
+      "taxonomyNote": {
+        "en": "Older literature may use the former combination Manta alfredi; the accepted name is Mobula alfredi.",
+        "zh-Hans": "较早文献可能使用旧组合名 Manta alfredi；目前接受的学名为 Mobula alfredi。",
+        "zh-Hant": "较早文献可能使用旧组合名 Manta alfredi；目前接受的学名为 Mobula alfredi。"
+      }
     },
     "regal_angelfish": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Pygoplites diacanthus",
+      "source": "species_regal_angelfish",
+      "taxonomySource": "species_regal_angelfish",
+      "facts": {
+        "habitat": {
+          "en": "Lives around coral-rich reefs and lagoons, often near caves and ledges.",
+          "zh-Hans": "生活在珊瑚丰富的礁区和潟湖，常靠近洞穴和岩架。",
+          "zh-Hant": "生活在珊瑚丰富的礁区和潟湖，常靠近洞穴和岩架。"
+        },
+        "diet": {
+          "en": "Feeds on sponges and sea squirts.",
+          "zh-Hans": "以海绵和海鞘为食。",
+          "zh-Hant": "以海绵和海鞘为食。"
+        },
+        "curiosity": {
+          "en": "Its bright orange body is crossed by pale blue-white bars edged in dark color.",
+          "zh-Hans": "它鲜橙色的身体上有深色边缘的浅蓝白色条纹。",
+          "zh-Hant": "它鲜橙色的身体上有深色边缘的浅蓝白色条纹。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_regal_angelfish"
+        ],
+        "diet": [
+          "species_regal_angelfish"
+        ],
+        "curiosity": [
+          "species_regal_angelfish"
+        ]
+      }
     },
     "ringed_seal": {
       "group": "pinniped",
@@ -3611,7 +3686,54 @@
     },
     "sea_otter": {
       "group": "other_mammal",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Enhydra lutris",
+      "source": "species_sea_otter",
+      "taxonomySource": "species_sea_otter",
+      "facts": {
+        "habitat": {
+          "en": "Lives in nearshore North Pacific waters, including rocky coasts, bays and kelp forests.",
+          "zh-Hans": "生活在北太平洋近岸水域，包括岩石海岸、海湾和海带林。",
+          "zh-Hant": "生活在北太平洋近岸水域，包括岩石海岸、海湾和海带林。"
+        },
+        "diet": {
+          "en": "Eats bottom-dwelling invertebrates such as sea urchins, crabs, clams and snails.",
+          "zh-Hans": "捕食海胆、螃蟹、蛤类和海螺等底栖无脊椎动物。",
+          "zh-Hant": "捕食海胆、螃蟹、蛤类和海螺等底栖无脊椎动物。"
+        },
+        "reproduction": {
+          "en": "Females usually give birth to one pup; the young may depend on their mother for six to eight months.",
+          "zh-Hans": "雌性通常产下一只幼崽；幼崽可能依赖母亲六至八个月。",
+          "zh-Hant": "雌性通常产下一只幼崽；幼崽可能依赖母亲六至八个月。"
+        },
+        "lifespan": {
+          "en": "Females may live about 20 years and males about 15 years, according to the Canadian assessment.",
+          "zh-Hans": "根据加拿大评估，雌性寿命约20年，雄性约15年。",
+          "zh-Hant": "根据加拿大评估，雌性寿命约20年，雄性约15年。"
+        },
+        "curiosity": {
+          "en": "Unlike most marine mammals, it has little blubber and relies on dense fur and a high metabolism to stay warm.",
+          "zh-Hans": "与多数海洋哺乳动物不同，它几乎没有脂肪层，而是依靠浓密毛发和较高代谢来保暖。",
+          "zh-Hant": "与多数海洋哺乳动物不同，它几乎没有脂肪层，而是依靠浓密毛发和较高代谢来保暖。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_sea_otter"
+        ],
+        "diet": [
+          "species_sea_otter"
+        ],
+        "reproduction": [
+          "species_sea_otter"
+        ],
+        "lifespan": [
+          "species_sea_otter"
+        ],
+        "curiosity": [
+          "species_sea_otter"
+        ]
+      }
     },
     "sea_snail": {
       "group": "gastropod",
@@ -3643,7 +3765,30 @@
     },
     "seychelles_anemonefish": {
       "group": "clown",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Amphiprion fuscocaudatus",
+      "source": "species_seychelles_anemonefish",
+      "taxonomySource": "species_seychelles_anemonefish",
+      "facts": {
+        "habitat": {
+          "en": "A reef fish recorded from the Seychelles in the western Indian Ocean.",
+          "zh-Hans": "是西印度洋塞舌尔群岛有记录的礁区鱼类。",
+          "zh-Hant": "是西印度洋塞舌尔群岛有记录的礁区鱼类。"
+        },
+        "curiosity": {
+          "en": "It is an anemonefish; scientific studies have documented host-anemone relationships involving this species.",
+          "zh-Hans": "它属于海葵鱼；科学研究记录了该物种与宿主海葵之间的关系。",
+          "zh-Hant": "它属于海葵鱼；科学研究记录了该物种与宿主海葵之间的关系。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_seychelles_anemonefish"
+        ],
+        "curiosity": [
+          "species_seychelles_anemonefish_research"
+        ]
+      }
     },
     "shark": {
       "group": "shark",
@@ -3651,7 +3796,30 @@
     },
     "shorthorn_sculpin": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Myoxocephalus scorpius",
+      "source": "species_shorthorn_sculpin",
+      "taxonomySource": "species_shorthorn_sculpin",
+      "facts": {
+        "habitat": {
+          "en": "Lives in shallow coastal and offshore waters, including brackish parts of the Baltic region.",
+          "zh-Hans": "生活在沿岸浅水和近海水域，也分布于波罗的海的半咸水区域。",
+          "zh-Hant": "生活在沿岸浅水和近海水域，也分布于波罗的海的半咸水区域。"
+        },
+        "curiosity": {
+          "en": "Its head is broad and spiny, helping distinguish it from many other coastal fish.",
+          "zh-Hans": "它的头部宽阔且带有棘刺，有助于与许多其他沿岸鱼类区分。",
+          "zh-Hant": "它的头部宽阔且带有棘刺，有助于与许多其他沿岸鱼类区分。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_shorthorn_sculpin"
+        ],
+        "curiosity": [
+          "species_shorthorn_sculpin"
+        ]
+      }
     },
     "shrimp": {
       "group": "crustacean",
