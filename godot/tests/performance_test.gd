@@ -29,6 +29,10 @@ func _initialize() -> void:
 	spec.count=100
 	sim.apply_installed_species({"stress_fish":spec})
 	check(sim.creatures.size()==100,"capacity populated")
+	var definitions:Dictionary=sim.population_definitions()
+	check(definitions.size()==sim.bundled_region_specs.size()+1 and definitions.has("stress_fish"),"cached bundled and installed definitions")
+	definitions.erase("neon_fish")
+	check(sim.population_definitions().has("neon_fish"),"catalog mapping isolated from caller")
 	var started:=Time.get_ticks_msec()
 	var samples: Array[int]=[]
 	var move_total:=0

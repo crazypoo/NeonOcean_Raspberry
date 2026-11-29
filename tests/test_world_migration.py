@@ -105,6 +105,20 @@ class MigrationTests(unittest.TestCase):
             bad=Path(tmp)/"bad"
             with self.assertRaises(ValueError): recover(backup,bad)
             self.assertFalse(bad.exists())
+    def test_backup_rejects_omitted_settled_database(self):
+        from services.world_backup import export,recover,INDEX
+        from services.neonpack import strict_json
+        with tempfile.TemporaryDirectory() as tmp:
+            backup=Path(tmp)/"backup"
+            export(self.root,backup)
+            index=strict_json((backup/INDEX).read_bytes())
+            name=f"instances/{self.target}/world/world.sqlite3"
+            del index["files"][name]
+            atomic_json(backup/INDEX,index)
+            with self.assertRaises(ValueError): recover(backup,Path(tmp)/"omitted")
+            (backup/name).unlink()
+            with self.assertRaises(ValueError): recover(backup,Path(tmp)/"missing")
+            self.assertFalse((Path(tmp)/"missing").exists())
     def test_return_rejects_unrelated_tombstone(self):
         self.transfer()
         a,b=[self.w.snapshot(k)["data"] for k in ("legacy",self.target)]

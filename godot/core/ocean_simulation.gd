@@ -182,10 +182,9 @@ func apply_installed_species(specs: Dictionary) -> void:
 	installed_specs = specs.duplicate(true)
 
 func population_definitions() -> Dictionary:
-	var result:Dictionary={}
-	var raw=JSON.parse_string(FileAccess.get_file_as_string("res://data/species.json"))
-	for spec in raw:
-		result[spec.id]=spec
+	# setup already loads the immutable bundled definitions. No disk/JSON
+	# round-trip every ten seconds or each population request.
+	var result:Dictionary=bundled_region_specs.duplicate()
 	result.merge(installed_specs,true)
 	return result
 
@@ -227,9 +226,8 @@ func regional_available(sid: String) -> bool:
 		# Custom resources remain manually addable, but never bypass air access.
 		var custom:Dictionary=installed_specs.get(sid,{})
 		return custom_habitat_allows(custom)
-	if not Ecology.FoodWeb.region_allows(str(bootstrap_config.get("config",{}).get("biomeId","")),sid):
+	if not Ecology.FoodWeb.region_allows(ecology.biome_id,sid):
 		return false
-	ecology.sync_region(self)
 	if ecology.habitat.active() and not ecology.habitat.has_surface():
 		var spec:Dictionary=installed_specs.get(sid,bundled_region_specs.get(sid,{}))
 		if spec.is_empty() or not ecology.habitat.can_reside(spec):

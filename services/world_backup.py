@@ -46,11 +46,23 @@ def validate_worlds(root):
     live=set()
     for uid in state["worlds"]:
         path=worlds.world_root(uid)/"world.sqlite3"
-        if not path.exists(): continue
+        if not path.exists():
+            # An uninitialized legacy installation or an explicitly failed
+            # creation may have no database. Never silently lose a settled world.
+            last=state.get("last") or {}
+            require((uid=="legacy" and len(state["worlds"])==1) or
+                    (last.get("state")=="failed" and last.get("to")==uid and uid!=state["active"]),
+                    "settled world database missing")
+            continue
         with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True)) as db:
             require(db.execute("PRAGMA quick_check").fetchone()==("ok",),"database integrity")
         snap=worlds.snapshot(uid)
-        if not snap: continue
+        if not snap:
+            last=state.get("last") or {}
+            require((uid=="legacy" and len(state["worlds"])==1) or
+                    (last.get("state")=="failed" and last.get("to")==uid and uid!=state["active"]),
+                    "settled world snapshot missing")
+            continue
         require(not snap.get("recovered"),"latest world snapshot invalid")
         for creature in snap["data"]["world"]["creatures"]:
             uid=creature["uuid"]
@@ -108,6 +120,9 @@ def export(source,destination):
                 require(src.resolve().is_relative_to(root) and src.stat().st_size<=1024*1024,"unsafe policy or bootstrap file")
                 copy_file(src,stage/name)
             validate_worlds(stage)
+            # Check the source as well: an invalid existing DB must not be
+            # interpreted as an intentionally empty world.
+            validate_worlds(root)
             records={name:file_digest(stage/name) for name in sorted(allowed_paths(worlds,state)) if (stage/name).is_file()}
             atomic_json(stage/INDEX,{"schemaVersion":1,"files":records})
             publish(stage,dest)
@@ -126,7 +141,10 @@ def recover(source,destination):
     require(manifest.is_file() and not manifest.is_symlink() and manifest.stat().st_size<=32768 and file_digest(manifest)==records[MANIFEST],"manifest digest mismatch")
     worlds=Worlds(root)
     state=settled(worlds)
-    require(set(records)<=allowed_paths(worlds,state),"unexpected backup path")
+    allowed=allowed_paths(worlds,state)
+    require(set(records)<=allowed,"unexpected backup path")
+    # Reject an omitted file even if its bytes still exist in the backup.
+    require(set(records)=={name for name in allowed if (root/name).is_file()},"backup index inventory mismatch")
     with tempfile.TemporaryDirectory(dir=dest.parent,prefix=".worldset-") as tmp:
         stage=Path(tmp)/"data"
         stage.mkdir(mode=0o700)
