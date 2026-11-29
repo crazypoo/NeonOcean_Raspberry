@@ -5,6 +5,8 @@ from . import ocean_catalog as oc
 
 KINDS=("predation","grazing","filter","mutualism","cleaning","competition","defense","cooperation","scavenging","decomposition")
 VIRTUAL={"detritus","microbial_decomposers","nutrients","sunlight","marine_snow"}
+EXTENDED_KINDS=KINDS+("parasitism","habitat")
+EXTENDED_VIRTUAL=VIRTUAL|{"fish_ectoparasites","reef_shelter","vegetation_shelter","anemone_shelter"}
 
 @lru_cache(maxsize=1)
 def load():
@@ -38,10 +40,17 @@ def load():
         raise ValueError("food web model")
     if not set(data["cooperative"])<=ids or not set(data["scavengers"])<=ids:
         raise ValueError("food web species")
+    ext=data.get("extensions")
+    if not isinstance(ext,dict) or ext.get("revision")!=1 or ext.get("parasiteNode")!="fish_ectoparasites" or not set(ext.get("parasiteHosts",[]))<=ids or len(set(ext["parasiteHosts"]))!=len(ext["parasiteHosts"]):
+        raise ValueError("parasite extension")
+    if not isinstance(ext.get("habitatProviders"),dict) or not set(ext["habitatProviders"])<=ids or not set(ext["habitatProviders"].values())<={"cave","weed","anemone"}:
+        raise ValueError("habitat extension")
+    if not isinstance(ext.get("unsupported"),list) or not all(oc.valid_id(x) for x in ext["unsupported"]):
+        raise ValueError("extension unsupported")
     return data
 
 def query(cmd):
-    if set(cmd)!={"op","biomeId","offset","limit"} or cmd["op"]!="food_web":
+    if set(cmd)!={"op","biomeId","offset","limit"} or cmd["op"] not in ("food_web","food_web_extended"):
         raise ValueError("food web request")
     d=load()
     biome,offset,limit=cmd["biomeId"],cmd["offset"],cmd["limit"]
@@ -66,5 +75,12 @@ def query(cmd):
     for a in sorted(set(d["scavengers"])&members): add("detritus",a,"scavenging")
     add("detritus","microbial_decomposers","decomposition")
     add("microbial_decomposers","nutrients","decomposition")
-    rows.sort(key=lambda row:(KINDS.index(row["kind"]),row["target"],row["source"]))
-    return {"schemaVersion":1,"revision":d["revision"],"biomeId":biome,"total":len(rows),"offset":offset,"items":rows[offset:offset+limit],"model":d["model"],"unsupported":d["unsupported"]}
+    extended=cmd["op"]=="food_web_extended"
+    if extended:
+        ext=d["extensions"]
+        for host in sorted(set(ext["parasiteHosts"])&members): add(ext["parasiteNode"],host,"parasitism")
+        for provider,site in ext["habitatProviders"].items():
+            if provider in members: add(provider,{"cave":"reef_shelter","weed":"vegetation_shelter","anemone":"anemone_shelter"}[site],"habitat")
+    kinds=EXTENDED_KINDS if extended else KINDS
+    rows.sort(key=lambda row:(kinds.index(row["kind"]),row["target"],row["source"]))
+    return {"schemaVersion":1,"revision":2 if extended else d["revision"],"biomeId":biome,"total":len(rows),"offset":offset,"items":rows[offset:offset+limit],"model":d["model"],"unsupported":d["extensions"]["unsupported"] if extended else d["unsupported"]}

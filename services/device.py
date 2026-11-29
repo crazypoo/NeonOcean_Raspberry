@@ -28,7 +28,7 @@ class Device(Scenes):
             raise OSError("world database unavailable") from exc
     def query(self,cmd):
         op=cmd.get("op")
-        if op=="food_web":
+        if op in ("food_web","food_web_extended"):
             return food_web.query(cmd)
         if op in ("ocean_catalog","ocean_biomes","ocean_biome"):
             return ocean_catalog.query(cmd)
@@ -40,7 +40,7 @@ class Device(Scenes):
                 raise ValueError("bootstrap unavailable")
             return self.bootstrap.status()
         if op=="info":
-            return {"protocol":1,"resourceEngine":"1.3.0","databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":["status","creatures","individual","lineage","events","territories","relations","diagnostics","ocean_catalog","ocean_biomes","ocean_biome","food_web"]+(["bootstrap_status","bootstrap_preview","bootstrap_confirm"] if self.bootstrap else [])+(["world_list","world_preview","world_create","world_switch"] if self.worlds else [])}
+            return {"protocol":1,"resourceEngine":"1.3.0","databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":["status","creatures","individual","lineage","events","territories","relations","diagnostics","ocean_catalog","ocean_biomes","ocean_biome","food_web","food_web_extended"]+(["bootstrap_status","bootstrap_preview","bootstrap_confirm"] if self.bootstrap else [])+(["world_list","world_preview","world_create","world_switch"] if self.worlds else [])}
         if op=="diagnostics":
             from deployment.diagnostics import collect
             result=collect()
@@ -77,6 +77,13 @@ class Device(Scenes):
                     sid=creature["spec"]["id"]
                     counts[sid]=counts.get(sid,0)+1
                 reply["balance"]={k:balance[k] for k in ("stocks","clock","production","recycling","consumed","respiration","immigrants","deathCauses","diseaseCases","stockImported","hazardKind","hazardCount","fecalMass","excretions") if k in balance}
+                ledger=balance.get("resourceLedger")
+                if isinstance(ledger,dict):
+                    reply["balance"]["resourceLedger"]=ledger
+                    reply["balance"]["detritusCurrent"]=sum(float(item["amount"]) for item in e["detritus"])
+                    loads=[float(c.get("parasite_load",0.0)) for c in w["creatures"]]
+                    reply["balance"]["parasiteHosts"]=sum(v>0.0 for v in loads)
+                    reply["balance"]["parasiteLoad"]=sum(loads)
                 reply["balance"]["speciesCounts"]=counts
                 reply["balance"]["history"]=balance.get("history",[])[-24:]
                 reply["balance"]["extinct"]=sorted(balance.get("extinct",{}))

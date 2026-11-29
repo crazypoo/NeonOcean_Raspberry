@@ -35,6 +35,25 @@ class FoodWebTests(unittest.TestCase):
             self.assertEqual(len(items),p["total"])
             self.assertEqual(len({(e["source"],e["target"],e["kind"]) for e in items}),len(items))
             self.assertTrue(all({e["source"],e["target"]}<=members|fw.VIRTUAL for e in items))
+    def test_extended_food_web_compatibility(self):
+        d=fw.load()
+        for biome in ["legacy",*d["regions"]]:
+            all_edges=[]
+            for offset in range(0,10000,20):
+                page=fw.query({"op":"food_web_extended","biomeId":biome,"offset":offset,"limit":20})
+                self.assertEqual(page["revision"],2)
+                self.assertLess(len(json.dumps(page).encode()),4096)
+                all_edges+=page["items"]
+                if len(all_edges)>=page["total"]: break
+            members=set(d["diet"] if biome=="legacy" else d["regions"][biome])
+            self.assertEqual({e["target"] for e in all_edges if e["kind"]=="parasitism"},members&set(d["extensions"]["parasiteHosts"]))
+            self.assertEqual({e["source"] for e in all_edges if e["kind"]=="habitat"},members&set(d["extensions"]["habitatProviders"]))
+            old=fw.query({"op":"food_web","biomeId":biome,"offset":0,"limit":20})
+            self.assertEqual(old["revision"],1)
+            self.assertTrue(all(e["kind"] in fw.KINDS for e in old["items"]))
+        with TemporaryDirectory() as tmp:
+            cmd={"op":"food_web_extended","biomeId":"pacific_reef","offset":0,"limit":20}
+            self.assertEqual(Device(tmp).command(validate_request("device",json.dumps(cmd).encode())),fw.query(cmd))
     def test_read_only_and_validation(self):
         cmd={"op":"food_web","biomeId":"southern_ice","offset":0,"limit":20}
         with TemporaryDirectory() as tmp:

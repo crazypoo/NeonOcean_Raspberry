@@ -255,7 +255,7 @@ func steering(c: Dictionary, live: Dictionary) -> Dictionary:
 		var young: Dictionary = live.get(guard_targets[c.uuid],{})
 		if not young.is_empty():
 			return {"pos":young.pos,"action":"guard"}
-	if environment_enabled and scavenger(c.spec) and float(c.satiety)<85.0:
+	if environment_enabled and scavenger(c.spec) and FoodWeb.region_allows(biome_id,c.spec.id) and float(c.satiety)<85.0:
 		var best: Dictionary = {}
 		var distance := 115.0*115.0
 		for item in detritus:
@@ -316,7 +316,7 @@ func step(sim, dt: float = STEP) -> void:
 			p.y = minf(690.0,p.y+dt*16.0)
 			item.pos=p
 		for c in live.values():
-			if not scavenger(c.spec) or float(c.satiety)>=85.0:
+			if not scavenger(c.spec) or not FoodWeb.region_allows(biome_id,c.spec.id) or float(c.satiety)>=85.0:
 				continue
 			for item in detritus:
 				if float(item.amount)>0.0 and c.pos.distance_to(item.pos)<32.0:

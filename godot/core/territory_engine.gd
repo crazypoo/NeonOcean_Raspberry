@@ -94,21 +94,21 @@ func retreat(c: Dictionary, site: Dictionary) -> void:
 	retreats[c.uuid] = {"pos":p,"until":clock+8.0}
 	cooldowns[c.uuid] = clock+[55.0,25.0,14.0][intensity]
 
-func sync_sources(live: Dictionary) -> void:
+func sync_sources(live: Dictionary,biome:String="") -> void:
 	# Living habitat providers create bounded shelter anchors; no geometry growth.
 	for i in range(sites.size()-1,-1,-1):
 		var site:Dictionary=sites[i]
 		if site.source=="":
 			continue
 		var provider:Dictionary=live.get(site.source,{})
-		if provider.is_empty() or FoodWeb.HABITAT_PROVIDERS.get(provider.spec.id,"")!=site.kind:
+		if provider.is_empty() or float(provider.health)<=30.0 or not FoodWeb.region_allows(biome,provider.spec.id) or FoodWeb.HABITAT_PROVIDERS.get(provider.spec.id,"")!=site.kind:
 			contests.erase(site.id)
 			sites.remove_at(i)
 		else:
 			site.pos=provider.pos
 	for c in live.values():
 		var kind:String=FoodWeb.HABITAT_PROVIDERS.get(c.spec.id,"")
-		if not kind.is_empty() and float(c.health)>30.0:
+		if not kind.is_empty() and float(c.health)>30.0 and FoodWeb.region_allows(biome,c.spec.id):
 			add_site(kind+"_"+str(c.uuid),kind,c.pos,100.0 if kind=="anemone" else 65.0,c.uuid)
 
 func engaged(uid: String) -> bool:
@@ -119,7 +119,7 @@ func engaged(uid: String) -> bool:
 
 func step(sim, live: Dictionary, social, dt: float) -> void:
 	clock += dt
-	sync_sources(live)
+	sync_sources(live,sim.ecology.biome_id)
 	for uid in retreats.keys():
 		if not live.has(uid) or float(retreats[uid].until)<=clock:
 			retreats.erase(uid)
