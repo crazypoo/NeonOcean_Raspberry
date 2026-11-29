@@ -135,6 +135,9 @@ class Device(Scenes):
                     store.close()
             if op=="individual" and record is not None:
                 record=dict(record,**visual_fields(record))
+                scope=food_web.individual_scope(data,record["spec"]["id"])
+                if scope is not None:
+                    record["relationshipScope"]=scope
             return dict(common,record=record)
         collections={"creatures":w["creatures"],"events":l["events"],"territories":t["sites"],"relations":list(s["relations"].values())}
         if op not in collections:
