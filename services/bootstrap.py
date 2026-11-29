@@ -1,0 +1,126 @@
+"""First-world provisioning. Only a bound owner may authorize an immutable request.
+A committed SQLite snapshot, not a marker or a paired phone, defines initialization.
+"""
+import hashlib
+import json
+import sqlite3
+import uuid
+from pathlib import Path
+from .neonpack import atomic_json, canonical, strict_json
+from .world_store import WorldStore
+from . import ocean_catalog
+
+# The catalog describes intended ecosystems, not verified runtime ecosystems.
+# Limit initial generation to explicit provisional warm-water starters.
+STARTERS = frozenset(("pacific_reef","atlantic_reef","indian_reef","indian_seagrass"))
+MODES = ("view","pet","natural")
+REQUEST_FILE = "bootstrap-request.json"
+
+def config_valid(config):
+    if not isinstance(config,dict) or set(config)!={"oceanId","biomeId","catalogVersion","mode","timeScale","acceptProvisional"}:
+        raise ValueError("bootstrap config fields")
+    if type(config["catalogVersion"]) is not int or config["catalogVersion"]!=1 or type(config["timeScale"]) is not int or not 1<=config["timeScale"]<=365:
+        raise ValueError("bootstrap version or scale")
+    if config["mode"] not in MODES or config["acceptProvisional"] is not True:
+        raise ValueError("bootstrap mode or acknowledgement")
+    if not isinstance(config["biomeId"],str) or not isinstance(config["oceanId"],str):
+        raise ValueError("bootstrap region")
+    b=ocean_catalog.query({"op":"ocean_biome","biomeId":config["biomeId"]})["biome"]
+    if b["oceanId"]!=config["oceanId"]:
+        raise ValueError("bootstrap ocean mismatch")
+    return b
+
+def token(config):
+    return hashlib.sha256(canonical(config)).hexdigest()
+
+def valid_request_id(value):
+    try:
+        return isinstance(value,str) and str(uuid.UUID(value))==value
+    except (ValueError,AttributeError):
+        return False
+
+class Bootstrap:
+    def __init__(self,root,binding=None,settings=None):
+        self.root=Path(root)
+        self.path=self.root/REQUEST_FILE
+        self.binding=binding
+        self.settings=settings
+        self._committed=None
+
+    def snapshot(self):
+        if not (self.root/"world.sqlite3").exists():
+            return {}
+        store=WorldStore(self.root,readonly=True)
+        try:
+            return store.load()
+        finally:
+            store.close()
+
+    def committed_config(self):
+        # The engine lock excludes local reset/restore during this process.
+        if self._committed is not None:
+            return self._committed
+        saved=self.snapshot()
+        if saved:
+            self._committed=saved["data"].get("bootstrap",{})
+            return self._committed
+        return {}
+
+    def pending(self):
+        if not self.path.exists():
+            return {}
+        if self.path.stat().st_size>4096:
+            raise ValueError("bootstrap request too large")
+        d=strict_json(self.path.read_bytes())
+        if not isinstance(d,dict) or set(d)!={"schemaVersion","requestId","config","modeRevision","lifetimeRevision"} or d["schemaVersion"]!=1 or not valid_request_id(d["requestId"]):
+            raise ValueError("bootstrap request invalid")
+        config_valid(d["config"])
+        if d["config"]["biomeId"] not in STARTERS or any(type(d[k]) is not int or not 0<=d[k]<0xffffffff for k in ("modeRevision","lifetimeRevision")):
+            raise ValueError("bootstrap request unavailable")
+        return d
+
+    def status(self):
+        bound=bool(self.binding and any(r[2]==2 for r in self.binding.phones()))
+        try:
+            saved=self.snapshot()
+            if saved:
+                record=saved["data"].get("bootstrap",{})
+                return {"schemaVersion":1,"state":"running","ownerBound":bound,"legacyWorld":not bool(record),"requestId":record.get("requestId"),"config":record.get("config"),"snapshotId":saved["snapshotId"]}
+            pending=self.pending()
+        except (OSError,sqlite3.Error,ValueError,TypeError,KeyError):
+            return {"schemaVersion":1,"state":"error","ownerBound":bound,"error":"world_or_request_unreadable"}
+        if pending:
+            return {"schemaVersion":1,"state":"generating","ownerBound":bound,"requestId":pending["requestId"],"config":pending["config"]}
+        return {"schemaVersion":1,"state":"paired" if bound else "uninitialized","ownerBound":bound}
+
+    def command(self,cmd):
+        if not self.binding or not any(r[2]==2 for r in self.binding.phones()):
+            raise ValueError("owner binding required")
+        # The Scene service enforces the individual owner role on BLE/LAN.
+        op=cmd.get("op")
+        if op=="bootstrap_preview" and set(cmd)=={"op","config"}:
+            state=self.status()
+            if state["state"]!="paired":
+                raise ValueError("world not available for configuration")
+            b=config_valid(cmd["config"])
+            allowed=b["id"] in STARTERS and b["seedCapacity"]>0
+            return {"schemaVersion":1,"state":"configuring","config":cmd["config"],"previewToken":token(cmd["config"]),"population":b["seedPopulation"],"count":b["seedCapacity"],"ready":allowed,"provisional":True,"blockedReason":None if allowed else "regional_runtime_pending","requirements":b["requirements"]}
+        if op!="bootstrap_confirm" or set(cmd)!={"op","config","previewToken","requestId"}:
+            raise ValueError("bootstrap operation")
+        b=config_valid(cmd["config"])
+        if not valid_request_id(cmd["requestId"]) or cmd["previewToken"]!=token(cmd["config"]):
+            raise ValueError("bootstrap confirmation")
+        state=self.status()
+        if state["state"] in ("running","generating"):
+            if state.get("requestId")==cmd["requestId"] and state.get("config")==cmd["config"]:
+                return state
+            raise ValueError("world exists or creation already queued")
+        if state["state"]!="paired" or b["id"] not in STARTERS or b["seedCapacity"]<=0:
+            raise ValueError("bootstrap unavailable")
+        mode_rev=self.settings.read_mode()["revision"] if self.settings else 0
+        scale_rev=self.settings.read_lifetime()["revision"] if self.settings else 0
+        if max(mode_rev,scale_rev)>=0xffffffff:
+            raise ValueError("setting revision exhausted")
+        self.root.mkdir(parents=True,exist_ok=True,mode=0o700)
+        atomic_json(self.path,{"schemaVersion":1,"requestId":cmd["requestId"],"config":cmd["config"],"modeRevision":mode_rev,"lifetimeRevision":scale_rev})
+        return self.status()

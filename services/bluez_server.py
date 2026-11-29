@@ -712,6 +712,13 @@ def main():
         logging.info("Software OTA enabled: GATT 0050 (owner only)")
     graphics=Graphics(os.environ["NEONOCEAN_GRAPHICS_ROOT"],runtime,os.environ) if binding and runtime and os.getenv("NEONOCEAN_GRAPHICS_ROOT") else None
     ecology_settings=EcologySettings(os.environ["NEONOCEAN_ECOLOGY_ROOT"],runtime) if binding and runtime and os.getenv("NEONOCEAN_ECOLOGY_ROOT") else None
+    if binding and device and scenes:
+        from .bootstrap import Bootstrap
+        bootstrap=Bootstrap(world_root,binding,ecology_settings)
+        device.bootstrap=bootstrap
+        scenes.bootstrap=bootstrap
+        if ecology_settings:
+            ecology_settings.bootstrap=bootstrap
     app = Application(bus, args.allow_address.upper(), Feeding(client.drop), ota, scenes,device,binding,adapter_api,changed,software,graphics,ecology_settings)
     if binding and runtime and device and os.getenv("NEONOCEAN_LAN","1")!="0":
         try:

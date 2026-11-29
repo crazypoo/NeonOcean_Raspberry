@@ -81,11 +81,13 @@ class WorldStore:
             self.db.execute("PRAGMA user_version="+str(version))
     def close(self):
         self.db.close()
-    def save(self,data,now=None,archive_source=None):
+    def save(self,data,now=None,archive_source=None,initial=False):
         now=time.time() if now is None else now
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             data=dict(data)
+            if initial and (self.db.execute("SELECT 1 FROM snapshots LIMIT 1").fetchone() or not data.get("bootstrap")):
+                raise ValueError("initial world already exists or missing bootstrap record")
             if archive_source is None and "archiveCandidates" in data:
                 previous=self.load()
                 if previous and previous["recovered"]:
@@ -180,7 +182,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("--root",required=True)
     sub=p.add_subparsers(dest="op",required=True)
-    for op in ("save","load","backup","restore"):
+    for op in ("save","initialize","load","backup","restore"):
         q=sub.add_parser(op)
         q.add_argument("file")
         if op=="restore":
@@ -197,11 +199,11 @@ def main():
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     store=WorldStore(args.root)
     try:
-        if args.op=="save":
+        if args.op in ("save","initialize"):
             path=Path(args.file)
             if path.stat().st_size>MAX_BYTES:
                 raise ValueError("snapshot too large")
-            print(store.save(strict_json(path.read_bytes())))
+            print(store.save(strict_json(path.read_bytes()),initial=args.op=="initialize"))
             try:
                 store.automatic_backup()
             except (OSError,sqlite3.Error,ValueError) as exc:
@@ -215,6 +217,8 @@ def main():
             print(store.restore(args.file))
         else:
             store.backup(store.root/("before-reset-"+str(time.time_ns())+".sqlite3"))
+            # Explicit local reset must not replay an old confirmed bootstrap request.
+            (store.root/"bootstrap-request.json").unlink(missing_ok=True)
             store.reset()
     finally:
         store.close()

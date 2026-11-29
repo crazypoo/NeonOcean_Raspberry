@@ -17,6 +17,7 @@ class EcologySettings:
         self.root.mkdir(parents=True,exist_ok=True,mode=0o700)
         self.path=self.root/"ecology.json"
         self.runtime=Path(runtime)
+        self.bootstrap=None
     def read(self):
         try:
             if self.path.stat().st_size<=2048:
@@ -76,16 +77,28 @@ class EcologySettings:
         def count(k): return max(0,min(65535,int(h.get(k,0))))
         return struct.pack("<BBIBBBHHH",1,d["intensity"],d["revision"],int(h.get("combatRevision")==d["revision"] and h.get("combatIntensity")==d["intensity"]),int(bool(h.get("combatEnabled"))),int(bool(h)),count("combatStrikes"),count("combatDefenses"),count("combatInterventions"))
 
+    def bootstrap_default(self,key,field,fallback):
+        if self.bootstrap is None:
+            return fallback
+        record=self.bootstrap.committed_config()
+        if not record:
+            return fallback
+        value=record["config"][field]
+        if field=="mode": value=("view","pet","natural").index(value)
+        return {"revision":record[key], "mode" if field=="mode" else "scale":value}
     def read_mode(self):
+        default=self.bootstrap_default("modeRevision","mode",{"revision":0,"mode":255})
         path=self.root/"mode.json"
         try:
             if path.stat().st_size<=1024:
                 d=json.loads(path.read_text())
                 if (isinstance(d,dict) and set(d)=={"revision","mode"} and type(d["revision"]) is int and 0<=d["revision"]<=0xffffffff and type(d["mode"]) is int and d["mode"] in (0,1,2)):
-                    return d
+                    return d if d["revision"]>default["revision"] or default["mode"]==255 else default
         except (OSError,ValueError): pass
-        return {"revision":0,"mode":255} # legacy: follow scene until explicitly chosen
+        return default
     def write_mode(self,raw):
+        if self.bootstrap is not None and self.bootstrap.status()["state"]!="running":
+            raise ValueError("initialize world first")
         if len(raw)!=7 or raw[:2]!=b"\x01\x01" or raw[2]>2:
             raise ValueError("mode command format")
         rev=int.from_bytes(raw[3:7],"little")
@@ -138,15 +151,18 @@ class EcologySettings:
         return struct.pack("<BBIBBB",1,d["flags"],d["revision"],applied,actual,int(actual!=255))
 
     def read_lifetime(self):
+        default=self.bootstrap_default("lifetimeRevision","timeScale",{"revision":0,"scale":1})
         path=self.root/"lifetime.json"
         try:
             if path.stat().st_size<=1024:
                 d=json.loads(path.read_text())
                 if (isinstance(d,dict) and set(d)=={"revision","scale"} and type(d["revision"]) is int and 0<=d["revision"]<=0xffffffff and type(d["scale"]) is int and 1<=d["scale"]<=365):
-                    return d
+                    return d if d["revision"]>default["revision"] else default
         except (OSError,ValueError): pass
-        return {"revision":0,"scale":1}
+        return default
     def write_lifetime(self,raw):
+        if self.bootstrap is not None and self.bootstrap.status()["state"]!="running":
+            raise ValueError("initialize world first")
         if len(raw)!=8 or raw[:2]!=b"\x01\x01":
             raise ValueError("lifetime command format")
         scale,rev=struct.unpack_from("<HI",raw,2)
