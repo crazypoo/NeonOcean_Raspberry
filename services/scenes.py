@@ -63,6 +63,9 @@ class Scenes:
         if not isinstance(cmd,dict):
             raise ValueError("command")
         op=cmd.get("op")
+        release=os.getenv("NEONOCEAN_RELEASE_ROOT")
+        if release and (Path(release)/"trial.json").exists() and not (op in ("list","get","export","population_catalog","population_list","population_receipt","world_preview","bootstrap_preview") or (op=="world_setting" and "frame" not in cmd)):
+            raise Conflict("software trial pending")
         if op in ("world_preview","world_create","world_switch","world_rename","world_archive","world_restore"):
             if self.worlds is None: raise ValueError("worlds unavailable")
             return self.worlds.command(cmd)
