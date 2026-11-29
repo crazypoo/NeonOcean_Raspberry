@@ -71,5 +71,5 @@ class Device(Scenes):
             raise ValueError("page")
         rows=collections[op]
         if op=="creatures":
-            rows=[{"uuid":c["uuid"],"species":c["spec"]["id"],"sex":c["sex"],"age":c["age_seconds"],"stage":c["stage"],"health":c["health"],"generation":c["generation"],"protected":c["protected"]} for c in rows]
+            rows=[{"uuid":c["uuid"],"species":c["spec"]["id"],"sex":c["sex"],"age":c["age_seconds"],"stage":c["stage"],"health":c["health"],"generation":c["generation"],"protected":c["protected"], **({"displayName":c["spec"]["displayName"]} if "displayName" in c["spec"] else {})} for c in rows]
         return dict(common,total=len(rows),offset=offset,items=rows[offset:offset+limit])

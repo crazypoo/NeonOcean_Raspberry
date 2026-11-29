@@ -148,7 +148,9 @@ class OTA:
                     registry = self.registry.read()
                     summary = {"revision": registry["revision"], "species": [
                         {"id": name, "key": species_key(name).hex(), "active": item["active"],
-                         "versions": sorted(item["versions"])}
+                         "versions": sorted(item["versions"]),
+                         **({"displayName":item["versions"][item["active"]]["spec"]["displayName"]}
+                            if item["active"] is not None and "displayName" in item["versions"][item["active"]]["spec"] else {})}
                         for name, item in sorted(registry["species"].items())]}
                     if registry.get("scenes"):
                         summary["scenes"]=[{"id":name,"key":species_key(name,"scene").hex(),"active":item["active"],"versions":sorted(item["versions"])} for name,item in sorted(registry["scenes"].items())]
