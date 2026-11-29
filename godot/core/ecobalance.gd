@@ -432,12 +432,14 @@ func step(sim,eco) -> void:
 	clock+=10.0
 	var daylight:=0.2+0.8*maxf(0.0,sin(fposmod(clock,3600.0)/3600.0*TAU))
 	var season:=0.9+0.1*sin(clock/86400.0*TAU)
-	var irradiance:=clampf(float(eco.light)*(daylight*season if cycle_enabled else 1.0),0.0,1.0)
-	if events_enabled and hazard_until<=clock and int(clock)%3600==0 and sim.rng.randf()<0.35:
+	var irradiance:=clampf(float(eco.light)*(daylight*season if cycle_enabled and not eco.habitat.active() else 1.0),0.0,1.0)
+	if eco.habitat.active() and not eco.habitat.has_surface():
+		irradiance=0.0
+	if events_enabled and not eco.habitat.active() and hazard_until<=clock and int(clock)%3600==0 and sim.rng.randf()<0.35:
 		hazard_kind="algal_bloom" if sim.rng.randf()<0.5 else "low_oxygen"
 		hazard_until=clock+300.0
 		hazard_count+=1
-	if not events_enabled or hazard_until<=clock:
+	if not events_enabled or eco.habitat.active() or hazard_until<=clock:
 		hazard_kind=""
 	if hazard_kind=="algal_bloom":
 		irradiance*=0.6
@@ -491,7 +493,7 @@ func step(sim,eco) -> void:
 			elif immunity<0.5 and sim.rng.randf()<0.0008+float(diseased)*0.00015+maxf(0.0,50.0-float(eco.quality))*0.00008:
 				c.illness=1.0
 				disease_cases+=1
-	if migration_enabled and int(clock)%60==0:
+	if migration_enabled and int(clock)%60==0 and eco.habitat.has_surface():
 		# External current/larval input; explicitly accounted and optional.
 		for key in STOCK_KEYS:
 			if float(stocks[key])<80.0:
@@ -505,7 +507,7 @@ func step(sim,eco) -> void:
 			extinct[sid]=true
 		else:
 			extinct.erase(sid)
-	if migration_enabled and clock-last_migration>=120.0 and sim.life.available(sim)>5 and float(eco.oxygen)>=45.0 and float(eco.quality)>=50.0:
+	if migration_enabled and (not eco.habitat.active() or eco.habitat.migration_window) and clock-last_migration>=120.0 and sim.life.available(sim)>5 and float(eco.oxygen)>=45.0 and float(eco.quality)>=50.0:
 		last_migration=clock
 		var candidates: Array=definitions.keys()
 		candidates.sort()

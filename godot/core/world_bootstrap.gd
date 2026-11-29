@@ -34,10 +34,14 @@ static func generate(sim,scenes,record: Dictionary) -> bool:
 		return false
 	sim.bootstrap_config=record.duplicate(true)
 	sim.bootstrap_config.seedSpecies=seed.keys()
+	if not sim.ecology.habitat.configure(str(c.biomeId)):
+		return false
 	# Only authorized catalog seed IDs. Custom resource installation does not
 	# auto-spawn; legacy scenes cannot append unrelated founders.
 	for sid in seed:
 		var spec: Dictionary=defs[sid].duplicate(true)
+		if not sim.ecology.habitat.can_reside(spec):
+			return false
 		spec.count=int(seed[sid])
 		sim._spawn_species(spec)
 	if sim.creatures.size()!=total:

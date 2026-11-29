@@ -1,0 +1,180 @@
+extends RefCounted
+## Provisional 2-D habitat model. Depth and oxygen are game approximations.
+## Environmental seconds are independent of biological age multipliers.
+const Catalog=preload("res://core/ocean_catalog.gd")
+const Behavior=preload("res://core/ocean_behavior.gd")
+const EVENTS=["","heatwave","cold_snap","storm","low_oxygen","algal_bloom","snow_pulse"]
+const DAY:=86400.0
+const YEAR:=31557600.0
+const SURFACE_Y:=35.0
+const BOTTOM_Y:=690.0
+var biome:String=""
+var profile:Dictionary={}
+var clock:float=0.0
+var event:String=""
+var event_until:float=0.0
+var event_count:int=0
+var next_event:float=21600.0
+var sea_ice:float=0.0
+var daylight:float=1.0
+var seasonal:float=0.0
+var snow_imported:float=0.0
+var migration_windows:int=0
+var migration_window:bool=false
+func clear() -> void:
+	biome=""
+	profile={}
+	clock=0.0
+	event=""
+	event_until=0.0
+	event_count=0
+	next_event=21600.0
+	sea_ice=0.0
+	daylight=1.0
+	seasonal=0.0
+	snow_imported=0.0
+	migration_windows=0
+	migration_window=false
+func configure(id:String) -> bool:
+	if id==biome and not profile.is_empty():
+		return true
+	clear()
+	if id.is_empty():
+		return true
+	var catalog=Catalog.new()
+	if not catalog.load_catalog():
+		return false
+	var b:Dictionary=catalog.biome(id)
+	if b.is_empty() or not b.get("runtime",{}).get("ready",false):
+		return false
+	biome=id
+	profile=b
+	sea_ice=float(b.environment.seaIceFraction)
+	return true
+func active() -> bool:
+	return not profile.is_empty()
+func has_surface() -> bool:
+	return not active() or bool(profile.runtime.surfaceAccess)
+func depth(y:float) -> float:
+	if not active():
+		return 0.0
+	var fraction:=clampf((y-SURFACE_Y)/(BOTTOM_Y-SURFACE_Y),0.0,1.0)
+	return lerpf(float(profile.depthMeters[0]),float(profile.depthMeters[1]),fraction)
+func layer_at(y:float) -> String:
+	var metres:=depth(y)
+	return "surface" if metres<200.0 else "twilight" if metres<1000.0 else "deep"
+func temperature_at(y:float,base:float) -> float:
+	if not active():
+		return base
+	var span:float=float(profile.environment.temperatureC[1])-float(profile.environment.temperatureC[0])
+	var fraction:=clampf((y-SURFACE_Y)/(BOTTOM_Y-SURFACE_Y),0.0,1.0)
+	return clampf(base+(0.5-fraction)*span*0.25,float(profile.environment.temperatureC[0])-3.0,float(profile.environment.temperatureC[1])+3.0)
+func light_at(y:float,base:float) -> float:
+	if not active():
+		return base
+	return clampf(base*exp(-depth(y)/180.0),0.0,1.0)
+func surface_x(x:float) -> float:
+	if sea_ice<0.05:
+		return clampf(x,30.0,1250.0)
+	return 320.0 if absf(x-320.0)<=absf(x-960.0) else 960.0
+func breath_limit(spec:Dictionary) -> float:
+	# Deliberately conservative game dive intervals; not measured apnea limits.
+	if spec.shape=="sperm": return 120.0
+	if spec.shape in ["orca","whale","humpback","pilot","turtle"]: return 100.0
+	return 65.0
+func needs_air(c:Dictionary) -> bool:
+	return active() and Behavior.BREATHERS.has(c.spec.shape) and float(c.get("air_seconds",0.0))>=breath_limit(c.spec)*0.6
+func air_step(c:Dictionary,p:Vector2,dt:float,natural:bool) -> void:
+	if not active() or not Behavior.BREATHERS.has(c.spec.shape):
+		return
+	var exposed:bool=has_surface() and p.y<=SURFACE_Y+14.0 and (sea_ice<0.05 or absf(p.x-surface_x(p.x))<=42.0)
+	c.air_seconds=0.0 if exposed else minf(600.0,float(c.get("air_seconds",0.0))+dt)
+	if natural and float(c.air_seconds)>breath_limit(c.spec):
+		c.stress=minf(100.0,float(c.stress)+dt*0.3)
+		c.health=maxf(minf(1.0,float(c.health)),float(c.health)-dt*0.05)
+func can_reside(spec:Dictionary) -> bool:
+	if not active():
+		return true
+	return has_surface() or not Behavior.BREATHERS.has(spec.shape)
+func seasonal_goal(c:Dictionary) -> float:
+	if not active() or not migration_window or not Behavior.MIGRATORY.has(c.spec.shape):
+		return 0.0
+	return 1.0 if seasonal>=0.0 else -1.0
+func step(sim,eco,dt:float) -> void:
+	if not active() or not is_finite(dt) or dt<=0.0 or sim.life.mode=="view" or not eco.environment_enabled:
+		return
+	clock+=dt
+	var bal=eco.balance
+	var polar:bool=profile.oceanId in ["arctic","southern"]
+	var southern:bool=profile.oceanId=="southern" or profile.oceanId=="indian"
+	seasonal=sin(clock/YEAR*TAU+(PI if southern else 0.0)) if bal.cycle_enabled else 0.0
+	var solar:=sin(fposmod(clock,DAY)/DAY*TAU-PI*0.5)
+	daylight=clampf(0.55+solar*0.45+seasonal*(0.35 if polar else 0.08),0.05,1.0) if bal.cycle_enabled else 1.0
+	var env:Dictionary=profile.environment
+	var t:float=(float(env.temperatureC[0])+float(env.temperatureC[1]))*0.5
+	var span:float=float(env.temperatureC[1])-float(env.temperatureC[0])
+	sea_ice=clampf(float(env.seaIceFraction)-seasonal*0.25,0.0,0.92) if float(env.seaIceFraction)>0.0 else 0.0
+	if not bal.events_enabled or event_until<=clock:
+		event=""
+	if not bal.events_enabled:
+		next_event=clock+21600.0
+	elif clock>=next_event:
+		next_event=clock+21600.0
+		var choices:Array=["low_oxygen","snow_pulse"] if not has_surface() else ["heatwave","cold_snap","storm","low_oxygen","algal_bloom"]
+		if sim.rng.randf()<0.35:
+			event=choices[sim.rng.randi_range(0,choices.size()-1)]
+			event_until=clock+1800.0
+			event_count+=1
+	var thermal:=2.0 if event=="heatwave" else -2.0 if event=="cold_snap" else 0.0
+	eco.temperature=clampf(t+span*float(profile.runtime.seasonAmplitude)*seasonal+thermal,-2.0,40.0)
+	eco.salinity=clampf((float(env.salinityPSU[0])+float(env.salinityPSU[1]))*0.5+(sea_ice-float(env.seaIceFraction))*0.5,0.0,45.0)
+	eco.light=clampf(float(env.light)*daylight*(1.0-sea_ice*0.65)*(0.6 if event in ["storm","algal_bloom"] else 1.0),0.0,1.0)
+	var flow:=2.5+absf(seasonal)*2.0
+	sim.current=Vector2(cos(clock/DAY*TAU)*flow,sin(clock/DAY*TAU)*0.8)*(2.0 if event=="storm" else 1.0)
+	if event=="low_oxygen":
+		eco.oxygen=maxf(0.0,float(eco.oxygen)-dt*0.05)
+	elif event=="algal_bloom":
+		eco.quality=maxf(0.0,float(eco.quality)-dt*0.025)
+	var window:bool=bal.migration_enabled and bal.cycle_enabled and absf(seasonal)>0.65
+	if window and not migration_window:
+		migration_windows+=1
+	migration_window=window
+	if not has_surface() and bal.migration_enabled:
+		var snow:float=float(profile.runtime.marineSnow)*dt/10.0*(3.0 if event=="snow_pulse" else 1.0)
+		eco.add_waste(Vector2(640.0,120.0),snow,"marine_snow")
+		snow_imported+=snow
+func state() -> Dictionary:
+	return {"revision":1,"biomeId":biome,"clock":clock,"event":event,"eventUntil":event_until,"eventCount":event_count,"nextEvent":next_event,"seaIce":sea_ice,"daylight":daylight,"seasonal":seasonal,"snowImported":snow_imported,"migrationWindows":migration_windows,"migrationWindow":migration_window}
+func restore(raw:Variant,id:String) -> bool:
+	clear()
+	if not configure(id):
+		return false
+	if raw==null:
+		return true
+	if not raw is Dictionary or raw.get("revision")!=1 or raw.get("biomeId")!=id or not EVENTS.has(raw.get("event")) or not raw.get("migrationWindow") is bool:
+		return false
+	for k in ["clock","eventUntil","eventCount","nextEvent","seaIce","daylight","seasonal","snowImported","migrationWindows"]:
+		var v:Variant=raw.get(k)
+		if not (v is int or v is float) or not is_finite(float(v)) or (k!="seasonal" and v<0.0):
+			return false
+	if raw.seaIce>0.92 or raw.daylight>1.0 or absf(float(raw.seasonal))>1.0 or raw.eventCount!=floor(float(raw.eventCount)) or raw.migrationWindows!=floor(float(raw.migrationWindows)):
+		return false
+	clock=float(raw.clock)
+	event=str(raw.event)
+	event_until=float(raw.eventUntil)
+	event_count=int(raw.eventCount)
+	next_event=float(raw.nextEvent)
+	sea_ice=float(raw.seaIce)
+	daylight=float(raw.daylight)
+	seasonal=float(raw.seasonal)
+	snow_imported=float(raw.snowImported)
+	migration_windows=int(raw.migrationWindows)
+	migration_window=raw.migrationWindow
+	return true
+func summary() -> Dictionary:
+	var out:=state()
+	out.surfaceAccess=has_surface()
+	out.depthMin=float(profile.depthMeters[0]) if active() else 0.0
+	out.depthMax=float(profile.depthMeters[1]) if active() else 0.0
+	out.model="provisional_game_environment"
+	return out

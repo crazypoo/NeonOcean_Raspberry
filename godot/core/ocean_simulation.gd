@@ -192,6 +192,11 @@ func regional_available(sid: String) -> bool:
 		return true
 	if not Ecology.FoodWeb.region_allows(str(bootstrap_config.get("config",{}).get("biomeId","")),sid):
 		return false
+	ecology.sync_region(self)
+	if ecology.habitat.active():
+		var spec:Dictionary=population_definitions().get(sid,{})
+		if spec.is_empty() or not ecology.habitat.can_reside(spec):
+			return false
 	if not Ecology.Balance.REGIONAL_PROFILES.has(sid):
 		return true
 	var p: Array=Ecology.Balance.REGIONAL_PROFILES[sid]
@@ -363,6 +368,7 @@ func tick(dt: float = STEP) -> void:
 		return
 	var started:=Time.get_ticks_usec()
 	elapsed += dt
+	ecology.sync_region(self)
 	for food in foods:
 		food.age += dt
 		var fp: Vector2 = food.pos
@@ -597,10 +603,12 @@ func tick(dt: float = STEP) -> void:
 					c.action="pursuit"
 				pursuit_us+=Time.get_ticks_usec()-pursuit_started
 		# Periodic surface visit (visual, not respiratory physiology).
-		if profile.breather and fposmod(elapsed + float(c.phase) * 4.0, 28.0) < 6.0:
+		if profile.breather and (ecology.habitat.needs_air(c) if ecology.habitat.active() and life.mode!="view" else fposmod(elapsed + float(c.phase) * 4.0, 28.0) < 6.0) and ecology.habitat.has_surface():
 			desired.y = -speed
+			if ecology.habitat.active():
+				desired=(Vector2(ecology.habitat.surface_x(p.x),ecology.habitat.SURFACE_Y)-p).limit_length(speed*1.3)
 			c.action = "surface"
-			if not offscreen and p.y <= float(spec.min_y) + 12.0 and elapsed - float(c.last_action) > 20.0:
+			if not offscreen and p.y <= (ecology.habitat.SURFACE_Y if ecology.habitat.active() else float(spec.min_y)) + 12.0 and elapsed - float(c.last_action) > 20.0:
 				c.last_action = elapsed
 				ocean_event.emit({"type":"creature.surface", "id":c.id, "position":p, "text":"puff"})
 		# Retreat has priority over foraging/courtship, but not immediate escape or surfacing.
@@ -691,12 +699,14 @@ func tick(dt: float = STEP) -> void:
 				fleeing=c.action=="combat_retreat"
 				if c.action=="combat_rest":
 					desired*=0.2
+		if c.action=="cruise" and ecology.habitat.active() and not anchored:
+			desired.x+=ecology.habitat.seasonal_goal(c)*speed*0.35
 		if c.action in ["cruise","anchored","courtship","territory","challenge","scavenge","guard","follow"]:
 			desired *= Life.motion_factor(c)
 		behavior_us+=Time.get_ticks_usec()-behavior_started
 		var integration_started:=Time.get_ticks_usec()
 		# Habitat bands are logical world coordinates. Migrants wrap only beyond both hidden margins.
-		var low: float = float(spec.min_y)
+		var low: float = ecology.habitat.SURFACE_Y if ecology.habitat.active() and c.action=="surface" else float(spec.min_y)
 		var high: float = float(spec.max_y)
 		if extended_backend:
 			var integrated: PackedVector2Array=native_motion.kernel.integrate(p,v,desired,current,speed,local_dt,low,high,int(anchored)|int(migratory)<<1|int(fleeing)<<2)
@@ -726,6 +736,8 @@ func tick(dt: float = STEP) -> void:
 				p.x = clampf(p.x, bounds.x, bounds.y)
 			p.y = clampf(p.y, low, high)
 		c.pos = p
+		if life.mode!="view" and ecology.environment_enabled:
+			ecology.habitat.air_step(c,p,local_dt,life.mode=="natural")
 		c.vel = v
 		if absf(v.x) > 3.0:
 			c.dir = signf(v.x)

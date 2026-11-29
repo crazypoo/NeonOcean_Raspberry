@@ -10,6 +10,8 @@ const Balance = preload("res://core/ecobalance.gd")
 const FoodWeb = preload("res://core/food_web.gd")
 var balance=Balance.new()
 var biome_id:String=""
+const Habitat=preload("res://core/regional_environment.gd")
+var habitat=Habitat.new()
 const DIET := {
 	"fish":["zoo"],"clownfish":["zoo"],"seahorse":["krill","zoo"],
 	"shark":["fish","clownfish","krill","squid","seal"],
@@ -161,6 +163,7 @@ var environment_enabled: bool = true
 
 func reset() -> void:
 	biome_id=""
+	habitat.clear()
 	balance.reset()
 	combat.reset()
 	social.reset()
@@ -233,9 +236,11 @@ static func encounter_allowed(a:Dictionary,b:Dictionary) -> bool:
 
 func sync_region(sim) -> void:
 	biome_id=str(sim.bootstrap_config.get("config",{}).get("biomeId",""))
+	if biome_id!=habitat.biome:
+		habitat.configure(biome_id)
 
 func eligible_encounter(a:Dictionary,b:Dictionary) -> bool:
-	return FoodWeb.region_pair(biome_id,a.spec,b.spec) and encounter_allowed(a,b)
+	return FoodWeb.region_pair(biome_id,a.spec,b.spec) and habitat.can_reside(a.spec) and habitat.can_reside(b.spec) and encounter_allowed(a,b)
 
 func closest_target(c: Dictionary, candidates: Array, radius: float) -> Dictionary:
 	var best: Dictionary = {}
@@ -320,6 +325,8 @@ func step(sim, dt: float = STEP) -> void:
 		for item in detritus:
 			var p: Vector2 = item.pos
 			p.y = minf(690.0,p.y+dt*16.0)
+			if habitat.active():
+				p.x=clampf(p.x+sim.current.x*dt,12.0,1268.0)
 			item.pos=p
 		for c in live.values():
 			if not scavenger(c.spec) or not FoodWeb.region_allows(biome_id,c.spec.id) or float(c.satiety)>=85.0:
@@ -346,6 +353,7 @@ func step(sim, dt: float = STEP) -> void:
 	if water_accumulator>=10.0:
 		water_accumulator-=10.0
 		if environment_enabled:
+			habitat.step(sim,self,10.0)
 			for c in sim.creatures:
 				balance.release_waste(c,self)
 			update_water(sim)
@@ -563,7 +571,7 @@ func update_water(sim) -> void:
 	quality=clampf(quality+0.8-waste_total()*0.035-nutrients*0.012,0.0,100.0)
 	var stressor := maxf(0.0,40.0-oxygen)*0.05+maxf(0.0,45.0-quality)*0.04+maxf(0.0,absf(temperature-24.0)-4.0)*0.12+maxf(0.0,absf(salinity-35.0)-5.0)*0.1
 	for c in sim.creatures:
-		var impact: float=Balance.stressor(c,temperature,salinity,oxygen,quality) if sim.life.mode=="natural" else stressor
+		var impact: float=Balance.stressor(c,habitat.temperature_at(c.pos.y,temperature),salinity,oxygen,quality) if sim.life.mode=="natural" else stressor
 		if impact>0.0:
 			c.stress=minf(100.0,float(c.stress)+impact)
 			var floor_health := 0.0 if sim.life.mode=="natural" and sim.life.natural_death and not c.protected else minf(1.0,float(c.health))
