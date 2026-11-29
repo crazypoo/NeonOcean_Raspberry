@@ -254,6 +254,10 @@ func set_flags(value: int) -> void:
 	events_enabled=(value&8)!=0
 
 static func profile(c: Dictionary) -> Array:
+	if c.spec.id=="phytoplankton":
+		return [0.1,0.5,1,-2,30] # representative functional group, not a specific taxon
+	if c.spec.id=="zooplankton":
+		return [0.2,1.3,2,-2,30]
 	return REGIONAL_PROFILES.get(c.spec.id,PROFILES.get(c.spec.shape,PROFILES["fish"]))
 static func biomass(c: Dictionary) -> float:
 	return float(profile(c)[0])*(0.35 if c.stage=="juvenile" else 0.85 if c.stage=="elder" else 1.0)*float(c.genome.get("size",1.0))

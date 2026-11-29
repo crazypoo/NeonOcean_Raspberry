@@ -3121,7 +3121,18 @@
         "oceanic_manta",
         "marine_diatoms",
         "marine_dinoflagellates"
-      ]
+      ],
+      "runtime": {
+        "revision": 1,
+        "ready": true,
+        "model": "provisional_game_environment",
+        "surfaceAccess": true,
+        "daySeconds": 86400,
+        "yearSeconds": 31557600,
+        "seasonAmplitude": 0.2,
+        "marineSnow": 0,
+        "blockedReason": null
+      }
     },
     {
       "id": "pacific_kelp",
@@ -3149,17 +3160,16 @@
         "seaIceFraction": 0
       },
       "seedPopulation": {
-        "seaweed": 8,
-        "phytoplankton": 5,
+        "kelp": 8,
+        "marine_diatoms": 5,
         "zooplankton": 6,
         "krill": 5,
-        "shrimp": 4,
-        "crab": 3,
-        "sea_snail": 4,
-        "starfish": 2,
-        "octopus": 2,
-        "seal": 2,
-        "jellyfish": 2
+        "pacific_sardine": 5,
+        "black_rockfish": 3,
+        "giant_pacific_octopus": 2,
+        "sea_urchin": 3,
+        "sea_otter": 2,
+        "moon_jelly": 2
       },
       "visitorSpecies": [
         "orca"
@@ -3211,25 +3221,37 @@
         "externalEnergy": "sunlight"
       },
       "resourcePack": "pacific_pack",
-      "seedCapacity": 43,
+      "seedCapacity": 41,
       "availableSpecies": [
-        "kelp",
-        "giant_pacific_octopus",
+        "seaweed",
+        "phytoplankton",
+        "shrimp",
+        "crab",
+        "sea_snail",
+        "starfish",
+        "octopus",
+        "seal",
+        "jellyfish",
         "pacific_bluefin_tuna",
-        "sea_otter",
         "wolf_eel",
-        "sea_urchin",
         "garibaldi",
         "california_sheephead",
         "pacific_halibut",
         "chum_salmon",
-        "pacific_sardine",
-        "black_rockfish",
         "california_sea_lion",
-        "pacific_white_sided_dolphin",
-        "moon_jelly",
-        "marine_diatoms"
-      ]
+        "pacific_white_sided_dolphin"
+      ],
+      "runtime": {
+        "revision": 1,
+        "ready": true,
+        "model": "provisional_game_environment",
+        "surfaceAccess": true,
+        "daySeconds": 86400,
+        "yearSeconds": 31557600,
+        "seasonAmplitude": 0.2,
+        "marineSnow": 0,
+        "blockedReason": null
+      }
     },
     {
       "id": "pacific_deep",
@@ -3257,10 +3279,11 @@
         "seaIceFraction": 0
       },
       "seedPopulation": {
-        "squid": 5,
-        "octopus": 2,
-        "crab": 3,
-        "starfish": 2
+        "giant_squid": 3,
+        "japanese_spider_crab": 3,
+        "deep_sea_anglerfish": 3,
+        "deep_sea_brittle_star": 4,
+        "cold_water_coral": 4
       },
       "visitorSpecies": [
         "sperm_whale"
@@ -3313,15 +3336,25 @@
         "externalEnergy": "marine_snow"
       },
       "resourcePack": "pacific_pack",
-      "seedCapacity": 12,
+      "seedCapacity": 17,
       "availableSpecies": [
-        "giant_squid",
-        "japanese_spider_crab",
-        "cold_water_coral",
-        "deep_sea_anglerfish",
-        "deep_sea_brittle_star",
+        "squid",
+        "octopus",
+        "crab",
+        "starfish",
         "tube_worm"
-      ]
+      ],
+      "runtime": {
+        "revision": 1,
+        "ready": true,
+        "model": "provisional_game_environment",
+        "surfaceAccess": false,
+        "daySeconds": 86400,
+        "yearSeconds": 31557600,
+        "seasonAmplitude": 0.2,
+        "marineSnow": 0.25,
+        "blockedReason": null
+      }
     },
     {
       "id": "atlantic_shelf",
@@ -3349,17 +3382,16 @@
         "seaIceFraction": 0
       },
       "seedPopulation": {
-        "phytoplankton": 6,
+        "marine_diatoms": 6,
         "zooplankton": 8,
-        "krill": 10,
-        "squid": 3,
-        "seaweed": 4,
-        "shrimp": 3,
-        "crab": 3,
-        "sea_snail": 3,
-        "seal": 2,
-        "pilot_whale": 2,
-        "dolphin": 2
+        "krill": 8,
+        "atlantic_herring": 6,
+        "atlantic_cod": 4,
+        "atlantic_mackerel": 3,
+        "american_lobster": 3,
+        "gray_seal": 2,
+        "harbor_porpoise": 2,
+        "atlantic_sea_scallop": 3
       },
       "visitorSpecies": [
         "blue_whale",
@@ -3412,23 +3444,35 @@
         "externalEnergy": "sunlight"
       },
       "resourcePack": "atlantic_pack",
-      "seedCapacity": 46,
+      "seedCapacity": 45,
       "availableSpecies": [
-        "atlantic_cod",
-        "atlantic_herring",
+        "phytoplankton",
+        "squid",
+        "seaweed",
+        "shrimp",
+        "crab",
+        "sea_snail",
+        "seal",
+        "pilot_whale",
+        "dolphin",
         "north_atlantic_right_whale",
-        "american_lobster",
-        "atlantic_mackerel",
         "haddock",
         "european_hake",
         "atlantic_bluefin_tuna",
-        "harbor_porpoise",
-        "gray_seal",
-        "atlantic_sea_scallop",
         "moon_jelly",
-        "common_octopus",
-        "marine_diatoms"
-      ]
+        "common_octopus"
+      ],
+      "runtime": {
+        "revision": 1,
+        "ready": true,
+        "model": "provisional_game_environment",
+        "surfaceAccess": true,
+        "daySeconds": 86400,
+        "yearSeconds": 31557600,
+        "seasonAmplitude": 0.2,
+        "marineSnow": 0,
+        "blockedReason": null
+      }
     },
     {
       "id": "atlantic_reef",
@@ -3531,7 +3575,18 @@
         "oceanic_manta",
         "common_octopus",
         "marine_dinoflagellates"
-      ]
+      ],
+      "runtime": {
+        "revision": 1,
+        "ready": true,
+        "model": "provisional_game_environment",
+        "surfaceAccess": true,
+        "daySeconds": 86400,
+        "yearSeconds": 31557600,
+        "seasonAmplitude": 0.2,
+        "marineSnow": 0,
+        "blockedReason": null
+      }
     },
     {
       "id": "atlantic_deep",
@@ -3559,10 +3614,10 @@
         "seaIceFraction": 0
       },
       "seedPopulation": {
-        "squid": 5,
-        "octopus": 2,
-        "crab": 3,
-        "starfish": 2
+        "giant_squid": 3,
+        "deep_sea_anglerfish": 3,
+        "sea_cucumber": 5,
+        "cold_water_coral": 4
       },
       "visitorSpecies": [
         "sperm_whale"
@@ -3615,14 +3670,25 @@
         "externalEnergy": "marine_snow"
       },
       "resourcePack": "atlantic_pack",
-      "seedCapacity": 12,
+      "seedCapacity": 15,
       "availableSpecies": [
-        "giant_squid",
-        "cold_water_coral",
-        "deep_sea_anglerfish",
-        "sea_cucumber",
+        "squid",
+        "octopus",
+        "crab",
+        "starfish",
         "tube_worm"
-      ]
+      ],
+      "runtime": {
+        "revision": 1,
+        "ready": true,
+        "model": "provisional_game_environment",
+        "surfaceAccess": false,
+        "daySeconds": 86400,
+        "yearSeconds": 31557600,
+        "seasonAmplitude": 0.2,
+        "marineSnow": 0.25,
+        "blockedReason": null
+      }
     },
     {
       "id": "indian_reef",
@@ -3730,7 +3796,18 @@
         "oceanic_manta",
         "marine_diatoms",
         "marine_dinoflagellates"
-      ]
+      ],
+      "runtime": {
+        "revision": 1,
+        "ready": true,
+        "model": "provisional_game_environment",
+        "surfaceAccess": true,
+        "daySeconds": 86400,
+        "yearSeconds": 31557600,
+        "seasonAmplitude": 0.2,
+        "marineSnow": 0,
+        "blockedReason": null
+      }
     },
     {
       "id": "indian_seagrass",
@@ -3826,7 +3903,18 @@
         "indian_ocean_bottlenose",
         "giant_tiger_prawn",
         "green_sea_turtle"
-      ]
+      ],
+      "runtime": {
+        "revision": 1,
+        "ready": true,
+        "model": "provisional_game_environment",
+        "surfaceAccess": true,
+        "daySeconds": 86400,
+        "yearSeconds": 31557600,
+        "seasonAmplitude": 0.2,
+        "marineSnow": 0,
+        "blockedReason": null
+      }
     },
     {
       "id": "indian_deep",
@@ -3854,10 +3942,11 @@
         "seaIceFraction": 0
       },
       "seedPopulation": {
-        "squid": 5,
-        "octopus": 2,
-        "crab": 3,
-        "starfish": 2
+        "giant_squid": 3,
+        "deep_sea_anglerfish": 3,
+        "cold_water_coral": 4,
+        "squid": 3,
+        "starfish": 4
       },
       "visitorSpecies": [
         "sperm_whale"
@@ -3910,14 +3999,24 @@
         "externalEnergy": "marine_snow"
       },
       "resourcePack": "indian_pack",
-      "seedCapacity": 12,
+      "seedCapacity": 17,
       "availableSpecies": [
-        "giant_squid",
-        "cold_water_coral",
+        "octopus",
+        "crab",
         "west_indian_ocean_coelacanth",
-        "deep_sea_anglerfish",
         "tube_worm"
-      ]
+      ],
+      "runtime": {
+        "revision": 1,
+        "ready": true,
+        "model": "provisional_game_environment",
+        "surfaceAccess": false,
+        "daySeconds": 86400,
+        "yearSeconds": 31557600,
+        "seasonAmplitude": 0.2,
+        "marineSnow": 0.25,
+        "blockedReason": null
+      }
     },
     {
       "id": "arctic_ice",
@@ -3945,8 +4044,12 @@
         "seaIceFraction": 0.8
       },
       "seedPopulation": {
-        "phytoplankton": 5,
-        "zooplankton": 10
+        "ice_algae": 6,
+        "marine_diatoms": 4,
+        "arctic_copepod": 8,
+        "arctic_cod": 6,
+        "ringed_seal": 2,
+        "beluga": 2
       },
       "visitorSpecies": [
         "orca"
@@ -4001,19 +4104,26 @@
         "externalEnergy": "sunlight"
       },
       "resourcePack": "arctic_pack",
-      "seedCapacity": 15,
+      "seedCapacity": 28,
       "availableSpecies": [
-        "ice_algae",
-        "arctic_cod",
-        "ringed_seal",
+        "phytoplankton",
+        "zooplankton",
         "bowhead_whale",
-        "beluga",
         "narwhal",
         "bearded_seal",
-        "harp_seal",
-        "arctic_copepod",
-        "marine_diatoms"
-      ]
+        "harp_seal"
+      ],
+      "runtime": {
+        "revision": 1,
+        "ready": true,
+        "model": "provisional_game_environment",
+        "surfaceAccess": true,
+        "daySeconds": 86400,
+        "yearSeconds": 31557600,
+        "seasonAmplitude": 0.35,
+        "marineSnow": 0,
+        "blockedReason": null
+      }
     },
     {
       "id": "arctic_shelf",
@@ -4042,7 +4152,13 @@
       },
       "seedPopulation": {
         "phytoplankton": 6,
-        "zooplankton": 10
+        "zooplankton": 8,
+        "arctic_cod": 6,
+        "capelin": 5,
+        "northern_shrimp": 4,
+        "greenland_shark": 1,
+        "beluga": 2,
+        "sea_cucumber": 3
       },
       "visitorSpecies": [
         "orca"
@@ -4095,20 +4211,25 @@
         "externalEnergy": "sunlight"
       },
       "resourcePack": "arctic_pack",
-      "seedCapacity": 16,
+      "seedCapacity": 35,
       "availableSpecies": [
-        "arctic_cod",
-        "beluga",
         "ringed_seal",
-        "greenland_shark",
         "walrus",
-        "sea_cucumber",
         "shorthorn_sculpin",
         "arctic_char",
-        "capelin",
-        "northern_shrimp",
         "hooded_seal"
-      ]
+      ],
+      "runtime": {
+        "revision": 1,
+        "ready": true,
+        "model": "provisional_game_environment",
+        "surfaceAccess": true,
+        "daySeconds": 86400,
+        "yearSeconds": 31557600,
+        "seasonAmplitude": 0.35,
+        "marineSnow": 0,
+        "blockedReason": null
+      }
     },
     {
       "id": "arctic_deep",
@@ -4192,7 +4313,18 @@
         "cold_water_coral",
         "deep_sea_brittle_star",
         "sea_cucumber"
-      ]
+      ],
+      "runtime": {
+        "revision": 1,
+        "ready": false,
+        "model": "provisional_game_environment",
+        "surfaceAccess": false,
+        "daySeconds": 86400,
+        "yearSeconds": 31557600,
+        "seasonAmplitude": 0.35,
+        "marineSnow": 0.25,
+        "blockedReason": "insufficient_cold_deep_seed_web"
+      }
     },
     {
       "id": "southern_ice",
@@ -4220,9 +4352,13 @@
         "seaIceFraction": 0.8
       },
       "seedPopulation": {
-        "phytoplankton": 5,
-        "zooplankton": 6,
-        "krill": 12
+        "ice_algae": 6,
+        "antarctic_krill": 10,
+        "crystal_krill": 6,
+        "emperor_penguin": 3,
+        "adelie_penguin": 3,
+        "crabeater_seal": 2,
+        "leopard_seal": 1
       },
       "visitorSpecies": [
         "orca"
@@ -4278,17 +4414,24 @@
         "externalEnergy": "sunlight"
       },
       "resourcePack": "southern_pack",
-      "seedCapacity": 23,
+      "seedCapacity": 31,
       "availableSpecies": [
-        "ice_algae",
-        "antarctic_krill",
-        "leopard_seal",
-        "emperor_penguin",
-        "adelie_penguin",
-        "crabeater_seal",
-        "weddell_seal",
-        "crystal_krill"
-      ]
+        "phytoplankton",
+        "zooplankton",
+        "krill",
+        "weddell_seal"
+      ],
+      "runtime": {
+        "revision": 1,
+        "ready": true,
+        "model": "provisional_game_environment",
+        "surfaceAccess": true,
+        "daySeconds": 86400,
+        "yearSeconds": 31557600,
+        "seasonAmplitude": 0.35,
+        "marineSnow": 0,
+        "blockedReason": null
+      }
     },
     {
       "id": "southern_shelf",
@@ -4318,7 +4461,12 @@
       "seedPopulation": {
         "phytoplankton": 6,
         "zooplankton": 6,
-        "krill": 12
+        "antarctic_krill": 10,
+        "antarctic_silverfish": 5,
+        "antarctic_toothfish": 2,
+        "sea_cucumber": 4,
+        "gentoo_penguin": 3,
+        "leopard_seal": 1
       },
       "visitorSpecies": [
         "humpback_whale",
@@ -4373,18 +4521,24 @@
         "externalEnergy": "sunlight"
       },
       "resourcePack": "southern_pack",
-      "seedCapacity": 24,
+      "seedCapacity": 37,
       "availableSpecies": [
-        "antarctic_silverfish",
-        "antarctic_krill",
-        "leopard_seal",
+        "krill",
         "emperor_penguin",
-        "sea_cucumber",
         "southern_elephant_seal",
-        "gentoo_penguin",
-        "antarctic_toothfish",
         "mackerel_icefish"
-      ]
+      ],
+      "runtime": {
+        "revision": 1,
+        "ready": true,
+        "model": "provisional_game_environment",
+        "surfaceAccess": true,
+        "daySeconds": 86400,
+        "yearSeconds": 31557600,
+        "seasonAmplitude": 0.35,
+        "marineSnow": 0,
+        "blockedReason": null
+      }
     },
     {
       "id": "southern_open",
@@ -4412,10 +4566,13 @@
         "seaIceFraction": 0.1
       },
       "seedPopulation": {
-        "phytoplankton": 6,
-        "zooplankton": 8,
-        "krill": 10,
-        "squid": 3
+        "marine_diatoms": 6,
+        "zooplankton": 6,
+        "antarctic_krill": 10,
+        "antarctic_silverfish": 5,
+        "antarctic_squid": 3,
+        "chinstrap_penguin": 3,
+        "leopard_seal": 1
       },
       "visitorSpecies": [
         "blue_whale",
@@ -4473,16 +4630,24 @@
         "externalEnergy": "sunlight"
       },
       "resourcePack": "southern_pack",
-      "seedCapacity": 27,
+      "seedCapacity": 34,
       "availableSpecies": [
-        "antarctic_krill",
-        "antarctic_silverfish",
-        "leopard_seal",
-        "adelie_penguin",
-        "chinstrap_penguin",
-        "antarctic_squid",
-        "marine_diatoms"
-      ]
+        "phytoplankton",
+        "krill",
+        "squid",
+        "adelie_penguin"
+      ],
+      "runtime": {
+        "revision": 1,
+        "ready": true,
+        "model": "provisional_game_environment",
+        "surfaceAccess": true,
+        "daySeconds": 86400,
+        "yearSeconds": 31557600,
+        "seasonAmplitude": 0.35,
+        "marineSnow": 0,
+        "blockedReason": null
+      }
     }
   ],
   "notes": "Illustrative ecological preview, not occurrence or habitat suitability verification. Seed entries are available runtime assets only; generation is disabled in this phase. Visitors are non-resident and excluded from seed counts. Candidate assets are not installed. No location boundaries are shipped.",

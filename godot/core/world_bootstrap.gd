@@ -2,7 +2,7 @@ extends RefCounted
 ## First-world generation only. The request has already been owner-authorized by
 ## the radio service. Revalidate its shape and derive all population on-device.
 const Catalog=preload("res://core/ocean_catalog.gd")
-const STARTERS=["pacific_reef","atlantic_reef","indian_reef","indian_seagrass"]
+const STARTERS=["pacific_reef","atlantic_reef","indian_reef","indian_seagrass","pacific_kelp","atlantic_shelf","pacific_deep","atlantic_deep","indian_deep","arctic_ice","arctic_shelf","southern_ice","southern_shelf","southern_open"]
 
 static func whole(v: Variant,low: int,high: int) -> bool:
 	return (v is int or v is float) and is_finite(float(v)) and v==floor(float(v)) and v>=low and v<=high
@@ -21,7 +21,7 @@ static func generate(sim,scenes,record: Dictionary) -> bool:
 	if not catalog.load_catalog():
 		return false
 	var b: Dictionary=catalog.biome(str(c.biomeId))
-	if b.is_empty() or b.oceanId!=c.get("oceanId") or b.get("activation")!="catalog_only":
+	if b.is_empty() or b.oceanId!=c.get("oceanId") or b.get("activation")!="catalog_only" or not b.get("runtime",{}).get("ready",false):
 		return false
 	var defs: Dictionary=sim.population_definitions()
 	var seed: Dictionary=b.seedPopulation

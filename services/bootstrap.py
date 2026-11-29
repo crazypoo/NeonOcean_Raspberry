@@ -11,8 +11,8 @@ from .world_store import WorldStore
 from . import ocean_catalog
 
 # The catalog describes intended ecosystems, not verified runtime ecosystems.
-# Limit initial generation to explicit provisional warm-water starters.
-STARTERS = frozenset(("pacific_reef","atlantic_reef","indian_reef","indian_seagrass"))
+# Explicit provisional regions; arctic deep remains blocked pending cold-deep calibration.
+STARTERS = frozenset(["pacific_reef","atlantic_reef","indian_reef","indian_seagrass","pacific_kelp","atlantic_shelf","pacific_deep","atlantic_deep","indian_deep","arctic_ice","arctic_shelf","southern_ice","southern_shelf","southern_open"])
 MODES = ("view","pet","natural")
 REQUEST_FILE = "bootstrap-request.json"
 

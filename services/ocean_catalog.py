@@ -72,6 +72,11 @@ def validate(data, bundled_ids):
     for key,b in biomes.items():
         require(b.get("oceanId") in oceans and names(b.get("names")) and b.get("habitat") in HABITATS and refs(b.get("sourceIds"),sources), "biome " + key)
         require(b.get("activation") == "catalog_only", "unsafe activation")
+        runtime=b.get("runtime")
+        if runtime is not None:
+            require(isinstance(runtime,dict) and runtime.get("revision")==1 and type(runtime.get("ready")) is bool and type(runtime.get("surfaceAccess")) is bool and runtime.get("model")=="provisional_game_environment", "runtime profile")
+            require(runtime["surfaceAccess"]==(b["depthMeters"][0]==0) and runtime.get("daySeconds")==86400 and runtime.get("yearSeconds")==31557600 and number(runtime.get("seasonAmplitude"),0,1) and number(runtime.get("marineSnow"),0,1), "runtime environment")
+            require((runtime["ready"] and runtime.get("blockedReason") is None and b["seedCapacity"]>0) or (not runtime["ready"] and isinstance(runtime.get("blockedReason"),str)), "runtime readiness")
         require(interval(b.get("depthMeters"),0,11000), "depth")
         env = b["environment"]
         require(interval(env.get("temperatureC"),-2,40) and interval(env.get("salinityPSU"),0,45) and number(env.get("light"),0,1) and number(env.get("seaIceFraction"),0,1), "environment")
