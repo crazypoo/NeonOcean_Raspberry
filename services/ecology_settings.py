@@ -136,3 +136,35 @@ class EcologySettings:
             actual=255
         applied=int(actual==d["flags"] and h.get("balancePolicyRevision")==d["revision"])
         return struct.pack("<BBIBBB",1,d["flags"],d["revision"],applied,actual,int(actual!=255))
+
+    def read_lifetime(self):
+        path=self.root/"lifetime.json"
+        try:
+            if path.stat().st_size<=1024:
+                d=json.loads(path.read_text())
+                if (isinstance(d,dict) and set(d)=={"revision","scale"} and type(d["revision"]) is int and 0<=d["revision"]<=0xffffffff and type(d["scale"]) is int and 1<=d["scale"]<=365):
+                    return d
+        except (OSError,ValueError): pass
+        return {"revision":0,"scale":1}
+    def write_lifetime(self,raw):
+        if len(raw)!=8 or raw[:2]!=b"\x01\x01":
+            raise ValueError("lifetime command format")
+        scale,rev=struct.unpack_from("<HI",raw,2)
+        if not 1<=scale<=365 or rev!=self.read_lifetime()["revision"] or rev==0xffffffff:
+            raise ValueError("invalid lifetime scale or stale revision")
+        atomic_json(self.root/"lifetime.json",{"revision":rev+1,"scale":scale})
+    def lifetime_status(self):
+        d=self.read_lifetime()
+        h={}
+        try:
+            p=self.runtime/"health.json"
+            if p.stat().st_size<=8192 and 0<=time.time()-p.stat().st_mtime<8:
+                value=json.loads(p.read_text())
+                if isinstance(value,dict): h=value
+        except (OSError,ValueError): pass
+        actual=h.get("lifeTimeScale",0)
+        if type(actual) not in (int,float) or not 1<=actual<=365 or actual!=int(actual):
+            actual=0
+        actual=int(actual)
+        applied=int(actual==d["scale"] and h.get("lifetimeRevision")==d["revision"])
+        return struct.pack("<BHIBHB",1,d["scale"],d["revision"],applied,actual,int(actual!=0))

@@ -18,6 +18,8 @@ var mode_override: String=""
 var mode_path: String=""
 var balance_path: String=""
 var balance_revision: int=0
+var lifetime_path: String=""
+var lifetime_revision: int=0
 var missing: Array[String] = []
 var transition: float = 1.0
 var previous_background := Color("#02070c")
@@ -38,8 +40,10 @@ func start(simulation) -> void:
 	if not ecology_root.is_empty():
 		mode_path=ecology_root.path_join("mode.json")
 		balance_path=ecology_root.path_join("balance-policy.json")
+		lifetime_path=ecology_root.path_join("lifetime.json")
 	poll_balance()
 	poll_mode()
+	poll_lifetime()
 	refresh()
 
 func read_json(file_path: String, limit: int) -> Dictionary:
@@ -58,6 +62,7 @@ func poll(delta: float) -> void:
 		timer=0.0
 		poll_balance()
 		poll_mode()
+		poll_lifetime()
 		refresh()
 
 func valid(scene: Variant) -> bool:
@@ -240,3 +245,20 @@ func shows_event(kind: String) -> bool:
 	var parts := kind.split(".")
 	var category: String=parts[1] if parts.size()>1 and parts[1] in ["feeding","life","territory","eco"] else "other"
 	return visual.is_empty() or visual.expressions.has(category)
+
+func poll_lifetime() -> void:
+	if lifetime_path.is_empty():
+		return
+	var d:=read_json(lifetime_path,1024)
+	if d.is_empty():
+		sim.life.time_scale=1
+		lifetime_revision=0
+		return
+	var scale: Variant=d.get("scale")
+	var rev: Variant=d.get("revision")
+	if not (scale is int or scale is float) or not (rev is int or rev is float):
+		return
+	if not is_finite(float(scale)) or not is_finite(float(rev)) or scale!=int(scale) or rev!=int(rev) or scale<1 or scale>365 or rev<0 or rev>4294967295:
+		return
+	sim.life.time_scale=int(scale)
+	lifetime_revision=int(rev)

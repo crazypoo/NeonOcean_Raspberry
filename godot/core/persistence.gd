@@ -51,6 +51,7 @@ func start(simulation,scene_engine) -> bool:
 	scenes.last_key=str(raw.data.scene.get("key",""))
 	scenes.refresh()
 	scenes.poll_mode(true)
+	scenes.poll_lifetime()
 	offline_steps=Snapshot.compensate(sim,Time.get_unix_time_from_system()-last_saved,OS.get_environment("NEONOCEAN_OFFLINE_LIFE")=="1")
 	return true
 func invoke(op: String,file_path: String) -> bool:

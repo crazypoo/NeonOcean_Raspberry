@@ -52,11 +52,11 @@ def validate_request(endpoint,raw):
         if not isinstance(command,dict) or set(command) not in ({"kind"},{"kind","frame"}):
             raise ValueError("settings envelope")
         kind=command["kind"]
-        if not isinstance(kind,str) or kind not in ("graphics","ecology","combat","mode","balance","software-status"):
+        if not isinstance(kind,str) or kind not in ("graphics","ecology","combat","mode","balance","lifetime","software-status"):
             raise ValueError("settings kind")
         if "frame" in command:
             frame=command["frame"]
-            length={"graphics":9,"ecology":9,"combat":7,"mode":7,"balance":7}.get(kind)
+            length={"graphics":9,"ecology":9,"combat":7,"mode":7,"balance":7,"lifetime":8}.get(kind)
             if length is None or not isinstance(frame,str) or len(frame)!=length*2:
                 raise ValueError("settings frame")
             command["frame"]=bytes.fromhex(frame)
