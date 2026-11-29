@@ -3,12 +3,24 @@ const Cache=preload("res://render/creature_cache.gd")
 const Geometry=preload("res://render/creature_geometry.gd")
 func _initialize() -> void:
 	var g=Geometry.new()
-	for shape in ["fish","shark","whale","dolphin","jelly","turtle","clownfish"]:
+	for shape in Cache.SHAPES+Geometry.REGIONAL_SHAPES:
 		for frame in range(12):
 			if g.shared_strokes(shape,frame,Color.WHITE).is_empty():
 				push_error("missing shared pose "+shape)
 				quit(1)
 				return
+	var catalog:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/species_visual_v2.json"))
+	var definitions:Array=JSON.parse_string(FileAccess.get_file_as_string("res://data/species.json"))
+	if catalog.species.size()!=definitions.size():
+		push_error("visual catalog coverage")
+		quit(1)
+		return
+	for spec in definitions:
+		var item:Dictionary=catalog.species.get(spec.id,{})
+		if item.get("shape")!=Geometry.visual_key(spec) or item.get("color")!=spec.color or item.get("scale")!=spec.scale:
+			push_error("visual catalog mismatch "+spec.id)
+			quit(1)
+			return
 	var cache=Cache.new()
 	for shape in Cache.SHAPES+Geometry.REGIONAL_SHAPES:
 		var strokes: Array[Dictionary]=g.generate(shape,0.5,3.0)

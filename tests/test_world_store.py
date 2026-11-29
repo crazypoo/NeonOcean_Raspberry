@@ -81,6 +81,18 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(ACK.unpack(d.handle("P",HEADER.pack(1,34,7)))[3],OK)
         self.assertEqual(json.loads(d.reply[2])["population"],1)
 
+    def test_visual_snapshot_list_and_detail(self):
+        data=sample()
+        v={"revision":2,"shape":"fish","color":"#55aaff","scale":0.48,"growth":0.6,
+           "appearance":{"pattern":"spots","accent":"#112233","finColor":"#FFFFFF"}}
+        data["world"]["visuals"]={UID:v}
+        self.store.save(data)
+        device=Device(self.root)
+        self.assertEqual(device.query({"op":"creatures"})["items"][0]["visual"],v)
+        self.assertEqual(device.query({"op":"individual","uuid":UID})["record"]["visual"],v)
+        self.assertNotIn("visual",device.query({"op":"lineage","uuid":UID})["record"])
+        self.store.save(sample())
+        self.assertNotIn("visual",Device(self.root).query({"op":"creatures"})["items"][0])
     def test_archive_transaction_backup_restore(self):
         dead="12345678-1234-4234-8234-123456789abd"
         data=sample()

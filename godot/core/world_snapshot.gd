@@ -1,6 +1,7 @@
 extends RefCounted
 ## JSON-safe explicit snapshot. Vector2 encoded as tagged arrays; RNG state as decimal string.
 const Life=preload("res://core/life_engine.gd")
+const Geometry=preload("res://render/creature_geometry.gd")
 const WORLD_FIELDS := ["creatures","foods","elapsed","consumed","next_id","installed_specs","current"]
 const LIFE_FIELDS := ["clock","accumulator","mode","time_scale","breeding_enabled","genetics_enabled","natural_death","mutation_rate","pairs","broods","lineage","births","deaths","mutations","events"]
 const ECO_FIELDS := ["clock","accumulator","water_accumulator","social_accumulator","hunt_cooldown","hunt_targets","pack_targets","guard_targets","detritus","oxygen","quality","nutrients","temperature","salinity","aeration","light","captures","cooperative_captures","scavenged","symbioses","predation_enabled","lethal_predation","territory_enabled","symbiosis_enabled","environment_enabled"]
@@ -70,6 +71,14 @@ static func archive_candidates(sim) -> Array:
 
 static func capture(sim,scenes) -> Dictionary:
 	var world:=capture_fields(sim,WORLD_FIELDS)
+	# Presentation metadata is derived at capture, never restored into simulation.
+	var visuals:Dictionary={}
+	for c in sim.creatures:
+		var v:Dictionary={"revision":2,"shape":Geometry.visual_key(c.spec),"color":"#"+Life.color_for(c).to_html(false),"scale":float(c.spec.scale),"growth":Life.size_factor(c)}
+		if c.spec.has("appearance"):
+			v["appearance"]=c.spec.appearance.duplicate(true)
+		visuals[c.uuid]=v
+	world["visuals"]=visuals
 	world.rng=str(sim.rng.state)
 	world.population_managed=encode(sim.population_managed)
 	world.population_revision=sim.population_revision

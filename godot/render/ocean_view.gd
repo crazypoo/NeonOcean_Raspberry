@@ -774,6 +774,8 @@ func _draw_creature(c: Dictionary,band: int=-1) -> void:
 		if not shared_draw.is_empty():
 			for stroke in shared_draw:
 				glow(stroke.points,stroke.color,float(stroke.width))
+			if not appearance.is_empty() and not Geometry.CREATOR_SHAPES.has(visual_shape):
+				_draw_custom_marks(shape,appearance,sin(float(frame)*TAU/12.0)*5.0)
 		else:
 			for stroke in geometry.generate(visual_shape,visual_time,wave,color):
 				glow(stroke.points,stroke.color,float(stroke.width))

@@ -7,12 +7,19 @@ static func visual_key(spec: Dictionary) -> String:
 	return key if REGIONAL_SHAPES.has(key) else str(spec.get("shape","fish"))
 
 # Canonical sampled poses also bundled byte-for-byte in the iOS creator.
-var shared: Dictionary={}
+static var shared: Dictionary={}
+static var shared_loaded:=false
+const CREATOR_SHAPES=["fish","shark","whale","dolphin","jelly","turtle","clownfish"]
 func shared_pose(shape:String,frame:int) -> Array:
-	if shared.is_empty():
-		var parsed=JSON.parse_string(FileAccess.get_file_as_string("res://data/creature_poses_v1.json"))
-		if parsed is Dictionary and parsed.get("version")==1:
+	if not shared_loaded:
+		shared_loaded=true
+		var parsed=JSON.parse_string(FileAccess.get_file_as_string("res://data/creature_poses_v2.json"))
+		if parsed is Dictionary and parsed.get("version")==2 and parsed.get("frames")==12:
 			shared=parsed.get("shapes",{})
+		else:
+			var legacy=JSON.parse_string(FileAccess.get_file_as_string("res://data/creature_poses_v1.json"))
+			if legacy is Dictionary and legacy.get("version")==1:
+				shared=legacy.get("shapes",{})
 	var frames: Array=shared.get(shape,[])
 	return frames[posmod(frame,12)] if frames.size()==12 else []
 

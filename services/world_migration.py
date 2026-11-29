@@ -114,6 +114,11 @@ def transform(a,b,uid,source_id,target_id):
     moving["offscreen_dt"]=0.0
     a["world"]["creatures"]=[x for x in a["world"]["creatures"] if x["uuid"]!=uid]
     b["world"]["creatures"].append(moving)
+    # Derived render metadata travels with this UUID; never retain stale source entries.
+    visual=a["world"].get("visuals",{}).pop(uid,None)
+    b["world"].get("visuals",{}).pop(uid,None)
+    if isinstance(visual,dict):
+        b["world"].setdefault("visuals",{})[uid]=visual
     b["life"]["lineage"][uid]=deepcopy(row)
     row["removed_at"]=a["life"]["clock"]
     row["migration_to"]=target_id

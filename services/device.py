@@ -118,6 +118,10 @@ class Device(Scenes):
                 elif isinstance(data.get("foodWeb"),dict):
                     reply["balance"]["foodWeb"]=data["foodWeb"]
             return reply
+        visuals=w.get("visuals",{})
+        def visual_fields(creature):
+            visual=visuals.get(creature["uuid"]) if isinstance(visuals,dict) else None
+            return {"visual":visual} if isinstance(visual,dict) else {}
         if op in ("individual","lineage"):
             uid=cmd.get("uuid")
             if not isinstance(uid,str) or len(uid)!=36:
@@ -129,6 +133,8 @@ class Device(Scenes):
                     record=store.archived_lineage(uid,data,result["snapshotId"])
                 finally:
                     store.close()
+            if op=="individual" and record is not None:
+                record=dict(record,**visual_fields(record))
             return dict(common,record=record)
         collections={"creatures":w["creatures"],"events":l["events"],"territories":t["sites"],"relations":list(s["relations"].values())}
         if op not in collections:
@@ -139,5 +145,5 @@ class Device(Scenes):
             raise ValueError("page")
         rows=collections[op]
         if op=="creatures":
-            rows=[{"uuid":c["uuid"],"species":c["spec"]["id"],"sex":c["sex"],"age":c["age_seconds"],"stage":c["stage"],"health":c["health"],"generation":c["generation"],"protected":c["protected"], **({"displayName":c["spec"]["displayName"]} if "displayName" in c["spec"] else {})} for c in rows]
+            rows=[{"uuid":c["uuid"],"species":c["spec"]["id"],"sex":c["sex"],"age":c["age_seconds"],"stage":c["stage"],"health":c["health"],"generation":c["generation"],"protected":c["protected"], **visual_fields(c), **({"displayName":c["spec"]["displayName"]} if "displayName" in c["spec"] else {})} for c in rows]
         return dict(common,total=len(rows),offset=offset,items=rows[offset:offset+limit])

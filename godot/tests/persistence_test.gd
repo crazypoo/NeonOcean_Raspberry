@@ -34,6 +34,10 @@ func _initialize() -> void:
 	var child_uid: String=child.uuid
 	var encoded:=JSON.stringify(Snapshot.capture(a,scenes),"",true,true)
 	var raw: Dictionary=JSON.parse_string(encoded)
+	check(raw.world.visuals.size()==a.creatures.size(),"visual metadata coverage")
+	var visual:Dictionary=raw.world.visuals[uid]
+	check(visual.color=="#"+Sim.Life.color_for(parent).to_html(false),"renderer color parity")
+	check(absf(float(visual.growth)-Sim.Life.size_factor(parent))<0.00001,"renderer growth parity")
 	var b=Sim.new()
 	b.setup(99)
 	check(Snapshot.restore(b,raw),"restore snapshot")

@@ -12,6 +12,7 @@ func _initialize() -> void:
 	var shapes:Array=Cache.SHAPES+Geometry.REGIONAL_SHAPES
 	shapes.sort()
 	var g=Geometry.new()
+	var legacy: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/creature_poses_v1.json"))
 	var result:Dictionary={}
 	for i in range(shapes.size()):
 		if i%6!=group:
@@ -19,7 +20,8 @@ func _initialize() -> void:
 		var shape:String=shapes[i]
 		var frames:Array=[]
 		for frame in range(12):
-			var sample:Array=g.shared_pose(shape,frame)
+			var legacy_frames:Array=legacy.shapes.get(shape,[])
+			var sample:Array=legacy_frames[frame] if legacy_frames.size()==12 else []
 			if not sample.is_empty():
 				frames.append(sample)
 				continue
