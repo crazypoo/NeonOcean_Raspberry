@@ -46,6 +46,7 @@ func _initialize() -> void:
 			check(sim.life.lineage.size()+sim.life.reserved_count()<=4096,"active lineage limit")
 			for key in b.stocks:
 				check(is_finite(float(b.stocks[key])) and float(b.stocks[key])>=0.0 and float(b.stocks[key])<=1000.0,"finite bounded stock")
+			print(JSON.stringify({"hour":int((step+1)/360),"population":sim.creatures.size(),"species":b.population(sim).size(),"births":sim.life.births,"deaths":sim.life.deaths,"deathCauses":b.deaths,"immigrants":b.immigrants,"quality":sim.ecology.quality,"oxygen":sim.ecology.oxygen,"nutrients":sim.ecology.nutrients,"stocks":b.stocks}))
 			check(not sim.creatures.is_empty(),"open natural ecology must retain life")
 			check(persistence.flush(),"durable checkpoint and archive")
 			if failed:

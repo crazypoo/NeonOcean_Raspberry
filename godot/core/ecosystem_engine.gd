@@ -568,7 +568,15 @@ func update_water(sim) -> void:
 	balance.withdraw_minerals(self,legacy_plant_uptake/Balance.MaterialLedger.SCALE,true)
 	var legacy_plant_oxygen:=0.0 if sim.life.mode=="natural" else float(plants)*0.12*clampf(light,0.0,1.0)
 	oxygen=clampf(oxygen+clampf(aeration,0.0,1.0)*2.0+legacy_plant_oxygen-float(animals)*0.025-decomposed*0.08,0.0,100.0)
-	quality=clampf(quality+0.8-waste_total()*0.035-nutrients*0.012,0.0,100.0)
+	if sim.life.mode=="natural":
+		# Open-water exchange exports actual mineral mass; closed worlds do not
+		# receive this sink. Nutrient concentration is a state, not accumulated damage.
+		if balance.migration_enabled and habitat.has_surface() and nutrients>35.0:
+			balance.withdraw_minerals(self,(nutrients-35.0)*0.03/Balance.MaterialLedger.SCALE,true,100.0)
+		var equilibrium:=clampf(100.0-maxf(0.0,nutrients-35.0)*0.65-minf(60.0,waste_total()*0.4),0.0,100.0)
+		quality=lerpf(quality,equilibrium,0.04)
+	else:
+		quality=clampf(quality+0.8-waste_total()*0.035-nutrients*0.012,0.0,100.0)
 	var stressor := maxf(0.0,40.0-oxygen)*0.05+maxf(0.0,45.0-quality)*0.04+maxf(0.0,absf(temperature-24.0)-4.0)*0.12+maxf(0.0,absf(salinity-35.0)-5.0)*0.1
 	for c in sim.creatures:
 		var impact: float=Balance.stressor(c,habitat.temperature_at(c.pos.y,temperature),salinity,habitat.oxygen_at(c.pos.y,oxygen),quality) if sim.life.mode=="natural" or habitat.active() else stressor

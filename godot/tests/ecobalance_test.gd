@@ -28,6 +28,23 @@ func _initialize() -> void:
 	check(b.production>0.0 and b.consumed>0.0,"production and uptake")
 	check(b.stocks.size()==6,"six resource stocks")
 	check(b.stock_imported==0.0,"closed policy forbids resource imports")
+	# High but stationary dissolved nutrients must not drive water quality to
+	# zero merely by repeated sampling; a closed system has no export sink.
+	var water=Sim.new()
+	water.setup(9)
+	water.life.set_mode("natural")
+	water.ecology.balance.migration_enabled=false
+	water.ecology.balance.mineralize(water.ecology,60.0/ water.ecology.Balance.MaterialLedger.SCALE)
+	var before:float=water.ecology.nutrients
+	for i in range(100):
+		water.ecology.update_water(water)
+	check(water.ecology.quality>65.0,"bounded concentration stress")
+	check(is_equal_approx(water.ecology.nutrients,before),"closed water no mineral export")
+	water.ecology.balance.migration_enabled=true
+	water.ecology.update_water(water)
+	check(water.ecology.nutrients<before,"open water mineral export")
+	var budget:Dictionary=water.ecology.balance.material.summary(water.creatures,water.ecology.nutrients,water.ecology.balance.stock_total(),water.ecology.waste_total())
+	check(absf(float(budget.residual))<0.005,"water exchange conserved")
 	var whale: Dictionary={}
 	for individual in sim.creatures:
 		if individual.spec.shape=="whale":

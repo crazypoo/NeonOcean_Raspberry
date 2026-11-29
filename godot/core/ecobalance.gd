@@ -515,10 +515,18 @@ func step(sim,eco) -> void:
 				c.illness=1.0
 				disease_cases+=1
 	if migration_enabled and int(clock)%60==0 and eco.habitat.has_surface():
-		# External current/larval input; explicitly accounted and optional.
+		# Finite open-water recruitment, sized to local food demand rather than
+		# a single 15-unit inflow that cannot sustain a large feeding guild.
+		var pressure:Dictionary={}
+		for c in sim.creatures:
+			var options:=stock_options(c.spec)
+			for key in options:
+				pressure[key]=float(pressure.get(key,0.0))+sqrt(biomass(c))/float(options.size())
 		for key in STOCK_KEYS:
-			if float(stocks[key])<80.0:
-				stock_imported+=grow(key,minf(15.0,80.0-float(stocks[key])))
+			var demand:float=float(pressure.get(key,0.0))
+			var target:=clampf(80.0+demand*2.0,80.0,220.0)
+			if float(stocks[key])<target:
+				stock_imported+=grow(key,minf(clampf(15.0+demand*1.5,15.0,60.0),target-float(stocks[key])))
 	var counts:=population(sim)
 	var definitions: Dictionary=sim.population_definitions()
 	for sid in definitions:
