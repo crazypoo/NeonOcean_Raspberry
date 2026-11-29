@@ -16,6 +16,12 @@ class ReleaseTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
+        # Isolate legacy policy paths; never touch a developer's real home.
+        env=patch.dict(os.environ,{"XDG_DATA_HOME":str(Path(self.tmp.name)/"data"),
+            "NEONOCEAN_SCENE_ROOT":str(Path(self.tmp.name)/"scenes"),
+            "NEONOCEAN_ECOLOGY_ROOT":str(Path(self.tmp.name)/"ecology")})
+        env.start()
+        self.addCleanup(env.stop)
         self.root=Path(self.tmp.name)/"release"
         self.root.mkdir()
         self.world=Path(self.tmp.name)/"world"
@@ -65,14 +71,14 @@ class ReleaseTests(unittest.TestCase):
     def test_failed_smoke_does_not_switch(self):
         self.queue()
         with patch.object(r,"smoke",side_effect=ValueError("bad smoke")):
-            with self.assertRaises(ValueError): r.activate(self.root,self.world,self.pub,{})
+            with self.assertRaises(ValueError): r.activate(self.root,self.world,self.pub,dict(os.environ))
         self.assertEqual((self.root/"current").resolve(),self.old)
         self.assertFalse((self.root/"trial.json").exists())
 
     def test_trial_power_loss_rollback_restores_world(self):
         self.queue()
         with patch.object(r,"smoke"):
-            j=r.activate(self.root,self.world,self.pub,{})
+            j=r.activate(self.root,self.world,self.pub,dict(os.environ))
         self.assertEqual((self.root/"current").resolve(),Path(j["new"]))
         with sqlite3.connect(self.world/"world.sqlite3") as db:
             db.execute("UPDATE fish SET id=99")
@@ -94,7 +100,7 @@ class ReleaseTests(unittest.TestCase):
         r.atomic(self.world/"worlds-v1.json",{"schemaVersion":1,"revision":3,"active":uid,"worlds":{"legacy":{} ,uid:{}}, "pending":None,"last":None})
         self.queue()
         with patch.object(r,"smoke"):
-            j=r.activate(self.root,self.world,self.pub,{})
+            j=r.activate(self.root,self.world,self.pub,dict(os.environ))
         self.assertEqual(j["worldId"],uid)
         self.assertEqual(set(j["worldBackups"]),{"legacy",uid})
         with sqlite3.connect(target/"world.sqlite3") as db: db.execute("UPDATE fish SET id=99")
@@ -122,7 +128,7 @@ class ReleaseTests(unittest.TestCase):
         r.atomic(self.world/"worlds-v1.json",{"schemaVersion":1,"revision":3,"active":uid,"worlds":{"legacy":{},uid:{}},"pending":None,"last":None})
         self.queue()
         with patch.object(r,"smoke"):
-            journal=r.activate(self.root,self.world,self.pub,{})
+            journal=r.activate(self.root,self.world,self.pub,dict(os.environ))
         self.assertEqual(set(journal["worldBackups"]),{"legacy",uid})
         for root in (self.world,target):
             store=WorldStore(root)
@@ -145,7 +151,7 @@ class ReleaseTests(unittest.TestCase):
         r.atomic(self.world/"worlds-v1.json",{"schemaVersion":1,"revision":3,"active":uid,"worlds":{"legacy":{},uid:{}},"pending":None,"last":None})
         self.queue()
         with patch.object(r,"smoke"):
-            j=r.activate(self.root,self.world,self.pub,{})
+            j=r.activate(self.root,self.world,self.pub,dict(os.environ))
         with sqlite3.connect(self.world/"world.sqlite3") as db: db.execute("UPDATE fish SET id=88")
         backup=self.root/"trial-worlds"/(uid+".sqlite3")
         valid=backup.read_bytes()
@@ -158,17 +164,60 @@ class ReleaseTests(unittest.TestCase):
         r.recover(self.root,self.world)
         with sqlite3.connect(self.world/"world.sqlite3") as db: self.assertEqual(db.execute("SELECT id FROM fish").fetchone()[0],7)
 
+    def test_trial_restores_policy_and_bootstrap_files(self):
+        import uuid
+        uid=str(uuid.uuid4())
+        target=self.world/"instances"/uid/"world"
+        target.mkdir(parents=True)
+        with sqlite3.connect(target/"world.sqlite3") as db:
+            db.execute("CREATE TABLE fish(id INTEGER)")
+            db.execute("INSERT INTO fish VALUES(42)")
+        r.atomic(self.world/"worlds-v1.json",{"schemaVersion":1,"revision":3,"active":"legacy","worlds":{"legacy":{}},"archived":{uid:{}},"pending":None,"last":None})
+        policy=Path(os.environ["NEONOCEAN_ECOLOGY_ROOT"])/"mode.json"
+        policy.parent.mkdir(parents=True)
+        policy.write_text('{"mode":"pet"}')
+        archived_policy=target.parent/"ecology"/"lifetime.json"
+        archived_policy.parent.mkdir()
+        archived_policy.write_text('{"timeScale":1}')
+        request=target/"bootstrap-request.json"
+        request.write_text('{"old":true}')
+        self.queue()
+        with patch.object(r,"smoke"):
+            j=r.activate(self.root,self.world,self.pub,dict(os.environ))
+        self.assertEqual(set(j["worldBackups"]),{"legacy",uid})
+        self.assertIn(uid+"/lifetime.json",j["configBackups"])
+        policy.write_text('{"mode":"natural"}')
+        archived_policy.unlink()
+        request.write_text('{"new":true}')
+        added=target.parent/"ecology"/"combat.json"
+        added.write_text("{}")
+        with sqlite3.connect(self.world/"world.sqlite3") as db: db.execute("UPDATE fish SET id=99")
+        backup=self.root/"trial-configs"/(uid+"/lifetime.json")
+        valid=backup.read_bytes()
+        backup.write_bytes(b"corrupt")
+        with self.assertRaisesRegex(ValueError,"config digest"):
+            r.recover(self.root,self.world)
+        with sqlite3.connect(self.world/"world.sqlite3") as db: self.assertEqual(db.execute("SELECT id FROM fish").fetchone()[0],99)
+        self.assertEqual(policy.read_text(),'{"mode":"natural"}')
+        backup.write_bytes(valid)
+        r.recover(self.root,self.world)
+        self.assertEqual(policy.read_text(),'{"mode":"pet"}')
+        self.assertEqual(archived_policy.read_text(),'{"timeScale":1}')
+        self.assertEqual(request.read_text(),'{"old":true}')
+        self.assertFalse(added.exists())
+        with sqlite3.connect(self.world/"world.sqlite3") as db: self.assertEqual(db.execute("SELECT id FROM fish").fetchone()[0],7)
+
     def test_pending_world_transition_blocks_software_trial(self):
         r.atomic(self.world/"worlds-v1.json",{"schemaVersion":1,"revision":1,"active":"legacy","worlds":{"legacy":{}},"pending":{},"last":{"state":"activating"}})
         self.queue()
         with patch.object(r,"smoke"):
-            with self.assertRaises(ValueError): r.activate(self.root,self.world,self.pub,{})
+            with self.assertRaises(ValueError): r.activate(self.root,self.world,self.pub,dict(os.environ))
         self.assertEqual((self.root/"current").resolve(),self.old)
 
     def test_commit_and_recovery_no_downgrade(self):
         self.queue(2)
         with patch.object(r,"smoke"):
-            j=r.activate(self.root,self.world,self.pub,{})
+            j=r.activate(self.root,self.world,self.pub,dict(os.environ))
         r.commit(self.root,j)
         r.recover(self.root,self.world)
         self.assertEqual((self.root/"current").resolve(),Path(j["new"]))
