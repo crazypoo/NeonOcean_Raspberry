@@ -555,12 +555,12 @@
       "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
     },
     "species_antarctic_silverfish_research": {
-      "organization": "Australian Government, State of the Environment",
-      "title": "Living environment: Antarctica",
-      "url": "https://soe.dcceew.gov.au/antarctica/environment/living-environment",
+      "organization": "Marine Ecology Progress Series",
+      "title": "State-dependent energy allocation in pelagic Antarctic silverfish: trade-off between winter reserves and buoyancy",
+      "url": "https://doi.org/10.3354/meps326269",
       "role": "research",
       "checkedAt": "2026-11-29",
-      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+      "use": "Peer-reviewed research on the species' midwater life and lipid-supported neutral buoyancy."
     },
     "species_arctic_char": {
       "organization": "Fisheries and Oceans Canada",
@@ -574,7 +574,7 @@
       "organization": "NOAA Fisheries",
       "title": "Arctic Cod: Age and Growth Research",
       "url": "https://www.fisheries.noaa.gov/resource/document/arctic-cod-boreogadus-saida-age-and-growth-research",
-      "role": "species-profile",
+      "role": "research",
       "checkedAt": "2026-11-29",
       "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
     },
@@ -937,6 +937,22 @@
       "role": "conservation",
       "checkedAt": "2026-11-29",
       "use": "Original summary of California-specific harvest rules; not a global extinction assessment."
+    },
+    "species_antarctic_silverfish_taxonomy": {
+      "organization": "Atlas of Living Australia / Australian Faunal Directory",
+      "title": "Pleuragramma antarcticum accepted taxon record",
+      "url": "https://bie.ala.org.au/species/https%3A/biodiversity.org.au/afd/taxa/7cedaf9b-a0b7-48b2-9c84-e07f6d9c857b",
+      "role": "taxonomy",
+      "checkedAt": "2026-11-29",
+      "use": "Accepted scientific name and taxonomic placement."
+    },
+    "species_arctic_cod_profile": {
+      "organization": "Government of Northwest Territories",
+      "title": "Arctic Cod: NWT Species Search",
+      "url": "https://www.gov.nt.ca/species-search/boreogadus-saida",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Species identification, Arctic habitat, feeding ecology and food-web role."
     }
   },
   "groups": {
@@ -1470,8 +1486,8 @@
       "group": "antarctic_fish",
       "kind": "species",
       "scientificName": "Pleuragramma antarcticum",
-      "source": "species_antarctic_silverfish",
-      "taxonomySource": "species_antarctic_silverfish",
+      "source": "species_antarctic_silverfish_taxonomy",
+      "taxonomySource": "species_antarctic_silverfish_taxonomy",
       "facts": {
         "habitat": {
           "en": "Lives in the cold Southern Ocean around Antarctica, including waters beneath coastal sea ice.",
@@ -1486,7 +1502,7 @@
       },
       "factSources": {
         "habitat": [
-          "species_antarctic_silverfish"
+          "species_antarctic_silverfish_research"
         ],
         "curiosity": [
           "species_antarctic_silverfish_research"
@@ -1579,8 +1595,8 @@
       "group": "bony_fish",
       "kind": "species",
       "scientificName": "Boreogadus saida",
-      "source": "species_arctic_cod",
-      "taxonomySource": "species_arctic_cod",
+      "source": "species_arctic_cod_profile",
+      "taxonomySource": "species_arctic_cod_profile",
       "facts": {
         "habitat": {
           "en": "A cold-water fish of Arctic and sub-Arctic seas, often living beneath or near sea ice.",
@@ -1600,10 +1616,10 @@
       },
       "factSources": {
         "habitat": [
-          "species_arctic_cod"
+          "species_arctic_cod_profile"
         ],
         "diet": [
-          "species_arctic_cod"
+          "species_arctic_cod_profile"
         ],
         "curiosity": [
           "species_arctic_cod"
