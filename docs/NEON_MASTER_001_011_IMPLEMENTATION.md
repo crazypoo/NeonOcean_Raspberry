@@ -53,3 +53,16 @@
 ### 部署和兼容性
 
 受管理世界的新固件需要配套新版 iOS 才能执行新的 scoped 写入，旧固件保留旧协议。归档感知 launcher 属于稳定启动层，不会随普通应用 OTA 自动替换；应在设备上停止服务，使用审核过的新版源码按 `deployment/install_user_service.sh` 流程更新，再启动并验收。本轮不发布 OTA，不改现有 release tag。
+
+
+## 2026-11-30 下一阶段：007 / 009 / 010 恢复与验收补丁
+
+- 007：Python `load(before=...)` 提供最多 3 个保留快照的逐个读取（不越过 migration_floor / recovery_floor）。Godot detached prepare 失败后才尝试较旧候选；已通过 Godot 的候选必须先经过 SQLite head CAS、原库耐久备份、谱系 archive epoch 分叉和新快照事务提交，再 adopt。正常回退限于初始化身份、种群 revision/receipt、生境策略和存活 UUID 集一致的候选；否则拒绝，需本地操作员针对日志中的确切 head / snapshot 批准。不代表最近的健康、年龄、饲料、生态进展完全无损。软件 trial 期间拒绝降级恢复，交由 launcher 回滚。恢复审计保留在 metadata，Device.status 与 iOS 首页可展示旧 head → source → promoted。已提交故障回归，仍需真实 Godot 验证，不能宣称全字段 schema parity。
+- 009：稳定 launcher 将所有 active / archived world DB、WAL 空间预算、已知场景/生态策略文件、bootstrap 请求纳入 trial 回滚；校验备份摘要与路径配置范围，先校验配置和所有 DB 后再恢复，trial journal 持续到整个回滚完成。配置以原环境路径恢复，若变更需先还原原环境。全局资源签名包、绑定、信任锚不纳入本次世界数据回滚。保留既有 WORLDSET=2 兼容标记，新增 TRIAL_CONFIG=1；服务和 iOS 会话及 UI 均阻止不满足条件的后续 managed OTA。新增 `deployment/update_stable_launcher.sh`，锁住 bootstrap.lock，拒绝未解决 trial、非法 Python 和 symlink，旧文件备份后 fsync + atomic replace。需设备本地明确更新，不自动替换。
+- 010：新增 Python 恢复 head/审批/迁移 floor/trial、归档策略文件完整回滚与损坏备份拒绝、launcher capability、7 项 launcher installer 测试。Godot workflow 在真实 SQLite restart 后注入 Python 结构可读但 Godot 拒绝的负资源库存，检查恢复分支与原库备份。iOS 增加 recovery history 解码校验测试。
+
+### 本轮实际执行
+隔离 Linux 环境，原样复制 `deployment/update_stable_launcher.sh`（Git blob SHA-1 `746d062e9413c6eaaf8952bd2c1174a60814a20e`），`bash -n` 通过；以临时模拟 launcher 源码执行 7 项实际 shell / 文件 / flock 测试：首次安装、更新备份、重复执行、运行中锁、未结束 trial、语法错误、symlink，7/7 OK。新增同类自动化用例保存在 `tests/test_stable_launcher.py`。这不是设备上的实际安装，也不是完整 OTA 试运行。当前仍无法 DNS 解析 GitHub 克隆，未能运行完整 Python/Godot/Xcode/真机测试；其余 fixture 只提交未执行。
+
+### 运维操作（不要在生产数据直接做故障注入）
+在已审核最新源码的树莓派仓库根目录，停止实际使用的用户服务，执行 `bash deployment/update_stable_launcher.sh`，启动原本使用的用户服务。若设备有自定义 NEONOCEAN_RELEASE_ROOT，执行时沿用实际配置。脚本拒绝未结束 trial，不删除原有签名密钥，不切换当前 app slot。先备份完整 world set。若 Godot 日志明确提示 renderer recovery blocked 并给出 head/snapshot，先核对备份及可能丢失的已确认操作，只有明确批准该具体候选时，才在该世界根目录创建 `renderer-recovery-approval.json`，内容为 `{"head":实际head,"snapshot":实际snapshot}`；重启后仅用于匹配该候选的一次恢复。不要猜测编号或自动批准。完整验收前不发布 OTA。
