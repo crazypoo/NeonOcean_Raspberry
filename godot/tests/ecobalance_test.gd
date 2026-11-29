@@ -44,6 +44,14 @@ func _initialize() -> void:
 	sim.ecology.clock=120.0
 	b.release_waste(animal,sim.ecology)
 	check(b.excretions>0 and b.fecal_mass>0 and sim.ecology.detritus.any(func(item:Dictionary)->bool: return item.get("kind")=="feces"),"fecal resource release")
+	var before_excretion: int=b.excretions
+	b.release_waste(animal,sim.ecology)
+	check(b.excretions==before_excretion,"excretion interval prevents duplicate emission")
+	var legacy: Dictionary=animal.duplicate(true)
+	legacy.stage="adult"
+	legacy.age_seconds=100000.0
+	sim.life.migrate_legacy_age(legacy)
+	check(float(legacy.age_seconds)<sim.life.profile(legacy)[2]*0.85 and legacy.uuid==animal.uuid,"legacy age migration retains identity and remaining lifespan")
 	b.set_flags(5)
 	b.stocks.forage=0.0
 	b.clock=50.0

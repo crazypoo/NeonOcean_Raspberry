@@ -201,6 +201,7 @@ func step(sim, dt: float = STEP) -> void:
 						balance.feed(c,amount)
 					else:
 						c.satiety=minf(100.0,float(c.satiety)+amount*4.0)
+						balance.queue_waste(c,amount*0.25)
 					break
 		detritus=detritus.filter(func(d: Dictionary) -> bool: return float(d.amount)>0.01)
 	social_accumulator+=dt
