@@ -456,12 +456,12 @@ class Application(dbus.service.Object):
                     if self.ota is not None and (self.ota.future is not None or self.ota.state.get("phase") in (1,2,3,4)):
                         raise ValueError("resource busy")
                     def execute(payload):
-                        data=target.command(payload)
+                        data=target.command(payload,owner=key)
                         return {"revision":target.state["revision"],"data":data,"requestId":command["requestId"]}
                     result.append(self.lan.writes.execute(key,command,execute))
                 else:
                     revision=target.state["revision"]
-                    data=target.command(command)
+                    data=target.command(command,owner=key)
                     if target.state["revision"]!=revision:
                         raise ValueError("read changed revision")
                     result.append({"revision":revision,"data":data})
