@@ -117,7 +117,42 @@ static func compatible(obj,data: Dictionary,fields: Array) -> bool:
 			return false
 	return true
 
+# Reject malformed encoded vectors before any decode or typed field assignment.
+static func valid_tree(value:Variant,depth:int=0) -> bool:
+	if depth>48:
+		return false
+	if value is float:
+		return is_finite(value)
+	if value is Dictionary:
+		if value.has("$vec2"):
+			var v:Variant=value["$vec2"]
+			if value.size()!=1 or not v is Array or v.size()!=2:
+				return false
+			for n in v:
+				if not (n is int or n is float) or not is_finite(float(n)):
+					return false
+			return true
+		for key in value:
+			if not valid_tree(value[key],depth+1):
+				return false
+	elif value is Array:
+		for item in value:
+			if not valid_tree(item,depth+1):
+				return false
+	return true
+
 static func restore(sim,data: Dictionary) -> bool:
+	if not valid_tree(data):
+		return false
+	# Validate the full restore on a detached simulation first. No mutation
+	# of the live instance is performed on a rejected candidate.
+	var candidate=sim.get_script().new()
+	candidate.bundled_region_specs=sim.bundled_region_specs.duplicate(true)
+	if not restore_in_place(candidate,data.duplicate(true)):
+		return false
+	return restore_in_place(sim,data.duplicate(true))
+
+static func restore_in_place(sim,data: Dictionary) -> bool:
 	if data.get("schemaVersion")!=1:
 		return false
 	var profile_version: Variant=data.get("lifeProfileVersion",1)
@@ -138,6 +173,8 @@ static func restore(sim,data: Dictionary) -> bool:
 	if not has_fields(w,WORLD_FIELDS+["rng"]) or not has_fields(l,LIFE_FIELDS+["rng"]) or not has_fields(e,ECO_FIELDS) or not has_fields(t,TERRITORY_FIELDS) or not data.social.get("relations") is Dictionary:
 		return false
 	if not w.creatures is Array or w.creatures.size()>100 or not l.lineage is Dictionary or l.lineage.size()>4096:
+		return false
+	if not w.rng is String or not l.rng is String or not w.rng.is_valid_int() or not l.rng.is_valid_int():
 		return false
 	if not compatible(sim,w,WORLD_FIELDS) or not compatible(sim.life,l,LIFE_FIELDS) or not compatible(sim.ecology,e,ECO_FIELDS) or not compatible(sim.ecology.territory,t,TERRITORY_FIELDS):
 		return false
@@ -188,7 +225,7 @@ static func restore(sim,data: Dictionary) -> bool:
 	var managed:Variant=w.get("population_managed",{})
 	var receipts:Variant=w.get("population_receipts",{})
 	var rev:Variant=w.get("population_revision",0)
-	if not managed is Dictionary or managed.size()>128 or not receipts is Dictionary or receipts.size()>32 or not (rev is int or rev is float) or not is_finite(float(rev)) or rev<0 or rev>2147483646:
+	if not managed is Dictionary or managed.size()>128 or not receipts is Dictionary or receipts.size()>32 or not (rev is int or rev is float) or not is_finite(float(rev)) or rev!=int(rev) or rev<0 or rev>2147483646:
 		return false
 	var policy:Variant=w.get("habitat_policy","strict")
 	if not policy is String or not sim.HABITAT_POLICIES.has(policy):
@@ -251,7 +288,6 @@ static func restore(sim,data: Dictionary) -> bool:
 	var material:Variant=data.get("balance",{}).get("materialLedger")
 	if not sim.ecology.balance.material.restore(material,sim.creatures,float(sim.ecology.nutrients),sim.ecology.balance.stock_total(),sim.ecology.waste_total()):
 		return false
-	sim.life.reconcile_reproductive_policy(sim)
 	sim.bootstrap_config=bootstrap.duplicate(true)
 	if not sim.ecology.habitat.restore(data.get("regionalEnvironment"),str(bootstrap.get("config",{}).get("biomeId",""))):
 		return false
@@ -263,6 +299,7 @@ static func restore(sim,data: Dictionary) -> bool:
 		if not sim.ecology.habitat.column.restore(column,sim.ecology.habitat.bands(),float(sim.ecology.nutrients)):
 			return false
 	sim.ecology.sync_region(sim)
+	sim.life.reconcile_reproductive_policy(sim)
 	# Old shape-based transient goals are never restored into the new policy.
 	sim.ecology.hunt_targets.clear()
 	sim.ecology.pack_targets.clear()
