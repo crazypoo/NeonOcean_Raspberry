@@ -205,6 +205,10 @@ func _process(delta: float) -> void:
 			ecology_poll_timer=0.0
 			poll_ecology()
 		feeding_ipc.poll()
+		if persistence.failed:
+			push_error("World persistence uncertain; stopping without another save")
+			get_tree().quit(1)
+			return
 		bootstrap_timer+=maintenance_debt
 		if not sim.world_ready and persistence.enabled and bootstrap_timer>=0.5:
 			bootstrap_timer=0.0
