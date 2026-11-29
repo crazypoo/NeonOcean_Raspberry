@@ -49,6 +49,14 @@ jobs:
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:|world store .* failed' /tmp/world-second.log; then exit 1; fi
           python3 -c 'import os; from services.world_store import WorldStore; s=WorldStore(os.environ["NEONOCEAN_WORLD_ROOT"]); d=s.load(); assert d["snapshotId"]>=2; assert d["data"]["world"]["creatures"][0]["uuid"]==open("/tmp/first-uuid").read(); s.close(); print("SQLite restart round trip: PASS")'
 
+          # Python accepts a structurally valid snapshot with a renderer-only
+          # invalid ecology stock. Godot must select the prior candidate,
+          # persist a new recovery branch, and leave an original DB backup.
+          python3 -c 'import os; from services.world_store import WorldStore; s=WorldStore(os.environ["NEONOCEAN_WORLD_ROOT"]); old=s.load(); d=old["data"]; d["balance"]["stocks"]["krill"]=-1; head=s.save(d); open("/tmp/neon-recovery-head","w").write(str(head)); s.close()'
+          "$GODOT" --headless --path godot --quit-after 30 2>&1 | tee /tmp/world-recovery.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:|world store .* failed' /tmp/world-recovery.log; then exit 1; fi
+          python3 -c 'import os; from pathlib import Path; from services.world_store import WorldStore; root=Path(os.environ["NEONOCEAN_WORLD_ROOT"]); s=WorldStore(root); d=s.load(); r=d["rendererRecovery"]; assert r["head"]==int(open("/tmp/neon-recovery-head").read()); assert d["snapshotId"]>=r["promoted"]>r["head"]>r["from"]; assert d["data"]["balance"]["stocks"]["krill"]>=0; assert list((root/"backups").glob("before-renderer-recovery-*.sqlite3")); s.close(); print("Cross-layer recovery: PASS")'
+
       - name: Supervisor graceful signal and persistent restart
         run: |
           set -euo pipefail
