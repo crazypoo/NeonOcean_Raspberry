@@ -34,7 +34,7 @@ func _initialize() -> void:
 	sim.life.set_mode("natural")
 	sim.ecology.balance.set_flags(5)
 	var b=sim.ecology.balance
-	var initial_count:=sim.creatures.size()
+	var initial_count:int=sim.creatures.size()
 	for frame in range(9000):
 		sim.tick()
 	check(sim.creatures.size()+sim.life.reserved_count()<=100,"full motion 300 seconds capacity")
