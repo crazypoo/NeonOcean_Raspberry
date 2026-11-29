@@ -42,6 +42,7 @@ func start(simulation,scene_engine) -> bool:
 	if not Snapshot.restore(sim,raw.data):
 		failed=true
 		return false
+	prune_archived(raw.data.get("archiveCandidates",[]) if raw.data.has("archiveEpoch") else [])
 	sim.introduce_combat_species()
 	restored=true
 	recovered=bool(raw.recovered)
@@ -70,7 +71,14 @@ func write_snapshot(data: Dictionary) -> Dictionary:
 	file.close()
 	var ok:=invoke("save",file_path)
 	DirAccess.remove_absolute(file_path)
-	return {"ok":ok,"ms":Time.get_ticks_msec()-started,"at":Time.get_unix_time_from_system()}
+	return {"ok":ok,"ms":Time.get_ticks_msec()-started,"at":Time.get_unix_time_from_system(),"archived":data.get("archiveCandidates",[]) if ok else []}
+
+func prune_archived(ids: Array) -> void:
+	# Snapshot worker only returns candidates after successful SQLite COMMIT.
+	for uid in ids:
+		var row: Dictionary=sim.life.lineage.get(uid,{})
+		if not row.is_empty() and (row.get("death_at")!=null or row.get("removed_at")!=null):
+			sim.life.lineage.erase(uid)
 
 func reap(block: bool=false) -> void:
 	if worker==null or (not block and worker.is_alive()):
@@ -80,6 +88,7 @@ func reap(block: bool=false) -> void:
 	last_duration_ms=int(result.ms)
 	if result.ok:
 		last_saved=float(result.at)
+		prune_archived(result.get("archived",[]))
 	else:
 		save_errors+=1
 
@@ -108,6 +117,7 @@ func flush() -> bool:
 	last_duration_ms=int(result.ms)
 	if result.ok:
 		last_saved=float(result.at)
+		prune_archived(result.get("archived",[]))
 	else:
 		save_errors+=1
 	return bool(result.ok)

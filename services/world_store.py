@@ -10,6 +10,7 @@ import os
 import sqlite3
 import sys
 import time
+import uuid
 from pathlib import Path
 from .neonpack import canonical, strict_json, atomic_json
 
@@ -36,6 +37,11 @@ def validate(data):
     reserved=sum(x["count"] for x in l["pairs"]+l["broods"])
     if reserved<0 or len(ids)+reserved>100 or len(l["lineage"])+reserved>4096:
         raise ValueError("reserved capacity")
+    candidates=data.get("archiveCandidates",[])
+    if not isinstance(candidates,list) or len(candidates)>256 or any(not isinstance(uid,str) or uid in ids or uid not in l["lineage"] or (l["lineage"][uid].get("death_at") is None and l["lineage"][uid].get("removed_at") is None) for uid in candidates):
+        raise ValueError("archive candidates")
+    if len(set(candidates))!=len(candidates) or any(uid in brood.get("parents",[]) for uid in candidates for brood in l["broods"]):
+        raise ValueError("archive reservation")
     raw=canonical(data)
     if len(raw)>MAX_BYTES:
         raise ValueError("snapshot too large")
@@ -71,18 +77,45 @@ class WorldStore:
             if version==1:
                 self.db.execute("CREATE TABLE IF NOT EXISTS metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL)")
                 version=2
+            self.db.execute("CREATE TABLE IF NOT EXISTS lineage_archive(epoch TEXT NOT NULL, uuid TEXT NOT NULL, snapshot_id INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(epoch,uuid))")
             self.db.execute("PRAGMA user_version="+str(version))
     def close(self):
         self.db.close()
-    def save(self,data,now=None):
-        raw=validate(data)
-        digest=hashlib.sha256(raw).hexdigest()
+    def save(self,data,now=None,archive_source=None):
         now=time.time() if now is None else now
         with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            data=dict(data)
+            row=self.db.execute("SELECT value FROM metadata WHERE key='archive_epoch'").fetchone()
+            epoch=uuid.uuid4().hex if archive_source is not None or not row else row[0]
+            if "archiveCandidates" in data or archive_source is not None:
+                data["archiveEpoch"]=epoch
+                self.db.execute("INSERT OR REPLACE INTO metadata VALUES('archive_epoch',?)",(epoch,))
+            raw=validate(data)
+            digest=hashlib.sha256(raw).hexdigest()
             cur=self.db.execute("INSERT INTO snapshots(saved_at,payload,digest) VALUES(?,?,?)",(now,raw,digest))
+            sid=cur.lastrowid
+            if archive_source is not None:
+                source,old_epoch,old_sid=archive_source
+                if old_epoch and source.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='lineage_archive'").fetchone():
+                    for uid,payload,digest in source.execute("SELECT uuid,payload,digest FROM lineage_archive WHERE epoch=? AND snapshot_id<=?",(old_epoch,old_sid)):
+                        if hashlib.sha256(payload).hexdigest()!=digest:
+                            raise ValueError("archive digest mismatch")
+                        self.db.execute("INSERT INTO lineage_archive VALUES(?,?,?,?,?)",(epoch,uid,sid,payload,digest))
+            for uid in data.get("archiveCandidates",[]):
+                payload=canonical(data["life"]["lineage"][uid])
+                self.db.execute("INSERT OR IGNORE INTO lineage_archive VALUES(?,?,?,?,?)",(epoch,uid,sid,payload,hashlib.sha256(payload).hexdigest()))
             self.db.execute("DELETE FROM snapshots WHERE id NOT IN (SELECT id FROM snapshots ORDER BY id DESC LIMIT ?)",(RETAIN,))
-            self.db.execute("INSERT OR REPLACE INTO metadata VALUES('last_snapshot',?)",(str(cur.lastrowid),))
-        return cur.lastrowid
+            self.db.execute("INSERT OR REPLACE INTO metadata VALUES('last_snapshot',?)",(str(sid),))
+        return sid
+    def archived_lineage(self,uid,data,snapshot_id):
+        epoch=data.get("archiveEpoch")
+        if not isinstance(epoch,str) or not self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='lineage_archive'").fetchone():
+            return None
+        row=self.db.execute("SELECT payload,digest FROM lineage_archive WHERE epoch=? AND uuid=? AND snapshot_id<=?",(epoch,uid,snapshot_id)).fetchone()
+        if row is None or hashlib.sha256(row[0]).hexdigest()!=row[1]:
+            return None
+        return strict_json(row[0])
     def automatic_backup(self):
         last=self.db.execute("SELECT value FROM metadata WHERE key='last_backup'").fetchone()
         now=time.time()
@@ -123,16 +156,17 @@ class WorldStore:
         if source==self.path.resolve():
             raise ValueError("backup must differ from live database")
         with sqlite3.connect(source.as_uri()+"?mode=ro",uri=True) as db:
-            rows=db.execute("SELECT payload,digest FROM snapshots ORDER BY id DESC").fetchall()
-        for raw,digest in rows:
-            if len(raw)<=MAX_BYTES and hashlib.sha256(raw).hexdigest()==digest:
-                data=strict_json(raw)
-                validate(data)
-                return self.save(data)
+            rows=db.execute("SELECT id,payload,digest FROM snapshots ORDER BY id DESC").fetchall()
+            for sid,raw,digest in rows:
+                if len(raw)<=MAX_BYTES and hashlib.sha256(raw).hexdigest()==digest:
+                    data=strict_json(raw)
+                    validate(data)
+                    return self.save(data,archive_source=(db,data.get("archiveEpoch"),sid))
         raise ValueError("no valid backup snapshot")
     def reset(self):
         with self.db:
             self.db.execute("DELETE FROM snapshots")
+            self.db.execute("DELETE FROM lineage_archive")
             self.db.execute("DELETE FROM metadata")
 
 def main():

@@ -80,3 +80,20 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(ACK.unpack(d.handle("P",DATA.pack(1,33,7,0)+body))[3],OK)
         self.assertEqual(ACK.unpack(d.handle("P",HEADER.pack(1,34,7)))[3],OK)
         self.assertEqual(json.loads(d.reply[2])["population"],1)
+
+    def test_archive_transaction_backup_restore(self):
+        dead="12345678-1234-4234-8234-123456789abd"
+        data=sample()
+        data["life"]["lineage"][dead]={"uuid":dead,"children":[],"parents":[],"death_at":10}
+        data["archiveCandidates"]=[dead]
+        self.store.save(data)
+        data["archiveCandidates"]=[]
+        del data["life"]["lineage"][dead]
+        self.store.save(data)
+        self.assertEqual(Device(self.root).query({"op":"lineage","uuid":dead})["record"]["death_at"],10)
+        backup=self.root/"archive.sqlite3"
+        self.store.backup(backup)
+        self.store.reset()
+        self.store.restore(backup)
+        self.assertEqual(Device(self.root).query({"op":"lineage","uuid":dead})["record"]["death_at"],10)
+        self.assertEqual(self.store.load()["data"]["world"]["creatures"][0]["uuid"],UID)

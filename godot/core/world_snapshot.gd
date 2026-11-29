@@ -41,6 +41,32 @@ static func capture_fields(obj,fields: Array) -> Dictionary:
 		result[field]=encode(obj.get(field))
 	return result
 
+static func archive_candidates(sim) -> Array:
+	var result: Array=[]
+	if sim.life.lineage.size()<512:
+		return result
+	var keep: Dictionary={}
+	for c in sim.creatures:
+		keep[c.uuid]=true
+		for parent in c.parents:
+			keep[parent]=true
+	for brood in sim.life.broods:
+		for parent in brood.parents:
+			keep[parent]=true
+	var last_species: Dictionary={}
+	for uid in sim.life.lineage:
+		var row: Dictionary=sim.life.lineage[uid]
+		last_species[row.species_id]=uid
+	for uid in last_species.values():
+		keep[uid]=true
+	for uid in sim.life.lineage:
+		var row: Dictionary=sim.life.lineage[uid]
+		if not keep.has(uid) and (row.get("death_at")!=null or row.get("removed_at")!=null):
+			result.append(uid)
+			if result.size()>=256:
+				break
+	return result
+
 static func capture(sim,scenes) -> Dictionary:
 	var world:=capture_fields(sim,WORLD_FIELDS)
 	world.rng=str(sim.rng.state)
@@ -49,7 +75,7 @@ static func capture(sim,scenes) -> Dictionary:
 	world.population_receipts=encode(sim.population_receipts)
 	var life:=capture_fields(sim.life,LIFE_FIELDS)
 	life.rng=str(sim.life.rng.state)
-	return {"schemaVersion":1,"balance":sim.ecology.balance.state(),"world":world,"life":life,"ecology":capture_fields(sim.ecology,ECO_FIELDS),"territory":capture_fields(sim.ecology.territory,TERRITORY_FIELDS),"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(sim.ecology.social.relations)},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
+	return {"schemaVersion":1,"archiveCandidates":archive_candidates(sim),"balance":sim.ecology.balance.state(),"world":world,"life":life,"ecology":capture_fields(sim.ecology,ECO_FIELDS),"territory":capture_fields(sim.ecology.territory,TERRITORY_FIELDS),"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(sim.ecology.social.relations)},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
 
 static func has_fields(data: Dictionary,fields: Array) -> bool:
 	for field in fields:

@@ -55,12 +55,29 @@ class Device(Scenes):
         w,l,e,t,s=(data[k] for k in ("world","life","ecology","territory","social"))
         common={"available":True,"snapshotId":result["snapshotId"],"savedAt":result["savedAt"],"recovered":result["recovered"]}
         if op=="status":
-            return dict(common,population=len(w["creatures"]),births=l["births"],deaths=l["deaths"],mutations=l["mutations"],mode=l["mode"],timeScale=l["time_scale"],scene=data["scene"]["active"],oxygen=e["oxygen"],quality=e["quality"],nutrients=e["nutrients"],broods=len(l["broods"]),territories=len(t["sites"]),relations=len(s["relations"]))
+            reply=dict(common,population=len(w["creatures"]),births=l["births"],deaths=l["deaths"],mutations=l["mutations"],mode=l["mode"],timeScale=l["time_scale"],scene=data["scene"]["active"],oxygen=e["oxygen"],quality=e["quality"],nutrients=e["nutrients"],broods=len(l["broods"]),territories=len(t["sites"]),relations=len(s["relations"]))
+            balance=data.get("balance")
+            if isinstance(balance,dict) and isinstance(balance.get("stocks"),dict):
+                counts={}
+                for creature in w["creatures"]:
+                    sid=creature["spec"]["id"]
+                    counts[sid]=counts.get(sid,0)+1
+                reply["balance"]={k:balance[k] for k in ("stocks","clock","production","recycling","consumed","respiration","immigrants","deathCauses","diseaseCases") if k in balance}
+                reply["balance"]["speciesCounts"]=counts
+                reply["balance"]["history"]=balance.get("history",[])[-24:]
+                reply["balance"]["extinct"]=sorted(balance.get("extinct",{}))
+            return reply
         if op in ("individual","lineage"):
             uid=cmd.get("uuid")
             if not isinstance(uid,str) or len(uid)!=36:
                 raise ValueError("uuid")
             record=l["lineage"].get(uid) if op=="lineage" else next((c for c in w["creatures"] if c["uuid"]==uid),None)
+            if record is None and op=="lineage":
+                store=WorldStore(self.root,readonly=True)
+                try:
+                    record=store.archived_lineage(uid,data,result["snapshotId"])
+                finally:
+                    store.close()
             return dict(common,record=record)
         collections={"creatures":w["creatures"],"events":l["events"],"territories":t["sites"],"relations":list(s["relations"].values())}
         if op not in collections:

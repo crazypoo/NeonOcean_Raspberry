@@ -112,7 +112,7 @@ func _initialize() -> void:
 	var pair := isolate(mode_sim,"neon_fish",2)
 	var old: Dictionary = pair[0]
 	var protected: Dictionary = pair[1]
-	old.age_seconds = float(Life.profile(old)[2])
+	old.age_seconds = float(Life.profile(old)[2])*1.2
 	protected.age_seconds = old.age_seconds
 	protected.protected = true
 	steps(mode_sim,1)
