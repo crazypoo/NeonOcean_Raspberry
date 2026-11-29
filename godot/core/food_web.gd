@@ -68,10 +68,10 @@ const DIET := {
 	"adelie_penguin":["neon_fish","clownfish","seychelles_anemonefish","seahorse","pacific_sardine","atlantic_herring","atlantic_mackerel","indian_mackerel","arctic_cod","antarctic_silverfish","capelin","squid","giant_squid","antarctic_squid","krill","antarctic_krill","crystal_krill"],
 	"chinstrap_penguin":["neon_fish","clownfish","seychelles_anemonefish","seahorse","pacific_sardine","atlantic_herring","atlantic_mackerel","indian_mackerel","arctic_cod","antarctic_silverfish","capelin","squid","giant_squid","antarctic_squid","krill","antarctic_krill","crystal_krill"],
 	"gentoo_penguin":["neon_fish","clownfish","seychelles_anemonefish","seahorse","pacific_sardine","atlantic_herring","atlantic_mackerel","indian_mackerel","arctic_cod","antarctic_silverfish","capelin","squid","giant_squid","antarctic_squid","krill","antarctic_krill","crystal_krill"],
-	"sea_turtle":["jellyfish","moon_jelly","seaweed","kelp"],
+	"sea_turtle":["jellyfish","moon_jelly","seaweed","kelp","seagrass"],
 	"green_sea_turtle":["seagrass","seaweed","kelp"],
-	"dugong":["seagrass","seaweed","kelp"],
-	"hawksbill_turtle":["jellyfish","moon_jelly","sea_anemone"],
+	"dugong":["seagrass"],
+	"hawksbill_turtle":["sea_anemone","jellyfish","moon_jelly"],
 	"squid":["neon_fish","clownfish","seychelles_anemonefish","seahorse","pacific_sardine","atlantic_herring","atlantic_mackerel","indian_mackerel","arctic_cod","antarctic_silverfish","capelin","shrimp","giant_tiger_prawn","northern_shrimp","krill","antarctic_krill","crystal_krill"],
 	"giant_squid":["neon_fish","clownfish","seychelles_anemonefish","seahorse","pacific_sardine","atlantic_herring","atlantic_mackerel","indian_mackerel","arctic_cod","antarctic_silverfish","capelin","shrimp","giant_tiger_prawn","northern_shrimp","krill","antarctic_krill","crystal_krill"],
 	"antarctic_squid":["neon_fish","clownfish","seychelles_anemonefish","seahorse","pacific_sardine","atlantic_herring","atlantic_mackerel","indian_mackerel","arctic_cod","antarctic_silverfish","capelin","shrimp","giant_tiger_prawn","northern_shrimp","krill","antarctic_krill","crystal_krill"],
@@ -111,7 +111,7 @@ const DIET := {
 	"arctic_char":["neon_fish","clownfish","seychelles_anemonefish","seahorse","pacific_sardine","atlantic_herring","atlantic_mackerel","indian_mackerel","arctic_cod","antarctic_silverfish","capelin","shrimp","giant_tiger_prawn","northern_shrimp","squid","giant_squid","antarctic_squid","krill","antarctic_krill","crystal_krill"],
 	"antarctic_toothfish":["neon_fish","clownfish","seychelles_anemonefish","seahorse","pacific_sardine","atlantic_herring","atlantic_mackerel","indian_mackerel","arctic_cod","antarctic_silverfish","capelin","shrimp","giant_tiger_prawn","northern_shrimp","squid","giant_squid","antarctic_squid","krill","antarctic_krill","crystal_krill"],
 	"mackerel_icefish":["neon_fish","clownfish","seychelles_anemonefish","seahorse","pacific_sardine","atlantic_herring","atlantic_mackerel","indian_mackerel","arctic_cod","antarctic_silverfish","capelin","shrimp","giant_tiger_prawn","northern_shrimp","squid","giant_squid","antarctic_squid","krill","antarctic_krill","crystal_krill"],
-	"west_indian_ocean_coelacanth":["neon_fish","clownfish","seychelles_anemonefish","seahorse","pacific_sardine","atlantic_herring","atlantic_mackerel","indian_mackerel","arctic_cod","antarctic_silverfish","capelin","shrimp","giant_tiger_prawn","northern_shrimp","squid","giant_squid","antarctic_squid","krill","antarctic_krill","crystal_krill"],
+	"west_indian_ocean_coelacanth":["squid","giant_squid","shrimp","neon_fish","deep_sea_anglerfish"],
 	"deep_sea_anglerfish":["neon_fish","clownfish","seychelles_anemonefish","seahorse","pacific_sardine","atlantic_herring","atlantic_mackerel","indian_mackerel","arctic_cod","antarctic_silverfish","capelin","shrimp","giant_tiger_prawn","northern_shrimp","squid","giant_squid","antarctic_squid","krill","antarctic_krill","crystal_krill"],
 	"wolf_eel":["crab","hermit_crab","japanese_spider_crab","american_lobster","caribbean_spiny_lobster","sea_snail","queen_conch","giant_clam","atlantic_sea_scallop","sea_urchin","shrimp","giant_tiger_prawn","northern_shrimp"],
 	"california_sheephead":["crab","hermit_crab","japanese_spider_crab","american_lobster","caribbean_spiny_lobster","sea_snail","queen_conch","giant_clam","atlantic_sea_scallop","sea_urchin","shrimp","giant_tiger_prawn","northern_shrimp"],
@@ -215,7 +215,7 @@ const FEEDING_KIND := {
 	"crown_of_thorns":"predation",
 	"deep_sea_brittle_star":"detritus",
 	"sea_cucumber":"detritus",
-	"tube_worm":"detritus",
+	"tube_worm":"unsupported",
 	"jellyfish":"predation",
 	"moon_jelly":"predation",
 	"sea_anemone":"predation",
@@ -290,3 +290,10 @@ static func interaction(a:String,b:String) -> String:
 	return ""
 static func region_allows(biome:String,sid:String) -> bool:
 	return biome.is_empty() or (REGIONS.has(biome) and REGIONS[biome].has(sid))
+
+static func edge_kind(a:Dictionary,b:Dictionary) -> String:
+	if producer(b): return "grazing"
+	if filter_feeder(a): return "filter"
+	return "predation"
+static func region_pair(biome:String,a:Dictionary,b:Dictionary) -> bool:
+	return region_allows(biome,str(a.get("id",""))) and region_allows(biome,str(b.get("id","")))

@@ -9,6 +9,7 @@ const Grid = preload("res://core/spatial_grid.gd")
 const Balance = preload("res://core/ecobalance.gd")
 const FoodWeb = preload("res://core/food_web.gd")
 var balance=Balance.new()
+var biome_id:String=""
 const DIET := {
 	"fish":["zoo"],"clownfish":["zoo"],"seahorse":["krill","zoo"],
 	"shark":["fish","clownfish","krill","squid","seal"],
@@ -159,6 +160,7 @@ var symbiosis_enabled: bool = true
 var environment_enabled: bool = true
 
 func reset() -> void:
+	biome_id=""
 	balance.reset()
 	combat.reset()
 	social.reset()
@@ -196,7 +198,7 @@ static func dangerous(predator: Dictionary, prey: Dictionary) -> bool:
 	return eats(predator,prey) and not filter_feeder(predator.spec) and not FoodWeb.producer(prey.spec) and not Behavior.ANCHORED.has(predator.spec.shape)
 
 func add_waste(pos: Vector2, amount: float,kind: String="detritus") -> void:
-	if not environment_enabled or amount<=0.0:
+	if not environment_enabled or not is_finite(amount) or not pos.is_finite() or amount<=0.0:
 		return
 	if detritus.size()>=MAX_DETRITUS:
 		nutrients = minf(100.0,nutrients+amount*0.3)
@@ -220,11 +222,17 @@ static func encounter_allowed(a:Dictionary,b:Dictionary) -> bool:
 		return true
 	return Balance.biomass(b)<=Balance.biomass(a)*4.0
 
+func sync_region(sim) -> void:
+	biome_id=str(sim.bootstrap_config.get("config",{}).get("biomeId",""))
+
+func eligible_encounter(a:Dictionary,b:Dictionary) -> bool:
+	return FoodWeb.region_pair(biome_id,a.spec,b.spec) and encounter_allowed(a,b)
+
 func closest_target(c: Dictionary, candidates: Array, radius: float) -> Dictionary:
 	var best: Dictionary = {}
 	var distance := radius*radius
 	for other in candidates:
-		if not encounter_allowed(c,other) or float(other.health)<=0.0:
+		if not eligible_encounter(c,other) or float(other.health)<=0.0:
 			continue
 		var d: float = c.pos.distance_squared_to(other.pos)
 		if d<distance:
@@ -235,7 +243,7 @@ func closest_target(c: Dictionary, candidates: Array, radius: float) -> Dictiona
 func steering(c: Dictionary, live: Dictionary) -> Dictionary:
 	if predation_enabled and not hunt_cooldown.has(c.uuid) and hunt_targets.has(c.uuid):
 		var other: Dictionary = live.get(hunt_targets[c.uuid],{})
-		if not other.is_empty() and encounter_allowed(c,other):
+		if not other.is_empty() and eligible_encounter(c,other):
 			var target: Vector2 = other.pos
 			if pack_targets.has(c.uuid):
 				target += Vector2(0.0,float(pack_targets[c.uuid].flank)*sin(clock*0.9))
@@ -271,6 +279,7 @@ func tick(sim, dt: float) -> void:
 		step(sim,STEP)
 
 func step(sim, dt: float = STEP) -> void:
+	sync_region(sim)
 	if sim.life.mode=="view":
 		return
 	clock+=dt
@@ -361,7 +370,7 @@ func plan_hunts(sim, live: Dictionary) -> void:
 		var diet: Array=diet_for(c.spec)
 		for j in grid.nearby(c.pos,180.0):
 			var other: Dictionary=sim.creatures[j]
-			if not diet.has(other.spec.id) or float(other.health)<=0.0 or not combat.can_target(c,other,live) or not encounter_allowed(c,other):
+			if not diet.has(other.spec.id) or float(other.health)<=0.0 or not combat.can_target(c,other,live) or not eligible_encounter(c,other):
 				continue
 			var d: float=c.pos.distance_squared_to(other.pos)
 			if d<best:
@@ -381,7 +390,7 @@ func plan_hunts(sim, live: Dictionary) -> void:
 		for ally in orcas:
 			if ally.uuid==leader.uuid or assigned.has(ally.uuid):
 				continue
-			if ally.pos.distance_to(leader.pos)<210.0 and ally.pos.distance_to(target.pos)<220.0 and encounter_allowed(ally,target):
+			if ally.pos.distance_to(leader.pos)<210.0 and ally.pos.distance_to(target.pos)<220.0 and eligible_encounter(ally,target):
 				team.append(ally)
 		if team.size()<2:
 			continue
@@ -400,18 +409,19 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 			continue
 		var predator: Dictionary = live[uid]
 		var prey: Dictionary = live.get(hunt_targets[uid],{})
-		if prey.is_empty() or not eats(predator,prey) or combat.recovering(predator,clock) or not combat.can_target(predator,prey,live) or not encounter_allowed(predator,prey):
+		if prey.is_empty() or not eats(predator,prey) or combat.recovering(predator,clock) or not combat.can_target(predator,prey,live) or not eligible_encounter(predator,prey):
 			continue
 		var reach := 22.0+minf(35.0,float(predator.spec.scale)*12.0)
 		if predator.pos.distance_to(prey.pos)>reach:
 			continue
 		# At most one capture per prey per ecology step, including cooperative hunts.
-		var lethal: bool = sim.life.mode=="natural" and lethal_predation and sim.life.natural_death and not prey.protected
+		var grazing:bool=FoodWeb.edge_kind(predator.spec,prey.spec)=="grazing"
+		var lethal: bool = sim.life.mode=="natural" and lethal_predation and sim.life.natural_death and not prey.protected and not grazing
 		var damage := 45.0 if filter_feeder(predator.spec) or FoodWeb.producer(prey.spec) else 26.0+float(predator.genome.boldness)*12.0
 		var members: Array[Dictionary] = [predator]
 		if pack_targets.has(uid):
 			for ally_id in pack_targets:
-				if ally_id!=uid and live.has(ally_id) and not hunt_cooldown.has(ally_id) and not combat.recovering(live[ally_id],clock) and hunt_targets.get(ally_id)==prey.uuid and encounter_allowed(live[ally_id],prey) and live[ally_id].pos.distance_to(prey.pos)<reach+30.0:
+				if ally_id!=uid and live.has(ally_id) and not hunt_cooldown.has(ally_id) and not combat.recovering(live[ally_id],clock) and hunt_targets.get(ally_id)==prey.uuid and eligible_encounter(live[ally_id],prey) and live[ally_id].pos.distance_to(prey.pos)<reach+30.0:
 					members.append(live[ally_id])
 		if combat.is_large_encounter(predator,prey):
 			if combat.requires_pack(predator,prey) and members.size()<2:
@@ -430,6 +440,10 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 				balance.queue_waste(member,0.2)
 			elif lethal and float(prey.health)<=0.0:
 				balance.capture(member,prey,1.0/float(members.size()))
+			elif grazing and FoodWeb.producer(prey.spec):
+				# Harvest background producer stock, not free biomass or a killed plant.
+				var stock:String="phyto" if prey.spec.id in ["phytoplankton","ice_algae","marine_diatoms","marine_dinoflagellates"] else "seaweed"
+				balance.feed(member,balance.take(stock,minf(0.6,Balance.biomass(prey)*0.1)/float(members.size())))
 			member.energy=maxf(0.0,float(member.energy)-4.0)
 			social.observe(member,prey,"predator",clock)
 		captures+=1
@@ -471,6 +485,8 @@ func update_social(sim, live: Dictionary) -> void:
 				social.observe(a,b,"school",clock)
 			if not symbiosis_enabled:
 				continue
+			if not FoodWeb.region_pair(biome_id,a.spec,b.spec):
+				continue
 			var relation:=FoodWeb.interaction(a.spec.id,b.spec.id)
 			var clown:bool=relation=="mutualism"
 			var cleaner:bool=relation=="cleaning" and d<65.0
@@ -488,7 +504,10 @@ func update_social(sim, live: Dictionary) -> void:
 					c.health=minf(100.0,float(c.health)+0.25)
 				if cleaner:
 					var shrimp: Dictionary = a if a.spec.id=="shrimp" else b
-					shrimp.satiety=minf(100.0,float(shrimp.satiety)+1.5)
+					if sim.life.mode=="natural":
+						balance.feed(shrimp,balance.take("benthos",0.04))
+					else:
+						shrimp.satiety=minf(100.0,float(shrimp.satiety)+1.5)
 				if announce:
 					symbioses+=1
 					sim.life.emit(sim,"creature.eco.symbiosis",a,"Friends",{"partner":b.uuid})

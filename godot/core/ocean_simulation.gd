@@ -187,6 +187,11 @@ func population_definitions() -> Dictionary:
 # association and temperature, not the client's location.
 var regional_catalog
 func regional_available(sid: String) -> bool:
+	if not Ecology.FoodWeb.DIET.has(sid):
+		# Custom resources remain manually addable; never infer wild prey.
+		return true
+	if not Ecology.FoodWeb.region_allows(str(bootstrap_config.get("config",{}).get("biomeId","")),sid):
+		return false
 	if not Ecology.Balance.REGIONAL_PROFILES.has(sid):
 		return true
 	var p: Array=Ecology.Balance.REGIONAL_PROFILES[sid]
@@ -200,7 +205,7 @@ func regional_available(sid: String) -> bool:
 			regional_catalog=null
 			return false
 	var b: Dictionary=regional_catalog.biome(str(bootstrap_config.config.biomeId))
-	return b.get("availableSpecies",[]).has(sid)
+	return b.get("availableSpecies",[]).has(sid) or b.get("visitorSpecies",[]).has(sid) or b.get("seedPopulation",{}).has(sid)
 
 func population_catalog(after:String="") -> Dictionary:
 	var definitions:=population_definitions()
@@ -410,6 +415,7 @@ func tick(dt: float = STEP) -> void:
 	schooling.clear()
 	escape.clear()
 	eligible.clear()
+	ecology.sync_region(self)
 	var hunting: bool=life.mode!="view" and ecology.predation_enabled and ecology.combat.intensity>0
 	var ids: Array=[]
 	var n:=creatures.size()
@@ -466,7 +472,15 @@ func tick(dt: float = STEP) -> void:
 	neighbor_solver.species_ids=species_ids
 	neighbor_solver.diets=shape_diets
 	neighbor_solver.species_diets=true
-	neighbor_solver.threat_rows=shape_diets
+	neighbor_solver.threat_rows=[]
+	# Immutable directed index rows, computed before any individual moves.
+	for i in range(n):
+		var threats:Dictionary={}
+		if hunting and predators[i] and hungry[i] and creatures[i].stage!="juvenile" and float(creatures[i].energy)>=20.0 and not ecology.hunt_cooldown.has(creatures[i].uuid) and not ecology.combat.recovering(creatures[i],ecology.clock):
+			for j in grid.cached_nearby(positions[i],165.0):
+				if i!=j and ecology.eligible_encounter(creatures[i],creatures[j]) and ecology.combat.can_target(creatures[i],creatures[j],live):
+					threats[j]=true
+		neighbor_solver.threat_rows.append(threats)
 	neighbor_solver.predators=predators
 	neighbor_solver.hungry=hungry
 	neighbor_solver.schooling=schooling
@@ -574,14 +588,14 @@ func tick(dt: float = STEP) -> void:
 						target_index=native_motion.kernel.nearest_prey(index)
 					else:
 						for j in grid.cached_nearby(p,180.0):
-							if j==index or species_ids[j]==species_ids[index] or not Ecology.encounter_allowed(c,creatures[j]) or not ecology.combat.can_target(c,creatures[j],live):
+							if j==index or species_ids[j]==species_ids[index] or not ecology.eligible_encounter(c,creatures[j]) or not ecology.combat.can_target(c,creatures[j],live):
 								continue
 							var dist: float=p.distance_squared_to(positions[j])
 							if dist<closest:
 								closest=dist
 								target_index=j
 					pursuit_cache[c.uuid]=target_index
-				if target_index>=0 and target_index<creatures.size() and Ecology.encounter_allowed(c,creatures[target_index]) and ecology.combat.can_target(c,creatures[target_index],live):
+				if target_index>=0 and target_index<creatures.size() and ecology.eligible_encounter(c,creatures[target_index]) and ecology.combat.can_target(c,creatures[target_index],live):
 					desired=(positions[target_index]-p).normalized()*speed*1.3
 					c.action="pursuit"
 				pursuit_us+=Time.get_ticks_usec()-pursuit_started

@@ -611,9 +611,9 @@ func record_death(sim, c: Dictionary, cause: String) -> void:
 	deaths+=1
 	if mode=="natural":
 		sim.ecology.balance.record_death(c,cause)
-		sim.ecology.add_waste(c.pos,Balance.biomass(c)*(0.35 if cause=="predation" else 1.0)+float(c.get("gut_waste",0.0)))
+		sim.ecology.add_waste(c.pos,Balance.biomass(c)*(0.35 if cause=="predation" else 1.0)+float(c.get("gut_waste",0.0)),"carcass")
 	else:
-		sim.ecology.add_waste(c.pos,5.0)
+		sim.ecology.add_waste(c.pos,5.0,"carcass")
 
 func death_reason(c: Dictionary,old: bool,eco) -> String:
 	if old:

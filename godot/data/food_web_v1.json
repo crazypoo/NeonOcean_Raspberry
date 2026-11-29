@@ -1374,7 +1374,8 @@
       "jellyfish",
       "moon_jelly",
       "seaweed",
-      "kelp"
+      "kelp",
+      "seagrass"
     ],
     "green_sea_turtle": [
       "seagrass",
@@ -1382,14 +1383,12 @@
       "kelp"
     ],
     "dugong": [
-      "seagrass",
-      "seaweed",
-      "kelp"
+      "seagrass"
     ],
     "hawksbill_turtle": [
+      "sea_anemone",
       "jellyfish",
-      "moon_jelly",
-      "sea_anemone"
+      "moon_jelly"
     ],
     "squid": [
       "neon_fish",
@@ -1928,26 +1927,11 @@
       "crystal_krill"
     ],
     "west_indian_ocean_coelacanth": [
-      "neon_fish",
-      "clownfish",
-      "seychelles_anemonefish",
-      "seahorse",
-      "pacific_sardine",
-      "atlantic_herring",
-      "atlantic_mackerel",
-      "indian_mackerel",
-      "arctic_cod",
-      "antarctic_silverfish",
-      "capelin",
-      "shrimp",
-      "giant_tiger_prawn",
-      "northern_shrimp",
       "squid",
       "giant_squid",
-      "antarctic_squid",
-      "krill",
-      "antarctic_krill",
-      "crystal_krill"
+      "shrimp",
+      "neon_fish",
+      "deep_sea_anglerfish"
     ],
     "deep_sea_anglerfish": [
       "neon_fish",
@@ -2154,7 +2138,7 @@
     "crown_of_thorns": "predation",
     "deep_sea_brittle_star": "detritus",
     "sea_cucumber": "detritus",
-    "tube_worm": "detritus",
+    "tube_worm": "unsupported",
     "jellyfish": "predation",
     "moon_jelly": "predation",
     "sea_anemone": "predation",
