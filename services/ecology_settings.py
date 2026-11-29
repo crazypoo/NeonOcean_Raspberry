@@ -75,3 +75,32 @@ class EcologySettings:
         except (OSError,ValueError): pass
         def count(k): return max(0,min(65535,int(h.get(k,0))))
         return struct.pack("<BBIBBBHHH",1,d["intensity"],d["revision"],int(h.get("combatRevision")==d["revision"] and h.get("combatIntensity")==d["intensity"]),int(bool(h.get("combatEnabled"))),int(bool(h)),count("combatStrikes"),count("combatDefenses"),count("combatInterventions"))
+
+    def read_mode(self):
+        path=self.root/"mode.json"
+        try:
+            if path.stat().st_size<=1024:
+                d=json.loads(path.read_text())
+                if (isinstance(d,dict) and set(d)=={"revision","mode"} and type(d["revision"]) is int and 0<=d["revision"]<=0xffffffff and type(d["mode"]) is int and d["mode"] in (0,1,2)):
+                    return d
+        except (OSError,ValueError): pass
+        return {"revision":0,"mode":255} # legacy: follow scene until explicitly chosen
+    def write_mode(self,raw):
+        if len(raw)!=7 or raw[:2]!=b"\x01\x01" or raw[2]>2:
+            raise ValueError("mode command format")
+        rev=int.from_bytes(raw[3:7],"little")
+        if rev!=self.read_mode()["revision"] or rev==0xffffffff:
+            raise ValueError("stale mode revision")
+        atomic_json(self.root/"mode.json",{"revision":rev+1,"mode":raw[2]})
+    def mode_status(self):
+        d=self.read_mode()
+        h={}
+        try:
+            p=self.runtime/"health.json"
+            if p.stat().st_size<=8192 and time.time()-p.stat().st_mtime<8:
+                value=json.loads(p.read_text())
+                if isinstance(value,dict): h=value
+        except (OSError,ValueError): pass
+        actual={"view":0,"pet":1,"natural":2}.get(h.get("lifeMode"),255)
+        applied=int(actual!=255 and h.get("modeRevision")==d["revision"] and (d["mode"]==255 or actual==d["mode"]))
+        return struct.pack("<BBIBBB",1,d["mode"],d["revision"],applied,actual,int(actual!=255))

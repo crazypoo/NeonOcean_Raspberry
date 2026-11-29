@@ -13,6 +13,9 @@ var timer := 0.0
 var manual_id := ""
 var last_key := ""
 var revision: int = 0
+var mode_revision: int=0
+var mode_override: String=""
+var mode_path: String=""
 var missing: Array[String] = []
 var transition: float = 1.0
 var previous_background := Color("#02070c")
@@ -29,6 +32,10 @@ func start(simulation) -> void:
 	var ota_root := OS.get_environment("NEONOCEAN_OTA_ROOT")
 	if not ota_root.is_empty():
 		ota_path=ota_root.path_join("registry.json")
+	var ecology_root:=OS.get_environment("NEONOCEAN_ECOLOGY_ROOT")
+	if not ecology_root.is_empty():
+		mode_path=ecology_root.path_join("mode.json")
+	poll_mode()
 	refresh()
 
 func read_json(file_path: String, limit: int) -> Dictionary:
@@ -41,6 +48,7 @@ func read_json(file_path: String, limit: int) -> Dictionary:
 	return raw if raw is Dictionary else {}
 
 func poll(delta: float) -> void:
+	poll_mode()
 	transition=minf(1.0,transition+delta*2.0)
 	timer+=delta
 	if timer>=1.0:
@@ -123,9 +131,7 @@ func apply(scene: Dictionary) -> void:
 	sim.ecology.salinity=float(e.salinity)
 	sim.ecology.aeration=float(e.aeration)
 	sim.ecology.light=float(e.light)
-	sim.life.set_mode(r.mode)
-	sim.life.breeding_enabled=bool(r.breeding) and r.mode!="view"
-	sim.life.genetics_enabled=bool(r.genetics) and r.mode!="view"
+	apply_life_mode(r)
 	sim.ecology.predation_enabled=r.predation
 	sim.ecology.lethal_predation=r.lethal
 	sim.ecology.territory_enabled=r.territory
@@ -171,6 +177,28 @@ func apply(scene: Dictionary) -> void:
 		spec.count=maxi(0,int(active.population[id])-n)
 		sim._spawn_species(spec)
 	print("NeonOcean scene applied ",active.id," missing species ",missing.size())
+
+# Only changes life policy; never reapply population/decorations or reset a world.
+func apply_life_mode(r: Dictionary) -> void:
+	var effective: String=mode_override if not mode_override.is_empty() else str(r.mode)
+	sim.life.set_mode(effective)
+	sim.life.breeding_enabled=bool(r.breeding) and effective!="view"
+	sim.life.genetics_enabled=bool(r.genetics) and effective!="view"
+
+func poll_mode(force: bool=false) -> void:
+	var d:=read_json(mode_path,1024)
+	var next: Variant=d.get("mode")
+	var rev: Variant=d.get("revision")
+	if not (next is int or next is float) or not (rev is int or rev is float):
+		return
+	if not is_finite(float(next)) or not is_finite(float(rev)) or next!=int(next) or rev!=int(rev) or next<0 or next>2 or rev<0 or rev>4294967295:
+		return
+	if not force and int(rev)==mode_revision and not mode_override.is_empty():
+		return
+	mode_override=["view","pet","natural"][int(next)]
+	mode_revision=int(rev)
+	if not active.is_empty():
+		apply_life_mode(active.rules)
 
 func background() -> Color:
 	if visual.is_empty():

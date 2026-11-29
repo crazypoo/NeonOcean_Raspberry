@@ -54,5 +54,20 @@ func _initialize() -> void:
 	check(Scenes.scheduled_id(schedule,700,"mixed_ocean")=="classic","schedule daytime")
 	engine.cycle()
 	check(not engine.manual_id.is_empty() and sim.life.lineage.has(uid),"local scene cycle preserves identity")
+	# The owner override changes only policy, retaining the living world and scene.
+	var count_before_mode: int=sim.creatures.size()
+	var key_before_mode: String=engine.last_key
+	engine.mode_override="natural"
+	engine.apply_life_mode(engine.active.rules)
+	check(sim.life.mode=="natural" and sim.life.natural_death and sim.creatures.size()==count_before_mode and engine.last_key==key_before_mode,"mode override retains population and scene")
+	engine.manual_id="classic"
+	engine.refresh()
+	check(sim.life.mode=="natural" and sim.life.lineage.has(uid),"scene switch retains global mode")
+	engine.mode_override="view"
+	engine.apply_life_mode(engine.active.rules)
+	check(sim.life.mode=="view" and not sim.life.breeding_enabled and not sim.life.natural_death,"view mode pauses life")
+	engine.mode_override="pet"
+	engine.apply_life_mode(engine.active.rules)
+	check(sim.life.mode=="pet" and not sim.life.natural_death,"pet mode disables natural death")
 	print("scene engine tests: ","PASS" if failures==0 else "FAIL")
 	quit(0 if failures==0 else 1)

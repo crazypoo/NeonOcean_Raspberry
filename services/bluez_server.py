@@ -67,6 +67,7 @@ ECO_SERVICE="8d7e0070-6b5a-4c99-a110-4e454f4e0001"
 ECO_CONTROL="8d7e0071-6b5a-4c99-a110-4e454f4e0001"
 ECO_STATUS="8d7e0072-6b5a-4c99-a110-4e454f4e0001"
 ECO_COMBAT="8d7e0073-6b5a-4c99-a110-4e454f4e0001"
+ECO_MODE="8d7e0074-6b5a-4c99-a110-4e454f4e0001"
 LAN_SERVICE="8d7e0080-6b5a-4c99-a110-4e454f4e0001"
 LAN_TICKET="8d7e0081-6b5a-4c99-a110-4e454f4e0001"
 LAN_WRITE="8d7e0082-6b5a-4c99-a110-4e454f4e0001"
@@ -179,8 +180,8 @@ class Characteristic(Object):
             if not 0<=offset<=len(data):
                 raise InvalidArgs("offset")
             return byte_array(data[offset:])
-        if self.role=="ecology_combat":
-            data=self.app.ecology_settings.combat_status()
+        if self.role in ("ecology_combat","ecology_mode"):
+            data=self.app.ecology_settings.mode_status() if self.role=="ecology_mode" else self.app.ecology_settings.combat_status()
             offset=int(options.get("offset",0))
             if offset>len(data):
                 raise InvalidArgs("invalid offset")
@@ -211,9 +212,9 @@ class Characteristic(Object):
         owner = self.app.authorize(options,self.role)
         if int(options.get("offset", 0)) or options.get("prepare-authorize"):
             raise NotPermitted("prepared/offset writes unsupported")
-        if self.role=="ecology_combat":
+        if self.role in ("ecology_combat","ecology_mode"):
             try:
-                self.app.ecology_settings.write_combat(raw)
+                (self.app.ecology_settings.write_mode if self.role=="ecology_mode" else self.app.ecology_settings.write_combat)(raw)
             except (ValueError,OSError) as exc:
                 raise NotPermitted(str(exc)) from exc
             return
@@ -370,6 +371,7 @@ class Application(dbus.service.Object):
                 Characteristic(self,0,ECO_CONTROL,["write","encrypt-write"],"ecology_control",service),
                 Characteristic(self,1,ECO_STATUS,["read","encrypt-read"],"ecology_status",service),
                 Characteristic(self,2,ECO_COMBAT,["read","write","encrypt-read","encrypt-write"],"ecology_combat",service),
+                Characteristic(self,3,ECO_MODE,["read","write","encrypt-read","encrypt-write"],"ecology_mode",service),
             ])
 
     def enable_lan(self,runtime):
@@ -397,7 +399,7 @@ class Application(dbus.service.Object):
                 path,key=self.lan.tickets.resolve(token)
                 role={"device":"device_control","events":"device_control","resource-data":"ota_data"}.get(endpoint,"scene_control")
                 if endpoint=="settings":
-                    role={"graphics":"graphics_control","ecology":"ecology_control","combat":"ecology_combat","software-status":"software_status"}[command["kind"]]
+                    role={"graphics":"graphics_control","ecology":"ecology_control","combat":"ecology_combat","mode":"ecology_mode","software-status":"software_status"}[command["kind"]]
                 if self.lan.tickets.independent(path):
                     self.authorize_lan(path,key,role,passive=endpoint=="events")
                 else:
@@ -413,7 +415,7 @@ class Application(dbus.service.Object):
                     raise ValueError("busy")
                 if endpoint=="settings":
                     kind=command["kind"]
-                    target={"graphics":self.graphics,"ecology":self.ecology_settings,"combat":self.ecology_settings,"software-status":self.software}[kind]
+                    target={"graphics":self.graphics,"ecology":self.ecology_settings,"combat":self.ecology_settings,"mode":self.ecology_settings,"software-status":self.software}[kind]
                     if target is None:
                         raise ValueError("setting unavailable")
                     if "frame" in command:
@@ -423,8 +425,8 @@ class Application(dbus.service.Object):
                             raise ValueError("resource busy")
                         if self.scenes and self.scenes.transfer and self.scenes.clock()-self.scenes.transfer["last"]<=60:
                             raise ValueError("scene busy")
-                        (target.write_combat if kind=="combat" else target.write)(command["frame"])
-                    value=target.combat_status() if kind=="combat" else target.status()
+                        ({"combat":target.write_combat,"mode":target.write_mode}[kind] if kind in ("combat","mode") else target.write)(command["frame"])
+                    value=target.mode_status() if kind=="mode" else target.combat_status() if kind=="combat" else target.status()
                     result.append({"status":value.hex()})
                     return False
                 if endpoint=="resource-data":
