@@ -8,6 +8,7 @@ from pathlib import Path
 from .scenes import Scenes
 from .world_store import WorldStore, SCHEMA
 from . import ocean_catalog, food_web
+from .neonpack import ENGINE
 
 class Device(Scenes):
     def __init__(self,root):
@@ -40,7 +41,7 @@ class Device(Scenes):
                 raise ValueError("bootstrap unavailable")
             return self.bootstrap.status()
         if op=="info":
-            return {"protocol":1,"resourceEngine":"1.3.0","databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":["status","creatures","individual","lineage","events","territories","relations","diagnostics","ocean_catalog","ocean_biomes","ocean_biome","food_web","food_web_extended"]+(["bootstrap_status","bootstrap_preview","bootstrap_confirm"] if self.bootstrap else [])+(["world_list","world_preview","world_create","world_switch"] if self.worlds else [])}
+            return {"protocol":1,"resourceEngine":".".join(map(str,ENGINE)),"databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":["status","creatures","individual","lineage","events","territories","relations","diagnostics","ocean_catalog","ocean_biomes","ocean_biome","food_web","food_web_extended"]+(["bootstrap_status","bootstrap_preview","bootstrap_confirm"] if self.bootstrap else [])+(["world_list","world_preview","world_create","world_switch"] if self.worlds else [])}
         if op=="diagnostics":
             from deployment.diagnostics import collect
             result=collect()

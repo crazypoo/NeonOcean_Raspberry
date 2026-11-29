@@ -25,7 +25,7 @@ from .feeding import Feeding, ack, VERSION, BEGIN, STREAM, END
 from .ipc import EngineClient
 from .scenes import Scenes
 from .device import Device
-from .ota import OTA, MAX_FRAME, DATA as OTA_DATA, BEGIN as OTA_BEGIN, QUERY as OTA_QUERY, VERIFY as OTA_VERIFY, INSTALL as OTA_INSTALL, CANCEL as OTA_CANCEL, SELECT as OTA_SELECT, ACK_FRAME as OTA_ACK_FRAME, CATALOG as OTA_CATALOG, SELECT_CATALOG as OTA_SELECT_CATALOG
+from .ota import OTA, MAX_FRAME, DATA as OTA_DATA, BEGIN as OTA_BEGIN, QUERY as OTA_QUERY, VERIFY as OTA_VERIFY, INSTALL as OTA_INSTALL, CANCEL as OTA_CANCEL, SELECT as OTA_SELECT, ACK_FRAME as OTA_ACK_FRAME, CATALOG as OTA_CATALOG, SELECT_CATALOG as OTA_SELECT_CATALOG, CREATOR_CHUNK, CREATOR_COMMIT, CREATOR_REVOKE
 
 BLUEZ = "org.bluez"
 OM = "org.freedesktop.DBus.ObjectManager"
@@ -253,7 +253,7 @@ class Characteristic(Object):
             self.app.scene_status.publish(self.app.scenes.handle(self.app.transaction_owner,raw,self.app.feeding.active is not None))
             return
         if self.role in ("ota_control", "ota_data"):
-            permitted = (OTA_DATA,) if self.role == "ota_data" else (OTA_BEGIN, OTA_QUERY, OTA_VERIFY, OTA_INSTALL, OTA_CANCEL, OTA_SELECT, OTA_CATALOG, OTA_SELECT_CATALOG)
+            permitted = (OTA_DATA,) if self.role == "ota_data" else (OTA_BEGIN, OTA_QUERY, OTA_VERIFY, OTA_INSTALL, OTA_CANCEL, OTA_SELECT, OTA_CATALOG, OTA_SELECT_CATALOG, CREATOR_CHUNK, CREATOR_COMMIT, CREATOR_REVOKE)
             if raw[1] not in permitted:
                 raise InvalidArgs("opcode on wrong OTA characteristic")
             self.app.feeding.expire()
@@ -643,8 +643,8 @@ def main():
     parser.add_argument("--ota-public-key", default=os.getenv("NEONOCEAN_OTA_PUBLIC_KEY", ""))
     parser.add_argument("--ota-creator-public-key", default=os.getenv("NEONOCEAN_OTA_CREATOR_PUBLIC_KEY", ""))
     args = parser.parse_args()
-    if args.ota_creator_public_key and (not args.ota_public_key or not os.path.isfile(args.ota_creator_public_key)):
-        parser.error("creator OTA key requires the official resource key and an existing creator public key")
+    if args.ota_creator_public_key and not os.path.isfile(args.ota_creator_public_key):
+        parser.error("creator OTA key file missing")
     if args.allow_address and not re.fullmatch(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", args.allow_address):
         parser.error("set an explicitly paired and trusted phone identity address")
     logging.basicConfig(level=logging.INFO)
@@ -653,10 +653,11 @@ def main():
     bus = dbus.SystemBus()
     loop = GLib.MainLoop()
     ota = None
-    if args.ota_public_key:
-        if not args.ota_root or not os.path.isfile(args.ota_public_key):
-            parser.error("OTA requires a resource directory and existing public key")
-        ota = OTA(args.ota_root, args.ota_public_key, args.ota_creator_public_key or None)
+    if args.ota_public_key and not os.path.isfile(args.ota_public_key):
+        logging.warning("Resource OTA official key missing; owner creator authorization remains available")
+        args.ota_public_key=""
+    if not args.ota_root and not args.allow_address:
+        args.ota_root=str(Path.home()/".local/share/neonocean/ota")
     scene_root=os.getenv("NEONOCEAN_SCENE_ROOT","")
     scenes=Scenes(scene_root,args.ota_root or None,engine=client) if scene_root else None
     world_root=os.getenv("NEONOCEAN_WORLD_ROOT","")
@@ -676,6 +677,11 @@ def main():
             parser.error("use deployment/run_ble_preview.sh for pairing display")
         root=os.getenv("NEONOCEAN_BINDING_ROOT",str(Path.home()/".local/share/neonocean/binding"))
         binding=Binding(root)
+    if args.ota_root and (binding or args.ota_public_key or args.ota_creator_public_key):
+        ota=OTA(args.ota_root,args.ota_public_key or None,args.ota_creator_public_key or None,binding=binding)
+        logging.info("Resource OTA enabled (owner authorization: %s; official key: %s)",bool(binding),bool(args.ota_public_key))
+    else:
+        logging.warning("Resource OTA disabled: resource root or trust policy unavailable")
     def changed():
         nonlocal last_screen,last_pairable
         if binding:
@@ -783,6 +789,8 @@ def main():
                     binding.open()
                 elif time.monotonic()<reset_until:
                     candidate=binding.candidate
+                    if ota is not None and not ota.reset_owner():
+                        return True
                     app.revoke_bonds(binding.reset())
                     if candidate:
                         try:

@@ -31,6 +31,7 @@ class Binding:
             self.db.execute("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY,value TEXT NOT NULL)")
             self.db.execute("CREATE TABLE IF NOT EXISTS phones(slot INTEGER PRIMARY KEY,identity TEXT UNIQUE NOT NULL,role INTEGER NOT NULL CHECK(role IN (1,2)))")
             self.db.execute("CREATE TABLE IF NOT EXISTS family_policy(identity TEXT PRIMARY KEY,feed INTEGER NOT NULL CHECK(feed IN (0,1)))")
+            self.db.execute("CREATE TABLE IF NOT EXISTS creator_key(identity TEXT PRIMARY KEY,raw BLOB NOT NULL CHECK(length(raw)=32))")
             self.db.execute("INSERT OR IGNORE INTO meta VALUES('device_id',?)",(str(uuid.uuid4()),))
         self.device_id=uuid.UUID(self.db.execute("SELECT value FROM meta WHERE key='device_id'").fetchone()[0])
         self.clock=clock
@@ -150,9 +151,27 @@ class Binding:
             self.db.execute("DELETE FROM family_policy WHERE identity=?",(target[1],))
             self.db.execute("DELETE FROM phones WHERE slot=?",(slot,))
         return target[1]
+    def creator_key(self,actor):
+        if self.role(actor)[1]!=2:
+            raise ValueError("owner required")
+        row=self.db.execute("SELECT raw FROM creator_key WHERE identity=?",(actor,)).fetchone()
+        return bytes(row[0]) if row else None
+    def authorize_creator(self,actor,raw):
+        if type(raw) is not bytes or len(raw)!=32 or raw==bytes(32):
+            raise ValueError("invalid creator key")
+        old=self.creator_key(actor)
+        if old is not None and old!=raw:
+            raise ValueError("revoke existing creator key first")
+        with self.db:
+            self.db.execute("INSERT OR IGNORE INTO creator_key VALUES(?,?)",(actor,raw))
+    def revoke_creator(self,actor):
+        self.creator_key(actor)
+        with self.db:
+            self.db.execute("DELETE FROM creator_key WHERE identity=?",(actor,))
     def reset(self):
         keys=[r[1] for r in self.phones()]
         with self.db:
+            self.db.execute("DELETE FROM creator_key")
             self.db.execute("DELETE FROM family_policy")
             self.db.execute("DELETE FROM phones")
         self.close()

@@ -157,13 +157,14 @@ def verify_pack(path, public_key, creator_public_key=None):
                     and 0 < i.file_size <= MAX_JSON, "unsafe ZIP entry")
         raw = z.read("manifest.json")
         signature = z.read("signature.bin")
-        try:
-            verify_signature(raw, signature, public_key)
-        except PackError:
-            if creator_public_key is None:
-                raise
-            # Only a locally provisioned second key, never one supplied by an archive.
-            verify_signature(raw, signature, creator_public_key)
+        keys=[key for key in (public_key,creator_public_key) if key is not None]
+        require(bool(keys),"no trusted resource signing key")
+        for index,key in enumerate(keys):
+            try:
+                verify_signature(raw,signature,key)
+                break
+            except PackError:
+                if index==len(keys)-1: raise
         manifest = strict_json(raw)
         require(isinstance(manifest, dict) and set(manifest) == {
             "schemaVersion", "packageType", "speciesId", "packageVersion",

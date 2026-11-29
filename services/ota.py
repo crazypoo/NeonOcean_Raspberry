@@ -5,6 +5,9 @@ import hashlib
 import os
 import struct
 import zipfile
+import tempfile
+import base64
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -24,6 +27,7 @@ CATALOG, SELECT_CATALOG, CATALOG_REPLY = 23, 24, 145
 CATALOG_FRAME = struct.Struct("<BBIH")
 CATALOG_HEADER = struct.Struct("<BBIHH")
 SELECT_CATALOG_FRAME = struct.Struct("<BBI8sHHH")
+CREATOR_CHUNK, CREATOR_COMMIT, CREATOR_REVOKE = 25, 26, 27
 
 
 def species_key(sid, package_type="creature"):
@@ -31,10 +35,12 @@ def species_key(sid, package_type="creature"):
 
 
 class OTA:
-    def __init__(self, root, public_key, creator_public_key=None):
+    def __init__(self, root, public_key=None, creator_public_key=None, binding=None):
         self.root = Path(root)
         self.registry = Registry(self.root)
-        self.public_key = Path(public_key)
+        self.public_key = Path(public_key) if public_key else None
+        self.binding=binding
+        self.creator_stage=None
         self.creator_public_key = Path(creator_public_key) if creator_public_key else None
         self.transfer_lock = (self.root / "transfer.lock").open("a")
         try:
@@ -95,13 +101,62 @@ class OTA:
             self.state.update(phase=FAILED, error=str(exc)[:300])
         self.save()
 
-    def work(self, install=False):
-        record = verify_pack(self.part, self.public_key, self.creator_public_key)
+    def work(self, install=False, creator=None):
+        # Capture the authorized key on the main thread before dispatch.
+        # SQLite binding is never accessed by the worker.
+        with tempfile.TemporaryDirectory() as tmp:
+            key=self.creator_public_key
+            if creator is not None:
+                key=Path(tmp)/"creator.pem"
+                der=bytes.fromhex("302a300506032b6570032100")+creator
+                key.write_bytes(b"-----BEGIN PUBLIC KEY-----\n"+base64.b64encode(der)+b"\n-----END PUBLIC KEY-----\n")
+            record = verify_pack(self.part, self.public_key, key)
         if install and record["sha256"]!=self.state.get("verifiedDigest"):
             raise PackError("archive changed since verification")
         self.registry.install(record, dry_run=not install)
         return {"phase": INSTALLED if install else VERIFIED, "species": record["speciesId"], "packageType":record.get("packageType","creature"), "digest":record["sha256"]}
 
+    def creator_command(self,owner,raw,op,sid):
+        def reply(status=OK):
+            return ACK_FRAME.pack(VERSION,ACK,sid,status,EMPTY,0,0)
+        if self.binding is None or self.binding.role(owner)[1]!=2:
+            return reply(STATE)
+        if self.state.get("phase") in (RECEIVING,VERIFYING,VERIFIED,INSTALLING):
+            return reply(BUSY)
+        now=time.monotonic()
+        if self.creator_stage and now-self.creator_stage[3]>60:
+            self.creator_stage=None
+        if op==CREATOR_CHUNK:
+            if not 8<=len(raw)<=20: return reply(INVALID)
+            offset=raw[6]; payload=raw[7:]
+            if offset==0:
+                self.creator_stage=(owner,sid,bytearray(),now)
+            stage=self.creator_stage
+            if stage is None or stage[:2]!=(owner,sid) or offset!=len(stage[2]) or offset+len(payload)>32:
+                return reply(OFFSET)
+            stage[2].extend(payload)
+            return reply()
+        if len(raw)!=HEADER.size: return reply(INVALID)
+        if op==CREATOR_REVOKE:
+            self.binding.revoke_creator(owner)
+            self.creator_stage=None
+            return reply()
+        stage=self.creator_stage
+        if stage is None or stage[:2]!=(owner,sid) or len(stage[2])!=32: return reply(STATE)
+        self.binding.authorize_creator(owner,bytes(stage[2]))
+        self.creator_stage=None
+        return reply()
+    def reset_owner(self):
+        # Local physical reset must not race an installation worker.
+        self.poll()
+        if self.future is not None: return False
+        self.creator_stage=None
+        self.catalog_snapshot=None
+        self.state={}
+        self.save()
+        self.part.unlink(missing_ok=True)
+        sync_dir(self.root)
+        return True
     def append_data(self,owner,sid,start,payload,feeding=False):
         """Shared BLE/LAN append path. Identical already-written chunks are idempotent."""
         self.poll()
@@ -157,6 +212,8 @@ class OTA:
         if release and (Path(release)/"trial.json").exists() and op!=CATALOG:
             return self.receipt(sid,BUSY)
         try:
+            if op in (CREATOR_CHUNK,CREATOR_COMMIT,CREATOR_REVOKE):
+                return self.creator_command(owner,raw,op,sid)
             if op == CATALOG and len(raw) == CATALOG_FRAME.size:
                 _, _, _, offset = CATALOG_FRAME.unpack(raw)
                 if offset == 0:
@@ -170,6 +227,9 @@ class OTA:
                         for name, item in sorted(registry["species"].items())]}
                     if registry.get("scenes"):
                         summary["scenes"]=[{"id":name,"key":species_key(name,"scene").hex(),"active":item["active"],"versions":sorted(item["versions"]),**({"shadowed":True} if name in PRESETS else {})} for name,item in sorted(registry["scenes"].items())]
+                    if self.binding is not None:
+                        key=self.binding.creator_key(owner)
+                        summary["creatorAuthorization"]={"supported":True,"fingerprint":hashlib.sha256(key).hexdigest() if key else None,"officialKey":self.public_key is not None}
                     encoded = canonical(summary)
                     if len(encoded) > 65535:
                         return self.receipt(sid, ERROR)
@@ -227,7 +287,8 @@ class OTA:
                     return self.receipt(sid, STATE)
                 self.state["phase"] = VERIFYING
                 self.save()
-                self.future = self.pool.submit(self.work)
+                creator=self.binding.creator_key(owner) if self.binding else None
+                self.future = self.pool.submit(self.work,False,creator)
                 return self.receipt(sid)
             if op == INSTALL and len(raw) == HEADER.size:
                 if phase == INSTALLED:
@@ -236,7 +297,8 @@ class OTA:
                     return self.receipt(sid, STATE)
                 self.state["phase"] = INSTALLING
                 self.save()
-                self.future = self.pool.submit(self.work, True)
+                creator=self.binding.creator_key(owner) if self.binding else None
+                self.future = self.pool.submit(self.work,True,creator)
                 return self.receipt(sid)
             if op == CANCEL and len(raw) == HEADER.size and phase in (RECEIVING, VERIFIED, FAILED, CANCELLED):
                 self.state["phase"] = CANCELLED

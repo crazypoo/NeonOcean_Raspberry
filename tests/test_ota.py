@@ -129,6 +129,34 @@ class OTATests(unittest.TestCase):
         self.ota = OTA(self.root / "state", self.pub, creator_pub)
         self.install(output)
 
+    def test_owner_creator_without_official_key(self):
+        from services.binding import Binding
+        from services.ota import CREATOR_CHUNK,CREATOR_COMMIT,CREATOR_REVOKE
+        binding=Binding(self.root/"binding")
+        self.addCleanup(binding.db.close)
+        binding.db.execute("INSERT INTO phones VALUES(1,'PHONE',2)")
+        binding.db.execute("INSERT INTO phones VALUES(2,'MEMBER',1)")
+        binding.db.commit()
+        self.ota.close()
+        self.ota=OTA(self.root/"state",binding=binding)
+        raw=subprocess.check_output(["openssl","pkey","-pubin","-in",str(self.pub),"-outform","DER"])[-32:]
+        sid=100
+        self.assertEqual(self.send(HEADER.pack(1,CREATOR_CHUNK,sid)+bytes([0])+raw[:13],owner="MEMBER")[3],STATE)
+        for off in (0,13,26):
+            self.assertEqual(self.send(HEADER.pack(1,CREATOR_CHUNK,sid)+bytes([off])+raw[off:off+13])[3],OK)
+        self.assertEqual(self.cmd(CREATOR_COMMIT,sid)[3],OK)
+        self.assertEqual(binding.creator_key("PHONE"),raw)
+        self.ota.close()
+        self.ota=OTA(self.root/"state",binding=binding)
+        self.install(self.pack())
+        self.assertEqual(self.cmd(CREATOR_REVOKE,101)[3],OK)
+        self.assertIsNone(binding.creator_key("PHONE"))
+        with self.assertRaises(ValueError): verify_pack(self.pack("1.0.1"),None)
+        binding.authorize_creator("PHONE",raw)
+        with self.assertRaises(ValueError): binding.authorize_creator("PHONE",bytes([1])*32)
+        self.assertTrue(self.ota.reset_owner())
+        binding.reset()
+        self.assertEqual(binding.db.execute("SELECT count(*) FROM creator_key").fetchone()[0],0)
     def test_resume_and_duplicates(self):
         path = self.pack()
         payload = path.read_bytes()
@@ -299,3 +327,4 @@ class OTATests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
