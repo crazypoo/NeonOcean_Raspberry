@@ -29,7 +29,7 @@ def settled(worlds):
 
 def allowed_paths(worlds,state):
     out={MANIFEST}
-    for uid in state["worlds"]:
+    for uid in {**state["worlds"],**state.get("archived",{})}:
         root=worlds.world_root(uid)
         rel=root.relative_to(worlds.root)
         out.add(str(rel/"world.sqlite3"))
@@ -44,14 +44,15 @@ def validate_worlds(root):
     worlds=Worlds(root)
     state=settled(worlds)
     live=set()
-    for uid in state["worlds"]:
+    for uid in {**state["worlds"],**state.get("archived",{})}:
         path=worlds.world_root(uid)/"world.sqlite3"
         if not path.exists():
             # An uninitialized legacy installation or an explicitly failed
             # creation may have no database. Never silently lose a settled world.
             last=state.get("last") or {}
             require((uid=="legacy" and len(state["worlds"])==1) or
-                    (last.get("state")=="failed" and last.get("to")==uid and uid!=state["active"]),
+                    (last.get("state")=="failed" and last.get("to")==uid and uid!=state["active"]) or
+                    state.get("archived",{}).get(uid,{}).get("archiveIncomplete") is True,
                     "settled world database missing")
             continue
         with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True)) as db:
@@ -60,7 +61,8 @@ def validate_worlds(root):
         if not snap:
             last=state.get("last") or {}
             require((uid=="legacy" and len(state["worlds"])==1) or
-                    (last.get("state")=="failed" and last.get("to")==uid and uid!=state["active"]),
+                    (last.get("state")=="failed" and last.get("to")==uid and uid!=state["active"]) or
+                    state.get("archived",{}).get(uid,{}).get("archiveIncomplete") is True,
                     "settled world snapshot missing")
             continue
         require(not snap.get("recovered"),"latest world snapshot invalid")
@@ -99,16 +101,18 @@ def export(source,destination):
         fcntl.flock(supervisor,fcntl.LOCK_EX|fcntl.LOCK_NB)
         stack.enter_context(worlds.locked())
         state=settled(worlds)
-        for uid in sorted(state["worlds"]):
+        for uid in sorted(set(state["worlds"])|set(state.get("archived",{}))):
             world=worlds.world_root(uid)
             require(world.is_dir() and world.resolve().is_relative_to(root),"world root missing")
             lock=stack.enter_context((world/"engine.lock").open("a"))
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        estimate=sum((root/name).stat().st_size for name in allowed_paths(worlds,state) if (root/name).is_file())
+        require(shutil.disk_usage(dest.parent).free>estimate*2+64*1024*1024,"backup disk capacity")
         with tempfile.TemporaryDirectory(dir=dest.parent,prefix=".worldset-") as tmp:
             stage=Path(tmp)/"data"
             stage.mkdir(mode=0o700)
             atomic_json(stage/MANIFEST,state)
-            for uid in state["worlds"]:
+            for uid in {**state["worlds"],**state.get("archived",{})}:
                 world=worlds.world_root(uid)
                 target=stage/world.relative_to(root)
                 target.mkdir(parents=True,exist_ok=True)
@@ -131,11 +135,11 @@ def export(source,destination):
 def recover(source,destination):
     root,dest=locations(source,destination)
     index=root/INDEX
-    require(index.is_file() and not index.is_symlink() and index.stat().st_size<=32768,"backup index missing")
+    require(index.is_file() and not index.is_symlink() and index.stat().st_size<=98304,"backup index missing")
     raw=strict_json(index.read_bytes())
     require(isinstance(raw,dict) and raw.get("schemaVersion")==1 and isinstance(raw.get("files"),dict),"backup index invalid")
     records=raw["files"]
-    require(MANIFEST in records and len(records)<=80,"backup file count")
+    require(MANIFEST in records and len(records)<=300,"backup file count")
     # Validate the manifest before constructing any path from the index.
     manifest=root/MANIFEST
     require(manifest.is_file() and not manifest.is_symlink() and manifest.stat().st_size<=32768 and file_digest(manifest)==records[MANIFEST],"manifest digest mismatch")
@@ -153,9 +157,12 @@ def recover(source,destination):
             require(src.is_file() and not src.is_symlink() and src.resolve().is_relative_to(root),"backup file missing")
             copy_file(src,stage/name)
             require(file_digest(stage/name)==digest,"backup digest mismatch")
-        for uid in state["worlds"]:
+        for uid in {**state["worlds"],**state.get("archived",{})}:
             Worlds(stage).world_root(uid).mkdir(parents=True,exist_ok=True)
         validate_worlds(stage)
+        require(state["revision"]<2147483646,"world revision exhausted")
+        state["revision"]+=1
+        atomic_json(stage/MANIFEST,state)
         publish(stage,dest)
     return {"state":"recovered","worlds":len(state["worlds"]),"path":str(dest)}
 
