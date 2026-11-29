@@ -380,7 +380,7 @@ func digest(c: Dictionary,eco=null) -> float:
 	c.digest_mass=maxf(0.0,mass-used)
 	material.add("digestOut",used)
 	if eco!=null and eco.environment_enabled:
-		mineralize(eco,used*0.2)
+		mineralize(eco,used*0.2,float(c.pos.y))
 		material.add("respired",used*0.8)
 		material.add("externalOutput",used*0.8)
 	else:
@@ -388,17 +388,23 @@ func digest(c: Dictionary,eco=null) -> float:
 		material.add("externalOutput",used)
 	return portion
 
-func mineralize(eco,mass:float) -> void:
+func mineralize(eco,mass:float,y:float=690.0) -> void:
 	if not is_finite(mass) or mass<=0.0:
 		return
 	var accepted:=minf(mass,maxf(0.0,100.0-float(eco.nutrients))/Material.SCALE)
+	if eco.habitat.active():
+		eco.habitat.sync_column(eco)
+		eco.habitat.column.deposit(eco.habitat.depth(y),accepted*Material.SCALE)
 	eco.nutrients=minf(100.0,float(eco.nutrients)+accepted*Material.SCALE)
 	material.add("mineralIn",accepted)
 	material.add("mineralExport",mass-accepted)
 	material.add("externalOutput",mass-accepted)
 
-func withdraw_minerals(eco,mass:float,external:bool=false) -> float:
+func withdraw_minerals(eco,mass:float,external:bool=false,y:float=100.0) -> float:
 	var actual:=minf(maxf(0.0,mass),float(eco.nutrients)/Material.SCALE)
+	if eco.habitat.active():
+		eco.habitat.sync_column(eco)
+		actual=eco.habitat.column.withdraw(eco.habitat.depth(y),actual*Material.SCALE)/Material.SCALE
 	eco.nutrients=maxf(0.0,float(eco.nutrients)-actual*Material.SCALE)
 	material.add("mineralOut",actual)
 	if external:
@@ -447,10 +453,10 @@ func step(sim,eco) -> void:
 	elif hazard_kind=="low_oxygen":
 		eco.oxygen=maxf(0.0,float(eco.oxygen)-1.0)
 	var fertility:=clampf(float(eco.nutrients)/18.0,0.0,1.0)
-	var grown:=grow("phyto",minf(float(eco.nutrients)/Material.SCALE,float(stocks.phyto)*0.15*irradiance*fertility*(1.0-float(stocks.phyto)/LIMIT)),false)
-	withdraw_minerals(eco,grown)
-	var seaweed:=grow("seaweed",minf(float(eco.nutrients)/Material.SCALE,float(stocks.seaweed)*0.045*irradiance*fertility*(1.0-float(stocks.seaweed)/LIMIT)),false)
-	withdraw_minerals(eco,seaweed)
+	var phyto_need:=minf(LIMIT-float(stocks.phyto),float(stocks.phyto)*0.15*irradiance*fertility*(1.0-float(stocks.phyto)/LIMIT))
+	var grown:=grow("phyto",withdraw_minerals(eco,phyto_need,false,100.0),false)
+	var weed_need:=minf(LIMIT-float(stocks.seaweed),float(stocks.seaweed)*0.045*irradiance*fertility*(1.0-float(stocks.seaweed)/LIMIT))
+	var seaweed:=grow("seaweed",withdraw_minerals(eco,weed_need,false,100.0),false)
 	grown+=seaweed
 	production+=grown
 	eco.oxygen=minf(100.0,float(eco.oxygen)+grown*0.018)

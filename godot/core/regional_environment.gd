@@ -22,9 +22,12 @@ var snow_imported:float=0.0
 var snow_recycled:float=0.0
 var migration_windows:int=0
 var migration_window:bool=false
+const Column=preload("res://core/water_column.gd")
+var column=Column.new()
 func clear() -> void:
 	biome=""
 	profile={}
+	column.clear()
 	clock=0.0
 	event=""
 	event_until=0.0
@@ -94,6 +97,22 @@ func surface_x(x:float) -> float:
 	return clampf(x,center-opening_half_width()+5.0,center+opening_half_width()-5.0)
 func surface_open(x:float) -> bool:
 	return sea_ice<0.05 or absf(x-320.0)<=opening_half_width() or absf(x-960.0)<=opening_half_width()
+func bands() -> Array:
+	var out:Array=[]
+	if active():
+		for band in [["surface",0.0,200.0],["twilight",200.0,1000.0],["deep",1000.0,11000.0]]:
+			var lo:=maxf(float(profile.depthMeters[0]),float(band[1]))
+			var hi:=minf(float(profile.depthMeters[1]),float(band[2]))
+			if hi>lo:
+				out.append({"id":band[0],"minDepth":lo,"maxDepth":hi,"pressureBar":1.0+(lo+hi)*0.05})
+	return out
+func sync_column(eco) -> void:
+	if not active():
+		return
+	if column.rows.is_empty():
+		column.configure(bands(),float(eco.nutrients))
+	else:
+		column.reconcile(float(eco.nutrients))
 func breath_limit(spec:Dictionary) -> float:
 	# Deliberately conservative game dive intervals; not measured apnea limits.
 	if spec.shape=="sperm": return 120.0
@@ -121,6 +140,8 @@ func step(sim,eco,dt:float) -> void:
 	if not active() or not is_finite(dt) or dt<=0.0 or sim.life.mode=="view" or not eco.environment_enabled:
 		return
 	clock+=dt
+	sync_column(eco)
+	column.mix()
 	var bal=eco.balance
 	var polar:bool=profile.oceanId in ["arctic","southern"]
 	var southern:bool=profile.oceanId=="southern" or profile.oceanId=="indian"
@@ -171,7 +192,7 @@ func step(sim,eco,dt:float) -> void:
 			bal.ledger.add("detritusScavenged",transfer)
 			snow_recycled+=transfer
 func state() -> Dictionary:
-	return {"revision":1,"biomeId":biome,"clock":clock,"event":event,"eventUntil":event_until,"eventCount":event_count,"nextEvent":next_event,"seaIce":sea_ice,"daylight":daylight,"seasonal":seasonal,"snowImported":snow_imported,"snowRecycled":snow_recycled,"migrationWindows":migration_windows,"migrationWindow":migration_window}
+	return {"revision":1,"biomeId":biome,"clock":clock,"event":event,"eventUntil":event_until,"eventCount":event_count,"nextEvent":next_event,"seaIce":sea_ice,"daylight":daylight,"seasonal":seasonal,"snowImported":snow_imported,"snowRecycled":snow_recycled,"migrationWindows":migration_windows,"migrationWindow":migration_window,"waterColumn":column.rows.duplicate(true)}
 func restore(raw:Variant,id:String) -> bool:
 	clear()
 	if not configure(id):

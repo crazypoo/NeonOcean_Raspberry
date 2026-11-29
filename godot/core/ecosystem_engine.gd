@@ -217,7 +217,7 @@ func add_waste(pos: Vector2, amount: float,kind: String="detritus",from_pool:boo
 	var overflow:=amount-retained
 	if overflow>0.0:
 		balance.ledger.add("detritusOverflow",overflow)
-		balance.mineralize(self,overflow)
+		balance.mineralize(self,overflow,pos.y)
 
 func waste_total() -> float:
 	var total := 0.0
@@ -561,17 +561,17 @@ func update_water(sim) -> void:
 		var amount := minf(float(item.amount),0.4)
 		item.amount-=amount
 		decomposed+=amount
+		balance.mineralize(self,amount,float(item.pos.y))
 	balance.ledger.add("detritusMineralized",decomposed)
 	detritus=detritus.filter(func(d: Dictionary) -> bool: return float(d.amount)>0.0)
 	var legacy_plant_uptake:=0.0 if sim.life.mode=="natural" else float(plants)*0.08*clampf(light,0.0,1.0)
-	balance.mineralize(self,decomposed)
 	balance.withdraw_minerals(self,legacy_plant_uptake/Balance.Material.SCALE,true)
 	var legacy_plant_oxygen:=0.0 if sim.life.mode=="natural" else float(plants)*0.12*clampf(light,0.0,1.0)
 	oxygen=clampf(oxygen+clampf(aeration,0.0,1.0)*2.0+legacy_plant_oxygen-float(animals)*0.025-decomposed*0.08,0.0,100.0)
 	quality=clampf(quality+0.8-waste_total()*0.035-nutrients*0.012,0.0,100.0)
 	var stressor := maxf(0.0,40.0-oxygen)*0.05+maxf(0.0,45.0-quality)*0.04+maxf(0.0,absf(temperature-24.0)-4.0)*0.12+maxf(0.0,absf(salinity-35.0)-5.0)*0.1
 	for c in sim.creatures:
-		var impact: float=Balance.stressor(c,habitat.temperature_at(c.pos.y,temperature),salinity,habitat.oxygen_at(c.pos.y,oxygen),quality) if sim.life.mode=="natural" else stressor
+		var impact: float=Balance.stressor(c,habitat.temperature_at(c.pos.y,temperature),salinity,habitat.oxygen_at(c.pos.y,oxygen),quality) if sim.life.mode=="natural" or habitat.active() else stressor
 		if sim.life.mode=="natural" and habitat.active() and c.spec.id in ["coral","cold_water_coral","giant_clam"]:
 			impact+=maxf(0.0,7.8-habitat.ph_proxy(nutrients,quality))*0.2
 		if impact>0.0:

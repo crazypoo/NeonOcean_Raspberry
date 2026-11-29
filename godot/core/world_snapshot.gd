@@ -224,6 +224,12 @@ static func restore(sim,data: Dictionary) -> bool:
 	sim.bootstrap_config=bootstrap.duplicate(true)
 	if not sim.ecology.habitat.restore(data.get("regionalEnvironment"),str(bootstrap.get("config",{}).get("biomeId",""))):
 		return false
+	if sim.ecology.habitat.active():
+		var column:Variant=data.get("regionalEnvironment",{}).get("waterColumn")
+		if column is Array and column.is_empty():
+			column=null
+		if not sim.ecology.habitat.column.restore(column,sim.ecology.habitat.bands(),float(sim.ecology.nutrients)):
+			return false
 	sim.ecology.sync_region(sim)
 	# Old shape-based transient goals are never restored into the new policy.
 	sim.ecology.hunt_targets.clear()
