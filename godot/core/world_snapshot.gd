@@ -129,7 +129,7 @@ static func valid_tree(value:Variant,depth:int=0) -> bool:
 			if value.size()!=1 or not v is Array or v.size()!=2:
 				return false
 			for n in v:
-				if not (n is int or n is float) or not is_finite(float(n)):
+				if not (n is int or n is float) or not is_finite(float(n)) or absf(float(n))>1e12:
 					return false
 			return true
 		for key in value:
@@ -190,6 +190,57 @@ static func restore(sim,data: Dictionary) -> bool:
 	adopt(sim,candidate)
 	return true
 
+static func finite_range(value:Variant,lo:float,hi:float) -> bool:
+	return (value is int or value is float) and is_finite(float(value)) and float(value)>=lo and float(value)<=hi
+
+static func validate_runtime_fields(w:Dictionary,l:Dictionary,e:Dictionary) -> bool:
+	if not l.mode in ["view","pet","natural"] or not w.foods is Array or w.foods.size()>180:
+		return false
+	for name in ["oxygen","quality","nutrients"]:
+		if not finite_range(e.get(name),0.0,100.0):
+			return false
+	for row in l.lineage.values():
+		if not row is Dictionary or not row.get("parents") is Array or not row.get("children") is Array:
+			return false
+	var ids:Dictionary={}
+	for c in w.creatures:
+		if not c is Dictionary or not c.get("spec") is Dictionary or not c.get("genome") is Dictionary or not c.get("personality") is Dictionary or not c.get("parents") is Array:
+			return false
+		if not decode(c.get("pos")) is Vector2 or not decode(c.get("vel")) is Vector2:
+			return false
+		for name in ["health","energy","satiety","stress"]:
+			if not finite_range(c.get(name),0.0,100.0):
+				return false
+		if not finite_range(c.get("age_seconds"),0.0,1e15) or not finite_range(c.get("id"),1.0,2147483647.0) or c.id!=int(c.id) or ids.has(int(c.id)):
+			return false
+		ids[int(c.id)]=true
+		if not c.spec.get("id") is String or not c.spec.get("shape") is String or not c.spec.get("food") is Array or not c.spec.get("school") is bool:
+			return false
+		for key in ["hue","size","speed","boldness"]:
+			if not finite_range(c.genome.get(key),-1e12,1e12):
+				return false
+	if not finite_range(w.get("next_id"),1.0,2147483647.0) or w.next_id!=int(w.next_id):
+		return false
+	for id in ids:
+		if int(w.next_id)<=id:
+			return false
+	for food in w.foods:
+		if not food is Dictionary or not decode(food.get("pos")) is Vector2 or not finite_range(food.get("age"),0.0,1e12) or not finite_range(food.get("speed"),0.0,1e12) or not food.get("used") is bool:
+			return false
+	var reserved:int=0
+	for pair in l.pairs:
+		if not pair is Dictionary or not pair.get("a") is String or not pair.get("b") is String or pair.a==pair.b or not l.lineage.has(pair.a) or not l.lineage.has(pair.b) or not finite_range(pair.get("count"),1.0,100.0) or pair.count!=int(pair.count):
+			return false
+		reserved+=int(pair.count)
+	for brood in l.broods:
+		if not brood is Dictionary or not brood.get("parents") is Array or brood.parents.is_empty() or not brood.get("spec") is Dictionary or not decode(brood.get("pos")) is Vector2 or not finite_range(brood.get("count"),1.0,100.0) or brood.count!=int(brood.count):
+			return false
+		for uid in brood.parents:
+			if not uid is String or not l.lineage.has(uid):
+				return false
+		reserved+=int(brood.count)
+	return w.creatures.size()+reserved<=100 and l.lineage.size()+reserved<=4096
+
 static func restore_in_place(sim,data: Dictionary) -> bool:
 	if data.get("schemaVersion")!=1:
 		return false
@@ -215,6 +266,8 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 	if not w.rng is String or not l.rng is String or not w.rng.is_valid_int() or not l.rng.is_valid_int():
 		return false
 	if not compatible(sim,w,WORLD_FIELDS) or not compatible(sim.life,l,LIFE_FIELDS) or not compatible(sim.ecology,e,ECO_FIELDS) or not compatible(sim.ecology.territory,t,TERRITORY_FIELDS):
+		return false
+	if not validate_runtime_fields(w,l,e):
 		return false
 	var credit: Variant=l.get("age_credit",l.accumulator)
 	if l.time_scale!=int(l.time_scale) or l.time_scale<1 or l.time_scale>Life.MAX_TIME_SCALE or l.accumulator<0.0 or l.accumulator>=1.0:
