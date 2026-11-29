@@ -17,7 +17,10 @@ class MultiWorldTests(unittest.TestCase):
         self.w=Worlds(self.root)
         self.store=WorldStore(self.root)
         self.addCleanup(self.store.close)
-        self.store.save(sample(87))
+        data=sample(87)
+        data["world"]["habitat_policy"]="free"
+        data["world"]["creatures"][0]["thermal_acclimation"]=0.25
+        self.store.save(data)
     def create(self):
         rid=str(uuid.uuid4())
         cmd={"op":"world_create","requestId":rid,"revision":self.w.read()["revision"],"config":CONFIG,"previewToken":token(CONFIG)}
@@ -32,7 +35,10 @@ class MultiWorldTests(unittest.TestCase):
         rid=self.create()
         target=WorldStore(self.w.world_root(rid))
         try:
-            target.save(sample(22))
+            data=sample(22)
+            data["world"]["habitat_policy"]="fantasy"
+            data["world"]["creatures"][0]["thermal_acclimation"]=-0.75
+            target.save(data)
             self.w.finish(rid,True)
             self.assertEqual(self.w.snapshot("legacy")["data"]["world"]["creatures"][0]["health"],87)
             self.assertEqual(self.w.snapshot(rid)["data"]["world"]["creatures"][0]["health"],22)
@@ -41,6 +47,10 @@ class MultiWorldTests(unittest.TestCase):
             self.assertEqual(self.w.activate(rid),"legacy")
             self.w.finish("legacy",True)
             self.assertEqual(Worlds(self.root).read()["active"],"legacy")
+            legacy=self.w.snapshot("legacy")["data"]["world"]
+            other=self.w.snapshot(rid)["data"]["world"]
+            self.assertEqual((legacy["habitat_policy"],legacy["creatures"][0]["thermal_acclimation"]),("free",0.25))
+            self.assertEqual((other["habitat_policy"],other["creatures"][0]["thermal_acclimation"]),("fantasy",-0.75))
             self.assertEqual(self.w.command(cmd)["last"]["state"],"completed")
             self.assertEqual(self.w.snapshot(rid)["data"]["world"]["creatures"][0]["health"],22)
         finally: target.close()
