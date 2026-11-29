@@ -517,7 +517,13 @@ func step(sim,eco) -> void:
 	for c in sim.creatures:
 		if float(c.get("illness",0.0))>0.0:
 			diseased+=1
-	for c in sim.creatures:
+	var feeding_order:Array=sim.creatures
+	if sim.habitat_policy!="strict" and not feeding_order.is_empty():
+		# Rotate the first consumer across each ten-second step; scarcity
+		# cannot permanently privilege whichever founder was inserted first.
+		var start:=int(clock/10.0)%feeding_order.size()
+		feeding_order=feeding_order.slice(start)+feeding_order.slice(0,start)
+	for c in feeding_order:
 		var shape: String=c.spec.shape
 		var need:=clampf(2.5-float(c.get("digest",0.0)),0.0,2.5)
 		var demand:=need*maxf(0.5,sqrt(biomass(c)))/8.0
