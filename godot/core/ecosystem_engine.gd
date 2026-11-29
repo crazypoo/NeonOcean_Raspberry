@@ -571,7 +571,13 @@ func update_water(sim) -> void:
 	var legacy_plant_uptake:=0.0 if sim.life.mode=="natural" else float(plants)*0.08*clampf(light,0.0,1.0)
 	balance.withdraw_minerals(self,legacy_plant_uptake/Balance.MaterialLedger.SCALE,true)
 	var legacy_plant_oxygen:=0.0 if sim.life.mode=="natural" else float(plants)*0.12*clampf(light,0.0,1.0)
-	oxygen=clampf(oxygen+clampf(aeration,0.0,1.0)*2.0+legacy_plant_oxygen-float(animals)*0.025-decomposed*0.08,0.0,100.0)
+	# Surface-water gas exchange follows the oxygen deficit instead of
+	# supplying a constant amount regardless of concentration. Closed/deep
+	# habitats get no atmospheric input; low-oxygen events and demand remain.
+	var gas_exchange:=0.0
+	if sim.life.mode=="natural" and balance.migration_enabled and habitat.has_surface():
+		gas_exchange=clampf(100.0-oxygen,0.0,100.0)*0.05
+	oxygen=clampf(oxygen+gas_exchange+clampf(aeration,0.0,1.0)*2.0+legacy_plant_oxygen-float(animals)*0.025-decomposed*0.08,0.0,100.0)
 	if sim.life.mode=="natural":
 		# Open-water exchange exports actual mineral mass; closed worlds do not
 		# receive this sink. Nutrient concentration is a state, not accumulated damage.

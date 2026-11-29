@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     paths:
+      - 'deployment/acceptance.py'
+      - 'deployment/soak_test.py'
       - 'godot/core/ocean_simulation.gd'
       - 'godot/core/food_web.gd'
       - 'godot/core/regional_environment.gd'

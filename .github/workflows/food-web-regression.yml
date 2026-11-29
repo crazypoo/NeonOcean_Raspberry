@@ -2,6 +2,8 @@ name: Regional food web regression
 on:
   pull_request:
     paths:
+      - 'deployment/acceptance.py'
+      - 'deployment/soak_test.py'
       - 'godot/**'
       - 'services/food_web.py'
       - 'services/world_migration.py'
@@ -13,6 +15,8 @@ on:
   push:
     branches: [main]
     paths:
+      - 'deployment/acceptance.py'
+      - 'deployment/soak_test.py'
       - 'godot/**'
       - 'services/food_web.py'
       - 'services/world_migration.py'

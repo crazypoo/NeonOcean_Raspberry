@@ -47,6 +47,22 @@ func _initialize() -> void:
 	check(water.ecology.nutrients<before,"open water mineral export")
 	var budget:Dictionary=water.ecology.balance.material.summary(water.creatures,water.ecology.nutrients,water.ecology.balance.stock_total(),water.ecology.waste_total())
 	check(absf(float(budget.residual))<0.005,"water exchange conserved")
+	# Same population and aeration: an open surface can replenish dissolved
+	# oxygen; a closed system with aeration disabled still depletes it.
+	var open=Sim.new()
+	open.setup(42)
+	open.life.set_mode("natural")
+	open.ecology.balance.migration_enabled=true
+	var closed=Sim.new()
+	closed.setup(42)
+	closed.life.set_mode("natural")
+	closed.ecology.balance.migration_enabled=false
+	closed.ecology.aeration=0.0
+	for i in range(360):
+		open.ecology.update_water(open)
+		closed.ecology.update_water(closed)
+	check(open.ecology.oxygen>55.0,"open surface resists startup hypoxia")
+	check(closed.ecology.oxygen<40.0,"closed unaerated world can deplete oxygen")
 	var whale: Dictionary={}
 	for individual in sim.creatures:
 		if individual.spec.shape=="whale":

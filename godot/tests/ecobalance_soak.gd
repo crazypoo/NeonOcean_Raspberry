@@ -34,6 +34,7 @@ func _initialize() -> void:
 	sim.life.set_mode("natural")
 	sim.ecology.balance.set_flags(5)
 	var b=sim.ecology.balance
+	var initial_count:=sim.creatures.size()
 	for frame in range(9000):
 		sim.tick()
 	check(sim.creatures.size()+sim.life.reserved_count()<=100,"full motion 300 seconds capacity")
@@ -48,6 +49,8 @@ func _initialize() -> void:
 				check(is_finite(float(b.stocks[key])) and float(b.stocks[key])>=0.0 and float(b.stocks[key])<=1000.0,"finite bounded stock")
 			print(JSON.stringify({"hour":int((step+1)/360),"population":sim.creatures.size(),"species":b.population(sim).size(),"births":sim.life.births,"deaths":sim.life.deaths,"deathCauses":b.deaths,"immigrants":b.immigrants,"quality":sim.ecology.quality,"oxygen":sim.ecology.oxygen,"nutrients":sim.ecology.nutrients,"stocks":b.stocks}))
 			check(not sim.creatures.is_empty(),"open natural ecology must retain life")
+			if step<3*360:
+				check(int(b.deaths.get("hypoxia",0))<=int(initial_count*0.25),"no startup mass hypoxia under default open surface policy")
 			check(persistence.flush(),"durable checkpoint and archive")
 			if failed:
 				break
