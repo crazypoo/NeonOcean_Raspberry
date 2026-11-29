@@ -62,7 +62,7 @@ class Scenes:
         if not isinstance(cmd,dict):
             raise ValueError("command")
         op=cmd.get("op")
-        if op in ("world_preview","world_create","world_switch"):
+        if op in ("world_preview","world_create","world_switch","world_rename","world_archive","world_restore"):
             if self.worlds is None: raise ValueError("worlds unavailable")
             return self.worlds.command(cmd)
         if self.worlds is not None and self.worlds.transitioning() and op not in ("list","get","export","population_catalog","population_list","population_receipt"):
