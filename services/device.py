@@ -22,7 +22,7 @@ class Device(Scenes):
         self.cached_at=0.0
         self.bootstrap=None
         self.worlds=None
-    def command(self,cmd):
+    def command(self,cmd,owner=None):
         try:
             return self.query(cmd)
         except sqlite3.Error as exc:
