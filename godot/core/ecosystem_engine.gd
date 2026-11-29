@@ -268,11 +268,11 @@ func hunt_threshold(sim) -> float:
 func plan_hunts(sim, live: Dictionary) -> void:
 	var orcas: Array[Dictionary] = []
 	for c in sim.creatures:
-		if DIET.get(c.spec.shape,[]).is_empty() or float(c.satiety)>=hunt_threshold(sim) or float(c.energy)<20.0 or hunt_cooldown.has(c.uuid) or c.action in ["escape","surface","retreat","challenge","combat_retreat","combat_rest","defend","intervene"] or combat.recovering(c,clock) or (not str(c.partner_uuid).is_empty() and float(c.satiety)>=55.0) or c.stage=="juvenile" or not Behavior.visible(c.pos,100.0):
+		if diet_for(c.spec).is_empty() or float(c.satiety)>=hunt_threshold(sim) or float(c.energy)<20.0 or hunt_cooldown.has(c.uuid) or c.action in ["escape","surface","retreat","challenge","combat_retreat","combat_rest","defend","intervene"] or combat.recovering(c,clock) or (not str(c.partner_uuid).is_empty() and float(c.satiety)>=55.0) or c.stage=="juvenile" or not Behavior.visible(c.pos,100.0):
 			continue
 		var prey: Dictionary={}
 		var best:=32400.0
-		var diet: Array=DIET.get(c.spec.shape,[])
+		var diet: Array=diet_for(c.spec)
 		for j in grid.nearby(c.pos,180.0):
 			var other: Dictionary=sim.creatures[j]
 			if other.spec.id==c.spec.id or not diet.has(other.spec.shape) or float(other.health)<=0.0 or not combat.can_target(c,other,live):
