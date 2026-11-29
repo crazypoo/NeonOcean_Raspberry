@@ -113,13 +113,17 @@ class Scenes:
             if op=="population_receipt":
                 if not isinstance(owner,str) or not owner:
                     raise ValueError("owner identity required")
-                if context is None or cmd["worldId"]!=context["worldId"] or type(cmd["worldEpoch"]) is not int or cmd["worldEpoch"]!=context["worldEpoch"]:
+                if context is None or not isinstance(cmd["worldId"],str) or type(cmd["worldEpoch"]) is not int or not 0<=cmd["worldEpoch"]<2147483647:
                     return {"ok":False,"error":"world_context_changed"}
-                snap=self.worlds.snapshot(context["worldId"])
+                manifest=self.worlds.read()
+                if cmd["worldId"] not in manifest["worlds"] and cmd["worldId"] not in manifest.get("archived",{}):
+                    return {"ok":False,"error":"receipt_unknown"}
+                original={"worldId":cmd["worldId"],"worldEpoch":cmd["worldEpoch"]}
+                snap=self.worlds.snapshot(cmd["worldId"])
                 receipt=snap.get("data",{}).get("world",{}).get("population_receipts",{}).get(cmd["request"])
-                if not receipt or receipt["fingerprint"].get("worldId")!=context["worldId"] or receipt["fingerprint"].get("worldEpoch")!=context["worldEpoch"] or receipt["fingerprint"].get("ownerHash")!=hashlib.sha256(owner.encode()).hexdigest():
-                    return dict(context,ok=False,error="receipt_unknown")
-                return dict(receipt["reply"],**context)
+                if not receipt or receipt["fingerprint"].get("worldId")!=original["worldId"] or receipt["fingerprint"].get("worldEpoch")!=original["worldEpoch"] or receipt["fingerprint"].get("ownerHash")!=hashlib.sha256(owner.encode()).hexdigest():
+                    return dict(original,ok=False,error="receipt_unknown")
+                return dict(receipt["reply"],**original)
             try:
                 if context is not None and mutation:
                     if not isinstance(owner,str) or not owner:
