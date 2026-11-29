@@ -2,7 +2,7 @@
 Only locally configured HTTPS source and pinned Ed25519 key; no phone-provided URL/code.
 """
 import argparse
-from contextlib import closing
+from contextlib import closing, ExitStack
 import hashlib
 import json
 import os
@@ -190,6 +190,68 @@ def trial_world(master,record=None):
         require(record.get("worldId","legacy")==active and record.get("worldRevision",manifest.get("revision",0))==manifest.get("revision",0),"trial world changed; manual recovery required")
     return active,manifest.get("revision",0),master if active=="legacy" else master/"instances"/active/"world"
 
+def trial_roots(master):
+    """Enumerate bounded world DB roots while holding the master lock."""
+    master=Path(master)
+    path=master/"worlds-v1.json"
+    manifest=read(path) if path.exists() else {"worlds":{"legacy":{}}}
+    rows=manifest.get("worlds")
+    require(isinstance(rows,dict) and 1<=len(rows)<=8 and "legacy" in rows,"world set invalid")
+    roots={}
+    for uid in sorted(rows):
+        require(uid=="legacy" or re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",uid),"world ID invalid")
+        root=master if uid=="legacy" else master/"instances"/uid/"world"
+        require(root.is_dir() and root.resolve().is_relative_to(master.resolve()),"world root missing or outside master")
+        roots[uid]=root
+    return roots
+
+def file_digest(path):
+    with Path(path).open("rb") as f:
+        return hashlib.file_digest(f,"sha256").hexdigest() if hasattr(hashlib,"file_digest") else _stream_digest(f)
+
+def _stream_digest(f):
+    h=hashlib.sha256()
+    for chunk in iter(lambda:f.read(1024*1024),b""):
+        h.update(chunk)
+    return h.hexdigest()
+
+def backup_world_set(root,roots):
+    # Stage the entire set before the trial journal is published. A crash
+    # before publication cannot change the active release pointer or any DB.
+    root=Path(root)
+    destination=root/"trial-worlds"
+    require(not (root/"trial.json").exists(),"unresolved trial")
+    if destination.exists():
+        require(destination.is_dir() and not destination.is_symlink(),"backup directory invalid")
+        shutil.rmtree(destination)
+    destination.mkdir(mode=0o700)
+    records={}
+    for uid,world in roots.items():
+        backup=destination/(uid+".sqlite3")
+        existed=backup_world(world,backup)
+        records[uid]={"existed":existed,"sha256":file_digest(backup) if existed else None}
+    sync_dir(destination)
+    sync_dir(root)
+    return records
+
+def restore_world_set(root,roots,records):
+    # Validate every backup before touching any live DB. If power is lost
+    # during restoration, the durable trial journal remains and recovery
+    # repeats the entire set before the old supervisor is started.
+    require(isinstance(records,dict) and set(roots)==set(records),"trial world set changed")
+    directory=Path(root)/"trial-worlds"
+    for uid,row in records.items():
+        require(isinstance(row,dict) and type(row.get("existed")) is bool,"invalid backup record")
+        backup=directory/(uid+".sqlite3")
+        if row["existed"]:
+            require(backup.is_file() and not backup.is_symlink() and file_digest(backup)==row.get("sha256"),"rollback backup digest mismatch")
+            with closing(sqlite3.connect(backup.resolve().as_uri()+"?mode=ro",uri=True)) as db:
+                require(db.execute("PRAGMA quick_check").fetchone()==("ok",),"rollback backup integrity")
+        else:
+            require(row.get("sha256") is None and not backup.exists(),"unexpected backup")
+    for uid,world in roots.items():
+        restore_world(world,directory/(uid+".sqlite3"),records[uid]["existed"])
+
 def backup_world(world,backup):
     world=Path(world)
     src=world/"world.sqlite3"
@@ -234,12 +296,15 @@ def activate(root,world,key,env):
         fcntl.flock(supervisor,fcntl.LOCK_EX|fcntl.LOCK_NB)
         fcntl.flock(worlds,fcntl.LOCK_EX|fcntl.LOCK_NB)
         world_id,revision,selected=trial_world(master)
-        require(selected.is_dir(),"active world root missing")
-        with (selected/"engine.lock").open("a") as lock:
-            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-            return activate_locked(root,selected,key,env,world_id,revision)
+        roots=trial_roots(master)
+        require(roots[world_id]==selected,"active world root mismatch")
+        with ExitStack() as stack:
+            for path in roots.values():
+                lock=stack.enter_context((path/"engine.lock").open("a"))
+                fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            return activate_locked(root,selected,key,env,world_id,revision,roots)
 
-def activate_locked(root,world,key,env,world_id="legacy",revision=0):
+def activate_locked(root,world,key,env,world_id="legacy",revision=0,roots=None):
     root=Path(root)
     current=root/"current"
     old=current.resolve(strict=True)
@@ -263,10 +328,9 @@ def activate_locked(root,world,key,env,world_id="legacy",revision=0):
             sync_dir(folder)
         os.replace(stage,dest)
         sync_dir(releases)
-    backup=root/"trial-world.sqlite3"
-    backup.unlink(missing_ok=True)
-    existed=backup_world(world,backup)
-    journal={"old":str(old),"new":str(dest),"oldBuild":old_state.get("current",0),"newBuild":m["build"],"worldExisted":existed,"worldId":world_id,"worldRevision":revision}
+    roots=roots or {world_id:Path(world)}
+    records=backup_world_set(root,roots)
+    journal={"old":str(old),"new":str(dest),"oldBuild":old_state.get("current",0),"newBuild":m["build"],"worldExisted":records[world_id]["existed"],"worldId":world_id,"worldRevision":revision,"worldBackups":records}
     atomic(root/"trial.json",journal)
     state(root,phase=TRIAL,highest=m["build"],candidate=m["build"])
     point(root/"previous",old)
@@ -283,18 +347,25 @@ def rollback(root,world):
         j=read(Path(root)/"trial.json")
         if not j: return
         _,_,selected=trial_world(master,j)
+        roots=trial_roots(master)
         require(selected.is_dir(),"trial world root missing")
-        with (selected/"engine.lock").open("a") as lock:
-            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-            return rollback_locked(root,selected)
+        with ExitStack() as stack:
+            for path in roots.values():
+                lock=stack.enter_context((path/"engine.lock").open("a"))
+                fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            return rollback_locked(root,selected,roots)
 
-def rollback_locked(root,world):
+def rollback_locked(root,world,roots=None):
     root=Path(root)
     j=read(root/"trial.json")
     if not j: return
     # On interrupted activation, the pointer may still be old and world unmodified.
     if (root/"current").resolve(strict=True)==Path(j["new"]):
-        restore_world(world,root/"trial-world.sqlite3",j["worldExisted"])
+        if "worldBackups" in j:
+            restore_world_set(root,roots or {j["worldId"]:Path(world)},j["worldBackups"])
+        else:
+            require(roots is None or len(roots)==1,"old trial lacks coordinated backups")
+            restore_world(world,root/"trial-world.sqlite3",j["worldExisted"])
     point(root/"current",j["old"])
     state(root,phase=ROLLED_BACK,current=j["oldBuild"],candidate=j["newBuild"],highest=j["newBuild"],error=3)
     (root/"trial.json").unlink(missing_ok=True)

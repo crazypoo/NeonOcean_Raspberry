@@ -96,9 +96,35 @@ class ReleaseTests(unittest.TestCase):
         with patch.object(r,"smoke"):
             j=r.activate(self.root,self.world,self.pub,{})
         self.assertEqual(j["worldId"],uid)
+        self.assertEqual(set(j["worldBackups"]),{"legacy",uid})
         with sqlite3.connect(target/"world.sqlite3") as db: db.execute("UPDATE fish SET id=99")
+        with sqlite3.connect(self.world/"world.sqlite3") as db: db.execute("UPDATE fish SET id=88")
         r.recover(self.root,self.world)
         with sqlite3.connect(target/"world.sqlite3") as db: self.assertEqual(db.execute("SELECT id FROM fish").fetchone()[0],42)
+        with sqlite3.connect(self.world/"world.sqlite3") as db: self.assertEqual(db.execute("SELECT id FROM fish").fetchone()[0],7)
+
+    def test_corrupt_backup_prevents_any_restore(self):
+        import uuid
+        uid=str(uuid.uuid4())
+        target=self.world/"instances"/uid/"world"
+        target.mkdir(parents=True)
+        with sqlite3.connect(target/"world.sqlite3") as db:
+            db.execute("CREATE TABLE fish(id INTEGER)")
+            db.execute("INSERT INTO fish VALUES(42)")
+        r.atomic(self.world/"worlds-v1.json",{"schemaVersion":1,"revision":3,"active":uid,"worlds":{"legacy":{},uid:{}},"pending":None,"last":None})
+        self.queue()
+        with patch.object(r,"smoke"):
+            j=r.activate(self.root,self.world,self.pub,{})
+        with sqlite3.connect(self.world/"world.sqlite3") as db: db.execute("UPDATE fish SET id=88")
+        backup=self.root/"trial-worlds"/(uid+".sqlite3")
+        valid=backup.read_bytes()
+        backup.write_bytes(b"corrupt")
+        with self.assertRaisesRegex(ValueError,"digest"):
+            r.recover(self.root,self.world)
+        with sqlite3.connect(self.world/"world.sqlite3") as db: self.assertEqual(db.execute("SELECT id FROM fish").fetchone()[0],88)
+        self.assertTrue((self.root/"trial.json").exists())
+        backup.write_bytes(valid)
+        r.recover(self.root,self.world)
         with sqlite3.connect(self.world/"world.sqlite3") as db: self.assertEqual(db.execute("SELECT id FROM fish").fetchone()[0],7)
 
     def test_pending_world_transition_blocks_software_trial(self):
