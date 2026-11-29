@@ -93,3 +93,21 @@ class DeploymentTests(unittest.TestCase):
             self.assertIn(reason,Monitor(20,60).check(dict(sample,**{key:value})))
         self.assertIn("missing_heartbeat",m.check({}))
         self.assertIn("simulation_drop_budget_exceeded",m.check(dict(sample,timestamp=1030,droppedSimSeconds=63)))
+
+    def test_acceptance_rejects_short_or_wrong_hardware_log(self):
+        import json
+        from deployment.acceptance import hardware,ci
+        commit="a"*40
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"test.jsonl"
+            header=dict(schemaVersion=2,buildCommit=commit,board="Pi4",requestedHours=72,
+                        intervalSeconds=10,minFPS=20,maxDroppedSeconds=60)
+            path.write_text(json.dumps(header)+"\n"+json.dumps(dict(summary=True,passed=True,durationQualified=True,samples=1,failedSamples=0,elapsedSeconds=259200))+"\n")
+            with self.assertRaises(ValueError): hardware(path,commit,"Pi4")
+            with self.assertRaises(ValueError): hardware(path,"b"*40,"Pi4")
+        with patch("deployment.acceptance.subprocess.check_output") as api:
+            api.return_value=json.dumps({"workflow_runs":[dict(id=1,name="test",head_sha=commit,status="completed",conclusion="success")]})
+            self.assertEqual(ci("owner/repo",commit,{"test"}),{"test":1})
+            with self.assertRaises(ValueError): ci("owner/repo","b"*40,{"test"})
+            api.return_value=json.dumps({"workflow_runs":[dict(id=1,name="test",head_sha=commit,status="completed",conclusion="success"),dict(id=2,name="test",head_sha=commit,status="completed",conclusion="failure")]})
+            with self.assertRaises(ValueError): ci("owner/repo",commit,{"test"})
