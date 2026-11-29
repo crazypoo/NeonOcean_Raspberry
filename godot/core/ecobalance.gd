@@ -267,7 +267,7 @@ static func stressor(c: Dictionary,temp: float,salinity: float,oxygen: float,qua
 func reset() -> void:
 	stocks=DEFAULT_STOCKS.duplicate(true)
 	ledger.reset(stock_total())
-	material.reset()
+	material.reset(0.0,0.0,12.0/Material.SCALE,stock_total())
 	parasite_eggs=0.0
 	parasite_larvae=0.0
 	parasite_attached=0.0
@@ -300,47 +300,59 @@ func stock_total() -> float:
 		total+=float(stocks.get(key,0.0))
 	return total
 
-func take(key: String,amount: float) -> float:
+func take(key: String,amount: float,external:bool=true) -> float:
 	if not stocks.has(key) or not is_finite(amount):
 		return 0.0
 	var n:=minf(float(stocks[key]),maxf(0.0,amount))
 	stocks[key]=float(stocks[key])-n
 	ledger.add("stockRemoved",n)
+	if external:
+		material.add("externalOutput",n)
 	return n
 # Encounter rates fall when prey are scarce.
 func forage(key: String,demand: float) -> float:
 	var amount: float=float(stocks[key])
-	return take(key,demand*amount/(amount+100.0))
+	return take(key,demand*amount/(amount+100.0),false)
 
-func grow(key: String,amount: float) -> float:
+func grow(key: String,amount: float,external:bool=true) -> float:
 	if not stocks.has(key) or not is_finite(amount):
 		return 0.0
 	var n:=minf(LIMIT-float(stocks[key]),maxf(0.0,amount))
 	stocks[key]=float(stocks[key])+n
 	ledger.add("stockAdded",n)
+	if external:
+		material.add("externalInput",n)
 	return n
-func feed(c: Dictionary,amount: float) -> void:
+func feed(c: Dictionary,amount: float,external:bool=true,eco=null) -> void:
 	if not is_finite(amount):
 		return
 	var mass:=maxf(0.0,amount)
+	if external:
+		material.add("externalInput",mass)
 	var factor:=8.0/maxf(0.5,sqrt(biomass(c)))
 	var before:=float(c.get("digest",0.0))
 	var assimilated:=minf(mass*0.75,maxf(0.0,100.0-before)/factor)
 	c.digest=before+assimilated*factor
 	c.digest_mass=float(c.get("digest_mass",0.0))+assimilated
 	material.add("digestIn",assimilated)
-	queue_waste(c,mass-assimilated)
+	queue_waste(c,mass-assimilated,false,eco)
 	consumed+=mass
-func queue_waste(c: Dictionary,amount: float) -> void:
+func queue_waste(c: Dictionary,amount: float,external:bool=true,eco=null) -> void:
 	if not is_finite(amount):
 		return
+	if external:
+		material.add("externalInput",maxf(0.0,amount))
 	var previous:=maxf(0.0,float(c.get("gut_waste",0.0)))
 	var accepted:=minf(maxf(0.0,amount),maxf(0.0,25.0-previous))
 	var exported:=maxf(0.0,amount-accepted)
 	c.gut_waste=previous+accepted
 	material.add("gutIn",accepted)
-	material.add("gutExport",exported)
 	ledger.add("gutOverflow",exported)
+	if eco!=null and eco.environment_enabled:
+		mineralize(eco,exported)
+	else:
+		material.add("gutExport",exported)
+		material.add("externalOutput",exported)
 func release_waste(c: Dictionary,eco) -> void:
 	var amount: float=float(c.get("gut_waste",0.0))
 	if not eco.environment_enabled or amount<0.08 or eco.clock<float(c.get("next_excretion",0.0)):
@@ -352,7 +364,7 @@ func release_waste(c: Dictionary,eco) -> void:
 	c.gut_waste=amount-released
 	material.add("gutOut",released)
 	c.next_excretion=eco.clock+60.0+float(abs(int(str(c.uuid).hash()))%61)
-	eco.add_waste(c.pos+Vector2(-float(c.dir)*8.0,8.0),released,"feces")
+	eco.add_waste(c.pos+Vector2(-float(c.dir)*8.0,8.0),released,"feces",true)
 	fecal_mass+=released
 	excretions+=1
 func digest(c: Dictionary,eco=null) -> float:
@@ -366,8 +378,10 @@ func digest(c: Dictionary,eco=null) -> float:
 	if eco!=null and eco.environment_enabled:
 		mineralize(eco,used*0.2)
 		material.add("respired",used*0.8)
+		material.add("externalOutput",used*0.8)
 	else:
 		material.add("respired",used)
+		material.add("externalOutput",used)
 	return portion
 
 func mineralize(eco,mass:float) -> void:
@@ -377,11 +391,14 @@ func mineralize(eco,mass:float) -> void:
 	eco.nutrients=minf(100.0,float(eco.nutrients)+accepted*Material.SCALE)
 	material.add("mineralIn",accepted)
 	material.add("mineralExport",mass-accepted)
+	material.add("externalOutput",mass-accepted)
 
-func withdraw_minerals(eco,mass:float) -> float:
+func withdraw_minerals(eco,mass:float,external:bool=false) -> float:
 	var actual:=minf(maxf(0.0,mass),float(eco.nutrients)/Material.SCALE)
 	eco.nutrients=maxf(0.0,float(eco.nutrients)-actual*Material.SCALE)
 	material.add("mineralOut",actual)
+	if external:
+		material.add("externalOutput",actual)
 	return actual
 
 func drain_reserves(c:Dictionary,removed:bool=false) -> float:
@@ -391,14 +408,15 @@ func drain_reserves(c:Dictionary,removed:bool=false) -> float:
 	material.add("gutOut",gut)
 	if removed:
 		material.add("removedReserve",digest_mass+gut)
+		material.add("externalOutput",digest_mass+gut)
 	c.digest_mass=0.0
 	c.digest=0.0
 	c.gut_waste=0.0
 	return digest_mass+gut
-func capture(predator: Dictionary,prey: Dictionary,share: float) -> void:
+func capture(predator: Dictionary,prey: Dictionary,share: float,eco=null) -> void:
 	var amount:=biomass(prey)*0.65*share
 	material.add("bodyInput",amount)
-	feed(predator,amount)
+	feed(predator,amount,true,eco)
 func record_death(c: Dictionary,cause: String) -> void:
 	deaths[cause]=int(deaths.get(cause,0))+1
 func population(sim) -> Dictionary:
@@ -423,23 +441,23 @@ func step(sim,eco) -> void:
 	elif hazard_kind=="low_oxygen":
 		eco.oxygen=maxf(0.0,float(eco.oxygen)-1.0)
 	var fertility:=clampf(float(eco.nutrients)/18.0,0.0,1.0)
-	var grown:=grow("phyto",minf(float(eco.nutrients)/Material.SCALE,float(stocks.phyto)*0.15*irradiance*fertility*(1.0-float(stocks.phyto)/LIMIT)))
+	var grown:=grow("phyto",minf(float(eco.nutrients)/Material.SCALE,float(stocks.phyto)*0.15*irradiance*fertility*(1.0-float(stocks.phyto)/LIMIT)),false)
 	withdraw_minerals(eco,grown)
-	var seaweed:=grow("seaweed",minf(float(eco.nutrients)/Material.SCALE,float(stocks.seaweed)*0.045*irradiance*fertility*(1.0-float(stocks.seaweed)/LIMIT)))
+	var seaweed:=grow("seaweed",minf(float(eco.nutrients)/Material.SCALE,float(stocks.seaweed)*0.045*irradiance*fertility*(1.0-float(stocks.seaweed)/LIMIT)),false)
 	withdraw_minerals(eco,seaweed)
 	grown+=seaweed
 	production+=grown
 	eco.oxygen=minf(100.0,float(eco.oxygen)+grown*0.018)
 	var grazing:=forage("phyto",float(stocks.zoo)*0.055*(1.0-float(stocks.zoo)/LIMIT))
-	mineralize(eco,grazing-grow("zoo",grazing*0.55))
+	mineralize(eco,grazing-grow("zoo",grazing*0.55,false))
 	var krill_food:=forage("phyto",float(stocks.krill)*0.055*(1.0-float(stocks.krill)/LIMIT))
-	mineralize(eco,krill_food-grow("krill",krill_food*0.55))
+	mineralize(eco,krill_food-grow("krill",krill_food*0.55,false))
 	var forage_food:=forage("zoo",float(stocks.forage)*0.035*(1.0-float(stocks.forage)/LIMIT))+forage("krill",float(stocks.forage)*0.025*(1.0-float(stocks.forage)/LIMIT))
-	mineralize(eco,forage_food-grow("forage",forage_food*0.45))
+	mineralize(eco,forage_food-grow("forage",forage_food*0.45,false))
 	var benthic_food:=forage("seaweed",float(stocks.benthos)*0.055*(1.0-float(stocks.benthos)/LIMIT))
-	mineralize(eco,benthic_food-grow("benthos",benthic_food*0.5))
+	mineralize(eco,benthic_food-grow("benthos",benthic_food*0.5,false))
 	for key in STOCK_KEYS:
-		var loss:=take(key,float(stocks[key])*0.0015)
+		var loss:=take(key,float(stocks[key])*0.0015,false)
 		mineralize(eco,loss)
 		recycling+=loss
 	var diseased:=0
@@ -455,7 +473,7 @@ func step(sim,eco) -> void:
 		if float(c.satiety)<88.0 and demand>0.0:
 			var options: Array=stock_options(c.spec)
 			for key in options:
-				feed(c,forage(key,demand/float(options.size())))
+				feed(c,forage(key,demand/float(options.size())),false,eco)
 		var usage:=metabolism(c)*10.0*sqrt(biomass(c))
 		respiration+=usage
 		if disease_enabled:

@@ -614,8 +614,9 @@ func record_death(sim, c: Dictionary, cause: String) -> void:
 		sim.ecology.balance.record_death(c,cause)
 		var body:=Balance.biomass(c)*(0.35 if cause=="predation" else 1.0)
 		sim.ecology.balance.material.add("bodyInput",body)
-		var reserves:float=sim.ecology.balance.drain_reserves(c,not sim.ecology.environment_enabled)
-		sim.ecology.add_waste(c.pos,body+reserves,"carcass")
+		sim.ecology.balance.material.add("externalInput",body)
+		var reserves:float=sim.ecology.balance.drain_reserves(c,false)
+		sim.ecology.add_waste(c.pos,body+reserves,"carcass",true)
 	else:
 		sim.ecology.balance.drain_reserves(c,true)
 		sim.ecology.add_waste(c.pos,5.0,"carcass")
@@ -659,7 +660,7 @@ func step(sim, biological_seconds: float=1.0) -> void:
 		if mode=="pet" and not passive and float(c.satiety)<72.0:
 			nutrition=0.09
 			# Background micro-food is also ingested organic matter.
-			sim.ecology.balance.queue_waste(c,0.002)
+			sim.ecology.balance.queue_waste(c,0.002,true,sim.ecology)
 		c.satiety=clampf(float(c.satiety)+nutrition,0.0,100.0)
 		c.stress = clampf(float(c.stress)+(1.0 if c.action in ["escape","defend","intervene","combat_retreat"] else (-0.8 if c.action=="combat_rest" else -0.35)),0.0,100.0)
 		if float(c.energy)<22.0:

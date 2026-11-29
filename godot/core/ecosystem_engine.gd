@@ -197,9 +197,15 @@ static func eats(predator: Dictionary, prey: Dictionary) -> bool:
 static func dangerous(predator: Dictionary, prey: Dictionary) -> bool:
 	return eats(predator,prey) and not filter_feeder(predator.spec) and not FoodWeb.producer(prey.spec) and not Behavior.ANCHORED.has(predator.spec.shape)
 
-func add_waste(pos: Vector2, amount: float,kind: String="detritus") -> void:
-	if not environment_enabled or not is_finite(amount) or not pos.is_finite() or amount<=0.0:
+func add_waste(pos: Vector2, amount: float,kind: String="detritus",from_pool:bool=false) -> void:
+	if not is_finite(amount) or amount<=0.0:
 		return
+	if not environment_enabled or not pos.is_finite():
+		if from_pool:
+			balance.material.add("externalOutput",amount)
+		return
+	if not from_pool:
+		balance.material.add("externalInput",amount)
 	balance.ledger.add("detritusAdded",amount)
 	var retained:=0.0
 	if detritus.size()<MAX_DETRITUS:
@@ -325,10 +331,11 @@ func step(sim, dt: float = STEP) -> void:
 					scavenged+=amount
 					balance.ledger.add("detritusScavenged",amount)
 					if sim.life.mode=="natural":
-						balance.feed(c,amount)
+						balance.feed(c,amount,false,self)
 					else:
 						c.satiety=minf(100.0,float(c.satiety)+amount*4.0)
-						balance.queue_waste(c,amount*0.25)
+						balance.queue_waste(c,amount*0.25,false,self)
+						balance.material.add("externalOutput",amount*0.75)
 					break
 		detritus=detritus.filter(func(d: Dictionary) -> bool: return float(d.amount)>0.0)
 	social_accumulator+=dt
@@ -445,12 +452,12 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 			hunt_cooldown[member.uuid]=clock+(combat.attack_interval() if combat.is_large_encounter(predator,prey) else 5.0)
 			if sim.life.mode!="natural":
 				member.satiety=minf(100.0,float(member.satiety)+9.0)
-				balance.queue_waste(member,0.2)
+				balance.queue_waste(member,0.2,true,self)
 			elif lethal and float(prey.health)<=0.0:
-				balance.capture(member,prey,1.0/float(members.size()))
+				balance.capture(member,prey,1.0/float(members.size()),self)
 			elif grazing and FoodWeb.producer(prey.spec):
 				# Harvest background producer stock, not free biomass or a killed plant.
-				balance.feed(member,balance.take(harvest_stock,minf(0.6,Balance.biomass(prey)*0.1)/float(members.size())))
+				balance.feed(member,balance.take(harvest_stock,minf(0.6,Balance.biomass(prey)*0.1)/float(members.size()),false),false,self)
 			member.energy=maxf(0.0,float(member.energy)-4.0)
 			social.observe(member,prey,"predator",clock)
 		captures+=1
@@ -521,7 +528,7 @@ func update_social(sim, live: Dictionary) -> void:
 						var removed:=clean_parasites(host)
 						if removed>0.0:
 							# Load is not a mass unit: use actual benthos resource for nutrition.
-							balance.feed(shrimp,balance.take("benthos",minf(0.04,removed*0.5)))
+							balance.feed(shrimp,balance.take("benthos",minf(0.04,removed*0.5),false),false,self)
 					else:
 						shrimp.satiety=minf(100.0,float(shrimp.satiety)+1.5)
 				if announce:
@@ -546,7 +553,7 @@ func update_water(sim) -> void:
 	detritus=detritus.filter(func(d: Dictionary) -> bool: return float(d.amount)>0.0)
 	var legacy_plant_uptake:=0.0 if sim.life.mode=="natural" else float(plants)*0.08*clampf(light,0.0,1.0)
 	balance.mineralize(self,decomposed)
-	balance.withdraw_minerals(self,legacy_plant_uptake/Balance.Material.SCALE)
+	balance.withdraw_minerals(self,legacy_plant_uptake/Balance.Material.SCALE,true)
 	var legacy_plant_oxygen:=0.0 if sim.life.mode=="natural" else float(plants)*0.12*clampf(light,0.0,1.0)
 	oxygen=clampf(oxygen+clampf(aeration,0.0,1.0)*2.0+legacy_plant_oxygen-float(animals)*0.025-decomposed*0.08,0.0,100.0)
 	quality=clampf(quality+0.8-waste_total()*0.035-nutrients*0.012,0.0,100.0)

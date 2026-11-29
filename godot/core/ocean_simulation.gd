@@ -649,11 +649,11 @@ func tick(dt: float = STEP) -> void:
 					ecology.balance.ledger.add("foodConsumed",1.0)
 					ecology.add_waste(p,0.12,"uneaten_food")
 				if life.mode=="natural":
-					ecology.balance.feed(c,0.88)
+					ecology.balance.feed(c,0.88,true,ecology)
 				else:
 					c.satiety = minf(100.0, float(c.satiety) + 7.0)
 					if life.mode!="view":
-						ecology.balance.queue_waste(c,0.22)
+						ecology.balance.queue_waste(c,0.22,true,ecology)
 				if elapsed - float(c.last_expression) > 1.5:
 					c.last_expression = elapsed
 					ocean_event.emit({"type":"creature.feeding.success", "id":c.id, "position":p, "text":"gulp" if rng.randf() < 0.5 else "*chomp*"})
