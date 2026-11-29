@@ -125,6 +125,39 @@ func flush() -> bool:
 		save_errors+=1
 	return bool(result.ok)
 
+# Population command is executed on a detached candidate. The existing SQLite
+# transaction commits the new world and receipt together, before live publication.
+func mutate_population(raw:Dictionary) -> Dictionary:
+	if not enabled or failed or not sim.world_ready:
+		return {"ok":false,"error":"persistence_disabled"}
+	reap(true)
+	queued=false
+	var candidate=Snapshot.prepare(sim,Snapshot.capture(sim,scenes),true)
+	if candidate==null:
+		return {"ok":false,"error":"candidate_invalid"}
+	var already_seen:bool=candidate.population_receipts.has(str(raw.get("request","")))
+	var reply:Dictionary=candidate.population_set_policy(raw) if raw.op=="population_policy" else candidate.population_mutate(raw)
+	if not reply.get("ok",false) or already_seen:
+		return reply
+	var data:=Snapshot.capture(candidate,scenes)
+	var result:=write_snapshot(data)
+	last_duration_ms=int(result.ms)
+	if not result.ok:
+		# A subprocess failure can follow COMMIT; never publish a candidate or
+		# overwrite the possibly committed snapshot. Restart and query receipt.
+		save_errors+=1
+		failed=true
+		sim.world_ready=false
+		return {"ok":false,"error":"save_uncertain"}
+	Snapshot.adopt(sim,candidate)
+	last_saved=float(result.at)
+	prune_archived(result.get("archived",[]))
+	if raw.op=="population_add":
+		for creature in sim.creatures:
+			if reply.affected.has(creature.uuid):
+				sim.ocean_event.emit({"type":"creature.life.arrival","uuid":creature.uuid,"position":creature.pos,"text":str(creature.spec.get("displayName",""))})
+	return reply
+
 func poll(delta: float) -> void:
 	if not enabled or not sim.world_ready:
 		return
