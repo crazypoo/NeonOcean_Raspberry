@@ -23,6 +23,7 @@ func _initialize() -> void:
 		for k in b.stocks:
 			check(float(b.stocks[k])>=0.0 and float(b.stocks[k])<=1000.0,"stock bounded")
 	check(b.production>0.0 and b.consumed>0.0,"production and uptake")
+	check(b.stocks.size()==6,"six resource stocks")
 	var snapshot:=Snapshot.capture(sim,scene)
 	var restored=Sim.new()
 	restored.setup(12)

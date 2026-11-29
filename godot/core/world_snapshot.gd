@@ -75,7 +75,7 @@ static func capture(sim,scenes) -> Dictionary:
 	world.population_receipts=encode(sim.population_receipts)
 	var life:=capture_fields(sim.life,LIFE_FIELDS)
 	life.rng=str(sim.life.rng.state)
-	return {"schemaVersion":1,"archiveCandidates":archive_candidates(sim),"balance":sim.ecology.balance.state(),"world":world,"life":life,"ecology":capture_fields(sim.ecology,ECO_FIELDS),"territory":capture_fields(sim.ecology.territory,TERRITORY_FIELDS),"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(sim.ecology.social.relations)},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
+	return {"schemaVersion":1,"archiveCandidates":archive_candidates(sim),"balance":sim.ecology.balance.state(),"foodWeb":sim.ecology.DIET,"world":world,"life":life,"ecology":capture_fields(sim.ecology,ECO_FIELDS),"territory":capture_fields(sim.ecology.territory,TERRITORY_FIELDS),"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(sim.ecology.social.relations)},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
 
 static func has_fields(data: Dictionary,fields: Array) -> bool:
 	for field in fields:

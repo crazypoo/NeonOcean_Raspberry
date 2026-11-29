@@ -66,6 +66,8 @@ class Device(Scenes):
                 reply["balance"]["speciesCounts"]=counts
                 reply["balance"]["history"]=balance.get("history",[])[-24:]
                 reply["balance"]["extinct"]=sorted(balance.get("extinct",{}))
+                if isinstance(data.get("foodWeb"),dict):
+                    reply["balance"]["foodWeb"]=data["foodWeb"]
             return reply
         if op in ("individual","lineage"):
             uid=cmd.get("uuid")

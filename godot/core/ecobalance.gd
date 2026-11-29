@@ -15,7 +15,9 @@ const PROFILES := {
 	"orca":[40.0,1.2,5,-2,28],"whale":[65.0,0.8,3,-2,27],
 	"humpback":[50.0,0.9,3,-2,28],"sperm":[48.0,1.0,4,2,28]
 }
-const STOCK_KEYS=["phyto","zoo","krill","seaweed"]
+const STOCK_KEYS=["phyto","zoo","krill","seaweed","forage","benthos"]
+const DEFAULT_STOCKS={"phyto":650.0,"zoo":360.0,"krill":300.0,"seaweed":400.0,"forage":250.0,"benthos":220.0}
+const STOCK_DIET={"zoo":["phyto"],"krill":["phyto"],"shrimp":["phyto","benthos"],"whale":["krill","zoo"],"humpback":["krill","zoo","forage"],"seahorse":["krill","zoo"],"jelly":["krill","zoo"],"fish":["zoo"],"clownfish":["zoo"],"coral":["zoo"],"anemone":["zoo"],"snail":["seaweed"],"hermit":["seaweed","benthos"],"turtle":["seaweed"],"shark":["forage"],"orca":["forage"],"dolphin":["forage"],"seal":["forage"],"pilot":["forage"],"sperm":["forage"],"squid":["forage","krill"],"octopus":["benthos"],"crab":["benthos"],"starfish":["benthos"]}
 const LIMIT=1000.0
 var stocks: Dictionary={}
 var clock:=0.0
@@ -45,7 +47,7 @@ static func stressor(c: Dictionary,temp: float,salinity: float,oxygen: float,qua
 	var p:=profile(c)
 	return maxf(0.0,maxf(float(p[3])-temp,temp-float(p[4])))*0.10+maxf(0.0,absf(salinity-35.0)-5.0)*0.1+maxf(0.0,40.0-oxygen)*0.05+maxf(0.0,45.0-quality)*0.04
 func reset() -> void:
-	stocks={"phyto":650.0,"zoo":360.0,"krill":300.0,"seaweed":400.0}
+	stocks=DEFAULT_STOCKS.duplicate(true)
 	clock=0.0
 	production=0.0
 	recycling=0.0
@@ -87,19 +89,24 @@ func population(sim) -> Dictionary:
 	return counts
 func step(sim,eco) -> void:
 	clock+=10.0
-	var daylight:=0.2+0.8*maxf(0.0,sin(fposmod(clock,86400.0)/86400.0*TAU))
-	var season:=0.9+0.1*sin(clock/604800.0*TAU)
+	var daylight:=0.2+0.8*maxf(0.0,sin(fposmod(clock,3600.0)/3600.0*TAU))
+	var season:=0.9+0.1*sin(clock/86400.0*TAU)
 	var irradiance:=clampf(float(eco.light)*daylight*season,0.0,1.0)
 	var fertility:=clampf(float(eco.nutrients)/18.0,0.0,1.0)
-	var grown:=grow("phyto",float(stocks.phyto)*0.028*irradiance*fertility*(1.0-float(stocks.phyto)/LIMIT))
-	grown+=grow("seaweed",float(stocks.seaweed)*0.009*irradiance*fertility*(1.0-float(stocks.seaweed)/LIMIT))
+	var grown:=grow("phyto",float(stocks.phyto)*0.15*irradiance*fertility*(1.0-float(stocks.phyto)/LIMIT))
+	grown+=grow("seaweed",float(stocks.seaweed)*0.045*irradiance*fertility*(1.0-float(stocks.seaweed)/LIMIT))
 	production+=grown
 	eco.nutrients=maxf(0.0,float(eco.nutrients)-grown*0.014)
 	eco.oxygen=minf(100.0,float(eco.oxygen)+grown*0.018)
-	var grazing:=take("phyto",float(stocks.zoo)*0.014)
+	var grazing:=take("phyto",float(stocks.zoo)*0.006)
 	grow("zoo",grazing*0.55)
-	var krill_food:=take("phyto",float(stocks.krill)*0.014)
+	var krill_food:=take("phyto",float(stocks.krill)*0.006)
 	grow("krill",krill_food*0.55)
+	var forage_food:=take("zoo",float(stocks.forage)*0.006)+take("krill",float(stocks.forage)*0.004)
+	grow("forage",forage_food*0.45)
+	var benthic_food:=take("seaweed",float(stocks.benthos)*0.006)
+	grow("benthos",benthic_food*0.5)
+	eco.nutrients=minf(100.0,float(eco.nutrients)+(grazing*0.45+krill_food*0.45+forage_food*0.55+benthic_food*0.5)*0.014)
 	for key in STOCK_KEYS:
 		var loss:=take(key,float(stocks[key])*0.0015)
 		eco.nutrients=minf(100.0,float(eco.nutrients)+loss*0.018)
@@ -110,17 +117,12 @@ func step(sim,eco) -> void:
 			diseased+=1
 	for c in sim.creatures:
 		var shape: String=c.spec.shape
-		var demand:=sqrt(biomass(c))*0.65
-		if float(c.satiety)<90.0:
-			var options: Array=[]
-			if shape in ["zoo","krill","shrimp"]:
-				options=["phyto"]
-			elif shape in ["whale","humpback","seahorse","jelly"]:
-				options=["krill","zoo"]
-			elif shape in ["fish","clownfish","coral","anemone"]:
-				options=["zoo"]
-			elif shape in ["snail","hermit","turtle"]:
-				options=["seaweed"]
+		var need:=clampf(2.5-float(c.get("digest",0.0)),0.0,2.5)
+		var demand:=need*maxf(0.5,sqrt(biomass(c)))/8.0
+		if shape in ["orca","shark","dolphin","seal","pilot","sperm","squid","octopus","crab","starfish"]:
+			demand*=0.55
+		if float(c.satiety)<88.0 and demand>0.0:
+			var options: Array=STOCK_DIET.get(shape,[])
 			for key in options:
 				feed(c,take(key,demand/float(options.size())))
 		var usage:=metabolism(c)*10.0*sqrt(biomass(c))
@@ -154,18 +156,32 @@ func step(sim,eco) -> void:
 			if sim.population_managed.has(sid) or sim.installed_specs.has(sid):
 				continue
 			var spec: Dictionary=definitions[sid]
-			if int(counts.get(sid,0))>=mini(2,int(spec.count)):
+			var count: int=int(counts.get(sid,0))
+			var sexes: Dictionary={}
+			for individual in sim.creatures:
+				if individual.spec.id==sid:
+					sexes[individual.sex]=true
+			var sexual: bool=spec.shape not in ["coral","anemone","seaweed","phyto"]
+			var need_pair: bool=sexual and spec.shape!="clownfish" and not (sexes.has("male") and sexes.has("female"))
+			if count>=2 and (not need_pair or count>=4):
+				continue
+			if not sexual and count>=1:
 				continue
 			var p: Array=PROFILES.get(spec.shape,PROFILES["fish"])
 			if float(eco.temperature)<float(p[3])-5.0 or float(eco.temperature)>float(p[4])+5.0:
 				continue
-			var incoming:=spec.duplicate(true)
-			incoming.count=1
-			var old: int=sim.creatures.size()
-			sim._spawn_species(incoming)
-			if sim.creatures.size()>old:
-				immigrants+=1
-				sim.life.emit(sim,"creature.life.arrival",sim.creatures[-1],"Migration")
+			var pos:=Vector2(sim.rng.randf_range(100,1180),sim.rng.randf_range(float(spec.min_y),float(spec.max_y)))
+			var incoming: Dictionary=sim._spawn_individual(spec,pos,1.0)
+			if sexual and spec.shape!="clownfish":
+				if not sexes.has("male"):
+					incoming.sex="male"
+				elif not sexes.has("female"):
+					incoming.sex="female"
+				sim.life.lineage[incoming.uuid].sex=incoming.sex
+			immigrants+=1
+			if sim.population_revision<2147483646:
+				sim.population_revision+=1
+			sim.life.emit(sim,"creature.life.arrival",incoming,"Migration")
 			break
 	if history.is_empty() or clock-last_sample>=3600.0:
 		last_sample=clock
@@ -175,19 +191,21 @@ func step(sim,eco) -> void:
 func state() -> Dictionary:
 	return {"stocks":stocks.duplicate(true),"clock":clock,"production":production,"recycling":recycling,"consumed":consumed,"respiration":respiration,"immigrants":immigrants,"lastMigration":last_migration,"lastSample":last_sample,"history":history.duplicate(true),"extinct":extinct.duplicate(true),"deathCauses":deaths.duplicate(true),"diseaseCases":disease_cases}
 func restore(d: Dictionary) -> bool:
-	if not d.get("stocks") is Dictionary or d.stocks.size()!=4:
+	if not d.get("stocks") is Dictionary or d.stocks.size() not in [4,6]:
 		return false
+	var restored_stocks: Dictionary=DEFAULT_STOCKS.duplicate(true)
 	for key in STOCK_KEYS:
-		var n: Variant=d.stocks.get(key)
+		var n: Variant=d.stocks.get(key,DEFAULT_STOCKS[key] if key in ["forage","benthos"] else null)
 		if not (n is int or n is float) or not is_finite(float(n)) or n<0 or n>LIMIT:
 			return false
+		restored_stocks[key]=float(n)
 	for key in ["production","respiration","recycling","consumed","immigrants","lastMigration","lastSample","clock","diseaseCases"]:
 		var n: Variant=d.get(key)
 		if not (n is int or n is float) or not is_finite(float(n)) or n<0:
 			return false
 	if not d.get("history") is Array or d.history.size()>168 or not d.get("extinct") is Dictionary or d.extinct.size()>128 or not d.get("deathCauses") is Dictionary or d.deathCauses.size()>16:
 		return false
-	stocks=d.stocks.duplicate(true)
+	stocks=restored_stocks
 	production=float(d.production)
 	respiration=float(d.respiration)
 	recycling=float(d.recycling)
