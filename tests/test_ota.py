@@ -196,6 +196,20 @@ class OTATests(unittest.TestCase):
         self.wait_phase(INSTALLED)
         self.assertEqual(self.ota.registry.read()["species"]["rainbow_fish"]["active"], "1.0.0")
 
+    def test_resource_upgrade_rollback_keeps_builtin_life_graph(self):
+        from services import food_web
+        graph_path=food_web.oc.DATA_ROOT/"food_web_v1.json"
+        education_path=food_web.oc.DATA_ROOT/"species_education_v1.json"
+        before=(graph_path.read_bytes(),education_path.read_bytes(),food_web.graph_blob())
+        self.install(self.pack(), 7)
+        self.install(self.pack("1.1.0",spec=dict(self.spec,color="#55FFFF")),8)
+        self.assertEqual(self.ota.registry.read()["species"]["rainbow_fish"]["active"],"1.1.0")
+        self.assertEqual(self.send(SELECT_FRAME.pack(1,SELECT,8,1,0,0))[3],OK)
+        self.assertEqual(self.ota.registry.read()["species"]["rainbow_fish"]["active"],"1.0.0")
+        self.assertEqual((graph_path.read_bytes(),education_path.read_bytes(),food_web.graph_blob()),before)
+        self.assertNotIn("rainbow_fish",food_web.load()["diet"])
+        self.assertIsNone(food_web.individual_scope({"foodWebRevision":1},"rainbow_fish"))
+
     def test_install_rollback_and_deactivate(self):
         self.install(self.pack(), 7)
         newer = dict(self.spec, color="#55FFFF")
