@@ -29,19 +29,46 @@ func start(simulation,scene_engine) -> bool:
 	if DirAccess.make_dir_recursive_absolute(root)!=OK:
 		return false
 	enabled=true
-	var file_path:=root.path_join("load.json")
-	if not invoke("load",file_path):
+	var raw:=read_candidate()
+	if raw.has("error"):
 		failed=true
-		return false
-	var raw=JSON.parse_string(FileAccess.get_file_as_string(file_path))
-	DirAccess.remove_absolute(file_path)
-	if not raw is Dictionary:
 		return false
 	if raw.is_empty():
 		return true
-	if not Snapshot.restore(sim,raw.data):
+	var head:int=int(raw.get("headSnapshotId",raw.get("snapshotId",0)))
+	var candidate=Snapshot.prepare(sim,raw.data)
+	for attempt in range(2):
+		if candidate!=null:
+			break
+		var previous:int=int(raw.get("snapshotId",0))
+		raw=read_candidate(previous)
+		if raw.is_empty() or raw.has("error") or int(raw.get("headSnapshotId",0))!=head or int(raw.get("snapshotId",0))>=previous:
+			failed=true
+			return false
+		candidate=Snapshot.prepare(sim,raw.data)
+	if candidate==null:
 		failed=true
 		return false
+	if int(raw.get("snapshotId",0))!=head:
+		# Never publish an older snapshot during an OTA trial or before
+		# the SQLite recovery branch has been durably committed.
+		var source:int=int(raw.snapshotId)
+		var file_path:=root.path_join("renderer-recovery-result.json")
+		if not invoke("promote-renderer",file_path,["--head",str(head),"--snapshot",str(source)]):
+			push_warning("NeonOcean renderer recovery blocked: head="+str(head)+" snapshot="+str(source))
+			failed=true
+			return false
+		var promoted:Variant=JSON.parse_string(FileAccess.get_file_as_string(file_path))
+		DirAccess.remove_absolute(file_path)
+		if not promoted is Dictionary or int(promoted.get("snapshotId",0))<=head or not promoted.get("data") is Dictionary:
+			failed=true
+			return false
+		raw=promoted
+		candidate=Snapshot.prepare(sim,raw.data)
+		if candidate==null:
+			failed=true
+			return false
+	Snapshot.adopt(sim,candidate)
 	prune_archived(raw.data.get("archiveCandidates",[]) if raw.data.has("archiveEpoch") else [])
 	sim.introduce_combat_species()
 	restored=true
@@ -54,9 +81,26 @@ func start(simulation,scene_engine) -> bool:
 	scenes.poll_lifetime()
 	offline_steps=Snapshot.compensate(sim,Time.get_unix_time_from_system()-last_saved,OS.get_environment("NEONOCEAN_OFFLINE_LIFE")=="1" and not OS.has_environment("NEONOCEAN_WORLD_MASTER"))
 	return true
-func invoke(op: String,file_path: String) -> bool:
+func read_candidate(before:int=0) -> Dictionary:
+	var file_path:=root.path_join("load.json")
+	DirAccess.remove_absolute(file_path)
+	var args:Array=[]
+	if before>0:
+		args=["--before",str(before)]
+	if not invoke("load",file_path,args):
+		return {"error":"load_failed"}
+	var raw:Variant=JSON.parse_string(FileAccess.get_file_as_string(file_path))
+	DirAccess.remove_absolute(file_path)
+	if not raw is Dictionary or (not raw.is_empty() and (not raw.get("data") is Dictionary or int(raw.get("snapshotId",0))<=0)):
+		return {"error":"invalid_load"}
+	return raw
+
+func invoke(op: String,file_path: String,extra:Array=[]) -> bool:
 	var output: Array=[]
-	var status:=OS.execute(python,["-c","import sys,runpy;sys.path.insert(0,sys.argv.pop(1));runpy.run_module('services.world_store',run_name='__main__')",repo,"--root",root,op,file_path],output,true)
+	var args:PackedStringArray=["-c","import sys,runpy;sys.path.insert(0,sys.argv.pop(1));runpy.run_module('services.world_store',run_name='__main__')",repo,"--root",root,op,file_path]
+	for value in extra:
+		args.append(str(value))
+	var status:=OS.execute(python,args,output,true)
 	if status!=0:
 		push_warning("NeonOcean world store "+op+" failed")
 		return false
