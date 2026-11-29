@@ -96,6 +96,7 @@ class SceneTests(unittest.TestCase):
             self.assertEqual(result["worldEpoch"],0)
             fp=self.scenes.engine.calls[-1]
             self.assertEqual(fp["ownerHash"],hashlib.sha256(owner.encode()).hexdigest())
+            data["world"]["population_revision"]=1
             data["world"]["population_receipts"]={cmd["request"]:{"fingerprint":fp,"reply":{"ok":True,"revision":1,"affected":[]}}}
             store.save(data)
             read={"op":"population_receipt","request":cmd["request"],**ctx}
