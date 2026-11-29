@@ -2,6 +2,12 @@ extends SceneTree
 const Sim=preload("res://core/ocean_simulation.gd")
 const Scenes=preload("res://core/scene_engine.gd")
 const Snapshot=preload("res://core/world_snapshot.gd")
+class FaultPersistence extends "res://core/persistence.gd":
+	var allow_write:=false
+	var staged:Dictionary={}
+	func write_snapshot(data:Dictionary,initial:bool=false) -> Dictionary:
+		staged=data.duplicate(true)
+		return {"ok":allow_write,"ms":0,"at":1.0,"archived":[]}
 var failures:=0
 func check(ok: bool,label: String) -> void:
 	if not ok:
@@ -155,5 +161,18 @@ func _initialize() -> void:
 	policy_save.world.creatures[0].erase("thermal_acclimation")
 	policy_save.world.erase("habitat_policy")
 	check(Snapshot.restore(other,policy_save) and other.habitat_policy=="strict","old snapshot strict")
+	var tx=FaultPersistence.new()
+	tx.sim=other; tx.scenes=ps; tx.enabled=true
+	var revision_before:int=other.population_revision
+	var world_before:String=other.habitat_policy
+	var command:Dictionary={"op":"population_policy","policy":"free","revision":revision_before,"request":"00000000-0000-4000-8000-000000000005"}
+	var failure:Dictionary=tx.mutate_population(command)
+	check(failure.get("error")=="save_uncertain" and tx.failed and not other.world_ready,"uncertain candidate fails closed")
+	check(other.population_revision==revision_before and other.habitat_policy==world_before,"failed candidate does not publish")
+	check(tx.staged.world.population_revision==revision_before+1,"candidate contains intended mutation")
+	other.world_ready=true;tx.failed=false;tx.allow_write=true
+	var success:Dictionary=tx.mutate_population(command)
+	check(success.get("ok",false) and other.habitat_policy=="free" and other.population_revision==revision_before+1,"committed candidate publishes exactly once")
+	check(tx.mutate_population(command)==success and other.population_revision==revision_before+1,"candidate replay does not advance revision")
 	print("world persistence tests: ","PASS" if failures==0 else "FAIL")
 	quit(0 if failures==0 else 1)
