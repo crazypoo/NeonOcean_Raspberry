@@ -97,6 +97,7 @@ func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
 	population_managed.clear()
 	population_receipts.clear()
 	population_revision=0
+	habitat_policy="strict"
 	foods.clear()
 	previous_signature.clear()
 	decision_ids.clear()
@@ -220,38 +221,95 @@ func custom_habitat_allows(spec:Dictionary) -> bool:
 	return (ecology.temperature>=float(declared.temperatureC[0]) and ecology.temperature<=float(declared.temperatureC[1])
 		and ecology.salinity>=float(declared.salinityPSU[0]) and ecology.salinity<=float(declared.salinityPSU[1])
 		and h.depth(float(spec.min_y))>=float(declared.depthMeters[0]) and h.depth(float(spec.max_y))<=float(declared.depthMeters[1]))
-func regional_available(sid: String) -> bool:
+# Manual admission policy belongs to this world, not to the global life mode.
+const HABITAT_POLICIES := ["strict","free","fantasy"]
+var habitat_policy: String="strict"
+
+func habitat_recommendations(sid:String) -> Array:
+	var result:Array=[]
+	if Ecology.FoodWeb.DIET.has(sid):
+		for biome in Ecology.FoodWeb.REGIONS:
+			if Ecology.FoodWeb.REGIONS[biome].has(sid):
+				result.append(biome)
+	else:
+		var spec:Dictionary=installed_specs.get(sid,{})
+		var declared:Variant=spec.get("habitat")
+		if declared is Dictionary and declared.get("biomes") is Array:
+			result=declared.biomes.duplicate()
+	result.sort()
+	return result
+
+# Single source of truth for manual admission and its diagnostic. Automatic
+# immigration retains strict regional eligibility independently of this policy.
+func habitat_reason(sid:String,policy:String="strict") -> String:
 	ecology.sync_region(self)
+	var spec:Dictionary=installed_specs.get(sid,bundled_region_specs.get(sid,{}))
+	if spec.is_empty():
+		return "species_unavailable"
 	if not Ecology.FoodWeb.DIET.has(sid):
-		# Custom resources remain manually addable, but never bypass air access.
-		var custom:Dictionary=installed_specs.get(sid,{})
-		return custom_habitat_allows(custom)
-	if not Ecology.FoodWeb.region_allows(ecology.biome_id,sid):
-		return false
-	if ecology.habitat.active() and not ecology.habitat.has_surface():
-		var spec:Dictionary=installed_specs.get(sid,bundled_region_specs.get(sid,{}))
-		if spec.is_empty() or not ecology.habitat.can_reside(spec):
-			return false
-	if not Ecology.Balance.REGIONAL_PROFILES.has(sid):
-		if ecology.habitat.active():
-			var generic:Dictionary=installed_specs.get(sid,bundled_region_specs.get(sid,{}))
-			if generic.is_empty():
-				return false
-			var limits:Array=Ecology.Balance.profile({"spec":generic})
-			return ecology.temperature>=float(limits[3]) and ecology.temperature<=float(limits[4])
-		return true
-	var p: Array=Ecology.Balance.REGIONAL_PROFILES[sid]
-	if ecology.temperature<float(p[3]) or ecology.temperature>float(p[4]):
-		return false
-	if bootstrap_config.is_empty():
-		return true
-	if regional_catalog==null:
-		regional_catalog=preload("res://core/ocean_catalog.gd").new()
-		if not regional_catalog.load_catalog():
-			regional_catalog=null
-			return false
-	var b: Dictionary=regional_catalog.biome(str(bootstrap_config.config.biomeId))
-	return b.get("availableSpecies",[]).has(sid) or b.get("visitorSpecies",[]).has(sid) or b.get("seedPopulation",{}).has(sid)
+		# Signed custom resources retain all declared constraints in every mode.
+		if not ecology.habitat.can_reside(spec):
+			return "surface_required"
+		if not custom_habitat_allows(spec):
+			return "custom_habitat"
+		return "ok"
+	if policy=="strict" and not Ecology.FoodWeb.region_allows(ecology.biome_id,sid):
+		return "region_mismatch"
+	if ecology.habitat.active() and not ecology.habitat.can_reside(spec):
+		return "surface_required"
+	if policy!="fantasy":
+		if Ecology.Balance.REGIONAL_PROFILES.has(sid):
+			var p:Array=Ecology.Balance.REGIONAL_PROFILES[sid]
+			if ecology.temperature<float(p[3]):
+				return "temperature_low"
+			if ecology.temperature>float(p[4]):
+				return "temperature_high"
+		elif ecology.habitat.active():
+			var limits:Array=Ecology.Balance.profile({"spec":spec})
+			if ecology.temperature<float(limits[3]):
+				return "temperature_low"
+			if ecology.temperature>float(limits[4]):
+				return "temperature_high"
+	if policy=="strict" and Ecology.Balance.REGIONAL_PROFILES.has(sid) and not bootstrap_config.is_empty():
+		if regional_catalog==null:
+			regional_catalog=preload("res://core/ocean_catalog.gd").new()
+			if not regional_catalog.load_catalog():
+				regional_catalog=null
+				return "catalog_unavailable"
+		var b:Dictionary=regional_catalog.biome(str(bootstrap_config.config.biomeId))
+		if not (b.get("availableSpecies",[]).has(sid) or b.get("visitorSpecies",[]).has(sid) or b.get("seedPopulation",{}).has(sid)):
+			return "region_mismatch"
+	return "ok"
+
+func regional_available(sid:String) -> bool:
+	return habitat_reason(sid,"strict")=="ok"
+
+func population_admission(sid:String) -> String:
+	if not world_ready:
+		return "initialize_world_first"
+	return habitat_reason(sid,habitat_policy)
+
+func population_set_policy(cmd:Dictionary) -> Dictionary:
+	if not world_ready:
+		return {"ok":false,"error":"initialize_world_first"}
+	var policy:Variant=cmd.get("policy")
+	var request:Variant=cmd.get("request")
+	var rev:Variant=cmd.get("revision")
+	if not policy is String or not HABITAT_POLICIES.has(policy) or not request is String or request.length()!=36 or not (rev is int or rev is float) or not is_finite(float(rev)) or rev!=int(rev):
+		return {"ok":false,"error":"invalid"}
+	var fingerprint:Dictionary={"op":"population_policy","policy":policy,"request":request,"revision":int(rev)}
+	if population_receipts.has(request):
+		var old:Dictionary=population_receipts[request]
+		return old.reply if old.fingerprint==fingerprint else {"ok":false,"error":"conflict"}
+	if int(rev)!=population_revision or population_revision>=2147483646:
+		return {"ok":false,"error":"conflict"}
+	habitat_policy=policy
+	population_revision+=1
+	var reply:Dictionary={"ok":true,"revision":population_revision,"affected":[],"habitatPolicy":habitat_policy}
+	population_receipts[request]={"fingerprint":fingerprint,"reply":reply}
+	while population_receipts.size()>32:
+		population_receipts.erase(population_receipts.keys()[0])
+	return reply
 
 func population_catalog(after:String="") -> Dictionary:
 	var definitions:=population_definitions()
@@ -274,12 +332,13 @@ func population_catalog(after:String="") -> Dictionary:
 		if rows.size()==12:
 			next=rows[-1].id
 			break
-		var row:Dictionary={"id":sid,"count":int(counts.get(sid,0)),"available":definitions.has(sid) and regional_available(sid),"managed":population_managed.has(sid)}
+		var reason:String=population_admission(sid)
+		var row:Dictionary={"id":sid,"count":int(counts.get(sid,0)),"available":reason=="ok","managed":population_managed.has(sid),"habitatReason":reason,"recommendedBiomes":habitat_recommendations(sid)}
 		var name:Variant=definitions.get(sid,{}).get("displayName",names.get(sid))
 		if name is String and not name.is_empty():
 			row.displayName=name
 		rows.append(row)
-	return {"ok":true,"revision":population_revision,"capacity":life.available(self),"species":rows,"next":next}
+	return {"ok":true,"revision":population_revision,"capacity":life.available(self),"species":rows,"next":next,"habitatPolicy":habitat_policy,"habitatBiome":ecology.biome_id if not ecology.biome_id.is_empty() else "legacy","habitatTemperature":ecology.temperature}
 
 func population_list(sid:String,after:String="") -> Dictionary:
 	var candidates:Array[Dictionary]=[]
@@ -322,8 +381,13 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 	if cmd.op=="population_add":
 		var definitions:=population_definitions()
 		var amount:Variant=cmd.get("count")
-		if not definitions.has(sid) or not regional_available(sid) or not (amount is int or amount is float) or not is_finite(float(amount)) or amount!=int(amount) or int(amount)<1 or int(amount)>12 or int(amount)>life.available(self):
-			return {"ok":false,"error":"capacity_or_species"}
+		var reason:String=population_admission(sid)
+		if reason!="ok":
+			return {"ok":false,"error":reason}
+		if not (amount is int or amount is float) or not is_finite(float(amount)) or amount!=int(amount) or int(amount)<1 or int(amount)>12:
+			return {"ok":false,"error":"invalid"}
+		if int(amount)>life.available(self):
+			return {"ok":false,"error":"capacity_full"}
 		var spec:Dictionary=definitions[sid]
 		for i in range(int(amount)):
 			var pos:=Vector2(rng.randf_range(100,SIZE.x-100),rng.randf_range(float(spec.min_y),float(spec.max_y)))
