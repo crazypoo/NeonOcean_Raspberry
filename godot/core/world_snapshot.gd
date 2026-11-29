@@ -82,6 +82,7 @@ static func capture(sim,scenes) -> Dictionary:
 	world.rng=str(sim.rng.state)
 	world.population_managed=encode(sim.population_managed)
 	world.population_revision=sim.population_revision
+	world.habitat_policy=sim.habitat_policy
 	world.population_receipts=encode(sim.population_receipts)
 	var life:=capture_fields(sim.life,LIFE_FIELDS)
 	life.rng=str(sim.life.rng.state)
@@ -186,6 +187,10 @@ static func restore(sim,data: Dictionary) -> bool:
 	var rev:Variant=w.get("population_revision",0)
 	if not managed is Dictionary or managed.size()>128 or not receipts is Dictionary or receipts.size()>32 or not (rev is int or rev is float) or not is_finite(float(rev)) or rev<0 or rev>2147483646:
 		return false
+	var policy:Variant=w.get("habitat_policy","strict")
+	if not policy is String or not sim.HABITAT_POLICIES.has(policy):
+		return false
+	sim.habitat_policy=policy
 	sim.population_managed=managed
 	# Restore integer fields exactly as they were before JSON serialization.
 	for request in receipts:
