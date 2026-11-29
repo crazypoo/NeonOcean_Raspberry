@@ -42,7 +42,7 @@ class Device(Scenes):
                 raise ValueError("bootstrap unavailable")
             return self.bootstrap.status()
         if op=="info":
-            return {"protocol":1,"resourceEngine":".".join(map(str,ENGINE)),"databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":["status","creatures","individual","lineage","events","territories","relations","diagnostics","ocean_catalog","ocean_biomes","ocean_biome","food_web","food_web_extended"]+ (["world_context_v1","population_receipt","world_maintenance_v1","world_settings_v1","world_scene_v1","world_feeding_v1"] if self.worlds else [])+(["bootstrap_status","bootstrap_preview","bootstrap_confirm"] if self.bootstrap else [])+(["world_list","world_preview","world_create","world_switch"] if self.worlds else [])}
+            return {"protocol":1,"resourceEngine":".".join(map(str,ENGINE)),"databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":["status","creatures","individual","lineage","events","territories","relations","diagnostics","ocean_catalog","ocean_biomes","ocean_biome","food_web","food_web_extended"]+ (["world_context_v1","population_receipt","world_maintenance_v1","world_settings_v1","world_scene_v1","world_feeding_v1","launcher_config_guard_v1"] if self.worlds else [])+(["launcher_config_ready_v1"] if os.getenv("NEONOCEAN_LAUNCHER_WORLDSET")=="2" and os.getenv("NEONOCEAN_LAUNCHER_TRIAL_CONFIG")=="1" else [])+(["bootstrap_status","bootstrap_preview","bootstrap_confirm"] if self.bootstrap else [])+(["world_list","world_preview","world_create","world_switch"] if self.worlds else [])}
         if op=="diagnostics":
             from deployment.diagnostics import collect
             result=collect()
@@ -76,6 +76,8 @@ class Device(Scenes):
         common={"available":True,"snapshotId":result["snapshotId"],"savedAt":result["savedAt"],"recovered":result["recovered"],**context}
         if op=="status":
             reply=dict(common,population=len(w["creatures"]),births=l["births"],deaths=l["deaths"],mutations=l["mutations"],mode=l["mode"],timeScale=l["time_scale"],scene=data["scene"]["active"],oxygen=e["oxygen"],quality=e["quality"],nutrients=e["nutrients"],broods=len(l["broods"]),territories=len(t["sites"]),relations=len(s["relations"]))
+            if result.get("rendererRecovery"):
+                reply["rendererRecovery"]=result["rendererRecovery"]
             regional=data.get("regionalEnvironment")
             if isinstance(regional,dict) and regional.get("biomeId"):
                 profile=ocean_catalog.query({"op":"ocean_biome","biomeId":regional["biomeId"]})["biome"]
