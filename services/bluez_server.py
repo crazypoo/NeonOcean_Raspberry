@@ -212,6 +212,9 @@ class Characteristic(Object):
             self.app.bind_command(options,raw)
             return
         owner = self.app.authorize(options,self.role)
+        worlds=getattr(self.app.scenes,"worlds",None)
+        if worlds is not None and worlds.read()["pending"] and self.role not in ("device_control","device_data","scene_control","scene_data"):
+            raise NotPermitted("world transition pending")
         if int(options.get("offset", 0)) or options.get("prepare-authorize"):
             raise NotPermitted("prepared/offset writes unsupported")
         if self.role in ("ecology_combat","ecology_mode","ecology_balance","ecology_lifetime"):
@@ -417,6 +420,9 @@ class Application(dbus.service.Object):
                     return False
                 if self.feeding.active is not None or (self.software and self.software.installing()):
                     raise ValueError("busy")
+                worlds=getattr(self.scenes,"worlds",None)
+                if worlds is not None and worlds.read()["pending"] and endpoint in ("settings","resource-data"):
+                    raise ValueError("world transition pending")
                 if endpoint=="settings":
                     kind=command["kind"]
                     target={"graphics":self.graphics,"ecology":self.ecology_settings,"combat":self.ecology_settings,"mode":self.ecology_settings,"balance":self.ecology_settings,"lifetime":self.ecology_settings,"software-status":self.software}[kind]

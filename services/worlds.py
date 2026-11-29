@@ -34,7 +34,10 @@ class Worlds:
         d=strict_json(self.path.read_bytes())
         if d.get("schemaVersion")!=1 or type(d.get("revision")) is not int or not 0<=d["revision"]<2147483647 or not isinstance(d.get("worlds"),dict) or not 1<=len(d["worlds"])<=LIMIT or d.get("active") not in d["worlds"] or "legacy" not in d["worlds"]:
             raise ValueError("world manifest")
+        if d.get("pending") is not None and not isinstance(d["pending"],dict): raise ValueError("pending world transition")
+        if d.get("last") is not None and (not isinstance(d["last"],dict) or d["last"].get("state") not in ("activating","completed","failed")): raise ValueError("last world transition")
         for key,row in d["worlds"].items():
+            if not isinstance(row,dict): raise ValueError("world row")
             if key!="legacy" and not valid_request_id(key):
                 raise ValueError("world id")
             if row.get("id")!=key:
@@ -42,6 +45,7 @@ class Worlds:
             if key!="legacy": config_valid(row["config"])
         return d
     def commit(self,d):
+        if d["revision"]>=2147483646: raise ValueError("world revision exhausted")
         d["revision"]+=1
         atomic_json(self.path,d)
     def world_root(self,key):
@@ -72,7 +76,7 @@ class Worlds:
         if op=="world_preview" and set(cmd)=={"op","config"}:
             b=config_valid(cmd["config"])
             d=self.read()
-            return {"schemaVersion":1,"revision":d["revision"],"config":cmd["config"],"previewToken":token(cmd["config"]),"population":b["seedPopulation"],"count":b["seedCapacity"],"ready":b["id"] in STARTERS and b["seedCapacity"]>0 and len(d["worlds"])<LIMIT and not d["pending"]}
+            return {"schemaVersion":1,"revision":d["revision"],"config":cmd["config"],"previewToken":token(cmd["config"]),"population":b["seedPopulation"],"count":b["seedCapacity"],"ready":b["id"] in STARTERS and b["seedCapacity"]>0 and len(d["worlds"])<LIMIT and not d["pending"] and not (d["last"] and d["last"]["state"]=="activating")}
         if op not in ("world_create","world_switch"): raise ValueError("world operation")
         expected={"op","requestId","revision","config","previewToken"} if op=="world_create" else {"op","requestId","revision","worldId"}
         if set(cmd)!=expected or not valid_request_id(cmd["requestId"]) or type(cmd["revision"]) is not int: raise ValueError("world command")
@@ -84,13 +88,14 @@ class Worlds:
                     if previous!=cmd: raise ValueError("request conflict")
                     return self.summary()
                 if d["pending"]: raise ValueError("world transition busy")
+            if d.get("last") and d["last"]["state"]=="activating": raise ValueError("world activation pending")
             if cmd["revision"]!=d["revision"] or not self.snapshot(d["active"]): raise ValueError("world revision or initial setup")
             if op=="world_create":
                 b=config_valid(cmd["config"])
                 if b["id"] not in STARTERS or b["seedCapacity"]<=0 or cmd["previewToken"]!=token(cmd["config"]) or len(d["worlds"])>=LIMIT or cmd["requestId"] in d["worlds"]:
                     raise ValueError("world create blocked")
                 if shutil.disk_usage(self.root).free<128*1024*1024: raise ValueError("world disk capacity")
-            elif cmd["worldId"] not in d["worlds"] or cmd["worldId"]==d["active"] or not self.snapshot(cmd["worldId"]):
+            elif not isinstance(cmd["worldId"],str) or cmd["worldId"] not in d["worlds"] or cmd["worldId"]==d["active"] or not self.snapshot(cmd["worldId"]):
                 raise ValueError("world switch blocked")
             d["pending"]=deepcopy(cmd)
             self.commit(d)

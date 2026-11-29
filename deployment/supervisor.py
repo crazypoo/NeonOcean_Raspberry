@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 import signal
+import sqlite3
 import subprocess
 import tempfile
 import time
@@ -79,8 +80,8 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                             sample=json.loads(health.read_text())
                             if sample.get("worldInitialized") is True and not sample.get("saveErrors",1) and worlds.snapshot(active_id):
                                 worlds.finish(active_id,True)
-                        except (OSError,ValueError): pass
-                    if state.get("pending") and time.monotonic()-started>=5:
+                        except (OSError,ValueError,sqlite3.Error): pass
+                    if state.get("pending") and time.monotonic()-started>=5 and time.time()-worlds.path.stat().st_mtime>=5:
                         switch_requested=True
                         break
                 if time.monotonic()>=next_thermal:
@@ -164,14 +165,14 @@ def run(ble=False,headless=False,extra=()):
             result=_run_session(ble,headless,extra,child,worlds,active)
             if result==76:
                 try: worlds.activate(active)
-                except (OSError,ValueError,KeyError,TypeError):
+                except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
                     worlds.fail_pending(active)
                 continue
             state=worlds.read()
-            if result!=0 and state.get("last") and state["last"]["state"]=="activating" and state["active"]==active:
+            if result not in (0,75) and state.get("last") and state["last"]["state"]=="activating" and state["active"]==active:
                 worlds.finish(active,False)
                 continue
-            if result!=0: worlds.fail_pending(active)
+            if result not in (0,75): worlds.fail_pending(active)
             return result
 
 def main():
