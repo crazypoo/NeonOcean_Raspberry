@@ -131,12 +131,19 @@ func _initialize() -> void:
 	check(policy_reply.get("ok",false) and restored.habitat_policy=="fantasy" and restored.population_revision==3,"world habitat policy")
 	check(restored.population_set_policy(policy_cmd)==policy_reply,"idempotent policy")
 	check(restored.creatures.size()==base_count,"policy does not delete creatures")
+	var individual:Dictionary=restored.creatures[0]
+	individual.thermal_acclimation=0.5
 	var policy_save:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(restored,ps)))
 	var other=Sim.new()
 	other.setup(9)
 	check(other.habitat_policy=="strict","new world defaults strict")
 	check(Snapshot.restore(other,policy_save) and other.habitat_policy=="fantasy","policy snapshot restore")
 	check(other.population_set_policy(policy_cmd)==policy_reply,"durable policy receipt")
+	check(is_equal_approx(float(other.creatures[0].thermal_acclimation),0.5),"acclimation round trip")
+	var invalid_policy:Dictionary=policy_save.duplicate(true)
+	invalid_policy.world.creatures[0].thermal_acclimation=2.0
+	check(not Snapshot.restore(other,invalid_policy),"reject invalid acclimation")
+	policy_save.world.creatures[0].erase("thermal_acclimation")
 	policy_save.world.erase("habitat_policy")
 	check(Snapshot.restore(other,policy_save) and other.habitat_policy=="strict","old snapshot strict")
 	print("world persistence tests: ","PASS" if failures==0 else "FAIL")
