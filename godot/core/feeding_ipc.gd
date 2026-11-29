@@ -81,6 +81,11 @@ func handle(raw: Variant) -> Dictionary:
 					var already_seen:bool=sim.population_receipts.has(str(raw.get("request","")))
 					result=sim.population_set_policy(raw) if raw.op=="population_policy" else sim.population_mutate(raw)
 					if result.ok and not persistence.flush():
+						# A failed child exit may follow SQLite COMMIT. Do not roll back
+						# blindly or autosave the uncertain in-memory mutation. Fail
+						# closed until the supervisor/operator restarts from disk.
+						persistence.failed=true
+						sim.world_ready=false
 						result={"ok":false,"error":"save_uncertain"}
 					elif result.ok and not already_seen and raw.get("op")=="population_add":
 						for creature in sim.creatures:
