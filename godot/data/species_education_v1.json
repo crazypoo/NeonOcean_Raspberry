@@ -737,6 +737,198 @@
       "role": "species-profile",
       "checkedAt": "2026-11-29",
       "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_humphead_wrasse_taxonomy": {
+      "organization": "California Academy of Sciences, Catalog of Fishes",
+      "title": "Eschmeyer's Catalog of Fishes: Crassilabrus undulatus",
+      "url": "https://researcharchive.calacademy.org/research/ichthyology/catalog/fishcatget.asp?spid=19907",
+      "role": "taxonomy",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_humphead_wrasse_cites": {
+      "organization": "Food and Agriculture Organization of the United Nations",
+      "title": "FAO assessment: Humphead wrasse and CITES Appendix II",
+      "url": "https://www.fao.org/4/y5523e/y5523e06.htm",
+      "role": "conservation",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_indian_mackerel": {
+      "organization": "Food and Agriculture Organization of the United Nations",
+      "title": "FAO Species Identification Sheets: Rastrelliger kanagurta",
+      "url": "https://www.fao.org/4/ad468e/AD468eKQ.pdf",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_indian_ocean_humpback_dolphin": {
+      "organization": "International Union for Conservation of Nature",
+      "title": "Indian Ocean Humpback Dolphin: Red List assessment",
+      "url": "https://doi.org/10.2305/IUCN.UK.2023-1.RLTS.T82031633A230253271.en",
+      "role": "conservation",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_indian_ocean_humpback_dolphin_profile": {
+      "organization": "Marine Mammal Research and Conservation Network of India",
+      "title": "Indian Ocean humpback dolphin",
+      "url": "https://www.marinemammals.in/mmi/identification-guide/character-matrix-2/indian-ocean-humpback-dolphin/",
+      "role": "research",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_japanese_spider_crab": {
+      "organization": "Natural History Museum Vienna",
+      "title": "Japanese giant spider crab",
+      "url": "https://www.nhm.at/presse/top10/japanese_giant_spider_crab",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_moorish_idol": {
+      "organization": "U.S. Geological Survey",
+      "title": "Moorish Idol: Nonindigenous Aquatic Species Profile",
+      "url": "https://nas.er.usgs.gov/queries/factsheet.aspx?SpeciesID=2303",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_narwhal": {
+      "organization": "NOAA Fisheries",
+      "title": "Narwhal",
+      "url": "https://www.fisheries.noaa.gov/species/narwhal",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_northern_shrimp": {
+      "organization": "NOAA Fisheries",
+      "title": "Atlantic Northern Shrimp",
+      "url": "https://www.fisheries.noaa.gov/species/atlantic-northern-shrimp",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_powder_blue_tang": {
+      "organization": "Aquarium of the Pacific",
+      "title": "Powder Blue Tang",
+      "url": "https://www.aquariumofpacific.org/onlinelearningcenter/species/powder_blue_tang",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_queen_angelfish": {
+      "organization": "Florida Museum of Natural History",
+      "title": "Queen Angelfish",
+      "url": "https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/queen-angelfish/",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_reef_manta_ray": {
+      "organization": "Convention on the Conservation of Migratory Species",
+      "title": "Reef Manta Ray: Mobula alfredi",
+      "url": "https://www.cms.int/species/manta-alfredi",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_reef_manta_ray_status": {
+      "organization": "International Union for Conservation of Nature",
+      "title": "Reef Manta Ray: Red List assessment",
+      "url": "https://doi.org/10.2305/IUCN.UK.2022-1.RLTS.T195459A214395983",
+      "role": "conservation",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_regal_angelfish": {
+      "organization": "Australian Museum",
+      "title": "Regal Angelfish",
+      "url": "https://australian.museum/learn/animals/fishes/regal-angelfish-pygoplites-diacanthus-boddaert-1772/",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_sea_otter": {
+      "organization": "Committee on the Status of Endangered Wildlife in Canada",
+      "title": "Sea Otter: COSEWIC assessment and status report 2022",
+      "url": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/cosewic-assessments-status-reports/sea-otter-2022.html",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_seychelles_anemonefish": {
+      "organization": "U.S. Fish and Wildlife Service",
+      "title": "Seychelles Anemonefish",
+      "url": "https://www.fws.gov/species/seychelles-anemonefish-amphiprion-fuscocaudatus",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_seychelles_anemonefish_research": {
+      "organization": "Proceedings of the Royal Society B",
+      "title": "Nestedness in anemonefish and host anemones",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC1766375/",
+      "role": "research",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_shorthorn_sculpin": {
+      "organization": "HELCOM",
+      "title": "Shorthorn sculpin: HELCOM Red List species information sheet",
+      "url": "https://helcom.fi/wp-content/uploads/2019/08/HELCOM-Red-List-Myoxocephalus-scorpius.pdf",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_stoplight_parrotfish": {
+      "organization": "Florida Museum of Natural History",
+      "title": "Stoplight Parrotfish",
+      "url": "https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/stoplight-parrotfish/",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_tiger_shark": {
+      "organization": "Australian Museum",
+      "title": "Tiger Shark",
+      "url": "https://australian.museum/learn/animals/fishes/tiger-shark-galeocerdo-cuvier-pron-lesueur-1822/",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_walrus": {
+      "organization": "Alaska Department of Fish and Game",
+      "title": "Pacific Walrus species profile",
+      "url": "https://www.adfg.alaska.gov/index.cfm?adfg=walrus.printerfriendly",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_west_indian_ocean_coelacanth": {
+      "organization": "Smithsonian Ocean",
+      "title": "Coelacanth",
+      "url": "https://ocean.si.edu/ocean-life/fish/coelacanth",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_whale_shark": {
+      "organization": "Convention on the Conservation of Migratory Species",
+      "title": "Whale Shark: Rhincodon typus",
+      "url": "https://www.cms.int/species/rhincodon-typus",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_wolf_eel": {
+      "organization": "Washington Department of Fish and Wildlife",
+      "title": "Wolf eel",
+      "url": "https://wdfw.wa.gov/species-habitats/species/anarrhichthys-ocellatus",
+      "role": "species-profile",
+      "checkedAt": "2026-11-29",
+      "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
     }
   },
   "groups": {
