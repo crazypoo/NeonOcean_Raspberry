@@ -13,7 +13,27 @@ func budget(sim) -> void:
 	var b=sim.ecology.balance
 	var v:Dictionary=b.material.summary(sim.creatures,sim.ecology.nutrients,b.stock_total(),sim.ecology.waste_total())
 	check(absf(float(v.residual))<0.005,"five-pool budget")
+func test_acclimation() -> void:
+	var sim=Sim.new()
+	sim.setup(42)
+	var b=sim.ecology.Balance
+	var c:Dictionary={"spec":sim.population_definitions()["clownfish"],"health":100.0,"satiety":90.0}
+	var initial:float=b.stressor(c,32.0,35.0,80.0,90.0,"free")
+	for i in range(8640):
+		b.acclimation_step(c,32.0,80.0,90.0,"free",10.0)
+	check(absf(float(c.thermal_acclimation)-0.9)<0.0001,"bounded species-dependent tolerance")
+	check(b.stressor(c,32.0,35.0,80.0,90.0,"free")<initial,"mild thermal stress reduced")
+	check(is_equal_approx(b.stressor(c,32.0,35.0,80.0,90.0,"strict"),initial),"strict ignores acclimation")
+	check(b.stressor(c,40.0,35.0,20.0,20.0,"fantasy")>initial,"severe environmental risk remains")
+	for i in range(8640):
+		b.acclimation_step(c,40.0,20.0,20.0,"fantasy",10.0)
+	check(is_zero_approx(float(c.thermal_acclimation)),"extreme stress cannot grow adaptation")
+	c.spec={"id":"custom_test","shape":"fish","habitat":{"temperatureC":[18,29]}}
+	for i in range(8640):
+		b.acclimation_step(c,30.0,80.0,90.0,"fantasy",10.0)
+	check(is_zero_approx(float(c.thermal_acclimation)),"signed custom constraints unchanged")
 func _initialize() -> void:
+	test_acclimation()
 	var cat=Catalog.new()
 	check(cat.load_catalog(),"catalog")
 	var ready:=0
