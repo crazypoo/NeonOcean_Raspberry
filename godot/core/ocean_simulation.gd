@@ -901,7 +901,7 @@ func tick(dt: float = STEP) -> void:
 				v.y=maxf(0.0,v.y)
 		c.pos = p
 		if life.mode!="view" and ecology.environment_enabled:
-			ecology.habitat.air_step(c,p,local_dt,life.mode=="natural")
+			ecology.habitat.air_step(c,p,local_dt,life.mode=="natural",life.natural_death)
 		c.vel = v
 		if absf(v.x) > 3.0:
 			c.dir = signf(v.x)
