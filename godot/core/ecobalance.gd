@@ -309,6 +309,8 @@ func grow(key: String,amount: float) -> float:
 	ledger.add("stockAdded",n)
 	return n
 func feed(c: Dictionary,amount: float) -> void:
+	if not is_finite(amount):
+		return
 	var mass:=maxf(0.0,amount)
 	var assimilated:=mass*0.75
 	c.digest=minf(100.0,float(c.get("digest",0.0))+assimilated/maxf(0.5,sqrt(biomass(c)))*8.0)
@@ -547,7 +549,8 @@ func supports_recruitment(spec:Dictionary,eco) -> bool:
 func regional_birth_room(sim,c:Dictionary,room:int) -> int:
 	if sim.life.mode!="natural" or sim.bootstrap_config.is_empty():
 		return room
-	if not sim.regional_available(str(c.spec.id)) or not supports_recruitment(c.spec,sim.ecology):
+	var thermal:=profile(c)
+	if not sim.regional_available(str(c.spec.id)) or float(sim.ecology.temperature)<float(thermal[3]) or float(sim.ecology.temperature)>float(thermal[4]) or not supports_recruitment(c.spec,sim.ecology):
 		return 0
 	var config:Dictionary=sim.bootstrap_config.get("config",{})
 	var members: Array=FoodWeb.REGIONS.get(config.get("biomeId",""),[])

@@ -15,6 +15,8 @@ func add(key:String,n:float) -> void:
 func snapshot() -> Dictionary:
 	return values.duplicate(true)
 func restore(data:Variant,stock:float,detritus:float) -> bool:
+	if not is_finite(stock) or not is_finite(detritus) or stock<0.0 or detritus<0.0:
+		return false
 	if data==null:
 		reset(stock,detritus)
 		return true

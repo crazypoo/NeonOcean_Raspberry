@@ -1,0 +1,46 @@
+name: Regional food web regression
+on:
+  pull_request:
+    paths:
+      - 'godot/**'
+      - 'services/food_web.py'
+      - 'services/device.py'
+      - 'tests/test_food_web.py'
+      - '.github/workflows/food-web-regression.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'godot/**'
+      - 'services/food_web.py'
+      - 'services/device.py'
+      - 'tests/test_food_web.py'
+      - '.github/workflows/food-web-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  food-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Godot
+        run: |
+          curl -fL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x /tmp/godot/Godot_v4.3-stable_linux.x86_64
+      - name: Run focused Python protocol tests
+        run: python3 -m unittest discover -s tests -p test_food_web.py -v
+      - name: Run Godot food web and balance tests
+        run: |
+          set -euo pipefail
+          for test in food_web_test food_web_continuation_test ecology_test ecobalance_test; do
+            timeout 180 /tmp/godot/Godot_v4.3-stable_linux.x86_64 --headless --path godot --script "res://tests/$test.gd" 2>&1 | tee "$test.log"
+            if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "$test.log"; then exit 1; fi
+            grep -q 'PASS' "$test.log"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: food-web-regression
+          path: '*_test.log'

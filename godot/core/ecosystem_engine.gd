@@ -576,7 +576,7 @@ func parasite_step(sim) -> void:
 			c.health=maxf(minf(25.0,float(c.health)),float(c.health)-load*0.05)
 
 func clean_parasites(host:Dictionary) -> float:
-	if not balance.disease_enabled or not environment_enabled or not symbiosis_enabled or not FoodWeb.PARASITE_HOSTS.has(host.spec.id):
+	if not balance.disease_enabled or not environment_enabled or not symbiosis_enabled or not FoodWeb.PARASITE_HOSTS.has(host.spec.id) or not FoodWeb.region_allows(biome_id,host.spec.id):
 		return 0.0
 	var old:=clampf(float(host.get("parasite_load",0.0)),0.0,1.0)
 	var removed:=minf(0.08,old)

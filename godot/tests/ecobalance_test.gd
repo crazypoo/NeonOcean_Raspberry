@@ -53,7 +53,7 @@ func _initialize() -> void:
 	sim.life.migrate_legacy_age(legacy)
 	check(float(legacy.age_seconds)<sim.life.profile(legacy)[2]*0.85 and legacy.uuid==animal.uuid,"legacy age migration retains identity and remaining lifespan")
 	b.set_flags(5)
-	b.stocks.forage=0.0
+	b.take("forage",float(b.stocks.forage))
 	b.clock=50.0
 	b.step(sim,sim.ecology)
 	check(b.stock_imported>0.0 and float(b.stocks.forage)>0.0,"open policy permits explicitly accounted stock immigration")

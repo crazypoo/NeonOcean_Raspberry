@@ -136,6 +136,14 @@ static func restore(sim,data: Dictionary) -> bool:
 		return false
 	if not (credit is int or credit is float) or not is_finite(float(credit)) or credit<0.0 or credit>float(l.accumulator)*Life.MAX_TIME_SCALE+0.000001:
 		return false
+	if not e.detritus is Array or e.detritus.size()>96:
+		return false
+	for item in e.detritus:
+		if not item is Dictionary:
+			return false
+		var amount:Variant=item.get("amount")
+		if not (amount is int or amount is float) or not is_finite(float(amount)) or amount<0.0 or amount>25.0:
+			return false
 	var seen: Dictionary={}
 	for c in w.creatures:
 		if not c is Dictionary or not c.get("uuid") is String or seen.has(c.uuid) or not l.lineage.has(c.uuid):
