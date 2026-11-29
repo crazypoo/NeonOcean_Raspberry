@@ -516,12 +516,13 @@ func _draw() -> void:
 		if not bool(habitat.get("surfaceAccess",true)):
 			draw_rect(Rect2(Vector2.ZERO,SIZE),Color(0.01,0.025,0.08,0.50))
 		else:
-			var dim:float=0.20*(1.0-float(habitat.get("daylight",1.0)))
-			draw_rect(Rect2(Vector2.ZERO,SIZE),Color(0,0,0,dim))
+			var habitat_dim:float=0.20*(1.0-float(habitat.get("daylight",1.0)))
+			draw_rect(Rect2(Vector2.ZERO,SIZE),Color(0,0,0,habitat_dim))
 			var ice:float=float(habitat.get("seaIce",0.0))
 			if ice>=0.05:
 				# Same two openings as the air-seeking simulation, no collision mesh.
-				for bounds in [Vector2(0,278),Vector2(362,918),Vector2(1002,1280)]:
+				var half:float=float(habitat.get("openingHalfWidth",42.0))
+				for bounds in [Vector2(0,320.0-half),Vector2(320.0+half,960.0-half),Vector2(960.0+half,1280)]:
 					draw_rect(Rect2(bounds.x,0,bounds.y-bounds.x,24.0+ice*12.0),Color(0.64,0.85,0.94,0.25+ice*0.65))
 	if ambient_ready:
 		draw_multimesh(ambient.mesh,ambient.texture)

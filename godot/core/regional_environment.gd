@@ -82,10 +82,18 @@ func oxygen_at(y:float,base:float) -> float:
 	return clampf(base-(6.0 if has_surface() else 10.0)*fraction,0.0,100.0)
 func pressure_at(y:float) -> float:
 	return 1.0+depth(y)*0.1
+# Coarse simulated acidification index. Not measured seawater chemistry.
+static func ph_proxy(nutrients:float,quality:float) -> float:
+	return clampf(8.2-maxf(0.0,nutrients-12.0)*0.009-maxf(0.0,80.0-quality)*0.008,7.0,8.3)
+func opening_half_width() -> float:
+	return maxf(24.0,(1.0-sea_ice)*320.0)
 func surface_x(x:float) -> float:
 	if sea_ice<0.05:
 		return clampf(x,30.0,1250.0)
-	return 320.0 if absf(x-320.0)<=absf(x-960.0) else 960.0
+	var center:=320.0 if absf(x-320.0)<=absf(x-960.0) else 960.0
+	return clampf(x,center-opening_half_width()+5.0,center+opening_half_width()-5.0)
+func surface_open(x:float) -> bool:
+	return sea_ice<0.05 or absf(x-320.0)<=opening_half_width() or absf(x-960.0)<=opening_half_width()
 func breath_limit(spec:Dictionary) -> float:
 	# Deliberately conservative game dive intervals; not measured apnea limits.
 	if spec.shape=="sperm": return 120.0
@@ -96,7 +104,7 @@ func needs_air(c:Dictionary) -> bool:
 func air_step(c:Dictionary,p:Vector2,dt:float,natural:bool) -> void:
 	if not active() or not Behavior.BREATHERS.has(c.spec.shape):
 		return
-	var exposed:bool=has_surface() and p.y<=SURFACE_Y+14.0 and (sea_ice<0.05 or absf(p.x-surface_x(p.x))<=42.0)
+	var exposed:bool=has_surface() and p.y<=SURFACE_Y+14.0 and surface_open(p.x)
 	c.air_seconds=0.0 if exposed else minf(600.0,float(c.get("air_seconds",0.0))+dt)
 	if natural and float(c.air_seconds)>breath_limit(c.spec):
 		c.stress=minf(100.0,float(c.stress)+dt*0.3)
@@ -197,6 +205,7 @@ func restore(raw:Variant,id:String) -> bool:
 func summary() -> Dictionary:
 	var out:=state()
 	out.surfaceAccess=has_surface()
+	out.openingHalfWidth=opening_half_width()
 	out.depthMin=float(profile.depthMeters[0]) if active() else 0.0
 	out.depthMax=float(profile.depthMeters[1]) if active() else 0.0
 	out.model="provisional_game_environment"

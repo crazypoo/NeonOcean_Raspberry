@@ -433,8 +433,8 @@ func step(sim,eco) -> void:
 	var daylight:=0.2+0.8*maxf(0.0,sin(fposmod(clock,3600.0)/3600.0*TAU))
 	var season:=0.9+0.1*sin(clock/86400.0*TAU)
 	var irradiance:=clampf(float(eco.light)*(daylight*season if cycle_enabled and not eco.habitat.active() else 1.0),0.0,1.0)
-	if eco.habitat.active() and not eco.habitat.has_surface():
-		irradiance=0.0
+	if eco.habitat.active():
+		irradiance=eco.habitat.light_at(100.0,irradiance) if eco.habitat.has_surface() else 0.0
 	if events_enabled and not eco.habitat.active() and hazard_until<=clock and int(clock)%3600==0 and sim.rng.randf()<0.35:
 		hazard_kind="algal_bloom" if sim.rng.randf()<0.5 else "low_oxygen"
 		hazard_until=clock+300.0

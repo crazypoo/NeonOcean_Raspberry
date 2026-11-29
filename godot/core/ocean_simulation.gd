@@ -109,6 +109,9 @@ func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
 	var raw = JSON.parse_string(FileAccess.get_file_as_string("res://data/species.json"))
 	if not raw is Array:
 		return false
+	bundled_region_specs.clear()
+	for spec in raw:
+		bundled_region_specs[spec.id]=spec
 	if spawn_defaults:
 		for spec in raw:
 			_spawn_species(spec)
@@ -186,6 +189,7 @@ func population_definitions() -> Dictionary:
 # Optional resources are never automatically introduced. Use current regional
 # association and temperature, not the client's location.
 var regional_catalog
+var bundled_region_specs:Dictionary={}
 func regional_available(sid: String) -> bool:
 	ecology.sync_region(self)
 	if not Ecology.FoodWeb.DIET.has(sid):
@@ -196,12 +200,12 @@ func regional_available(sid: String) -> bool:
 		return false
 	ecology.sync_region(self)
 	if ecology.habitat.active() and not ecology.habitat.has_surface():
-		var spec:Dictionary=population_definitions().get(sid,{})
+		var spec:Dictionary=installed_specs.get(sid,bundled_region_specs.get(sid,{}))
 		if spec.is_empty() or not ecology.habitat.can_reside(spec):
 			return false
 	if not Ecology.Balance.REGIONAL_PROFILES.has(sid):
 		if ecology.habitat.active():
-			var generic:Dictionary=population_definitions().get(sid,{})
+			var generic:Dictionary=installed_specs.get(sid,bundled_region_specs.get(sid,{}))
 			if generic.is_empty():
 				return false
 			var limits:Array=Ecology.Balance.profile({"spec":generic})

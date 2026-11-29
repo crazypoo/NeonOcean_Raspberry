@@ -572,6 +572,8 @@ func update_water(sim) -> void:
 	var stressor := maxf(0.0,40.0-oxygen)*0.05+maxf(0.0,45.0-quality)*0.04+maxf(0.0,absf(temperature-24.0)-4.0)*0.12+maxf(0.0,absf(salinity-35.0)-5.0)*0.1
 	for c in sim.creatures:
 		var impact: float=Balance.stressor(c,habitat.temperature_at(c.pos.y,temperature),salinity,habitat.oxygen_at(c.pos.y,oxygen),quality) if sim.life.mode=="natural" else stressor
+		if sim.life.mode=="natural" and habitat.active() and c.spec.id in ["coral","cold_water_coral","giant_clam"]:
+			impact+=maxf(0.0,7.8-habitat.ph_proxy(nutrients,quality))*0.2
 		if impact>0.0:
 			c.stress=minf(100.0,float(c.stress)+impact)
 			var floor_health := 0.0 if sim.life.mode=="natural" and sim.life.natural_death and not c.protected else minf(1.0,float(c.health))

@@ -76,7 +76,7 @@ class Worlds:
         if op=="world_preview" and set(cmd)=={"op","config"}:
             b=config_valid(cmd["config"])
             d=self.read()
-            return {"schemaVersion":1,"revision":d["revision"],"config":cmd["config"],"previewToken":token(cmd["config"]),"population":b["seedPopulation"],"count":b["seedCapacity"],"ready":b["id"] in STARTERS and b["seedCapacity"]>0 and len(d["worlds"])<LIMIT and not d["pending"] and not (d["last"] and d["last"]["state"]=="activating")}
+            return {"schemaVersion":1,"revision":d["revision"],"config":cmd["config"],"previewToken":token(cmd["config"]),"population":b["seedPopulation"],"count":b["seedCapacity"],"ready":b["id"] in STARTERS and b.get("runtime",{}).get("ready") is True and b["seedCapacity"]>0 and len(d["worlds"])<LIMIT and not d["pending"] and not (d["last"] and d["last"]["state"]=="activating")}
         if op not in ("world_create","world_switch"): raise ValueError("world operation")
         expected={"op","requestId","revision","config","previewToken"} if op=="world_create" else {"op","requestId","revision","worldId"}
         if set(cmd)!=expected or not valid_request_id(cmd["requestId"]) or type(cmd["revision"]) is not int: raise ValueError("world command")
@@ -92,7 +92,7 @@ class Worlds:
             if cmd["revision"]!=d["revision"] or not self.snapshot(d["active"]): raise ValueError("world revision or initial setup")
             if op=="world_create":
                 b=config_valid(cmd["config"])
-                if b["id"] not in STARTERS or b["seedCapacity"]<=0 or cmd["previewToken"]!=token(cmd["config"]) or len(d["worlds"])>=LIMIT or cmd["requestId"] in d["worlds"]:
+                if b["id"] not in STARTERS or b.get("runtime",{}).get("ready") is not True or b["seedCapacity"]<=0 or cmd["previewToken"]!=token(cmd["config"]) or len(d["worlds"])>=LIMIT or cmd["requestId"] in d["worlds"]:
                     raise ValueError("world create blocked")
                 if shutil.disk_usage(self.root).free<128*1024*1024: raise ValueError("world disk capacity")
             elif not isinstance(cmd["worldId"],str) or cmd["worldId"] not in d["worlds"] or cmd["worldId"]==d["active"] or not self.snapshot(cmd["worldId"]):
