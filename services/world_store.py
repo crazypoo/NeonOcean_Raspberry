@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import fcntl
 import json
+import math
 import os
 import sqlite3
 import sys
@@ -29,6 +30,14 @@ def validate(data):
         value=obj.get(key)
         if not isinstance(value,kind) or len(value)>limit:
             raise ValueError("invalid "+key)
+    if w.get("habitat_policy","strict") not in ("strict","free","fantasy"):
+        raise ValueError("habitat policy")
+    for c in w["creatures"]:
+        if not isinstance(c,dict):
+            raise ValueError("creature")
+        offset=c.get("thermal_acclimation",0.0)
+        if type(offset) not in (int,float) or not math.isfinite(offset) or abs(offset)>1.5:
+            raise ValueError("thermal acclimation")
     ids=[c.get("uuid") for c in w["creatures"]]
     if any(not isinstance(uid,str) or len(uid)!=36 or uid not in l["lineage"] for uid in ids) or len(set(ids))!=len(ids):
         raise ValueError("invalid creature identity")
