@@ -645,13 +645,14 @@ func tick(dt: float = STEP) -> void:
 					native_motion.kernel.consume_food(best_index_native)
 				consumed += 1
 				if life.mode!="view":
-					ecology.add_waste(p,0.12)
+					ecology.balance.ledger.add("foodConsumed",1.0)
+					ecology.add_waste(p,0.12,"uneaten_food")
 				if life.mode=="natural":
-					ecology.balance.feed(c,1.0)
+					ecology.balance.feed(c,0.88)
 				else:
 					c.satiety = minf(100.0, float(c.satiety) + 7.0)
 					if life.mode!="view":
-						ecology.balance.queue_waste(c,0.25)
+						ecology.balance.queue_waste(c,0.22)
 				if elapsed - float(c.last_expression) > 1.5:
 					c.last_expression = elapsed
 					ocean_event.emit({"type":"creature.feeding.success", "id":c.id, "position":p, "text":"gulp" if rng.randf() < 0.5 else "*chomp*"})
@@ -731,7 +732,8 @@ func tick(dt: float = STEP) -> void:
 	if life.mode!="view":
 		for food in foods:
 			if not food.used and float(food.age)>=35.0:
-				ecology.add_waste(food.pos,1.0)
+				ecology.balance.ledger.add("foodExpired",1.0)
+				ecology.add_waste(food.pos,1.0,"uneaten_food")
 	foods = foods.filter(func(f: Dictionary) -> bool: return not f.used and float(f.age) < 35.0)
 	var moved:=Time.get_ticks_usec()
 	ecology.tick(self,dt)

@@ -140,6 +140,9 @@ static func restore(sim,data: Dictionary) -> bool:
 	for c in w.creatures:
 		if not c is Dictionary or not c.get("uuid") is String or seen.has(c.uuid) or not l.lineage.has(c.uuid):
 			return false
+		var load:Variant=c.get("parasite_load",0.0)
+		if not (load is int or load is float) or not is_finite(float(load)) or float(load)<0.0 or float(load)>1.0:
+			return false
 		seen[c.uuid]=true
 	apply_fields(sim,w,WORLD_FIELDS)
 	# Optional additions retain compatibility with existing schema-1 saves.
@@ -191,6 +194,10 @@ static func restore(sim,data: Dictionary) -> bool:
 	if data.has("balance"):
 		if not data.balance is Dictionary or not sim.ecology.balance.restore(data.balance):
 			return false
+		if not sim.ecology.balance.ledger.restore(data.balance.get("resourceLedger"),sim.ecology.balance.stock_total(),sim.ecology.waste_total()):
+			return false
+	else:
+		sim.ecology.balance.ledger.reset(sim.ecology.balance.stock_total(),sim.ecology.waste_total())
 	sim.life.reconcile_reproductive_policy(sim)
 	sim.bootstrap_config=bootstrap.duplicate(true)
 	sim.ecology.sync_region(sim)

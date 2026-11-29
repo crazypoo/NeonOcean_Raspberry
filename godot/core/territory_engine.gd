@@ -1,6 +1,7 @@
 extends RefCounted
 ## Resource-based territories. All state uses UUID, never array indices.
 const Life = preload("res://core/life_engine.gd")
+const FoodWeb=preload("res://core/food_web.gd")
 const PREFERRED := {"octopus":["cave"],"crab":["cave"],"hermit":["shell"],"clownfish":["anemone"],"seahorse":["weed"]}
 const MAX_SITES := 64
 var sites: Array[Dictionary] = []
@@ -94,17 +95,21 @@ func retreat(c: Dictionary, site: Dictionary) -> void:
 	cooldowns[c.uuid] = clock+[55.0,25.0,14.0][intensity]
 
 func sync_sources(live: Dictionary) -> void:
-	# Real anemones are dynamic shelter anchors, even after OTA / birth.
+	# Living habitat providers create bounded shelter anchors; no geometry growth.
 	for i in range(sites.size()-1,-1,-1):
-		var site: Dictionary = sites[i]
-		if site.source!="" and (not live.has(site.source) or live[site.source].spec.shape!="anemone"):
+		var site:Dictionary=sites[i]
+		if site.source=="":
+			continue
+		var provider:Dictionary=live.get(site.source,{})
+		if provider.is_empty() or FoodWeb.HABITAT_PROVIDERS.get(provider.spec.id,"")!=site.kind:
 			contests.erase(site.id)
 			sites.remove_at(i)
-		elif site.source!="":
-			site.pos=live[site.source].pos
+		else:
+			site.pos=provider.pos
 	for c in live.values():
-		if c.spec.shape=="anemone":
-			add_site("anemone_"+str(c.uuid),"anemone",c.pos,100.0,c.uuid)
+		var kind:String=FoodWeb.HABITAT_PROVIDERS.get(c.spec.id,"")
+		if not kind.is_empty() and float(c.health)>30.0:
+			add_site(kind+"_"+str(c.uuid),kind,c.pos,100.0 if kind=="anemone" else 65.0,c.uuid)
 
 func engaged(uid: String) -> bool:
 	for contest in contests.values():

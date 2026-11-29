@@ -200,12 +200,15 @@ static func dangerous(predator: Dictionary, prey: Dictionary) -> bool:
 func add_waste(pos: Vector2, amount: float,kind: String="detritus") -> void:
 	if not environment_enabled or not is_finite(amount) or not pos.is_finite() or amount<=0.0:
 		return
-	if detritus.size()>=MAX_DETRITUS:
-		nutrients = minf(100.0,nutrients+amount*0.3)
-		return
-	detritus.append({"pos":Vector2(clampf(pos.x,12.0,1268.0),clampf(pos.y,35.0,690.0)),"amount":minf(25.0,amount),"kind":kind})
-	if amount>25.0:
-		nutrients=minf(100.0,nutrients+(amount-25.0)*0.3)
+	balance.ledger.add("detritusAdded",amount)
+	var retained:=0.0
+	if detritus.size()<MAX_DETRITUS:
+		retained=minf(25.0,amount)
+		detritus.append({"pos":Vector2(clampf(pos.x,12.0,1268.0),clampf(pos.y,35.0,690.0)),"amount":retained,"kind":kind})
+	var overflow:=amount-retained
+	if overflow>0.0:
+		balance.ledger.add("detritusOverflow",overflow)
+		nutrients=minf(100.0,nutrients+overflow*0.3)
 
 func waste_total() -> float:
 	var total := 0.0
@@ -320,13 +323,14 @@ func step(sim, dt: float = STEP) -> void:
 					var amount := minf(float(item.amount),dt*1.5)
 					item.amount-=amount
 					scavenged+=amount
+					balance.ledger.add("detritusScavenged",amount)
 					if sim.life.mode=="natural":
 						balance.feed(c,amount)
 					else:
 						c.satiety=minf(100.0,float(c.satiety)+amount*4.0)
 						balance.queue_waste(c,amount*0.25)
 					break
-		detritus=detritus.filter(func(d: Dictionary) -> bool: return float(d.amount)>0.01)
+		detritus=detritus.filter(func(d: Dictionary) -> bool: return float(d.amount)>0.0)
 	social_accumulator+=dt
 	if social_accumulator>=2.0:
 		social_accumulator-=2.0
@@ -340,6 +344,7 @@ func step(sim, dt: float = STEP) -> void:
 			update_water(sim)
 			if sim.life.mode=="natural":
 				balance.step(sim,self)
+				parasite_step(sim)
 
 func plan_guards(sim, live: Dictionary) -> void:
 	guard_targets.clear()
@@ -504,8 +509,12 @@ func update_social(sim, live: Dictionary) -> void:
 					c.health=minf(100.0,float(c.health)+0.25)
 				if cleaner:
 					var shrimp: Dictionary = a if a.spec.id=="shrimp" else b
+					var host: Dictionary=b if a.spec.id=="shrimp" else a
 					if sim.life.mode=="natural":
-						balance.feed(shrimp,balance.take("benthos",0.04))
+						var removed:=clean_parasites(host)
+						if removed>0.0:
+							# Load is not a mass unit: use actual benthos resource for nutrition.
+							balance.feed(shrimp,balance.take("benthos",minf(0.04,removed*0.5)))
 					else:
 						shrimp.satiety=minf(100.0,float(shrimp.satiety)+1.5)
 				if announce:
@@ -526,7 +535,8 @@ func update_water(sim) -> void:
 		var amount := minf(float(item.amount),0.4)
 		item.amount-=amount
 		decomposed+=amount
-	detritus=detritus.filter(func(d: Dictionary) -> bool: return float(d.amount)>0.01)
+	balance.ledger.add("detritusMineralized",decomposed)
+	detritus=detritus.filter(func(d: Dictionary) -> bool: return float(d.amount)>0.0)
 	var legacy_plant_uptake:=0.0 if sim.life.mode=="natural" else float(plants)*0.08*clampf(light,0.0,1.0)
 	nutrients=clampf(nutrients+decomposed*0.4-legacy_plant_uptake,0.0,100.0)
 	var legacy_plant_oxygen:=0.0 if sim.life.mode=="natural" else float(plants)*0.12*clampf(light,0.0,1.0)
@@ -539,3 +549,36 @@ func update_water(sim) -> void:
 			c.stress=minf(100.0,float(c.stress)+impact)
 			var floor_health := 0.0 if sim.life.mode=="natural" and sim.life.natural_death and not c.protected else minf(1.0,float(c.health))
 			c.health=maxf(floor_health,float(c.health)-impact*0.3)
+
+# Bounded virtual ectoparasite pressure. Existing disease flag is the opt-in.
+# No external animal, new rendered individual, or species-specific diagnosis.
+func parasite_step(sim) -> void:
+	if sim.life.mode!="natural" or not environment_enabled or not balance.disease_enabled:
+		return
+	var hosts:Array[Dictionary]=[]
+	var pressure:=0.0
+	for c in sim.creatures:
+		if FoodWeb.PARASITE_HOSTS.has(c.spec.id) and FoodWeb.region_allows(biome_id,c.spec.id) and float(c.health)>0.0:
+			hosts.append(c)
+			pressure+=float(c.get("parasite_load",0.0))
+	if hosts.is_empty():
+		return
+	var density:=pressure/float(hosts.size())
+	for c in hosts:
+		var old:=clampf(float(c.get("parasite_load",0.0)),0.0,1.0)
+		var exposure:=0.0005+density*0.004+maxf(0.0,60.0-quality)*0.00005
+		var load:=clampf(old+exposure*(1.0-old)-0.002*old,0.0,1.0)
+		c.parasite_load=load
+		if load>0.15:
+			c.stress=minf(100.0,float(c.stress)+load*0.12)
+			c.energy=maxf(0.0,float(c.energy)-load*0.08)
+			# Parasite pressure is sublethal; natural illness still uses its own policy.
+			c.health=maxf(minf(25.0,float(c.health)),float(c.health)-load*0.05)
+
+func clean_parasites(host:Dictionary) -> float:
+	if not balance.disease_enabled or not environment_enabled or not symbiosis_enabled or not FoodWeb.PARASITE_HOSTS.has(host.spec.id):
+		return 0.0
+	var old:=clampf(float(host.get("parasite_load",0.0)),0.0,1.0)
+	var removed:=minf(0.08,old)
+	host.parasite_load=old-removed
+	return removed

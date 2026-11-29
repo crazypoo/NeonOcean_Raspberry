@@ -2534,5 +2534,43 @@
       "squid",
       "zooplankton"
     ]
+  },
+  "extensions": {
+    "revision": 1,
+    "parasiteNode": "fish_ectoparasites",
+    "parasiteHosts": [
+      "neon_fish",
+      "clownfish",
+      "seychelles_anemonefish",
+      "atlantic_cod",
+      "atlantic_herring",
+      "atlantic_mackerel",
+      "arctic_cod",
+      "antarctic_silverfish",
+      "pacific_sardine",
+      "indian_mackerel",
+      "capelin",
+      "garibaldi",
+      "powder_blue_tang",
+      "regal_angelfish"
+    ],
+    "habitatProviders": {
+      "sea_anemone": "anemone",
+      "kelp": "weed",
+      "seagrass": "weed",
+      "seaweed": "weed",
+      "coral": "cave",
+      "cold_water_coral": "cave"
+    },
+    "sourceUrls": [
+      "https://wildlife.ca.gov/Conservation/Marine/Parasites",
+      "https://pubmed.ncbi.nlm.nih.gov/17184358/"
+    ],
+    "unsupported": [
+      "species_specific_parasite_lifecycle",
+      "physical_reef_construction",
+      "seasonal_migration",
+      "deep_chemosynthesis"
+    ]
   }
 }

@@ -297,3 +297,7 @@ static func edge_kind(a:Dictionary,b:Dictionary) -> String:
 	return "predation"
 static func region_pair(biome:String,a:Dictionary,b:Dictionary) -> bool:
 	return region_allows(biome,str(a.get("id",""))) and region_allows(biome,str(b.get("id","")))
+
+# Virtual ectoparasite load, not a 121st rendered species or a taxonomic host record.
+const PARASITE_HOSTS := ["neon_fish","clownfish","seychelles_anemonefish","atlantic_cod","atlantic_herring","atlantic_mackerel","arctic_cod","antarctic_silverfish","pacific_sardine","indian_mackerel","capelin","garibaldi","powder_blue_tang","regal_angelfish"]
+const HABITAT_PROVIDERS := {"sea_anemone":"anemone","kelp":"weed","seagrass":"weed","seaweed":"weed","coral":"cave","cold_water_coral":"cave"}

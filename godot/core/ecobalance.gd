@@ -212,6 +212,9 @@ const STOCK_KEYS=["phyto","zoo","krill","seaweed","forage","benthos"]
 const DEFAULT_STOCKS={"phyto":650.0,"zoo":360.0,"krill":300.0,"seaweed":400.0,"forage":250.0,"benthos":220.0}
 const STOCK_DIET={"zoo":["phyto"],"krill":["phyto"],"shrimp":["phyto","benthos"],"whale":["krill","zoo"],"humpback":["krill","zoo","forage"],"seahorse":["krill","zoo"],"jelly":["krill","zoo"],"fish":["zoo"],"clownfish":["zoo"],"coral":["zoo"],"anemone":["zoo"],"snail":["seaweed"],"hermit":["seaweed","benthos"],"turtle":["seaweed"],"shark":["forage"],"orca":["forage"],"dolphin":["forage"],"seal":["forage"],"pilot":["forage"],"sperm":["forage"],"squid":["forage","krill"],"octopus":["benthos"],"crab":["benthos"],"starfish":["benthos"]}
 const LIMIT=1000.0
+const Ledger=preload("res://core/resource_ledger.gd")
+const FoodWeb=preload("res://core/food_web.gd")
+var ledger=Ledger.new()
 var stocks: Dictionary={}
 var clock:=0.0
 var production:=0.0
@@ -257,6 +260,7 @@ static func stressor(c: Dictionary,temp: float,salinity: float,oxygen: float,qua
 	return maxf(0.0,maxf(float(p[3])-temp,temp-float(p[4])))*0.10+maxf(0.0,absf(salinity-35.0)-5.0)*0.1+maxf(0.0,40.0-oxygen)*0.05+maxf(0.0,45.0-quality)*0.04
 func reset() -> void:
 	stocks=DEFAULT_STOCKS.duplicate(true)
+	ledger.reset(stock_total())
 	clock=0.0
 	production=0.0
 	recycling=0.0
@@ -279,9 +283,18 @@ func reset() -> void:
 	events_enabled=false
 	migration_enabled=OS.get_environment("NEONOCEAN_ALLOW_EXTINCTION")!="1"
 	disease_enabled=OS.get_environment("NEONOCEAN_DISEASE")=="1"
+func stock_total() -> float:
+	var total:=0.0
+	for key in STOCK_KEYS:
+		total+=float(stocks.get(key,0.0))
+	return total
+
 func take(key: String,amount: float) -> float:
+	if not stocks.has(key) or not is_finite(amount):
+		return 0.0
 	var n:=minf(float(stocks[key]),maxf(0.0,amount))
 	stocks[key]=float(stocks[key])-n
+	ledger.add("stockRemoved",n)
 	return n
 # Encounter rates fall when prey are scarce.
 func forage(key: String,demand: float) -> float:
@@ -289,8 +302,11 @@ func forage(key: String,demand: float) -> float:
 	return take(key,demand*amount/(amount+100.0))
 
 func grow(key: String,amount: float) -> float:
+	if not stocks.has(key) or not is_finite(amount):
+		return 0.0
 	var n:=minf(LIMIT-float(stocks[key]),maxf(0.0,amount))
 	stocks[key]=float(stocks[key])+n
+	ledger.add("stockAdded",n)
 	return n
 func feed(c: Dictionary,amount: float) -> void:
 	var mass:=maxf(0.0,amount)
@@ -299,10 +315,14 @@ func feed(c: Dictionary,amount: float) -> void:
 	queue_waste(c,mass*0.25)
 	consumed+=mass
 func queue_waste(c: Dictionary,amount: float) -> void:
-	c.gut_waste=clampf(float(c.get("gut_waste",0.0))+maxf(0.0,amount),0.0,25.0)
+	if not is_finite(amount):
+		return
+	var total:=maxf(0.0,float(c.get("gut_waste",0.0)))+maxf(0.0,amount)
+	c.gut_waste=minf(total,25.0)
+	ledger.add("gutOverflow",maxf(0.0,total-25.0))
 func release_waste(c: Dictionary,eco) -> void:
 	var amount: float=float(c.get("gut_waste",0.0))
-	if amount<0.08 or eco.clock<float(c.get("next_excretion",0.0)):
+	if not eco.environment_enabled or amount<0.08 or eco.clock<float(c.get("next_excretion",0.0)):
 		return
 	if float(c.get("next_excretion",0.0))==0.0:
 		c.next_excretion=eco.clock+60.0+float(abs(int(str(c.uuid).hash()))%61)
@@ -373,7 +393,7 @@ func step(sim,eco) -> void:
 		if shape in ["orca","shark","dolphin","seal","pilot","sperm","squid","octopus","crab","starfish"]:
 			demand*=0.55
 		if float(c.satiety)<88.0 and demand>0.0:
-			var options: Array=REGIONAL_STOCK_DIET.get(c.spec.id,STOCK_DIET.get(shape,[]))
+			var options: Array=stock_options(c.spec)
 			for key in options:
 				feed(c,forage(key,demand/float(options.size())))
 		var usage:=metabolism(c)*10.0*sqrt(biomass(c))
@@ -385,7 +405,8 @@ func step(sim,eco) -> void:
 			if illness>0.0:
 				c.illness=maxf(0.0,illness-0.025-immunity*0.015)
 				c.immunity=minf(1.0,immunity+0.004)
-				c.health=maxf(0.0,float(c.health)-illness*0.5)
+				var floor_health:float=minf(1.0,float(c.health)) if c.protected or not sim.life.natural_death else 0.0
+				c.health=maxf(floor_health,float(c.health)-illness*0.5)
 			elif immunity<0.5 and sim.rng.randf()<0.0008+float(diseased)*0.00015+maxf(0.0,50.0-float(eco.quality))*0.00008:
 				c.illness=1.0
 				disease_cases+=1
@@ -403,7 +424,7 @@ func step(sim,eco) -> void:
 			extinct[sid]=true
 		else:
 			extinct.erase(sid)
-	if migration_enabled and clock-last_migration>=120.0 and sim.life.available(sim)>5:
+	if migration_enabled and clock-last_migration>=120.0 and sim.life.available(sim)>5 and float(eco.oxygen)>=45.0 and float(eco.quality)>=50.0:
 		last_migration=clock
 		var candidates: Array=definitions.keys()
 		candidates.sort()
@@ -415,6 +436,8 @@ func step(sim,eco) -> void:
 				continue
 			var spec: Dictionary=definitions[sid]
 			var count: int=int(counts.get(sid,0))
+			if not supports_recruitment(spec,eco):
+				continue
 			var sexes: Dictionary={}
 			for individual in sim.creatures:
 				if individual.spec.id==sid:
@@ -447,7 +470,7 @@ func step(sim,eco) -> void:
 		if history.size()>168:
 			history.pop_front()
 func state() -> Dictionary:
-	return {"stocks":stocks.duplicate(true),"clock":clock,"production":production,"recycling":recycling,"consumed":consumed,"respiration":respiration,"stockImported":stock_imported,"fecalMass":fecal_mass,"excretions":excretions,"immigrants":immigrants,"lastMigration":last_migration,"lastSample":last_sample,"history":history.duplicate(true),"extinct":extinct.duplicate(true),"deathCauses":deaths.duplicate(true),"diseaseCases":disease_cases,"hazardKind":hazard_kind,"hazardUntil":hazard_until,"hazardCount":hazard_count}
+	return {"resourceLedger":ledger.snapshot(),"stocks":stocks.duplicate(true),"clock":clock,"production":production,"recycling":recycling,"consumed":consumed,"respiration":respiration,"stockImported":stock_imported,"fecalMass":fecal_mass,"excretions":excretions,"immigrants":immigrants,"lastMigration":last_migration,"lastSample":last_sample,"history":history.duplicate(true),"extinct":extinct.duplicate(true),"deathCauses":deaths.duplicate(true),"diseaseCases":disease_cases,"hazardKind":hazard_kind,"hazardUntil":hazard_until,"hazardCount":hazard_count}
 func restore(d: Dictionary) -> bool:
 	if not d.get("stocks") is Dictionary or d.stocks.size() not in [4,6]:
 		return false
@@ -464,6 +487,8 @@ func restore(d: Dictionary) -> bool:
 	if not d.get("history") is Array or d.history.size()>168 or not d.get("extinct") is Dictionary or d.extinct.size()>128 or not d.get("deathCauses") is Dictionary or d.deathCauses.size()>16:
 		return false
 	stocks=restored_stocks
+	# Detritus is restored separately; the snapshot coordinator validates both pools.
+	ledger.reset(stock_total())
 	production=float(d.production)
 	respiration=float(d.respiration)
 	var imported: Variant=d.get("stockImported",0.0)
@@ -495,3 +520,41 @@ func restore(d: Dictionary) -> bool:
 	hazard_until=float(until)
 	hazard_count=int(count)
 	return true
+
+static func stock_options(spec:Dictionary) -> Array:
+	# Known virtual parasite hosts keep their normal food; no shape-based wild prey.
+	if spec.id=="tube_worm":
+		return []
+	if spec.id=="blue_whale":
+		return ["krill"]
+	if spec.id=="moon_jelly":
+		return ["zoo","krill"]
+	return REGIONAL_STOCK_DIET.get(spec.id,STOCK_DIET.get(spec.shape,[]))
+
+func supports_recruitment(spec:Dictionary,eco) -> bool:
+	if float(eco.oxygen)<45.0 or float(eco.quality)<50.0:
+		return false
+	if FoodWeb.producer(spec):
+		return float(eco.light)>=0.15 and float(eco.nutrients)>=2.0
+	var options:=stock_options(spec)
+	if options.is_empty():
+		return false
+	var supply:=0.0
+	for key in options:
+		supply+=float(stocks.get(key,0.0))
+	return supply>=35.0*float(options.size())
+
+func regional_birth_room(sim,c:Dictionary,room:int) -> int:
+	if sim.life.mode!="natural" or sim.bootstrap_config.is_empty():
+		return room
+	if not sim.regional_available(str(c.spec.id)) or not supports_recruitment(c.spec,sim.ecology):
+		return 0
+	var config:Dictionary=sim.bootstrap_config.get("config",{})
+	var members: Array=FoodWeb.REGIONS.get(config.get("biomeId",""),[])
+	if not members.has(c.spec.id):
+		return 0
+	# Preserve space for other species; scarcity throttles new conception only.
+	var occupied:int=sim.creatures.size()+sim.life.reserved_count()
+	if occupied>=95 and int(profile(c)[2])<=2:
+		return 0
+	return room

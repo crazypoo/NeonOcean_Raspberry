@@ -815,6 +815,7 @@ func species_room(sim,c: Dictionary,population: int) -> int:
 	var founder_count:=maxi(2,int(c.spec.get("count",2)))
 	var quota:=founder_count+maxi(2,ceili(float(founder_count)*0.25))
 	var room:=mini(available(sim),maxi(0,quota-population-reserved))
+	room=sim.ecology.balance.regional_birth_room(sim,c,room)
 	if profile(c)[0]=="bud":
 		for individual in sim.creatures:
 			if profile(individual)[0]=="bud" and int(individual.generation)>0:
@@ -842,6 +843,7 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
 		return
 	# Courtship reservations are released by the caller before conversion.
 	count=mini(count,mini(int(p[6]),available(sim)))
+	count=sim.ecology.balance.regional_birth_room(sim,a,count)
 	if count<=0:
 		return
 	var carrier: Dictionary = b if kind=="male_brood" else a
