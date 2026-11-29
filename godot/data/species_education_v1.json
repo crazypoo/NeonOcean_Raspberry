@@ -309,6 +309,83 @@
       "url": "https://www.antarctica.gov.au/about-antarctica/animals/krill/",
       "checkedAt": "2026-11-29",
       "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_pacific_halibut": {
+      "organization": "NOAA Fisheries",
+      "title": "pacific halibut",
+      "url": "https://www.fisheries.noaa.gov/species/pacific-halibut",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_chum_salmon": {
+      "organization": "NOAA Fisheries",
+      "title": "chum salmon",
+      "url": "https://www.fisheries.noaa.gov/species/chum-salmon",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_atlantic_herring": {
+      "organization": "NOAA Fisheries",
+      "title": "atlantic herring",
+      "url": "https://www.fisheries.noaa.gov/species/atlantic-herring",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_atlantic_mackerel": {
+      "organization": "NOAA Fisheries",
+      "title": "atlantic mackerel",
+      "url": "https://www.fisheries.noaa.gov/species/atlantic-mackerel",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_haddock": {
+      "organization": "NOAA Fisheries",
+      "title": "haddock",
+      "url": "https://www.fisheries.noaa.gov/species/haddock",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_american_lobster": {
+      "organization": "NOAA Fisheries",
+      "title": "american lobster",
+      "url": "https://www.fisheries.noaa.gov/species/american-lobster",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_caribbean_spiny_lobster": {
+      "organization": "NOAA Fisheries",
+      "title": "caribbean spiny lobster",
+      "url": "https://www.fisheries.noaa.gov/species/caribbean-spiny-lobster",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_atlantic_sea_scallop": {
+      "organization": "NOAA Fisheries",
+      "title": "atlantic sea scallop",
+      "url": "https://www.fisheries.noaa.gov/species/atlantic-sea-scallop",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_queen_conch": {
+      "organization": "NOAA Fisheries",
+      "title": "queen conch",
+      "url": "https://www.fisheries.noaa.gov/species/queen-conch",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_atlantic_goliath_grouper": {
+      "organization": "NOAA Fisheries",
+      "title": "atlantic goliath grouper",
+      "url": "https://www.fisheries.noaa.gov/species/atlantic-goliath-grouper",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_pacific_sardine": {
+      "organization": "NOAA Fisheries",
+      "title": "pacific sardine",
+      "url": "https://www.fisheries.noaa.gov/species/pacific-sardine",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
     }
   },
   "groups": {
@@ -750,7 +827,31 @@
     },
     "american_lobster": {
       "group": "crustacean",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Homarus americanus",
+      "source": "species_american_lobster",
+      "facts": {
+        "diet": {
+          "en": "Adults eat many animals and some algae.",
+          "zh-Hans": "成年个体吃多种动物及部分藻类。",
+          "zh-Hant": "成年個體吃多種動物及部分藻類。"
+        },
+        "reproduction": {
+          "en": "Females carry eggs under the tail for months.",
+          "zh-Hans": "雌虾将卵携带在尾部下方数月。",
+          "zh-Hant": "雌蝦將卵攜帶在尾部下方數月。"
+        },
+        "lifespan": {
+          "en": "Age is difficult to measure; some may reach 100 years.",
+          "zh-Hans": "年龄难以测定，部分个体可能活到100年。",
+          "zh-Hant": "年齡難以測定，部分個體可能活到100年。"
+        },
+        "curiosity": {
+          "en": "Lobsters shed their outer skeleton to grow.",
+          "zh-Hans": "龙虾通过蜕去外骨骼实现生长。",
+          "zh-Hant": "龍蝦透過蛻去外骨骼實現生長。"
+        }
+      }
     },
     "antarctic_krill": {
       "group": "krill",
@@ -838,19 +939,120 @@
     },
     "atlantic_goliath_grouper": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Epinephelus itajara",
+      "source": "species_atlantic_goliath_grouper",
+      "facts": {
+        "habitat": {
+          "en": "Mainly shallow tropical Atlantic reefs.",
+          "zh-Hans": "主要生活于大西洋热带浅水礁区。",
+          "zh-Hant": "主要生活於大西洋熱帶淺水礁區。"
+        },
+        "curiosity": {
+          "en": "One of the Atlantic's largest bony fishes.",
+          "zh-Hans": "大西洋体型最大的硬骨鱼类之一。",
+          "zh-Hant": "大西洋體型最大的硬骨魚類之一。"
+        }
+      }
     },
     "atlantic_herring": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Clupea harengus",
+      "source": "species_atlantic_herring",
+      "facts": {
+        "habitat": {
+          "en": "North Atlantic coastal and shelf waters.",
+          "zh-Hans": "北大西洋沿岸及大陆架水域。",
+          "zh-Hant": "北大西洋沿岸及大陸棚水域。"
+        },
+        "diet": {
+          "en": "Zooplankton, krill and fish larvae.",
+          "zh-Hans": "浮游动物、磷虾和鱼类幼体。",
+          "zh-Hant": "浮游動物、磷蝦和魚類幼體。"
+        },
+        "reproduction": {
+          "en": "Deposits eggs on the seabed.",
+          "zh-Hans": "在海底产卵。",
+          "zh-Hant": "在海底產卵。"
+        },
+        "lifespan": {
+          "en": "Up to 15 years.",
+          "zh-Hans": "可达15年。",
+          "zh-Hant": "可達15年。"
+        },
+        "curiosity": {
+          "en": "Schools can leave a dense carpet of eggs on the bottom.",
+          "zh-Hans": "鱼群产下的卵可以密密麻麻覆盖海底。",
+          "zh-Hant": "魚群產下的卵可以密密麻麻覆蓋海底。"
+        }
+      }
     },
     "atlantic_mackerel": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Scomber scombrus",
+      "source": "species_atlantic_mackerel",
+      "facts": {
+        "habitat": {
+          "en": "Cool and temperate North Atlantic shelf waters.",
+          "zh-Hans": "北大西洋冷水和温带大陆架水域。",
+          "zh-Hant": "北大西洋冷水和溫帶大陸棚水域。"
+        },
+        "diet": {
+          "en": "Small crustaceans, squid and fish.",
+          "zh-Hans": "小型甲壳动物、鱿鱼和鱼类。",
+          "zh-Hant": "小型甲殼動物、魷魚和魚類。"
+        },
+        "reproduction": {
+          "en": "Releases batches of floating eggs.",
+          "zh-Hans": "分批产下漂浮的卵。",
+          "zh-Hant": "分批產下漂浮的卵。"
+        },
+        "lifespan": {
+          "en": "Up to 20 years.",
+          "zh-Hans": "可达20年。",
+          "zh-Hant": "可達20年。"
+        },
+        "curiosity": {
+          "en": "Its back has distinctive wavy dark bars.",
+          "zh-Hans": "背部具有独特的深色波浪条纹。",
+          "zh-Hant": "背部具有獨特的深色波浪條紋。"
+        }
+      }
     },
     "atlantic_sea_scallop": {
       "group": "bivalve",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Placopecten magellanicus",
+      "source": "species_atlantic_sea_scallop",
+      "facts": {
+        "habitat": {
+          "en": "Sandy and gravelly Northwest Atlantic seabeds.",
+          "zh-Hans": "西北大西洋沙质或砾石海底。",
+          "zh-Hant": "西北大西洋沙質或礫石海底。"
+        },
+        "diet": {
+          "en": "Filters microscopic food from water.",
+          "zh-Hans": "从水中过滤微小食物。",
+          "zh-Hant": "從水中過濾微小食物。"
+        },
+        "reproduction": {
+          "en": "Larvae drift before settling to the seabed.",
+          "zh-Hans": "幼体先漂流，随后定居海底。",
+          "zh-Hant": "幼體先漂流，隨後定居海底。"
+        },
+        "lifespan": {
+          "en": "Up to 20 years.",
+          "zh-Hans": "可达20年。",
+          "zh-Hant": "可達20年。"
+        },
+        "curiosity": {
+          "en": "Snapping its two shells lets it swim away from danger.",
+          "zh-Hans": "通过快速开合贝壳游离危险。",
+          "zh-Hant": "透過快速開合貝殼游離危險。"
+        }
+      }
     },
     "bearded_seal": {
       "group": "pinniped",
@@ -963,7 +1165,36 @@
     },
     "caribbean_spiny_lobster": {
       "group": "crustacean",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Panulirus argus",
+      "source": "species_caribbean_spiny_lobster",
+      "facts": {
+        "habitat": {
+          "en": "Caribbean and nearby warm Atlantic waters.",
+          "zh-Hans": "加勒比海及附近温暖的大西洋水域。",
+          "zh-Hant": "加勒比海及附近溫暖的大西洋水域。"
+        },
+        "diet": {
+          "en": "Adults hunt snails, crabs and clams.",
+          "zh-Hans": "成体捕食海螺、螃蟹和蛤类。",
+          "zh-Hant": "成體捕食海螺、螃蟹和蛤類。"
+        },
+        "reproduction": {
+          "en": "Females carry fertilized eggs under the tail.",
+          "zh-Hans": "雌虾在尾部下方携带受精卵。",
+          "zh-Hant": "雌蝦在尾部下方攜帶受精卵。"
+        },
+        "lifespan": {
+          "en": "Possibly 15 years or more; uncertain.",
+          "zh-Hans": "可能15年或更久，估计仍有不确定性。",
+          "zh-Hant": "可能15年或更久，估計仍有不確定性。"
+        },
+        "curiosity": {
+          "en": "Unlike American lobsters, it lacks large front claws.",
+          "zh-Hans": "与美洲龙虾不同，它没有大型前螯。",
+          "zh-Hant": "與美洲龍蝦不同，牠沒有大型前螯。"
+        }
+      }
     },
     "chinstrap_penguin": {
       "group": "penguin",
@@ -990,7 +1221,31 @@
     },
     "chum_salmon": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Oncorhynchus keta",
+      "source": "species_chum_salmon",
+      "facts": {
+        "habitat": {
+          "en": "North Pacific Ocean and freshwater rivers.",
+          "zh-Hans": "北太平洋及淡水河流。",
+          "zh-Hant": "北太平洋及淡水河流。"
+        },
+        "diet": {
+          "en": "Adults eat copepods, fish and other marine animals.",
+          "zh-Hans": "成鱼吃桡足类、鱼类及其他海洋动物。",
+          "zh-Hant": "成魚吃橈足類、魚類及其他海洋動物。"
+        },
+        "reproduction": {
+          "en": "Returns to freshwater to spawn, typically at age 3–6.",
+          "zh-Hans": "通常3–6岁返回淡水产卵。",
+          "zh-Hant": "通常3–6歲返回淡水產卵。"
+        },
+        "curiosity": {
+          "en": "After spawning, the fish die and return nutrients to rivers.",
+          "zh-Hans": "产卵后死亡，为河流生态系统补充营养。",
+          "zh-Hant": "產卵後死亡，為河流生態系統補充營養。"
+        }
+      }
     },
     "clownfish": {
       "group": "clown",
@@ -1138,7 +1393,36 @@
     },
     "haddock": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Melanogrammus aeglefinus",
+      "source": "species_haddock",
+      "facts": {
+        "habitat": {
+          "en": "North Atlantic seabed habitats.",
+          "zh-Hans": "北大西洋海底栖息地。",
+          "zh-Hant": "北大西洋海底棲息地。"
+        },
+        "diet": {
+          "en": "Bottom-dwelling worms, mollusks and other animals.",
+          "zh-Hans": "底栖蠕虫、软体动物等。",
+          "zh-Hant": "底棲蠕蟲、軟體動物等。"
+        },
+        "reproduction": {
+          "en": "Eggs rise toward the surface after fertilization.",
+          "zh-Hans": "受精卵向水面漂浮。",
+          "zh-Hant": "受精卵向水面漂浮。"
+        },
+        "lifespan": {
+          "en": "Ten years or more.",
+          "zh-Hans": "10年或更久。",
+          "zh-Hant": "10年或更久。"
+        },
+        "curiosity": {
+          "en": "A dark mark on each side resembles a thumbprint.",
+          "zh-Hans": "身体两侧各有一块像拇指印的深色斑纹。",
+          "zh-Hant": "身體兩側各有一塊像拇指印的深色斑紋。"
+        }
+      }
     },
     "harbor_porpoise": {
       "group": "toothed",
@@ -1449,11 +1733,69 @@
     },
     "pacific_halibut": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Hippoglossus stenolepis",
+      "source": "species_pacific_halibut",
+      "facts": {
+        "habitat": {
+          "en": "North Pacific coastal and deeper waters.",
+          "zh-Hans": "北太平洋沿岸及较深水域。",
+          "zh-Hant": "北太平洋沿岸及較深水域。"
+        },
+        "diet": {
+          "en": "Adults hunt fish and bottom-dwelling invertebrates.",
+          "zh-Hans": "成年个体捕食鱼和底栖无脊椎动物。",
+          "zh-Hant": "成年個體捕食魚和底棲無脊椎動物。"
+        },
+        "reproduction": {
+          "en": "Spawns in deep water during winter.",
+          "zh-Hans": "冬季在深水中产卵。",
+          "zh-Hant": "冬季在深水中產卵。"
+        },
+        "lifespan": {
+          "en": "Oldest recorded: 55 years; over 30 is uncommon.",
+          "zh-Hans": "最长记录55年，超过30年的个体较少。",
+          "zh-Hant": "最長記錄55年，超過30年的個體較少。"
+        },
+        "curiosity": {
+          "en": "Both eyes are on the upper side of the adult body.",
+          "zh-Hans": "成年个体的两只眼睛都位于身体上侧。",
+          "zh-Hant": "成年個體的兩隻眼睛都位於身體上側。"
+        }
+      }
     },
     "pacific_sardine": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Sardinops sagax",
+      "source": "species_pacific_sardine",
+      "facts": {
+        "habitat": {
+          "en": "Coastal and offshore waters of the Pacific.",
+          "zh-Hans": "太平洋沿岸及外海水域。",
+          "zh-Hant": "太平洋沿岸及外海水域。"
+        },
+        "diet": {
+          "en": "Plankton.",
+          "zh-Hans": "浮游生物。",
+          "zh-Hant": "浮游生物。"
+        },
+        "reproduction": {
+          "en": "Releases eggs multiple times each spawning season.",
+          "zh-Hans": "每个产卵季可多次产卵。",
+          "zh-Hant": "每個產卵季可多次產卵。"
+        },
+        "lifespan": {
+          "en": "Up to 13 years, usually no more than five.",
+          "zh-Hans": "可达13年，通常不超过5年。",
+          "zh-Hant": "可達13年，通常不超過5年。"
+        },
+        "curiosity": {
+          "en": "Dense schools gather near the surface.",
+          "zh-Hans": "常在近水面形成密集鱼群。",
+          "zh-Hant": "常在近水面形成密集魚群。"
+        }
+      }
     },
     "pacific_white_sided_dolphin": {
       "group": "toothed",
@@ -1477,7 +1819,36 @@
     },
     "queen_conch": {
       "group": "gastropod",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Aliger gigas",
+      "source": "species_queen_conch",
+      "facts": {
+        "habitat": {
+          "en": "Caribbean seagrass beds and sandy flats.",
+          "zh-Hans": "加勒比海的海草床与沙质平地。",
+          "zh-Hant": "加勒比海的海草床與沙質平地。"
+        },
+        "diet": {
+          "en": "Grazes algae and plant material.",
+          "zh-Hans": "刮食藻类和植物性物质。",
+          "zh-Hant": "刮食藻類和植物性物質。"
+        },
+        "lifespan": {
+          "en": "Generally 25–30 years.",
+          "zh-Hans": "通常25–30年。",
+          "zh-Hant": "通常25–30年。"
+        },
+        "curiosity": {
+          "en": "The shell lip thickens after maturity.",
+          "zh-Hans": "成熟后贝壳外唇会继续增厚。",
+          "zh-Hant": "成熟後貝殼外唇會繼續增厚。"
+        },
+        "conservation": {
+          "en": "Threatened under the U.S. ESA since 2024.",
+          "zh-Hans": "自2024年起，美国ESA列为受威胁。",
+          "zh-Hant": "自2024年起，美國ESA列為受威脅。"
+        }
+      }
     },
     "reef_manta_ray": {
       "group": "filter_fish",
