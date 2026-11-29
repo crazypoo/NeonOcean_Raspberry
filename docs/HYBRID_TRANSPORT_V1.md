@@ -12,3 +12,5 @@ Optional GATT service 0080, encrypted/authenticated read 0081, discovered withou
 
 ## Independent session and live stream
 0085 explicitly issues a foreground, ten-minute BLE-authenticated LAN ticket which survives BLE disconnect, but not Pi restart, bond removal, binding revocation or ticket expiry. Registry and bond checked on each request. 0081 retains old disconnect behavior for legacy clients. 0086 advertises authenticated WSS /v1/events status stream (two concurrent streams, changed snapshots sampled every two seconds, 60-second stream lifetime; client reconnects). No feeding or software install endpoint over LAN. Optional Avahi publishes NeonOcean-<device UUID>._neonocean._tcp; install avahi-utils and avahi-daemon if unavailable. No token or pin in DNS-SD. BLE direct address fallback remains.
+
+The WSS and detached ticket regression suite covers real TLS upgrade, snapshot delivery, masked close, expiration/revocation and path reuse. HTTP workers are bounded (8; streams at most 2). Client must pin the BLE certificate before bearer transmission. Bonjour does not authenticate peers.

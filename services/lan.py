@@ -114,12 +114,14 @@ class Tickets:
         self.entries={p:e for p,e in self.entries.items() if e[2]>now}
         self.detached.intersection_update(self.entries)
         old=self.entries.get(path)
-        if independent: self.detached.add(path)
         if old and old[1]==key:
+            if independent: self.detached.add(path)
             self.entries[path]=(old[0],key,now+600)
             return old[0]
-        if len(self.entries)>=4:
+        if old is None and len(self.entries)>=4:
             raise ValueError("ticket capacity")
+        self.detached.discard(path)
+        if independent: self.detached.add(path)
         token=secrets.token_bytes(32)
         self.entries[path]=(token,key,now+600)
         return token
@@ -179,6 +181,7 @@ class LAN:
         context.load_cert_chain(cert,key)
         owner=self
         class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version="HTTP/1.1"
             def log_message(self,*args):
                 pass
             def do_GET(self):
@@ -191,7 +194,6 @@ class LAN:
                     token=bytes.fromhex(auth[7:])
                     key=self.headers.get("Sec-WebSocket-Key","")
                     if (self.headers.get("Upgrade","").lower()!="websocket" or
-                        "upgrade" not in self.headers.get("Connection","").lower().split(",") and
                         "upgrade" not in [x.strip().lower() for x in self.headers.get("Connection","").split(",")] or
                         self.headers.get("Sec-WebSocket-Version")!="13" or len(base64.b64decode(key,validate=True))!=16):
                         raise ValueError("upgrade")
@@ -271,6 +273,7 @@ class LAN:
                     self.send_header("Content-Type","application/json")
                     self.send_header("Content-Length",str(len(body)))
                     self.send_header("Connection","close")
+                    self.close_connection=True
                     self.end_headers()
                     self.wfile.write(body)
                 except PermissionError:

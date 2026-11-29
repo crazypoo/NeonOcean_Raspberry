@@ -130,3 +130,49 @@ class LANTests(unittest.TestCase):
         token=tickets.issue("/a","owner",independent=True)
         now[0]=601
         with self.assertRaises(ValueError): tickets.resolve(token)
+
+
+    def test_detached_ticket_does_not_leak_to_reused_path(self):
+        from services.lan import Tickets
+        t=Tickets()
+        old=t.issue("/a","owner",independent=True)
+        new=t.issue("/a","different")
+        self.assertFalse(t.independent("/a"))
+        with self.assertRaises(ValueError): t.resolve(old)
+        self.assertEqual(t.resolve(new),("/a","different"))
+        t.disconnect("/a")
+        with self.assertRaises(ValueError): t.resolve(new)
+
+    def test_authenticated_websocket_snapshot(self):
+        import base64,hashlib,json,socket,ssl,struct,tempfile
+        from services.lan import LAN
+        def dispatch(token,endpoint,command):
+            if token!=b"x"*32: raise PermissionError("denied")
+            self.assertEqual(endpoint,"events")
+            return {"revision":0,"data":{"population":7}}
+        with tempfile.TemporaryDirectory() as runtime:
+            lan=LAN(runtime,dispatch)
+            try:
+                # Local ephemeral test cert: explicitly check exact DER hash before sending bearer.
+                ctx=ssl._create_unverified_context()
+                with ctx.wrap_socket(socket.create_connection(("127.0.0.1",lan.server.server_port),timeout=4),server_hostname="localhost") as sock:
+                    self.assertEqual(hashlib.sha256(sock.getpeercert(binary_form=True)).digest(),lan.pin)
+                    key=base64.b64encode(b"a"*16).decode()
+                    req=("GET /v1/events HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: "+key+"\r\nAuthorization: Bearer "+(b"x"*32).hex()+"\r\n\r\n")
+                    sock.sendall(req.encode())
+                    with sock.makefile("rb") as stream:
+                        self.assertIn(b"101",stream.readline())
+                        headers={}
+                        while True:
+                            line=stream.readline()
+                            if line==b"\r\n": break
+                            k,v=line.decode().split(":",1);headers[k.lower()]=v.strip()
+                        expected=base64.b64encode(hashlib.sha1((key+"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
+                        self.assertEqual(headers["sec-websocket-accept"],expected)
+                        first,size=stream.read(2)
+                        self.assertEqual(first,129)
+                        if size==126: size=struct.unpack("!H",stream.read(2))[0]
+                        self.assertEqual(json.loads(stream.read(size))["data"]["population"],7)
+                        sock.sendall(bytes([0x88,0x80])+b"abcd")
+                        self.assertEqual(stream.read(2),bytes([0x88,0]))
+            finally: lan.close()

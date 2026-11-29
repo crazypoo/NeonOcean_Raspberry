@@ -512,11 +512,13 @@ class Application(dbus.service.Object):
         try:
             _,info=self.peer({"device":path})
             actual=str(info.get("AddressType",""))+":"+str(info.get("Address","")).upper()
-            if actual!=key or not info.get("Paired") or not info.get("Bonded",True) or not self.binding.allowed(key,service):
+            if actual!=key or not info.get("Paired") or not info.get("Bonded",True) or not self.binding.role(key)[1]:
                 raise NotPermitted("LAN authorization revoked")
         except (ValueError,NotPermitted):
             self.lan.tickets.revoke(path)
             raise
+        if not self.binding.allowed(key,service):
+            raise NotPermitted("insufficient binding permission")
         if passive:
             return
         if self.active_path is not None and time.monotonic()-self.active_at>30.0:
