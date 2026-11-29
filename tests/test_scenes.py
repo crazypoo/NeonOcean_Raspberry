@@ -47,6 +47,41 @@ class SceneTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.scenes.command(dict(policy,revision=True))
         self.assertEqual(self.scenes.state["revision"],0)
 
+    def test_scoped_population_receipt_and_cross_world_rejection(self):
+        import hashlib
+        from services.worlds import Worlds
+        from services.world_store import WorldStore
+        from test_world_store import sample
+        from unittest.mock import patch
+        class Engine:
+            def __init__(self): self.calls=[]
+            def population(self,cmd):
+                self.calls.append(dict(cmd))
+                return {"ok":True,"revision":1,"affected":[]}
+        worlds=Worlds(self.root/"world")
+        self.scenes.worlds=worlds
+        self.scenes.engine=Engine()
+        store=WorldStore(worlds.root)
+        self.addCleanup(store.close)
+        data=sample()
+        store.save(data)
+        owner="owner-test"
+        with patch.dict("os.environ",{"NEONOCEAN_WORLD_ID":"legacy"}):
+            ctx=worlds.context()
+            cmd={"op":"population_policy","request":"00000000-0000-4000-8000-000000000001","revision":0,"policy":"free"}
+            self.assertEqual(self.scenes.command(cmd.copy(),owner=owner)["error"],"world_context_required")
+            self.assertEqual(self.scenes.command(dict(cmd,**dict(ctx,worldEpoch=9)),owner=owner)["error"],"world_context_changed")
+            self.assertFalse(self.scenes.engine.calls)
+            result=self.scenes.command(dict(cmd,**ctx),owner=owner)
+            self.assertEqual(result["worldEpoch"],0)
+            fp=self.scenes.engine.calls[-1]
+            self.assertEqual(fp["ownerHash"],hashlib.sha256(owner.encode()).hexdigest())
+            data["world"]["population_receipts"]={cmd["request"]:{"fingerprint":fp,"reply":{"ok":True,"revision":1,"affected":[]}}}
+            store.save(data)
+            read={"op":"population_receipt","request":cmd["request"],**ctx}
+            self.assertTrue(self.scenes.command(read.copy(),owner=owner)["ok"])
+            self.assertEqual(self.scenes.command(read.copy(),owner="other")["error"],"receipt_unknown")
+            self.assertEqual(len(self.scenes.engine.calls),1)
     def test_presets_and_validation(self):
         self.assertEqual(len(self.scenes.catalog()),7)
         bad=self.scenes.presets["classic"].copy()
