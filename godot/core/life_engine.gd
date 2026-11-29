@@ -61,7 +61,77 @@ const REAL_AGE := {
 	"antarctic_krill":[2.5,2.5,6,6,0.23,0.25],
 	"giant_squid":[1,1,3,3,0.5,0.5],
 	"cold_water_coral":[4,4,100,100,1,1],
-	"kelp":[0.4,0.4,5,5,0.5,0.25]
+	"kelp":[0.4,0.4,5,5,0.5,0.25],
+	"sea_otter":[3,3,18,18,8,1],
+	"wolf_eel":[4,4,20,20,2,1],
+	"american_lobster":[6,6,45,45,9,1],
+	"dugong":[10,10,65,65,14,4],
+	"west_indian_ocean_coelacanth":[50,50,100,100,60,5],
+	"reef_manta_ray":[10,10,40,40,13,3],
+	"whale_shark":[25,25,90,90,12,3],
+	"narwhal":[10,10,60,60,14,3],
+	"walrus":[8,8,35,35,15,3],
+	"emperor_penguin":[5,5,20,20,2.1,1],
+	"adelie_penguin":[4,4,18,18,1.2,1],
+	"crabeater_seal":[4,4,30,30,11,1],
+	"deep_sea_anglerfish":[2,2,15,15,0.6,1],
+	"deep_sea_brittle_star":[1,1,8,8,0.5,0.5],
+	"sea_cucumber":[2,2,12,12,0.4,1],
+	"sea_urchin":[3,3,20,20,0.3,1],
+	"garibaldi":[3,3,20,20,0.2,1],
+	"california_sheephead":[4,4,20,20,0.2,1],
+	"pacific_halibut":[7,7,40,40,0.3,1],
+	"chum_salmon":[3,3,6,6,0.5,1],
+	"pacific_sardine":[2,2,12,12,0.15,0.5],
+	"black_rockfish":[5,5,45,45,0.4,1],
+	"california_sea_lion":[5,5,25,25,11,1],
+	"pacific_white_sided_dolphin":[8,8,40,40,11,3],
+	"crown_of_thorns":[2,2,7,7,0.25,1],
+	"giant_clam":[5,5,70,70,0.2,1],
+	"atlantic_mackerel":[3,3,20,20,0.15,1],
+	"haddock":[3,3,15,15,0.25,1],
+	"european_hake":[3,3,18,18,0.2,1],
+	"atlantic_bluefin_tuna":[5,5,30,30,0.1,1],
+	"harbor_porpoise":[4,4,20,20,10.5,1],
+	"gray_seal":[5,5,30,30,11,1],
+	"queen_angelfish":[2,2,15,15,0.1,1],
+	"stoplight_parrotfish":[2,2,15,15,0.1,1],
+	"caribbean_spiny_lobster":[3,3,20,20,0.8,1],
+	"atlantic_sea_scallop":[2,2,20,20,0.3,1],
+	"powder_blue_tang":[2,2,15,15,0.1,1],
+	"regal_angelfish":[2,2,15,15,0.1,1],
+	"moorish_idol":[2,2,8,8,0.1,1],
+	"humphead_wrasse":[5,5,30,30,0.2,1],
+	"giant_trevally":[4,4,25,25,0.1,1],
+	"indian_mackerel":[1,1,6,6,0.1,0.5],
+	"longnose_butterflyfish":[2,2,10,10,0.1,1],
+	"indian_ocean_bottlenose":[9,9,40,40,12,3],
+	"tiger_shark":[8,8,35,35,15,3],
+	"giant_tiger_prawn":[0.7,0.7,3,3,0.6,0.2],
+	"shorthorn_sculpin":[3,3,15,15,0.5,1],
+	"arctic_char":[4,4,20,20,0.6,1],
+	"capelin":[2,2,6,6,0.3,1],
+	"northern_shrimp":[3,3,8,8,0.6,1],
+	"bearded_seal":[5,5,30,30,11,1],
+	"harp_seal":[5,5,30,30,11,1],
+	"hooded_seal":[5,5,30,30,11,1],
+	"arctic_copepod":[0.5,0.5,2,2,0.1,0.5],
+	"weddell_seal":[5,5,25,25,11,1],
+	"southern_elephant_seal":[6,6,20,20,11,1],
+	"chinstrap_penguin":[4,4,20,20,1.2,1],
+	"gentoo_penguin":[3,3,20,20,1.2,1],
+	"antarctic_toothfish":[14,14,40,40,0.5,1],
+	"mackerel_icefish":[3,3,12,12,0.6,1],
+	"crystal_krill":[2,2,5,5,0.23,0.5],
+	"antarctic_squid":[1,1,3,3,0.5,0.5],
+	"green_sea_turtle":[25,25,70,70,2,3],
+	"hawksbill_turtle":[20,20,60,60,2,3],
+	"oceanic_manta":[12,12,45,45,13,3],
+	"moon_jelly":[0.15,0.15,1,1,0.3,0.2],
+	"common_octopus":[0.8,0.8,2,2,1,0.5],
+	"tube_worm":[1,1,12,12,0.4,1],
+	"marine_diatoms":[0.0005,0.0005,0.003,0.003,0.02,0.003],
+	"marine_dinoflagellates":[0.0005,0.0005,0.004,0.004,0.02,0.004]
 }
 const START_COOLDOWN := 60.0
 # User policy is stored separately from world schema; 0 calm, 1 standard, 2 active.
@@ -167,7 +237,22 @@ func set_mode(value: String) -> void:
 	natural_death = value == "natural"
 
 static func legacy_profile(c: Dictionary) -> Array:
-	return PROFILES.get(c.spec.shape, PROFILES["fish"])
+	var p: Array=PROFILES.get(c.spec.shape, PROFILES["fish"])
+	var id: String=str(c.spec.get("id",""))
+	if id in ["emperor_penguin","adelie_penguin","chinstrap_penguin","gentoo_penguin"]:
+		p=p.duplicate()
+		p[0]="egg"
+		p[5]=1
+		p[6]=2
+	elif id in ["reef_manta_ray","oceanic_manta","whale_shark"]:
+		p=p.duplicate()
+		p[0]="live"
+		p[5]=1
+		p[6]=1
+	elif id in ["giant_clam","atlantic_sea_scallop","tube_worm"]:
+		p=p.duplicate()
+		p[0]="egg"
+	return p
 
 static func real_profile(c: Dictionary) -> Array:
 	return REAL_AGE.get(str(c.spec.get("id","")),[])

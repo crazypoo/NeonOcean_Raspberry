@@ -13,8 +13,8 @@ class OceanCatalogTests(unittest.TestCase):
     def test_catalog_structure(self):
         self.assertEqual(len(self.data["oceans"]),5)
         self.assertEqual(len(self.data["biomes"]),15)
-        self.assertEqual(len(self.ids),50)
-        self.assertEqual(len(self.data["candidates"]),16)
+        self.assertEqual(len(self.ids),120)
+        self.assertEqual(len(self.data["candidates"]),0)
         for ocean in self.data["oceans"]:
             rows=oc.query({"op":"ocean_biomes","oceanId":ocean["id"]})["biomes"]
             self.assertEqual(len(rows),3)

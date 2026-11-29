@@ -709,5 +709,1079 @@
     "max_y": 650,
     "food": [],
     "count": 0
+  },
+  {
+    "id": "sea_otter",
+    "shape": "seal",
+    "color": "#BA9678",
+    "scale": 0.82,
+    "speed": 48,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 55,
+    "max_y": 470,
+    "visualShape": "otter"
+  },
+  {
+    "id": "wolf_eel",
+    "shape": "fish",
+    "color": "#9DA8AD",
+    "scale": 1.05,
+    "speed": 27,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 110,
+    "max_y": 540,
+    "visualShape": "eel"
+  },
+  {
+    "id": "american_lobster",
+    "shape": "crab",
+    "color": "#DC785E",
+    "scale": 0.85,
+    "speed": 15,
+    "food": [
+      "shrimp",
+      "flake"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 530,
+    "max_y": 655,
+    "visualShape": "lobster"
+  },
+  {
+    "id": "dugong",
+    "shape": "seal",
+    "color": "#99B4BB",
+    "scale": 1.25,
+    "speed": 30,
+    "food": [
+      "flake",
+      "plankton"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 55,
+    "max_y": 470,
+    "visualShape": "dugong"
+  },
+  {
+    "id": "west_indian_ocean_coelacanth",
+    "shape": "fish",
+    "color": "#7D97BB",
+    "scale": 0.95,
+    "speed": 26,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 340,
+    "max_y": 650,
+    "visualShape": "coelacanth"
+  },
+  {
+    "id": "reef_manta_ray",
+    "shape": "fish",
+    "color": "#789AC6",
+    "scale": 1.25,
+    "speed": 42,
+    "food": [
+      "plankton",
+      "krill"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 110,
+    "max_y": 540,
+    "visualShape": "manta"
+  },
+  {
+    "id": "whale_shark",
+    "shape": "shark",
+    "color": "#769DBB",
+    "scale": 1.65,
+    "speed": 31,
+    "food": [
+      "plankton",
+      "krill"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 110,
+    "max_y": 540,
+    "visualShape": "whale_shark"
+  },
+  {
+    "id": "narwhal",
+    "shape": "dolphin",
+    "color": "#B8D2E2",
+    "scale": 1.15,
+    "speed": 42,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 55,
+    "max_y": 470,
+    "visualShape": "narwhal"
+  },
+  {
+    "id": "walrus",
+    "shape": "seal",
+    "color": "#B39785",
+    "scale": 1.15,
+    "speed": 30,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 55,
+    "max_y": 470,
+    "visualShape": "walrus"
+  },
+  {
+    "id": "emperor_penguin",
+    "shape": "seal",
+    "color": "#E2ECF5",
+    "scale": 0.8,
+    "speed": 50,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 55,
+    "max_y": 470,
+    "visualShape": "penguin"
+  },
+  {
+    "id": "adelie_penguin",
+    "shape": "seal",
+    "color": "#BCCDE9",
+    "scale": 0.62,
+    "speed": 60,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 55,
+    "max_y": 470,
+    "visualShape": "penguin"
+  },
+  {
+    "id": "crabeater_seal",
+    "shape": "seal",
+    "color": "#B8C2C5",
+    "scale": 1.02,
+    "speed": 50,
+    "food": [
+      "plankton",
+      "krill"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 55,
+    "max_y": 470,
+    "visualShape": "crabeater"
+  },
+  {
+    "id": "deep_sea_anglerfish",
+    "shape": "fish",
+    "color": "#C192B6",
+    "scale": 0.7,
+    "speed": 19,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 340,
+    "max_y": 650,
+    "visualShape": "angler"
+  },
+  {
+    "id": "deep_sea_brittle_star",
+    "shape": "starfish",
+    "color": "#F1B69A",
+    "scale": 0.65,
+    "speed": 9,
+    "food": [
+      "shrimp",
+      "flake"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 530,
+    "max_y": 655,
+    "visualShape": "brittle"
+  },
+  {
+    "id": "sea_cucumber",
+    "shape": "snail",
+    "color": "#B5A37C",
+    "scale": 0.65,
+    "speed": 5,
+    "food": [
+      "shrimp",
+      "flake"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 530,
+    "max_y": 655,
+    "visualShape": "cucumber"
+  },
+  {
+    "id": "sea_urchin",
+    "shape": "snail",
+    "color": "#BD8BDE",
+    "scale": 0.7,
+    "speed": 5,
+    "food": [
+      "flake",
+      "plankton"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 530,
+    "max_y": 655,
+    "visualShape": "urchin"
+  },
+  {
+    "id": "garibaldi",
+    "shape": "fish",
+    "color": "#F69C43",
+    "scale": 0.58,
+    "speed": 45,
+    "food": [
+      "plankton",
+      "krill"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 110,
+    "max_y": 540
+  },
+  {
+    "id": "california_sheephead",
+    "shape": "fish",
+    "color": "#E58291",
+    "scale": 0.78,
+    "speed": 47,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 110,
+    "max_y": 540
+  },
+  {
+    "id": "pacific_halibut",
+    "shape": "fish",
+    "color": "#A99E8A",
+    "scale": 0.9,
+    "speed": 28,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 110,
+    "max_y": 540,
+    "visualShape": "flatfish"
+  },
+  {
+    "id": "chum_salmon",
+    "shape": "fish",
+    "color": "#A0B7BA",
+    "scale": 0.8,
+    "speed": 75,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 110,
+    "max_y": 540
+  },
+  {
+    "id": "pacific_sardine",
+    "shape": "fish",
+    "color": "#A8C8DB",
+    "scale": 0.43,
+    "speed": 75,
+    "food": [
+      "plankton",
+      "krill"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 110,
+    "max_y": 540
+  },
+  {
+    "id": "black_rockfish",
+    "shape": "fish",
+    "color": "#8494AC",
+    "scale": 0.74,
+    "speed": 38,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 110,
+    "max_y": 540
+  },
+  {
+    "id": "california_sea_lion",
+    "shape": "seal",
+    "color": "#C3A182",
+    "scale": 0.97,
+    "speed": 58,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 55,
+    "max_y": 470
+  },
+  {
+    "id": "pacific_white_sided_dolphin",
+    "shape": "dolphin",
+    "color": "#A9C4D7",
+    "scale": 0.98,
+    "speed": 68,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 55,
+    "max_y": 470
+  },
+  {
+    "id": "crown_of_thorns",
+    "shape": "starfish",
+    "color": "#C6A1E2",
+    "scale": 0.8,
+    "speed": 8,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 530,
+    "max_y": 655,
+    "visualShape": "urchin"
+  },
+  {
+    "id": "giant_clam",
+    "shape": "coral",
+    "color": "#76CDBF",
+    "scale": 0.85,
+    "speed": 5,
+    "food": [
+      "plankton",
+      "krill"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 530,
+    "max_y": 655,
+    "visualShape": "clam"
+  },
+  {
+    "id": "atlantic_mackerel",
+    "shape": "fish",
+    "color": "#75A9CD",
+    "scale": 0.68,
+    "speed": 78,
+    "food": [
+      "plankton",
+      "krill"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 110,
+    "max_y": 540
+  },
+  {
+    "id": "haddock",
+    "shape": "fish",
+    "color": "#B4C0D1",
+    "scale": 0.76,
+    "speed": 43,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 110,
+    "max_y": 540
+  },
+  {
+    "id": "european_hake",
+    "shape": "fish",
+    "color": "#9EAFC2",
+    "scale": 0.78,
+    "speed": 49,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 110,
+    "max_y": 540
+  },
+  {
+    "id": "atlantic_bluefin_tuna",
+    "shape": "fish",
+    "color": "#659BC2",
+    "scale": 1.15,
+    "speed": 92,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 110,
+    "max_y": 540
+  },
+  {
+    "id": "harbor_porpoise",
+    "shape": "dolphin",
+    "color": "#B1C0CA",
+    "scale": 0.83,
+    "speed": 53,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 55,
+    "max_y": 470
+  },
+  {
+    "id": "gray_seal",
+    "shape": "seal",
+    "color": "#B0A49B",
+    "scale": 1.04,
+    "speed": 52,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 55,
+    "max_y": 470
+  },
+  {
+    "id": "queen_angelfish",
+    "shape": "fish",
+    "color": "#7BD4D9",
+    "scale": 0.64,
+    "speed": 36,
+    "food": [
+      "plankton",
+      "krill"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 110,
+    "max_y": 540,
+    "visualShape": "angelfish"
+  },
+  {
+    "id": "stoplight_parrotfish",
+    "shape": "fish",
+    "color": "#75C8AC",
+    "scale": 0.76,
+    "speed": 43,
+    "food": [
+      "flake",
+      "plankton"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 110,
+    "max_y": 540
+  },
+  {
+    "id": "caribbean_spiny_lobster",
+    "shape": "crab",
+    "color": "#DCA46D",
+    "scale": 0.84,
+    "speed": 16,
+    "food": [
+      "shrimp",
+      "flake"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 530,
+    "max_y": 655,
+    "visualShape": "lobster"
+  },
+  {
+    "id": "atlantic_sea_scallop",
+    "shape": "coral",
+    "color": "#DDB7A4",
+    "scale": 0.65,
+    "speed": 5,
+    "food": [
+      "plankton",
+      "krill"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 530,
+    "max_y": 655,
+    "visualShape": "clam"
+  },
+  {
+    "id": "powder_blue_tang",
+    "shape": "fish",
+    "color": "#679DEA",
+    "scale": 0.57,
+    "speed": 42,
+    "food": [
+      "flake",
+      "plankton"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 110,
+    "max_y": 540,
+    "visualShape": "angelfish"
+  },
+  {
+    "id": "regal_angelfish",
+    "shape": "fish",
+    "color": "#F3C473",
+    "scale": 0.6,
+    "speed": 37,
+    "food": [
+      "plankton",
+      "krill"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 110,
+    "max_y": 540,
+    "visualShape": "angelfish"
+  },
+  {
+    "id": "moorish_idol",
+    "shape": "fish",
+    "color": "#E6D6A2",
+    "scale": 0.65,
+    "speed": 41,
+    "food": [
+      "plankton",
+      "krill"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 110,
+    "max_y": 540,
+    "visualShape": "angelfish"
+  },
+  {
+    "id": "humphead_wrasse",
+    "shape": "fish",
+    "color": "#69B8AB",
+    "scale": 1.12,
+    "speed": 34,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 110,
+    "max_y": 540
+  },
+  {
+    "id": "giant_trevally",
+    "shape": "fish",
+    "color": "#B2C4CC",
+    "scale": 0.95,
+    "speed": 68,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 110,
+    "max_y": 540
+  },
+  {
+    "id": "indian_mackerel",
+    "shape": "fish",
+    "color": "#A6C4B2",
+    "scale": 0.52,
+    "speed": 73,
+    "food": [
+      "plankton",
+      "krill"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 110,
+    "max_y": 540
+  },
+  {
+    "id": "longnose_butterflyfish",
+    "shape": "fish",
+    "color": "#EED15D",
+    "scale": 0.55,
+    "speed": 34,
+    "food": [
+      "plankton",
+      "krill"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 110,
+    "max_y": 540,
+    "visualShape": "angelfish"
+  },
+  {
+    "id": "indian_ocean_bottlenose",
+    "shape": "dolphin",
+    "color": "#A3BDC8",
+    "scale": 0.97,
+    "speed": 64,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 55,
+    "max_y": 470
+  },
+  {
+    "id": "tiger_shark",
+    "shape": "shark",
+    "color": "#90A3AA",
+    "scale": 1.3,
+    "speed": 53,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 110,
+    "max_y": 540
+  },
+  {
+    "id": "giant_tiger_prawn",
+    "shape": "shrimp",
+    "color": "#C1A58C",
+    "scale": 0.58,
+    "speed": 27,
+    "food": [
+      "shrimp",
+      "flake"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 530,
+    "max_y": 655
+  },
+  {
+    "id": "shorthorn_sculpin",
+    "shape": "fish",
+    "color": "#98A89C",
+    "scale": 0.65,
+    "speed": 26,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 110,
+    "max_y": 540
+  },
+  {
+    "id": "arctic_char",
+    "shape": "fish",
+    "color": "#CFA8A0",
+    "scale": 0.65,
+    "speed": 55,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 110,
+    "max_y": 540
+  },
+  {
+    "id": "capelin",
+    "shape": "fish",
+    "color": "#A9C4C9",
+    "scale": 0.43,
+    "speed": 60,
+    "food": [
+      "plankton",
+      "krill"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 110,
+    "max_y": 540
+  },
+  {
+    "id": "northern_shrimp",
+    "shape": "shrimp",
+    "color": "#F1B2AA",
+    "scale": 0.46,
+    "speed": 22,
+    "food": [
+      "shrimp",
+      "flake"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 530,
+    "max_y": 655
+  },
+  {
+    "id": "bearded_seal",
+    "shape": "seal",
+    "color": "#C0B4A5",
+    "scale": 1.05,
+    "speed": 40,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 55,
+    "max_y": 470
+  },
+  {
+    "id": "harp_seal",
+    "shape": "seal",
+    "color": "#C4D2D5",
+    "scale": 0.95,
+    "speed": 58,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 55,
+    "max_y": 470
+  },
+  {
+    "id": "hooded_seal",
+    "shape": "seal",
+    "color": "#9FAEBB",
+    "scale": 1.12,
+    "speed": 48,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 55,
+    "max_y": 470
+  },
+  {
+    "id": "arctic_copepod",
+    "shape": "zoo",
+    "color": "#8DDEF2",
+    "scale": 0.22,
+    "speed": 14,
+    "food": [
+      "flake",
+      "plankton"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 110,
+    "max_y": 540
+  },
+  {
+    "id": "weddell_seal",
+    "shape": "seal",
+    "color": "#ADBFC9",
+    "scale": 1.08,
+    "speed": 43,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 55,
+    "max_y": 470
+  },
+  {
+    "id": "southern_elephant_seal",
+    "shape": "seal",
+    "color": "#A79F9D",
+    "scale": 1.35,
+    "speed": 40,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 55,
+    "max_y": 470
+  },
+  {
+    "id": "chinstrap_penguin",
+    "shape": "seal",
+    "color": "#CDD9E8",
+    "scale": 0.67,
+    "speed": 63,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 55,
+    "max_y": 470,
+    "visualShape": "penguin"
+  },
+  {
+    "id": "gentoo_penguin",
+    "shape": "seal",
+    "color": "#F1E3C5",
+    "scale": 0.75,
+    "speed": 65,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 55,
+    "max_y": 470,
+    "visualShape": "penguin"
+  },
+  {
+    "id": "antarctic_toothfish",
+    "shape": "fish",
+    "color": "#A4B3BB",
+    "scale": 1.1,
+    "speed": 35,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 110,
+    "max_y": 540
+  },
+  {
+    "id": "mackerel_icefish",
+    "shape": "fish",
+    "color": "#C1E0E1",
+    "scale": 0.61,
+    "speed": 46,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 110,
+    "max_y": 540
+  },
+  {
+    "id": "crystal_krill",
+    "shape": "krill",
+    "color": "#C7E8EF",
+    "scale": 0.25,
+    "speed": 23,
+    "food": [
+      "flake",
+      "plankton"
+    ],
+    "count": 0,
+    "school": true,
+    "min_y": 110,
+    "max_y": 540
+  },
+  {
+    "id": "antarctic_squid",
+    "shape": "squid",
+    "color": "#C8A6DD",
+    "scale": 0.65,
+    "speed": 43,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 110,
+    "max_y": 540
+  },
+  {
+    "id": "green_sea_turtle",
+    "shape": "turtle",
+    "color": "#7EC5A0",
+    "scale": 1.15,
+    "speed": 30,
+    "food": [
+      "flake",
+      "plankton"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 55,
+    "max_y": 470
+  },
+  {
+    "id": "hawksbill_turtle",
+    "shape": "turtle",
+    "color": "#D7B47E",
+    "scale": 1.02,
+    "speed": 31,
+    "food": [
+      "plankton",
+      "krill"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 55,
+    "max_y": 470
+  },
+  {
+    "id": "oceanic_manta",
+    "shape": "fish",
+    "color": "#8AB6D4",
+    "scale": 1.55,
+    "speed": 44,
+    "food": [
+      "plankton",
+      "krill"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 110,
+    "max_y": 540,
+    "visualShape": "manta"
+  },
+  {
+    "id": "moon_jelly",
+    "shape": "jelly",
+    "color": "#B6B4EC",
+    "scale": 0.75,
+    "speed": 18,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 110,
+    "max_y": 540
+  },
+  {
+    "id": "common_octopus",
+    "shape": "octopus",
+    "color": "#D28D9E",
+    "scale": 0.83,
+    "speed": 25,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 530,
+    "max_y": 655
+  },
+  {
+    "id": "tube_worm",
+    "shape": "coral",
+    "color": "#E9B1B9",
+    "scale": 0.6,
+    "speed": 5,
+    "food": [
+      "plankton",
+      "krill"
+    ],
+    "count": 0,
+    "school": false,
+    "min_y": 530,
+    "max_y": 655,
+    "visualShape": "tube_worm"
+  },
+  {
+    "id": "marine_diatoms",
+    "shape": "phyto",
+    "color": "#BDDF80",
+    "scale": 0.18,
+    "speed": 7,
+    "food": [],
+    "count": 0,
+    "school": false,
+    "min_y": 110,
+    "max_y": 540
+  },
+  {
+    "id": "marine_dinoflagellates",
+    "shape": "phyto",
+    "color": "#A1E3C5",
+    "scale": 0.19,
+    "speed": 9,
+    "food": [],
+    "count": 0,
+    "school": false,
+    "min_y": 110,
+    "max_y": 540
   }
 ]

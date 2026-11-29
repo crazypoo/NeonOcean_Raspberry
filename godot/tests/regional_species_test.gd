@@ -14,7 +14,7 @@ func _initialize() -> void:
 	check(sim.setup(42),"default setup")
 	check(sim.creatures.size()==80,"legacy defaults unchanged")
 	var defs: Dictionary=sim.population_definitions()
-	check(defs.size()==50 and Regional.REGIONAL_PROFILES.size()==24,"regional resource count")
+	check(defs.size()==120 and Regional.REGIONAL_PROFILES.size()==94,"regional resource count")
 	for sid in Regional.REGIONAL_PROFILES:
 		check(defs.has(sid) and int(defs[sid].count)==0,"optional "+sid)
 		check(sim.life.REAL_AGE.has(sid),"life "+sid)

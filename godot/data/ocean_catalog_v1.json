@@ -674,202 +674,989 @@
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
       "renderShape": "seaweed"
-    }
-  },
-  "candidates": {
+    },
     "sea_otter": {
       "id": "sea_otter",
-      "name": "Sea otter",
       "scientificName": "Enhydra lutris",
+      "identity": "species",
       "role": "predator",
-      "status": "planned",
-      "evidence": "candidate_requires_species_review",
       "sourceIds": [
         "obis",
         "worms"
-      ]
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "otter",
+      "displayName": "Sea otter"
     },
     "wolf_eel": {
       "id": "wolf_eel",
-      "name": "Wolf eel",
       "scientificName": "Anarrhichthys ocellatus",
+      "identity": "species",
       "role": "predator",
-      "status": "planned",
-      "evidence": "candidate_requires_species_review",
       "sourceIds": [
         "obis",
         "worms"
-      ]
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "eel",
+      "displayName": "Wolf eel"
     },
     "american_lobster": {
       "id": "american_lobster",
-      "name": "American lobster",
       "scientificName": "Homarus americanus",
+      "identity": "species",
       "role": "scavenger",
-      "status": "planned",
-      "evidence": "candidate_requires_species_review",
       "sourceIds": [
         "obis",
         "worms"
-      ]
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "lobster",
+      "displayName": "American lobster"
     },
     "dugong": {
       "id": "dugong",
-      "name": "Dugong",
       "scientificName": "Dugong dugon",
+      "identity": "species",
       "role": "grazer",
-      "status": "planned",
-      "evidence": "candidate_requires_species_review",
       "sourceIds": [
         "obis",
         "worms"
-      ]
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "dugong",
+      "displayName": "Dugong"
     },
     "west_indian_ocean_coelacanth": {
       "id": "west_indian_ocean_coelacanth",
-      "name": "West Indian Ocean coelacanth",
       "scientificName": "Latimeria chalumnae",
+      "identity": "species",
       "role": "predator",
-      "status": "planned",
-      "evidence": "candidate_requires_species_review",
       "sourceIds": [
         "obis",
         "worms"
-      ]
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "coelacanth",
+      "displayName": "West Indian Ocean coelacanth"
     },
     "reef_manta_ray": {
       "id": "reef_manta_ray",
-      "name": "Reef manta ray",
       "scientificName": "Mobula alfredi",
+      "identity": "species",
       "role": "filter_feeder",
-      "status": "planned",
-      "evidence": "candidate_requires_species_review",
       "sourceIds": [
         "obis",
         "worms"
-      ]
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "manta",
+      "displayName": "Reef manta ray"
     },
     "whale_shark": {
       "id": "whale_shark",
-      "name": "Whale shark",
       "scientificName": "Rhincodon typus",
+      "identity": "species",
       "role": "filter_feeder",
-      "status": "planned",
-      "evidence": "candidate_requires_species_review",
       "sourceIds": [
         "obis",
         "worms"
-      ]
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "whale_shark",
+      "displayName": "Whale shark"
     },
     "narwhal": {
       "id": "narwhal",
-      "name": "Narwhal",
       "scientificName": "Monodon monoceros",
+      "identity": "species",
       "role": "predator",
-      "status": "planned",
-      "evidence": "candidate_requires_species_review",
       "sourceIds": [
         "obis",
         "worms"
-      ]
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "narwhal",
+      "displayName": "Narwhal"
     },
     "walrus": {
       "id": "walrus",
-      "name": "Walrus",
       "scientificName": "Odobenus rosmarus",
+      "identity": "species",
       "role": "predator",
-      "status": "planned",
-      "evidence": "candidate_requires_species_review",
       "sourceIds": [
         "obis",
         "worms"
-      ]
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "walrus",
+      "displayName": "Walrus"
     },
     "emperor_penguin": {
       "id": "emperor_penguin",
-      "name": "Emperor penguin",
       "scientificName": "Aptenodytes forsteri",
+      "identity": "species",
       "role": "predator",
-      "status": "planned",
-      "evidence": "candidate_requires_species_review",
       "sourceIds": [
         "obis",
         "worms"
-      ]
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "penguin",
+      "displayName": "Emperor penguin"
     },
     "adelie_penguin": {
       "id": "adelie_penguin",
-      "name": "Adélie penguin",
       "scientificName": "Pygoscelis adeliae",
+      "identity": "species",
       "role": "predator",
-      "status": "planned",
-      "evidence": "candidate_requires_species_review",
       "sourceIds": [
         "obis",
         "worms"
-      ]
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "penguin",
+      "displayName": "Adélie penguin"
     },
     "crabeater_seal": {
       "id": "crabeater_seal",
-      "name": "Crabeater seal",
       "scientificName": "Lobodon carcinophaga",
+      "identity": "species",
       "role": "filter_feeder",
-      "status": "planned",
-      "evidence": "candidate_requires_species_review",
       "sourceIds": [
         "obis",
         "worms"
-      ]
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "crabeater",
+      "displayName": "Crabeater seal"
     },
     "deep_sea_anglerfish": {
       "id": "deep_sea_anglerfish",
-      "name": "Deep-sea anglerfish",
       "scientificName": null,
+      "identity": "functional_group",
       "role": "predator",
-      "status": "planned",
-      "evidence": "candidate_requires_species_review",
       "sourceIds": [
         "obis",
         "worms"
-      ]
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "angler",
+      "displayName": "Deep-sea anglerfish"
     },
     "deep_sea_brittle_star": {
       "id": "deep_sea_brittle_star",
-      "name": "Deep-sea brittle stars",
       "scientificName": null,
+      "identity": "functional_group",
       "role": "scavenger",
-      "status": "planned",
-      "evidence": "candidate_requires_species_review",
       "sourceIds": [
         "obis",
         "worms"
-      ]
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "brittle",
+      "displayName": "Deep-sea brittle stars"
     },
     "sea_cucumber": {
       "id": "sea_cucumber",
-      "name": "Sea cucumbers",
       "scientificName": null,
+      "identity": "functional_group",
       "role": "scavenger",
-      "status": "planned",
-      "evidence": "candidate_requires_species_review",
       "sourceIds": [
         "obis",
         "worms"
-      ]
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "cucumber",
+      "displayName": "Sea cucumbers"
     },
     "sea_urchin": {
       "id": "sea_urchin",
-      "name": "Sea urchins",
       "scientificName": null,
+      "identity": "functional_group",
       "role": "grazer",
-      "status": "planned",
-      "evidence": "candidate_requires_species_review",
       "sourceIds": [
         "obis",
         "worms"
-      ]
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "urchin",
+      "displayName": "Sea urchins"
+    },
+    "garibaldi": {
+      "id": "garibaldi",
+      "scientificName": "Hypsypops rubicundus",
+      "identity": "species",
+      "role": "forage",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "fish",
+      "displayName": "Garibaldi"
+    },
+    "california_sheephead": {
+      "id": "california_sheephead",
+      "scientificName": "Semicossyphus pulcher",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "fish",
+      "displayName": "California sheephead"
+    },
+    "pacific_halibut": {
+      "id": "pacific_halibut",
+      "scientificName": "Hippoglossus stenolepis",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "flatfish",
+      "displayName": "Pacific halibut"
+    },
+    "chum_salmon": {
+      "id": "chum_salmon",
+      "scientificName": "Oncorhynchus keta",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "fish",
+      "displayName": "Chum salmon"
+    },
+    "pacific_sardine": {
+      "id": "pacific_sardine",
+      "scientificName": "Sardinops sagax",
+      "identity": "species",
+      "role": "forage",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "fish",
+      "displayName": "Pacific sardine"
+    },
+    "black_rockfish": {
+      "id": "black_rockfish",
+      "scientificName": "Sebastes melanops",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "fish",
+      "displayName": "Black rockfish"
+    },
+    "california_sea_lion": {
+      "id": "california_sea_lion",
+      "scientificName": "Zalophus californianus",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "seal",
+      "displayName": "California sea lion"
+    },
+    "pacific_white_sided_dolphin": {
+      "id": "pacific_white_sided_dolphin",
+      "scientificName": "Lagenorhynchus obliquidens",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "dolphin",
+      "displayName": "Pacific white-sided dolphin"
+    },
+    "crown_of_thorns": {
+      "id": "crown_of_thorns",
+      "scientificName": "Acanthaster planci",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "urchin",
+      "displayName": "Crown-of-thorns starfish"
+    },
+    "giant_clam": {
+      "id": "giant_clam",
+      "scientificName": "Tridacna gigas",
+      "identity": "species",
+      "role": "filter_feeder",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "clam",
+      "displayName": "Giant clam"
+    },
+    "atlantic_mackerel": {
+      "id": "atlantic_mackerel",
+      "scientificName": "Scomber scombrus",
+      "identity": "species",
+      "role": "forage",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "fish",
+      "displayName": "Atlantic mackerel"
+    },
+    "haddock": {
+      "id": "haddock",
+      "scientificName": "Melanogrammus aeglefinus",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "fish",
+      "displayName": "Haddock"
+    },
+    "european_hake": {
+      "id": "european_hake",
+      "scientificName": "Merluccius merluccius",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "fish",
+      "displayName": "European hake"
+    },
+    "atlantic_bluefin_tuna": {
+      "id": "atlantic_bluefin_tuna",
+      "scientificName": "Thunnus thynnus",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "fish",
+      "displayName": "Atlantic bluefin tuna"
+    },
+    "harbor_porpoise": {
+      "id": "harbor_porpoise",
+      "scientificName": "Phocoena phocoena",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "dolphin",
+      "displayName": "Harbor porpoise"
+    },
+    "gray_seal": {
+      "id": "gray_seal",
+      "scientificName": "Halichoerus grypus",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "seal",
+      "displayName": "Gray seal"
+    },
+    "queen_angelfish": {
+      "id": "queen_angelfish",
+      "scientificName": "Holacanthus ciliaris",
+      "identity": "species",
+      "role": "forage",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "angelfish",
+      "displayName": "Queen angelfish"
+    },
+    "stoplight_parrotfish": {
+      "id": "stoplight_parrotfish",
+      "scientificName": "Sparisoma viride",
+      "identity": "species",
+      "role": "grazer",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "fish",
+      "displayName": "Stoplight parrotfish"
+    },
+    "caribbean_spiny_lobster": {
+      "id": "caribbean_spiny_lobster",
+      "scientificName": "Panulirus argus",
+      "identity": "species",
+      "role": "scavenger",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "lobster",
+      "displayName": "Caribbean spiny lobster"
+    },
+    "atlantic_sea_scallop": {
+      "id": "atlantic_sea_scallop",
+      "scientificName": "Placopecten magellanicus",
+      "identity": "species",
+      "role": "filter_feeder",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "clam",
+      "displayName": "Atlantic sea scallop"
+    },
+    "powder_blue_tang": {
+      "id": "powder_blue_tang",
+      "scientificName": "Acanthurus leucosternon",
+      "identity": "species",
+      "role": "grazer",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "angelfish",
+      "displayName": "Powder blue tang"
+    },
+    "regal_angelfish": {
+      "id": "regal_angelfish",
+      "scientificName": "Pygoplites diacanthus",
+      "identity": "species",
+      "role": "forage",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "angelfish",
+      "displayName": "Regal angelfish"
+    },
+    "moorish_idol": {
+      "id": "moorish_idol",
+      "scientificName": "Zanclus cornutus",
+      "identity": "species",
+      "role": "forage",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "angelfish",
+      "displayName": "Moorish idol"
+    },
+    "humphead_wrasse": {
+      "id": "humphead_wrasse",
+      "scientificName": "Cheilinus undulatus",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "fish",
+      "displayName": "Humphead wrasse"
+    },
+    "giant_trevally": {
+      "id": "giant_trevally",
+      "scientificName": "Caranx ignobilis",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "fish",
+      "displayName": "Giant trevally"
+    },
+    "indian_mackerel": {
+      "id": "indian_mackerel",
+      "scientificName": "Rastrelliger kanagurta",
+      "identity": "species",
+      "role": "forage",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "fish",
+      "displayName": "Indian mackerel"
+    },
+    "longnose_butterflyfish": {
+      "id": "longnose_butterflyfish",
+      "scientificName": "Forcipiger flavissimus",
+      "identity": "species",
+      "role": "forage",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "angelfish",
+      "displayName": "Longnose butterflyfish"
+    },
+    "indian_ocean_bottlenose": {
+      "id": "indian_ocean_bottlenose",
+      "scientificName": "Tursiops aduncus",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "dolphin",
+      "displayName": "Indo-Pacific bottlenose dolphin"
+    },
+    "tiger_shark": {
+      "id": "tiger_shark",
+      "scientificName": "Galeocerdo cuvier",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "shark",
+      "displayName": "Tiger shark"
+    },
+    "giant_tiger_prawn": {
+      "id": "giant_tiger_prawn",
+      "scientificName": "Penaeus monodon",
+      "identity": "species",
+      "role": "scavenger",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "shrimp",
+      "displayName": "Giant tiger prawn"
+    },
+    "shorthorn_sculpin": {
+      "id": "shorthorn_sculpin",
+      "scientificName": "Myoxocephalus scorpius",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "fish",
+      "displayName": "Shorthorn sculpin"
+    },
+    "arctic_char": {
+      "id": "arctic_char",
+      "scientificName": "Salvelinus alpinus",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "fish",
+      "displayName": "Arctic char (marine phase)"
+    },
+    "capelin": {
+      "id": "capelin",
+      "scientificName": "Mallotus villosus",
+      "identity": "species",
+      "role": "forage",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "fish",
+      "displayName": "Capelin"
+    },
+    "northern_shrimp": {
+      "id": "northern_shrimp",
+      "scientificName": "Pandalus borealis",
+      "identity": "species",
+      "role": "scavenger",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "shrimp",
+      "displayName": "Northern shrimp"
+    },
+    "bearded_seal": {
+      "id": "bearded_seal",
+      "scientificName": "Erignathus barbatus",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "seal",
+      "displayName": "Bearded seal"
+    },
+    "harp_seal": {
+      "id": "harp_seal",
+      "scientificName": "Pagophilus groenlandicus",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "seal",
+      "displayName": "Harp seal"
+    },
+    "hooded_seal": {
+      "id": "hooded_seal",
+      "scientificName": "Cystophora cristata",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "seal",
+      "displayName": "Hooded seal"
+    },
+    "arctic_copepod": {
+      "id": "arctic_copepod",
+      "scientificName": "Calanus glacialis",
+      "identity": "species",
+      "role": "grazer",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "zoo",
+      "displayName": "Arctic copepod"
+    },
+    "weddell_seal": {
+      "id": "weddell_seal",
+      "scientificName": "Leptonychotes weddellii",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "seal",
+      "displayName": "Weddell seal"
+    },
+    "southern_elephant_seal": {
+      "id": "southern_elephant_seal",
+      "scientificName": "Mirounga leonina",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "seal",
+      "displayName": "Southern elephant seal"
+    },
+    "chinstrap_penguin": {
+      "id": "chinstrap_penguin",
+      "scientificName": "Pygoscelis antarcticus",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "penguin",
+      "displayName": "Chinstrap penguin"
+    },
+    "gentoo_penguin": {
+      "id": "gentoo_penguin",
+      "scientificName": "Pygoscelis papua",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "penguin",
+      "displayName": "Gentoo penguin"
+    },
+    "antarctic_toothfish": {
+      "id": "antarctic_toothfish",
+      "scientificName": "Dissostichus mawsoni",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "fish",
+      "displayName": "Antarctic toothfish"
+    },
+    "mackerel_icefish": {
+      "id": "mackerel_icefish",
+      "scientificName": "Champsocephalus gunnari",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "fish",
+      "displayName": "Mackerel icefish"
+    },
+    "crystal_krill": {
+      "id": "crystal_krill",
+      "scientificName": "Euphausia crystallorophias",
+      "identity": "species",
+      "role": "grazer",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "krill",
+      "displayName": "Ice krill"
+    },
+    "antarctic_squid": {
+      "id": "antarctic_squid",
+      "scientificName": "Psychroteuthis glacialis",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "squid",
+      "displayName": "Glacial squid"
+    },
+    "green_sea_turtle": {
+      "id": "green_sea_turtle",
+      "scientificName": "Chelonia mydas",
+      "identity": "species",
+      "role": "grazer",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "turtle",
+      "displayName": "Green sea turtle"
+    },
+    "hawksbill_turtle": {
+      "id": "hawksbill_turtle",
+      "scientificName": "Eretmochelys imbricata",
+      "identity": "species",
+      "role": "forage",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "turtle",
+      "displayName": "Hawksbill turtle"
+    },
+    "oceanic_manta": {
+      "id": "oceanic_manta",
+      "scientificName": "Mobula birostris",
+      "identity": "species",
+      "role": "filter_feeder",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "manta",
+      "displayName": "Giant oceanic manta ray"
+    },
+    "moon_jelly": {
+      "id": "moon_jelly",
+      "scientificName": "Aurelia aurita",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "jelly",
+      "displayName": "Moon jelly"
+    },
+    "common_octopus": {
+      "id": "common_octopus",
+      "scientificName": "Octopus vulgaris",
+      "identity": "species",
+      "role": "predator",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "octopus",
+      "displayName": "Common octopus"
+    },
+    "tube_worm": {
+      "id": "tube_worm",
+      "scientificName": null,
+      "identity": "functional_group",
+      "role": "filter_feeder",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "tube_worm",
+      "displayName": "Marine tube worms"
+    },
+    "marine_diatoms": {
+      "id": "marine_diatoms",
+      "scientificName": null,
+      "identity": "functional_group",
+      "role": "producer",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "phyto",
+      "displayName": "Marine diatoms"
+    },
+    "marine_dinoflagellates": {
+      "id": "marine_dinoflagellates",
+      "scientificName": null,
+      "identity": "functional_group",
+      "role": "producer",
+      "sourceIds": [
+        "obis",
+        "worms"
+      ],
+      "assetStatus": "bundled_stylized",
+      "biologyStatus": "approximate_unvalidated",
+      "renderShape": "phyto",
+      "displayName": "Marine dinoflagellates"
     }
   },
+  "candidates": {},
   "virtualNodes": {
     "marine_snow": {
       "role": "external_organic_input"
@@ -934,10 +1721,7 @@
       "visitorSpecies": [
         "sea_turtle"
       ],
-      "plannedSpecies": [
-        "reef_manta_ray",
-        "whale_shark"
-      ],
+      "plannedSpecies": [],
       "foodPaths": [
         {
           "nodes": [
@@ -993,7 +1777,17 @@
       },
       "resourcePack": "pacific_pack",
       "seedCapacity": 58,
-      "availableSpecies": []
+      "availableSpecies": [
+        "reef_manta_ray",
+        "whale_shark",
+        "crown_of_thorns",
+        "giant_clam",
+        "green_sea_turtle",
+        "hawksbill_turtle",
+        "oceanic_manta",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ]
     },
     {
       "id": "pacific_kelp",
@@ -1036,11 +1830,7 @@
       "visitorSpecies": [
         "orca"
       ],
-      "plannedSpecies": [
-        "sea_urchin",
-        "sea_otter",
-        "wolf_eel"
-      ],
+      "plannedSpecies": [],
       "foodPaths": [
         {
           "nodes": [
@@ -1091,7 +1881,20 @@
       "availableSpecies": [
         "kelp",
         "giant_pacific_octopus",
-        "pacific_bluefin_tuna"
+        "pacific_bluefin_tuna",
+        "sea_otter",
+        "wolf_eel",
+        "sea_urchin",
+        "garibaldi",
+        "california_sheephead",
+        "pacific_halibut",
+        "chum_salmon",
+        "pacific_sardine",
+        "black_rockfish",
+        "california_sea_lion",
+        "pacific_white_sided_dolphin",
+        "moon_jelly",
+        "marine_diatoms"
       ]
     },
     {
@@ -1128,10 +1931,7 @@
       "visitorSpecies": [
         "sperm_whale"
       ],
-      "plannedSpecies": [
-        "deep_sea_anglerfish",
-        "deep_sea_brittle_star"
-      ],
+      "plannedSpecies": [],
       "foodPaths": [
         {
           "nodes": [
@@ -1183,7 +1983,10 @@
       "availableSpecies": [
         "giant_squid",
         "japanese_spider_crab",
-        "cold_water_coral"
+        "cold_water_coral",
+        "deep_sea_anglerfish",
+        "deep_sea_brittle_star",
+        "tube_worm"
       ]
     },
     {
@@ -1229,9 +2032,7 @@
         "humpback_whale",
         "orca"
       ],
-      "plannedSpecies": [
-        "american_lobster"
-      ],
+      "plannedSpecies": [],
       "foodPaths": [
         {
           "nodes": [
@@ -1281,7 +2082,18 @@
       "availableSpecies": [
         "atlantic_cod",
         "atlantic_herring",
-        "north_atlantic_right_whale"
+        "north_atlantic_right_whale",
+        "american_lobster",
+        "atlantic_mackerel",
+        "haddock",
+        "european_hake",
+        "atlantic_bluefin_tuna",
+        "harbor_porpoise",
+        "gray_seal",
+        "atlantic_sea_scallop",
+        "moon_jelly",
+        "common_octopus",
+        "marine_diatoms"
       ]
     },
     {
@@ -1376,7 +2188,15 @@
       "seedCapacity": 51,
       "availableSpecies": [
         "atlantic_goliath_grouper",
-        "queen_conch"
+        "queen_conch",
+        "queen_angelfish",
+        "stoplight_parrotfish",
+        "caribbean_spiny_lobster",
+        "green_sea_turtle",
+        "hawksbill_turtle",
+        "oceanic_manta",
+        "common_octopus",
+        "marine_dinoflagellates"
       ]
     },
     {
@@ -1413,10 +2233,7 @@
       "visitorSpecies": [
         "sperm_whale"
       ],
-      "plannedSpecies": [
-        "deep_sea_anglerfish",
-        "sea_cucumber"
-      ],
+      "plannedSpecies": [],
       "foodPaths": [
         {
           "nodes": [
@@ -1467,7 +2284,10 @@
       "seedCapacity": 12,
       "availableSpecies": [
         "giant_squid",
-        "cold_water_coral"
+        "cold_water_coral",
+        "deep_sea_anglerfish",
+        "sea_cucumber",
+        "tube_worm"
       ]
     },
     {
@@ -1515,10 +2335,7 @@
       "visitorSpecies": [
         "sea_turtle"
       ],
-      "plannedSpecies": [
-        "reef_manta_ray",
-        "whale_shark"
-      ],
+      "plannedSpecies": [],
       "foodPaths": [
         {
           "nodes": [
@@ -1565,7 +2382,21 @@
       },
       "resourcePack": "indian_pack",
       "seedCapacity": 57,
-      "availableSpecies": []
+      "availableSpecies": [
+        "reef_manta_ray",
+        "whale_shark",
+        "powder_blue_tang",
+        "regal_angelfish",
+        "moorish_idol",
+        "humphead_wrasse",
+        "giant_trevally",
+        "longnose_butterflyfish",
+        "tiger_shark",
+        "hawksbill_turtle",
+        "oceanic_manta",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ]
     },
     {
       "id": "indian_seagrass",
@@ -1606,9 +2437,7 @@
       "visitorSpecies": [
         "sea_turtle"
       ],
-      "plannedSpecies": [
-        "dugong"
-      ],
+      "plannedSpecies": [],
       "foodPaths": [
         {
           "nodes": [
@@ -1657,7 +2486,12 @@
       "seedCapacity": 44,
       "availableSpecies": [
         "seagrass",
-        "indian_ocean_humpback_dolphin"
+        "indian_ocean_humpback_dolphin",
+        "dugong",
+        "indian_mackerel",
+        "indian_ocean_bottlenose",
+        "giant_tiger_prawn",
+        "green_sea_turtle"
       ]
     },
     {
@@ -1694,10 +2528,7 @@
       "visitorSpecies": [
         "sperm_whale"
       ],
-      "plannedSpecies": [
-        "west_indian_ocean_coelacanth",
-        "deep_sea_anglerfish"
-      ],
+      "plannedSpecies": [],
       "foodPaths": [
         {
           "nodes": [
@@ -1748,7 +2579,10 @@
       "seedCapacity": 12,
       "availableSpecies": [
         "giant_squid",
-        "cold_water_coral"
+        "cold_water_coral",
+        "west_indian_ocean_coelacanth",
+        "deep_sea_anglerfish",
+        "tube_worm"
       ]
     },
     {
@@ -1783,9 +2617,7 @@
       "visitorSpecies": [
         "orca"
       ],
-      "plannedSpecies": [
-        "narwhal"
-      ],
+      "plannedSpecies": [],
       "foodPaths": [
         {
           "nodes": [
@@ -1841,7 +2673,12 @@
         "arctic_cod",
         "ringed_seal",
         "bowhead_whale",
-        "beluga"
+        "beluga",
+        "narwhal",
+        "bearded_seal",
+        "harp_seal",
+        "arctic_copepod",
+        "marine_diatoms"
       ]
     },
     {
@@ -1876,10 +2713,7 @@
       "visitorSpecies": [
         "orca"
       ],
-      "plannedSpecies": [
-        "walrus",
-        "sea_cucumber"
-      ],
+      "plannedSpecies": [],
       "foodPaths": [
         {
           "nodes": [
@@ -1932,7 +2766,14 @@
         "arctic_cod",
         "beluga",
         "ringed_seal",
-        "greenland_shark"
+        "greenland_shark",
+        "walrus",
+        "sea_cucumber",
+        "shorthorn_sculpin",
+        "arctic_char",
+        "capelin",
+        "northern_shrimp",
+        "hooded_seal"
       ]
     },
     {
@@ -1962,10 +2803,7 @@
       },
       "seedPopulation": {},
       "visitorSpecies": [],
-      "plannedSpecies": [
-        "deep_sea_brittle_star",
-        "sea_cucumber"
-      ],
+      "plannedSpecies": [],
       "foodPaths": [
         {
           "nodes": [
@@ -2017,7 +2855,9 @@
       "seedCapacity": 0,
       "availableSpecies": [
         "greenland_shark",
-        "cold_water_coral"
+        "cold_water_coral",
+        "deep_sea_brittle_star",
+        "sea_cucumber"
       ]
     },
     {
@@ -2053,11 +2893,7 @@
       "visitorSpecies": [
         "orca"
       ],
-      "plannedSpecies": [
-        "emperor_penguin",
-        "adelie_penguin",
-        "crabeater_seal"
-      ],
+      "plannedSpecies": [],
       "foodPaths": [
         {
           "nodes": [
@@ -2112,7 +2948,12 @@
       "availableSpecies": [
         "ice_algae",
         "antarctic_krill",
-        "leopard_seal"
+        "leopard_seal",
+        "emperor_penguin",
+        "adelie_penguin",
+        "crabeater_seal",
+        "weddell_seal",
+        "crystal_krill"
       ]
     },
     {
@@ -2149,10 +2990,7 @@
         "humpback_whale",
         "orca"
       ],
-      "plannedSpecies": [
-        "emperor_penguin",
-        "sea_cucumber"
-      ],
+      "plannedSpecies": [],
       "foodPaths": [
         {
           "nodes": [
@@ -2205,7 +3043,13 @@
       "availableSpecies": [
         "antarctic_silverfish",
         "antarctic_krill",
-        "leopard_seal"
+        "leopard_seal",
+        "emperor_penguin",
+        "sea_cucumber",
+        "southern_elephant_seal",
+        "gentoo_penguin",
+        "antarctic_toothfish",
+        "mackerel_icefish"
       ]
     },
     {
@@ -2244,9 +3088,7 @@
         "humpback_whale",
         "orca"
       ],
-      "plannedSpecies": [
-        "adelie_penguin"
-      ],
+      "plannedSpecies": [],
       "foodPaths": [
         {
           "nodes": [
@@ -2301,10 +3143,14 @@
       "availableSpecies": [
         "antarctic_krill",
         "antarctic_silverfish",
-        "leopard_seal"
+        "leopard_seal",
+        "adelie_penguin",
+        "chinstrap_penguin",
+        "antarctic_squid",
+        "marine_diatoms"
       ]
     }
   ],
   "notes": "Illustrative ecological preview, not occurrence or habitat suitability verification. Seed entries are available runtime assets only; generation is disabled in this phase. Visitors are non-resident and excluded from seed counts. Candidate assets are not installed. No location boundaries are shipped.",
-  "resourceRevision": 2
+  "resourceRevision": 3
 }
