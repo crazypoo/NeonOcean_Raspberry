@@ -27,3 +27,29 @@
 ## 实际验证
 
 通过 GitHub 内容 API 读取并提交代码/测试。当前本地 git ls-remote 报 Could not resolve host: github.com，未找到 Godot 可执行程序；未运行完整 Python、Godot、Xcode 或实体设备回归。不得标记 11 项全部 closed。请以实际 CI/设备日志更新此表。
+
+
+## 2026-11-30 剩余缺口补丁（001、002、004～007、009～010）
+
+本节更新上表的实现状态，原记录保留作为审计历史。源码提交与运行验收分开，不以 fixture 存在代替 PASS。
+
+| ID | 本轮补齐 | 剩余验收/边界 |
+|---|---|---|
+| 001 | 独立持久化 activationEpoch，supervisor 每次激活更新；manifest revision 保留独立 CAS；恢复时推进 epoch；设备快照缓存加入 world context | 全部页面缓存及设备重新绑定/恢复的真机验收待完成 |
+| 002 | 种群、普通场景、生态活跃度/战斗/生命模式/平衡策略/寿命倍速写入均校验原始 worldId/epoch；BLE 喂食 BEGIN 扩展 epoch，后续流绑定 session，IPC 再校验；引导安装生物绑定用户确认时的原世界 | 设备全局图形参数及资源安装不属于单世界写入；旧 App 受管理世界的无身份写入被拒绝；双端联动与跨世界竞态待真机 |
+| 004 | 独立模拟候选执行种群 mutation，SQLite 同一快照事务保存新状态和 receipt，成功后发布候选；保存不确定则冻结并退出，避免旧状态覆盖提交 | 持久化失败注入 fixture 已增加，尚未运行；喂食高频数据仍采用现有内存回执机制，不是每次投食都进行 SQLite 事务 |
+| 005 | iOS Application Support 原子文件保存未确认种群意图，绑定 device UUID/owner slot/request UUID/world context；启动后通过原世界 receipt 查询，禁止自动重放；设备继续校验 ownerHash 和指纹 | 设备保留 32 条回执窗口，过期或不可确认仍返回 unknown；App 重启/进程终止、owner 重新绑定及多通道实测待完成 |
+| 006 | Godot prepare/adopt：候选完整校验一次后在模拟边界替换持久化状态，保留指定运行参数并清理决策缓存；种群候选同样使用该流程 | Godot 实际编译、候选与持续模拟行为一致性、性能及异常路径待运行 |
+| 007 | Python/Godot 增加真实快照必填结构、向量、环境、生命模式、计数、个体/配对/孵育引用、容量及 receipt 修订号校验；旧精简 fixture 保留基础校验；受管理世界禁止孤立 CLI reset/restore | 全字段 schema parity 未证明；Python 已有历史快照回退，但 Python 接受/Godot 拒绝时仍 fail-closed，不宣称自动跨层回退或降级兼容已验收 |
+| 009 | 归档世界感知的 stable launcher 能力门槛；旧 launcher 且存在归档时拒绝进入软件更新；trial 阶段冻结写入；备份估算含 WAL/外部元数据、磁盘预检、恢复到新根目录并推进 epoch；恢复输出 legacy 配置路径及资源引用 | 实机 stable launcher 未更新；资源引用不包含签名包字节/私钥，不自动授信；外部配置路径需按恢复输出设置；完整断电/回滚验收待完成 |
+| 010 | 新增 Python world epoch/喂食/场景/LAN 回归；Godot 候选保存失败、成功及重复请求 fixture；Swift scoped wire、receipt Codable、喂食 epoch fixture；Foundation 验证脚本纳入生态/战斗协议 | 仅已运行喂食 Python 套件；全量 Python、Godot、Xcode、真机 BLE/LAN 和断电验收均未确认 |
+
+### 本轮实际验证
+
+- 将线上 `services/feeding.py` 与 `tests/test_feeding.py` 原样复制到隔离临时目录，核对 Git blob SHA-1 分别为 `222a3dddf0a4132e8e14d27a919aa0bf6de1fe70`、`6bc8ca250bd1162c1f46eef7e0972dd717812cb4`。
+- 执行 `python -m unittest discover -s tests -v`（仅上述隔离喂食套件）：9 tests, OK。
+- GitHub 远程克隆仍无法解析主机；当前无 Godot、Xcode 及实际树莓派/iPhone 测试设备。其他 fixture 仅提交、未执行。不得据此标记完整验收通过。
+
+### 部署和兼容性
+
+受管理世界的新固件需要配套新版 iOS 才能执行新的 scoped 写入，旧固件保留旧协议。归档感知 launcher 属于稳定启动层，不会随普通应用 OTA 自动替换；应在设备上停止服务，使用审核过的新版源码按 `deployment/install_user_service.sh` 流程更新，再启动并验收。本轮不发布 OTA，不改现有 release tag。
