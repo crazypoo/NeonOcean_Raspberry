@@ -2567,10 +2567,23 @@
       "https://pubmed.ncbi.nlm.nih.gov/17184358/"
     ],
     "unsupported": [
-      "species_specific_parasite_lifecycle",
       "physical_reef_construction",
       "seasonal_migration",
-      "deep_chemosynthesis"
-    ]
+      "deep_chemosynthesis",
+      "taxon_specific_parasite_calibration"
+    ],
+    "parasiteModel": {
+      "version": 2,
+      "stages": [
+        "eggs",
+        "waterborne_larvae",
+        "attached_juvenile",
+        "mature"
+      ],
+      "model": "virtual_game_guild",
+      "cadenceSeconds": 10,
+      "hostLoadMax": 1,
+      "waterStageMax": 10
+    }
   }
 }

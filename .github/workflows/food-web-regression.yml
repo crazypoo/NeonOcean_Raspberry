@@ -34,7 +34,7 @@ jobs:
       - name: Run Godot food web and balance tests
         run: |
           set -euo pipefail
-          for test in food_web_test food_web_continuation_test ecology_test ecobalance_test; do
+          for test in food_web_test food_web_continuation_test food_web_066_067_test ecology_test ecobalance_test; do
             timeout 180 /tmp/godot/Godot_v4.3-stable_linux.x86_64 --headless --path godot --script "res://tests/$test.gd" 2>&1 | tee "$test.log"
             if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "$test.log"; then exit 1; fi
             grep -q 'PASS' "$test.log"

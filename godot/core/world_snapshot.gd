@@ -212,6 +212,7 @@ static func restore(sim,data: Dictionary) -> bool:
 		if not sim.ecology.balance.ledger.restore(data.balance.get("resourceLedger"),sim.ecology.balance.stock_total(),sim.ecology.waste_total()):
 			return false
 	else:
+		sim.ecology.balance.reset()
 		sim.ecology.balance.ledger.reset(sim.ecology.balance.stock_total(),sim.ecology.waste_total())
 	var material:Variant=data.get("balance",{}).get("materialLedger")
 	if not sim.ecology.balance.material.restore(material,sim.creatures,float(sim.ecology.nutrients),sim.ecology.balance.stock_total(),sim.ecology.waste_total()):

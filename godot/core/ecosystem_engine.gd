@@ -479,12 +479,15 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 func update_social(sim, live: Dictionary) -> void:
 	# Rebuild a current grid: predation may have removed entities.
 	var positions: Array[Vector2] = []
-	var served:Dictionary={}
+	var mutual_served:Dictionary={}
+	var cleaning_served:Dictionary={}
 	var competed:Dictionary={}
 	for c in sim.creatures:
 		positions.append(c.pos)
 	grid.rebuild(positions)
-	for i in range(sim.creatures.size()):
+	var n:int=sim.creatures.size()
+	for index in range(n):
+		var i:int=(index+int(clock*0.5))%n
 		var a: Dictionary = sim.creatures[i]
 		for j in grid.nearby(a.pos,110.0):
 			if j<=i:
@@ -504,12 +507,13 @@ func update_social(sim, live: Dictionary) -> void:
 			var relation:=FoodWeb.interaction(a.spec.id,b.spec.id)
 			var clown:bool=relation=="mutualism"
 			var cleaner:bool=relation=="cleaning" and d<65.0
-			if relation=="competition" and territory_enabled and sim.life.competition>0 and d<65.0 and float(a.satiety)<60.0 and float(b.satiety)<60.0 and not competed.has(a.uuid) and not competed.has(b.uuid):
+			if relation=="competition" and territory_enabled and sim.life.competition>0 and d<65.0 and float(a.satiety)<60.0 and float(b.satiety)<60.0 and not competed.has(a.uuid) and not competed.has(b.uuid) and (sim.life.mode!="natural" or balance.resource_conflict(a.spec,b.spec)):
 				competed[a.uuid]=true
 				competed[b.uuid]=true
 				social.observe(a,b,"rival",clock)
 				for c in [a,b]:
 					c.stress=minf(100.0,float(c.stress)+0.25)
+			var served:Dictionary=cleaning_served if cleaner else mutual_served
 			if symbiosis_enabled and (clown or cleaner) and float(a.health)>0.0 and float(b.health)>0.0 and not served.has(a.uuid) and not served.has(b.uuid):
 				served[a.uuid]=true
 				served[b.uuid]=true

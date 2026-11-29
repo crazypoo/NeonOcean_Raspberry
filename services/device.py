@@ -81,9 +81,19 @@ class Device(Scenes):
                 if isinstance(ledger,dict):
                     reply["balance"]["resourceLedger"]=ledger
                     reply["balance"]["detritusCurrent"]=sum(float(item["amount"]) for item in e["detritus"])
-                    loads=[float(c.get("parasite_load",0.0)) for c in w["creatures"]]
+                    loads=[float(c.get("parasite_load",0.0))+float(c.get("parasite_juvenile",0.0)) for c in w["creatures"]]
                     reply["balance"]["parasiteHosts"]=sum(v>0.0 for v in loads)
                     reply["balance"]["parasiteLoad"]=sum(loads)
+                stages=balance.get("parasiteStages")
+                if isinstance(stages,dict):
+                    reply["balance"]["parasiteStages"]=dict(stages,juvenile=sum(float(c.get("parasite_juvenile",0.0)) for c in w["creatures"]),mature=sum(float(c.get("parasite_load",0.0)) for c in w["creatures"]))
+                material=balance.get("materialLedger")
+                if isinstance(material,dict):
+                    digest=sum(float(c.get("digest_mass",0.0)) for c in w["creatures"])
+                    gut=sum(float(c.get("gut_waste",0.0)) for c in w["creatures"])
+                    mineral=float(e["nutrients"])/0.014
+                    total=sum(balance["stocks"].values())+sum(float(item["amount"]) for item in e["detritus"])+digest+gut+mineral
+                    reply["balance"]["materialLedger"]=dict(material,digestCurrent=digest,gutCurrent=gut,mineralCurrent=mineral,totalCurrent=total,residual=total-(material["totalOpening"]+material["externalInput"]-material["externalOutput"]))
                 reply["balance"]["speciesCounts"]=counts
                 reply["balance"]["history"]=balance.get("history",[])[-24:]
                 reply["balance"]["extinct"]=sorted(balance.get("extinct",{}))

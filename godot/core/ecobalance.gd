@@ -647,3 +647,10 @@ func regional_birth_room(sim,c:Dictionary,room:int) -> int:
 	if occupied>=95 and int(profile(c)[2])<=2:
 		return 0
 	return room
+
+func resource_conflict(a:Dictionary,b:Dictionary) -> bool:
+	var other:=stock_options(b)
+	for key in stock_options(a):
+		if other.has(key) and float(stocks.get(key,0.0))<80.0:
+			return true
+	return false
