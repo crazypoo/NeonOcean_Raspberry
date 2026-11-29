@@ -3,6 +3,9 @@ on:
   push:
     tags:
       - 'software-v*-b*'
+    branches: [main]
+    paths:
+      - 'deployment/software-release-request.json'
 permissions:
   contents: write
 concurrency:
@@ -23,6 +26,15 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          # Main pushes trigger only when an explicit reviewed release request changes.
+          # The tag is created after the signed bundle has passed verification.
+          if [[ "$GITHUB_REF_TYPE" == branch ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main ]]
+            TAG=$(python3 -c 'import json; print(json.load(open("deployment/software-release-request.json"))["tag"])')
+            if git show-ref --verify --quiet "refs/tags/$TAG"; then
+              [[ "$(git rev-parse "refs/tags/$TAG^{commit}")" == "$GITHUB_SHA" ]] || { echo "Requested tag already belongs to another commit" >&2; exit 1; }
+            fi
+          fi
           if [[ ! "$TAG" =~ ^software-v([0-9]+\.[0-9]+\.[0-9]+)-b([1-9][0-9]{0,9})$ ]]; then
             echo "Expected software-v1.3.0-b1 format" >&2
             exit 1
@@ -40,7 +52,7 @@ jobs:
               if match and int(match.group(1))>=build:
                   raise SystemExit("Software build must exceed all published software builds")
           PY
-          printf 'SOFTWARE_VERSION=%s\nSOFTWARE_BUILD=%s\n' "$version" "$build" >> "$GITHUB_ENV"
+          printf 'SOFTWARE_VERSION=%s\nSOFTWARE_BUILD=%s\nSOFTWARE_TAG=%s\n' "$version" "$build" "$TAG" >> "$GITHUB_ENV"
       - name: Python regression
         run: python3 -m unittest discover -s tests -v
       - name: Build and test ARM64 native module before signing
@@ -80,7 +92,18 @@ jobs:
       - name: Publish immutable release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          gh release create "$TAG" "$RUNNER_TEMP/neonocean-release.zip" --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "NeonOcean $SOFTWARE_VERSION (build $SOFTWARE_BUILD)" --notes "Signed ARM64 NeonOcean application update including Godot 4.3 native motion library. Requires software OTA bootstrap API 1 and world schema 2."
+          TAG="$SOFTWARE_TAG"
+          if [[ "$GITHUB_REF_TYPE" == branch ]]; then
+            if git show-ref --verify --quiet "refs/tags/$TAG"; then
+              [[ "$(git rev-parse "refs/tags/$TAG^{commit}")" == "$GITHUB_SHA" ]]
+            else
+              # Atomic create: an existing tag causes the API to fail, never retag.
+              gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --jq .ref
+            fi
+            python3 -c 'import json; print(json.load(open("deployment/software-release-request.json"))["notes"])' > "$RUNNER_TEMP/release-notes"
+          else
+            printf '%s\n' "Signed ARM64 NeonOcean application update including Godot 4.3 native motion library. Requires software OTA bootstrap API 1 and world schema 2." > "$RUNNER_TEMP/release-notes"
+          fi
+          gh release create "$TAG" "$RUNNER_TEMP/neonocean-release.zip" --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "NeonOcean $SOFTWARE_VERSION (build $SOFTWARE_BUILD)" --notes-file "$RUNNER_TEMP/release-notes"
