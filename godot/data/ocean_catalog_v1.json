@@ -28,7 +28,9 @@
     "turtle_nesting": "https://www.fisheries.noaa.gov/national/outreach-and-education/fun-facts-about-terrific-sea-turtles",
     "coelacanth_repro": "https://www.fisheries.noaa.gov/species/african-coelacanth",
     "manta_repro": "https://www.fisheries.noaa.gov/species/giant-manta-ray",
-    "whale_shark_repro": "https://www.fisheries.noaa.gov/feature-story/eight-surprising-shark-facts"
+    "whale_shark_repro": "https://www.fisheries.noaa.gov/feature-story/eight-surprising-shark-facts",
+    "noaa_monk": "https://www.fisheries.noaa.gov/species/hawaiian-monk-seal",
+    "seychelles_fishbase": "https://fishbase.se/summary/11842"
   },
   "oceans": [
     {
@@ -682,7 +684,8 @@
       "identity": "species",
       "sourceIds": [
         "obis",
-        "worms"
+        "worms",
+        "noaa_monk"
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
@@ -901,7 +904,8 @@
       "identity": "species",
       "sourceIds": [
         "obis",
-        "worms"
+        "worms",
+        "seychelles_fishbase"
       ],
       "assetStatus": "bundled_stylized",
       "biologyStatus": "approximate_unvalidated",
@@ -3053,7 +3057,8 @@
         "shark": 1
       },
       "visitorSpecies": [
-        "sea_turtle"
+        "sea_turtle",
+        "hawaiian_monk_seal"
       ],
       "plannedSpecies": [],
       "foodPaths": [
@@ -3796,7 +3801,8 @@
         "hawksbill_turtle",
         "oceanic_manta",
         "marine_diatoms",
-        "marine_dinoflagellates"
+        "marine_dinoflagellates",
+        "seychelles_anemonefish"
       ],
       "runtime": {
         "revision": 1,
