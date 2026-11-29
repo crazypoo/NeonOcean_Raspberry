@@ -913,6 +913,22 @@
       "role": "species-profile",
       "checkedAt": "2026-11-29",
       "use": "Species identity, habitat, diet, lifespan, male nasal hood and U.S. MMPA protection."
+    },
+    "species_humphead_wrasse_iucn": {
+      "organization": "International Union for Conservation of Nature",
+      "title": "Cheilinus undulatus: IUCN Red List 2025 global assessment",
+      "url": "https://doi.org/10.2305/IUCN.UK.2025-2.RLTS.T4592A264488576.en",
+      "role": "conservation",
+      "checkedAt": "2026-11-29",
+      "use": "Global IUCN Red List category and assessment scope."
+    },
+    "species_northern_shrimp_asmfc": {
+      "organization": "Atlantic States Marine Fisheries Commission",
+      "title": "Northern Shrimp: 2025 stock status and fishery moratorium update",
+      "url": "https://asmfc.org/species/northern-shrimp/",
+      "role": "conservation",
+      "checkedAt": "2026-11-29",
+      "use": "Current U.S. New England/Mid-Atlantic stock status and regional fishery moratorium duration."
     }
   },
   "groups": {
@@ -3293,9 +3309,9 @@
           "zh-Hant": "成魚额頭會長出明显的隆起；幼魚的外觀與成魚差别很大。"
         },
         "conservation": {
-          "en": "International trade is regulated under CITES Appendix II; this controls trade and is not an IUCN threat category.",
-          "zh-Hans": "该物种的国际贸易受到CITES附录II管制；这是贸易管制，不是IUCN受威胁等级。",
-          "zh-Hant": "該物種的國際貿易受到CITES附錄II管制；這是貿易管制，不是IUCN受威脅等級。"
+          "en": "IUCN global category: Endangered (2025 assessment). International trade is also regulated under CITES Appendix II.",
+          "zh-Hans": "IUCN 2025年全球评估等级：濒危。该物种的国际贸易也受到CITES附录II管制。",
+          "zh-Hant": "IUCN 2025年全球評估等級：瀕危。該物種的國際貿易也受到CITES附錄II管制。"
         }
       },
       "factSources": {
@@ -3309,6 +3325,7 @@
           "species_humphead_wrasse"
         ],
         "conservation": [
+          "species_humphead_wrasse_iucn",
           "species_humphead_wrasse_cites"
         ]
       },
@@ -3693,9 +3710,9 @@
           "zh-Hant": "雌蝦會把受精卵附著在身体下方，直到孵化。"
         },
         "conservation": {
-          "en": "The U.S. Atlantic commercial fishery has been under a moratorium since 2014 because of depleted stock. NOAA says the stock is not currently subject to overfishing; this is a regional fishery measure, not a global IUCN category.",
-          "zh-Hans": "美国大西洋商业渔业因种群数量下降，自2014年起实施禁捕。NOAA指出该种群目前并未处于过度捕捞状态；这是地区性渔业措施，不是全球IUCN等级。",
-          "zh-Hant": "美國大西洋商業漁業因族群數量下降，自2014年起實施禁捕。NOAA指出該族群目前並未處於過度捕撈狀態；這是地區性漁業措施，不是全球IUCN等級。"
+          "en": "The U.S. New England/Mid-Atlantic stock is depleted. The commercial fishery moratorium has been in place since 2014 and was extended through 2028; fishing mortality is not currently classified as overfishing. This is a regional fishery status, not a global IUCN category.",
+          "zh-Hans": "美国新英格兰/中大西洋种群数量已严重下降。商业渔业自2014年起实施禁捕，并已延长至2028年；目前捕捞死亡率不属于过度捕捞。这是地区性渔业状态，不是全球IUCN等级。",
+          "zh-Hant": "美國新英格蘭/中大西洋族群數量已嚴重下降。商業漁業自2014年起實施禁捕，並已延長至2028年；目前捕撈死亡率不屬於過度捕撈。這是地區性漁業狀態，不是全球IUCN等級。"
         }
       },
       "factSources": {
@@ -3709,7 +3726,8 @@
           "species_northern_shrimp"
         ],
         "conservation": [
-          "species_northern_shrimp"
+          "species_northern_shrimp",
+          "species_northern_shrimp_asmfc"
         ]
       }
     },
