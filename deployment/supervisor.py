@@ -155,7 +155,7 @@ def run(ble=False,headless=False,extra=()):
     with (master/"supervisor.lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         while True:
-            active=worlds.read()["active"]
+            active=worlds.renew_activation()["worldId"]
             child=dict(env,NEONOCEAN_WORLD_MASTER=str(master),NEONOCEAN_WORLD_ID=active,NEONOCEAN_WORLD_ROOT=str(worlds.world_root(active)))
             if active!="legacy":
                 root=worlds.world_root(active).parent
