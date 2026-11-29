@@ -31,6 +31,16 @@ class MultiWorldTests(unittest.TestCase):
         root=self.w.world_root(rid)
         self.assertTrue((root/"bootstrap-request.json").exists())
         return rid
+    def test_activation_epoch_renewal_survives_restart(self):
+        initial=self.w.context()
+        revision=self.w.read()["revision"]
+        current=self.w.renew_activation()
+        self.assertEqual(revision,self.w.read()["revision"])
+        self.assertGreater(current["worldEpoch"],initial["worldEpoch"])
+        self.assertEqual(Worlds(self.root).context(),current)
+        with self.assertRaises(ValueError): self.w.require_context(initial)
+        self.w.require_context(current)
+
     def test_isolation_and_switch(self):
         rid=self.create()
         target=WorldStore(self.w.world_root(rid))
