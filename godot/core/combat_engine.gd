@@ -73,7 +73,7 @@ func plan(live:Dictionary,eco) -> void:
 		var best:Dictionary={}
 		var distance:float=48400.0
 		for orca in orcas:
-			if recovering(orca,eco.clock) or not FoodWeb.region_pair(eco.biome_id,c.spec,orca.spec):
+			if recovering(orca,eco.clock) or not eco.runtime_region_pair(c.spec,orca.spec):
 				continue
 			var victim:Dictionary=live.get(eco.hunt_targets.get(orca.uuid,""),{})
 			var direct:bool=not victim.is_empty() and victim.uuid==c.uuid
