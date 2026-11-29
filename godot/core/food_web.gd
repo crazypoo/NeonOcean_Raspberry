@@ -270,17 +270,23 @@ const SCAVENGERS := ["shrimp","giant_tiger_prawn","northern_shrimp","crab","herm
 const DEFENSE := {"humpback_whale":["orca"],"sperm_whale":["orca"],"pilot_whale":["orca"]}
 const COOPERATIVE := ["orca"]
 static func prey_ids(spec:Dictionary) -> Array:
-	return DIET.get(str(spec.get("id","")),[])
+	if DIET.has(str(spec.get("id",""))):
+		return DIET[str(spec.id)]
+	var t:Variant=spec.get("trophic")
+	return t.prey if t is Dictionary and t.get("prey") is Array else []
 static func allows(predator:Dictionary,prey:Dictionary) -> bool:
 	return predator.get("id","")!=prey.get("id","") and prey_ids(predator).has(prey.get("id",""))
 static func feeding_kind(spec:Dictionary) -> String:
-	return FEEDING_KIND.get(str(spec.get("id","")),"custom")
+	if FEEDING_KIND.has(str(spec.get("id",""))):
+		return FEEDING_KIND[str(spec.id)]
+	var t:Variant=spec.get("trophic")
+	return str(t.get("role","custom")) if t is Dictionary else "custom"
 static func filter_feeder(spec:Dictionary) -> bool:
 	return feeding_kind(spec)=="filter"
 static func producer(spec:Dictionary) -> bool:
 	return feeding_kind(spec)=="producer"
 static func scavenger(spec:Dictionary) -> bool:
-	return SCAVENGERS.has(spec.get("id",""))
+	return SCAVENGERS.has(spec.get("id","")) or (not DIET.has(spec.get("id","")) and feeding_kind(spec)=="scavenger")
 static func pair_has(pairs:Array,a:String,b:String) -> bool:
 	return pairs.has([a,b]) or pairs.has([b,a])
 static func interaction(a:String,b:String) -> String:
@@ -295,8 +301,13 @@ static func edge_kind(a:Dictionary,b:Dictionary) -> String:
 	if producer(b): return "grazing"
 	if filter_feeder(a): return "filter"
 	return "predation"
+static func region_spec(biome:String,spec:Dictionary) -> bool:
+	if DIET.has(str(spec.get("id",""))):
+		return region_allows(biome,str(spec.id))
+	var h:Variant=spec.get("habitat")
+	return h is Dictionary and h.get("biomes") is Array and h.biomes.has(biome) if h!=null else biome.is_empty()
 static func region_pair(biome:String,a:Dictionary,b:Dictionary) -> bool:
-	return region_allows(biome,str(a.get("id",""))) and region_allows(biome,str(b.get("id","")))
+	return region_spec(biome,a) and region_spec(biome,b)
 
 # Virtual ectoparasite load, not a 121st rendered species or a taxonomic host record.
 const PARASITE_HOSTS := ["neon_fish","clownfish","seychelles_anemonefish","atlantic_cod","atlantic_herring","atlantic_mackerel","arctic_cod","antarctic_silverfish","pacific_sardine","indian_mackerel","capelin","garibaldi","powder_blue_tang","regal_angelfish"]

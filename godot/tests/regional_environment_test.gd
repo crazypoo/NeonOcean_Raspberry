@@ -38,6 +38,12 @@ func _initialize() -> void:
 			check(h.has_surface()==biome.runtime.surfaceAccess,"surface access")
 			var custom:Dictionary={"id":"custom_regional_test","shape":"fish","min_y":130,"max_y":520,"habitat":{"biomes":[biome.id],"temperatureC":[-2,40],"salinityPSU":[0,45],"depthMeters":[0,11000]}}
 			check(sim.custom_habitat_allows(custom),"declared regional admission")
+			custom.trophic={"role":"consumer","stocks":["benthos"],"prey":["shrimp"]}
+			check(sim.ecology.Balance.stock_options(custom)==["benthos"],"custom stock diet")
+			check(sim.ecology.FoodWeb.allows(custom,{"id":"shrimp","shape":"shrimp"}),"explicit custom prey")
+			check(not sim.ecology.FoodWeb.allows(custom,{"id":"orca","shape":"orca"}),"no implicit prey")
+			check(sim.ecology.FoodWeb.region_spec(biome.id,custom),"custom region graph")
+			check(not sim.ecology.FoodWeb.region_spec("not_this_biome",custom),"custom graph region fence")
 			custom.habitat.biomes=["not_this_biome"]
 			check(not sim.custom_habitat_allows(custom),"wrong region rejected")
 			custom.habitat.biomes=[biome.id]

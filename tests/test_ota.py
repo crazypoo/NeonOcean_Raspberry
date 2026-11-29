@@ -254,7 +254,8 @@ class OTATests(unittest.TestCase):
         while len(data)<total:
             data.extend(self.ota.handle("PHONE",CATALOG_FRAME.pack(1,CATALOG,99,len(data)))[10:])
         summary=json.loads(data)
-        self.assertEqual(summary["engineVersion"],"1.4.0")
+        self.assertEqual(summary["engineVersion"],"1.5.0")
+        self.assertIn("regionalFoodWeb",summary["capabilities"]["features"])
         self.assertIn("regionalHabitat",summary["capabilities"]["features"])
         self.assertTrue(summary["species"][0]["shadowed"])
         self.assertEqual(self.send(CATALOG_FRAME.pack(1,CATALOG,99,total))[3],STATE)
@@ -271,6 +272,18 @@ class OTATests(unittest.TestCase):
             self.assertEqual(json.loads(z.read("manifest.json"))["minEngineVersion"],"1.4.0")
         for bad in (dict(habitat,biomes=["unknown"]),dict(habitat,temperatureC=[30,20]),dict(habitat,salinityPSU=[False,40]),dict(habitat,depthMeters=[0,11001])):
             with self.assertRaises(PackError): self.pack(spec=dict(self.spec,habitat=bad))
+
+    def test_signed_regional_trophic(self):
+        habitat={"biomes":["pacific_reef"],"temperatureC":[20,30],"salinityPSU":[30,40],"depthMeters":[0,100]}
+        trophic={"role":"consumer","stocks":["zoo"],"prey":["shrimp"]}
+        spec=dict(self.spec,habitat=habitat,trophic=trophic)
+        path=self.pack(spec=spec)
+        self.assertEqual(verify_pack(path,self.pub)["spec"]["trophic"],trophic)
+        with zipfile.ZipFile(path) as z:
+            self.assertEqual(json.loads(z.read("manifest.json"))["minEngineVersion"],"1.5.0")
+        for bad in (dict(trophic,stocks=["unknown"]),dict(trophic,stocks=[]),dict(trophic,prey=[spec["id"]]),dict(trophic,prey=["custom_missing"]),dict(trophic,role="producer"),dict(trophic,role="scavenger")):
+            with self.assertRaises(PackError): self.pack(spec=dict(spec,trophic=bad))
+        with self.assertRaises(PackError): self.pack(spec=dict(self.spec,trophic=trophic))
 
     def test_cancel_and_limits(self):
         self.assertEqual(self.begin(0)[3], INVALID)

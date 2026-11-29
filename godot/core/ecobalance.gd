@@ -637,6 +637,9 @@ func restore(d: Dictionary) -> bool:
 	return true
 
 static func stock_options(spec:Dictionary) -> Array:
+	var t:Variant=spec.get("trophic")
+	if not FoodWeb.DIET.has(spec.id) and t is Dictionary and t.get("stocks") is Array:
+		return t.stocks
 	# Known virtual parasite hosts keep their normal food; no shape-based wild prey.
 	if spec.id=="tube_worm":
 		return []
@@ -667,7 +670,7 @@ func regional_birth_room(sim,c:Dictionary,room:int) -> int:
 		return 0
 	var config:Dictionary=sim.bootstrap_config.get("config",{})
 	var members: Array=FoodWeb.REGIONS.get(config.get("biomeId",""),[])
-	if not members.has(c.spec.id):
+	if not members.has(c.spec.id) and (FoodWeb.DIET.has(c.spec.id) or not c.spec.has("trophic") or not FoodWeb.region_spec(str(config.get("biomeId","")),c.spec)):
 		return 0
 	# Preserve space for other species; scarcity throttles new conception only.
 	var occupied:int=sim.creatures.size()+sim.life.reserved_count()

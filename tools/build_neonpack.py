@@ -23,7 +23,7 @@ def build(spec_path, output, private_key, public_key, package_version, dependenc
     payload = canonical(spec)
     manifest = canonical({"schemaVersion": 1, "packageType": package_type,
                           "speciesId": spec["id"], "packageVersion": package_version,
-                          "minEngineVersion": "1.2.0" if package_type=="scene" else ("1.4.0" if "habitat" in spec else ("1.3.0" if "displayName" in spec or "appearance" in spec else ("1.0.0" if spec["shape"] in LEGACY_SHAPES else "1.1.0"))), "dependencies": dependencies or {},
+                          "minEngineVersion": "1.2.0" if package_type=="scene" else ("1.5.0" if "trophic" in spec else ("1.4.0" if "habitat" in spec else ("1.3.0" if "displayName" in spec or "appearance" in spec else ("1.0.0" if spec["shape"] in LEGACY_SHAPES else "1.1.0")))), "dependencies": dependencies or {},
                           "files": {payload_name: hashlib.sha256(payload).hexdigest()}})
     output = Path(output)
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:

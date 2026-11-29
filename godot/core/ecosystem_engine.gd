@@ -266,7 +266,7 @@ func steering(c: Dictionary, live: Dictionary) -> Dictionary:
 		var young: Dictionary = live.get(guard_targets[c.uuid],{})
 		if not young.is_empty():
 			return {"pos":young.pos,"action":"guard"}
-	if environment_enabled and scavenger(c.spec) and FoodWeb.region_allows(biome_id,c.spec.id) and float(c.satiety)<85.0:
+	if environment_enabled and scavenger(c.spec) and FoodWeb.region_spec(biome_id,c.spec) and float(c.satiety)<85.0:
 		var best: Dictionary = {}
 		var distance := 115.0*115.0
 		for item in detritus:
@@ -329,7 +329,7 @@ func step(sim, dt: float = STEP) -> void:
 				p.x=clampf(p.x+sim.current.x*dt,12.0,1268.0)
 			item.pos=p
 		for c in live.values():
-			if not scavenger(c.spec) or not FoodWeb.region_allows(biome_id,c.spec.id) or float(c.satiety)>=85.0:
+			if not scavenger(c.spec) or not FoodWeb.region_spec(biome_id,c.spec) or float(c.satiety)>=85.0:
 				continue
 			for item in detritus:
 				if float(item.amount)>0.0 and c.pos.distance_to(item.pos)<32.0:
@@ -437,7 +437,7 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 		# At most one capture per prey per ecology step, including cooperative hunts.
 		var grazing:bool=FoodWeb.edge_kind(predator.spec,prey.spec)=="grazing"
 		var lethal: bool = sim.life.mode=="natural" and lethal_predation and sim.life.natural_death and not prey.protected and not grazing
-		var harvest_stock:String="phyto" if prey.spec.id in ["phytoplankton","ice_algae","marine_diatoms","marine_dinoflagellates"] else "seaweed"
+		var harvest_stock:String="phyto" if prey.spec.shape=="phyto" else "seaweed"
 		if grazing and sim.life.mode=="natural" and float(balance.stocks.get(harvest_stock,0.0))<=0.001:
 			continue
 		var damage := 4.0 if grazing else (45.0 if filter_feeder(predator.spec) else 26.0+float(predator.genome.boldness)*12.0)
@@ -592,7 +592,7 @@ func parasite_step(sim) -> void:
 		balance.parasite_larvae=minf(10.0,balance.parasite_larvae+0.001)
 	var hosts:Array[Dictionary]=[]
 	for c in sim.creatures:
-		if FoodWeb.PARASITE_HOSTS.has(c.spec.id) and FoodWeb.region_allows(biome_id,c.spec.id) and float(c.health)>0.0:
+		if FoodWeb.PARASITE_HOSTS.has(c.spec.id) and FoodWeb.region_spec(biome_id,c.spec) and float(c.health)>0.0:
 			hosts.append(c)
 	var supply:float=balance.parasite_larvae/maxf(1.0,float(hosts.size()))
 	for c in hosts:
