@@ -2312,7 +2312,54 @@
     },
     "garibaldi": {
       "group": "bony_fish",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Hypsypops rubicundus",
+      "source": "species_garibaldi",
+      "taxonomySource": "species_garibaldi",
+      "facts": {
+        "habitat": {
+          "en": "Lives in shallow rocky reefs and kelp beds along the Pacific coast of California and Baja California.",
+          "zh-Hans": "生活在加利福尼亚及下加利福尼亚太平洋沿岸的浅水岩礁和海带林中。",
+          "zh-Hant": "生活在加利福尼亚及下加利福尼亚太平洋沿岸的浅水岩礁和海带林中。"
+        },
+        "diet": {
+          "en": "Feeds on bottom-dwelling invertebrates such as worms, anemones, sponges and crabs.",
+          "zh-Hans": "以蠕虫、海葵、海绵和螃蟹等底栖无脊椎动物为食。",
+          "zh-Hant": "以蠕虫、海葵、海绵和螃蟹等底栖无脊椎动物为食。"
+        },
+        "reproduction": {
+          "en": "Males prepare and guard nests of eggs; the eggs hatch after roughly two to three weeks.",
+          "zh-Hans": "雄鱼准备并守护卵巢，卵大约两到三周后孵化。",
+          "zh-Hant": "雄鱼准备并守护卵巢，卵大约两到三周后孵化。"
+        },
+        "lifespan": {
+          "en": "Some individuals may live for more than 50 years.",
+          "zh-Hans": "部分个体可能活过50年。",
+          "zh-Hant": "部分个体可能活过50年。"
+        },
+        "curiosity": {
+          "en": "It is California's official state marine fish and adults are bright orange.",
+          "zh-Hans": "它是加利福尼亚州的州海洋鱼类，成鱼呈鲜艳橙色。",
+          "zh-Hant": "它是加利福尼亚州的州海洋鱼类，成鱼呈鲜艳橙色。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_garibaldi"
+        ],
+        "diet": [
+          "species_garibaldi"
+        ],
+        "reproduction": [
+          "species_garibaldi"
+        ],
+        "lifespan": [
+          "species_garibaldi"
+        ],
+        "curiosity": [
+          "species_garibaldi"
+        ]
+      }
     },
     "gentoo_penguin": {
       "group": "penguin",
@@ -2355,7 +2402,46 @@
     },
     "giant_pacific_octopus": {
       "group": "cephalopod",
-      "kind": "pendingSpecies"
+      "kind": "species",
+      "scientificName": "Enteroctopus dofleini",
+      "source": "species_giant_pacific_octopus",
+      "taxonomySource": "species_giant_pacific_octopus",
+      "facts": {
+        "habitat": {
+          "en": "Lives in cold North Pacific waters, often sheltering in rocky dens and reefs.",
+          "zh-Hans": "生活在北太平洋冷水海域，常躲藏在岩石洞穴和礁区。",
+          "zh-Hant": "生活在北太平洋冷水海域，常躲藏在岩石洞穴和礁区。"
+        },
+        "diet": {
+          "en": "Eats crabs, clams, lobsters, fish and other marine animals.",
+          "zh-Hans": "捕食螃蟹、蛤类、龙虾、鱼和其他海洋动物。",
+          "zh-Hant": "捕食螃蟹、蛤类、龙虾、鱼和其他海洋动物。"
+        },
+        "lifespan": {
+          "en": "Usually lives about three to five years.",
+          "zh-Hans": "通常寿命约三至五年。",
+          "zh-Hant": "通常寿命约三至五年。"
+        },
+        "curiosity": {
+          "en": "It can rapidly change the color and texture of its skin to blend into its surroundings.",
+          "zh-Hans": "它能迅速改变皮肤颜色和纹理，让自己融入周围环境。",
+          "zh-Hant": "它能迅速改变皮肤颜色和纹理，让自己融入周围环境。"
+        }
+      },
+      "factSources": {
+        "habitat": [
+          "species_giant_pacific_octopus"
+        ],
+        "diet": [
+          "species_giant_pacific_octopus"
+        ],
+        "lifespan": [
+          "species_giant_pacific_octopus"
+        ],
+        "curiosity": [
+          "species_giant_pacific_octopus"
+        ]
+      }
     },
     "giant_squid": {
       "group": "cephalopod",
