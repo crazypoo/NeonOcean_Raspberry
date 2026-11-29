@@ -86,6 +86,25 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(len(self.w.snapshot("legacy")["data"]["world"]["creatures"]),1)
         self.assertEqual(a["balance"]["materialLedger"]["externalInput"],5)
         self.assertEqual(b["balance"]["materialLedger"]["externalOutput"],5)
+    def test_coordinated_backup_recovery_after_migration(self):
+        from services.world_backup import export,recover
+        self.transfer()
+        with tempfile.TemporaryDirectory() as tmp:
+            backup=Path(tmp)/"backup"
+            restored=Path(tmp)/"restored"
+            self.assertEqual(export(self.root,backup)["worlds"],2)
+            self.assertEqual(recover(backup,restored)["worlds"],2)
+            w=Worlds(restored)
+            self.assertEqual(w.snapshot("legacy")["data"]["world"]["creatures"],[])
+            self.assertEqual(w.snapshot(self.target)["data"]["world"]["creatures"][0]["uuid"],UID)
+            # Old receipts remain idempotent after restoring the whole set.
+            self.assertEqual(move(restored,"legacy",self.target,UID,self.request)["state"],"completed")
+            with self.assertRaises(ValueError): recover(backup,restored)
+            db=backup/"instances"/self.target/"world"/"world.sqlite3"
+            db.write_bytes(b"corrupt")
+            bad=Path(tmp)/"bad"
+            with self.assertRaises(ValueError): recover(backup,bad)
+            self.assertFalse(bad.exists())
     def test_return_rejects_unrelated_tombstone(self):
         self.transfer()
         a,b=[self.w.snapshot(k)["data"] for k in ("legacy",self.target)]
