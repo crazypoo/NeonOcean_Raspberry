@@ -238,13 +238,24 @@ static func encounter_allowed(a:Dictionary,b:Dictionary) -> bool:
 		return true
 	return Balance.biomass(b)<=Balance.biomass(a)*4.0
 
+var mixing_policy: String="strict"
+
+func runtime_region_spec(spec:Dictionary) -> bool:
+	if mixing_policy!="strict" and FoodWeb.DIET.has(str(spec.get("id",""))):
+		return habitat.can_reside(spec) and (habitat.has_surface() or not spec.get("shape") in ["phyto","seaweed"])
+	return FoodWeb.region_spec(biome_id,spec)
+
+func runtime_region_pair(a:Dictionary,b:Dictionary) -> bool:
+	return runtime_region_spec(a) and runtime_region_spec(b)
+
 func sync_region(sim) -> void:
+	mixing_policy=sim.habitat_policy
 	biome_id=str(sim.bootstrap_config.get("config",{}).get("biomeId",""))
 	if biome_id!=habitat.biome:
 		habitat.configure(biome_id)
 
 func eligible_encounter(a:Dictionary,b:Dictionary) -> bool:
-	return FoodWeb.region_pair(biome_id,a.spec,b.spec) and habitat.can_reside(a.spec) and habitat.can_reside(b.spec) and encounter_allowed(a,b)
+	return runtime_region_pair(a.spec,b.spec) and habitat.can_reside(a.spec) and habitat.can_reside(b.spec) and encounter_allowed(a,b)
 
 func closest_target(c: Dictionary, candidates: Array, radius: float) -> Dictionary:
 	var best: Dictionary = {}
@@ -270,7 +281,7 @@ func steering(c: Dictionary, live: Dictionary) -> Dictionary:
 		var young: Dictionary = live.get(guard_targets[c.uuid],{})
 		if not young.is_empty():
 			return {"pos":young.pos,"action":"guard"}
-	if environment_enabled and scavenger(c.spec) and FoodWeb.region_spec(biome_id,c.spec) and float(c.satiety)<85.0:
+	if environment_enabled and scavenger(c.spec) and runtime_region_spec(c.spec) and float(c.satiety)<85.0:
 		var best: Dictionary = {}
 		var distance := 115.0*115.0
 		for item in detritus:
@@ -333,7 +344,7 @@ func step(sim, dt: float = STEP) -> void:
 				p.x=clampf(p.x+sim.current.x*dt,12.0,1268.0)
 			item.pos=p
 		for c in live.values():
-			if not scavenger(c.spec) or not FoodWeb.region_spec(biome_id,c.spec) or float(c.satiety)>=85.0:
+			if not scavenger(c.spec) or not runtime_region_spec(c.spec) or float(c.satiety)>=85.0:
 				continue
 			for item in detritus:
 				if float(item.amount)>0.0 and c.pos.distance_to(item.pos)<32.0:
@@ -514,7 +525,7 @@ func update_social(sim, live: Dictionary) -> void:
 				social.observe(a,b,"partner",clock)
 			elif a.spec.id==b.spec.id and bool(a.spec.school):
 				social.observe(a,b,"school",clock)
-			if not FoodWeb.region_pair(biome_id,a.spec,b.spec):
+			if not runtime_region_pair(a.spec,b.spec):
 				continue
 			var relation:=FoodWeb.interaction(a.spec.id,b.spec.id)
 			var clown:bool=relation=="mutualism"
@@ -610,7 +621,7 @@ func parasite_step(sim) -> void:
 		balance.parasite_larvae=minf(10.0,balance.parasite_larvae+0.001)
 	var hosts:Array[Dictionary]=[]
 	for c in sim.creatures:
-		if FoodWeb.PARASITE_HOSTS.has(c.spec.id) and FoodWeb.region_spec(biome_id,c.spec) and float(c.health)>0.0:
+		if FoodWeb.PARASITE_HOSTS.has(c.spec.id) and runtime_region_spec(c.spec) and float(c.health)>0.0:
 			hosts.append(c)
 	var supply:float=balance.parasite_larvae/maxf(1.0,float(hosts.size()))
 	for c in hosts:
@@ -633,7 +644,7 @@ func parasite_step(sim) -> void:
 			c.health=maxf(minf(25.0,float(c.health)),float(c.health)-burden*0.05)
 
 func clean_parasites(host:Dictionary) -> float:
-	if not balance.disease_enabled or not environment_enabled or not symbiosis_enabled or not FoodWeb.PARASITE_HOSTS.has(host.spec.id) or not FoodWeb.region_allows(biome_id,host.spec.id):
+	if not balance.disease_enabled or not environment_enabled or not symbiosis_enabled or not FoodWeb.PARASITE_HOSTS.has(host.spec.id) or not runtime_region_spec(host.spec):
 		return 0.0
 	var old:=clampf(float(host.get("parasite_load",0.0)),0.0,1.0)
 	var removed:=minf(0.08,old)
