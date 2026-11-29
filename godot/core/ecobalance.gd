@@ -293,11 +293,11 @@ static func acclimation_step(c:Dictionary,temp:float,oxygen:float,quality:float,
 
 static func thermal_bounds(c:Dictionary,policy:String) -> Array:
 	var p:=profile(c)
-	var offset:=thermal_offset(c) if policy!="strict" and FoodWeb.DIET.has(str(c.spec.id)) else 0.0
+	var limit:=minf(ACCLIMATION_MAX,maxf(0.0,(float(p[4])-float(p[3]))*0.1))
+	var offset:=clampf(thermal_offset(c),-limit,limit) if policy!="strict" and FoodWeb.DIET.has(str(c.spec.id)) else 0.0
 	return [float(p[3])+minf(0.0,offset),float(p[4])+maxf(0.0,offset)]
 
 static func stressor(c: Dictionary,temp: float,salinity: float,oxygen: float,quality: float,policy:String="strict") -> float:
-	var p:=profile(c)
 	var salt_stress:=maxf(0.0,absf(salinity-35.0)-5.0)
 	var declared:Variant=c.spec.get("habitat")
 	if not REGIONAL_PROFILES.has(c.spec.id) and declared is Dictionary and declared.get("salinityPSU") is Array and declared.salinityPSU.size()==2:
@@ -697,9 +697,11 @@ func supports_recruitment(spec:Dictionary,eco) -> bool:
 	return supply>=35.0*float(options.size())
 
 func regional_birth_room(sim,c:Dictionary,room:int) -> int:
-	if sim.life.mode!="natural" or sim.bootstrap_config.is_empty():
+	if sim.life.mode!="natural":
 		return room
 	var policy:String=sim.habitat_policy
+	if policy=="strict" and sim.bootstrap_config.is_empty():
+		return room
 	if policy=="strict":
 		var thermal:=profile(c)
 		if not sim.regional_available(str(c.spec.id)) or float(sim.ecology.temperature)<float(thermal[3]) or float(sim.ecology.temperature)>float(thermal[4]) or not supports_recruitment(c.spec,sim.ecology):
