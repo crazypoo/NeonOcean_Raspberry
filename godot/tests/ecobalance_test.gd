@@ -19,11 +19,21 @@ func _initialize() -> void:
 		check(b.PROFILES.has(c.spec.shape),"species profile")
 	# Accelerated stock subsystem test (not a full motion soak).
 	for i in range(360):
+		sim.ecology.update_water(sim)
 		b.step(sim,sim.ecology)
+		for second in range(10):
+			sim.life.step(sim)
 		for k in b.stocks:
 			check(float(b.stocks[k])>=0.0 and float(b.stocks[k])<=1000.0,"stock bounded")
 	check(b.production>0.0 and b.consumed>0.0,"production and uptake")
 	check(b.stocks.size()==6,"six resource stocks")
+	check(b.stock_imported==0.0,"closed policy forbids resource imports")
+	check(sim.life.deaths>0,"natural lifecycle produces deaths")
+	b.set_flags(5)
+	b.stocks.forage=0.0
+	b.clock=50.0
+	b.step(sim,sim.ecology)
+	check(b.stock_imported>0.0 and float(b.stocks.forage)>0.0,"open policy permits explicitly accounted stock immigration")
 	var snapshot:=Snapshot.capture(sim,scene)
 	var restored=Sim.new()
 	restored.setup(12)

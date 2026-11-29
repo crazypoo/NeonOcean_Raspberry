@@ -6,3 +6,8 @@ Phase 2: transactionally archive up to 256 inactive records per successful save,
 Phase 3: six bounded stocks include numerical forage fish and benthic biomass; demand caps reduce stock depletion, immigration balances missing sexes, and 1-hour game days/24-hour seasons affect productivity. Snapshot-scoped food web is shown in the app. Archived records are verified before pruning, and snapshot corruption recovery forks the archive timeline. These are game models, not calibrated ocean biology.
 
 Phase 4: owner-authenticated 0075 policy over BLE/LAN; four independent flags, revision-checked and persistent. Scarcity-dependent forage, primary resource model no longer double-counts legacy plant nutrient uptake, and optional external stock immigration is counted explicitly. An aquarium with immigration enabled is an open simulation, not a strictly closed ecosystem.
+
+## Acceptance and remaining work
+- CI short regression exercises stock bounds, legacy restoration, actual life stepping, natural death and explicit open/closed resource import. Signed ARM64 release workflow includes the ecology balance test.
+- `ecobalance-soak.yml` runs 7-day and 30-day reduced-cadence resource/life/territory tests, 300-second full-motion prelude, hourly SQLite checkpoints and daily JSONL metrics; a failure is a calibration blocker, not a pass. Reduced cadence is not full 30 Hz physics.
+- Pending: calibrated multi-seed long-duration ecosystem equilibrium, detailed biological disease/contact models, mass-conserving decomposition and per-species salinity/oxygen tolerances, full iOS Xcode/device acceptance, and 72-hour physical 2 GB Pi soak. Do not mark all 60 tickets accepted until these gates pass.
