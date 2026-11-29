@@ -111,6 +111,13 @@ def validate(data):
     for request,entry in receipts.items():
         if not isinstance(request,str) or len(request)!=36 or not isinstance(entry,dict) or not isinstance(entry.get("fingerprint"),dict) or not isinstance(entry.get("reply"),dict):
             raise ValueError("population receipt")
+        fp,reply=entry["fingerprint"],entry["reply"]
+        old,new=fp.get("revision"),reply.get("revision")
+        if not numeric(old,0,2147483645) or old!=int(old) or not numeric(new,1,2147483646) or new!=old+1 or new>rev or reply.get("ok") is not True:
+            raise ValueError("population receipt revision")
+        if "worldId" in fp or "worldEpoch" in fp or "ownerHash" in fp:
+            if not isinstance(fp.get("worldId"),str) or not numeric(fp.get("worldEpoch"),0,2147483646) or fp["worldEpoch"]!=int(fp["worldEpoch"]) or not isinstance(fp.get("ownerHash"),str) or len(fp["ownerHash"])!=64 or any(ch not in "0123456789abcdef" for ch in fp["ownerHash"]):
+                raise ValueError("population receipt scope")
     if w.get("habitat_policy","strict") not in ("strict","free","fantasy"):
         raise ValueError("habitat policy")
     for c in w["creatures"]:
