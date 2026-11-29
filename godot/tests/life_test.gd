@@ -167,5 +167,26 @@ func _initialize() -> void:
 	check(mode_sim.life.time_scale==2,"invalid multiplier rejected")
 	mode_sim.life.time_scale=366
 	check(mode_sim.life.time_scale==2,"excessive multiplier rejected")
+	var whale_sim=Sim.new()
+	whale_sim.setup(19)
+	var orcas:=isolate(whale_sim,"orca",2)
+	check(orcas.size()==2,"real orca pair")
+	if orcas.size()==2:
+		var female: Dictionary=orcas[0]
+		var male: Dictionary=orcas[1]
+		ready(female,"female")
+		ready(male,"male")
+		check(Life.profile(female)[2]==50.0*Life.YEAR_SECONDS and Life.profile(male)[2]==30.0*Life.YEAR_SECONDS,"sex-specific reference lifespan")
+		whale_sim.life.start_brood(whale_sim,female,male,1)
+		check(whale_sim.life.broods.size()==1 and whale_sim.life.broods[0].remaining_biological>Life.YEAR_SECONDS,"biological gestation")
+		if not whale_sim.life.broods.is_empty():
+			whale_sim.life.broods[0].remaining_biological=3.0
+			whale_sim.life.time_scale=2
+			whale_sim.life.tick(whale_sim,1.0)
+			check(whale_sim.life.births==0 and whale_sim.life.broods[0].remaining_biological==1.0,"gestation uses age rate")
+			whale_sim.life.tick(whale_sim,1.0)
+			check(whale_sim.life.births==1 and not whale_sim.life.eligible(female),"birth and biological calving interval")
+	var source:=Life.REAL_AGE
+	check(source.size()==4,"identified whale profiles")
 	print("artificial life tests: ", "PASS" if failures==0 else "FAIL")
 	quit(0 if failures==0 else 1)

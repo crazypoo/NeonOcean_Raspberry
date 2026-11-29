@@ -43,7 +43,34 @@ func _initialize() -> void:
 	check(b.life.time_scale==30 and b.life.accumulator==0.5 and b.life.age_credit==15.0,"partial age interval restored")
 	check(Snapshot.compensate(b,3600.0,false)==0,"offline opt-in")
 	var clock: float=b.life.clock
-	check(Snapshot.compensate(b,3600.0,true)==300 and b.life.clock==clock+300,"bounded offline clock")
+	var age_before: float=b.creatures[0].age_seconds
+	var health_before: float=b.creatures[0].health
+	var population_before: int=b.creatures.size()
+	check(Snapshot.compensate(b,3600.0,true)==300 and b.life.clock==clock,"bounded offline age, live clock frozen")
+	check(b.creatures[0].age_seconds>age_before and b.creatures[0].health==health_before and b.creatures.size()==population_before and b.life.broods.size()==1,"offline never simulates death, births or metabolism")
+	var old_snapshot: Dictionary=raw.duplicate(true)
+	old_snapshot.lifeProfileVersion=2
+	var old_whale: Dictionary={}
+	for c in old_snapshot.world.creatures:
+		if c.spec.id=="blue_whale":
+			old_whale=c
+			break
+	check(not old_whale.is_empty(),"legacy whale fixture")
+	if not old_whale.is_empty():
+		old_whale.age_seconds=172800.0
+		old_whale.stage="adult"
+		var migrated=Sim.new()
+		migrated.setup(10)
+		check(Snapshot.restore(migrated,old_snapshot),"v2 migration")
+		for c in migrated.creatures:
+			if c.uuid==old_whale.uuid:
+				check(c.age_seconds>31557600.0 and c.stage=="adult" and c.health==old_whale.health,"real age migration preserves identity and health")
+		var once: Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(migrated,scenes)))
+		var twice=Sim.new()
+		twice.setup(11)
+		check(Snapshot.restore(twice,once),"v3 restore")
+		for i in range(migrated.creatures.size()):
+			check(twice.creatures[i].age_seconds==migrated.creatures[i].age_seconds,"no repeated migration")
 	b.tick()
 	var bad: Dictionary=raw.duplicate(true)
 	bad.world.erase("creatures")

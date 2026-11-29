@@ -77,7 +77,7 @@ static func capture(sim,scenes) -> Dictionary:
 	var life:=capture_fields(sim.life,LIFE_FIELDS)
 	life.rng=str(sim.life.rng.state)
 	life.age_credit=sim.life.age_credit
-	return {"schemaVersion":1,"lifeProfileVersion":2,"archiveCandidates":archive_candidates(sim),"balance":sim.ecology.balance.state(),"foodWeb":sim.ecology.DIET,"world":world,"life":life,"ecology":capture_fields(sim.ecology,ECO_FIELDS),"territory":capture_fields(sim.ecology.territory,TERRITORY_FIELDS),"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(sim.ecology.social.relations)},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
+	return {"schemaVersion":1,"lifeProfileVersion":Life.PROFILE_VERSION,"archiveCandidates":archive_candidates(sim),"balance":sim.ecology.balance.state(),"foodWeb":sim.ecology.DIET,"world":world,"life":life,"ecology":capture_fields(sim.ecology,ECO_FIELDS),"territory":capture_fields(sim.ecology.territory,TERRITORY_FIELDS),"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(sim.ecology.social.relations)},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
 
 static func has_fields(data: Dictionary,fields: Array) -> bool:
 	for field in fields:
@@ -109,6 +109,9 @@ static func compatible(obj,data: Dictionary,fields: Array) -> bool:
 
 static func restore(sim,data: Dictionary) -> bool:
 	if data.get("schemaVersion")!=1:
+		return false
+	var profile_version: Variant=data.get("lifeProfileVersion",1)
+	if not (profile_version is int or profile_version is float) or not is_finite(float(profile_version)) or profile_version!=int(profile_version) or profile_version<1 or profile_version>Life.PROFILE_VERSION:
 		return false
 	for k in ["world","life","ecology","territory","social","scene"]:
 		if not data.get(k) is Dictionary:
@@ -163,9 +166,12 @@ static func restore(sim,data: Dictionary) -> bool:
 	apply_fields(sim.life,l,LIFE_FIELDS)
 	# Optional credit preserves the age of a partial tick across saves.
 	sim.life.age_credit=float(l.get("age_credit",sim.life.accumulator))
-	if data.get("lifeProfileVersion",1)==1:
+	if profile_version==1:
 		for c in sim.creatures:
 			Life.migrate_legacy_age(c)
+	if profile_version<Life.PROFILE_VERSION:
+		for c in sim.creatures:
+			Life.migrate_real_age(c)
 	apply_fields(sim.ecology,e,ECO_FIELDS)
 	apply_fields(sim.ecology.territory,t,TERRITORY_FIELDS)
 	sim.ecology.social.relations=decode(data.social.relations)
@@ -182,10 +188,9 @@ static func restore(sim,data: Dictionary) -> bool:
 	return true
 
 static func compensate(sim,seconds: float,enabled: bool) -> int:
-	# Opt-in conservative catch-up: life clock only, never replay physical hunting.
-	if not enabled or sim.life.mode=="view":
+	# Opt-in bounded wall time, age only. Never replay metabolism or births.
+	if not enabled or sim.life.mode=="view" or not is_finite(seconds) or seconds<=0.0:
 		return 0
-	var count:=clampi(floori(seconds),0,300)
-	for i in range(count):
-		sim.life.step(sim)
+	var count:=floori(minf(seconds,300.0))
+	sim.life.advance_offline_age(sim,float(count))
 	return count

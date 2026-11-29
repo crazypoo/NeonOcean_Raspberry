@@ -1,8 +1,20 @@
 extends RefCounted
-## Game-time artificial life. No biological duration or real genetics claims.
+## Artificial life with referenced biological ages for explicitly identified taxa.
+## Other profiles and simulated genetics are gameplay approximations.
 const Balance=preload("res://core/ecobalance.gd")
 const MODES := ["view", "pet", "natural"]
 const MAX_LINEAGE := 4096
+const PROFILE_VERSION := 3
+const YEAR_SECONDS := 31557600.0
+# Male/female maturity and reference lifespan (years), gestation (months),
+# calving interval (years). Estimates, not fixed biological death dates.
+# Only explicitly identified built-in species; never infer from render shape.
+const REAL_AGE := {
+	"blue_whale":[10.0,10.0,85.0,85.0,11.0,2.5],
+	"humpback_whale":[7.0,7.0,85.0,85.0,11.0,2.5],
+	"orca":[15.0,11.5,30.0,50.0,16.5,5.0],
+	"sperm_whale":[20.0,9.0,60.0,60.0,15.0,6.0]
+}
 const START_COOLDOWN := 60.0
 # User policy is stored separately from world schema; 0 calm, 1 standard, 2 active.
 var activity: int=1
@@ -49,7 +61,7 @@ const PROFILES := {
 const LEGACY_AGE := {"fish":[300,3600],"clownfish":[360,4200],"seahorse":[400,4200],"shark":[900,9000],"orca":[1200,14400],"whale":[1400,18000],"humpback":[1200,16000],"pilot":[800,9000],"sperm":[1400,18000],"dolphin":[900,10000],"seal":[800,8500],"turtle":[1000,16000],"squid":[240,2400],"octopus":[300,3000],"shrimp":[180,2400],"krill":[160,1800],"crab":[350,4200],"hermit":[350,4200],"starfish":[400,6000],"snail":[300,4200],"jelly":[220,2400],"coral":[450,12000],"anemone":[400,10000],"seaweed":[300,8000],"phyto":[120,1800],"zoo":[150,2200]}
 static func migrate_legacy_age(c: Dictionary) -> void:
 	var previous: Array=LEGACY_AGE.get(c.spec.shape,LEGACY_AGE["fish"])
-	var p:=profile(c)
+	var p:=legacy_profile(c)
 	var age: float=maxf(0.0,float(c.age_seconds))
 	if c.stage=="juvenile":
 		c.age_seconds=minf(float(p[1])-1.0,age/float(previous[0])*float(p[1]))
@@ -106,8 +118,54 @@ func set_mode(value: String) -> void:
 	genetics_enabled = value != "view"
 	natural_death = value == "natural"
 
-static func profile(c: Dictionary) -> Array:
+static func legacy_profile(c: Dictionary) -> Array:
 	return PROFILES.get(c.spec.shape, PROFILES["fish"])
+
+static func real_profile(c: Dictionary) -> Array:
+	return REAL_AGE.get(str(c.spec.get("id","")),[])
+
+static func profile(c: Dictionary) -> Array:
+	var original:=legacy_profile(c)
+	var real:=real_profile(c)
+	if real.is_empty():
+		return original
+	var p:=original.duplicate()
+	var female: bool=c.get("sex","")=="female"
+	p[1]=float(real[1] if female else real[0])*YEAR_SECONDS
+	p[2]=float(real[3] if female else real[2])*YEAR_SECONDS
+	return p
+
+static func migrate_real_age(c: Dictionary) -> void:
+	if real_profile(c).is_empty():
+		return
+	var old:=legacy_profile(c)
+	var current:=profile(c)
+	var age:=maxf(0.0,float(c.age_seconds))
+	var old_maturity:=float(old[1])
+	var maturity:=float(current[1])
+	var old_end:=Balance.lifespan(c,float(old[2]))
+	var new_end:=Balance.lifespan(c,float(current[2]))
+	# Map the life-stage fraction once, not elapsed wall time. Retain old
+	# individuals safely below the new natural-death threshold.
+	if c.stage=="juvenile":
+		c.age_seconds=maturity*clampf(age/old_maturity,0.0,0.999999)
+	elif c.stage=="elder":
+		c.age_seconds=lerpf(new_end*0.8,new_end*0.95,clampf((age-old_end*0.8)/maxf(1.0,old_end*0.2),0.0,1.0))
+	else:
+		c.age_seconds=lerpf(maturity,new_end*0.8,clampf((age-old_maturity)/maxf(1.0,old_end*0.8-old_maturity),0.0,0.999999))
+
+func advance_offline_age(sim,seconds: float) -> void:
+	# No hunger, hunting, breeding, event emission or removal at startup.
+	# Preserve a margin for the next live tick; already old pets stay intact.
+	for c in sim.creatures:
+		var p:=profile(c)
+		var lifespan:=Balance.lifespan(c,float(p[2]))
+		var remaining:=maxf(0.0,lifespan-float(c.age_seconds))
+		var safe:=maxf(0.0,remaining-age_credit-float(time_scale)-1.0)
+		var delta:=minf(seconds*float(time_scale),minf(remaining*0.1,safe))
+		c.age_seconds=float(c.age_seconds)+delta
+		var age: float=c.age_seconds
+		c.stage="juvenile" if age<float(p[1]) else ("elder" if age>=lifespan*0.8 else "adult")
 
 static func uuid_v4() -> String:
 	var bytes := Crypto.new().generate_random_bytes(16)
@@ -127,6 +185,7 @@ func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, gener
 	var child := not parents.is_empty()
 	c.uuid = uid
 	c.sex = sex
+	p=profile(c)
 	c.age_seconds = 0.0 if child else float(p[1])*1.25
 	c.stage = "juvenile" if child else "adult"
 	c.health = 100.0
@@ -205,7 +264,7 @@ func inherit(a: Dictionary, b: Dictionary) -> Dictionary:
 	return genes
 
 func eligible(c: Dictionary) -> bool:
-	return c.stage == "adult" and float(c.health)>=(65.0 if mode=="pet" else 75.0) and float(c.satiety)>=(58.0 if mode=="pet" else 70.0) and float(c.energy)>=50.0 and float(c.stress)<60.0 and clock>=float(c.cooldown_until) and not c.brooding and c.partner_uuid=="" and c.action not in ["escape","retreat","challenge","surface","defend","intervene","combat_retreat","combat_rest"]
+	return c.stage == "adult" and float(c.health)>=(65.0 if mode=="pet" else 75.0) and float(c.satiety)>=(58.0 if mode=="pet" else 70.0) and float(c.energy)>=50.0 and float(c.stress)<60.0 and clock>=float(c.cooldown_until) and float(c.age_seconds)>=float(c.get("breeding_age_until",0.0)) and not c.brooding and c.partner_uuid=="" and c.action not in ["escape","retreat","challenge","surface","defend","intervene","combat_retreat","combat_rest"]
 
 func unrelated(a: Dictionary, b: Dictionary) -> bool:
 	# Block parent/child and siblings (including half siblings); deeper genealogy retained.
@@ -342,7 +401,11 @@ func step(sim, biological_seconds: float=1.0) -> void:
 			continue
 		if not carrier.is_empty() and brood.kind in ["live","male_brood"]:
 			brood.pos = carrier.pos
-		if not breeding_enabled or clock < float(brood.due):
+		var ready_to_birth: bool=clock>=float(brood.due)
+		if brood.has("remaining_biological"):
+			brood.remaining_biological=maxf(0.0,float(brood.remaining_biological)-biological_seconds)
+			ready_to_birth=float(brood.remaining_biological)<=0.0
+		if not breeding_enabled or not ready_to_birth:
 			pending.append(brood)
 			continue
 		if not carrier.is_empty():
@@ -457,5 +520,11 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
 			c.satiety = maxf(0.0,float(c.satiety)-8.0)
 	carrier.brooding = kind in ["live","male_brood"]
 	broods.append({"kind":kind,"carrier":carrier.uuid,"parents":parents,"generation":generation,"count":count,"due":clock+float(p[3])*breeding_multiplier(),"pos":carrier.pos,"spec":a.spec.duplicate(true),"genome_a":a.genome.duplicate(true),"genome_b":a.genome.duplicate(true) if b.is_empty() else b.genome.duplicate(true)})
+	var real:=real_profile(a)
+	if not real.is_empty() and kind=="live":
+		var duration:=float(real[4])*YEAR_SECONDS/12.0
+		broods[-1].remaining_biological=duration
+		broods[-1].due=clock+duration
+		carrier.breeding_age_until=float(carrier.age_seconds)+float(real[5])*YEAR_SECONDS
 	var label := "Eggs!" if kind=="egg" else ("Bud!" if kind=="bud" else ("Brooding" if kind=="male_brood" else "Expecting"))
 	emit(sim,"creature.life.brood",carrier,label,{"parents":parents,"count":count,"kind":kind})
