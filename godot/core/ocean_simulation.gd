@@ -333,6 +333,9 @@ func population_set_policy(cmd:Dictionary) -> Dictionary:
 	if not policy is String or not HABITAT_POLICIES.has(policy) or not request is String or request.length()!=36 or not (rev is int or rev is float) or not is_finite(float(rev)) or rev!=int(rev):
 		return {"ok":false,"error":"invalid"}
 	var fingerprint:Dictionary={"op":"population_policy","policy":policy,"request":request,"revision":int(rev)}
+	if cmd.has("worldId") and cmd.has("worldEpoch"):
+		fingerprint.worldId=cmd.worldId
+		fingerprint.worldEpoch=int(cmd.worldEpoch)
 	if population_receipts.has(request):
 		var old:Dictionary=population_receipts[request]
 		return old.reply if old.fingerprint==fingerprint else {"ok":false,"error":"conflict"}
@@ -405,6 +408,8 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 	fingerprint.erase("token")
 	fingerprint.erase("id")
 	fingerprint.revision=int(rev)
+	if fingerprint.has("worldEpoch"):
+		fingerprint.worldEpoch=int(fingerprint.worldEpoch)
 	if cmd.get("op")=="population_add":
 		var wire_count:Variant=cmd.get("count")
 		if not (wire_count is int or wire_count is float) or not is_finite(float(wire_count)) or wire_count!=int(wire_count) or wire_count<1 or wire_count>12:
