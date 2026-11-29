@@ -37,7 +37,31 @@ const REAL_AGE := {
 	"seaweed":[0.25,0.25,2.0,2.0,0.25,0.1],
 	"phytoplankton":[0.0005,0.0005,0.003,0.003,0.02,0.003],
 	"zooplankton":[0.04,0.04,0.2,0.2,0.15,0.025],
-	"pilot_whale":[10.0,10.0,40.0,60.0,14.0,4.5]
+	"pilot_whale":[10.0,10.0,40.0,60.0,14.0,4.5],
+	"giant_pacific_octopus":[2,2,4,4,6,1],
+	"hawaiian_monk_seal":[5,5,30,30,10.5,1],
+	"pacific_bluefin_tuna":[5,5,20,20,0.1,0.25],
+	"japanese_spider_crab":[4,4,50,50,1,1],
+	"atlantic_cod":[3,3,20,20,0.3,1],
+	"atlantic_herring":[3,3,15,15,0.25,0.5],
+	"north_atlantic_right_whale":[10,10,70,70,12,4],
+	"atlantic_goliath_grouper":[5,6,35,35,0.1,1],
+	"queen_conch":[3,3,20,20,0.15,0.5],
+	"indian_ocean_humpback_dolphin":[10,9,40,40,12,4],
+	"seychelles_anemonefish":[1,1,10,10,0.25,0.1],
+	"seagrass":[0.4,0.4,5,5,0.5,0.25],
+	"beluga":[10,8,60,60,14,3],
+	"bowhead_whale":[25,25,150,150,13,4],
+	"greenland_shark":[120,150,300,300,18,5],
+	"arctic_cod":[2,2,7,7,0.5,1],
+	"ringed_seal":[5,5,35,35,11,1],
+	"ice_algae":[0.001,0.001,0.02,0.02,0.02,0.003],
+	"leopard_seal":[4,4,25,25,11,1],
+	"antarctic_silverfish":[5,5,14,14,1,1],
+	"antarctic_krill":[2.5,2.5,6,6,0.23,0.25],
+	"giant_squid":[1,1,3,3,0.5,0.5],
+	"cold_water_coral":[4,4,100,100,1,1],
+	"kelp":[0.4,0.4,5,5,0.5,0.25]
 }
 const START_COOLDOWN := 60.0
 # User policy is stored separately from world schema; 0 calm, 1 standard, 2 active.

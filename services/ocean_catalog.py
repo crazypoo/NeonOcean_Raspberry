@@ -59,7 +59,7 @@ def validate(data, bundled_ids):
     for key,o in oceans.items():
         require(names(o.get("names")) and o.get("defaultBiome") in biomes and biomes[o["defaultBiome"]]["oceanId"] == key, "ocean default")
         require(sum(b["oceanId"] == key for b in biomes.values()) == 3, "ocean biome count")
-        require(refs(o.get("featuredSpecies"),candidates), "featured species")
+        require(refs(o.get("featuredSpecies"),{**species,**candidates}), "featured species")
     for key,b in biomes.items():
         require(b.get("oceanId") in oceans and names(b.get("names")) and b.get("habitat") in HABITATS and refs(b.get("sourceIds"),sources), "biome " + key)
         require(b.get("activation") == "catalog_only", "unsafe activation")
@@ -70,8 +70,10 @@ def validate(data, bundled_ids):
         require(isinstance(seed,dict) and all(k in species and type(v) is int and 1 <= v <= 20 for k,v in seed.items()), "seed")
         require(sum(seed.values()) == b["seedCapacity"] and b["seedCapacity"] <= 80, "seed capacity")
         require(isinstance(visitors,list) and all(v in species for v in visitors) and len(set(visitors)) == len(visitors) and not set(visitors)&set(seed), "visitors")
-        require(refs(planned,candidates), "planned species")
-        nodes = set(seed) | set(visitors) | set(planned) | set(virtual)
+        require(isinstance(planned,list) and (not planned or refs(planned,candidates)), "planned species")
+        available=b.get("availableSpecies",[])
+        require(isinstance(available,list) and (not available or refs(available,species)) and not set(available)&(set(seed)|set(visitors)), "available regional species")
+        nodes = set(seed) | set(visitors) | set(planned) | set(available) | set(virtual)
         paths = b["foodPaths"]
         require(isinstance(paths,list) and len(paths) >= 2, "food paths")
         for p in paths:
@@ -114,7 +116,7 @@ def query(command):
         require(valid_id(key),"biome id")
         b = next((b for b in data["biomes"] if b["id"] == key),None)
         require(b is not None,"unknown biome")
-        used = set(b["seedPopulation"]) | set(b["visitorSpecies"])
+        used = set(b["seedPopulation"]) | set(b["visitorSpecies"]) | set(b.get("availableSpecies",[]))
         planned = set(b["plannedSpecies"])
         source_keys = set(b["sourceIds"])
         for s in used: source_keys.update(data["species"][s]["sourceIds"])

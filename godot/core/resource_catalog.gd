@@ -2,7 +2,7 @@ extends RefCounted
 ## Read the atomically published, validated registry, never the ZIP or executable code.
 const MAX_REGISTRY := 524288
 const SHAPES := ["fish","shark","orca","whale","dolphin","seal","squid","shrimp","jelly","clownfish","seahorse","octopus","krill","crab","hermit","turtle","coral","anemone","starfish","snail","seaweed","phyto","zoo","humpback","pilot","sperm"]
-const BUILTINS := ["neon_fish","shark","orca","blue_whale","dolphin","seal","squid","shrimp","jellyfish","clownfish","seahorse","octopus","krill","crab","hermit_crab","sea_turtle","coral","sea_anemone","starfish","sea_snail","seaweed","phytoplankton","zooplankton","humpback_whale","pilot_whale","sperm_whale"]
+const BUILTINS := ["neon_fish","shark","orca","blue_whale","dolphin","seal","squid","shrimp","jellyfish","clownfish","seahorse","octopus","krill","crab","hermit_crab","sea_turtle","coral","sea_anemone","starfish","sea_snail","seaweed","phytoplankton","zooplankton","humpback_whale","pilot_whale","sperm_whale","giant_pacific_octopus","hawaiian_monk_seal","pacific_bluefin_tuna","japanese_spider_crab","atlantic_cod","atlantic_herring","north_atlantic_right_whale","atlantic_goliath_grouper","queen_conch","indian_ocean_humpback_dolphin","seychelles_anemonefish","seagrass","beluga","bowhead_whale","greenland_shark","arctic_cod","ringed_seal","ice_algae","leopard_seal","antarctic_silverfish","antarctic_krill","giant_squid","cold_water_coral","kelp"]
 var sim
 var path: String = ""
 var timer: float = 0.0

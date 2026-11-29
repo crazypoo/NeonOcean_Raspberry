@@ -183,6 +183,22 @@ func population_definitions() -> Dictionary:
 	result.merge(installed_specs,true)
 	return result
 
+# Optional resources are never automatically introduced. Use current regional
+# association and temperature, not the client's location.
+func regional_available(sid: String) -> bool:
+	if not Ecology.Balance.REGIONAL_PROFILES.has(sid):
+		return true
+	var p: Array=Ecology.Balance.REGIONAL_PROFILES[sid]
+	if ecology.temperature<float(p[3]) or ecology.temperature>float(p[4]):
+		return false
+	if bootstrap_config.is_empty():
+		return true
+	var catalog=preload("res://core/ocean_catalog.gd").new()
+	if not catalog.load_catalog():
+		return false
+	var b: Dictionary=catalog.biome(str(bootstrap_config.config.biomeId))
+	return b.get("availableSpecies",[]).has(sid)
+
 func population_catalog(after:String="") -> Dictionary:
 	var definitions:=population_definitions()
 	var counts:Dictionary={}
@@ -204,7 +220,7 @@ func population_catalog(after:String="") -> Dictionary:
 		if rows.size()==12:
 			next=rows[-1].id
 			break
-		var row:Dictionary={"id":sid,"count":int(counts.get(sid,0)),"available":definitions.has(sid),"managed":population_managed.has(sid)}
+		var row:Dictionary={"id":sid,"count":int(counts.get(sid,0)),"available":definitions.has(sid) and regional_available(sid),"managed":population_managed.has(sid)}
 		var name:Variant=definitions.get(sid,{}).get("displayName",names.get(sid))
 		if name is String and not name.is_empty():
 			row.displayName=name
@@ -252,7 +268,7 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 	if cmd.op=="population_add":
 		var definitions:=population_definitions()
 		var amount:Variant=cmd.get("count")
-		if not definitions.has(sid) or not (amount is int or amount is float) or not is_finite(float(amount)) or amount!=int(amount) or int(amount)<1 or int(amount)>12 or int(amount)>life.available(self):
+		if not definitions.has(sid) or not regional_available(sid) or not (amount is int or amount is float) or not is_finite(float(amount)) or amount!=int(amount) or int(amount)<1 or int(amount)>12 or int(amount)>life.available(self):
 			return {"ok":false,"error":"capacity_or_species"}
 		var spec:Dictionary=definitions[sid]
 		for i in range(int(amount)):
@@ -319,7 +335,7 @@ func static_profile(spec: Dictionary) -> Dictionary:
 	if not cached.is_empty() and is_same(cached.spec,spec):
 		return cached
 	var code: int=NativeMotion.SHAPES.find(shape)
-	var diet: Array=Ecology.DIET.get(shape,[])
+	var diet: Array=Ecology.diet_for(spec)
 	var mask:=0
 	for item in diet:
 		var prey: int=NativeMotion.SHAPES.find(item)

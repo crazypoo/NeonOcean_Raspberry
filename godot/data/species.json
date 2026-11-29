@@ -366,5 +366,348 @@
     "min_y": 80,
     "max_y": 570,
     "school": true
+  },
+  {
+    "id": "giant_pacific_octopus",
+    "shape": "octopus",
+    "color": "#E39076",
+    "scale": 1.05,
+    "speed": 24,
+    "school": false,
+    "min_y": 460,
+    "max_y": 650,
+    "food": [
+      "shrimp",
+      "meat"
+    ],
+    "count": 0
+  },
+  {
+    "id": "hawaiian_monk_seal",
+    "shape": "seal",
+    "color": "#BCC3BB",
+    "scale": 0.95,
+    "speed": 50,
+    "school": false,
+    "min_y": 80,
+    "max_y": 480,
+    "food": [
+      "meat"
+    ],
+    "count": 0
+  },
+  {
+    "id": "pacific_bluefin_tuna",
+    "shape": "fish",
+    "color": "#6CA8D8",
+    "scale": 1.1,
+    "speed": 95,
+    "school": true,
+    "min_y": 100,
+    "max_y": 450,
+    "food": [
+      "meat",
+      "krill"
+    ],
+    "count": 0
+  },
+  {
+    "id": "japanese_spider_crab",
+    "shape": "crab",
+    "color": "#E68F75",
+    "scale": 1.2,
+    "speed": 18,
+    "school": false,
+    "min_y": 535,
+    "max_y": 655,
+    "food": [
+      "shrimp",
+      "meat"
+    ],
+    "count": 0
+  },
+  {
+    "id": "atlantic_cod",
+    "shape": "fish",
+    "color": "#A3B5A2",
+    "scale": 0.88,
+    "speed": 54,
+    "school": true,
+    "min_y": 300,
+    "max_y": 590,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0
+  },
+  {
+    "id": "atlantic_herring",
+    "shape": "fish",
+    "color": "#B8D1DA",
+    "scale": 0.56,
+    "speed": 76,
+    "school": true,
+    "min_y": 120,
+    "max_y": 470,
+    "food": [
+      "plankton",
+      "krill"
+    ],
+    "count": 0
+  },
+  {
+    "id": "north_atlantic_right_whale",
+    "shape": "whale",
+    "color": "#687989",
+    "scale": 1.55,
+    "speed": 28,
+    "school": false,
+    "min_y": 50,
+    "max_y": 280,
+    "food": [
+      "plankton",
+      "krill"
+    ],
+    "count": 0
+  },
+  {
+    "id": "atlantic_goliath_grouper",
+    "shape": "fish",
+    "color": "#B3A875",
+    "scale": 1.15,
+    "speed": 39,
+    "school": false,
+    "min_y": 300,
+    "max_y": 570,
+    "food": [
+      "meat",
+      "shrimp"
+    ],
+    "count": 0
+  },
+  {
+    "id": "queen_conch",
+    "shape": "snail",
+    "color": "#E2AB9A",
+    "scale": 0.8,
+    "speed": 8,
+    "school": false,
+    "min_y": 570,
+    "max_y": 650,
+    "food": [
+      "flake"
+    ],
+    "count": 0
+  },
+  {
+    "id": "indian_ocean_humpback_dolphin",
+    "shape": "dolphin",
+    "color": "#A9B5C2",
+    "scale": 0.98,
+    "speed": 60,
+    "school": true,
+    "min_y": 55,
+    "max_y": 410,
+    "food": [
+      "meat"
+    ],
+    "count": 0
+  },
+  {
+    "id": "seychelles_anemonefish",
+    "shape": "clownfish",
+    "color": "#F6B34E",
+    "scale": 0.58,
+    "speed": 44,
+    "school": false,
+    "min_y": 300,
+    "max_y": 590,
+    "food": [
+      "plankton",
+      "flake"
+    ],
+    "count": 0
+  },
+  {
+    "id": "seagrass",
+    "shape": "seaweed",
+    "color": "#71BC82",
+    "scale": 0.72,
+    "speed": 5,
+    "school": false,
+    "min_y": 575,
+    "max_y": 655,
+    "food": [],
+    "count": 0
+  },
+  {
+    "id": "beluga",
+    "shape": "dolphin",
+    "color": "#E8F4F7",
+    "scale": 1.15,
+    "speed": 45,
+    "school": true,
+    "min_y": 60,
+    "max_y": 440,
+    "food": [
+      "meat"
+    ],
+    "count": 0
+  },
+  {
+    "id": "bowhead_whale",
+    "shape": "whale",
+    "color": "#536D8D",
+    "scale": 1.7,
+    "speed": 26,
+    "school": false,
+    "min_y": 50,
+    "max_y": 310,
+    "food": [
+      "plankton",
+      "krill"
+    ],
+    "count": 0
+  },
+  {
+    "id": "greenland_shark",
+    "shape": "shark",
+    "color": "#98A69D",
+    "scale": 1.35,
+    "speed": 25,
+    "school": false,
+    "min_y": 350,
+    "max_y": 630,
+    "food": [
+      "meat"
+    ],
+    "count": 0
+  },
+  {
+    "id": "arctic_cod",
+    "shape": "fish",
+    "color": "#CAD5C7",
+    "scale": 0.48,
+    "speed": 55,
+    "school": true,
+    "min_y": 160,
+    "max_y": 530,
+    "food": [
+      "plankton",
+      "krill"
+    ],
+    "count": 0
+  },
+  {
+    "id": "ringed_seal",
+    "shape": "seal",
+    "color": "#B5C6CB",
+    "scale": 0.8,
+    "speed": 55,
+    "school": false,
+    "min_y": 60,
+    "max_y": 410,
+    "food": [
+      "meat",
+      "krill"
+    ],
+    "count": 0
+  },
+  {
+    "id": "ice_algae",
+    "shape": "phyto",
+    "color": "#A0C65D",
+    "scale": 0.2,
+    "speed": 6,
+    "school": false,
+    "min_y": 45,
+    "max_y": 160,
+    "food": [],
+    "count": 0
+  },
+  {
+    "id": "leopard_seal",
+    "shape": "seal",
+    "color": "#879DAE",
+    "scale": 1.12,
+    "speed": 70,
+    "school": false,
+    "min_y": 60,
+    "max_y": 430,
+    "food": [
+      "meat",
+      "krill"
+    ],
+    "count": 0
+  },
+  {
+    "id": "antarctic_silverfish",
+    "shape": "fish",
+    "color": "#D7E9ED",
+    "scale": 0.5,
+    "speed": 52,
+    "school": true,
+    "min_y": 120,
+    "max_y": 520,
+    "food": [
+      "plankton",
+      "krill"
+    ],
+    "count": 0
+  },
+  {
+    "id": "antarctic_krill",
+    "shape": "krill",
+    "color": "#F3A0A3",
+    "scale": 0.28,
+    "speed": 30,
+    "school": true,
+    "min_y": 90,
+    "max_y": 500,
+    "food": [
+      "plankton"
+    ],
+    "count": 0
+  },
+  {
+    "id": "giant_squid",
+    "shape": "squid",
+    "color": "#C287A5",
+    "scale": 1.55,
+    "speed": 52,
+    "school": false,
+    "min_y": 360,
+    "max_y": 640,
+    "food": [
+      "meat"
+    ],
+    "count": 0
+  },
+  {
+    "id": "cold_water_coral",
+    "shape": "coral",
+    "color": "#F1E8D6",
+    "scale": 0.85,
+    "speed": 5,
+    "school": false,
+    "min_y": 560,
+    "max_y": 655,
+    "food": [
+      "plankton"
+    ],
+    "count": 0
+  },
+  {
+    "id": "kelp",
+    "shape": "seaweed",
+    "color": "#B1A85B",
+    "scale": 1.1,
+    "speed": 5,
+    "school": false,
+    "min_y": 550,
+    "max_y": 650,
+    "food": [],
+    "count": 0
   }
 ]

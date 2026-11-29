@@ -192,7 +192,7 @@ func _initialize() -> void:
 			whale_sim.life.tick(whale_sim,1.0)
 			check(whale_sim.life.births==1 and not whale_sim.life.eligible(female),"birth and biological calving interval")
 	var source:=Life.REAL_AGE
-	check(source.size()==26,"all bundled biological-scale profiles")
+	check(source.size()==50,"all bundled biological-scale profiles")
 	for c in sim.creatures:
 		var p:=Life.profile(c)
 		check(source.has(c.spec.id) and float(p[2])>float(p[1]) and float(p[2])>86400.0*0.5,"valid biological profile "+str(c.spec.id))

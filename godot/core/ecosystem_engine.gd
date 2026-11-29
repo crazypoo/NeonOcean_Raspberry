@@ -18,6 +18,34 @@ const DIET := {
 	"starfish":["snail"],"snail":["seaweed"],"jelly":["zoo","krill"],
 	"coral":["zoo"],"anemone":["shrimp","zoo"],"seaweed":[],"phyto":[],"zoo":["phyto"]
 }
+const REGIONAL_DIET := {
+	"giant_pacific_octopus":["crab","shrimp","snail","fish"],
+	"hawaiian_monk_seal":["fish","squid","octopus"],
+	"pacific_bluefin_tuna":["fish","squid","krill"],
+	"japanese_spider_crab":["snail","shrimp"],
+	"atlantic_cod":["fish","shrimp","krill"],
+	"atlantic_herring":["zoo","krill"],
+	"north_atlantic_right_whale":["zoo","krill"],
+	"atlantic_goliath_grouper":["fish","crab","shrimp","octopus"],
+	"queen_conch":["seaweed"],
+	"indian_ocean_humpback_dolphin":["fish","squid"],
+	"seychelles_anemonefish":["zoo"],
+	"seagrass":[],
+	"beluga":["fish","squid","shrimp"],
+	"bowhead_whale":["zoo","krill"],
+	"greenland_shark":["fish","squid"],
+	"arctic_cod":["zoo","krill"],
+	"ringed_seal":["fish","krill"],
+	"ice_algae":[],
+	"leopard_seal":["fish","squid","krill","seal"],
+	"antarctic_silverfish":["zoo","krill"],
+	"antarctic_krill":["phyto"],
+	"giant_squid":["fish","squid","shrimp"],
+	"cold_water_coral":["zoo"],
+	"kelp":[]
+}
+static func diet_for(spec: Dictionary) -> Array:
+	return REGIONAL_DIET.get(spec.id,DIET.get(spec.shape,[]))
 const FILTER_FEEDERS := ["whale","humpback","coral","krill"]
 const SCAVENGERS := ["shrimp","crab","hermit","starfish","snail"]
 const PRODUCERS := ["seaweed","phyto"]
@@ -85,7 +113,7 @@ func reset() -> void:
 	environment_enabled=true
 
 static func eats(predator: Dictionary, prey: Dictionary) -> bool:
-	return predator.uuid!=prey.uuid and predator.spec.id!=prey.spec.id and DIET.get(predator.spec.shape,[]).has(prey.spec.shape)
+	return predator.uuid!=prey.uuid and predator.spec.id!=prey.spec.id and diet_for(predator.spec).has(prey.spec.shape)
 
 static func dangerous(predator: Dictionary, prey: Dictionary) -> bool:
 	return eats(predator,prey) and not FILTER_FEEDERS.has(predator.spec.shape) and not PRODUCERS.has(prey.spec.shape) and not Behavior.ANCHORED.has(predator.spec.shape)

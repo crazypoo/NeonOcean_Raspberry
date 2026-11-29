@@ -15,6 +15,59 @@ const PROFILES := {
 	"orca":[40.0,1.2,5,-2,28],"whale":[65.0,0.8,3,-2,27],
 	"humpback":[50.0,0.9,3,-2,28],"sperm":[48.0,1.0,4,2,28]
 }
+# Optional species have independent approximate ecological profiles.
+const REGIONAL_PROFILES := {
+	"giant_pacific_octopus":[6,1,4,5,16],
+	"hawaiian_monk_seal":[12,1.1,4,19,29],
+	"pacific_bluefin_tuna":[7,1.4,4,8,27],
+	"japanese_spider_crab":[4,0.8,3,5,18],
+	"atlantic_cod":[3,1,4,2,16],
+	"atlantic_herring":[0.8,1.1,3,3,18],
+	"north_atlantic_right_whale":[50,0.8,3,3,23],
+	"atlantic_goliath_grouper":[6,1,4,20,30],
+	"queen_conch":[1,0.6,2,22,31],
+	"indian_ocean_humpback_dolphin":[14,1.2,4,20,31],
+	"seychelles_anemonefish":[1,1,3,23,30],
+	"seagrass":[1,0.5,1,18,32],
+	"beluga":[16,1.1,4,-2,12],
+	"bowhead_whale":[65,0.8,3,-2,10],
+	"greenland_shark":[20,0.65,4,-2,10],
+	"arctic_cod":[0.7,1,3,-2,7],
+	"ringed_seal":[10,1.1,4,-2,12],
+	"ice_algae":[0.1,0.5,1,-2,4],
+	"leopard_seal":[16,1.2,4,-2,12],
+	"antarctic_silverfish":[0.8,1,3,-2,5],
+	"antarctic_krill":[0.4,1.2,2,-2,5],
+	"giant_squid":[9,1.3,4,2,16],
+	"cold_water_coral":[1,0.5,3,2,15],
+	"kelp":[1.5,0.5,1,4,18]
+}
+const REGIONAL_STOCK_DIET := {
+	"giant_pacific_octopus":["benthos"],
+	"hawaiian_monk_seal":["forage"],
+	"pacific_bluefin_tuna":["forage","krill"],
+	"japanese_spider_crab":["benthos"],
+	"atlantic_cod":["forage","benthos"],
+	"atlantic_herring":["zoo","krill"],
+	"north_atlantic_right_whale":["zoo","krill"],
+	"atlantic_goliath_grouper":["forage","benthos"],
+	"queen_conch":["seaweed"],
+	"indian_ocean_humpback_dolphin":["forage"],
+	"seychelles_anemonefish":["zoo"],
+	"seagrass":[],
+	"beluga":["forage","benthos"],
+	"bowhead_whale":["zoo","krill"],
+	"greenland_shark":["forage"],
+	"arctic_cod":["zoo","krill"],
+	"ringed_seal":["forage","krill"],
+	"ice_algae":[],
+	"leopard_seal":["forage","krill"],
+	"antarctic_silverfish":["zoo","krill"],
+	"antarctic_krill":["phyto"],
+	"giant_squid":["forage"],
+	"cold_water_coral":["zoo"],
+	"kelp":[]
+}
 const STOCK_KEYS=["phyto","zoo","krill","seaweed","forage","benthos"]
 const DEFAULT_STOCKS={"phyto":650.0,"zoo":360.0,"krill":300.0,"seaweed":400.0,"forage":250.0,"benthos":220.0}
 const STOCK_DIET={"zoo":["phyto"],"krill":["phyto"],"shrimp":["phyto","benthos"],"whale":["krill","zoo"],"humpback":["krill","zoo","forage"],"seahorse":["krill","zoo"],"jelly":["krill","zoo"],"fish":["zoo"],"clownfish":["zoo"],"coral":["zoo"],"anemone":["zoo"],"snail":["seaweed"],"hermit":["seaweed","benthos"],"turtle":["seaweed"],"shark":["forage"],"orca":["forage"],"dolphin":["forage"],"seal":["forage"],"pilot":["forage"],"sperm":["forage"],"squid":["forage","krill"],"octopus":["benthos"],"crab":["benthos"],"starfish":["benthos"]}
@@ -52,7 +105,7 @@ func set_flags(value: int) -> void:
 	events_enabled=(value&8)!=0
 
 static func profile(c: Dictionary) -> Array:
-	return PROFILES.get(c.spec.shape,PROFILES["fish"])
+	return REGIONAL_PROFILES.get(c.spec.id,PROFILES.get(c.spec.shape,PROFILES["fish"]))
 static func biomass(c: Dictionary) -> float:
 	return float(profile(c)[0])*(0.35 if c.stage=="juvenile" else 0.85 if c.stage=="elder" else 1.0)*float(c.genome.get("size",1.0))
 static func metabolism(c: Dictionary) -> float:
@@ -180,7 +233,7 @@ func step(sim,eco) -> void:
 		if shape in ["orca","shark","dolphin","seal","pilot","sperm","squid","octopus","crab","starfish"]:
 			demand*=0.55
 		if float(c.satiety)<88.0 and demand>0.0:
-			var options: Array=STOCK_DIET.get(shape,[])
+			var options: Array=REGIONAL_STOCK_DIET.get(c.spec.id,STOCK_DIET.get(shape,[]))
 			for key in options:
 				feed(c,forage(key,demand/float(options.size())))
 		var usage:=metabolism(c)*10.0*sqrt(biomass(c))
@@ -204,6 +257,8 @@ func step(sim,eco) -> void:
 	var counts:=population(sim)
 	var definitions: Dictionary=sim.population_definitions()
 	for sid in definitions:
+		if REGIONAL_PROFILES.has(sid) and not counts.has(sid) and not sim.population_managed.has(sid):
+			continue
 		if int(counts.get(sid,0))==0:
 			extinct[sid]=true
 		else:
@@ -216,7 +271,7 @@ func step(sim,eco) -> void:
 		var offset:=int(clock/120.0)%maxi(1,candidates.size())
 		for j in range(candidates.size()):
 			var sid: String=candidates[(offset+j)%candidates.size()]
-			if sim.population_managed.has(sid) or sim.installed_specs.has(sid) or (not sim.bootstrap_config.is_empty() and not sim.bootstrap_config.get("seedSpecies",[]).has(sid)):
+			if REGIONAL_PROFILES.has(sid) or sim.population_managed.has(sid) or sim.installed_specs.has(sid) or (not sim.bootstrap_config.is_empty() and not sim.bootstrap_config.get("seedSpecies",[]).has(sid)):
 				continue
 			var spec: Dictionary=definitions[sid]
 			var count: int=int(counts.get(sid,0))
