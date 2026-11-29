@@ -700,12 +700,20 @@ func regional_birth_room(sim,c:Dictionary,room:int) -> int:
 	if sim.life.mode!="natural" or sim.bootstrap_config.is_empty():
 		return room
 	var policy:String=sim.habitat_policy
+	if policy=="strict":
+		var thermal:=profile(c)
+		if not sim.regional_available(str(c.spec.id)) or float(sim.ecology.temperature)<float(thermal[3]) or float(sim.ecology.temperature)>float(thermal[4]) or not supports_recruitment(c.spec,sim.ecology):
+			return 0
+		var config:Dictionary=sim.bootstrap_config.get("config",{})
+		var members:Array=FoodWeb.REGIONS.get(config.get("biomeId",""),[])
+		if not members.has(c.spec.id) and (FoodWeb.DIET.has(c.spec.id) or not c.spec.has("trophic") or not FoodWeb.region_spec(str(config.get("biomeId","")),c.spec)):
+			return 0
+		var strict_occupied:int=sim.creatures.size()+sim.life.reserved_count()
+		return 0 if strict_occupied>=95 and int(profile(c)[2])<=2 else room
 	# Fantasy admission is not permission to breed outside a viable habitat.
 	if not sim.ecology.runtime_region_spec(c.spec) or not sim.ecology.habitat.can_reside(c.spec):
 		return 0
-	if not FoodWeb.DIET.has(c.spec.id) and not sim.custom_habitat_allows(c.spec):
-		return 0
-	if policy=="strict" and not sim.regional_available(str(c.spec.id)):
+	if not FoodWeb.DIET.has(c.spec.id) and (not c.spec.has("trophic") or not sim.custom_habitat_allows(c.spec)):
 		return 0
 	var bounds:=thermal_bounds(c,policy)
 	var temp:float=sim.ecology.habitat.temperature_at(c.pos.y,sim.ecology.temperature)
