@@ -404,15 +404,16 @@ def activate_locked(root,world,key,env,world_id="legacy",revision=0,roots=None):
         os.replace(stage,dest)
         sync_dir(releases)
     roots=roots or {world_id:Path(world)}
-    master=roots["legacy"]
+    master=roots.get("legacy",Path(world))
     config_paths=trial_config_paths(master,roots,env)
+    config_scope=hashlib.sha256(canonical({k:str(v.absolute()) for k,v in config_paths.items()})).hexdigest()
     # Estimate actual databases including WAL, not only bundle extraction.
     db_bytes=sum(p.stat().st_size for world_root in roots.values() for p in (world_root/"world.sqlite3",world_root/"world.sqlite3-wal") if p.is_file())
     config_bytes=sum(p.stat().st_size for p in config_paths.values() if p.is_file())
     require(shutil.disk_usage(root).free>=db_bytes*2+config_bytes*2+64*1024*1024,"insufficient world backup space")
     records=backup_world_set(root,roots)
     config_records=backup_trial_configs(root,config_paths)
-    journal={"old":str(old),"new":str(dest),"oldBuild":old_state.get("current",0),"newBuild":m["build"],"worldExisted":records[world_id]["existed"],"worldId":world_id,"worldRevision":revision,"worldBackups":records,"configBackups":config_records}
+    journal={"old":str(old),"new":str(dest),"oldBuild":old_state.get("current",0),"newBuild":m["build"],"worldExisted":records[world_id]["existed"],"worldId":world_id,"worldRevision":revision,"worldBackups":records,"configBackups":config_records,"configScope":config_scope}
     atomic(root/"trial.json",journal)
     state(root,phase=TRIAL,highest=m["build"],candidate=m["build"])
     point(root/"previous",old)
@@ -447,6 +448,7 @@ def rollback_locked(root,world,roots=None,env=None):
             scoped_roots=roots or {j["worldId"]:Path(world)}
             configs=trial_config_paths(scoped_roots.get("legacy",Path(world)),scoped_roots,env if env is not None else os.environ)
             if "configBackups" in j:
+                require(hashlib.sha256(canonical({k:str(v.absolute()) for k,v in configs.items()})).hexdigest()==j.get("configScope"),"trial config roots changed; restore original environment")
                 validate_trial_configs(root,configs,j["configBackups"])
             restore_world_set(root,scoped_roots,j["worldBackups"])
             if "configBackups" in j:
@@ -506,7 +508,8 @@ def launch(root,ble):
     env["NEONOCEAN_RELEASE_ROOT"]=str(root)
     env["NEONOCEAN_MANAGED_RELEASE"]="1"
     # Capability from the installed stable launcher, not the replaceable app.
-    env["NEONOCEAN_LAUNCHER_WORLDSET"]="3"
+    env["NEONOCEAN_LAUNCHER_WORLDSET"]="2"
+    env["NEONOCEAN_LAUNCHER_TRIAL_CONFIG"]="1"
     env["NEONOCEAN_WORLD_ROOT"]=str(world)
     stopping=False
     child=None
