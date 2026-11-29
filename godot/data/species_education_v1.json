@@ -876,8 +876,8 @@
     },
     "species_shorthorn_sculpin": {
       "organization": "HELCOM",
-      "title": "Shorthorn sculpin: HELCOM Red List species information sheet",
-      "url": "https://helcom.fi/wp-content/uploads/2019/08/HELCOM-Red-List-Myoxocephalus-scorpius.pdf",
+      "title": "HELCOM Red List II: Shorthorn sculpin (2024 Baltic assessment)",
+      "url": "https://helcom.fi/wp-content/uploads/2025/12/HELCOM-Red-List-Myoxocephalus-scorpius_II.pdf",
       "role": "species-profile",
       "checkedAt": "2026-11-29",
       "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
@@ -929,6 +929,14 @@
       "role": "species-profile",
       "checkedAt": "2026-11-29",
       "use": "Original concise summary; source used for factual verification; no third-party text or media copied."
+    },
+    "species_garibaldi_protection": {
+      "organization": "Aquarium of the Pacific",
+      "title": "Garibaldi: California harvest protection and population report card",
+      "url": "https://www.aquariumofpacific.org/reportcard/info/garibaldi",
+      "role": "conservation",
+      "checkedAt": "2026-11-29",
+      "use": "Original summary of California-specific harvest rules; not a global extinction assessment."
     }
   },
   "groups": {
@@ -1366,6 +1374,18 @@
           "zh-Hans": "是会在南极大陆繁殖的企鹅之一。",
           "zh-Hant": "是會在南極大陸繁殖的企鵝之一。"
         }
+      },
+      "taxonomySource": "species_adelie_penguin",
+      "factSources": {
+        "habitat": [
+          "species_adelie_penguin"
+        ],
+        "reproduction": [
+          "species_adelie_penguin"
+        ],
+        "curiosity": [
+          "species_adelie_penguin"
+        ]
       }
     },
     "american_lobster": {
@@ -1394,6 +1414,21 @@
           "zh-Hans": "龙虾通过蜕去外骨骼实现生长。",
           "zh-Hant": "龍蝦透過蛻去外骨骼實現生長。"
         }
+      },
+      "taxonomySource": "species_american_lobster",
+      "factSources": {
+        "diet": [
+          "species_american_lobster"
+        ],
+        "reproduction": [
+          "species_american_lobster"
+        ],
+        "lifespan": [
+          "species_american_lobster"
+        ],
+        "curiosity": [
+          "species_american_lobster"
+        ]
       }
     },
     "antarctic_krill": {
@@ -1410,13 +1445,25 @@
         "diet": {
           "en": "Mainly phytoplankton; winter food also includes ice algae.",
           "zh-Hans": "主要吃浮游植物，冬季也吃冰藻。",
-          "zh-Hant": "主要吃浮游植物，冬季也吃冰藻。"
+          "zh-Hant": "主要吃浮遊植物，冬季也吃冰藻。"
         },
         "curiosity": {
           "en": "Adults are about six centimeters long.",
           "zh-Hans": "成年个体体长约6厘米。",
           "zh-Hant": "成年個體體長約6公分。"
         }
+      },
+      "taxonomySource": "species_antarctic_krill",
+      "factSources": {
+        "habitat": [
+          "species_antarctic_krill"
+        ],
+        "diet": [
+          "species_antarctic_krill"
+        ],
+        "curiosity": [
+          "species_antarctic_krill"
+        ]
       }
     },
     "antarctic_silverfish": {
@@ -1429,12 +1476,12 @@
         "habitat": {
           "en": "Lives in the cold Southern Ocean around Antarctica, including waters beneath coastal sea ice.",
           "zh-Hans": "生活在南极周围寒冷的南大洋，包括沿岸海冰下方的水域。",
-          "zh-Hant": "生活在南极周围寒冷的南大洋，包括沿岸海冰下方的水域。"
+          "zh-Hant": "生活在南極周围寒冷的南大洋，包括沿岸海冰下方的水域。"
         },
         "curiosity": {
           "en": "It lives in the water column; body fat helps it stay buoyant even though it has no swim bladder.",
           "zh-Hans": "它生活在水体中层；虽然没有鱼鳔，身体脂肪仍帮助它保持浮力。",
-          "zh-Hant": "它生活在水体中层；虽然没有鱼鳔，身体脂肪仍帮助它保持浮力。"
+          "zh-Hant": "它生活在水体中層；虽然没有魚鳔，身体脂肪仍帮助它保持浮力。"
         }
       },
       "factSources": {
@@ -1471,6 +1518,18 @@
           "zh-Hans": "抗冻蛋白帮助它在冰冷海水中生存。",
           "zh-Hant": "抗凍蛋白幫助牠在冰冷海水中生存。"
         }
+      },
+      "taxonomySource": "species_antarctic_toothfish",
+      "factSources": {
+        "habitat": [
+          "species_antarctic_toothfish"
+        ],
+        "diet": [
+          "species_antarctic_toothfish"
+        ],
+        "curiosity": [
+          "species_antarctic_toothfish"
+        ]
       }
     },
     "arctic_char": {
@@ -1483,22 +1542,22 @@
         "habitat": {
           "en": "Found across northern lakes and coastal seas; some populations move between freshwater and the ocean.",
           "zh-Hans": "分布于北方湖泊和沿岸海域；部分种群会在淡水与海洋之间迁移。",
-          "zh-Hant": "分布于北方湖泊和沿岸海域；部分种群会在淡水与海洋之间迁移。"
+          "zh-Hant": "分布于北方湖泊和沿岸海域；部分種群會在淡水與海洋之间遷移。"
         },
         "reproduction": {
           "en": "Many populations spawn over gravel in autumn; some females spawn every two to three years.",
           "zh-Hans": "许多种群在秋季的砾石底上产卵；部分雌鱼每两到三年繁殖一次。",
-          "zh-Hant": "许多种群在秋季的砾石底上产卵；部分雌鱼每两到三年繁殖一次。"
+          "zh-Hant": "許多種群在秋季的砾石底上產卵；部分雌魚每兩到三年繁殖一次。"
         },
         "lifespan": {
           "en": "Some populations can live for 20 to 40 years.",
           "zh-Hans": "部分种群的寿命可达20至40年。",
-          "zh-Hant": "部分种群的寿命可达20至40年。"
+          "zh-Hant": "部分種群的壽命可達20至40年。"
         },
         "curiosity": {
           "en": "Spawning adults may turn bright red or orange.",
           "zh-Hans": "繁殖期的成鱼可能变成鲜红色或橙色。",
-          "zh-Hant": "繁殖期的成鱼可能变成鲜红色或橙色。"
+          "zh-Hant": "繁殖期的成魚可能變成鲜紅色或橙色。"
         }
       },
       "factSources": {
@@ -1526,17 +1585,17 @@
         "habitat": {
           "en": "A cold-water fish of Arctic and sub-Arctic seas, often living beneath or near sea ice.",
           "zh-Hans": "生活在北极和亚北极冷水海域，常出现在海冰下方或附近。",
-          "zh-Hant": "生活在北极和亚北极冷水海域，常出现在海冰下方或附近。"
+          "zh-Hant": "生活在北極和亚北極冷水海域，常出現在海冰下方或附近。"
         },
         "diet": {
           "en": "Feeds on small crustaceans such as mysids, amphipods and copepods, and may also eat fish.",
           "zh-Hans": "以糠虾、端足类和桡足类等小型甲壳动物为食，也会吃鱼。",
-          "zh-Hant": "以糠虾、端足类和桡足类等小型甲壳动物为食，也会吃鱼。"
+          "zh-Hant": "以糠蝦、端足類和桡足類等小型甲殼动物為食，也會吃魚。"
         },
         "curiosity": {
           "en": "It is an important link in Arctic food webs, feeding larger fish, seals and seabirds.",
           "zh-Hans": "它是北极食物网的重要环节，也是大型鱼类、海豹和海鸟的食物。",
-          "zh-Hant": "它是北极食物网的重要环节，也是大型鱼类、海豹和海鸟的食物。"
+          "zh-Hant": "它是北極食物網的重要环节，也是大型魚類、海豹和海鳥的食物。"
         }
       },
       "factSources": {
@@ -1565,27 +1624,27 @@
         "habitat": {
           "en": "A highly migratory fish of the North Atlantic and adjacent seas.",
           "zh-Hans": "是北大西洋及邻近海域的高度洄游鱼类。",
-          "zh-Hant": "是北大西洋及邻近海域的高度洄游鱼类。"
+          "zh-Hant": "是北大西洋及邻近海域的高度洄遊魚類。"
         },
         "diet": {
           "en": "Adults mainly eat schooling fish such as herring and mackerel; younger fish also eat squid and crustaceans.",
           "zh-Hans": "成鱼主要捕食鲱鱼、鲭鱼等群游鱼类；幼鱼也吃鱿鱼和甲壳动物。",
-          "zh-Hant": "成鱼主要捕食鲱鱼、鲭鱼等群游鱼类；幼鱼也吃鱿鱼和甲壳动物。"
+          "zh-Hant": "成魚主要捕食鯡魚、鯖魚等群遊魚類；幼魚也吃魷魚和甲殼动物。"
         },
         "reproduction": {
           "en": "Many do not spawn until about eight years of age; eggs are fertilized in open water.",
           "zh-Hans": "许多个体约八岁才开始繁殖；卵在开放水域受精。",
-          "zh-Hant": "许多个体约八岁才开始繁殖；卵在开放水域受精。"
+          "zh-Hant": "許多個体約八歲才開始繁殖；卵在開放水域受精。"
         },
         "lifespan": {
           "en": "Can live for 20 years or more.",
           "zh-Hans": "寿命可达20年以上。",
-          "zh-Hant": "寿命可达20年以上。"
+          "zh-Hant": "壽命可達20年以上。"
         },
         "curiosity": {
           "en": "Its torpedo-shaped body is built for powerful, sustained swimming.",
           "zh-Hans": "它的身体呈鱼雷形，适合长时间快速游泳。",
-          "zh-Hant": "它的身体呈鱼雷形，适合长时间快速游泳。"
+          "zh-Hant": "它的身体呈魚雷形，適合長時间快速遊泳。"
         }
       },
       "factSources": {
@@ -1637,6 +1696,24 @@
           "zh-Hans": "大型雌鱼可产数百万枚卵。",
           "zh-Hant": "大型雌魚可產數百萬枚卵。"
         }
+      },
+      "taxonomySource": "species_atlantic_cod",
+      "factSources": {
+        "habitat": [
+          "species_atlantic_cod"
+        ],
+        "diet": [
+          "species_atlantic_cod"
+        ],
+        "reproduction": [
+          "species_atlantic_cod"
+        ],
+        "lifespan": [
+          "species_atlantic_cod"
+        ],
+        "curiosity": [
+          "species_atlantic_cod"
+        ]
       }
     },
     "atlantic_goliath_grouper": {
@@ -1655,6 +1732,15 @@
           "zh-Hans": "大西洋体型最大的硬骨鱼类之一。",
           "zh-Hant": "大西洋體型最大的硬骨魚類之一。"
         }
+      },
+      "taxonomySource": "species_atlantic_goliath_grouper",
+      "factSources": {
+        "habitat": [
+          "species_atlantic_goliath_grouper"
+        ],
+        "curiosity": [
+          "species_atlantic_goliath_grouper"
+        ]
       }
     },
     "atlantic_herring": {
@@ -1688,6 +1774,24 @@
           "zh-Hans": "鱼群产下的卵可以密密麻麻覆盖海底。",
           "zh-Hant": "魚群產下的卵可以密密麻麻覆蓋海底。"
         }
+      },
+      "taxonomySource": "species_atlantic_herring",
+      "factSources": {
+        "habitat": [
+          "species_atlantic_herring"
+        ],
+        "diet": [
+          "species_atlantic_herring"
+        ],
+        "reproduction": [
+          "species_atlantic_herring"
+        ],
+        "lifespan": [
+          "species_atlantic_herring"
+        ],
+        "curiosity": [
+          "species_atlantic_herring"
+        ]
       }
     },
     "atlantic_mackerel": {
@@ -1721,6 +1825,24 @@
           "zh-Hans": "背部具有独特的深色波浪条纹。",
           "zh-Hant": "背部具有獨特的深色波浪條紋。"
         }
+      },
+      "taxonomySource": "species_atlantic_mackerel",
+      "factSources": {
+        "habitat": [
+          "species_atlantic_mackerel"
+        ],
+        "diet": [
+          "species_atlantic_mackerel"
+        ],
+        "reproduction": [
+          "species_atlantic_mackerel"
+        ],
+        "lifespan": [
+          "species_atlantic_mackerel"
+        ],
+        "curiosity": [
+          "species_atlantic_mackerel"
+        ]
       }
     },
     "atlantic_sea_scallop": {
@@ -1754,6 +1876,24 @@
           "zh-Hans": "通过快速开合贝壳游离危险。",
           "zh-Hant": "透過快速開合貝殼游離危險。"
         }
+      },
+      "taxonomySource": "species_atlantic_sea_scallop",
+      "factSources": {
+        "habitat": [
+          "species_atlantic_sea_scallop"
+        ],
+        "diet": [
+          "species_atlantic_sea_scallop"
+        ],
+        "reproduction": [
+          "species_atlantic_sea_scallop"
+        ],
+        "lifespan": [
+          "species_atlantic_sea_scallop"
+        ],
+        "curiosity": [
+          "species_atlantic_sea_scallop"
+        ]
       }
     },
     "bearded_seal": {
@@ -1777,6 +1917,18 @@
           "zh-Hans": "幼崽在哺乳阶段便开始潜水。",
           "zh-Hant": "幼崽在哺乳階段便開始潛水。"
         }
+      },
+      "taxonomySource": "species_bearded_seal",
+      "factSources": {
+        "habitat": [
+          "species_bearded_seal"
+        ],
+        "reproduction": [
+          "species_bearded_seal"
+        ],
+        "curiosity": [
+          "species_bearded_seal"
+        ]
       }
     },
     "beluga": {
@@ -1800,6 +1952,18 @@
           "zh-Hans": "科学家可以根据牙齿的生长层估计年龄。",
           "zh-Hant": "科學家可以根據牙齒的生長層估計年齡。"
         }
+      },
+      "taxonomySource": "species_beluga",
+      "factSources": {
+        "habitat": [
+          "species_beluga"
+        ],
+        "reproduction": [
+          "species_beluga"
+        ],
+        "curiosity": [
+          "species_beluga"
+        ]
       }
     },
     "black_rockfish": {
@@ -1812,17 +1976,17 @@
         "habitat": {
           "en": "Lives around rocky reefs and kelp beds in the North Pacific, from Alaska to Baja California.",
           "zh-Hans": "生活在北太平洋的岩礁和海带林附近，分布从阿拉斯加延伸至下加利福尼亚。",
-          "zh-Hant": "生活在北太平洋的岩礁和海带林附近，分布从阿拉斯加延伸至下加利福尼亚。"
+          "zh-Hant": "生活在北太平洋的岩礁和海帶林附近，分布從阿拉斯加延伸至下加利福尼亚。"
         },
         "lifespan": {
           "en": "Some individuals can live for at least 56 years.",
           "zh-Hans": "部分个体至少可以活到56年。",
-          "zh-Hant": "部分个体至少可以活到56年。"
+          "zh-Hant": "部分個体至少可以活到56年。"
         },
         "curiosity": {
           "en": "Black rockfish often gather in large schools around rocks and kelp.",
           "zh-Hans": "黑岩鱼常在岩石和海带附近聚集成大鱼群。",
-          "zh-Hant": "黑岩鱼常在岩石和海带附近聚集成大鱼群。"
+          "zh-Hant": "黑岩魚常在岩石和海帶附近聚集成大魚群。"
         }
       },
       "factSources": {
@@ -1873,6 +2037,27 @@
           "zh-Hans": "美国《濒危物种法》（ESA）列为濒危。",
           "zh-Hant": "美國《瀕危物種法》（ESA）列為瀕危。"
         }
+      },
+      "taxonomySource": "species_blue_whale",
+      "factSources": {
+        "habitat": [
+          "species_blue_whale"
+        ],
+        "diet": [
+          "species_blue_whale"
+        ],
+        "reproduction": [
+          "species_blue_whale"
+        ],
+        "lifespan": [
+          "species_blue_whale"
+        ],
+        "curiosity": [
+          "species_blue_whale"
+        ],
+        "conservation": [
+          "species_blue_whale"
+        ]
       }
     },
     "bowhead_whale": {
@@ -1901,6 +2086,21 @@
           "zh-Hans": "科学家正在研究它惊人的长寿能力。",
           "zh-Hant": "科學家正在研究牠驚人的長壽能力。"
         }
+      },
+      "taxonomySource": "species_bowhead_whale",
+      "factSources": {
+        "habitat": [
+          "species_bowhead_whale"
+        ],
+        "reproduction": [
+          "species_bowhead_whale"
+        ],
+        "lifespan": [
+          "species_bowhead_whale"
+        ],
+        "curiosity": [
+          "species_bowhead_whale"
+        ]
       }
     },
     "california_sea_lion": {
@@ -1924,6 +2124,18 @@
           "zh-Hans": "哺乳期可接近一年。",
           "zh-Hant": "哺乳期可接近一年。"
         }
+      },
+      "taxonomySource": "species_california_sea_lion",
+      "factSources": {
+        "habitat": [
+          "species_california_sea_lion"
+        ],
+        "reproduction": [
+          "species_california_sea_lion"
+        ],
+        "curiosity": [
+          "species_california_sea_lion"
+        ]
       }
     },
     "california_sheephead": {
@@ -2035,6 +2247,24 @@
           "zh-Hans": "与美洲龙虾不同，它没有大型前螯。",
           "zh-Hant": "與美洲龍蝦不同，牠沒有大型前螯。"
         }
+      },
+      "taxonomySource": "species_caribbean_spiny_lobster",
+      "factSources": {
+        "habitat": [
+          "species_caribbean_spiny_lobster"
+        ],
+        "diet": [
+          "species_caribbean_spiny_lobster"
+        ],
+        "reproduction": [
+          "species_caribbean_spiny_lobster"
+        ],
+        "lifespan": [
+          "species_caribbean_spiny_lobster"
+        ],
+        "curiosity": [
+          "species_caribbean_spiny_lobster"
+        ]
       }
     },
     "chinstrap_penguin": {
@@ -2058,6 +2288,18 @@
           "zh-Hans": "头部下方的黑色细纹像一条帽带。",
           "zh-Hant": "頭部下方的黑色細紋像一條帽帶。"
         }
+      },
+      "taxonomySource": "species_chinstrap_penguin",
+      "factSources": {
+        "habitat": [
+          "species_chinstrap_penguin"
+        ],
+        "diet": [
+          "species_chinstrap_penguin"
+        ],
+        "curiosity": [
+          "species_chinstrap_penguin"
+        ]
       }
     },
     "chum_salmon": {
@@ -2086,6 +2328,21 @@
           "zh-Hans": "产卵后死亡，为河流生态系统补充营养。",
           "zh-Hant": "產卵後死亡，為河流生態系統補充營養。"
         }
+      },
+      "taxonomySource": "species_chum_salmon",
+      "factSources": {
+        "habitat": [
+          "species_chum_salmon"
+        ],
+        "diet": [
+          "species_chum_salmon"
+        ],
+        "reproduction": [
+          "species_chum_salmon"
+        ],
+        "curiosity": [
+          "species_chum_salmon"
+        ]
       }
     },
     "clownfish": {
@@ -2098,21 +2355,11 @@
     },
     "common_octopus": {
       "group": "cephalopod",
-      "kind": "species",
-      "scientificName": "Octopus vulgaris",
-      "source": "species_common_octopus",
-      "taxonomySource": "species_common_octopus",
-      "facts": {
-        "curiosity": {
-          "en": "Its arms have two rows of suckers, and its skin can look warty or smooth.",
-          "zh-Hans": "它的腕上有两排吸盘，皮肤外观可以呈疣状或较平滑。",
-          "zh-Hant": "它的腕上有兩排吸盘，皮肤外觀可以呈疣狀或较平滑。"
-        }
-      },
-      "factSources": {
-        "curiosity": [
-          "species_common_octopus_id"
-        ]
+      "kind": "group",
+      "scopeNote": {
+        "en": "The common name can refer to a complex of closely related octopus species. Geographic origin is needed to select a single scientific name.",
+        "zh-Hans": "“普通章鱼”这一俗名可能指多个近缘物种组成的复合群；需要知道地理来源才能确定具体学名。",
+        "zh-Hant": "「普通章魚」這個俗名可能指多個近緣物種組成的複合群；需要知道地理來源才能確定具體學名。"
       }
     },
     "coral": {
@@ -2149,41 +2396,30 @@
           "zh-Hans": "特殊形状的牙齿帮助它从海水中滤取磷虾。",
           "zh-Hant": "特殊形狀的牙齒幫助牠從海水中濾取磷蝦。"
         }
+      },
+      "taxonomySource": "species_crabeater_seal",
+      "factSources": {
+        "habitat": [
+          "species_crabeater_seal"
+        ],
+        "diet": [
+          "species_crabeater_seal"
+        ],
+        "reproduction": [
+          "species_crabeater_seal"
+        ],
+        "curiosity": [
+          "species_crabeater_seal"
+        ]
       }
     },
     "crown_of_thorns": {
       "group": "echinoderm",
-      "kind": "species",
-      "scientificName": "Acanthaster planci",
-      "source": "species_crown_of_thorns",
-      "taxonomySource": "species_crown_of_thorns",
-      "facts": {
-        "habitat": {
-          "en": "Lives on tropical coral reefs in the Indo-Pacific.",
-          "zh-Hans": "生活在印度洋—太平洋热带珊瑚礁上。",
-          "zh-Hant": "生活在印度洋—太平洋熱帶珊瑚礁上。"
-        },
-        "diet": {
-          "en": "Feeds on living coral tissue.",
-          "zh-Hans": "以活珊瑚的组织为食。",
-          "zh-Hant": "以活珊瑚的組織為食。"
-        },
-        "curiosity": {
-          "en": "When populations grow into outbreaks, these starfish can cause extensive coral loss.",
-          "zh-Hans": "当种群数量暴增时，这种海星可能造成大面积珊瑚损失。",
-          "zh-Hant": "当種群數量暴增時，这種海星可能造成大面积珊瑚损失。"
-        }
-      },
-      "factSources": {
-        "habitat": [
-          "species_crown_of_thorns"
-        ],
-        "diet": [
-          "species_crown_of_thorns"
-        ],
-        "curiosity": [
-          "species_crown_of_thorns"
-        ]
+      "kind": "group",
+      "scopeNote": {
+        "en": "Crown-of-thorns starfish names cover several closely related Acanthaster lineages across different ocean regions. Without a location, this entry stays at group level.",
+        "zh-Hans": "棘冠海星这一名称涉及不同海域的多个近缘 Acanthaster 类群；缺少地理位置时，本条保留为类群资料。",
+        "zh-Hant": "棘冠海星這個名稱涉及不同海域的多個近緣 Acanthaster 類群；缺少地理位置時，本條保留為類群資料。"
       }
     },
     "crystal_krill": {
@@ -2235,17 +2471,22 @@
         "habitat": {
           "en": "Lives in shallow coastal waters across the tropical Indo-West Pacific, where seagrass beds grow.",
           "zh-Hans": "生活在印度洋—西太平洋热带浅海沿岸，常出现在海草床附近。",
-          "zh-Hant": "生活在印度洋—西太平洋热带浅海沿岸，常出现在海草床附近。"
+          "zh-Hant": "生活在印度洋—西太平洋熱帶淺海沿岸，常出現在海草床附近。"
         },
         "diet": {
           "en": "Feeds mainly on seagrass.",
           "zh-Hans": "主要以海草为食。",
-          "zh-Hant": "主要以海草为食。"
+          "zh-Hant": "主要以海草為食。"
         },
         "curiosity": {
           "en": "The dugong is the only living marine mammal that is an obligate herbivore.",
           "zh-Hans": "儒艮是现存唯一完全以植物为食的海洋哺乳动物。",
-          "zh-Hant": "儒艮是现存唯一完全以植物为食的海洋哺乳动物。"
+          "zh-Hant": "儒艮是現存唯一完全以植物為食的海洋哺乳动物。"
+        },
+        "conservation": {
+          "en": "IUCN global category: Vulnerable. CMS also lists the species in Appendix II for international cooperation.",
+          "zh-Hans": "IUCN全球评估等级：易危。CMS也将该物种列入附录II，以促进国际合作。",
+          "zh-Hant": "IUCN全球評估等級：易危。CMS也將該物種列入附錄II，以促進國際合作。"
         }
       },
       "factSources": {
@@ -2256,6 +2497,9 @@
           "species_dugong"
         ],
         "curiosity": [
+          "species_dugong"
+        ],
+        "conservation": [
           "species_dugong"
         ]
       }
@@ -2281,6 +2525,18 @@
           "zh-Hans": "现存体型最大的企鹅。",
           "zh-Hant": "現存體型最大的企鵝。"
         }
+      },
+      "taxonomySource": "species_emperor_penguin",
+      "factSources": {
+        "habitat": [
+          "species_emperor_penguin"
+        ],
+        "reproduction": [
+          "species_emperor_penguin"
+        ],
+        "curiosity": [
+          "species_emperor_penguin"
+        ]
       }
     },
     "european_hake": {
@@ -2298,7 +2554,7 @@
         "curiosity": {
           "en": "It has a large head and strong jaws lined with curved teeth.",
           "zh-Hans": "它的头部较大，强壮的颌部排列着弯曲的牙齿。",
-          "zh-Hant": "它的头部较大，强壮的颌部排列着弯曲的牙齿。"
+          "zh-Hant": "它的頭部较大，强壮的颌部排列著弯曲的牙齒。"
         }
       },
       "factSources": {
@@ -2320,27 +2576,32 @@
         "habitat": {
           "en": "Lives in shallow rocky reefs and kelp beds along the Pacific coast of California and Baja California.",
           "zh-Hans": "生活在加利福尼亚及下加利福尼亚太平洋沿岸的浅水岩礁和海带林中。",
-          "zh-Hant": "生活在加利福尼亚及下加利福尼亚太平洋沿岸的浅水岩礁和海带林中。"
+          "zh-Hant": "生活在加利福尼亚及下加利福尼亚太平洋沿岸的淺水岩礁和海帶林中。"
         },
         "diet": {
           "en": "Feeds on bottom-dwelling invertebrates such as worms, anemones, sponges and crabs.",
           "zh-Hans": "以蠕虫、海葵、海绵和螃蟹等底栖无脊椎动物为食。",
-          "zh-Hant": "以蠕虫、海葵、海绵和螃蟹等底栖无脊椎动物为食。"
+          "zh-Hant": "以蠕蟲、海葵、海綿和螃蟹等底棲無脊椎动物為食。"
         },
         "reproduction": {
           "en": "Males prepare and guard nests of eggs; the eggs hatch after roughly two to three weeks.",
           "zh-Hans": "雄鱼准备并守护卵巢，卵大约两到三周后孵化。",
-          "zh-Hant": "雄鱼准备并守护卵巢，卵大约两到三周后孵化。"
+          "zh-Hant": "雄魚准备並守護卵巢，卵大約兩到三周後孵化。"
         },
         "lifespan": {
           "en": "Some individuals may live for more than 50 years.",
           "zh-Hans": "部分个体可能活过50年。",
-          "zh-Hant": "部分个体可能活过50年。"
+          "zh-Hant": "部分個体可能活過50年。"
         },
         "curiosity": {
           "en": "It is California's official state marine fish and adults are bright orange.",
           "zh-Hans": "它是加利福尼亚州的州海洋鱼类，成鱼呈鲜艳橙色。",
-          "zh-Hant": "它是加利福尼亚州的州海洋鱼类，成鱼呈鲜艳橙色。"
+          "zh-Hant": "它是加利福尼亚州的州海洋魚類，成魚呈鲜艳橙色。"
+        },
+        "conservation": {
+          "en": "In California, removing a garibaldi from state waters requires a special permit; this is a regional harvest rule, not a global extinction category.",
+          "zh-Hans": "在加利福尼亚州水域捕捉加里波第鱼需要特别许可；这是地区性捕捞规定，不是全球灭绝风险等级。",
+          "zh-Hant": "在加利福尼亞州水域捕捉加里波第魚需要特別許可；這是地區性捕撈規定，不是全球滅絕風險等級。"
         }
       },
       "factSources": {
@@ -2358,6 +2619,9 @@
         ],
         "curiosity": [
           "species_garibaldi"
+        ],
+        "conservation": [
+          "species_garibaldi_protection"
         ]
       }
     },
@@ -2371,17 +2635,17 @@
         "habitat": {
           "en": "Breeds on sub-Antarctic islands and the Antarctic Peninsula, usually close to the shore.",
           "zh-Hans": "在亚南极岛屿和南极半岛繁殖，通常靠近海岸。",
-          "zh-Hant": "在亚南极岛屿和南极半岛繁殖，通常靠近海岸。"
+          "zh-Hant": "在亚南極島屿和南極半島繁殖，通常靠近海岸。"
         },
         "reproduction": {
           "en": "Usually lays two eggs; parents share incubation and chick care.",
           "zh-Hans": "通常产下两枚卵，亲鸟共同孵化并照顾幼鸟。",
-          "zh-Hant": "通常产下两枚卵，亲鸟共同孵化并照顾幼鸟。"
+          "zh-Hant": "通常產下兩枚卵，亲鳥共同孵化並照顾幼鳥。"
         },
         "curiosity": {
           "en": "It is the third-largest living penguin and has a bright orange-red bill.",
           "zh-Hans": "它是现存第三大的企鹅，喙呈鲜艳的橙红色。",
-          "zh-Hant": "它是现存第三大的企鹅，喙呈鲜艳的橙红色。"
+          "zh-Hant": "它是現存第三大的企鵝，喙呈鲜艳的橙紅色。"
         }
       },
       "factSources": {
@@ -2410,22 +2674,22 @@
         "habitat": {
           "en": "Lives in cold North Pacific waters, often sheltering in rocky dens and reefs.",
           "zh-Hans": "生活在北太平洋冷水海域，常躲藏在岩石洞穴和礁区。",
-          "zh-Hant": "生活在北太平洋冷水海域，常躲藏在岩石洞穴和礁区。"
+          "zh-Hant": "生活在北太平洋冷水海域，常躲藏在岩石洞穴和礁區。"
         },
         "diet": {
           "en": "Eats crabs, clams, lobsters, fish and other marine animals.",
           "zh-Hans": "捕食螃蟹、蛤类、龙虾、鱼和其他海洋动物。",
-          "zh-Hant": "捕食螃蟹、蛤类、龙虾、鱼和其他海洋动物。"
+          "zh-Hant": "捕食螃蟹、蛤類、龙蝦、魚和其他海洋动物。"
         },
         "lifespan": {
           "en": "Usually lives about three to five years.",
           "zh-Hans": "通常寿命约三至五年。",
-          "zh-Hant": "通常寿命约三至五年。"
+          "zh-Hant": "通常壽命約三至五年。"
         },
         "curiosity": {
           "en": "It can rapidly change the color and texture of its skin to blend into its surroundings.",
           "zh-Hans": "它能迅速改变皮肤颜色和纹理，让自己融入周围环境。",
-          "zh-Hant": "它能迅速改变皮肤颜色和纹理，让自己融入周围环境。"
+          "zh-Hant": "它能迅速改變皮肤顏色和紋理，让自己融入周围环境。"
         }
       },
       "factSources": {
@@ -2453,22 +2717,22 @@
         "habitat": {
           "en": "A deep-ocean squid known from oceanic waters around the world, especially near continental and island slopes.",
           "zh-Hans": "是一种深海鱿鱼，分布于世界各地的远洋水域，尤其是大陆坡和岛屿坡附近。",
-          "zh-Hant": "是一种深海鱿鱼，分布于世界各地的远洋水域，尤其是大陆坡和岛屿坡附近。"
+          "zh-Hant": "是一種深海魷魚，分布于世界各地的遠洋水域，尤其是大陸坡和島屿坡附近。"
         },
         "diet": {
           "en": "Stomach contents indicate that it eats deep-water fish and other squid.",
           "zh-Hans": "胃内容物显示它会吃深水鱼类和其他鱿鱼。",
-          "zh-Hant": "胃内容物显示它会吃深水鱼类和其他鱿鱼。"
+          "zh-Hant": "胃內容物显示它會吃深水魚類和其他魷魚。"
         },
         "lifespan": {
           "en": "Evidence suggests a life span of no more than about five years.",
           "zh-Hans": "现有证据提示其寿命不超过约五年。",
-          "zh-Hant": "现有证据提示其寿命不超过约五年。"
+          "zh-Hant": "現有证據提示其壽命不超過約五年。"
         },
         "curiosity": {
           "en": "Live giant squid are rarely seen; the longest recorded total length is about 13 metres.",
           "zh-Hans": "活体巨型鱿鱼极少被观察到；有记录的最大总长度约13米。",
-          "zh-Hant": "活体巨型鱿鱼极少被观察到；有记录的最大总长度约13米。"
+          "zh-Hant": "活体巨型魷魚極少被觀察到；有記錄的最大总長度約13米。"
         }
       },
       "factSources": {
@@ -2496,17 +2760,17 @@
         "habitat": {
           "en": "Native to tropical Indo-West Pacific coasts; juveniles use estuaries, lagoons and mangroves.",
           "zh-Hans": "原生于印度洋—西太平洋热带沿岸；幼体会利用河口、潟湖和红树林。",
-          "zh-Hant": "原生于印度洋—西太平洋热带沿岸；幼体会利用河口、潟湖和红树林。"
+          "zh-Hant": "原生于印度洋—西太平洋熱帶沿岸；幼体會利用河口、潟湖和紅樹林。"
         },
         "reproduction": {
           "en": "Adults move offshore to mature and reproduce on sandy or muddy-sand bottoms.",
           "zh-Hans": "成体会移向外海，在沙质或泥沙质海底成熟和繁殖。",
-          "zh-Hant": "成体会移向外海，在沙质或泥沙质海底成熟和繁殖。"
+          "zh-Hant": "成体會移向外海，在沙质或泥沙质海底成熟和繁殖。"
         },
         "curiosity": {
           "en": "Its dark and pale body bands give it the name tiger prawn.",
           "zh-Hans": "身体上的深浅条纹让它得名“虎虾”。",
-          "zh-Hant": "身体上的深浅条纹让它得名“虎虾”。"
+          "zh-Hant": "身体上的深淺條紋让它得名“虎蝦”。"
         }
       },
       "factSources": {
@@ -2531,17 +2795,17 @@
         "habitat": {
           "en": "Adults live around clear lagoons and seaward reefs; juveniles may use estuaries.",
           "zh-Hans": "成鱼生活在清澈潟湖和外海礁区；幼鱼也可能利用河口。",
-          "zh-Hant": "成鱼生活在清澈潟湖和外海礁区；幼鱼也可能利用河口。"
+          "zh-Hant": "成魚生活在清澈潟湖和外海礁區；幼魚也可能利用河口。"
         },
         "diet": {
           "en": "Adults feed on crustaceans and fishes, often at night.",
           "zh-Hans": "成鱼捕食甲壳动物和鱼类，常在夜间觅食。",
-          "zh-Hant": "成鱼捕食甲壳动物和鱼类，常在夜间觅食。"
+          "zh-Hant": "成魚捕食甲殼动物和魚類，常在夜间覓食。"
         },
         "curiosity": {
           "en": "It is the largest trevally species found in Australian waters.",
           "zh-Hans": "它是澳大利亚水域中体型最大的鲹类之一。",
-          "zh-Hant": "它是澳大利亚水域中体型最大的鲹类之一。"
+          "zh-Hant": "它是澳大利亚水域中体型最大的鲹類之一。"
         }
       },
       "factSources": {
@@ -2587,6 +2851,24 @@
           "zh-Hans": "幼崽通过叫声帮助母亲找到自己。",
           "zh-Hant": "幼崽透過叫聲幫助母親找到自己。"
         }
+      },
+      "taxonomySource": "species_gray_seal",
+      "factSources": {
+        "habitat": [
+          "species_gray_seal"
+        ],
+        "diet": [
+          "species_gray_seal"
+        ],
+        "reproduction": [
+          "species_gray_seal"
+        ],
+        "lifespan": [
+          "species_gray_seal"
+        ],
+        "curiosity": [
+          "species_gray_seal"
+        ]
       }
     },
     "green_sea_turtle": {
@@ -2620,6 +2902,24 @@
           "zh-Hans": "名字中的绿色指脂肪颜色，而不是龟壳颜色。",
           "zh-Hant": "名字中的綠色指脂肪顏色，而不是龜殼顏色。"
         }
+      },
+      "taxonomySource": "species_green_sea_turtle",
+      "factSources": {
+        "habitat": [
+          "species_green_sea_turtle"
+        ],
+        "diet": [
+          "species_green_sea_turtle"
+        ],
+        "reproduction": [
+          "species_green_sea_turtle"
+        ],
+        "lifespan": [
+          "species_green_sea_turtle"
+        ],
+        "curiosity": [
+          "species_green_sea_turtle"
+        ]
       }
     },
     "greenland_shark": {
@@ -2632,17 +2932,17 @@
         "habitat": {
           "en": "Lives in cold Arctic and North Atlantic waters and can dive to great depths.",
           "zh-Hans": "生活在北极和北大西洋冷水海域，也能潜入很深的水层。",
-          "zh-Hant": "生活在北极和北大西洋冷水海域，也能潜入很深的水层。"
+          "zh-Hant": "生活在北極和北大西洋冷水海域，也能潛入很深的水層。"
         },
         "lifespan": {
           "en": "Eye-lens radiocarbon studies estimate that some may live for centuries; the exact ages remain uncertain.",
           "zh-Hans": "眼睛晶状体的放射性碳研究估计部分个体可能活数百年，但具体年龄仍有不确定性。",
-          "zh-Hant": "眼睛晶状体的放射性碳研究估计部分个体可能活数百年，但具体年龄仍有不确定性。"
+          "zh-Hant": "眼睛晶狀体的放射性碳研究估计部分個体可能活數百年，但具体年齡仍有不确定性。"
         },
         "curiosity": {
           "en": "It grows very slowly, often less than one centimetre per year.",
           "zh-Hans": "它生长非常缓慢，通常每年不足一厘米。",
-          "zh-Hant": "它生长非常缓慢，通常每年不足一厘米。"
+          "zh-Hant": "它生長非常緩慢，通常每年不足一厘米。"
         }
       },
       "factSources": {
@@ -2688,6 +2988,24 @@
           "zh-Hans": "身体两侧各有一块像拇指印的深色斑纹。",
           "zh-Hant": "身體兩側各有一塊像拇指印的深色斑紋。"
         }
+      },
+      "taxonomySource": "species_haddock",
+      "factSources": {
+        "habitat": [
+          "species_haddock"
+        ],
+        "diet": [
+          "species_haddock"
+        ],
+        "reproduction": [
+          "species_haddock"
+        ],
+        "lifespan": [
+          "species_haddock"
+        ],
+        "curiosity": [
+          "species_haddock"
+        ]
       }
     },
     "harbor_porpoise": {
@@ -2711,6 +3029,18 @@
           "zh-Hans": "水下噪音可能妨碍它们交流。",
           "zh-Hant": "水下噪音可能妨礙牠們交流。"
         }
+      },
+      "taxonomySource": "species_harbor_porpoise",
+      "factSources": {
+        "habitat": [
+          "species_harbor_porpoise"
+        ],
+        "reproduction": [
+          "species_harbor_porpoise"
+        ],
+        "curiosity": [
+          "species_harbor_porpoise"
+        ]
       }
     },
     "harp_seal": {
@@ -2744,6 +3074,24 @@
           "zh-Hans": "幼崽在哺乳期间积累保温脂肪。",
           "zh-Hant": "幼崽在哺乳期間累積保溫脂肪。"
         }
+      },
+      "taxonomySource": "species_harp_seal",
+      "factSources": {
+        "habitat": [
+          "species_harp_seal"
+        ],
+        "diet": [
+          "species_harp_seal"
+        ],
+        "reproduction": [
+          "species_harp_seal"
+        ],
+        "lifespan": [
+          "species_harp_seal"
+        ],
+        "curiosity": [
+          "species_harp_seal"
+        ]
       }
     },
     "hawaiian_monk_seal": {
@@ -2777,6 +3125,24 @@
           "zh-Hans": "美国ESA列为濒危。",
           "zh-Hant": "美國ESA列為瀕危。"
         }
+      },
+      "taxonomySource": "species_hawaiian_monk_seal",
+      "factSources": {
+        "habitat": [
+          "species_hawaiian_monk_seal"
+        ],
+        "reproduction": [
+          "species_hawaiian_monk_seal"
+        ],
+        "lifespan": [
+          "species_hawaiian_monk_seal"
+        ],
+        "curiosity": [
+          "species_hawaiian_monk_seal"
+        ],
+        "conservation": [
+          "species_hawaiian_monk_seal"
+        ]
       }
     },
     "hawksbill_turtle": {
@@ -2810,6 +3176,24 @@
           "zh-Hans": "海绵是这种海龟特别重要的食物。",
           "zh-Hant": "海綿是這種海龜特別重要的食物。"
         }
+      },
+      "taxonomySource": "species_hawksbill_turtle",
+      "factSources": {
+        "habitat": [
+          "species_hawksbill_turtle"
+        ],
+        "diet": [
+          "species_hawksbill_turtle"
+        ],
+        "reproduction": [
+          "species_hawksbill_turtle"
+        ],
+        "lifespan": [
+          "species_hawksbill_turtle"
+        ],
+        "curiosity": [
+          "species_hawksbill_turtle"
+        ]
       }
     },
     "hermit_crab": {
@@ -2826,17 +3210,17 @@
         "habitat": {
           "en": "Lives in the North Atlantic, often near the edge of Arctic pack ice.",
           "zh-Hans": "生活在北大西洋，常出现在北极浮冰边缘附近。",
-          "zh-Hant": "生活在北大西洋，常出现在北极浮冰边缘附近。"
+          "zh-Hant": "生活在北大西洋，常出現在北極浮冰邊缘附近。"
         },
         "lifespan": {
           "en": "May live for up to about 32 years.",
           "zh-Hans": "寿命可达约32年。",
-          "zh-Hant": "寿命可达约32年。"
+          "zh-Hant": "壽命可達約32年。"
         },
         "reproduction": {
           "en": "Females generally reach maturity at about four to six years of age.",
           "zh-Hans": "雌性通常在四至六岁左右达到性成熟。",
-          "zh-Hant": "雌性通常在四至六岁左右达到性成熟。"
+          "zh-Hant": "雌性通常在四至六歲左右達到性成熟。"
         },
         "curiosity": {
           "en": "Adult males have an inflatable nasal hood used in display and competition.",
@@ -2880,6 +3264,18 @@
           "zh-Hans": "母鲸和幼鲸常用胸鳍互相接触。",
           "zh-Hant": "母鯨和幼鯨常用胸鰭互相接觸。"
         }
+      },
+      "taxonomySource": "species_humpback_whale",
+      "factSources": {
+        "habitat": [
+          "species_humpback_whale"
+        ],
+        "reproduction": [
+          "species_humpback_whale"
+        ],
+        "curiosity": [
+          "species_humpback_whale"
+        ]
       }
     },
     "humphead_wrasse": {
@@ -2892,17 +3288,22 @@
         "habitat": {
           "en": "Lives on tropical Indo-Pacific coral reefs, including steep outer reef slopes and lagoon reefs.",
           "zh-Hans": "生活在印度洋—太平洋热带珊瑚礁，包括陡峭的外礁坡和潟湖礁。",
-          "zh-Hant": "生活在印度洋—太平洋热带珊瑚礁，包括陡峭的外礁坡和潟湖礁。"
+          "zh-Hant": "生活在印度洋—太平洋熱帶珊瑚礁，包括陡峭的外礁坡和潟湖礁。"
         },
         "diet": {
           "en": "Feeds on mollusks, fishes, sea urchins, crustaceans and other invertebrates.",
           "zh-Hans": "以软体动物、鱼、海胆、甲壳动物和其他无脊椎动物为食。",
-          "zh-Hant": "以软体动物、鱼、海胆、甲壳动物和其他无脊椎动物为食。"
+          "zh-Hant": "以軟体动物、魚、海胆、甲殼动物和其他無脊椎动物為食。"
         },
         "curiosity": {
           "en": "Adults develop a prominent hump on the forehead; juveniles look very different.",
           "zh-Hans": "成鱼额头会长出明显的隆起；幼鱼的外观与成鱼差别很大。",
-          "zh-Hant": "成鱼额头会长出明显的隆起；幼鱼的外观与成鱼差别很大。"
+          "zh-Hant": "成魚额頭會長出明显的隆起；幼魚的外觀與成魚差别很大。"
+        },
+        "conservation": {
+          "en": "International trade is regulated under CITES Appendix II; this controls trade and is not an IUCN threat category.",
+          "zh-Hans": "该物种的国际贸易受到CITES附录II管制；这是贸易管制，不是IUCN受威胁等级。",
+          "zh-Hant": "該物種的國際貿易受到CITES附錄II管制；這是貿易管制，不是IUCN受威脅等級。"
         }
       },
       "factSources": {
@@ -2914,12 +3315,15 @@
         ],
         "curiosity": [
           "species_humphead_wrasse"
+        ],
+        "conservation": [
+          "species_humphead_wrasse_cites"
         ]
       },
       "taxonomyNote": {
         "en": "Current accepted name: Crassilabrus undulatus. Older sources commonly use Cheilinus undulatus.",
         "zh-Hans": "目前接受的学名为 Crassilabrus undulatus；较早资料常使用 Cheilinus undulatus。",
-        "zh-Hant": "目前接受的学名为 Crassilabrus undulatus；较早资料常使用 Cheilinus undulatus。"
+        "zh-Hant": "目前接受的學名為 Crassilabrus undulatus；较早資料常使用 Cheilinus undulatus。"
       }
     },
     "ice_algae": {
@@ -2936,17 +3340,17 @@
         "habitat": {
           "en": "A coastal, open-water fish of the tropical Indo-West Pacific, commonly found in shallow seas.",
           "zh-Hans": "是印度洋—西太平洋热带海域的沿岸中上层鱼类，常见于浅海。",
-          "zh-Hant": "是印度洋—西太平洋热带海域的沿岸中上层鱼类，常见于浅海。"
+          "zh-Hant": "是印度洋—西太平洋熱帶海域的沿岸中上層魚類，常见于淺海。"
         },
         "diet": {
           "en": "Feeds mainly on plankton, including small crustacean larvae and fish larvae.",
           "zh-Hans": "主要以浮游生物为食，包括小型甲壳动物幼体和鱼类幼体。",
-          "zh-Hant": "主要以浮游生物为食，包括小型甲壳动物幼体和鱼类幼体。"
+          "zh-Hant": "主要以浮遊生物為食，包括小型甲殼动物幼体和魚類幼体。"
         },
         "curiosity": {
           "en": "Often forms large schools in coastal waters.",
           "zh-Hans": "常在沿岸水域形成大型鱼群。",
-          "zh-Hant": "常在沿岸水域形成大型鱼群。"
+          "zh-Hant": "常在沿岸水域形成大型魚群。"
         }
       },
       "factSources": {
@@ -2975,12 +3379,17 @@
         "habitat": {
           "en": "Lives in shallow coastal waters of the western Indian Ocean, including bays and estuaries.",
           "zh-Hans": "生活在西印度洋的浅海沿岸水域，包括海湾和河口。",
-          "zh-Hant": "生活在西印度洋的浅海沿岸水域，包括海湾和河口。"
+          "zh-Hant": "生活在西印度洋的淺海沿岸水域，包括海湾和河口。"
         },
         "curiosity": {
           "en": "Its back has a noticeable hump below the dorsal fin and adults are often dark slate-grey.",
           "zh-Hans": "它的背部在背鳍下方有明显隆起，成体常呈深灰色。",
-          "zh-Hant": "它的背部在背鳍下方有明显隆起，成体常呈深灰色。"
+          "zh-Hant": "它的背部在背鰭下方有明显隆起，成体常呈深灰色。"
+        },
+        "conservation": {
+          "en": "IUCN global category: Endangered. The latest assessment was made in 2022 and published in 2023.",
+          "zh-Hans": "IUCN全球评估等级：濒危。最近一次评估于2022年进行，并于2023年发布。",
+          "zh-Hant": "IUCN全球評估等級：瀕危。最近一次評估於2022年進行，並於2023年發布。"
         }
       },
       "factSources": {
@@ -2989,6 +3398,9 @@
         ],
         "curiosity": [
           "species_indian_ocean_humpback_dolphin_profile"
+        ],
+        "conservation": [
+          "species_indian_ocean_humpback_dolphin"
         ]
       }
     },
@@ -3002,17 +3414,17 @@
         "habitat": {
           "en": "Lives on sandy and muddy seabeds in the Pacific around Japan, at depths of roughly 20 to 500 metres.",
           "zh-Hans": "生活在日本周围太平洋的沙质和泥质海底，水深约20至500米。",
-          "zh-Hant": "生活在日本周围太平洋的沙质和泥质海底，水深约20至500米。"
+          "zh-Hant": "生活在日本周围太平洋的沙质和泥质海底，水深約20至500米。"
         },
         "diet": {
           "en": "An omnivore that eats plant material, carcasses and various bottom-dwelling animals.",
           "zh-Hans": "属于杂食动物，会吃植物性物质、动物尸体和多种底栖动物。",
-          "zh-Hant": "属于杂食动物，会吃植物性物质、动物尸体和多种底栖动物。"
+          "zh-Hant": "屬于杂食动物，會吃植物性物质、动物尸体和多種底棲动物。"
         },
         "curiosity": {
           "en": "It is the largest living arthropod by leg span; it can camouflage its shell with sponges and algae.",
           "zh-Hans": "按足展计算，它是现存最大的节肢动物；还能用海绵和藻类伪装甲壳。",
-          "zh-Hant": "按足展计算，它是现存最大的节肢动物；还能用海绵和藻类伪装甲壳。"
+          "zh-Hant": "按足展计算，它是現存最大的节肢动物；還能用海綿和藻類伪装甲殼。"
         }
       },
       "factSources": {
@@ -3065,6 +3477,21 @@
           "zh-Hans": "不同个体可能偏好不同的猎物。",
           "zh-Hant": "不同個體可能偏好不同的獵物。"
         }
+      },
+      "taxonomySource": "species_leopard_seal",
+      "factSources": {
+        "habitat": [
+          "species_leopard_seal"
+        ],
+        "diet": [
+          "species_leopard_seal"
+        ],
+        "reproduction": [
+          "species_leopard_seal"
+        ],
+        "curiosity": [
+          "species_leopard_seal"
+        ]
       }
     },
     "longnose_butterflyfish": {
@@ -3092,6 +3519,18 @@
           "zh-Hans": "属于白血冰鱼类群。",
           "zh-Hant": "屬於白血冰魚類群。"
         }
+      },
+      "taxonomySource": "species_mackerel_icefish",
+      "factSources": {
+        "habitat": [
+          "species_mackerel_icefish"
+        ],
+        "diet": [
+          "species_mackerel_icefish"
+        ],
+        "curiosity": [
+          "species_mackerel_icefish"
+        ]
       }
     },
     "marine_diatoms": {
@@ -3116,17 +3555,17 @@
         "habitat": {
           "en": "Lives in a range of hard-bottom habitats, from reef flats to seaward coral reefs.",
           "zh-Hans": "生活在多种硬质海底环境，从礁坪到外海珊瑚礁都有分布。",
-          "zh-Hant": "生活在多种硬质海底环境，从礁坪到外海珊瑚礁都有分布。"
+          "zh-Hant": "生活在多種硬质海底环境，從礁坪到外海珊瑚礁都有分布。"
         },
         "diet": {
           "en": "Feeds on algae, sponges and other bottom-dwelling invertebrates.",
           "zh-Hans": "以藻类、海绵和其他底栖无脊椎动物为食。",
-          "zh-Hant": "以藻类、海绵和其他底栖无脊椎动物为食。"
+          "zh-Hant": "以藻類、海綿和其他底棲無脊椎动物為食。"
         },
         "curiosity": {
           "en": "It is the only living species in the family Zanclidae.",
           "zh-Hans": "它是镰鱼科中唯一现存的物种。",
-          "zh-Hant": "它是镰鱼科中唯一现存的物种。"
+          "zh-Hant": "它是镰魚科中唯一現存的物種。"
         }
       },
       "factSources": {
@@ -3151,27 +3590,32 @@
         "habitat": {
           "en": "Lives in Arctic waters and migrates with the seasonal movement of sea ice.",
           "zh-Hans": "生活在北极海域，并随海冰季节性变化迁徙。",
-          "zh-Hant": "生活在北极海域，并随海冰季节性变化迁徙。"
+          "zh-Hant": "生活在北極海域，並隨海冰季节性變化遷徙。"
         },
         "diet": {
           "en": "Feeds on Arctic fish, squid and shrimp, often near the seabed.",
           "zh-Hans": "以北极鱼类、鱿鱼和虾为食，常在靠近海底的水域觅食。",
-          "zh-Hant": "以北极鱼类、鱿鱼和虾为食，常在靠近海底的水域觅食。"
+          "zh-Hant": "以北極魚類、魷魚和蝦為食，常在靠近海底的水域覓食。"
         },
         "reproduction": {
           "en": "After about 13 to 16 months of pregnancy, females usually give birth to one calf.",
           "zh-Hans": "妊娠约13至16个月后，雌性通常产下一只幼鲸。",
-          "zh-Hant": "妊娠约13至16个月后，雌性通常产下一只幼鲸。"
+          "zh-Hant": "妊娠約13至16個月後，雌性通常產下一只幼鯨。"
         },
         "lifespan": {
           "en": "May live for up to about 50 years.",
           "zh-Hans": "寿命可达约50年。",
-          "zh-Hant": "寿命可达约50年。"
+          "zh-Hant": "壽命可達約50年。"
         },
         "curiosity": {
           "en": "The long spiral tusk is an enlarged tooth, usually found in males.",
           "zh-Hans": "长长的螺旋“长角”其实是一颗增大的牙齿，通常出现在雄性身上。",
-          "zh-Hant": "长长的螺旋“长角”其实是一颗增大的牙齿，通常出现在雄性身上。"
+          "zh-Hant": "長長的螺旋“長角”其實是一颗增大的牙齒，通常出現在雄性身上。"
+        },
+        "conservation": {
+          "en": "Protected throughout its range under the U.S. Marine Mammal Protection Act; also listed in CITES Appendix II. These are legal protections, not an IUCN category.",
+          "zh-Hans": "在其整个分布范围内受到美国《海洋哺乳动物保护法》保护；也列入CITES附录II。这些是法律保护措施，不是IUCN等级。",
+          "zh-Hant": "在其整個分布範圍內受到美國《海洋哺乳動物保護法》保護；也列入CITES附錄II。這些是法律保護措施，不是IUCN等級。"
         }
       },
       "factSources": {
@@ -3188,6 +3632,9 @@
           "species_narwhal"
         ],
         "curiosity": [
+          "species_narwhal"
+        ],
+        "conservation": [
           "species_narwhal"
         ]
       }
@@ -3217,6 +3664,18 @@
           "zh-Hans": "季节性迁徙连接觅食海域和育幼海域。",
           "zh-Hant": "季節性遷徙連接覓食海域和育幼海域。"
         }
+      },
+      "taxonomySource": "species_north_atlantic_right_whale",
+      "factSources": {
+        "habitat": [
+          "species_north_atlantic_right_whale"
+        ],
+        "lifespan": [
+          "species_north_atlantic_right_whale"
+        ],
+        "curiosity": [
+          "species_north_atlantic_right_whale"
+        ]
       }
     },
     "northern_shrimp": {
@@ -3229,17 +3688,22 @@
         "habitat": {
           "en": "Lives on soft muddy or clay seabeds in cold North Atlantic and North Pacific waters.",
           "zh-Hans": "生活在北大西洋和北太平洋冷水海域的软泥或黏土海底。",
-          "zh-Hant": "生活在北大西洋和北太平洋冷水海域的软泥或黏土海底。"
+          "zh-Hant": "生活在北大西洋和北太平洋冷水海域的軟泥或黏土海底。"
         },
         "diet": {
           "en": "Feeds on small planktonic animals such as copepods and krill.",
           "zh-Hans": "以桡足类和磷虾等小型浮游动物为食。",
-          "zh-Hant": "以桡足类和磷虾等小型浮游动物为食。"
+          "zh-Hant": "以桡足類和磷蝦等小型浮遊动物為食。"
         },
         "reproduction": {
           "en": "Females carry fertilized eggs attached beneath the body until they hatch.",
           "zh-Hans": "雌虾会把受精卵附着在身体下方，直到孵化。",
-          "zh-Hant": "雌虾会把受精卵附着在身体下方，直到孵化。"
+          "zh-Hant": "雌蝦會把受精卵附著在身体下方，直到孵化。"
+        },
+        "conservation": {
+          "en": "The U.S. Atlantic commercial fishery has been under a moratorium since 2014 because of depleted stock. NOAA says the stock is not currently subject to overfishing; this is a regional fishery measure, not a global IUCN category.",
+          "zh-Hans": "美国大西洋商业渔业因种群数量下降，自2014年起实施禁捕。NOAA指出该种群目前并未处于过度捕捞状态；这是地区性渔业措施，不是全球IUCN等级。",
+          "zh-Hant": "美國大西洋商業漁業因族群數量下降，自2014年起實施禁捕。NOAA指出該族群目前並未處於過度捕撈狀態；這是地區性漁業措施，不是全球IUCN等級。"
         }
       },
       "factSources": {
@@ -3250,6 +3714,9 @@
           "species_northern_shrimp"
         ],
         "reproduction": [
+          "species_northern_shrimp"
+        ],
+        "conservation": [
           "species_northern_shrimp"
         ]
       }
@@ -3290,6 +3757,27 @@
           "zh-Hans": "美国ESA列为受威胁。",
           "zh-Hant": "美國ESA列為受威脅。"
         }
+      },
+      "taxonomySource": "species_oceanic_manta",
+      "factSources": {
+        "habitat": [
+          "species_oceanic_manta"
+        ],
+        "diet": [
+          "species_oceanic_manta"
+        ],
+        "reproduction": [
+          "species_oceanic_manta"
+        ],
+        "lifespan": [
+          "species_oceanic_manta"
+        ],
+        "curiosity": [
+          "species_oceanic_manta"
+        ],
+        "conservation": [
+          "species_oceanic_manta"
+        ]
       }
     },
     "octopus": {
@@ -3327,6 +3815,24 @@
           "zh-Hans": "不同虎鲸种群擅长捕食不同猎物。",
           "zh-Hant": "不同虎鯨族群擅長捕食不同獵物。"
         }
+      },
+      "taxonomySource": "species_orca",
+      "factSources": {
+        "habitat": [
+          "species_orca"
+        ],
+        "diet": [
+          "species_orca"
+        ],
+        "reproduction": [
+          "species_orca"
+        ],
+        "lifespan": [
+          "species_orca"
+        ],
+        "curiosity": [
+          "species_orca"
+        ]
       }
     },
     "pacific_bluefin_tuna": {
@@ -3355,6 +3861,21 @@
           "zh-Hans": "一列黄色小鳍是辨认这种金枪鱼的特征之一。",
           "zh-Hant": "一列黃色小鰭是辨認這種鮪魚的特徵之一。"
         }
+      },
+      "taxonomySource": "species_pacific_bluefin_tuna",
+      "factSources": {
+        "habitat": [
+          "species_pacific_bluefin_tuna"
+        ],
+        "diet": [
+          "species_pacific_bluefin_tuna"
+        ],
+        "lifespan": [
+          "species_pacific_bluefin_tuna"
+        ],
+        "curiosity": [
+          "species_pacific_bluefin_tuna"
+        ]
       }
     },
     "pacific_halibut": {
@@ -3388,6 +3909,24 @@
           "zh-Hans": "成年个体的两只眼睛都位于身体上侧。",
           "zh-Hant": "成年個體的兩隻眼睛都位於身體上側。"
         }
+      },
+      "taxonomySource": "species_pacific_halibut",
+      "factSources": {
+        "habitat": [
+          "species_pacific_halibut"
+        ],
+        "diet": [
+          "species_pacific_halibut"
+        ],
+        "reproduction": [
+          "species_pacific_halibut"
+        ],
+        "lifespan": [
+          "species_pacific_halibut"
+        ],
+        "curiosity": [
+          "species_pacific_halibut"
+        ]
       }
     },
     "pacific_sardine": {
@@ -3404,7 +3943,7 @@
         "diet": {
           "en": "Plankton.",
           "zh-Hans": "浮游生物。",
-          "zh-Hant": "浮游生物。"
+          "zh-Hant": "浮遊生物。"
         },
         "reproduction": {
           "en": "Releases eggs multiple times each spawning season.",
@@ -3421,6 +3960,24 @@
           "zh-Hans": "常在近水面形成密集鱼群。",
           "zh-Hant": "常在近水面形成密集魚群。"
         }
+      },
+      "taxonomySource": "species_pacific_sardine",
+      "factSources": {
+        "habitat": [
+          "species_pacific_sardine"
+        ],
+        "diet": [
+          "species_pacific_sardine"
+        ],
+        "reproduction": [
+          "species_pacific_sardine"
+        ],
+        "lifespan": [
+          "species_pacific_sardine"
+        ],
+        "curiosity": [
+          "species_pacific_sardine"
+        ]
       }
     },
     "pacific_white_sided_dolphin": {
@@ -3449,6 +4006,21 @@
           "zh-Hans": "通常生活在外海，而非紧邻陆地的水域。",
           "zh-Hant": "通常生活在外海，而非緊鄰陸地的水域。"
         }
+      },
+      "taxonomySource": "species_pacific_white_sided_dolphin",
+      "factSources": {
+        "habitat": [
+          "species_pacific_white_sided_dolphin"
+        ],
+        "reproduction": [
+          "species_pacific_white_sided_dolphin"
+        ],
+        "lifespan": [
+          "species_pacific_white_sided_dolphin"
+        ],
+        "curiosity": [
+          "species_pacific_white_sided_dolphin"
+        ]
       }
     },
     "phytoplankton": {
@@ -3469,17 +4041,17 @@
         "habitat": {
           "en": "Lives in clear, shallow water around Indian Ocean coral reefs.",
           "zh-Hans": "生活在印度洋珊瑚礁周围清澈的浅水区。",
-          "zh-Hant": "生活在印度洋珊瑚礁周围清澈的浅水区。"
+          "zh-Hant": "生活在印度洋珊瑚礁周围清澈的淺水區。"
         },
         "diet": {
           "en": "An herbivore that grazes mainly on algae.",
           "zh-Hans": "它是草食性鱼类，主要啃食藻类。",
-          "zh-Hant": "它是草食性鱼类，主要啃食藻类。"
+          "zh-Hant": "它是草食性魚類，主要啃食藻類。"
         },
         "curiosity": {
           "en": "Adults are often solitary and territorial, with a vivid powder-blue body.",
           "zh-Hans": "成鱼常独自活动并具有领地性，身体呈鲜明的粉蓝色。",
-          "zh-Hant": "成鱼常独自活动并具有领地性，身体呈鲜明的粉蓝色。"
+          "zh-Hant": "成魚常独自活动並具有领地性，身体呈鲜明的粉藍色。"
         }
       },
       "factSources": {
@@ -3504,22 +4076,22 @@
         "habitat": {
           "en": "Lives near the bottom of warm western Atlantic coral reefs.",
           "zh-Hans": "生活在西大西洋温暖珊瑚礁的近底层水域。",
-          "zh-Hant": "生活在西大西洋温暖珊瑚礁的近底层水域。"
+          "zh-Hant": "生活在西大西洋溫暖珊瑚礁的近底層水域。"
         },
         "diet": {
           "en": "Feeds mainly on sponges, with algae and other small invertebrates also eaten.",
           "zh-Hans": "主要以海绵为食，也会吃藻类和其他小型无脊椎动物。",
-          "zh-Hant": "主要以海绵为食，也会吃藻类和其他小型无脊椎动物。"
+          "zh-Hant": "主要以海綿為食，也會吃藻類和其他小型無脊椎动物。"
         },
         "lifespan": {
           "en": "May live for up to about 15 years in the wild.",
           "zh-Hans": "野外寿命可达约15年。",
-          "zh-Hant": "野外寿命可达约15年。"
+          "zh-Hant": "野外壽命可達約15年。"
         },
         "curiosity": {
           "en": "A blue-ringed dark spot on its forehead resembles a crown.",
           "zh-Hans": "额头上带蓝色环纹的深色斑点看起来像一顶皇冠。",
-          "zh-Hant": "额头上带蓝色环纹的深色斑点看起来像一顶皇冠。"
+          "zh-Hant": "额頭上帶藍色环紋的深色斑點看起來像一顶皇冠。"
         }
       },
       "factSources": {
@@ -3568,6 +4140,24 @@
           "zh-Hans": "自2024年起，美国ESA列为受威胁。",
           "zh-Hant": "自2024年起，美國ESA列為受威脅。"
         }
+      },
+      "taxonomySource": "species_queen_conch",
+      "factSources": {
+        "habitat": [
+          "species_queen_conch"
+        ],
+        "diet": [
+          "species_queen_conch"
+        ],
+        "lifespan": [
+          "species_queen_conch"
+        ],
+        "curiosity": [
+          "species_queen_conch"
+        ],
+        "conservation": [
+          "species_queen_conch"
+        ]
       }
     },
     "reef_manta_ray": {
@@ -3580,22 +4170,27 @@
         "habitat": {
           "en": "Often visits tropical and subtropical reefs, lagoons and productive coastal waters in the Indo-Pacific.",
           "zh-Hans": "常出现在印度洋—太平洋热带和亚热带的礁区、潟湖及高生产力沿岸水域。",
-          "zh-Hant": "常出现在印度洋—太平洋热带和亚热带的礁区、潟湖及高生产力沿岸水域。"
+          "zh-Hant": "常出現在印度洋—太平洋熱帶和亚熱帶的礁區、潟湖及高生產力沿岸水域。"
         },
         "diet": {
           "en": "Feeds mainly on planktonic animals filtered from the water.",
           "zh-Hans": "主要过滤海水中的浮游动物为食。",
-          "zh-Hant": "主要过滤海水中的浮游动物为食。"
+          "zh-Hant": "主要過滤海水中的浮遊动物為食。"
         },
         "reproduction": {
           "en": "Reproduction is slow; pregnancy lasts about 12 to 13 months and usually produces one pup.",
           "zh-Hans": "繁殖速度较慢；妊娠约12至13个月，通常只产一只幼体。",
-          "zh-Hant": "繁殖速度较慢；妊娠约12至13个月，通常只产一只幼体。"
+          "zh-Hant": "繁殖速度较慢；妊娠約12至13個月，通常只產一只幼体。"
         },
         "curiosity": {
           "en": "Its belly markings can help researchers identify individual rays.",
           "zh-Hans": "腹部斑纹可以帮助研究人员辨认不同个体。",
-          "zh-Hant": "腹部斑纹可以帮助研究人员辨认不同个体。"
+          "zh-Hant": "腹部斑紋可以帮助研究人员辨认不同個体。"
+        },
+        "conservation": {
+          "en": "IUCN global category: Vulnerable. The species was assessed in 2018 and the assessment was amended in 2022.",
+          "zh-Hans": "IUCN全球评估等级：易危。该物种于2018年接受评估，评估报告于2022年修订。",
+          "zh-Hant": "IUCN全球評估等級：易危。該物種於2018年接受評估，評估報告於2022年修訂。"
         }
       },
       "factSources": {
@@ -3610,12 +4205,15 @@
         ],
         "curiosity": [
           "species_reef_manta_ray"
+        ],
+        "conservation": [
+          "species_reef_manta_ray_status"
         ]
       },
       "taxonomyNote": {
         "en": "Older literature may use the former combination Manta alfredi; the accepted name is Mobula alfredi.",
         "zh-Hans": "较早文献可能使用旧组合名 Manta alfredi；目前接受的学名为 Mobula alfredi。",
-        "zh-Hant": "较早文献可能使用旧组合名 Manta alfredi；目前接受的学名为 Mobula alfredi。"
+        "zh-Hant": "较早文献可能使用舊組合名 Manta alfredi；目前接受的學名為 Mobula alfredi。"
       }
     },
     "regal_angelfish": {
@@ -3628,17 +4226,17 @@
         "habitat": {
           "en": "Lives around coral-rich reefs and lagoons, often near caves and ledges.",
           "zh-Hans": "生活在珊瑚丰富的礁区和潟湖，常靠近洞穴和岩架。",
-          "zh-Hant": "生活在珊瑚丰富的礁区和潟湖，常靠近洞穴和岩架。"
+          "zh-Hant": "生活在珊瑚丰富的礁區和潟湖，常靠近洞穴和岩架。"
         },
         "diet": {
           "en": "Feeds on sponges and sea squirts.",
           "zh-Hans": "以海绵和海鞘为食。",
-          "zh-Hant": "以海绵和海鞘为食。"
+          "zh-Hant": "以海綿和海鞘為食。"
         },
         "curiosity": {
           "en": "Its bright orange body is crossed by pale blue-white bars edged in dark color.",
           "zh-Hans": "它鲜橙色的身体上有深色边缘的浅蓝白色条纹。",
-          "zh-Hant": "它鲜橙色的身体上有深色边缘的浅蓝白色条纹。"
+          "zh-Hant": "它鲜橙色的身体上有深色邊缘的淺藍白色條紋。"
         }
       },
       "factSources": {
@@ -3674,6 +4272,18 @@
           "zh-Hans": "幼崽出生不久便学习潜水。",
           "zh-Hant": "幼崽出生不久便學習潛水。"
         }
+      },
+      "taxonomySource": "species_ringed_seal",
+      "factSources": {
+        "habitat": [
+          "species_ringed_seal"
+        ],
+        "reproduction": [
+          "species_ringed_seal"
+        ],
+        "curiosity": [
+          "species_ringed_seal"
+        ]
       }
     },
     "sea_anemone": {
@@ -3694,27 +4304,27 @@
         "habitat": {
           "en": "Lives in nearshore North Pacific waters, including rocky coasts, bays and kelp forests.",
           "zh-Hans": "生活在北太平洋近岸水域，包括岩石海岸、海湾和海带林。",
-          "zh-Hant": "生活在北太平洋近岸水域，包括岩石海岸、海湾和海带林。"
+          "zh-Hant": "生活在北太平洋近岸水域，包括岩石海岸、海湾和海帶林。"
         },
         "diet": {
           "en": "Eats bottom-dwelling invertebrates such as sea urchins, crabs, clams and snails.",
           "zh-Hans": "捕食海胆、螃蟹、蛤类和海螺等底栖无脊椎动物。",
-          "zh-Hant": "捕食海胆、螃蟹、蛤类和海螺等底栖无脊椎动物。"
+          "zh-Hant": "捕食海胆、螃蟹、蛤類和海螺等底棲無脊椎动物。"
         },
         "reproduction": {
           "en": "Females usually give birth to one pup; the young may depend on their mother for six to eight months.",
           "zh-Hans": "雌性通常产下一只幼崽；幼崽可能依赖母亲六至八个月。",
-          "zh-Hant": "雌性通常产下一只幼崽；幼崽可能依赖母亲六至八个月。"
+          "zh-Hant": "雌性通常產下一只幼崽；幼崽可能依赖母亲六至八個月。"
         },
         "lifespan": {
           "en": "Females may live about 20 years and males about 15 years, according to the Canadian assessment.",
           "zh-Hans": "根据加拿大评估，雌性寿命约20年，雄性约15年。",
-          "zh-Hant": "根据加拿大评估，雌性寿命约20年，雄性约15年。"
+          "zh-Hant": "根據加拿大評估，雌性壽命約20年，雄性約15年。"
         },
         "curiosity": {
           "en": "Unlike most marine mammals, it has little blubber and relies on dense fur and a high metabolism to stay warm.",
           "zh-Hans": "与多数海洋哺乳动物不同，它几乎没有脂肪层，而是依靠浓密毛发和较高代谢来保暖。",
-          "zh-Hant": "与多数海洋哺乳动物不同，它几乎没有脂肪层，而是依靠浓密毛发和较高代谢来保暖。"
+          "zh-Hant": "與多數海洋哺乳动物不同，它几乎没有脂肪層，而是依靠浓密毛發和较高代谢來保暖。"
         }
       },
       "factSources": {
@@ -3773,12 +4383,12 @@
         "habitat": {
           "en": "A reef fish recorded from the Seychelles in the western Indian Ocean.",
           "zh-Hans": "是西印度洋塞舌尔群岛有记录的礁区鱼类。",
-          "zh-Hant": "是西印度洋塞舌尔群岛有记录的礁区鱼类。"
+          "zh-Hant": "是西印度洋塞舌尔群島有記錄的礁區魚類。"
         },
         "curiosity": {
           "en": "It is an anemonefish; scientific studies have documented host-anemone relationships involving this species.",
           "zh-Hans": "它属于海葵鱼；科学研究记录了该物种与宿主海葵之间的关系。",
-          "zh-Hant": "它属于海葵鱼；科学研究记录了该物种与宿主海葵之间的关系。"
+          "zh-Hant": "它屬于海葵魚；科學研究記錄了该物種與宿主海葵之间的关系。"
         }
       },
       "factSources": {
@@ -3804,12 +4414,17 @@
         "habitat": {
           "en": "Lives in shallow coastal and offshore waters, including brackish parts of the Baltic region.",
           "zh-Hans": "生活在沿岸浅水和近海水域，也分布于波罗的海的半咸水区域。",
-          "zh-Hant": "生活在沿岸浅水和近海水域，也分布于波罗的海的半咸水区域。"
+          "zh-Hant": "生活在沿岸淺水和近海水域，也分布于波罗的海的半鹹水區域。"
         },
         "curiosity": {
           "en": "Its head is broad and spiny, helping distinguish it from many other coastal fish.",
           "zh-Hans": "它的头部宽阔且带有棘刺，有助于与许多其他沿岸鱼类区分。",
-          "zh-Hant": "它的头部宽阔且带有棘刺，有助于与许多其他沿岸鱼类区分。"
+          "zh-Hant": "它的頭部宽阔且帶有棘刺，有助于與許多其他沿岸魚類區分。"
+        },
+        "conservation": {
+          "en": "HELCOM's 2024 Red List II places it in the Vulnerable category within the Baltic Sea region. This regional result is not a global IUCN assessment.",
+          "zh-Hans": "HELCOM 2024年第二版红色名录将其列为波罗的海区域易危物种；这是区域评估，不是全球IUCN评估。",
+          "zh-Hant": "HELCOM 2024年第二版紅色名錄將牠列為波羅的海區域易危物種；這是區域評估，不是全球IUCN評估。"
         }
       },
       "factSources": {
@@ -3817,6 +4432,9 @@
           "species_shorthorn_sculpin"
         ],
         "curiosity": [
+          "species_shorthorn_sculpin"
+        ],
+        "conservation": [
           "species_shorthorn_sculpin"
         ]
       }
@@ -3851,6 +4469,21 @@
           "zh-Hans": "觅食地可能距离繁殖岛屿数千公里。",
           "zh-Hant": "覓食地可能距離繁殖島嶼數千公里。"
         }
+      },
+      "taxonomySource": "species_southern_elephant_seal",
+      "factSources": {
+        "habitat": [
+          "species_southern_elephant_seal"
+        ],
+        "diet": [
+          "species_southern_elephant_seal"
+        ],
+        "reproduction": [
+          "species_southern_elephant_seal"
+        ],
+        "curiosity": [
+          "species_southern_elephant_seal"
+        ]
       }
     },
     "sperm_whale": {
@@ -3879,6 +4512,21 @@
           "zh-Hans": "雄鲸可以持续生长数十年。",
           "zh-Hant": "雄鯨可以持續生長數十年。"
         }
+      },
+      "taxonomySource": "species_sperm_whale",
+      "factSources": {
+        "habitat": [
+          "species_sperm_whale"
+        ],
+        "diet": [
+          "species_sperm_whale"
+        ],
+        "reproduction": [
+          "species_sperm_whale"
+        ],
+        "curiosity": [
+          "species_sperm_whale"
+        ]
       }
     },
     "squid": {
@@ -3899,12 +4547,12 @@
         "habitat": {
           "en": "Lives on clear-water coral reefs in the tropical western Atlantic and Caribbean.",
           "zh-Hans": "生活在热带西大西洋和加勒比海的清澈珊瑚礁上。",
-          "zh-Hant": "生活在热带西大西洋和加勒比海的清澈珊瑚礁上。"
+          "zh-Hant": "生活在熱帶西大西洋和加勒比海的清澈珊瑚礁上。"
         },
         "curiosity": {
           "en": "It changes color as it passes through life stages and can change from female to male.",
           "zh-Hans": "它会随着成长阶段改变体色，也能由雌性转变为雄性。",
-          "zh-Hant": "它会随着成长阶段改变体色，也能由雌性转变为雄性。"
+          "zh-Hant": "它會隨著成長阶段改變体色，也能由雌性转變為雄性。"
         }
       },
       "factSources": {
@@ -3926,27 +4574,27 @@
         "habitat": {
           "en": "Uses tropical and subtropical coastal waters, continental shelves, lagoons and estuaries.",
           "zh-Hans": "利用热带和亚热带沿岸水域、大陆架、潟湖和河口。",
-          "zh-Hant": "利用热带和亚热带沿岸水域、大陆架、潟湖和河口。"
+          "zh-Hant": "利用熱帶和亚熱帶沿岸水域、大陸架、潟湖和河口。"
         },
         "diet": {
           "en": "Eats a wide range of prey, including turtles, crustaceans, squid, fish and other sharks.",
           "zh-Hans": "捕食多种猎物，包括海龟、甲壳动物、鱿鱼、鱼和其他鲨鱼。",
-          "zh-Hant": "捕食多种猎物，包括海龟、甲壳动物、鱿鱼、鱼和其他鲨鱼。"
+          "zh-Hant": "捕食多種猎物，包括海龜、甲殼动物、魷魚、魚和其他鲨魚。"
         },
         "reproduction": {
           "en": "Gives birth to live young; litters can contain many pups.",
           "zh-Hans": "胎生，每胎可能产下多只幼鲨。",
-          "zh-Hant": "胎生，每胎可能产下多只幼鲨。"
+          "zh-Hant": "胎生，每胎可能產下多只幼鲨。"
         },
         "lifespan": {
           "en": "Can live for more than 30 years.",
           "zh-Hans": "寿命可超过30年。",
-          "zh-Hant": "寿命可超过30年。"
+          "zh-Hant": "壽命可超過30年。"
         },
         "curiosity": {
           "en": "Young tiger sharks have dark bars and spots that often fade as they grow.",
           "zh-Hans": "幼年虎鲨身上有深色条纹和斑点，长大后通常会逐渐变淡。",
-          "zh-Hant": "幼年虎鲨身上有深色条纹和斑点，长大后通常会逐渐变淡。"
+          "zh-Hant": "幼年虎鲨身上有深色條紋和斑點，長大後通常會逐渐變淡。"
         }
       },
       "factSources": {
@@ -3981,27 +4629,27 @@
         "habitat": {
           "en": "Lives in Arctic and sub-Arctic seas and rests on sea ice or shorelines.",
           "zh-Hans": "生活在北极和亚北极海域，并在海冰或岸边休息。",
-          "zh-Hant": "生活在北极和亚北极海域，并在海冰或岸边休息。"
+          "zh-Hant": "生活在北極和亚北極海域，並在海冰或岸邊休息。"
         },
         "diet": {
           "en": "Feeds mainly on bottom-dwelling animals, especially clams and other mollusks.",
           "zh-Hans": "主要捕食海底动物，尤其是蛤类和其他软体动物。",
-          "zh-Hant": "主要捕食海底动物，尤其是蛤类和其他软体动物。"
+          "zh-Hant": "主要捕食海底动物，尤其是蛤類和其他軟体动物。"
         },
         "reproduction": {
           "en": "Females usually give birth to one calf every two to three years.",
           "zh-Hans": "雌性通常每两到三年产下一只幼崽。",
-          "zh-Hant": "雌性通常每两到三年产下一只幼崽。"
+          "zh-Hant": "雌性通常每兩到三年產下一只幼崽。"
         },
         "lifespan": {
           "en": "Can live for about 40 years.",
           "zh-Hans": "寿命可达约40年。",
-          "zh-Hant": "寿命可达约40年。"
+          "zh-Hant": "壽命可達約40年。"
         },
         "curiosity": {
           "en": "Both males and females have long tusks, which are enlarged canine teeth.",
           "zh-Hans": "雄性和雌性都有长牙，这些长牙其实是增大的犬齿。",
-          "zh-Hant": "雄性和雌性都有长牙，这些长牙其实是增大的犬齿。"
+          "zh-Hant": "雄性和雌性都有長牙，这些長牙其實是增大的犬齒。"
         }
       },
       "factSources": {
@@ -4043,6 +4691,18 @@
           "zh-Hans": "可在水下停留约45分钟。",
           "zh-Hant": "可在水下停留約45分鐘。"
         }
+      },
+      "taxonomySource": "species_weddell_seal",
+      "factSources": {
+        "habitat": [
+          "species_weddell_seal"
+        ],
+        "diet": [
+          "species_weddell_seal"
+        ],
+        "curiosity": [
+          "species_weddell_seal"
+        ]
       }
     },
     "west_indian_ocean_coelacanth": {
@@ -4060,17 +4720,17 @@
         "diet": {
           "en": "Feeds near the seabed on fish and cephalopods such as squid and octopus.",
           "zh-Hans": "在海底附近捕食鱼类，以及鱿鱼和章鱼等头足类动物。",
-          "zh-Hant": "在海底附近捕食鱼类，以及鱿鱼和章鱼等头足类动物。"
+          "zh-Hant": "在海底附近捕食魚類，以及魷魚和章魚等頭足類动物。"
         },
         "reproduction": {
           "en": "Females give birth to fully formed young after internal development.",
           "zh-Hans": "胚胎在体内发育后，雌性会产下已经成形的幼鱼。",
-          "zh-Hant": "胚胎在体内发育后，雌性会产下已经成形的幼鱼。"
+          "zh-Hant": "胚胎在体內發育後，雌性會產下已经成形的幼魚。"
         },
         "curiosity": {
           "en": "It was thought extinct until a living specimen was found in 1938; its paired fins have a limb-like internal structure.",
           "zh-Hans": "它曾被认为已经灭绝，直到1938年发现活体；它成对的鳍具有类似四肢的内部骨骼结构。",
-          "zh-Hant": "它曾被认为已经灭绝，直到1938年发现活体；它成对的鳍具有类似四肢的内部骨骼结构。"
+          "zh-Hant": "它曾被认為已经滅絕，直到1938年發現活体；它成對的鰭具有類似四肢的內部骨骼结构。"
         }
       },
       "factSources": {
@@ -4098,22 +4758,27 @@
         "habitat": {
           "en": "Found in tropical and warm temperate seas, in both coastal and offshore waters.",
           "zh-Hans": "分布于热带和温暖温带海域，沿岸和外海都有记录。",
-          "zh-Hant": "分布于热带和温暖温带海域，沿岸和外海都有记录。"
+          "zh-Hant": "分布于熱帶和溫暖溫帶海域，沿岸和外海都有記錄。"
         },
         "diet": {
           "en": "A filter feeder that consumes plankton and small schooling animals.",
           "zh-Hans": "它通过滤食摄取浮游生物和小型群游动物。",
-          "zh-Hant": "它通过滤食摄取浮游生物和小型群游动物。"
+          "zh-Hant": "它通過滤食摄取浮遊生物和小型群遊动物。"
         },
         "lifespan": {
           "en": "May live for about 70 to 100 years.",
           "zh-Hans": "寿命可能约为70至100年。",
-          "zh-Hant": "寿命可能约为70至100年。"
+          "zh-Hant": "壽命可能約為70至100年。"
         },
         "curiosity": {
           "en": "It is the largest living fish and has a distinctive pattern of pale spots and stripes.",
           "zh-Hans": "它是现存最大的鱼类，身体有独特的浅色斑点和条纹。",
-          "zh-Hant": "它是现存最大的鱼类，身体有独特的浅色斑点和条纹。"
+          "zh-Hant": "它是現存最大的魚類，身体有独特的淺色斑點和條紋。"
+        },
+        "conservation": {
+          "en": "IUCN global category: Endangered. CMS lists the whale shark in Appendices I and II as a migratory species requiring international cooperation.",
+          "zh-Hans": "IUCN全球评估等级：濒危。CMS将鲸鲨列入附录I和附录II，作为需要国际合作保护的洄游物种。",
+          "zh-Hant": "IUCN全球評估等級：瀕危。CMS將鯨鯊列入附錄I和附錄II，作為需要國際合作保護的洄游物種。"
         }
       },
       "factSources": {
@@ -4128,6 +4793,9 @@
         ],
         "curiosity": [
           "species_whale_shark"
+        ],
+        "conservation": [
+          "species_whale_shark"
         ]
       }
     },
@@ -4141,22 +4809,22 @@
         "habitat": {
           "en": "Lives among rocky reefs and kelp forests in the North Pacific.",
           "zh-Hans": "生活在北太平洋的岩礁和海带林中。",
-          "zh-Hant": "生活在北太平洋的岩礁和海带林中。"
+          "zh-Hant": "生活在北太平洋的岩礁和海帶林中。"
         },
         "diet": {
           "en": "Feeds on crustaceans, sea urchins and small fish.",
           "zh-Hans": "以甲壳动物、海胆和小鱼为食。",
-          "zh-Hant": "以甲壳动物、海胆和小鱼为食。"
+          "zh-Hant": "以甲殼动物、海胆和小魚為食。"
         },
         "reproduction": {
           "en": "Pairs form strong bonds; females can lay thousands of eggs.",
           "zh-Hans": "配对的雌雄会形成稳定关系；雌鱼一次可产下数千枚卵。",
-          "zh-Hant": "配对的雌雄会形成稳定关系；雌鱼一次可产下数千枚卵。"
+          "zh-Hant": "配對的雌雄會形成稳定关系；雌魚一次可產下數千枚卵。"
         },
         "curiosity": {
           "en": "Despite its eel-like shape, it is a fish with large pectoral fins, not a true eel.",
           "zh-Hans": "虽然身体像鳗鱼，但它是有大型胸鳍的鱼，并不是真正的鳗鱼。",
-          "zh-Hant": "虽然身体像鳗鱼，但它是有大型胸鳍的鱼，并不是真正的鳗鱼。"
+          "zh-Hant": "虽然身体像鰻魚，但它是有大型胸鰭的魚，並不是真正的鰻魚。"
         }
       },
       "factSources": {
