@@ -105,6 +105,29 @@ class MigrationTests(unittest.TestCase):
             bad=Path(tmp)/"bad"
             with self.assertRaises(ValueError): recover(backup,bad)
             self.assertFalse(bad.exists())
+    def test_archive_backup_preserves_metadata_without_restoring_trust(self):
+        from services.world_backup import export,recover
+        import uuid
+        archive={"op":"world_archive","worldId":self.target,"revision":self.w.read()["revision"],"requestId":str(uuid.uuid4())}
+        listing=self.w.command(archive)
+        self.assertEqual(listing["archivedWorlds"][0]["id"],self.target)
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            settings=root/"settings";settings.mkdir()
+            ota=root/"ota";ota.mkdir()
+            atomic_json(settings/"mode.json",{"mode":2,"revision":3})
+            atomic_json(ota/"registry.json",{"schemaVersion":1,"revision":0,"species":{}})
+            backup=root/"backup";restored=root/"restored"
+            export(self.root,backup,legacy_ecology_root=settings,ota_root=ota)
+            recover(backup,restored)
+            w=Worlds(restored)
+            self.assertIn(self.target,w.read()["archived"])
+            self.assertEqual(w.read()["revision"],listing["revision"]+1)
+            self.assertEqual(w.snapshot(self.target)["data"],self.w.snapshot(self.target)["data"])
+            self.assertTrue((restored/"legacy-settings/ecology/mode.json").is_file())
+            self.assertTrue((restored/"resource-references.json").is_file())
+            self.assertFalse((restored/"ota/registry.json").exists())
+
     def test_backup_rejects_omitted_settled_database(self):
         from services.world_backup import export,recover,INDEX
         from services.neonpack import strict_json
