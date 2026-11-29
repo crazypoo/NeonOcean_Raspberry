@@ -197,6 +197,9 @@ def trial_roots(master):
     manifest=read(path) if path.exists() else {"worlds":{"legacy":{}}}
     rows=manifest.get("worlds")
     require(isinstance(rows,dict) and 1<=len(rows)<=8 and "legacy" in rows,"world set invalid")
+    archived=manifest.get("archived",{})
+    require(isinstance(archived,dict) and len(archived)<=24 and not set(archived)&set(rows),"archived world set invalid")
+    rows={**rows,**archived}
     roots={}
     for uid in sorted(rows):
         require(uid=="legacy" or re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",uid),"world ID invalid")
