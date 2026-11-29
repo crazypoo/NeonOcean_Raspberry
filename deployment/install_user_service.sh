@@ -30,7 +30,7 @@ else
   echo "Software OTA pinned key: $pinned_key"
 fi
 echo "Software OTA default release: https://github.com/crazypoo/NeonOcean_Raspberry/releases/latest/download/neonocean-release.zip"
-install -m 644 deployment/software_release.py "$HOME/.local/share/neonocean-release/bootstrap.py"
+NEONOCEAN_RELEASE_ROOT="$HOME/.local/share/neonocean-release" bash deployment/update_stable_launcher.sh
 install -m 644 deployment/neonocean.service deployment/neonocean-ble.service "$HOME/.config/systemd/user/"
 systemctl --user daemon-reload
 echo "Configure ~/.config/neonocean/engine.env; enable neonocean-ble.service for consumer setup (no phone address required), or neonocean.service for offline display only."
