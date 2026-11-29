@@ -142,7 +142,16 @@ func _initialize() -> void:
 	check(is_equal_approx(float(other.creatures[0].thermal_acclimation),0.5),"acclimation round trip")
 	var invalid_policy:Dictionary=policy_save.duplicate(true)
 	invalid_policy.world.creatures[0].thermal_acclimation=2.0
+	var before_invalid:String=JSON.stringify(Snapshot.capture(other,ps),"",true,true)
 	check(not Snapshot.restore(other,invalid_policy),"reject invalid acclimation")
+	check(JSON.stringify(Snapshot.capture(other,ps),"",true,true)==before_invalid,"failed restore leaves live world untouched")
+	var bad_late:Dictionary=policy_save.duplicate(true)
+	bad_late.world.habitat_policy="bad_policy"
+	check(not Snapshot.restore(other,bad_late),"reject late validation")
+	check(JSON.stringify(Snapshot.capture(other,ps),"",true,true)==before_invalid,"late rejection leaves live world untouched")
+	var bad_vector:Dictionary=policy_save.duplicate(true)
+	bad_vector.world.creatures[0].pos={"$vec2":[1]}
+	check(not Snapshot.restore(other,bad_vector),"reject malformed vector")
 	policy_save.world.creatures[0].erase("thermal_acclimation")
 	policy_save.world.erase("habitat_policy")
 	check(Snapshot.restore(other,policy_save) and other.habitat_policy=="strict","old snapshot strict")
