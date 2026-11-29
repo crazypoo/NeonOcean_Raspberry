@@ -84,3 +84,27 @@ def query(cmd):
     kinds=EXTENDED_KINDS if extended else KINDS
     rows.sort(key=lambda row:(kinds.index(row["kind"]),row["target"],row["source"]))
     return {"schemaVersion":1,"revision":2 if extended else d["revision"],"biomeId":biome,"total":len(rows),"offset":offset,"items":rows[offset:offset+limit],"model":d["model"],"unsupported":d["extensions"]["unsupported"] if extended else d["unsupported"]}
+
+@lru_cache(maxsize=1)
+def graph_blob():
+    """Fingerprint exactly the canonical resource used by the offline client."""
+    import hashlib
+    raw=(oc.DATA_ROOT/"food_web_v1.json").read_bytes()
+    return hashlib.sha1(b"blob "+str(len(raw)).encode("ascii")+b"\0"+raw).hexdigest()
+
+def individual_scope(data, species):
+    """Same committed snapshot as individual; presence is not a live encounter.
+    Include visitors/introduced built-ins actually present, not every biome candidate.
+    Legacy snapshots without the explicit food-web revision stay unscoped.
+    """
+    d=load()
+    if data.get("foodWebRevision") != d["revision"] or species not in d["diet"]:
+        return None
+    biome=data.get("bootstrap",{}).get("config",{}).get("biomeId","legacy")
+    if biome!="legacy" and biome not in d["regions"]:
+        return None
+    residents=sorted({c["spec"]["id"] for c in data["world"]["creatures"] if c["spec"]["id"] in d["diet"]})
+    if species not in residents or len(residents)>100:
+        return None
+    return {"schemaVersion":1,"revision":d["revision"],"sourceBlob":graph_blob(),
+            "biomeId":biome,"speciesIds":residents}
