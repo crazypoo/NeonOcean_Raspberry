@@ -10,9 +10,10 @@ class EngineClient:
         self.token = token
         self.port = port
 
-    def drop(self, request_id, food, count, x):
+    def drop(self, request_id, food, count, x, context=None):
         frame = {"token": self.token, "id": request_id, "op": "drop",
                  "food": food, "count": count, "x": x}
+        if context is not None: frame.update(context)
         with socket.create_connection(("127.0.0.1", self.port), timeout=0.18) as conn:
             conn.settimeout(0.18)
             conn.sendall(json.dumps(frame, separators=(",", ":")).encode() + b"\n")
