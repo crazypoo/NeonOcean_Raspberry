@@ -78,12 +78,15 @@ func _initialize() -> void:
 		check(Snapshot.restore(from_v3,v3),"v3 to v4 restore")
 		for i in range(migrated.creatures.size()):
 			if migrated.creatures[i].spec.id in ["blue_whale","humpback_whale","orca","sperm_whale"]:
-				check(from_v3.creatures[i].age_seconds==migrated.creatures[i].age_seconds,"v3 whale ages unchanged")
+				check(from_v3.creatures[i].age_seconds==once.world.creatures[i].age_seconds,"v3 whale ages unchanged")
 		var twice=Sim.new()
 		twice.setup(11)
 		check(Snapshot.restore(twice,once),"v3 restore")
 		for i in range(migrated.creatures.size()):
-			check(twice.creatures[i].age_seconds==migrated.creatures[i].age_seconds,"no repeated migration")
+			# Compare the decoded persisted value exactly, and independently
+			# bound the JSON round-trip error to a millisecond.
+			check(twice.creatures[i].age_seconds==once.world.creatures[i].age_seconds,"no repeated migration")
+			check(absf(float(once.world.creatures[i].age_seconds)-float(migrated.creatures[i].age_seconds))<0.001,"age JSON precision")
 	b.tick()
 	var bad: Dictionary=raw.duplicate(true)
 	bad.world.erase("creatures")

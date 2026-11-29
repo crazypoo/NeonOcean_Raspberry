@@ -258,7 +258,13 @@ static func profile(c: Dictionary) -> Array:
 		return [0.1,0.5,1,-2,30] # representative functional group, not a specific taxon
 	if c.spec.id=="zooplankton":
 		return [0.2,1.3,2,-2,30]
-	return REGIONAL_PROFILES.get(c.spec.id,PROFILES.get(c.spec.shape,PROFILES["fish"]))
+	var base:Array=REGIONAL_PROFILES.get(c.spec.id,PROFILES.get(c.spec.shape,PROFILES["fish"]))
+	var declared:Variant=c.spec.get("habitat")
+	if not REGIONAL_PROFILES.has(c.spec.id) and declared is Dictionary and declared.get("temperatureC") is Array and declared.temperatureC.size()==2:
+		base=base.duplicate()
+		base[3]=float(declared.temperatureC[0])
+		base[4]=float(declared.temperatureC[1])
+	return base
 static func biomass(c: Dictionary) -> float:
 	return float(profile(c)[0])*(0.35 if c.stage=="juvenile" else 0.85 if c.stage=="elder" else 1.0)*float(c.genome.get("size",1.0))
 static func metabolism(c: Dictionary) -> float:
@@ -267,7 +273,11 @@ static func lifespan(c: Dictionary,base: float) -> float:
 	return base*(0.85+float(abs(int(str(c.uuid).hash()))%1001)*0.0003)
 static func stressor(c: Dictionary,temp: float,salinity: float,oxygen: float,quality: float) -> float:
 	var p:=profile(c)
-	return maxf(0.0,maxf(float(p[3])-temp,temp-float(p[4])))*0.10+maxf(0.0,absf(salinity-35.0)-5.0)*0.1+maxf(0.0,40.0-oxygen)*0.05+maxf(0.0,45.0-quality)*0.04
+	var salt_stress:=maxf(0.0,absf(salinity-35.0)-5.0)
+	var declared:Variant=c.spec.get("habitat")
+	if not REGIONAL_PROFILES.has(c.spec.id) and declared is Dictionary and declared.get("salinityPSU") is Array and declared.salinityPSU.size()==2:
+		salt_stress=maxf(0.0,maxf(float(declared.salinityPSU[0])-salinity,salinity-float(declared.salinityPSU[1])))
+	return maxf(0.0,maxf(float(p[3])-temp,temp-float(p[4])))*0.10+salt_stress*0.1+maxf(0.0,40.0-oxygen)*0.05+maxf(0.0,45.0-quality)*0.04
 func reset() -> void:
 	stocks=DEFAULT_STOCKS.duplicate(true)
 	ledger.reset(stock_total())

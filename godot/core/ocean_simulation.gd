@@ -175,7 +175,7 @@ func apply_installed_species(specs: Dictionary) -> void:
 		for c in creatures:
 			if c.spec.id == sid:
 				found = true
-				if not ecology.habitat.active() or custom_habitat_allows(spec):
+				if custom_habitat_allows(spec):
 					c.spec = spec
 		if world_ready and bootstrap_config.is_empty() and not spec.has("habitat") and not found and not installed_specs.has(sid) and not population_managed.has(sid):
 			_spawn_species(spec)
