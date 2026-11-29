@@ -1,0 +1,54 @@
+extends SceneTree
+const Sim=preload("res://core/ocean_simulation.gd")
+const Eco=preload("res://core/ecosystem_engine.gd")
+const Web=preload("res://core/food_web.gd")
+var failures:=0
+func check(ok:bool,label:String) -> void:
+	if not ok:
+		failures+=1
+		push_error(label)
+func create(sim,sid:String,p:Vector2) -> Dictionary:
+	var spec:Dictionary=sim.population_definitions()[sid]
+	var c:Dictionary=sim._spawn_individual(spec,p,1.0)
+	c.satiety=40.0
+	c.health=100.0
+	c.energy=100.0
+	c.stage="adult"
+	c.action="cruise"
+	return c
+func _initialize() -> void:
+	var sim=Sim.new()
+	sim.setup(41,false)
+	sim.world_ready=true
+	check(Web.DIET.size()==120 and Web.REGIONS.size()==15,"species and regions")
+	var leopard:=create(sim,"leopard_seal",Vector2(500,300))
+	var penguin:=create(sim,"emperor_penguin",Vector2(510,300))
+	var crab_eater:=create(sim,"crabeater_seal",Vector2(530,300))
+	var krill:=create(sim,"antarctic_krill",Vector2(540,300))
+	var dugong:=create(sim,"dugong",Vector2(600,300))
+	var grass:=create(sim,"seagrass",Vector2(610,300))
+	var manta:=create(sim,"reef_manta_ray",Vector2(620,300))
+	check(Eco.eats(leopard,penguin),"specific seal-penguin edge")
+	check(not Eco.eats(crab_eater,penguin) and Eco.eats(crab_eater,krill),"crabeater only krill")
+	check(Eco.eats(dugong,grass) and not Eco.eats(dugong,penguin),"dugong grazing")
+	check(Eco.filter_feeder(manta.spec) and not Eco.eats(manta,penguin),"manta filter")
+	check(Web.interaction("clownfish","sea_anemone")=="mutualism" and Web.interaction("northern_shrimp","neon_fish")=="","explicit interaction")
+	sim.bootstrap_config={"config":{"biomeId":"southern_ice"}}
+	sim.ecology.sync_region(sim)
+	check(sim.ecology.eligible_encounter(leopard,penguin) and not sim.ecology.eligible_encounter(dugong,grass),"regional gate")
+	sim.bootstrap_config={}
+	sim.ecology.sync_region(sim)
+	sim.creatures.assign([leopard,penguin,crab_eater,krill])
+	sim.life.set_mode("pet")
+	sim.ecology.step(sim)
+	check(sim.creatures.size()==4,"pet remains nonlethal")
+	check(not sim.ecology.hunt_targets.has(crab_eater.uuid) or sim.ecology.hunt_targets[crab_eater.uuid]==krill.uuid,"only configured prey")
+	sim.creatures.assign([dugong,grass])
+	sim.life.set_mode("natural")
+	grass.health=10.0
+	var before:float=sim.ecology.balance.stocks.seaweed
+	sim.ecology.step(sim)
+	check(sim.creatures.size()==2 and grass.health>0.0,"grazing nonlethal")
+	check(sim.ecology.balance.stocks.seaweed<before,"grazing consumes stock")
+	print("species food web: ","PASS" if failures==0 else "FAIL")
+	quit(0 if failures==0 else 1)

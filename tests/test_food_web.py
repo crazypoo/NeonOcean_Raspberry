@@ -1,0 +1,43 @@
+import json
+import unittest
+from copy import deepcopy
+from services import food_web as fw
+from services.device import Device
+from services.lan import validate_request
+from tempfile import TemporaryDirectory
+
+class FoodWebTests(unittest.TestCase):
+    def test_runtime_and_protocol_agree(self):
+        d=fw.load()
+        source=(fw.oc.DATA_ROOT.parent/"core"/"food_web.gd").read_text()
+        for const,key in (("DIET","diet"),("FEEDING_KIND","feedingKind"),("REGIONS","regions")):
+            a=source.index("{",source.index("const "+const+" := "))
+            z=source.index("\n}",a)+2
+            self.assertEqual(json.loads(source[a:z]),d[key])
+        self.assertEqual(len(d["diet"]),120)
+        self.assertNotIn("orca",d["diet"]["humpback_whale"])
+        self.assertIn("emperor_penguin",d["diet"]["leopard_seal"])
+        self.assertNotIn("seal",d["diet"]["crabeater_seal"])
+        self.assertEqual(d["diet"]["dugong"],["seagrass"])
+        self.assertFalse(d["diet"]["whale_shark"] and "neon_fish" in d["diet"]["whale_shark"])
+        self.assertNotIn("green_sea_turtle",d["diet"]["reef_manta_ray"])
+    def test_all_regions_and_pages(self):
+        d=fw.load()
+        for region in ["legacy",*d["regions"]]:
+            members=set(d["diet"] if region=="legacy" else d["regions"][region])
+            items=[]
+            for offset in range(0,10000,20):
+                p=fw.query({"op":"food_web","biomeId":region,"offset":offset,"limit":20})
+                self.assertEqual(p["offset"],offset)
+                self.assertLess(len(json.dumps(p).encode()),4096)
+                items.extend(p["items"])
+                if len(items)>=p["total"]: break
+            self.assertEqual(len(items),p["total"])
+            self.assertEqual(len({(e["source"],e["target"],e["kind"]) for e in items}),len(items))
+            self.assertTrue(all({e["source"],e["target"]}<=members|fw.VIRTUAL for e in items))
+    def test_read_only_and_validation(self):
+        cmd={"op":"food_web","biomeId":"southern_ice","offset":0,"limit":20}
+        with TemporaryDirectory() as tmp:
+            self.assertEqual(Device(tmp).command(validate_request("device",json.dumps(cmd).encode())),fw.query(cmd))
+        for bad in (dict(cmd,biomeId="../bad"),dict(cmd,limit=21),dict(cmd,offset=True),dict(cmd,mutate=True)):
+            with self.assertRaises(ValueError): fw.query(bad)

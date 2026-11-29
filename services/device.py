@@ -7,7 +7,7 @@ import sqlite3
 from pathlib import Path
 from .scenes import Scenes
 from .world_store import WorldStore, SCHEMA
-from . import ocean_catalog
+from . import ocean_catalog, food_web
 
 class Device(Scenes):
     def __init__(self,root):
@@ -28,6 +28,8 @@ class Device(Scenes):
             raise OSError("world database unavailable") from exc
     def query(self,cmd):
         op=cmd.get("op")
+        if op=="food_web":
+            return food_web.query(cmd)
         if op in ("ocean_catalog","ocean_biomes","ocean_biome"):
             return ocean_catalog.query(cmd)
         if op=="world_list":
@@ -38,7 +40,7 @@ class Device(Scenes):
                 raise ValueError("bootstrap unavailable")
             return self.bootstrap.status()
         if op=="info":
-            return {"protocol":1,"resourceEngine":"1.3.0","databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":["status","creatures","individual","lineage","events","territories","relations","diagnostics","ocean_catalog","ocean_biomes","ocean_biome"]+(["bootstrap_status","bootstrap_preview","bootstrap_confirm"] if self.bootstrap else [])+(["world_list","world_preview","world_create","world_switch"] if self.worlds else [])}
+            return {"protocol":1,"resourceEngine":"1.3.0","databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":["status","creatures","individual","lineage","events","territories","relations","diagnostics","ocean_catalog","ocean_biomes","ocean_biome","food_web"]+(["bootstrap_status","bootstrap_preview","bootstrap_confirm"] if self.bootstrap else [])+(["world_list","world_preview","world_create","world_switch"] if self.worlds else [])}
         if op=="diagnostics":
             from deployment.diagnostics import collect
             result=collect()
@@ -78,7 +80,10 @@ class Device(Scenes):
                 reply["balance"]["speciesCounts"]=counts
                 reply["balance"]["history"]=balance.get("history",[])[-24:]
                 reply["balance"]["extinct"]=sorted(balance.get("extinct",{}))
-                if isinstance(data.get("foodWeb"),dict):
+                if data.get("foodWebRevision")==1:
+                    reply["balance"]["foodWebRevision"]=1
+                    reply["balance"]["foodWebBiome"]=data.get("bootstrap",{}).get("config",{}).get("biomeId","legacy")
+                elif isinstance(data.get("foodWeb"),dict):
                     reply["balance"]["foodWeb"]=data["foodWeb"]
             return reply
         if op in ("individual","lineage"):

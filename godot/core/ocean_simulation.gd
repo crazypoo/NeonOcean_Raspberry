@@ -344,11 +344,7 @@ func static_profile(spec: Dictionary) -> Dictionary:
 		return cached
 	var code: int=NativeMotion.SHAPES.find(shape)
 	var diet: Array=Ecology.diet_for(spec)
-	var mask:=0
-	for item in diet:
-		var prey: int=NativeMotion.SHAPES.find(item) # legacy ABI, never used for species hunting
-		if prey>=0:
-			mask|=1<<prey
+	var mask:=0 # shape mask intentionally empty; species hunt uses exact grid path
 	if not species_numbers.has(sid):
 		species_numbers[sid]=next_species_number
 		next_species_number+=1
