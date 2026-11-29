@@ -1,0 +1,1627 @@
+{
+  "schemaVersion": 1,
+  "edition": "2026-11-29",
+  "sources": {
+    "fish": {
+      "organization": "NOAA National Ocean Service",
+      "title": "Pelagic fish",
+      "url": "https://oceanservice.noaa.gov/facts/pelagic.html",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "gills": {
+      "organization": "NOAA National Ocean Service",
+      "title": "Are dolphins fish?",
+      "url": "https://oceanservice.noaa.gov/facts/dolphin.html",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "sharks": {
+      "organization": "Smithsonian Ocean",
+      "title": "Sharks",
+      "url": "https://ocean.si.edu/ocean-life/sharks-rays/sharks",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "filter": {
+      "organization": "Smithsonian Ocean",
+      "title": "Filtering Giants",
+      "url": "https://ocean.si.edu/ocean-life/sharks-rays/filtering-giants",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "whales": {
+      "organization": "NOAA Fisheries",
+      "title": "Whales",
+      "url": "https://www.fisheries.noaa.gov/whales",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "seals": {
+      "organization": "NOAA Fisheries",
+      "title": "Seals and Sea Lions",
+      "url": "https://www.fisheries.noaa.gov/seals-sea-lions",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "mammals": {
+      "organization": "NOAA Fisheries",
+      "title": "Marine Mammal Protection",
+      "url": "https://www.fisheries.noaa.gov/topic/marine-mammal-protection",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "penguins": {
+      "organization": "Australian Antarctic Program",
+      "title": "Penguins",
+      "url": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "polarfood": {
+      "organization": "Australian Antarctic Program",
+      "title": "Antarctic food web",
+      "url": "https://www.antarctica.gov.au/about-antarctica/animals/food-web/",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "polar_seals": {
+      "organization": "Australian Antarctic Program",
+      "title": "Seals and sea lions",
+      "url": "https://www.antarctica.gov.au/about-antarctica/animals/seals/",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "polar_fish": {
+      "organization": "Australian Antarctic Program",
+      "title": "Antarctic fish",
+      "url": "https://www.antarctica.gov.au/about-antarctica/animals/fish/",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "ceph": {
+      "organization": "Smithsonian Ocean",
+      "title": "Cephalopods",
+      "url": "https://ocean.si.edu/ocean-life/invertebrates/octopuses-squids-and-relatives",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "jelly": {
+      "organization": "Smithsonian Ocean",
+      "title": "Jellyfish and Comb Jellies",
+      "url": "https://ocean.si.edu/ocean-life/invertebrates/jellyfish-and-comb-jellies",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "echino": {
+      "organization": "Smithsonian Ocean",
+      "title": "Echinoderms",
+      "url": "https://ocean.si.edu/ocean-life/invertebrates/sea-stars-urchins-and-relatives",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "crust": {
+      "organization": "Smithsonian Ocean",
+      "title": "The Porcelain Crab",
+      "url": "https://ocean.si.edu/holding-tank/beaches/porcelain-crab",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "bivalve": {
+      "organization": "NOAA National Ocean Service",
+      "title": "Bivalve mollusks",
+      "url": "https://oceanservice.noaa.gov/facts/bivalve.html",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "snail": {
+      "organization": "Smithsonian Ocean",
+      "title": "Angels of the Sea",
+      "url": "https://ocean.si.edu/ocean-life/invertebrates/angels-sea",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "coral": {
+      "organization": "NOAA National Ocean Service",
+      "title": "Are corals animals or plants?",
+      "url": "https://oceanservice.noaa.gov/facts/coral.html",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "anemone": {
+      "organization": "NOAA Ocean Exploration",
+      "title": "Anemones and Shrimp",
+      "url": "https://oceanexplorer.noaa.gov/multimedia/anemones-and-shrimp/",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "turtles": {
+      "organization": "NOAA Fisheries",
+      "title": "Sea turtle facts",
+      "url": "https://www.fisheries.noaa.gov/feature-story/7-sea-turtle-facts-ocean-lover",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "phyto": {
+      "organization": "NOAA National Ocean Service",
+      "title": "Phytoplankton",
+      "url": "https://oceanservice.noaa.gov/facts/phyto.html",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "plankton": {
+      "organization": "NOAA National Ocean Service",
+      "title": "Plankton",
+      "url": "https://oceanservice.noaa.gov/facts/plankton.html",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "kelp": {
+      "organization": "NOAA National Ocean Service",
+      "title": "Kelp forests",
+      "url": "https://oceanservice.noaa.gov/facts/kelp.html",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "seagrass": {
+      "organization": "Smithsonian Ocean",
+      "title": "Seagrass and Seagrass Beds",
+      "url": "https://ocean.si.edu/ocean-life/plants-algae/seagrass-and-seagrass-beds",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "vent": {
+      "organization": "Smithsonian Ocean",
+      "title": "The Deep Sea",
+      "url": "https://ocean.si.edu/ecosystems/deep-sea/deep-sea",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "seahorse": {
+      "organization": "NOAA National Ocean Service",
+      "title": "Seahorse reproduction",
+      "url": "https://oceanservice.noaa.gov/facts/seahorse.html",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "krill": {
+      "organization": "Australian Antarctic Program",
+      "title": "Antarctic krill",
+      "url": "https://www.antarctica.gov.au/about-antarctica/animals/krill/",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_blue_whale": {
+      "organization": "NOAA Fisheries",
+      "title": "blue whale",
+      "url": "https://www.fisheries.noaa.gov/species/blue-whale",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_orca": {
+      "organization": "NOAA Fisheries",
+      "title": "killer whale",
+      "url": "https://www.fisheries.noaa.gov/species/killer-whale",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_humpback_whale": {
+      "organization": "NOAA Fisheries",
+      "title": "humpback whale",
+      "url": "https://www.fisheries.noaa.gov/species/humpback-whale",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_sperm_whale": {
+      "organization": "NOAA Fisheries",
+      "title": "sperm whale",
+      "url": "https://www.fisheries.noaa.gov/species/sperm-whale",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_bowhead_whale": {
+      "organization": "NOAA Fisheries",
+      "title": "bowhead whale",
+      "url": "https://www.fisheries.noaa.gov/species/bowhead-whale",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_north_atlantic_right_whale": {
+      "organization": "NOAA Fisheries",
+      "title": "north atlantic right whale",
+      "url": "https://www.fisheries.noaa.gov/species/north-atlantic-right-whale",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_beluga": {
+      "organization": "NOAA Fisheries",
+      "title": "beluga whale",
+      "url": "https://www.fisheries.noaa.gov/species/beluga-whale",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_hawaiian_monk_seal": {
+      "organization": "NOAA Fisheries",
+      "title": "hawaiian monk seal",
+      "url": "https://www.fisheries.noaa.gov/species/hawaiian-monk-seal",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_atlantic_cod": {
+      "organization": "NOAA Fisheries",
+      "title": "atlantic cod",
+      "url": "https://www.fisheries.noaa.gov/species/atlantic-cod",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_pacific_bluefin_tuna": {
+      "organization": "NOAA Fisheries",
+      "title": "pacific bluefin tuna",
+      "url": "https://www.fisheries.noaa.gov/species/pacific-bluefin-tuna",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_green_sea_turtle": {
+      "organization": "NOAA Fisheries",
+      "title": "green turtle",
+      "url": "https://www.fisheries.noaa.gov/species/green-turtle",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_hawksbill_turtle": {
+      "organization": "NOAA Fisheries",
+      "title": "hawksbill turtle",
+      "url": "https://www.fisheries.noaa.gov/species/hawksbill-turtle",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_oceanic_manta": {
+      "organization": "NOAA Fisheries",
+      "title": "giant manta ray",
+      "url": "https://www.fisheries.noaa.gov/species/giant-manta-ray",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_emperor_penguin": {
+      "organization": "Australian Antarctic Program",
+      "title": "emperor-penguin",
+      "url": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/emperor-penguin/",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_adelie_penguin": {
+      "organization": "Australian Antarctic Program",
+      "title": "adelie-penguin",
+      "url": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/adelie-penguin/",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_chinstrap_penguin": {
+      "organization": "Australian Antarctic Program",
+      "title": "chinstrap-penguin",
+      "url": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/chinstrap-penguin/",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    },
+    "species_antarctic_krill": {
+      "organization": "Australian Antarctic Program",
+      "title": "Antarctic krill",
+      "url": "https://www.antarctica.gov.au/about-antarctica/animals/krill/",
+      "checkedAt": "2026-11-29",
+      "use": "original factual summary; no third-party media or copied database"
+    }
+  },
+  "groups": {
+    "bony_fish": {
+      "title": {
+        "en": "Bony fishes",
+        "zh-Hans": "硬骨鱼类",
+        "zh-Hant": "硬骨魚類"
+      },
+      "fact": {
+        "en": "Fish take oxygen from water with gills. Different fishes occupy different parts of the ocean.",
+        "zh-Hans": "鱼类通过鳃从水中获取氧气，不同鱼类生活在海洋的不同区域。",
+        "zh-Hant": "魚類透過鰓從水中獲取氧氣，不同魚類生活在海洋的不同區域。"
+      },
+      "sources": [
+        "gills",
+        "fish"
+      ]
+    },
+    "antarctic_fish": {
+      "title": {
+        "en": "Antarctic fishes",
+        "zh-Hans": "南极鱼类",
+        "zh-Hant": "南極魚類"
+      },
+      "fact": {
+        "en": "Cold Southern Ocean fishes connect small prey to larger animals in the food web.",
+        "zh-Hans": "南大洋的冷水鱼类连接小型猎物和大型动物，是食物网的一环。",
+        "zh-Hant": "南大洋的冷水魚類連接小型獵物和大型動物，是食物網的一環。"
+      },
+      "sources": [
+        "polar_fish"
+      ]
+    },
+    "shark": {
+      "title": {
+        "en": "Sharks",
+        "zh-Hans": "鲨鱼类",
+        "zh-Hant": "鯊魚類"
+      },
+      "fact": {
+        "en": "Sharks are fishes with cartilage skeletons. Their diets and reproduction vary between species.",
+        "zh-Hans": "鲨鱼是具有软骨骨骼的鱼类，不同物种的食性和繁殖方式有差异。",
+        "zh-Hant": "鯊魚是具有軟骨骨骼的魚類，不同物種的食性和繁殖方式有差異。"
+      },
+      "sources": [
+        "sharks"
+      ]
+    },
+    "filter_fish": {
+      "title": {
+        "en": "Filter-feeding sharks and rays",
+        "zh-Hans": "滤食性鲨鱼与鳐类",
+        "zh-Hant": "濾食性鯊魚與鰩類"
+      },
+      "fact": {
+        "en": "Some very large fishes collect tiny food particles from water instead of chasing large prey.",
+        "zh-Hans": "一些大型鱼类从水中滤取小型食物，而不是追捕大型猎物。",
+        "zh-Hant": "一些大型魚類從水中濾取小型食物，而不是追捕大型獵物。"
+      },
+      "sources": [
+        "filter"
+      ]
+    },
+    "baleen": {
+      "title": {
+        "en": "Baleen whales",
+        "zh-Hans": "须鲸类",
+        "zh-Hant": "鬚鯨類"
+      },
+      "fact": {
+        "en": "Baleen whales are mammals. They surface for air and use baleen to separate food from water.",
+        "zh-Hans": "须鲸是哺乳动物，需要浮出水面呼吸，利用鲸须从水中分离食物。",
+        "zh-Hant": "鬚鯨是哺乳動物，需要浮出水面呼吸，利用鯨鬚從水中分離食物。"
+      },
+      "sources": [
+        "whales"
+      ]
+    },
+    "toothed": {
+      "title": {
+        "en": "Toothed whales",
+        "zh-Hans": "齿鲸类",
+        "zh-Hant": "齒鯨類"
+      },
+      "fact": {
+        "en": "These marine mammals breathe air and have teeth. Their prey varies with species and population.",
+        "zh-Hans": "这些海洋哺乳动物用肺呼吸，具有牙齿；猎物随物种与种群而不同。",
+        "zh-Hant": "這些海洋哺乳動物用肺呼吸，具有牙齒；獵物隨物種與族群而不同。"
+      },
+      "sources": [
+        "whales",
+        "gills"
+      ]
+    },
+    "pinniped": {
+      "title": {
+        "en": "Pinnipeds",
+        "zh-Hans": "鳍足类",
+        "zh-Hant": "鰭足類"
+      },
+      "fact": {
+        "en": "Seals, sea lions and walruses are mammals adapted to swimming; they need air to breathe.",
+        "zh-Hans": "海豹、海狮和海象是适应游泳的哺乳动物，需要呼吸空气。",
+        "zh-Hant": "海豹、海獅和海象是適應游泳的哺乳動物，需要呼吸空氣。"
+      },
+      "sources": [
+        "seals",
+        "mammals"
+      ]
+    },
+    "polar_seal": {
+      "title": {
+        "en": "Southern Ocean seals",
+        "zh-Hans": "南大洋海豹",
+        "zh-Hant": "南大洋海豹"
+      },
+      "fact": {
+        "en": "Different Antarctic seals hunt different prey, including fishes, squid and krill.",
+        "zh-Hans": "不同南极海豹捕食的对象不同，包括鱼、鱿鱼和磷虾。",
+        "zh-Hant": "不同南極海豹捕食的對象不同，包括魚、魷魚和磷蝦。"
+      },
+      "sources": [
+        "polar_seals"
+      ]
+    },
+    "other_mammal": {
+      "title": {
+        "en": "Other marine mammals",
+        "zh-Hans": "其他海洋哺乳动物",
+        "zh-Hant": "其他海洋哺乳動物"
+      },
+      "fact": {
+        "en": "Marine mammals include more than whales and seals. They also include sea otters and dugongs.",
+        "zh-Hans": "海洋哺乳动物除了鲸和海豹，还包括海獭与儒艮。",
+        "zh-Hant": "海洋哺乳動物除了鯨和海豹，還包括海獺與儒艮。"
+      },
+      "sources": [
+        "mammals"
+      ]
+    },
+    "penguin": {
+      "title": {
+        "en": "Penguins",
+        "zh-Hans": "企鹅类",
+        "zh-Hant": "企鵝類"
+      },
+      "fact": {
+        "en": "Penguins are birds that swim well. They catch prey at sea and breed out of the water.",
+        "zh-Hans": "企鹅是擅长游泳的鸟类，在海里觅食，在水面之外繁殖。",
+        "zh-Hant": "企鵝是擅長游泳的鳥類，在海裡覓食，在水面之外繁殖。"
+      },
+      "sources": [
+        "penguins"
+      ]
+    },
+    "cephalopod": {
+      "title": {
+        "en": "Cephalopods",
+        "zh-Hans": "头足类",
+        "zh-Hant": "頭足類"
+      },
+      "fact": {
+        "en": "Octopuses and squid belong to the mollusks. Their arms help them explore or catch prey.",
+        "zh-Hans": "章鱼和鱿鱼属于软体动物，腕足帮助它们探索环境或捕捉猎物。",
+        "zh-Hant": "章魚和魷魚屬於軟體動物，腕足幫助牠們探索環境或捕捉獵物。"
+      },
+      "sources": [
+        "ceph"
+      ]
+    },
+    "crustacean": {
+      "title": {
+        "en": "Crustaceans",
+        "zh-Hans": "甲壳类",
+        "zh-Hant": "甲殼類"
+      },
+      "fact": {
+        "en": "Crabs, lobsters and shrimp have an outer skeleton that protects their bodies.",
+        "zh-Hans": "螃蟹、龙虾和虾具有保护身体的外骨骼。",
+        "zh-Hant": "螃蟹、龍蝦和蝦具有保護身體的外骨骼。"
+      },
+      "sources": [
+        "crust"
+      ]
+    },
+    "krill": {
+      "title": {
+        "en": "Krill",
+        "zh-Hans": "磷虾类",
+        "zh-Hant": "磷蝦類"
+      },
+      "fact": {
+        "en": "Krill are small crustaceans that can become food for much larger animals.",
+        "zh-Hans": "磷虾是小型甲壳动物，可以成为大型动物的食物。",
+        "zh-Hant": "磷蝦是小型甲殼動物，可以成為大型動物的食物。"
+      },
+      "sources": [
+        "krill",
+        "polarfood"
+      ]
+    },
+    "jelly": {
+      "title": {
+        "en": "Jellyfish",
+        "zh-Hans": "水母类",
+        "zh-Hant": "水母類"
+      },
+      "fact": {
+        "en": "Jellyfish have soft bodies and are part of the diet of some fishes and turtles.",
+        "zh-Hans": "水母身体柔软，是一些鱼类和海龟的食物。",
+        "zh-Hant": "水母身體柔軟，是一些魚類和海龜的食物。"
+      },
+      "sources": [
+        "jelly"
+      ]
+    },
+    "turtle": {
+      "title": {
+        "en": "Sea turtles",
+        "zh-Hans": "海龟类",
+        "zh-Hant": "海龜類"
+      },
+      "fact": {
+        "en": "Sea turtles are reptiles. Females come ashore to lay eggs, and the young enter the ocean after hatching.",
+        "zh-Hans": "海龟属于爬行动物，雌龟上岸产卵，幼龟孵化后进入海洋。",
+        "zh-Hant": "海龜屬於爬行動物，雌龜上岸產卵，幼龜孵化後進入海洋。"
+      },
+      "sources": [
+        "turtles"
+      ]
+    },
+    "coral": {
+      "title": {
+        "en": "Corals",
+        "zh-Hans": "珊瑚类",
+        "zh-Hant": "珊瑚類"
+      },
+      "fact": {
+        "en": "Corals are animals, not plants. Many reef-building corals live in partnership with microscopic algae.",
+        "zh-Hans": "珊瑚是动物而不是植物，许多造礁珊瑚与微小藻类共生。",
+        "zh-Hant": "珊瑚是動物而不是植物，許多造礁珊瑚與微小藻類共生。"
+      },
+      "sources": [
+        "coral"
+      ]
+    },
+    "anemone": {
+      "title": {
+        "en": "Sea anemones",
+        "zh-Hans": "海葵类",
+        "zh-Hant": "海葵類"
+      },
+      "fact": {
+        "en": "Sea anemones are animals with tentacles. Some share their habitat with small crustaceans.",
+        "zh-Hans": "海葵是具有触手的动物，有些海葵与小型甲壳动物共同生活。",
+        "zh-Hant": "海葵是具有觸手的動物，有些海葵與小型甲殼動物共同生活。"
+      },
+      "sources": [
+        "anemone"
+      ]
+    },
+    "echinoderm": {
+      "title": {
+        "en": "Echinoderms",
+        "zh-Hans": "棘皮动物",
+        "zh-Hant": "棘皮動物"
+      },
+      "fact": {
+        "en": "Sea stars, sea cucumbers and sea urchins use a water-filled internal system, including for movement.",
+        "zh-Hans": "海星、海参和海胆具有充满液体的水管系统，可帮助运动。",
+        "zh-Hant": "海星、海參和海膽具有充滿液體的水管系統，可幫助運動。"
+      },
+      "sources": [
+        "echino"
+      ]
+    },
+    "gastropod": {
+      "title": {
+        "en": "Gastropods",
+        "zh-Hans": "腹足类",
+        "zh-Hant": "腹足類"
+      },
+      "fact": {
+        "en": "Marine snails are mollusks. Many have shells, while some relatives have lost their shells.",
+        "zh-Hans": "海螺属于软体动物，许多具有贝壳，但一些近亲没有外壳。",
+        "zh-Hant": "海螺屬於軟體動物，許多具有貝殼，但一些近親沒有外殼。"
+      },
+      "sources": [
+        "snail",
+        "ceph"
+      ]
+    },
+    "bivalve": {
+      "title": {
+        "en": "Bivalves",
+        "zh-Hans": "双壳类",
+        "zh-Hant": "雙殼類"
+      },
+      "fact": {
+        "en": "Clams and scallops have two shell valves. Many bivalves filter food from water.",
+        "zh-Hans": "蛤类和扇贝具有两片贝壳，许多双壳类动物从水中滤取食物。",
+        "zh-Hant": "蛤類和扇貝具有兩片貝殼，許多雙殼類動物從水中濾取食物。"
+      },
+      "sources": [
+        "bivalve"
+      ]
+    },
+    "macroalgae": {
+      "title": {
+        "en": "Seaweeds",
+        "zh-Hans": "大型海藻",
+        "zh-Hant": "大型海藻"
+      },
+      "fact": {
+        "en": "Kelp is a large seaweed that forms underwater habitat for many animals.",
+        "zh-Hans": "海带是一类大型海藻，可以为许多海洋动物形成水下栖息地。",
+        "zh-Hant": "海帶是一類大型海藻，可以為許多海洋動物形成水下棲息地。"
+      },
+      "sources": [
+        "kelp"
+      ]
+    },
+    "seagrass": {
+      "title": {
+        "en": "Seagrasses",
+        "zh-Hans": "海草类",
+        "zh-Hant": "海草類"
+      },
+      "fact": {
+        "en": "Seagrass beds give many young marine animals shelter and feeding grounds.",
+        "zh-Hans": "海草床为许多幼年海洋动物提供藏身和觅食的场所。",
+        "zh-Hant": "海草床為許多幼年海洋動物提供藏身和覓食的場所。"
+      },
+      "sources": [
+        "seagrass"
+      ]
+    },
+    "phyto": {
+      "title": {
+        "en": "Microscopic algae and plankton",
+        "zh-Hans": "微藻与浮游生物",
+        "zh-Hant": "微藻與浮游生物"
+      },
+      "fact": {
+        "en": "Many microscopic algae use light to grow and support ocean food webs. Not all dinoflagellates photosynthesize.",
+        "zh-Hans": "许多微藻利用光能生长并支撑海洋食物网，但并非所有甲藻都能进行光合作用。",
+        "zh-Hant": "許多微藻利用光能生長並支撐海洋食物網，但並非所有甲藻都能進行光合作用。"
+      },
+      "sources": [
+        "phyto",
+        "krill"
+      ]
+    },
+    "zoo": {
+      "title": {
+        "en": "Zooplankton",
+        "zh-Hans": "浮游动物",
+        "zh-Hant": "浮游動物"
+      },
+      "fact": {
+        "en": "Many tiny drifting animals eat microscopic algae and pass energy to larger ocean animals.",
+        "zh-Hans": "许多随水漂流的小动物摄食微藻，将能量传递给更大的海洋动物。",
+        "zh-Hant": "許多隨水漂流的小動物攝食微藻，將能量傳遞給更大的海洋動物。"
+      },
+      "sources": [
+        "plankton"
+      ]
+    },
+    "seahorse": {
+      "title": {
+        "en": "Seahorses",
+        "zh-Hans": "海马类",
+        "zh-Hant": "海馬類"
+      },
+      "fact": {
+        "en": "Male seahorses carry developing young in a brood pouch.",
+        "zh-Hans": "雄性海马在育儿袋中孕育幼体。",
+        "zh-Hant": "雄性海馬在育兒袋中孕育幼體。"
+      },
+      "sources": [
+        "seahorse"
+      ]
+    },
+    "clown": {
+      "title": {
+        "en": "Anemonefishes",
+        "zh-Hans": "海葵鱼类",
+        "zh-Hant": "海葵魚類"
+      },
+      "fact": {
+        "en": "Anemonefishes are fishes, not anemones. Their real-world traits differ among species.",
+        "zh-Hans": "海葵鱼是鱼类而非海葵，不同物种的真实习性有所差异。",
+        "zh-Hant": "海葵魚是魚類而非海葵，不同物種的真實習性有所差異。"
+      },
+      "sources": [
+        "gills"
+      ]
+    },
+    "worm": {
+      "title": {
+        "en": "Tube-dwelling marine worms",
+        "zh-Hans": "管栖海洋蠕虫",
+        "zh-Hant": "管棲海洋蠕蟲"
+      },
+      "fact": {
+        "en": "Some deep-sea tubeworms live with bacteria that make food using chemicals rather than sunlight.",
+        "zh-Hans": "一些深海管虫与细菌共生，这些细菌利用化学能而非阳光制造食物。",
+        "zh-Hant": "一些深海管蟲與細菌共生，這些細菌利用化學能而非陽光製造食物。"
+      },
+      "sources": [
+        "vent"
+      ]
+    }
+  },
+  "entries": {
+    "adelie_penguin": {
+      "group": "penguin",
+      "kind": "species",
+      "scientificName": "Pygoscelis adeliae",
+      "source": "species_adelie_penguin",
+      "facts": {
+        "habitat": {
+          "en": "Antarctic coast and nearby islands.",
+          "zh-Hans": "南极海岸及附近岛屿。",
+          "zh-Hant": "南極海岸及附近島嶼。"
+        },
+        "reproduction": {
+          "en": "Breeds where exposed rock is available.",
+          "zh-Hans": "在有裸露岩石的地方繁殖。",
+          "zh-Hant": "在有裸露岩石的地方繁殖。"
+        },
+        "curiosity": {
+          "en": "One of the penguins that breed on the Antarctic continent.",
+          "zh-Hans": "是会在南极大陆繁殖的企鹅之一。",
+          "zh-Hant": "是會在南極大陸繁殖的企鵝之一。"
+        }
+      }
+    },
+    "american_lobster": {
+      "group": "crustacean",
+      "kind": "pendingSpecies"
+    },
+    "antarctic_krill": {
+      "group": "krill",
+      "kind": "species",
+      "scientificName": "Euphausia superba",
+      "source": "species_antarctic_krill",
+      "facts": {
+        "habitat": {
+          "en": "Southern Ocean.",
+          "zh-Hans": "南大洋。",
+          "zh-Hant": "南大洋。"
+        },
+        "diet": {
+          "en": "Mainly phytoplankton; winter food also includes ice algae.",
+          "zh-Hans": "主要吃浮游植物，冬季也吃冰藻。",
+          "zh-Hant": "主要吃浮游植物，冬季也吃冰藻。"
+        },
+        "curiosity": {
+          "en": "Adults are about six centimeters long.",
+          "zh-Hans": "成年个体体长约6厘米。",
+          "zh-Hant": "成年個體體長約6公分。"
+        }
+      }
+    },
+    "antarctic_silverfish": {
+      "group": "antarctic_fish",
+      "kind": "pendingSpecies"
+    },
+    "antarctic_squid": {
+      "group": "cephalopod",
+      "kind": "group"
+    },
+    "antarctic_toothfish": {
+      "group": "antarctic_fish",
+      "kind": "pendingSpecies"
+    },
+    "arctic_char": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "arctic_cod": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "arctic_copepod": {
+      "group": "zoo",
+      "kind": "group"
+    },
+    "atlantic_bluefin_tuna": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "atlantic_cod": {
+      "group": "bony_fish",
+      "kind": "species",
+      "scientificName": "Gadus morhua",
+      "source": "species_atlantic_cod",
+      "facts": {
+        "habitat": {
+          "en": "Cold Atlantic waters near the seabed.",
+          "zh-Hans": "大西洋靠近海底的冷水海域。",
+          "zh-Hant": "大西洋靠近海底的冷水海域。"
+        },
+        "diet": {
+          "en": "Fish and invertebrates.",
+          "zh-Hans": "鱼类和无脊椎动物。",
+          "zh-Hant": "魚類和無脊椎動物。"
+        },
+        "reproduction": {
+          "en": "Spawns near the seabed from winter into early spring.",
+          "zh-Hans": "冬季至初春在近海底水域产卵。",
+          "zh-Hant": "冬季至初春在近海底水域產卵。"
+        },
+        "lifespan": {
+          "en": "Can live beyond 20 years.",
+          "zh-Hans": "可以活过20年。",
+          "zh-Hant": "可以活過20年。"
+        },
+        "curiosity": {
+          "en": "Large females can release millions of eggs.",
+          "zh-Hans": "大型雌鱼可产数百万枚卵。",
+          "zh-Hant": "大型雌魚可產數百萬枚卵。"
+        }
+      }
+    },
+    "atlantic_goliath_grouper": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "atlantic_herring": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "atlantic_mackerel": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "atlantic_sea_scallop": {
+      "group": "bivalve",
+      "kind": "pendingSpecies"
+    },
+    "bearded_seal": {
+      "group": "pinniped",
+      "kind": "pendingSpecies"
+    },
+    "beluga": {
+      "group": "toothed",
+      "kind": "species",
+      "scientificName": "Delphinapterus leucas",
+      "source": "species_beluga",
+      "facts": {
+        "habitat": {
+          "en": "Arctic and subarctic waters.",
+          "zh-Hans": "北极与亚北极海域。",
+          "zh-Hant": "北極與亞北極海域。"
+        },
+        "reproduction": {
+          "en": "Pregnancy around 15 months; nursing for at least two years.",
+          "zh-Hans": "妊娠约15个月，哺乳至少两年。",
+          "zh-Hant": "妊娠約15個月，哺乳至少兩年。"
+        },
+        "curiosity": {
+          "en": "Scientists can estimate age from layers in the teeth.",
+          "zh-Hans": "科学家可以根据牙齿的生长层估计年龄。",
+          "zh-Hant": "科學家可以根據牙齒的生長層估計年齡。"
+        }
+      }
+    },
+    "black_rockfish": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "blue_whale": {
+      "group": "baleen",
+      "kind": "species",
+      "scientificName": "Balaenoptera musculus",
+      "source": "species_blue_whale",
+      "facts": {
+        "habitat": {
+          "en": "Most oceans; normally absent from the Arctic.",
+          "zh-Hans": "分布于多数大洋，通常不见于北冰洋。",
+          "zh-Hant": "分布於多數大洋，通常不見於北冰洋。"
+        },
+        "diet": {
+          "en": "Mostly krill.",
+          "zh-Hans": "主要吃磷虾。",
+          "zh-Hant": "主要吃磷蝦。"
+        },
+        "reproduction": {
+          "en": "Gives birth to calves and nurses them.",
+          "zh-Hans": "胎生，并用乳汁哺育幼鲸。",
+          "zh-Hant": "胎生，並用乳汁哺育幼鯨。"
+        },
+        "lifespan": {
+          "en": "Estimated average: 80–90 years.",
+          "zh-Hans": "估计平均寿命80–90年。",
+          "zh-Hant": "估計平均壽命80–90年。"
+        },
+        "curiosity": {
+          "en": "The largest known animal feeds on tiny crustaceans.",
+          "zh-Hans": "已知最大的动物主要吃小小的甲壳动物。",
+          "zh-Hant": "已知最大的動物主要吃小小的甲殼動物。"
+        },
+        "conservation": {
+          "en": "Endangered under the U.S. Endangered Species Act (ESA).",
+          "zh-Hans": "美国《濒危物种法》（ESA）列为濒危。",
+          "zh-Hant": "美國《瀕危物種法》（ESA）列為瀕危。"
+        }
+      }
+    },
+    "bowhead_whale": {
+      "group": "baleen",
+      "kind": "species",
+      "scientificName": "Balaena mysticetus",
+      "source": "species_bowhead_whale",
+      "facts": {
+        "habitat": {
+          "en": "Arctic and nearby cold seas.",
+          "zh-Hans": "北极及附近寒冷海域。",
+          "zh-Hant": "北極及附近寒冷海域。"
+        },
+        "reproduction": {
+          "en": "Usually one calf after about 13–14 months.",
+          "zh-Hans": "妊娠约13–14个月，通常产一仔。",
+          "zh-Hant": "妊娠約13–14個月，通常產一仔。"
+        },
+        "lifespan": {
+          "en": "Research suggests some may exceed 200 years.",
+          "zh-Hans": "研究提示部分个体可能活过200年。",
+          "zh-Hant": "研究提示部分個體可能活過200年。"
+        },
+        "curiosity": {
+          "en": "Its exceptional longevity is studied by scientists.",
+          "zh-Hans": "科学家正在研究它惊人的长寿能力。",
+          "zh-Hant": "科學家正在研究牠驚人的長壽能力。"
+        }
+      }
+    },
+    "california_sea_lion": {
+      "group": "pinniped",
+      "kind": "pendingSpecies"
+    },
+    "california_sheephead": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "capelin": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "caribbean_spiny_lobster": {
+      "group": "crustacean",
+      "kind": "pendingSpecies"
+    },
+    "chinstrap_penguin": {
+      "group": "penguin",
+      "kind": "species",
+      "scientificName": "Pygoscelis antarctica",
+      "source": "species_chinstrap_penguin",
+      "facts": {
+        "habitat": {
+          "en": "Antarctic Peninsula and South Atlantic islands.",
+          "zh-Hans": "南极半岛及南大西洋岛屿。",
+          "zh-Hant": "南極半島及南大西洋島嶼。"
+        },
+        "diet": {
+          "en": "Mainly krill and fish.",
+          "zh-Hans": "主要吃磷虾和鱼。",
+          "zh-Hant": "主要吃磷蝦和魚。"
+        },
+        "curiosity": {
+          "en": "A dark line under the head resembles a chinstrap.",
+          "zh-Hans": "头部下方的黑色细纹像一条帽带。",
+          "zh-Hant": "頭部下方的黑色細紋像一條帽帶。"
+        }
+      }
+    },
+    "chum_salmon": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "clownfish": {
+      "group": "clown",
+      "kind": "group"
+    },
+    "cold_water_coral": {
+      "group": "coral",
+      "kind": "group"
+    },
+    "common_octopus": {
+      "group": "cephalopod",
+      "kind": "pendingSpecies"
+    },
+    "coral": {
+      "group": "coral",
+      "kind": "group"
+    },
+    "crab": {
+      "group": "crustacean",
+      "kind": "group"
+    },
+    "crabeater_seal": {
+      "group": "polar_seal",
+      "kind": "pendingSpecies"
+    },
+    "crown_of_thorns": {
+      "group": "echinoderm",
+      "kind": "pendingSpecies"
+    },
+    "crystal_krill": {
+      "group": "krill",
+      "kind": "pendingSpecies"
+    },
+    "deep_sea_anglerfish": {
+      "group": "bony_fish",
+      "kind": "group"
+    },
+    "deep_sea_brittle_star": {
+      "group": "echinoderm",
+      "kind": "group"
+    },
+    "dolphin": {
+      "group": "toothed",
+      "kind": "group"
+    },
+    "dugong": {
+      "group": "other_mammal",
+      "kind": "pendingSpecies"
+    },
+    "emperor_penguin": {
+      "group": "penguin",
+      "kind": "species",
+      "scientificName": "Aptenodytes forsteri",
+      "source": "species_emperor_penguin",
+      "facts": {
+        "habitat": {
+          "en": "Antarctic sea ice.",
+          "zh-Hans": "南极海冰。",
+          "zh-Hant": "南極海冰。"
+        },
+        "reproduction": {
+          "en": "Breeds during the Antarctic winter.",
+          "zh-Hans": "在南极冬季繁殖。",
+          "zh-Hant": "在南極冬季繁殖。"
+        },
+        "curiosity": {
+          "en": "The largest living penguin species.",
+          "zh-Hans": "现存体型最大的企鹅。",
+          "zh-Hant": "現存體型最大的企鵝。"
+        }
+      }
+    },
+    "european_hake": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "garibaldi": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "gentoo_penguin": {
+      "group": "penguin",
+      "kind": "pendingSpecies"
+    },
+    "giant_clam": {
+      "group": "bivalve",
+      "kind": "group"
+    },
+    "giant_pacific_octopus": {
+      "group": "cephalopod",
+      "kind": "pendingSpecies"
+    },
+    "giant_squid": {
+      "group": "cephalopod",
+      "kind": "pendingSpecies"
+    },
+    "giant_tiger_prawn": {
+      "group": "crustacean",
+      "kind": "pendingSpecies"
+    },
+    "giant_trevally": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "gray_seal": {
+      "group": "pinniped",
+      "kind": "pendingSpecies"
+    },
+    "green_sea_turtle": {
+      "group": "turtle",
+      "kind": "species",
+      "scientificName": "Chelonia mydas",
+      "source": "species_green_sea_turtle",
+      "facts": {
+        "habitat": {
+          "en": "Marine feeding areas and sandy nesting beaches.",
+          "zh-Hans": "海洋觅食地与沙质产卵海滩。",
+          "zh-Hant": "海洋覓食地與沙質產卵海灘。"
+        },
+        "diet": {
+          "en": "Adults often eat seagrass and algae.",
+          "zh-Hans": "成年个体常吃海草和藻类。",
+          "zh-Hant": "成年個體常吃海草和藻類。"
+        },
+        "reproduction": {
+          "en": "Females return to beaches to lay eggs.",
+          "zh-Hans": "雌龟返回海滩产卵。",
+          "zh-Hant": "雌龜返回海灘產卵。"
+        },
+        "lifespan": {
+          "en": "May live 70 years or more.",
+          "zh-Hans": "可能活70年或更久。",
+          "zh-Hant": "可能活70年或更久。"
+        },
+        "curiosity": {
+          "en": "The name refers to the color of its fat, not its shell.",
+          "zh-Hans": "名字中的绿色指脂肪颜色，而不是龟壳颜色。",
+          "zh-Hant": "名字中的綠色指脂肪顏色，而不是龜殼顏色。"
+        }
+      }
+    },
+    "greenland_shark": {
+      "group": "shark",
+      "kind": "pendingSpecies"
+    },
+    "haddock": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "harbor_porpoise": {
+      "group": "toothed",
+      "kind": "pendingSpecies"
+    },
+    "harp_seal": {
+      "group": "pinniped",
+      "kind": "pendingSpecies"
+    },
+    "hawaiian_monk_seal": {
+      "group": "pinniped",
+      "kind": "species",
+      "scientificName": "Neomonachus schauinslandi",
+      "source": "species_hawaiian_monk_seal",
+      "facts": {
+        "habitat": {
+          "en": "Hawaiian Islands and Johnston Atoll.",
+          "zh-Hans": "夏威夷群岛和约翰斯顿环礁。",
+          "zh-Hant": "夏威夷群島和約翰斯頓環礁。"
+        },
+        "reproduction": {
+          "en": "Gives birth to pups; mothers nurse them.",
+          "zh-Hans": "胎生，并哺育幼崽。",
+          "zh-Hant": "胎生，並哺育幼崽。"
+        },
+        "lifespan": {
+          "en": "Some live beyond 30 years, though few do.",
+          "zh-Hans": "少数个体能活过30年。",
+          "zh-Hant": "少數個體能活過30年。"
+        },
+        "curiosity": {
+          "en": "This seal occurs naturally in only a small part of the Pacific.",
+          "zh-Hans": "这种海豹的自然分布只限于太平洋的一小片区域。",
+          "zh-Hant": "這種海豹的自然分布只限於太平洋的一小片區域。"
+        },
+        "conservation": {
+          "en": "Endangered under the U.S. ESA.",
+          "zh-Hans": "美国ESA列为濒危。",
+          "zh-Hant": "美國ESA列為瀕危。"
+        }
+      }
+    },
+    "hawksbill_turtle": {
+      "group": "turtle",
+      "kind": "species",
+      "scientificName": "Eretmochelys imbricata",
+      "source": "species_hawksbill_turtle",
+      "facts": {
+        "habitat": {
+          "en": "Often feeds near coral reefs.",
+          "zh-Hans": "常在珊瑚礁附近觅食。",
+          "zh-Hant": "常在珊瑚礁附近覓食。"
+        },
+        "diet": {
+          "en": "Especially sponges, with other foods too.",
+          "zh-Hans": "尤其偏爱海绵，也吃其他食物。",
+          "zh-Hant": "尤其偏愛海綿，也吃其他食物。"
+        },
+        "reproduction": {
+          "en": "Females nest on beaches, often at night.",
+          "zh-Hans": "雌龟在海滩产卵，常在夜间进行。",
+          "zh-Hant": "雌龜在海灘產卵，常在夜間進行。"
+        },
+        "lifespan": {
+          "en": "Estimated 50–60 years; not confirmed.",
+          "zh-Hans": "估计50–60年，尚未确认。",
+          "zh-Hant": "估計50–60年，尚未確認。"
+        },
+        "curiosity": {
+          "en": "Sponges are a particularly important food for this turtle.",
+          "zh-Hans": "海绵是这种海龟特别重要的食物。",
+          "zh-Hant": "海綿是這種海龜特別重要的食物。"
+        }
+      }
+    },
+    "hermit_crab": {
+      "group": "crustacean",
+      "kind": "group"
+    },
+    "hooded_seal": {
+      "group": "pinniped",
+      "kind": "pendingSpecies"
+    },
+    "humpback_whale": {
+      "group": "baleen",
+      "kind": "species",
+      "scientificName": "Megaptera novaeangliae",
+      "source": "species_humpback_whale",
+      "facts": {
+        "habitat": {
+          "en": "Many populations migrate between feeding and breeding grounds.",
+          "zh-Hans": "许多种群在觅食地与繁殖地之间迁徙。",
+          "zh-Hant": "許多族群在覓食地與繁殖地之間遷徙。"
+        },
+        "reproduction": {
+          "en": "Typically one calf after about 11 months; calves remain near their mothers.",
+          "zh-Hans": "妊娠约11个月，通常产一仔，幼鲸会跟随母鲸。",
+          "zh-Hant": "妊娠約11個月，通常產一仔，幼鯨會跟隨母鯨。"
+        },
+        "curiosity": {
+          "en": "Mothers and calves often touch with their flippers.",
+          "zh-Hans": "母鲸和幼鲸常用胸鳍互相接触。",
+          "zh-Hant": "母鯨和幼鯨常用胸鰭互相接觸。"
+        }
+      }
+    },
+    "humphead_wrasse": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "ice_algae": {
+      "group": "phyto",
+      "kind": "group"
+    },
+    "indian_mackerel": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "indian_ocean_bottlenose": {
+      "group": "toothed",
+      "kind": "group"
+    },
+    "indian_ocean_humpback_dolphin": {
+      "group": "toothed",
+      "kind": "pendingSpecies"
+    },
+    "japanese_spider_crab": {
+      "group": "crustacean",
+      "kind": "pendingSpecies"
+    },
+    "jellyfish": {
+      "group": "jelly",
+      "kind": "group"
+    },
+    "kelp": {
+      "group": "macroalgae",
+      "kind": "group"
+    },
+    "krill": {
+      "group": "krill",
+      "kind": "group"
+    },
+    "leopard_seal": {
+      "group": "polar_seal",
+      "kind": "pendingSpecies"
+    },
+    "longnose_butterflyfish": {
+      "group": "bony_fish",
+      "kind": "group"
+    },
+    "mackerel_icefish": {
+      "group": "antarctic_fish",
+      "kind": "pendingSpecies"
+    },
+    "marine_diatoms": {
+      "group": "phyto",
+      "kind": "group"
+    },
+    "marine_dinoflagellates": {
+      "group": "phyto",
+      "kind": "group"
+    },
+    "moon_jelly": {
+      "group": "jelly",
+      "kind": "group"
+    },
+    "moorish_idol": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "narwhal": {
+      "group": "toothed",
+      "kind": "pendingSpecies"
+    },
+    "neon_fish": {
+      "group": "bony_fish",
+      "kind": "group"
+    },
+    "north_atlantic_right_whale": {
+      "group": "baleen",
+      "kind": "species",
+      "scientificName": "Eubalaena glacialis",
+      "source": "species_north_atlantic_right_whale",
+      "facts": {
+        "habitat": {
+          "en": "North Atlantic; feeding and calving grounds differ.",
+          "zh-Hans": "北大西洋，觅食地与产仔地不同。",
+          "zh-Hant": "北大西洋，覓食地與產仔地不同。"
+        },
+        "lifespan": {
+          "en": "May live at least 70 years; observed lifespan is reduced by human-caused mortality.",
+          "zh-Hans": "可能活至少70年，但人为死亡因素使实际寿命缩短。",
+          "zh-Hant": "可能活至少70年，但人為死亡因素使實際壽命縮短。"
+        },
+        "curiosity": {
+          "en": "Seasonal migrations connect feeding areas and nursery waters.",
+          "zh-Hans": "季节性迁徙连接觅食海域和育幼海域。",
+          "zh-Hant": "季節性遷徙連接覓食海域和育幼海域。"
+        }
+      }
+    },
+    "northern_shrimp": {
+      "group": "crustacean",
+      "kind": "pendingSpecies"
+    },
+    "oceanic_manta": {
+      "group": "filter_fish",
+      "kind": "species",
+      "scientificName": "Mobula birostris",
+      "source": "species_oceanic_manta",
+      "facts": {
+        "habitat": {
+          "en": "Tropical to temperate ocean waters.",
+          "zh-Hans": "热带至温带海域。",
+          "zh-Hant": "熱帶至溫帶海域。"
+        },
+        "diet": {
+          "en": "Mainly planktonic animals.",
+          "zh-Hans": "主要吃浮游动物。",
+          "zh-Hant": "主要吃浮游動物。"
+        },
+        "reproduction": {
+          "en": "Typically one pup every two to three years.",
+          "zh-Hans": "通常每两三年产一仔。",
+          "zh-Hant": "通常每兩三年產一仔。"
+        },
+        "lifespan": {
+          "en": "Reported to live at least 45 years; knowledge remains limited.",
+          "zh-Hans": "有至少45年的寿命记录，相关研究仍有限。",
+          "zh-Hant": "有至少45年的壽命記錄，相關研究仍有限。"
+        },
+        "curiosity": {
+          "en": "Individual belly markings can help identify rays.",
+          "zh-Hans": "腹部斑纹可以帮助辨认不同个体。",
+          "zh-Hant": "腹部斑紋可以幫助辨認不同個體。"
+        },
+        "conservation": {
+          "en": "Threatened under the U.S. ESA.",
+          "zh-Hans": "美国ESA列为受威胁。",
+          "zh-Hant": "美國ESA列為受威脅。"
+        }
+      }
+    },
+    "octopus": {
+      "group": "cephalopod",
+      "kind": "group"
+    },
+    "orca": {
+      "group": "toothed",
+      "kind": "species",
+      "scientificName": "Orcinus orca",
+      "source": "species_orca",
+      "facts": {
+        "habitat": {
+          "en": "Coastal and oceanic waters across many regions.",
+          "zh-Hans": "多个海区的沿岸和外海水域。",
+          "zh-Hant": "多個海區的沿岸和外海水域。"
+        },
+        "diet": {
+          "en": "Some populations eat fish; others hunt marine mammals.",
+          "zh-Hans": "一些种群吃鱼，另一些捕食海洋哺乳动物。",
+          "zh-Hant": "一些族群吃魚，另一些捕食海洋哺乳動物。"
+        },
+        "reproduction": {
+          "en": "Usually one calf after 15–18 months of pregnancy.",
+          "zh-Hans": "妊娠约15–18个月，通常产一仔。",
+          "zh-Hant": "妊娠約15–18個月，通常產一仔。"
+        },
+        "lifespan": {
+          "en": "Typical wild lifespan: males about 30, females about 50 years.",
+          "zh-Hans": "野外典型寿命：雄性约30年，雌性约50年。",
+          "zh-Hant": "野外典型壽命：雄性約30年，雌性約50年。"
+        },
+        "curiosity": {
+          "en": "Different populations specialize in different prey.",
+          "zh-Hans": "不同虎鲸种群擅长捕食不同猎物。",
+          "zh-Hant": "不同虎鯨族群擅長捕食不同獵物。"
+        }
+      }
+    },
+    "pacific_bluefin_tuna": {
+      "group": "bony_fish",
+      "kind": "species",
+      "scientificName": "Thunnus orientalis",
+      "source": "species_pacific_bluefin_tuna",
+      "facts": {
+        "habitat": {
+          "en": "Pacific Ocean; migratory open-water fish.",
+          "zh-Hans": "太平洋洄游性外海鱼类。",
+          "zh-Hant": "太平洋洄游性外海魚類。"
+        },
+        "diet": {
+          "en": "Fish and squid.",
+          "zh-Hans": "鱼类和鱿鱼。",
+          "zh-Hant": "魚類和魷魚。"
+        },
+        "lifespan": {
+          "en": "Average about 15 years; up to 26 years reported.",
+          "zh-Hans": "平均约15年，记录可达26年。",
+          "zh-Hant": "平均約15年，記錄可達26年。"
+        },
+        "curiosity": {
+          "en": "A row of small yellow fins helps identify this tuna.",
+          "zh-Hans": "一列黄色小鳍是辨认这种金枪鱼的特征之一。",
+          "zh-Hant": "一列黃色小鰭是辨認這種鮪魚的特徵之一。"
+        }
+      }
+    },
+    "pacific_halibut": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "pacific_sardine": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "pacific_white_sided_dolphin": {
+      "group": "toothed",
+      "kind": "pendingSpecies"
+    },
+    "phytoplankton": {
+      "group": "phyto",
+      "kind": "group"
+    },
+    "pilot_whale": {
+      "group": "toothed",
+      "kind": "group"
+    },
+    "powder_blue_tang": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "queen_angelfish": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "queen_conch": {
+      "group": "gastropod",
+      "kind": "pendingSpecies"
+    },
+    "reef_manta_ray": {
+      "group": "filter_fish",
+      "kind": "pendingSpecies"
+    },
+    "regal_angelfish": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "ringed_seal": {
+      "group": "pinniped",
+      "kind": "pendingSpecies"
+    },
+    "sea_anemone": {
+      "group": "anemone",
+      "kind": "group"
+    },
+    "sea_cucumber": {
+      "group": "echinoderm",
+      "kind": "group"
+    },
+    "sea_otter": {
+      "group": "other_mammal",
+      "kind": "pendingSpecies"
+    },
+    "sea_snail": {
+      "group": "gastropod",
+      "kind": "group"
+    },
+    "sea_turtle": {
+      "group": "turtle",
+      "kind": "group"
+    },
+    "sea_urchin": {
+      "group": "echinoderm",
+      "kind": "group"
+    },
+    "seagrass": {
+      "group": "seagrass",
+      "kind": "group"
+    },
+    "seahorse": {
+      "group": "seahorse",
+      "kind": "group"
+    },
+    "seal": {
+      "group": "pinniped",
+      "kind": "group"
+    },
+    "seaweed": {
+      "group": "macroalgae",
+      "kind": "group"
+    },
+    "seychelles_anemonefish": {
+      "group": "clown",
+      "kind": "pendingSpecies"
+    },
+    "shark": {
+      "group": "shark",
+      "kind": "group"
+    },
+    "shorthorn_sculpin": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "shrimp": {
+      "group": "crustacean",
+      "kind": "group"
+    },
+    "southern_elephant_seal": {
+      "group": "polar_seal",
+      "kind": "pendingSpecies"
+    },
+    "sperm_whale": {
+      "group": "toothed",
+      "kind": "species",
+      "scientificName": "Physeter macrocephalus",
+      "source": "species_sperm_whale",
+      "facts": {
+        "habitat": {
+          "en": "Deep ocean waters; migration differs with age and sex.",
+          "zh-Hans": "深海水域，迁徙随年龄与性别而不同。",
+          "zh-Hant": "深海水域，遷徙隨年齡與性別而不同。"
+        },
+        "diet": {
+          "en": "Deep-water squid and fishes.",
+          "zh-Hans": "深水鱿鱼和鱼类。",
+          "zh-Hant": "深水魷魚和魚類。"
+        },
+        "reproduction": {
+          "en": "One calf after roughly 14–16 months; nursing continues for years.",
+          "zh-Hans": "妊娠约14–16个月产一仔，哺乳持续数年。",
+          "zh-Hant": "妊娠約14–16個月產一仔，哺乳持續數年。"
+        },
+        "curiosity": {
+          "en": "Males keep growing for decades.",
+          "zh-Hans": "雄鲸可以持续生长数十年。",
+          "zh-Hant": "雄鯨可以持續生長數十年。"
+        }
+      }
+    },
+    "squid": {
+      "group": "cephalopod",
+      "kind": "group"
+    },
+    "starfish": {
+      "group": "echinoderm",
+      "kind": "group"
+    },
+    "stoplight_parrotfish": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "tiger_shark": {
+      "group": "shark",
+      "kind": "pendingSpecies"
+    },
+    "tube_worm": {
+      "group": "worm",
+      "kind": "group"
+    },
+    "walrus": {
+      "group": "pinniped",
+      "kind": "pendingSpecies"
+    },
+    "weddell_seal": {
+      "group": "polar_seal",
+      "kind": "pendingSpecies"
+    },
+    "west_indian_ocean_coelacanth": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "whale_shark": {
+      "group": "filter_fish",
+      "kind": "pendingSpecies"
+    },
+    "wolf_eel": {
+      "group": "bony_fish",
+      "kind": "pendingSpecies"
+    },
+    "zooplankton": {
+      "group": "zoo",
+      "kind": "group"
+    }
+  }
+}
