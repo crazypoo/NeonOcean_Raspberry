@@ -742,7 +742,12 @@ def main():
             scenes.worlds=worlds
         if ecology_settings:
             ecology_settings.bootstrap=bootstrap
-    app = Application(bus, args.allow_address.upper(), Feeding(client.drop), ota, scenes,device,binding,adapter_api,changed,software,graphics,ecology_settings)
+    managed_worlds=getattr(scenes,"worlds",None)
+    def feeding_context():
+        context=managed_worlds.context()
+        managed_worlds.require_context(context,os.getenv("NEONOCEAN_WORLD_ID"))
+        return context
+    app = Application(bus, args.allow_address.upper(), Feeding(client.drop,world_context=feeding_context if managed_worlds is not None else None), ota, scenes,device,binding,adapter_api,changed,software,graphics,ecology_settings)
     if scenes and ecology_settings:
         def world_setting(kind,frame):
             target=ecology_settings
