@@ -36,7 +36,7 @@ def validate(data):
         if not isinstance(c,dict):
             raise ValueError("creature")
         offset=c.get("thermal_acclimation",0.0)
-        if type(offset) not in (int,float) or not math.isfinite(offset) or abs(offset)>1.5:
+        if type(offset) not in (int,float) or abs(offset)>1.5 or not math.isfinite(offset):
             raise ValueError("thermal acclimation")
     ids=[c.get("uuid") for c in w["creatures"]]
     if any(not isinstance(uid,str) or len(uid)!=36 or uid not in l["lineage"] for uid in ids) or len(set(ids))!=len(ids):
