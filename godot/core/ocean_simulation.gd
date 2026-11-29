@@ -336,6 +336,8 @@ func population_set_policy(cmd:Dictionary) -> Dictionary:
 	if cmd.has("worldId") and cmd.has("worldEpoch"):
 		fingerprint.worldId=cmd.worldId
 		fingerprint.worldEpoch=int(cmd.worldEpoch)
+		if cmd.has("ownerHash"):
+			fingerprint.ownerHash=cmd.ownerHash
 	if population_receipts.has(request):
 		var old:Dictionary=population_receipts[request]
 		return old.reply if old.fingerprint==fingerprint else {"ok":false,"error":"conflict"}
