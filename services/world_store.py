@@ -19,7 +19,21 @@ SCHEMA=2
 MAX_BYTES=16*1024*1024
 RETAIN=3
 
+def validate_tree(value,depth=0):
+    if depth>48: raise ValueError("snapshot nesting")
+    if isinstance(value,float) and not math.isfinite(value):
+        raise ValueError("nonfinite snapshot number")
+    if isinstance(value,dict):
+        if "$vec2" in value:
+            v=value["$vec2"]
+            if len(value)!=1 or not isinstance(v,list) or len(v)!=2 or any(type(n) not in (int,float) or abs(n)>1e12 for n in v):
+                raise ValueError("invalid vector")
+        for child in value.values(): validate_tree(child,depth+1)
+    elif isinstance(value,list):
+        for child in value: validate_tree(child,depth+1)
+
 def validate(data):
+    validate_tree(data)
     if not isinstance(data,dict) or data.get("schemaVersion")!=1:
         raise ValueError("snapshot schema")
     for k in ("world","life","ecology","territory","social","scene"):
@@ -30,6 +44,18 @@ def validate(data):
         value=obj.get(key)
         if not isinstance(value,kind) or len(value)>limit:
             raise ValueError("invalid "+key)
+    for obj in (w,l):
+        if "rng" in obj and (not isinstance(obj["rng"],str) or not obj["rng"].lstrip("-").isdigit() or len(obj["rng"])>20 or not -(2**63)<=int(obj["rng"])<2**63):
+            raise ValueError("invalid rng")
+    rev=w.get("population_revision",0)
+    if type(rev) is not int or not 0<=rev<=2147483646:
+        raise ValueError("population revision")
+    receipts=w.get("population_receipts",{})
+    if not isinstance(receipts,dict) or len(receipts)>32:
+        raise ValueError("population receipts")
+    for request,entry in receipts.items():
+        if not isinstance(request,str) or len(request)!=36 or not isinstance(entry,dict) or not isinstance(entry.get("fingerprint"),dict) or not isinstance(entry.get("reply"),dict):
+            raise ValueError("population receipt")
     if w.get("habitat_policy","strict") not in ("strict","free","fantasy"):
         raise ValueError("habitat policy")
     for c in w["creatures"]:
@@ -41,7 +67,7 @@ def validate(data):
     ids=[c.get("uuid") for c in w["creatures"]]
     if any(not isinstance(uid,str) or len(uid)!=36 or uid not in l["lineage"] for uid in ids) or len(set(ids))!=len(ids):
         raise ValueError("invalid creature identity")
-    if any(type(x.get("count")) not in (int,float) or x["count"]<1 or x["count"]!=int(x["count"]) for x in l["pairs"]+l["broods"]):
+    if any(not isinstance(x,dict) or type(x.get("count")) not in (int,float) or x["count"]<1 or x["count"]!=int(x["count"]) for x in l["pairs"]+l["broods"]):
         raise ValueError("invalid brood reservation")
     reserved=sum(x["count"] for x in l["pairs"]+l["broods"])
     if reserved<0 or len(ids)+reserved>100 or len(l["lineage"])+reserved>4096:
