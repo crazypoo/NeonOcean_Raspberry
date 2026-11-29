@@ -2203,12 +2203,16 @@
       "queen_conch"
     ],
     [
-      "stoplight_parrotfish",
-      "powder_blue_tang"
-    ],
-    [
       "atlantic_cod",
       "haddock"
+    ],
+    [
+      "atlantic_herring",
+      "atlantic_mackerel"
+    ],
+    [
+      "powder_blue_tang",
+      "regal_angelfish"
     ]
   ],
   "scavengers": [

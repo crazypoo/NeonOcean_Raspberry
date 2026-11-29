@@ -1,7 +1,6 @@
 """Bounded read-only species food web V1; no live kill or population claims."""
 import json
 from functools import lru_cache
-from copy import deepcopy
 from . import ocean_catalog as oc
 
 KINDS=("predation","grazing","filter","mutualism","cleaning","competition","defense","cooperation","scavenging","decomposition")
@@ -35,6 +34,8 @@ def load():
     for sid,targets in data["defense"].items():
         if sid not in ids or not set(targets)<=ids or sid in targets:
             raise ValueError("food web defense")
+    if data.get("model")!="curated_gameplay_approximation" or not isinstance(data.get("unsupported"),list) or not all(oc.valid_id(x) for x in data["unsupported"]):
+        raise ValueError("food web model")
     if not set(data["cooperative"])<=ids or not set(data["scavengers"])<=ids:
         raise ValueError("food web species")
     return data

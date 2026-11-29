@@ -243,7 +243,7 @@ func closest_target(c: Dictionary, candidates: Array, radius: float) -> Dictiona
 func steering(c: Dictionary, live: Dictionary) -> Dictionary:
 	if predation_enabled and not hunt_cooldown.has(c.uuid) and hunt_targets.has(c.uuid):
 		var other: Dictionary = live.get(hunt_targets[c.uuid],{})
-		if not other.is_empty() and eligible_encounter(c,other):
+		if not other.is_empty() and float(other.health)>0.0 and eligible_encounter(c,other) and combat.can_target(c,other,live):
 			var target: Vector2 = other.pos
 			if pack_targets.has(c.uuid):
 				target += Vector2(0.0,float(pack_targets[c.uuid].flank)*sin(clock*0.9))
@@ -409,7 +409,7 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 			continue
 		var predator: Dictionary = live[uid]
 		var prey: Dictionary = live.get(hunt_targets[uid],{})
-		if prey.is_empty() or not eats(predator,prey) or combat.recovering(predator,clock) or not combat.can_target(predator,prey,live) or not eligible_encounter(predator,prey):
+		if prey.is_empty() or float(prey.health)<=0.0 or float(predator.health)<=0.0 or not eats(predator,prey) or combat.recovering(predator,clock) or not combat.can_target(predator,prey,live) or not eligible_encounter(predator,prey):
 			continue
 		var reach := 22.0+minf(35.0,float(predator.spec.scale)*12.0)
 		if predator.pos.distance_to(prey.pos)>reach:
@@ -417,7 +417,10 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 		# At most one capture per prey per ecology step, including cooperative hunts.
 		var grazing:bool=FoodWeb.edge_kind(predator.spec,prey.spec)=="grazing"
 		var lethal: bool = sim.life.mode=="natural" and lethal_predation and sim.life.natural_death and not prey.protected and not grazing
-		var damage := 45.0 if filter_feeder(predator.spec) or FoodWeb.producer(prey.spec) else 26.0+float(predator.genome.boldness)*12.0
+		var harvest_stock:String="phyto" if prey.spec.id in ["phytoplankton","ice_algae","marine_diatoms","marine_dinoflagellates"] else "seaweed"
+		if grazing and sim.life.mode=="natural" and float(balance.stocks.get(harvest_stock,0.0))<=0.001:
+			continue
+		var damage := 4.0 if grazing else (45.0 if filter_feeder(predator.spec) else 26.0+float(predator.genome.boldness)*12.0)
 		var members: Array[Dictionary] = [predator]
 		if pack_targets.has(uid):
 			for ally_id in pack_targets:
@@ -442,8 +445,7 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 				balance.capture(member,prey,1.0/float(members.size()))
 			elif grazing and FoodWeb.producer(prey.spec):
 				# Harvest background producer stock, not free biomass or a killed plant.
-				var stock:String="phyto" if prey.spec.id in ["phytoplankton","ice_algae","marine_diatoms","marine_dinoflagellates"] else "seaweed"
-				balance.feed(member,balance.take(stock,minf(0.6,Balance.biomass(prey)*0.1)/float(members.size())))
+				balance.feed(member,balance.take(harvest_stock,minf(0.6,Balance.biomass(prey)*0.1)/float(members.size())))
 			member.energy=maxf(0.0,float(member.energy)-4.0)
 			social.observe(member,prey,"predator",clock)
 		captures+=1
@@ -483,18 +485,16 @@ func update_social(sim, live: Dictionary) -> void:
 				social.observe(a,b,"partner",clock)
 			elif a.spec.id==b.spec.id and bool(a.spec.school):
 				social.observe(a,b,"school",clock)
-			if not symbiosis_enabled:
-				continue
 			if not FoodWeb.region_pair(biome_id,a.spec,b.spec):
 				continue
 			var relation:=FoodWeb.interaction(a.spec.id,b.spec.id)
 			var clown:bool=relation=="mutualism"
 			var cleaner:bool=relation=="cleaning" and d<65.0
-			if relation=="competition" and d<65.0 and float(a.satiety)<60.0 and float(b.satiety)<60.0:
+			if relation=="competition" and territory_enabled and sim.life.competition>0 and d<65.0 and float(a.satiety)<60.0 and float(b.satiety)<60.0:
 				social.observe(a,b,"rival",clock)
 				for c in [a,b]:
 					c.stress=minf(100.0,float(c.stress)+0.25)
-			if clown or cleaner:
+			if symbiosis_enabled and (clown or cleaner):
 				var k: String = Social.key(a.uuid,b.uuid)
 				var before: Dictionary = social.relations.get(k,{})
 				var announce: bool = before.get("kind","")!="symbiosis"

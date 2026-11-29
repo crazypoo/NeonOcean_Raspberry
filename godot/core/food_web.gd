@@ -265,7 +265,7 @@ const REGIONS := {
 }
 const MUTUALISM := [["clownfish","sea_anemone"],["seychelles_anemonefish","sea_anemone"]]
 const CLEANING := [["shrimp","neon_fish"],["shrimp","clownfish"],["shrimp","seychelles_anemonefish"]]
-const COMPETITION := [["sea_urchin","sea_snail"],["sea_urchin","queen_conch"],["stoplight_parrotfish","powder_blue_tang"],["atlantic_cod","haddock"]]
+const COMPETITION := [["sea_urchin","sea_snail"],["sea_urchin","queen_conch"],["atlantic_cod","haddock"],["atlantic_herring","atlantic_mackerel"],["powder_blue_tang","regal_angelfish"]]
 const SCAVENGERS := ["shrimp","giant_tiger_prawn","northern_shrimp","crab","hermit_crab","japanese_spider_crab","american_lobster","caribbean_spiny_lobster","starfish","deep_sea_brittle_star","sea_cucumber"]
 const DEFENSE := {"humpback_whale":["orca"],"sperm_whale":["orca"],"pilot_whale":["orca"]}
 const COOPERATIVE := ["orca"]

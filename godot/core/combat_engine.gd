@@ -73,7 +73,7 @@ func plan(live:Dictionary,eco) -> void:
 		var best:Dictionary={}
 		var distance:float=48400.0
 		for orca in orcas:
-			if recovering(orca,eco.clock):
+			if recovering(orca,eco.clock) or not FoodWeb.region_pair(eco.biome_id,c.spec,orca.spec):
 				continue
 			var victim:Dictionary=live.get(eco.hunt_targets.get(orca.uuid,""),{})
 			var direct:bool=not victim.is_empty() and victim.uuid==c.uuid
@@ -85,7 +85,7 @@ func plan(live:Dictionary,eco) -> void:
 			var mob:bool=false
 			if FoodWeb.DEFENSE.get(c.spec.id,[]).has(orca.spec.id) and c.spec.id=="pilot_whale" and (intensity>=2 or direct):
 				for ally in live.values():
-					if ally.uuid!=c.uuid and ally.spec.shape=="pilot" and float(ally.energy)>30.0 and ally.pos.distance_squared_to(c.pos)<40000.0:
+					if ally.uuid!=c.uuid and ally.spec.id=="pilot_whale" and float(ally.energy)>30.0 and ally.pos.distance_squared_to(c.pos)<40000.0:
 						mob=true
 						break
 			var d:float=c.pos.distance_squared_to(orca.pos)
@@ -97,7 +97,7 @@ func plan(live:Dictionary,eco) -> void:
 			# Sperm whales converge near an attacked pod member, facing the threat.
 			if shape=="sperm":
 				var protected_whale:Dictionary=live.get(eco.hunt_targets.get(best.uuid,""),{})
-				if not protected_whale.is_empty() and protected_whale.spec.shape=="sperm" and protected_whale.uuid!=c.uuid:
+				if not protected_whale.is_empty() and protected_whale.spec.id=="sperm_whale" and protected_whale.uuid!=c.uuid:
 					var toward:Vector2=(best.pos-protected_whale.pos).normalized()
 					var flank:float=-1.0 if int(c.id)%2==0 else 1.0
 					goals[c.uuid].position=protected_whale.pos+toward*25.0+toward.orthogonal()*flank*38.0

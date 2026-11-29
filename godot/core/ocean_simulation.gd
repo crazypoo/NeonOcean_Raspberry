@@ -472,9 +472,9 @@ func tick(dt: float = STEP) -> void:
 	# Immutable directed index rows, computed before any individual moves.
 	for i in range(n):
 		var threats:Dictionary={}
-		if hunting and predators[i] and hungry[i] and creatures[i].stage!="juvenile" and float(creatures[i].energy)>=20.0 and not ecology.hunt_cooldown.has(creatures[i].uuid) and not ecology.combat.recovering(creatures[i],ecology.clock):
+		if hunting and predators[i] and hungry[i] and creatures[i].stage!="juvenile" and float(creatures[i].health)>0.0 and float(creatures[i].energy)>=20.0 and not ecology.hunt_cooldown.has(creatures[i].uuid) and not ecology.combat.recovering(creatures[i],ecology.clock):
 			for j in grid.cached_nearby(positions[i],165.0):
-				if i!=j and ecology.eligible_encounter(creatures[i],creatures[j]) and ecology.combat.can_target(creatures[i],creatures[j],live):
+				if i!=j and float(creatures[j].health)>0.0 and ecology.eligible_encounter(creatures[i],creatures[j]) and ecology.combat.can_target(creatures[i],creatures[j],live):
 					threats[j]=true
 		neighbor_solver.threat_rows.append(threats)
 	neighbor_solver.predators=predators
@@ -584,14 +584,14 @@ func tick(dt: float = STEP) -> void:
 						target_index=native_motion.kernel.nearest_prey(index)
 					else:
 						for j in grid.cached_nearby(p,180.0):
-							if j==index or species_ids[j]==species_ids[index] or not ecology.eligible_encounter(c,creatures[j]) or not ecology.combat.can_target(c,creatures[j],live):
+							if j==index or species_ids[j]==species_ids[index] or float(creatures[j].health)<=0.0 or not ecology.eligible_encounter(c,creatures[j]) or not ecology.combat.can_target(c,creatures[j],live):
 								continue
 							var dist: float=p.distance_squared_to(positions[j])
 							if dist<closest:
 								closest=dist
 								target_index=j
 					pursuit_cache[c.uuid]=target_index
-				if target_index>=0 and target_index<creatures.size() and ecology.eligible_encounter(c,creatures[target_index]) and ecology.combat.can_target(c,creatures[target_index],live):
+				if target_index>=0 and target_index<creatures.size() and float(creatures[target_index].health)>0.0 and ecology.eligible_encounter(c,creatures[target_index]) and ecology.combat.can_target(c,creatures[target_index],live):
 					desired=(positions[target_index]-p).normalized()*speed*1.3
 					c.action="pursuit"
 				pursuit_us+=Time.get_ticks_usec()-pursuit_started

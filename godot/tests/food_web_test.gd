@@ -50,5 +50,7 @@ func _initialize() -> void:
 	sim.ecology.step(sim)
 	check(sim.creatures.size()==2 and grass.health>0.0,"grazing nonlethal")
 	check(sim.ecology.balance.stocks.seaweed<before,"grazing consumes stock")
+	check(Web.interaction("atlantic_herring","atlantic_mackerel")=="competition","regional competition")
+	check(not Eco.eats(manta,manta),"same individual excluded")
 	print("species food web: ","PASS" if failures==0 else "FAIL")
 	quit(0 if failures==0 else 1)
