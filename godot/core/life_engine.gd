@@ -382,7 +382,8 @@ static func legacy_profile(c: Dictionary) -> Array:
 # Pure guard for new courtship/conception. Catalog membership alone does not
 # imply that a nesting beach, pack ice, river or true deep-water layer exists.
 static func breeding_habitat(c: Dictionary, eco) -> bool:
-	if reproductive_policy(c)[1]!="water":
+	var kind:String=reproductive_policy(c)[1]
+	if kind!="water" and (not eco.environment_enabled or not eco.habitat.nursery_for(c.spec,kind)):
 		return false
 	# Maintain compatibility for unknown custom species; existing built-in
 	# generic profiles use water quality gates but lack regional thermal data.
@@ -712,6 +713,18 @@ func step(sim, biological_seconds: float=1.0) -> void:
 		var carrier: Dictionary = by_id.get(brood.carrier,{})
 		if brood.kind in ["live","male_brood"] and carrier.is_empty():
 			continue
+		var nursery:String=str(brood.get("nursery",""))
+		if nursery!="" and brood.kind=="egg" and not bool(brood.get("laid",false)):
+			if carrier.is_empty():
+				continue
+			if not sim.ecology.environment_enabled or not sim.ecology.habitat.at_nursery(carrier,nursery):
+				pending.append(brood)
+				continue
+			brood.laid=true
+			brood.pos=sim.ecology.habitat.nursery_target(nursery)
+		if nursery!="" and brood.kind=="egg" and (not sim.ecology.environment_enabled or not sim.ecology.habitat.nursery_for(brood.spec,nursery)):
+			pending.append(brood)
+			continue
 		if not carrier.is_empty() and brood.kind in ["live","male_brood"]:
 			brood.pos = carrier.pos
 		var ready_to_birth: bool=clock>=float(brood.due)
@@ -725,6 +738,11 @@ func step(sim, biological_seconds: float=1.0) -> void:
 		if not ready_to_birth:
 			pending.append(brood)
 			continue
+		if nursery!="" and (not sim.ecology.environment_enabled or not sim.ecology.habitat.nursery_for(brood.spec,nursery) or (brood.kind!="egg" and not sim.ecology.habitat.at_nursery(carrier,nursery))):
+			pending.append(brood)
+			continue
+		if nursery!="":
+			brood.pos=sim.ecology.habitat.nursery_target(nursery)
 		var delivered:=0
 		for i in range(int(brood.count)):
 			if sim.creatures.size()>=sim.MAX_VISIBLE_CREATURES or lineage.size()>=MAX_LINEAGE:
@@ -864,6 +882,11 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
 				c.reproduction_completed=true
 	carrier.brooding = kind in ["live","male_brood"]
 	broods.append({"kind":kind,"carrier":carrier.uuid,"parents":parents,"generation":generation,"count":count,"due":clock+float(p[3])*breeding_multiplier(),"pos":carrier.pos,"spec":a.spec.duplicate(true),"genome_a":a.genome.duplicate(true),"genome_b":a.genome.duplicate(true) if b.is_empty() else b.genome.duplicate(true)})
+	var nursery:String=reproductive_policy(a)[1]
+	if nursery in ["shore","ice"]:
+		broods[-1].nursery=nursery
+		broods[-1].laid=false
+		carrier.brooding=true
 	var real:=real_profile(a)
 	if not real.is_empty():
 		var duration:=float(real[4])*YEAR_SECONDS/12.0
@@ -875,3 +898,18 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
 		carrier.breeding_age_until=maxf(float(carrier.get("breeding_age_until",0.0)),float(carrier.age_seconds)+duration)
 	var label := "Eggs!" if kind=="egg" else ("Bud!" if kind=="bud" else ("Brooding" if kind=="male_brood" else "Expecting"))
 	emit(sim,"creature.life.brood",carrier,label,{"parents":parents,"count":count,"kind":kind})
+
+# Movement priority is below urgent escape/breathing; no teleported parents.
+func nursery_goal(c:Dictionary,eco) -> Dictionary:
+	if mode=="view" or not eco.environment_enabled:
+		return {}
+	for brood in broods:
+		var kind:String=str(brood.get("nursery",""))
+		if kind=="" or brood.carrier!=c.uuid or not eco.habitat.nursery_for(c.spec,kind):
+			continue
+		if brood.kind=="egg" and bool(brood.get("laid",false)):
+			continue
+		if brood.kind!="egg" and float(brood.get("remaining_biological",maxf(0.0,float(brood.due)-clock)*time_scale))>86400.0:
+			continue
+		return {"pos":eco.habitat.nursery_target(kind),"kind":kind}
+	return {}

@@ -144,6 +144,11 @@ static func restore(sim,data: Dictionary) -> bool:
 		var amount:Variant=item.get("amount")
 		if not (amount is int or amount is float) or not is_finite(float(amount)) or amount<0.0 or amount>25.0:
 			return false
+	for brood in l.broods:
+		if not brood is Dictionary:
+			return false
+		if brood.has("nursery") and (not brood.get("spec") is Dictionary or not brood.nursery in ["ice","shore"] or not brood.get("laid") is bool or Life.reproductive_policy({"spec":brood.spec})[1]!=brood.nursery):
+			return false
 	var seen: Dictionary={}
 	for c in w.creatures:
 		if not c is Dictionary or not c.get("uuid") is String or seen.has(c.uuid) or not l.lineage.has(c.uuid):

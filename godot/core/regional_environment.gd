@@ -129,7 +129,7 @@ func needs_air(c:Dictionary) -> bool:
 func air_step(c:Dictionary,p:Vector2,dt:float,natural:bool) -> void:
 	if not active() or not Behavior.BREATHERS.has(c.spec.shape):
 		return
-	var exposed:bool=has_surface() and p.y<=SURFACE_Y+14.0 and surface_open(p.x)
+	var exposed:bool=has_surface() and p.y<=SURFACE_Y+14.0 and (surface_open(p.x) or nursery_air(c,p))
 	if exposed:
 		if float(c.get("air_seconds",0.0))>0.0:
 			c.air_recovery=3.0
@@ -144,6 +144,31 @@ func can_reside(spec:Dictionary) -> bool:
 	if not active():
 		return true
 	return has_surface() or not Behavior.BREATHERS.has(spec.shape)
+# Logical surface platforms: breeding/nesting habitat, not a 3-D land mesh.
+const ICE_NURSERY=["ringed_seal","bearded_seal","harp_seal","hooded_seal","weddell_seal","crabeater_seal","leopard_seal","emperor_penguin","walrus"]
+const SHORE_NURSERY=["seal","sea_turtle","green_sea_turtle","hawksbill_turtle","hawaiian_monk_seal","california_sea_lion","gray_seal","adelie_penguin","gentoo_penguin","chinstrap_penguin","southern_elephant_seal"]
+const SHORE_BIOMES=["pacific_reef","pacific_kelp","atlantic_reef","atlantic_shelf","indian_reef","indian_seagrass","southern_ice","southern_shelf"]
+func nursery_available(kind:String) -> bool:
+	if not active() or not has_surface() or event=="storm":
+		return false
+	if kind=="ice":
+		return sea_ice>=0.35 and profile.oceanId in ["arctic","southern"]
+	if kind=="shore":
+		return SHORE_BIOMES.has(biome)
+	return false
+func nursery_for(spec:Dictionary,kind:String) -> bool:
+	if not nursery_available(kind):
+		return false
+	return ICE_NURSERY.has(spec.id) if kind=="ice" else SHORE_NURSERY.has(spec.id) if kind=="shore" else false
+func nursery_target(kind:String) -> Vector2:
+	return Vector2(640.0 if kind=="ice" else 110.0,SURFACE_Y)
+func at_nursery(c:Dictionary,kind:String) -> bool:
+	return nursery_for(c.spec,kind) and Vector2(c.pos).distance_to(nursery_target(kind))<=24.0
+func nursery_air(c:Dictionary,p:Vector2) -> bool:
+	for kind in ["ice","shore"]:
+		if nursery_for(c.spec,kind) and p.distance_to(nursery_target(kind))<=24.0:
+			return true
+	return false
 func ice_rest_available(c:Dictionary) -> bool:
 	return active() and has_surface() and sea_ice>=0.25 and ICE_REST.has(c.spec.id)
 func ice_rest_target(c:Dictionary) -> Vector2:
@@ -253,6 +278,8 @@ func summary() -> Dictionary:
 	out.surfaceAccess=has_surface()
 	out.openingHalfWidth=opening_half_width()
 	out.iceRestAvailable=has_surface() and sea_ice>=0.25
+	out.iceNursery=nursery_available("ice")
+	out.shoreNursery=nursery_available("shore")
 	out.depthMin=float(profile.depthMeters[0]) if active() else 0.0
 	out.depthMax=float(profile.depthMeters[1]) if active() else 0.0
 	out.model="provisional_game_environment"

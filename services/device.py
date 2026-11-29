@@ -79,7 +79,9 @@ class Device(Scenes):
                 ph=max(7.0,min(8.3,8.2-max(0.0,e["nutrients"]-12.0)*0.009-max(0.0,80.0-e["quality"])*0.008))
                 air_recovering=sum(float(c.get("air_recovery",0.0))>0 for c in w["creatures"])
                 air_seeking=sum(c.get("action")=="surface" for c in w["creatures"])
-                reply["regionalEnvironment"]=dict(regional,airRecovering=air_recovering,airSeeking=air_seeking,iceRestAvailable=profile["runtime"]["surfaceAccess"] and regional["seaIce"]>=0.25,model="provisional_game_environment",surfaceAccess=profile["runtime"]["surfaceAccess"],depthMin=lo,depthMax=hi,layers=layers,temperature=e["temperature"],salinity=e["salinity"],light=e["light"],phProxy=ph,currentX=current[0],currentY=current[1])
+                ice_nursery=profile["runtime"]["surfaceAccess"] and regional["seaIce"]>=0.35 and profile["oceanId"] in ("arctic","southern") and regional["event"]!="storm"
+                shore_nursery=regional["biomeId"] in ("pacific_reef","pacific_kelp","atlantic_reef","atlantic_shelf","indian_reef","indian_seagrass","southern_ice","southern_shelf") and regional["event"]!="storm"
+                reply["regionalEnvironment"]=dict(regional,iceNursery=ice_nursery,shoreNursery=shore_nursery,nurseryBroods=sum(b.get("nursery") in ("ice","shore") for b in l["broods"]),airRecovering=air_recovering,airSeeking=air_seeking,iceRestAvailable=profile["runtime"]["surfaceAccess"] and regional["seaIce"]>=0.25,model="provisional_game_environment",surfaceAccess=profile["runtime"]["surfaceAccess"],depthMin=lo,depthMax=hi,layers=layers,temperature=e["temperature"],salinity=e["salinity"],light=e["light"],phProxy=ph,currentX=current[0],currentY=current[1])
             balance=data.get("balance")
             if isinstance(balance,dict) and isinstance(balance.get("stocks"),dict):
                 counts={}

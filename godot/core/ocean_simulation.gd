@@ -711,6 +711,11 @@ func tick(dt: float = STEP) -> void:
 				fleeing=c.action=="combat_retreat"
 				if c.action=="combat_rest":
 					desired*=0.2
+		if not anchored and not fleeing and c.action not in ["surface","escape","combat_retreat","defend","intervene"]:
+			var nursery:Dictionary=life.nursery_goal(c,ecology)
+			if not nursery.is_empty():
+				desired=(Vector2(nursery.pos)-p).limit_length(speed)
+				c.action="nursery"
 		if c.action=="cruise" and ecology.habitat.active() and not anchored and life.mode!="view" and ecology.environment_enabled:
 			var migration:float=ecology.habitat.seasonal_goal(c)
 			if migration!=0.0:
@@ -725,7 +730,7 @@ func tick(dt: float = STEP) -> void:
 		behavior_us+=Time.get_ticks_usec()-behavior_started
 		var integration_started:=Time.get_ticks_usec()
 		# Habitat bands are logical world coordinates. Migrants wrap only beyond both hidden margins.
-		var low: float = ecology.habitat.SURFACE_Y if ecology.habitat.active() and (c.action=="surface" or (life.mode!="view" and ecology.environment_enabled and ecology.habitat.ice_rest_available(c) and float(c.energy)<45.0 and float(c.get("air_seconds",0.0))<ecology.habitat.breath_limit(spec)*0.25)) else float(spec.min_y)
+		var low: float = ecology.habitat.SURFACE_Y if ecology.habitat.active() and (c.action in ["surface","nursery"] or (life.mode!="view" and ecology.environment_enabled and ecology.habitat.ice_rest_available(c) and float(c.energy)<45.0 and float(c.get("air_seconds",0.0))<ecology.habitat.breath_limit(spec)*0.25)) else float(spec.min_y)
 		var high: float = float(spec.max_y)
 		if extended_backend:
 			var integrated: PackedVector2Array=native_motion.kernel.integrate(p,v,desired,current,speed,local_dt,low,high,int(anchored)|int(migratory)<<1|int(fleeing)<<2)

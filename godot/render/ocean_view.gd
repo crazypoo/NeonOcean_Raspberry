@@ -524,6 +524,10 @@ func _draw() -> void:
 				var half:float=float(habitat.get("openingHalfWidth",42.0))
 				for bounds in [Vector2(0,320.0-half),Vector2(320.0+half,960.0-half),Vector2(960.0+half,1280)]:
 					draw_rect(Rect2(bounds.x,0,bounds.y-bounds.x,24.0+ice*12.0),Color(0.64,0.85,0.94,0.25+ice*0.65))
+			if bool(habitat.get("iceNursery",false)):
+				draw_rect(Rect2(584,17,112,19),Color(0.76,0.9,0.95,0.92))
+			if bool(habitat.get("shoreNursery",false)):
+				draw_rect(Rect2(58,17,104,19),Color(0.73,0.62,0.42,0.9))
 	if ambient_ready:
 		draw_multimesh(ambient.mesh,ambient.texture)
 	else:
