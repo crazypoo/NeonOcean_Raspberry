@@ -41,8 +41,10 @@ class SoftwareOTA:
             import os
             from .worlds import Worlds
             master=os.getenv("NEONOCEAN_WORLD_MASTER")
-            if master and Worlds(master).read().get("archived") and os.getenv("NEONOCEAN_LAUNCHER_WORLDSET")!="2":
-                raise ValueError("update stable launcher before OTA with archived worlds")
+            if master:
+                Worlds(master).read() # fail closed on invalid manifest
+                if os.getenv("NEONOCEAN_LAUNCHER_WORLDSET")!="2" or os.getenv("NEONOCEAN_LAUNCHER_TRIAL_CONFIG")!="1":
+                    raise ValueError("update stable launcher locally before managed-world OTA")
             if data.get("phase")!=release.AVAILABLE or not (self.root/"candidate.zip").is_file():
                 raise ValueError("verified candidate required")
             release.state(self.root,phase=release.QUEUED,error=0)
