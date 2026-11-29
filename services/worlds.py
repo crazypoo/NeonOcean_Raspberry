@@ -44,6 +44,24 @@ class Worlds:
                 raise ValueError("world row")
             if key!="legacy": config_valid(row["config"])
         return d
+    def transitioning(self):
+        d=self.read()
+        return bool(d["pending"] or (d["last"] and d["last"]["state"]=="activating"))
+
+    def context(self):
+        # Manifest revision is an activation fence, not a population revision.
+        d=self.read()
+        return {"worldId":d["active"],"worldEpoch":d["revision"]}
+
+    def require_context(self,cmd,session_world=None):
+        d=self.read()
+        if d["pending"] or (d["last"] and d["last"]["state"]=="activating"):
+            raise ValueError("world transition pending")
+        if session_world is not None and session_world!=d["active"]:
+            raise ValueError("world session changed")
+        if cmd.get("worldId")!=d["active"] or type(cmd.get("worldEpoch")) is not int or cmd["worldEpoch"]!=d["revision"]:
+            raise ValueError("world context changed")
+
     def commit(self,d):
         if d["revision"]>=2147483646: raise ValueError("world revision exhausted")
         d["revision"]+=1
