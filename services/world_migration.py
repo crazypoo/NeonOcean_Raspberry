@@ -234,7 +234,10 @@ def transform(a,b,uid,source_id,target_id):
     return a,b
 
 def move(root,source,target,uid,request_id):
-    if source==target or not valid_request_id(uid) or not valid_request_id(request_id):
+    # uid=None explicitly opts into automatic individual selection. The
+    # selection is made inside the same locked transaction as the transfer.
+    automatic=uid is None
+    if source==target or (not automatic and not valid_request_id(uid)) or not valid_request_id(request_id):
         raise ValueError("invalid transfer identity")
     worlds=Worlds(root)
     with ExitStack() as stack:
@@ -268,13 +271,20 @@ def move(root,source,target,uid,request_id):
             db.execute("PRAGMA "+schema+".synchronous=FULL")
             if db.execute("PRAGMA "+schema+".journal_mode").fetchone()[0].lower()!="delete":
                 raise ValueError("rollback journal unavailable")
-        receipt=json.dumps({"source":source,"target":target,"uuid":uid},sort_keys=True)
+        receipt=None if automatic else json.dumps({"source":source,"target":target,"uuid":uid},sort_keys=True)
         key="migration:"+request_id
         with db:
             db.execute("BEGIN IMMEDIATE")
             seen=[db.execute("SELECT value FROM "+s+".metadata WHERE key=?",(key,)).fetchone() for s in ("main","target")]
             if any(seen):
-                if seen!=[(receipt,),(receipt,)]:
+                if not all(seen) or seen[0]!=seen[1]:
+                    raise ValueError("migration receipt conflict")
+                if automatic:
+                    saved=json.loads(seen[0][0])
+                    if saved.get("source")!=source or saved.get("target")!=target or saved.get("selector")!="seasonal" or not valid_request_id(saved.get("uuid")):
+                        raise ValueError("migration receipt conflict")
+                    uid=saved["uuid"]
+                elif seen!=[(receipt,),(receipt,)]:
                     raise ValueError("migration receipt conflict")
                 return {"requestId":request_id,"state":"completed","uuid":uid}
             latest=[]
@@ -285,6 +295,18 @@ def move(root,source,target,uid,request_id):
                 data=strict_json(row[1])
                 validate(data)
                 latest.append(data)
+            if automatic:
+                # Do not reuse an archived identity, or invent a migrant when
+                # no current resident qualifies. Prefer a return migrant, then
+                # the most energetic healthy founder; stable UUID tie-break.
+                candidates=set(migration_candidates(*latest,source,target))
+                candidates={x for x in candidates if not db.execute("SELECT 1 FROM target.lineage_archive WHERE uuid=? LIMIT 1",(x,)).fetchone()}
+                if not candidates:
+                    return {"requestId":request_id,"state":"no_candidate","uuid":None}
+                residents={c["uuid"]:c for c in latest[0]["world"]["creatures"] if c["uuid"] in candidates}
+                rows=latest[0]["life"]["lineage"]
+                uid=min(candidates,key=lambda x:(rows[x].get("migration_from")!=target,-float(residents[x]["energy"]),x))
+                receipt=json.dumps({"source":source,"target":target,"uuid":uid,"selector":"seasonal"},sort_keys=True)
             if db.execute("SELECT 1 FROM target.lineage_archive WHERE uuid=? LIMIT 1",(uid,)).fetchone():
                 raise ValueError("destination archived identity already known")
             a,b=transform(*latest,uid,source,target)
@@ -302,7 +324,9 @@ def main():
     p.add_argument("--root",required=True)
     p.add_argument("--source",required=True)
     p.add_argument("--target",required=True)
-    p.add_argument("--uuid",required=True)
+    selection=p.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--uuid")
+    selection.add_argument("--auto",action="store_true",help="select one eligible resident within the offline transaction")
     p.add_argument("--request-id",required=True)
     p.add_argument("--confirm-stopped",action="store_true",required=True)
     args=p.parse_args()

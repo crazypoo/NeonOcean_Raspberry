@@ -202,6 +202,18 @@ class MigrationTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     transform(*worlds,UID,"legacy",self.target)
 
+    def test_automatic_candidate_transaction(self):
+        result=move(self.root,"legacy",self.target,None,self.request)
+        self.assertEqual(result,{"requestId":self.request,"state":"completed","uuid":UID})
+        self.assertEqual(move(self.root,"legacy",self.target,None,self.request),result)
+        self.assertEqual(len(self.w.snapshot(self.target)["data"]["world"]["creatures"]),1)
+        with self.assertRaises(ValueError):
+            move(self.root,"legacy",self.target,UID,self.request)
+        empty=move(self.root,"legacy",self.target,None,str(uuid.uuid4()))
+        self.assertEqual(empty["state"],"no_candidate")
+        self.assertIsNone(empty["uuid"])
+        self.assertEqual(len(self.w.snapshot(self.target)["data"]["world"]["creatures"]),1)
+
     def test_reject_unsafe(self):
         a,b=[self.w.snapshot(k)["data"] for k in ("legacy",self.target)]
         for key,value in (("protected",True),("brooding",True),("parents",["other"]),("health",30)):
