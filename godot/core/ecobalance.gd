@@ -646,6 +646,7 @@ func stock_total() -> float:
 # Called at setup/adopt fences. The native inventory is the writer for
 # supported take/grow transactions; the dictionary is its synchronous read view.
 func bind_native_stocks(motion) -> void:
+	material.bind_native(motion)
 	stock_kernel=null
 	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="0" or not motion.active():
 		return

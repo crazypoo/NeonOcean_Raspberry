@@ -87,6 +87,25 @@ struct ResidentState {
         }
         return ++revision;
     }
+    // Reorder/membership/profile edits only. Unchanged resident rows stay native.
+    int64_t reconcile(int64_t expected,const std::string *ids,int n,const std::string *edited,const double *values,int changes){
+        if(!matches(expected)||n<0||n>capacity||changes<0||changes>n)return -1;
+        std::array<double,capacity*4> next{};
+        std::array<bool,capacity> consumed{};
+        for(int i=0;i<n;++i){
+            int edit=-1,old=-1;
+            for(int j=0;j<changes;++j)if(edited[j]==ids[i]){if(edit>=0)return -1;edit=j;}
+            for(int j=0;j<count;++j)if(slots[order[j]].uuid==ids[i]){old=order[j];break;}
+            if(edit>=0){if(consumed[edit])return -1;consumed[edit]=true;std::copy_n(values+edit*4,4,next.begin()+i*4);}
+            else if(old>=0){const auto &s=slots[old];next[i*4]=s.age;next[i*4+1]=s.companion;next[i*4+2]=s.maturity;next[i*4+3]=s.lifespan;}
+            else return -1;
+        }
+        for(int j=0;j<changes;++j)if(!consumed[j])return -1;
+        ResidentState candidate=*this;
+        auto version=candidate.sync(ids,next.data(),n);
+        if(version<0)return -1;
+        *this=std::move(candidate);return version;
+    }
     bool matches(int64_t expected)const{return ready&&expected==revision;}
     bool plan(int64_t expected,double dt,double *out)const{
         if(!matches(expected)||!std::isfinite(dt)||dt<=0)return false;

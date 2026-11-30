@@ -5,6 +5,7 @@
 #include "entity_publication.h"
 #include "identity_transactions.h"
 #include "vital_state.h"
+#include "material_state.h"
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
@@ -25,6 +26,7 @@ class NeonMotionKernel : public RefCounted {
     neon::EntityPublication publication;
     neon::IdentityTransactions identities;
     neon::VitalState vitals;
+    neon::MaterialState material;
     neon::NeighborIndex neighbor_index;
     bool indexed_neighbors=true;
     neon::FoodIndex food;
@@ -64,6 +66,11 @@ protected:
         ClassDB::bind_method(D_METHOD("stock_sync","opening"),&NeonMotionKernel::stock_sync);
         ClassDB::bind_method(D_METHOD("stock_commit","slot","expected","amount","add"),&NeonMotionKernel::stock_commit);
         ClassDB::bind_method(D_METHOD("stock_clear"),&NeonMotionKernel::stock_clear);
+        ClassDB::bind_method(D_METHOD("material_sync","rows"),&NeonMotionKernel::material_sync);
+        ClassDB::bind_method(D_METHOD("material_add","slot","expected","amount"),&NeonMotionKernel::material_add);
+        ClassDB::bind_method(D_METHOD("material_clear"),&NeonMotionKernel::material_clear);
+        ClassDB::bind_method(D_METHOD("material_checkpoint"),&NeonMotionKernel::material_checkpoint);
+        ClassDB::bind_method(D_METHOD("resident_reconcile","revision","ids","edited","rows"),&NeonMotionKernel::resident_reconcile);
         ClassDB::bind_method(D_METHOD("resident_sync","ids","rows"),&NeonMotionKernel::resident_sync);
         ClassDB::bind_method(D_METHOD("resident_age_plan","revision","seconds"),&NeonMotionKernel::resident_age_plan);
         ClassDB::bind_method(D_METHOD("resident_checkpoint","revision"),&NeonMotionKernel::resident_checkpoint);
@@ -266,6 +273,20 @@ public:
         return out;
     }
     void stock_clear(){stocks.clear();}
+    bool material_sync(const PackedFloat64Array &rows){return material.sync(rows.ptr(),rows.size());}
+    double material_add(int slot,double expected,double amount){return material.add(slot,expected,amount);}
+    void material_clear(){material.clear();}
+    PackedFloat64Array material_checkpoint()const{
+        PackedFloat64Array out;if(!material.ready)return out;
+        out.resize(neon::MaterialState::size);std::copy(material.values.begin(),material.values.end(),out.ptrw());return out;
+    }
+    int64_t resident_reconcile(int64_t revision,const PackedStringArray &ids,const PackedStringArray &edited,const PackedFloat64Array &rows){
+        if(ids.size()>neon::capacity||edited.size()>ids.size()||rows.size()!=edited.size()*4)return -1;
+        std::array<std::string,neon::capacity> names{},changes{};
+        for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
+        for(int i=0;i<edited.size();++i)changes[i]=native_id(edited[i]);
+        return residents.reconcile(revision,names.data(),ids.size(),changes.data(),rows.ptr(),edited.size());
+    }
     int64_t resident_sync(const PackedStringArray &ids,const PackedFloat64Array &rows){
         if(ids.size()>neon::capacity||rows.size()!=ids.size()*4){residents.invalidate();return -1;}
         std::array<std::string,neon::capacity> names{};

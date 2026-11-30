@@ -5,6 +5,7 @@
 #include "entity_publication.h"
 #include "identity_transactions.h"
 #include "vital_state.h"
+#include "material_state.h"
 #include <cassert>
 #include <cstdio>
 int main(){
@@ -205,6 +206,26 @@ int main(){
   VitalState::Row invalid{11,22,1,std::numeric_limits<double>::infinity()};
   assert(!vital.motion_commit("first",updated,invalid));
   assert(vital.remove("first")&&!vital.motion_read("first",updated,actual));
+  ResidentState ages_native;
+  std::string age_ids[]={"a","b"};
+  double age_inputs[]={10,0,100,1000,20,0,100,1000};
+  auto age_rev=ages_native.sync(age_ids,age_inputs,2);
+  double age_out[12]{};
+  auto advanced=ages_native.advance(age_rev,2,age_out);
+  std::string new_age_ids[]={"b","c"},edits[]={"c"};
+  double edit_rows[]={0,0,200,2000};
+  auto reconciled=ages_native.reconcile(advanced,new_age_ids,2,edits,edit_rows,1);
+  assert(reconciled>advanced&&ages_native.plan(reconciled,1,age_out)&&age_out[0]==23&&age_out[6]==1);
+  assert(ages_native.reconcile(advanced,new_age_ids,2,edits,edit_rows,1)<0);
+  assert(ages_native.reconcile(reconciled,age_ids,2,nullptr,nullptr,0)<0&&ages_native.matches(reconciled));
+  MaterialState ledger_native;
+  double ledger_rows[17]{};
+  ledger_rows[14]=1000;
+  assert(ledger_native.sync(ledger_rows,17));
+  assert(ledger_native.add(15,0,2.5)==2.5&&ledger_native.add(15,0,1)<0);
+  assert(ledger_native.add(16,0,1)==1&&ledger_native.values[14]==1000);
+  assert(ledger_native.add(15,2.5,-1)<0&&ledger_native.values[15]==2.5);
+  ledger_native.clear();assert(ledger_native.add(15,2.5,1)<0);
   for(int i=0;i<26;++i){auto v=desired(i,80,2,1,4);assert(std::isfinite(v.x)&&std::isfinite(v.y));}
   assert(desired(coral,80,2,1,4).x==0);
   std::puts("native scalar/SIMD kernel: PASS");

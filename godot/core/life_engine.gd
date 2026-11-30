@@ -361,6 +361,10 @@ func reset(seed_value: int) -> void:
 	lineage.clear()
 	events.clear()
 	event_sequence=0
+	native_age_revision=-1
+	native_age_committed.clear()
+	native_age_ids.clear()
+	native_age_rows.clear()
 	births = 0
 	deaths = 0
 	mutations = 0
@@ -842,6 +846,8 @@ func death_reason(c: Dictionary,old: bool,eco) -> String:
 const NATIVE_AGE_PHASES := ["juvenile","adult","elder","subadult"]
 var native_age_rows:=PackedFloat64Array()
 var native_age_ids:=PackedStringArray()
+var native_age_revision:int=-1
+var native_age_committed:=PackedFloat64Array()
 # Optional persisted layout only. Age and maturity values come from canonical residents.
 var restored_age_layout: Dictionary={}
 
@@ -850,18 +856,23 @@ var restored_age_layout: Dictionary={}
 func age_plan(sim,biological_seconds:float) -> PackedFloat64Array:
 	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="0" or not sim.native_motion.active() or not sim.native_motion.kernel.has_method("age_batch"):
 		return PackedFloat64Array()
-	collect_native_age_rows(sim)
 	var kernel=sim.native_motion.kernel
 	var result:=PackedFloat64Array()
 	if kernel.has_method("resident_sync") and kernel.has_method("resident_age_plan"):
-		var revision: int=kernel.resident_sync(native_age_ids,native_age_rows)
+		var revision: int=refresh_age_residents(sim,kernel)
 		if revision>=0:
 			if kernel.has_method("resident_advance") and kernel.has_method("resident_delta"):
 				var committed: Dictionary=kernel.resident_advance(revision,biological_seconds)
 				result=consume_age_delta(kernel,revision,committed)
+				if result.size()==native_age_ids.size()*6:
+					native_age_revision=int(committed.get("revision",-1))
+					native_age_committed=result
+				else:
+					native_age_revision=-1
 			else:
 				result=kernel.resident_age_plan(revision,biological_seconds)
 	else:
+		collect_native_age_rows(sim)
 		result=kernel.age_batch(native_age_rows,biological_seconds)
 	return result if result.size()==sim.creatures.size()*6 else PackedFloat64Array()
 
@@ -899,6 +910,43 @@ func consume_age_delta(kernel,base:int,committed:Dictionary) -> PackedFloat64Arr
 			plan[i*6+1]=native_age_rows[i*4+1]
 	return plan
 
+# Compare existing receipt buffers to the live read view. Only changed
+# rows cross the bridge; ordinary age advancement reads the resident store.
+# Legacy tools may edit age/profile (offline age, migration, sex change).
+func refresh_age_residents(sim,kernel) -> int:
+	var previous_ids:=native_age_ids.duplicate()
+	var previous_rows:=native_age_rows.duplicate()
+	if native_age_committed.size()==previous_ids.size()*6:
+		for i in range(previous_ids.size()):
+			previous_rows[i*4]=native_age_committed[i*6]
+			previous_rows[i*4+1]=native_age_committed[i*6+1]
+	native_age_committed.clear()
+	collect_native_age_rows(sim)
+	if native_age_revision<0 or not kernel.has_method("resident_reconcile"):
+		native_age_revision=kernel.resident_sync(native_age_ids,native_age_rows)
+		return native_age_revision
+	var old:Dictionary={}
+	for i in range(previous_ids.size()):
+		old[previous_ids[i]]=i
+	var edited:=PackedStringArray()
+	var rows:=PackedFloat64Array()
+	for i in range(native_age_ids.size()):
+		var uid:String=native_age_ids[i]
+		var k:int=int(old.get(uid,-1))
+		var changed:bool=k<0
+		if not changed:
+			for j in range(4):
+				if native_age_rows[i*4+j]!=previous_rows[k*4+j]:
+					changed=true
+					break
+		if changed:
+			edited.append(uid)
+			rows.append_array(native_age_rows.slice(i*4,i*4+4))
+	if not edited.is_empty() or previous_ids!=native_age_ids:
+		native_age_revision=kernel.resident_reconcile(native_age_revision,native_age_ids,edited,rows)
+		# Rejected edit disables this native phase. Rebind at next boundary.
+	return native_age_revision
+
 func collect_native_age_rows(sim) -> void:
 	native_age_rows.resize(sim.creatures.size()*4)
 	native_age_ids.resize(sim.creatures.size())
@@ -913,6 +961,8 @@ func collect_native_age_rows(sim) -> void:
 func rebuild_native_age(sim) -> void:
 	var layout:=restored_age_layout
 	restored_age_layout={}
+	native_age_revision=-1
+	native_age_committed.clear()
 	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="0" or not sim.native_motion.active() or not sim.native_motion.kernel.has_method("resident_sync"):
 		return
 	collect_native_age_rows(sim)
@@ -933,8 +983,10 @@ func rebuild_native_age(sim) -> void:
 		if valid:
 			var restored: int=kernel.resident_restore(1,native_age_ids,native_age_rows,slots)
 			if restored>=0:
+				native_age_revision=restored
 				return
 	var revision: int=kernel.resident_sync(native_age_ids,native_age_rows)
+	native_age_revision=revision
 	if revision<0 and kernel.has_method("resident_clear"):
 		kernel.resident_clear()
 
@@ -944,10 +996,8 @@ func capture_native_age_layout(sim) -> Dictionary:
 	var kernel=sim.native_motion.kernel
 	if not kernel.has_method("resident_sync") or not kernel.has_method("resident_checkpoint") or not kernel.has_method("resident_restore"):
 		return {}
-	# Capture runs at a world transaction/worker fence. Refresh from canonical
-	# residents to include births, deaths, offline-age changes and mode edits.
-	collect_native_age_rows(sim)
-	var revision: int=kernel.resident_sync(native_age_ids,native_age_rows)
+	# Capture reconciles only edits at the existing worker fence.
+	var revision: int=refresh_age_residents(sim,kernel)
 	if revision<0:
 		return {}
 	var checkpoint: Dictionary=kernel.resident_checkpoint(revision)
