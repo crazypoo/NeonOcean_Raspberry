@@ -10,7 +10,7 @@ class DietAudit(unittest.TestCase):
         self.assertEqual(sum(r.get("origin","original")=="original" for r in edges),1813)
         self.assertEqual(sum(r.get("origin")=="added" for r in edges),1)
         active=[r for r in edges if r.get("runtimeStatus","active")=="active"]
-        self.assertEqual(len(active),1812)
+        self.assertEqual(len(active),1775)
         self.assertEqual(len({(r["predator"],r["prey"]) for r in edges}),1814)
         self.assertEqual({(r["predator"],r["prey"]) for r in active},{(p,q) for p,qs in graph.items() for q in qs})
         verified=[r for r in edges if r["evidence"]=="species_evidence"]
@@ -23,11 +23,21 @@ class DietAudit(unittest.TestCase):
                 self.assertEqual(catalog[row[key]]["identity"],"species",row)
                 self.assertTrue(catalog[row[key]]["scientificName"],row)
         self.assertEqual(sum(r["evidence"]=="functional_group" for r in edges),150)
-        self.assertEqual(sum(r["evidence"]=="game_approximation" for r in edges),1598)
+        self.assertEqual(sum(r["evidence"]=="game_approximation" for r in edges),1561)
         removed=[r for r in edges if r.get("runtimeStatus")=="removed"]
-        self.assertEqual({(r["predator"],r["prey"]) for r in removed},{("crown_of_thorns","cold_water_coral"),("sperm_whale","powder_blue_tang")})
+        expected_removed={("crown_of_thorns","cold_water_coral"),("sperm_whale","powder_blue_tang")}
+        polar={"greenland_shark","beluga","narwhal","emperor_penguin","adelie_penguin","chinstrap_penguin","gentoo_penguin","leopard_seal","southern_elephant_seal"}
+        reef={"seychelles_anemonefish","powder_blue_tang","regal_angelfish","moorish_idol","humphead_wrasse","longnose_butterflyfish","queen_angelfish","stoplight_parrotfish"}
+        expected_removed|={(r["predator"],r["prey"]) for r in edges if r["predator"] in polar and r["prey"] in reef}
+        self.assertEqual({(r["predator"],r["prey"]) for r in removed},expected_removed)
+        for row in removed:
+            if row["predator"] in polar and row["prey"] in reef:
+                self.assertEqual(row["reviewedAt"],"2026-11-30")
+                self.assertEqual(row["conflictRule"],"polar_foraging_vs_tropical_reef")
+                self.assertFalse(row["sharedModelBiomes"])
+        self.assertTrue(all(q not in reef for p in polar for q in graph[p]))
         self.assertTrue(all(r["evidence"]=="unsupported" and r["review"]=="model_conflict_adjudicated" and r["source"].startswith("https://") and r["supportingSource"].startswith("https://") for r in removed))
-        self.assertEqual(sum(r["evidence"]=="unsupported" for r in edges),2)
+        self.assertEqual(sum(r["evidence"]=="unsupported" for r in edges),39)
         added=next(r for r in edges if r.get("origin")=="added")
         self.assertEqual((added["predator"],added["prey"],added["evidence"],added["review"]),("humphead_wrasse","crown_of_thorns","functional_group","source_group_verified"))
         self.assertIn("indian_reef",added["sharedModelBiomes"])
