@@ -491,13 +491,14 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 		var floor_health := 0.0 if lethal else minf(45.0,float(prey.health))
 		Health.injury(prey,"predation",damage,floor_health)
 		prey.stress=minf(100.0,float(prey.stress)+15.0)
+		var captured_mass:=0.0
 		for member in members:
 			hunt_cooldown[member.uuid]=clock+(combat.attack_interval() if combat.is_large_encounter(predator,prey) else 5.0)
 			if sim.life.mode!="natural":
 				member.satiety=minf(100.0,float(member.satiety)+9.0)
 				balance.queue_waste(member,0.2,true,self)
 			elif lethal and float(prey.health)<=0.0:
-				balance.capture(member,prey,1.0/float(members.size()),self)
+				captured_mass+=balance.capture(member,prey,1.0/float(members.size()),self)
 			elif grazing and FoodWeb.producer(prey.spec):
 				# Harvest background producer stock, not free biomass or a killed plant.
 				balance.feed(member,balance.take(harvest_stock,minf(0.6,Balance.biomass(prey)*0.1)/float(members.size()),false),false,self)
@@ -509,7 +510,7 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 		sim.life.emit(sim,"creature.eco.capture",predator,"Team!" if members.size()>1 else "Chomp!",{"target":prey.uuid,"cooperative":members.size()>1,"predatorSpecies":predator.spec.id,"preySpecies":prey.spec.id,"edgeKind":FoodWeb.edge_kind(predator.spec,prey.spec)})
 		sim.life.emit(sim,"creature.eco.injury",prey,"Ouch!")
 		if lethal and float(prey.health)<=0.0:
-			sim.life.record_death(sim,prey,"predation")
+			sim.life.record_death(sim,prey,"predation",captured_mass)
 			dead.append(prey.uuid)
 			abundance[prey.spec.id]=maxi(0,int(abundance.get(prey.spec.id,1))-1)
 			live.erase(prey.uuid)

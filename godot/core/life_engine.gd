@@ -658,7 +658,7 @@ func tick(sim, dt: float) -> void:
 		else:
 			break
 
-func record_death(sim, c: Dictionary, cause: String) -> void:
+func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0) -> void:
 	if lineage.has(c.uuid) and lineage[c.uuid].death_at!=null:
 		return
 	lineage[c.uuid].death_at=clock
@@ -672,13 +672,14 @@ func record_death(sim, c: Dictionary, cause: String) -> void:
 	sim.ecology.balance.body_shadow.add("deaths",Balance.structural_mass(c))
 	if mode=="natural":
 		sim.ecology.balance.record_death(c,cause)
-		var body:=Balance.structural_mass(c)*(0.35 if cause=="predation" else 1.0)
+		var body:=maxf(0.0,Balance.structural_mass(c)-clampf(captured_mass,0.0,Balance.structural_mass(c)))
 		sim.ecology.balance.body_shadow.add("carcassTransfer",body)
 		sim.ecology.balance.material.add("bodyInput",body)
 		sim.ecology.balance.material.add("externalInput",body)
 		var reserves:float=sim.ecology.balance.drain_reserves(c,false)
 		sim.ecology.add_waste(c.pos,body+reserves,"carcass",true)
 	else:
+		sim.ecology.balance.body_shadow.add("explicitDeathExport",Balance.structural_mass(c))
 		sim.ecology.balance.drain_reserves(c,true)
 		sim.ecology.add_waste(c.pos,5.0,"carcass")
 

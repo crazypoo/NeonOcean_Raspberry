@@ -11,10 +11,13 @@ func check(ok: bool,label: String) -> void:
 		push_error(label)
 func _initialize() -> void:
 	var days:=7
+	var boundary:="open"
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--days="):
 			days=int(arg.trim_prefix("--days="))
-	if days not in [1,7,30]:
+		elif arg.begins_with("--boundary="):
+			boundary=arg.trim_prefix("--boundary=")
+	if days not in [1,7,30] or boundary not in ["open","semi_open","closed"]:
 		push_error("Expected --days=1,7,30")
 		quit(1)
 		return
@@ -32,9 +35,13 @@ func _initialize() -> void:
 		quit(1)
 		return
 	sim.life.set_mode("natural")
-	sim.ecology.balance.set_flags(5)
+	sim.ecology.balance.set_flags(int({"open":5,"semi_open":20,"closed":4}[boundary]))
 	var b=sim.ecology.balance
 	var initial_count:int=sim.creatures.size()
+	var initial_imports:float=b.stock_imported
+	var initial_immigrants:int=b.immigrants
+	var initial_gate:Dictionary=b.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
+	check(bool(initial_gate.passed),"opening six-pool gate "+JSON.stringify(initial_gate))
 	for frame in range(9000):
 		sim.tick()
 	check(sim.creatures.size()+sim.life.reserved_count()<=100,"full motion 300 seconds capacity")
@@ -48,17 +55,27 @@ func _initialize() -> void:
 			for key in b.stocks:
 				check(is_finite(float(b.stocks[key])) and float(b.stocks[key])>=0.0 and float(b.stocks[key])<=1000.0,"finite bounded stock")
 			print(JSON.stringify({"hour":int((step+1)/360),"population":sim.creatures.size(),"species":b.population(sim).size(),"births":sim.life.births,"deaths":sim.life.deaths,"deathCauses":b.deaths,"immigrants":b.immigrants,"quality":sim.ecology.quality,"oxygen":sim.ecology.oxygen,"nutrients":sim.ecology.nutrients,"stocks":b.stocks}))
-			check(not sim.creatures.is_empty(),"open natural ecology must retain life")
-			if step<3*360:
+			var gate:Dictionary=b.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
+			print(JSON.stringify({"boundary":boundary,"hour":int((step+1)/360),"sixPoolGate":gate}))
+			check(bool(gate.passed),"hourly strict six-pool gate "+JSON.stringify(gate))
+			check(float(b.import_used)<=b.IMPORT_LIMIT+0.000001,"bounded automatic imports")
+			if boundary!="open":
+				check(b.immigrants==initial_immigrants,"no automatic immigration")
+			if boundary=="closed":
+				check(is_equal_approx(float(b.stock_imported),initial_imports),"no closed stock imports")
+			if boundary=="open":
+				check(not sim.creatures.is_empty(),"open natural ecology must retain life")
+			if boundary=="open" and step<3*360:
 				check(int(b.deaths.get("hypoxia",0))<=int(initial_count*0.25),"no startup mass hypoxia under default open surface policy")
 			check(persistence.flush(),"durable checkpoint and archive")
 			if failed:
 				break
 		if step%8640==8639:
 			print(JSON.stringify({"day":int((step+1)/8640),"population":sim.creatures.size(),"species":b.population(sim).size(),"births":sim.life.births,"deaths":sim.life.deaths,"lineage":sim.life.lineage.size(),"immigrants":b.immigrants,"stockImported":b.stock_imported,"stocks":b.stocks,"oxygen":sim.ecology.oxygen,"quality":sim.ecology.quality,"nutrients":sim.ecology.nutrients}))
-	check(sim.life.deaths>0,"natural deaths observed")
-	check(sim.life.births>0,"natural births observed")
-	check(b.population(sim).size()>=13,"retain at least half of initial species under open policy")
-	check(b.production>0.0 and b.consumed>0.0,"production and consumption")
+	if boundary=="open":
+		check(sim.life.deaths>0,"natural deaths observed")
+		check(sim.life.births>0,"natural births observed")
+		check(b.population(sim).size()>=13,"retain at least half of initial species under open policy")
+		check(b.production>0.0 and b.consumed>0.0,"production and consumption")
 	print("reduced cadence natural ecology soak: ","FAIL" if failed else "PASS")
 	quit(1 if failed else 0)

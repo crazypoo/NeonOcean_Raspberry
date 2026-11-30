@@ -761,15 +761,16 @@ func drain_reserves(c:Dictionary,removed:bool=false) -> float:
 	c.digest=0.0
 	c.gut_waste=0.0
 	return digest_mass+gut
-func capture(predator: Dictionary,prey: Dictionary,share: float,eco=null) -> void:
+func capture(predator: Dictionary,prey: Dictionary,share: float,eco=null) -> float:
 	var amount:=structural_mass(prey)*0.65*share
 	var proxy:=proxy_stock(prey.spec)
 	if not proxy.is_empty():
 		feed(predator,take(proxy,biomass(prey)*0.65*share,false),false,eco)
-		return
+		return 0.0
 	body_shadow.add("predationTransfer",amount)
 	material.add("bodyInput",amount)
 	feed(predator,amount,true,eco)
+	return amount
 func record_death(c: Dictionary,cause: String) -> void:
 	deaths[cause]=int(deaths.get(cause,0))+1
 func population(sim) -> Dictionary:
@@ -888,7 +889,7 @@ func step(sim,eco) -> void:
 		var offset:=int(clock/120.0)%maxi(1,candidates.size())
 		for j in range(candidates.size()):
 			var sid: String=candidates[(offset+j)%candidates.size()]
-			if extinct.has(sid) or not sim.regional_available(sid) or (REGIONAL_PROFILES.has(sid) and sim.bootstrap_config.is_empty()) or sim.population_managed.has(sid) or sim.installed_specs.has(sid) or (not sim.bootstrap_config.is_empty() and not sim.bootstrap_config.get("seedSpecies",[]).has(sid)):
+			if extinct.has(sid) or int(counts.get(sid,0))==0 or not sim.regional_available(sid) or (REGIONAL_PROFILES.has(sid) and sim.bootstrap_config.is_empty()) or sim.population_managed.has(sid) or sim.installed_specs.has(sid) or (not sim.bootstrap_config.is_empty() and not sim.bootstrap_config.get("seedSpecies",[]).has(sid)):
 				continue
 			var spec: Dictionary=definitions[sid]
 			var count: int=int(counts.get(sid,0))
@@ -959,10 +960,11 @@ func six_pool_summary(creatures:Array,nutrients:float,waste:float) -> Dictionary
 # external boundary. The legacy reconciled shadow remains a diagnostic.
 func six_pool_gate(creatures:Array,nutrients:float,waste:float) -> Dictionary:
 	var five:Dictionary=material.summary(creatures,nutrients,stock_total(),waste)
-	var shadow:=six_pool_summary(creatures,nutrients,waste)
-	var body:=body_shadow.summary(structural_total(creatures))
+	var shadow:Dictionary=six_pool_summary(creatures,nutrients,waste)
+	var body:Dictionary=body_shadow.summary(structural_total(creatures))
 	var input:float=float(shadow.input)-float(shadow.unclassifiedGrowth)
-	var output:float=float(shadow.output)-float(shadow.unclassifiedShrinkage)
+	var unclassified_death:float=float(shadow.deathExport)-float(body.explicitDeathExport)
+	var output:float=float(shadow.output)-float(shadow.unclassifiedShrinkage)-unclassified_death
 	var residual:float=float(shadow.current)-(float(shadow.opening)+input-output)
 	var tolerance:float=maxf(0.005,maxf(absf(input),absf(output))*1e-8)
 	var pool_tolerance:float=maxf(0.002,maxf(float(five.digestIn),maxf(float(five.gutIn),float(five.mineralIn)))*1e-8)
@@ -972,11 +974,11 @@ func six_pool_gate(creatures:Array,nutrients:float,waste:float) -> Dictionary:
 	var resource:Dictionary=ledger.snapshot()
 	var stock_residual:=stock_total()-(float(resource.stockOpening)+float(resource.stockAdded)-float(resource.stockRemoved))
 	var waste_residual:=waste-(float(resource.detritusOpening)+float(resource.detritusAdded)-float(resource.detritusScavenged)-float(resource.detritusMineralized)-float(resource.detritusOverflow))
-	var errors:Array=[residual,float(five.residual),float(body.residual),float(shadow.transferMismatch),float(shadow.unclassifiedGrowth),float(shadow.unclassifiedShrinkage),stock_residual,waste_residual]
+	var errors:Array=[residual,float(five.residual),float(body.residual),float(shadow.transferMismatch),float(shadow.unclassifiedGrowth),float(shadow.unclassifiedShrinkage),unclassified_death,stock_residual,waste_residual]
 	var passed:bool=pool_max<=pool_tolerance and input>=-tolerance and output>=-tolerance
 	for error in errors:
 		passed=passed and is_finite(float(error)) and absf(float(error))<=tolerance
-	return {"opening":shadow.opening,"input":input,"output":output,"current":shadow.current,"residual":residual,"tolerance":tolerance,"poolTolerance":pool_tolerance,"poolMaxResidual":pool_max,"stockResidual":stock_residual,"detritusResidual":waste_residual,"fiveResidual":five.residual,"bodyResidual":body.residual,"transferMismatch":shadow.transferMismatch,"unclassifiedGrowth":shadow.unclassifiedGrowth,"unclassifiedShrinkage":shadow.unclassifiedShrinkage,"passed":passed,"mode":"parallel_calibration"}
+	return {"opening":shadow.opening,"input":input,"output":output,"current":shadow.current,"residual":residual,"tolerance":tolerance,"poolTolerance":pool_tolerance,"poolMaxResidual":pool_max,"stockResidual":stock_residual,"detritusResidual":waste_residual,"fiveResidual":five.residual,"bodyResidual":body.residual,"transferMismatch":shadow.transferMismatch,"unclassifiedGrowth":shadow.unclassifiedGrowth,"unclassifiedShrinkage":shadow.unclassifiedShrinkage,"unclassifiedDeath":unclassified_death,"explicitDeathExport":body.explicitDeathExport,"passed":passed,"mode":"parallel_calibration"}
 func state() -> Dictionary:
 	return {"oxygenFlow":oxygen_flow.duplicate(true),"bodyShadow":body_shadow.snapshot(),"materialLedger":material.snapshot(),"parasiteStages":{"eggs":parasite_eggs,"larvae":parasite_larvae,"attached":parasite_attached,"cleaned":parasite_cleaned},"resourceLedger":ledger.snapshot(),"stocks":stocks.duplicate(true),"clock":clock,"production":production,"recycling":recycling,"consumed":consumed,"respiration":respiration,"stockImported":stock_imported,"importWindow":import_window,"importUsed":import_used,"fecalMass":fecal_mass,"excretions":excretions,"immigrants":immigrants,"lastMigration":last_migration,"lastSample":last_sample,"history":history.duplicate(true),"extinct":extinct.duplicate(true),"deathCauses":deaths.duplicate(true),"diseaseCases":disease_cases,"hazardKind":hazard_kind,"hazardUntil":hazard_until,"hazardCount":hazard_count}
 func restore(d: Dictionary) -> bool:

@@ -1,6 +1,6 @@
 extends RefCounted
 ## Shadow only: independent structural body flux, not an activated six-pool balance.
-const KEYS=["opening","founders","births","growth","shrinkage","deaths","removals","immigration","emigration","predationTransfer","carcassTransfer","digestFunding","parentTransfer","unfundedBirth","recycledShrinkage"]
+const KEYS=["opening","founders","births","growth","shrinkage","deaths","removals","immigration","emigration","predationTransfer","carcassTransfer","digestFunding","parentTransfer","unfundedBirth","recycledShrinkage","explicitDeathExport"]
 var values:Dictionary={}
 func reset(opening:float) -> void:
 	values={}
@@ -23,12 +23,15 @@ func restore(raw:Variant,current:float) -> bool:
 		return true
 	if not raw is Dictionary or raw.size()>KEYS.size():
 		return false
+	for key in raw:
+		if not KEYS.has(key):
+			return false
 	for key in KEYS:
-		var value:Variant=raw.get(key,0.0 if key in ["emigration","digestFunding","parentTransfer","unfundedBirth","recycledShrinkage"] else null)
+		var value:Variant=raw.get(key,0.0 if key in ["emigration","digestFunding","parentTransfer","unfundedBirth","recycledShrinkage","explicitDeathExport"] else null)
 		if not (value is float or value is int) or not is_finite(float(value)) or value<0.0:
 			return false
 	values=raw.duplicate(true)
-	for key in ["emigration","digestFunding","parentTransfer","unfundedBirth","recycledShrinkage"]:
+	for key in ["emigration","digestFunding","parentTransfer","unfundedBirth","recycledShrinkage","explicitDeathExport"]:
 		values[key]=float(raw.get(key,0.0))
 	# Calibration only: preserve discrepancy for diagnosis; never reject a valid
 	# five-pool world merely because a shadow flux has not been implemented.

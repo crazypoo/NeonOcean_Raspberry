@@ -201,7 +201,7 @@ func apply(scene: Dictionary) -> void:
 		for c in sim.creatures:
 			if c.spec.id==id:
 				n+=1
-		if n==0 and sim.life.mode=="natural" and not sim.ecology.balance.migration_enabled and sim.life.lineage.values().any(func(row: Dictionary) -> bool: return row.species_id==id):
+		if sim.life.mode=="natural" and (sim.ecology.balance.extinct.has(id) or sim.life.lineage.values().any(func(row: Dictionary) -> bool: return row.species_id==id)):
 			continue
 		var spec: Dictionary=definitions[id].duplicate(true)
 		spec.count=maxi(0,int(active.population[id])-n)

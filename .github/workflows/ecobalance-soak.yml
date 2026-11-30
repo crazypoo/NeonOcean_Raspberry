@@ -25,6 +25,7 @@ jobs:
       fail-fast: false
       matrix:
         days: [7, 30]
+        boundary: [open, semi_open, closed]
     steps:
       - uses: actions/checkout@v4
       - name: Install pinned Godot
@@ -35,14 +36,15 @@ jobs:
       - name: Natural resource and lifecycle soak (reduced cadence)
         env:
           DAYS: ${{ matrix.days }}
+          BOUNDARY: ${{ matrix.boundary }}
         run: |
           set -euo pipefail
           export NEONOCEAN_WORLD_ROOT="$(mktemp -d)"
-          /tmp/godot/Godot_v4.3-stable_linux.x86_64 --headless --path godot --script res://tests/ecobalance_soak.gd -- --days="$DAYS" 2>&1 | tee "ecobalance-$DAYS-days.log"
+          /tmp/godot/Godot_v4.3-stable_linux.x86_64 --headless --path godot --script res://tests/ecobalance_soak.gd -- --days="$DAYS" --boundary="$BOUNDARY" 2>&1 | tee "ecobalance-$DAYS-days.log"
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "ecobalance-$DAYS-days.log"; then exit 1; fi
           grep -q 'reduced cadence natural ecology soak: PASS' "ecobalance-$DAYS-days.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ecology-soak-${{ matrix.days }}-days
+          name: ecology-soak-${{ matrix.days }}-days-${{ matrix.boundary }}
           path: ecobalance-*-days.log

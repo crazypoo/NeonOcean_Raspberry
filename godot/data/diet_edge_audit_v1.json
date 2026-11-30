@@ -543,9 +543,10 @@
     {
       "predator": "blue_whale",
       "prey": "antarctic_krill",
-      "evidence": "functional_group",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11074388/",
+      "scope": "Antarctic blue whale population"
     },
     {
       "predator": "blue_whale",
@@ -650,7 +651,8 @@
       "prey": "capelin",
       "evidence": "species_evidence",
       "review": "source_context_verified",
-      "source": "https://www.fisheries.noaa.gov/national/outreach-and-education/fun-facts-about-wonderful-whales"
+      "source": "https://nammco.no/humpback-whale/",
+      "scope": "North Atlantic; schooling fish"
     },
     {
       "predator": "north_atlantic_right_whale",
@@ -839,7 +841,8 @@
       "prey": "antarctic_krill",
       "evidence": "species_evidence",
       "review": "source_context_verified",
-      "source": "https://www.antarctica.gov.au/science/publications/southern-ocean-ecosystems/17421/"
+      "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8585811/",
+      "scope": "Antarctic pack-ice seal diet model"
     },
     {
       "predator": "crabeater_seal",
@@ -7410,9 +7413,10 @@
     {
       "predator": "weddell_seal",
       "prey": "antarctic_silverfish",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8585811/",
+      "scope": "Antarctic pack-ice seal diet estimate"
     },
     {
       "predator": "weddell_seal",
@@ -7620,9 +7624,10 @@
     {
       "predator": "weddell_seal",
       "prey": "antarctic_krill",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8585811/",
+      "scope": "Diet estimate; secondary prey"
     },
     {
       "predator": "weddell_seal",
@@ -7984,9 +7989,10 @@
     {
       "predator": "leopard_seal",
       "prey": "antarctic_silverfish",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://www.nature.com/articles/s41598-025-07004-7",
+      "scope": "Diet estimate; regional context"
     },
     {
       "predator": "leopard_seal",
@@ -8026,9 +8032,10 @@
     {
       "predator": "leopard_seal",
       "prey": "antarctic_krill",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://environments.aq/publications/leopard-seal-hydrurga-leptonyx/",
+      "scope": "Suction and filter feeding"
     },
     {
       "predator": "leopard_seal",
@@ -8040,44 +8047,50 @@
     {
       "predator": "leopard_seal",
       "prey": "emperor_penguin",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://environments.aq/publications/leopard-seal-hydrurga-leptonyx/",
+      "scope": "Documented prey"
     },
     {
       "predator": "leopard_seal",
       "prey": "adelie_penguin",
       "evidence": "species_evidence",
       "review": "source_context_verified",
-      "source": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/adelie-penguin/"
+      "source": "https://environments.aq/publications/leopard-seal-hydrurga-leptonyx/",
+      "scope": "Documented prey"
     },
     {
       "predator": "leopard_seal",
       "prey": "chinstrap_penguin",
       "evidence": "species_evidence",
       "review": "source_context_verified",
-      "source": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/chinstrap-penguin/"
+      "source": "https://environments.aq/publications/leopard-seal-hydrurga-leptonyx/",
+      "scope": "Documented prey"
     },
     {
       "predator": "leopard_seal",
       "prey": "gentoo_penguin",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://www.nature.com/articles/s41598-025-07004-7",
+      "scope": "Diet estimate; not universal proportions"
     },
     {
       "predator": "leopard_seal",
       "prey": "crabeater_seal",
       "evidence": "species_evidence",
       "review": "source_context_verified",
-      "source": "https://www.antarctica.gov.au/about-antarctica/animals/seals/crabeater-seal/"
+      "source": "https://www.antarctica.gov.au/about-antarctica/animals/seals/leopard-seal/",
+      "scope": "Especially seal pups"
     },
     {
       "predator": "leopard_seal",
       "prey": "weddell_seal",
       "evidence": "species_evidence",
       "review": "source_context_verified",
-      "source": "https://environments.aq/publications/leopard-seal-hydrurga-leptonyx/"
+      "source": "https://www.antarctica.gov.au/about-antarctica/animals/seals/leopard-seal/",
+      "scope": "Especially seal pups"
     },
     {
       "predator": "leopard_seal",
@@ -8306,9 +8319,10 @@
     {
       "predator": "emperor_penguin",
       "prey": "antarctic_silverfish",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/34573647/",
+      "scope": "Ross Sea chick diet; parental provisioning"
     },
     {
       "predator": "emperor_penguin",
