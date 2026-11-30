@@ -8,8 +8,8 @@ import threading
 from .liveview_health import EncoderQualification, MediaProgress
 from deployment.probe_liveview_encoder import probe
 from .liveview_wire import candidate, offer_payload, offer_codecs, answer_codec, private_ipv4, LiveWireError
-from .liveview_h264 import choose_codec, minimum_level, profile_level_id, valid_actual_level, RANK
-from .liveview_diagnostics import media_error_details, media_caps_snapshot, media_transport_ready, valid_probe_id
+from .liveview_h264 import choose_codec, minimum_level, valid_actual_level, checked_probe_id, RANK
+from .liveview_diagnostics import media_error_details, media_caps_snapshot, media_transport_ready
 from .liveview_capture import LatestFrame, profile, pipeline_description
 
 class LiveTestService:
@@ -86,12 +86,13 @@ class LiveTestService:
                     if peer["pipeline"].set_state(self.Gst.State.NULL)==self.Gst.StateChangeReturn.FAILURE:
                         logging.error("LIVEVIEW pipeline NULL transition failed; admission remains fenced")
                         return
-                    worker=peer.get("feederThread")
-                    if worker is not None:
-                        worker.join(timeout=2)
-                        if worker.is_alive():
-                            logging.error("LIVEVIEW feeder still retiring")
-                            worker.join()
+                    for key in ("feederThread","softwareProbeThread"):
+                        worker=peer.get(key)
+                        if worker is not None:
+                            worker.join(timeout=6)
+                            if worker.is_alive():
+                                logging.error("LIVEVIEW worker still retiring stage=%s",key)
+                                worker.join()
                 except Exception:
                     logging.error("LIVEVIEW pipeline retirement failed")
                     # Deliberately keep admission fenced after an uncertain release.
@@ -128,7 +129,9 @@ class LiveTestService:
             out["encoderFallback"]=p["encoderFallback"]
             out.update(h264Level=p["h264Level"],h264MinimumLevel=p["h264MinimumLevel"],
                        h264OfferedLevel=p["h264OfferedLevel"],h264AnswerLevel=p["h264AnswerLevel"],
-                       h264ActualLevel=p["h264ActualLevel"])
+                       h264ActualLevel=p["h264ActualLevel"],
+                       h264ProbeLevel=p.get("h264ProbeLevel"),
+                       h264ProbeProfileLevelId=p.get("h264ProbeProfileLevelId"))
         if p.get("capture") is not None:
             c=p["capture"]
             out.update(captureFrames=c.pushed,captureDropped=c.dropped,captureFps=c.fps,
@@ -365,7 +368,7 @@ class LiveTestService:
                 if self.peer is p:
                     try: fn(*args)
                     except Exception as exc:
-                        logging.error("LIVEVIEW negotiation callback=%s type=%s",fn.__name__,type(exc).__name__)
+                        logging.error("LIVEVIEW negotiation callback=%s type=%s code=%s",fn.__name__,type(exc).__name__,exc.code if isinstance(exc,LiveWireError) else "unknown")
                         self.close(exc.code if isinstance(exc,LiveWireError) else "negotiation_callback_failed")
                 return False
             GLib.idle_add(run)
@@ -407,7 +410,7 @@ class LiveTestService:
             if source=="aquarium":
                 negotiated=answer_codec(answer_text,pt)
                 # Never claim asymmetry or a max-recv extension to exceed the offer.
-                if not valid_actual_level(negotiated.level,level if encoder=="v4l2" else floor,codec.level):
+                if not valid_actual_level(negotiated.level,p["h264ProbeLevel"],codec.level):
                     raise LiveWireError("live_answer_level_mismatch")
                 p["h264AnswerLevel"]=negotiated.level
             p["answer"]=answer_text
@@ -421,6 +424,13 @@ class LiveTestService:
             answer=reply.get_value("answer")
             if answer is None: raise ValueError("missing answer")
             answer_text=answer.sdp.as_text()
+            if source=="aquarium":
+                # Validate before setting local SDP; report explicit missing/invalid
+                # fmtp reasons, never log the full answer or its credentials.
+                selected=answer_codec(answer_text,pt)
+                if not valid_actual_level(selected.level,p["h264ProbeLevel"],codec.level):
+                    raise LiveWireError("live_answer_level_mismatch")
+                logging.info("LIVEVIEW SDP codec verified payload=%d profileLevelId=%s level=%s",pt,selected.profile_level,selected.level)
             rtc.emit("set-local-description",answer,promise_for(lambda pr:local_done(pr,answer_text)))
 
         def remote_done(promise):
@@ -516,34 +526,52 @@ class LiveTestService:
             logging.info("LIVEVIEW capture feeder started encoder=%s",encoder)
 
         p["startFeeder"]=start_feeder
-        try:
+
+        def begin_negotiation(evidence=None):
             result,msg=SDP.SDPMessage.new()
             if result!=SDP.SDPResult.OK or SDP.sdp_message_parse_buffer(sdp.encode(),msg)!=SDP.SDPResult.OK:
                 raise ValueError("SDP parse")
             offer=WebRTC.WebRTCSessionDescription.new(WebRTC.WebRTCSDPType.OFFER,msg)
             if source=="aquarium":
+                try:
+                    measured_id,measured_level=checked_probe_id(evidence or {},floor,level)
+                except ValueError:
+                    raise LiveWireError("live_encoder_sps_preflight_failed") from None
+                p["h264ProbeLevel"]=measured_level
+                p["h264ProbeProfileLevelId"]=measured_id
                 transceiver=rtc.emit("get-transceiver",0)
                 if transceiver is None:
                     raise LiveWireError("live_transceiver_missing")
                 transceiver.set_property("direction",WebRTC.WebRTCRTPTransceiverDirection.SENDONLY)
-                # Restore the previously working software negotiation path.
-                # Do not constrain x264 using an invented SPS profile-level-id.
-                caps_text=f"application/x-rtp,media=video,encoding-name=H264,payload={pt},clock-rate=90000,packetization-mode=(string)1"
-                if encoder=="v4l2":
-                    # Use the real SPS flags reported by the qualified encoder
-                    # when possible; no fabricated SPS/PPS or bitstream rewrite.
-                    probe_id=self.qualification.status(quality).get("profileLevelId")
-                    negotiated_id=codec.profile_level if level==codec.level else profile_level_id(level)
-                    if probe_id and valid_probe_id(probe_id,level):
-                        negotiated_id=probe_id
-                    caps_text+=f",profile-level-id=(string){negotiated_id}"
+                # Advertise the measured SPS ID for this exact encoder configuration.
+                # x264 stays free to choose its actual level; V4L2 stays explicitly 3.1.
+                caps_text=f"application/x-rtp,media=video,encoding-name=H264,payload={pt},clock-rate=90000,packetization-mode=(string)1,profile-level-id=(string){measured_id}"
                 caps=Gst.Caps.from_string(caps_text)
                 transceiver.set_property("codec-preferences",caps)
-                # No input is needed to answer; actual bitstream caps are checked by the parser probe.
+                logging.info("LIVEVIEW encoder SPS preflight verified encoder=%s profileLevelId=%s level=%s",encoder,measured_id,measured_level)
             if pipe.set_state(Gst.State.PLAYING)==Gst.StateChangeReturn.FAILURE:
                 raise LiveWireError("live_pipeline_start_failed")
             logging.info("LIVEVIEW pipeline started; applying remote SDP")
             rtc.emit("set-remote-description",offer,promise_for(remote_done))
+
+        try:
+            if source=="aquarium" and encoder=="software":
+                # This bounded probe encodes synthetic frames only, not aquarium
+                # pixels. Run outside GLib so authorized ICE/poll/stop still work.
+                def probe_software():
+                    try:
+                        evidence=probe("software","low",realtime=False)
+                    except Exception:
+                        evidence={"encoded":False}
+                    on_owner(begin_negotiation,evidence)
+                p["softwareProbeThread"]=threading.Thread(target=probe_software,name="neon-software-sps",daemon=True)
+                p["softwareProbeThread"].start()
+                logging.info("LIVEVIEW software SPS preflight started")
+            elif source=="aquarium":
+                evidence=self.qualification.status(quality)
+                begin_negotiation(dict(evidence,encoded=evidence.get("state")=="verified"))
+            else:
+                begin_negotiation()
         except Exception:
             self.close("start_failed")
             raise
