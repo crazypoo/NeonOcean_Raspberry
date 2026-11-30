@@ -52,6 +52,7 @@ class LiveTestService:
                 "testSource":True,"hardwareEncoding":False,"reason":self.reason,
                 "aquariumSource":self.reason is None and self.capture_enabled,
                 "v4l2Available":self.v4l2_available,"encoderProbe":True,
+                "mediaBusy":self.peer is not None or self.retiring is not None or self.qualification.busy(),
                 "v4l2Qualification":{q:self.qualification.status(q)["state"] for q in ("low","standard")},
                 "captureProfiles":["low","standard"] if self.v4l2_available else ["low"]}
 
@@ -119,6 +120,9 @@ class LiveTestService:
         out["height"]=p.get("height",180)
         out["fps"]=p.get("fps",10)
         out["bitrateKbps"]=p.get("kbps",300)
+        if p.get("source")=="aquarium":
+            out["requestedEncoder"]=p["requestedEncoder"]
+            out["encoderFallback"]=p["encoderFallback"]
         if p.get("capture") is not None:
             c=p["capture"]
             out.update(captureFrames=c.pushed,captureDropped=c.dropped,captureFps=c.fps,
