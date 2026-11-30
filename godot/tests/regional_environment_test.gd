@@ -230,6 +230,8 @@ func vent_preset_case() -> void:
 	var request={"schemaVersion":1,"requestId":"00000000-0000-4000-8000-000000000045","modeRevision":0,"lifetimeRevision":0,"config":{"catalogVersion":1,"oceanId":"pacific","biomeId":"pacific_deep","mode":"natural","timeScale":1,"acceptProvisional":true,"ventField":true}}
 	check(Bootstrap.generate(sim,scenes,request),"explicit new vent preset")
 	check(sim.ecology.habitat.vent_enabled and sim.ecology.habitat.vent_fuel==24.0,"vent opening energy")
+	check(sim.creatures.filter(func(c:Dictionary)->bool: return c.spec.id=="tube_worm").size()==3,"vent-specific founding cohort")
+	check(sim.creatures.size()==20,"vent preview population parity")
 	var copy=Sim.new()
 	copy.setup(46,false)
 	check(Snapshot.restore(copy,Snapshot.capture(sim,scenes)) and copy.ecology.habitat.vent_enabled,"vent preset restore")

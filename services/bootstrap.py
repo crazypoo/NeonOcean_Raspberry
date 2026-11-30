@@ -31,6 +31,11 @@ def config_valid(config):
         raise ValueError("bootstrap ocean mismatch")
     if "ventField" in config and (config["ventField"] is not True or config["mode"]!="natural" or not b.get("runtime",{}).get("ventFieldAvailable")):
         raise ValueError("vent field requires a supported natural deep preset")
+    if config.get("ventField") is True:
+        # Preview and generation share the same explicit founding cohort.
+        # Catalog baseline and ordinary deep worlds remain unchanged.
+        b["seedPopulation"]["tube_worm"]=3
+        b["seedCapacity"]=sum(b["seedPopulation"].values())
     return b
 
 def token(config):

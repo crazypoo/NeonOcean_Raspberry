@@ -26,7 +26,11 @@ static func generate(sim,scenes,record: Dictionary) -> bool:
 	if c.has("ventField") and (c.ventField!=true or c.mode!="natural" or b.get("runtime",{}).get("ventFieldAvailable",false)!=true):
 		return false
 	var defs: Dictionary=sim.population_definitions()
-	var seed: Dictionary=b.seedPopulation
+	var seed: Dictionary=b.seedPopulation.duplicate(true)
+	var expected:int=int(b.seedCapacity)
+	if c.get("ventField",false)==true:
+		seed["tube_worm"]=3
+		expected+=3
 	var total:=0
 	for sid in seed:
 		if not defs.has(sid) or not whole(seed[sid],1,20):
@@ -37,7 +41,7 @@ static func generate(sim,scenes,record: Dictionary) -> bool:
 		if temp<float(thermal[3]) or temp>float(thermal[4]) or (not b.runtime.surfaceAccess and sim.ecology.habitat.Behavior.BREATHERS.has(spec.shape)):
 			return false
 		total+=int(seed[sid])
-	if total<1 or total>80 or total!=int(b.seedCapacity):
+	if total<1 or total>80 or total!=expected:
 		return false
 	sim.bootstrap_config=record.duplicate(true)
 	sim.bootstrap_config.seedSpecies=seed.keys()

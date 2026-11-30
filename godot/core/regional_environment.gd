@@ -518,7 +518,7 @@ func vent_step(sim,eco,dt:float) -> void:
 	# coarse conserved substrate proxy, not a stoichiometric sulfur/CO2 model.
 	# No sunlight, no free biomass, no new mass pool and no ordinary plankton.
 	for c in sim.creatures:
-		if c.spec.id!="tube_worm" or c.pos.y<530.0 or float(c.health)<=0.0 or float(c.get("digest",0.0))>=80.0:
+		if c.spec.id!="tube_worm" or c.pos.y<530.0 or float(c.health)<=0.0 or float(c.get("digest",0.0))>=80.0 or vent_fuel<=0.0 or float(eco.oxygen)<=20.0:
 			continue
 		var desired:=minf(dt*0.004,minf(vent_fuel*0.25,maxf(0.0,float(eco.oxygen)-20.0)*0.01))
 		var substrate:float=bal.withdraw_minerals(eco,desired,false,float(c.pos.y))
