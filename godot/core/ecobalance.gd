@@ -536,7 +536,7 @@ func boundary_mode(eco) -> String:
 		return "semi_open"
 	return "closed" if not migration_enabled else ("open" if eco.habitat.has_surface() else "semi_open")
 static func metabolism(c: Dictionary) -> float:
-	return 0.025*float(profile(c)[1])*(1.35 if c.action in ["escape","pursuit","defend","intervene"] else 1.0)
+	return 0.025*float(profile(c)[1])*float(c.spec.get("metabolism",{}).get("rateFactor",1.0))*(1.35 if c.action in ["escape","pursuit","defend","intervene"] else 1.0)
 static func lifespan(c: Dictionary,base: float) -> float:
 	return base*(0.85+float(abs(int(str(c.uuid).hash()))%1001)*0.0003)
 # Provisional gameplay acclimation, not a measured biological tolerance.
@@ -660,7 +660,8 @@ func feed(c: Dictionary,amount: float,external:bool=true,eco=null) -> void:
 		material.add("externalInput",mass)
 	var factor:=8.0/maxf(0.5,sqrt(biomass(c)))
 	var before:=float(c.get("digest",0.0))
-	var assimilated:=minf(mass*0.75,maxf(0.0,100.0-before)/factor)
+	var efficiency:float=float(c.spec.get("metabolism",{}).get("assimilation",0.75))
+	var assimilated:=minf(mass*efficiency,maxf(0.0,100.0-before)/factor)
 	c.digest=before+assimilated*factor
 	c.digest_mass=float(c.get("digest_mass",0.0))+assimilated
 	material.add("digestIn",assimilated)
@@ -682,17 +683,20 @@ func queue_waste(c: Dictionary,amount: float,external:bool=true,eco=null) -> voi
 	else:
 		material.add("gutExport",exported)
 		material.add("externalOutput",exported)
+static func excretion_interval(c:Dictionary) -> float:
+	return float(c.spec.get("metabolism",{}).get("excretionSeconds",60.0))+float(abs(int(str(c.uuid).hash()))%61)
+
 func release_waste(c: Dictionary,eco) -> void:
 	var amount: float=float(c.get("gut_waste",0.0))
 	if not eco.environment_enabled or amount<0.08 or eco.clock<float(c.get("next_excretion",0.0)):
 		return
 	if float(c.get("next_excretion",0.0))==0.0:
-		c.next_excretion=eco.clock+60.0+float(abs(int(str(c.uuid).hash()))%61)
+		c.next_excretion=eco.clock+excretion_interval(c)
 		return
 	var released:=minf(amount,4.0)
 	c.gut_waste=amount-released
 	material.add("gutOut",released)
-	c.next_excretion=eco.clock+60.0+float(abs(int(str(c.uuid).hash()))%61)
+	c.next_excretion=eco.clock+excretion_interval(c)
 	eco.add_waste(c.pos+Vector2(-float(c.dir)*8.0,8.0),released,"feces",true)
 	fecal_mass+=released
 	excretions+=1
