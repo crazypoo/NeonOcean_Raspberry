@@ -406,7 +406,8 @@ func ice_collision_y(c:Dictionary,p:Vector2) -> float:
 # The route is an illustrative tank-scale approximation, not a wild corridor.
 const LOCAL_ROUTE_SPECIES=["blue_whale","humpback_whale","orca"]
 func seasonal_goal(c:Dictionary) -> float:
-	if not active() or not migration_window or not has_surface() or not LOCAL_ROUTE_SPECIES.has(c.spec.id):
+	var authored:bool=bool(c.spec.get("migration",{}).get("localSeasonal",false))
+	if not active() or not migration_window or not has_surface() or (not LOCAL_ROUTE_SPECIES.has(c.spec.id) and not authored):
 		return 0.0
 	if c.stage!="adult" or c.protected or c.brooding or c.partner_uuid!="" or float(c.health)<75.0 or float(c.energy)<50.0 or float(c.satiety)<60.0:
 		return 0.0
