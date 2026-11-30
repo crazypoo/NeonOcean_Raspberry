@@ -75,6 +75,29 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual((self.root/"current").resolve(),self.old)
         self.assertFalse((self.root/"trial.json").exists())
 
+    def test_trial_refuses_missing_or_regressed_ecology_snapshot(self):
+        import json
+        from deployment.supervisor import trial_snapshot_ready
+        uid="legacy"
+        backups=self.root/"trial-worlds"
+        backups.mkdir()
+        raw=json.dumps({"life":{"clock":10}}).encode()
+        with sqlite3.connect(backups/"legacy.sqlite3") as db:
+            db.execute("CREATE TABLE snapshots(id INTEGER,payload BLOB,digest TEXT)")
+            db.execute("INSERT INTO snapshots VALUES(?,?,?)",(7,raw,hashlib.sha256(raw).hexdigest()))
+        r.atomic(self.root/"trial.json",{"worldId":uid,"worldBackups":{uid:{"existed":True}}})
+        self.assertFalse(trial_snapshot_ready(self.world,self.root,{"worldInitialized":False},100,uid))
+        sample={"worldInitialized":True,"saveErrors":0,"lifeMode":"natural"}
+        current={"snapshotId":8,"headSnapshotId":8,"savedAt":101,"data":{"life":{"clock":11,"mode":"natural"},"balance":{"stocks":{"forage":1}}}}
+        with patch("services.world_store.WorldStore") as store:
+            store.return_value.load.return_value=current
+            self.assertTrue(trial_snapshot_ready(self.world,self.root,sample,100,uid))
+            current["data"]["life"]["clock"]=9
+            self.assertFalse(trial_snapshot_ready(self.world,self.root,sample,100,uid))
+            current["data"]["life"]["clock"]=11
+            current["headSnapshotId"]=9
+            self.assertFalse(trial_snapshot_ready(self.world,self.root,sample,100,uid))
+
     def test_trial_power_loss_rollback_restores_world(self):
         self.queue()
         with patch.object(r,"smoke"):

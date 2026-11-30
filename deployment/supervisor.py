@@ -12,6 +12,56 @@ from services.neonpack import atomic_json
 from .thermal import Thermal
 from .memory_pressure import MemoryPressure, read_meminfo
 
+def trial_snapshot_ready(world, release_root, sample, started_wall, active_id):
+    """A running process is insufficient: validate the durable head against
+    the trial's original backup. Uninitialized worlds must stay distinct.
+    """
+    from services.world_store import WorldStore
+    import hashlib
+    import math
+    from contextlib import closing
+    from .software_release import read
+    journal=read(Path(release_root)/"trial.json")
+    if not journal or journal.get("worldId","legacy")!=active_id:
+        return False
+    record=journal.get("worldBackups",{}).get(active_id)
+    if not isinstance(record,dict):
+        return False
+    old_head=0
+    old_clock=None
+    if record.get("existed"):
+        backup=Path(release_root)/"trial-worlds"/(active_id+".sqlite3")
+        with closing(sqlite3.connect(backup.resolve().as_uri()+"?mode=ro",uri=True)) as db:
+            table=db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='snapshots'").fetchone()
+            row=db.execute("SELECT id,payload,digest FROM snapshots ORDER BY id DESC LIMIT 1").fetchone() if table else None
+            if row:
+                old_head=row[0]
+                if hashlib.sha256(row[1]).hexdigest()!=row[2]: return False
+                old_clock=json.loads(row[1])["life"]["clock"]
+    if sample.get("worldInitialized") is False:
+        return old_head==0
+    if sample.get("worldInitialized") is not True or sample.get("saveErrors")!=0:
+        return False
+    store=WorldStore(world,readonly=True)
+    try:
+        current=store.load()
+        if not current or current["snapshotId"]!=current["headSnapshotId"] or current["snapshotId"]<=old_head or current["savedAt"]<started_wall:
+            return False
+        data=current["data"]
+        life=data["life"]
+        clock=life.get("clock")
+        if not isinstance(clock,(int,float)) or not math.isfinite(clock) or (old_clock is not None and clock<old_clock):
+            return False
+        # No accidental bootstrap/mode change, missing balance or corrupt water.
+        if life.get("mode")!=sample.get("lifeMode") or not isinstance(data.get("balance"),dict):
+            return False
+        stocks=data["balance"].get("stocks")
+        if not isinstance(stocks,dict) or not stocks or any(type(v) not in (int,float) or not math.isfinite(v) or v<0 for v in stocks.values()):
+            return False
+        return True
+    finally:
+        store.close()
+
 def configure_memory_profile(env, meminfo=None):
     """Conservative defaults for boards with up to 2 GiB installed RAM.
     Explicit operator settings win; no changes to simulation or stored world.
@@ -115,12 +165,15 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                                     break
                         except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
                             pass
-                if ready and time.monotonic()-started>=20 and health.exists() and time.time()-health.stat().st_mtime<5 and (not ble or Path(runtime,"radio-ready").exists()):
+                if ready and not Path(ready).exists() and time.monotonic()-started>=20 and health.exists() and time.time()-health.stat().st_mtime<5 and (not ble or Path(runtime,"radio-ready").exists()):
                     try:
                         sample=json.loads(health.read_text())
-                        if not sample.get("saveErrors",1) and (sample.get("worldInitialized") is False or float(sample.get("savedAt",0))>=started_wall):
+                        release_root=env.get("NEONOCEAN_RELEASE_ROOT")
+                        trial=bool(release_root and (Path(release_root)/"trial.json").exists())
+                        healthy=not sample.get("saveErrors",1) and (sample.get("worldInitialized") is False or float(sample.get("savedAt",0))>=started_wall)
+                        if healthy and (not trial or trial_snapshot_ready(world,release_root,sample,started_wall,active_id)):
                             Path(ready).touch()
-                    except (OSError,ValueError):
+                    except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
                         pass
                 if engine.poll() is not None:
                     result=engine.returncode or 0
