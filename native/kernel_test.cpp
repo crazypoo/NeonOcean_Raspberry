@@ -1,6 +1,7 @@
 #include "motion_kernel.h"
 #include "life_numeric.h"
 #include "resident_state.h"
+#include "stock_state.h"
 #include <cassert>
 #include <cstdio>
 int main(){
@@ -131,6 +132,17 @@ int main(){
   assert(!birth_funding(bad_donors,1,1,debit));
   assert(recycle_request(1000.0,2.0)==3.0);
   assert(recycle_request(0.0,1.0)==0.0);
+  StockState stock;
+  const double stock_open[]={650,360,300,400,250,220};
+  double receipt[2]{};
+  assert(stock.sync(stock_open,6));
+  assert(stock.commit(0,650,800,false,receipt)&&receipt[0]==650&&receipt[1]==0);
+  assert(!stock.commit(0,650,1,false,receipt)&&stock.values[0]==0);
+  assert(stock.commit(0,0,1200,true,receipt)&&receipt[0]==1000&&receipt[1]==1000);
+  assert(stock.commit(0,1000,-1,false,receipt)&&receipt[0]==0&&receipt[1]==1000);
+  const double invalid_stock[]={-1,360,300,400,250,220};
+  assert(!stock.sync(invalid_stock,6)&&stock.values[0]==1000);
+  stock.clear();assert(!stock.commit(0,1000,1,false,receipt));
   for(int i=0;i<26;++i){auto v=desired(i,80,2,1,4);assert(std::isfinite(v.x)&&std::isfinite(v.y));}
   assert(desired(coral,80,2,1,4).x==0);
   std::puts("native scalar/SIMD kernel: PASS");

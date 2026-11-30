@@ -101,6 +101,7 @@ func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
 	rng.seed = seed_value
 	life.reset(seed_value)
 	ecology.reset()
+	ecology.balance.bind_native_stocks(native_motion)
 	creatures.clear()
 	installed_specs.clear()
 	population_managed.clear()

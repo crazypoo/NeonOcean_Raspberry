@@ -385,6 +385,7 @@ var parasite_larvae:=0.0
 var parasite_attached:=0.0
 var parasite_cleaned:=0.0
 var stocks: Dictionary={}
+var stock_kernel=null
 var clock:=0.0
 var production:=0.0
 var recycling:=0.0
@@ -600,6 +601,7 @@ static func stressor(c:Dictionary,temp:float,salinity:float,oxygen:float,quality
 		total+=float(value)
 	return total
 func reset() -> void:
+	stock_kernel=null
 	stocks=DEFAULT_STOCKS.duplicate(true)
 	ledger.reset(stock_total())
 	material.reset(0.0,0.0,12.0/MaterialLedger.SCALE,stock_total())
@@ -640,11 +642,40 @@ func stock_total() -> float:
 		total+=float(stocks.get(key,0.0))
 	return total
 
+# Called at setup/adopt fences. The native inventory is the writer for
+# supported take/grow transactions; the dictionary is its synchronous read view.
+func bind_native_stocks(motion) -> void:
+	stock_kernel=null
+	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="0" or not motion.active():
+		return
+	var kernel=motion.kernel
+	if not kernel.has_method("stock_sync") or not kernel.has_method("stock_commit") or not kernel.has_method("stock_clear"):
+		return
+	var opening:=PackedFloat64Array()
+	for key in STOCK_KEYS:
+		opening.append(float(stocks[key]))
+	if kernel.stock_sync(opening):
+		stock_kernel=kernel
+
+func apply_stock(key:String,amount:float,add:bool) -> float:
+	var opening:float=float(stocks[key])
+	if stock_kernel!=null:
+		var slot:int=STOCK_KEYS.find(key)
+		var result: PackedFloat64Array=stock_kernel.stock_commit(slot,opening,amount,add)
+		if result.size()==2:
+			stocks[key]=result[1]
+			return result[0]
+		# Do not continue with an untrusted native writer after a failed commit.
+		stock_kernel.stock_clear()
+		stock_kernel=null
+	var n:=minf(LIMIT-opening if add else opening,maxf(0.0,amount))
+	stocks[key]=opening+n if add else opening-n
+	return n
+
 func take(key: String,amount: float,external:bool=true) -> float:
 	if not stocks.has(key) or not is_finite(amount):
 		return 0.0
-	var n:=minf(float(stocks[key]),maxf(0.0,amount))
-	stocks[key]=float(stocks[key])-n
+	var n:=apply_stock(key,amount,false)
 	ledger.add("stockRemoved",n)
 	if external:
 		material.add("externalOutput",n)
@@ -657,8 +688,7 @@ func forage(key: String,demand: float) -> float:
 func grow(key: String,amount: float,external:bool=true) -> float:
 	if not stocks.has(key) or not is_finite(amount):
 		return 0.0
-	var n:=minf(LIMIT-float(stocks[key]),maxf(0.0,amount))
-	stocks[key]=float(stocks[key])+n
+	var n:=apply_stock(key,amount,true)
 	ledger.add("stockAdded",n)
 	if external:
 		material.add("externalInput",n)
@@ -1126,6 +1156,7 @@ func restore(d: Dictionary) -> bool:
 	parasite_larvae=float(stages.larvae)
 	parasite_attached=float(stages.attached)
 	parasite_cleaned=float(stages.cleaned)
+	stock_kernel=null
 	stocks=restored_stocks
 	# Detritus is restored separately; the snapshot coordinator validates both pools.
 	ledger.reset(stock_total())

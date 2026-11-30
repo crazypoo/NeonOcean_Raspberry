@@ -853,14 +853,48 @@ func age_plan(sim,biological_seconds:float) -> PackedFloat64Array:
 	if kernel.has_method("resident_sync") and kernel.has_method("resident_age_plan"):
 		var revision: int=kernel.resident_sync(native_age_ids,native_age_rows)
 		if revision>=0:
-			if kernel.has_method("resident_advance"):
+			if kernel.has_method("resident_advance") and kernel.has_method("resident_delta"):
 				var committed: Dictionary=kernel.resident_advance(revision,biological_seconds)
-				result=committed.get("plan",PackedFloat64Array())
+				result=consume_age_delta(kernel,revision,committed)
 			else:
 				result=kernel.resident_age_plan(revision,biological_seconds)
 	else:
 		result=kernel.age_batch(native_age_rows,biological_seconds)
 	return result if result.size()==sim.creatures.size()*6 else PackedFloat64Array()
+
+# Consume native dirty rows by UUID, not by slot or positional coincidence.
+# The dense plan still carries derived stage metadata for the existing events.
+# The age and companion fields in the applied result come from the commit delta.
+func consume_age_delta(kernel,base:int,committed:Dictionary) -> PackedFloat64Array:
+	var version:int=int(committed.get("revision",-1))
+	var plan: PackedFloat64Array=committed.get("plan",PackedFloat64Array())
+	if version<=base or plan.size()!=native_age_ids.size()*6:
+		return PackedFloat64Array()
+	var delta: Dictionary=kernel.resident_delta(base,version)
+	var ids: PackedStringArray=delta.get("ids",PackedStringArray())
+	var rows: PackedFloat64Array=delta.get("rows",PackedFloat64Array())
+	if int(delta.get("base",-1))!=base or int(delta.get("revision",-1))!=version or rows.size()!=ids.size()*2:
+		return PackedFloat64Array()
+	var by_uuid: Dictionary={}
+	for i in range(native_age_ids.size()):
+		by_uuid[native_age_ids[i]]=i
+	var seen: Dictionary={}
+	for i in range(ids.size()):
+		if not by_uuid.has(ids[i]) or seen.has(ids[i]) or not is_finite(rows[i*2]) or not is_finite(rows[i*2+1]):
+			return PackedFloat64Array()
+		seen[ids[i]]=true
+		var index:int=by_uuid[ids[i]]
+		if rows[i*2]!=plan[index*6] or rows[i*2+1]!=plan[index*6+1]:
+			return PackedFloat64Array()
+		plan[index*6]=rows[i*2]
+		plan[index*6+1]=rows[i*2+1]
+	for i in range(native_age_ids.size()):
+		if not seen.has(native_age_ids[i]):
+			if plan[i*6]!=native_age_rows[i*4] or plan[i*6+1]!=native_age_rows[i*4+1]:
+				return PackedFloat64Array()
+			plan[i*6]=native_age_rows[i*4]
+			plan[i*6+1]=native_age_rows[i*4+1]
+	return plan
 
 func collect_native_age_rows(sim) -> void:
 	native_age_rows.resize(sim.creatures.size()*4)

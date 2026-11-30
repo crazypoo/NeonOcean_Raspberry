@@ -176,6 +176,17 @@ func _initialize() -> void:
 			push_error("native gestation duration mismatch")
 			quit(1)
 			return
+	if native.kernel.has_method("stock_sync"):
+		if not native.kernel.stock_sync(PackedFloat64Array([650,360,300,400,250,220])):
+			push_error("native stock opening rejected")
+			quit(1)
+			return
+		var receipt: PackedFloat64Array=native.kernel.stock_commit(0,650.0,800.0,false)
+		if receipt!=PackedFloat64Array([650.0,0.0]) or not native.kernel.stock_commit(0,650.0,1.0,false).is_empty() or native.kernel.stock_commit(0,0.0,1200.0,true)!=PackedFloat64Array([1000.0,1000.0]):
+			push_error("native stock commit or stale opening mismatch")
+			quit(1)
+			return
+		native.kernel.stock_clear()
 	if native.kernel.has_method("resident_sync"):
 		var rows:=PackedFloat64Array([999.0,42.0,1000.0,10000.0,2000.0,10.0,1000.0,10000.0])
 		var revision: int=native.kernel.resident_sync(PackedStringArray(["first","second"]),rows)

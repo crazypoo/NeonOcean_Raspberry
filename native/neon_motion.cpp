@@ -1,6 +1,7 @@
 #include "motion_kernel.h"
 #include "life_numeric.h"
 #include "resident_state.h"
+#include "stock_state.h"
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
@@ -17,6 +18,7 @@ class NeonMotionKernel : public RefCounted {
     GDCLASS(NeonMotionKernel,RefCounted)
     neon::Snapshot world;
     neon::ResidentState residents;
+    neon::StockState stocks;
     neon::NeighborIndex neighbor_index;
     bool indexed_neighbors=true;
     neon::FoodIndex food;
@@ -38,6 +40,9 @@ protected:
         ClassDB::bind_method(D_METHOD("condition_batch","rows"),&NeonMotionKernel::condition_batch);
         ClassDB::bind_method(D_METHOD("recycling_batch","stocks","factor"),&NeonMotionKernel::recycling_batch);
         ClassDB::bind_method(D_METHOD("remaining_batch","rows","seconds"),&NeonMotionKernel::remaining_batch);
+        ClassDB::bind_method(D_METHOD("stock_sync","opening"),&NeonMotionKernel::stock_sync);
+        ClassDB::bind_method(D_METHOD("stock_commit","slot","expected","amount","add"),&NeonMotionKernel::stock_commit);
+        ClassDB::bind_method(D_METHOD("stock_clear"),&NeonMotionKernel::stock_clear);
         ClassDB::bind_method(D_METHOD("resident_sync","ids","rows"),&NeonMotionKernel::resident_sync);
         ClassDB::bind_method(D_METHOD("resident_age_plan","revision","seconds"),&NeonMotionKernel::resident_age_plan);
         ClassDB::bind_method(D_METHOD("resident_checkpoint","revision"),&NeonMotionKernel::resident_checkpoint);
@@ -157,6 +162,13 @@ public:
         for(int i=0;i<rows.size();++i)p[i]=neon::advance_remaining(rows[i],seconds);
         return out;
     }
+    bool stock_sync(const PackedFloat64Array &opening){return stocks.sync(opening.ptr(),opening.size());}
+    PackedFloat64Array stock_commit(int slot,double expected,double amount,bool add){
+        PackedFloat64Array out;out.resize(2);
+        if(!stocks.commit(slot,expected,amount,add,out.ptrw()))return PackedFloat64Array();
+        return out;
+    }
+    void stock_clear(){stocks.clear();}
     int64_t resident_sync(const PackedStringArray &ids,const PackedFloat64Array &rows){
         if(ids.size()>neon::capacity||rows.size()!=ids.size()*4){residents.invalidate();return -1;}
         std::array<std::string,neon::capacity> names{};
