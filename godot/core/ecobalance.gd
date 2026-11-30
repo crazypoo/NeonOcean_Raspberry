@@ -947,6 +947,28 @@ func six_pool_summary(creatures:Array,nutrients:float,waste:float) -> Dictionary
 	var outgoing:float=float(five.externalOutput)-float(body.digestFunding)+float(body.removals)+float(body.emigration)+unclassified_shrink+death_export
 	var current:float=float(five.totalCurrent)+float(body.current)
 	return {"opening":opening,"input":incoming,"output":outgoing,"current":current,"residual":current-(opening+incoming-outgoing),"digestFunding":body.digestFunding,"parentTransfer":body.parentTransfer,"unfundedBirth":body.unfundedBirth,"unclassifiedGrowth":unclassified_growth,"unclassifiedShrinkage":unclassified_shrink,"deathExport":death_export,"transferMismatch":float(five.bodyInput)-float(body.predationTransfer)-float(body.carcassTransfer)-float(body.recycledShrinkage)}
+# Strict gate deliberately excludes inferred/unclassified flux from the
+# external boundary. The legacy reconciled shadow remains a diagnostic.
+func six_pool_gate(creatures:Array,nutrients:float,waste:float) -> Dictionary:
+	var five:Dictionary=material.summary(creatures,nutrients,stock_total(),waste)
+	var shadow:=six_pool_summary(creatures,nutrients,waste)
+	var body:=body_shadow.summary(structural_total(creatures))
+	var input:float=float(shadow.input)-float(shadow.unclassifiedGrowth)
+	var output:float=float(shadow.output)-float(shadow.unclassifiedShrinkage)
+	var residual:float=float(shadow.current)-(float(shadow.opening)+input-output)
+	var tolerance:float=maxf(0.005,maxf(absf(input),absf(output))*1e-8)
+	var pool_tolerance:float=maxf(0.002,maxf(float(five.digestIn),maxf(float(five.gutIn),float(five.mineralIn)))*1e-8)
+	var pool_max:=0.0
+	for key in ["digest","gut","mineral"]:
+		pool_max=maxf(pool_max,absf(float(five[key+"Current"])-(float(five[key+"Opening"])+float(five[key+"In"])-float(five[key+"Out"]))))
+	var resource:Dictionary=ledger.snapshot()
+	var stock_residual:=stock_total()-(float(resource.stockOpening)+float(resource.stockAdded)-float(resource.stockRemoved))
+	var waste_residual:=waste-(float(resource.detritusOpening)+float(resource.detritusAdded)-float(resource.detritusScavenged)-float(resource.detritusMineralized)-float(resource.detritusOverflow))
+	var errors:Array=[residual,float(five.residual),float(body.residual),float(shadow.transferMismatch),float(shadow.unclassifiedGrowth),float(shadow.unclassifiedShrinkage),stock_residual,waste_residual]
+	var passed:bool=pool_max<=pool_tolerance and input>=-tolerance and output>=-tolerance
+	for error in errors:
+		passed=passed and is_finite(float(error)) and absf(float(error))<=tolerance
+	return {"opening":shadow.opening,"input":input,"output":output,"current":shadow.current,"residual":residual,"tolerance":tolerance,"poolTolerance":pool_tolerance,"poolMaxResidual":pool_max,"stockResidual":stock_residual,"detritusResidual":waste_residual,"fiveResidual":five.residual,"bodyResidual":body.residual,"transferMismatch":shadow.transferMismatch,"unclassifiedGrowth":shadow.unclassifiedGrowth,"unclassifiedShrinkage":shadow.unclassifiedShrinkage,"passed":passed,"mode":"parallel_calibration"}
 func state() -> Dictionary:
 	return {"oxygenFlow":oxygen_flow.duplicate(true),"bodyShadow":body_shadow.snapshot(),"materialLedger":material.snapshot(),"parasiteStages":{"eggs":parasite_eggs,"larvae":parasite_larvae,"attached":parasite_attached,"cleaned":parasite_cleaned},"resourceLedger":ledger.snapshot(),"stocks":stocks.duplicate(true),"clock":clock,"production":production,"recycling":recycling,"consumed":consumed,"respiration":respiration,"stockImported":stock_imported,"importWindow":import_window,"importUsed":import_used,"fecalMass":fecal_mass,"excretions":excretions,"immigrants":immigrants,"lastMigration":last_migration,"lastSample":last_sample,"history":history.duplicate(true),"extinct":extinct.duplicate(true),"deathCauses":deaths.duplicate(true),"diseaseCases":disease_cases,"hazardKind":hazard_kind,"hazardUntil":hazard_until,"hazardCount":hazard_count}
 func restore(d: Dictionary) -> bool:

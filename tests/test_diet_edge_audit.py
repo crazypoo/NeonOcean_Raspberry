@@ -10,7 +10,7 @@ class DietAudit(unittest.TestCase):
         self.assertEqual(len({(r["predator"],r["prey"]) for r in edges}),1813)
         self.assertEqual({(r["predator"],r["prey"]) for r in edges},{(p,q) for p,qs in graph.items() for q in qs})
         verified=[r for r in edges if r["evidence"]=="species_evidence"]
-        self.assertEqual(len(verified),9)
+        self.assertEqual(len(verified),16)
         self.assertTrue(all(r["review"]=="source_context_verified" and r["source"].startswith("https://") for r in verified))
         self.assertTrue(all(r["review"]=="unverified_pair" and r["source"] is None for r in edges if r["evidence"]!="species_evidence"))
     def test_stock_ids(self):

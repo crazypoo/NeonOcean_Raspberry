@@ -116,6 +116,7 @@ static func capture(sim,scenes) -> Dictionary:
 	var balance_state:Dictionary=sim.ecology.balance.state()
 	balance_state.bodyShadowCurrent=sim.ecology.Balance.structural_total(sim.creatures)
 	balance_state.sixPoolShadow=sim.ecology.balance.six_pool_summary(sim.creatures,float(sim.ecology.nutrients),sim.ecology.waste_total())
+	balance_state.sixPoolGate=sim.ecology.balance.six_pool_gate(sim.creatures,float(sim.ecology.nutrients),sim.ecology.waste_total())
 	var body_by_uuid:Dictionary={}
 	for individual in sim.creatures:
 		body_by_uuid[individual.uuid]=sim.ecology.Balance.structural_mass(individual)

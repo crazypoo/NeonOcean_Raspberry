@@ -32,5 +32,22 @@ func _initialize() -> void:
 	ok=ok and is_equal_approx(bal.reserve_import(200.0,10.0),100.0)
 	ok=ok and is_equal_approx(bal.reserve_import(1.0,100.0),0.0)
 	ok=ok and is_equal_approx(bal.reserve_import(200.0,3600.0),200.0)
+	# Exercise the actual digest path (not manually calling body_growth);
+	# independent five-pool and body residuals must both be zero.
+	var eco=Eco.new()
+	eco.reset()
+	var actual:Dictionary={"spec":{"id":"neon_fish","shape":"fish"},"stage":"juvenile","genome":{"size":1.0},"structural_mass":0.35,"body_growth_target":1.0,"digest":0.0,"digest_mass":0.0,"gut_waste":0.0,"pos":Vector2(640,320),"uuid":"fixture"}
+	eco.balance.body_shadow.add("founders",0.35)
+	eco.balance.feed(actual,1.0,true,eco)
+	for i in range(64):
+		eco.balance.digest(actual,eco)
+	var gate:Dictionary=eco.balance.six_pool_gate([actual],eco.nutrients,eco.waste_total())
+	ok=ok and gate.passed and absf(float(gate.residual))<0.000001 and eco.balance.structural_mass(actual)>0.35
+	# Inject an unclassified but internally balanced body growth. The old
+	# reconciliation can still balance; the strict gate must fail.
+	actual.structural_mass=float(actual.structural_mass)+0.2
+	eco.balance.body_shadow.add("growth",0.2)
+	var bad:Dictionary=eco.balance.six_pool_gate([actual],eco.nutrients,eco.waste_total())
+	ok=ok and not bad.passed and absf(float(bad.unclassifiedGrowth)-0.2)<0.000001 and absf(float(bad.residual)-0.2)<0.000001
 	print("structural shadow ledger: ", "PASS" if ok else "FAIL")
 	quit(0 if ok else 1)

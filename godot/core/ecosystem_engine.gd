@@ -236,7 +236,7 @@ static func encounter_allowed(a:Dictionary,b:Dictionary) -> bool:
 	# Authored filter-feeders may graze producers or filter plankton-sized
 	# creatures, but do not inherit the built-in large-encounter bypass.
 	if not FoodWeb.DIET.has(a.spec.id) and filter_feeder(a.spec):
-		return FoodWeb.producer(b.spec) or b.spec.shape in ["zoo","krill"]
+		return FoodWeb.producer(b.spec) or Balance.proxy_stock(b.spec) in ["zoo","krill"] or Balance.biomass(b)<=Balance.biomass(a)*0.25
 	if a.spec.id=="orca" or filter_feeder(a.spec) or FoodWeb.producer(b.spec):
 		return true
 	return Balance.biomass(b)<=Balance.biomass(a)*4.0
@@ -590,7 +590,7 @@ func update_water(sim) -> void:
 	var animals := 0
 	var oxygen_demand:=0.0
 	for c in sim.creatures:
-		if FoodWeb.producer(c.spec) or (not FoodWeb.DIET.has(c.spec.id) and PRODUCERS.has(c.spec.shape)):
+		if FoodWeb.producer(c.spec) or (sim.life.mode!="natural" and not FoodWeb.DIET.has(c.spec.id) and not c.spec.has("trophic") and PRODUCERS.has(c.spec.shape)):
 			plants+=1
 		else:
 			animals+=1

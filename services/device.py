@@ -129,6 +129,9 @@ class Device(Scenes):
                 six=balance.get("sixPoolShadow")
                 if isinstance(six,dict):
                     reply["balance"]["sixPoolShadow"]=six
+                gate=balance.get("sixPoolGate")
+                if isinstance(gate,dict):
+                    reply["balance"]["sixPoolGate"]=gate
                 flow=balance.get("oxygenFlow")
                 if isinstance(flow,dict):
                     expected=flow["opening"]+flow["gasExchange"]+flow["aeration"]+flow["photosynthesis"]-flow["respiration"]-flow["decomposition"]-flow["weather"]

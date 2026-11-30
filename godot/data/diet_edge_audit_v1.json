@@ -650,7 +650,7 @@
       "prey": "capelin",
       "evidence": "species_evidence",
       "review": "source_context_verified",
-      "source": "https://nammco.no/humpback-whale/"
+      "source": "https://www.fisheries.noaa.gov/national/outreach-and-education/fun-facts-about-wonderful-whales"
     },
     {
       "predator": "north_atlantic_right_whale",
@@ -839,7 +839,7 @@
       "prey": "antarctic_krill",
       "evidence": "species_evidence",
       "review": "source_context_verified",
-      "source": "https://www.antarctica.gov.au/about-antarctica/animals/seals/crabeater-seal/"
+      "source": "https://www.antarctica.gov.au/science/publications/southern-ocean-ecosystems/17421/"
     },
     {
       "predator": "crabeater_seal",
@@ -1306,16 +1306,16 @@
     {
       "predator": "orca",
       "prey": "leopard_seal",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://www.antarctica.gov.au/about-antarctica/animals/whales/killer-whale/"
     },
     {
       "predator": "orca",
       "prey": "crabeater_seal",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://www.antarctica.gov.au/about-antarctica/animals/whales/killer-whale/"
     },
     {
       "predator": "orca",
@@ -1355,9 +1355,9 @@
     {
       "predator": "orca",
       "prey": "weddell_seal",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://www.antarctica.gov.au/about-antarctica/animals/whales/killer-whale/"
     },
     {
       "predator": "orca",
@@ -1376,16 +1376,16 @@
     {
       "predator": "orca",
       "prey": "emperor_penguin",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://www.antarctica.gov.au/about-antarctica/animals/whales/killer-whale/"
     },
     {
       "predator": "orca",
       "prey": "adelie_penguin",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://www.antarctica.gov.au/about-antarctica/animals/whales/killer-whale/"
     },
     {
       "predator": "orca",
@@ -8054,9 +8054,9 @@
     {
       "predator": "leopard_seal",
       "prey": "chinstrap_penguin",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/chinstrap-penguin/"
     },
     {
       "predator": "leopard_seal",
@@ -8425,9 +8425,9 @@
     {
       "predator": "adelie_penguin",
       "prey": "antarctic_silverfish",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://www.antarctica.gov.au/science/publications/other/9487/"
     },
     {
       "predator": "adelie_penguin",
