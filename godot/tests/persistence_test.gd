@@ -49,7 +49,7 @@ func _initialize() -> void:
 	check(Snapshot.restore(b,raw),"restore snapshot")
 	# Derived structural indexes must agree with actual individual masses.
 	var before_body_restore:String=JSON.stringify(Snapshot.capture(b,scenes),"",true,true)
-	for defect in ["mass","identity","total","missing_ledger"]:
+	for defect in ["mass","identity","total","missing_ledger","missing_individual_mass"]:
 		var invalid_body:Dictionary=raw.duplicate(true)
 		if defect=="mass":
 			invalid_body.balance.bodyShadowMasses[uid]=float(invalid_body.balance.bodyShadowMasses[uid])+1.0
@@ -57,6 +57,11 @@ func _initialize() -> void:
 			invalid_body.balance.bodyShadowMasses.erase(uid)
 		elif defect=="total":
 			invalid_body.balance.bodyShadowCurrent=float(invalid_body.balance.bodyShadowCurrent)+1.0
+		elif defect=="missing_individual_mass":
+			for individual in invalid_body.world.creatures:
+				if individual.uuid==uid:
+					individual.erase("structural_mass")
+					break
 		else:
 			invalid_body.balance.erase("bodyShadow")
 		check(not Snapshot.restore(b,invalid_body),"reject structural index "+defect)
