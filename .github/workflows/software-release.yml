@@ -120,6 +120,7 @@ jobs:
         if: github.event_name != 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
+          IOS_EVIDENCE_TOKEN: ${{ secrets.NEONOCEAN_IOS_EVIDENCE_TOKEN }}
         run: |
           set -euo pipefail
           # A stable request must point to an already tested candidate, not merely a new tag.
@@ -131,11 +132,12 @@ jobs:
           for key in ("sourceSha","iosSha"):
               assert re.fullmatch(r"[0-9a-f]{40}",proof.get(key,"")),key
           assert re.fullmatch(r"[0-9a-f]{64}",proof.get("bundleSha256",""))
-          assert type(proof.get("candidateRunId")) is int and proof["candidateRunId"]>0
+          for key in ("candidateRunId","runtimeRunId","iosRunId"):
+              assert type(proof.get(key)) is int and proof[key]>0,key
           assert isinstance(proof.get("hardwareEvidence"),str) and re.fullmatch(r"https://github\.com/crazypoo/NeonOcean_(?:Raspberry|iOS)/(?:issues|pull|actions/runs)/[0-9]+(?:#[A-Za-z0-9_-]+)?",proof["hardwareEvidence"])
           required={"physicalPi","physicalIPhone","backupRestore","rollback","compatibility","soak72h","runtimeCI","iosXCTest"}
           assert set(proof.get("reviewedPasses",[]))==required
-          for env,key in (("SOURCE_SHA","sourceSha"),("CANDIDATE_RUN","candidateRunId"),("BUNDLE_SHA","bundleSha256")):
+          for env,key in (("SOURCE_SHA","sourceSha"),("IOS_SHA","iosSha"),("CANDIDATE_RUN","candidateRunId"),("RUNTIME_RUN","runtimeRunId"),("IOS_RUN","iosRunId"),("BUNDLE_SHA","bundleSha256")):
               print(f"{env}={proof[key]}")
           PY
           source "$RUNNER_TEMP/promotion.env"
@@ -148,6 +150,29 @@ jobs:
           assert r["conclusion"]=="success" and r["event"]=="workflow_dispatch" and r["head_sha"]==sys.argv[2]
           assert r["path"].split("@")[0]==".github/workflows/software-release.yml"
           PY
+          # Do not trust a reviewedPasses string as proof of automated CI.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUNTIME_RUN" > "$RUNNER_TEMP/runtime-run.json"
+          ios_repo=crazypoo/NeonOcean_iOS
+          ios_token="${IOS_EVIDENCE_TOKEN:-$GH_TOKEN}"
+          GH_TOKEN="$ios_token" gh api "repos/$ios_repo/actions/runs/$IOS_RUN" > "$RUNNER_TEMP/ios-run.json"
+          python3 - "$RUNNER_TEMP/runtime-run.json" "$RUNNER_TEMP/ios-run.json" "$SOURCE_SHA" "$IOS_SHA" <<'PY'
+          import json,sys
+          for filename,sha,path in ((sys.argv[1],sys.argv[3],".github/workflows/master-runtime-regression.yml"),(sys.argv[2],sys.argv[4],".github/workflows/neon-life-regression.yml")):
+              run=json.load(open(filename))
+              assert run["status"]=="completed" and run["conclusion"]=="success"
+              assert run["head_sha"]==sha and run["head_branch"]=="main"
+              assert run["path"].split("@")[0]==path
+          PY
+          mkdir "$RUNNER_TEMP/runtime-proof" "$RUNNER_TEMP/ios-proof" "$RUNNER_TEMP/ios-host-proof"
+          gh run download "$RUNTIME_RUN" --repo "$GITHUB_REPOSITORY" --name master-runtime-evidence --dir "$RUNNER_TEMP/runtime-proof"
+          GH_TOKEN="$ios_token" gh run download "$IOS_RUN" --repo "$ios_repo" --name neonocean-cross-platform-provenance --dir "$RUNNER_TEMP/ios-proof"
+          GH_TOKEN="$ios_token" gh run download "$IOS_RUN" --repo "$ios_repo" --name master-ios-evidence --dir "$RUNNER_TEMP/ios-host-proof"
+          [[ "$(cat "$RUNNER_TEMP/runtime-proof/source-sha.txt")" == "$SOURCE_SHA" ]]
+          [[ "$(cat "$RUNNER_TEMP/ios-proof/raspberry-sha.txt")" == "$SOURCE_SHA" ]]
+          [[ "$(cat "$RUNNER_TEMP/ios-proof/ios-sha.txt")" == "$IOS_SHA" ]]
+          [[ "$(cat "$RUNNER_TEMP/ios-host-proof/source-sha.txt")" == "$IOS_SHA" ]]
+          grep -q 'Host build and XCTest gate passed' "$RUNNER_TEMP/ios-host-proof/preflight.log"
+          test -d "$RUNNER_TEMP/ios-host-proof/HostedTests.xcresult"
           mkdir "$RUNNER_TEMP/promoted-candidate"
           gh run download "$CANDIDATE_RUN" --repo "$GITHUB_REPOSITORY" --name "neonocean-candidate-$SOFTWARE_TAG" --dir "$RUNNER_TEMP/promoted-candidate"
           [[ "$(cat "$RUNNER_TEMP/promoted-candidate/raspberry-source-sha.txt")" == "$SOURCE_SHA" ]]
