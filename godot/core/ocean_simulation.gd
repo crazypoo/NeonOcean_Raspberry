@@ -61,6 +61,7 @@ const NativeMotion=preload("res://core/native_motion.gd")
 var native_motion=NativeMotion.new()
 var membership_kernel=null
 var vitals_kernel=null
+var resident_motion_enabled:=false
 var native_backend: String="gdscript"
 var shape_codes:=PackedInt32Array()
 var species_codes:=PackedInt32Array()
@@ -155,30 +156,40 @@ func introduce_combat_species() -> void:
 
 func bind_native_vitals() -> void:
 	vitals_kernel=null
+	resident_motion_enabled=false
 	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="0" or not native_motion.active():
 		return
 	var kernel=native_motion.kernel
 	for method in ["vitals_sync","vitals_add","vitals_remove","vitals_commit","vitals_clear"]:
 		if not kernel.has_method(method):
 			return
+	var with_motion:bool=native_motion.extended() and not parallel_neighbors and OS.get_environment("NEONOCEAN_NATIVE_COMPACT")!="0" and kernel.has_method("resident_integrate") and kernel.has_method("resident_ice")
 	var ids:=PackedStringArray()
 	var rows:=PackedFloat64Array()
 	for c in creatures:
 		ids.append(str(c.uuid))
-		for key in Vitals.KEYS:
-			rows.append(float(c[key]))
+		rows.append_array(native_vital_row(c,with_motion))
 	if kernel.vitals_sync(ids,rows):
 		vitals_kernel=kernel
+		resident_motion_enabled=with_motion
+
+func native_vital_row(c:Dictionary,with_motion:bool) -> PackedFloat64Array:
+	var row:=PackedFloat64Array([float(c.health),float(c.energy),float(c.stress),float(c.satiety)])
+	if with_motion:
+		row.append_array(PackedFloat64Array([c.pos.x,c.pos.y,c.vel.x,c.vel.y]))
+	return row
 
 func add_native_vitals(c:Dictionary) -> void:
-	if vitals_kernel!=null and not vitals_kernel.vitals_add(str(c.uuid),PackedFloat64Array([float(c.health),float(c.energy),float(c.stress),float(c.satiety)])):
+	if vitals_kernel!=null and not vitals_kernel.vitals_add(str(c.uuid),native_vital_row(c,resident_motion_enabled)):
 		vitals_kernel.vitals_clear()
 		vitals_kernel=null
+		resident_motion_enabled=false
 
 func remove_native_vitals(uid:String) -> void:
 	if vitals_kernel!=null and not vitals_kernel.vitals_remove(uid):
 		vitals_kernel.vitals_clear()
 		vitals_kernel=null
+		resident_motion_enabled=false
 
 func bind_native_membership() -> void:
 	membership_kernel=null
@@ -1214,14 +1225,28 @@ func tick(dt: float = STEP) -> void:
 		var bounds: Vector2=Behavior.bounds(shape)
 		var motion_flags: int=int(anchored)|int(migratory)<<1|int(fleeing)<<2
 		var integrated_ok:=false
-		if compact_integration:
+		var resident_committed:=false
+		if resident_motion_enabled and vitals_kernel!=null:
+			if compact_integration:
+				native_scalar_calls+=1
+				var committed:Vector4=vitals_kernel.resident_integrate(str(c.uuid),Vector4(p.x,p.y,v.x,v.y),desired,current,speed,local_dt,bounds,Vector2(low,high),motion_flags)
+				if committed.is_finite():
+					p=Vector2(committed.x,committed.y)
+					v=Vector2(committed.z,committed.w)
+					integrated_ok=true
+					resident_committed=true
+				else:
+					resident_motion_enabled=false
+			else:
+				resident_motion_enabled=false
+		if not integrated_ok and compact_integration:
 			native_scalar_calls+=1
 			var result: Vector4=native_motion.kernel.integrate_compact(p,v,desired,current,speed,local_dt,bounds,Vector2(low,high),motion_flags)
 			if result.is_finite():
 				p=Vector2(result.x,result.y)
 				v=Vector2(result.z,result.w)
 				integrated_ok=true
-		elif extended_backend and (migratory or bounds==Vector2(12,1268)):
+		elif not integrated_ok and extended_backend and (migratory or bounds==Vector2(12,1268)):
 			# Legacy API 3 uses hard-coded horizontal bounds.
 			native_scalar_calls+=1
 			var integrated: PackedVector2Array=native_motion.kernel.integrate(p,v,desired,current,speed,local_dt,low,high,motion_flags)
@@ -1254,8 +1279,18 @@ func tick(dt: float = STEP) -> void:
 		if ecology.habitat.active() and ecology.environment_enabled and life.mode!="view":
 			var ice_limit:float=ecology.habitat.ice_collision_y(c,p)
 			if p.y<ice_limit:
-				p.y=ice_limit
-				v.y=maxf(0.0,v.y)
+				if resident_committed:
+					native_scalar_calls+=1
+					var corrected:Vector4=vitals_kernel.resident_ice(str(c.uuid),Vector4(p.x,p.y,v.x,v.y),ice_limit)
+					if corrected.is_finite():
+						p=Vector2(corrected.x,corrected.y)
+						v=Vector2(corrected.z,corrected.w)
+					else:
+						resident_motion_enabled=false
+						resident_committed=false
+				if not resident_committed:
+					p.y=ice_limit
+					v.y=maxf(0.0,v.y)
 		c.pos = p
 		if life.mode!="view" and ecology.environment_enabled:
 			ecology.habitat.air_step(c,p,local_dt,life.mode=="natural",life.natural_death,air_kernel,vitals_kernel)

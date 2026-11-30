@@ -46,6 +46,8 @@ protected:
         ClassDB::bind_method(D_METHOD("condition_batch","rows"),&NeonMotionKernel::condition_batch);
         ClassDB::bind_method(D_METHOD("recycling_batch","stocks","factor"),&NeonMotionKernel::recycling_batch);
         ClassDB::bind_method(D_METHOD("remaining_batch","rows","seconds"),&NeonMotionKernel::remaining_batch);
+        ClassDB::bind_method(D_METHOD("resident_integrate","id","expected","desired","current","speed","dt","x_bounds","y_bounds","flags"),&NeonMotionKernel::resident_integrate);
+        ClassDB::bind_method(D_METHOD("resident_ice","id","expected","limit"),&NeonMotionKernel::resident_ice);
         ClassDB::bind_method(D_METHOD("vitals_sync","ids","rows"),&NeonMotionKernel::vitals_sync);
         ClassDB::bind_method(D_METHOD("vitals_add","id","row"),&NeonMotionKernel::vitals_add);
         ClassDB::bind_method(D_METHOD("vitals_remove","id"),&NeonMotionKernel::vitals_remove);
@@ -183,15 +185,39 @@ public:
     }
     static std::string native_id(const String &id){auto utf8=id.utf8();return std::string(utf8.get_data(),utf8.length());}
     bool vitals_sync(const PackedStringArray &ids,const PackedFloat64Array &rows){
-        if(ids.size()>neon::capacity||rows.size()!=ids.size()*4)return false;
+        if(ids.size()>neon::capacity||(rows.size()!=ids.size()*4&&rows.size()!=ids.size()*8))return false;
         std::array<std::string,neon::capacity> names{};
         for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
-        return vitals.sync(names.data(),rows.ptr(),ids.size());
+        return vitals.sync(names.data(),rows.ptr(),ids.size(),rows.size()==ids.size()*8?8:4);
     }
     bool vitals_add(const String &id,const PackedFloat64Array &row){
-        if(row.size()!=4)return false;
-        neon::VitalState::Row values{};std::copy_n(row.ptr(),4,values.begin());
-        return vitals.add(native_id(id),values);
+        if(row.size()!=4&&row.size()!=8)return false;
+        neon::VitalState::Row values{},motion{};std::copy_n(row.ptr(),4,values.begin());
+        if(row.size()==8)std::copy_n(row.ptr()+4,4,motion.begin());
+        return vitals.add(native_id(id),values,row.size()==8?&motion:nullptr);
+    }
+    static neon::VitalState::Row motion_row(Vector4 v){return {v.x,v.y,v.z,v.w};}
+    static Vector4 invalid_motion(){
+        const float x=std::numeric_limits<float>::quiet_NaN();return Vector4(x,x,x,x);
+    }
+    Vector4 resident_integrate(const String &id,Vector4 expected,Vector2 desired,Vector2 current,double speed,double dt,Vector2 xb,Vector2 yb,int flags){
+        auto uid=native_id(id);
+        auto opening=motion_row(expected);
+        neon::VitalState::Row actual{};
+        if(!vitals.motion_read(uid,opening,actual))return invalid_motion();
+        auto result=integrate_compact(Vector2(actual[0],actual[1]),Vector2(actual[2],actual[3]),desired,current,speed,dt,xb,yb,flags);
+        if(!result.is_finite()||!vitals.motion_commit(uid,opening,motion_row(result)))return invalid_motion();
+        return result;
+    }
+    Vector4 resident_ice(const String &id,Vector4 expected,double limit){
+        auto uid=native_id(id);
+        auto opening=motion_row(expected);
+        neon::VitalState::Row actual{};
+        if(!std::isfinite(limit)||!vitals.motion_read(uid,opening,actual))return invalid_motion();
+        Vector4 result(actual[0],actual[1],actual[2],actual[3]);
+        if(double(result.y)<limit){result.y=limit;result.w=std::max(0.f,result.w);}
+        if(!result.is_finite()||!vitals.motion_commit(uid,opening,motion_row(result)))return invalid_motion();
+        return result;
     }
     bool vitals_remove(const String &id){return vitals.remove(native_id(id));}
     double vitals_commit(const String &id,int field,double expected,int op,double amount,double floor){

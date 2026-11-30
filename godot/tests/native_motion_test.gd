@@ -190,6 +190,25 @@ func _initialize() -> void:
 			quit(1)
 			return
 		native.kernel.vitals_clear()
+		if native.kernel.has_method("resident_integrate"):
+			var opening:=Vector4(200,300,10,0)
+			var input:=PackedFloat64Array([100,90,0,82,opening.x,opening.y,opening.z,opening.w])
+			if not native.kernel.vitals_sync(PackedStringArray(["motion"]),input):
+				push_error("resident motion initialization failed")
+				quit(1)
+				return
+			var ref_motion:Vector4=native.kernel.integrate_compact(Vector2(200,300),Vector2(10,0),Vector2(10,0),Vector2.ZERO,10.0,0.1,Vector2(12,1268),Vector2(10,600),0)
+			var moved:Vector4=native.kernel.resident_integrate("motion",opening,Vector2(10,0),Vector2.ZERO,10.0,0.1,Vector2(12,1268),Vector2(10,600),0)
+			if not moved.is_finite() or moved!=ref_motion or native.kernel.resident_integrate("motion",opening,Vector2(10,0),Vector2.ZERO,10.0,0.1,Vector2(12,1268),Vector2(10,600),0).is_finite():
+				push_error("resident motion commit/stale opening mismatch")
+				quit(1)
+				return
+			var corrected:Vector4=native.kernel.resident_ice("motion",moved,301.0)
+			if corrected.y!=301.0 or native.kernel.resident_ice("motion",moved,302.0).is_finite():
+				push_error("resident ice commit mismatch")
+				quit(1)
+				return
+			native.kernel.vitals_clear()
 	if native.kernel.has_method("member_sync"):
 		if not native.kernel.member_sync(PackedStringArray(["first","second"])) or not native.kernel.member_commit("child",true) or not native.kernel.member_commit("first",false) or native.kernel.member_commit("first",false):
 			push_error("native membership transaction mismatch")

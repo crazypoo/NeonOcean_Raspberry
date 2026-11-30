@@ -184,7 +184,7 @@ int main(){
   double opening_vitals[]={100,90,0,82, 0.5,20,97,1};
   assert(vital.sync(vital_ids,opening_vitals,2));
   assert(vital.commit("first",1,90,0,-12,0)==78);
-  assert(vital.commit("first",1,90,0,-12,0)<0&&vital.rows.at("first")[1]==78);
+  assert(vital.commit("first",1,90,0,-12,0)<0&&vital.rows.at("first").vital[1]==78);
   assert(vital.commit("second",0,0.5,1,5,1)==0.5);
   assert(vital.commit("second",2,97,0,8,0)==100);
   assert(vital.commit("second",3,1,0,-8,0)==0);
@@ -195,6 +195,16 @@ int main(){
   assert(vital.remove("second")&&!vital.remove("second"));
   assert(vital.commit("second",0,1,0,2,0)<0);
   vital.clear();assert(vital.commit("first",1,78,0,1,0)<0);
+  const double resident_rows[]={100,90,0,82, 10,20,1,2, 80,60,2,70, 50,60,3,4};
+  assert(vital.sync(vital_ids,resident_rows,2,8));
+  VitalState::Row motion{10,20,1,2},updated{11,22,1,2},actual{};
+  assert(vital.motion_read("first",motion,actual)&&actual==motion);
+  assert(vital.motion_commit("first",motion,updated));
+  assert(!vital.motion_commit("first",motion,motion)&&vital.motion_read("first",updated,actual));
+  assert(vital.commit("first",1,90,0,-4,0)==86&&vital.motion_read("first",updated,actual));
+  VitalState::Row invalid{11,22,1,std::numeric_limits<double>::infinity()};
+  assert(!vital.motion_commit("first",updated,invalid));
+  assert(vital.remove("first")&&!vital.motion_read("first",updated,actual));
   for(int i=0;i<26;++i){auto v=desired(i,80,2,1,4);assert(std::isfinite(v.x)&&std::isfinite(v.y));}
   assert(desired(coral,80,2,1,4).x==0);
   std::puts("native scalar/SIMD kernel: PASS");
