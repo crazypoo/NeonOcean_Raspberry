@@ -122,7 +122,7 @@ def validate(command):
     op=command.get("op")
     if not isinstance(op,str):
         raise LiveWireError("live_operation")
-    fields={"capabilities":set(),"offer":{"sessionId","sdp"},"ice":{"sessionId","sequence","candidate"},
+    fields={"capabilities":set(),"probe":{"profile"},"offer":{"sessionId","sdp"},"ice":{"sessionId","sequence","candidate"},
             "poll":{"sessionId"},"stop":{"sessionId"},"quality":{"sessionId","fps","bitrateKbps"}}
     if op not in fields:
         raise LiveWireError("live_envelope")
@@ -130,8 +130,10 @@ def validate(command):
     optional={"source","encoder","profile"} if op=="offer" else set()
     if not required<=set(command)<=required|optional:
         raise LiveWireError("live_envelope")
-    if op!="capabilities":
+    if op not in ("capabilities","probe"):
         session_id(command["sessionId"])
+    if op=="probe" and command["profile"] not in ("low","standard"):
+        raise LiveWireError("live_capture_profile")
     if op=="offer":
         offer_payload(command["sdp"])
         source=command.get("source","test")
