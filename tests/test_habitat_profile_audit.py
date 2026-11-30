@@ -13,21 +13,50 @@ def constant(path,name):
 def clamp(value,lo,hi):
     return min(hi,max(lo,value))
 def baseline_layer(spec,bm,profile,relaxed):
+    """Independent piecewise-linear interval reference, no Godot dependency."""
     if not bm["runtime"]["surfaceAccess"] and (profile["airRequired"] or profile["lightRequired"]):
         return False
+    zlo,zhi=bm["depthMeters"]
     lo,hi=max(35,spec["min_y"]),min(690,spec["max_y"])
+    if "depthMeters" in profile:
+        lower=max(zlo,profile["depthMeters"][0])
+        upper=min(zhi,profile["depthMeters"][1])
+        if upper<lower:
+            return False
+        lo,hi=(35+(z-zlo)/(zhi-zlo)*655 for z in (lower,upper))
     if hi<lo:
         return False
     env=bm["environment"]
     temp=sum(env["temperatureC"])/2
     salt=sum(env["salinityPSU"])/2
-    for i in range(9):
-        f=clamp((lo+(hi-lo)*i/8-35)/655,0,1)
-        local_temp=clamp(temp+(0.5-f)*(env["temperatureC"][1]-env["temperatureC"][0])*0.25,env["temperatureC"][0]-3,env["temperatureC"][1]+3) if bm["runtime"]["surfaceAccess"] else temp
-        local_salt=clamp(salt+(f-0.5)*(env["salinityPSU"][1]-env["salinityPSU"][0])*0.25,0,45)
-        if profile["salinityPSU"][0]<=local_salt<=profile["salinityPSU"][1] and (relaxed or profile["temperatureC"][0]<=local_temp<=profile["temperatureC"][1]):
-            return True
-    return False
+    def values(y):
+        f=clamp((y-35)/655,0,1)
+        z=zlo+(zhi-zlo)*f
+        if bm["id"]=="indian_deep":
+            t=clamp(temp+10.5*clamp((450-z)/250,0,1),-2,40)
+        elif bm["runtime"]["surfaceAccess"]:
+            t=clamp(temp+(0.5-f)*(env["temperatureC"][1]-env["temperatureC"][0])*0.25,env["temperatureC"][0]-3,env["temperatureC"][1]+3)
+        else:
+            t=temp
+        return t,clamp(salt+(f-0.5)*(env["salinityPSU"][1]-env["salinityPSU"][0])*0.25,0,45)
+    points=[lo,hi]
+    knot=35+(450-zlo)/(zhi-zlo)*655
+    if lo<knot<hi:
+        points.append(knot)
+    points.sort()
+    crossings=[]
+    for a,b in zip(points,points[1:]):
+        av,bv=values(a),values(b)
+        for i,limits in enumerate((profile["temperatureC"],profile["salinityPSU"])):
+            if abs(bv[i]-av[i])<1e-9:
+                continue
+            for value in limits:
+                ratio=(value-av[i])/(bv[i]-av[i])
+                if 0<ratio<1:
+                    crossings.append(a+(b-a)*ratio)
+    points=sorted(points+crossings)
+    points+= [(a+b)*0.5 for a,b in zip(points,points[1:])]
+    return any(profile["salinityPSU"][0]-1e-6<=s<=profile["salinityPSU"][1]+1e-6 and (relaxed or profile["temperatureC"][0]-1e-6<=t<=profile["temperatureC"][1]+1e-6) for t,s in map(values,points))
 
 class HabitatProfileAudit(unittest.TestCase):
     def test_profile_catalog_and_reference_matrix(self):
@@ -76,9 +105,13 @@ class HabitatProfileAudit(unittest.TestCase):
             if not recommendations:
                 no_recommendation.append(sid)
         self.assertEqual(cases,5400)
-        self.assertEqual(counts,dict(strict=248,free=692,fantasy=1628))
-        # Explicitly preserve the known catalog/temperature mismatch; no fake recommendation.
-        self.assertEqual(no_recommendation,["west_indian_ocean_coelacanth"])
+        self.assertEqual(counts,dict(strict=249,free=692,fantasy=1621))
+        self.assertEqual(no_recommendation,[])
+        coel=rows["west_indian_ocean_coelacanth"]
+        self.assertEqual(coel["depthMeters"],[150,700])
+        self.assertEqual(coel["depthEvidence"],"source_context")
+        self.assertTrue(coel["depthSource"].startswith("https://"))
+        self.assertEqual(coel["depthModel"],"reviewed_depth_projection")
 
 if __name__=="__main__":
     unittest.main()

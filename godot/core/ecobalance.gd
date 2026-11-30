@@ -654,7 +654,9 @@ func step(sim,eco) -> void:
 				var p:Array=profile({"spec":spec})
 				if float(eco.temperature)<float(p[3])-5.0 or float(eco.temperature)>float(p[4])+5.0:
 					continue
-			var incoming: Dictionary=sim._spawn_individual(spec,pos,1.0)
+			var incoming: Dictionary=sim._spawn_individual(spec,pos,1.0,[],{},0,true)
+			if incoming.is_empty():
+				continue
 			if sexual and spec.shape!="clownfish":
 				if not sexes.has("male"):
 					incoming.sex="male"

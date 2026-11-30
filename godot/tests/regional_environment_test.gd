@@ -43,6 +43,7 @@ func matrix_case(cat) -> void:
 	sim.setup(91,false)
 	var defs:Dictionary=sim.population_definitions()
 	var checks:=0
+	var counts:Dictionary={"strict":0,"free":0,"fantasy":0}
 	for ocean in cat.oceans():
 		for biome in cat.biomes(ocean.id):
 			if not biome.runtime.ready:
@@ -61,18 +62,119 @@ func matrix_case(cat) -> void:
 					var reason:String=sim.habitat_reason(sid,policy)
 					var best:Dictionary=sim.habitat_spawn_layer(spec,(float(spec.min_y)+float(spec.max_y))*0.5,policy=="fantasy")
 					check(reason!="ok" or not best.is_empty(),"admission layer "+sid+"/"+biome.id+"/"+policy)
+					if reason=="ok":
+						counts[policy]+=1
+						check(best.hard.is_empty(),"no structural risk in admission "+sid)
+						check(policy=="fantasy" or (not best.risks.has("temperature_low") and not best.risks.has("temperature_high")),"thermal fence "+sid+"/"+policy)
 					if policy=="strict":
 						check((reason=="ok")==recommended,"baseline recommendation parity "+sid+"/"+biome.id)
 					if not biome.runtime.surfaceAccess and sim.ecology.habitat.Behavior.BREATHERS.has(spec.shape):
 						check(reason!="ok","no air admission "+sid+"/"+biome.id)
 					checks+=1
 	check(checks==5400,"full 120 x 15 x 3 matrix")
-	print("habitat matrix cases: ",checks)
+	check(counts=={"strict":249,"free":692,"fantasy":1621},"reference matrix totals")
+	print("habitat matrix cases: ",checks," admitted ",counts)
+func local_boundary_case() -> void:
+	var sim=Sim.new()
+	sim.setup(91,false)
+	sim.bootstrap_config={"config":{"biomeId":"indian_deep"}}
+	sim.ecology.sync_region(sim)
+	sim.ecology.temperature=7.5
+	sim.ecology.salinity=35.0
+	sim.ecology.oxygen=90.0
+	sim.ecology.light=0.02
+	var spec:Dictionary=sim.population_definitions()["west_indian_ocean_coelacanth"]
+	var h=sim.ecology.habitat
+	check(sim.habitat_reason(spec.id,"strict")=="ok" and sim.habitat_recommendations(spec.id).has("indian_deep"),"reviewed coelacanth slope refuge")
+	var layer:Dictionary=sim.habitat_spawn_layer(spec,400.0,false,true)
+	check(not layer.is_empty() and layer.current.depthMeters>=150.0 and layer.current.depthMeters<=700.0 and layer.current.temperatureC>=12.0,"coelacanth physical projection")
+	var deep:Dictionary=h.local_assessment(spec,[12.0,23.0],650.0,7.5,35.0,90.0,0.02)
+	check(deep.hard.has("depth_mismatch") and deep.risks.has("temperature_low"),"wrong depth is not rescued by fantasy")
+	var individual:Dictionary=sim._spawn_individual(spec,Vector2(640.0,650.0),1.0)
+	check(not individual.is_empty() and h.depth(individual.pos.y)<=700.0,"spawn uses reviewed activity band")
+	sim.ecology.oxygen=15.0
+	check(sim.habitat_spawn_layer(spec,400.0,false,true).is_empty(),"oxygen shortage blocks migration and birth")
+	check(sim.habitat_reason(spec.id,"strict")=="ok","manual low oxygen is an advisory risk")
+	sim.bootstrap_config={"config":{"biomeId":"pacific_reef"}}
+	sim.ecology.sync_region(sim)
+	var fish:Dictionary=sim.population_definitions()["clownfish"]
+	var low:float=h.temperature_at(200.0,27.0)
+	var salt:float=h.salinity_at(200.0,35.0)
+	var narrow:Dictionary=fish.duplicate(true)
+	narrow.id="narrow_signed_fixture"
+	narrow.habitat={"temperatureC":[low-0.0005,low+0.0005],"salinityPSU":[salt-0.0005,salt+0.0005],"depthMeters":[0.0,11000.0],"biomes":["pacific_reef"]}
+	var found:Dictionary=h.best_layer(narrow,narrow.habitat.temperatureC,520.0,27.0,35.0,90.0,0.8,false,true)
+	check(not found.is_empty(),"narrow local intersection between samples")
+	var at_boundary:Dictionary=h.local_assessment(fish,[low,low],200.0,27.0,35.0,90.0,0.8)
+	check(not at_boundary.risks.has("temperature_low") and not at_boundary.risks.has("temperature_high"),"inclusive temperature boundary")
+	var outside:Dictionary=h.local_assessment(fish,[low+0.01,low+1.0],200.0,27.0,35.0,90.0,0.8)
+	check(outside.risks.has("temperature_low"),"temperature epsilon not excessive")
+
+func breathing_and_refuge_case() -> void:
+	var sim=Sim.new()
+	sim.setup(92,false)
+	sim.bootstrap_config={"config":{"biomeId":"arctic_ice"}}
+	sim.ecology.sync_region(sim)
+	sim.world_ready=true
+	sim.life.set_mode("natural")
+	sim.life.time_scale=1
+	sim.ecology.balance.migration_enabled=false
+	sim.ecology.balance.events_enabled=true
+	sim.ecology.predation_enabled=false
+	var h=sim.ecology.habitat
+	var env:Dictionary=h.profile.environment
+	sim.ecology.temperature=(float(env.temperatureC[0])+float(env.temperatureC[1]))*0.5
+	sim.ecology.salinity=(float(env.salinityPSU[0])+float(env.salinityPSU[1]))*0.5
+	sim.ecology.oxygen=90.0
+	var seal:Dictionary=sim._spawn_individual(sim.population_definitions()["ringed_seal"],Vector2(640.0,300.0),1.0)
+	check(not seal.is_empty(),"polar route test founder")
+	if seal.is_empty():
+		return
+	h.sea_ice=0.92
+	h.event="storm"
+	h.event_until=120.0
+	seal.pos=Vector2(640.0,300.0)
+	seal.air_seconds=h.breath_limit(seal.spec)*0.75
+	seal.protected=true
+	var hit_surface:=false
+	var recovered:=false
+	for i in range(1800):
+		h.sea_ice=0.92
+		sim.current=Vector2(9.0,1.2)
+		sim.tick(1.0/30.0)
+		if float(seal.air_seconds)==0.0:
+			hit_surface=true
+			check(h.surface_open(seal.pos.x),"breathing occurs through an opening")
+		if hit_surface and float(seal.air_recovery)==0.0:
+			recovered=true
+			break
+	check(hit_surface and recovered,"storm ice route completes real motion and recovery")
+	var previous_y:float=seal.pos.y
+	sim.tick(1.0/30.0)
+	check(absf(float(seal.pos.y)-previous_y)<10.0,"no instant jump on return from surface")
+	# Isolated local physiology drives persistent better-layer selection.
+	sim.bootstrap_config={"config":{"biomeId":"pacific_reef"}}
+	sim.ecology.sync_region(sim)
+	sim.ecology.temperature=27.0
+	sim.ecology.salinity=35.0
+	sim.ecology.oxygen=42.0
+	var fish:Dictionary=sim.population_definitions()["clownfish"]
+	var c:Dictionary={"spec":fish,"uuid":"refuge-fixture","pos":Vector2(640.0,float(fish.max_y)),"stage":"adult"}
+	var thermal:Array=Balance.thermal_bounds(c,"strict")
+	var risk:Dictionary=h.survival_assessment(fish,thermal,c.pos.y,27.0,35.0,42.0,0.8,90.0)
+	sim.update_habitat_refuge(c,risk)
+	check(risk.risks.has("low_oxygen") and sim.habitat_refuges.has(c.uuid),"hypoxia creates a persistent refuge")
+	if sim.habitat_refuges.has(c.uuid):
+		var y:float=sim.habitat_refuges[c.uuid]
+		check(h.oxygen_at(y,42.0)>h.oxygen_at(c.pos.y,42.0),"refuge improves local oxygen")
+
 func _initialize() -> void:
 	test_acclimation()
 	var cat=Catalog.new()
 	check(cat.load_catalog(),"catalog")
 	matrix_case(cat)
+	local_boundary_case()
+	breathing_and_refuge_case()
 	var ready:=0
 	for ocean in cat.oceans():
 		for biome in cat.biomes(ocean.id):

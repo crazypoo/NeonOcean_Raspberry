@@ -147,13 +147,14 @@ func _spawn_species(spec: Dictionary) -> void:
 		var dir := -1.0 if rng.randf() < 0.5 else 1.0
 		_spawn_individual(spec,pos,dir)
 
-func _spawn_individual(spec: Dictionary, pos: Vector2, dir: float, parents: Array = [], genome: Dictionary = {}, generation: int = 0) -> Dictionary:
+func _spawn_individual(spec: Dictionary, pos: Vector2, dir: float, parents: Array = [], genome: Dictionary = {}, generation: int = 0,require_oxygen:bool=false) -> Dictionary:
 	if ecology.habitat.active():
-		var selected:=habitat_spawn_layer(spec,pos.y,false,not parents.is_empty())
-		if selected.is_empty() and habitat_policy=="fantasy" and parents.is_empty() and Ecology.FoodWeb.DIET.has(spec.id):
+		var selected:=habitat_spawn_layer(spec,pos.y,false,require_oxygen or not parents.is_empty())
+		if selected.is_empty() and not require_oxygen and habitat_policy=="fantasy" and parents.is_empty() and Ecology.FoodWeb.DIET.has(spec.id):
 			selected=habitat_spawn_layer(spec,pos.y,true)
-		if not selected.is_empty():
-			pos.y=float(selected.y)
+		if selected.is_empty():
+			return {}
+		pos.y=float(selected.y)
 	var c := {"id": next_id, "spec": spec, "pos": pos, "vel": Vector2.ZERO if Behavior.ANCHORED.has(spec.shape) else Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 82.0, "last_expression": -10.0, "offscreen_dt": 0.0, "last_action": -100.0, "action": "cruise"}
 	next_id += 1
 	life.register(c,parents,genome,generation)
@@ -208,7 +209,10 @@ var bundled_region_specs:Dictionary={}
 # V1.4 optional signed game habitat. Old custom packs remain manually
 # addable in surface worlds only, within the generic shape thermal profile.
 func custom_habitat_reason(spec:Dictionary) -> String:
-	return custom_habitat_reason_in(spec,ecology.habitat,ecology.temperature,ecology.salinity)
+	var reason:=custom_habitat_reason_in(spec,ecology.habitat,ecology.temperature,ecology.salinity)
+	if reason!="ok" or not ecology.habitat.active():
+		return reason
+	return local_admission_reason(spec,ecology.habitat,ecology.temperature,ecology.salinity,ecology.oxygen,ecology.light,false)
 
 func custom_habitat_reason_in(spec:Dictionary,h,temperature:float,salinity:float) -> String:
 	if spec.is_empty():
@@ -307,6 +311,8 @@ func habitat_recommendations(sid:String) -> Array:
 		var salt:float=(float(env.salinityPSU[0])+float(env.salinityPSU[1]))*0.5
 		if not Ecology.FoodWeb.DIET.has(sid) and custom_habitat_reason_in(spec,probe,t,salt)!="ok":
 			continue
+		if local_admission_reason(spec,probe,t,salt,90.0,float(env.light),false)!="ok":
+			continue
 		var thermal:=Ecology.Balance.thermal_bounds({"spec":spec},"strict")
 		var layer:Dictionary=probe.best_layer(spec,thermal,(float(spec.min_y)+float(spec.max_y))*0.5,t,salt,90.0,float(env.light),false)
 		if not layer.is_empty():
@@ -317,21 +323,29 @@ func habitat_recommendations(sid:String) -> Array:
 
 # Single source of truth for manual admission and its diagnostic. Automatic
 # immigration retains strict regional eligibility independently of this policy.
-func habitat_reason(sid:String,policy:String="strict") -> String:
-	var reason:=base_habitat_reason(sid,policy)
-	if reason!="ok" or not ecology.habitat.active():
-		return reason
-	var spec:Dictionary=installed_specs.get(sid,bundled_region_specs.get(sid,{}))
-	var relaxed:bool=policy=="fantasy" and Ecology.FoodWeb.DIET.has(sid)
-	if not habitat_spawn_layer(spec,(float(spec.min_y)+float(spec.max_y))*0.5,relaxed).is_empty():
+func local_admission_reason(spec:Dictionary,h,temperature:float,salinity:float,oxygen:float,light:float,relaxed:bool) -> String:
+	var thermal:=Ecology.Balance.thermal_bounds({"spec":spec},"strict")
+	var band:Vector2=h.activity_band(spec)
+	var y:float=(band.x+band.y)*0.5
+	var layer:Dictionary=h.best_layer(spec,thermal,y,temperature,salinity,oxygen,light,relaxed)
+	if not layer.is_empty():
 		return "ok"
-	var a:Dictionary=ecology.habitat.local_assessment(spec,Ecology.Balance.thermal_bounds({"spec":spec},"strict"),(float(spec.min_y)+float(spec.max_y))*0.5,ecology.temperature,ecology.salinity,ecology.oxygen,ecology.light)
+	var a:Dictionary=h.local_assessment(spec,thermal,y,temperature,salinity,oxygen,light)
 	if not a.hard.is_empty():
 		return str(a.hard[0])
 	for risk in a.risks:
 		if risk!="low_oxygen" and (not relaxed or not str(risk).begins_with("temperature_")):
 			return str(risk)
 	return "depth_mismatch"
+
+func habitat_reason(sid:String,policy:String="strict") -> String:
+	var reason:=base_habitat_reason(sid,policy)
+	if reason!="ok" or not ecology.habitat.active():
+		return reason
+	var spec:Dictionary=installed_specs.get(sid,bundled_region_specs.get(sid,{}))
+	if not Ecology.FoodWeb.DIET.has(sid):
+		return reason # custom_habitat_reason already ran shared local check
+	return local_admission_reason(spec,ecology.habitat,ecology.temperature,ecology.salinity,ecology.oxygen,ecology.light,policy=="fantasy")
 
 func base_habitat_reason(sid:String,policy:String="strict") -> String:
 	ecology.sync_region(self)
@@ -536,7 +550,8 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 		for i in range(int(amount)):
 			var pos:=Vector2(rng.randf_range(100,SIZE.x-100),rng.randf_range(float(spec.min_y),float(spec.max_y)))
 			var c:=_spawn_individual(spec,pos,-1.0 if rng.randf()<0.5 else 1.0)
-			affected.append(c.uuid)
+			if not c.is_empty():
+				affected.append(c.uuid)
 	elif cmd.op=="population_companion":
 		var uid:Variant=cmd.get("uuid")
 		var name:Variant=cmd.get("name")
@@ -1022,7 +1037,7 @@ func tick(dt: float = STEP) -> void:
 		behavior_us+=Time.get_ticks_usec()-behavior_started
 		var integration_started:=Time.get_ticks_usec()
 		# Habitat bands are logical world coordinates. Migrants wrap only beyond both hidden margins.
-		var band:=ecology.habitat.activity_band(spec)
+		var band:Vector2=ecology.habitat.activity_band(spec)
 		if band.x>band.y:
 			band=Vector2(float(spec.min_y),float(spec.max_y))
 		var low:float=ecology.habitat.SURFACE_Y if ecology.habitat.active() and (c.action in ["surface","nursery"] or resting_on_ice) else band.x

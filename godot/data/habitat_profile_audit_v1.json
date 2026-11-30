@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "note": "Runtime profile projection, not species-specific observed tolerances; depth in meters is derived from selected biome and activityY. Preferred temperatures are central 60% of modeled interval.",
+  "note": "Runtime profile projection, not species-specific observed tolerances; depth in meters is derived from selected biome and activityY. Preferred temperatures are central 60% of modeled interval. Reviewed coelacanth depth is projected in regional worlds; Indian deep upper-slope temperature is a gameplay refuge, not an observed vertical temperature profile.",
   "entries": {
     "neon_fish": {
       "temperatureC": [
@@ -1261,11 +1261,19 @@
         340,
         650
       ],
-      "depthModel": "biome_projection",
+      "depthModel": "reviewed_depth_projection",
       "airRequired": false,
       "lightRequired": false,
       "nursery": "water",
-      "evidence": "game_approximation"
+      "evidence": "game_approximation",
+      "depthMeters": [
+        150,
+        700
+      ],
+      "depthEvidence": "source_context",
+      "depthSource": "https://www.fishbase.org/summary/2063",
+      "activityYMeaning": "legacy render band only; regional movement uses intersection of reviewed depth and preset",
+      "temperatureContextSource": "https://www.vims.edu/research/facilities/fishcollection/_archive/highlights/coelacanth.php"
     },
     "reef_manta_ray": {
       "temperatureC": [
