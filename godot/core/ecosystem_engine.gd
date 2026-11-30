@@ -373,6 +373,7 @@ func step(sim, dt: float = STEP) -> void:
 		if environment_enabled:
 			habitat.step(sim,self,10.0)
 			habitat.vent_step(sim,self,10.0)
+			habitat.bed.step(sim,self,habitat,10.0)
 			for c in sim.creatures:
 				balance.release_waste(c,self)
 			update_water(sim)
@@ -455,7 +456,7 @@ func refuge_factor(predator:Dictionary,prey:Dictionary) -> float:
 	# Juveniles using established shelter-associated shapes benefit from
 	# actual living cover without claiming a universal reef nursery effect.
 	if prey.stage=="juvenile" and territory.PREFERRED.has(prey.spec.shape):
-		return 1.0-0.35*territory.biogenic_cover(prey.pos)
+		return 1.0-0.35*maxf(territory.biogenic_cover(prey.pos),habitat.bed.cover(prey.pos))
 	return 1.0
 # Schooling confusion/dilution proxy: nearby similar-size conspecifics
 # reduce individual capture damage, not a universal immunity or a true rate.

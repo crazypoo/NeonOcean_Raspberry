@@ -259,7 +259,46 @@ func vent_preset_case() -> void:
 	surface.setup(47,false)
 	check(not Bootstrap.generate(surface,Scenes.new(),bad),"surface vent request rejected")
 
+func biogenic_bed_case() -> void:
+	var sim=Sim.new()
+	sim.setup(57,false)
+	var eco=sim.ecology
+	var h=eco.habitat
+	check(h.configure("pacific_reef"),"reef bed fixture")
+	sim.ecology.biome_id="pacific_reef"
+	sim.life.set_mode("natural")
+	eco.oxygen=95.0
+	eco.quality=95.0
+	eco.light=1.0
+	var coral:Dictionary=sim._register_individual(sim.bundled_region_specs["coral"],Vector2(640,665),1.0)
+	h.bed.step(sim,eco,h,86400.0)
+	var key:=str(h.bed.index_at(coral.pos))
+	check(h.bed.cells.has(key) and h.bed.carbonate<24.0,"living coral creates bounded mineral framework")
+	if h.bed.cells.has(key):
+		var before:float=h.bed.cells[key].reef
+		sim.creatures.erase(coral)
+		h.bed.step(sim,eco,h,3600.0)
+		check(h.bed.cells.has(key) and float(h.bed.cells[key].reef)>0.0 and float(h.bed.cells[key].reef)<before,"dead colony leaves gradually eroding framework")
+	var saved:Dictionary=h.bed.state()
+	var copy=h.bed.get_script().new()
+	check(copy.restore(saved),"substrate inventory round trip")
+	var corrupt:Dictionary=saved.duplicate(true)
+	corrupt.carbonate+=1.0
+	check(not copy.restore(corrupt),"reject manufactured carbonate")
+	check(copy.restore(null) and copy.cells.is_empty(),"old save starts with no fabricated structures")
+	check(h.configure("indian_seagrass"),"seagrass bed fixture")
+	eco.biome_id="indian_seagrass"
+	var grass:Dictionary=sim._register_individual(sim.bundled_region_specs["seagrass"],Vector2(640,610),1.0)
+	h.bed.step(sim,eco,h,86400.0)
+	var gkey:=str(h.bed.index_at(grass.pos))
+	check(h.bed.cells.has(gkey) and h.bed.suspended<24.0,"rooted grass traps finite sediment")
+	sim.creatures.erase(grass)
+	h.event="storm"
+	h.bed.step(sim,eco,h,86400.0)
+	check(h.bed.restore(h.bed.state()),"sediment budget survives storm erosion")
+	
 func _initialize() -> void:
+	biogenic_bed_case()
 	vent_preset_case()
 	vent_energy_case()
 	local_route_case()

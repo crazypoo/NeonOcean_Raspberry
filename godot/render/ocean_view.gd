@@ -541,6 +541,27 @@ func _draw() -> void:
 	for d in decoration_cache:
 		if int(d.z)<=0:
 			_draw_decoration(d)
+	# Mineral structure is independent of living creature sprites and persists
+	# after a coral colony dies. The render mesh is bounded to 48 cells.
+	if scenes.preview.is_empty():
+		var regional:Dictionary=render_world.ecology.get("regional_environment",{})
+		var bed:Dictionary=regional.get("bed",{})
+		for key in bed.get("cells",{}):
+			var patch:Dictionary=bed.cells[key]
+			var index:int=int(key)
+			var p:=Vector2(40.0+float(index%16)*80.0,550.0+float(floori(float(index)/16.0))*60.0)
+			var reef_height:=clampf(float(patch.reef)*7.0,0.0,42.0)
+			if reef_height>0.5:
+				draw_colored_polygon(PackedVector2Array([p+Vector2(-29,8),p+Vector2(-20,-reef_height*0.55),p+Vector2(-5,-reef_height),p+Vector2(12,-reef_height*0.7),p+Vector2(29,8)]),Color("#807C77"))
+			if float(patch.sediment)>0.05:
+				draw_rect(Rect2(p+Vector2(-32,8),Vector2(64.0,minf(6.0,float(patch.sediment)))),Color("#837961"))
+			for j in range(4):
+				var blade:=maxf(float(patch.grass)*28.0,float(patch.algae)*45.0)
+				if blade>1.0:
+					var base:=p+Vector2(-21.0+float(j)*14.0,6.0)
+					draw_line(base,base+Vector2(float(j%2)*8.0-4.0,-blade),Color("#527E65"),2.0)
+		if bool(regional.get("vent",{}).get("enabled",false)):
+			draw_colored_polygon(PackedVector2Array([Vector2(619,620),Vector2(627,576),Vector2(652,576),Vector2(663,620)]),Color("#575A60"))
 	if territory_visible and scenes.preview.is_empty():
 		for site in render_world.ecology.territory.sites:
 			var tint := Color("#64DDBD") if site.owner!="" else Color("#526878")

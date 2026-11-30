@@ -30,6 +30,8 @@ var migration_windows:int=0
 var migration_window:bool=false
 const Column=preload("res://core/water_column.gd")
 var column=Column.new()
+const Bed=preload("res://core/biogenic_bed.gd")
+var bed=Bed.new()
 var route_phase:float=0.0
 # Experimental, explicit vent field; ordinary deep presets remain non-vent.
 # Chemical energy units are separate from the five-pool material units.
@@ -49,6 +51,7 @@ func clear() -> void:
 	biome=""
 	profile={}
 	column.clear()
+	bed.clear()
 	route_phase=0.0
 	vent_enabled=false
 	vent_fuel=0.0
@@ -593,7 +596,7 @@ func vent_step(sim,eco,dt:float) -> void:
 		bal.feed(c,substrate,false,eco)
 
 func state() -> Dictionary:
-	return {"revision":1,"vent":{"enabled":vent_enabled,"fuel":vent_fuel,"used":vent_fuel_used,"imported":vent_fuel_imported,"production":vent_production,"reagents":vent_reagents.duplicate(true)},"biomeId":biome,"clock":clock,"event":event,"eventUntil":event_until,"eventCount":event_count,"nextEvent":next_event,"seaIce":sea_ice,"daylight":daylight,"seasonal":seasonal,"snowImported":snow_imported,"snowRecycled":snow_recycled,"migrationWindows":migration_windows,"migrationWindow":migration_window,"waterColumn":column.rows.duplicate(true),"routePhase":route_phase,"environmentHistory":event_history.duplicate(true),"recoveryKind":recovery_kind,"recoveryUntil":recovery_until,"environmentPhases":phases.duplicate(true)}
+	return {"revision":1,"vent":{"enabled":vent_enabled,"fuel":vent_fuel,"used":vent_fuel_used,"imported":vent_fuel_imported,"production":vent_production,"reagents":vent_reagents.duplicate(true)},"bed":bed.state(),"biomeId":biome,"clock":clock,"event":event,"eventUntil":event_until,"eventCount":event_count,"nextEvent":next_event,"seaIce":sea_ice,"daylight":daylight,"seasonal":seasonal,"snowImported":snow_imported,"snowRecycled":snow_recycled,"migrationWindows":migration_windows,"migrationWindow":migration_window,"waterColumn":column.rows.duplicate(true),"routePhase":route_phase,"environmentHistory":event_history.duplicate(true),"recoveryKind":recovery_kind,"recoveryUntil":recovery_until,"environmentPhases":phases.duplicate(true)}
 func restore(raw:Variant,id:String) -> bool:
 	clear()
 	if not configure(id):
@@ -636,6 +639,8 @@ func restore(raw:Variant,id:String) -> bool:
 	elif not reagents is Dictionary or not reagents.is_empty():
 		return false
 	vent_reagents=reagents.duplicate(true)
+	if not bed.restore(raw.get("bed")) or (not active() and not bed.cells.is_empty()):
+		return false
 	clock=float(raw.clock)
 	event=str(raw.event)
 	event_until=float(raw.eventUntil)
