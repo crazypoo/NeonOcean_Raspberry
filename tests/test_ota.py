@@ -156,6 +156,26 @@ class OTATests(unittest.TestCase):
         with self.assertRaises(PackError):
             validate_spec(dict(spec,school=False),self.spec["id"])
 
+    def test_v2_dynamic_respiration_signed_install(self):
+        from services.neonpack import validate_spec, CAPABILITIES
+        self.assertIn("authoredRespiration", CAPABILITIES["features"])
+        aquatic=dict(self.spec,physiology={"oxygenDemandFactor":1.3,"minimumOxygen":55})
+        path=self.pack("2.0.3",spec=aquatic)
+        self.assertEqual(verify_pack(path,self.pub)["spec"],aquatic)
+        self.install(path)
+        air=dict(self.spec,shape="dolphin",physiology={"diveSeconds":90,"recoverySeconds":6,"activityMultiplier":1.5,"juvenileCapacity":0.7,"elderCapacity":0.8})
+        path=self.pack("2.0.4",spec=air)
+        self.assertEqual(verify_pack(path,self.pub)["spec"],air)
+        validate_spec(dict(air,physiology={"diveSeconds":90}),air["id"])
+        for k,v in [("recoverySeconds",0),("activityMultiplier",4),("juvenileCapacity",0.49),("elderCapacity",True),("diveSeconds",601)]:
+            with self.subTest(key=k),self.assertRaises(PackError):
+                validate_spec(dict(air,physiology=dict(air["physiology"],**{k:v})),air["id"])
+        with self.assertRaises(PackError):
+            validate_spec(dict(air,physiology={"diveSeconds":90,"recoverySeconds":6}),air["id"])
+        for wrong in [dict(aquatic,shape="orca"),dict(aquatic,shape="seaweed"),dict(aquatic,physiology={"minimumOxygen":81,"oxygenDemandFactor":1}),dict(aquatic,physiology={"minimumOxygen":55,"oxygenDemandFactor":True})]:
+            with self.assertRaises(PackError):
+                validate_spec(wrong,wrong["id"])
+
     def test_signed_package_and_payload_tamper(self):
         path = self.pack()
         record = verify_pack(path, self.pub)
