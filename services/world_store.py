@@ -35,6 +35,26 @@ def validate_tree(value,depth=0):
 def numeric(value,lo=None,hi=None):
     return type(value) in (int,float) and math.isfinite(value) and (lo is None or value>=lo) and (hi is None or value<=hi)
 
+HEALTH_CAUSES=frozenset(("heat","cold","salinity","hypoxia","water_quality","starvation","disease","predation","combat","air_deprivation","stress","acclimation","acidification","age"))
+def validate_life_extensions(row):
+    if not isinstance(row,dict): raise ValueError("life record")
+    if "health_history" in row:
+        h=row["health_history"]
+        if not isinstance(h,dict) or set(h)!={"damage","burden","recovery","last"} or h["last"] not in HEALTH_CAUSES|{""} or not numeric(h["recovery"],0,1e9):
+            raise ValueError("health history")
+        for key,limit in (("damage",1e9),("burden",100)):
+            values=h[key]
+            if not isinstance(values,dict) or not set(values)<=HEALTH_CAUSES or any(not numeric(v,0,limit) for v in values.values()):
+                raise ValueError("health causes")
+    if "companion_name" in row:
+        name=row["companion_name"]
+        if not isinstance(name,str) or len(name)>32 or name!=name.strip() or any(ord(ch)<32 or 127<=ord(ch)<=159 for ch in name):
+            raise ValueError("companion name")
+    for key in ("favorite","environment_risk"):
+        if key in row and type(row[key]) is not bool: raise ValueError("life flag")
+    for key in ("companion_seconds","reproductive_ready_at","age_at_death","age_at_removal"):
+        if key in row and not numeric(row[key],0,1e15): raise ValueError("life time")
+
 def validate_full_world(w,l,e,t):
     # Actual engine snapshots carry RNG state; minimal historical diagnostic
     # fixtures without it retain the legacy envelope validation.
@@ -118,11 +138,16 @@ def validate(data):
         if "worldId" in fp or "worldEpoch" in fp or "ownerHash" in fp:
             if not isinstance(fp.get("worldId"),str) or not numeric(fp.get("worldEpoch"),0,2147483646) or fp["worldEpoch"]!=int(fp["worldEpoch"]) or not isinstance(fp.get("ownerHash"),str) or len(fp["ownerHash"])!=64 or any(ch not in "0123456789abcdef" for ch in fp["ownerHash"]):
                 raise ValueError("population receipt scope")
+    summaries=w.get("lifeSummaries",{})
+    if not isinstance(summaries,dict) or len(summaries)>100 or any(not isinstance(v,dict) for v in summaries.values()):
+        raise ValueError("life summary")
     if w.get("habitat_policy","strict") not in ("strict","free","fantasy"):
         raise ValueError("habitat policy")
+    for row in l["lineage"].values(): validate_life_extensions(row)
     for c in w["creatures"]:
         if not isinstance(c,dict):
             raise ValueError("creature")
+        validate_life_extensions(c)
         offset=c.get("thermal_acclimation",0.0)
         if type(offset) not in (int,float) or abs(offset)>1.5 or not math.isfinite(offset):
             raise ValueError("thermal acclimation")
