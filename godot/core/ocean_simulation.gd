@@ -768,6 +768,9 @@ func tick(dt: float = STEP) -> void:
 				local.append(food_positions[i])
 			food_kind_grids[kind].rebuild(local)
 	var skipped_food_index:=extended_backend
+	# Compact integration can keep exact hunting eligibility in the script while
+	# moving only the final numeric transform to native code.
+	var compact_integration: bool=native_motion.extended() and not parallel_neighbors and native_motion.kernel.has_method("integrate_compact") and OS.get_environment("NEONOCEAN_NATIVE_COMPACT")!="0"
 	var indexed:=Time.get_ticks_usec()
 	food_index_us=indexed-started
 	# Snapshot positions before decisions to avoid update-order bias in schooling.
@@ -1142,12 +1145,25 @@ func tick(dt: float = STEP) -> void:
 				high=p.y
 		if air_due:
 			migratory=false # do not wrap out of the selected breathing route
-		if extended_backend:
+		var bounds: Vector2=Behavior.bounds(shape)
+		var motion_flags: int=int(anchored)|int(migratory)<<1|int(fleeing)<<2
+		var integrated_ok:=false
+		if compact_integration:
 			native_scalar_calls+=1
-			var integrated: PackedVector2Array=native_motion.kernel.integrate(p,v,desired,current,speed,local_dt,low,high,int(anchored)|int(migratory)<<1|int(fleeing)<<2)
-			p=integrated[0]
-			v=integrated[1]
-		else:
+			var result: Vector4=native_motion.kernel.integrate_compact(p,v,desired,current,speed,local_dt,bounds,Vector2(low,high),motion_flags)
+			if result.is_finite():
+				p=Vector2(result.x,result.y)
+				v=Vector2(result.z,result.w)
+				integrated_ok=true
+		elif extended_backend and (migratory or bounds==Vector2(12,1268)):
+			# Legacy API 3 uses hard-coded horizontal bounds.
+			native_scalar_calls+=1
+			var integrated: PackedVector2Array=native_motion.kernel.integrate(p,v,desired,current,speed,local_dt,low,high,motion_flags)
+			if integrated.size()==2 and integrated[0].is_finite() and integrated[1].is_finite():
+				p=integrated[0]
+				v=integrated[1]
+				integrated_ok=true
+		if not integrated_ok:
 			if not migratory and not anchored:
 				if p.x < 95.0:
 					desired.x = maxf(desired.x, speed)
@@ -1164,7 +1180,6 @@ func tick(dt: float = STEP) -> void:
 				v = Vector2.ZERO
 			v = v.lerp(desired.limit_length(speed * (1.8 if fleeing else 1.3)), minf(1.0, local_dt * 2.5))
 			p += v * local_dt
-			var bounds: Vector2 = Behavior.bounds(shape)
 			if migratory:
 				p.x = wrapf(p.x, bounds.x, bounds.y)
 			else:

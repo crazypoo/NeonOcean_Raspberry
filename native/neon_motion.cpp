@@ -6,22 +6,22 @@
 #include <godot_cpp/variant/packed_float64_array.hpp>
 #include <godot_cpp/variant/packed_vector2_array.hpp>
 #include <godot_cpp/variant/packed_vector3_array.hpp>
+#include <godot_cpp/variant/vector4.hpp>
+#include <limits>
 using namespace godot;
 class NeonMotionKernel : public RefCounted {
     GDCLASS(NeonMotionKernel,RefCounted)
     neon::Snapshot world;
     neon::NeighborIndex neighbor_index;
     bool indexed_neighbors=true;
-    std::array<neon::V,180> food_pos{};
-    std::array<int,180> food_kind{};
-    std::array<bool,180> food_used{};
-    int food_count=0;
+    neon::FoodIndex food;
 protected:
     static void _bind_methods(){
         ClassDB::bind_method(D_METHOD("prepare_food","positions","kinds","used"),&NeonMotionKernel::prepare_food);
         ClassDB::bind_method(D_METHOD("nearest_food","position","mask"),&NeonMotionKernel::nearest_food);
         ClassDB::bind_method(D_METHOD("consume_food","index"),&NeonMotionKernel::consume_food);
         ClassDB::bind_method(D_METHOD("nearest_prey","index"),&NeonMotionKernel::nearest_prey);
+        ClassDB::bind_method(D_METHOD("integrate_compact","position","velocity","desired","current","speed","dt","x_bounds","y_bounds","flags"),&NeonMotionKernel::integrate_compact);
         ClassDB::bind_method(D_METHOD("integrate","position","velocity","desired","current","speed","dt","low","high","flags"),&NeonMotionKernel::integrate);
         ClassDB::bind_method(D_METHOD("set_indexed_neighbors","enabled"),&NeonMotionKernel::set_indexed_neighbors);
         ClassDB::bind_method(D_METHOD("api_version"),&NeonMotionKernel::api_version);
@@ -34,29 +34,37 @@ public:
     int api_version()const{return 3;}
     void set_indexed_neighbors(bool enabled){indexed_neighbors=enabled;}
     bool prepare_food(const PackedVector2Array &positions,const PackedInt32Array &kinds,const PackedInt32Array &used){
-        food_count=0;int n=positions.size();if(n>180||kinds.size()!=n||used.size()!=n)return false;
-        for(int i=0;i<n;++i){if(kinds[i]<0||kinds[i]>4||!positions[i].is_finite())return false;food_pos[i]={positions[i].x,positions[i].y};food_kind[i]=kinds[i];food_used[i]=used[i]!=0;}
-        food_count=n;return true;
+        food.n=0;int n=positions.size();if(n>neon::FoodIndex::capacity_food||kinds.size()!=n||used.size()!=n)return false;
+        for(int i=0;i<n;++i){if(kinds[i]<0||kinds[i]>4||!positions[i].is_finite())return false;food.pos[i]={positions[i].x,positions[i].y};food.kind[i]=kinds[i];food.used[i]=used[i]!=0;}
+        food.rebuild(n);return true;
     }
     int nearest_food(Vector2 p,int mask)const{
-        float best=67600.f;int index=-1;
-        for(int i=0;i<food_count;++i){if(food_used[i]||!(mask&(1<<food_kind[i])))continue;float dx=food_pos[i].x-p.x,dy=food_pos[i].y-p.y,d=dx*dx+dy*dy;if(d<best){best=d;index=i;}}
-        return index;
+        if(!p.is_finite())return -1;
+        return food.nearest({p.x,p.y},mask,indexed_neighbors);
     }
-    void consume_food(int index){if(index>=0&&index<food_count)food_used[index]=true;}
+    void consume_food(int index){food.consume(index);}
     int nearest_prey(int i)const{
         if(i<0||i>=world.n)return -1;float best=32400.f;int index=-1;
         for(int j=0;j<world.n;++j){if(j==i||world.species[j]==world.species[i]||!(uint32_t(world.diet[i])&(1u<<world.shape[j])))continue;float dx=world.x[j]-world.x[i],dy=world.y[j]-world.y[i],d=dx*dx+dy*dy;if(d<best){best=d;index=j;}}
         return index;
     }
-    PackedVector2Array integrate(Vector2 p,Vector2 v,Vector2 desired,Vector2 current,double speed,double dt,double low,double high,int flags)const{
+    Vector4 integrate_compact(Vector2 p,Vector2 v,Vector2 desired,Vector2 current,double speed,double dt,Vector2 xb,Vector2 yb,int flags)const{
+        const float invalid=std::numeric_limits<float>::quiet_NaN();
+        if(!p.is_finite()||!v.is_finite()||!desired.is_finite()||!current.is_finite()||!xb.is_finite()||!yb.is_finite()||!std::isfinite(speed)||!std::isfinite(dt)||speed<0||dt<0||xb.x>=xb.y||yb.x>yb.y||(flags&~7))return Vector4(invalid,invalid,invalid,invalid);
         bool anchored=flags&1,migratory=flags&2,fleeing=flags&4;
         if(!migratory&&!anchored){if(p.x<95)desired.x=std::max(desired.x,float(speed));else if(p.x>1185)desired.x=std::min(desired.x,float(-speed));}
-        if(p.y<low)desired.y+=(low-p.y)*2;else if(p.y>high)desired.y-=(p.y-high)*2;
+        if(p.y<yb.x)desired.y+=(yb.x-p.y)*2;else if(p.y>yb.y)desired.y-=(p.y-yb.y)*2;
         if(!anchored)desired+=current;else{desired=Vector2();v=Vector2();}
         v=v.lerp(desired.limit_length(speed*(fleeing?1.8:1.3)),std::min(1.0,dt*2.5));p+=v*dt;
-        if(migratory){double x=std::fmod(double(p.x)+640.0,2560.0);if(x<0)x+=2560.0;p.x=x-640.0;}else p.x=std::clamp(p.x,12.f,1268.f);
-        p.y=std::clamp(p.y,float(low),float(high));PackedVector2Array result;result.append(p);result.append(v);return result;
+        if(migratory){const double width=double(xb.y)-xb.x;double x=std::fmod(double(p.x)-xb.x,width);if(x<0)x+=width;p.x=x+xb.x;}else p.x=std::clamp(p.x,xb.x,xb.y);
+        p.y=std::clamp(p.y,yb.x,yb.y);
+        return Vector4(p.x,p.y,v.x,v.y);
+    }
+    PackedVector2Array integrate(Vector2 p,Vector2 v,Vector2 desired,Vector2 current,double speed,double dt,double low,double high,int flags)const{
+        auto result=integrate_compact(p,v,desired,current,speed,dt,(flags&2)?Vector2(-640,1920):Vector2(12,1268),Vector2(low,high),flags);
+        PackedVector2Array out;
+        if(result.is_finite()){out.append(Vector2(result.x,result.y));out.append(Vector2(result.z,result.w));}
+        return out;
     }
     String backend()const{
 #if defined(__aarch64__) && defined(__ARM_NEON)

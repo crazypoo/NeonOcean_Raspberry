@@ -41,6 +41,24 @@ int main(){
   assert(!decode_exact_row(e,bad_slot,1,indices,threats));
   assert(decode_exact_row(e,nullptr,0,indices,threats));
   assert(!neighbors(e,0,false,indices.data(),0,threats.data()).flee);
+  FoodIndex f{};
+  f.pos[0]={20,0};f.pos[1]={-20,0};f.pos[2]={1,0};f.pos[3]={260,0};
+  f.kind[0]=f.kind[1]=f.kind[3]=0;f.kind[2]=1;
+  f.rebuild(4);
+  assert(f.nearest({0,0},1,true)==0&&f.nearest({0,0},1,false)==0);
+  f.consume(0);
+  assert(f.nearest({0,0},1,true)==1&&f.nearest({0,0},1,false)==1);
+  f.consume(1);
+  assert(f.nearest({0,0},1,true)==-1&&f.nearest({0,0},1,false)==-1);
+  assert(f.nearest({0,0},2,true)==2);
+  for(int i=0;i<FoodIndex::capacity_food;++i){
+      f.pos[i]={float(i*73%1280),float(i*97%720)};f.kind[i]=i%5;f.used[i]=i%7==0;
+  }
+  f.rebuild(FoodIndex::capacity_food);
+  for(int i=0;i<100;++i)for(int mask=1;mask<32;++mask){
+      V query{float(i*47%1280),float(i*23%720)};
+      assert(f.nearest(query,mask,true)==f.nearest(query,mask,false));
+  }
   for(int i=0;i<26;++i){auto v=desired(i,80,2,1,4);assert(std::isfinite(v.x)&&std::isfinite(v.y));}
   assert(desired(coral,80,2,1,4).x==0);
   std::puts("native scalar/SIMD kernel: PASS");

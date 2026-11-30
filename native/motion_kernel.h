@@ -92,6 +92,38 @@ inline bool decode_exact_row(const Snapshot &s,const int32_t *entries,int count,
     }
     return true;
 }
+// A single resource claim is authoritative only in the script transaction;
+// the native pool mirrors sequential consumption and never creates food.
+struct FoodIndex {
+    static constexpr int capacity_food=180;
+    int n=0;
+    std::array<V,capacity_food> pos{};
+    std::array<int,capacity_food> kind{},order{};
+    std::array<bool,capacity_food> used{};
+    void rebuild(int count){
+        n=count;
+        for(int i=0;i<n;++i)order[i]=i;
+        std::sort(order.begin(),order.begin()+n,[&](int a,int b){
+            return pos[a].x<pos[b].x||(pos[a].x==pos[b].x&&a<b);
+        });
+    }
+    int nearest(V p,int mask,bool indexed)const{
+        float best=67600.f;int chosen=-1;
+        auto visit=[&](int i){
+            if(used[i]||!(mask&(1<<kind[i])))return;
+            float dx=pos[i].x-p.x,dy=pos[i].y-p.y,d=dx*dx+dy*dy;
+            if(d<best||(chosen>=0&&d==best&&i<chosen)){best=d;chosen=i;}
+        };
+        if(indexed){
+            const double low=double(p.x)-261.0,high=double(p.x)+261.0;
+            auto begin=std::lower_bound(order.begin(),order.begin()+n,low,[&](int i,double x){return double(pos[i].x)<x;});
+            auto end=std::upper_bound(begin,order.begin()+n,high,[&](double x,int i){return x<double(pos[i].x);});
+            for(auto it=begin;it!=end;++it)visit(*it);
+        }else for(int i=0;i<n;++i)visit(i);
+        return chosen;
+    }
+    void consume(int i){if(i>=0&&i<n)used[i]=true;}
+};
 // Immutable per-batch broad phase. Keep original slot order for floating-point
 // accumulation; dense neighborhoods retain the existing SIMD full scan.
 struct NeighborIndex {

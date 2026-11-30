@@ -112,7 +112,7 @@ func _initialize() -> void:
 		for i in range(100):
 			var row: Dictionary={}
 			for j in range(100):
-				if (i+j)%7==0 and i!=j:
+				if (i+2*j)%7==0 and i!=j:
 					row[j]=true
 			solver.threat_rows.append(row)
 		solver.solve()
@@ -148,6 +148,17 @@ func _initialize() -> void:
 			push_error("native food consumption order")
 			quit(1)
 			return
+		if native.kernel.has_method("integrate_compact"):
+			var compact: Vector4=native.kernel.integrate_compact(Vector2(-300,300),Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,0.0,1.0/30.0,Vector2(-640,1920),Vector2(10,600),0)
+			if not compact.is_finite() or absf(compact.x+300.0)>0.001:
+				push_error("non-wrapping air route retains migratory bounds")
+				quit(1)
+				return
+			var invalid: Vector4=native.kernel.integrate_compact(Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,0.0,1.0,Vector2(1,0),Vector2(10,600),0)
+			if invalid.is_finite():
+				push_error("malformed compact movement accepted")
+				quit(1)
+				return
 		var motion: PackedVector2Array=native.kernel.integrate(Vector2(1919,300),Vector2(90,0),Vector2(90,0),Vector2.ZERO,90.0,1.0/30.0,10.0,600.0,2)
 		if motion.size()!=2 or absf(motion[0].x+638.0)>0.01:
 			push_error("native migration wrap")
