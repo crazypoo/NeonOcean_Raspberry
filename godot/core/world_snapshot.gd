@@ -214,6 +214,7 @@ static func prepare(sim,data:Dictionary,preserve_runtime:bool=false):
 	for field in ["migration_enabled","semi_open_enabled","disease_enabled","cycle_enabled","events_enabled"]:
 		candidate.ecology.balance.set(field,sim.ecology.balance.get(field))
 	candidate.ecology.combat.intensity=sim.ecology.combat.intensity
+	candidate.ecology.habitat.set_scene_ecology(sim.ecology.habitat.scene_ecology)
 	if preserve_runtime:
 		for field in ["hunt_targets","pack_targets","guard_targets"]:
 			candidate.ecology.set(field,sim.ecology.get(field).duplicate(true))
