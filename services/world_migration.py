@@ -10,6 +10,7 @@ import json
 import math
 import sqlite3
 import time
+import uuid
 from contextlib import ExitStack
 from pathlib import Path
 from copy import deepcopy
@@ -234,16 +235,21 @@ def transform(a,b,uid,source_id,target_id):
     return a,b
 
 def move(root,source,target,uid,request_id):
-    # uid=None explicitly opts into automatic individual selection. The
-    # selection is made inside the same locked transaction as the transfer.
+    root=Path(root)
+    with (root/"supervisor.lock").open("a") as supervisor:
+        fcntl.flock(supervisor,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        return _move_locked(root,source,target,uid,request_id)
+
+def _move_locked(root,source,target,uid,request_id,seasonal_window=None):
+    """Private entry: caller owns master supervisor lock, no engines running."""
     automatic=uid is None
     if source==target or (not automatic and not valid_request_id(uid)) or not valid_request_id(request_id):
         raise ValueError("invalid transfer identity")
+    if seasonal_window is not None and (not automatic or type(seasonal_window) is not int or seasonal_window<1):
+        raise ValueError("invalid seasonal window")
     worlds=Worlds(root)
     with ExitStack() as stack:
         root=Path(root)
-        supervisor=stack.enter_context((root/"supervisor.lock").open("a"))
-        fcntl.flock(supervisor,fcntl.LOCK_EX|fcntl.LOCK_NB)
         stack.enter_context(worlds.locked())
         manifest=worlds.read()
         if manifest["pending"] or (manifest["last"] and manifest["last"]["state"]=="activating"):
@@ -295,6 +301,16 @@ def move(root,source,target,uid,request_id):
                 data=strict_json(row[1])
                 validate(data)
                 latest.append(data)
+            if seasonal_window is not None:
+                regional=latest[0].get("regionalEnvironment",{})
+                if regional.get("migrationWindow") is not True or regional.get("migrationWindows")!=seasonal_window:
+                    raise ValueError("seasonal window changed")
+                for data in latest:
+                    if data.get("balance",{}).get("boundaryMode")!="open":
+                        raise ValueError("scheduled migration requires explicitly open worlds")
+                season_key="seasonal_migration:"+str(seasonal_window)
+                if db.execute("SELECT 1 FROM main.metadata WHERE key=?",(season_key,)).fetchone():
+                    return {"requestId":request_id,"state":"window_used","uuid":None}
             if automatic:
                 # Do not reuse an archived identity, or invent a migrant when
                 # no current resident qualifies. Prefer a return migrant, then
@@ -317,7 +333,43 @@ def move(root,source,target,uid,request_id):
                 for k,v in (("last_snapshot",str(sid)),("migration_floor",str(sid)),(key,receipt)):
                     db.execute("INSERT OR REPLACE INTO "+schema+".metadata VALUES(?,?)",(k,v))
                 db.execute("DELETE FROM "+schema+".snapshots WHERE id NOT IN (SELECT id FROM "+schema+".snapshots ORDER BY id DESC LIMIT ?)",(RETAIN,))
+            if seasonal_window is not None:
+                db.execute("INSERT INTO main.metadata VALUES(?,?)",(season_key,receipt))
         return {"requestId":request_id,"state":"completed","uuid":uid}
+
+def seasonal_pass_locked(worlds):
+    """One departure per active source migration window, at a quiescent boundary.
+
+    The supervisor calls this only before launching an engine; callers must hold
+    its master lock. Snapshot previews are advisory: _move_locked rechecks
+    the latest durable snapshots, engine locks and window under the transaction.
+    """
+    manifest=worlds.read()
+    if manifest.get("pending") or (manifest.get("last") or {}).get("state")=="activating":
+        return {"state":"transition_pending"}
+    source=manifest["active"]
+    snap=worlds.snapshot(source)
+    a=snap.get("data",{})
+    reg=a.get("regionalEnvironment",{})
+    window=reg.get("migrationWindows")
+    if snap.get("recovered") or reg.get("migrationWindow") is not True or type(window) not in (int,float) or window<1 or int(window)!=window or a.get("balance",{}).get("boundaryMode")!="open":
+        return {"state":"no_window"}
+    window=int(window)
+    # Do not move a companion from or to an archived or uninitialized world.
+    for target in sorted(manifest["worlds"]):
+        if target==source:
+            continue
+        b_snap=worlds.snapshot(target)
+        b=b_snap.get("data",{})
+        if b_snap.get("recovered") or b.get("balance",{}).get("boundaryMode")!="open" or not b:
+            continue
+        if not migration_candidates(a,b,source,target):
+            continue
+        request_id=str(uuid.uuid5(uuid.NAMESPACE_URL,"neonocean:seasonal:"+source+":"+target+":"+str(window)))
+        result=_move_locked(worlds.root,source,target,None,request_id,seasonal_window=window)
+        if result["state"]!="no_candidate":
+            return dict(result,source=source,target=target,window=window)
+    return {"state":"no_candidate"}
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)

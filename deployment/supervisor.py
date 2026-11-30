@@ -155,6 +155,15 @@ def run(ble=False,headless=False,extra=()):
     with (master/"supervisor.lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         while True:
+            # Default off. No extra engine restart is ever scheduled merely
+            # to migrate a resident; use startup/settled switch boundaries.
+            if env.get("NEONOCEAN_AUTO_MIGRATION")=="1":
+                from services.world_migration import seasonal_pass_locked
+                try:
+                    outcome=seasonal_pass_locked(worlds)
+                    print("NeonOcean seasonal migration:",json.dumps(outcome),flush=True)
+                except (OSError,ValueError,KeyError,TypeError,sqlite3.Error) as exc:
+                    print("NeonOcean seasonal migration skipped:",type(exc).__name__,flush=True)
             active=worlds.renew_activation()["worldId"]
             child=dict(env,NEONOCEAN_WORLD_MASTER=str(master),NEONOCEAN_WORLD_ID=active,NEONOCEAN_WORLD_ROOT=str(worlds.world_root(active)))
             if active!="legacy":

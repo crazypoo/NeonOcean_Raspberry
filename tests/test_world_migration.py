@@ -4,7 +4,7 @@ import uuid
 import sqlite3
 from pathlib import Path
 from copy import deepcopy
-from services.world_migration import move, transform, ROUTES, migration_candidates
+from services.world_migration import move, transform, ROUTES, migration_candidates, seasonal_pass_locked
 from services.worlds import Worlds
 from services.world_store import WorldStore
 from services.neonpack import atomic_json
@@ -212,6 +212,24 @@ class MigrationTests(unittest.TestCase):
         empty=move(self.root,"legacy",self.target,None,str(uuid.uuid4()))
         self.assertEqual(empty["state"],"no_candidate")
         self.assertIsNone(empty["uuid"])
+        self.assertEqual(len(self.w.snapshot(self.target)["data"]["world"]["creatures"]),1)
+
+    def test_quiescent_seasonal_pass(self):
+        import fcntl
+        for key in ("legacy",self.target):
+            store=WorldStore(self.w.world_root(key))
+            try:
+                data=store.load()["data"]
+                data["balance"]["boundaryMode"]="open"
+                data["regionalEnvironment"]["migrationWindows"]=1
+                store.save(data)
+            finally: store.close()
+        with (self.root/"supervisor.lock").open("a") as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            result=seasonal_pass_locked(self.w)
+            self.assertEqual(result["state"],"completed")
+            self.assertEqual(result["uuid"],UID)
+            self.assertEqual(seasonal_pass_locked(self.w)["state"],"no_candidate")
         self.assertEqual(len(self.w.snapshot(self.target)["data"]["world"]["creatures"]),1)
 
     def test_reject_unsafe(self):
