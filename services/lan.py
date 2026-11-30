@@ -2,6 +2,7 @@
 The radio main loop retains ownership of binding and the existing device/scene objects.
 """
 import hashlib
+import logging
 import base64
 import select
 import shutil
@@ -20,7 +21,7 @@ import uuid
 from collections import OrderedDict
 from pathlib import Path
 from .neonpack import strict_json
-from .liveview_wire import validate as validate_live
+from .liveview_wire import validate as validate_live, LiveWireError, candidate, resolve_mdns
 
 DEVICE_OPS=frozenset(("info","status","diagnostics","creatures","individual","lineage","companions","events","territories","relations","ocean_catalog","ocean_biomes","ocean_biome","food_web","food_web_extended","food_web_current","bootstrap_status","world_list"))
 SCENE_OPS=frozenset(("list","get","export","population_catalog","population_list","population_receipt","bootstrap_preview","world_preview","world_setting"))
@@ -259,7 +260,20 @@ class LAN:
                     pass
                 finally:
                     owner.stream_slots.release()
+            def live_error(self,status,code,phase):
+                logging.warning("LIVEVIEW request rejected phase=%s code=%s status=%d",phase,code,status)
+                body=json.dumps({"error":code,"phase":phase}).encode()
+                self.send_response(status)
+                self.send_header("Content-Type","application/json")
+                self.send_header("Content-Length",str(len(body)))
+                self.send_header("Connection","close")
+                self.close_connection=True
+                self.end_headers()
+                self.wfile.write(body)
             def do_POST(self):
+                live=self.path=="/v1/live"
+                phase="request"
+                if live: logging.info("LIVEVIEW HTTP request received")
                 try:
                     if self.path not in ("/v1/device","/v1/scene","/v1/scene-write","/v1/resource-data","/v1/settings","/v1/live"):
                         self.send_error(404);return
@@ -270,16 +284,26 @@ class LAN:
                         raise ValueError("length")
                     auth=self.headers.get("Authorization","")
                     if not auth.startswith("Bearer ") or len(auth)!=71:
-                        self.send_error(403);return
+                        if live: self.live_error(403,"authorization_required","authorization")
+                        else: self.send_error(403)
+                        return
                     token=bytes.fromhex(auth[7:])
                     raw=self.rfile.read(length)
                     if len(raw)!=length:
                         raise ValueError("short body")
+                    phase="validation"
                     cmd=parse_chunk(raw) if endpoint=="resource-data" else validate_request(endpoint,raw)
-                    if endpoint=="live" and cmd["op"]!="capabilities":
-                        cmd["_remote"]=self.client_address[0]
-                        cmd["_local"]=self.connection.getsockname()[0]
+                    if live:
+                        phase=cmd["op"]
+                        if phase!="poll": logging.info("LIVEVIEW validated op=%s",phase)
+                        if phase!="capabilities":
+                            cmd["_remote"]=self.client_address[0]
+                            cmd["_local"]=self.connection.getsockname()[0]
+                    if live and phase=="ice" and cmd["candidate"] is not None:
+                        owner.dispatch(token,"live",{"op":"check_ice","sessionId":cmd["sessionId"],"_remote":cmd["_remote"],"_local":cmd["_local"]})
+                        cmd["candidate"]=candidate(cmd["candidate"],cmd["_remote"],resolve_mdns)
                     result=owner.dispatch(token,endpoint,cmd)
+                    if live and phase!="poll": logging.info("LIVEVIEW completed op=%s",phase)
                     body=json.dumps(result,separators=(",",":"),allow_nan=False).encode()
                     if len(body)>MAX_REPLY:
                         raise ValueError("reply too large")
@@ -290,10 +314,18 @@ class LAN:
                     self.close_connection=True
                     self.end_headers()
                     self.wfile.write(body)
+                except LiveWireError as exc:
+                    if live: self.live_error(400,exc.code,phase)
+                    else: self.send_error(503)
                 except PermissionError:
-                    self.send_error(403)
-                except (ValueError,OSError,TimeoutError):
-                    self.send_error(503)
+                    if live: self.live_error(403,"authorization_or_session_denied",phase)
+                    else: self.send_error(403)
+                except TimeoutError:
+                    if live: self.live_error(503,"dispatch_timeout",phase)
+                    else: self.send_error(503)
+                except (ValueError,OSError):
+                    if live: self.live_error(503,"request_failed",phase)
+                    else: self.send_error(503)
         self.server=BoundedHTTP(("0.0.0.0",0),Handler)
         self.server.socket=context.wrap_socket(self.server.socket,server_side=True,do_handshake_on_connect=False)
         self.thread=threading.Thread(target=self.server.serve_forever,daemon=True)
