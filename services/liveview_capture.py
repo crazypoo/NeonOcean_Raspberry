@@ -22,7 +22,7 @@ def encoder_description(encoder,fps,kbps):
         return f"x264enc name=videoencoder tune=zerolatency speed-preset=ultrafast bitrate={kbps} key-int-max={fps} bframes=0"
     if encoder=="v4l2":
         return ('v4l2h264enc name=videoencoder extra-controls="controls,'
-                f'video_bitrate={kbps*1000},h264_i_frame_period={fps},repeat_sequence_header=1,h264_profile=0;"')
+                f'video_bitrate={kbps*1000},h264_i_frame_period={fps},repeat_sequence_header=1;"')
     raise ValueError("invalid encoder")
 
 def pipeline_description(encoder,width,height,fps,kbps,pt):
@@ -35,9 +35,9 @@ def pipeline_description(encoder,width,height,fps,kbps,pt):
             "! queue max-size-buffers=1 max-size-bytes=0 max-size-time=0 leaky=downstream "
             "! videoconvert ! video/x-raw,format=I420 ! "
             +encoder_description(encoder,fps,kbps)+
-            " ! video/x-h264,profile=constrained-baseline ! h264parse name=parser "
+            " ! video/x-h264,profile=constrained-baseline ! h264parse name=parser config-interval=-1 "
             f"! rtph264pay name=pay pt={pt} config-interval=-1 "
-            f"! application/x-rtp,media=video,encoding-name=H264,payload={pt},clock-rate=90000 ! rtc.")
+            f"! application/x-rtp,media=video,encoding-name=H264,payload={pt},clock-rate=90000,packetization-mode=(string)1 ! rtc.")
 
 class LatestFrame:
     def __init__(self,runtime,sid,width,height,fps):
@@ -76,9 +76,10 @@ class LatestFrame:
         for name in ("liveview-capture.json","liveview-frame.rgb"):
             (self.root/name).unlink(missing_ok=True)
 
-    def read(self):
-        """Read only a fresh complete frame from the current session."""
-        self.renew()
+    def read(self,renew=True):
+        """Read only a fresh complete frame; feeder never owns the capture lease."""
+        if renew:
+            self.renew()
         try:
             fd=os.open(self.root/"liveview-frame.rgb",os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
         except FileNotFoundError:
