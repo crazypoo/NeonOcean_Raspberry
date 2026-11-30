@@ -2,6 +2,9 @@ extends RefCounted
 ## Experimental CPU readback bridge. One latest-frame slot in supervisor's private
 ## runtime directory; never change local viewport resolution or simulation cadence.
 var lease_id: String = ""
+var last_session_id: String = ""
+var native_checked: bool = false
+var native_kernel: RefCounted
 var width: int = 0
 var height: int = 0
 var fps: int = 0
@@ -34,10 +37,11 @@ func read_lease(root: String) -> bool:
 	var rate: int = int(raw.get("fps", 0))
 	if id.length() != 36 or not ((w == 320 and h == 180 and rate in [3, 5]) or (w == 640 and h == 360 and rate in [5, 10])):
 		return false
-	if lease_id != id:
-		lease_id = id
+	if last_session_id != id:
+		last_session_id = id
 		sequence = 0
 		next_capture_us = 0
+	lease_id = id
 	width = w
 	height = h
 	fps = rate
@@ -69,24 +73,7 @@ func poll(root: String, viewport: Viewport, safe: bool, gate: Callable) -> void:
 
 func capture(root: String, viewport: Viewport) -> void:
 	var started: int = Time.get_ticks_usec()
-	var texture: ViewportTexture = viewport.get_texture()
-	if texture == null:
-		return
-	var image: Image = texture.get_image()
-	if image == null or image.is_empty():
-		return
-	# Letterbox to negotiated output; preserve original aspect ratio.
-	var ratio: float = minf(float(width) / image.get_width(), float(height) / image.get_height())
-	var w: int = clampi(int(round(image.get_width() * ratio)), 1, width)
-	var h: int = clampi(int(round(image.get_height() * ratio)), 1, height)
-	image.convert(Image.FORMAT_RGB8)
-	image.resize(w, h, Image.INTERPOLATE_BILINEAR)
-	if w != width or h != height:
-		var canvas: Image = Image.create(width, height, false, Image.FORMAT_RGB8)
-		canvas.fill(Color.BLACK)
-		canvas.blit_rect(image, Rect2i(0, 0, w, h), Vector2i(int((width-w)/2.0), int((height-h)/2.0)))
-		image = canvas
-	var data: PackedByteArray = image.get_data()
+	var data: PackedByteArray = capture_rgb(viewport)
 	if data.size() != width * height * 3:
 		return
 	sequence += 1
@@ -100,6 +87,7 @@ func capture(root: String, viewport: Viewport) -> void:
 	file.store_32(sequence)
 	file.store_32(width)
 	file.store_32(height)
+	file.store_32(Time.get_ticks_usec() - started)
 	file.store_buffer(data)
 	file.close()
 	if DirAccess.rename_absolute(temp, root.path_join("liveview-frame.rgb")) == OK:
@@ -108,3 +96,36 @@ func capture(root: String, viewport: Viewport) -> void:
 	# Slow readback automatically lowers capture cadence without touching ecology.
 	if capture_us > 20000:
 		next_capture_us = maxi(next_capture_us, Time.get_ticks_usec() + 333333)
+
+func capture_rgb(viewport: Viewport) -> PackedByteArray:
+	if not native_checked:
+		native_checked = true
+		var descriptor: String = "res://native/neon_liveview.gdextension"
+		if OS.get_environment("NEONOCEAN_LIVE_NATIVE") == "1" and FileAccess.file_exists(descriptor):
+			if not ClassDB.class_exists("NeonLiveCaptureKernel"):
+				GDExtensionManager.load_extension(descriptor)
+			if ClassDB.class_exists("NeonLiveCaptureKernel"):
+				var kernel = ClassDB.instantiate("NeonLiveCaptureKernel")
+				if kernel != null and kernel.call("api_version") == 1:
+					native_kernel = kernel
+	if native_kernel != null:
+		var data: PackedByteArray = native_kernel.call("capture_rgb", viewport, width, height)
+		return data
+	var texture: ViewportTexture = viewport.get_texture()
+	if texture == null:
+		return PackedByteArray()
+	var image: Image = texture.get_image()
+	if image == null or image.is_empty():
+		return PackedByteArray()
+	# Letterbox to negotiated output; preserve original aspect ratio.
+	var ratio: float = minf(float(width) / image.get_width(), float(height) / image.get_height())
+	var w: int = clampi(int(round(image.get_width() * ratio)), 1, width)
+	var h: int = clampi(int(round(image.get_height() * ratio)), 1, height)
+	image.convert(Image.FORMAT_RGB8)
+	image.resize(w, h, Image.INTERPOLATE_BILINEAR)
+	if w != width or h != height:
+		var canvas: Image = Image.create(width, height, false, Image.FORMAT_RGB8)
+		canvas.fill(Color.BLACK)
+		canvas.blit_rect(image, Rect2i(0, 0, w, h), Vector2i(int((width-w)/2.0), int((height-h)/2.0)))
+		image = canvas
+	return image.get_data()
