@@ -577,8 +577,19 @@ static func life_summary(c:Dictionary,scale:int) -> Dictionary:
 	return {"stage":growth_stage(c),"ageScale":scale,"reproductionScale":minf(float(scale),MAX_REPRODUCTION_SCALE),"remainingLow":low,"remainingHigh":high,"referenceKind":"representative" if real_profile(c).is_empty() or AUDITED_REPRESENTATIVES.has(str(c.spec.id)) else "species_model","dietStage":"juvenile_mixed" if StageDiet.immature(c) and StageDiet.JUVENILE_STOCKS.has(c.spec.id) else "standard","ageEvidence":"source_context" if SOURCE_CONTEXT_AGES.has(c.spec.id) else "game_approximation","dietEvidence":"stage_proxy" if StageDiet.immature(c) and StageDiet.JUVENILE_STOCKS.has(c.spec.id) else "adult_proxy" if StageDiet.immature(c) else "standard","temperatureEvidence":"game_approximation"}
 
 static func size_factor(c: Dictionary) -> float:
-	var p := profile(c)
-	return lerpf(0.34, 1.0, clampf(float(c.age_seconds)/float(p[1]),0.0,1.0))*float(c.genome.size)
+	var p:=profile(c)
+	var maturity:=maxf(1.0,float(p[1]))
+	var full_growth:=maturity
+	var birth_fraction:=0.34
+	# Sexual maturity is not physical maturity. NOAA describes prolonged
+	# sperm whale growth, with full size near 30y female / 50y male.
+	# Render fractions remain art-scale proxies; no real kg or m asserted.
+	if c.spec.id=="sperm_whale":
+		var female:bool=c.get("sex","")=="female"
+		full_growth=(30.0 if female else 50.0)*YEAR_SECONDS
+		birth_fraction=0.37 if female else 0.25
+	var progress:=clampf(float(c.age_seconds)/maxf(1.0,full_growth),0.0,1.0)
+	return lerpf(birth_fraction,1.0,progress)*float(c.genome.size)
 
 static func color_for(c: Dictionary) -> Color:
 	var base := Color(str(c.spec.color))
