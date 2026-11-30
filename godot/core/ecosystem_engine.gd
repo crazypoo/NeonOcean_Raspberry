@@ -633,7 +633,7 @@ func update_water(sim) -> void:
 				oxygen_demand+=clampf(Balance.metabolism(c)*sqrt(Balance.biomass(c))*0.5,0.005,0.12)*float(c.spec.get("physiology",{}).get("oxygenDemandFactor",1.0))
 	var decomposed := 0.0
 	for item in detritus:
-		var amount := minf(float(item.amount),0.4)
+		var amount := minf(float(item.amount),0.4*habitat.scene_factor("recyclingFactor"))
 		item.amount-=amount
 		decomposed+=amount
 		balance.mineralize(self,amount,float(item.pos.y))
