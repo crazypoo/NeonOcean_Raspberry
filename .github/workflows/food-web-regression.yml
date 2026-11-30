@@ -11,6 +11,7 @@ on:
       - 'tests/test_world_migration.py'
       - 'services/device.py'
       - 'tests/test_food_web.py'
+      - 'tests/test_diet_edge_audit.py'
       - '.github/workflows/food-web-regression.yml'
   push:
     branches: [main]
@@ -24,6 +25,7 @@ on:
       - 'tests/test_world_migration.py'
       - 'services/device.py'
       - 'tests/test_food_web.py'
+      - 'tests/test_diet_edge_audit.py'
       - '.github/workflows/food-web-regression.yml'
   workflow_dispatch:
 permissions:
@@ -42,6 +44,7 @@ jobs:
       - name: Run focused Python protocol tests
         run: |
           python3 -m unittest discover -s tests -p test_food_web.py -v
+          python3 -m unittest discover -s tests -p test_diet_edge_audit.py -v
           python3 -m unittest discover -s tests -p test_ocean_catalog.py -v
           python3 -m unittest discover -s tests -p test_bootstrap.py -v
           python3 -m unittest discover -s tests -p test_worlds.py -v
