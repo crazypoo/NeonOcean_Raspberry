@@ -296,6 +296,8 @@ func biogenic_bed_case() -> void:
 	h.event="storm"
 	h.bed.step(sim,eco,h,86400.0)
 	check(h.bed.restore(h.bed.state()),"sediment budget survives storm erosion")
+	var catalog=h.Catalog.new()
+	check(catalog.load_catalog() and int(catalog.biome("indian_seagrass").seedPopulation.get("seagrass",0))==3,"seagrass preset actually seeds rooted plants")
 	
 func _initialize() -> void:
 	biogenic_bed_case()

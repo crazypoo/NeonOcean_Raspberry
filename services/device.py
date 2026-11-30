@@ -94,6 +94,21 @@ class Device(Scenes):
                 from .world_migration import ROUTES
                 route_count=sum(regional["biomeId"] in pair for pairs in ROUTES.values() for pair in pairs)
                 reply["regionalEnvironment"]=dict(regional,migrationRouteCount=route_count,iceNursery=ice_nursery,shoreNursery=shore_nursery,nurseryBroods=sum(b.get("nursery") in ("ice","shore") for b in l["broods"]),airRecovering=air_recovering,airSeeking=air_seeking,iceRestAvailable=profile["runtime"]["surfaceAccess"] and regional["seaIce"]>=0.25,model="provisional_game_environment",surfaceAccess=profile["runtime"]["surfaceAccess"],depthMin=lo,depthMax=hi,layers=layers,temperature=e["temperature"],salinity=e["salinity"],light=e["light"],phProxy=ph,currentX=current[0],currentY=current[1])
+                # Keep the detailed bounded grid in SQLite/render snapshots,
+                # not in the BLE status response. Older phones ignore additions.
+                habitat_reply=reply["regionalEnvironment"]
+                bed=habitat_reply.pop("bed",None)
+                if isinstance(bed,dict) and isinstance(bed.get("cells"),dict):
+                    cells=list(bed["cells"].values())
+                    habitat_reply["biogenicBed"]={
+                        "revision":1,"cellCount":len(cells),
+                        "reef":sum(float(c["reef"]) for c in cells),
+                        "sediment":sum(float(c["sediment"]) for c in cells),
+                        "grassCover":sum(float(c["grass"]) for c in cells)/48.0,
+                        "algaeCover":sum(float(c["algae"]) for c in cells)/48.0,
+                        "carbonate":bed["carbonate"],"suspended":bed["suspended"],
+                        "accreted":bed["accreted"],"dissolved":bed["dissolved"],
+                        "deposited":bed["deposited"],"resuspended":bed["resuspended"]}
             balance=data.get("balance")
             if isinstance(balance,dict) and isinstance(balance.get("stocks"),dict):
                 counts={}

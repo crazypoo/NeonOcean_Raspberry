@@ -3861,7 +3861,8 @@
         "seaIceFraction": 0
       },
       "seedPopulation": {
-        "seaweed": 6,
+        "seaweed": 3,
+        "seagrass": 3,
         "phytoplankton": 5,
         "zooplankton": 6,
         "shrimp": 6,
