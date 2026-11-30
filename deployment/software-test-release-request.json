@@ -1,0 +1,5 @@
+{
+  "channel": "hardware-test",
+  "tag": "software-v1.9.0-b9",
+  "notes": "## NeonOcean 1.9.0 (Build 9) — hardware test\n\n- NEON-MASTER ecology, life cycle, habitat, world identity, resource and communications updates.\n- Bounded simulation catch-up and diagnostic counters; ecology stock pressure indexing and sprite cache validation.\n- Redacted diagnostics for the updated iPhone companion.\n- Signed ARM64 application bundle; five-pool authoritative accounting is retained.\n\nFor controlled hardware testing only. Long-term ecology, full iOS and physical BLE/LAN/OTA rollback acceptance remain unverified. Back up all worlds before installation. This prerelease does not replace the stable latest channel. The build number is consumed on installation; a subsequent update must use a higher build."
+}
