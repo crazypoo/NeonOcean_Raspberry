@@ -557,7 +557,6 @@
       "california_sheephead",
       "queen_angelfish",
       "stoplight_parrotfish",
-      "powder_blue_tang",
       "regal_angelfish",
       "moorish_idol",
       "humphead_wrasse",
@@ -1591,8 +1590,7 @@
       "atlantic_sea_scallop"
     ],
     "crown_of_thorns": [
-      "coral",
-      "cold_water_coral"
+      "coral"
     ],
     "deep_sea_brittle_star": [],
     "sea_cucumber": [],
@@ -1998,7 +1996,8 @@
       "sea_urchin",
       "shrimp",
       "giant_tiger_prawn",
-      "northern_shrimp"
+      "northern_shrimp",
+      "crown_of_thorns"
     ],
     "garibaldi": [
       "zooplankton",
@@ -2397,6 +2396,7 @@
       "clownfish",
       "coral",
       "crab",
+      "crown_of_thorns",
       "giant_trevally",
       "hawksbill_turtle",
       "hermit_crab",
