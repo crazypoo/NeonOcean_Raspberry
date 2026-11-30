@@ -567,7 +567,8 @@ func _draw() -> void:
 	# Mineral structure is independent of living creature sprites and persists
 	# after a coral colony dies. The render mesh is bounded to 48 cells.
 	if scenes.preview.is_empty():
-		var regional:Dictionary=render_world.ecology.get("regional_environment",{})
+		# Reuse the normalized habitat view for both live objects and detached snapshots.
+		var regional:Dictionary=habitat
 		var bed:Dictionary=regional.get("bed",{})
 		for key in bed.get("cells",{}):
 			var patch:Dictionary=bed.cells[key]
