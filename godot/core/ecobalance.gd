@@ -436,7 +436,69 @@ const PROXY_STOCKS={"phytoplankton":"phyto","ice_algae":"phyto","marine_diatoms"
 static func proxy_stock(spec:Dictionary) -> String:
 	return str(PROXY_STOCKS.get(spec.id,""))
 static func structural_mass(c:Dictionary) -> float:
-	return biomass(c) if proxy_stock(c.spec).is_empty() else 0.0
+	return float(c.get("structural_mass",biomass(c))) if proxy_stock(c.spec).is_empty() else 0.0
+# Actual body mass is independent of render size and biological age.
+static func body_target(c:Dictionary) -> float:
+	if not proxy_stock(c.spec).is_empty():
+		return 0.0
+	var ratio:float=clampf(float(c.get("body_growth_target",0.35 if c.stage=="juvenile" else 0.85 if c.stage=="elder" else 1.0)),0.0,1.0)
+	return float(profile(c)[0])*float(c.genome.get("size",1.0))*ratio
+func body_growth(c:Dictionary,available:float,eco) -> float:
+	var current:=structural_mass(c)
+	var desired:=body_target(c)
+	var gain:=minf(maxf(0.0,desired-current),maxf(0.0,available)*0.25)
+	if gain>0.0:
+		c.structural_mass=current+gain
+		body_shadow.add("growth",gain)
+		body_shadow.add("digestFunding",gain)
+		# Export across the old five-pool boundary, internal in the shadow six-pool.
+		material.add("externalOutput",gain)
+	return gain
+func reduce_body(c:Dictionary,eco) -> void:
+	var current:=structural_mass(c)
+	var loss:=minf(maxf(0.0,current-body_target(c)),current*0.0001)
+	if loss<=0.0:
+		return
+	c.structural_mass=current-loss
+	body_shadow.add("shrinkage",loss)
+	body_shadow.add("recycledShrinkage",loss)
+	material.add("bodyInput",loss)
+	material.add("externalInput",loss)
+	eco.add_waste(c.pos,loss,"detritus",true)
+# Birth preflight uses existing parental digestive reserve and tissue above
+# a modeled safety floor. No partial payment on failure.
+func fund_birth(sim,parents:Array,mass:float) -> bool:
+	if mass<=0.0:
+		return true
+	var donors:Array=[]
+	var available:=0.0
+	for c in sim.creatures:
+		if parents.has(c.uuid) and float(c.health)>0.0:
+			var reserve:=maxf(0.0,float(c.get("digest_mass",0.0)))
+			var tissue:=maxf(0.0,structural_mass(c)-body_target(c)*0.65)
+			donors.append({"c":c,"reserve":reserve,"tissue":tissue})
+			available+=reserve+tissue
+	if available+0.000000001<mass:
+		return false
+	var remaining:=mass
+	for row in donors:
+		var c:Dictionary=row.c
+		var reserve:float=row.reserve
+		var from_reserve:=minf(remaining,reserve)
+		if from_reserve>0.0:
+			c.digest_mass=reserve-from_reserve
+			c.digest=float(c.get("digest",0.0))*(1.0-from_reserve/reserve)
+			material.add("digestOut",from_reserve)
+			material.add("externalOutput",from_reserve)
+			body_shadow.add("digestFunding",from_reserve)
+			remaining-=from_reserve
+		var from_body:=minf(remaining,float(row.tissue))
+		if from_body>0.0:
+			c.structural_mass=structural_mass(c)-from_body
+			body_shadow.add("shrinkage",from_body)
+			body_shadow.add("parentTransfer",from_body)
+			remaining-=from_body
+	return true
 static func structural_total(creatures:Array) -> float:
 	var total:=0.0
 	for c in creatures:
@@ -634,6 +696,7 @@ func digest(c: Dictionary,eco=null) -> float:
 	c.digest_mass=maxf(0.0,mass-used)
 	material.add("digestOut",used)
 	if eco!=null and eco.environment_enabled:
+		used-=body_growth(c,used,eco)
 		mineralize(eco,used*0.2,float(c.pos.y))
 		material.add("respired",used*0.8)
 		material.add("externalOutput",used*0.8)

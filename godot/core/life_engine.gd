@@ -722,10 +722,13 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			dead.append(c.uuid)
 			record_death(sim,c,death_reason(c,age>=lifespan,sim.ecology))
 			continue
-		var previous_mass:=Balance.structural_mass(c)
+		# Freeze legacy mass before a stage change; actual tissue is resource-funded.
+		if not c.has("structural_mass"):
+			c.structural_mass=Balance.structural_mass(c)
 		c.stage = "juvenile" if age<float(p[1]) else ("elder" if age>=lifespan*0.8 else "adult")
-		var mass_delta:=Balance.structural_mass(c)-previous_mass
-		sim.ecology.balance.body_shadow.add("growth" if mass_delta>=0.0 else "shrinkage",absf(mass_delta))
+		c.body_growth_target=minf(0.85 if c.stage=="elder" else 1.0,size_factor(c)/maxf(0.001,float(c.genome.size)))
+		if mode=="natural":
+			sim.ecology.balance.reduce_body(c,sim.ecology)
 		var growth:=growth_stage(c)
 		c.growth_phase=growth
 		if growth!=previous_growth:

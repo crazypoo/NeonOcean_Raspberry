@@ -161,9 +161,20 @@ func _spawn_individual(spec: Dictionary, pos: Vector2, dir: float, parents: Arra
 # the entire batch before this synchronous commit phase.
 func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[],genome:Dictionary={},generation:int=0) -> Dictionary:
 	var c := {"id": next_id, "spec": spec, "pos": pos, "vel": Vector2.ZERO if Behavior.ANCHORED.has(spec.shape) else Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 82.0, "last_expression": -10.0, "offscreen_dt": 0.0, "last_action": -100.0, "action": "cruise"}
+	# Inherited genome is already chosen; birth preflight must occur before
+	# assigning UUIDs or changing lineage/parent child lists.
+	if life.mode=="natural" and not parents.is_empty():
+		var prospective:Dictionary={"spec":spec,"stage":"juvenile","genome":genome}
+		var cost:=Ecology.Balance.structural_mass(prospective)
+		if not ecology.balance.fund_birth(self,parents,cost):
+			return {}
 	next_id += 1
 	life.register(c,parents,genome,generation)
-	ecology.balance.body_shadow.add("births" if not parents.is_empty() else "founders",Ecology.Balance.structural_mass(c))
+	c.structural_mass=Ecology.Balance.structural_mass(c)
+	c.body_growth_target=0.35 if not parents.is_empty() else 1.0
+	ecology.balance.body_shadow.add("births" if not parents.is_empty() else "founders",float(c.structural_mass))
+	if life.mode!="natural" and not parents.is_empty():
+		ecology.balance.body_shadow.add("unfundedBirth",float(c.structural_mass))
 	creatures.append(c)
 	return c
 
@@ -198,10 +209,9 @@ func apply_installed_species(specs: Dictionary) -> void:
 			if c.spec.id == sid:
 				found = true
 				if custom_habitat_allows(spec):
-					var previous_mass:=Ecology.Balance.structural_mass(c)
+					if not c.has("structural_mass"):
+						c.structural_mass=Ecology.Balance.structural_mass(c)
 					c.spec = spec
-					var delta:=Ecology.Balance.structural_mass(c)-previous_mass
-					ecology.balance.body_shadow.add("growth" if delta>=0.0 else "shrinkage",absf(delta))
 		if world_ready and bootstrap_config.is_empty() and not spec.has("habitat") and not found and not installed_specs.has(sid) and not population_managed.has(sid):
 			_spawn_species(spec)
 	installed_specs = specs.duplicate(true)
