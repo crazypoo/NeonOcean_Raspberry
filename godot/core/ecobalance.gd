@@ -982,16 +982,24 @@ func six_pool_gate(creatures:Array,nutrients:float,waste:float) -> Dictionary:
 	var tolerance:float=maxf(0.005,maxf(absf(input),absf(output))*1e-8)
 	var pool_tolerance:float=maxf(0.002,maxf(float(five.digestIn),maxf(float(five.gutIn),float(five.mineralIn)))*1e-8)
 	var pool_max:=0.0
+	var pool_checks:Dictionary={}
 	for key in ["digest","gut","mineral"]:
-		pool_max=maxf(pool_max,absf(float(five[key+"Current"])-(float(five[key+"Opening"])+float(five[key+"In"])-float(five[key+"Out"]))))
+		var delta:=float(five[key+"Current"])-(float(five[key+"Opening"])+float(five[key+"In"])-float(five[key+"Out"]))
+		pool_max=maxf(pool_max,absf(delta))
+		pool_checks[key]={"residual":delta,"tolerance":maxf(0.002,float(five[key+"In"])*1e-8)}
 	var resource:Dictionary=ledger.snapshot()
 	var stock_residual:=stock_total()-(float(resource.stockOpening)+float(resource.stockAdded)-float(resource.stockRemoved))
 	var waste_residual:=waste-(float(resource.detritusOpening)+float(resource.detritusAdded)-float(resource.detritusScavenged)-float(resource.detritusMineralized)-float(resource.detritusOverflow))
 	var errors:Array=[residual,float(five.residual),float(body.residual),float(shadow.transferMismatch),float(shadow.unclassifiedGrowth),float(shadow.unclassifiedShrinkage),unclassified_death,stock_residual,waste_residual]
+	pool_checks["stock"]={"residual":stock_residual,"tolerance":maxf(0.001,float(resource.stockAdded)*1e-8)}
+	pool_checks["detritus"]={"residual":waste_residual,"tolerance":maxf(0.001,float(resource.detritusAdded)*1e-8)}
+	pool_checks["five"]={"residual":float(five.residual),"tolerance":maxf(0.005,float(five.externalInput)*1e-8)}
 	var passed:bool=pool_max<=pool_tolerance and input>=-tolerance and output>=-tolerance
+	for row in pool_checks.values():
+		passed=passed and is_finite(float(row.residual)) and absf(float(row.residual))<=float(row.tolerance)
 	for error in errors:
 		passed=passed and is_finite(float(error)) and absf(float(error))<=tolerance
-	return {"opening":shadow.opening,"input":input,"output":output,"current":shadow.current,"residual":residual,"tolerance":tolerance,"poolTolerance":pool_tolerance,"poolMaxResidual":pool_max,"stockResidual":stock_residual,"detritusResidual":waste_residual,"fiveResidual":five.residual,"bodyResidual":body.residual,"transferMismatch":shadow.transferMismatch,"unclassifiedGrowth":shadow.unclassifiedGrowth,"unclassifiedShrinkage":shadow.unclassifiedShrinkage,"unclassifiedDeath":unclassified_death,"explicitDeathExport":body.explicitDeathExport,"passed":passed,"mode":"parallel_calibration"}
+	return {"opening":shadow.opening,"input":input,"output":output,"current":shadow.current,"residual":residual,"tolerance":tolerance,"poolTolerance":pool_tolerance,"poolMaxResidual":pool_max,"stockResidual":stock_residual,"detritusResidual":waste_residual,"fiveResidual":five.residual,"bodyResidual":body.residual,"transferMismatch":shadow.transferMismatch,"unclassifiedGrowth":shadow.unclassifiedGrowth,"unclassifiedShrinkage":shadow.unclassifiedShrinkage,"unclassifiedDeath":unclassified_death,"explicitDeathExport":body.explicitDeathExport,"poolChecks":pool_checks,"passed":passed,"mode":"parallel_calibration"}
 func state() -> Dictionary:
 	return {"oxygenFlow":oxygen_flow.duplicate(true),"bodyShadow":body_shadow.snapshot(),"materialLedger":material.snapshot(),"parasiteStages":{"eggs":parasite_eggs,"larvae":parasite_larvae,"attached":parasite_attached,"cleaned":parasite_cleaned},"resourceLedger":ledger.snapshot(),"stocks":stocks.duplicate(true),"clock":clock,"production":production,"recycling":recycling,"consumed":consumed,"respiration":respiration,"stockImported":stock_imported,"importWindow":import_window,"importUsed":import_used,"fecalMass":fecal_mass,"excretions":excretions,"immigrants":immigrants,"lastMigration":last_migration,"lastSample":last_sample,"history":history.duplicate(true),"extinct":extinct.duplicate(true),"deathCauses":deaths.duplicate(true),"diseaseCases":disease_cases,"hazardKind":hazard_kind,"hazardUntil":hazard_until,"hazardCount":hazard_count}
 func restore(d: Dictionary) -> bool:

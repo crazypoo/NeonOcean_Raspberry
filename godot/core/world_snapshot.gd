@@ -76,7 +76,7 @@ static func current_trophic_candidates(sim) -> Dictionary:
 	if sim.life.mode=="view" or not sim.ecology.predation_enabled or sim.ecology.combat.intensity<=0:
 		return rows
 	for predator in sim.creatures:
-		if float(predator.health)<=0.0:
+		if float(predator.health)<=0.0 or (sim.life.mode=="natural" and not sim.ecology.Balance.proxy_stock(predator.spec).is_empty()):
 			continue
 		var allowed:Array=[]
 		for prey in sim.creatures:

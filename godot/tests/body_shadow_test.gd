@@ -56,6 +56,12 @@ func _initialize() -> void:
 		eco.balance.digest(actual,eco)
 	var gate:Dictionary=eco.balance.six_pool_gate([actual],eco.nutrients,eco.waste_total())
 	ok=ok and gate.passed and absf(float(gate.residual))<0.000001 and eco.balance.structural_mass(actual)>0.35
+	# A 0.002 stock imbalance is below the aggregate 0.005 threshold but
+	# exceeds the stock-specific 0.001 restore tolerance.
+	eco.balance.stocks.phyto+=0.002
+	var small_error:Dictionary=eco.balance.six_pool_gate([actual],eco.nutrients,eco.waste_total())
+	ok=ok and not small_error.passed and absf(float(small_error.poolChecks.stock.residual)-0.002)<0.000001
+	eco.balance.stocks.phyto-=0.002
 	# Inject an unclassified but internally balanced body growth. The old
 	# reconciliation can still balance; the strict gate must fail.
 	actual.structural_mass=float(actual.structural_mass)+0.2
@@ -64,7 +70,11 @@ func _initialize() -> void:
 	ok=ok and not bad.passed and absf(float(bad.unclassifiedGrowth)-0.2)<0.000001 and absf(float(bad.residual)-0.2)<0.000001
 	# Actual lifecycle death, not an inferred 65/35 split from cause alone.
 	var sim=Sim.new()
-	ok=ok and sim.setup(42,false)
+	var setup_ok:bool=sim.setup(42,false)
+	ok=ok and setup_ok
+	if not setup_ok:
+		quit(1)
+		return
 	sim.life.set_mode("natural")
 	var prey:Dictionary=sim._spawn_individual(sim.bundled_region_specs["neon_fish"],Vector2(640,320),1.0)
 	var pred:Dictionary=sim._spawn_individual(sim.bundled_region_specs["shark"],Vector2(660,320),1.0)
