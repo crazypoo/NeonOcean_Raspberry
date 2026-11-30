@@ -50,7 +50,7 @@ class Device(Scenes):
             # arbitrary health JSON (which may contain custom scene identifiers).
             performance=result.get("performance",{})
             if performance.get("stale") is False:
-                result["engine"]={k:performance[k] for k in ("fps","memoryBytes","savedAt","saveErrors","saveDurationMs","timestamp") if k in performance}
+                result["engine"]={k:performance[k] for k in ("fps","memoryBytes","savedAt","saveErrors","saveDurationMs","timestamp","quality") if k in performance}
             return result
         context=self.worlds.context() if self.worlds is not None else {}
         if context and os.getenv("NEONOCEAN_WORLD_ID",context["worldId"])!=context["worldId"]:
