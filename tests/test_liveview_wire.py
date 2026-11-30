@@ -1,5 +1,5 @@
 import unittest
-from services.liveview_wire import validate, candidate, offer_payload
+from services.liveview_wire import validate, candidate, offer_payload, LiveWireError
 from services.liveview import LiveTestService
 
 SID="00000000-0000-4000-8000-000000000001"
@@ -26,6 +26,21 @@ class LiveWireTests(unittest.TestCase):
             with self.assertRaises(ValueError): candidate(value)
         with self.assertRaises(ValueError): candidate(HOST,"192.168.1.5")
 
+    def test_compatible_sdp_and_mdns(self):
+        compatible=OFFER.replace("H264/90000","h264/90000").replace("c=IN IP4 0.0.0.0","c=IN IP6 ::")
+        self.assertEqual(offer_payload(compatible),102)
+        name="12345678-1234-1234-1234-123456789abc.local"
+        mdns=HOST.replace("192.168.1.4",name)
+        self.assertEqual(candidate(mdns),mdns)
+        self.assertEqual(candidate(mdns,"192.168.1.4",lambda _: "192.168.1.4"),HOST)
+        with self.assertRaisesRegex(LiveWireError,"ice_address_mismatch"):
+            candidate(mdns,"192.168.1.4",lambda _: "192.168.1.5")
+        with self.assertRaisesRegex(LiveWireError,"ice_mdns_resolution_required"):
+            candidate(mdns,"192.168.1.4")
+        with self.assertRaisesRegex(LiveWireError,"sdp_h264_profile_required"):
+            offer_payload(OFFER.replace("42e01f","64001f"))
+        with self.assertRaises(LiveWireError):
+            validate({"op":"check_ice","version":1,"sessionId":SID})
     def test_envelope(self):
         for seq in (True,0,65):
             with self.assertRaises(ValueError):
