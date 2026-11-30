@@ -14,3 +14,5 @@ Phase A: shared projected habitat profile and local layer evaluation. All temper
 | 028 | planned | Column physics |
 | 029 | planned | Event history |
 | 030 | implementing | 5400 runtime cases, boundary and signed resource regression |
+
+Phase B (026–027): reader-first iOS optional multi-reason diagnostic and advisory whole-world policy-impact preview. Existing species grouped by ID and risk count, no individual deletion. Target policy confirmation uses current world/revision fence. Unknown reason/risk codes remain readable; structural payload bounds retained. Device emits local temperature, salinity, depth, oxygen/light indices, projected tolerable ranges and preferred temperature. Recommendations sorted by modeled temperature fit with stable ID tie-break. Added Godot and Swift fixtures. Runtime verification pending; preview is a point-in-time advisory, not an atomic guarantee of later environmental conditions.

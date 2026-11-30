@@ -95,6 +95,15 @@ func _initialize() -> void:
 				check(sim.habitat_reason("emperor_penguin","fantasy")=="ok","fantasy manual admission")
 				check(sim.habitat_recommendations("emperor_penguin").has("southern_ice"),"polar recommendation")
 				check(sim.habitat_reason("hawaiian_monk_seal","strict")=="ok","formerly missing Pacific seal")
+				var preview:Dictionary=sim.population_policy_impact()
+				check(preview.has("strict") and preview.has("free") and preview.has("fantasy"),"preview all policies")
+				var polar:Dictionary=sim.population_definitions()["emperor_penguin"]
+				var diagnostic:Dictionary=sim.population_habitat_diagnostic(polar,"region_mismatch")
+				check(diagnostic.reasons.has("region_mismatch") and diagnostic.reasons.has("temperature_high") and diagnostic.risk=="high","multiple diagnostic reasons")
+				var count:int=sim.creatures.size()
+				var preview_revision:int=sim.population_revision
+				check(sim.population_set_policy({"policy":"fantasy","request":"00000000-0000-4000-8000-000000000004","revision":preview_revision}).ok,"policy switch")
+				check(sim.population_set_policy({"policy":"strict","request":"00000000-0000-4000-8000-000000000005","revision":sim.population_revision}).ok and sim.creatures.size()==count,"strict never removes creatures")
 			if biome.id=="atlantic_reef":
 				sim.ecology.temperature=27.0
 				var candidate:Dictionary={"spec":sim.population_definitions()["clownfish"],"pos":Vector2(640,350),"health":100.0,"satiety":90.0}

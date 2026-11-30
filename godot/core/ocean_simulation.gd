@@ -260,6 +260,7 @@ func habitat_spawn_layer(spec:Dictionary,y:float,allow_thermal_risk:bool=false) 
 
 func habitat_recommendations(sid:String) -> Array:
 	var result:Array=[]
+	var scores:Dictionary={}
 	var spec:Dictionary=installed_specs.get(sid,bundled_region_specs.get(sid,{}))
 	if spec.is_empty():
 		return result
@@ -293,7 +294,8 @@ func habitat_recommendations(sid:String) -> Array:
 		var layer:Dictionary=probe.best_layer(spec,thermal,(float(spec.min_y)+float(spec.max_y))*0.5,t,salt,90.0,float(env.light),false)
 		if not layer.is_empty():
 			result.append(biome)
-	result.sort()
+			scores[biome]=float(layer.score)
+	result.sort_custom(func(a,b): return str(a)<str(b) if is_equal_approx(float(scores[a]),float(scores[b])) else float(scores[a])<float(scores[b]))
 	return result
 
 # Single source of truth for manual admission and its diagnostic. Automatic
@@ -388,6 +390,45 @@ func population_set_policy(cmd:Dictionary) -> Dictionary:
 		population_receipts.erase(population_receipts.keys()[0])
 	return reply
 
+# Advisory read-only policy preview, grouped by species for the bounded wire reply.
+# It includes existing animals on every catalog page, not only listed species.
+func population_policy_impact() -> Dictionary:
+	var impact:Dictionary={"strict":{},"free":{},"fantasy":{}}
+	var reasons_by_species:Dictionary={}
+	for c in creatures:
+		var sid:String=str(c.spec.id)
+		if not reasons_by_species.has(sid):
+			var by_policy:Dictionary={}
+			for policy in HABITAT_POLICIES:
+				by_policy[policy]=habitat_reason(sid,policy)
+			reasons_by_species[sid]=by_policy
+		for policy in HABITAT_POLICIES:
+			var current:Dictionary=ecology.habitat.local_assessment(c.spec,Ecology.Balance.thermal_bounds(c,policy),float(c.pos.y),ecology.temperature,ecology.salinity,ecology.oxygen,ecology.light)
+			var hard:Array=current.hard.duplicate()
+			if c.action in ["surface","nursery"] and ecology.habitat.has_surface():
+				hard.erase("depth_mismatch") # a transient breathing/nursery route is not residence
+			if reasons_by_species[sid][policy]!="ok" or not hard.is_empty() or not current.risks.is_empty():
+				impact[policy][sid]=int(impact[policy].get(sid,0))+1
+	return impact
+
+func population_habitat_diagnostic(spec:Dictionary,reason:String) -> Dictionary:
+	if spec.is_empty():
+		return {}
+	var thermal:=Ecology.Balance.thermal_bounds({"spec":spec},"strict")
+	var y:float=(float(spec.min_y)+float(spec.max_y))*0.5
+	var a:=habitat_spawn_layer(spec,y,habitat_policy=="fantasy" and Ecology.FoodWeb.DIET.has(spec.id))
+	if a.is_empty():
+		a=ecology.habitat.local_assessment(spec,thermal,y,ecology.temperature,ecology.salinity,ecology.oxygen,ecology.light)
+	var reasons:Array=[]
+	if reason!="ok":
+		reasons.append(reason)
+	for r in a.hard+a.risks:
+		if not reasons.has(r):
+			reasons.append(r)
+	var p:Dictionary=a.profile
+	var risk: String="high" if reason!="ok" or not a.hard.is_empty() else "warning" if not reasons.is_empty() else "none"
+	return {"reasons":reasons,"risk":risk,"current":a.current,"ranges":{"temperatureC":p.temperatureC,"preferredTemperatureC":p.preferredTemperatureC,"salinityPSU":p.salinityPSU,"depthMeters":p.depthMeters,"oxygenIndex":[40.0,100.0],"lightIndex":[0.0,1.0]}}
+
 func population_catalog(after:String="") -> Dictionary:
 	var definitions:=population_definitions()
 	var counts:Dictionary={}
@@ -411,6 +452,9 @@ func population_catalog(after:String="") -> Dictionary:
 			break
 		var reason:String=population_admission(sid)
 		var row:Dictionary={"id":sid,"count":int(counts.get(sid,0)),"available":reason=="ok","managed":population_managed.has(sid),"habitatReason":reason,"recommendedBiomes":habitat_recommendations(sid)}
+		var spec:Dictionary=definitions.get(sid,{})
+		if not spec.is_empty():
+			row.habitatDiagnostic=population_habitat_diagnostic(spec,reason)
 		if reason=="ok" and habitat_policy=="fantasy" and Ecology.FoodWeb.DIET.has(sid):
 			var risk:String=habitat_reason(sid,"free")
 			if risk in ["temperature_low","temperature_high"]:
@@ -419,7 +463,7 @@ func population_catalog(after:String="") -> Dictionary:
 		if name is String and not name.is_empty():
 			row.displayName=name
 		rows.append(row)
-	return {"ok":true,"revision":population_revision,"capacity":life.available(self),"species":rows,"next":next,"habitatPolicy":habitat_policy,"habitatBiome":ecology.biome_id if not ecology.biome_id.is_empty() else "legacy","habitatTemperature":ecology.temperature}
+	return {"ok":true,"revision":population_revision,"capacity":life.available(self),"species":rows,"next":next,"habitatPolicy":habitat_policy,"habitatBiome":ecology.biome_id if not ecology.biome_id.is_empty() else "legacy","habitatTemperature":ecology.temperature,"policyImpact":population_policy_impact()}
 
 func population_list(sid:String,after:String="") -> Dictionary:
 	var candidates:Array[Dictionary]=[]
@@ -944,7 +988,7 @@ func tick(dt: float = STEP) -> void:
 				if p.distance_to(ecology.habitat.ice_rest_target(c))<30.0:
 					c.energy=minf(100.0,float(c.energy)+local_dt*0.5)
 		# Environmental steering never overrides urgent surface, escape or parental care.
-		if life.mode!="view" and ecology.environment_enabled and ecology.habitat.active() and not anchored and not offscreen and c.action=="cruise" and bool(c.get("environment_risk",false)):
+		if life.mode!="view" and ecology.environment_enabled and ecology.habitat.active() and not anchored and not offscreen and c.action=="cruise" and bool(c.get("environment_risk",false)) and (decision_tick+index)%6==0:
 			var safe_layer:=habitat_spawn_layer(spec,p.y,false)
 			if not safe_layer.is_empty() and absf(float(safe_layer.y)-p.y)>8.0:
 				desired.y=clampf((float(safe_layer.y)-p.y)*0.5,-speed,speed)

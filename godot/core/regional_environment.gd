@@ -95,6 +95,14 @@ func salinity_at(y:float,base:float) -> float:
 	var f:=clampf((y-SURFACE_Y)/(BOTTOM_Y-SURFACE_Y),0.0,1.0)
 	return clampf(base+(f-0.5)*span*0.25,0.0,45.0)
 
+static func safe_range(value:Variant,fallback:Array) -> Array:
+	if not value is Array or value.size()!=2:
+		return fallback
+	for v in value:
+		if not (v is int or v is float) or not is_finite(float(v)):
+			return fallback
+	return value if float(value[0])<=float(value[1]) else fallback
+
 func habitat_profile(spec:Dictionary,thermal:Array) -> Dictionary:
 	var declared:Variant=spec.get("habitat")
 	var custom:bool=declared is Dictionary
@@ -102,8 +110,8 @@ func habitat_profile(spec:Dictionary,thermal:Array) -> Dictionary:
 	var hi:float=thermal[1]
 	var margin:float=(hi-lo)*0.2
 	var band:Array=[float(spec.get("min_y",SURFACE_Y)),float(spec.get("max_y",BOTTOM_Y))]
-	var salt:Array=declared.get("salinityPSU",[30.0,40.0]) if custom else [30.0,40.0]
-	var depth_span:Array=declared.get("depthMeters",[0.0,11000.0]) if custom else [depth(band[0]),depth(band[1])]
+	var salt:Array=safe_range(declared.get("salinityPSU"),[30.0,40.0]) if custom else [30.0,40.0]
+	var depth_span:Array=safe_range(declared.get("depthMeters"),[0.0,11000.0]) if custom else [depth(band[0]),depth(band[1])]
 	var sid:String=str(spec.id)
 	return {"temperatureC":[lo,hi],"preferredTemperatureC":[lo+margin,hi-margin],"salinityPSU":salt,"depthMeters":depth_span,"activityY":band,"airRequired":Behavior.BREATHERS.has(spec.shape),"lightRequired":spec.shape in ["phyto","seaweed"],"nursery":"ice" if ICE_NURSERY.has(sid) else "shore" if SHORE_NURSERY.has(sid) else "water","evidence":"signed_author_model" if custom else "game_approximation"}
 
