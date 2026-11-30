@@ -1,5 +1,5 @@
-"""Opt-in test-pattern peer. All public methods run on the existing GLib owner.
-No Godot capture, remote ICE service, audio, or persistent credentials.
+"""Opt-in LAN test/viewport peer; GLib owns signaling, bounded workers own frame IPC.
+No remote ICE service, audio, or persistent credentials.
 """
 import os
 import time
@@ -82,7 +82,9 @@ class LiveTestService:
             # Keep a single retiring pipeline fence. No second encoder until released.
             def retire():
                 try:
-                    peer["pipeline"].set_state(self.Gst.State.NULL)
+                    if peer["pipeline"].set_state(self.Gst.State.NULL)==self.Gst.StateChangeReturn.FAILURE:
+                        logging.error("LIVEVIEW pipeline NULL transition failed; admission remains fenced")
+                        return
                     worker=peer.get("feederThread")
                     if worker is not None:
                         worker.join(timeout=2)
@@ -447,13 +449,14 @@ class LiveTestService:
                         buf=Gst.Buffer.new_allocate(None,len(raw),None)
                         buf.fill(0,raw)
                         clock=pipe.get_clock()
-                        if clock is None:
-                            continue
-                        pts=max(last_pts+1,clock.get_time()-pipe.get_base_time(),0)
-                        buf.pts=pts
+                        base=pipe.get_base_time()
+                        if clock is not None and base not in (0,Gst.CLOCK_TIME_NONE):
+                            pts=max(last_pts+1,clock.get_time()-base,0)
+                            buf.pts=pts
+                            last_pts=pts
+                        # Otherwise appsrc do-timestamp supplies time when its clock is available.
                         buf.dts=Gst.CLOCK_TIME_NONE
                         buf.duration=Gst.SECOND//capture.fps
-                        last_pts=pts
                         if stop.is_set():
                             break
                         if appsrc.emit("push-buffer",buf)!=Gst.FlowReturn.OK:
