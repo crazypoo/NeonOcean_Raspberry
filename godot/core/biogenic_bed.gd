@@ -74,23 +74,23 @@ func step(sim,eco,habitat,dt:float) -> void:
 		var living:Dictionary=input.get(key,{"reef":0.0,"grass":0.0,"algae":0.0})
 		# Accretion and erosion move finite carbonate between compartments.
 		# Skeleton persists after death; erosion and dissolution are gradual.
-		var erosion:=minf(float(row.reef),dt*0.000004*(3.0 if storm else 1.0)*(1.0+(1.0-quality)*4.0))
+		var erosion:=minf(float(row.reef),dt*0.000004*habitat.scene_factor("erosionFactor")*(3.0 if storm else 1.0)*(1.0+(1.0-quality)*4.0))
 		row.reef=float(row.reef)-erosion
 		carbonate+=erosion
 		dissolved+=erosion
-		var growth:=minf(carbonate,minf(CELL_LIMIT-float(row.reef),dt*0.000025*minf(2.0,float(living.reef))))
+		var growth:=minf(carbonate,minf(CELL_LIMIT-float(row.reef),dt*0.000025*habitat.scene_factor("reefGrowthFactor")*minf(2.0,float(living.reef))))
 		row.reef=float(row.reef)+growth
 		carbonate-=growth
 		accreted+=growth
 		# Shoot and canopy coverage are dimensionless geometric indices.
 		# Only rooted seagrass stabilizes sediment; kelp/seaweed are not roots.
-		row.grass=move_toward(float(row.grass),clampf(float(living.grass)*0.5,0.0,1.0),dt*(0.00001 if float(living.grass)>0.0 else 0.00004))
-		row.algae=move_toward(float(row.algae),clampf(float(living.algae)*0.5,0.0,1.0),dt*(0.00002 if float(living.algae)>0.0 else 0.00006))
-		var erosion_sed:=minf(float(row.sediment),dt*0.00002*(4.0 if storm else 1.0)*(1.0-0.85*float(row.grass)))
+		row.grass=move_toward(float(row.grass),clampf(float(living.grass)*0.5,0.0,1.0),dt*(0.00001*habitat.scene_factor("vegetationGrowthFactor") if float(living.grass)>0.0 else 0.00004*habitat.scene_factor("erosionFactor")))
+		row.algae=move_toward(float(row.algae),clampf(float(living.algae)*0.5,0.0,1.0),dt*(0.00002*habitat.scene_factor("vegetationGrowthFactor") if float(living.algae)>0.0 else 0.00006*habitat.scene_factor("erosionFactor")))
+		var erosion_sed:=minf(float(row.sediment),dt*0.00002*habitat.scene_factor("erosionFactor")*(4.0 if storm else 1.0)*(1.0-0.85*float(row.grass)))
 		row.sediment=float(row.sediment)-erosion_sed
 		suspended+=erosion_sed
 		resuspended+=erosion_sed
-		var trap:=minf(suspended,minf(CELL_LIMIT-float(row.sediment),dt*0.00005*float(row.grass)))
+		var trap:=minf(suspended,minf(CELL_LIMIT-float(row.sediment),dt*0.00005*habitat.scene_factor("sedimentTrapFactor")*float(row.grass)))
 		row.sediment=float(row.sediment)+trap
 		suspended-=trap
 		deposited+=trap
