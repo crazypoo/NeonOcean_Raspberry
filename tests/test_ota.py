@@ -176,6 +176,43 @@ class OTATests(unittest.TestCase):
             with self.assertRaises(PackError):
                 validate_spec(wrong,wrong["id"])
 
+    def test_v2_nursery_and_seasonal_profiles(self):
+        from services.neonpack import validate_spec
+        life={"maturityDays":30,"lifespanDays":365,"gestationDays":3,"interBirthDays":30}
+        rep={"kind":"egg","habitat":"deep","offspring":[1,2],"parentalCare":0.7,"singleEpisode":False,"protandry":False,"seasonMask":5,"eggIncubation":"father"}
+        habitat={"biomes":["indian_deep"],"temperatureC":[2,10],"salinityPSU":[30,40],"depthMeters":[200,1000]}
+        spec=dict(self.spec,lifecycle=life,reproduction=rep,habitat=habitat)
+        path=self.pack("2.0.5",spec=spec)
+        self.assertEqual(verify_pack(path,self.pub)["spec"],spec)
+        self.install(path)
+        for change in ({"seasonMask":0},{"seasonMask":16},{"seasonMask":True},{"eggIncubation":"unknown"},{"habitat":"ice"},{"habitat":"freshwater"}):
+            with self.subTest(change=change),self.assertRaises(PackError):
+                validate_spec(dict(spec,reproduction=dict(rep,**change)),spec["id"])
+        with self.assertRaises(PackError):
+            validate_spec(dict(spec,habitat=dict(habitat,depthMeters=[0,150])),spec["id"])
+        with self.assertRaises(PackError):
+            validate_spec(dict(spec,reproduction=dict(rep,habitat="water")),spec["id"])
+
+    def test_v2_scene_ecology_signed_install(self):
+        from services.scene_schema import validate_scene, patch_scene
+        scene=json.loads(Path("godot/data/scenes.json").read_text())[0]
+        scene["id"]="authored_ecology"
+        legacy=dict(scene)
+        scene=dict(scene,schemaVersion=2,ecology={"lightFactor":1.1,"currentFactor":0.8,"reefGrowthFactor":1.5,"sedimentTrapFactor":1.2,"vegetationGrowthFactor":1.1,"erosionFactor":0.7,"primaryProductionFactor":1.2,"recyclingFactor":0.9,"foodWebFactor":1.1})
+        source=self.root/"scene.json"
+        source.write_text(json.dumps(scene))
+        path=self.root/"scene.neonpack"
+        build(source,path,self.key,self.pub,"2.0.0",package_type="scene")
+        self.assertEqual(verify_pack(path,self.pub)["spec"],scene)
+        with zipfile.ZipFile(path) as z:
+            manifest=json.loads(z.read("manifest.json"))
+            self.assertEqual((manifest["schemaVersion"],manifest["minEngineVersion"]),(2,"2.0.0"))
+        self.install(path)
+        self.assertEqual(patch_scene(scene,{"schemaVersion":1}),legacy)
+        for key,value in [("lightFactor",0),("currentFactor",True),("reefGrowthFactor",3),("foodWebFactor",2)]:
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                validate_scene(dict(scene,ecology=dict(scene["ecology"],**{key:value})))
+
     def test_signed_package_and_payload_tamper(self):
         path = self.pack()
         record = verify_pack(path, self.pub)
