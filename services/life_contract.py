@@ -24,3 +24,31 @@ def validate_life_extensions(row):
     for key in ("companion_seconds","reproductive_ready_at","age_at_death","age_at_removal"):
         if key in row and not numeric(row[key],0,1e15): raise ValueError("life time")
 
+
+
+STOCK_KEYS=frozenset(("phyto","zoo","krill","seaweed","forage","benthos"))
+def validate_life_summary(row):
+    """Derived wire metadata. Missing additions are valid for older saves."""
+    if not isinstance(row,dict): raise ValueError("life summary")
+    if row.get("stage") not in ("juvenile","subadult","adult","elder"):
+        raise ValueError("summary stage")
+    scale=row.get("ageScale")
+    if not numeric(scale,1,365) or int(scale)!=scale or not numeric(row.get("reproductionScale"),1,30) or row["reproductionScale"]!=min(30,scale):
+        raise ValueError("summary clocks")
+    low,high=row.get("remainingLow"),row.get("remainingHigh")
+    if not numeric(low,0,1e15) or not numeric(high,low,1e15):
+        raise ValueError("summary lifetime")
+    for key,allowed in (
+        ("referenceKind",("representative","species_model")),
+        ("dietStage",("standard","juvenile_mixed")),
+        ("ageEvidence",("source_context","game_approximation")),
+        ("dietEvidence",("stage_proxy","adult_proxy","standard")),
+        ("temperatureEvidence",("game_approximation",))):
+        if key in ("referenceKind","dietStage") or key in row:
+            if row.get(key) not in allowed: raise ValueError("summary "+key)
+    if "stageFoodStocks" in row:
+        values=row["stageFoodStocks"]
+        if not isinstance(values,list) or len(values)>6 or any(not isinstance(v,str) or v not in STOCK_KEYS for v in values) or len(set(values))!=len(values):
+            raise ValueError("summary stock keys")
+    if "stageHuntAllowed" in row and type(row["stageHuntAllowed"]) is not bool:
+        raise ValueError("summary hunting flag")
