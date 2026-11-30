@@ -54,6 +54,9 @@ class SceneTests(unittest.TestCase):
         self.assertTrue(self.scenes.command({"op":"population_catalog"})["ok"])
         self.assertTrue(self.scenes.command({"op":"population_catalog","after":"orca"})["ok"])
         self.assertTrue(self.scenes.command({"op":"population_catalog","speciesId":"orca"})["ok"])
+        self.assertTrue(self.scenes.command({"op":"population_catalog","filters":{"query":"虎鲸","matchingIds":["orca"],"availableOnly":True}})["ok"])
+        for filters in ({"availableOnly":1},{"matchingIds":["orca","orca"]},{"unknown":True},{"query":"x"*65}):
+            with self.assertRaises(ValueError): self.scenes.command({"op":"population_catalog","filters":filters})
         with self.assertRaises(ValueError):
             self.scenes.command({"op":"population_catalog","speciesId":"orca","after":"orca"})
         with self.assertRaises(ValueError):

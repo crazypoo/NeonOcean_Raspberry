@@ -94,6 +94,17 @@ class Scenes:
                 except ValueError: return {"ok":False,"error":"world_context_changed"}
             if context is not None and os.getenv("NEONOCEAN_WORLD_ID",context["worldId"])!=context["worldId"]:
                 return {"ok":False,"error":"world_context_changed"}
+            if op=="population_catalog" and "filters" in cmd:
+                if "speciesId" in cmd: raise ValueError("exact lookup cannot use filters")
+                filters=cmd["filters"]
+                if not isinstance(filters,dict) or set(filters)-{"query","matchingIds","availableOnly","favoritesOnly","shape","biome"}: raise ValueError("catalog filters")
+                for name in ("availableOnly","favoritesOnly"):
+                    if name in filters and type(filters[name]) is not bool: raise ValueError("catalog boolean")
+                for name in ("query","shape","biome"):
+                    if name in filters and (not isinstance(filters[name],str) or len(filters[name])>64 or any(ord(ch)<32 for ch in filters[name])): raise ValueError("catalog text")
+                ids=filters.get("matchingIds",[])
+                if not isinstance(ids,list) or len(ids)>120 or any(not isinstance(x,str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,47}",x) for x in ids) or len(set(ids))!=len(ids): raise ValueError("catalog aliases")
+                expected|={"filters"}
             if op=="population_catalog" and "speciesId" in cmd:
                 if "after" in cmd:
                     raise ValueError("exact species lookup cannot use cursor")

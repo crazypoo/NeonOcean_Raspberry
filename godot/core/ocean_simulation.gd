@@ -478,11 +478,14 @@ func population_habitat_diagnostic(spec:Dictionary,reason:String) -> Dictionary:
 	var risk: String="high" if reason!="ok" or not a.hard.is_empty() else "warning" if not reasons.is_empty() else "none"
 	return {"reasons":reasons,"risk":risk,"current":a.current,"ranges":{"temperatureC":p.temperatureC,"preferredTemperatureC":p.preferredTemperatureC,"salinityPSU":p.salinityPSU,"depthMeters":p.depthMeters,"oxygenIndex":[40.0,100.0],"lightIndex":[0.0,1.0]}}
 
-func population_catalog(after:String="",exact:String="") -> Dictionary:
+func population_catalog(after:String="",exact:String="",filters:Dictionary={}) -> Dictionary:
 	var definitions:=population_definitions()
 	var counts:Dictionary={}
 	var names:Dictionary={}
+	var favorites:Dictionary={}
 	for c in creatures:
+		if bool(c.get("favorite",false)):
+			favorites[c.spec.id]=true
 		counts[c.spec.id]=int(counts.get(c.spec.id,0))+1
 		if c.spec.has("displayName"):
 			names[c.spec.id]=c.spec.displayName
@@ -498,12 +501,28 @@ func population_catalog(after:String="",exact:String="") -> Dictionary:
 			continue
 		if not after.is_empty() and str(sid)<=after:
 			continue
+		var spec:Dictionary=definitions.get(sid,{})
+		var query:String=str(filters.get("query","")).to_lower()
+		var label:String=str(spec.get("displayName",names.get(sid,""))).to_lower()
+		var aliases:Array=filters.get("matchingIds",[])
+		if not query.is_empty() and not str(sid).to_lower().contains(query) and not label.contains(query) and not aliases.has(sid):
+			continue
+		if bool(filters.get("favoritesOnly",false)) and not favorites.has(sid):
+			continue
+		if not str(filters.get("shape","")).is_empty() and spec.get("shape")!=filters.shape:
+			continue
+		var region:String=str(filters.get("biome",""))
+		if not region.is_empty():
+			var declared:Dictionary=spec.get("habitat",{})
+			if not Ecology.FoodWeb.REGIONS.get(region,[]).has(sid) and not declared.get("biomes",[]).has(region):
+				continue
+		var reason:String=population_admission(sid)
+		if bool(filters.get("availableOnly",false)) and (reason!="ok" or life.available(self)<=0):
+			continue
 		if rows.size()==12:
 			next=rows[-1].id
 			break
-		var reason:String=population_admission(sid)
-		var row:Dictionary={"id":sid,"count":int(counts.get(sid,0)),"available":reason=="ok","managed":population_managed.has(sid),"engineLoaded":definitions.has(sid),"habitatReason":reason,"recommendedBiomes":habitat_recommendations(sid)}
-		var spec:Dictionary=definitions.get(sid,{})
+		var row:Dictionary={"id":sid,"count":int(counts.get(sid,0)),"available":reason=="ok","managed":population_managed.has(sid),"engineLoaded":definitions.has(sid),"habitatReason":reason,"recommendedBiomes":habitat_recommendations(sid),"favorite":favorites.has(sid),"shape":spec.get("shape","")}
 		if not spec.is_empty():
 			row.habitatDiagnostic=population_habitat_diagnostic(spec,reason)
 		if reason=="ok" and habitat_policy=="fantasy" and Ecology.FoodWeb.DIET.has(sid):
