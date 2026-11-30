@@ -40,6 +40,69 @@ func _initialize() -> void:
 	air.id="authored_dolphin"
 	air.physiology={"diveSeconds":45}
 	check(is_equal_approx(Habitat.new().breath_limit(air),45.0),"authored dive timing")
+	var genes:Dictionary={"hue":0.0,"size":1.0,"speed":1.0,"boldness":0.5,"mutated":false}
+	var gen:Dictionary={"genetics":{"mutationRate":0.0,"mutationStrength":0.5,"protogyny":false}}
+	sim.life.genetics_enabled=true
+	sim.life.mutation_rate=1.0
+	for i in range(50):
+		check(not sim.life.inherit(genes,genes,gen).mutated,"authored zero mutation")
+	gen.genetics.mutationRate=0.25
+	var mutated:=0
+	for i in range(200):
+		var child:Dictionary=sim.life.inherit(genes,genes,gen)
+		mutated+=int(child.mutated)
+		check(absf(float(child.hue))<=0.14+0.000001,"authored mutation strength")
+	check(mutated>0 and mutated<200,"bounded mutation probability")
+	var v1:Dictionary=spec.duplicate(true)
+	v1.resourceVersion="1.0.0"
+	var v2:Dictionary=older.duplicate(true)
+	v2.resourceVersion="2.0.0"
+	check(not Life.compatible_mates({"spec":v1},{"spec":v2}),"mixed signed versions cannot breed")
+	var FoodWeb=sim.ecology.FoodWeb
+	var mutual:Dictionary={"id":"authored_v2","social":{"mutualists":["sea_anemone"],"cooperativeHunt":false}}
+	check(FoodWeb.interaction_specs(mutual,{"id":"sea_anemone"})=="mutualism","signed mutualism")
+	mutual.trophic={"prey":["sea_anemone"]}
+	check(FoodWeb.interaction_specs(mutual,{"id":"sea_anemone"})=="","predator is not mutualist")
+	mutual.social.cooperativeHunt=true
+	check(FoodWeb.cooperative(mutual),"authored pack eligibility")
+	var h=sim.ecology.habitat
+	check(h.configure("pacific_reef"),"regional fixture")
+	sim.ecology.biome_id="pacific_reef"
+	h.migration_window=true
+	h.route_phase=0.2
+	a.spec.migration={"localSeasonal":true}
+	a.stage="adult"
+	a.health=100.0
+	a.energy=90.0
+	a.satiety=90.0
+	a.pos=Vector2(600,300)
+	check(h.seasonal_goal(a)>0.0,"authored local migration")
+	a.protected=true
+	check(h.seasonal_goal(a)==0.0,"protected resident not migrated")
+	a.protected=false
+	var eco=sim.ecology
+	sim.life.set_mode("natural")
+	eco.oxygen=95.0
+	eco.quality=95.0
+	eco.light=1.0
+	var coral_spec:Dictionary=sim.population_definitions()["coral"].duplicate(true)
+	coral_spec.id="authored_coral"
+	coral_spec.habitat={"biomes":["pacific_reef"],"temperatureC":[20,30],"salinityPSU":[30,40],"depthMeters":[0,200]}
+	coral_spec.substrate={"kind":"reef","growthFactor":1.5,"lightRequired":true}
+	var coral:Dictionary=sim._register_individual(coral_spec,Vector2(640,665),1.0)
+	check(not coral.is_empty(),"authored reef resident")
+	h.bed.step(sim,eco,h,86400.0)
+	check(h.bed.carbonate<24.0 and h.bed.restore(h.bed.state()),"authored reef conserves carbonate")
+	var balance=eco.balance
+	a.spec.metabolism={"rateFactor":1.25,"assimilation":0.6,"excretionSeconds":90}
+	a.digest=0.0
+	a.digest_mass=0.0
+	a.gut_waste=0.0
+	balance.feed(a,1.0,true,eco)
+	check(is_equal_approx(float(a.digest_mass),0.6) and is_equal_approx(float(a.gut_waste),0.4),"authored assimilation preserves input mass")
+	a.next_excretion=0.0
+	balance.release_waste(a,eco)
+	check(float(a.next_excretion)-float(eco.clock)>=90.0,"authored excretion interval")
 	if failures==0:
 		print("PASS resource profiles V2")
 	quit(0 if failures==0 else 1)
