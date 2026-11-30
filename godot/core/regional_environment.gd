@@ -93,13 +93,18 @@ func configure(id:String) -> bool:
 	sea_ice=float(b.environment.seaIceFraction)
 	return true
 static func valid_scene_ecology(raw:Variant) -> bool:
-	if not raw is Dictionary or raw.size()!=6:
+	if not raw is Dictionary or raw.size() not in [6,9]:
 		return false
 	for k in ["lightFactor","currentFactor","reefGrowthFactor","sedimentTrapFactor","vegetationGrowthFactor","erosionFactor"]:
 		var v:Variant=raw.get(k)
 		var environment:bool=k in ["lightFactor","currentFactor"]
 		if not (v is int or v is float) or not is_finite(float(v)) or float(v)<(0.5 if environment else 0.25) or float(v)>(1.5 if environment else 2.0):
 			return false
+	if raw.size()==9:
+		for k in ["primaryProductionFactor","recyclingFactor","foodWebFactor"]:
+			var v:Variant=raw.get(k)
+			if not (v is int or v is float) or not is_finite(float(v)) or float(v)<0.5 or float(v)>1.5:
+				return false
 	return true
 
 func set_scene_ecology(raw:Variant) -> void:
