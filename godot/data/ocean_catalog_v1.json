@@ -37,7 +37,8 @@
     "svalbard_shark": "https://doi.pangaea.de/10.1594/PANGAEA.815268",
     "bearded_range": "https://www.fisheries.noaa.gov/species/bearded-seal",
     "ice_silverfish": "https://www.nature.com/articles/s41598-020-63875-y",
-    "ice_squid": "https://www.cambridge.org/core/journals/antarctic-science/article/abs/squid-diet-of-emperor-penguins-aptenodytes-forsteri-in-the-eastern-weddell-sea-antarctica-during-late-summer/D8F038144170895030AD893A7AFE8BC8"
+    "ice_squid": "https://www.cambridge.org/core/journals/antarctic-science/article/abs/squid-diet-of-emperor-penguins-aptenodytes-forsteri-in-the-eastern-weddell-sea-antarctica-during-late-summer/D8F038144170895030AD893A7AFE8BC8",
+    "cots_reef": "https://www.aims.gov.au/research-topics/marine-life/crown-thorns-starfish"
   },
   "oceans": [
     {
@@ -3775,7 +3776,8 @@
       "sourceIds": [
         "regions",
         "reef",
-        "clown"
+        "clown",
+        "cots_reef"
       ],
       "requirements": [
         "world_bootstrap",
@@ -3813,7 +3815,8 @@
         "oceanic_manta",
         "marine_diatoms",
         "marine_dinoflagellates",
-        "seychelles_anemonefish"
+        "seychelles_anemonefish",
+        "crown_of_thorns"
       ],
       "runtime": {
         "revision": 1,
