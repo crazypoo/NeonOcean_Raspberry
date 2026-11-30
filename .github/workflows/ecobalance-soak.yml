@@ -6,13 +6,12 @@ on:
     paths:
       - 'deployment/acceptance.py'
       - 'deployment/soak_test.py'
-      - 'godot/core/ocean_simulation.gd'
-      - 'godot/core/food_web.gd'
-      - 'godot/core/regional_environment.gd'
-      - 'godot/core/ecobalance.gd'
-      - 'godot/core/ecosystem_engine.gd'
-      - 'godot/core/life_engine.gd'
+      # Include transitive ledger, snapshot, life and ecology dependencies.
+      - 'godot/core/**'
       - 'godot/tests/ecobalance_soak.gd'
+      - 'godot/tests/body_shadow_test.gd'
+      - 'godot/tests/ecobalance_test.gd'
+      - 'services/food_web.py'
       - 'services/world_store.py'
       - '.github/workflows/ecobalance-soak.yml'
 permissions:
