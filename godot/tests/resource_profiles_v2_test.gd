@@ -58,13 +58,13 @@ func _initialize() -> void:
 	var v2:Dictionary=older.duplicate(true)
 	v2.resourceVersion="2.0.0"
 	check(not Life.compatible_mates({"spec":v1},{"spec":v2}),"mixed signed versions cannot breed")
-	var FoodWeb=sim.ecology.FoodWeb
+	var food_web=sim.ecology.FoodWeb
 	var mutual:Dictionary={"id":"authored_v2","social":{"mutualists":["sea_anemone"],"cooperativeHunt":false}}
-	check(FoodWeb.interaction_specs(mutual,{"id":"sea_anemone"})=="mutualism","signed mutualism")
+	check(food_web.interaction_specs(mutual,{"id":"sea_anemone"})=="mutualism","signed mutualism")
 	mutual.trophic={"prey":["sea_anemone"]}
-	check(FoodWeb.interaction_specs(mutual,{"id":"sea_anemone"})=="","predator is not mutualist")
+	check(food_web.interaction_specs(mutual,{"id":"sea_anemone"})=="","predator is not mutualist")
 	mutual.social.cooperativeHunt=true
-	check(FoodWeb.cooperative(mutual),"authored pack eligibility")
+	check(food_web.cooperative(mutual),"authored pack eligibility")
 	var h=sim.ecology.habitat
 	check(h.configure("pacific_reef"),"regional fixture")
 	sim.ecology.biome_id="pacific_reef"
@@ -103,6 +103,10 @@ func _initialize() -> void:
 	a.next_excretion=0.0
 	balance.release_waste(a,eco)
 	check(float(a.next_excretion)-float(eco.clock)>=90.0,"authored excretion interval")
+	var combat=eco.combat
+	var power_before:float=combat.power(a)
+	a.spec.combat={"powerFactor":1.2,"defendGroup":true}
+	check(is_equal_approx(combat.power(a),power_before*1.2),"bounded authored combat power")
 	if failures==0:
 		print("PASS resource profiles V2")
 	quit(0 if failures==0 else 1)
