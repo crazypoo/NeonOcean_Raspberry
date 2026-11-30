@@ -7,7 +7,33 @@ func check(ok: bool,label: String) -> void:
 	if not ok:
 		failures+=1
 		push_error(label)
+func historical_extinction_case() -> void:
+	var sim=Sim.new()
+	sim.setup(42,false)
+	sim.life.set_mode("natural")
+	var b=sim.ecology.balance
+	b.set_flags(4)
+	var animal:Dictionary=sim._spawn_individual(sim.bundled_region_specs["emperor_penguin"],Vector2(600,320),1.0)
+	check(not animal.is_empty(),"regional resident fixture")
+	if animal.is_empty():
+		return
+	b.step(sim,sim.ecology)
+	check(not b.extinct.has("emperor_penguin"),"living regional resident not extinct")
+	sim.life.record_death(sim,animal,"health")
+	sim.creatures.erase(animal)
+	b.step(sim,sim.ecology)
+	check(b.extinct.has("emperor_penguin"),"historical regional extinction recorded")
+	b.set_flags(5)
+	b.clock=120.0
+	b.step(sim,sim.ecology)
+	check(b.extinct.has("emperor_penguin") and not b.population(sim).has("emperor_penguin"),"open boundary does not secretly reseed extinct species")
+	var restored:Dictionary=sim._spawn_individual(sim.bundled_region_specs["emperor_penguin"],Vector2(600,320),1.0)
+	check(not restored.is_empty(),"explicit founder recovery")
+	b.step(sim,sim.ecology)
+	check(not b.extinct.has("emperor_penguin"),"explicit recovery clears extinction")
+
 func _initialize() -> void:
+	historical_extinction_case()
 	var sim=Sim.new()
 	sim.setup(42)
 	var scene=Scenes.new()
