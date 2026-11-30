@@ -68,6 +68,8 @@ var current_tick_positions: Dictionary={}
 var visual_positions: Dictionary={}
 var interpolate_motion:=true
 var runtime_dir: String=""
+const LiveCapture = preload("res://render/liveview_capture.gd")
+var live_capture = LiveCapture.new()
 var heartbeat_timer:=0.0
 var quitting:=false
 var pairing: Dictionary={}
@@ -286,6 +288,12 @@ func _process(delta: float) -> void:
 		heartbeat_timer=0.0
 		write_health()
 	queue_redraw()
+	if OS.get_environment("NEONOCEAN_LIVE_CAPTURE") == "1":
+		live_capture.poll(runtime_dir, get_viewport(), live_capture_safe(), live_capture_safe)
+
+func live_capture_safe() -> bool:
+	# Never stream the local pairing/passkey or reset screen.
+	return initialized and sim.world_ready and not quitting and thermal_level == 0 and memory_level == 0 and not pairing.get("open", false) and not pairing.get("resetPending", false)
 
 func read_small_json(path: String) -> Dictionary:
 	if path.is_empty() or not FileAccess.file_exists(path):
