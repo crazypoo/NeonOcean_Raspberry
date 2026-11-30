@@ -45,13 +45,19 @@ func step(sim,eco,habitat,dt:float) -> void:
 	var input:Dictionary={}
 	for c in sim.creatures:
 		var sid:String=c.spec.id
-		if not sid in ["coral","cold_water_coral","seagrass","kelp","seaweed"] or c.pos.y<500.0 or float(c.health)<=0.0 or not eco.runtime_region_spec(c.spec):
+		var authored:Dictionary=c.spec.get("substrate",{})
+		if (not sid in ["coral","cold_water_coral","seagrass","kelp","seaweed"] and authored.is_empty()) or c.pos.y<500.0 or float(c.health)<=0.0 or not eco.runtime_region_spec(c.spec):
 			continue
 		var key:=str(index_at(c.pos))
 		var row:Dictionary=input.get(key,{"reef":0.0,"grass":0.0,"algae":0.0})
 		var condition:=clampf(float(c.health)/100.0,0.0,1.0)*(0.35 if c.stage=="juvenile" else 1.0)*quality*oxygen
 		var local_light:float=habitat.light_at(float(c.pos.y),float(eco.light))
-		if sid=="coral" or sid=="cold_water_coral":
+		if not authored.is_empty():
+			var kind:String=str(authored.kind)
+			var light_factor:float=local_light if bool(authored.lightRequired) else 1.0
+			if kind=="reef" or habitat.has_surface():
+				row[kind]=float(row[kind])+condition*light_factor*float(authored.growthFactor)
+		elif sid=="coral" or sid=="cold_water_coral":
 			# Cold-water corals are heterotrophic; do not require sunlight.
 			row.reef=float(row.reef)+condition*(local_light if sid=="coral" else 1.0)
 		elif habitat.has_surface():
