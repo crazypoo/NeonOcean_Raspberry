@@ -7,7 +7,53 @@ func check(ok:bool,label:String) -> void:
 	if not ok:
 		failures+=1
 		push_error(label)
+func social_organization_case() -> void:
+	var sim=Sim.new()
+	sim.setup(71,false)
+	sim.world_ready=true
+	sim.life.set_mode("pet")
+	var spec:Dictionary=sim.population_definitions()["neon_fish"].duplicate(true)
+	spec.id="authored_group"
+	spec.count=0
+	spec.school=true
+	spec.lifecycle={"maturityDays":30,"lifespanDays":365,"gestationDays":3,"interBirthDays":30}
+	spec.reproduction={"kind":"egg","habitat":"water","offspring":[1,2],"parentalCare":0.8,"singleEpisode":false,"protandry":false}
+	spec.social={"mutualists":[],"cooperativeHunt":false,"organization":{"groupStyle":"leader","groupRadius":180,"careMode":"both","careRadius":150,"careStressRelief":0.3}}
+	sim.apply_installed_species({spec.id:spec})
+	var a:Dictionary=sim._register_individual(spec,Vector2(600,300),1.0)
+	var b:Dictionary=sim._register_individual(spec,Vector2(690,300),1.0)
+	a.energy=100.0
+	b.energy=55.0
+	var eco=sim.ecology
+	var live:Dictionary={a.uuid:a,b.uuid:b}
+	eco.social.plan_groups(live,eco)
+	check(eco.social.group_targets.get(b.uuid)==a.uuid,"authored leader selected")
+	check(eco.social.group_goal(b,live).get("action")=="follow","actual leader follow goal")
+	a.action="escape"
+	check(eco.social.group_goal(b,live).is_empty(),"avoid unsafe leader")
+	a.action="cruise"
+	a.spec.social.organization.groupStyle="family"
+	eco.social.plan_groups(live,eco)
+	check(eco.social.group_targets.is_empty(),"unrelated family groups excluded")
+	var young:Dictionary=sim._register_individual(spec,Vector2(680,300),1.0,[a.uuid],a.genome,1)
+	live[young.uuid]=young
+	eco.social.plan_groups(live,eco)
+	check(eco.social.group_targets.get(young.uuid)==a.uuid,"child follows family leader")
+	check(eco.Social.care_allowed(a,young,"follow") and eco.Social.care_allowed(a,young,"guard"),"authored care both")
+	a.spec.social.organization.careMode="follow"
+	check(eco.Social.care_allowed(a,young,"follow") and not eco.Social.care_allowed(a,young,"guard"),"follow-only excludes guard")
+	a.spec.social.organization.careMode="guard"
+	check(not eco.Social.care_allowed(a,young,"follow") and eco.Social.care_allowed(a,young,"guard"),"guard-only excludes follow")
+	a.spec.social.organization.careMode="none"
+	check(not eco.Social.care_allowed(a,young,"follow") and not eco.Social.care_allowed(a,young,"guard"),"care disabled")
+	a.spec.social.organization.careMode="both"
+	eco.social.reset()
+	check(eco.social.group_targets.is_empty(),"transient group reset")
+	eco.social.plan_groups(live,eco)
+	check(eco.social.group_targets.get(young.uuid)==a.uuid,"group reconstructed from signed resident policy")
+
 func _initialize() -> void:
+	social_organization_case()
 	var sim=Sim.new()
 	sim.setup(42,false)
 	sim.world_ready=true
