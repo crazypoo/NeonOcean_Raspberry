@@ -251,6 +251,7 @@ static func adopt(sim,candidate) -> void:
 	# Canonical saved UUID/age rows are the recovery source, never stale native memory.
 	sim.life.rebuild_native_age(sim)
 	sim.ecology.balance.bind_native_stocks(sim.native_motion)
+	sim.bind_native_membership()
 
 static func restore(sim,data: Dictionary) -> bool:
 	var candidate=prepare(sim,data)

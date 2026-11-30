@@ -176,6 +176,17 @@ func _initialize() -> void:
 			push_error("native gestation duration mismatch")
 			quit(1)
 			return
+	if native.kernel.has_method("member_sync"):
+		if not native.kernel.member_sync(PackedStringArray(["first","second"])) or not native.kernel.member_commit("child",true) or not native.kernel.member_commit("first",false) or native.kernel.member_commit("first",false):
+			push_error("native membership transaction mismatch")
+			quit(1)
+			return
+		native.kernel.member_clear()
+		if not native.kernel.owner_sync(PackedStringArray(["cave"]),PackedStringArray(["second"])) or native.kernel.owner_commit("cave","first","child") or not native.kernel.owner_commit("cave","second","child") or not native.kernel.owner_commit("cave","child",""):
+			push_error("native ownership transaction mismatch")
+			quit(1)
+			return
+		native.kernel.owner_clear()
 	if native.kernel.has_method("stock_sync"):
 		if not native.kernel.stock_sync(PackedFloat64Array([650,360,300,400,250,220])):
 			push_error("native stock opening rejected")

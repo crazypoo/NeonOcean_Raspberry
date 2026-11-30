@@ -3,6 +3,7 @@
 #include "resident_state.h"
 #include "stock_state.h"
 #include "entity_publication.h"
+#include "identity_transactions.h"
 #include <cassert>
 #include <cstdio>
 int main(){
@@ -163,6 +164,20 @@ int main(){
   entity_input[4]=101;
   assert(!entities.commit(after,next_ids,entity_input,2,delta)&&entities.state.at("b")[4]==80);
   assert(entities.clear()>after&&entities.state.empty());
+  IdentityTransactions identity;
+  std::string members[]={"first","second"};
+  assert(identity.sync_members(members,2));
+  assert(!identity.member_commit("first",true)&&identity.members.size()==2);
+  assert(identity.member_commit("newborn",true)&&identity.members.count("newborn")==1);
+  assert(identity.member_commit("first",false)&&!identity.member_commit("first",false));
+  std::string sites[]={"cave","shell"},owners[]={"second",""};
+  assert(identity.sync_owners(sites,owners,2));
+  assert(!identity.owner_commit("cave","first","newborn")&&identity.owners.at("cave")=="second");
+  assert(identity.owner_commit("cave","second","newborn")&&identity.owners.at("cave")=="newborn");
+  assert(identity.owner_commit("cave","newborn","")&&identity.owner_commit("shell","","second"));
+  assert(!identity.sync_owners(sites,owners,65)&&identity.owners.at("shell")=="second");
+  identity.clear_members();identity.clear_owners();
+  assert(!identity.member_commit("first",true)&&!identity.owner_commit("shell","second",""));
   for(int i=0;i<26;++i){auto v=desired(i,80,2,1,4);assert(std::isfinite(v.x)&&std::isfinite(v.y));}
   assert(desired(coral,80,2,1,4).x==0);
   std::puts("native scalar/SIMD kernel: PASS");

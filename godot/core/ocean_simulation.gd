@@ -58,6 +58,7 @@ var indexed_neighbors_used:=false
 var exact_neighbors_used:=false
 const NativeMotion=preload("res://core/native_motion.gd")
 var native_motion=NativeMotion.new()
+var membership_kernel=null
 var native_backend: String="gdscript"
 var shape_codes:=PackedInt32Array()
 var species_codes:=PackedInt32Array()
@@ -103,6 +104,7 @@ func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
 	ecology.reset()
 	ecology.balance.bind_native_stocks(native_motion)
 	creatures.clear()
+	bind_native_membership()
 	installed_specs.clear()
 	population_managed.clear()
 	population_receipts.clear()
@@ -148,6 +150,26 @@ func introduce_combat_species() -> void:
 		if spec.id in ["humpback_whale","pilot_whale","sperm_whale"] and not population_managed.has(spec.id) and not known.has(spec.id) and life.available(self)>=int(spec.count):
 			_spawn_species(spec)
 
+func bind_native_membership() -> void:
+	membership_kernel=null
+	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="0" or not native_motion.active():
+		return
+	var kernel=native_motion.kernel
+	if not kernel.has_method("member_sync") or not kernel.has_method("member_commit") or not kernel.has_method("member_clear"):
+		return
+	var ids:=PackedStringArray()
+	for c in creatures:
+		ids.append(str(c.uuid))
+	if kernel.member_sync(ids):
+		membership_kernel=kernel
+
+# Native identity writes are issued once at the actual lifecycle boundary.
+# On inconsistency detach and continue the authorized canonical transaction.
+func commit_native_member(uid:String,add:bool) -> void:
+	if membership_kernel!=null and not membership_kernel.member_commit(uid,add):
+		membership_kernel.member_clear()
+		membership_kernel=null
+
 func _spawn_species(spec: Dictionary) -> void:
 	var count: int = mini(int(spec.count), life.available(self))
 	for i in range(count):
@@ -188,6 +210,7 @@ func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[]
 	ecology.balance.body_shadow.add(origin,float(c.structural_mass))
 	if life.mode!="natural" and not parents.is_empty():
 		ecology.balance.body_shadow.add("unfundedBirth",float(c.structural_mass))
+	commit_native_member(str(c.uuid),true)
 	creatures.append(c)
 	return c
 
@@ -670,6 +693,7 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 		life.emit(self,"creature.life.removed",selected,"Moved",{"cause":"owner_removal"})
 		ecology.balance.drain_reserves(selected,true)
 		ecology.balance.body_shadow.add("removals",Ecology.Balance.structural_mass(selected))
+		commit_native_member(str(uid),false)
 		creatures.erase(selected)
 		ecology.hunt_cooldown.erase(uid)
 		ecology.hunt_targets.erase(uid)

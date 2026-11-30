@@ -794,6 +794,7 @@ func tick(sim, dt: float) -> void:
 func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0) -> void:
 	if lineage.has(c.uuid) and lineage[c.uuid].death_at!=null:
 		return
+	sim.commit_native_member(str(c.uuid),false)
 	lineage[c.uuid].death_at=clock
 	lineage[c.uuid].death_cause=cause
 	lineage[c.uuid].age_at_death=float(c.age_seconds)

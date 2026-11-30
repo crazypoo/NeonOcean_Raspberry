@@ -12,8 +12,10 @@ var clock: float = 0.0
 var clashes: int = 0
 var takeovers: int = 0
 var intensity: int=1
+var owner_kernel=null
 
 func reset() -> void:
+	owner_kernel=null
 	sites.clear()
 	contests.clear()
 	cooldowns.clear()
@@ -140,9 +142,32 @@ func engaged(uid: String) -> bool:
 			return true
 	return false
 
+# Site/provider changes are reconciled before the ownership transaction phase.
+func bind_native_owners(motion) -> void:
+	owner_kernel=null
+	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="0" or not motion.active():
+		return
+	var kernel=motion.kernel
+	if not kernel.has_method("owner_sync") or not kernel.has_method("owner_commit") or not kernel.has_method("owner_clear"):
+		return
+	var ids:=PackedStringArray()
+	var opening:=PackedStringArray()
+	for site in sites:
+		ids.append(str(site.id))
+		opening.append(str(site.owner))
+	if kernel.owner_sync(ids,opening):
+		owner_kernel=kernel
+
+func set_owner(site:Dictionary,uid:String) -> void:
+	if owner_kernel!=null and not owner_kernel.owner_commit(str(site.id),str(site.owner),uid):
+		owner_kernel.owner_clear()
+		owner_kernel=null
+	site.owner=uid
+
 func step(sim, live: Dictionary, social, dt: float) -> void:
 	clock += dt
 	sync_sources(live,sim.ecology.biome_id,dt)
+	bind_native_owners(sim.native_motion)
 	for uid in retreats.keys():
 		if not live.has(uid) or float(retreats[uid].until)<=clock:
 			retreats.erase(uid)
@@ -151,7 +176,7 @@ func step(sim, live: Dictionary, social, dt: float) -> void:
 			cooldowns.erase(uid)
 	for site in sites:
 		if site.owner!="" and (not live.has(site.owner) or not matches(live[site.owner],site)):
-			site.owner = ""
+			set_owner(site,"")
 			site.away_since = -1.0
 			contests.erase(site.id)
 		if site.owner!="" and not contests.has(site.id):
@@ -160,7 +185,7 @@ func step(sim, live: Dictionary, social, dt: float) -> void:
 				if float(site.away_since)<0.0:
 					site.away_since=clock
 				elif clock-float(site.away_since)>=25.0:
-					site.owner=""
+					set_owner(site,"")
 					site.away_since=-1.0
 					cooldowns[current_owner.uuid]=clock+12.0
 					sim.life.emit(sim,"creature.territory.release",current_owner,"Leaving",{"site":site.id})
@@ -204,7 +229,7 @@ func step(sim, live: Dictionary, social, dt: float) -> void:
 			social.observe(a,b,"rival",sim.ecology.clock,winner.uuid)
 			sim.life.emit(sim,"creature.territory.clash",winner,"CLASH!",{"opponent":loser.uuid,"site":site.id})
 			if winner.uuid!=a.uuid:
-				site.owner = winner.uuid
+				set_owner(site,str(winner.uuid))
 				site.away_since = -1.0
 				takeovers += 1
 				sim.life.emit(sim,"creature.territory.takeover",winner,"Mine!",{"site":site.id})
@@ -219,7 +244,7 @@ func step(sim, live: Dictionary, social, dt: float) -> void:
 			if c.pos.distance_to(home_position(c,site))>float(site.radius) or not owned(c.uuid).is_empty():
 				continue
 			if site.owner=="":
-				site.owner = c.uuid
+				set_owner(site,str(c.uuid))
 				site.away_since = -1.0
 				sim.life.emit(sim,"creature.territory.claim",c,"Home!",{"site":site.id})
 				break

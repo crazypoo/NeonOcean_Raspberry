@@ -3,6 +3,7 @@
 #include "resident_state.h"
 #include "stock_state.h"
 #include "entity_publication.h"
+#include "identity_transactions.h"
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
@@ -21,6 +22,7 @@ class NeonMotionKernel : public RefCounted {
     neon::ResidentState residents;
     neon::StockState stocks;
     neon::EntityPublication publication;
+    neon::IdentityTransactions identities;
     neon::NeighborIndex neighbor_index;
     bool indexed_neighbors=true;
     neon::FoodIndex food;
@@ -42,6 +44,12 @@ protected:
         ClassDB::bind_method(D_METHOD("condition_batch","rows"),&NeonMotionKernel::condition_batch);
         ClassDB::bind_method(D_METHOD("recycling_batch","stocks","factor"),&NeonMotionKernel::recycling_batch);
         ClassDB::bind_method(D_METHOD("remaining_batch","rows","seconds"),&NeonMotionKernel::remaining_batch);
+        ClassDB::bind_method(D_METHOD("member_sync","ids"),&NeonMotionKernel::member_sync);
+        ClassDB::bind_method(D_METHOD("member_commit","id","add"),&NeonMotionKernel::member_commit);
+        ClassDB::bind_method(D_METHOD("member_clear"),&NeonMotionKernel::member_clear);
+        ClassDB::bind_method(D_METHOD("owner_sync","sites","owners"),&NeonMotionKernel::owner_sync);
+        ClassDB::bind_method(D_METHOD("owner_commit","site","expected","desired"),&NeonMotionKernel::owner_commit);
+        ClassDB::bind_method(D_METHOD("owner_clear"),&NeonMotionKernel::owner_clear);
         ClassDB::bind_method(D_METHOD("entity_reset"),&NeonMotionKernel::entity_reset);
         ClassDB::bind_method(D_METHOD("entity_publish","revision","ids","rows"),&NeonMotionKernel::entity_publish);
         ClassDB::bind_method(D_METHOD("stock_sync","opening"),&NeonMotionKernel::stock_sync);
@@ -166,6 +174,25 @@ public:
         for(int i=0;i<rows.size();++i)p[i]=neon::advance_remaining(rows[i],seconds);
         return out;
     }
+    static std::string native_id(const String &id){auto utf8=id.utf8();return std::string(utf8.get_data(),utf8.length());}
+    bool member_sync(const PackedStringArray &ids){
+        if(ids.size()>neon::capacity)return false;
+        std::array<std::string,neon::capacity> names{};
+        for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
+        return identities.sync_members(names.data(),ids.size());
+    }
+    bool member_commit(const String &id,bool add){return identities.member_commit(native_id(id),add);}
+    void member_clear(){identities.clear_members();}
+    bool owner_sync(const PackedStringArray &sites,const PackedStringArray &owners){
+        if(sites.size()>64||sites.size()!=owners.size())return false;
+        std::array<std::string,64> names{},opening{};
+        for(int i=0;i<sites.size();++i){names[i]=native_id(sites[i]);opening[i]=native_id(owners[i]);}
+        return identities.sync_owners(names.data(),opening.data(),sites.size());
+    }
+    bool owner_commit(const String &site,const String &expected,const String &desired){
+        return identities.owner_commit(native_id(site),native_id(expected),native_id(desired));
+    }
+    void owner_clear(){identities.clear_owners();}
     int64_t entity_reset(){return publication.clear();}
     Dictionary entity_publish(int64_t revision,const PackedStringArray &ids,const PackedFloat64Array &rows){
         Dictionary out;
