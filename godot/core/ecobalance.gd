@@ -1,5 +1,6 @@
 extends RefCounted
 ## Game-scale resource stocks. Visible plankton represent, rather than enumerate, stocks.
+const Health=preload("res://core/health_history.gd")
 const PROFILES := {
 	"phyto":[0.1,0.5,1,2,28],"seaweed":[1.0,0.5,1,4,29],
 	"zoo":[0.2,1.3,2,2,28],"krill":[0.4,1.2,2,-2,24],
@@ -297,13 +298,18 @@ static func thermal_bounds(c:Dictionary,policy:String) -> Array:
 	var offset:=clampf(thermal_offset(c),-limit,limit) if policy!="strict" and FoodWeb.DIET.has(str(c.spec.id)) else 0.0
 	return [float(p[3])+minf(0.0,offset),float(p[4])+maxf(0.0,offset)]
 
-static func stressor(c: Dictionary,temp: float,salinity: float,oxygen: float,quality: float,policy:String="strict") -> float:
+static func stress_components(c:Dictionary,temp:float,salinity:float,oxygen:float,quality:float,policy:String="strict") -> Dictionary:
 	var salt_stress:=maxf(0.0,absf(salinity-35.0)-5.0)
 	var declared:Variant=c.spec.get("habitat")
 	if not REGIONAL_PROFILES.has(c.spec.id) and declared is Dictionary and declared.get("salinityPSU") is Array and declared.salinityPSU.size()==2:
 		salt_stress=maxf(0.0,maxf(float(declared.salinityPSU[0])-salinity,salinity-float(declared.salinityPSU[1])))
 	var bounds:=thermal_bounds(c,policy)
-	return maxf(0.0,maxf(float(bounds[0])-temp,temp-float(bounds[1])))*0.10+salt_stress*0.1+maxf(0.0,40.0-oxygen)*0.05+maxf(0.0,45.0-quality)*0.04
+	return {"cold":maxf(0.0,float(bounds[0])-temp)*0.1,"heat":maxf(0.0,temp-float(bounds[1]))*0.1,"salinity":salt_stress*0.1,"hypoxia":maxf(0.0,40.0-oxygen)*0.05,"water_quality":maxf(0.0,45.0-quality)*0.04}
+static func stressor(c:Dictionary,temp:float,salinity:float,oxygen:float,quality:float,policy:String="strict") -> float:
+	var total:=0.0
+	for value in stress_components(c,temp,salinity,oxygen,quality,policy).values():
+		total+=float(value)
+	return total
 func reset() -> void:
 	stocks=DEFAULT_STOCKS.duplicate(true)
 	ledger.reset(stock_total())
@@ -542,7 +548,7 @@ func step(sim,eco) -> void:
 				c.illness=maxf(0.0,illness-0.025-immunity*0.015)
 				c.immunity=minf(1.0,immunity+0.004)
 				var floor_health:float=minf(1.0,float(c.health)) if c.protected or not sim.life.natural_death else 0.0
-				c.health=maxf(floor_health,float(c.health)-illness*0.5)
+				Health.injury(c,"disease",illness*0.5,floor_health)
 			elif immunity<0.5 and sim.rng.randf()<0.0008+float(diseased)*0.00015+maxf(0.0,50.0-float(eco.quality))*0.00008:
 				c.illness=1.0
 				disease_cases+=1
