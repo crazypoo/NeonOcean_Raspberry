@@ -1,0 +1,56 @@
+name: Lifecycle real supervisor soak
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Life mode
+        type: choice
+        options: [pet, natural]
+        default: pet
+      rate:
+        description: Age multiplier
+        type: choice
+        options: ['1', '30', '365']
+        default: '1'
+  push:
+    branches: [main]
+    paths:
+      - 'godot/core/life*.gd'
+      - 'godot/core/ecobalance.gd'
+      - 'godot/core/ecosystem_engine.gd'
+      - 'godot/core/world_snapshot.gd'
+      - 'services/life_contract.py'
+      - 'tools/life_soak.py'
+      - '.github/workflows/life-soak.yml'
+permissions:
+  contents: read
+jobs:
+  lifecycle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Godot
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --output /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp/neon-life-godot
+          chmod +x /tmp/neon-life-godot/Godot_v4.3-stable_linux.x86_64
+      - name: Audit model data and stage contract
+        run: |
+          python3 -m unittest discover -s tests -p 'test_life*.py' -v
+      - name: Real three minute restart smoke
+        env:
+          LIFE_MODE: ${{ inputs.mode || 'pet' }}
+          LIFE_RATE: ${{ inputs.rate || '1' }}
+        run: |
+          python3 -m tools.life_soak --godot /tmp/neon-life-godot/Godot_v4.3-stable_linux.x86_64 --output /tmp/neon-life-smoke --hours 0.05 --restart-hours 0.025 --interval 5 --mode "$LIFE_MODE" --rate "$LIFE_RATE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lifecycle-smoke-report
+          path: |
+            /tmp/neon-life-smoke/report.json
+            /tmp/neon-life-smoke/samples.jsonl
+            /tmp/neon-life-smoke/engine.log
+          if-no-files-found: warn
