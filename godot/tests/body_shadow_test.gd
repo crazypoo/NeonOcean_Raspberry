@@ -95,6 +95,14 @@ func _initialize() -> void:
 	var small_error:Dictionary=eco.balance.six_pool_gate([actual],eco.nutrients,eco.waste_total())
 	ok=ok and not small_error.passed and absf(float(small_error.poolChecks.stock.residual)-0.002)<0.000001
 	eco.balance.stocks.phyto-=0.002
+	# Independent structural tolerance catches small body errors even when
+	# the aggregate six-pool tolerance is larger.
+	var measured_mass:float=float(actual.structural_mass)
+	actual.structural_mass=measured_mass+0.003
+	var body_error:Dictionary=eco.balance.six_pool_gate([actual],eco.nutrients,eco.waste_total())
+	ok=ok and not body_error.passed and absf(float(body_error.bodyResidual)-0.003)<0.000001
+	ok=ok and absf(float(body_error.residual))<float(body_error.tolerance) and absf(float(body_error.bodyResidual))>float(body_error.bodyTolerance)
+	actual.structural_mass=measured_mass
 	# Inject an unclassified but internally balanced body growth. The old
 	# reconciliation can still balance; the strict gate must fail.
 	actual.structural_mass=float(actual.structural_mass)+0.2
