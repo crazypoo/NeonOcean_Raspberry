@@ -1,0 +1,1132 @@
+{
+  "schemaVersion": 1,
+  "reviewDate": "2026-11-30",
+  "model": "Food-category screening; source profiles are not species-pair evidence. Shared region is a model catalog predicate only. Group evidence can be assigned only to locally co-listed rows that match an explicit food category. Every other relationship stays provisional; no absence of evidence is treated as conflict.",
+  "preyClasses": {
+    "microalgae": [
+      "phytoplankton",
+      "ice_algae",
+      "marine_diatoms",
+      "marine_dinoflagellates"
+    ],
+    "macroalgae": [
+      "seaweed",
+      "kelp"
+    ],
+    "seagrass": [
+      "seagrass"
+    ],
+    "copepod": [
+      "arctic_copepod"
+    ],
+    "zooplankton": [
+      "zooplankton"
+    ],
+    "krill": [
+      "krill",
+      "antarctic_krill",
+      "crystal_krill"
+    ],
+    "forage_fish": [
+      "pacific_sardine",
+      "atlantic_herring",
+      "atlantic_mackerel",
+      "indian_mackerel",
+      "arctic_cod",
+      "antarctic_silverfish",
+      "capelin"
+    ],
+    "reef_fish": [
+      "neon_fish",
+      "clownfish",
+      "seychelles_anemonefish",
+      "seahorse",
+      "garibaldi",
+      "queen_angelfish",
+      "stoplight_parrotfish",
+      "powder_blue_tang",
+      "regal_angelfish",
+      "moorish_idol",
+      "humphead_wrasse",
+      "longnose_butterflyfish"
+    ],
+    "other_fish": [
+      "atlantic_cod",
+      "pacific_bluefin_tuna",
+      "atlantic_bluefin_tuna",
+      "atlantic_goliath_grouper",
+      "pacific_halibut",
+      "chum_salmon",
+      "black_rockfish",
+      "haddock",
+      "european_hake",
+      "california_sheephead",
+      "giant_trevally",
+      "shorthorn_sculpin",
+      "arctic_char",
+      "antarctic_toothfish",
+      "mackerel_icefish",
+      "wolf_eel",
+      "west_indian_ocean_coelacanth",
+      "deep_sea_anglerfish"
+    ],
+    "shark": [
+      "shark",
+      "tiger_shark",
+      "greenland_shark",
+      "whale_shark"
+    ],
+    "ray": [
+      "reef_manta_ray",
+      "oceanic_manta"
+    ],
+    "squid": [
+      "squid",
+      "giant_squid",
+      "antarctic_squid"
+    ],
+    "octopus": [
+      "octopus",
+      "giant_pacific_octopus",
+      "common_octopus"
+    ],
+    "shrimp": [
+      "shrimp",
+      "giant_tiger_prawn",
+      "northern_shrimp"
+    ],
+    "crab": [
+      "crab",
+      "hermit_crab",
+      "japanese_spider_crab"
+    ],
+    "lobster": [
+      "american_lobster",
+      "caribbean_spiny_lobster"
+    ],
+    "gastropod": [
+      "sea_snail",
+      "queen_conch"
+    ],
+    "bivalve": [
+      "giant_clam",
+      "atlantic_sea_scallop"
+    ],
+    "urchin": [
+      "sea_urchin"
+    ],
+    "starfish": [
+      "starfish",
+      "crown_of_thorns",
+      "deep_sea_brittle_star"
+    ],
+    "cucumber": [
+      "sea_cucumber"
+    ],
+    "coral": [
+      "coral",
+      "cold_water_coral"
+    ],
+    "anemone": [
+      "sea_anemone"
+    ],
+    "jelly": [
+      "jellyfish",
+      "moon_jelly"
+    ],
+    "worm": [
+      "tube_worm"
+    ],
+    "baleen": [
+      "blue_whale",
+      "humpback_whale",
+      "north_atlantic_right_whale",
+      "bowhead_whale"
+    ],
+    "toothed": [
+      "orca",
+      "dolphin",
+      "pilot_whale",
+      "sperm_whale",
+      "beluga",
+      "narwhal",
+      "harbor_porpoise",
+      "pacific_white_sided_dolphin",
+      "indian_ocean_humpback_dolphin",
+      "indian_ocean_bottlenose"
+    ],
+    "pinniped": [
+      "seal",
+      "hawaiian_monk_seal",
+      "ringed_seal",
+      "california_sea_lion",
+      "gray_seal",
+      "bearded_seal",
+      "harp_seal",
+      "hooded_seal",
+      "weddell_seal",
+      "southern_elephant_seal",
+      "leopard_seal",
+      "crabeater_seal",
+      "walrus"
+    ],
+    "other_mammal": [
+      "sea_otter",
+      "dugong"
+    ],
+    "penguin": [
+      "emperor_penguin",
+      "adelie_penguin",
+      "chinstrap_penguin",
+      "gentoo_penguin"
+    ],
+    "turtle": [
+      "sea_turtle",
+      "green_sea_turtle",
+      "hawksbill_turtle"
+    ]
+  },
+  "predatorProfiles": {
+    "american_lobster": {
+      "classes": [
+        "bivalve",
+        "crab",
+        "gastropod",
+        "shrimp"
+      ],
+      "sourceIds": [
+        "species_american_lobster"
+      ],
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/species/american-lobster"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Adults eat many animals and some algae."
+    },
+    "antarctic_krill": {
+      "classes": [
+        "microalgae"
+      ],
+      "sourceIds": [
+        "species_antarctic_krill"
+      ],
+      "sourceURLs": [
+        "https://www.antarctica.gov.au/about-antarctica/animals/krill/"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Mainly phytoplankton; winter food also includes ice algae."
+    },
+    "antarctic_toothfish": {
+      "classes": [
+        "copepod",
+        "crab",
+        "forage_fish",
+        "krill",
+        "lobster",
+        "other_fish",
+        "reef_fish",
+        "shrimp",
+        "squid"
+      ],
+      "sourceIds": [
+        "species_antarctic_toothfish"
+      ],
+      "sourceURLs": [
+        "https://www.antarctica.gov.au/about-antarctica/animals/fish/"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Toothfish eat fish, squid and crustaceans."
+    },
+    "arctic_cod": {
+      "classes": [
+        "copepod",
+        "forage_fish",
+        "krill",
+        "zooplankton"
+      ],
+      "sourceIds": [
+        "species_arctic_cod_profile"
+      ],
+      "sourceURLs": [
+        "https://www.gov.nt.ca/species-search/boreogadus-saida"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Feeds on small crustaceans such as mysids, amphipods and copepods, and may also eat fish."
+    },
+    "atlantic_bluefin_tuna": {
+      "classes": [
+        "forage_fish"
+      ],
+      "sourceIds": [
+        "species_atlantic_bluefin_tuna"
+      ],
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/species/western-atlantic-bluefin-tuna"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Adults mainly eat schooling fish such as herring and mackerel; younger fish also eat squid and crustaceans."
+    },
+    "atlantic_cod": {
+      "classes": [
+        "copepod",
+        "crab",
+        "forage_fish",
+        "krill",
+        "lobster",
+        "octopus",
+        "other_fish",
+        "reef_fish",
+        "shrimp",
+        "squid"
+      ],
+      "sourceIds": [
+        "species_atlantic_cod"
+      ],
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/species/atlantic-cod"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Fish and invertebrates."
+    },
+    "atlantic_herring": {
+      "classes": [
+        "copepod",
+        "krill",
+        "zooplankton"
+      ],
+      "sourceIds": [
+        "species_atlantic_herring"
+      ],
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/species/atlantic-herring"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Zooplankton, krill and fish larvae."
+    },
+    "atlantic_mackerel": {
+      "classes": [
+        "copepod",
+        "forage_fish",
+        "krill",
+        "other_fish",
+        "reef_fish",
+        "shrimp",
+        "squid",
+        "zooplankton"
+      ],
+      "sourceIds": [
+        "species_atlantic_mackerel"
+      ],
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/species/atlantic-mackerel"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Small crustaceans, squid and fish."
+    },
+    "atlantic_sea_scallop": {
+      "classes": [
+        "microalgae"
+      ],
+      "sourceIds": [
+        "species_atlantic_sea_scallop"
+      ],
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/species/atlantic-sea-scallop"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Filters microscopic food from water."
+    },
+    "blue_whale": {
+      "classes": [
+        "krill"
+      ],
+      "sourceIds": [
+        "species_blue_whale"
+      ],
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/species/blue-whale"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Mostly krill."
+    },
+    "california_sheephead": {
+      "classes": [
+        "bivalve",
+        "crab",
+        "gastropod",
+        "urchin"
+      ],
+      "sourceIds": [
+        "species_california_sheephead"
+      ],
+      "sourceURLs": [
+        "https://www.aquariumofpacific.org/onlinelearningcenter/species/california_sheephead"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Feeds on hard-shelled invertebrates, including sea urchins, crabs and mollusks."
+    },
+    "capelin": {
+      "classes": [
+        "copepod",
+        "krill",
+        "zooplankton"
+      ],
+      "sourceIds": [
+        "species_capelin"
+      ],
+      "sourceURLs": [
+        "https://www.dfo-mpo.gc.ca/species-especes/profiles-profils/capelin-capelan-eng.html"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Feeds mainly on zooplankton."
+    },
+    "caribbean_spiny_lobster": {
+      "classes": [
+        "bivalve",
+        "crab",
+        "gastropod"
+      ],
+      "sourceIds": [
+        "species_caribbean_spiny_lobster"
+      ],
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/species/caribbean-spiny-lobster"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Adults hunt snails, crabs and clams."
+    },
+    "chinstrap_penguin": {
+      "classes": [
+        "forage_fish",
+        "krill"
+      ],
+      "sourceIds": [
+        "species_chinstrap_penguin"
+      ],
+      "sourceURLs": [
+        "https://www.antarctica.gov.au/about-antarctica/animals/penguins/chinstrap-penguin/"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Mainly krill and fish."
+    },
+    "chum_salmon": {
+      "classes": [
+        "copepod",
+        "forage_fish"
+      ],
+      "sourceIds": [
+        "species_chum_salmon"
+      ],
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/species/chum-salmon"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Adults eat copepods, fish and other marine animals."
+    },
+    "crabeater_seal": {
+      "classes": [
+        "krill"
+      ],
+      "sourceIds": [
+        "species_crabeater_seal"
+      ],
+      "sourceURLs": [
+        "https://www.antarctica.gov.au/about-antarctica/animals/seals/crabeater-seal/"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Mainly Antarctic krill, despite its name."
+    },
+    "dugong": {
+      "classes": [
+        "seagrass"
+      ],
+      "sourceIds": [
+        "species_dugong"
+      ],
+      "sourceURLs": [
+        "https://dugong.cms.int/species/dugong-facts"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Feeds mainly on seagrass."
+    },
+    "garibaldi": {
+      "classes": [
+        "anemone",
+        "crab",
+        "worm"
+      ],
+      "sourceIds": [
+        "species_garibaldi"
+      ],
+      "sourceURLs": [
+        "https://www.aquariumofpacific.org/onlinelearningcenter/species/garabaldi/"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Feeds on bottom-dwelling invertebrates such as worms, anemones, sponges and crabs."
+    },
+    "giant_pacific_octopus": {
+      "classes": [
+        "bivalve",
+        "crab",
+        "forage_fish",
+        "lobster",
+        "other_fish",
+        "reef_fish"
+      ],
+      "sourceIds": [
+        "species_giant_pacific_octopus"
+      ],
+      "sourceURLs": [
+        "https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/giant-pacific-octopus"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Eats crabs, clams, lobsters, fish and other marine animals."
+    },
+    "giant_squid": {
+      "classes": [
+        "other_fish",
+        "squid"
+      ],
+      "sourceIds": [
+        "species_giant_squid"
+      ],
+      "sourceURLs": [
+        "https://ocean.si.edu/ocean-life/invertebrates/giant-squid"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Stomach contents indicate that it eats deep-water fish and other squid."
+    },
+    "giant_trevally": {
+      "classes": [
+        "copepod",
+        "crab",
+        "forage_fish",
+        "krill",
+        "lobster",
+        "other_fish",
+        "reef_fish",
+        "shrimp"
+      ],
+      "sourceIds": [
+        "species_giant_trevally"
+      ],
+      "sourceURLs": [
+        "https://australian.museum/learn/animals/fishes/giant-trevally-caranx-ignobilis-forsskal-1775/"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Adults feed on crustaceans and fishes, often at night."
+    },
+    "gray_seal": {
+      "classes": [
+        "copepod",
+        "crab",
+        "forage_fish",
+        "krill",
+        "lobster",
+        "octopus",
+        "other_fish",
+        "reef_fish",
+        "shrimp",
+        "squid"
+      ],
+      "sourceIds": [
+        "species_gray_seal"
+      ],
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/species/gray-seal"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Fish, crustaceans and cephalopods."
+    },
+    "green_sea_turtle": {
+      "classes": [
+        "macroalgae",
+        "seagrass"
+      ],
+      "sourceIds": [
+        "species_green_sea_turtle"
+      ],
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/species/green-turtle"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Adults often eat seagrass and algae."
+    },
+    "haddock": {
+      "classes": [
+        "bivalve",
+        "gastropod",
+        "worm"
+      ],
+      "sourceIds": [
+        "species_haddock"
+      ],
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/species/haddock"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Bottom-dwelling worms, mollusks and other animals."
+    },
+    "harp_seal": {
+      "classes": [
+        "forage_fish",
+        "krill",
+        "shrimp",
+        "squid"
+      ],
+      "sourceIds": [
+        "species_harp_seal"
+      ],
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/species/harp-seal"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Small fishes and invertebrates."
+    },
+    "hooded_seal": {
+      "classes": [
+        "bivalve",
+        "forage_fish",
+        "other_fish",
+        "reef_fish",
+        "shrimp",
+        "squid"
+      ],
+      "sourceIds": [
+        "species_hooded_seal_noaa"
+      ],
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/species/hooded-seal"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Feeds on fish, squid, shrimp, mussels and other marine animals."
+    },
+    "humphead_wrasse": {
+      "classes": [
+        "bivalve",
+        "copepod",
+        "crab",
+        "forage_fish",
+        "gastropod",
+        "krill",
+        "lobster",
+        "other_fish",
+        "reef_fish",
+        "shrimp",
+        "urchin"
+      ],
+      "sourceIds": [
+        "species_humphead_wrasse"
+      ],
+      "sourceURLs": [
+        "https://australian.museum/learn/animals/fishes/humphead-maori-wrasse-cheilinus-undulatus/"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Feeds on mollusks, fishes, sea urchins, crustaceans and other invertebrates."
+    },
+    "indian_mackerel": {
+      "classes": [
+        "copepod",
+        "zooplankton"
+      ],
+      "sourceIds": [
+        "species_indian_mackerel"
+      ],
+      "sourceURLs": [
+        "https://www.fao.org/4/ad468e/AD468eKQ.pdf"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Feeds mainly on plankton, including small crustacean larvae and fish larvae."
+    },
+    "japanese_spider_crab": {
+      "classes": [
+        "bivalve",
+        "crab",
+        "gastropod"
+      ],
+      "sourceIds": [
+        "species_japanese_spider_crab"
+      ],
+      "sourceURLs": [
+        "https://www.nhm.at/presse/top10/japanese_giant_spider_crab"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "An omnivore that eats plant material, carcasses and various bottom-dwelling animals."
+    },
+    "leopard_seal": {
+      "classes": [
+        "forage_fish",
+        "krill",
+        "other_fish",
+        "penguin",
+        "reef_fish",
+        "squid"
+      ],
+      "sourceIds": [
+        "species_leopard_seal"
+      ],
+      "sourceURLs": [
+        "https://www.antarctica.gov.au/about-antarctica/animals/seals/leopard-seal/"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Penguins, fish, squid, krill and young seals."
+    },
+    "mackerel_icefish": {
+      "classes": [
+        "copepod",
+        "forage_fish",
+        "krill",
+        "zooplankton"
+      ],
+      "sourceIds": [
+        "species_mackerel_icefish"
+      ],
+      "sourceURLs": [
+        "https://www.antarctica.gov.au/about-antarctica/animals/fish/"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Plankton and small fish."
+    },
+    "moorish_idol": {
+      "classes": [
+        "macroalgae"
+      ],
+      "sourceIds": [
+        "species_moorish_idol"
+      ],
+      "sourceURLs": [
+        "https://nas.er.usgs.gov/queries/factsheet.aspx?SpeciesID=2303"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Feeds on algae, sponges and other bottom-dwelling invertebrates."
+    },
+    "narwhal": {
+      "classes": [
+        "forage_fish",
+        "other_fish",
+        "shrimp",
+        "squid"
+      ],
+      "sourceIds": [
+        "species_narwhal"
+      ],
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/species/narwhal"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Feeds on Arctic fish, squid and shrimp, often near the seabed."
+    },
+    "northern_shrimp": {
+      "classes": [
+        "copepod",
+        "krill",
+        "zooplankton"
+      ],
+      "sourceIds": [
+        "species_northern_shrimp"
+      ],
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/species/atlantic-northern-shrimp"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Feeds on small planktonic animals such as copepods and krill."
+    },
+    "oceanic_manta": {
+      "classes": [
+        "copepod",
+        "krill",
+        "zooplankton"
+      ],
+      "sourceIds": [
+        "species_oceanic_manta"
+      ],
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/species/giant-manta-ray"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Mainly planktonic animals."
+    },
+    "orca": {
+      "classes": [
+        "baleen",
+        "forage_fish",
+        "pinniped",
+        "toothed"
+      ],
+      "sourceIds": [
+        "species_orca"
+      ],
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/species/killer-whale"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Some populations eat fish; others hunt marine mammals."
+    },
+    "pacific_bluefin_tuna": {
+      "classes": [
+        "forage_fish",
+        "other_fish",
+        "reef_fish",
+        "squid"
+      ],
+      "sourceIds": [
+        "species_pacific_bluefin_tuna"
+      ],
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/species/pacific-bluefin-tuna"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Fish and squid."
+    },
+    "pacific_halibut": {
+      "classes": [
+        "bivalve",
+        "crab",
+        "forage_fish",
+        "other_fish",
+        "reef_fish",
+        "shrimp"
+      ],
+      "sourceIds": [
+        "species_pacific_halibut"
+      ],
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/species/pacific-halibut"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Adults hunt fish and bottom-dwelling invertebrates."
+    },
+    "pacific_sardine": {
+      "classes": [
+        "copepod",
+        "krill",
+        "microalgae",
+        "zooplankton"
+      ],
+      "sourceIds": [
+        "species_pacific_sardine"
+      ],
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/species/pacific-sardine"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Plankton."
+    },
+    "powder_blue_tang": {
+      "classes": [
+        "macroalgae"
+      ],
+      "sourceIds": [
+        "species_powder_blue_tang"
+      ],
+      "sourceURLs": [
+        "https://www.aquariumofpacific.org/onlinelearningcenter/species/powder_blue_tang"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "An herbivore that grazes mainly on algae."
+    },
+    "queen_angelfish": {
+      "classes": [
+        "macroalgae"
+      ],
+      "sourceIds": [
+        "species_queen_angelfish"
+      ],
+      "sourceURLs": [
+        "https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/queen-angelfish/"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Feeds mainly on sponges, with algae and other small invertebrates also eaten."
+    },
+    "queen_conch": {
+      "classes": [
+        "macroalgae"
+      ],
+      "sourceIds": [
+        "species_queen_conch"
+      ],
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/species/queen-conch"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Grazes algae and plant material."
+    },
+    "reef_manta_ray": {
+      "classes": [
+        "copepod",
+        "krill",
+        "zooplankton"
+      ],
+      "sourceIds": [
+        "species_reef_manta_ray"
+      ],
+      "sourceURLs": [
+        "https://www.cms.int/species/manta-alfredi"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Feeds mainly on planktonic animals filtered from the water."
+    },
+    "sea_otter": {
+      "classes": [
+        "bivalve",
+        "crab",
+        "gastropod",
+        "urchin"
+      ],
+      "sourceIds": [
+        "species_sea_otter"
+      ],
+      "sourceURLs": [
+        "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/cosewic-assessments-status-reports/sea-otter-2022.html"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Eats bottom-dwelling invertebrates such as sea urchins, crabs, clams and snails."
+    },
+    "southern_elephant_seal": {
+      "classes": [
+        "forage_fish",
+        "other_fish",
+        "reef_fish",
+        "squid"
+      ],
+      "sourceIds": [
+        "species_southern_elephant_seal"
+      ],
+      "sourceURLs": [
+        "https://www.antarctica.gov.au/about-antarctica/animals/seals/elephant-seal/"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Squid and fish."
+    },
+    "sperm_whale": {
+      "classes": [
+        "other_fish",
+        "squid"
+      ],
+      "sourceIds": [
+        "species_sperm_whale"
+      ],
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/species/sperm-whale"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Deep-water squid and fishes."
+    },
+    "tiger_shark": {
+      "classes": [
+        "copepod",
+        "crab",
+        "forage_fish",
+        "krill",
+        "lobster",
+        "other_fish",
+        "reef_fish",
+        "shark",
+        "shrimp",
+        "squid",
+        "turtle"
+      ],
+      "sourceIds": [
+        "species_tiger_shark"
+      ],
+      "sourceURLs": [
+        "https://australian.museum/learn/animals/fishes/tiger-shark-galeocerdo-cuvier-pron-lesueur-1822/"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Eats a wide range of prey, including turtles, crustaceans, squid, fish and other sharks."
+    },
+    "walrus": {
+      "classes": [
+        "bivalve",
+        "gastropod"
+      ],
+      "sourceIds": [
+        "species_walrus"
+      ],
+      "sourceURLs": [
+        "https://www.adfg.alaska.gov/index.cfm?adfg=walrus.printerfriendly"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Feeds mainly on bottom-dwelling animals, especially clams and other mollusks."
+    },
+    "weddell_seal": {
+      "classes": [
+        "forage_fish",
+        "octopus",
+        "other_fish",
+        "reef_fish",
+        "shrimp",
+        "squid"
+      ],
+      "sourceIds": [
+        "species_weddell_seal"
+      ],
+      "sourceURLs": [
+        "https://www.antarctica.gov.au/about-antarctica/animals/seals/weddell-seal/"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Fish, squid, octopus and prawns."
+    },
+    "west_indian_ocean_coelacanth": {
+      "classes": [
+        "forage_fish",
+        "octopus",
+        "other_fish",
+        "reef_fish",
+        "squid"
+      ],
+      "sourceIds": [
+        "species_west_indian_ocean_coelacanth"
+      ],
+      "sourceURLs": [
+        "https://ocean.si.edu/ocean-life/fish/coelacanth"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Feeds near the seabed on fish and cephalopods such as squid and octopus."
+    },
+    "whale_shark": {
+      "classes": [
+        "copepod",
+        "krill",
+        "zooplankton"
+      ],
+      "sourceIds": [
+        "species_whale_shark"
+      ],
+      "sourceURLs": [
+        "https://www.cms.int/species/rhincodon-typus"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "A filter feeder that consumes plankton and small schooling animals."
+    },
+    "wolf_eel": {
+      "classes": [
+        "copepod",
+        "crab",
+        "forage_fish",
+        "krill",
+        "lobster",
+        "shrimp",
+        "urchin"
+      ],
+      "sourceIds": [
+        "species_wolf_eel"
+      ],
+      "sourceURLs": [
+        "https://wdfw.wa.gov/species-habitats/species/anarrhichthys-ocellatus"
+      ],
+      "sourceKind": "existing_species_education",
+      "scope": "Feeds on crustaceans, sea urchins and small fish."
+    },
+    "zooplankton": {
+      "classes": [
+        "microalgae"
+      ],
+      "sourceURLs": [
+        "https://www.noc.ac.uk/discover-the-ocean/life-in-the-ocean/plankton"
+      ],
+      "sourceKind": "group_reference",
+      "scope": "Plankton food-web category, not taxon-specific feeding."
+    },
+    "arctic_copepod": {
+      "classes": [
+        "microalgae"
+      ],
+      "sourceURLs": [
+        "https://www.noc.ac.uk/discover-the-ocean/life-in-the-ocean/plankton"
+      ],
+      "sourceKind": "group_reference",
+      "scope": "Plankton food-web category, not taxon-specific feeding."
+    },
+    "krill": {
+      "classes": [
+        "microalgae"
+      ],
+      "sourceURLs": [
+        "https://www.noc.ac.uk/discover-the-ocean/life-in-the-ocean/plankton"
+      ],
+      "sourceKind": "group_reference",
+      "scope": "Plankton food-web category, not taxon-specific feeding."
+    },
+    "crystal_krill": {
+      "classes": [
+        "microalgae"
+      ],
+      "sourceURLs": [
+        "https://www.antarctica.gov.au/about-antarctica/animals/food-web/"
+      ],
+      "sourceKind": "group_reference",
+      "scope": "Polar plankton group."
+    },
+    "emperor_penguin": {
+      "classes": [
+        "forage_fish",
+        "krill"
+      ],
+      "sourceURLs": [
+        "https://www.antarctica.gov.au/about-antarctica/animals/penguins/"
+      ],
+      "sourceKind": "group_reference",
+      "scope": "Penguin group; individual and species diet varies."
+    },
+    "adelie_penguin": {
+      "classes": [
+        "forage_fish",
+        "krill"
+      ],
+      "sourceURLs": [
+        "https://www.antarctica.gov.au/about-antarctica/animals/penguins/"
+      ],
+      "sourceKind": "group_reference",
+      "scope": "Penguin group; individual and species diet varies."
+    },
+    "gentoo_penguin": {
+      "classes": [
+        "forage_fish",
+        "krill"
+      ],
+      "sourceURLs": [
+        "https://www.antarctica.gov.au/about-antarctica/animals/penguins/"
+      ],
+      "sourceKind": "group_reference",
+      "scope": "Penguin group; individual and species diet varies."
+    },
+    "seal": {
+      "classes": [
+        "forage_fish",
+        "krill",
+        "squid"
+      ],
+      "sourceURLs": [
+        "https://www.antarctica.gov.au/about-antarctica/animals/seals/"
+      ],
+      "sourceKind": "group_reference",
+      "scope": "Broad pinniped trophic analogue only; Antarctic source does not establish Arctic species diet."
+    },
+    "ringed_seal": {
+      "classes": [
+        "forage_fish",
+        "krill",
+        "squid"
+      ],
+      "sourceURLs": [
+        "https://www.antarctica.gov.au/about-antarctica/animals/seals/"
+      ],
+      "sourceKind": "group_reference",
+      "scope": "Broad pinniped trophic analogue only; Antarctic source does not establish Arctic species diet."
+    },
+    "bearded_seal": {
+      "classes": [
+        "forage_fish",
+        "krill",
+        "squid"
+      ],
+      "sourceURLs": [
+        "https://www.antarctica.gov.au/about-antarctica/animals/seals/"
+      ],
+      "sourceKind": "group_reference",
+      "scope": "Broad pinniped trophic analogue only; Antarctic source does not establish Arctic species diet."
+    }
+  },
+  "sourceContext": "Existing cited species education summaries reused; group web references checked for this batch. A source category does not establish species, region, stage, size, active capture, or frequency."
+}
