@@ -782,17 +782,20 @@ func tick(dt: float = STEP) -> void:
 	var hunting: bool=life.mode!="view" and ecology.predation_enabled and ecology.combat.intensity>0
 	var ids: Array=[]
 	var n:=creatures.size()
-	shape_codes.resize(n)
-	species_codes.resize(n)
-	diet_masks.resize(n)
-	speeds.resize(n)
-	phases.resize(n)
-	directions.resize(n)
-	native_positions.resize(n)
-	native_velocities.resize(n)
+	var native_ok: bool=native_motion.active()
+	# Do not allocate packed bridge arrays on the reference/script-only path.
+	if native_ok:
+		shape_codes.resize(n)
+		species_codes.resize(n)
+		diet_masks.resize(n)
+		speeds.resize(n)
+		phases.resize(n)
+		directions.resize(n)
+		native_positions.resize(n)
+		native_velocities.resize(n)
 	current_flags.resize(n)
 	var profiles: Array[Dictionary]=[]
-	var native_ok: bool=native_motion.active()
+	var hunt_threshold: float=ecology.hunt_threshold(self)
 	for i in range(n):
 		var c: Dictionary=creatures[i]
 		var profile:=static_profile(c.spec)
@@ -805,7 +808,7 @@ func tick(dt: float = STEP) -> void:
 		species_ids.append(c.spec.id)
 		shape_diets.append(profile.diet)
 		predators.append(profile.predator)
-		var is_hungry: bool=float(c.satiety)<ecology.hunt_threshold(self)
+		var is_hungry: bool=float(c.satiety)<hunt_threshold
 		hungry.append(is_hungry)
 		var school: bool=profile.school
 		var can_escape: bool=hunting and not profile.producer
@@ -938,7 +941,7 @@ func tick(dt: float = STEP) -> void:
 				ocean_event.emit({"type":"creature.escape.ink", "id":c.id, "position":p, "text":"*ink*"})
 		# Food-web pursuit: use cooperative target if planned, otherwise local snapshot.
 		# Feeding, surface visits and escape retain priority.
-		if hunting and not air_due and not shape_diets[index].is_empty() and not offscreen and not anchored and not fleeing and float(c.satiety)<ecology.hunt_threshold(self) and float(c.energy)>=20.0 and StageDiet.can_hunt(c) and not ecology.hunt_cooldown.has(c.uuid) and not ecology.combat.recovering(c,ecology.clock) and (str(c.partner_uuid).is_empty() or float(c.satiety)<55.0):
+		if hunting and not air_due and not shape_diets[index].is_empty() and not offscreen and not anchored and not fleeing and float(c.satiety)<hunt_threshold and float(c.energy)>=20.0 and StageDiet.can_hunt(c) and not ecology.hunt_cooldown.has(c.uuid) and not ecology.combat.recovering(c,ecology.clock) and (str(c.partner_uuid).is_empty() or float(c.satiety)<55.0):
 			cached_goal=ecology.steering(c,live)
 			goal_checked=true
 			var goal: Dictionary=cached_goal

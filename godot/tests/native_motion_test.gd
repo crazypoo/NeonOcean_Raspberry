@@ -81,6 +81,23 @@ func _initialize() -> void:
 			push_error("native neighbor mismatch")
 			quit(1)
 			return
+	if native.kernel.has_method("set_indexed_neighbors"):
+		native.kernel.set_indexed_neighbors(true)
+		var indexed_ok: bool=solver.solve_native(native.kernel,PackedVector2Array(solver.positions),PackedVector2Array(solver.velocities),codes,species,masks,0,1,true)
+		if not indexed_ok:
+			push_error("indexed native neighbor unavailable")
+			quit(1)
+			return
+		for i in range(100):
+			if expected[i].distance_to(solver.results[i])>0.01:
+				push_error("indexed native neighbor mismatch")
+				quit(1)
+				return
+		var empty: PackedVector3Array=native.kernel.neighbor_batch(PackedVector2Array(solver.positions),PackedVector2Array(solver.velocities),PackedInt32Array(),species,masks,solver.native_flags,PackedVector3Array(solver.results))
+		if not empty.is_empty() or native.kernel.nearest_prey(0)!=-1:
+			push_error("rejected native snapshot exposed stale prey")
+			quit(1)
+			return
 	var previous: Array[Vector3]=solver.results.duplicate()
 	solver.solve_native(native.kernel,PackedVector2Array(solver.positions),PackedVector2Array(solver.velocities),codes,species,masks,1,3,false)
 	for i in range(100):

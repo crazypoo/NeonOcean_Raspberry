@@ -300,7 +300,16 @@ func steering(c: Dictionary, live: Dictionary) -> Dictionary:
 			return goal
 	return social.group_goal(c,live)
 
+var balance_step_us:=0
+var combat_step_us:=0
+var social_step_us:=0
+var territory_step_us:=0
+
 func tick(sim, dt: float) -> void:
+	balance_step_us=0
+	combat_step_us=0
+	social_step_us=0
+	territory_step_us=0
 	if sim.life.mode=="view":
 		hunt_targets.clear()
 		pack_targets.clear()
@@ -331,6 +340,7 @@ func step(sim, dt: float = STEP) -> void:
 	hunt_targets.clear()
 	pack_targets.clear()
 	combat.clear_goals()
+	var combat_started:=Time.get_ticks_usec()
 	if predation_enabled and combat.intensity>0:
 		plan_hunts(sim,live)
 		combat.plan(live,self)
@@ -339,9 +349,12 @@ func step(sim, dt: float = STEP) -> void:
 		resolve_hunts(sim,live)
 	else:
 		guard_targets.clear()
+	combat_step_us+=Time.get_ticks_usec()-combat_started
 	if territory_enabled:
+		var territory_started:=Time.get_ticks_usec()
 		territory.intensity=sim.life.competition
 		territory.step(sim,live,social,dt)
+		territory_step_us+=Time.get_ticks_usec()-territory_started
 	if environment_enabled:
 		for item in detritus:
 			var p: Vector2 = item.pos
@@ -369,8 +382,10 @@ func step(sim, dt: float = STEP) -> void:
 	social_accumulator+=dt
 	if social_accumulator>=2.0:
 		social_accumulator-=2.0
+		var social_started:=Time.get_ticks_usec()
 		update_social(sim,live)
 		social.plan_groups(live,self)
+		social_step_us+=Time.get_ticks_usec()-social_started
 	water_accumulator+=dt
 	if water_accumulator>=10.0:
 		water_accumulator-=10.0
@@ -382,7 +397,9 @@ func step(sim, dt: float = STEP) -> void:
 				balance.release_waste(c,self)
 			update_water(sim)
 			if sim.life.mode=="natural":
+				var balance_started:=Time.get_ticks_usec()
 				balance.step(sim,self)
+				balance_step_us+=Time.get_ticks_usec()-balance_started
 				parasite_step(sim)
 
 func plan_guards(sim, live: Dictionary) -> void:

@@ -82,6 +82,10 @@ func _initialize() -> void:
 	var native_total:=0
 	var native_batch_total:=0
 	var native_scalar_total:=0
+	var balance_step_total:=0
+	var combat_step_total:=0
+	var social_step_total:=0
+	var territory_step_total:=0
 	for i in range(3600):
 		if i%15==0:
 			sim.drop_food(float(i%1200),32,"flake")
@@ -100,6 +104,10 @@ func _initialize() -> void:
 		native_total+=sim.native_us
 		native_batch_total+=sim.native_batch_calls
 		native_scalar_total+=sim.native_scalar_calls
+		balance_step_total+=sim.ecology.balance_step_us
+		combat_step_total+=sim.ecology.combat_step_us
+		social_step_total+=sim.ecology.social_step_us
+		territory_step_total+=sim.ecology.territory_step_us
 		if i%60==0:
 			check(sim.creatures.size()+sim.life.reserved_count()<=100,"population bound")
 			check(sim.foods.size()<=180 and sim.ecology.detritus.size()<=96,"particle bounds")
@@ -114,6 +122,12 @@ func _initialize() -> void:
 	print("AI interval %d; mean neighbor %.3f ms food %.3f ms pursuit %.3f ms" % [sim.decision_interval,neighbor_total/3600000.0,food_total/3600000.0,pursuit_total/3600000.0])
 	print("backend %s; mean snapshot %.3f ms food index %.3f ms behavior %.3f ms integration %.3f ms native span %.3f ms" % [sim.native_backend,snapshot_total/3600000.0,food_index_total/3600000.0,behavior_total/3600000.0,integration_total/3600000.0,native_total/3600000.0])
 	print("native extended food/prey/integration: ",sim.extended_backend)
+	# Collect scientific diagnostics after the timed interval. This is not a
+	# natural-world acceptance case and cannot authorize the shadow ledger.
+	var balance=sim.ecology.balance
+	var waste: float=sim.ecology.waste_total()
+	var five: Dictionary=balance.material.summary(sim.creatures,float(sim.ecology.nutrients),balance.stock_total(),waste)
+	var six: Dictionary=balance.six_pool_gate(sim.creatures,float(sim.ecology.nutrients),waste)
 	var report: Dictionary={"schemaVersion":1,"kind":"headless-tick","seed":17,"ticks":3600,
 		"initialSpecies":initial_species,"resourceHashes":resources,"backend":sim.native_backend,
 		"extended":sim.extended_backend,"decisionInterval":sim.decision_interval,"parallel":sim.parallel_neighbors,
@@ -121,7 +135,9 @@ func _initialize() -> void:
 		"elapsedMs":elapsed_ms,"tickUs":{"p50":samples[1799],"p95":samples[3419],"p99":samples[3563],"max":samples[-1]},
 		"componentTotalUs":{"movement":move_total,"ecology":eco_total,"life":life_total,"neighbor":neighbor_total,
 		"food":food_total,"pursuit":pursuit_total,"snapshot":snapshot_total,"foodIndex":food_index_total,
-		"behavior":behavior_total,"integration":integration_total,"native":native_total},
+		"behavior":behavior_total,"integration":integration_total,"native":native_total,
+		"balanceStep":balance_step_total,"combatStep":combat_step_total,"socialStep":social_step_total,"territoryStep":territory_step_total},
+		"scientificDiagnostics":{"mode":sim.life.mode,"fiveResidual":five.residual,"sixPoolShadowGate":six,"authority":"fivePool","qualifiesNaturalSoak":false},
 		"final":{"population":sim.creatures.size(),"births":sim.life.births,"deaths":sim.life.deaths,"captures":sim.ecology.captures},
 		"passed":failures==0}
 	print("NEON_PERF_REPORT ",JSON.stringify(report))
