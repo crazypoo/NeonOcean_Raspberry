@@ -8,6 +8,7 @@ import time
 import threading
 import subprocess
 from .lan import LAN
+from .liveview import LiveTestService
 from pathlib import Path
 from .binding import Binding, identity
 from .pairing_agent import Agent, PATH as AGENT_PATH
@@ -388,6 +389,7 @@ class Application(dbus.service.Object):
 
     def enable_lan(self,runtime):
         self.lan=LAN(runtime,self.lan_dispatch,self.binding.device_id)
+        self.live_test=LiveTestService(self.live_authorized)
         service=Service(self.bus,8,LAN_SERVICE)
         self.services.append(service)
         self.chars.append(Characteristic(self,0,LAN_TICKET,["read","encrypt-read"],"lan_ticket",service))
@@ -399,6 +401,21 @@ class Application(dbus.service.Object):
             self.chars.append(Characteristic(self,3,LAN_SETTINGS,["read","encrypt-read"],"lan_settings",service))
         self.chars.append(Characteristic(self,4,LAN_SESSION,["read","encrypt-read"],"lan_session",service))
         self.chars.append(Characteristic(self,5,LAN_EVENTS,["read","encrypt-read"],"lan_events",service))
+
+    def live_authorized(self,token,key):
+        if self.lan is None or self.lan.closed:
+            return False
+        path,actual=self.lan.tickets.resolve(token)
+        if actual!=key:
+            return False
+        self.authorize_lan(path,key,"device_control",passive=True)
+        if not self.lan.tickets.independent(path):
+            _,info=self.peer({"device":path})
+            if not info.get("Connected"):
+                return False
+        if self.software and self.software.installing():
+            return False
+        return True
 
     def lan_dispatch(self,token,endpoint,command):
         # HTTP worker never touches SQLite binding or business state directly.
@@ -420,8 +437,9 @@ class Application(dbus.service.Object):
                     raise PermissionError("identity changed")
                 self.feeding.expire()
                 if endpoint=="live":
-                    # Capability discovery only. Never advertise a working media backend until one exists.
-                    result.append({"revision":0,"data":{"protocolVersion":1,"supported":False,"transport":"webrtc","scope":"lan","codecs":["h264"],"audioSupported":False,"remoteAccess":False,"reason":"media_backend_unavailable"}})
+                    if not self.live_authorized(token,key):
+                        raise PermissionError("live authorization")
+                    result.append({"revision":0,"data":self.live_test.command(token,key,command)})
                     return False
                 if endpoint=="events":
                     # Snapshot-only stream; never reserve the business lease or write.
@@ -862,6 +880,8 @@ def main():
     bus.add_signal_receiver(disconnected, signal_name="PropertiesChanged",
                             dbus_interface=PROPS, bus_name=BLUEZ, path_keyword="path")
     GLib.timeout_add(50, watchdog)
+    if app.lan:
+        GLib.timeout_add(500,app.live_test.tick)
     if binding:
         GLib.timeout_add(500,pairing_tick)
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, loop.quit)
@@ -871,6 +891,7 @@ def main():
         loop.run()
     finally:
         if app.lan:
+            app.live_test.close()
             app.lan.close()
         if software:
             software.close()
