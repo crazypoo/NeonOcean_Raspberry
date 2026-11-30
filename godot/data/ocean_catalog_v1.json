@@ -30,7 +30,14 @@
     "manta_repro": "https://www.fisheries.noaa.gov/species/giant-manta-ray",
     "whale_shark_repro": "https://www.fisheries.noaa.gov/feature-story/eight-surprising-shark-facts",
     "noaa_monk": "https://www.fisheries.noaa.gov/species/hawaiian-monk-seal",
-    "seychelles_fishbase": "https://fishbase.se/summary/11842"
+    "seychelles_fishbase": "https://fishbase.se/summary/11842",
+    "nw_capelin": "https://www.dfo-mpo.gc.ca/transparency-transparence/briefing-breffage/2022/capelin-capelan-eng.htm",
+    "harp_diet": "https://nammco.no/harp-seal/",
+    "barents_fishes": "https://academic.oup.com/icesjms/article/67/1/87/596251",
+    "svalbard_shark": "https://doi.pangaea.de/10.1594/PANGAEA.815268",
+    "bearded_range": "https://www.fisheries.noaa.gov/species/bearded-seal",
+    "ice_silverfish": "https://www.nature.com/articles/s41598-020-63875-y",
+    "ice_squid": "https://www.cambridge.org/core/journals/antarctic-science/article/abs/squid-diet-of-emperor-penguins-aptenodytes-forsteri-in-the-eastern-weddell-sea-antarctica-during-late-summer/D8F038144170895030AD893A7AFE8BC8"
   },
   "oceans": [
     {
@@ -3427,7 +3434,9 @@
       ],
       "sourceIds": [
         "regions",
-        "food"
+        "food",
+        "nw_capelin",
+        "harp_diet"
       ],
       "requirements": [
         "world_bootstrap",
@@ -3466,7 +3475,9 @@
         "european_hake",
         "atlantic_bluefin_tuna",
         "moon_jelly",
-        "common_octopus"
+        "common_octopus",
+        "capelin",
+        "harp_seal"
       ],
       "runtime": {
         "revision": 1,
@@ -4193,7 +4204,11 @@
       ],
       "sourceIds": [
         "regions",
-        "arctic"
+        "arctic",
+        "barents_fishes",
+        "svalbard_shark",
+        "bearded_range",
+        "harp_diet"
       ],
       "requirements": [
         "world_bootstrap",
@@ -4224,7 +4239,11 @@
         "walrus",
         "shorthorn_sculpin",
         "arctic_char",
-        "hooded_seal"
+        "hooded_seal",
+        "atlantic_cod",
+        "haddock",
+        "bearded_seal",
+        "harp_seal"
       ],
       "runtime": {
         "revision": 1,
@@ -4396,7 +4415,9 @@
         "regions",
         "southern",
         "krill",
-        "ice"
+        "ice",
+        "ice_silverfish",
+        "ice_squid"
       ],
       "requirements": [
         "world_bootstrap",
@@ -4427,7 +4448,9 @@
         "phytoplankton",
         "zooplankton",
         "krill",
-        "weddell_seal"
+        "weddell_seal",
+        "antarctic_silverfish",
+        "antarctic_squid"
       ],
       "runtime": {
         "revision": 1,
