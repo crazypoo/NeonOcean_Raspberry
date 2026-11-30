@@ -393,7 +393,7 @@ static func legacy_profile(c: Dictionary) -> Array:
 # modeled platform. River and deep breeding remain blocked.
 # Source-backed reproductive type, distinct from the compatible runtime brood kind.
 # Aplacental live birth still uses the existing maternal carrier and mass funding.
-const REPRODUCTION_SOURCE_CONTEXT=["orca","blue_whale","humpback_whale","sperm_whale","hawaiian_monk_seal","atlantic_cod","atlantic_herring","north_atlantic_right_whale","beluga","bowhead_whale","ringed_seal","leopard_seal","antarctic_krill","sea_otter","american_lobster","west_indian_ocean_coelacanth","reef_manta_ray","whale_shark","narwhal","emperor_penguin","adelie_penguin","crabeater_seal","california_sheephead","pacific_halibut","chum_salmon","pacific_sardine","black_rockfish","california_sea_lion","atlantic_mackerel","haddock","atlantic_bluefin_tuna","harbor_porpoise","gray_seal","caribbean_spiny_lobster","humphead_wrasse","tiger_shark","bearded_seal","harp_seal","weddell_seal","southern_elephant_seal","chinstrap_penguin","gentoo_penguin","green_sea_turtle","hawksbill_turtle","oceanic_manta"]
+const REPRODUCTION_SOURCE_CONTEXT=["orca","blue_whale","humpback_whale","sperm_whale","giant_pacific_octopus","hawaiian_monk_seal","pacific_bluefin_tuna","japanese_spider_crab","atlantic_cod","atlantic_herring","north_atlantic_right_whale","atlantic_goliath_grouper","queen_conch","indian_ocean_humpback_dolphin","seychelles_anemonefish","beluga","bowhead_whale","greenland_shark","arctic_cod","ringed_seal","leopard_seal","antarctic_silverfish","antarctic_krill","giant_squid","sea_otter","wolf_eel","american_lobster","dugong","west_indian_ocean_coelacanth","reef_manta_ray","whale_shark","narwhal","walrus","emperor_penguin","adelie_penguin","crabeater_seal","garibaldi","california_sheephead","pacific_halibut","chum_salmon","pacific_sardine","black_rockfish","california_sea_lion","pacific_white_sided_dolphin","atlantic_mackerel","haddock","european_hake","atlantic_bluefin_tuna","harbor_porpoise","gray_seal","queen_angelfish","stoplight_parrotfish","caribbean_spiny_lobster","atlantic_sea_scallop","powder_blue_tang","regal_angelfish","moorish_idol","humphead_wrasse","giant_trevally","indian_mackerel","tiger_shark","giant_tiger_prawn","shorthorn_sculpin","arctic_char","capelin","northern_shrimp","bearded_seal","harp_seal","hooded_seal","weddell_seal","southern_elephant_seal","chinstrap_penguin","gentoo_penguin","antarctic_toothfish","mackerel_icefish","crystal_krill","green_sea_turtle","hawksbill_turtle","oceanic_manta"]
 static func reproduction_evidence(c:Dictionary) -> String:
 	return "source_context" if REPRODUCTION_SOURCE_CONTEXT.has(c.spec.id) else "game_approximation"
 
@@ -452,7 +452,7 @@ static func is_protandrous(c: Dictionary) -> bool:
 # Monandric protogyny: source https://pmc.ncbi.nlm.nih.gov/articles/PMC4386901/
 # Do not extend this strategy to other wrasses/parrotfish by visual shape.
 static func is_protogynous(c:Dictionary) -> bool:
-	return c.spec.id in ["california_sheephead","humphead_wrasse"]
+	return c.spec.id in ["california_sheephead","humphead_wrasse","stoplight_parrotfish"]
 
 static func real_profile(c: Dictionary) -> Array:
 	return REAL_AGE.get(str(c.spec.get("id","")),[])
@@ -527,7 +527,7 @@ func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, gener
 					females+=int(row.sex=="female")
 			if males!=females:
 				sex="male" if males<females else "female"
-	if is_protandrous(c):
+	if is_protandrous(c) or c.spec.id=="northern_shrimp":
 		sex = "male"
 	elif is_protogynous(c) and not parents.is_empty():
 		sex="female"
@@ -887,6 +887,16 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 	# Simplified, one-way sex change for explicitly modeled species only.
 	for sid in groups:
 		var members: Array = groups[sid]
+		# Northern shrimp mature as males, then transition by age rather than
+		# the absence of a dominant female. Three years is a game proxy.
+		if sid=="northern_shrimp":
+			for c in members:
+				if c.sex=="male" and c.stage=="adult" and float(c.age_seconds)>=3.0*YEAR_SECONDS and not c.brooding and c.partner_uuid=="" and conception_condition(c):
+					c.sex="female"
+					lineage[c.uuid].sex="female"
+					c.cooldown_until=maxf(float(c.cooldown_until),clock+86400.0)
+					emit(sim,"creature.life.sex_change",c,"Sex change",{"kind":"protandry"})
+			continue
 		var protandry:bool=is_protandrous(members[0])
 		var protogyny:bool=is_protogynous(members[0])
 		if not protandry and not protogyny:

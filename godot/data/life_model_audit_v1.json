@@ -52,7 +52,10 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "reviewDisposition": "unresolved_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "shark": {
@@ -114,7 +117,12 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "groupSource": "https://www.fisheries.noaa.gov/feature-story/five-wild-facts-about-shark-reproduction",
+        "groupNote": "Shark reproduction varies; live birth is a selected representative, not universal.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "orca": {
@@ -176,7 +184,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.fisheries.noaa.gov/species/killer-whale",
-        "note": "Species life history including reproductive cessation; no menopause implementation claimed. All numerical runtime parameters remain game approximations."
+        "note": "Species life history including reproductive cessation; no menopause implementation claimed. All numerical runtime parameters remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "blue_whale": {
@@ -234,7 +245,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.fisheries.noaa.gov/species/blue-whale/science?page=0",
-        "note": "Seasonal migration and reproduction context; no stock-specific route or rate asserted."
+        "note": "Seasonal migration and reproduction context; no stock-specific route or rate asserted.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "dolphin": {
@@ -302,7 +316,12 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "groupSource": "https://www.manoa.hawaii.edu/exploringourfluidearth/biological/mammals/growth-development-and-reproduction",
+        "groupNote": "Representative mammalian live birth and nursing; taxon and timing unresolved.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "seal": {
@@ -373,7 +392,12 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "groupSource": "https://www.manoa.hawaii.edu/exploringourfluidearth/biological/mammals/growth-development-and-reproduction",
+        "groupNote": "Representative mammalian live birth and nursing; taxon and timing unresolved.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "requires_nursery"
       }
     },
     "squid": {
@@ -442,7 +466,10 @@
         "source": null,
         "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
         "groupSource": "https://ocean.si.edu/ocean-life/invertebrates/octopuses-squids-and-relatives",
-        "groupNote": "Cephalopod egg reproduction group context. Remains game_approximation, not independent species evidence."
+        "groupNote": "Cephalopod egg reproduction group context. Remains game_approximation, not independent species evidence.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "shrimp": {
@@ -497,7 +524,12 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "groupSource": "https://www.deq.nc.gov/about/divisions/marine-fisheries/public-information-and-education/kids-educational-pages/crustaceans",
+        "groupNote": "Representative egg-bearing crustaceans; species-specific mating and larval schedules unknown.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "jellyfish": {
@@ -551,7 +583,12 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "groupSource": "https://ocean.si.edu/ocean-life/invertebrates/jellyfish-and-comb-jellies",
+        "groupNote": "Sexual medusa and asexual polyp stages; existing egg proxy omits alternation.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "clownfish": {
@@ -603,7 +640,12 @@
         "sexChange": "protandry",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "groupSource": "https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/clown-anemonefish/",
+        "groupNote": "Anemonefish protandry and egg spawning context.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "seahorse": {
@@ -658,7 +700,10 @@
         "source": null,
         "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
         "groupSource": "https://oceanservice.noaa.gov/facts/seahorse.html",
-        "groupNote": "Genus/group evidence for male brooding. Remains game_approximation, not independent species evidence."
+        "groupNote": "Genus/group evidence for male brooding. Remains game_approximation, not independent species evidence.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "octopus": {
@@ -722,7 +767,10 @@
         "source": null,
         "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
         "groupSource": "https://ocean.si.edu/ocean-life/invertebrates/octopuses-squids-and-relatives",
-        "groupNote": "Cephalopod egg shelter and parental care context. Remains game_approximation, not independent species evidence."
+        "groupNote": "Cephalopod egg shelter and parental care context. Remains game_approximation, not independent species evidence.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "krill": {
@@ -773,7 +821,10 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "reviewDisposition": "unresolved_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "crab": {
@@ -828,7 +879,12 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "groupSource": "https://www.deq.nc.gov/about/divisions/marine-fisheries/public-information-and-education/kids-educational-pages/crustaceans",
+        "groupNote": "Representative egg-bearing crustaceans; species-specific mating and larval schedules unknown.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "hermit_crab": {
@@ -884,7 +940,12 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "groupSource": "https://www.deq.nc.gov/about/divisions/marine-fisheries/public-information-and-education/kids-educational-pages/crustaceans",
+        "groupNote": "Representative egg-bearing crustaceans; species-specific mating and larval schedules unknown.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "sea_turtle": {
@@ -937,7 +998,12 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "groupSource": "https://www.noaa.gov/education/resource-collections/marine-life/sea-turtles",
+        "groupNote": "Sea turtle beach egg laying; species unspecified.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "requires_nursery"
       }
     },
     "coral": {
@@ -992,7 +1058,10 @@
         "source": null,
         "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
         "groupSource": "https://oceanservice.noaa.gov/education/tutorial_corals/coral06_reproduction.html",
-        "groupNote": "Budding is clonal; sexual spawning not represented by this runtime proxy. Remains game_approximation, not independent species evidence."
+        "groupNote": "Budding is clonal; sexual spawning not represented by this runtime proxy. Remains game_approximation, not independent species evidence.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "sea_anemone": {
@@ -1047,7 +1116,10 @@
         "source": null,
         "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
         "groupSource": "https://www.nationalzoo.si.edu/animals/corals-and-sea-anemones-anthozoa",
-        "groupNote": "Anthozoan sexual/asexual reproduction context; representative proxy. Remains game_approximation, not independent species evidence."
+        "groupNote": "Anthozoan sexual/asexual reproduction context; representative proxy. Remains game_approximation, not independent species evidence.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "starfish": {
@@ -1099,7 +1171,12 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "groupSource": "https://ocean.si.edu/ocean-life/invertebrates/sea-stars-urchins-and-relatives",
+        "groupNote": "Group spawning and diverse asexual strategies; no specific schedule.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "sea_snail": {
@@ -1154,7 +1231,10 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "reviewDisposition": "unresolved_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "seaweed": {
@@ -1196,7 +1276,12 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "groupSource": "https://naturalhistory.si.edu/research/botany/research/algae",
+        "groupNote": "Asexual division and diverse sexual cycles; bud is a gameplay propagation label.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "phytoplankton": {
@@ -1238,7 +1323,12 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "groupSource": "https://naturalhistory.si.edu/research/botany/research/algae",
+        "groupNote": "Asexual division and diverse sexual cycles; bud is a gameplay propagation label.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "zooplankton": {
@@ -1289,7 +1379,10 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "reviewDisposition": "unresolved_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "humpback_whale": {
@@ -1351,7 +1444,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.fisheries.noaa.gov/species/humpback-whale?page=1",
-        "note": "Single calves and multi-year reproductive intervals; calendar varies by population. Numerical runtime parameters remain game proxies."
+        "note": "Single calves and multi-year reproductive intervals; calendar varies by population. Numerical runtime parameters remain game proxies.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "pilot_whale": {
@@ -1419,7 +1515,12 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "groupSource": "https://www.manoa.hawaii.edu/exploringourfluidearth/biological/mammals/growth-development-and-reproduction",
+        "groupNote": "Representative mammalian live birth and nursing; taxon and timing unresolved.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "sperm_whale": {
@@ -1479,7 +1580,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.fisheries.noaa.gov/species/sperm-whale",
-        "note": "Species life history context; game gestation and litter settings are not measured parameters."
+        "note": "Species life history context; game gestation and litter settings are not measured parameters.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "giant_pacific_octopus": {
@@ -1539,11 +1643,12 @@
         ],
         "singleEpisode": true,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
-        "groupSource": "https://ocean.si.edu/ocean-life/invertebrates/octopuses-squids-and-relatives",
-        "groupNote": "Group context only; no species-specific timings. Remains game_approximation, not independent species evidence."
+        "evidence": "source_context",
+        "source": "https://www.aquariumofpacific.org/onlinelearningcenter/species/giant_pacific_octopus",
+        "note": "Eggs secured in a den; existing single episode proxy does not simulate full maternal guarding. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "hawaiian_monk_seal": {
@@ -1600,7 +1705,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.fisheries.noaa.gov/resource/peer-reviewed-research/revising-reproductive-rate-estimates-hawaiian-monk-seals-main",
-        "note": "Population-specific female reproductive cycles and nursing; shore proxy. Numerical runtime parameters remain game proxies."
+        "note": "Population-specific female reproductive cycles and nursing; shore proxy. Numerical runtime parameters remain game proxies.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "requires_nursery"
       }
     },
     "pacific_bluefin_tuna": {
@@ -1656,9 +1764,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.wcpfc.int/sustainability/conservation-and-management-tuna-and-billfish-species/pacific-bluefin-tuna-extended",
+        "note": "Spawns in western Pacific; no stock-scale route simulated. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "japanese_spider_crab": {
@@ -1711,9 +1822,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://assets.speakcdn.com/assets/2332/aza_japanese_spider_crab_care_manual.pdf",
+        "note": "AZA care manual describes egg and juvenile stages and seasonal shallower-water spawning migration; no calibrated larval duration. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "atlantic_cod": {
@@ -1769,7 +1883,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.fisheries.noaa.gov/species/atlantic-cod",
-        "note": "Winter to early spring spawning near the seabed in NW Atlantic; coarse shelf calendar. Numerical runtime parameters remain game proxies."
+        "note": "Winter to early spring spawning near the seabed in NW Atlantic; coarse shelf calendar. Numerical runtime parameters remain game proxies.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "atlantic_herring": {
@@ -1822,7 +1939,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://cd2-www.fisheries.noaa.gov/species/atlantic-herring/science",
-        "note": "Spawning and egg deposition; spawning closures are stock-specific. All numerical runtime parameters remain game approximations."
+        "note": "Spawning and egg deposition; spawning closures are stock-specific. All numerical runtime parameters remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "north_atlantic_right_whale": {
@@ -1880,7 +2000,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.fisheries.noaa.gov/species/north-atlantic-right-whale",
-        "note": "Single calf after more than one year of pregnancy; no stock-specific calving schedule. Numerical runtime parameters remain game proxies."
+        "note": "Single calf after more than one year of pregnancy; no stock-specific calving schedule. Numerical runtime parameters remain game proxies.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "atlantic_goliath_grouper": {
@@ -1945,9 +2068,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://oceantoday.noaa.gov/gentlegiants_goliathgrouper/",
+        "note": "Seasonal aggregation and broadcast spawning; uncertain sex transition details not forced. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "queen_conch": {
@@ -2000,9 +2126,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.fisheries.noaa.gov/species/queen-conch",
+        "note": "Seasonal reproduction peaks in warm months; geographic variation retained. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "indian_ocean_humpback_dolphin": {
@@ -2068,9 +2197,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://onlinelibrary.wiley.com/doi/full/10.1111/mms.70181",
+        "note": "South African population reproductive life history; do not extrapolate numeric estimates across the Indian Ocean. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "seychelles_anemonefish": {
@@ -2120,9 +2252,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "protandry",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://fishbase.org/summary/11842",
+        "note": "Species oviparity and pairing documented; no quantified species-specific sex-change timing. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "seagrass": {
@@ -2164,7 +2299,12 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "groupSource": "https://ocean.si.edu/ocean-life/plants-algae/seagrass-and-seagrass-beds",
+        "groupNote": "Clonal rhizome growth and sexual reproduction; current model only clonal growth.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "beluga": {
@@ -2223,7 +2363,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.fisheries.noaa.gov/species/beluga-whale",
-        "note": "Species reproductive life history and seasonal habitat. All numerical runtime parameters remain game approximations."
+        "note": "Species reproductive life history and seasonal habitat. All numerical runtime parameters remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "bowhead_whale": {
@@ -2281,7 +2424,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://cd2-www.fisheries.noaa.gov/species/bowhead-whale?page=1",
-        "note": "Single calf, 13–14 month gestation and 3–4 year interval context. All numerical runtime parameters remain game approximations."
+        "note": "Single calf, 13–14 month gestation and 3–4 year interval context. All numerical runtime parameters remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "greenland_shark": {
@@ -2340,9 +2486,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7540863/",
+        "note": "Reproductive biology uncertain, gestation and nursery unknown; keep natural reproduction blocked. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "blocked_unsupported_habitat"
       }
     },
     "arctic_cod": {
@@ -2393,9 +2542,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://explorer.natureserve.org/Taxon/ELEMENT_GLOBAL.2.101464/Boreogadus_saida",
+        "note": "Commonly spawns under ice in winter; geographical variation and possible single episode noted, not forced for every individual. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "ringed_seal": {
@@ -2456,7 +2608,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.fisheries.noaa.gov/species/ringed-seal?page=1",
-        "note": "Pup birth in snow-covered lairs; ice platform only a proxy. All numerical runtime parameters remain game approximations."
+        "note": "Pup birth in snow-covered lairs; ice platform only a proxy. All numerical runtime parameters remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "requires_nursery"
       }
     },
     "ice_algae": {
@@ -2498,7 +2653,12 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "groupSource": "https://naturalhistory.si.edu/research/botany/research/algae",
+        "groupNote": "Asexual division and diverse sexual cycles; bud is a gameplay propagation label.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "leopard_seal": {
@@ -2570,7 +2730,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.antarctica.gov.au/about-antarctica/animals/seals/leopard-seal/",
-        "note": "Species breeding context; uncertainty retained. Numerical runtime parameters remain game proxies."
+        "note": "Species breeding context; uncertainty retained. Numerical runtime parameters remain game proxies.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "requires_nursery"
       }
     },
     "antarctic_silverfish": {
@@ -2621,9 +2784,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.cambridge.org/core/journals/antarctic-science/article/abs/early-life-stages-in-the-life-cycle-of-antarctic-silverfish-pleuragramma-antarcticum-in-terra-nova-bay-ross-sea/CB43618BB6B528DCAD06C85A80026C2C",
+        "note": "Embryos and newly hatched larvae documented under Ross Sea ice; no universal spawning dates. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "antarctic_krill": {
@@ -2674,7 +2840,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.antarctica.gov.au/about-antarctica/animals/krill/",
-        "note": "Egg reproduction and larval development; not real fecundity. Numerical runtime parameters remain game proxies."
+        "note": "Egg reproduction and larval development; not real fecundity. Numerical runtime parameters remain game proxies.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "giant_squid": {
@@ -2737,11 +2906,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
-        "groupSource": "https://ocean.si.edu/ocean-life/invertebrates/octopuses-squids-and-relatives",
-        "groupNote": "Group context only; giant squid reproduction is not independently calibrated. Remains game_approximation, not independent species evidence."
+        "evidence": "source_context",
+        "source": "https://ocean.si.edu/ocean-life/invertebrates/giant-squid",
+        "note": "Reproductive anatomy and sperm transfer documented; spawning habitat and timing uncertain. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "cold_water_coral": {
@@ -2796,7 +2966,10 @@
         "source": null,
         "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
         "groupSource": "https://ocean.si.edu/ocean-life/invertebrates/corals-and-coral-reefs",
-        "groupNote": "Coral group reproduction context only; cold-water species vary. Remains game_approximation, not independent species evidence."
+        "groupNote": "Coral group reproduction context only; cold-water species vary. Remains game_approximation, not independent species evidence.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "kelp": {
@@ -2838,7 +3011,12 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "groupSource": "https://ocean.si.edu/kelp-and-kelp-forests",
+        "groupNote": "Alternating generations; existing propagation proxy does not model gametophytes.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "sea_otter": {
@@ -2899,7 +3077,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.fws.gov/species/southern-sea-otter-enhydra-lutris-nereis",
-        "note": "Southern subspecies reproductive context; not a species-wide interval. Numerical runtime parameters remain game proxies."
+        "note": "Southern subspecies reproductive context; not a species-wide interval. Numerical runtime parameters remain game proxies.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "wolf_eel": {
@@ -2949,9 +3130,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.aquariumofpacific.org/onlinelearningcenter/species/wolf_eel",
+        "note": "Egg laying and parental association; den guarding not fully modeled. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "american_lobster": {
@@ -3006,7 +3190,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.fisheries.noaa.gov/species/american-lobster/resources",
-        "note": "Egg-bearing females and inshore hatch migration. All numerical runtime parameters remain game approximations."
+        "note": "Egg-bearing females and inshore hatch migration. All numerical runtime parameters remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "dugong": {
@@ -3058,9 +3245,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://animaldiversity.org/accounts/Dugong_dugon/",
+        "note": "Low calf production with location-dependent intervals; no exact stock timing. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "west_indian_ocean_coelacanth": {
@@ -3114,7 +3304,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.fisheries.noaa.gov/species/african-coelacanth",
-        "note": "Live young and prolonged gestation documented; deep reproduction remains unavailable."
+        "note": "Live young and prolonged gestation documented; deep reproduction remains unavailable.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "blocked_unsupported_habitat"
       }
     },
     "reef_manta_ray": {
@@ -3165,7 +3358,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://marinemegafauna.org/species/manta-rays/guide/reproduction",
-        "note": "Aplacental live birth with uterine nutrition; gameplay mass proxy."
+        "note": "Aplacental live birth with uterine nutrition; gameplay mass proxy.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "whale_shark": {
@@ -3216,7 +3412,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.fisheries.noaa.gov/feature-story/eight-surprising-shark-facts",
-        "note": "Live birth evidence; simulated litter is deliberately capped, not real fecundity."
+        "note": "Live birth evidence; simulated litter is deliberately capped, not real fecundity.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "narwhal": {
@@ -3285,7 +3484,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.fisheries.noaa.gov/species/narwhal",
-        "note": "Species reproduction context; calf and game timing proxy. All numerical runtime parameters remain game approximations."
+        "note": "Species reproduction context; calf and game timing proxy. All numerical runtime parameters remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "walrus": {
@@ -3344,9 +3546,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.walrusnetwork.org/info-pages/reproduction",
+        "note": "Maternal care and nursing context from captive and wild research; no exact duration asserted by runtime. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "requires_nursery"
       }
     },
     "emperor_penguin": {
@@ -3411,7 +3616,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/emperor-penguin/breeding-cycle/",
-        "note": "Male incubation and austral breeding; game calendar and handoff are coarse."
+        "note": "Male incubation and austral breeding; game calendar and handoff are coarse.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "requires_nursery"
       }
     },
     "adelie_penguin": {
@@ -3476,7 +3684,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/adelie-penguin/",
-        "note": "Egg laying on exposed rock; marine scene only has logical shore nursery. All numerical runtime parameters remain game approximations."
+        "note": "Egg laying on exposed rock; marine scene only has logical shore nursery. All numerical runtime parameters remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "requires_nursery"
       }
     },
     "crabeater_seal": {
@@ -3532,7 +3743,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.antarctica.gov.au/about-antarctica/animals/seals/crabeater-seal/",
-        "note": "Breeding family association on ice, simplified care. Numerical runtime parameters remain game proxies."
+        "note": "Breeding family association on ice, simplified care. Numerical runtime parameters remain game proxies.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "requires_nursery"
       }
     },
     "deep_sea_anglerfish": {
@@ -3599,7 +3813,10 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "reviewDisposition": "unresolved_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "blocked_unsupported_habitat"
       }
     },
     "deep_sea_brittle_star": {
@@ -3646,7 +3863,12 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "groupSource": "https://ocean.si.edu/ocean-life/invertebrates/sea-stars-urchins-and-relatives",
+        "groupNote": "Group spawning and diverse asexual strategies; no specific schedule.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "blocked_unsupported_habitat"
       }
     },
     "sea_cucumber": {
@@ -3693,7 +3915,12 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "groupSource": "https://ocean.si.edu/ocean-life/invertebrates/sea-stars-urchins-and-relatives",
+        "groupNote": "Group spawning and diverse asexual strategies; no specific schedule.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "sea_urchin": {
@@ -3748,7 +3975,12 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "groupSource": "https://ocean.si.edu/ocean-life/invertebrates/sea-stars-urchins-and-relatives",
+        "groupNote": "Group spawning and diverse asexual strategies; no specific schedule.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "garibaldi": {
@@ -3799,9 +4031,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.aquariumofpacific.org/onlinelearningcenter/species/garabaldi/",
+        "note": "Male nest defense and egg laying; existing water egg proxy omits nest construction. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "california_sheephead": {
@@ -3853,7 +4088,10 @@
         "sexChange": "protogyny",
         "evidence": "source_context",
         "source": "https://pubmed.ncbi.nlm.nih.gov/25861122/",
-        "note": "Monandric protogyny confirmed; simulated social transition not histological timing. Numerical runtime parameters remain game proxies."
+        "note": "Monandric protogyny confirmed; simulated social transition not histological timing. Numerical runtime parameters remain game proxies.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "pacific_halibut": {
@@ -3912,7 +4150,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://cd3-www.fisheries.noaa.gov/species/pacific-halibut/seafood",
-        "note": "Regional spawning grounds; no globally fixed dates. All numerical runtime parameters remain game approximations."
+        "note": "Regional spawning grounds; no globally fixed dates. All numerical runtime parameters remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "chum_salmon": {
@@ -3979,7 +4220,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.fisheries.noaa.gov/species/chum-salmon/seafood",
-        "note": "Freshwater spawning documented; marine-only world blocks conception."
+        "note": "Freshwater spawning documented; marine-only world blocks conception.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "blocked_unsupported_habitat"
       }
     },
     "pacific_sardine": {
@@ -4032,7 +4276,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://cd2-www.fisheries.noaa.gov/species/pacific-sardine",
-        "note": "Seasonal spawning grounds and migrations; no stock-specific calendar. All numerical runtime parameters remain game approximations."
+        "note": "Seasonal spawning grounds and migrations; no stock-specific calendar. All numerical runtime parameters remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "black_rockfish": {
@@ -4099,7 +4346,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.fisheries.noaa.gov/alaska/science-data/rockfish-research-alaska",
-        "note": "Rockfish group live-bearing context, not a black-rockfish-specific parameter estimate."
+        "note": "Rockfish group live-bearing context, not a black-rockfish-specific parameter estimate.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "california_sea_lion": {
@@ -4172,7 +4422,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.fisheries.noaa.gov/species/california-sea-lion?page=1",
-        "note": "Pup nursing ashore and maternal foraging trips. All numerical runtime parameters remain game approximations."
+        "note": "Pup nursing ashore and maternal foraging trips. All numerical runtime parameters remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "requires_nursery"
       }
     },
     "pacific_white_sided_dolphin": {
@@ -4240,9 +4493,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.fisheries.noaa.gov/species/pacific-white-sided-dolphin/science?page=1",
+        "note": "NOAA life history and reproduction context, including nursing. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "crown_of_thorns": {
@@ -4291,7 +4547,12 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "groupSource": "https://ocean.si.edu/ocean-life/invertebrates/sea-stars-urchins-and-relatives",
+        "groupNote": "Group spawning and diverse asexual strategies; no specific schedule.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "giant_clam": {
@@ -4345,7 +4606,10 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "reviewDisposition": "unresolved_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "atlantic_mackerel": {
@@ -4398,7 +4662,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://cd3-www.fisheries.noaa.gov/species/atlantic-mackerel/seafood",
-        "note": "Western Atlantic spawning groups; no universal spawning calendar. All numerical runtime parameters remain game approximations."
+        "note": "Western Atlantic spawning groups; no universal spawning calendar. All numerical runtime parameters remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "haddock": {
@@ -4453,7 +4720,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.fisheries.noaa.gov/species/haddock",
-        "note": "January to June spawning in named NW Atlantic areas; shelf calendar proxy. Numerical runtime parameters remain game proxies."
+        "note": "January to June spawning in named NW Atlantic areas; shelf calendar proxy. Numerical runtime parameters remain game proxies.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "european_hake": {
@@ -4518,9 +4788,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://agris.fao.org/search/en/providers/122436/records/67599e17c7a957febdfe8f8d",
+        "note": "Western Mediterranean batch spawning context; not a universal schedule. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "atlantic_bluefin_tuna": {
@@ -4579,7 +4852,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://cd2-www.fisheries.noaa.gov/species/western-atlantic-bluefin-tuna/overview",
-        "note": "Western stock spawning area context, not eastern stock or global timing. All numerical runtime parameters remain game approximations."
+        "note": "Western stock spawning area context, not eastern stock or global timing. All numerical runtime parameters remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "harbor_porpoise": {
@@ -4636,7 +4912,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.fisheries.noaa.gov/species/harbor-porpoise",
-        "note": "Species reproductive life history; live calf, timing proxy. All numerical runtime parameters remain game approximations."
+        "note": "Species reproductive life history; live calf, timing proxy. All numerical runtime parameters remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "gray_seal": {
@@ -4709,7 +4988,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.fisheries.noaa.gov/species/gray-seal/science?page=1",
-        "note": "Species reproduction context; shore nursery proxy. All numerical runtime parameters remain game approximations."
+        "note": "Species reproduction context; shore nursery proxy. All numerical runtime parameters remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "requires_nursery"
       }
     },
     "queen_angelfish": {
@@ -4760,9 +5042,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/queen-angelfish/",
+        "note": "Egg release and spawning cycle; counts in runtime are intentionally capped. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "stoplight_parrotfish": {
@@ -4814,10 +5099,13 @@
           5
         ],
         "singleEpisode": false,
-        "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "sexChange": "protogyny",
+        "evidence": "source_context",
+        "source": "https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/stoplight-parrotfish/",
+        "note": "Sex change and deep reef spawning; primary males possible; retain simplified social trigger. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "caribbean_spiny_lobster": {
@@ -4872,7 +5160,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://cd2-www.fisheries.noaa.gov/species/caribbean-spiny-lobster",
-        "note": "Egg-bearing female protection; no quantitative larval model. All numerical runtime parameters remain game approximations."
+        "note": "Egg-bearing female protection; no quantitative larval model. All numerical runtime parameters remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "atlantic_sea_scallop": {
@@ -4924,9 +5215,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://cd3-www.fisheries.noaa.gov/species/atlantic-sea-scallop/overview",
+        "note": "Planktonic larval stage and high reproductive output; no measured egg count modeled. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "powder_blue_tang": {
@@ -4979,9 +5273,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.georgiaaquarium.org/animal/powder-blue-surgeonfish/",
+        "note": "Paired spawning documented; no exact fecundity. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "regal_angelfish": {
@@ -5032,9 +5329,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.fishbase.se/Reproduction/6572",
+        "note": "Species spawning aggregation entry; no unverified timing or egg count. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "moorish_idol": {
@@ -5085,9 +5385,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://nrm-fishbaselinux01.nrm.se/Reproduction/5950",
+        "note": "Egg-scattering reproductive guild documented; larval duration not represented. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "humphead_wrasse": {
@@ -5139,7 +5442,10 @@
         "sexChange": "protogyny",
         "evidence": "source_context",
         "source": "https://pubmed.ncbi.nlm.nih.gov/20701649/",
-        "note": "Protogyny confirmed; coarse adult social trigger, no measured transition time. Numerical runtime parameters remain game proxies."
+        "note": "Protogyny confirmed; coarse adult social trigger, no measured transition time. Numerical runtime parameters remain game proxies.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "giant_trevally": {
@@ -5204,9 +5510,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://link.springer.com/article/10.1186/s40317-015-0024-0",
+        "note": "Seasonal spawning aggregations documented; no universal lunar trigger. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "indian_mackerel": {
@@ -5257,9 +5566,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.cmlre.gov.in/node/88825",
+        "note": "Kerala–Mangalore monsoon-related spawning; geographic schedule varies. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "longnose_butterflyfish": {
@@ -5312,7 +5624,10 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "reviewDisposition": "unresolved_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "indian_ocean_bottlenose": {
@@ -5382,7 +5697,12 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "groupSource": "https://www.manoa.hawaii.edu/exploringourfluidearth/biological/mammals/growth-development-and-reproduction",
+        "groupNote": "Representative mammalian live birth and nursing; taxon and timing unresolved.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "tiger_shark": {
@@ -5437,7 +5757,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://dlnr.hawaii.gov/sharks/about-sharks/mating-and-reproduction/",
-        "note": "Shark reproductive strategy context; game interval not a measured value."
+        "note": "Shark reproductive strategy context; game interval not a measured value.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "giant_tiger_prawn": {
@@ -5489,9 +5812,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.fao.org/fishery/docs/CDrom/aquaculture/I1129m/file/en/en_gianttigerprawn.htm",
+        "note": "Species reproductive and hatchery context; hatchery rates not used as wild values. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "shorthorn_sculpin": {
@@ -5556,9 +5882,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.sciencedirect.com/science/article/abs/pii/S1385110103000984",
+        "note": "Egg guarding by males documented; no full nest model. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "arctic_char": {
@@ -5623,9 +5952,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.gov.nl.ca/fal/wildlife/all-species/animals/inland-fish/arctic-char/",
+        "note": "Freshwater gravel spawning; current marine-only world blocks reproduction. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "blocked_unsupported_habitat"
       }
     },
     "capelin": {
@@ -5676,9 +6008,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.dfo-mpo.gc.ca/species-especes/profiles-profils/capelin-capelan-eng.html",
+        "note": "Beach and off-beach spawning; habitat choice is population-specific. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "northern_shrimp": {
@@ -5729,10 +6064,13 @@
           4
         ],
         "singleEpisode": false,
-        "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "sexChange": "age_protandry",
+        "evidence": "source_context",
+        "source": "https://www.fisheries.noaa.gov/species/atlantic-northern-shrimp",
+        "note": "Age-linked male-to-female transition; not clownfish social hierarchy. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "bearded_seal": {
@@ -5805,7 +6143,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.fisheries.noaa.gov/species/bearded-seal",
-        "note": "Single pup on annual pack ice; simplified ice platform. Numerical runtime parameters remain game proxies."
+        "note": "Single pup on annual pack ice; simplified ice platform. Numerical runtime parameters remain game proxies.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "requires_nursery"
       }
     },
     "harp_seal": {
@@ -5878,7 +6219,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.fisheries.noaa.gov/species/harp-seal?page=1",
-        "note": "Ice-associated reproduction; simulated nursery is simplified. All numerical runtime parameters remain game approximations."
+        "note": "Ice-associated reproduction; simulated nursery is simplified. All numerical runtime parameters remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "requires_nursery"
       }
     },
     "hooded_seal": {
@@ -5949,9 +6293,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.fisheries.noaa.gov/species/hooded-seal",
+        "note": "NOAA life history and ice-associated pups; nursery simplified. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "requires_nursery"
       }
     },
     "arctic_copepod": {
@@ -6002,7 +6349,10 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "reviewDisposition": "unresolved_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "weddell_seal": {
@@ -6075,7 +6425,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.antarctica.gov.au/about-antarctica/animals/seals/weddell-seal/",
-        "note": "Pupping on fast ice; platform proxy. Numerical runtime parameters remain game proxies."
+        "note": "Pupping on fast ice; platform proxy. Numerical runtime parameters remain game proxies.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "requires_nursery"
       }
     },
     "southern_elephant_seal": {
@@ -6147,7 +6500,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.antarctica.gov.au/about-antarctica/animals/seals/elephant-seal/",
-        "note": "Pupping and nursing followed by seasonal feeding migration. Numerical runtime parameters remain game proxies."
+        "note": "Pupping and nursing followed by seasonal feeding migration. Numerical runtime parameters remain game proxies.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "requires_nursery"
       }
     },
     "chinstrap_penguin": {
@@ -6212,7 +6568,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/chinstrap-penguin/",
-        "note": "Both parents incubate; existing generic shore-egg proxy does not model alternating care."
+        "note": "Both parents incubate; existing generic shore-egg proxy does not model alternating care.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "requires_nursery"
       }
     },
     "gentoo_penguin": {
@@ -6277,7 +6636,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/gentoo-penguin/",
-        "note": "Breeding colonies and age at maturity; shore egg proxy. All numerical runtime parameters remain game approximations."
+        "note": "Breeding colonies and age at maturity; shore egg proxy. All numerical runtime parameters remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "requires_nursery"
       }
     },
     "antarctic_toothfish": {
@@ -6342,9 +6704,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.ccamlr.org/ru/node/73004",
+        "note": "Ross Sea spawning age research; no unverified seasonal dates. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "mackerel_icefish": {
@@ -6409,9 +6774,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://fishdocs.ccamlr.org/SpDescr_ANI_2024.html",
+        "note": "CCAMLR species life history description; no population-specific spawning schedule forced. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "crystal_krill": {
@@ -6460,9 +6828,12 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://era.dpi.qld.gov.au/id/eprint/12769/",
+        "note": "Ellis Fjord spawning and larval development under sea ice; location-specific. Numerical model values remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "antarctic_squid": {
@@ -6531,7 +6902,10 @@
         "source": null,
         "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
         "groupSource": "https://ocean.si.edu/ocean-life/invertebrates/octopuses-squids-and-relatives",
-        "groupNote": "Group context only; Antarctic species vary. Remains game_approximation, not independent species evidence."
+        "groupNote": "Group context only; Antarctic species vary. Remains game_approximation, not independent species evidence.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "green_sea_turtle": {
@@ -6582,7 +6956,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.fisheries.noaa.gov/species/green-turtle/science",
-        "note": "Beach nests and repeated clutches; simulated offspring cap not natural clutch size. All numerical runtime parameters remain game approximations."
+        "note": "Beach nests and repeated clutches; simulated offspring cap not natural clutch size. All numerical runtime parameters remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "requires_nursery"
       }
     },
     "hawksbill_turtle": {
@@ -6634,7 +7011,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.fisheries.noaa.gov/species/hawksbill-turtle?page=1",
-        "note": "Remote beach nesting; simulated nursery and egg count are proxies. All numerical runtime parameters remain game approximations."
+        "note": "Remote beach nesting; simulated nursery and egg count are proxies. All numerical runtime parameters remain game approximations.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "requires_nursery"
       }
     },
     "oceanic_manta": {
@@ -6685,7 +7065,10 @@
         "sexChange": "none_modeled",
         "evidence": "source_context",
         "source": "https://www.fisheries.noaa.gov/species/giant-manta-ray",
-        "note": "Low reproductive output and live birth; not a measured game interval."
+        "note": "Low reproductive output and live birth; not a measured game interval.",
+        "reviewDisposition": "species_context",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "moon_jelly": {
@@ -6739,7 +7122,12 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "groupSource": "https://ocean.si.edu/ocean-life/invertebrates/jellyfish-and-comb-jellies",
+        "groupNote": "Sexual medusa and asexual polyp stages; existing egg proxy omits alternation.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "common_octopus": {
@@ -6804,7 +7192,10 @@
         "source": null,
         "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
         "groupSource": "https://ocean.si.edu/ocean-life/invertebrates/octopuses-squids-and-relatives",
-        "groupNote": "Group context only; no species-specific timings. Remains game_approximation, not independent species evidence."
+        "groupNote": "Group context only; no species-specific timings. Remains game_approximation, not independent species evidence.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "tube_worm": {
@@ -6846,7 +7237,12 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "groupSource": "https://www.journals.uchicago.edu/doi/10.2307/3593097",
+        "groupNote": "Vent/seep tubeworm reproductive context; generic tube worm identity, deep spawning remains blocked.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "blocked_unsupported_habitat"
       }
     },
     "marine_diatoms": {
@@ -6888,7 +7284,12 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "groupSource": "https://naturalhistory.si.edu/research/botany/research/algae",
+        "groupNote": "Asexual division and diverse sexual cycles; bud is a gameplay propagation label.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     },
     "marine_dinoflagellates": {
@@ -6930,7 +7331,12 @@
         "sexChange": "none_modeled",
         "evidence": "game_approximation",
         "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
+        "groupSource": "https://naturalhistory.si.edu/research/botany/research/algae",
+        "groupNote": "Asexual division and diverse sexual cycles; bud is a gameplay propagation label.",
+        "reviewDisposition": "bounded_group_proxy",
+        "numericEvidence": "game_approximation",
+        "modelLimit": "conditional_proxy"
       }
     }
   }

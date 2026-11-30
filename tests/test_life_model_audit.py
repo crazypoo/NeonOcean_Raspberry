@@ -90,6 +90,22 @@ class LifeModelAuditTests(unittest.TestCase):
                 if sid in ("phytoplankton","ice_algae","marine_diatoms","marine_dinoflagellates","seaweed","kelp","seagrass","tube_worm"):
                     self.assertEqual(row["juvenilePrey"]+row["subadultExtraPrey"]+row["juvenileStocks"]+row["subadultStocks"],[])
 
+    def test_reproduction_review_dispositions(self):
+        entries=self.audit["entries"]
+        context=json.loads(re.search(r"const REPRODUCTION_SOURCE_CONTEXT=(\[[^\n]+\])",self.life).group(1))
+        self.assertEqual(set(context),{k for k,v in entries.items() if v["reproduction"]["evidence"]=="source_context"})
+        for sid,row in entries.items():
+            r=row["reproduction"]
+            self.assertIn(r["reviewDisposition"],("species_context","bounded_group_proxy","unresolved_proxy"))
+            self.assertEqual(r["numericEvidence"],"game_approximation")
+            self.assertIn(r["modelLimit"],("conditional_proxy","blocked_unsupported_habitat","requires_nursery"))
+            if r["reviewDisposition"]=="species_context":
+                self.assertTrue(r["source"].startswith("https://"))
+            elif r["reviewDisposition"]=="bounded_group_proxy":
+                self.assertTrue(r["groupSource"].startswith("https://"))
+            else:
+                self.assertIsNone(r["source"])
+
     def test_nursing_cutoffs_match_audit(self):
         milk={k:int(v) for k,v in re.findall(r'"([a-z_]+)":([0-9]+)',section(self.stage,"const MILK_DAYS","const NURSING_END_DAYS"))}
         end={k:int(v) for k,v in re.findall(r'"([a-z_]+)":([0-9]+)',section(self.stage,"const NURSING_END_DAYS","const NURSING_RADIUS_SQ"))}

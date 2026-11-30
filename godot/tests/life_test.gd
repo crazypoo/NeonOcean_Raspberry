@@ -127,6 +127,8 @@ func science_reproduction_case() -> void:
 	check(Life.seasonal_conception(penguin,eco,"natural"),"austral autumn window")
 	check(Life.seasonal_conception(penguin,eco,"pet"),"pet calendar optional")
 	check(Life.is_protogynous({"spec":{"id":"humphead_wrasse"}}),"verified wrasse protogyny")
+	check(Life.is_protogynous({"spec":{"id":"stoplight_parrotfish"}}),"explicit parrotfish protogyny")
+	check(Life.reproduction_evidence({"spec":{"id":"greenland_shark"}})=="source_context","uncertainty source is not a breeding permission")
 	check(eco.habitat.configure("atlantic_shelf"),"shelf spawning fixture")
 	var cod:Dictionary={"spec":{"id":"atlantic_cod"}}
 	var haddock:Dictionary={"spec":{"id":"haddock"}}
