@@ -11,6 +11,7 @@ class LiveViewRouter:
         self.clock=clock
         self.control=LiveTestService(authorize,clock)
         self.hub=SharedEncoder(self.control.runtime,2)
+        self.control.budget=self.hub.budget
         self.children={}
         self.used={}
         # Keep the unmodified SMPTE path exclusive of the aquarium group.
@@ -47,6 +48,8 @@ class LiveViewRouter:
         if op=="capabilities":
             return self.capabilities()
         if op=="probe":
+            if self.hub.budget.tier==2:
+                return {"state":"unavailable","reason":"live_media_budget_paused"}
             if self.hub.spec is not None:
                 if self.hub.spec[0]=="v4l2" and self.hub.evidence and not self.hub.fault and not self.hub.retiring:
                     quality="low" if self.hub.spec[1]==320 else "standard"
