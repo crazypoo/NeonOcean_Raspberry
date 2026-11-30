@@ -1,12 +1,31 @@
 extends SceneTree
 const Sim=preload("res://core/ocean_simulation.gd")
 const Quality=preload("res://core/quality_controller.gd")
+const Cache=preload("res://render/creature_cache.gd")
 var failures:=0
 func check(ok: bool,label: String) -> void:
 	if not ok:
 		failures+=1
 		push_error(label)
+func cache_queue_case() -> void:
+	var cache=Cache.new()
+	for stride in range(1,5):
+		cache.frame_stride=stride
+		for frame in range(-24,36):
+			var quantized:int=cache.quantize_frame(frame)
+			check(quantized>=0 and quantized<cache.FRAMES and quantized%stride==0,"bounded quantized frame")
+	for tier in range(3):
+		for cycle in range(4):
+			for i in range(100):
+				cache.request(cache.SHAPES[i%cache.SHAPES.size()],i+cycle,tier)
+			check(cache.pending.size()<=cache.MAX_PENDING,"bounded cache queue at 100 residents")
+		var queued:int=cache.pending.size()
+		cache.request("custom:untrusted:shape",0,tier)
+		check(cache.pending.size()==queued and cache.resolved_key.is_empty(),"unknown shape cannot allocate or reuse stale atlas region")
+		cache.clear_cache()
+		check(cache.pending.is_empty() and cache.textures.is_empty() and cache.atlas_pages.is_empty(),"cache reset releases all owned entries")
 func _initialize() -> void:
+	cache_queue_case()
 	var quality=Quality.new()
 	for i in range(3):
 		quality.observe(25.0)
