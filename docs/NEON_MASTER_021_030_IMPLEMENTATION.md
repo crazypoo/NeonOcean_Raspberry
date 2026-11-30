@@ -1,0 +1,16 @@
+# NEON-MASTER-021–030 implementation ledger
+
+Phase A: shared projected habitat profile and local layer evaluation. All temperature, salinity, depth (projected from rendering coordinates), oxygen and light are explicitly game indices/approximations, not observations. Existing signed custom constraints remain mandatory, no new permissions. Baseline recommended biomes now require a sampled feasible layer. Admission/placement share a nine-sample plus preferred-coordinate evaluation; fantasy allows built-in thermal risk only. Reserved offspring without a viable local layer wait. Existing legacy world semantics retained. Final breathing route overrides nonurgent actions; limited steering for at-risk cruising individuals. Local salinity used for stress; regional conception checks local conditions. Matrix regression added, not yet executed. No new persistence format or OTA.
+
+| ID | Status | Remaining |
+|---|---|---|
+| 021 | implementing | Scientific depth/salinity evidence, profile audit export |
+| 022 | implementing | Runtime full admission/recommendation/immigration and survival parity |
+| 023 | code_complete | Runtime and seed regression; sampled not exact |
+| 024 | implementing | Storm/ice and real board route tests |
+| 025 | implementing | Oxygen migration and performance, reproductive constraints |
+| 026 | planned | Full policy preview |
+| 027 | planned | Multi-reason client diagnostics |
+| 028 | planned | Column physics |
+| 029 | planned | Event history |
+| 030 | implementing | 5400 runtime cases, boundary and signed resource regression |

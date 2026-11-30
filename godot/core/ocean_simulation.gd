@@ -145,6 +145,10 @@ func _spawn_species(spec: Dictionary) -> void:
 		_spawn_individual(spec,pos,dir)
 
 func _spawn_individual(spec: Dictionary, pos: Vector2, dir: float, parents: Array = [], genome: Dictionary = {}, generation: int = 0) -> Dictionary:
+	if ecology.habitat.active():
+		var selected:=habitat_spawn_layer(spec,pos.y,habitat_policy=="fantasy" and parents.is_empty() and Ecology.FoodWeb.DIET.has(spec.id))
+		if not selected.is_empty():
+			pos.y=float(selected.y)
 	var c := {"id": next_id, "spec": spec, "pos": pos, "vel": Vector2.ZERO if Behavior.ANCHORED.has(spec.shape) else Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 82.0, "last_expression": -10.0, "offscreen_dt": 0.0, "last_action": -100.0, "action": "cruise"}
 	next_id += 1
 	life.register(c,parents,genome,generation)
@@ -160,6 +164,8 @@ func spawn_child(spec: Dictionary, origin: Vector2, parents: Array, genome: Dict
 		current=spec # do not replace an existing reserved brood with an incompatible update
 	var bounds: Vector2 = Behavior.bounds(current.shape)
 	var pos := Vector2(clampf(origin.x+rng.randf_range(-18,18),bounds.x,bounds.y),clampf(origin.y+rng.randf_range(-8,8),float(current.min_y),float(current.max_y)))
+	if ecology.habitat.active() and habitat_spawn_layer(current,pos.y,false).is_empty():
+		return {} # keep the reserved brood pending, never fabricate a safe birth
 	return _spawn_individual(current,pos,1.0,parents,genome,generation)
 
 
@@ -248,6 +254,10 @@ func custom_habitat_allows(spec:Dictionary) -> bool:
 const HABITAT_POLICIES := ["strict","free","fantasy"]
 var habitat_policy: String="strict"
 
+func habitat_spawn_layer(spec:Dictionary,y:float,allow_thermal_risk:bool=false) -> Dictionary:
+	var thermal:=Ecology.Balance.thermal_bounds({"spec":spec},"strict")
+	return ecology.habitat.best_layer(spec,thermal,y,ecology.temperature,ecology.salinity,ecology.oxygen,ecology.light,allow_thermal_risk)
+
 func habitat_recommendations(sid:String) -> Array:
 	var result:Array=[]
 	var spec:Dictionary=installed_specs.get(sid,bundled_region_specs.get(sid,{}))
@@ -273,13 +283,38 @@ func habitat_recommendations(sid:String) -> Array:
 			continue
 		if not profile.get("runtime",{}).get("surfaceAccess",false) and (Ecology.Behavior.BREATHERS.has(spec.shape) or spec.shape in ["phyto","seaweed"]):
 			continue
-		result.append(biome)
+		var probe=ecology.habitat.get_script().new()
+		probe.profile=profile
+		probe.biome=str(biome)
+		var env:Dictionary=profile.environment
+		var t:float=(float(env.temperatureC[0])+float(env.temperatureC[1]))*0.5
+		var salt:float=(float(env.salinityPSU[0])+float(env.salinityPSU[1]))*0.5
+		var thermal:=Ecology.Balance.thermal_bounds({"spec":spec},"strict")
+		var layer:Dictionary=probe.best_layer(spec,thermal,(float(spec.min_y)+float(spec.max_y))*0.5,t,salt,90.0,float(env.light),false)
+		if not layer.is_empty():
+			result.append(biome)
 	result.sort()
 	return result
 
 # Single source of truth for manual admission and its diagnostic. Automatic
 # immigration retains strict regional eligibility independently of this policy.
 func habitat_reason(sid:String,policy:String="strict") -> String:
+	var reason:=base_habitat_reason(sid,policy)
+	if reason!="ok" or not ecology.habitat.active():
+		return reason
+	var spec:Dictionary=installed_specs.get(sid,bundled_region_specs.get(sid,{}))
+	var relaxed:bool=policy=="fantasy" and Ecology.FoodWeb.DIET.has(sid)
+	if not habitat_spawn_layer(spec,(float(spec.min_y)+float(spec.max_y))*0.5,relaxed).is_empty():
+		return "ok"
+	var a:Dictionary=ecology.habitat.local_assessment(spec,Ecology.Balance.thermal_bounds({"spec":spec},"strict"),(float(spec.min_y)+float(spec.max_y))*0.5,ecology.temperature,ecology.salinity,ecology.oxygen,ecology.light)
+	if not a.hard.is_empty():
+		return str(a.hard[0])
+	for risk in a.risks:
+		if risk!="low_oxygen" and (not relaxed or not str(risk).begins_with("temperature_")):
+			return str(risk)
+	return "depth_mismatch"
+
+func base_habitat_reason(sid:String,policy:String="strict") -> String:
 	ecology.sync_region(self)
 	var spec:Dictionary=installed_specs.get(sid,bundled_region_specs.get(sid,{}))
 	if spec.is_empty():
@@ -293,7 +328,7 @@ func habitat_reason(sid:String,policy:String="strict") -> String:
 		return "surface_required"
 	if ecology.habitat.active() and not ecology.habitat.has_surface() and spec.shape in ["phyto","seaweed"]:
 		return "light_required"
-	if policy!="fantasy":
+	if policy!="fantasy" and not ecology.habitat.active():
 		if Ecology.Balance.REGIONAL_PROFILES.has(sid):
 			var p:Array=Ecology.Balance.REGIONAL_PROFILES[sid]
 			if ecology.temperature<float(p[3]):
@@ -908,6 +943,17 @@ func tick(dt: float = STEP) -> void:
 				desired=(ecology.habitat.ice_rest_target(c)-p).limit_length(speed*0.6)
 				if p.distance_to(ecology.habitat.ice_rest_target(c))<30.0:
 					c.energy=minf(100.0,float(c.energy)+local_dt*0.5)
+		# Environmental steering never overrides urgent surface, escape or parental care.
+		if life.mode!="view" and ecology.environment_enabled and ecology.habitat.active() and not anchored and not offscreen and c.action=="cruise" and bool(c.get("environment_risk",false)):
+			var safe_layer:=habitat_spawn_layer(spec,p.y,false)
+			if not safe_layer.is_empty() and absf(float(safe_layer.y)-p.y)>8.0:
+				desired.y=clampf((float(safe_layer.y)-p.y)*0.5,-speed,speed)
+		# Final priority fence: no later goal may suppress the air route.
+		if life.mode!="view" and ecology.environment_enabled and profile.breather and ecology.habitat.active() and ecology.habitat.has_surface() and ecology.habitat.needs_air(c):
+			desired=(Vector2(ecology.habitat.surface_x(p.x),ecology.habitat.SURFACE_Y)-p).limit_length(speed*1.3)
+			c.action="surface"
+			fleeing=false
+			resting_on_ice=false
 		if c.action in ["cruise","anchored","courtship","territory","challenge","scavenge","guard","follow"]:
 			desired *= Life.motion_factor(c)
 		behavior_us+=Time.get_ticks_usec()-behavior_started

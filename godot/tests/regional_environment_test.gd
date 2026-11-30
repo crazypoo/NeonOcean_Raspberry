@@ -38,10 +38,41 @@ func test_acclimation() -> void:
 	check(is_equal_approx(float(juvenile.thermal_acclimation),0.45),"juvenile tolerance capacity reduced")
 	check(juvenile.energy<90.0 and juvenile.satiety<90.0,"acclimation has nutrition cost")
 	check(is_equal_approx(float(Balance.thermal_bounds(juvenile,"strict")[1]),31.0),"strict tolerance unaffected")
+func matrix_case(cat) -> void:
+	var sim=Sim.new()
+	sim.setup(91,false)
+	var defs:Dictionary=sim.population_definitions()
+	var checks:=0
+	for ocean in cat.oceans():
+		for biome in cat.biomes(ocean.id):
+			if not biome.runtime.ready:
+				continue
+			sim.bootstrap_config={"config":{"biomeId":biome.id}}
+			sim.ecology.sync_region(sim)
+			var env:Dictionary=biome.environment
+			sim.ecology.temperature=(float(env.temperatureC[0])+float(env.temperatureC[1]))*0.5
+			sim.ecology.salinity=(float(env.salinityPSU[0])+float(env.salinityPSU[1]))*0.5
+			sim.ecology.light=float(env.light)
+			sim.ecology.oxygen=90.0
+			for sid in defs:
+				var spec:Dictionary=defs[sid]
+				var recommended:bool=sim.habitat_recommendations(sid).has(biome.id)
+				for policy in ["strict","free","fantasy"]:
+					var reason:String=sim.habitat_reason(sid,policy)
+					var best:Dictionary=sim.habitat_spawn_layer(spec,(float(spec.min_y)+float(spec.max_y))*0.5,policy=="fantasy")
+					check(reason!="ok" or not best.is_empty(),"admission layer "+sid+"/"+biome.id+"/"+policy)
+					if policy=="strict":
+						check((reason=="ok")==recommended,"baseline recommendation parity "+sid+"/"+biome.id)
+					if not biome.runtime.surfaceAccess and sim.ecology.habitat.Behavior.BREATHERS.has(spec.shape):
+						check(reason!="ok","no air admission "+sid+"/"+biome.id)
+					checks+=1
+	check(checks==5400,"full 120 x 15 x 3 matrix")
+	print("habitat matrix cases: ",checks)
 func _initialize() -> void:
 	test_acclimation()
 	var cat=Catalog.new()
 	check(cat.load_catalog(),"catalog")
+	matrix_case(cat)
 	var ready:=0
 	for ocean in cat.oceans():
 		for biome in cat.biomes(ocean.id):

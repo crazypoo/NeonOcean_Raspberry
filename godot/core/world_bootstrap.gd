@@ -41,6 +41,9 @@ static func generate(sim,scenes,record: Dictionary) -> bool:
 	sim.bootstrap_config.seedSpecies=seed.keys()
 	if not sim.ecology.habitat.configure(str(c.biomeId)):
 		return false
+	sim.ecology.temperature=(float(b.environment.temperatureC[0])+float(b.environment.temperatureC[1]))*0.5
+	sim.ecology.salinity=(float(b.environment.salinityPSU[0])+float(b.environment.salinityPSU[1]))*0.5
+	sim.ecology.light=float(b.environment.light)
 	# Only authorized catalog seed IDs. Custom resource installation does not
 	# auto-spawn; legacy scenes cannot append unrelated founders.
 	for sid in seed:
@@ -51,9 +54,6 @@ static func generate(sim,scenes,record: Dictionary) -> bool:
 		sim._spawn_species(spec)
 	if sim.creatures.size()!=total:
 		return false
-	sim.ecology.temperature=(float(b.environment.temperatureC[0])+float(b.environment.temperatureC[1]))*0.5
-	sim.ecology.salinity=(float(b.environment.salinityPSU[0])+float(b.environment.salinityPSU[1]))*0.5
-	sim.ecology.light=float(b.environment.light)
 	sim.ecology.habitat.sync_column(sim.ecology)
 	if not sim.ecology.habitat.has_surface():
 		for key in ["phyto","seaweed"]:

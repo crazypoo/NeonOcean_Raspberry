@@ -607,7 +607,7 @@ func update_water(sim) -> void:
 		var local_temp:float=habitat.temperature_at(c.pos.y,temperature)
 		var local_oxygen:float=habitat.oxygen_at(c.pos.y,oxygen)
 		Balance.acclimation_step(c,local_temp,local_oxygen,quality,mixing_policy,10.0)
-		var components:=Balance.stress_components(c,local_temp,salinity,local_oxygen,quality,mixing_policy)
+		var components:=Balance.stress_components(c,local_temp,habitat.salinity_at(c.pos.y,salinity),local_oxygen,quality,mixing_policy)
 		if sim.life.mode!="natural" and not habitat.active() and mixing_policy=="strict":
 			components={"cold":maxf(0.0,20.0-temperature)*0.12,"heat":maxf(0.0,temperature-28.0)*0.12,"salinity":maxf(0.0,absf(salinity-35.0)-5.0)*0.1,"hypoxia":maxf(0.0,40.0-oxygen)*0.05,"water_quality":maxf(0.0,45.0-quality)*0.04}
 		if sim.life.mode=="natural" and habitat.active() and c.spec.id in ["coral","cold_water_coral","giant_clam"]:

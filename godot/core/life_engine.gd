@@ -393,6 +393,9 @@ static func breeding_habitat(c: Dictionary, eco) -> bool:
 	var kind:String=reproductive_policy(c)[1]
 	if kind!="water" and (not eco.environment_enabled or not eco.habitat.nursery_for(c.spec,kind)):
 		return false
+	if eco.habitat.active():
+		var local:Dictionary=eco.habitat.local_assessment(c.spec,Balance.thermal_bounds(c,eco.mixing_policy),float(c.pos.y),eco.temperature,eco.salinity,eco.oxygen,eco.light)
+		return eco.runtime_region_spec(c.spec) and local.hard.is_empty() and local.risks.is_empty() and float(eco.quality)>=45.0
 	# Retain old strict-mode generic profile behavior; mixed worlds require
 	# physiological suitability before reproduction even in fantasy mode.
 	if eco.mixing_policy=="strict":

@@ -87,6 +87,80 @@ func oxygen_at(y:float,base:float) -> float:
 		return base
 	var fraction:=clampf((y-SURFACE_Y)/(BOTTOM_Y-SURFACE_Y),0.0,1.0)
 	return clampf(base-(6.0 if has_surface() else 10.0)*fraction,0.0,100.0)
+# All physical fields below are gameplay proxies, not sensor measurements.
+func salinity_at(y:float,base:float) -> float:
+	if not active():
+		return base
+	var span:float=float(profile.environment.salinityPSU[1])-float(profile.environment.salinityPSU[0])
+	var f:=clampf((y-SURFACE_Y)/(BOTTOM_Y-SURFACE_Y),0.0,1.0)
+	return clampf(base+(f-0.5)*span*0.25,0.0,45.0)
+
+func habitat_profile(spec:Dictionary,thermal:Array) -> Dictionary:
+	var declared:Variant=spec.get("habitat")
+	var custom:bool=declared is Dictionary
+	var lo:float=thermal[0]
+	var hi:float=thermal[1]
+	var margin:float=(hi-lo)*0.2
+	var band:Array=[float(spec.get("min_y",SURFACE_Y)),float(spec.get("max_y",BOTTOM_Y))]
+	var salt:Array=declared.get("salinityPSU",[30.0,40.0]) if custom else [30.0,40.0]
+	var depth_span:Array=declared.get("depthMeters",[0.0,11000.0]) if custom else [depth(band[0]),depth(band[1])]
+	var sid:String=str(spec.id)
+	return {"temperatureC":[lo,hi],"preferredTemperatureC":[lo+margin,hi-margin],"salinityPSU":salt,"depthMeters":depth_span,"activityY":band,"airRequired":Behavior.BREATHERS.has(spec.shape),"lightRequired":spec.shape in ["phyto","seaweed"],"nursery":"ice" if ICE_NURSERY.has(sid) else "shore" if SHORE_NURSERY.has(sid) else "water","evidence":"signed_author_model" if custom else "game_approximation"}
+
+func local_assessment(spec:Dictionary,thermal:Array,y:float,temperature:float,salinity:float,oxygen:float,light:float) -> Dictionary:
+	var p:=habitat_profile(spec,thermal)
+	var t:=temperature_at(y,temperature)
+	var salt:=salinity_at(y,salinity)
+	var o:=oxygen_at(y,oxygen)
+	var l:=light_at(y,light)
+	var z:=depth(y)
+	var hard:Array=[]
+	var risks:Array=[]
+	if p.airRequired and not has_surface():
+		hard.append("surface_required")
+	if p.lightRequired and not has_surface():
+		hard.append("light_required")
+	if y<float(p.activityY[0])-0.001 or y>float(p.activityY[1])+0.001 or z<float(p.depthMeters[0])-0.001 or z>float(p.depthMeters[1])+0.001:
+		hard.append("depth_mismatch")
+	if t<float(p.temperatureC[0]):
+		risks.append("temperature_low")
+	elif t>float(p.temperatureC[1]):
+		risks.append("temperature_high")
+	if salt<float(p.salinityPSU[0]):
+		risks.append("salinity_low")
+	elif salt>float(p.salinityPSU[1]):
+		risks.append("salinity_high")
+	if o<40.0:
+		risks.append("low_oxygen")
+	var score:=maxf(0.0,maxf(float(p.temperatureC[0])-t,t-float(p.temperatureC[1])))*4.0+maxf(0.0,maxf(float(p.salinityPSU[0])-salt,salt-float(p.salinityPSU[1])))*4.0+maxf(0.0,40.0-o)*0.25
+	score+=absf(t-(float(p.temperatureC[0])+float(p.temperatureC[1]))*0.5)*0.01
+	return {"hard":hard,"risks":risks,"score":score,"current":{"temperatureC":t,"salinityPSU":salt,"oxygenIndex":o,"lightIndex":l,"depthMeters":z},"profile":p,"y":y}
+
+# Sample the existing render activity band; this is a finite approximation
+# of the projected water column, not a measured ocean depth range.
+func best_layer(spec:Dictionary,thermal:Array,preferred:float,temperature:float,salinity:float,oxygen:float,light:float,allow_thermal_risk:bool=false) -> Dictionary:
+	var lo:=maxf(SURFACE_Y,float(spec.get("min_y",SURFACE_Y)))
+	var hi:=minf(BOTTOM_Y,float(spec.get("max_y",BOTTOM_Y)))
+	if hi<lo:
+		return {}
+	var target:=clampf(preferred,lo,hi)
+	var samples:Array=[target]
+	for i in range(9):
+		samples.append(lerpf(lo,hi,float(i)/8.0))
+	var best:Dictionary={}
+	var best_score:=INF
+	for y in samples:
+		var a:=local_assessment(spec,thermal,float(y),temperature,salinity,oxygen,light)
+		if not a.hard.is_empty() or a.risks.has("salinity_low") or a.risks.has("salinity_high"):
+			continue
+		if not allow_thermal_risk and (a.risks.has("temperature_low") or a.risks.has("temperature_high")):
+			continue
+		var score:float=float(a.score)+absf(float(y)-target)*0.002
+		if score<best_score:
+			best_score=score
+			best=a
+	return best
+
 func pressure_at(y:float) -> float:
 	return 1.0+depth(y)*0.1
 # Coarse simulated acidification index. Not measured seawater chemistry.
