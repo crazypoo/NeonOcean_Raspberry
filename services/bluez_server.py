@@ -8,7 +8,7 @@ import time
 import threading
 import subprocess
 from .lan import LAN
-from .liveview_router import create_live_service
+from .liveview_router import create_live_service, request_media_reset, media_idle
 from .liveview_wire import LiveWireError
 from pathlib import Path
 from .binding import Binding, identity
@@ -391,6 +391,8 @@ class Application(dbus.service.Object):
     def enable_lan(self,runtime):
         self.lan=LAN(runtime,self.lan_dispatch,self.binding.device_id)
         self.live_test=create_live_service(self.live_authorized)
+        self.live_reset_marker=Path(runtime)/"liveview-reset"
+        self.live_reset_pending=False
         service=Service(self.bus,8,LAN_SERVICE)
         self.services.append(service)
         self.chars.append(Characteristic(self,0,LAN_TICKET,["read","encrypt-read"],"lan_ticket",service))
@@ -402,6 +404,24 @@ class Application(dbus.service.Object):
             self.chars.append(Characteristic(self,3,LAN_SETTINGS,["read","encrypt-read"],"lan_settings",service))
         self.chars.append(Characteristic(self,4,LAN_SESSION,["read","encrypt-read"],"lan_session",service))
         self.chars.append(Characteristic(self,5,LAN_EVENTS,["read","encrypt-read"],"lan_events",service))
+
+    def media_tick(self):
+        # Private runtime marker is local-operator-only; never exposed over LAN.
+        try:
+            self.live_reset_marker.unlink()
+        except FileNotFoundError:
+            pass
+        except OSError:
+            logging.warning("LIVEVIEW media reset marker unavailable")
+        else:
+            request_media_reset(self.live_test)
+            self.live_reset_pending=True
+            logging.info("LIVEVIEW media reset requested")
+        self.live_test.tick()
+        if self.live_reset_pending and media_idle(self.live_test):
+            self.live_reset_pending=False
+            logging.info("LIVEVIEW media reset complete")
+        return True
 
     def live_authorized(self,token,key):
         if self.lan is None or self.lan.closed:
@@ -887,7 +907,7 @@ def main():
                             dbus_interface=PROPS, bus_name=BLUEZ, path_keyword="path")
     GLib.timeout_add(50, watchdog)
     if app.lan:
-        GLib.timeout_add(500,app.live_test.tick)
+        GLib.timeout_add(500,app.media_tick)
     if binding:
         GLib.timeout_add(500,pairing_tick)
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, loop.quit)
