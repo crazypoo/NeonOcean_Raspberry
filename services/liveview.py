@@ -10,6 +10,7 @@ class LiveTestService:
         self.authorize=authorize
         self.clock=clock
         self.peer=None
+        self.used_sessions={}
         self.Gst=self.SDP=self.WebRTC=self.GLib=None
         self.reason="media_backend_unavailable"
         if os.getenv("NEONOCEAN_LIVE_TEST")!="1":
@@ -62,8 +63,11 @@ class LiveTestService:
         local=private_ipv4(cmd["_local"])
         sid=cmd["sessionId"]
         if op=="offer":
-            if self.peer is not None:
-                raise ValueError("peer capacity")
+            now=self.clock()
+            self.used_sessions={key:expiry for key,expiry in self.used_sessions.items() if expiry>now}
+            if self.peer is not None or len(self.used_sessions)>=64 or sid in self.used_sessions:
+                raise ValueError("peer capacity or replay")
+            self.used_sessions[sid]=now+600
             self.start(token,identity,sid,remote,local,cmd["sdp"])
             return {"sessionId":sid,"state":"negotiating","answer":None,"candidates":[]}
         p=self.peer
