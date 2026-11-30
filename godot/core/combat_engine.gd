@@ -30,7 +30,7 @@ func is_turtle_encounter(a:Dictionary,b:Dictionary) -> bool:
 func requires_pack(a:Dictionary,b:Dictionary) -> bool:
 	return a.spec.id=="orca" and b.spec.shape in WHALES and b.stage!="juvenile"
 func power(c:Dictionary) -> float:
-	return float(c.spec.scale)*Life.size_factor(c)*maxf(0.2,float(c.health)/100.0)*maxf(0.3,float(c.energy)/100.0)*(0.8+float(c.genome.boldness)*0.4)
+	return float(c.spec.scale)*Life.size_factor(c)*maxf(0.2,float(c.health)/100.0)*maxf(0.3,float(c.energy)/100.0)*(0.8+float(c.genome.boldness)*0.4)*float(c.spec.get("combat",{}).get("powerFactor",1.0))
 func can_target(a:Dictionary,b:Dictionary,live:Dictionary) -> bool:
 	if is_turtle_encounter(a,b):
 		return float(a.health)>=40.0 and float(a.energy)>=30.0 and not recovering(b, encounter_clock)
@@ -102,6 +102,33 @@ func plan(live:Dictionary,eco) -> void:
 					var toward:Vector2=(best.pos-protected_whale.pos).normalized()
 					var flank:float=-1.0 if int(c.id)%2==0 else 1.0
 					goals[c.uuid].position=protected_whale.pos+toward*25.0+toward.orthogonal()*flank*38.0
+	# Authored group defense: respond only to an actual nearby attack on a
+	# related juvenile or a conspecific, never search for arbitrary targets.
+	for defender in live.values():
+		var policy:Dictionary=defender.spec.get("combat",{})
+		if not bool(policy.get("defendGroup",false)) or goals.has(defender.uuid) or defender.stage!="adult" or recovering(defender,eco.clock) or float(defender.energy)<30.0 or float(defender.health)<50.0:
+			continue
+		var best:Dictionary={}
+		var distance:float=32400.0
+		for attacker_id in eco.hunt_targets:
+			var attacker:Dictionary=live.get(attacker_id,{})
+			var victim:Dictionary=live.get(eco.hunt_targets[attacker_id],{})
+			if attacker.is_empty() or victim.is_empty() or defender.uuid in [attacker.uuid,victim.uuid] or attacker.spec.id==defender.spec.id or victim.spec.id!=defender.spec.id or recovering(attacker,eco.clock):
+				continue
+			if not eco.runtime_region_pair(defender.spec,attacker.spec) or not eco.runtime_region_pair(defender.spec,victim.spec) or not eco.eats(attacker,victim):
+				continue
+			if victim.stage!="juvenile" and not bool(defender.spec.school):
+				continue
+			if victim.stage=="juvenile" and not victim.parents.has(defender.uuid) and not bool(defender.spec.school):
+				continue
+			if defender.pos.distance_squared_to(victim.pos)>22500.0:
+				continue
+			var d:float=defender.pos.distance_squared_to(attacker.pos)
+			if d<distance:
+				best=attacker
+				distance=d
+		if not best.is_empty():
+			goals[defender.uuid]={"target":best.uuid,"action":"defend"}
 func retreat(c:Dictionary,attacker:Dictionary,clock:float) -> void:
 	var delta:Vector2=c.pos-attacker.pos
 	if delta.length_squared()<1.0:
