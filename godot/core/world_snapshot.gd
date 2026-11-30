@@ -64,7 +64,7 @@ static func archive_candidates(sim) -> Array:
 		keep[uid]=true
 	for uid in sim.life.lineage:
 		var row: Dictionary=sim.life.lineage[uid]
-		if not keep.has(uid) and (row.get("death_at")!=null or row.get("removed_at")!=null):
+		if not keep.has(uid) and not bool(row.get("favorite",false)) and (row.get("death_at")!=null or row.get("removed_at")!=null):
 			result.append(uid)
 			if result.size()>=256:
 				break
