@@ -1038,10 +1038,6 @@
         "atlantic_herring",
         "atlantic_mackerel",
         "capelin",
-        "squid",
-        "krill"
-      ],
-      "retain_local_unmatched_proxy": [
         "atlantic_cod",
         "pacific_bluefin_tuna",
         "atlantic_bluefin_tuna",
@@ -1052,7 +1048,9 @@
         "european_hake",
         "garibaldi",
         "california_sheephead",
-        "wolf_eel"
+        "wolf_eel",
+        "squid",
+        "krill"
       ]
     },
     "hawaiian_monk_seal": {
@@ -1144,9 +1142,7 @@
         "arctic_cod"
       ],
       "retain_source_group": [
-        "capelin"
-      ],
-      "retain_local_unmatched_proxy": [
+        "capelin",
         "atlantic_cod",
         "haddock",
         "shorthorn_sculpin",
@@ -1289,11 +1285,11 @@
         "antarctic_krill",
         "crystal_krill"
       ],
-      "retain_source_group": [
+      "retain_local_unmatched_proxy": [
         "arctic_cod",
         "capelin"
       ],
-      "retain_local_unmatched_proxy": [
+      "retain_source_group": [
         "atlantic_cod",
         "haddock",
         "shorthorn_sculpin",
@@ -2590,18 +2586,18 @@
     }
   },
   "counts": {
-    "retain_source_group": 165,
+    "retain_source_group": 182,
     "retain_nonlocal_gameplay_proxy": 1248,
     "retain_local_no_profile_proxy": 180,
     "retain_species_evidence": 67,
     "exclude_model_conflict": 64,
-    "retain_local_unmatched_proxy": 90
+    "retain_local_unmatched_proxy": 73
   },
   "scientificEvidence": {
     "species": 67,
-    "sourceBackedGroup": 165,
-    "unverifiedPairs": 1518,
+    "sourceBackedGroup": 182,
+    "unverifiedPairs": 1501,
     "excluded": 64
   },
-  "promotedThisBatch": 156
+  "promotedThisBatch": 173
 }
