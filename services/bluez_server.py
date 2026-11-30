@@ -8,7 +8,7 @@ import time
 import threading
 import subprocess
 from .lan import LAN
-from .liveview import LiveTestService
+from .liveview_router import create_live_service
 from .liveview_wire import LiveWireError
 from pathlib import Path
 from .binding import Binding, identity
@@ -390,7 +390,7 @@ class Application(dbus.service.Object):
 
     def enable_lan(self,runtime):
         self.lan=LAN(runtime,self.lan_dispatch,self.binding.device_id)
-        self.live_test=LiveTestService(self.live_authorized)
+        self.live_test=create_live_service(self.live_authorized)
         service=Service(self.bus,8,LAN_SERVICE)
         self.services.append(service)
         self.chars.append(Characteristic(self,0,LAN_TICKET,["read","encrypt-read"],"lan_ticket",service))
