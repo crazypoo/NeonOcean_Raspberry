@@ -387,6 +387,7 @@ var parasite_attached:=0.0
 var parasite_cleaned:=0.0
 var stocks: Dictionary={}
 var stock_kernel=null
+var physiology_kernel=null
 var clock:=0.0
 var production:=0.0
 var recycling:=0.0
@@ -477,7 +478,7 @@ func body_growth(c:Dictionary,available:float,eco) -> float:
 	var desired:=body_target(c)
 	var gain:=minf(maxf(0.0,desired-current),maxf(0.0,available)*0.25)
 	if gain>0.0:
-		c.structural_mass=current+gain
+		Vitals.set_physiology(c,"structural_mass",current+gain,physiology_kernel)
 		body_shadow.add("growth",gain)
 		body_shadow.add("digestFunding",gain)
 		# Export across the old five-pool boundary, internal in the shadow six-pool.
@@ -488,7 +489,7 @@ func reduce_body(c:Dictionary,eco) -> void:
 	var loss:=minf(maxf(0.0,current-body_target(c)),current*0.0001)
 	if loss<=0.0:
 		return
-	c.structural_mass=current-loss
+	Vitals.set_physiology(c,"structural_mass",current-loss,physiology_kernel)
 	body_shadow.add("shrinkage",loss)
 	body_shadow.add("recycledShrinkage",loss)
 	material.add("bodyInput",loss)
@@ -526,15 +527,15 @@ func fund_birth(sim,parents:Array,mass:float) -> bool:
 		var reserve:float=row.reserve
 		var from_reserve: float=debit_plan[i*2] if use_plan else minf(remaining,reserve)
 		if from_reserve>0.0:
-			c.digest_mass=reserve-from_reserve
-			c.digest=float(c.get("digest",0.0))*(1.0-from_reserve/reserve)
+			Vitals.set_physiology(c,"digest_mass",reserve-from_reserve,physiology_kernel)
+			Vitals.set_physiology(c,"digest",float(c.get("digest",0.0))*(1.0-from_reserve/reserve),physiology_kernel)
 			material.add("digestOut",from_reserve)
 			material.add("externalOutput",from_reserve)
 			body_shadow.add("digestFunding",from_reserve)
 			remaining-=from_reserve
 		var from_body: float=debit_plan[i*2+1] if use_plan else minf(remaining,float(row.tissue))
 		if from_body>0.0:
-			c.structural_mass=structural_mass(c)-from_body
+			Vitals.set_physiology(c,"structural_mass",structural_mass(c)-from_body,physiology_kernel)
 			body_shadow.add("shrinkage",from_body)
 			body_shadow.add("parentTransfer",from_body)
 			remaining-=from_body
@@ -602,6 +603,7 @@ static func stressor(c:Dictionary,temp:float,salinity:float,oxygen:float,quality
 		total+=float(value)
 	return total
 func reset() -> void:
+	physiology_kernel=null
 	stock_kernel=null
 	stocks=DEFAULT_STOCKS.duplicate(true)
 	ledger.reset(stock_total())
@@ -705,8 +707,8 @@ func feed(c: Dictionary,amount: float,external:bool=true,eco=null) -> void:
 	var before:=float(c.get("digest",0.0))
 	var efficiency:float=float(c.spec.get("metabolism",{}).get("assimilation",0.75))
 	var assimilated:=minf(mass*efficiency,maxf(0.0,100.0-before)/factor)
-	c.digest=before+assimilated*factor
-	c.digest_mass=float(c.get("digest_mass",0.0))+assimilated
+	Vitals.set_physiology(c,"digest",before+assimilated*factor,physiology_kernel)
+	Vitals.set_physiology(c,"digest_mass",float(c.get("digest_mass",0.0))+assimilated,physiology_kernel)
 	material.add("digestIn",assimilated)
 	queue_waste(c,mass-assimilated,false,eco)
 	consumed+=mass
@@ -718,7 +720,7 @@ func queue_waste(c: Dictionary,amount: float,external:bool=true,eco=null) -> voi
 	var previous:=maxf(0.0,float(c.get("gut_waste",0.0)))
 	var accepted:=minf(maxf(0.0,amount),maxf(0.0,25.0-previous))
 	var exported:=maxf(0.0,amount-accepted)
-	c.gut_waste=previous+accepted
+	Vitals.set_physiology(c,"gut_waste",previous+accepted,physiology_kernel)
 	material.add("gutIn",accepted)
 	ledger.add("gutOverflow",exported)
 	if eco!=null and eco.environment_enabled:
@@ -737,7 +739,7 @@ func release_waste(c: Dictionary,eco) -> void:
 		c.next_excretion=eco.clock+excretion_interval(c)
 		return
 	var released:=minf(amount,4.0)
-	c.gut_waste=amount-released
+	Vitals.set_physiology(c,"gut_waste",amount-released,physiology_kernel)
 	material.add("gutOut",released)
 	c.next_excretion=eco.clock+excretion_interval(c)
 	eco.add_waste(c.pos+Vector2(-float(c.dir)*8.0,8.0),released,"feces",true)
@@ -758,10 +760,10 @@ func nurse(mother:Dictionary,calf:Dictionary) -> float:
 	var mass:=minf(reserve*minf(source,0.35*StageDiet.nursing_fraction(calf))/source,(2.5-target)/factor)
 	if mass<=0.0:
 		return 0.0
-	mother.digest=maxf(0.0,source-mass*source/reserve)
-	mother.digest_mass=reserve-mass
-	calf.digest=target+mass*factor
-	calf.digest_mass=float(calf.get("digest_mass",0.0))+mass
+	Vitals.set_physiology(mother,"digest",maxf(0.0,source-mass*source/reserve),physiology_kernel)
+	Vitals.set_physiology(mother,"digest_mass",reserve-mass,physiology_kernel)
+	Vitals.set_physiology(calf,"digest",target+mass*factor,physiology_kernel)
+	Vitals.set_physiology(calf,"digest_mass",float(calf.get("digest_mass",0.0))+mass,physiology_kernel)
 	material.add("digestOut",mass)
 	material.add("digestIn",mass)
 	return mass
@@ -771,8 +773,8 @@ func digest(c: Dictionary,eco=null) -> float:
 	var portion:=minf(available,0.25)
 	var mass:=float(c.get("digest_mass",0.0))
 	var used:=mass*portion/available if available>0.0 else mass
-	c.digest=available-portion
-	c.digest_mass=maxf(0.0,mass-used)
+	Vitals.set_physiology(c,"digest",available-portion,physiology_kernel)
+	Vitals.set_physiology(c,"digest_mass",maxf(0.0,mass-used),physiology_kernel)
 	material.add("digestOut",used)
 	# Assimilation is biological; disabling environmental feedback only
 	# changes the destination of the non-assimilated respiratory material.
@@ -817,9 +819,9 @@ func drain_reserves(c:Dictionary,removed:bool=false) -> float:
 	if removed:
 		material.add("removedReserve",digest_mass+gut)
 		material.add("externalOutput",digest_mass+gut)
-	c.digest_mass=0.0
-	c.digest=0.0
-	c.gut_waste=0.0
+	Vitals.set_physiology(c,"digest_mass",0.0,physiology_kernel)
+	Vitals.set_physiology(c,"digest",0.0,physiology_kernel)
+	Vitals.set_physiology(c,"gut_waste",0.0,physiology_kernel)
 	return digest_mass+gut
 func capture(predator: Dictionary,prey: Dictionary,share: float,eco=null) -> float:
 	var amount:=structural_mass(prey)*0.65*share

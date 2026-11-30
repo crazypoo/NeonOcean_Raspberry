@@ -800,7 +800,6 @@ func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0) -> 
 	if lineage.has(c.uuid) and lineage[c.uuid].death_at!=null:
 		return
 	sim.commit_native_member(str(c.uuid),false)
-	sim.remove_native_vitals(str(c.uuid))
 	lineage[c.uuid].death_at=clock
 	lineage[c.uuid].death_cause=cause
 	lineage[c.uuid].age_at_death=float(c.age_seconds)
@@ -822,6 +821,7 @@ func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0) -> 
 		sim.ecology.balance.body_shadow.add("explicitDeathExport",Balance.structural_mass(c))
 		sim.ecology.balance.drain_reserves(c,true)
 		sim.ecology.add_waste(c.pos,5.0,"carcass")
+	sim.remove_native_vitals(str(c.uuid))
 
 func death_reason(c: Dictionary,old: bool,eco) -> String:
 	if float(c.health)<=0.0 and bool(c.get("fatal_air_deprivation",false)):

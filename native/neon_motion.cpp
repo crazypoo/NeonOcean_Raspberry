@@ -50,6 +50,9 @@ protected:
         ClassDB::bind_method(D_METHOD("remaining_batch","rows","seconds"),&NeonMotionKernel::remaining_batch);
         ClassDB::bind_method(D_METHOD("resident_integrate","id","expected","desired","current","speed","dt","x_bounds","y_bounds","flags"),&NeonMotionKernel::resident_integrate);
         ClassDB::bind_method(D_METHOD("resident_ice","id","expected","limit"),&NeonMotionKernel::resident_ice);
+        ClassDB::bind_method(D_METHOD("phys_set","id","field","expected","next"),&NeonMotionKernel::phys_set);
+        ClassDB::bind_method(D_METHOD("phys_clear"),&NeonMotionKernel::phys_clear);
+        ClassDB::bind_method(D_METHOD("resident_air","id","debt","remaining","recovery","demand","dt","dynamic","exposed"),&NeonMotionKernel::resident_air);
         ClassDB::bind_method(D_METHOD("vitals_sync","ids","rows"),&NeonMotionKernel::vitals_sync);
         ClassDB::bind_method(D_METHOD("vitals_add","id","row"),&NeonMotionKernel::vitals_add);
         ClassDB::bind_method(D_METHOD("vitals_remove","id"),&NeonMotionKernel::vitals_remove);
@@ -192,16 +195,20 @@ public:
     }
     static std::string native_id(const String &id){auto utf8=id.utf8();return std::string(utf8.get_data(),utf8.length());}
     bool vitals_sync(const PackedStringArray &ids,const PackedFloat64Array &rows){
-        if(ids.size()>neon::capacity||(rows.size()!=ids.size()*4&&rows.size()!=ids.size()*8))return false;
+        if(ids.size()>neon::capacity)return false;
+        const int width=ids.is_empty()?4:rows.size()/ids.size();
+        if(rows.size()!=ids.size()*width||(width!=4&&width!=8&&width!=10&&width!=14))return false;
         std::array<std::string,neon::capacity> names{};
         for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
-        return vitals.sync(names.data(),rows.ptr(),ids.size(),rows.size()==ids.size()*8?8:4);
+        return vitals.sync(names.data(),rows.ptr(),ids.size(),width);
     }
     bool vitals_add(const String &id,const PackedFloat64Array &row){
-        if(row.size()!=4&&row.size()!=8)return false;
-        neon::VitalState::Row values{},motion{};std::copy_n(row.ptr(),4,values.begin());
-        if(row.size()==8)std::copy_n(row.ptr()+4,4,motion.begin());
-        return vitals.add(native_id(id),values,row.size()==8?&motion:nullptr);
+        const bool moving=row.size()==8||row.size()==14,phys=row.size()==10||row.size()==14;
+        if(row.size()!=4&&!moving&&!phys)return false;
+        neon::VitalState::Row values{},motion{};neon::VitalState::Physiology p{};std::copy_n(row.ptr(),4,values.begin());
+        if(moving)std::copy_n(row.ptr()+4,4,motion.begin());
+        if(phys)std::copy_n(row.ptr()+row.size()-6,6,p.begin());
+        return vitals.add(native_id(id),values,moving?&motion:nullptr,phys?&p:nullptr);
     }
     static neon::VitalState::Row motion_row(Vector4 v){return {v.x,v.y,v.z,v.w};}
     static Vector4 invalid_motion(){
@@ -225,6 +232,18 @@ public:
         if(double(result.y)<limit){result.y=limit;result.w=std::max(0.f,result.w);}
         if(!result.is_finite()||!vitals.motion_commit(uid,opening,motion_row(result)))return invalid_motion();
         return result;
+    }
+    double phys_set(const String &id,int field,double expected,double next){return vitals.phys_set(native_id(id),field,expected,next);}
+    void phys_clear(){vitals.phys_clear();}
+    PackedFloat64Array resident_air(const String &id,double debt,double remaining,double recovery,double demand,double dt,bool dynamic,bool exposed){
+        neon::VitalState::Physiology before{};
+        auto uid=native_id(id);
+        if(!vitals.phys_read(uid,before)||before[0]!=debt||before[1]!=remaining)return PackedFloat64Array();
+        auto out=air_transition(before[0],before[1],recovery,demand,dt,dynamic,exposed);
+        if(out.size()!=2)return PackedFloat64Array();
+        auto next=before;next[0]=out[0];next[1]=out[1];
+        if(!vitals.phys_commit(uid,before,next))return PackedFloat64Array();
+        return out;
     }
     bool vitals_remove(const String &id){return vitals.remove(native_id(id));}
     double vitals_commit(const String &id,int field,double expected,int op,double amount,double floor){

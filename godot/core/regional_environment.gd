@@ -392,7 +392,11 @@ func air_step(c:Dictionary,p:Vector2,dt:float,natural:bool,allow_death:bool=fals
 	var exposed:bool=has_surface() and p.y<=SURFACE_Y+14.0 and (surface_open(p.x) or nursery_air(c,p))
 	var dynamic:=dynamic_air(c.spec)
 	var native_result:=PackedFloat64Array()
-	if kernel!=null:
+	if vitals_kernel!=null and vitals_kernel.has_method("resident_air"):
+		native_result=vitals_kernel.resident_air(str(c.uuid),float(c.get("air_seconds",0.0)),float(c.get("air_recovery",0.0)),float(c.spec.get("physiology",{}).get("recoverySeconds",3.0)),air_demand(c) if dynamic else 1.0,dt,dynamic,exposed)
+		if native_result.size()!=2:
+			vitals_kernel.phys_clear()
+	if native_result.is_empty() and kernel!=null:
 		native_result=kernel.air_transition(float(c.get("air_seconds",0.0)),float(c.get("air_recovery",0.0)),float(c.spec.get("physiology",{}).get("recoverySeconds",3.0)),air_demand(c) if dynamic else 1.0,dt,dynamic,exposed)
 	if native_result.size()==2 and is_finite(native_result[0]) and is_finite(native_result[1]):
 		c.air_seconds=native_result[0]

@@ -226,6 +226,15 @@ int main(){
   assert(ledger_native.add(16,0,1)==1&&ledger_native.values[14]==1000);
   assert(ledger_native.add(15,2.5,-1)<0&&ledger_native.values[15]==2.5);
   ledger_native.clear();assert(ledger_native.add(15,2.5,1)<0);
+  const double phys_input[]={100,90,0,82, 10,20,1,2, 100,0,10,2,1,20};
+  assert(vital.sync(vital_ids,phys_input,1,14));
+  VitalState::Physiology phys_open{},phys_next{};
+  assert(vital.phys_read("first",phys_open)&&phys_open[0]==100&&phys_open[5]==20);
+  auto breath=advance_air(phys_open[0],phys_open[1],10,1,1,true,true);
+  phys_next=phys_open;phys_next[0]=breath.debt;phys_next[1]=breath.recovery;
+  assert(vital.phys_commit("first",phys_open,phys_next)&&!vital.phys_commit("first",phys_open,phys_next));
+  assert(vital.phys_set("first",3,2,1.5)==1.5&&vital.phys_set("first",4,1,26)<0);
+  vital.phys_clear();assert(!vital.phys_read("first",phys_open)&&vital.commit("first",1,90,0,-1,0)==89);
   for(int i=0;i<26;++i){auto v=desired(i,80,2,1,4);assert(std::isfinite(v.x)&&std::isfinite(v.y));}
   assert(desired(coral,80,2,1,4).x==0);
   std::puts("native scalar/SIMD kernel: PASS");

@@ -14,6 +14,8 @@ struct VitalState {
         Row vital{};
         Row motion{}; // x,y,vx,vy
         bool has_motion=false;
+        std::array<double,6> physiology{};
+        bool has_physiology=false;
     };
     std::map<std::string,Resident> rows;
     bool ready=false;
@@ -22,20 +24,26 @@ struct VitalState {
         return true;
     }
     static bool valid_motion(const Row &r){for(double x:r)if(!std::isfinite(x))return false;return true;}
+    using Physiology=std::array<double,6>; // air debt, recovery, digest, reserve, gut, body
+    static bool valid_phys(const Physiology &r){
+        for(double x:r)if(!std::isfinite(x)||x<0)return false;
+        return r[0]<=600.0&&r[2]<=100.00000001&&r[4]<=25.00000001&&r[5]<=10000.00000001;
+    }
     bool sync(const std::string *ids,const double *values,int n,int width=4){
-        if(n<0||n>100||(width!=4&&width!=8))return false;
+        if(n<0||n>100||(width!=4&&width!=8&&width!=10&&width!=14))return false;
         std::map<std::string,Resident> next;
         for(int i=0;i<n;++i){
             Resident r{};std::copy_n(values+i*width,4,r.vital.begin());
-            if(width==8){std::copy_n(values+i*width+4,4,r.motion.begin());r.has_motion=true;}
-            if(ids[i].empty()||ids[i].size()>128||!valid(r.vital)||(r.has_motion&&!valid_motion(r.motion))||!next.emplace(ids[i],r).second)return false;
+            if(width==8||width==14){std::copy_n(values+i*width+4,4,r.motion.begin());r.has_motion=true;}
+            if(width==10||width==14){std::copy_n(values+i*width+width-6,6,r.physiology.begin());r.has_physiology=true;}
+            if(ids[i].empty()||ids[i].size()>128||!valid(r.vital)||(r.has_motion&&!valid_motion(r.motion))||(r.has_physiology&&!valid_phys(r.physiology))||!next.emplace(ids[i],r).second)return false;
         }
         rows.swap(next);ready=true;return true;
     }
     void clear(){rows.clear();ready=false;}
-    bool add(const std::string &id,const Row &row,const Row *motion=nullptr){
-        if(!ready||rows.size()>=100||id.empty()||id.size()>128||!valid(row)||(motion&&!valid_motion(*motion)))return false;
-        Resident r{};r.vital=row;if(motion){r.motion=*motion;r.has_motion=true;}
+    bool add(const std::string &id,const Row &row,const Row *motion=nullptr,const Physiology *phys=nullptr){
+        if(!ready||rows.size()>=100||id.empty()||id.size()>128||!valid(row)||(motion&&!valid_motion(*motion))||(phys&&!valid_phys(*phys)))return false;
+        Resident r{};r.vital=row;if(motion){r.motion=*motion;r.has_motion=true;}if(phys){r.physiology=*phys;r.has_physiology=true;}
         return rows.emplace(id,r).second;
     }
     bool motion_read(const std::string &id,const Row &expected,Row &out)const{
@@ -49,6 +57,24 @@ struct VitalState {
         if(!motion_read(id,expected,opening)||!valid_motion(next))return false;
         rows.at(id).motion=next;return true;
     }
+    bool phys_read(const std::string &id,Physiology &out)const{
+        if(!ready)return false;
+        auto it=rows.find(id);
+        if(it==rows.end()||!it->second.has_physiology)return false;
+        out=it->second.physiology;return true;
+    }
+    bool phys_commit(const std::string &id,const Physiology &expected,const Physiology &next){
+        Physiology current{};
+        if(!phys_read(id,current)||current!=expected||!valid_phys(next))return false;
+        rows.at(id).physiology=next;return true;
+    }
+    double phys_set(const std::string &id,int field,double expected,double next){
+        Physiology current{};
+        if(field<0||field>=6||!phys_read(id,current)||current[field]!=expected)return -1;
+        auto updated=current;updated[field]=next;
+        return phys_commit(id,current,updated)?next:-1;
+    }
+    void phys_clear(){for(auto &entry:rows)entry.second.has_physiology=false;}
     bool remove(const std::string &id){return ready&&rows.erase(id)==1;}
     // op 0: signed adjustment; op 1: injury with non-healing floor;
     // op 2: protection minimum; op 3: explicit validated replacement.

@@ -156,6 +156,7 @@ func introduce_combat_species() -> void:
 
 func bind_native_vitals() -> void:
 	vitals_kernel=null
+	ecology.balance.physiology_kernel=null
 	resident_motion_enabled=false
 	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="0" or not native_motion.active():
 		return
@@ -168,19 +169,24 @@ func bind_native_vitals() -> void:
 	var rows:=PackedFloat64Array()
 	for c in creatures:
 		ids.append(str(c.uuid))
-		rows.append_array(native_vital_row(c,with_motion))
+		rows.append_array(native_vital_row(c,with_motion,kernel.has_method("phys_set")))
 	if kernel.vitals_sync(ids,rows):
 		vitals_kernel=kernel
 		resident_motion_enabled=with_motion
+		if kernel.has_method("phys_set"):
+			ecology.balance.physiology_kernel=kernel
 
-func native_vital_row(c:Dictionary,with_motion:bool) -> PackedFloat64Array:
+func native_vital_row(c:Dictionary,with_motion:bool,with_physiology:bool=false) -> PackedFloat64Array:
 	var row:=PackedFloat64Array([float(c.health),float(c.energy),float(c.stress),float(c.satiety)])
 	if with_motion:
 		row.append_array(PackedFloat64Array([c.pos.x,c.pos.y,c.vel.x,c.vel.y]))
+	if with_physiology:
+		for key in Vitals.PHYS_KEYS:
+			row.append(float(c.get(key,0.0)))
 	return row
 
 func add_native_vitals(c:Dictionary) -> void:
-	if vitals_kernel!=null and not vitals_kernel.vitals_add(str(c.uuid),native_vital_row(c,resident_motion_enabled)):
+	if vitals_kernel!=null and not vitals_kernel.vitals_add(str(c.uuid),native_vital_row(c,resident_motion_enabled,vitals_kernel.has_method("phys_set"))):
 		vitals_kernel.vitals_clear()
 		vitals_kernel=null
 		resident_motion_enabled=false

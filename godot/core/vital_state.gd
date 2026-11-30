@@ -33,3 +33,15 @@ static func minimum(c:Dictionary,field:int,amount:float,kernel=null) -> float:
 	return apply(c,field,2,amount,0.0,kernel)
 static func set_value(c:Dictionary,field:int,amount:float,kernel=null) -> float:
 	return apply(c,field,3,amount,0.0,kernel)
+
+const PHYS_KEYS=["air_seconds","air_recovery","digest","digest_mass","gut_waste","structural_mass"]
+static func set_physiology(c:Dictionary,key:String,value:float,kernel=null) -> void:
+	if kernel!=null and kernel.has_method("phys_set"):
+		var field:int=PHYS_KEYS.find(key)
+		var result:float=kernel.phys_set(str(c.uuid),field,float(c.get(key,0.0)),value)
+		if is_finite(result) and result>=0.0:
+			c[key]=result
+			return
+		# Disable only physiology, not the separate vital/movement domains.
+		kernel.phys_clear()
+	c[key]=value
