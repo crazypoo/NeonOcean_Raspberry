@@ -8,7 +8,7 @@ def sample():
     return {"schemaVersion": 1, "kind": "headless-tick", "seed": 17, "ticks": 3600,
             "initialSpecies": {"fish": 100}, "resourceHashes": {str(i): "a"*64 for i in range(3)},
             "backend": "gdscript", "extended": False, "decisionInterval": 3, "parallel": False,
-            "indexedNeighborsRequested": False, "elapsedMs": 6000, "tickUs": {"p50": 100, "p95": 200, "p99": 300, "max": 400},
+            "indexedNeighborsRequested": False, "indexedNeighborsEnabled": False, "indexedNeighborTicks": 0, "indexFixture": False, "elapsedMs": 6000, "tickUs": {"p50": 100, "p95": 200, "p99": 300, "max": 400},
             "passed": True}
 
 
@@ -26,6 +26,14 @@ class PerfReportTests(unittest.TestCase):
                        {"elapsedMs": float("nan")}):
             with self.assertRaises(ValueError):
                 validate(dict(sample(), **change))
+
+    def test_index_evidence(self):
+        with self.assertRaises(ValueError):
+            validate(dict(sample(), indexedNeighborTicks=1))
+        with self.assertRaises(ValueError):
+            validate(dict(sample(), indexFixture=True, indexedNeighborsRequested=True))
+        self.assertEqual(validate(dict(sample(), indexFixture=True, indexedNeighborsRequested=True,
+                                       indexedNeighborsEnabled=True, indexedNeighborTicks=3600))["indexedNeighborTicks"], 3600)
 
     def test_comparison(self):
         a = sample()

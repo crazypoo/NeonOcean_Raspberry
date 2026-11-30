@@ -3,7 +3,13 @@ extends RefCounted
 const SHAPES=["fish","shark","orca","whale","dolphin","seal","squid","shrimp","jelly","clownfish","seahorse","octopus","krill","crab","hermit","turtle","coral","anemone","starfish","snail","seaweed","phyto","zoo","humpback","pilot","sperm"]
 var kernel
 var backend: String="gdscript"
+var indexed_requested:=OS.get_environment("NEONOCEAN_NATIVE_INDEXED")!="0"
+var indexed_enabled:=false
 func start() -> void:
+	kernel=null
+	backend="gdscript"
+	indexed_requested=OS.get_environment("NEONOCEAN_NATIVE_INDEXED")!="0"
+	indexed_enabled=false
 	if OS.get_environment("NEONOCEAN_NATIVE")=="0":
 		return
 	var path: String="res://native/neon_motion.gdextension"
@@ -14,9 +20,10 @@ func start() -> void:
 		if candidate!=null and candidate.api_version() == 3:
 			kernel=candidate
 			backend=kernel.backend()
-			# Experimental broad phase; keep existing default until real A/B evidence.
+			# Default-on, with explicit opt-out and compatibility for older API 3 binaries.
 			if kernel.has_method("set_indexed_neighbors"):
-				kernel.set_indexed_neighbors(OS.get_environment("NEONOCEAN_NATIVE_INDEXED")=="1")
+				kernel.set_indexed_neighbors(indexed_requested)
+				indexed_enabled=indexed_requested
 func active() -> bool:
 	return kernel!=null
 

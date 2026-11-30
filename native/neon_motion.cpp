@@ -11,7 +11,7 @@ class NeonMotionKernel : public RefCounted {
     GDCLASS(NeonMotionKernel,RefCounted)
     neon::Snapshot world;
     neon::NeighborIndex neighbor_index;
-    bool indexed_neighbors=false;
+    bool indexed_neighbors=true;
     std::array<neon::V,180> food_pos{};
     std::array<int,180> food_kind{};
     std::array<bool,180> food_used{};

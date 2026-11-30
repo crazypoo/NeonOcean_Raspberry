@@ -6,7 +6,7 @@ from pathlib import Path
 
 PREFIX = "NEON_PERF_REPORT "
 CONFIG = ("schemaVersion", "kind", "seed", "ticks", "initialSpecies",
-          "resourceHashes", "backend", "extended", "decisionInterval", "parallel", "indexedNeighborsRequested")
+          "resourceHashes", "backend", "extended", "decisionInterval", "parallel", "indexedNeighborsRequested", "indexedNeighborsEnabled", "indexFixture")
 METRICS = ("p50", "p95", "p99", "max")
 
 
@@ -36,6 +36,13 @@ def validate(report):
             not isinstance(h, str) or len(h) != 64 or any(c not in "0123456789abcdef" for c in h)
             for h in hashes.values()):
         raise ValueError("invalid resource hashes")
+    if any(type(report[k]) is not bool for k in ("indexedNeighborsRequested", "indexedNeighborsEnabled", "indexFixture")):
+        raise ValueError("invalid index capability flags")
+    count = report.get("indexedNeighborTicks")
+    if type(count) is not int or not 0 <= count <= report["ticks"]:
+        raise ValueError("invalid index execution count")
+    if (count and not (report["indexedNeighborsRequested"] and report["indexedNeighborsEnabled"])) or (report["indexFixture"] and report["indexedNeighborsRequested"] and not count):
+        raise ValueError("indexed path not executed as configured")
     timings = report.get("tickUs", {})
     if not isinstance(timings, dict):
         raise ValueError("invalid timings")

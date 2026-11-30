@@ -31,17 +31,20 @@ case "${1:-all}" in
   script) modes=("0 0");;
   native-v1) modes=("1 0");;
   native-v2) modes=("1 1");;
+  index-ab) modes=("1 1 0 1" "1 1 1 1");;
   all) modes=("0 0" "1 0" "1 1");;
-  *) echo "Usage: $0 [all|script|native-v1|native-v2]" >&2; exit 2;;
+  *) echo "Usage: $0 [all|script|native-v1|native-v2|index-ab]" >&2; exit 2;;
 esac
 for settings in "${modes[@]}"; do
   thermal_check
-  read -r native extended <<< "$settings"
+  read -r native extended indexed fixture <<< "$settings"
+  indexed=${indexed:-${NEONOCEAN_NATIVE_INDEXED:-1}}
+  fixture=${fixture:-0}
   interval=3
   mode=0
   echo "=== NEONOCEAN_AI_INTERVAL=$interval NEONOCEAN_PARALLEL=$mode NEONOCEAN_NATIVE=$native NEONOCEAN_NATIVE_EXTENDED=$extended ==="
   log=$(mktemp)
-  if ! NEONOCEAN_NATIVE="$native" NEONOCEAN_NATIVE_EXTENDED="$extended" NEONOCEAN_AI_INTERVAL="$interval" NEONOCEAN_PARALLEL="$mode" "${GODOT_BIN:-godot}" --headless --path godot --script res://tests/performance_test.gd 2>&1 | tee "$log"; then
+  if ! NEONOCEAN_PERF_INDEX_FIXTURE="$fixture" NEONOCEAN_NATIVE_INDEXED="$indexed" NEONOCEAN_NATIVE="$native" NEONOCEAN_NATIVE_EXTENDED="$extended" NEONOCEAN_AI_INTERVAL="$interval" NEONOCEAN_PARALLEL="$mode" "${GODOT_BIN:-godot}" --headless --path godot --script res://tests/performance_test.gd 2>&1 | tee "$log"; then
     rm -f "$log"
     exit 1
   fi
@@ -54,14 +57,14 @@ for settings in "${modes[@]}"; do
     rm -f "$log"
     exit 1
   fi
-  if [[ "$extended" == 1 ]] && ! grep -q "native extended food/prey/integration: true" "$log"; then
+  if [[ "$fixture" == 1 && "$extended" == 1 ]] && ! grep -q "native extended food/prey/integration: true" "$log"; then
     echo "Native API 2 inactive; rebuild native library." >&2
     rm -f "$log"
     exit 1
   fi
   if [[ -n "${NEONOCEAN_PERF_OUTPUT_DIR:-}" ]]; then
     mkdir -p "$NEONOCEAN_PERF_OUTPUT_DIR"
-    python3 -m deployment.perf_report "$log" --output "$NEONOCEAN_PERF_OUTPUT_DIR/native-$native-extended-$extended.json"
+    python3 -m deployment.perf_report "$log" --output "$NEONOCEAN_PERF_OUTPUT_DIR/native-$native-extended-$extended-index-$indexed-fixture-$fixture.json"
   else
     python3 -m deployment.perf_report "$log" --output "$log.json"
     rm -f "$log.json"

@@ -50,6 +50,10 @@ func _initialize() -> void:
 	check(quality.tier==0,"manual remains stable")
 	var sim=Sim.new()
 	sim.setup(17)
+	# Separate synthetic fixture; default stress retains full predation.
+	var index_fixture:=OS.get_environment("NEONOCEAN_PERF_INDEX_FIXTURE")=="1"
+	if index_fixture:
+		sim.ecology.predation_enabled=false
 	var spec: Dictionary=sim.creatures[0].spec.duplicate(true)
 	spec.id="stress_fish"
 	spec.count=100
@@ -82,6 +86,7 @@ func _initialize() -> void:
 	var native_total:=0
 	var native_batch_total:=0
 	var native_scalar_total:=0
+	var indexed_ticks:=0
 	var balance_step_total:=0
 	var combat_step_total:=0
 	var social_step_total:=0
@@ -104,6 +109,7 @@ func _initialize() -> void:
 		native_total+=sim.native_us
 		native_batch_total+=sim.native_batch_calls
 		native_scalar_total+=sim.native_scalar_calls
+		indexed_ticks+=int(sim.indexed_neighbors_used)
 		balance_step_total+=sim.ecology.balance_step_us
 		combat_step_total+=sim.ecology.combat_step_us
 		social_step_total+=sim.ecology.social_step_us
@@ -116,6 +122,10 @@ func _initialize() -> void:
 			for c in sim.creatures:
 				check(Vector2(c.pos).is_finite() and Vector2(c.vel).is_finite(),"finite movement")
 	var elapsed_ms:=Time.get_ticks_msec()-started
+	if index_fixture and sim.native_motion.indexed_requested:
+		check(indexed_ticks>0,"requested indexed fixture must actually execute indexed native neighbor batches")
+	if not sim.native_motion.indexed_requested:
+		check(indexed_ticks==0,"explicit index opt-out")
 	print("stress 3600 ticks elapsed ms: ",elapsed_ms)
 	samples.sort()
 	print("tick mean components ms: movement %.3f ecology %.3f life %.3f; p50 %.3f p95 %.3f max %.3f" % [move_total/3600000.0,eco_total/3600000.0,life_total/3600000.0,samples[1800]/1000.0,samples[3420]/1000.0,samples[-1]/1000.0])
@@ -131,7 +141,7 @@ func _initialize() -> void:
 	var report: Dictionary={"schemaVersion":1,"kind":"headless-tick","seed":17,"ticks":3600,
 		"initialSpecies":initial_species,"resourceHashes":resources,"backend":sim.native_backend,
 		"extended":sim.extended_backend,"decisionInterval":sim.decision_interval,"parallel":sim.parallel_neighbors,
-		"nativeCalls":{"batch":native_batch_total,"scalar":native_scalar_total},"indexedNeighborsRequested":OS.get_environment("NEONOCEAN_NATIVE_INDEXED")=="1",
+		"nativeCalls":{"batch":native_batch_total,"scalar":native_scalar_total},"indexedNeighborsRequested":sim.native_motion.indexed_requested,"indexedNeighborsEnabled":sim.native_motion.indexed_enabled,"indexedNeighborTicks":indexed_ticks,"indexFixture":index_fixture,
 		"elapsedMs":elapsed_ms,"tickUs":{"p50":samples[1799],"p95":samples[3419],"p99":samples[3563],"max":samples[-1]},
 		"componentTotalUs":{"movement":move_total,"ecology":eco_total,"life":life_total,"neighbor":neighbor_total,
 		"food":food_total,"pursuit":pursuit_total,"snapshot":snapshot_total,"foodIndex":food_index_total,

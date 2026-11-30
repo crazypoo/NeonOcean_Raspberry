@@ -52,6 +52,7 @@ var integration_us:=0
 var native_us:=0
 var native_batch_calls:=0
 var native_scalar_calls:=0
+var indexed_neighbors_used:=false
 const NativeMotion=preload("res://core/native_motion.gd")
 var native_motion=NativeMotion.new()
 var native_backend: String="gdscript"
@@ -726,6 +727,7 @@ func tick(dt: float = STEP) -> void:
 	var started:=Time.get_ticks_usec()
 	native_batch_calls=0
 	native_scalar_calls=0
+	indexed_neighbors_used=false
 	elapsed += dt
 	ecology.sync_region(self)
 	for food in foods:
@@ -844,7 +846,7 @@ func tick(dt: float = STEP) -> void:
 		var threats:Dictionary={}
 		if hunting and predators[i] and hungry[i] and StageDiet.can_hunt(creatures[i]) and float(creatures[i].health)>0.0 and float(creatures[i].energy)>=20.0 and not ecology.hunt_cooldown.has(creatures[i].uuid) and not ecology.combat.recovering(creatures[i],ecology.clock):
 			for j in grid.cached_nearby(positions[i],165.0):
-				if i!=j and float(creatures[j].health)>0.0 and ecology.eligible_encounter(creatures[i],creatures[j]) and ecology.combat.can_target(creatures[i],creatures[j],live):
+				if i!=j and eligible[j] and escape[j] and species_ids[i]!=species_ids[j] and positions[i].distance_squared_to(positions[j])<27225.0 and float(creatures[j].health)>0.0 and ecology.eligible_encounter(creatures[i],creatures[j]) and ecology.combat.can_target(creatures[i],creatures[j],live):
 					threats[j]=true
 		neighbor_solver.threat_rows.append(threats)
 	neighbor_solver.predators=predators
@@ -873,7 +875,9 @@ func tick(dt: float = STEP) -> void:
 		native_backend=native_motion.backend
 	if native_ok and native_desired.size()==n and not parallel_neighbors and not hunting:
 		native_batch_calls+=1
-		extended_backend=neighbor_solver.solve_native(native_motion.kernel,native_positions,native_velocities,shape_codes,species_codes,diet_masks,decision_tick,decision_interval,invalidated) and extended_backend
+		var solved: bool=neighbor_solver.solve_native(native_motion.kernel,native_positions,native_velocities,shape_codes,species_codes,diet_masks,decision_tick,decision_interval,invalidated)
+		indexed_neighbors_used=solved and native_motion.indexed_enabled
+		extended_backend=solved and extended_backend
 	else:
 		if extended_backend:
 			grid.rebuild(positions)
