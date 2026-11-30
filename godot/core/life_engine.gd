@@ -976,7 +976,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 				continue
 			clear_brood_wait(sim,brood,carrier)
 			brood.laid=true
-			brood.pos=sim.ecology.habitat.nursery_target(nursery)
+			brood.pos=sim.ecology.habitat.nursery_target(nursery,brood.spec)
 			if not incubator.is_empty():
 				carrier.brooding=false
 				carrier=incubator
@@ -1003,7 +1003,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			defer_brood(sim,brood,carrier,pending,"nursery_unavailable")
 			continue
 		if nursery!="":
-			brood.pos=sim.ecology.habitat.nursery_target(nursery)
+			brood.pos=sim.ecology.habitat.nursery_target(nursery,brood.spec)
 		var delivered:=0
 		for i in range(int(brood.count)):
 			if sim.creatures.size()>=sim.MAX_VISIBLE_CREATURES or lineage.size()>=MAX_LINEAGE:
@@ -1033,7 +1033,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 		var b: Dictionary = by_id.get(pair.b,{})
 		var valid: bool = not a.is_empty() and not b.is_empty()
 		if valid:
-			valid = compatible_mates(a,b) and a.sex=="female" and b.sex=="male" and unrelated(a,b) and breeding_habitat(a,sim.ecology) and breeding_habitat(b,sim.ecology) and float(a.health)>=55.0 and float(b.health)>=55.0 and float(a.satiety)>=45.0 and float(b.satiety)>=45.0 and a.stage=="adult" and b.stage=="adult"
+			valid = compatible_mates(a,b) and a.sex=="female" and b.sex=="male" and unrelated(a,b) and breeding_habitat(a,sim.ecology) and breeding_habitat(b,sim.ecology) and seasonal_conception(a,sim.ecology,mode) and seasonal_conception(b,sim.ecology,mode) and float(a.health)>=55.0 and float(b.health)>=55.0 and float(a.satiety)>=45.0 and float(b.satiety)>=45.0 and a.stage=="adult" and b.stage=="adult"
 		if not valid or clock>=float(pair.expires) or not breeding_enabled:
 			pairs.erase(pair)
 			for c in [a,b]:
@@ -1073,7 +1073,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			var best: Dictionary = {}
 			var distance: float=[420.0,1500.0,2400.0][activity]
 			for b in members:
-				if b.sex!="male" or not compatible_mates(a,b) or not eligible(b) or not breeding_habitat(b,sim.ecology) or not unrelated(a,b):
+				if b.sex!="male" or not compatible_mates(a,b) or not eligible(b) or not breeding_habitat(b,sim.ecology) or not seasonal_conception(b,sim.ecology,mode) or not unrelated(a,b):
 					continue
 				var d: float = a.pos.distance_to(b.pos)
 				if d<distance:
@@ -1156,7 +1156,7 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
 	carrier.brooding = kind in ["live","male_brood"]
 	broods.append({"kind":kind,"carrier":carrier.uuid,"parents":parents,"generation":generation,"count":count,"due":clock+float(p[3])*breeding_multiplier(),"pos":carrier.pos,"spec":a.spec.duplicate(true),"genome_a":a.genome.duplicate(true),"genome_b":a.genome.duplicate(true) if b.is_empty() else b.genome.duplicate(true)})
 	var nursery:String=reproductive_policy(a)[1]
-	if nursery in ["shore","ice"]:
+	if nursery in ["shore","ice","deep","freshwater"]:
 		broods[-1].nursery=nursery
 		broods[-1].laid=false
 		carrier.brooding=true
@@ -1189,5 +1189,5 @@ func nursery_goal(c:Dictionary,eco) -> Dictionary:
 			continue
 		if brood.kind!="egg" and float(brood.get("remaining_biological",maxf(0.0,float(brood.due)-clock)*time_scale))>86400.0:
 			continue
-		return {"pos":eco.habitat.nursery_target(kind),"kind":kind}
+		return {"pos":eco.habitat.nursery_target(kind,c.spec),"kind":kind}
 	return {}
