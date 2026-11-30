@@ -10,10 +10,11 @@ from deployment.probe_liveview_encoder import probe
 from .liveview_wire import candidate, offer_payload, offer_codecs, answer_codec, private_ipv4, LiveWireError
 from .liveview_h264 import choose_codec, minimum_level, valid_actual_level, checked_probe_id, RANK
 from .liveview_diagnostics import media_error_details, media_caps_snapshot, media_transport_ready
-from .liveview_capture import LatestFrame, profile, pipeline_description
+from .liveview_capture import LatestFrame, profile, pipeline_description, shared_peer_description
+from .liveview_shared import SharedPeerCapture
 
 class LiveTestService:
-    def __init__(self, authorize, clock=time.monotonic):
+    def __init__(self, authorize, clock=time.monotonic, shared=None, qualification=None):
         self.authorize=authorize
         self.clock=clock
         self.peer=None
@@ -24,7 +25,8 @@ class LiveTestService:
         self.runtime=os.getenv("NEONOCEAN_RUNTIME_DIR","")
         self.capture_enabled=os.getenv("NEONOCEAN_LIVE_CAPTURE")=="1" and bool(self.runtime)
         self.v4l2_available=False
-        self.qualification=EncoderQualification(probe,clock)
+        self.shared=shared
+        self.qualification=qualification if qualification is not None else EncoderQualification(probe,clock)
         self.retiring=None
         if os.getenv("NEONOCEAN_LIVE_TEST")!="1":
             logging.info("LIVEVIEW test backend disabled")
@@ -66,7 +68,7 @@ class LiveTestService:
             if len(self.terminal)>=64:
                 self.terminal.pop(next(iter(self.terminal)))
             self.terminal[peer["sid"]]=(peer["token"],peer["identity"],peer["remote"],peer["local"],reason,now+60)
-            if peer.get("encoder")=="v4l2" and reason not in ("stopped","lease_or_authorization"):
+            if self.shared is None and peer.get("encoder")=="v4l2" and reason not in ("stopped","lease_or_authorization"):
                 if reason!="live_capture_frame_timeout":
                     self.qualification.invalidate(peer["quality"])
             if peer.get("feederStop") is not None:
@@ -99,6 +101,8 @@ class LiveTestService:
                     return
                 self.GLib.idle_add(done)
             def done():
+                if self.shared is not None and peer.get("sharedReserved"):
+                    self.shared.release(peer["sid"])
                 self.retiring=None
                 logging.info("LIVEVIEW pipeline released")
                 return False
@@ -142,6 +146,15 @@ class LiveTestService:
                        rtpProgressAgeMs=progress["rtpAgeMs"],
                        captureSequence=c.sequence,requestedEncoder=p["requestedEncoder"],
                        encoderFallback=p["encoderFallback"])
+        if self.shared is not None and p.get("sharedReserved"):
+            out["sharedEncoder"]=True
+            out["sharedViewers"]=len(self.shared.reserved)
+            out["sharedEncoderFrames"]=self.shared.progress.snapshot()["encodedCount"]
+            out["sharedKeyframeRequests"]=self.shared.keyframe_requests
+            out["sharedKeyframeAccepted"]=self.shared.keyframe_sent
+            if p.get("capture") is not None:
+                q=p["capture"].sub.snapshot()
+                out.update(peerQueueDepth=q["queued"],peerQueueDrops=q["dropped"],peerWaitingForIDR=q["waitingForIDR"])
         # Do not infer DTLS state from ICE; read the negotiated transport.
         try:
             transceiver=p["rtc"].emit("get-transceiver",0)
@@ -158,6 +171,8 @@ class LiveTestService:
             try:
                 if self.clock()>=p["deadline"] or not self.authorize(p["token"],p["identity"]):
                     self.close("lease_or_authorization")
+                elif self.shared is not None and p.get("sharedReserved") and self.shared.fault:
+                    self.close(self.shared.fault)
                 else:
                     msg=p["pipeline"].get_bus().pop_filtered(self.Gst.MessageType.ERROR|self.Gst.MessageType.EOS)
                     if msg:
@@ -254,6 +269,8 @@ class LiveTestService:
             self.close()
             return {"sessionId":sid,"state":"closed","answer":None,"candidates":[]}
         if op=="quality":
+            if self.shared is not None and p.get("sharedReserved"):
+                raise LiveWireError("live_shared_quality_fixed")
             c=p.get("capture")
             if c is None:
                 raise LiveWireError("live_capture_required")
@@ -324,8 +341,10 @@ class LiveTestService:
                 encoder="software"
                 width,height,fps,kbps,codec,level=select(encoder)
             pt=codec.payload
+            def create_pipeline():
+                return Gst.parse_launch(shared_peer_description(pt) if self.shared is not None else pipeline_description(encoder,width,height,fps,kbps,pt,level))
             try:
-                pipe=Gst.parse_launch(pipeline_description(encoder,width,height,fps,kbps,pt,level))
+                pipe=create_pipeline()
             except Exception:
                 if encoder=="v4l2":
                     self.qualification.invalidate(quality)
@@ -334,7 +353,7 @@ class LiveTestService:
                 encoder="software"
                 width,height,fps,kbps,codec,level=select(encoder)
                 pt=codec.payload
-                pipe=Gst.parse_launch(pipeline_description(encoder,width,height,fps,kbps,pt,level))
+                pipe=create_pipeline()
             floor=minimum_level(width,height,fps,kbps)
             logging.info("LIVEVIEW aquarium source encoder=%s %dx%d/%dfps payload=%d level=%s minimum=%s offered=%s",encoder,width,height,fps,pt,level,floor,codec.level)
         else:
@@ -443,7 +462,11 @@ class LiveTestService:
             rtc.emit("create-answer",None,promise_for(answer_done))
 
         def start_feeder():
-            capture=LatestFrame(self.runtime,sid,width,height,fps)
+            if self.shared is not None:
+                sub=self.shared.attach(sid,Gst,GLib)
+                capture=SharedPeerCapture(self.shared,sid,sub)
+            else:
+                capture=LatestFrame(self.runtime,sid,width,height,fps)
             p["capture"]=capture
             p["progress"]=MediaProgress(self.clock)
             progress=p["progress"]
@@ -490,15 +513,27 @@ class LiveTestService:
                 last_pts=-1
                 while not stop.wait(.025):
                     try:
-                        raw=capture.read(renew=False)
-                        if raw is None or stop.is_set():
-                            continue
+                        if self.shared is not None:
+                            # Never drop an encoded delta inside appsrc. Slow viewers
+                            # lose their own queue and resume at the next complete IDR.
+                            if appsrc.get_property("current-level-buffers")>=1:
+                                continue
+                            au=capture.sub.take()
+                            if au is None or stop.is_set():
+                                continue
+                            raw=au.data
+                        else:
+                            raw=capture.read(renew=False)
+                            if raw is None or stop.is_set():
+                                continue
+                            if appsrc.get_property("current-level-buffers")>=1:
+                                capture.dropped+=1
+                                continue
                         progress.advance("capture")
-                        if appsrc.get_property("current-level-buffers")>=1:
-                            capture.dropped+=1
-                            continue
                         buf=Gst.Buffer.new_allocate(None,len(raw),None)
                         buf.fill(0,raw)
+                        if self.shared is not None and not au.random_access:
+                            buf.set_flags(Gst.BufferFlags.DELTA_UNIT)
                         clock=pipe.get_clock()
                         base=pipe.get_base_time()
                         if clock is not None and base not in (0,Gst.CLOCK_TIME_NONE):
@@ -507,7 +542,7 @@ class LiveTestService:
                             last_pts=pts
                         # Otherwise appsrc do-timestamp supplies time when its clock is available.
                         buf.dts=Gst.CLOCK_TIME_NONE
-                        buf.duration=Gst.SECOND//capture.fps
+                        buf.duration=au.duration_ns if self.shared is not None else Gst.SECOND//capture.fps
                         if stop.is_set():
                             break
                         if appsrc.emit("push-buffer",buf)!=Gst.FlowReturn.OK:
@@ -539,6 +574,8 @@ class LiveTestService:
                     raise LiveWireError("live_encoder_sps_preflight_failed") from None
                 p["h264ProbeLevel"]=measured_level
                 p["h264ProbeProfileLevelId"]=measured_id
+                if self.shared is not None:
+                    self.shared.set_evidence(sid,evidence)
                 transceiver=rtc.emit("get-transceiver",0)
                 if transceiver is None:
                     raise LiveWireError("live_transceiver_missing")
@@ -555,7 +592,13 @@ class LiveTestService:
             rtc.emit("set-remote-description",offer,promise_for(remote_done))
 
         try:
-            if source=="aquarium" and encoder=="software":
+            existing_evidence=None
+            if source=="aquarium" and self.shared is not None:
+                existing_evidence=self.shared.reserve(sid,(encoder,width,height,fps,kbps,level))
+                p["sharedReserved"]=True
+            if existing_evidence is not None:
+                begin_negotiation(existing_evidence)
+            elif source=="aquarium" and encoder=="software":
                 # This bounded probe encodes synthetic frames only, not aquarium
                 # pixels. Run outside GLib so authorized ICE/poll/stop still work.
                 def probe_software():
