@@ -13,6 +13,7 @@
 #include "water_state.h"
 #include "resource_cycle.h"
 #include "native_world_state.h"
+#include "world_restore.h"
 #include <godot_cpp/variant/packed_int64_array.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
@@ -99,6 +100,8 @@ protected:
         ClassDB::bind_method(D_METHOD("graph_clear"),&NeonMotionKernel::graph_clear);
         ClassDB::bind_method(D_METHOD("graph_mutate","domain","container","operation","key","value"),&NeonMotionKernel::graph_mutate);
         ClassDB::bind_method(D_METHOD("graph_checkpoint"),&NeonMotionKernel::graph_checkpoint);
+        ClassDB::bind_method(D_METHOD("world_restore","input","world_rng","life_rng"),&NeonMotionKernel::world_restore);
+        ClassDB::bind_method(D_METHOD("world_checkpoint","ids"),&NeonMotionKernel::world_checkpoint);
         ClassDB::bind_method(D_METHOD("water_sync","total","rows"),&NeonMotionKernel::water_sync);
         ClassDB::bind_method(D_METHOD("water_mix","rate"),&NeonMotionKernel::water_mix);
         ClassDB::bind_method(D_METHOD("water_transfer","expected","layer","amount","deposit","external","ledger"),&NeonMotionKernel::water_transfer);
@@ -624,12 +627,16 @@ public:
         for(int i=0;i<10;++i)if(domain==names[i])return i;
         return -1;
     }
-    bool graph_bind(const Dictionary &roots,const Ref<RandomNumberGenerator> &world_random,const Ref<RandomNumberGenerator> &life_random){
-        if(world_random.is_null()||life_random.is_null()||roots.size()!=10)return false;
+    static bool graph_roots_valid(const Dictionary &roots){
+        if(roots.size()!=10)return false;
         const char *dicts[]={"lineage","social","contests","cooldowns","retreats"};
         const char *arrays[]={"events","pairs","broods","sites","detritus"};
         for(auto k:dicts)if(roots.get(k,Variant()).get_type()!=Variant::DICTIONARY)return false;
         for(auto k:arrays)if(roots.get(k,Variant()).get_type()!=Variant::ARRAY)return false;
+        return true;
+    }
+    bool graph_bind(const Dictionary &roots,const Ref<RandomNumberGenerator> &world_random,const Ref<RandomNumberGenerator> &life_random){
+        if(world_random.is_null()||life_random.is_null()||!graph_roots_valid(roots))return false;
         // Shallow root map owns the same live container handles. No second graph.
         graph_roots=roots.duplicate(false);world_rng=world_random;life_rng=life_random;graph_ready=true;
         state_owner.journal.mark(neon::WorldJournal::Graph,0x3ff);return true;
@@ -667,6 +674,48 @@ public:
         Dictionary out=graph_roots.duplicate(true);
         out["worldRng"]=String::num_int64(static_cast<int64_t>(world_rng->get_state()));
         out["lifeRng"]=String::num_int64(static_cast<int64_t>(life_rng->get_state()));
+        return out;
+    }
+    int64_t world_restore(const Dictionary &input,const Ref<RandomNumberGenerator> &world_random,const Ref<RandomNumberGenerator> &life_random){
+        Dictionary roots=input.get("graph",Dictionary());
+        if(world_random.is_null()||life_random.is_null()||!graph_roots_valid(roots))return -1;
+        PackedStringArray ids=input.get("ids",PackedStringArray());
+        PackedFloat64Array vital=input.get("vitals",PackedFloat64Array()),age=input.get("ages",PackedFloat64Array()),
+            stocks_in=input.get("stocks",PackedFloat64Array()),env=input.get("environment",PackedFloat64Array()),
+            ledger=input.get("material",PackedFloat64Array()),water_in=input.get("water",PackedFloat64Array());
+        PackedInt32Array layout=input.get("slots",PackedInt32Array());
+        const int width=int(input.get("width",0));
+        if(ids.size()>neon::capacity||(width!=10&&width!=14)||vital.size()!=ids.size()*width||age.size()!=ids.size()*4||
+           (!layout.is_empty()&&layout.size()!=ids.size())||stocks_in.size()!=6||env.size()!=6||ledger.size()!=17||water_in.size()%2||water_in.size()>16)return -1;
+        std::array<std::string,neon::capacity> names{};
+        for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
+        neon::WorldRestoreInput in;
+        in.ids=names.data();in.vital=vital.ptr();in.age=age.ptr();in.layout=layout.is_empty()?nullptr:layout.ptr();in.count=ids.size();in.width=width;
+        std::copy_n(stocks_in.ptr(),6,in.stocks.begin());std::copy_n(env.ptr(),6,in.environment.begin());std::copy_n(ledger.ptr(),17,in.material.begin());
+        in.nutrients=double(input.get("nutrients",-1.0));in.water=water_in.ptr();in.layers=water_in.size()/2;
+        if(!neon::restore_numeric_world(state_owner,in))return -1;
+        graph_bind(roots,world_random,life_random);
+        return residents.revision;
+    }
+    Dictionary world_checkpoint(const PackedStringArray &ids)const{
+        Dictionary out;
+        if(ids.size()>neon::capacity||!residents.ready||residents.count!=ids.size()||!stocks.ready||!water.ready||!material.ready||!state_owner.environment.ready||!graph_ready)return out;
+        std::array<std::string,neon::capacity> names{};
+        PackedFloat64Array vital,ages,stock_rows,ledger,environment,water_rows;
+        PackedInt32Array layout;
+        vital.resize(ids.size()*14);ages.resize(ids.size()*4);layout.resize(ids.size());
+        for(int i=0;i<ids.size();++i){
+            names[i]=native_id(ids[i]);const int slot=residents.order[i];const auto &row=residents.slots[slot];
+            if(row.uuid!=names[i])return Dictionary();
+            ages.set(i*4,row.age);ages.set(i*4+1,row.companion);ages.set(i*4+2,row.maturity);ages.set(i*4+3,row.lifespan);layout.set(i,slot);
+        }
+        if(!vitals.export_rows(names.data(),ids.size(),vital.ptrw(),14))return Dictionary();
+        stock_rows.resize(6);std::copy(stocks.values.begin(),stocks.values.end(),stock_rows.ptrw());
+        ledger.resize(17);std::copy(material.values.begin(),material.values.end(),ledger.ptrw());
+        environment.resize(6);std::copy(state_owner.environment.values.begin(),state_owner.environment.values.end(),environment.ptrw());
+        water_rows.resize(water.count*2);for(int i=0;i<water.count;++i){water_rows.set(i*2,water.mass[i]);water_rows.set(i*2+1,water.fraction[i]);}
+        out["ids"]=ids;out["vitals"]=vital;out["ages"]=ages;out["slots"]=layout;out["stocks"]=stock_rows;out["material"]=ledger;
+        out["environment"]=environment;out["water"]=water_rows;out["nutrients"]=water.total;out["graph"]=graph_checkpoint();
         return out;
     }
     bool water_sync(double total,const PackedFloat64Array &rows){

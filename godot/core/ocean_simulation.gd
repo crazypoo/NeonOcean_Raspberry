@@ -200,6 +200,93 @@ func native_world_changes(cursor:int) -> PackedInt64Array:
 		return kernel.world_changes(cursor)
 	return PackedInt64Array()
 
+# Validated schema-1 adoption reconstructs all native numeric domains
+# together. The graph and RNG handles refer to the same adopted containers.
+func restore_native_world() -> bool:
+	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="0" or not native_motion.active() or not native_motion.kernel.has_method("world_restore"):
+		return false
+	var kernel=native_motion.kernel
+	var with_motion:bool=native_motion.extended() and not parallel_neighbors and OS.get_environment("NEONOCEAN_NATIVE_COMPACT")!="0" and kernel.has_method("resident_integrate") and kernel.has_method("resident_ice")
+	life.collect_native_age_rows(self)
+	var rows:=PackedFloat64Array()
+	for c in creatures:
+		rows.append_array(native_vital_row(c,with_motion,true))
+	var layout:=PackedInt32Array()
+	var used:Dictionary={}
+	if life.restored_age_layout.size()==life.native_age_ids.size():
+		for uid in life.native_age_ids:
+			var slot:Variant=life.restored_age_layout.get(uid,-1)
+			if not (slot is int or slot is float) or not is_finite(float(slot)) or slot<0 or slot>=MAX_VISIBLE_CREATURES or slot!=int(slot) or used.has(int(slot)):
+				layout.clear()
+				break
+			layout.append(int(slot))
+			used[int(slot)]=true
+	var opening:=PackedFloat64Array()
+	for key in ecology.balance.STOCK_KEYS:
+		opening.append(float(ecology.balance.stocks[key]))
+	var column=ecology.habitat.column
+	var water_rows:=PackedFloat64Array()
+	for row in column.rows:
+		water_rows.append(float(row.nutrients))
+		water_rows.append(float(row.fraction))
+	var input:Dictionary={"ids":life.native_age_ids,"vitals":rows,"width":14 if with_motion else 10,"ages":life.native_age_rows,"slots":layout,"stocks":opening,"material":ecology.balance.native_material_opening(),"environment":PackedFloat64Array([ecology.oxygen,ecology.quality,ecology.temperature,ecology.salinity,ecology.aeration,ecology.light]),"water":water_rows,"nutrients":ecology.nutrients,"graph":graph_roots()}
+	var revision:int=kernel.world_restore(input,rng,life.rng)
+	if revision<0:
+		return false
+	# All native domains have been published at the one restore fence.
+	life.native_age_revision=revision
+	life.native_age_committed.clear()
+	life.restored_age_layout={}
+	membership_kernel=kernel
+	vitals_kernel=kernel
+	resident_motion_enabled=with_motion
+	ecology.balance.physiology_kernel=kernel
+	ecology.balance.stock_kernel=kernel
+	ecology.balance.material.native_kernel=kernel
+	column.native_kernel=kernel
+	column.native_total=ecology.nutrients
+	ecology.environment_kernel=kernel
+	graph_kernel=kernel
+	life.graph_kernel=kernel
+	ecology.graph_kernel=kernel
+	ecology.social.graph_kernel=kernel
+	ecology.territory.graph_kernel=kernel
+	journal_session=str(OS.get_process_id())+":"+str(Time.get_ticks_usec())
+	return true
+
+func native_world_checkpoint() -> Dictionary:
+	var kernel=vitals_kernel
+	if kernel==null or not resident_motion_enabled or graph_kernel!=kernel or ecology.environment_kernel!=kernel or ecology.balance.stock_kernel!=kernel or ecology.balance.material.native_kernel!=kernel or ecology.habitat.column.native_kernel!=kernel or not kernel.has_method("world_checkpoint"):
+		return {}
+	var ids:=PackedStringArray()
+	for c in creatures:
+		ids.append(str(c.uuid))
+	var checkpoint:Dictionary=kernel.world_checkpoint(ids)
+	if checkpoint.is_empty():
+		return {}
+	# Legacy read-view extensions may bypass a writer. Reject stale native
+	# output rather than overwriting the canonical save with inconsistent rows.
+	var roots:=graph_roots()
+	for key in roots:
+		if checkpoint.graph.get(key)!=roots[key]:
+			return {}
+	if checkpoint.ages!=life.native_age_rows or float(checkpoint.nutrients)!=ecology.nutrients:
+		return {}
+	if checkpoint.environment!=PackedFloat64Array([ecology.oxygen,ecology.quality,ecology.temperature,ecology.salinity,ecology.aeration,ecology.light]):
+		return {}
+	if checkpoint.material!=ecology.balance.native_material_opening():
+		return {}
+	for i in range(ecology.balance.STOCK_KEYS.size()):
+		if checkpoint.stocks[i]!=float(ecology.balance.stocks[ecology.balance.STOCK_KEYS[i]]):
+			return {}
+	var column=ecology.habitat.column
+	if checkpoint.water.size()!=column.rows.size()*2:
+		return {}
+	for i in range(column.rows.size()):
+		if checkpoint.water[i*2]!=float(column.rows[i].nutrients) or checkpoint.water[i*2+1]!=float(column.rows[i].fraction):
+			return {}
+	return checkpoint
+
 func native_world_delta(cursor:PackedInt64Array,width:int=8) -> Dictionary:
 	if vitals_kernel==null or not resident_motion_enabled or not vitals_kernel.has_method("world_delta"):
 		return {}

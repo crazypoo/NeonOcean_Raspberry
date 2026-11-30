@@ -114,14 +114,14 @@ static func current_interaction_candidates(sim) -> Array:
 # Store native numerical rows in the existing canonical creature records.
 # Never serialize a parallel native-world copy or a runtime revision token.
 # Old callers can still modify read views, so validate equality before export.
-static func capture_native_numeric(sim,world:Dictionary) -> bool:
+static func capture_native_numeric(sim,world:Dictionary,checkpoint:Dictionary={}) -> bool:
 	var kernel=sim.vitals_kernel
 	if kernel==null or not sim.resident_motion_enabled or not kernel.has_method("resident_numeric_checkpoint"):
 		return false
 	var ids:=PackedStringArray()
 	for c in sim.creatures:
 		ids.append(str(c.uuid))
-	var rows:PackedFloat64Array=kernel.resident_numeric_checkpoint(ids)
+	var rows:PackedFloat64Array=checkpoint.vitals if not checkpoint.is_empty() else kernel.resident_numeric_checkpoint(ids)
 	if rows.size()!=ids.size()*14:
 		return false
 	for i in range(ids.size()):
@@ -140,6 +140,9 @@ static func capture_native_numeric(sim,world:Dictionary) -> bool:
 		var k:=i*14
 		c.pos=encode(Vector2(rows[k],rows[k+1]))
 		c.vel=encode(Vector2(rows[k+2],rows[k+3]))
+		if not checkpoint.is_empty():
+			c.age_seconds=checkpoint.ages[i*4]
+			c.companion_seconds=checkpoint.ages[i*4+1]
 		for j in range(Vitals.KEYS.size()):
 			c[Vitals.KEYS[j]]=rows[k+4+j]
 		for j in range(Vitals.PHYS_KEYS.size()):
@@ -149,9 +152,13 @@ static func capture_native_numeric(sim,world:Dictionary) -> bool:
 	return true
 
 static func capture(sim,scenes) -> Dictionary:
-	var graph:Dictionary=sim.native_graph_checkpoint()
+	# Reconcile explicit age edits at the existing capture fence, then read
+	# the unified native checkpoint. Legacy ABI keeps component export.
+	var native_layout:Dictionary=sim.life.capture_native_age_layout(sim)
+	var checkpoint:Dictionary=sim.native_world_checkpoint()
+	var graph:Dictionary=checkpoint.graph if not checkpoint.is_empty() else sim.native_graph_checkpoint()
 	var world:=capture_fields(sim,WORLD_FIELDS)
-	capture_native_numeric(sim,world)
+	capture_native_numeric(sim,world,checkpoint)
 	# Presentation metadata is derived at capture, never restored into simulation.
 	var visuals:Dictionary={}
 	var life_summaries:Dictionary={}
@@ -180,12 +187,16 @@ static func capture(sim,scenes) -> Dictionary:
 			life[key]=encode(graph[key])
 	life.rng=graph.get("lifeRng",str(sim.life.rng.state))
 	life.event_sequence=sim.life.event_sequence
-	var native_layout: Dictionary=sim.life.capture_native_age_layout(sim)
 	if not native_layout.is_empty():
 		life.nativeAgeLayout=native_layout
 	life.age_credit=sim.life.age_credit
 	life.reproduction_credit=sim.life.reproduction_credit
 	var balance_state:Dictionary=sim.ecology.balance.state()
+	if not checkpoint.is_empty():
+		for i in range(sim.ecology.balance.STOCK_KEYS.size()):
+			balance_state.stocks[sim.ecology.balance.STOCK_KEYS[i]]=checkpoint.stocks[i]
+		for i in range(sim.ecology.balance.MaterialLedger.KEYS.size()):
+			balance_state.materialLedger[sim.ecology.balance.MaterialLedger.KEYS[i]]=checkpoint.material[i]
 	balance_state.bodyShadowCurrent=sim.ecology.Balance.structural_total(sim.creatures)
 	balance_state.sixPoolShadow=sim.ecology.balance.six_pool_summary(sim.creatures,float(sim.ecology.nutrients),sim.ecology.waste_total())
 	balance_state.sixPoolGate=sim.ecology.balance.six_pool_gate(sim.creatures,float(sim.ecology.nutrients),sim.ecology.waste_total())
@@ -208,11 +219,17 @@ static func capture(sim,scenes) -> Dictionary:
 	if not graph.is_empty():
 		for key in ["sites","contests","cooldowns","retreats"]:
 			territory_state[key]=encode(graph[key])
-	var environment:PackedFloat64Array=sim.ecology.environment_checkpoint()
+	var environment:PackedFloat64Array=checkpoint.environment if not checkpoint.is_empty() else sim.ecology.environment_checkpoint()
 	var environment_keys:=["oxygen","quality","temperature","salinity","aeration","light"]
 	for i in range(environment_keys.size()):
 		ecology_state[environment_keys[i]]=environment[i]
-	return {"regionalEnvironment":sim.ecology.habitat.state(),"bootstrap":sim.bootstrap_config.duplicate(true),"schemaVersion":1,"lifeProfileVersion":Life.PROFILE_VERSION,"archiveCandidates":archive_candidates(sim),"balance":balance_state,"foodWeb":{},"foodWebRevision":sim.ecology.FoodWeb.REVISION,"world":world,"life":life,"ecology":ecology_state,"territory":territory_state,"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(graph.get("social",sim.ecology.social.relations))},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
+	var regional_state:Dictionary=sim.ecology.habitat.state()
+	if not checkpoint.is_empty():
+		ecology_state.nutrients=checkpoint.nutrients
+		for i in range(regional_state.waterColumn.size()):
+			regional_state.waterColumn[i].nutrients=checkpoint.water[i*2]
+			regional_state.waterColumn[i].fraction=checkpoint.water[i*2+1]
+	return {"regionalEnvironment":regional_state,"bootstrap":sim.bootstrap_config.duplicate(true),"schemaVersion":1,"lifeProfileVersion":Life.PROFILE_VERSION,"archiveCandidates":archive_candidates(sim),"balance":balance_state,"foodWeb":{},"foodWebRevision":sim.ecology.FoodWeb.REVISION,"world":world,"life":life,"ecology":ecology_state,"territory":territory_state,"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(graph.get("social",sim.ecology.social.relations))},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
 
 static func has_fields(data: Dictionary,fields: Array) -> bool:
 	for field in fields:
@@ -307,20 +324,22 @@ static func adopt(sim,candidate) -> void:
 	sim.decision_ids.clear()
 	sim.pursuit_cache.clear()
 	sim.uuid_rows.clear()
-	if sim.native_motion.active() and sim.native_motion.kernel.has_method("resident_clear"):
-		sim.native_motion.kernel.resident_clear()
 	sim.static_profiles.clear()
 	sim.habitat_refuges.clear()
 	sim.previous_flags.clear()
 	sim.current_flags.clear()
-	# Canonical saved UUID/age rows are the recovery source, never stale native memory.
-	sim.life.rebuild_native_age(sim)
-	sim.ecology.balance.bind_native_stocks(sim.native_motion)
-	sim.ecology.habitat.column.bind_native(sim.native_motion,sim.ecology.nutrients)
-	sim.ecology.bind_native_environment(sim.native_motion)
-	sim.bind_native_membership()
-	sim.bind_native_vitals()
-	sim.bind_native_graph()
+	# Canonical validated snapshot is the recovery source. Capable native
+	# worlds publish all numeric domains and graph bindings together.
+	if not sim.restore_native_world():
+		if sim.native_motion.active() and sim.native_motion.kernel.has_method("resident_clear"):
+			sim.native_motion.kernel.resident_clear()
+		sim.life.rebuild_native_age(sim)
+		sim.ecology.balance.bind_native_stocks(sim.native_motion)
+		sim.ecology.habitat.column.bind_native(sim.native_motion,sim.ecology.nutrients)
+		sim.ecology.bind_native_environment(sim.native_motion)
+		sim.bind_native_membership()
+		sim.bind_native_vitals()
+		sim.bind_native_graph()
 
 static func restore(sim,data: Dictionary) -> bool:
 	var candidate=prepare(sim,data)

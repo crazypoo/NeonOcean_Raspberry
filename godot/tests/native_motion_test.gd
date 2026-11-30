@@ -422,6 +422,11 @@ func live_resident_case() -> bool:
 	var restored=Sim.new()
 	if not restored.setup(17) or not Snapshot.restore(restored,raw) or not verify_resident_state(restored):
 		return false
+	if restored.resident_motion_enabled and restored.vitals_kernel.has_method("world_checkpoint"):
+		restored.life.capture_native_age_layout(restored)
+		var native_checkpoint:Dictionary=restored.native_world_checkpoint()
+		if native_checkpoint.is_empty() or native_checkpoint.graph.worldRng!=str(restored.rng.state) or native_checkpoint.graph.lifeRng!=str(restored.life.rng.state):
+			return false
 	for i in range(30):
 		restored.tick()
 	return verify_resident_state(restored)

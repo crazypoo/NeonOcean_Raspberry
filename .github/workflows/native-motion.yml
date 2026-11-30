@@ -41,6 +41,8 @@ jobs:
           /tmp/neon-lifecycle-world-test
           g++ -std=c++17 -O3 -ffp-contract=off native/multi_reader_test.cpp -o /tmp/neon-multi-reader-test
           /tmp/neon-multi-reader-test
+          g++ -std=c++17 -O3 -ffp-contract=off native/world_restore_test.cpp -o /tmp/neon-world-restore-test
+          /tmp/neon-world-restore-test
       - name: Compile Godot 4.3 extension
         run: NEONOCEAN_BUILD_JOBS=4 bash deployment/build_native.sh
       - name: Install matching Godot
