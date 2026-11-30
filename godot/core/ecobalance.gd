@@ -497,27 +497,49 @@ func reduce_body(c:Dictionary,eco) -> void:
 	eco.add_waste(c.pos,loss,"detritus",true)
 # Birth preflight uses existing parental digestive reserve and tissue above
 # a modeled safety floor. No partial payment on failure.
-func fund_birth(sim,parents:Array,mass:float) -> bool:
-	if mass<=0.0:
+func native_lifecycle_available(sim,method:String) -> bool:
+	return physiology_kernel!=null and material.native_kernel==physiology_kernel and sim.vitals_kernel==physiology_kernel and sim.membership_kernel==physiology_kernel and physiology_kernel.has_method(method)
+
+func native_death_remove(sim,c:Dictionary,body:float,removed:bool) -> float:
+	if not native_lifecycle_available(sim,"death_remove_commit"):
+		return -1.0
+	var reserves:=float(c.get("digest_mass",0.0))+float(c.get("gut_waste",0.0))
+	var receipt:PackedFloat64Array=physiology_kernel.death_remove_commit(str(c.uuid),native_physiology_opening(c),native_material_opening(),body,removed)
+	if receipt.size()!=17:
+		return -1.0
+	c.digest=0.0
+	c.digest_mass=0.0
+	c.gut_waste=0.0
+	apply_material_receipt(receipt,0)
+	return reserves
+
+func fund_birth(sim,parents:Array,mass:float,child:Dictionary={}) -> bool:
+	if mass<=0.0 and child.is_empty():
 		return true
 	var donors:Array=[]
 	var available:=0.0
 	for c in sim.creatures:
-		if parents.has(c.uuid) and float(c.health)>0.0:
+		if mass>0.0 and parents.has(c.uuid) and float(c.health)>0.0:
 			var reserve:=maxf(0.0,float(c.get("digest_mass",0.0)))
 			var tissue:=maxf(0.0,structural_mass(c)-body_target(c)*0.65)
 			donors.append({"c":c,"reserve":reserve,"tissue":tissue})
 			available+=reserve+tissue
 	if available+0.000000001<mass:
 		return false
-	if physiology_kernel!=null and material.native_kernel==physiology_kernel and physiology_kernel.has_method("fund_birth_commit"):
+	if not child.is_empty() or (physiology_kernel!=null and material.native_kernel==physiology_kernel and physiology_kernel.has_method("fund_birth_commit")):
 		var ids:=PackedStringArray()
 		var opening:=PackedFloat64Array()
 		for row in donors:
 			var c:Dictionary=row.c
 			ids.append(str(c.uuid))
 			opening.append_array(PackedFloat64Array([float(c.get("digest",0.0)),float(row.reserve),structural_mass(c),float(row.tissue)]))
-		var receipt:PackedFloat64Array=physiology_kernel.fund_birth_commit(ids,opening,native_material_opening(),mass)
+		var receipt:=PackedFloat64Array()
+		if not child.is_empty():
+			if not native_lifecycle_available(sim,"birth_register_commit"):
+				return false
+			receipt=physiology_kernel.birth_register_commit(str(child.uuid),sim.native_vital_row(child,sim.resident_motion_enabled,true),ids,opening,native_material_opening(),mass)
+		else:
+			receipt=physiology_kernel.fund_birth_commit(ids,opening,native_material_opening(),mass)
 		if receipt.size()==donors.size()*5+17:
 			for i in range(donors.size()):
 				var c:Dictionary=donors[i].c
@@ -531,6 +553,9 @@ func fund_birth(sim,parents:Array,mass:float) -> bool:
 					body_shadow.add("parentTransfer",receipt[i*5+1])
 			apply_material_receipt(receipt,donors.size()*5)
 			return true
+	if not child.is_empty():
+		# An unsuccessful integrated birth must not debit the parents separately.
+		return false
 	# Plan the entire authorized parent debit before writing any reserve.
 	# Actual stock/structural/ledger writes retain the sole ecology writer.
 	var debit_input:=PackedFloat64Array()

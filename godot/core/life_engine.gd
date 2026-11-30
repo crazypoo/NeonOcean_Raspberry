@@ -530,7 +530,7 @@ static func uuid_v4() -> String:
 	var h := bytes.hex_encode()
 	return h.substr(0,8)+"-"+h.substr(8,4)+"-"+h.substr(12,4)+"-"+h.substr(16,4)+"-"+h.substr(20,12)
 
-func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, generation: int = 0) -> void:
+func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, generation: int = 0,publish:bool=true) -> void:
 	var p := profile(c)
 	var uid := uuid_v4()
 	while lineage.has(uid):
@@ -590,7 +590,14 @@ func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, gener
 	c.gut_waste=0.0
 	c.digest_mass=0.0
 	c.next_excretion=0.0
-	lineage[uid] = {"uuid":uid, "species_id":c.spec.id, "parents":parents.duplicate(), "children":[], "generation":generation, "born_at":clock if child else null, "sex":sex, "genome":c.genome.duplicate(true), "death_at":null}
+	if publish:
+		commit_registration(c)
+
+func commit_registration(c:Dictionary) -> void:
+	var uid:String=c.uuid
+	var parents:Array=c.parents
+	var child:bool=not parents.is_empty()
+	lineage[uid] = {"uuid":uid, "species_id":c.spec.id, "parents":parents.duplicate(), "children":[], "generation":c.generation, "born_at":clock if child else null, "sex":c.sex, "genome":c.genome.duplicate(true), "death_at":null}
 	for parent in parents:
 		if lineage.has(parent):
 			lineage[parent].children.append(uid)
@@ -799,29 +806,36 @@ func tick(sim, dt: float) -> void:
 func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0) -> void:
 	if lineage.has(c.uuid) and lineage[c.uuid].death_at!=null:
 		return
-	sim.commit_native_member(str(c.uuid),false)
 	lineage[c.uuid].death_at=clock
 	lineage[c.uuid].death_cause=cause
 	lineage[c.uuid].age_at_death=float(c.age_seconds)
 	lineage[c.uuid].companion_seconds=float(c.get("companion_seconds",0.0))
 	if c.has("health_history"):
 		lineage[c.uuid].health_history=c.health_history.duplicate(true)
-	emit(sim,"creature.life.death",c,"RIP",{"cause":cause})
 	deaths+=1
 	sim.ecology.balance.body_shadow.add("deaths",Balance.structural_mass(c))
+	var body:=maxf(0.0,Balance.structural_mass(c)-clampf(captured_mass,0.0,Balance.structural_mass(c))) if mode=="natural" else 0.0
+	var native_reserves:float=sim.ecology.balance.native_death_remove(sim,c,body,mode!="natural")
+	if native_reserves<0.0:
+		sim.commit_native_member(str(c.uuid),false)
 	if mode=="natural":
 		sim.ecology.balance.record_death(c,cause)
-		var body:=maxf(0.0,Balance.structural_mass(c)-clampf(captured_mass,0.0,Balance.structural_mass(c)))
 		sim.ecology.balance.body_shadow.add("carcassTransfer",body)
-		sim.ecology.balance.material.add("bodyInput",body)
-		sim.ecology.balance.material.add("externalInput",body)
-		var reserves:float=sim.ecology.balance.drain_reserves(c,false)
+		var reserves:float=native_reserves
+		if reserves<0.0:
+			sim.ecology.balance.material.add("bodyInput",body)
+			sim.ecology.balance.material.add("externalInput",body)
+			reserves=sim.ecology.balance.drain_reserves(c,false)
 		sim.ecology.add_waste(c.pos,body+reserves,"carcass",true)
 	else:
 		sim.ecology.balance.body_shadow.add("explicitDeathExport",Balance.structural_mass(c))
-		sim.ecology.balance.drain_reserves(c,true)
+		if native_reserves<0.0:
+			sim.ecology.balance.drain_reserves(c,true)
 		sim.ecology.add_waste(c.pos,5.0,"carcass")
-	sim.remove_native_vitals(str(c.uuid))
+	if native_reserves<0.0:
+		sim.remove_native_vitals(str(c.uuid))
+	# No death notification before the resource/identity commit and carcass.
+	emit(sim,"creature.life.death",c,"RIP",{"cause":cause})
 
 func death_reason(c: Dictionary,old: bool,eco) -> String:
 	if float(c.health)<=0.0 and bool(c.get("fatal_air_deprivation",false)):

@@ -241,25 +241,39 @@ func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[]
 	if immigrant and not parents.is_empty():
 		return {}
 	var c := {"id": next_id, "spec": spec, "pos": pos, "vel": Vector2.ZERO if Behavior.ANCHORED.has(spec.shape) else Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 82.0, "last_expression": -10.0, "offscreen_dt": 0.0, "last_action": -100.0, "action": "cruise"}
-	# Inherited genome is already chosen; birth preflight must occur before
-	# assigning UUIDs or changing lineage/parent child lists.
+	var native_registered:=false
 	if life.mode=="natural" and not parents.is_empty():
 		if genome.is_empty():
 			return {}
 		var prospective:Dictionary={"spec":spec,"stage":"juvenile","genome":genome}
 		var cost:=Ecology.Balance.structural_mass(prospective)
-		if not ecology.balance.fund_birth(self,parents,cost):
-			return {}
+		if ecology.balance.native_lifecycle_available(self,"birth_register_commit"):
+			# Prepare the newborn without publishing lineage or consuming its ID.
+			var old_life_rng:int=life.rng.state
+			life.register(c,parents,genome,generation,false)
+			c.structural_mass=Ecology.Balance.structural_mass(c)
+			c.body_growth_target=0.35
+			if not ecology.balance.fund_birth(self,parents,cost,c):
+				life.rng.state=old_life_rng
+				return {}
+			native_registered=true
+		else:
+			if not ecology.balance.fund_birth(self,parents,cost):
+				return {}
 	next_id += 1
-	life.register(c,parents,genome,generation)
-	c.structural_mass=Ecology.Balance.structural_mass(c)
-	c.body_growth_target=0.35 if not parents.is_empty() else 1.0
+	if native_registered:
+		life.commit_registration(c)
+	else:
+		life.register(c,parents,genome,generation)
+		c.structural_mass=Ecology.Balance.structural_mass(c)
+		c.body_growth_target=0.35 if not parents.is_empty() else 1.0
 	var origin:String="births" if not parents.is_empty() else ("immigration" if immigrant else "founders")
 	ecology.balance.body_shadow.add(origin,float(c.structural_mass))
 	if life.mode!="natural" and not parents.is_empty():
 		ecology.balance.body_shadow.add("unfundedBirth",float(c.structural_mass))
-	commit_native_member(str(c.uuid),true)
-	add_native_vitals(c)
+	if not native_registered:
+		commit_native_member(str(c.uuid),true)
+		add_native_vitals(c)
 	creatures.append(c)
 	return c
 

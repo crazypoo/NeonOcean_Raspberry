@@ -7,6 +7,7 @@
 #include "vital_state.h"
 #include "material_state.h"
 #include "material_transactions.h"
+#include "lifecycle_transactions.h"
 #include "water_state.h"
 #include <cassert>
 #include <cstdio>
@@ -314,6 +315,21 @@ int main(){
   assert(birth_v.rows.at("first").physiology[5]==18&&birth_v.rows.at("second").physiology[3]==0);
   assert(birth_m.values[2]==5&&birth_m.values[16]==5);
   assert(!fund_birth_transaction(birth_v,birth_m,vital_ids,2,birth_open,birth_ledger,7,birth_receipt));
+  VitalState lifecycle_v;MaterialState lifecycle_m;IdentityTransactions lifecycle_i;
+  assert(lifecycle_v.sync(vital_ids,nursing_rows,2,10)&&lifecycle_m.sync(ledger_rows,17)&&lifecycle_i.sync_members(vital_ids,2));
+  auto lifecycle_open=lifecycle_m.values;
+  VitalState::Physiology child_phys{0,0,0,0,0,7};
+  double lifecycle_receipt[10]{};
+  assert(!birth_register_transaction(lifecycle_v,lifecycle_m,lifecycle_i,"child",{100,90,0,82},nullptr,child_phys,vital_ids,2,birth_open,lifecycle_open,9,lifecycle_receipt));
+  assert(lifecycle_v.rows.size()==2&&lifecycle_i.members.size()==2&&lifecycle_m.values==lifecycle_open);
+  assert(!birth_register_transaction(lifecycle_v,lifecycle_m,lifecycle_i,"first",{100,90,0,82},nullptr,child_phys,vital_ids,2,birth_open,lifecycle_open,7,lifecycle_receipt));
+  assert(birth_register_transaction(lifecycle_v,lifecycle_m,lifecycle_i,"child",{100,90,0,82},nullptr,child_phys,vital_ids,2,birth_open,lifecycle_open,7,lifecycle_receipt));
+  assert(lifecycle_v.rows.size()==3&&lifecycle_i.members.count("child")==1&&lifecycle_m.values[2]==5);
+  assert(!death_remove_transaction(lifecycle_v,lifecycle_m,lifecycle_i,"child",child_phys,lifecycle_open,7,false));
+  auto death_open=lifecycle_m.values;
+  assert(death_remove_transaction(lifecycle_v,lifecycle_m,lifecycle_i,"child",child_phys,death_open,7,false));
+  assert(lifecycle_v.rows.size()==2&&!lifecycle_i.members.count("child")&&lifecycle_m.values[13]==7&&lifecycle_m.values[15]==7);
+  assert(!death_remove_transaction(lifecycle_v,lifecycle_m,lifecycle_i,"child",child_phys,lifecycle_m.values,7,false));
   for(int i=0;i<26;++i){auto v=desired(i,80,2,1,4);assert(std::isfinite(v.x)&&std::isfinite(v.y));}
   assert(desired(coral,80,2,1,4).x==0);
   std::puts("native scalar/SIMD kernel: PASS");

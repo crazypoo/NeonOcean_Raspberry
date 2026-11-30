@@ -7,6 +7,7 @@
 #include "vital_state.h"
 #include "material_state.h"
 #include "material_transactions.h"
+#include "lifecycle_transactions.h"
 #include "water_state.h"
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
@@ -81,6 +82,8 @@ protected:
         ClassDB::bind_method(D_METHOD("water_transfer","expected","layer","amount","deposit","external","ledger"),&NeonMotionKernel::water_transfer);
         ClassDB::bind_method(D_METHOD("material_sync","rows"),&NeonMotionKernel::material_sync);
         ClassDB::bind_method(D_METHOD("digest_water_commit","id","opening","ledger","target","nutrients","layer"),&NeonMotionKernel::digest_water_commit);
+        ClassDB::bind_method(D_METHOD("birth_register_commit","child","child_row","ids","opening","ledger","mass"),&NeonMotionKernel::birth_register_commit);
+        ClassDB::bind_method(D_METHOD("death_remove_commit","id","opening","ledger","body","removed"),&NeonMotionKernel::death_remove_commit);
         ClassDB::bind_method(D_METHOD("fund_birth_commit","ids","opening","ledger","mass"),&NeonMotionKernel::fund_birth_commit);
         ClassDB::bind_method(D_METHOD("digest_commit","id","opening","ledger","target"),&NeonMotionKernel::digest_commit);
         ClassDB::bind_method(D_METHOD("drain_commit","id","opening","ledger","removed"),&NeonMotionKernel::drain_commit);
@@ -355,6 +358,27 @@ public:
         std::copy(material.values.begin(),material.values.end(),p+8);
         p[25]=water.total;std::copy_n(water.mass.begin(),water.count,p+26);
         return out;
+    }
+    PackedFloat64Array birth_register_commit(const String &child,const PackedFloat64Array &child_row,const PackedStringArray &ids,const PackedFloat64Array &opening,const PackedFloat64Array &ledger,double mass){
+        PackedFloat64Array out;if((child_row.size()!=10&&child_row.size()!=14)||ids.size()>neon::capacity||opening.size()!=ids.size()*4||ledger.size()!=17)return out;
+        std::array<std::string,neon::capacity> names{};std::array<double,17> expected{};
+        neon::VitalState::Row condition{},motion{};neon::VitalState::Physiology phys{};
+        for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
+        std::copy_n(ledger.ptr(),17,expected.begin());
+        std::copy_n(child_row.ptr(),4,condition.begin());
+        if(child_row.size()==14)std::copy_n(child_row.ptr()+4,4,motion.begin());
+        std::copy_n(child_row.ptr()+child_row.size()-6,6,phys.begin());
+        out.resize(ids.size()*5+17);
+        if(!neon::birth_register_transaction(vitals,material,identities,native_id(child),condition,child_row.size()==14?&motion:nullptr,phys,names.data(),ids.size(),opening.ptr(),expected,mass,out.ptrw()))return PackedFloat64Array();
+        std::copy(material.values.begin(),material.values.end(),out.ptrw()+ids.size()*5);return out;
+    }
+    PackedFloat64Array death_remove_commit(const String &id,const PackedFloat64Array &opening,const PackedFloat64Array &ledger,double body,bool removed){
+        PackedFloat64Array out;if(opening.size()!=6||ledger.size()!=17)return out;
+        neon::VitalState::Physiology before{};std::array<double,17> expected{};
+        std::copy_n(opening.ptr(),6,before.begin());std::copy_n(ledger.ptr(),17,expected.begin());
+        out.resize(17);
+        if(!neon::death_remove_transaction(vitals,material,identities,native_id(id),before,expected,body,removed))return PackedFloat64Array();
+        std::copy(material.values.begin(),material.values.end(),out.ptrw());return out;
     }
     PackedFloat64Array fund_birth_commit(const PackedStringArray &ids,const PackedFloat64Array &opening,const PackedFloat64Array &ledger,double mass){
         PackedFloat64Array out;if(ids.is_empty()||ids.size()>neon::capacity||opening.size()!=ids.size()*4||ledger.size()!=17)return out;
