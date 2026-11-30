@@ -340,6 +340,19 @@ class OTATests(unittest.TestCase):
         for bad in (dict(habitat,biomes=["unknown"]),dict(habitat,temperatureC=[30,20]),dict(habitat,salinityPSU=[False,40]),dict(habitat,depthMeters=[0,11001])):
             with self.assertRaises(PackError): self.pack(spec=dict(self.spec,habitat=bad))
 
+    def test_signed_habitat_narrow_bounds_preserved_through_install(self):
+        # Sign, verify and install the real archive; the runtime must not
+        # widen the authored envelope when fantasy policy is selected.
+        habitat={"biomes":["pacific_reef"],"temperatureC":[26.9995,27.0005],"salinityPSU":[34.9995,35.0005],"depthMeters":[0,100]}
+        path=self.pack(spec=dict(self.spec,habitat=habitat))
+        record=verify_pack(path,self.pub)
+        self.assertEqual(record["spec"]["habitat"],habitat)
+        self.install(path)
+        registry=Registry(self.root/"state",self.pub)
+        active=registry.read()["species"][self.spec["id"]]
+        version=active["active"]
+        self.assertEqual(active["versions"][version]["spec"]["habitat"],habitat)
+
     def test_signed_regional_trophic(self):
         habitat={"biomes":["pacific_reef"],"temperatureC":[20,30],"salinityPSU":[30,40],"depthMeters":[0,100]}
         trophic={"role":"consumer","stocks":["zoo"],"prey":["shrimp"]}

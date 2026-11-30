@@ -155,6 +155,11 @@ func _spawn_individual(spec: Dictionary, pos: Vector2, dir: float, parents: Arra
 		if selected.is_empty():
 			return {}
 		pos.y=float(selected.y)
+	return _register_individual(spec,pos,dir,parents,genome,generation)
+
+# Register only after a placement is validated; population_add preflights
+# the entire batch before this synchronous commit phase.
+func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[],genome:Dictionary={},generation:int=0) -> Dictionary:
 	var c := {"id": next_id, "spec": spec, "pos": pos, "vel": Vector2.ZERO if Behavior.ANCHORED.has(spec.shape) else Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 82.0, "last_expression": -10.0, "offscreen_dt": 0.0, "last_action": -100.0, "action": "cruise"}
 	next_id += 1
 	life.register(c,parents,genome,generation)
@@ -168,11 +173,13 @@ func spawn_child(spec: Dictionary, origin: Vector2, parents: Array, genome: Dict
 	var current: Dictionary = installed_specs.get(spec.id,spec)
 	if ecology.habitat.active() and not Ecology.FoodWeb.DIET.has(spec.id) and not custom_habitat_allows(current):
 		current=spec # do not replace an existing reserved brood with an incompatible update
+		if not custom_habitat_allows(current):
+			return {} # wait without violating the signed original habitat
 	var bounds: Vector2 = Behavior.bounds(current.shape)
 	var pos := Vector2(clampf(origin.x+rng.randf_range(-18,18),bounds.x,bounds.y),clampf(origin.y+rng.randf_range(-8,8),float(current.min_y),float(current.max_y)))
 	if ecology.habitat.active() and habitat_spawn_layer(current,pos.y,false,true).is_empty():
 		return {} # keep the reserved brood pending, never fabricate a safe birth
-	return _spawn_individual(current,pos,1.0,parents,genome,generation)
+	return _spawn_individual(current,pos,1.0,parents,genome,generation,true)
 
 
 func apply_installed_species(specs: Dictionary) -> void:
@@ -547,11 +554,24 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 		if int(amount)>life.available(self):
 			return {"ok":false,"error":"capacity_full"}
 		var spec:Dictionary=definitions[sid]
+		var placements:Array[Vector2]=[]
+		var directions:Array[float]=[]
+		var random_state:int=rng.state
 		for i in range(int(amount)):
 			var pos:=Vector2(rng.randf_range(100,SIZE.x-100),rng.randf_range(float(spec.min_y),float(spec.max_y)))
-			var c:=_spawn_individual(spec,pos,-1.0 if rng.randf()<0.5 else 1.0)
-			if not c.is_empty():
-				affected.append(c.uuid)
+			if ecology.habitat.active():
+				var selected:=habitat_spawn_layer(spec,pos.y,false)
+				if selected.is_empty() and habitat_policy=="fantasy" and Ecology.FoodWeb.DIET.has(spec.id):
+					selected=habitat_spawn_layer(spec,pos.y,true)
+				if selected.is_empty():
+					rng.state=random_state
+					return {"ok":false,"error":"depth_mismatch"}
+				pos.y=float(selected.y)
+			placements.append(pos)
+			directions.append(-1.0 if rng.randf()<0.5 else 1.0)
+		for i in range(placements.size()):
+			var c:=_register_individual(spec,placements[i],directions[i])
+			affected.append(c.uuid)
 	elif cmd.op=="population_companion":
 		var uid:Variant=cmd.get("uuid")
 		var name:Variant=cmd.get("name")

@@ -92,6 +92,12 @@ func local_boundary_case() -> void:
 	check(deep.hard.has("depth_mismatch") and deep.risks.has("temperature_low"),"wrong depth is not rescued by fantasy")
 	var individual:Dictionary=sim._spawn_individual(spec,Vector2(640.0,650.0),1.0)
 	check(not individual.is_empty() and h.depth(individual.pos.y)<=700.0,"spawn uses reviewed activity band")
+	sim.world_ready=true
+	var before:int=sim.creatures.size()
+	var reply:Dictionary=sim.population_mutate({"op":"population_add","speciesId":spec.id,"count":3,"revision":sim.population_revision,"request":"00000000-0000-4000-8000-000000000099"})
+	check(reply.ok and reply.affected.size()==3 and sim.creatures.size()==before+3,"batch placement complete")
+	for c in sim.creatures:
+		check(h.depth(c.pos.y)<=700.0,"all batch placements respect physical depth")
 	sim.ecology.oxygen=15.0
 	check(sim.habitat_spawn_layer(spec,400.0,false,true).is_empty(),"oxygen shortage blocks migration and birth")
 	check(sim.habitat_reason(spec.id,"strict")=="ok","manual low oxygen is an advisory risk")
