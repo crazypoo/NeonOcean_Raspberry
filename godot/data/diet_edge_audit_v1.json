@@ -1344,9 +1344,10 @@
     {
       "predator": "orca",
       "prey": "harp_seal",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://nammco.no/harp-seal/",
+      "scope": "Southeast Greenland stomach contents; harp seal pups"
     },
     {
       "predator": "orca",
@@ -5948,9 +5949,10 @@
     {
       "predator": "california_sea_lion",
       "prey": "pacific_sardine",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://repository.library.noaa.gov/view/noaa/44379",
+      "scope": "Southern California Current diet; identified to species"
     },
     {
       "predator": "california_sea_lion",
@@ -6242,9 +6244,10 @@
     {
       "predator": "gray_seal",
       "prey": "atlantic_herring",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://septentrio.uit.no/index.php/NAMMCOSP/article/view/2729",
+      "scope": "Gulf of St Lawrence and Newfoundland regional diet"
     },
     {
       "predator": "gray_seal",
@@ -6277,16 +6280,18 @@
     {
       "predator": "gray_seal",
       "prey": "capelin",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://septentrio.uit.no/index.php/NAMMCOSP/article/view/2729",
+      "scope": "Gulf of St Lawrence and Newfoundland regional diet"
     },
     {
       "predator": "gray_seal",
       "prey": "atlantic_cod",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://septentrio.uit.no/index.php/NAMMCOSP/article/view/2729",
+      "scope": "Gulf of St Lawrence and Newfoundland regional diet"
     },
     {
       "predator": "gray_seal",
@@ -6816,9 +6821,10 @@
     {
       "predator": "harp_seal",
       "prey": "atlantic_herring",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://nammco.no/harp-seal/",
+      "scope": "Gulf of St Lawrence regional diet"
     },
     {
       "predator": "harp_seal",
@@ -6837,9 +6843,10 @@
     {
       "predator": "harp_seal",
       "prey": "arctic_cod",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://nammco.no/harp-seal/",
+      "scope": "Gulf of St Lawrence regional diet"
     },
     {
       "predator": "harp_seal",
@@ -6851,16 +6858,18 @@
     {
       "predator": "harp_seal",
       "prey": "capelin",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://nammco.no/harp-seal/",
+      "scope": "Gulf of St Lawrence regional diet"
     },
     {
       "predator": "harp_seal",
       "prey": "atlantic_cod",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://nammco.no/harp-seal/",
+      "scope": "Gulf of St Lawrence regional diet"
     },
     {
       "predator": "harp_seal",
@@ -10264,16 +10273,18 @@
     {
       "predator": "atlantic_bluefin_tuna",
       "prey": "atlantic_herring",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/32758724/",
+      "scope": "Gulf of Saint Lawrence; 2015–2017 interannual prey shift"
     },
     {
       "predator": "atlantic_bluefin_tuna",
       "prey": "atlantic_mackerel",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/32758724/",
+      "scope": "Gulf of Saint Lawrence; 2015–2017 interannual prey shift"
     },
     {
       "predator": "atlantic_bluefin_tuna",
@@ -10299,9 +10310,10 @@
     {
       "predator": "atlantic_bluefin_tuna",
       "prey": "capelin",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/cosewic-assessments-status-reports/atlantic-bluefin-tuna-2011.html",
+      "scope": "Canadian waters, western Atlantic prey"
     },
     {
       "predator": "atlantic_bluefin_tuna",
