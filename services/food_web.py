@@ -110,3 +110,63 @@ def individual_scope(data, species):
         return None
     return {"schemaVersion":1,"revision":d["revision"],"sourceBlob":graph_blob(),
             "biomeId":biome,"speciesIds":residents}
+
+
+def current_query(cmd,data,common):
+    """Snapshot-scoped potential graph, not evidence of an actual encounter.
+
+    Capture events denote recorded attempts/contacts, not confirmed consumption.
+    Historical events with missing lineage or unsupported graph edges stay out.
+    """
+    if set(cmd) not in ({"op","offset","limit"},{"op","offset","limit","snapshotId","worldId","worldEpoch"}):
+        raise ValueError("current food web request")
+    offset,limit=cmd["offset"],cmd["limit"]
+    if type(offset) is not int or not 0<=offset<=10000 or type(limit) is not int or not 1<=limit<=20:
+        raise ValueError("current food web page")
+    world_id,epoch=common.get("worldId","legacy"),common.get("worldEpoch",0)
+    if "snapshotId" in cmd and (cmd["snapshotId"],cmd["worldId"],cmd["worldEpoch"])!=(common["snapshotId"],world_id,epoch):
+        return {"available":False,"error":"snapshot_changed"}
+    d=load()
+    if data.get("foodWebRevision")!=d["revision"]:
+        return {"available":False,"error":"graph_unavailable"}
+    world=data["world"]
+    biome=data.get("bootstrap",{}).get("config",{}).get("biomeId","legacy")
+    policy=world.get("habitat_policy","strict")
+    if policy not in ("strict","free","fantasy"):
+        raise ValueError("habitat policy")
+    members={c["spec"]["id"] for c in world["creatures"] if c.get("health",0)>0}
+    allowed=set(d["diet"]) if biome=="legacy" or policy!="strict" else set(d["regions"][biome])
+    if biome!="legacy":
+        profile=oc.query({"op":"ocean_biome","biomeId":biome})["biome"]
+        if not profile["runtime"]["surfaceAccess"]:
+            allowed-={c["spec"]["id"] for c in world["creatures"] if c["spec"].get("shape") in ("orca","whale","dolphin","seal","turtle","humpback","pilot","sperm","phyto","seaweed")}
+    rows={}
+    def add(prey,pred,kind,observed=0):
+        key=(prey,pred,kind)
+        resident=prey in members and pred in members
+        # This is a candidate relation, not a promise of stage/health/size eligibility.
+        candidate=resident and prey in allowed and pred in allowed
+        if resident or observed:
+            rows[key]={"source":prey,"target":pred,"kind":kind,"coResident":resident,
+                       "policyCandidate":candidate,"observedContacts":observed}
+    def kind(prey,pred):
+        return "grazing" if d["feedingKind"][prey]=="producer" else "filter" if d["feedingKind"][pred]=="filter" else "predation"
+    for predator in sorted(members&set(d["diet"])):
+        for prey in sorted(set(d["diet"][predator])&members):
+            add(prey,predator,kind(prey,predator))
+    lineage=data["life"]["lineage"]
+    for event in data["life"]["events"]:
+        if event.get("type")!="creature.eco.capture":
+            continue
+        p=lineage.get(event.get("uuid"),{}).get("species_id")
+        q=lineage.get(event.get("target"),{}).get("species_id")
+        if p not in d["diet"] or q not in d["diet"][p]:
+            continue
+        k=(q,p,kind(q,p))
+        add(*k,observed=rows.get(k,{}).get("observedContacts",0)+1)
+    ordered=[rows[k] for k in sorted(rows)]
+    return {"available":True,"schemaVersion":1,"revision":3,"graphRevision":d["revision"],
+            "sourceBlob":graph_blob(),"worldId":world_id,"worldEpoch":epoch,
+            "snapshotId":common["snapshotId"],"policy":policy,"biomeId":biome,
+            "speciesIds":sorted(members),"total":len(ordered),"offset":offset,
+            "items":ordered[offset:offset+limit],"model":"snapshot_policy_candidates"}

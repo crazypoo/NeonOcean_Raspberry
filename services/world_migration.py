@@ -155,6 +155,24 @@ def transform(a,b,uid,source_id,target_id):
         m["digest"+direction]+=d
         m["gut"+direction]+=g
         m["externalOutput" if direction=="Out" else "externalInput"]+=d+g
+    # Shadow accounting is optional in older saves. Where present, use
+    # the actual captured individual mass and preserve all previous residuals.
+    source_balance,target_balance=a["balance"],b["balance"]
+    source_masses=source_balance.get("bodyShadowMasses")
+    target_masses=target_balance.get("bodyShadowMasses")
+    if source_masses is not None or target_masses is not None:
+        if not isinstance(source_masses,dict) or not isinstance(target_masses,dict):
+            raise ValueError("shadow model mismatch; save both worlds with current engine")
+        mass=source_masses.pop(uid,None)
+        if type(mass) not in (float,int) or not math.isfinite(mass) or mass<0 or uid in target_masses:
+            raise ValueError("invalid shadow migration mass")
+        target_masses[uid]=mass
+        for bal,field,delta in ((source_balance,"emigration",-mass),(target_balance,"immigration",mass)):
+            shadow=bal.get("bodyShadow")
+            if not isinstance(shadow,dict):
+                raise ValueError("shadow ledger missing")
+            shadow[field]=float(shadow.get(field,0))+mass
+            bal["bodyShadowCurrent"]=float(bal["bodyShadowCurrent"])+delta
     a["archiveCandidates"]=[x for x in a.get("archiveCandidates",[]) if x!=uid]
     return a,b
 

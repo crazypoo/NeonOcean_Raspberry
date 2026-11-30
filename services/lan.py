@@ -20,7 +20,7 @@ import uuid
 from collections import OrderedDict
 from pathlib import Path
 
-DEVICE_OPS=frozenset(("info","status","diagnostics","creatures","individual","lineage","companions","events","territories","relations","ocean_catalog","ocean_biomes","ocean_biome","food_web","food_web_extended","bootstrap_status","world_list"))
+DEVICE_OPS=frozenset(("info","status","diagnostics","creatures","individual","lineage","companions","events","territories","relations","ocean_catalog","ocean_biomes","ocean_biome","food_web","food_web_extended","food_web_current","bootstrap_status","world_list"))
 SCENE_OPS=frozenset(("list","get","export","population_catalog","population_list","population_receipt","bootstrap_preview","world_preview","world_setting"))
 SCENE_WRITE_OPS=frozenset(("save","import","clone","patch","preview","activate","cancel_preview","delete","schedule","population_add","population_remove","population_policy","population_companion","bootstrap_confirm","world_create","world_switch","world_rename","world_archive","world_restore","world_setting"))
 MAX_BODY=16384

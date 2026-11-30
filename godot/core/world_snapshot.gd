@@ -94,6 +94,10 @@ static func capture(sim,scenes) -> Dictionary:
 	life.reproduction_credit=sim.life.reproduction_credit
 	var balance_state:Dictionary=sim.ecology.balance.state()
 	balance_state.bodyShadowCurrent=sim.ecology.Balance.structural_total(sim.creatures)
+	var body_by_uuid:Dictionary={}
+	for individual in sim.creatures:
+		body_by_uuid[individual.uuid]=sim.ecology.Balance.structural_mass(individual)
+	balance_state.bodyShadowMasses=body_by_uuid
 	balance_state.boundaryMode=sim.ecology.balance.boundary_mode(sim.ecology)
 	return {"regionalEnvironment":sim.ecology.habitat.state(),"bootstrap":sim.bootstrap_config.duplicate(true),"schemaVersion":1,"lifeProfileVersion":Life.PROFILE_VERSION,"archiveCandidates":archive_candidates(sim),"balance":balance_state,"foodWeb":{},"foodWebRevision":sim.ecology.FoodWeb.REVISION,"world":world,"life":life,"ecology":capture_fields(sim.ecology,ECO_FIELDS),"territory":capture_fields(sim.ecology.territory,TERRITORY_FIELDS),"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(sim.ecology.social.relations)},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
 

@@ -42,7 +42,7 @@ class Device(Scenes):
                 raise ValueError("bootstrap unavailable")
             return self.bootstrap.status()
         if op=="info":
-            return {"protocol":1,"resourceEngine":".".join(map(str,ENGINE)),"databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":["status","creatures","individual","lineage","events","territories","relations","diagnostics","ocean_catalog","ocean_biomes","ocean_biome","food_web","food_web_extended","companions"]+ (["world_context_v1","population_receipt","world_maintenance_v1","world_settings_v1","world_scene_v1","world_feeding_v1","population_companion_v1","launcher_config_guard_v1"] if self.worlds else [])+(["launcher_config_ready_v1"] if os.getenv("NEONOCEAN_LAUNCHER_WORLDSET")=="2" and os.getenv("NEONOCEAN_LAUNCHER_TRIAL_CONFIG")=="1" else [])+(["bootstrap_status","bootstrap_preview","bootstrap_confirm"] if self.bootstrap else [])+(["world_list","world_preview","world_create","world_switch"] if self.worlds else [])}
+            return {"protocol":1,"resourceEngine":".".join(map(str,ENGINE)),"databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":["status","creatures","individual","lineage","events","territories","relations","diagnostics","ocean_catalog","ocean_biomes","ocean_biome","food_web","food_web_extended","food_web_current","companions"]+ (["world_context_v1","population_receipt","world_maintenance_v1","world_settings_v1","world_scene_v1","world_feeding_v1","population_companion_v1","launcher_config_guard_v1"] if self.worlds else [])+(["launcher_config_ready_v1"] if os.getenv("NEONOCEAN_LAUNCHER_WORLDSET")=="2" and os.getenv("NEONOCEAN_LAUNCHER_TRIAL_CONFIG")=="1" else [])+(["bootstrap_status","bootstrap_preview","bootstrap_confirm"] if self.bootstrap else [])+(["world_list","world_preview","world_create","world_switch"] if self.worlds else [])}
         if op=="diagnostics":
             from deployment.diagnostics import collect
             result=collect()
@@ -74,6 +74,8 @@ class Device(Scenes):
         data=result["data"]
         w,l,e,t,s=(data[k] for k in ("world","life","ecology","territory","social"))
         common={"available":True,"snapshotId":result["snapshotId"],"savedAt":result["savedAt"],"recovered":result["recovered"],**context}
+        if op=="food_web_current":
+            return food_web.current_query(cmd,data,common)
         if op=="status":
             reply=dict(common,population=len(w["creatures"]),births=l["births"],deaths=l["deaths"],mutations=l["mutations"],mode=l["mode"],timeScale=l["time_scale"],scene=data["scene"]["active"],oxygen=e["oxygen"],quality=e["quality"],nutrients=e["nutrients"],broods=len(l["broods"]),territories=len(t["sites"]),relations=len(s["relations"]))
             if result.get("rendererRecovery"):
@@ -116,6 +118,17 @@ class Device(Scenes):
                     mineral=float(e["nutrients"])/0.014
                     total=sum(balance["stocks"].values())+sum(float(item["amount"]) for item in e["detritus"])+digest+gut+mineral
                     reply["balance"]["materialLedger"]=dict(material,digestCurrent=digest,gutCurrent=gut,mineralCurrent=mineral,totalCurrent=total,residual=total-(material["totalOpening"]+material["externalInput"]-material["externalOutput"]))
+                shadow=balance.get("bodyShadow")
+                if isinstance(shadow,dict) and "bodyShadowCurrent" in balance:
+                    current=float(balance["bodyShadowCurrent"])
+                    opening=float(shadow["opening"])
+                    inflow=sum(float(shadow[k]) for k in ("founders","births","growth","immigration"))
+                    outflow=sum(float(shadow.get(k,0)) for k in ("shrinkage","deaths","removals","emigration"))
+                    reply["balance"]["bodyShadow"]=dict(shadow,emigration=float(shadow.get("emigration",0)),current=current,residual=current-(opening+inflow-outflow))
+                if balance.get("boundaryMode") in ("open","semi_open","closed"):
+                    reply["balance"]["boundaryMode"]=balance["boundaryMode"]
+                consumers=[c for c in w["creatures"] if c["spec"]["id"] not in ("phytoplankton","ice_algae","marine_diatoms","marine_dinoflagellates","seaweed","kelp","seagrass","zooplankton","arctic_copepod","krill","antarctic_krill","crystal_krill") and c["spec"].get("food")]
+                reply["balance"]["hungerPressure"]={"hungry":sum(float(c.get("satiety",100))<20 for c in consumers),"consumers":len(consumers)}
                 reply["balance"]["speciesCounts"]=counts
                 reply["balance"]["history"]=balance.get("history",[])[-24:]
                 reply["balance"]["extinct"]=sorted(balance.get("extinct",{}))

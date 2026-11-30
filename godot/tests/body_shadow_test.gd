@@ -14,7 +14,7 @@ func _initialize() -> void:
 	ledger.add("removals",1.5)
 	var ok:bool=is_equal_approx(float(ledger.summary(15.0).residual),0.0)
 	var saved:Dictionary=ledger.snapshot()
-	ok=ok and ledger.restore(saved,15.0) and not ledger.restore(saved,16.0)
+	ok=ok and ledger.restore(saved,15.0) and ledger.restore(saved,16.0) and is_equal_approx(float(ledger.summary(16.0).residual),1.0)
 	ok=ok and Eco.scarcity_factor(1)<Eco.scarcity_factor(5)
 	ok=ok and Balance.proxy_stock({"id":"antarctic_krill"})=="krill"
 	ok=ok and Balance.proxy_stock({"id":"unknown_custom"})==""
