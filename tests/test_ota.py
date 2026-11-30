@@ -348,7 +348,7 @@ class OTATests(unittest.TestCase):
         record=verify_pack(path,self.pub)
         self.assertEqual(record["spec"]["habitat"],habitat)
         self.install(path)
-        registry=Registry(self.root/"state",self.pub)
+        registry=self.ota.registry
         active=registry.read()["species"][self.spec["id"]]
         version=active["active"]
         self.assertEqual(active["versions"][version]["spec"]["habitat"],habitat)
