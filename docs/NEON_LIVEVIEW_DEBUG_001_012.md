@@ -21,3 +21,6 @@ Pi in trusted source checkout:
     systemctl --user restart neonocean-ble.service
 
 Use existing 90-liveview-test.conf and 91-liveview-debug.conf (if installed) and tail ~/neonocean-liveview.log. Rebuild latest iOS main in DEBUG, reconnect existing verified LAN, start H.264 test. Capture both stage/error and LIVEVIEW log lines. Success requires visible test pattern, renderer decoded frames >0 and increasing native inbound RTP/decoded frames, stable ICE/DTLS, and then repeat with WAN disconnected while LAN stays up. Verify lock/dismissal/lease expiry/feeding coexistence. Remove debug logging and disable test source when finished. No OTA release or ecology mutation. Neither WebRTC dependency build nor physical acceptance is claimed by source commits.
+
+## Physical first-frame update (2026-12-01)
+Operator reports iPhone displays SMPTE color bars and Pi receives LIVEVIEW HTTP requests. This is actual test-source visual first-frame evidence for 010/DEBUG-012. Offline, selected candidate, performance, long-duration and real aquarium capture still require separate evidence. See NEON_LIVEVIEW_021_040.md.
