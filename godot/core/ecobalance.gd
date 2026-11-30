@@ -928,12 +928,9 @@ func step(sim,eco) -> void:
 				var p:Array=profile({"spec":spec})
 				if float(eco.temperature)<float(p[3])-5.0 or float(eco.temperature)>float(p[4])+5.0:
 					continue
-			var incoming: Dictionary=sim._spawn_individual(spec,pos,1.0,[],{},0,true)
+			var incoming: Dictionary=sim._spawn_individual(spec,pos,1.0,[],{},0,true,true)
 			if incoming.is_empty():
 				continue
-			var immigrant_mass:=structural_mass(incoming)
-			body_shadow.add("immigration",immigrant_mass)
-			body_shadow.values.founders=maxf(0.0,float(body_shadow.values.founders)-immigrant_mass)
 			if sexual and spec.shape!="clownfish":
 				if not sexes.has("male"):
 					incoming.sex="male"
