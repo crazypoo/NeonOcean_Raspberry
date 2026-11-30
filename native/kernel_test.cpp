@@ -6,6 +6,7 @@
 #include "identity_transactions.h"
 #include "vital_state.h"
 #include "material_state.h"
+#include "material_transactions.h"
 #include <cassert>
 #include <cstdio>
 int main(){
@@ -251,6 +252,22 @@ int main(){
   assert(nursing_receipt[0]==8.75&&nursing_receipt[1]==3.5&&nursing_receipt[2]==2&&nursing_receipt[3]==1.5&&nursing_receipt[4]==0.5&&nursing_receipt[5]==0.5);
   assert(!nursing_transfer(nursing_vitals,nursing_ledger,"first","second",nursing_open,0.5,2,nursing_receipt));
   assert(nursing_vitals.rows.at("first").physiology[3]+nursing_vitals.rows.at("second").physiology[3]==5&&nursing_ledger.values[1]==0.5&&nursing_ledger.values[2]==0.5);
+  VitalState tx_v;MaterialState tx_m;
+  const double tx_rows[]={100,90,0,82,0,0,1,4,2,20};
+  assert(tx_v.sync(vital_ids,tx_rows,1,10)&&tx_m.sync(ledger_rows,17));
+  VitalState::Physiology tx_open{};
+  assert(tx_v.phys_read("first",tx_open));
+  auto tx_ledger=tx_m.values;
+  DigestionReceipt tx_receipt;
+  assert(!digest_transaction(tx_v,tx_m,"first",tx_open,tx_ledger,21,true,tx_receipt));
+  assert(digest_transaction(tx_v,tx_m,"first",tx_open,tx_ledger,21,false,tx_receipt));
+  assert(tx_receipt.portion==0.25&&tx_receipt.gain==0.25&&tx_receipt.phys[3]==3&&tx_receipt.phys[5]==20.25);
+  assert(tx_m.values[2]==1&&tx_m.values[9]==0.75&&tx_m.values[16]==1);
+  assert(!digest_transaction(tx_v,tx_m,"first",tx_open,tx_ledger,21,false,tx_receipt));
+  assert(!drain_transaction(tx_v,tx_m,"first",tx_open,tx_m.values,true));
+  assert(drain_transaction(tx_v,tx_m,"first",tx_receipt.phys,tx_m.values,true));
+  assert(tx_m.values[2]==4&&tx_m.values[5]==2&&tx_m.values[12]==5&&tx_m.values[16]==6);
+  assert(tx_v.phys_read("first",tx_open)&&tx_open[2]==0&&tx_open[3]==0&&tx_open[4]==0);
   for(int i=0;i<26;++i){auto v=desired(i,80,2,1,4);assert(std::isfinite(v.x)&&std::isfinite(v.y));}
   assert(desired(coral,80,2,1,4).x==0);
   std::puts("native scalar/SIMD kernel: PASS");

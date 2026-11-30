@@ -6,6 +6,7 @@
 #include "identity_transactions.h"
 #include "vital_state.h"
 #include "material_state.h"
+#include "material_transactions.h"
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
@@ -72,6 +73,8 @@ protected:
         ClassDB::bind_method(D_METHOD("stock_commit","slot","expected","amount","add"),&NeonMotionKernel::stock_commit);
         ClassDB::bind_method(D_METHOD("stock_clear"),&NeonMotionKernel::stock_clear);
         ClassDB::bind_method(D_METHOD("material_sync","rows"),&NeonMotionKernel::material_sync);
+        ClassDB::bind_method(D_METHOD("digest_commit","id","opening","ledger","target"),&NeonMotionKernel::digest_commit);
+        ClassDB::bind_method(D_METHOD("drain_commit","id","opening","ledger","removed"),&NeonMotionKernel::drain_commit);
         ClassDB::bind_method(D_METHOD("nursing_commit","mother","calf","opening","mass","factor"),&NeonMotionKernel::nursing_commit);
         ClassDB::bind_method(D_METHOD("material_add","slot","expected","amount"),&NeonMotionKernel::material_add);
         ClassDB::bind_method(D_METHOD("material_clear"),&NeonMotionKernel::material_clear);
@@ -318,6 +321,25 @@ public:
         return out;
     }
     void stock_clear(){stocks.clear();}
+    PackedFloat64Array digest_commit(const String &id,const PackedFloat64Array &opening,const PackedFloat64Array &ledger,double target){
+        PackedFloat64Array out;if(opening.size()!=6||ledger.size()!=17)return out;
+        neon::VitalState::Physiology before{};std::array<double,17> expected{};
+        std::copy_n(opening.ptr(),6,before.begin());std::copy_n(ledger.ptr(),17,expected.begin());
+        neon::DigestionReceipt receipt;
+        out.resize(25);
+        if(!neon::digest_transaction(vitals,material,native_id(id),before,expected,target,false,receipt))return PackedFloat64Array();
+        auto *p=out.ptrw();p[0]=receipt.portion;p[1]=receipt.gain;
+        std::copy(receipt.phys.begin(),receipt.phys.end(),p+2);
+        std::copy(material.values.begin(),material.values.end(),p+8);return out;
+    }
+    PackedFloat64Array drain_commit(const String &id,const PackedFloat64Array &opening,const PackedFloat64Array &ledger,bool removed){
+        PackedFloat64Array out;if(opening.size()!=6||ledger.size()!=17)return out;
+        neon::VitalState::Physiology before{};std::array<double,17> expected{};
+        std::copy_n(opening.ptr(),6,before.begin());std::copy_n(ledger.ptr(),17,expected.begin());
+        out.resize(17);
+        if(!neon::drain_transaction(vitals,material,native_id(id),before,expected,removed))return PackedFloat64Array();
+        std::copy(material.values.begin(),material.values.end(),out.ptrw());return out;
+    }
     PackedFloat64Array nursing_commit(const String &mother,const String &calf,const PackedFloat64Array &opening,double mass,double factor){
         PackedFloat64Array out;if(opening.size()!=6)return out;
         out.resize(6);

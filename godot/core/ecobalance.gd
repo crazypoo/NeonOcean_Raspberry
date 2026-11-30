@@ -781,7 +781,35 @@ func nurse(mother:Dictionary,calf:Dictionary) -> float:
 	material.add("digestIn",mass)
 	return mass
 
+func native_material_opening() -> PackedFloat64Array:
+	var out:=PackedFloat64Array()
+	for key in MaterialLedger.KEYS:
+		out.append(float(material.values[key]))
+	return out
+
+func native_physiology_opening(c:Dictionary) -> PackedFloat64Array:
+	var out:=PackedFloat64Array()
+	for key in Vitals.PHYS_KEYS:
+		out.append(float(c.get(key,0.0)))
+	return out
+
+func apply_material_receipt(rows:PackedFloat64Array,offset:int) -> void:
+	for i in range(MaterialLedger.KEYS.size()):
+		material.values[MaterialLedger.KEYS[i]]=rows[offset+i]
+
 func digest(c: Dictionary,eco=null) -> float:
+	# Full transaction only when no mineral destination needs to be enlisted.
+	if (eco==null or not eco.environment_enabled) and physiology_kernel!=null and material.native_kernel==physiology_kernel and physiology_kernel.has_method("digest_commit"):
+		var receipt:PackedFloat64Array=physiology_kernel.digest_commit(str(c.uuid),native_physiology_opening(c),native_material_opening(),body_target(c))
+		if receipt.size()==25:
+			c.digest=receipt[4]
+			c.digest_mass=receipt[5]
+			c.structural_mass=receipt[7]
+			apply_material_receipt(receipt,8)
+			if receipt[1]>0.0:
+				body_shadow.add("growth",receipt[1])
+				body_shadow.add("digestFunding",receipt[1])
+			return receipt[0]
 	var available:=float(c.get("digest",0.0))
 	var portion:=minf(available,0.25)
 	var mass:=float(c.get("digest_mass",0.0))
@@ -827,6 +855,14 @@ func withdraw_minerals(eco,mass:float,external:bool=false,y:float=100.0) -> floa
 func drain_reserves(c:Dictionary,removed:bool=false) -> float:
 	var digest_mass:=float(c.get("digest_mass",0.0))
 	var gut:=float(c.get("gut_waste",0.0))
+	if physiology_kernel!=null and material.native_kernel==physiology_kernel and physiology_kernel.has_method("drain_commit"):
+		var receipt:PackedFloat64Array=physiology_kernel.drain_commit(str(c.uuid),native_physiology_opening(c),native_material_opening(),removed)
+		if receipt.size()==17:
+			c.digest=0.0
+			c.digest_mass=0.0
+			c.gut_waste=0.0
+			apply_material_receipt(receipt,0)
+			return digest_mass+gut
 	material.add("digestOut",digest_mass)
 	material.add("gutOut",gut)
 	if removed:
