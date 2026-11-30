@@ -19,7 +19,7 @@ def validate_life_extensions(row):
         name=row["companion_name"]
         if not isinstance(name,str) or len(name)>32 or name!=name.strip() or any(ord(ch)<32 or 127<=ord(ch)<=159 for ch in name):
             raise ValueError("companion name")
-    for key in ("favorite","environment_risk"):
+    for key in ("favorite","environment_risk","air_risk"):
         if key in row and type(row[key]) is not bool: raise ValueError("life flag")
     for key in ("companion_seconds","reproductive_ready_at","age_at_death","age_at_removal"):
         if key in row and not numeric(row[key],0,1e15): raise ValueError("life time")
