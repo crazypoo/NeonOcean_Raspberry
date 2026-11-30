@@ -497,7 +497,7 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 		var members: Array[Dictionary] = [predator]
 		if pack_targets.has(uid):
 			for ally_id in pack_targets:
-				if ally_id!=uid and live.has(ally_id) and not hunt_cooldown.has(ally_id) and not combat.recovering(live[ally_id],clock) and hunt_targets.get(ally_id)==prey.uuid and eligible_encounter(live[ally_id],prey) and live[ally_id].pos.distance_to(prey.pos)<reach+30.0:
+				if ally_id!=uid and live.has(ally_id) and pack_targets[ally_id].leader==pack_targets[uid].leader and live[ally_id].spec.id==predator.spec.id and eats(live[ally_id],prey) and not hunt_cooldown.has(ally_id) and not combat.recovering(live[ally_id],clock) and hunt_targets.get(ally_id)==prey.uuid and eligible_encounter(live[ally_id],prey) and live[ally_id].pos.distance_to(prey.pos)<reach+30.0:
 					members.append(live[ally_id])
 		if combat.is_large_encounter(predator,prey):
 			if combat.requires_pack(predator,prey) and members.size()<2:
