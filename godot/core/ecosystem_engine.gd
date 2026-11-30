@@ -418,7 +418,7 @@ func plan_hunts(sim, live: Dictionary) -> void:
 				prey=other
 		if not prey.is_empty():
 			hunt_targets[c.uuid]=prey.uuid
-		if FoodWeb.COOPERATIVE.has(c.spec.id):
+		if FoodWeb.cooperative(c.spec):
 			orcas.append(c)
 	# Nearby orcas converge on one prey with alternating flank goals.
 	var assigned: Dictionary = {}
@@ -428,7 +428,7 @@ func plan_hunts(sim, live: Dictionary) -> void:
 		var target: Dictionary = live[hunt_targets[leader.uuid]]
 		var team: Array[Dictionary] = [leader]
 		for ally in orcas:
-			if ally.uuid==leader.uuid or assigned.has(ally.uuid):
+			if ally.uuid==leader.uuid or assigned.has(ally.uuid) or ally.spec.id!=leader.spec.id or not diet_for(ally.spec).has(target.spec.id):
 				continue
 			if ally.pos.distance_to(leader.pos)<210.0 and ally.pos.distance_to(target.pos)<220.0 and eligible_encounter(ally,target):
 				team.append(ally)
@@ -569,7 +569,7 @@ func update_social(sim, live: Dictionary) -> void:
 				social.observe(a,b,"school",clock)
 			if not runtime_region_pair(a.spec,b.spec):
 				continue
-			var relation:=FoodWeb.interaction(a.spec.id,b.spec.id)
+			var relation:=FoodWeb.interaction_specs(a.spec,b.spec)
 			var clown:bool=relation=="mutualism" and (sim.life.mode!="natural" or d<65.0)
 			var cleaner:bool=relation=="cleaning" and d<65.0
 			if sim.life.mode=="natural" and cleaner:
