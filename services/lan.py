@@ -53,6 +53,10 @@ def validate_request(endpoint,raw):
     command=strict_json(raw)
     # Also rejects overflowing exponential literals, e.g. 1e9999.
     json.dumps(command,allow_nan=False)
+    if endpoint=="live":
+        if command != {"op":"capabilities","version":1} or type(command.get("version")) is not int:
+            raise ValueError("unsupported live command")
+        return command
     if endpoint=="settings":
         if not isinstance(command,dict) or set(command) not in ({"kind"},{"kind","frame"}):
             raise ValueError("settings envelope")
@@ -258,7 +262,7 @@ class LAN:
                     owner.stream_slots.release()
             def do_POST(self):
                 try:
-                    if self.path not in ("/v1/device","/v1/scene","/v1/scene-write","/v1/resource-data","/v1/settings"):
+                    if self.path not in ("/v1/device","/v1/scene","/v1/scene-write","/v1/resource-data","/v1/settings","/v1/live"):
                         self.send_error(404);return
                     length=int(self.headers.get("Content-Length","0"))
                     endpoint=self.path.split("/")[-1]
