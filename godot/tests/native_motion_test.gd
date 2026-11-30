@@ -179,6 +179,22 @@ func _initialize() -> void:
 			push_error("native gestation duration mismatch")
 			quit(1)
 			return
+	if native.kernel.has_method("nursing_commit"):
+		var rows:=PackedFloat64Array([100,90,0,82,0,0,10,4,0,20,100,90,0,60,0,0,1,1,0,5])
+		var ledger:=PackedFloat64Array()
+		ledger.resize(17)
+		var opening:=PackedFloat64Array([10,4,1,1,0,0])
+		if not native.kernel.vitals_sync(PackedStringArray(["mother","calf"]),rows) or not native.kernel.material_sync(ledger):
+			push_error("nursing native initialization failed")
+			quit(1)
+			return
+		var receipt:PackedFloat64Array=native.kernel.nursing_commit("mother","calf",opening,0.5,2.0)
+		if receipt!=PackedFloat64Array([8.75,3.5,2,1.5,0.5,0.5]) or not native.kernel.nursing_commit("mother","calf",opening,0.5,2.0).is_empty():
+			push_error("nursing native atomic transfer mismatch")
+			quit(1)
+			return
+		native.kernel.vitals_clear()
+		native.kernel.material_clear()
 	if native.kernel.has_method("vitals_sync"):
 		if not native.kernel.vitals_sync(PackedStringArray(["first"]),PackedFloat64Array([100,90,0,82])) or native.kernel.vitals_commit("first",1,90.0,0,-12.0,0.0)!=78.0 or native.kernel.vitals_commit("first",1,90.0,0,-12.0,0.0)>=0.0:
 			push_error("native vital write or stale opening mismatch")

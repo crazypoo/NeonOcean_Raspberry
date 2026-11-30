@@ -239,6 +239,18 @@ int main(){
   assert(!vital.export_rows(vital_ids,2,exported,14));
   vital.phys_clear();assert(!vital.phys_read("first",phys_open)&&vital.commit("first",1,90,0,-1,0)==89);
   assert(!vital.export_rows(vital_ids,1,exported,14)&&vital.export_rows(vital_ids,1,exported,8)&&exported[5]==89);
+  VitalState nursing_vitals;
+  MaterialState nursing_ledger;
+  const double nursing_rows[]={100,90,0,82,0,0,10,4,0,20, 100,90,0,60,0,0,1,1,0,5};
+  assert(nursing_vitals.sync(vital_ids,nursing_rows,2,10)&&nursing_ledger.sync(ledger_rows,17));
+  const double nursing_open[]={10,4,1,1,0,0};
+  double nursing_receipt[6]{};
+  assert(!nursing_transfer(nursing_vitals,nursing_ledger,"first","second",nursing_open,5,2,nursing_receipt));
+  assert(nursing_vitals.rows.at("first").physiology[3]==4&&nursing_ledger.values[1]==0);
+  assert(nursing_transfer(nursing_vitals,nursing_ledger,"first","second",nursing_open,0.5,2,nursing_receipt));
+  assert(nursing_receipt[0]==8.75&&nursing_receipt[1]==3.5&&nursing_receipt[2]==2&&nursing_receipt[3]==1.5&&nursing_receipt[4]==0.5&&nursing_receipt[5]==0.5);
+  assert(!nursing_transfer(nursing_vitals,nursing_ledger,"first","second",nursing_open,0.5,2,nursing_receipt));
+  assert(nursing_vitals.rows.at("first").physiology[3]+nursing_vitals.rows.at("second").physiology[3]==5&&nursing_ledger.values[1]==0.5&&nursing_ledger.values[2]==0.5);
   for(int i=0;i<26;++i){auto v=desired(i,80,2,1,4);assert(std::isfinite(v.x)&&std::isfinite(v.y));}
   assert(desired(coral,80,2,1,4).x==0);
   std::puts("native scalar/SIMD kernel: PASS");

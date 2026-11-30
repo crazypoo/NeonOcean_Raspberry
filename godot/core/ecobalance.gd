@@ -760,6 +760,19 @@ func nurse(mother:Dictionary,calf:Dictionary) -> float:
 	var mass:=minf(reserve*minf(source,0.35*StageDiet.nursing_fraction(calf))/source,(2.5-target)/factor)
 	if mass<=0.0:
 		return 0.0
+	# The mother/calf reserve transfer and both formal ledger legs are
+	# one native transaction when both state owners are available.
+	if physiology_kernel!=null and material.native_kernel==physiology_kernel and physiology_kernel.has_method("nursing_commit"):
+		var opening:=PackedFloat64Array([source,reserve,target,float(calf.get("digest_mass",0.0)),float(material.values.digestOut),float(material.values.digestIn)])
+		var receipt:PackedFloat64Array=physiology_kernel.nursing_commit(str(mother.uuid),str(calf.uuid),opening,mass,factor)
+		if receipt.size()==6:
+			mother.digest=receipt[0]
+			mother.digest_mass=receipt[1]
+			calf.digest=receipt[2]
+			calf.digest_mass=receipt[3]
+			material.values.digestOut=receipt[4]
+			material.values.digestIn=receipt[5]
+			return mass
 	Vitals.set_physiology(mother,"digest",maxf(0.0,source-mass*source/reserve),physiology_kernel)
 	Vitals.set_physiology(mother,"digest_mass",reserve-mass,physiology_kernel)
 	Vitals.set_physiology(calf,"digest",target+mass*factor,physiology_kernel)

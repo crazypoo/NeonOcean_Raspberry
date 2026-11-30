@@ -72,6 +72,7 @@ protected:
         ClassDB::bind_method(D_METHOD("stock_commit","slot","expected","amount","add"),&NeonMotionKernel::stock_commit);
         ClassDB::bind_method(D_METHOD("stock_clear"),&NeonMotionKernel::stock_clear);
         ClassDB::bind_method(D_METHOD("material_sync","rows"),&NeonMotionKernel::material_sync);
+        ClassDB::bind_method(D_METHOD("nursing_commit","mother","calf","opening","mass","factor"),&NeonMotionKernel::nursing_commit);
         ClassDB::bind_method(D_METHOD("material_add","slot","expected","amount"),&NeonMotionKernel::material_add);
         ClassDB::bind_method(D_METHOD("material_clear"),&NeonMotionKernel::material_clear);
         ClassDB::bind_method(D_METHOD("material_checkpoint"),&NeonMotionKernel::material_checkpoint);
@@ -317,6 +318,12 @@ public:
         return out;
     }
     void stock_clear(){stocks.clear();}
+    PackedFloat64Array nursing_commit(const String &mother,const String &calf,const PackedFloat64Array &opening,double mass,double factor){
+        PackedFloat64Array out;if(opening.size()!=6)return out;
+        out.resize(6);
+        if(!neon::nursing_transfer(vitals,material,native_id(mother),native_id(calf),opening.ptr(),mass,factor,out.ptrw()))return PackedFloat64Array();
+        return out;
+    }
     bool material_sync(const PackedFloat64Array &rows){return material.sync(rows.ptr(),rows.size());}
     double material_add(int slot,double expected,double amount){return material.add(slot,expected,amount);}
     void material_clear(){material.clear();}
