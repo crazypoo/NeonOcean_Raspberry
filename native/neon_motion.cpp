@@ -9,6 +9,7 @@
 #include "material_transactions.h"
 #include "lifecycle_transactions.h"
 #include "water_state.h"
+#include "resource_cycle.h"
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
@@ -77,6 +78,7 @@ protected:
         ClassDB::bind_method(D_METHOD("stock_sync","opening"),&NeonMotionKernel::stock_sync);
         ClassDB::bind_method(D_METHOD("stock_commit","slot","expected","amount","add"),&NeonMotionKernel::stock_commit);
         ClassDB::bind_method(D_METHOD("stock_clear"),&NeonMotionKernel::stock_clear);
+        ClassDB::bind_method(D_METHOD("resource_cycle_commit","stocks","nutrients","ledger","parameters","layers"),&NeonMotionKernel::resource_cycle_commit);
         ClassDB::bind_method(D_METHOD("water_sync","total","rows"),&NeonMotionKernel::water_sync);
         ClassDB::bind_method(D_METHOD("water_mix","rate"),&NeonMotionKernel::water_mix);
         ClassDB::bind_method(D_METHOD("water_transfer","expected","layer","amount","deposit","external","ledger"),&NeonMotionKernel::water_transfer);
@@ -413,6 +415,21 @@ public:
         out.resize(6);
         if(!neon::nursing_transfer(vitals,material,native_id(mother),native_id(calf),opening.ptr(),mass,factor,out.ptrw()))return PackedFloat64Array();
         return out;
+    }
+    PackedFloat64Array resource_cycle_commit(const PackedFloat64Array &opening,double nutrients,const PackedFloat64Array &ledger,const PackedFloat64Array &parameters,const PackedInt32Array &layers){
+        PackedFloat64Array out;if(opening.size()!=6||ledger.size()!=17||parameters.size()!=6||layers.size()!=2||(parameters[5]!=0&&parameters[5]!=1))return out;
+        std::array<double,6> stock_open{};std::array<double,17> ledger_open{};
+        std::copy_n(opening.ptr(),6,stock_open.begin());std::copy_n(ledger.ptr(),17,ledger_open.begin());
+        neon::ResourceCycleReceipt receipt;
+        out.resize(38+water.count);
+        if(!neon::resource_cycle(stocks,water,material,stock_open,nutrients,ledger_open,parameters[0],parameters[1],parameters[2],parameters[3],parameters[4],parameters[5]==1,layers[0],layers[1],receipt))return PackedFloat64Array();
+        auto *p=out.ptrw();
+        std::copy(stocks.values.begin(),stocks.values.end(),p);
+        std::copy(receipt.removed.begin(),receipt.removed.end(),p+6);
+        std::copy(receipt.added.begin(),receipt.added.end(),p+12);
+        p[18]=receipt.grown;p[19]=receipt.recycled;p[20]=water.total;
+        std::copy_n(water.mass.begin(),water.count,p+21);
+        std::copy(material.values.begin(),material.values.end(),p+21+water.count);return out;
     }
     bool water_sync(double total,const PackedFloat64Array &rows){
         return rows.size()%2==0&&water.sync(total,rows.ptr(),rows.size()/2);

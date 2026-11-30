@@ -9,6 +9,7 @@
 #include "material_transactions.h"
 #include "lifecycle_transactions.h"
 #include "water_state.h"
+#include "resource_cycle.h"
 #include <cassert>
 #include <cstdio>
 int main(){
@@ -330,6 +331,19 @@ int main(){
   assert(death_remove_transaction(lifecycle_v,lifecycle_m,lifecycle_i,"child",child_phys,death_open,7,false));
   assert(lifecycle_v.rows.size()==2&&!lifecycle_i.members.count("child")&&lifecycle_m.values[13]==7&&lifecycle_m.values[15]==7);
   assert(!death_remove_transaction(lifecycle_v,lifecycle_m,lifecycle_i,"child",child_phys,lifecycle_m.values,7,false));
+  StockState cycle_s;WaterState cycle_w;MaterialState cycle_m;
+  assert(cycle_s.sync(stock_open,6)&&cycle_w.sync(12,layers,2)&&cycle_m.sync(ledger_rows,17));
+  auto cycle_open=cycle_s.values;auto cycle_ledger=cycle_m.values;
+  auto sum_stocks=[](const StockState &s){double result=0;for(double x:s.values)result+=x;return result;};
+  const double cycle_total=sum_stocks(cycle_s)+cycle_w.total/WaterState::scale;
+  ResourceCycleReceipt cycle_receipt;
+  assert(!resource_cycle(cycle_s,cycle_w,cycle_m,cycle_open,11,cycle_ledger,0.5,0.6,1,1,1,false,0,1,cycle_receipt));
+  assert(cycle_s.values==cycle_open&&cycle_w.total==12&&cycle_m.values==cycle_ledger);
+  assert(resource_cycle(cycle_s,cycle_w,cycle_m,cycle_open,12,cycle_ledger,0.5,0.6,1,1,1,false,0,1,cycle_receipt));
+  assert(cycle_receipt.grown>0&&cycle_receipt.recycled>0);
+  assert(std::abs(sum_stocks(cycle_s)+cycle_w.total/WaterState::scale+cycle_m.values[16]-cycle_total)<1e-9);
+  assert(std::abs(cycle_w.mass[0]+cycle_w.mass[1]-cycle_w.total)<1e-9);
+  assert(!resource_cycle(cycle_s,cycle_w,cycle_m,cycle_open,12,cycle_ledger,0.5,0.6,1,1,1,false,0,1,cycle_receipt));
   for(int i=0;i<26;++i){auto v=desired(i,80,2,1,4);assert(std::isfinite(v.x)&&std::isfinite(v.y));}
   assert(desired(coral,80,2,1,4).x==0);
   std::puts("native scalar/SIMD kernel: PASS");
