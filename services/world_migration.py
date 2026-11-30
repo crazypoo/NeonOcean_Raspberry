@@ -337,6 +337,35 @@ def _move_locked(root,source,target,uid,request_id,seasonal_window=None):
                 db.execute("INSERT INTO main.metadata VALUES(?,?)",(season_key,receipt))
         return {"requestId":request_id,"state":"completed","uuid":uid}
 
+def seasonal_preview(worlds):
+    """Read-only live preflight; never holds an engine write lock or moves data."""
+    manifest=worlds.read()
+    if manifest.get("pending") or (manifest.get("last") or {}).get("state")=="activating":
+        return None
+    source=manifest["active"]
+    snap=worlds.snapshot(source)
+    a=snap.get("data",{})
+    reg=a.get("regionalEnvironment",{})
+    window=reg.get("migrationWindows")
+    if snap.get("recovered") or reg.get("migrationWindow") is not True or type(window) not in (int,float) or window<1 or int(window)!=window or a.get("balance",{}).get("boundaryMode")!="open":
+        return None
+    window=int(window)
+    path=worlds.world_root(source)/"world.sqlite3"
+    with sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=1) as db:
+        if db.execute("SELECT 1 FROM metadata WHERE key=?",("seasonal_migration:"+str(window),)).fetchone():
+            return None
+    db.close()
+    for target in sorted(manifest["worlds"]):
+        if target==source:
+            continue
+        snap_b=worlds.snapshot(target)
+        b=snap_b.get("data",{})
+        if snap_b.get("recovered") or b.get("balance",{}).get("boundaryMode")!="open":
+            continue
+        if migration_candidates(a,b,source,target):
+            return (source,window)
+    return None
+
 def seasonal_pass_locked(worlds):
     """One departure per active source migration window, at a quiescent boundary.
 

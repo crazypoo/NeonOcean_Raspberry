@@ -26,7 +26,7 @@ def configure_memory_profile(env, meminfo=None):
         env.setdefault("NEONOCEAN_DYNAMIC_SCALE","1")
         env.setdefault("NEONOCEAN_ATLAS","0")
 
-def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,active_id="legacy"):
+def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,active_id="legacy",migration_attempted=None):
     repo=Path(__file__).resolve().parents[1]
     env=dict(session_env) if session_env is not None else os.environ.copy()
     configure_memory_profile(env)
@@ -56,6 +56,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
     result=0
     update_requested=False
     switch_requested=False
+    migration_requested=False
     with tempfile.TemporaryDirectory(prefix="neonocean-",dir=env.get("XDG_RUNTIME_DIR") or None) as runtime:
         env["NEONOCEAN_RUNTIME_DIR"]=runtime
         command=[env.get("GODOT_BIN","godot"),"--path",str(repo/"godot")]
@@ -72,6 +73,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
             thermal=Thermal()
             memory=MemoryPressure()
             next_thermal=0.0
+            next_migration=started+300.0
             while not stopping:
                 if worlds is not None:
                     state=worlds.read()
@@ -94,6 +96,25 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                     update_requested=True
                     break
                 ready=env.get("NEONOCEAN_LAUNCH_READY")
+                # Live scheduling is separately opt-in. Never interrupt a
+                # trial launch, pending switch, failed save, or stale heartbeat.
+                if (worlds is not None and migration_attempted is not None
+                        and env.get("NEONOCEAN_AUTO_MIGRATION")=="1"
+                        and env.get("NEONOCEAN_LIVE_MIGRATION")=="1"
+                        and time.monotonic()>=next_migration):
+                    next_migration=time.monotonic()+300.0
+                    if (not ready or Path(ready).exists()) and health.exists() and time.time()-health.stat().st_mtime<5:
+                        try:
+                            sample=json.loads(health.read_text())
+                            if sample.get("worldInitialized") is True and not sample.get("saveErrors",1) and float(sample.get("savedAt",0))>=started_wall:
+                                from services.world_migration import seasonal_preview
+                                candidate=seasonal_preview(worlds)
+                                if candidate is not None and candidate[0]==active_id and candidate not in migration_attempted:
+                                    migration_attempted.add(candidate)
+                                    migration_requested=True
+                                    break
+                        except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
+                            pass
                 if ready and time.monotonic()-started>=20 and health.exists() and time.time()-health.stat().st_mtime<5 and (not ble or Path(runtime,"radio-ready").exists()):
                     try:
                         sample=json.loads(health.read_text())
@@ -135,6 +156,9 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
         if switch_requested:
             if not result and Path(runtime,"save-ok").exists(): result=76
             else: result=1
+        elif migration_requested:
+            if not result and Path(runtime,"save-ok").exists(): result=77
+            else: result=1
         elif update_requested:
             if not result and Path(runtime,"save-ok").exists():
                 result=75
@@ -154,9 +178,9 @@ def run(ble=False,headless=False,extra=()):
     # One supervisor across all world roots; each engine also holds its old lock.
     with (master/"supervisor.lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        migration_attempted=set()
         while True:
-            # Default off. No extra engine restart is ever scheduled merely
-            # to migrate a resident; use startup/settled switch boundaries.
+            # Default off. Live maintenance requires a separate explicit opt-in.
             if env.get("NEONOCEAN_AUTO_MIGRATION")=="1":
                 from services.world_migration import seasonal_pass_locked
                 try:
@@ -171,7 +195,11 @@ def run(ble=False,headless=False,extra=()):
                 child["NEONOCEAN_SCENE_ROOT"]=str(root/"scenes")
                 child["NEONOCEAN_ECOLOGY_ROOT"]=str(root/"ecology")
                 child["NEONOCEAN_OFFLINE_LIFE"]="0"
-            result=_run_session(ble,headless,extra,child,worlds,active)
+            result=_run_session(ble,headless,extra,child,worlds,active,migration_attempted)
+            if result==77:
+                # The next pass revalidates both snapshots under the master
+                # lock; activation epoch fences the disconnected mobile session.
+                continue
             if result==76:
                 try: worlds.activate(active)
                 except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
