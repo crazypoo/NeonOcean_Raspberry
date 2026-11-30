@@ -1,5 +1,6 @@
 #include "motion_kernel.h"
 #include "life_numeric.h"
+#include "resident_state.h"
 #include <cassert>
 #include <cstdio>
 int main(){
@@ -79,6 +80,24 @@ int main(){
   social=decay_social(5,-1,2);
   assert(social.affinity==-0.9&&social.rivalry==1.75);
   assert(advance_remaining(0.5,1)==0&&advance_remaining(1e10,0.5)==9999999999.5);
+  ResidentState residents;
+  std::string ids[]={"a","b","c"};
+  double rows[]={999,42,1000,10000, 2000,10,1000,10000, 10,0,1000,10000};
+  auto revision=residents.sync(ids,rows,3);
+  assert(revision>0&&residents.matches(revision));
+  int a_slot=residents.order[0],b_slot=residents.order[1],c_slot=residents.order[2];
+  double planned[18]{};
+  assert(residents.plan(revision,1,planned)&&planned[0]==1000&&planned[6]==2001);
+  std::string changed[]={"c","a","d"};
+  auto next=residents.sync(changed,rows,3);
+  assert(next>revision&&!residents.plan(revision,1,planned));
+  assert(residents.order[0]==c_slot&&residents.order[1]==a_slot&&residents.order[2]==b_slot);
+  std::string duplicate[]={"a","a"};
+  assert(residents.sync(duplicate,rows,2)<0&&!residents.matches(next));
+  auto recovered=residents.sync(changed,rows,3);
+  assert(recovered>next&&residents.order[1]==a_slot);
+  residents.clear();
+  assert(!residents.plan(recovered,1,planned));
   for(int i=0;i<26;++i){auto v=desired(i,80,2,1,4);assert(std::isfinite(v.x)&&std::isfinite(v.y));}
   assert(desired(coral,80,2,1,4).x==0);
   std::puts("native scalar/SIMD kernel: PASS");

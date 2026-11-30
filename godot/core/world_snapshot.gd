@@ -238,6 +238,8 @@ static func adopt(sim,candidate) -> void:
 	sim.decision_ids.clear()
 	sim.pursuit_cache.clear()
 	sim.uuid_rows.clear()
+	if sim.native_motion.active() and sim.native_motion.kernel.has_method("resident_clear"):
+		sim.native_motion.kernel.resident_clear()
 	sim.static_profiles.clear()
 	sim.habitat_refuges.clear()
 	sim.previous_flags.clear()

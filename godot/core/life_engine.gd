@@ -833,6 +833,7 @@ func death_reason(c: Dictionary,old: bool,eco) -> String:
 
 const NATIVE_AGE_PHASES := ["juvenile","adult","elder","subadult"]
 var native_age_rows:=PackedFloat64Array()
+var native_age_ids:=PackedStringArray()
 
 # Pure numerical batch, deliberately opt-in pending full natural-life parity.
 # The script still owns all state writes, death order, genetics and ledger.
@@ -840,14 +841,23 @@ func age_plan(sim,biological_seconds:float) -> PackedFloat64Array:
 	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")!="1" or not sim.native_motion.active() or not sim.native_motion.kernel.has_method("age_batch"):
 		return PackedFloat64Array()
 	native_age_rows.resize(sim.creatures.size()*4)
+	native_age_ids.resize(sim.creatures.size())
 	for i in range(sim.creatures.size()):
 		var c: Dictionary=sim.creatures[i]
 		var p:=profile(c)
+		native_age_ids[i]=str(c.uuid)
 		native_age_rows[i*4]=float(c.age_seconds)
 		native_age_rows[i*4+1]=float(c.get("companion_seconds",0.0))
 		native_age_rows[i*4+2]=float(p[1])
 		native_age_rows[i*4+3]=Balance.lifespan(c,float(p[2]))
-	var result: PackedFloat64Array=sim.native_motion.kernel.age_batch(native_age_rows,biological_seconds)
+	var kernel=sim.native_motion.kernel
+	var result:=PackedFloat64Array()
+	if kernel.has_method("resident_sync") and kernel.has_method("resident_age_plan"):
+		var revision: int=kernel.resident_sync(native_age_ids,native_age_rows)
+		if revision>=0:
+			result=kernel.resident_age_plan(revision,biological_seconds)
+	else:
+		result=kernel.age_batch(native_age_rows,biological_seconds)
 	return result if result.size()==sim.creatures.size()*6 else PackedFloat64Array()
 
 func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) -> void:
@@ -865,7 +875,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 		by_id[c.uuid] = c
 		var p := profile(c)
 		var lifespan: float=Balance.lifespan(c,float(p[2]))
-		var native_row: bool=age_rows.size()>age_index*6+5 and native_age_rows[age_index*4]==float(c.age_seconds) and native_age_rows[age_index*4+1]==float(c.get("companion_seconds",0.0)) and native_age_rows[age_index*4+2]==float(p[1]) and native_age_rows[age_index*4+3]==lifespan
+		var native_row: bool=age_rows.size()>age_index*6+5 and native_age_ids[age_index]==str(c.uuid) and native_age_rows[age_index*4]==float(c.age_seconds) and native_age_rows[age_index*4+1]==float(c.get("companion_seconds",0.0)) and native_age_rows[age_index*4+2]==float(p[1]) and native_age_rows[age_index*4+3]==lifespan
 		var previous_growth: String
 		var next_stage: String
 		if native_row:

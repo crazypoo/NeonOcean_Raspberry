@@ -151,6 +151,26 @@ func _initialize() -> void:
 			push_error("native gestation duration mismatch")
 			quit(1)
 			return
+	if native.kernel.has_method("resident_sync"):
+		var rows:=PackedFloat64Array([999.0,42.0,1000.0,10000.0,2000.0,10.0,1000.0,10000.0])
+		var revision: int=native.kernel.resident_sync(PackedStringArray(["first","second"]),rows)
+		var checkpoint: Dictionary=native.kernel.resident_checkpoint(revision)
+		var plan: PackedFloat64Array=native.kernel.resident_age_plan(revision,1.0)
+		if checkpoint.get("schemaVersion")!=1 or plan.size()!=12 or plan[0]!=1000.0:
+			push_error("resident checkpoint or age plan mismatch")
+			quit(1)
+			return
+		var next: int=native.kernel.resident_sync(PackedStringArray(["second","first"]),rows)
+		var changed: Dictionary=native.kernel.resident_checkpoint(next)
+		if next<=revision or changed.slots[0]!=checkpoint.slots[1] or changed.slots[1]!=checkpoint.slots[0] or not native.kernel.resident_age_plan(revision,1.0).is_empty():
+			push_error("resident slot stability or stale revision")
+			quit(1)
+			return
+		if native.kernel.resident_sync(PackedStringArray(["first","first"]),rows)>=0 or not native.kernel.resident_checkpoint(next).is_empty():
+			push_error("duplicate identity not rejected")
+			quit(1)
+			return
+		native.kernel.resident_clear()
 	if native.kernel.has_method("age_batch"):
 		var ages: PackedFloat64Array=native.kernel.age_batch(PackedFloat64Array([999.0,42.0,1000.0,10000.0,9999999999.5,0.0,1000.0,10000000000.0]),1.0)
 		if ages.size()!=12 or ages[0]!=1000.0 or ages[1]!=43.0 or ages[2]!=1.0 or ages[3]!=3.0 or ages[6]!=10000000000.5 or ages[11]!=1.0:
