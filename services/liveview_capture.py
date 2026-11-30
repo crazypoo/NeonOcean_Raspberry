@@ -35,7 +35,7 @@ def pipeline_description(encoder,width,height,fps,kbps,pt):
             "! queue max-size-buffers=1 max-size-bytes=0 max-size-time=0 leaky=downstream "
             "! videoconvert ! video/x-raw,format=I420 ! "
             +encoder_description(encoder,fps,kbps)+
-            " ! video/x-h264,profile=constrained-baseline ! h264parse "
+            " ! video/x-h264,profile=constrained-baseline ! h264parse name=parser "
             f"! rtph264pay name=pay pt={pt} config-interval=-1 "
             f"! application/x-rtp,media=video,encoding-name=H264,payload={pt},clock-rate=90000 ! rtc.")
 
