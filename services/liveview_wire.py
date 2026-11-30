@@ -140,11 +140,13 @@ def answer_codec(sdp,payload):
     if len(formats)!=1:
         raise LiveWireError("live_answer_level_missing")
     params={k.strip().lower():v.strip().lower() for k,v in (p.strip().split("=",1) for p in formats[0].split(";") if "=" in p)}
+    if params.get("packetization-mode")!="1":
+        raise LiveWireError("live_answer_packetization_invalid")
+    if not params.get("profile-level-id"):
+        raise LiveWireError("live_answer_level_missing")
     try:
-        if params.get("packetization-mode")!="1":
-            raise ValueError("packetization")
         return Codec(payload,params["profile-level-id"],parse_profile_level(params["profile-level-id"]))
-    except (KeyError,ValueError):
+    except ValueError:
         raise LiveWireError("live_answer_level_invalid") from None
 
 def validate(command):
