@@ -65,10 +65,22 @@ func _initialize() -> void:
 	var count:int=sim.creatures.size()
 	sim.life.step(sim)
 	check(sim.creatures.size()==count,"melt pauses hatch")
+	check(brood.has("blocked_since") and brood.blocked_reason=="nursery_unavailable","explicit nursery wait state")
 	var data:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(sim,scenes)))
 	var restored=Sim.new()
 	restored.setup(77,false)
 	check(Snapshot.restore(restored,data),"nest restore")
+	if not restored.life.broods.is_empty():
+		var waiting:Dictionary=restored.life.broods[0]
+		check(waiting.get("blocked_since",-1)==brood.blocked_since,"waiting timer survives restore")
+		var reserved:int=restored.life.reserved_count()
+		var lost_count:int=waiting.count
+		restored.life.clock=float(waiting.blocked_since)+Life.BROOD_BLOCK_LIMIT
+		restored.ecology.habitat.sea_ice=0.0
+		restored.life.step(restored)
+		check(restored.life.broods.is_empty() and restored.life.reserved_count()==reserved-lost_count,"bounded blocked brood releases reservations")
+		check(restored.life.events.any(func(e:Dictionary)->bool: return e.type=="creature.life.brood_loss" and e.count==lost_count),"explicit brood loss event")
+
 	h.sea_ice=0.8
 	sim.life.step(sim)
 	check(sim.creatures.size()==count+1,"hatch after ice returns")
