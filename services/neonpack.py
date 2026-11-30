@@ -18,7 +18,7 @@ MAX_VERSIONS = 4
 ENGINE = (2, 0, 0)
 V2_FIELDS = frozenset(("lifecycle","reproduction","behavior","physiology","genetics","social","migration","substrate","metabolism","combat"))
 CAPABILITIES = {"revision":1,"packSchemas":[1,2],"maxArchive":MAX_PACK,"maxVersions":MAX_VERSIONS,
-                "features":["creature","scene","appearance","regionalHabitat","regionalFoodWeb","authoredLifecycle","authoredReproduction","authoredBehavior","authoredDiveInterval","authoredGenetics","authoredSocial","authoredGroupOrganization","authoredLocalMigration","authoredSubstrate","authoredMetabolism","authoredCombat","verifiedDigest","shadowedResources"]}
+                "features":["creature","scene","appearance","regionalHabitat","regionalFoodWeb","authoredLifecycle","authoredReproduction","authoredBehavior","authoredDiveInterval","authoredRespiration","authoredGenetics","authoredSocial","authoredGroupOrganization","authoredLocalMigration","authoredSubstrate","authoredMetabolism","authoredCombat","verifiedDigest","shadowedResources"]}
 from .scene_schema import validate_scene, PRESETS
 LEGACY_SHAPES = frozenset(("fish", "shark", "orca", "whale", "dolphin", "seal", "squid", "shrimp", "jelly"))
 BUILTINS = frozenset(["neon_fish","shark","orca","blue_whale","dolphin","seal","squid","shrimp","jellyfish","clownfish","seahorse","octopus","krill","crab","hermit_crab","sea_turtle","coral","sea_anemone","starfish","sea_snail","seaweed","phytoplankton","zooplankton","humpback_whale","pilot_whale","sperm_whale","giant_pacific_octopus","hawaiian_monk_seal","pacific_bluefin_tuna","japanese_spider_crab","atlantic_cod","atlantic_herring","north_atlantic_right_whale","atlantic_goliath_grouper","queen_conch","indian_ocean_humpback_dolphin","seychelles_anemonefish","seagrass","beluga","bowhead_whale","greenland_shark","arctic_cod","ringed_seal","ice_algae","leopard_seal","antarctic_silverfish","antarctic_krill","giant_squid","cold_water_coral","kelp","sea_otter","wolf_eel","american_lobster","dugong","west_indian_ocean_coelacanth","reef_manta_ray","whale_shark","narwhal","walrus","emperor_penguin","adelie_penguin","crabeater_seal","deep_sea_anglerfish","deep_sea_brittle_star","sea_cucumber","sea_urchin","garibaldi","california_sheephead","pacific_halibut","chum_salmon","pacific_sardine","black_rockfish","california_sea_lion","pacific_white_sided_dolphin","crown_of_thorns","giant_clam","atlantic_mackerel","haddock","european_hake","atlantic_bluefin_tuna","harbor_porpoise","gray_seal","queen_angelfish","stoplight_parrotfish","caribbean_spiny_lobster","atlantic_sea_scallop","powder_blue_tang","regal_angelfish","moorish_idol","humphead_wrasse","giant_trevally","indian_mackerel","longnose_butterflyfish","indian_ocean_bottlenose","tiger_shark","giant_tiger_prawn","shorthorn_sculpin","arctic_char","capelin","northern_shrimp","bearded_seal","harp_seal","hooded_seal","arctic_copepod","weddell_seal","southern_elephant_seal","chinstrap_penguin","gentoo_penguin","antarctic_toothfish","mackerel_icefish","crystal_krill","antarctic_squid","green_sea_turtle","hawksbill_turtle","oceanic_manta","moon_jelly","common_octopus","tube_worm","marine_diatoms","marine_dinoflagellates"])
@@ -119,8 +119,15 @@ def validate_v2_profiles(spec):
         require(all(number(x,0,1) for x in p.values()), "invalid behavior profile")
     if "physiology" in spec:
         p=spec["physiology"]
-        exact(p,("diveSeconds",))
-        require(spec["shape"] in ("orca","whale","dolphin","seal","turtle","humpback","pilot","sperm") and number(p["diveSeconds"],10,600), "invalid air-breather dive interval")
+        air = spec["shape"] in ("orca","whale","dolphin","seal","turtle","humpback","pilot","sperm")
+        if air:
+            require(isinstance(p,dict) and set(p) in ({"diveSeconds"},{"diveSeconds","recoverySeconds","activityMultiplier","juvenileCapacity","elderCapacity"}), "invalid air respiration fields")
+            require(number(p["diveSeconds"],10,600), "invalid air-breather dive interval")
+            if "recoverySeconds" in p:
+                require(number(p["recoverySeconds"],1,30) and number(p["activityMultiplier"],1,3) and number(p["juvenileCapacity"],0.5,1) and number(p["elderCapacity"],0.5,1), "invalid dynamic dive profile")
+        else:
+            exact(p,("oxygenDemandFactor","minimumOxygen"))
+            require(spec["shape"] not in ("phyto","seaweed","zoo","krill") and number(p["oxygenDemandFactor"],0.5,2) and number(p["minimumOxygen"],20,80), "invalid water respiration profile")
 
     if "genetics" in spec:
         p=spec["genetics"]
