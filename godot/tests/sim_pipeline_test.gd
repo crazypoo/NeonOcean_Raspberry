@@ -15,12 +15,14 @@ func _initialize() -> void:
 		# Exercise membership publication with a reversible fixture removal.
 		# This is not a death transaction and does not modify the lineage.
 		var removed:Dictionary=sim.creatures.pop_back()
+		sim.remove_native_vitals(str(removed.uuid))
 		var reduced:Dictionary=pipeline.snapshot()
 		if reduced.entityPublication.removed!=[removed.uuid]:
 			push_error("native entity removal delta")
 			quit(1)
 			return
 		sim.creatures.append(removed)
+		sim.add_native_vitals(removed)
 		var restored:Dictionary=pipeline.snapshot()
 		if restored.entityPublication.added!=[removed.uuid] or restored.creatures[-1].health!=removed.health:
 			push_error("native entity addition delta")

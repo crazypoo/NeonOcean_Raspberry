@@ -291,6 +291,18 @@ int main(){
   assert(std::abs(env_m.values[7]-0.15)<1e-12&&std::abs(env_m.values[9]-0.6)<1e-12&&std::abs(env_m.values[16]-0.85)<1e-12);
   assert(std::abs(env_w.total-(12+0.15*WaterState::scale))<1e-12);
   assert(!digest_water_transaction(env_v,env_m,env_w,"first",env_open,env_ledger,21,12,0,env_receipt));
+  VitalState dirty_v;
+  assert(dirty_v.sync(vital_ids,phys_input,1,14));
+  auto dirty_base=dirty_v.dirty_reset();
+  VitalState::DirtyDelta dirty;
+  assert(dirty_v.dirty_collect(dirty_base,dirty)&&dirty.added.size()==1&&dirty.masks[0]==0x3fff);
+  dirty_base=dirty.revision;
+  assert(dirty_v.commit("first",1,90,0,-1,0)==89);
+  assert(dirty_v.phys_set("first",3,2,1)==1);
+  assert(dirty_v.dirty_collect(dirty_base,dirty)&&dirty.changed.size()==1&&dirty.masks[0]==((1<<5)|(1<<11)));
+  assert(dirty.values[5]==89&&!dirty_v.dirty_collect(dirty_base,dirty));
+  assert(dirty_v.dirty_collect(dirty.revision,dirty)&&dirty.changed.empty());
+  assert(dirty_v.remove("first")&&dirty_v.dirty_collect(dirty.revision,dirty)&&dirty.removed.size()==1);
   for(int i=0;i<26;++i){auto v=desired(i,80,2,1,4);assert(std::isfinite(v.x)&&std::isfinite(v.y));}
   assert(desired(coral,80,2,1,4).x==0);
   std::puts("native scalar/SIMD kernel: PASS");

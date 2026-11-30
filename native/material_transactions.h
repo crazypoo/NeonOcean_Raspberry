@@ -14,7 +14,8 @@ inline bool commit_phys_ledger(VitalState &v,MaterialState &m,const std::string 
         closing[i]+=increments[i];
         if(!std::isfinite(closing[i]))return false;
     }
-    v.rows.at(id).physiology=after;m.values=closing;
+    if(!v.phys_commit(id,before,after))return false;
+    m.values=closing;
     return true;
 }
 struct DigestionReceipt {double portion=0,gain=0,mineral=0;VitalState::Physiology phys{};};

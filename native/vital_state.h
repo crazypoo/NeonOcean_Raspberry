@@ -4,6 +4,10 @@
 #include <cmath>
 #include <map>
 #include <string>
+#include <set>
+#include <vector>
+#include <cstdint>
+#include <limits>
 namespace neon {
 // The four living-condition fields have one native write owner.
 // A script dictionary retains the synchronous compatibility read view.
@@ -16,9 +20,19 @@ struct VitalState {
         bool has_motion=false;
         std::array<double,6> physiology{};
         bool has_physiology=false;
+        uint32_t dirty=0x3fff;
+        bool added=true;
     };
     std::map<std::string,Resident> rows;
     bool ready=false;
+    int64_t dirty_revision=0;
+    std::set<std::string> removed;
+    struct DirtyDelta {
+        int64_t base=-1,revision=-1;
+        std::vector<std::string> added,removed,changed;
+        std::vector<int32_t> masks;
+        std::vector<double> values;
+    };
     static bool valid(const Row &r){
         for(double x:r)if(!std::isfinite(x)||x<0||x>100)return false;
         return true;
@@ -38,13 +52,15 @@ struct VitalState {
             if(width==10||width==14){std::copy_n(values+i*width+width-6,6,r.physiology.begin());r.has_physiology=true;}
             if(ids[i].empty()||ids[i].size()>128||!valid(r.vital)||(r.has_motion&&!valid_motion(r.motion))||(r.has_physiology&&!valid_phys(r.physiology))||!next.emplace(ids[i],r).second)return false;
         }
-        rows.swap(next);ready=true;return true;
+        rows.swap(next);ready=true;dirty_reset();return true;
     }
-    void clear(){rows.clear();ready=false;}
+    void clear(){rows.clear();ready=false;dirty_reset();}
     bool add(const std::string &id,const Row &row,const Row *motion=nullptr,const Physiology *phys=nullptr){
         if(!ready||rows.size()>=100||id.empty()||id.size()>128||!valid(row)||(motion&&!valid_motion(*motion))||(phys&&!valid_phys(*phys)))return false;
         Resident r{};r.vital=row;if(motion){r.motion=*motion;r.has_motion=true;}if(phys){r.physiology=*phys;r.has_physiology=true;}
-        return rows.emplace(id,r).second;
+        if(!rows.emplace(id,r).second)return false;
+        if(removed.erase(id))rows.at(id).added=false;
+        return true;
     }
     bool motion_read(const std::string &id,const Row &expected,Row &out)const{
         if(!ready)return false;
@@ -55,7 +71,9 @@ struct VitalState {
     bool motion_commit(const std::string &id,const Row &expected,const Row &next){
         Row opening{};
         if(!motion_read(id,expected,opening)||!valid_motion(next))return false;
-        rows.at(id).motion=next;return true;
+        auto &r=rows.at(id);
+        for(int i=0;i<4;++i)if(opening[i]!=next[i])r.dirty|=1u<<i;
+        r.motion=next;return true;
     }
     // Export from committed rows, never import the presentation read view.
     bool export_rows(const std::string *ids,int n,double *out,int width)const{
@@ -80,7 +98,9 @@ struct VitalState {
     bool phys_commit(const std::string &id,const Physiology &expected,const Physiology &next){
         Physiology current{};
         if(!phys_read(id,current)||current!=expected||!valid_phys(next))return false;
-        rows.at(id).physiology=next;return true;
+        auto &r=rows.at(id);
+        for(int i=0;i<6;++i)if(current[i]!=next[i])r.dirty|=1u<<(i+8);
+        r.physiology=next;return true;
     }
     double phys_set(const std::string &id,int field,double expected,double next){
         Physiology current{};
@@ -89,7 +109,37 @@ struct VitalState {
         return phys_commit(id,current,updated)?next:-1;
     }
     void phys_clear(){for(auto &entry:rows)entry.second.has_physiology=false;}
-    bool remove(const std::string &id){return ready&&rows.erase(id)==1;}
+    bool remove(const std::string &id){
+        if(!ready)return false;
+        auto it=rows.find(id);if(it==rows.end())return false;
+        if(!it->second.added)removed.insert(id);
+        rows.erase(it);return true;
+    }
+    int64_t dirty_reset(){
+        if(dirty_revision==std::numeric_limits<int64_t>::max())return -1;
+        removed.clear();
+        for(auto &entry:rows){entry.second.added=true;entry.second.dirty=0x3fff;}
+        return ++dirty_revision;
+    }
+    // One render consumer. No second numerical table and no comparison to
+    // previous published rows. Coalesces writes until the next worker fence.
+    bool dirty_collect(int64_t expected,DirtyDelta &out){
+        if(!ready||expected!=dirty_revision||dirty_revision==std::numeric_limits<int64_t>::max())return false;
+        DirtyDelta next;next.base=expected;
+        for(const auto &entry:rows){
+            const auto &r=entry.second;
+            if(!r.has_motion)return false;
+            if(r.added)next.added.push_back(entry.first);
+            if(r.dirty){
+                next.changed.push_back(entry.first);next.masks.push_back(int32_t(r.dirty));
+                next.values.insert(next.values.end(),r.motion.begin(),r.motion.end());
+                next.values.insert(next.values.end(),r.vital.begin(),r.vital.end());
+            }
+        }
+        next.removed.assign(removed.begin(),removed.end());
+        for(auto &entry:rows){entry.second.added=false;entry.second.dirty=0;}
+        removed.clear();next.revision=++dirty_revision;out=std::move(next);return true;
+    }
     // op 0: signed adjustment; op 1: injury with non-healing floor;
     // op 2: protection minimum; op 3: explicit validated replacement.
     static double transition(double before,int op,double amount,double floor){
@@ -108,6 +158,7 @@ struct VitalState {
         if(it==rows.end()||it->second.vital[field]!=expected)return -1;
         const double next=transition(it->second.vital[field],op,amount,floor);
         if(next<0||!std::isfinite(next))return -1;
+        if(it->second.vital[field]!=next)it->second.dirty|=1u<<(field+4);
         it->second.vital[field]=next;return next;
     }
 };

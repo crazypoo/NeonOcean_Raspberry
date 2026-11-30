@@ -67,6 +67,8 @@ protected:
         ClassDB::bind_method(D_METHOD("owner_sync","sites","owners"),&NeonMotionKernel::owner_sync);
         ClassDB::bind_method(D_METHOD("owner_commit","site","expected","desired"),&NeonMotionKernel::owner_commit);
         ClassDB::bind_method(D_METHOD("owner_clear"),&NeonMotionKernel::owner_clear);
+        ClassDB::bind_method(D_METHOD("vital_dirty_reset"),&NeonMotionKernel::vital_dirty_reset);
+        ClassDB::bind_method(D_METHOD("vital_dirty_collect","revision"),&NeonMotionKernel::vital_dirty_collect);
         ClassDB::bind_method(D_METHOD("entity_reset"),&NeonMotionKernel::entity_reset);
         ClassDB::bind_method(D_METHOD("entity_publish","revision","ids","rows"),&NeonMotionKernel::entity_publish);
         ClassDB::bind_method(D_METHOD("entity_publish_residents","revision","ids","ages"),&NeonMotionKernel::entity_publish_residents);
@@ -280,6 +282,19 @@ public:
         return identities.owner_commit(native_id(site),native_id(expected),native_id(desired));
     }
     void owner_clear(){identities.clear_owners();}
+    int64_t vital_dirty_reset(){return vitals.dirty_reset();}
+    Dictionary vital_dirty_collect(int64_t revision){
+        Dictionary out;neon::VitalState::DirtyDelta delta;
+        if(!vitals.dirty_collect(revision,delta))return out;
+        PackedStringArray added,removed,changed;PackedInt32Array masks;PackedFloat64Array values;
+        for(const auto &id:delta.added)added.append(String::utf8(id.data(),id.size()));
+        for(const auto &id:delta.removed)removed.append(String::utf8(id.data(),id.size()));
+        for(const auto &id:delta.changed)changed.append(String::utf8(id.data(),id.size()));
+        for(int32_t mask:delta.masks)masks.append(mask);
+        values.resize(delta.values.size());std::copy(delta.values.begin(),delta.values.end(),values.ptrw());
+        out["base"]=delta.base;out["revision"]=delta.revision;out["added"]=added;out["removed"]=removed;out["changed"]=changed;out["rows"]=values;out["masks"]=masks;
+        return out;
+    }
     int64_t entity_reset(){return publication.clear();}
     PackedFloat64Array resident_numeric_checkpoint(const PackedStringArray &ids)const{
         PackedFloat64Array out;

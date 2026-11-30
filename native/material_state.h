@@ -36,7 +36,7 @@ inline bool nursing_transfer(VitalState &vitals,MaterialState &material,const st
     const double debit=material.values[2]+mass,credit=material.values[1]+mass;
     if(!VitalState::valid_phys(next_a)||!VitalState::valid_phys(next_b)||!std::isfinite(debit)||!std::isfinite(credit))return false;
     // No callbacks or fallible validation between these writes.
-    vitals.rows.at(mother).physiology=next_a;vitals.rows.at(calf).physiology=next_b;
+    vitals.phys_commit(mother,a,next_a);vitals.phys_commit(calf,b,next_b);
     material.values[2]=debit;material.values[1]=credit;
     receipt[0]=next_a[2];receipt[1]=next_a[3];receipt[2]=next_b[2];receipt[3]=next_b[3];receipt[4]=debit;receipt[5]=credit;
     return true;

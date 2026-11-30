@@ -14,6 +14,7 @@ var completed_steps:=0
 var elapsed_us:=0
 var entity_kernel=null
 var entity_revision:int=-1
+var entity_dirty_mode:=false
 var entity_rows:Dictionary={}
 var entity_ids:=PackedStringArray()
 var entity_input:=PackedFloat64Array()
@@ -52,13 +53,25 @@ func publish_entities() -> bool:
 	var kernel=sim.native_motion.kernel
 	if not kernel.has_method("entity_publish") or not kernel.has_method("entity_reset"):
 		return false
-	if entity_kernel!=kernel or entity_revision<0:
+	var use_dirty:bool=sim.resident_motion_enabled and sim.vitals_kernel==kernel and kernel.has_method("vital_dirty_collect") and kernel.has_method("vital_dirty_reset")
+	if entity_kernel!=kernel or entity_revision<0 or entity_dirty_mode!=use_dirty:
 		entity_kernel=kernel
-		entity_revision=kernel.entity_reset()
+		entity_dirty_mode=use_dirty
+		entity_revision=kernel.vital_dirty_reset() if use_dirty else kernel.entity_reset()
 		entity_rows.clear()
 	entity_ids.resize(sim.creatures.size())
 	var delta:Dictionary={}
-	if sim.resident_motion_enabled and sim.vitals_kernel==kernel and kernel.has_method("entity_publish_residents"):
+	if use_dirty:
+		for i in range(sim.creatures.size()):
+			entity_ids[i]=str(sim.creatures[i].uuid)
+		delta=kernel.vital_dirty_collect(entity_revision)
+		if delta.is_empty():
+			# Invalidate and request a full native baseline next fence. Never
+			# apply a legacy revision to the dirty consumer.
+			entity_revision=-1
+			entity_rows.clear()
+			return false
+	elif sim.resident_motion_enabled and sim.vitals_kernel==kernel and kernel.has_method("entity_publish_residents"):
 		entity_ages.resize(sim.creatures.size()*2)
 		for i in range(sim.creatures.size()):
 			var c:Dictionary=sim.creatures[i]
@@ -99,7 +112,9 @@ func consume_entity_delta(delta:Dictionary) -> bool:
 	var added:PackedStringArray=delta.get("added",PackedStringArray())
 	var removed:PackedStringArray=delta.get("removed",PackedStringArray())
 	var rows:PackedFloat64Array=delta.get("rows",PackedFloat64Array())
-	if rows.size()!=changed.size()*10:
+	var width:int=8 if entity_dirty_mode else 10
+	var masks:PackedInt32Array=delta.get("masks",PackedInt32Array())
+	if rows.size()!=changed.size()*width or (entity_dirty_mode and masks.size()!=changed.size()):
 		return false
 	# Validate membership and unique changes before applying anything.
 	var expected:Dictionary={}
@@ -134,9 +149,9 @@ func consume_entity_delta(delta:Dictionary) -> bool:
 	for uid in removed:
 		entity_rows.erase(uid)
 	for i in range(changed.size()):
-		entity_rows[changed[i]]=rows.slice(i*10,(i+1)*10)
+		entity_rows[changed[i]]=rows.slice(i*width,(i+1)*width)
 	entity_revision=next
-	entity_changes={"revision":next,"added":Array(added),"removed":Array(removed),"changed":Array(changed)}
+	entity_changes={"revision":next,"added":Array(added),"removed":Array(removed),"changed":Array(changed),"fieldMasks":Array(masks)}
 	return true
 
 func snapshot(reuse: Dictionary={}) -> Dictionary:
@@ -151,16 +166,16 @@ func snapshot(reuse: Dictionary={}) -> Dictionary:
 		var d: Dictionary=creatures[i] if i<old_size else {"spec":{},"genome":{}}
 		d.uuid=c.uuid
 		var row:PackedFloat64Array=entity_rows.get(str(c.uuid),PackedFloat64Array()) if native_publication else PackedFloat64Array()
-		d.pos=Vector2(row[0],row[1]) if row.size()==10 else c.pos
+		d.pos=Vector2(row[0],row[1]) if row.size()>=8 else c.pos
 		d.dir=c.dir
 		d.phase=c.phase
 		d.age_seconds=row[8] if row.size()==10 else c.age_seconds
 		# These values share the same detached revision as position and age.
-		d.vel=Vector2(row[2],row[3]) if row.size()==10 else c.vel
-		d.health=row[4] if row.size()==10 else c.health
-		d.energy=row[5] if row.size()==10 else c.energy
-		d.stress=row[6] if row.size()==10 else c.stress
-		d.satiety=row[7] if row.size()==10 else c.satiety
+		d.vel=Vector2(row[2],row[3]) if row.size()>=8 else c.vel
+		d.health=row[4] if row.size()>=8 else c.health
+		d.energy=row[5] if row.size()>=8 else c.energy
+		d.stress=row[6] if row.size()>=8 else c.stress
+		d.satiety=row[7] if row.size()>=8 else c.satiety
 		d.companion_seconds=row[9] if row.size()==10 else c.get("companion_seconds",0.0)
 		d.action=c.action
 		d.brooding=c.brooding
