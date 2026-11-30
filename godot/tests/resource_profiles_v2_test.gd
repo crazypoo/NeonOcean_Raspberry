@@ -97,7 +97,35 @@ func respiration_case() -> void:
 	check(not h.air_enabled(fish),"water respiration never forces ascent")
 	check(is_equal_approx(h.water_oxygen_min(fish),55.0),"signed oxygen tolerance")
 	check(h.local_assessment(fish,[20.0,30.0],300.0,25.0,35.0,50.0,1.0).risks.has("low_oxygen"),"water oxygen threshold used")
+func nursery_scene_case() -> void:
+	var h=Habitat.new()
+	check(h.configure("indian_deep"),"deep nursery fixture")
+	var fish={"id":"authored_deep_fish","shape":"fish","min_y":35.0,"max_y":690.0,"habitat":{"biomes":["indian_deep"],"temperatureC":[2,10],"salinityPSU":[30,40],"depthMeters":[200,11000]},"reproduction":{"kind":"egg","habitat":"deep","offspring":[1,2],"parentalCare":0.7,"singleEpisode":false,"protandry":false,"seasonMask":5,"eggIncubation":"father"}}
+	check(h.nursery_for(fish,"deep"),"signed mobile egg layer can use deep nursery")
+	var site:Vector2=h.nursery_target("deep",fish)
+	check(h.depth(site.y)>=200.0 and h.at_nursery({"spec":fish,"pos":site},"deep"),"actual deep site and arrival agree")
+	check(not h.at_nursery({"spec":fish,"pos":site+Vector2(100,0)},"deep"),"no remote laying")
+	var fresh:Dictionary=fish.duplicate(true)
+	fresh.reproduction.habitat="freshwater"
+	fresh.habitat.salinityPSU=[0.0,0.5]
+	check(not h.nursery_for(fresh,"freshwater"),"ocean does not fabricate freshwater nursery")
+	check(h.configure("pacific_reef"),"shore fixture")
+	var turtle={"id":"authored_turtle","shape":"turtle","reproduction":{"kind":"egg","habitat":"shore"}}
+	check(h.nursery_for(turtle,"shore"),"authored platform egg layer")
+	check(not h.nursery_for(fish,"deep"),"mismatched region cannot use deep nursery")
+	var policy={"lightFactor":1.1,"currentFactor":0.8,"reefGrowthFactor":1.5,"sedimentTrapFactor":1.2,"vegetationGrowthFactor":1.1,"erosionFactor":0.7,"primaryProductionFactor":1.2,"recyclingFactor":0.9,"foodWebFactor":1.1}
+	h.set_scene_ecology(policy)
+	check(is_equal_approx(h.scene_factor("reefGrowthFactor"),1.5) and is_equal_approx(h.scene_factor("foodWebFactor"),1.1),"scene factors applied")
+	var before:Dictionary=h.bed.state()
+	h.set_scene_ecology({})
+	check(is_equal_approx(h.scene_factor("foodWebFactor"),1.0),"V1 scene resets modifiers")
+	check(h.bed.state()==before,"scene change retains mineral pools")
+	var bad:Dictionary=policy.duplicate(true)
+	bad.foodWebFactor=2
+	h.set_scene_ecology(bad)
+	check(h.scene_ecology.is_empty(),"reject unbounded scene policy")
 func _initialize() -> void:
+	nursery_scene_case()
 	respiration_case()
 	social_organization_case()
 	var sim=Sim.new()
