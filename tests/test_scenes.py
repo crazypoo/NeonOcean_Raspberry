@@ -64,6 +64,7 @@ class SceneTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.scenes.command({"op":"population_remove","speciesId":"orca","uuid":"bad","revision":0,"request":"00000000-0000-4000-8000-000000000001"})
         self.assertTrue(self.scenes.command({"op":"population_add","speciesId":"orca","count":1,"revision":0,"request":"00000000-0000-4000-8000-000000000001"})["ok"])
+        self.assertEqual(self.scenes.command({"op":"population_add","speciesId":"untrusted_fish","count":1,"revision":0,"request":"00000000-0000-4000-8000-000000000002"})["error"],"species_unavailable")
         self.assertEqual(self.scenes.state["revision"],0)
         self.assertEqual(len(engine.calls),3)
         policy={"op":"population_policy","policy":"free","revision":1,"request":"00000000-0000-4000-8000-000000000002"}

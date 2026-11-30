@@ -148,6 +148,13 @@ class Scenes:
                     return dict(original,ok=False,error="receipt_unknown")
                 return dict(receipt["reply"],**original)
             try:
+                if op=="population_add" and cmd["speciesId"] not in BUILTINS:
+                    # A renderer polls the registry asynchronously. Check the
+                    # durable active version before admitting any custom animal.
+                    item=Registry(self.ota_root).read()["species"].get(cmd["speciesId"]) if self.ota_root else None
+                    if not item or item.get("active") is None:
+                        return {"ok":False,"error":"species_unavailable"}
+                    cmd=dict(cmd,resourceVersion=item["active"])
                 if context is not None and mutation:
                     if not isinstance(owner,str) or not owner:
                         raise ValueError("owner identity required")

@@ -23,7 +23,9 @@ func _initialize() -> void:
 	var ok: bool = sim.creatures.size() == original_count and catalog.revision == 1
 	var loaded:Dictionary=sim.population_catalog("","rainbow_fish")
 	ok=ok and loaded.species.size()==1 and loaded.species[0].engineLoaded
-	var added:Dictionary=sim.population_mutate({"op":"population_add","speciesId":"rainbow_fish","count":4,"revision":sim.population_revision,"request":"00000000-0000-4000-8000-000000000001"})
+	var stale:Dictionary=sim.population_mutate({"op":"population_add","speciesId":"rainbow_fish","count":4,"revision":sim.population_revision,"request":"00000000-0000-4000-8000-000000000001","resourceVersion":"2.0.0"})
+	ok=ok and not stale.ok and stale.error=="catalog_unavailable"
+	var added:Dictionary=sim.population_mutate({"op":"population_add","speciesId":"rainbow_fish","count":4,"revision":sim.population_revision,"request":"00000000-0000-4000-8000-000000000001","resourceVersion":"1.0.0"})
 	ok=ok and added.ok and sim.creatures.size()==original_count+4
 	if not ok:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(catalog.path))

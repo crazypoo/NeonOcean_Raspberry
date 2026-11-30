@@ -559,6 +559,7 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 	var fingerprint:Dictionary=cmd.duplicate(true)
 	fingerprint.erase("token")
 	fingerprint.erase("id")
+	fingerprint.erase("resourceVersion") # server-side admission fence, not user intent
 	fingerprint.revision=int(rev)
 	if fingerprint.has("worldEpoch"):
 		fingerprint.worldEpoch=int(fingerprint.worldEpoch)
@@ -586,6 +587,8 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 		if int(amount)>life.available(self):
 			return {"ok":false,"error":"capacity_full"}
 		var spec:Dictionary=definitions[sid]
+		if cmd.has("resourceVersion") and spec.get("resourceVersion")!=cmd.resourceVersion:
+			return {"ok":false,"error":"catalog_unavailable"}
 		var placements:Array[Vector2]=[]
 		var directions:Array[float]=[]
 		var random_state:int=rng.state
