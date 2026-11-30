@@ -71,7 +71,7 @@ func valid(scene: Variant) -> bool:
 	for k in ["visual","environment","rules","population"]:
 		if not scene.get(k) is Dictionary:
 			return false
-	return scene.get("id") is String and scene.get("decorations") is Array and scene.get("schemaVersion")==1
+	return scene.get("id") is String and scene.get("decorations") is Array and (scene.get("schemaVersion")==1 or (scene.get("schemaVersion")==2 and sim.ecology.habitat.valid_scene_ecology(scene.get("ecology"))))
 
 func refresh() -> void:
 	catalog=presets.duplicate(true)
@@ -122,6 +122,8 @@ func refresh() -> void:
 	else:
 		active=scene.duplicate(true)
 		visual=active.visual
+	# Actual activated scene only; preview must never change ecology.
+	sim.ecology.habitat.set_scene_ecology(active.get("ecology",{}))
 	var p: Dictionary=state.get("preview",{})
 	var next_preview: Dictionary={}
 	if float(p.get("until",0))>Time.get_unix_time_from_system() and valid(p.get("scene")) and manual_id.is_empty():
@@ -157,11 +159,12 @@ func apply(scene: Dictionary) -> void:
 	visual=active.visual
 	var e: Dictionary=active.environment
 	var r: Dictionary=active.rules
-	sim.current=Vector2(float(e.currentX),float(e.currentY))
+	sim.ecology.habitat.set_scene_ecology(active.get("ecology",{}))
+	sim.current=Vector2(float(e.currentX),float(e.currentY))*sim.ecology.habitat.scene_factor("currentFactor")
 	sim.ecology.temperature=float(e.temperature)
 	sim.ecology.salinity=float(e.salinity)
 	sim.ecology.aeration=float(e.aeration)
-	sim.ecology.light=float(e.light)
+	sim.ecology.light=clampf(float(e.light)*sim.ecology.habitat.scene_factor("lightFactor"),0.0,1.0)
 	apply_life_mode(r)
 	sim.ecology.predation_enabled=r.predation
 	sim.ecology.lethal_predation=r.lethal
