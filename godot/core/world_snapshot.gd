@@ -471,9 +471,27 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 	if not sim.ecology.balance.restore_oxygen(data.get("balance",{}).get("oxygenFlow"),float(sim.ecology.oxygen)):
 		return false
 	var body_total:=0.0
+	var balance_data:Dictionary=data.get("balance",{})
+	var recorded_masses:Variant=balance_data.get("bodyShadowMasses")
+	var has_mass_index:bool=balance_data.has("bodyShadowMasses")
+	if has_mass_index and (not recorded_masses is Dictionary or recorded_masses.size()!=sim.creatures.size() or not balance_data.has("bodyShadowCurrent") or not balance_data.get("bodyShadow") is Dictionary):
+		return false
 	for c in sim.creatures:
-		body_total+=sim.ecology.Balance.structural_mass(c)
-	if not sim.ecology.balance.body_shadow.restore(data.get("balance",{}).get("bodyShadow"),body_total):
+		var mass:float=sim.ecology.Balance.structural_mass(c)
+		if not finite_range(mass,0.0,10000.0):
+			return false
+		# Freeze legacy fallback at the measured opening, not a future age stage.
+		if has_mass_index:
+			var recorded:Variant=recorded_masses.get(c.uuid)
+			if not finite_range(recorded,0.0,10000.0) or absf(float(recorded)-mass)>maxf(1e-8,mass*1e-12):
+				return false
+		c.structural_mass=mass
+		body_total+=mass
+	if has_mass_index:
+		var recorded_total:Variant=balance_data.get("bodyShadowCurrent")
+		if not finite_range(recorded_total,0.0,1000000.0) or absf(float(recorded_total)-body_total)>maxf(1e-8,body_total*1e-12):
+			return false
+	if not sim.ecology.balance.body_shadow.restore(balance_data.get("bodyShadow"),body_total):
 		return false
 	var material:Variant=data.get("balance",{}).get("materialLedger")
 	if not sim.ecology.balance.material.restore(material,sim.creatures,float(sim.ecology.nutrients),sim.ecology.balance.stock_total(),sim.ecology.waste_total()):
