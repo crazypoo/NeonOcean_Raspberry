@@ -395,6 +395,9 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 		for c in sim.creatures:
 			if profile_version<3 or not Life.V3_IDS.has(str(c.spec.get("id",""))):
 				Life.migrate_real_age(c)
+	# Derived phase is never trusted from disk; old schema-1 snapshots work.
+	for c in sim.creatures:
+		c.growth_phase=Life.growth_stage(c)
 	apply_fields(sim.ecology,e,ECO_FIELDS)
 	apply_fields(sim.ecology.territory,t,TERRITORY_FIELDS)
 	sim.ecology.social.relations=decode(data.social.relations)
