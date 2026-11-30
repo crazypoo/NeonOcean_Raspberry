@@ -117,6 +117,8 @@ func science_reproduction_case() -> void:
 		var c:Dictionary={"spec":sim.bundled_region_specs[sid]}
 		check(Life.reproductive_strategy(c).begins_with("aplacental") and Life.reproductive_policy(c)[0]=="live","aplacental carrier contract "+sid)
 	var penguin:Dictionary={"spec":sim.bundled_region_specs["emperor_penguin"]}
+	check(Life.reproduction_evidence(penguin)=="source_context","documented reproduction context")
+	check(Life.reproduction_evidence({"spec":{"id":"unreviewed_custom"}})=="game_approximation","unknown evidence remains approximate")
 	var eco=sim.ecology
 	check(eco.habitat.configure("southern_ice"),"season habitat")
 	eco.habitat.clock=0.0

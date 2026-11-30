@@ -40,7 +40,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "shark": {
       "kind": "representative",
@@ -89,7 +102,20 @@
         "antarctic_squid"
       ],
       "stageDietGroup": "direct_development",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "orca": {
       "kind": "species",
@@ -138,7 +164,20 @@
       "milkDependencySource": "https://www.fisheries.noaa.gov/species/killer-whale/management",
       "nursingEndDays": 540,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Mixed transfer cap decreases linearly from 0.75 to zero; equal cutoff denotes abrupt transition. Not a measured diet fraction."
+      "nursingTransitionNote": "Mixed transfer cap decreases linearly from 0.75 to zero; equal cutoff denotes abrupt transition. Not a measured diet fraction.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "blue_whale": {
       "kind": "species",
@@ -183,7 +222,20 @@
       "milkDependencySource": "https://www.fisheries.noaa.gov/species/blue-whale/science?page=0",
       "nursingEndDays": 210,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Mixed transfer cap decreases linearly from 0.75 to zero; equal cutoff denotes abrupt transition. Not a measured diet fraction."
+      "nursingTransitionNote": "Mixed transfer cap decreases linearly from 0.75 to zero; equal cutoff denotes abrupt transition. Not a measured diet fraction.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "source_context",
+        "source": "https://www.fisheries.noaa.gov/species/blue-whale/science?page=0",
+        "note": "Seasonal migration and reproduction context; no stock-specific route or rate asserted."
+      }
     },
     "dolphin": {
       "kind": "representative",
@@ -238,7 +290,20 @@
       "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
       "nursingEndDays": 365,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "seal": {
       "kind": "representative",
@@ -296,7 +361,20 @@
       "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
       "nursingEndDays": 21,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "shore",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "squid": {
       "kind": "representative",
@@ -350,7 +428,20 @@
         "capelin"
       ],
       "stageDietGroup": "cephalopod_juvenile",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "shrimp": {
       "kind": "representative",
@@ -392,7 +483,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "crustacean_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "jellyfish": {
       "kind": "representative",
@@ -433,7 +537,20 @@
         "crystal_krill"
       ],
       "stageDietGroup": "cnidarian_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          3
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "clownfish": {
       "kind": "representative",
@@ -472,7 +589,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "sexChange": "protandry",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "seahorse": {
       "kind": "representative",
@@ -512,7 +642,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "male_brood",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "octopus": {
       "kind": "representative",
@@ -561,7 +704,20 @@
         "neon_fish"
       ],
       "stageDietGroup": "cephalopod_juvenile",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          4
+        ],
+        "singleEpisode": true,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "krill": {
       "kind": "representative",
@@ -599,7 +755,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "plankton_grazer",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          3
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "crab": {
       "kind": "representative",
@@ -641,7 +810,20 @@
         "atlantic_sea_scallop"
       ],
       "stageDietGroup": "benthic_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "hermit_crab": {
       "kind": "representative",
@@ -684,7 +866,20 @@
         "kelp"
       ],
       "stageDietGroup": "benthic_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          3
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "sea_turtle": {
       "kind": "representative",
@@ -724,7 +919,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "reptile_juvenile",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "shore",
+        "offspringProxy": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "coral": {
       "kind": "representative",
@@ -764,7 +972,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "cnidarian_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "bud",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "sea_anemone": {
       "kind": "representative",
@@ -804,7 +1025,20 @@
         "northern_shrimp"
       ],
       "stageDietGroup": "cnidarian_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "bud",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "starfish": {
       "kind": "representative",
@@ -843,7 +1077,20 @@
         "atlantic_sea_scallop"
       ],
       "stageDietGroup": "benthic_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          3
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "sea_snail": {
       "kind": "representative",
@@ -885,7 +1132,20 @@
         "kelp"
       ],
       "stageDietGroup": "benthic_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          3
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "seaweed": {
       "kind": "functional_group",
@@ -914,7 +1174,20 @@
       "subadultStocks": [],
       "subadultExtraPrey": [],
       "stageDietGroup": "producer",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "bud",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "phytoplankton": {
       "kind": "functional_group",
@@ -943,7 +1216,20 @@
       "subadultStocks": [],
       "subadultExtraPrey": [],
       "stageDietGroup": "producer",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "bud",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "zooplankton": {
       "kind": "functional_group",
@@ -981,7 +1267,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "plankton_grazer",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          3
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "humpback_whale": {
       "kind": "species",
@@ -1030,7 +1329,20 @@
       "milkDependencySource": "https://www.fisheries.noaa.gov/species/humpback-whale",
       "nursingEndDays": 365,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Mixed transfer cap decreases linearly from 0.75 to zero; equal cutoff denotes abrupt transition. Not a measured diet fraction."
+      "nursingTransitionNote": "Mixed transfer cap decreases linearly from 0.75 to zero; equal cutoff denotes abrupt transition. Not a measured diet fraction.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "pilot_whale": {
       "kind": "representative",
@@ -1085,7 +1397,20 @@
       "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
       "nursingEndDays": 730,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "sperm_whale": {
       "kind": "species",
@@ -1132,7 +1457,20 @@
       "milkDependencySource": "https://www.fisheries.noaa.gov/species/sperm-whale/science?page=0",
       "nursingEndDays": 730,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Mixed transfer cap decreases linearly from 0.75 to zero; equal cutoff denotes abrupt transition. Not a measured diet fraction."
+      "nursingTransitionNote": "Mixed transfer cap decreases linearly from 0.75 to zero; equal cutoff denotes abrupt transition. Not a measured diet fraction.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "source_context",
+        "source": "https://www.fisheries.noaa.gov/species/sperm-whale",
+        "note": "Species life history context; game gestation and litter settings are not measured parameters."
+      }
     },
     "giant_pacific_octopus": {
       "kind": "species",
@@ -1181,7 +1519,20 @@
         "neon_fish"
       ],
       "stageDietGroup": "cephalopod_juvenile",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          4
+        ],
+        "singleEpisode": true,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "hawaiian_monk_seal": {
       "kind": "species",
@@ -1225,7 +1576,20 @@
       "milkDependencySource": "https://www.fisheries.noaa.gov/pacific-islands/endangered-species-conservation/frequent-questions-hawaiian-monk-seal-mothers-and",
       "nursingEndDays": 42,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Mixed transfer cap decreases linearly from 0.75 to zero; equal cutoff denotes abrupt transition. Not a measured diet fraction."
+      "nursingTransitionNote": "Mixed transfer cap decreases linearly from 0.75 to zero; equal cutoff denotes abrupt transition. Not a measured diet fraction.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "shore",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "pacific_bluefin_tuna": {
       "kind": "species",
@@ -1270,7 +1634,20 @@
       "subadultExtraPrey": [
         "pacific_sardine",
         "capelin"
-      ]
+      ],
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "japanese_spider_crab": {
       "kind": "species",
@@ -1312,7 +1689,20 @@
         "atlantic_sea_scallop"
       ],
       "stageDietGroup": "benthic_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "atlantic_cod": {
       "kind": "species",
@@ -1355,7 +1745,20 @@
       ],
       "subadultExtraPrey": [
         "capelin"
-      ]
+      ],
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "atlantic_herring": {
       "kind": "species",
@@ -1395,7 +1798,20 @@
         "antarctic_krill",
         "crystal_krill"
       ],
-      "stageDietNote": "Juvenile herring consume copepods and other small organisms, and larger individuals use a broader prey spectrum. Game phase boundaries are not empirical length thresholds."
+      "stageDietNote": "Juvenile herring consume copepods and other small organisms, and larger individuals use a broader prey spectrum. Game phase boundaries are not empirical length thresholds.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "north_atlantic_right_whale": {
       "kind": "species",
@@ -1440,7 +1856,20 @@
       "milkDependencySource": "https://www.fisheries.noaa.gov/endangered-species-conservation/north-atlantic-right-whale-health-updates-2024",
       "nursingEndDays": 365,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "atlantic_goliath_grouper": {
       "kind": "species",
@@ -1494,7 +1923,20 @@
         "northern_shrimp"
       ],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "queen_conch": {
       "kind": "species",
@@ -1536,7 +1978,20 @@
         "kelp"
       ],
       "stageDietGroup": "benthic_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          3
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "indian_ocean_humpback_dolphin": {
       "kind": "species",
@@ -1591,7 +2046,20 @@
       "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
       "nursingEndDays": 365,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "seychelles_anemonefish": {
       "kind": "species",
@@ -1630,7 +2098,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "sexChange": "protandry",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "seagrass": {
       "kind": "functional_group",
@@ -1659,7 +2140,20 @@
       "subadultStocks": [],
       "subadultExtraPrey": [],
       "stageDietGroup": "producer",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "bud",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "beluga": {
       "kind": "species",
@@ -1705,7 +2199,20 @@
       "milkDependencySource": "https://www.fisheries.noaa.gov/species/beluga-whale",
       "nursingEndDays": 730,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Mixed transfer cap decreases linearly from 0.75 to zero; equal cutoff denotes abrupt transition. Not a measured diet fraction."
+      "nursingTransitionNote": "Mixed transfer cap decreases linearly from 0.75 to zero; equal cutoff denotes abrupt transition. Not a measured diet fraction.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "bowhead_whale": {
       "kind": "species",
@@ -1750,7 +2257,20 @@
       "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
       "nursingEndDays": 270,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "greenland_shark": {
       "kind": "species",
@@ -1798,7 +2318,20 @@
         "antarctic_squid"
       ],
       "stageDietGroup": "direct_development",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "unknown",
+        "offspringProxy": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "arctic_cod": {
       "kind": "species",
@@ -1838,7 +2371,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "ringed_seal": {
       "kind": "species",
@@ -1886,7 +2432,20 @@
       "milkDependencySource": "https://www.fisheries.noaa.gov/species/ringed-seal",
       "nursingEndDays": 42,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Mixed transfer cap decreases linearly from 0.75 to zero; equal cutoff denotes abrupt transition. Not a measured diet fraction."
+      "nursingTransitionNote": "Mixed transfer cap decreases linearly from 0.75 to zero; equal cutoff denotes abrupt transition. Not a measured diet fraction.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "ice",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "ice_algae": {
       "kind": "functional_group",
@@ -1915,7 +2474,20 @@
       "subadultStocks": [],
       "subadultExtraPrey": [],
       "stageDietGroup": "producer",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "bud",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "leopard_seal": {
       "kind": "species",
@@ -1974,7 +2546,20 @@
       "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
       "nursingEndDays": 28,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "ice",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "antarctic_silverfish": {
       "kind": "species",
@@ -2014,7 +2599,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "antarctic_krill": {
       "kind": "species",
@@ -2052,7 +2650,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "plankton_grazer",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          3
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "giant_squid": {
       "kind": "species",
@@ -2104,7 +2715,20 @@
         "capelin"
       ],
       "stageDietGroup": "cephalopod_juvenile",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "cold_water_coral": {
       "kind": "representative",
@@ -2144,7 +2768,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "cnidarian_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "bud",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "kelp": {
       "kind": "functional_group",
@@ -2173,7 +2810,20 @@
       "subadultStocks": [],
       "subadultExtraPrey": [],
       "stageDietGroup": "producer",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "bud",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "sea_otter": {
       "kind": "species",
@@ -2221,7 +2871,20 @@
       "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
       "nursingEndDays": 180,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "wolf_eel": {
       "kind": "species",
@@ -2260,7 +2923,20 @@
         "northern_shrimp"
       ],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "american_lobster": {
       "kind": "species",
@@ -2302,7 +2978,20 @@
         "atlantic_sea_scallop"
       ],
       "stageDietGroup": "benthic_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "dugong": {
       "kind": "species",
@@ -2343,7 +3032,20 @@
       "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
       "nursingEndDays": 365,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "west_indian_ocean_coelacanth": {
       "kind": "species",
@@ -2384,7 +3086,20 @@
         "giant_squid"
       ],
       "stageDietGroup": "direct_development",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "deep",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "source_context",
+        "source": "https://www.fisheries.noaa.gov/species/african-coelacanth",
+        "note": "Live young and prolonged gestation documented; deep reproduction remains unavailable."
+      }
     },
     "reef_manta_ray": {
       "kind": "species",
@@ -2422,7 +3137,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "direct_development",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "aplacental_histotrophy",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "source_context",
+        "source": "https://marinemegafauna.org/species/manta-rays/guide/reproduction",
+        "note": "Aplacental live birth with uterine nutrition; gameplay mass proxy."
+      }
     },
     "whale_shark": {
       "kind": "species",
@@ -2460,7 +3188,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "direct_development",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "aplacental_live_birth",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          3
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "source_context",
+        "source": "https://www.fisheries.noaa.gov/feature-story/eight-surprising-shark-facts",
+        "note": "Live birth evidence; simulated litter is deliberately capped, not real fecundity."
+      }
     },
     "narwhal": {
       "kind": "species",
@@ -2516,7 +3257,20 @@
       "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
       "nursingEndDays": 540,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "walrus": {
       "kind": "species",
@@ -2564,7 +3318,20 @@
       "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
       "nursingEndDays": 730,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "ice",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "emperor_penguin": {
       "kind": "species",
@@ -2616,7 +3383,20 @@
         "crystal_krill"
       ],
       "stageDietGroup": "seabird_dependent_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg_ice_seasonal",
+        "habitat": "ice",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "source_context",
+        "source": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/emperor-penguin/breeding-cycle/",
+        "note": "Male incubation and austral breeding; game calendar and handoff are coarse."
+      }
     },
     "adelie_penguin": {
       "kind": "species",
@@ -2668,7 +3448,20 @@
         "crystal_krill"
       ],
       "stageDietGroup": "seabird_dependent_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "shore",
+        "offspringProxy": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "crabeater_seal": {
       "kind": "species",
@@ -2711,7 +3504,20 @@
       "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
       "nursingEndDays": 21,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "ice",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "deep_sea_anglerfish": {
       "kind": "representative",
@@ -2765,7 +3571,20 @@
         "northern_shrimp"
       ],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "deep",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "deep_sea_brittle_star": {
       "kind": "representative",
@@ -2799,7 +3618,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "benthic_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "deep",
+        "offspringProxy": [
+          1,
+          3
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "sea_cucumber": {
       "kind": "representative",
@@ -2833,7 +3665,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "benthic_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          3
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "sea_urchin": {
       "kind": "representative",
@@ -2875,7 +3720,20 @@
         "kelp"
       ],
       "stageDietGroup": "benthic_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          3
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "garibaldi": {
       "kind": "species",
@@ -2915,7 +3773,20 @@
         "kelp"
       ],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "california_sheephead": {
       "kind": "species",
@@ -2954,7 +3825,20 @@
         "northern_shrimp"
       ],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "protogyny",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "pacific_halibut": {
       "kind": "species",
@@ -3000,7 +3884,20 @@
         "atlantic_herring",
         "capelin"
       ],
-      "stageDietNote": "Larvae use zooplankton and juveniles use small crustaceans and benthic organisms; fish become more important with growth. Visible prey are existing game proxies."
+      "stageDietNote": "Larvae use zooplankton and juveniles use small crustaceans and benthic organisms; fish become more important with growth. Visible prey are existing game proxies.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "chum_salmon": {
       "kind": "species",
@@ -3054,7 +3951,20 @@
         "northern_shrimp"
       ],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "freshwater",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": true,
+        "sexChange": "none_modeled",
+        "evidence": "source_context",
+        "source": "https://www.fisheries.noaa.gov/species/chum-salmon/seafood",
+        "note": "Freshwater spawning documented; marine-only world blocks conception."
+      }
     },
     "pacific_sardine": {
       "kind": "species",
@@ -3094,7 +4004,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "black_rockfish": {
       "kind": "species",
@@ -3148,7 +4071,20 @@
         "northern_shrimp"
       ],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          3
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "source_context",
+        "source": "https://www.fisheries.noaa.gov/alaska/science-data/rockfish-research-alaska",
+        "note": "Rockfish group live-bearing context, not a black-rockfish-specific parameter estimate."
+      }
     },
     "california_sea_lion": {
       "kind": "species",
@@ -3208,7 +4144,20 @@
       "milkDependencySource": "https://mmru.ubc.ca/2024/11/how-long-do-sea-lion-pups-rely-on-milk/",
       "nursingEndDays": 300,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "shore",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "pacific_white_sided_dolphin": {
       "kind": "species",
@@ -3265,7 +4214,20 @@
       "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
       "nursingEndDays": 365,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "crown_of_thorns": {
       "kind": "representative",
@@ -3301,7 +4263,20 @@
         "coral"
       ],
       "stageDietGroup": "benthic_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          3
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "giant_clam": {
       "kind": "representative",
@@ -3342,7 +4317,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "benthic_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "atlantic_mackerel": {
       "kind": "species",
@@ -3382,7 +4370,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "haddock": {
       "kind": "species",
@@ -3424,7 +4425,20 @@
         "giant_tiger_prawn",
         "northern_shrimp"
       ],
-      "stageDietNote": "Early juveniles use pelagic prey, including copepods; crustaceans increase during settlement. Existing adult graph lacks visible copepods, so zoo is a virtual stock only."
+      "stageDietNote": "Early juveniles use pelagic prey, including copepods; crustaceans increase during settlement. Existing adult graph lacks visible copepods, so zoo is a virtual stock only.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "european_hake": {
       "kind": "species",
@@ -3478,7 +4492,20 @@
         "northern_shrimp"
       ],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "atlantic_bluefin_tuna": {
       "kind": "species",
@@ -3524,7 +4551,20 @@
         "atlantic_herring",
         "atlantic_mackerel",
         "capelin"
-      ]
+      ],
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "harbor_porpoise": {
       "kind": "species",
@@ -3568,7 +4608,20 @@
       "milkDependencySource": "https://www.fisheries.noaa.gov/species/harbor-porpoise",
       "nursingEndDays": 365,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Mixed transfer cap decreases linearly from 0.75 to zero; equal cutoff denotes abrupt transition. Not a measured diet fraction."
+      "nursingTransitionNote": "Mixed transfer cap decreases linearly from 0.75 to zero; equal cutoff denotes abrupt transition. Not a measured diet fraction.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "gray_seal": {
       "kind": "species",
@@ -3628,7 +4681,20 @@
       "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
       "nursingEndDays": 18,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "shore",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "queen_angelfish": {
       "kind": "species",
@@ -3668,7 +4734,20 @@
         "kelp"
       ],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "stoplight_parrotfish": {
       "kind": "species",
@@ -3710,7 +4789,20 @@
         "kelp"
       ],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "caribbean_spiny_lobster": {
       "kind": "species",
@@ -3752,7 +4844,20 @@
         "atlantic_sea_scallop"
       ],
       "stageDietGroup": "benthic_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "atlantic_sea_scallop": {
       "kind": "species",
@@ -3793,7 +4898,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "benthic_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "powder_blue_tang": {
       "kind": "species",
@@ -3835,7 +4953,20 @@
         "kelp"
       ],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "regal_angelfish": {
       "kind": "species",
@@ -3875,7 +5006,20 @@
         "kelp"
       ],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "moorish_idol": {
       "kind": "species",
@@ -3915,7 +5059,20 @@
         "kelp"
       ],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "humphead_wrasse": {
       "kind": "species",
@@ -3954,7 +5111,20 @@
         "northern_shrimp"
       ],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "giant_trevally": {
       "kind": "species",
@@ -4008,7 +5178,20 @@
         "northern_shrimp"
       ],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "indian_mackerel": {
       "kind": "species",
@@ -4048,7 +5231,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "longnose_butterflyfish": {
       "kind": "representative",
@@ -4088,7 +5284,20 @@
         "kelp"
       ],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "indian_ocean_bottlenose": {
       "kind": "representative",
@@ -4145,7 +5354,20 @@
       "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
       "nursingEndDays": 365,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "tiger_shark": {
       "kind": "species",
@@ -4187,7 +5409,20 @@
         "pacific_bluefin_tuna",
         "atlantic_bluefin_tuna"
       ],
-      "stageDietNote": "Galapagos smaller tiger sharks predominantly consumed squid and pelagic fish; large sharks relied more on turtles. The game conservatively withholds large reptile/mammal prey until adult; prey IDs are existing proxies."
+      "stageDietNote": "Galapagos smaller tiger sharks predominantly consumed squid and pelagic fish; large sharks relied more on turtles. The game conservatively withholds large reptile/mammal prey until adult; prey IDs are existing proxies.",
+      "reproduction": {
+        "strategy": "aplacental_live_birth",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "source_context",
+        "source": "https://dlnr.hawaii.gov/sharks/about-sharks/mating-and-reproduction/",
+        "note": "Shark reproductive strategy context; game interval not a measured value."
+      }
     },
     "giant_tiger_prawn": {
       "kind": "species",
@@ -4228,7 +5463,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "crustacean_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "shorthorn_sculpin": {
       "kind": "species",
@@ -4282,7 +5530,20 @@
         "northern_shrimp"
       ],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "arctic_char": {
       "kind": "species",
@@ -4336,7 +5597,20 @@
         "northern_shrimp"
       ],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "freshwater",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "capelin": {
       "kind": "species",
@@ -4376,7 +5650,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "northern_shrimp": {
       "kind": "species",
@@ -4417,7 +5704,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "crustacean_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "bearded_seal": {
       "kind": "species",
@@ -4477,7 +5777,20 @@
       "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
       "nursingEndDays": 21,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "ice",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "harp_seal": {
       "kind": "species",
@@ -4537,7 +5850,20 @@
       "milkDependencySource": "https://www.fisheries.noaa.gov/species/harp-seal/science",
       "nursingEndDays": 12,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "ice",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "hooded_seal": {
       "kind": "species",
@@ -4597,7 +5923,20 @@
       "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
       "nursingEndDays": 4,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "ice",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "arctic_copepod": {
       "kind": "representative",
@@ -4635,7 +5974,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "plankton_grazer",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          3
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "weddell_seal": {
       "kind": "species",
@@ -4695,7 +6047,20 @@
       "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
       "nursingEndDays": 42,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "ice",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "southern_elephant_seal": {
       "kind": "species",
@@ -4754,7 +6119,20 @@
       "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
       "nursingEndDays": 23,
       "nursingTransitionEvidence": "game_approximation",
-      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition.",
+      "reproduction": {
+        "strategy": "live",
+        "habitat": "shore",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "chinstrap_penguin": {
       "kind": "species",
@@ -4806,7 +6184,20 @@
         "crystal_krill"
       ],
       "stageDietGroup": "seabird_dependent_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "shore",
+        "offspringProxy": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "source_context",
+        "source": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/chinstrap-penguin/",
+        "note": "Both parents incubate; existing generic shore-egg proxy does not model alternating care."
+      }
     },
     "gentoo_penguin": {
       "kind": "species",
@@ -4858,7 +6249,20 @@
         "crystal_krill"
       ],
       "stageDietGroup": "seabird_dependent_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "shore",
+        "offspringProxy": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "antarctic_toothfish": {
       "kind": "species",
@@ -4912,7 +6316,20 @@
         "northern_shrimp"
       ],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "mackerel_icefish": {
       "kind": "species",
@@ -4966,7 +6383,20 @@
         "northern_shrimp"
       ],
       "stageDietGroup": "fish_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          5
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "crystal_krill": {
       "kind": "species",
@@ -5004,7 +6434,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "plankton_grazer",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          3
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "antarctic_squid": {
       "kind": "representative",
@@ -5058,7 +6501,20 @@
         "capelin"
       ],
       "stageDietGroup": "cephalopod_juvenile",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "green_sea_turtle": {
       "kind": "species",
@@ -5096,7 +6552,20 @@
         "seaweed",
         "benthos"
       ],
-      "subadultExtraPrey": []
+      "subadultExtraPrey": [],
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "shore",
+        "offspringProxy": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "hawksbill_turtle": {
       "kind": "species",
@@ -5135,7 +6604,20 @@
         "sea_anemone"
       ],
       "stageDietGroup": "reptile_juvenile",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "shore",
+        "offspringProxy": [
+          2,
+          4
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "oceanic_manta": {
       "kind": "species",
@@ -5173,7 +6655,20 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "direct_development",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "aplacental_histotrophy",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          1
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "source_context",
+        "source": "https://www.fisheries.noaa.gov/species/giant-manta-ray",
+        "note": "Low reproductive output and live birth; not a measured game interval."
+      }
     },
     "moon_jelly": {
       "kind": "representative",
@@ -5214,7 +6709,20 @@
         "crystal_krill"
       ],
       "stageDietGroup": "cnidarian_development_proxy",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          3
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "common_octopus": {
       "kind": "representative",
@@ -5264,7 +6772,20 @@
         "neon_fish"
       ],
       "stageDietGroup": "cephalopod_juvenile",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "water",
+        "offspringProxy": [
+          2,
+          4
+        ],
+        "singleEpisode": true,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "tube_worm": {
       "kind": "representative",
@@ -5293,7 +6814,20 @@
       "subadultStocks": [],
       "subadultExtraPrey": [],
       "stageDietGroup": "unsupported_chemosymbiosis",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "egg",
+        "habitat": "deep",
+        "offspringProxy": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "marine_diatoms": {
       "kind": "functional_group",
@@ -5322,7 +6856,20 @@
       "subadultStocks": [],
       "subadultExtraPrey": [],
       "stageDietGroup": "producer",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "bud",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     },
     "marine_dinoflagellates": {
       "kind": "functional_group",
@@ -5351,7 +6898,20 @@
       "subadultStocks": [],
       "subadultExtraPrey": [],
       "stageDietGroup": "producer",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "reproduction": {
+        "strategy": "bud",
+        "habitat": "water",
+        "offspringProxy": [
+          1,
+          2
+        ],
+        "singleEpisode": false,
+        "sexChange": "none_modeled",
+        "evidence": "game_approximation",
+        "source": null,
+        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+      }
     }
   }
 }
