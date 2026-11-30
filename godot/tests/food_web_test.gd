@@ -21,6 +21,10 @@ func _initialize() -> void:
 	sim.setup(41,false)
 	sim.world_ready=true
 	check(Web.DIET.size()==120 and Web.REGIONS.size()==15,"species and regions")
+	check(not Web.allows({"id":"crown_of_thorns"},{"id":"cold_water_coral"}),"no cold-water coral diet for crown-of-thorns")
+	check(not Web.allows({"id":"sperm_whale"},{"id":"powder_blue_tang"}),"no shallow reef specialist prey for sperm whale")
+	check(Web.allows({"id":"crown_of_thorns"},{"id":"coral"}),"tropical coral diet retained")
+	check(Web.allows({"id":"humphead_wrasse"},{"id":"crown_of_thorns"}) and Web.region_pair("indian_reef",{"id":"humphead_wrasse"},{"id":"crown_of_thorns"}),"reef predator edge and regional membership")
 	var leopard:=create(sim,"leopard_seal",Vector2(500,300))
 	var penguin:=create(sim,"emperor_penguin",Vector2(510,300))
 	var crab_eater:=create(sim,"crabeater_seal",Vector2(530,300))
