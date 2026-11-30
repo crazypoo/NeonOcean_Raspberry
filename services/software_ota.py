@@ -42,11 +42,17 @@ class SoftwareOTA:
             from .worlds import Worlds
             master=os.getenv("NEONOCEAN_WORLD_MASTER")
             if master:
-                Worlds(master).read() # fail closed on invalid manifest
+                worlds=Worlds(master)
+                worlds.read() # fail closed on invalid manifest
+                if worlds.transitioning(): raise ValueError("world transition pending")
                 if os.getenv("NEONOCEAN_LAUNCHER_WORLDSET")!="2" or os.getenv("NEONOCEAN_LAUNCHER_TRIAL_CONFIG")!="1":
                     raise ValueError("update stable launcher locally before managed-world OTA")
             if data.get("phase")!=release.AVAILABLE or not (self.root/"candidate.zip").is_file():
                 raise ValueError("verified candidate required")
+            if master:
+                release.preflight_space(self.root,release.trial_roots(Path(master)),os.environ)
+            elif release.shutil.disk_usage(self.root).free<release.MAX_EXPANDED*3:
+                raise ValueError("insufficient release space")
             release.state(self.root,phase=release.QUEUED,error=0)
             self.queued=True
             (self.runtime/"software-restart").touch()

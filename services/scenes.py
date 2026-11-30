@@ -142,6 +142,10 @@ class Scenes:
                         raise ValueError("owner identity required")
                     cmd=dict(cmd,ownerHash=hashlib.sha256(owner.encode()).hexdigest())
                 reply=self.engine.population(cmd)
+                if self.worlds is not None and (self.worlds.transitioning() or self.worlds.context()!=context):
+                    # A write may already have committed; preserve its durable
+                    # intent for receipt lookup, never assert it was rejected.
+                    return {"ok":False,"error":"engine_uncertain" if mutation else "world_context_changed"}
                 return dict(reply,**context) if context is not None else reply
             except (OSError,ValueError):
                 # A dropped connection after mutation is ambiguous. Never resend automatically.

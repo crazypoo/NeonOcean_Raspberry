@@ -19,6 +19,7 @@ import time
 import uuid
 from collections import OrderedDict
 from pathlib import Path
+from .neonpack import strict_json
 
 DEVICE_OPS=frozenset(("info","status","diagnostics","creatures","individual","lineage","companions","events","territories","relations","ocean_catalog","ocean_biomes","ocean_biome","food_web","food_web_extended","food_web_current","bootstrap_status","world_list"))
 SCENE_OPS=frozenset(("list","get","export","population_catalog","population_list","population_receipt","bootstrap_preview","world_preview","world_setting"))
@@ -47,7 +48,11 @@ def local_ip():
     return ip
 
 def validate_request(endpoint,raw):
-    command=json.loads(raw)
+    if not isinstance(raw,bytes) or not 0<len(raw)<=(MAX_WIRE if endpoint=="scene-write" else MAX_BODY):
+        raise ValueError("command size")
+    command=strict_json(raw)
+    # Also rejects overflowing exponential literals, e.g. 1e9999.
+    json.dumps(command,allow_nan=False)
     if endpoint=="settings":
         if not isinstance(command,dict) or set(command) not in ({"kind"},{"kind","frame"}):
             raise ValueError("settings envelope")

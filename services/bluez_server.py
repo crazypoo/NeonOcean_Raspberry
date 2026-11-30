@@ -620,9 +620,16 @@ class Application(dbus.service.Object):
                     raise ValueError("pairing unavailable")
             elif op==3 and len(raw)==3:
                 removed=self.binding.remove(key,raw[2])
+                if self.lan: self.lan.tickets.revoke_identity(removed)
+                self.clear_responses()
                 GLib.idle_add(self.revoke_bonds,[removed])
             elif op==4 and len(raw)==4:
                 self.binding.set_family(key,raw[2],raw[3])
+                # A changed family policy invalidates its detached LAN ticket.
+                for slot,member,role in self.binding.phones():
+                    if slot==raw[2] and self.lan:
+                        self.lan.tickets.revoke_identity(member)
+                self.clear_responses()
             else:
                 raise ValueError("unsupported or unauthorized command")
         except ValueError as exc:

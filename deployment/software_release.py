@@ -363,6 +363,18 @@ def smoke(dest,env):
     result=subprocess.run([sys.executable,"-m","compileall","-q","services","deployment"],cwd=dest,env=clean,timeout=30,capture_output=True)
     require(result.returncode==0,"Python compile failed")
 
+def preflight_space(root,roots,env):
+    """Advisory preflight before shutdown; activation repeats checks under lock."""
+    root=Path(root)
+    master=roots.get("legacy")
+    require(master is not None,"legacy world root missing")
+    paths=trial_config_paths(master,roots,env)
+    database_bytes=sum(p.stat().st_size for folder in roots.values() for p in (folder/"world.sqlite3",folder/"world.sqlite3-wal") if p.is_file())
+    config_bytes=sum(p.stat().st_size for p in paths.values() if p.is_file())
+    need=MAX_EXPANDED*3+database_bytes*2+config_bytes*2+64*1024*1024
+    require(shutil.disk_usage(root).free>=need,"insufficient release and world backup space")
+    return need
+
 def activate(root,world,key,env):
     import fcntl
     master=Path(world)

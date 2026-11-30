@@ -69,6 +69,10 @@ class Device(Scenes):
             finally:
                 store.close()
         result=self.cached
+        if self.worlds is not None and (self.worlds.transitioning() or self.worlds.context()!=context):
+            self.cached=None
+            self.cached_context=None
+            return {"available":False}
         if not result:
             return {"available":False}
         data=result["data"]

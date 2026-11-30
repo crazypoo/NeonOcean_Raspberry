@@ -22,6 +22,19 @@ class LANTests(unittest.TestCase):
         self.assertEqual(validate_request("scene-write",json.dumps(envelope).encode()),envelope)
         with self.assertRaises(ValueError): validate_request("scene-write",json.dumps(dict(envelope,command=read)).encode())
 
+    def test_strict_json_and_body_limit(self):
+        for raw in (b'{"op":"status","op":"info"}',b'{"op":"status","n":NaN}',b'{"op":"status","n":1e9999}',b'{"op":"status"}'+b' '*16384):
+            with self.assertRaises(ValueError): validate_request("device",raw)
+        with self.assertRaises(ValueError): validate_request("settings",b'{"kind":"mode"}'+b' '*16384)
+        with self.assertRaises(ValueError): validate_request("scene-write",b' '*17000)
+    def test_detached_ticket_revoked_by_identity(self):
+        t=Tickets()
+        token=t.issue("/phone","member",True)
+        t.disconnect("/phone")
+        self.assertEqual(t.resolve(token),("/phone","member"))
+        t.revoke_identity("member")
+        with self.assertRaises(ValueError): t.resolve(token)
+
     def test_read_allowlist(self):
         self.assertEqual(validate_request("device",b'{"op":"status"}'),{"op":"status"})
         self.assertEqual(validate_request("scene",b'{"op":"population_list"}'),{"op":"population_list"})
