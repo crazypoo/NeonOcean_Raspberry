@@ -798,6 +798,27 @@ func apply_material_receipt(rows:PackedFloat64Array,offset:int) -> void:
 		material.values[MaterialLedger.KEYS[i]]=rows[offset+i]
 
 func digest(c: Dictionary,eco=null) -> float:
+	if eco!=null and eco.environment_enabled and physiology_kernel!=null and material.native_kernel==physiology_kernel and eco.habitat.column.native_kernel==physiology_kernel and physiology_kernel.has_method("digest_water_commit"):
+		var column=eco.habitat.column
+		var layer:int=-1
+		if eco.habitat.active():
+			eco.habitat.sync_column(eco)
+			layer=column.index_at(eco.habitat.depth(float(c.pos.y)))
+		if column.native_kernel==physiology_kernel:
+			var receipt:PackedFloat64Array=physiology_kernel.digest_water_commit(str(c.uuid),native_physiology_opening(c),native_material_opening(),body_target(c),float(eco.nutrients),layer)
+			if receipt.size()==26+column.rows.size():
+				c.digest=receipt[4]
+				c.digest_mass=receipt[5]
+				c.structural_mass=receipt[7]
+				apply_material_receipt(receipt,8)
+				eco.nutrients=receipt[25]
+				column.native_total=receipt[25]
+				for i in range(column.rows.size()):
+					column.rows[i].nutrients=receipt[26+i]
+				if receipt[1]>0.0:
+					body_shadow.add("growth",receipt[1])
+					body_shadow.add("digestFunding",receipt[1])
+				return receipt[0]
 	# Full transaction only when no mineral destination needs to be enlisted.
 	if (eco==null or not eco.environment_enabled) and physiology_kernel!=null and material.native_kernel==physiology_kernel and physiology_kernel.has_method("digest_commit"):
 		var receipt:PackedFloat64Array=physiology_kernel.digest_commit(str(c.uuid),native_physiology_opening(c),native_material_opening(),body_target(c))

@@ -280,6 +280,17 @@ int main(){
   assert(water_native.mix(0.05)&&std::abs(water_native.mass[0]+water_native.mass[1]-total_before_mix)<1e-12);
   assert(water_native.transfer(water_ledger,total_before_mix,0,1e6,false,true,water_ledger.values.data(),transferred));
   assert(water_native.mass[0]==0&&std::abs(water_native.total-water_native.mass[1])<1e-12&&water_ledger.values[8]==transferred&&water_ledger.values[16]==transferred);
+  VitalState env_v;MaterialState env_m;WaterState env_w;
+  assert(env_v.sync(vital_ids,tx_rows,1,10)&&env_m.sync(ledger_rows,17)&&env_w.sync(12,layers,2));
+  VitalState::Physiology env_open{};assert(env_v.phys_read("first",env_open));
+  auto env_ledger=env_m.values;DigestionReceipt env_receipt;
+  assert(!digest_water_transaction(env_v,env_m,env_w,"first",env_open,env_ledger,21,11,0,env_receipt));
+  assert(env_v.rows.at("first").physiology==env_open&&env_m.values==env_ledger&&env_w.total==12);
+  assert(digest_water_transaction(env_v,env_m,env_w,"first",env_open,env_ledger,21,12,0,env_receipt));
+  assert(env_receipt.gain==0.25&&env_receipt.phys[3]==3);
+  assert(std::abs(env_m.values[7]-0.15)<1e-12&&std::abs(env_m.values[9]-0.6)<1e-12&&std::abs(env_m.values[16]-0.85)<1e-12);
+  assert(std::abs(env_w.total-(12+0.15*WaterState::scale))<1e-12);
+  assert(!digest_water_transaction(env_v,env_m,env_w,"first",env_open,env_ledger,21,12,0,env_receipt));
   for(int i=0;i<26;++i){auto v=desired(i,80,2,1,4);assert(std::isfinite(v.x)&&std::isfinite(v.y));}
   assert(desired(coral,80,2,1,4).x==0);
   std::puts("native scalar/SIMD kernel: PASS");

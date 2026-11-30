@@ -78,6 +78,7 @@ protected:
         ClassDB::bind_method(D_METHOD("water_mix","rate"),&NeonMotionKernel::water_mix);
         ClassDB::bind_method(D_METHOD("water_transfer","expected","layer","amount","deposit","external","ledger"),&NeonMotionKernel::water_transfer);
         ClassDB::bind_method(D_METHOD("material_sync","rows"),&NeonMotionKernel::material_sync);
+        ClassDB::bind_method(D_METHOD("digest_water_commit","id","opening","ledger","target","nutrients","layer"),&NeonMotionKernel::digest_water_commit);
         ClassDB::bind_method(D_METHOD("digest_commit","id","opening","ledger","target"),&NeonMotionKernel::digest_commit);
         ClassDB::bind_method(D_METHOD("drain_commit","id","opening","ledger","removed"),&NeonMotionKernel::drain_commit);
         ClassDB::bind_method(D_METHOD("nursing_commit","mother","calf","opening","mass","factor"),&NeonMotionKernel::nursing_commit);
@@ -326,6 +327,19 @@ public:
         return out;
     }
     void stock_clear(){stocks.clear();}
+    PackedFloat64Array digest_water_commit(const String &id,const PackedFloat64Array &opening,const PackedFloat64Array &ledger,double target,double nutrients,int layer){
+        PackedFloat64Array out;if(opening.size()!=6||ledger.size()!=17)return out;
+        neon::VitalState::Physiology before{};std::array<double,17> expected{};
+        std::copy_n(opening.ptr(),6,before.begin());std::copy_n(ledger.ptr(),17,expected.begin());
+        neon::DigestionReceipt receipt;
+        out.resize(26+water.count);
+        if(!neon::digest_water_transaction(vitals,material,water,native_id(id),before,expected,target,nutrients,layer,receipt))return PackedFloat64Array();
+        auto *p=out.ptrw();p[0]=receipt.portion;p[1]=receipt.gain;
+        std::copy(receipt.phys.begin(),receipt.phys.end(),p+2);
+        std::copy(material.values.begin(),material.values.end(),p+8);
+        p[25]=water.total;std::copy_n(water.mass.begin(),water.count,p+26);
+        return out;
+    }
     PackedFloat64Array digest_commit(const String &id,const PackedFloat64Array &opening,const PackedFloat64Array &ledger,double target){
         PackedFloat64Array out;if(opening.size()!=6||ledger.size()!=17)return out;
         neon::VitalState::Physiology before{};std::array<double,17> expected{};

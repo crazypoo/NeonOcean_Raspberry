@@ -1,5 +1,5 @@
 #pragma once
-#include "material_state.h"
+#include "material_transactions.h"
 namespace neon {
 // Dissolved nutrient index and its depth partition are one pool.
 struct WaterState {
@@ -53,4 +53,26 @@ struct WaterState {
         total=closing;mass=next;ledger.values=counters;applied=actual;return true;
     }
 };
+// Stage bounded water/counter candidates before committing the resident.
+// Preserve original ledger addition order, including mineral overflow.
+inline bool digest_water_transaction(VitalState &v,MaterialState &m,WaterState &w,const std::string &id,
+ const VitalState::Physiology &before,const std::array<double,17> &expected,double target,double nutrients,int layer,DigestionReceipt &receipt){
+    VitalState::Physiology actual{};
+    if(!m.ready||m.values!=expected||!v.phys_read(id,actual)||actual!=before||!std::isfinite(target)||target<0||!w.ready||w.total!=nutrients)return false;
+    const double portion=std::min(before[2],0.25);
+    const double used=before[2]>0?before[3]*portion/before[2]:before[3];
+    const double gain=std::min(std::max(0.0,target-before[5]),std::max(0.0,used)*0.25);
+    const double rest=used-gain;
+    auto after=before;after[2]-=portion;after[3]=std::max(0.0,before[3]-used);after[5]+=gain;
+    if(!VitalState::valid_phys(after))return false;
+    auto next_m=m;auto next_w=w;
+    next_m.values[2]+=used;next_m.values[16]+=gain;
+    const double mineral=rest*0.2;
+    double accepted=0;
+    if(!next_w.transfer(next_m,nutrients,layer,mineral,true,false,next_m.values.data(),accepted))return false;
+    next_m.values[9]+=rest*0.8;next_m.values[16]+=rest*0.8;
+    for(double x:next_m.values)if(!std::isfinite(x)||x<0)return false;
+    if(!v.phys_commit(id,before,after))return false;
+    m=next_m;w=next_w;receipt={portion,gain,mineral,after};return true;
+}
 }
