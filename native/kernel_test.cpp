@@ -98,6 +98,8 @@ int main(){
   assert(recovered>next&&residents.order[1]==a_slot);
   residents.clear();
   assert(!residents.plan(recovered,1,planned));
+  assert(recycle_request(1000.0,2.0)==3.0);
+  assert(recycle_request(0.0,1.0)==0.0);
   for(int i=0;i<26;++i){auto v=desired(i,80,2,1,4);assert(std::isfinite(v.x)&&std::isfinite(v.y));}
   assert(desired(coral,80,2,1,4).x==0);
   std::puts("native scalar/SIMD kernel: PASS");

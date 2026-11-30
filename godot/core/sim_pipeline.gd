@@ -8,6 +8,8 @@ var spare: Dictionary={}
 var publish_us:=0
 var events: Array[Dictionary]=[]
 var omitted_visual_events:=0
+var visual_sequence: int=0
+var batch_first_sequence: int=0
 var completed_steps:=0
 var elapsed_us:=0
 
@@ -18,8 +20,13 @@ func start(simulation) -> void:
 	sim.ocean_event.connect(capture_event)
 
 func capture_event(event: Dictionary) -> void:
+	visual_sequence+=1
+	if events.is_empty() and omitted_visual_events==0:
+		batch_first_sequence=visual_sequence
 	if events.size()<128:
-		events.append(event.duplicate(true))
+		var detached:=event.duplicate(true)
+		detached.visualSequence=visual_sequence
+		events.append(detached)
 	else:
 		omitted_visual_events+=1
 
@@ -89,10 +96,11 @@ func take(block: bool=false) -> Dictionary:
 		return {}
 	WorkerThreadPool.wait_for_task_completion(task_id)
 	task_id=-1
-	var result: Dictionary={"snapshot":published,"steps":completed_steps,"elapsed_us":elapsed_us,"events":events,"omittedVisualEvents":omitted_visual_events,"publish_us":publish_us}
+	var result: Dictionary={"snapshot":published,"steps":completed_steps,"elapsed_us":elapsed_us,"events":events,"omittedVisualEvents":omitted_visual_events,"firstVisualSequence":batch_first_sequence,"lastVisualSequence":visual_sequence,"publish_us":publish_us}
 	published={}
 	events=[]
 	omitted_visual_events=0
+	batch_first_sequence=0
 	return result
 
 func close() -> void:

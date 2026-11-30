@@ -47,6 +47,17 @@ func _initialize() -> void:
 	var b=Sim.new()
 	b.setup(99)
 	check(Snapshot.restore(b,raw),"restore snapshot")
+	check(b.life.event_sequence==a.life.event_sequence,"persisted event sequence")
+	var invalid_events: Dictionary=raw.duplicate(true)
+	invalid_events.life.event_sequence=-1
+	check(not Snapshot.restore(b,invalid_events),"reject invalid event sequence")
+	var legacy_events: Dictionary=raw.duplicate(true)
+	legacy_events.life.erase("event_sequence")
+	for event in legacy_events.life.events:
+		event.erase("sequence")
+	var legacy_event_sim=Sim.new()
+	legacy_event_sim.setup(99)
+	check(Snapshot.restore(legacy_event_sim,legacy_events),"restore legacy unsequenced event history")
 	# Derived structural indexes must agree with actual individual masses.
 	var before_body_restore:String=JSON.stringify(Snapshot.capture(b,scenes),"",true,true)
 	for defect in ["mass","identity","total","missing_ledger","missing_individual_mass"]:

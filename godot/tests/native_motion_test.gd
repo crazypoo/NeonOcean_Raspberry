@@ -145,6 +145,12 @@ func _initialize() -> void:
 			push_error("native social decay mismatch")
 			quit(1)
 			return
+	if native.kernel.has_method("recycling_batch"):
+		var recycled: PackedFloat64Array=native.kernel.recycling_batch(PackedFloat64Array([1000.0,0.0,100.0,200.0,300.0,400.0]),2.0)
+		if recycled.size()!=6 or recycled[0]!=3.0 or recycled[1]!=0.0 or not is_equal_approx(recycled[2],0.3):
+			push_error("native recycling demand mismatch")
+			quit(1)
+			return
 	if native.kernel.has_method("remaining_batch"):
 		var remaining: PackedFloat64Array=native.kernel.remaining_batch(PackedFloat64Array([0.5,10000000000.0]),0.5)
 		if remaining.size()!=2 or remaining[0]!=0.0 or remaining[1]!=9999999999.5:

@@ -881,8 +881,21 @@ func step(sim,eco) -> void:
 		mineralize(eco,deep_food-grow("forage",deep_food*0.45,false))
 		var suspended:=forage("benthos",float(stocks.zoo)*0.02*food_factor)
 		mineralize(eco,suspended-grow("zoo",suspended*0.45,false))
-	for key in STOCK_KEYS:
-		var loss:=take(key,float(stocks[key])*0.0015*eco.habitat.scene_factor("recyclingFactor"),false)
+	# Each stock has an independent opening value; mineralization writes
+	# only the nutrient column and ledger. Native output is a proposal.
+	var recycle_factor: float=eco.habitat.scene_factor("recyclingFactor")
+	var recycle_opening:=PackedFloat64Array()
+	var recycle_plan:=PackedFloat64Array()
+	if sim.native_motion.active() and OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="1" and sim.native_motion.kernel.has_method("recycling_batch"):
+		for key in STOCK_KEYS:
+			recycle_opening.append(float(stocks[key]))
+		recycle_plan=sim.native_motion.kernel.recycling_batch(recycle_opening,recycle_factor)
+	for i in range(STOCK_KEYS.size()):
+		var key: String=STOCK_KEYS[i]
+		var request: float=float(stocks[key])*0.0015*recycle_factor
+		if recycle_plan.size()==STOCK_KEYS.size() and recycle_opening[i]==float(stocks[key]) and is_finite(recycle_plan[i]) and recycle_plan[i]>=0.0:
+			request=recycle_plan[i]
+		var loss:=take(key,request,false)
 		mineralize(eco,loss)
 		recycling+=loss
 	var diseased:=0

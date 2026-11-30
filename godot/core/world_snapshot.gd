@@ -132,6 +132,7 @@ static func capture(sim,scenes) -> Dictionary:
 	world.population_receipts=encode(sim.population_receipts)
 	var life:=capture_fields(sim.life,LIFE_FIELDS)
 	life.rng=str(sim.life.rng.state)
+	life.event_sequence=sim.life.event_sequence
 	life.age_credit=sim.life.age_credit
 	life.reproduction_credit=sim.life.reproduction_credit
 	var balance_state:Dictionary=sim.ecology.balance.state()
@@ -447,6 +448,23 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 	sim.population_receipts=receipts
 	sim.population_revision=int(rev)
 	apply_fields(sim.life,l,LIFE_FIELDS)
+	# Legacy schema-1 events have no sequence. They are a retained prefix;
+	# once a sequence exists, every following event must increase strictly.
+	var sequence: Variant=l.get("event_sequence",0)
+	if not finite_range(sequence,0.0,1e15) or sequence!=int(sequence):
+		return false
+	var previous_sequence:=0
+	for event in sim.life.events:
+		if event.has("sequence"):
+			var value: Variant=event.sequence
+			if not finite_range(value,1.0,float(sequence)) or value!=int(value) or int(value)<=previous_sequence:
+				return false
+			previous_sequence=int(value)
+		elif previous_sequence>0:
+			return false
+	if previous_sequence!=int(sequence):
+		return false
+	sim.life.event_sequence=int(sequence)
 	# Optional credit preserves the age of a partial tick across saves.
 	sim.life.age_credit=float(l.get("age_credit",sim.life.accumulator))
 	var reproductive:Variant=l.get("reproduction_credit",minf(sim.life.age_credit,sim.life.accumulator*Life.MAX_REPRODUCTION_SCALE))

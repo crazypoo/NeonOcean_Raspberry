@@ -24,7 +24,5 @@ inline SocialStep decay_social(double familiarity,double affinity,double rivalry
     return {std::max(0.0,familiarity-0.2),a,std::max(0.0,rivalry-0.25)};
 }
 inline double advance_remaining(double remaining,double dt){return std::max(0.0,remaining-dt);}
-inline double stock_delta(double opening,double request,double limit,bool add){
-    return std::min(add?limit-opening:opening,std::max(0.0,request));
-}
+inline double recycle_request(double opening,double factor){return opening*0.0015*factor;}
 }
