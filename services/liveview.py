@@ -4,11 +4,11 @@ No remote ICE service, audio, or persistent credentials.
 import os
 import time
 import logging
-import re
 import threading
 from .liveview_health import EncoderQualification, MediaProgress
 from deployment.probe_liveview_encoder import probe
-from .liveview_wire import candidate, offer_payload, private_ipv4, LiveWireError
+from .liveview_wire import candidate, offer_payload, offer_codecs, answer_codec, private_ipv4, LiveWireError
+from .liveview_h264 import choose_codec, minimum_level, profile_level_id, valid_actual_level
 from .liveview_capture import LatestFrame, profile, pipeline_description
 
 class LiveTestService:
@@ -125,6 +125,9 @@ class LiveTestService:
         if p.get("source")=="aquarium":
             out["requestedEncoder"]=p["requestedEncoder"]
             out["encoderFallback"]=p["encoderFallback"]
+            out.update(h264Level=p["h264Level"],h264MinimumLevel=p["h264MinimumLevel"],
+                       h264OfferedLevel=p["h264OfferedLevel"],h264AnswerLevel=p["h264AnswerLevel"],
+                       h264ActualLevel=p["h264ActualLevel"])
         if p.get("capture") is not None:
             c=p["capture"]
             out.update(captureFrames=c.pushed,captureDropped=c.dropped,captureFps=c.fps,
@@ -269,7 +272,8 @@ class LiveTestService:
     def start(self,token,identity,sid,remote,local,sdp,source="test",requested="auto",quality="low"):
         Gst,SDP,WebRTC,GLib=self.Gst,self.SDP,self.WebRTC,self.GLib
         pt=offer_payload(sdp)
-        logging.info("LIVEVIEW offer accepted H264 payload=%d; creating pipeline",pt)
+        codec=None
+        level=floor=None
         capture=None
         encoder="software"
         width,height,fps,kbps=320,180,10,300
@@ -282,18 +286,35 @@ class LiveTestService:
             if requested=="v4l2" and not qualified:
                 raise LiveWireError("live_v4l2_probe_required")
             encoder="v4l2" if requested!="software" and self.v4l2_available and qualified else "software"
-            width,height,fps,kbps=profile(quality,encoder)
+            codecs=offer_codecs(sdp)
+            def select(kind):
+                w,h,rate,bitrate=profile(quality,kind)
+                try:
+                    selected,configured=choose_codec(codecs,w,h,rate,bitrate,kind)
+                except ValueError:
+                    raise LiveWireError("live_h264_level_unsupported") from None
+                return w,h,rate,bitrate,selected,configured
             try:
-                pipe=Gst.parse_launch(pipeline_description(encoder,width,height,fps,kbps,pt))
+                width,height,fps,kbps,codec,level=select(encoder)
+            except LiveWireError:
+                if requested!="auto" or encoder!="v4l2":
+                    raise
+                encoder="software"
+                width,height,fps,kbps,codec,level=select(encoder)
+            pt=codec.payload
+            try:
+                pipe=Gst.parse_launch(pipeline_description(encoder,width,height,fps,kbps,pt,level))
             except Exception:
                 if encoder=="v4l2":
                     self.qualification.invalidate(quality)
                 if requested!="auto" or encoder!="v4l2":
                     raise
                 encoder="software"
-                width,height,fps,kbps=profile("low",encoder)
-                pipe=Gst.parse_launch(pipeline_description(encoder,width,height,fps,kbps,pt))
-            logging.info("LIVEVIEW aquarium source encoder=%s %dx%d/%dfps",encoder,width,height,fps)
+                width,height,fps,kbps,codec,level=select(encoder)
+                pt=codec.payload
+                pipe=Gst.parse_launch(pipeline_description(encoder,width,height,fps,kbps,pt,level))
+            floor=minimum_level(width,height,fps,kbps)
+            logging.info("LIVEVIEW aquarium source encoder=%s %dx%d/%dfps payload=%d level=%s minimum=%s offered=%s",encoder,width,height,fps,pt,level,floor,codec.level)
         else:
             # Keep the physically verified test pipeline unchanged.
             pipe=Gst.parse_launch("webrtcbin name=rtc bundle-policy=max-bundle "
@@ -312,6 +333,9 @@ class LiveTestService:
            "source":source,"encoder":encoder,"width":width,"height":height,"fps":fps,"kbps":kbps,
            "capture":None,"pumpSource":None,"encodedFrames":0,
            "quality":quality,"requestedEncoder":requested,
+           "h264Level":level,"h264MinimumLevel":floor,
+           "h264OfferedLevel":codec.level if codec else None,
+           "h264AnswerLevel":None,"h264ActualLevel":None,
            "encoderFallback":source=="aquarium" and requested=="auto" and encoder=="software",
            "started":self.clock(),"progress":MediaProgress(self.clock),
            "mediaStarted":False,"feederStop":None,"feederThread":None}
@@ -361,9 +385,12 @@ class LiveTestService:
                 raise ValueError("embedded ICE")
             # The encoder must not wait for WebRTC downstream to accept its first buffer
             # before creating the SDP answer. Start frame feeding only after the answer.
-            if source=="aquarium" and ("a=sendonly" not in answer_text.splitlines() or
-                    not any(line.startswith("a=rtpmap:"+str(pt)+" ") and "H264/90000" in line.upper() for line in answer_text.splitlines())):
-                raise LiveWireError("live_answer_codec_or_direction")
+            if source=="aquarium":
+                negotiated=answer_codec(answer_text,pt)
+                # Never claim asymmetry or a max-recv extension to exceed the offer.
+                if not valid_actual_level(negotiated.level,level,codec.level):
+                    raise LiveWireError("live_answer_level_mismatch")
+                p["h264AnswerLevel"]=negotiated.level
             p["answer"]=answer_text
             logging.info("LIVEVIEW local SDP answer ready")
             if source=="aquarium":
@@ -393,11 +420,6 @@ class LiveTestService:
             appsrc=pipe.get_by_name("frames")
             parser=pipe.get_by_name("parser")
             pay=pipe.get_by_name("pay")
-            fmtp=next((line for line in sdp.splitlines() if line.startswith(f"a=fmtp:{pt} ")), "")
-            match=re.search(r"profile-level-id\s*=\s*([0-9a-fA-F]{6})",fmtp,re.I)
-            if not match:
-                raise LiveWireError("live_h264_level_missing")
-            offered_level=int(match.group(1)[4:6],16)
             stop=threading.Event()
             p["feederStop"]=stop
             def fail(code):
@@ -406,25 +428,23 @@ class LiveTestService:
                         self.close(code)
                     return False
                 GLib.idle_add(finish)
-            levels={"1":10,"1b":9,"1.1":11,"1.2":12,"1.3":13,"2":20,"2.1":21,
-                    "2.2":22,"3":30,"3.1":31,"3.2":32,"4":40,"4.1":41,"4.2":42,
-                    "5":50,"5.1":51,"5.2":52}
-            checked=False
+            checked=None
             def verify_encoded(pad,info):
                 nonlocal checked
-                # Before accepting an encoded access unit, verify actual parser caps.
-                if not checked:
-                    caps=pad.get_current_caps()
-                    if caps is None:
-                        fail("live_h264_caps_missing")
-                        return Gst.PadProbeReturn.DROP
-                    st=caps.get_structure(0)
-                    actual_profile=st.get_string("profile")
-                    actual_level=st.get_string("level")
-                    if actual_profile!="constrained-baseline" or levels.get(actual_level,999)>offered_level:
-                        fail("live_h264_profile_or_level_mismatch")
-                        return Gst.PadProbeReturn.DROP
-                    checked=True
+                # Validate the actual parser caps and any subsequent caps changes.
+                caps=pad.get_current_caps()
+                if caps is None or caps.is_empty():
+                    fail("live_h264_caps_missing")
+                    return Gst.PadProbeReturn.DROP
+                st=caps.get_structure(0)
+                actual_profile=st.get_string("profile")
+                actual_level=st.get_string("level")
+                if actual_profile!="constrained-baseline" or not valid_actual_level(actual_level,floor,level):
+                    fail("live_h264_profile_or_level_mismatch")
+                    return Gst.PadProbeReturn.DROP
+                if checked!=(actual_profile,actual_level):
+                    checked=(actual_profile,actual_level)
+                    p["h264ActualLevel"]=actual_level
                     logging.info("LIVEVIEW encoded H264 caps verified profile=%s level=%s",actual_profile,actual_level)
                 progress.advance("encoded")
                 return Gst.PadProbeReturn.OK
@@ -484,7 +504,7 @@ class LiveTestService:
                 if transceiver is None:
                     raise LiveWireError("live_transceiver_missing")
                 transceiver.set_property("direction",WebRTC.WebRTCRTPTransceiverDirection.SENDONLY)
-                caps=Gst.Caps.from_string(f"application/x-rtp,media=video,encoding-name=H264,payload={pt},clock-rate=90000,packetization-mode=(string)1")
+                caps=Gst.Caps.from_string(f"application/x-rtp,media=video,encoding-name=H264,payload={pt},clock-rate=90000,packetization-mode=(string)1,profile-level-id=(string){profile_level_id(level)}")
                 transceiver.set_property("codec-preferences",caps)
                 # No input is needed to answer; actual bitstream caps are checked by the parser probe.
             if pipe.set_state(Gst.State.PLAYING)==Gst.StateChangeReturn.FAILURE:
