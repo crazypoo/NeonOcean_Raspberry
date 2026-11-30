@@ -294,6 +294,23 @@ static func interaction(a:String,b:String) -> String:
 	if pair_has(CLEANING,a,b): return "cleaning"
 	if pair_has(COMPETITION,a,b): return "competition"
 	return ""
+static func interaction_specs(a:Dictionary,b:Dictionary) -> String:
+	var builtin:=interaction(str(a.id),str(b.id))
+	if not builtin.is_empty():
+		return builtin
+	if a.id==b.id or allows(a,b) or allows(b,a):
+		return ""
+	# Authored mutualism is a game relationship, not an asserted wild interaction.
+	# Require both custom species to opt in; a built-in partner retains its own profile.
+	var x:bool=a.get("social",{}).get("mutualists",[]).has(b.id)
+	var y:bool=b.get("social",{}).get("mutualists",[]).has(a.id)
+	if (x and (DIET.has(b.id) or y)) or (y and DIET.has(a.id)):
+		return "mutualism"
+	return ""
+
+static func cooperative(spec:Dictionary) -> bool:
+	return COOPERATIVE.has(spec.id) or (not DIET.has(spec.id) and bool(spec.get("social",{}).get("cooperativeHunt",false)))
+
 static func region_allows(biome:String,sid:String) -> bool:
 	return biome.is_empty() or (REGIONS.has(biome) and REGIONS[biome].has(sid))
 
