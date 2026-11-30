@@ -883,6 +883,14 @@ func step(sim,eco) -> void:
 	for c in sim.creatures:
 		if float(c.get("illness",0.0))>0.0:
 			diseased+=1
+	# Stock options and body mass are unchanged by feeding or illness during
+	# this ecology pass. Cache only minute-boundary demand; retain original
+	# population order for pressure summation and rotation for consumption.
+	var import_due:bool=boundary_mode(eco)!="closed" and eco.habitat.has_surface() and int(clock)%60==0
+	var stock_options_by_uuid:Dictionary={}
+	if import_due:
+		for individual in sim.creatures:
+			stock_options_by_uuid[individual.uuid]=individual_stock_options(individual)
 	var feeding_order:Array=sim.creatures
 	if not feeding_order.is_empty():
 		# Rotate the first consumer across each ten-second step; scarcity
@@ -898,7 +906,7 @@ func step(sim,eco) -> void:
 		if FoodWeb.feeding_kind(c.spec)=="predation":
 			demand*=0.55
 		if float(c.satiety)<88.0 and demand>0.0:
-			var options: Array=individual_stock_options(c)
+			var options: Array=stock_options_by_uuid[c.uuid] if import_due else individual_stock_options(c)
 			for key in options:
 				feed(c,forage(key,demand/float(options.size())),false,eco)
 		var usage:=metabolism(c)*10.0*sqrt(biomass(c))
@@ -914,14 +922,17 @@ func step(sim,eco) -> void:
 			elif immunity<0.5 and sim.rng.randf()<0.0008+float(diseased)*0.00015+maxf(0.0,50.0-float(eco.quality))*0.00008:
 				c.illness=1.0
 				disease_cases+=1
-	if boundary_mode(eco)!="closed" and eco.habitat.has_surface() and int(clock)%60==0:
+	if import_due:
 		# Finite open-water recruitment, sized to local food demand rather than
 		# a single 15-unit inflow that cannot sustain a large feeding guild.
 		var pressure:Dictionary={}
 		for c in sim.creatures:
-			var options:=individual_stock_options(c)
+			var options:Array=stock_options_by_uuid[c.uuid]
+			if options.is_empty():
+				continue
+			var contribution:float=sqrt(biomass(c))/float(options.size())
 			for key in options:
-				pressure[key]=float(pressure.get(key,0.0))+sqrt(biomass(c))/float(options.size())
+				pressure[key]=float(pressure.get(key,0.0))+contribution
 		for key in STOCK_KEYS:
 			var demand:float=float(pressure.get(key,0.0))
 			var target:=clampf(80.0+demand*2.0,80.0,220.0)
