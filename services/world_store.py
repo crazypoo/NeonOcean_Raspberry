@@ -14,7 +14,7 @@ import time
 import uuid
 from pathlib import Path
 from .neonpack import canonical, strict_json, atomic_json
-from .life_contract import validate_life_extensions
+from .life_contract import validate_life_extensions, validate_life_summary
 
 SCHEMA=2
 MAX_BYTES=16*1024*1024
@@ -122,8 +122,9 @@ def validate(data):
             if not isinstance(fp.get("worldId"),str) or not numeric(fp.get("worldEpoch"),0,2147483646) or fp["worldEpoch"]!=int(fp["worldEpoch"]) or not isinstance(fp.get("ownerHash"),str) or len(fp["ownerHash"])!=64 or any(ch not in "0123456789abcdef" for ch in fp["ownerHash"]):
                 raise ValueError("population receipt scope")
     summaries=w.get("lifeSummaries",{})
-    if not isinstance(summaries,dict) or len(summaries)>100 or any(not isinstance(v,dict) for v in summaries.values()):
+    if not isinstance(summaries,dict) or len(summaries)>100:
         raise ValueError("life summary")
+    for row in summaries.values(): validate_life_summary(row)
     if w.get("habitat_policy","strict") not in ("strict","free","fantasy"):
         raise ValueError("habitat policy")
     for row in l["lineage"].values(): validate_life_extensions(row)
@@ -139,6 +140,7 @@ def validate(data):
     ids=[c.get("uuid") for c in w["creatures"]]
     if any(not isinstance(uid,str) or len(uid)!=36 or uid not in l["lineage"] for uid in ids) or len(set(ids))!=len(ids):
         raise ValueError("invalid creature identity")
+    if not set(summaries)<=set(ids): raise ValueError("stale life summary identity")
     if any(not isinstance(x,dict) or type(x.get("count")) not in (int,float) or x["count"]<1 or x["count"]!=int(x["count"]) for x in l["pairs"]+l["broods"]):
         raise ValueError("invalid brood reservation")
     reserved=sum(x["count"] for x in l["pairs"]+l["broods"])
