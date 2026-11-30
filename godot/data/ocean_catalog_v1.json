@@ -38,7 +38,8 @@
     "bearded_range": "https://www.fisheries.noaa.gov/species/bearded-seal",
     "ice_silverfish": "https://www.nature.com/articles/s41598-020-63875-y",
     "ice_squid": "https://www.cambridge.org/core/journals/antarctic-science/article/abs/squid-diet-of-emperor-penguins-aptenodytes-forsteri-in-the-eastern-weddell-sea-antarctica-during-late-summer/D8F038144170895030AD893A7AFE8BC8",
-    "cots_reef": "https://www.aims.gov.au/research-topics/marine-life/crown-thorns-starfish"
+    "cots_reef": "https://www.aims.gov.au/research-topics/marine-life/crown-thorns-starfish",
+    "north_pacific_humpback": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/cosewic-assessments-status-reports/humpback-whale-pacific-2011.html"
   },
   "oceans": [
     {
@@ -3211,7 +3212,8 @@
       "sourceIds": [
         "regions",
         "kelp",
-        "food"
+        "food",
+        "north_pacific_humpback"
       ],
       "requirements": [
         "world_bootstrap",
@@ -3252,7 +3254,8 @@
         "pacific_halibut",
         "chum_salmon",
         "california_sea_lion",
-        "pacific_white_sided_dolphin"
+        "pacific_white_sided_dolphin",
+        "humpback_whale"
       ],
       "runtime": {
         "revision": 1,
