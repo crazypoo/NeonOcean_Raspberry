@@ -60,10 +60,13 @@ func plan_groups(live:Dictionary,eco) -> void:
 					best=candidate
 			if not best.is_empty():
 				group_targets[follower.uuid]=best.uuid
+				# Keep the existing family/partner/predator graph semantics.
+				if not relations.has(key(follower.uuid,best.uuid)):
+					observe(follower,best,"family" if policy.groupStyle=="family" else "school",eco.clock)
 
 func group_goal(c:Dictionary,live:Dictionary) -> Dictionary:
 	var leader:Dictionary=live.get(group_targets.get(c.uuid,""),{})
-	if leader.is_empty() or float(leader.health)<55.0 or float(leader.energy)<30.0 or float(c.energy)<30.0 or float(c.satiety)<55.0:
+	if leader.is_empty() or leader.spec!=c.spec or float(leader.health)<55.0 or float(leader.energy)<30.0 or leader.action in ["escape","surface","retreat","combat_retreat","defend","intervene","pursuit"] or bool(leader.get("environment_risk",false)) or float(c.energy)<30.0 or float(c.satiety)<55.0:
 		return {}
 	var radius:float=float(organization(c.spec).get("groupRadius",0.0))
 	var distance:float=c.pos.distance_squared_to(leader.pos)
