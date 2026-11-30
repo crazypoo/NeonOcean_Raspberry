@@ -92,8 +92,27 @@ func close_kin_case() -> void:
 	check(not life.unrelated(a,a),"self pairing blocked")
 	check(life.unrelated(a,unrelated_individual),"separate known ancestry allowed")
 
+func protogyny_case() -> void:
+	var sim=Sim.new()
+	sim.setup(33,false)
+	var spec:Dictionary=sim.bundled_region_specs["california_sheephead"]
+	var a:Dictionary=sim._spawn_individual(spec,Vector2(600,320),1.0)
+	var b:Dictionary=sim._spawn_individual(spec,Vector2(610,320),1.0)
+	ready(a,"female")
+	ready(b,"female")
+	sim.life.lineage[a.uuid].sex="female"
+	sim.life.lineage[b.uuid].sex="female"
+	sim.life.breeding_enabled=false
+	sim.life.step(sim)
+	check(a.sex!=b.sex,"known protogyny restores adult sex balance")
+	var male:Dictionary=a if a.sex=="male" else b
+	check(sim.life.lineage[male.uuid].sex=="male" and male.cooldown_until>sim.life.clock,"sex change lineage and recovery")
+	sim.life.step(sim)
+	check(a.sex!=b.sex,"no reverse or duplicate transition")
+
 func _initialize() -> void:
 	close_kin_case()
+	protogyny_case()
 	var sim = Sim.new()
 	check(sim.setup(27),"setup")
 	var ids: Dictionary = {}

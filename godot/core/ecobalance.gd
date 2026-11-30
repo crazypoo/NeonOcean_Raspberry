@@ -1115,9 +1115,43 @@ func supports_recruitment(spec:Dictionary,eco) -> bool:
 		supply+=float(stocks.get(key,0.0))
 	return supply>=35.0*float(options.size())
 
+# Additional future offspring allowance; never removes existing residents.
+# Units are game stock units, not calibrated ecological carrying capacity.
+func resource_birth_room(sim,c:Dictionary,room:int) -> int:
+	if room<=0 or sim.life.mode!="natural":
+		return maxi(0,room)
+	if float(sim.ecology.oxygen)<40.0 or float(sim.ecology.quality)<45.0:
+		return 0
+	if FoodWeb.producer(c.spec):
+		return room if float(sim.ecology.light)>=0.15 and float(sim.ecology.nutrients)>=2.0 else 0
+	var options:=individual_stock_options(c)
+	if options.is_empty():
+		return 0
+	var supply:=0.0
+	for key in options:
+		supply+=float(stocks.get(key,0.0))
+	var demand:=0.0
+	for other in sim.creatures:
+		var other_options:=individual_stock_options(other)
+		for key in options:
+			if other_options.has(key):
+				demand+=sqrt(biomass(other))/maxf(1.0,float(other_options.size()))
+	# Reserved offspring also compete for shared capacity, but do not debit stock.
+	for brood in sim.life.broods:
+		var other_options:=stock_options(brood.spec)
+		for key in options:
+			if other_options.has(key):
+				demand+=float(brood.count)/maxf(1.0,float(other_options.size()))
+	var surplus:=maxf(0.0,supply-35.0*float(options.size())-minf(80.0,demand))
+	var per_child:=maxf(4.0,sqrt(biomass(c))*4.0)
+	return mini(room,int(floor(surplus/per_child)))
+
 func regional_birth_room(sim,c:Dictionary,room:int) -> int:
 	if sim.life.mode!="natural":
 		return room
+	room=resource_birth_room(sim,c,room)
+	if room<=0:
+		return 0
 	var policy:String=sim.habitat_policy
 	if policy=="strict" and sim.bootstrap_config.is_empty():
 		return room
@@ -1146,21 +1180,6 @@ func regional_birth_room(sim,c:Dictionary,room:int) -> int:
 	var occupied:int=sim.creatures.size()+sim.life.reserved_count()
 	if occupied>=95 and int(profile(c)[2])<=2:
 		return 0
-	if policy!="strict":
-		var options:=individual_stock_options(c)
-		if not FoodWeb.producer(c.spec):
-			var demand:=0.0
-			for other in sim.creatures:
-				var other_options:=individual_stock_options(other)
-				for key in options:
-					if other_options.has(key):
-						demand+=sqrt(biomass(other))/maxf(1.0,float(other_options.size()))
-			var supply:=0.0
-			for key in options:
-				supply+=float(stocks.get(key,0.0))
-			# A bounded reserve margin in shared resource pools before conception.
-			if supply<35.0*float(options.size())+minf(80.0,demand):
-				return 0
 	return room
 
 # Explicit stage-compatible pellet proxies. Custom signed food lists remain an upper bound.

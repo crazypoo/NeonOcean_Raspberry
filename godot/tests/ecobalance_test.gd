@@ -32,8 +32,30 @@ func historical_extinction_case() -> void:
 	b.step(sim,sim.ecology)
 	check(not b.extinct.has("emperor_penguin"),"explicit recovery clears extinction")
 
+func resource_capacity_case() -> void:
+	var sim=Sim.new()
+	sim.setup(43,false)
+	var c:Dictionary=sim._spawn_individual(sim.bundled_region_specs["neon_fish"],Vector2(600,320),1.0)
+	sim.life.set_mode("natural")
+	var b=sim.ecology.balance
+	var options:Array=b.individual_stock_options(c)
+	check(not options.is_empty(),"capacity fixture has food options")
+	if options.is_empty():
+		return
+	for key in options:
+		b.take(key,float(b.stocks[key]))
+	check(b.resource_birth_room(sim,c,4)==0,"no resource capacity with empty stock")
+	for key in options:
+		b.grow(key,250.0)
+	check(b.resource_birth_room(sim,c,4)==4,"stock recovery restores capacity")
+	sim.ecology.oxygen=10.0
+	check(b.resource_birth_room(sim,c,4)==0,"hypoxia blocks new reservation")
+	sim.life.set_mode("pet")
+	check(b.resource_birth_room(sim,c,4)==4,"pet capacity remains simplified")
+
 func _initialize() -> void:
 	historical_extinction_case()
+	resource_capacity_case()
 	var sim=Sim.new()
 	sim.setup(42)
 	var scene=Scenes.new()

@@ -94,8 +94,14 @@ func retreat(c: Dictionary, site: Dictionary) -> void:
 	retreats[c.uuid] = {"pos":p,"until":clock+8.0}
 	cooldowns[c.uuid] = clock+[55.0,25.0,14.0][intensity]
 
+# Shelter footprint is a bounded visual/ecological effect, never a mass source.
+static func provider_radius(c:Dictionary,kind:String) -> float:
+	var maturity:=0.55 if c.stage=="juvenile" else 0.85 if c.stage=="elder" else 1.0
+	var condition:=clampf(float(c.health)/100.0,0.3,1.0)
+	return clampf((100.0 if kind=="anemone" else 65.0)*maturity*sqrt(condition),20.0,100.0)
+
 func sync_sources(live: Dictionary,biome:String="") -> void:
-	# Living habitat providers create bounded shelter anchors; no geometry growth.
+	# Existing provider UUID anchors expand/contract with health and stage.
 	for i in range(sites.size()-1,-1,-1):
 		var site:Dictionary=sites[i]
 		if site.source=="":
@@ -106,10 +112,11 @@ func sync_sources(live: Dictionary,biome:String="") -> void:
 			sites.remove_at(i)
 		else:
 			site.pos=provider.pos
+			site.radius=provider_radius(provider,str(site.kind))
 	for c in live.values():
 		var kind:String=FoodWeb.HABITAT_PROVIDERS.get(c.spec.id,"")
 		if not kind.is_empty() and float(c.health)>30.0 and FoodWeb.region_allows(biome,c.spec.id):
-			add_site(kind+"_"+str(c.uuid),kind,c.pos,100.0 if kind=="anemone" else 65.0,c.uuid)
+			add_site(kind+"_"+str(c.uuid),kind,c.pos,provider_radius(c,kind),c.uuid)
 
 func engaged(uid: String) -> bool:
 	for contest in contests.values():

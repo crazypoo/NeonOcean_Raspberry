@@ -377,10 +377,18 @@ func ice_collision_y(c:Dictionary,p:Vector2) -> float:
 	if not active() or not has_surface() or surface_open(p.x) or nursery_air(c,p):
 		return SURFACE_Y
 	return SURFACE_Y+15.0
+# Local travel/stopover/return only; never changes active world or UUID.
+# The route is an illustrative tank-scale approximation, not a wild corridor.
+const LOCAL_ROUTE_SPECIES=["blue_whale","humpback_whale","orca"]
 func seasonal_goal(c:Dictionary) -> float:
-	if not active() or not migration_window or not Behavior.MIGRATORY.has(c.spec.shape):
+	if not active() or not migration_window or not has_surface() or not LOCAL_ROUTE_SPECIES.has(c.spec.id):
 		return 0.0
-	return 1.0 if route_phase<0.5 else -1.0
+	if c.stage!="adult" or c.protected or c.brooding or c.partner_uuid!="" or float(c.health)<75.0 or float(c.energy)<50.0 or float(c.satiety)<60.0:
+		return 0.0
+	# Two stopover zones on the represented surface route.
+	var target:=1080.0 if route_phase<0.5 else 200.0
+	var delta:=target-float(c.pos.x)
+	return 0.0 if absf(delta)<70.0 else clampf(delta/180.0,-1.0,1.0)
 func history(kind:String,state_name:String) -> void:
 	event_history.append({"kind":kind,"state":state_name,"clock":clock})
 	while event_history.size()>HISTORY_LIMIT:

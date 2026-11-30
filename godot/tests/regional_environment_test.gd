@@ -174,7 +174,29 @@ func breathing_and_refuge_case() -> void:
 		var y:float=sim.habitat_refuges[c.uuid]
 		check(h.oxygen_at(y,42.0)>h.oxygen_at(c.pos.y,42.0),"refuge improves local oxygen")
 
+func local_route_case() -> void:
+	var sim=Sim.new()
+	sim.setup(42,false)
+	var h=sim.ecology.habitat
+	check(h.configure("atlantic_shelf"),"local route habitat")
+	var c:Dictionary=sim._spawn_individual(sim.bundled_region_specs["blue_whale"],Vector2(640,320),1.0)
+	if c.is_empty():
+		check(false,"local route resident")
+		return
+	c.satiety=90.0
+	c.energy=90.0
+	h.migration_window=true
+	h.route_phase=0.2
+	check(h.seasonal_goal(c)>0.0,"outbound route")
+	c.pos.x=1080.0
+	check(h.seasonal_goal(c)==0.0,"stopover zone")
+	h.route_phase=0.8
+	check(h.seasonal_goal(c)<0.0,"return route")
+	c.protected=true
+	check(h.seasonal_goal(c)==0.0,"protected resident not routed")
+
 func _initialize() -> void:
+	local_route_case()
 	test_acclimation()
 	var cat=Catalog.new()
 	check(cat.load_catalog(),"catalog")

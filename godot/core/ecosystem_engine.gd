@@ -550,8 +550,12 @@ func update_social(sim, live: Dictionary) -> void:
 			if not runtime_region_pair(a.spec,b.spec):
 				continue
 			var relation:=FoodWeb.interaction(a.spec.id,b.spec.id)
-			var clown:bool=relation=="mutualism"
+			var clown:bool=relation=="mutualism" and d<65.0
 			var cleaner:bool=relation=="cleaning" and d<65.0
+			if sim.life.mode=="natural" and cleaner:
+				var cleaner_individual:Dictionary=a if a.spec.id=="shrimp" else b
+				var host_individual:Dictionary=b if a.spec.id=="shrimp" else a
+				cleaner=cleaner_individual.spec.id=="shrimp" and cleaner_individual.stage!="juvenile" and float(cleaner_individual.satiety)<85.0 and float(cleaner_individual.energy)>=20.0 and balance.disease_enabled and environment_enabled and float(host_individual.get("parasite_load",0.0))+float(host_individual.get("parasite_juvenile",0.0))>0.001 and not host_individual.action in ["escape","defend","combat_retreat"]
 			if relation=="competition" and territory_enabled and sim.life.competition>0 and d<65.0 and float(a.satiety)<60.0 and float(b.satiety)<60.0 and not competed.has(a.uuid) and not competed.has(b.uuid) and (sim.life.mode!="natural" or balance.resource_conflict(a.spec,b.spec)):
 				competed[a.uuid]=true
 				competed[b.uuid]=true

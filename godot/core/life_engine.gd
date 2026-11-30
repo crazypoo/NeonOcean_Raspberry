@@ -417,6 +417,11 @@ static func single_episode(c: Dictionary) -> bool:
 static func is_protandrous(c: Dictionary) -> bool:
 	return bool(reproductive_policy(c)[6])
 
+# Monandric protogyny: source https://pmc.ncbi.nlm.nih.gov/articles/PMC4386901/
+# Do not extend this strategy to other wrasses/parrotfish by visual shape.
+static func is_protogynous(c:Dictionary) -> bool:
+	return c.spec.id=="california_sheephead"
+
 static func real_profile(c: Dictionary) -> Array:
 	return REAL_AGE.get(str(c.spec.get("id","")),[])
 
@@ -492,6 +497,8 @@ func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, gener
 				sex="male" if males<females else "female"
 	if is_protandrous(c):
 		sex = "male"
+	elif is_protogynous(c) and not parents.is_empty():
+		sex="female"
 	var child := not parents.is_empty()
 	c.uuid = uid
 	c.sex = sex
@@ -829,22 +836,31 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 				var nursing_mother:=StageDiet.mother(calf,by_id)
 				if not nursing_mother.is_empty():
 					sim.ecology.balance.nurse(nursing_mother,calf)
-	# Simplified protandry: largest adult male transitions only if no female exists.
+	# Simplified, one-way sex change for explicitly modeled species only.
 	for sid in groups:
 		var members: Array = groups[sid]
-		if not is_protandrous(members[0]):
+		var protandry:bool=is_protandrous(members[0])
+		var protogyny:bool=is_protogynous(members[0])
+		if not protandry and not protogyny:
 			continue
-		var female := false
+		var from_sex:String="male" if protandry else "female"
+		var to_sex:String="female" if protandry else "male"
+		var existing:=false
+		var candidates:=0
 		var candidate: Dictionary = {}
 		for c in members:
-			female = female or c.sex=="female"
-			if c.stage=="adult" and c.sex=="male" and not c.brooding and c.partner_uuid=="":
+			existing=existing or c.sex==to_sex
+			if c.stage=="adult" and c.sex==from_sex and not c.brooding and c.partner_uuid=="":
+				candidates+=1
 				if candidate.is_empty() or size_factor(c)>size_factor(candidate):
-					candidate = c
-		if not female and not candidate.is_empty():
-			candidate.sex = "female"
-			lineage[candidate.uuid].sex = "female"
-			emit(sim,"creature.life.sex_change",candidate,"Sex change")
+					candidate=c
+		if not existing and not candidate.is_empty() and (protandry or (candidates>=2 and conception_condition(candidate))):
+			candidate.sex=to_sex
+			lineage[candidate.uuid].sex=to_sex
+			if protogyny:
+				# Provisional simulation-clock recovery before reproduction.
+				candidate.cooldown_until=maxf(float(candidate.cooldown_until),clock+86400.0)
+			emit(sim,"creature.life.sex_change",candidate,"Sex change",{"kind":"protandry" if protandry else "protogyny"})
 	# Finish existing broods first; eggs survive parental loss, carried brood does not.
 	var pending: Array[Dictionary] = []
 	for brood in broods:
