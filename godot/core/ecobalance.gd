@@ -413,6 +413,7 @@ var extinct: Dictionary={}
 var deaths: Dictionary={}
 var disease_cases:=0
 var migration_enabled:=true
+var semi_open_enabled:=false
 var disease_enabled:=false
 var cycle_enabled:=true
 var events_enabled:=false
@@ -421,9 +422,10 @@ var hazard_kind: String=""
 var hazard_count:=0
 
 func flags() -> int:
-	return int(migration_enabled)|int(disease_enabled)<<1|int(cycle_enabled)<<2|int(events_enabled)<<3
+	return int(migration_enabled)|int(disease_enabled)<<1|int(cycle_enabled)<<2|int(events_enabled)<<3|int(semi_open_enabled)<<4
 func set_flags(value: int) -> void:
 	migration_enabled=(value&1)!=0
+	semi_open_enabled=(value&16)!=0 and not migration_enabled
 	disease_enabled=(value&2)!=0
 	cycle_enabled=(value&4)!=0
 	events_enabled=(value&8)!=0
@@ -519,6 +521,8 @@ static func structural_total(creatures:Array) -> float:
 		total+=structural_mass(c)
 	return total
 func boundary_mode(eco) -> String:
+	if semi_open_enabled:
+		return "semi_open"
 	return "closed" if not migration_enabled else ("open" if eco.habitat.has_surface() else "semi_open")
 static func metabolism(c: Dictionary) -> float:
 	return 0.025*float(profile(c)[1])*(1.35 if c.action in ["escape","pursuit","defend","intervene"] else 1.0)
@@ -606,6 +610,7 @@ func reset() -> void:
 	cycle_enabled=true
 	events_enabled=false
 	migration_enabled=OS.get_environment("NEONOCEAN_ALLOW_EXTINCTION")!="1"
+	semi_open_enabled=false
 	disease_enabled=OS.get_environment("NEONOCEAN_DISEASE")=="1"
 func stock_total() -> float:
 	var total:=0.0
@@ -850,7 +855,7 @@ func step(sim,eco) -> void:
 			elif immunity<0.5 and sim.rng.randf()<0.0008+float(diseased)*0.00015+maxf(0.0,50.0-float(eco.quality))*0.00008:
 				c.illness=1.0
 				disease_cases+=1
-	if boundary_mode(eco)=="open" and int(clock)%60==0:
+	if boundary_mode(eco)!="closed" and eco.habitat.has_surface() and int(clock)%60==0:
 		# Finite open-water recruitment, sized to local food demand rather than
 		# a single 15-unit inflow that cannot sustain a large feeding guild.
 		var pressure:Dictionary={}
@@ -862,7 +867,10 @@ func step(sim,eco) -> void:
 			var demand:float=float(pressure.get(key,0.0))
 			var target:=clampf(80.0+demand*2.0,80.0,220.0)
 			if float(stocks[key])<target:
-				stock_imported+=grow(key,reserve_import(minf(clampf(15.0+demand*1.5,15.0,60.0),target-float(stocks[key])),clock))
+				var requested:=minf(clampf(15.0+demand*1.5,15.0,60.0),target-float(stocks[key]))
+				if boundary_mode(eco)=="semi_open":
+					requested*=0.25
+				stock_imported+=grow(key,reserve_import(requested,clock))
 	var counts:=population(sim)
 	var definitions: Dictionary=sim.population_definitions()
 	for sid in definitions:

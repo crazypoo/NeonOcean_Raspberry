@@ -124,12 +124,12 @@ class EcologySettings:
         try:
             if path.stat().st_size<=1024:
                 d=json.loads(path.read_text())
-                if (isinstance(d,dict) and set(d)=={"revision","flags"} and type(d["revision"]) is int and 0<=d["revision"]<=0xffffffff and type(d["flags"]) is int and 0<=d["flags"]<=15):
+                if (isinstance(d,dict) and set(d)=={"revision","flags"} and type(d["revision"]) is int and 0<=d["revision"]<=0xffffffff and type(d["flags"]) is int and 0<=d["flags"]<=31 and (d["flags"]&17)!=17):
                     return d
         except (OSError,ValueError): pass
         return {"revision":0,"flags":int(os.getenv("NEONOCEAN_ALLOW_EXTINCTION")!="1") | (2 if os.getenv("NEONOCEAN_DISEASE")=="1" else 0) | 4}
     def write_balance(self,raw):
-        if len(raw)!=7 or raw[:2]!=b"\x01\x01" or raw[2]>15:
+        if len(raw)!=7 or raw[:2]!=b"\x01\x01" or raw[2]>31 or (raw[2]&17)==17:
             raise ValueError("balance policy format")
         rev=int.from_bytes(raw[3:7],"little")
         if rev!=self.read_balance()["revision"] or rev==0xffffffff:
@@ -145,7 +145,7 @@ class EcologySettings:
                 if isinstance(value,dict): h=value
         except (OSError,ValueError): pass
         actual=h.get("balanceFlags",255)
-        if type(actual) is not int or not 0<=actual<=15:
+        if type(actual) is not int or not 0<=actual<=31 or (actual&17)==17:
             actual=255
         applied=int(actual==d["flags"] and h.get("balancePolicyRevision")==d["revision"])
         return struct.pack("<BBIBBB",1,d["flags"],d["revision"],applied,actual,int(actual!=255))

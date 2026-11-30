@@ -188,7 +188,7 @@ static func prepare(sim,data:Dictionary,preserve_runtime:bool=false):
 	# Runtime preferences are controlled by scene/ecology policy files, not the snapshot.
 	for field in ["activity","breeding_rate","competition"]:
 		candidate.life.set(field,sim.life.get(field))
-	for field in ["migration_enabled","disease_enabled","cycle_enabled","events_enabled"]:
+	for field in ["migration_enabled","semi_open_enabled","disease_enabled","cycle_enabled","events_enabled"]:
 		candidate.ecology.balance.set(field,sim.ecology.balance.get(field))
 	candidate.ecology.combat.intensity=sim.ecology.combat.intensity
 	if preserve_runtime:

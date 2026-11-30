@@ -453,7 +453,7 @@ func step(sim,eco,dt:float) -> void:
 	migration_window=window
 	if window:
 		route_phase=fposmod(route_phase+dt/(DAY*7.0),1.0)
-	if not has_surface() and bal.migration_enabled:
+	if not has_surface() and bal.boundary_mode(eco)!="closed":
 		var snow:float=float(profile.runtime.marineSnow)*dt/10.0*(3.0 if event=="snow_pulse" else 1.0)
 		# Scale external flux for the cold deep food web, with no untracked biomass.
 		if biome=="arctic_deep":

@@ -176,6 +176,7 @@ def transform(a,b,uid,source_id,target_id):
     # These derived fields are rebuilt on the next engine capture, not reused after migration.
     for data in (a,b):
         data["balance"].pop("sixPoolShadow",None)
+        data["balance"].pop("sixPoolGate",None)
         data["world"].pop("currentTrophicCandidates",None)
     a["archiveCandidates"]=[x for x in a.get("archiveCandidates",[]) if x!=uid]
     return a,b

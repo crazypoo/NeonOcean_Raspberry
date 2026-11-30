@@ -221,7 +221,7 @@ func poll_balance() -> void:
 	var rev: Variant=d.get("revision")
 	if not (flags is int or flags is float) or not (rev is int or rev is float):
 		return
-	if not is_finite(float(flags)) or not is_finite(float(rev)) or flags!=int(flags) or rev!=int(rev) or flags<0 or flags>15 or rev<0 or rev>4294967295:
+	if not is_finite(float(flags)) or not is_finite(float(rev)) or flags!=int(flags) or rev!=int(rev) or flags<0 or flags>31 or (int(flags)&17)==17 or rev<0 or rev>4294967295:
 		return
 	sim.ecology.balance.set_flags(int(flags))
 	balance_revision=int(rev)
