@@ -65,7 +65,7 @@ func diet_case() -> void:
 	var defs:Dictionary=sim.population_definitions()
 	for sid in Diet.JUVENILE_PREY:
 		var c:Dictionary={"spec":defs[sid],"stage":"juvenile","uuid":"a"}
-		check(Diet.can_hunt(c) and Balance.individual_stock_options(c)==Diet.JUVENILE_STOCKS[sid],"juvenile stock "+sid)
+		check(Diet.can_hunt(c)==not Diet.JUVENILE_PREY[sid].is_empty() and Balance.individual_stock_options(c)==Diet.JUVENILE_STOCKS[sid],"juvenile stock "+sid)
 		for target in sim.ecology.FoodWeb.prey_ids(c.spec):
 			var prey:Dictionary={"spec":defs[target],"uuid":"b"}
 			check(sim.ecology.eats(c,prey)==Diet.JUVENILE_PREY[sid].has(target),"stage graph "+sid+"/"+target)
@@ -99,7 +99,7 @@ func audit_diet_case() -> void:
 		var row:Dictionary=entries[sid]
 		var modeled:bool=Diet.JUVENILE_STOCKS.has(sid)
 		check(modeled==Diet.JUVENILE_PREY.has(sid) and modeled==Diet.SUBADULT_STOCKS.has(sid),"stage map parity "+sid)
-		check((row.stageDietEvidence=="source_context")==modeled,"audit evidence "+sid)
+		check(modeled and row.stageDietEvidence in ["source_context","functional_proxy"],"audit evidence "+sid)
 		var c:Dictionary={"spec":defs[sid],"stage":"juvenile","uuid":"a"}
 		var adult:Array=Balance.FoodWeb.prey_ids(c.spec)
 		if modeled:
@@ -114,13 +114,16 @@ func audit_diet_case() -> void:
 			for stock in Balance.individual_stock_options(c):
 				check(Balance.STOCK_KEYS.has(stock),"valid stock "+sid+"/"+phase)
 			if phase in ["juvenile","subadult"]:
-				check(Diet.can_hunt(c)==modeled and Diet.label(c)==("stage_proxy" if modeled else "adult_proxy"),"immature policy "+sid+"/"+phase)
+				var has_prey:bool=not Diet.JUVENILE_PREY.get(sid,[]).is_empty() or (phase=="subadult" and not Diet.SUBADULT_EXTRA_PREY.get(sid,[]).is_empty())
+				check(Diet.can_hunt(c)==has_prey and Diet.label(c)=="stage_proxy","immature policy "+sid+"/"+phase)
 				if not modeled:
 					check(Balance.individual_stock_options(c)==Balance.stock_options(c.spec),"fallback stocks "+sid)
 					for target in adult:
 						check(not Diet.allows(c,{"spec":defs[target]}),"fallback hunt denied "+sid+"/"+target)
 			else:
 				check(Balance.individual_stock_options(c)==Balance.stock_options(c.spec) and Diet.label(c)=="standard","adult/elder compatibility "+sid)
+	var custom:Dictionary={"spec":{"id":"custom_stage_test"},"stage":"juvenile"}
+	check(not Diet.can_hunt(custom) and Diet.stocks(custom,["zoo"])==["zoo"] and Diet.label(custom)=="adult_proxy","custom conservative fallback")
 	var tiger:Dictionary={"spec":defs["tiger_shark"],"stage":"juvenile","uuid":"a"}
 	var turtle:Dictionary={"spec":defs["green_sea_turtle"],"uuid":"b"}
 	check(not sim.ecology.eats(tiger,turtle),"juvenile tiger cannot hunt turtle")

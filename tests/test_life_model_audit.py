@@ -65,10 +65,12 @@ class LifeModelAuditTests(unittest.TestCase):
         juvenile=string_arrays(self.stage,"const JUVENILE_PREY","const SUBADULT_STOCKS")
         juvenile_stocks=string_arrays(self.stage,"const JUVENILE_STOCKS","const JUVENILE_PREY")
         sub_stocks=string_arrays(self.stage,"const SUBADULT_STOCKS","const SUBADULT_EXTRA_PREY")
-        sub_extra=string_arrays(self.stage,"const SUBADULT_EXTRA_PREY","static func phase")
+        sub_extra=string_arrays(self.stage,"const SUBADULT_EXTRA_PREY","const MILK_DAYS")
         self.assertEqual(set(juvenile),set(juvenile_stocks))
         self.assertEqual(set(juvenile),set(sub_stocks))
-        self.assertEqual(len(juvenile),4)
+        self.assertEqual(set(juvenile),set(entries))
+        self.assertEqual(sum(r["stageDietEvidence"]=="source_context" for r in entries.values()),16)
+        self.assertEqual(sum(r["stageDietEvidence"]=="functional_proxy" for r in entries.values()),104)
         for sid,row in entries.items():
             with self.subTest(species=sid):
                 self.assertEqual(row["juvenilePrey"],juvenile.get(sid,[]))
@@ -80,7 +82,12 @@ class LifeModelAuditTests(unittest.TestCase):
                     if pool is not None:
                         self.assertEqual(len(pool),len(set(pool)))
                         self.assertTrue(set(pool)<={"phyto","zoo","krill","seaweed","forage","benthos"})
-                self.assertEqual(row["stageDietEvidence"],"source_context" if sid in juvenile else "adult_proxy")
+                self.assertIn(row["stageDietEvidence"],("source_context","functional_proxy"))
+                if row["stageDietEvidence"]=="functional_proxy":
+                    self.assertTrue(row["stageDietGroup"])
+                    self.assertIn("not a species-specific",row["stageDietNote"])
+                if sid in ("phytoplankton","ice_algae","marine_diatoms","marine_dinoflagellates","seaweed","kelp","seagrass","tube_worm"):
+                    self.assertEqual(row["juvenilePrey"]+row["subadultExtraPrey"]+row["juvenileStocks"]+row["subadultStocks"],[])
 
 if __name__=="__main__":
     unittest.main()

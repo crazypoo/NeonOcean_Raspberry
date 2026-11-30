@@ -23,12 +23,24 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "zoo"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "shark": {
       "kind": "representative",
@@ -50,12 +62,34 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
+      "stageDietEvidence": "functional_proxy",
       "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "juvenileStocks": [
+        "forage"
+      ],
+      "juvenilePrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin"
+      ],
+      "subadultStocks": [
+        "forage"
+      ],
+      "subadultExtraPrey": [
+        "seahorse",
+        "squid",
+        "giant_squid",
+        "antarctic_squid"
+      ],
+      "stageDietGroup": "direct_development",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "orca": {
       "kind": "species",
@@ -165,12 +199,34 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "juvenileStocks": [
+        "forage"
+      ],
+      "juvenilePrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin"
+      ],
+      "subadultStocks": [
+        "forage"
+      ],
+      "subadultExtraPrey": [
+        "squid",
+        "giant_squid",
+        "antarctic_squid"
+      ],
+      "stageDietGroup": "marine_mammal",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "seal": {
       "kind": "representative",
@@ -192,12 +248,37 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "juvenileStocks": [
+        "forage"
+      ],
+      "juvenilePrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "forage"
+      ],
+      "subadultExtraPrey": [
+        "squid",
+        "giant_squid",
+        "antarctic_squid"
+      ],
+      "stageDietGroup": "marine_mammal",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "squid": {
       "kind": "representative",
@@ -219,12 +300,39 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.dfo-mpo.gc.ca/science/species-especes/plankton-plancton/zoolab/index-eng.html",
+      "juvenileStocks": [
+        "zoo",
+        "krill"
+      ],
+      "juvenilePrey": [
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "forage",
+        "krill"
+      ],
+      "subadultExtraPrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin"
+      ],
+      "stageDietGroup": "cephalopod_juvenile",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "shrimp": {
       "kind": "representative",
@@ -246,12 +354,27 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "phyto",
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "phytoplankton",
+        "ice_algae",
+        "marine_diatoms",
+        "marine_dinoflagellates",
+        "zooplankton",
+        "arctic_copepod"
+      ],
+      "subadultStocks": [
+        "phyto",
+        "benthos"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "crustacean_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "jellyfish": {
       "kind": "representative",
@@ -273,12 +396,26 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod"
+      ],
+      "subadultStocks": [
+        "krill",
+        "zoo"
+      ],
+      "subadultExtraPrey": [
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "stageDietGroup": "cnidarian_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "clownfish": {
       "kind": "representative",
@@ -300,12 +437,24 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "zoo"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "seahorse": {
       "kind": "representative",
@@ -327,12 +476,25 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "krill",
+        "zoo"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "octopus": {
       "kind": "representative",
@@ -354,12 +516,34 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.dfo-mpo.gc.ca/science/species-especes/plankton-plancton/zoolab/index-eng.html",
+      "juvenileStocks": [
+        "zoo",
+        "benthos"
+      ],
+      "juvenilePrey": [
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp"
+      ],
+      "subadultStocks": [
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "crab",
+        "hermit_crab",
+        "japanese_spider_crab",
+        "american_lobster",
+        "caribbean_spiny_lobster",
+        "sea_snail",
+        "queen_conch",
+        "giant_clam",
+        "atlantic_sea_scallop",
+        "neon_fish"
+      ],
+      "stageDietGroup": "cephalopod_juvenile",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "krill": {
       "kind": "representative",
@@ -381,12 +565,23 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "phyto"
+      ],
+      "juvenilePrey": [
+        "phytoplankton",
+        "ice_algae",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ],
+      "subadultStocks": [
+        "phyto"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "plankton_grazer",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "crab": {
       "kind": "representative",
@@ -408,12 +603,27 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "phyto",
+        "zoo"
+      ],
       "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "subadultStocks": [
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "sea_snail",
+        "queen_conch",
+        "giant_clam",
+        "atlantic_sea_scallop"
+      ],
+      "stageDietGroup": "benthic_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "hermit_crab": {
       "kind": "representative",
@@ -435,12 +645,28 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "phyto",
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "phytoplankton",
+        "ice_algae",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ],
+      "subadultStocks": [
+        "seaweed",
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "seaweed",
+        "kelp"
+      ],
+      "stageDietGroup": "benthic_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "sea_turtle": {
       "kind": "representative",
@@ -462,12 +688,25 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
+      "stageDietEvidence": "functional_proxy",
       "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "juvenileStocks": [
+        "seaweed",
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "jellyfish",
+        "moon_jelly",
+        "seaweed",
+        "kelp",
+        "seagrass"
+      ],
+      "subadultStocks": [
+        "seaweed"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "reptile_juvenile",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "coral": {
       "kind": "representative",
@@ -489,12 +728,25 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod",
+        "phytoplankton",
+        "ice_algae",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ],
+      "subadultStocks": [
+        "zoo"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "cnidarian_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "sea_anemone": {
       "kind": "representative",
@@ -516,12 +768,25 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod"
+      ],
+      "subadultStocks": [
+        "zoo"
+      ],
+      "subadultExtraPrey": [
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp"
+      ],
+      "stageDietGroup": "cnidarian_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "starfish": {
       "kind": "representative",
@@ -543,12 +808,24 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "phyto",
+        "zoo"
+      ],
       "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "subadultStocks": [
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "sea_snail",
+        "queen_conch",
+        "giant_clam",
+        "atlantic_sea_scallop"
+      ],
+      "stageDietGroup": "benthic_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "sea_snail": {
       "kind": "representative",
@@ -570,12 +847,27 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "phyto",
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "phytoplankton",
+        "ice_algae",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ],
+      "subadultStocks": [
+        "seaweed"
+      ],
+      "subadultExtraPrey": [
+        "seaweed",
+        "kelp"
+      ],
+      "stageDietGroup": "benthic_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "seaweed": {
       "kind": "functional_group",
@@ -597,12 +889,14 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
+      "stageDietEvidence": "functional_proxy",
       "stageDietSource": null,
-      "juvenileStocks": null,
+      "juvenileStocks": [],
       "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "subadultStocks": [],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "producer",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "phytoplankton": {
       "kind": "functional_group",
@@ -624,12 +918,14 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
+      "stageDietEvidence": "functional_proxy",
       "stageDietSource": null,
-      "juvenileStocks": null,
+      "juvenileStocks": [],
       "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "subadultStocks": [],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "producer",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "zooplankton": {
       "kind": "functional_group",
@@ -651,12 +947,23 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "phyto"
+      ],
+      "juvenilePrey": [
+        "phytoplankton",
+        "ice_algae",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ],
+      "subadultStocks": [
+        "phyto"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "plankton_grazer",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "humpback_whale": {
       "kind": "species",
@@ -724,12 +1031,34 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "juvenileStocks": [
+        "forage"
+      ],
+      "juvenilePrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin"
+      ],
+      "subadultStocks": [
+        "forage"
+      ],
+      "subadultExtraPrey": [
+        "squid",
+        "giant_squid",
+        "antarctic_squid"
+      ],
+      "stageDietGroup": "marine_mammal",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "sperm_whale": {
       "kind": "species",
@@ -795,12 +1124,34 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/giant-pacific-octopus",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.dfo-mpo.gc.ca/science/species-especes/plankton-plancton/zoolab/index-eng.html",
+      "juvenileStocks": [
+        "zoo",
+        "benthos"
+      ],
+      "juvenilePrey": [
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp"
+      ],
+      "subadultStocks": [
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "crab",
+        "hermit_crab",
+        "japanese_spider_crab",
+        "american_lobster",
+        "caribbean_spiny_lobster",
+        "sea_snail",
+        "queen_conch",
+        "giant_clam",
+        "atlantic_sea_scallop",
+        "neon_fish"
+      ],
+      "stageDietGroup": "cephalopod_juvenile",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "hawaiian_monk_seal": {
       "kind": "species",
@@ -908,12 +1259,27 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.nhm.at/presse/top10/japanese_giant_spider_crab",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "phyto",
+        "zoo"
+      ],
       "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "subadultStocks": [
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "sea_snail",
+        "queen_conch",
+        "giant_clam",
+        "atlantic_sea_scallop"
+      ],
+      "stageDietGroup": "benthic_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "atlantic_cod": {
       "kind": "species",
@@ -1018,12 +1384,26 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/north-atlantic-right-whale",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "juvenileStocks": [
+        "zoo",
+        "krill"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "zoo",
+        "krill"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "marine_mammal",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "atlantic_goliath_grouper": {
       "kind": "species",
@@ -1045,12 +1425,39 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/atlantic-goliath-grouper",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos",
+        "zoo"
+      ],
+      "subadultExtraPrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp"
+      ],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "queen_conch": {
       "kind": "species",
@@ -1072,12 +1479,27 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/queen-conch",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "phyto",
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "phytoplankton",
+        "ice_algae",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ],
+      "subadultStocks": [
+        "seaweed"
+      ],
+      "subadultExtraPrey": [
+        "seaweed",
+        "kelp"
+      ],
+      "stageDietGroup": "benthic_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "indian_ocean_humpback_dolphin": {
       "kind": "species",
@@ -1099,12 +1521,34 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.marinemammals.in/mmi/identification-guide/character-matrix-2/indian-ocean-humpback-dolphin/",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "juvenileStocks": [
+        "forage"
+      ],
+      "juvenilePrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin"
+      ],
+      "subadultStocks": [
+        "forage"
+      ],
+      "subadultExtraPrey": [
+        "squid",
+        "giant_squid",
+        "antarctic_squid"
+      ],
+      "stageDietGroup": "marine_mammal",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "seychelles_anemonefish": {
       "kind": "species",
@@ -1126,12 +1570,24 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fws.gov/species/seychelles-anemonefish-amphiprion-fuscocaudatus",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "zoo"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "seagrass": {
       "kind": "functional_group",
@@ -1153,12 +1609,14 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
+      "stageDietEvidence": "functional_proxy",
       "stageDietSource": null,
-      "juvenileStocks": null,
+      "juvenileStocks": [],
       "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "subadultStocks": [],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "producer",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "beluga": {
       "kind": "species",
@@ -1223,12 +1681,26 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/bowhead-whale",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "juvenileStocks": [
+        "zoo",
+        "krill"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "zoo",
+        "krill"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "marine_mammal",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "greenland_shark": {
       "kind": "species",
@@ -1250,12 +1722,34 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://oceanservice.noaa.gov/facts/greenland-shark.html",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
+      "stageDietEvidence": "functional_proxy",
       "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "juvenileStocks": [
+        "forage"
+      ],
+      "juvenilePrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin"
+      ],
+      "subadultStocks": [
+        "forage"
+      ],
+      "subadultExtraPrey": [
+        "seahorse",
+        "squid",
+        "giant_squid",
+        "antarctic_squid"
+      ],
+      "stageDietGroup": "direct_development",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "arctic_cod": {
       "kind": "species",
@@ -1277,12 +1771,25 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.gov.nt.ca/species-search/boreogadus-saida",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "zoo",
+        "krill"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "ringed_seal": {
       "kind": "species",
@@ -1349,12 +1856,14 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
+      "stageDietEvidence": "functional_proxy",
       "stageDietSource": null,
-      "juvenileStocks": null,
+      "juvenileStocks": [],
       "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "subadultStocks": [],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "producer",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "leopard_seal": {
       "kind": "species",
@@ -1376,12 +1885,39 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.antarctica.gov.au/about-antarctica/animals/seals/leopard-seal/",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "juvenileStocks": [
+        "forage",
+        "krill"
+      ],
+      "juvenilePrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "forage",
+        "krill"
+      ],
+      "subadultExtraPrey": [
+        "squid",
+        "giant_squid",
+        "antarctic_squid"
+      ],
+      "stageDietGroup": "marine_mammal",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "antarctic_silverfish": {
       "kind": "species",
@@ -1403,12 +1939,25 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://bie.ala.org.au/species/https%3A/biodiversity.org.au/afd/taxa/7cedaf9b-a0b7-48b2-9c84-e07f6d9c857b",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "zoo",
+        "krill"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "antarctic_krill": {
       "kind": "species",
@@ -1430,12 +1979,23 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.antarctica.gov.au/about-antarctica/animals/krill/",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "phyto"
+      ],
+      "juvenilePrey": [
+        "phytoplankton",
+        "ice_algae",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ],
+      "subadultStocks": [
+        "phyto"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "plankton_grazer",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "giant_squid": {
       "kind": "species",
@@ -1457,12 +2017,37 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://ocean.si.edu/ocean-life/invertebrates/giant-squid",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.dfo-mpo.gc.ca/science/species-especes/plankton-plancton/zoolab/index-eng.html",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "forage"
+      ],
+      "subadultExtraPrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin"
+      ],
+      "stageDietGroup": "cephalopod_juvenile",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "cold_water_coral": {
       "kind": "representative",
@@ -1484,12 +2069,25 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod",
+        "phytoplankton",
+        "ice_algae",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ],
+      "subadultStocks": [
+        "zoo"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "cnidarian_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "kelp": {
       "kind": "functional_group",
@@ -1511,12 +2109,14 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
+      "stageDietEvidence": "functional_proxy",
       "stageDietSource": null,
-      "juvenileStocks": null,
+      "juvenileStocks": [],
       "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "subadultStocks": [],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "producer",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "sea_otter": {
       "kind": "species",
@@ -1538,12 +2138,29 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/cosewic-assessments-status-reports/sea-otter-2022.html",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "juvenileStocks": [
+        "benthos"
+      ],
+      "juvenilePrey": [
+        "sea_snail",
+        "queen_conch",
+        "atlantic_sea_scallop",
+        "crab",
+        "hermit_crab"
+      ],
+      "subadultStocks": [
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "giant_clam",
+        "japanese_spider_crab",
+        "american_lobster",
+        "caribbean_spiny_lobster"
+      ],
+      "stageDietGroup": "marine_mammal",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "wolf_eel": {
       "kind": "species",
@@ -1565,12 +2182,24 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://wdfw.wa.gov/species-habitats/species/anarrhichthys-ocellatus",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
       "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "subadultStocks": [
+        "benthos",
+        "forage",
+        "zoo"
+      ],
+      "subadultExtraPrey": [
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp"
+      ],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "american_lobster": {
       "kind": "species",
@@ -1592,12 +2221,27 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/american-lobster",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "phyto",
+        "zoo"
+      ],
       "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "subadultStocks": [
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "sea_snail",
+        "queen_conch",
+        "giant_clam",
+        "atlantic_sea_scallop"
+      ],
+      "stageDietGroup": "benthic_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "dugong": {
       "kind": "species",
@@ -1619,12 +2263,20 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://dugong.cms.int/species/dugong-facts",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "juvenileStocks": [
+        "seaweed"
+      ],
+      "juvenilePrey": [
+        "seagrass"
+      ],
+      "subadultStocks": [
+        "seaweed"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "marine_mammal",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "west_indian_ocean_coelacanth": {
       "kind": "species",
@@ -1646,12 +2298,26 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://ocean.si.edu/ocean-life/fish/coelacanth",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
+      "stageDietEvidence": "functional_proxy",
       "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "juvenileStocks": [
+        "forage",
+        "benthos"
+      ],
+      "juvenilePrey": [
+        "shrimp",
+        "neon_fish"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "squid",
+        "giant_squid"
+      ],
+      "stageDietGroup": "direct_development",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "reef_manta_ray": {
       "kind": "species",
@@ -1673,12 +2339,26 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.cms.int/species/manta-alfredi",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
+      "stageDietEvidence": "functional_proxy",
       "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "juvenileStocks": [
+        "zoo",
+        "krill"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "zoo",
+        "krill"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "direct_development",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "whale_shark": {
       "kind": "species",
@@ -1700,12 +2380,26 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.cms.int/species/rhincodon-typus",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
+      "stageDietEvidence": "functional_proxy",
       "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "juvenileStocks": [
+        "zoo",
+        "krill"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "zoo",
+        "krill"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "direct_development",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "narwhal": {
       "kind": "species",
@@ -1727,12 +2421,36 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/narwhal",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "juvenileStocks": [
+        "forage",
+        "benthos"
+      ],
+      "juvenilePrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "squid",
+        "giant_squid",
+        "antarctic_squid"
+      ],
+      "stageDietGroup": "marine_mammal",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "walrus": {
       "kind": "species",
@@ -1754,12 +2472,29 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.adfg.alaska.gov/index.cfm?adfg=walrus.printerfriendly",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "juvenileStocks": [
+        "benthos"
+      ],
+      "juvenilePrey": [
+        "sea_snail",
+        "queen_conch",
+        "atlantic_sea_scallop",
+        "crab",
+        "hermit_crab"
+      ],
+      "subadultStocks": [
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "giant_clam",
+        "japanese_spider_crab",
+        "american_lobster",
+        "caribbean_spiny_lobster"
+      ],
+      "stageDietGroup": "marine_mammal",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "emperor_penguin": {
       "kind": "species",
@@ -1781,12 +2516,38 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/emperor-penguin/",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
+      "stageDietEvidence": "functional_proxy",
       "stageDietSource": null,
-      "juvenileStocks": null,
+      "juvenileStocks": [
+        "forage",
+        "benthos"
+      ],
       "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "subadultStocks": [
+        "forage",
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "squid",
+        "giant_squid",
+        "antarctic_squid",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "stageDietGroup": "seabird_dependent_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "adelie_penguin": {
       "kind": "species",
@@ -1808,12 +2569,38 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/adelie-penguin/",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
+      "stageDietEvidence": "functional_proxy",
       "stageDietSource": null,
-      "juvenileStocks": null,
+      "juvenileStocks": [
+        "forage",
+        "benthos"
+      ],
       "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "subadultStocks": [
+        "forage",
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "squid",
+        "giant_squid",
+        "antarctic_squid",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "stageDietGroup": "seabird_dependent_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "crabeater_seal": {
       "kind": "species",
@@ -1835,12 +2622,22 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.antarctica.gov.au/about-antarctica/animals/seals/crabeater-seal/",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "juvenileStocks": [
+        "krill"
+      ],
+      "juvenilePrey": [
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "krill"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "marine_mammal",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "deep_sea_anglerfish": {
       "kind": "representative",
@@ -1862,12 +2659,39 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos",
+        "zoo"
+      ],
+      "subadultExtraPrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp"
+      ],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "deep_sea_brittle_star": {
       "kind": "representative",
@@ -1889,12 +2713,19 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "phyto",
+        "zoo"
+      ],
       "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "subadultStocks": [
+        "benthos"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "benthic_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "sea_cucumber": {
       "kind": "representative",
@@ -1916,12 +2747,19 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "phyto",
+        "zoo"
+      ],
       "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "subadultStocks": [
+        "benthos"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "benthic_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "sea_urchin": {
       "kind": "representative",
@@ -1943,12 +2781,27 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "phyto",
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "phytoplankton",
+        "ice_algae",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ],
+      "subadultStocks": [
+        "seaweed"
+      ],
+      "subadultExtraPrey": [
+        "seaweed",
+        "kelp"
+      ],
+      "stageDietGroup": "benthic_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "garibaldi": {
       "kind": "species",
@@ -1970,12 +2823,25 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.aquariumofpacific.org/onlinelearningcenter/species/garabaldi/",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod"
+      ],
+      "subadultStocks": [
+        "zoo",
+        "krill"
+      ],
+      "subadultExtraPrey": [
+        "seaweed",
+        "kelp"
+      ],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "california_sheephead": {
       "kind": "species",
@@ -1997,12 +2863,24 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.aquariumofpacific.org/onlinelearningcenter/species/california_sheephead",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
       "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "subadultStocks": [
+        "forage",
+        "benthos",
+        "zoo"
+      ],
+      "subadultExtraPrey": [
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp"
+      ],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "pacific_halibut": {
       "kind": "species",
@@ -2070,12 +2948,39 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/chum-salmon",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos",
+        "zoo"
+      ],
+      "subadultExtraPrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp"
+      ],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "pacific_sardine": {
       "kind": "species",
@@ -2097,12 +3002,25 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/pacific-sardine",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "zoo",
+        "krill"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "black_rockfish": {
       "kind": "species",
@@ -2124,12 +3042,39 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://wdfw.wa.gov/species-habitats/species/sebastes-melanops",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos",
+        "zoo"
+      ],
+      "subadultExtraPrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp"
+      ],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "california_sea_lion": {
       "kind": "species",
@@ -2151,12 +3096,39 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/california-sea-lion",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "juvenileStocks": [
+        "forage",
+        "benthos"
+      ],
+      "juvenilePrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "squid",
+        "giant_squid",
+        "antarctic_squid"
+      ],
+      "stageDietGroup": "marine_mammal",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "pacific_white_sided_dolphin": {
       "kind": "species",
@@ -2178,12 +3150,36 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/pacific-white-sided-dolphin",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "juvenileStocks": [
+        "forage",
+        "benthos"
+      ],
+      "juvenilePrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "squid",
+        "giant_squid",
+        "antarctic_squid"
+      ],
+      "stageDietGroup": "marine_mammal",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "crown_of_thorns": {
       "kind": "representative",
@@ -2205,12 +3201,22 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "phyto",
+        "zoo"
+      ],
       "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "subadultStocks": [
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "coral",
+        "cold_water_coral"
+      ],
+      "stageDietGroup": "benthic_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "giant_clam": {
       "kind": "representative",
@@ -2232,12 +3238,26 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "phyto",
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod",
+        "phytoplankton",
+        "ice_algae",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ],
+      "subadultStocks": [
+        "zoo"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "benthic_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "atlantic_mackerel": {
       "kind": "species",
@@ -2259,12 +3279,25 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/atlantic-mackerel",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "zoo",
+        "krill"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "haddock": {
       "kind": "species",
@@ -2328,12 +3361,39 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://fishery-aquaculture-market-observatory.ec.europa.eu/en/country-and-species-profiles/species-profiles/european-hake",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos",
+        "zoo"
+      ],
+      "subadultExtraPrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp"
+      ],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "atlantic_bluefin_tuna": {
       "kind": "species",
@@ -2442,12 +3502,39 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/gray-seal",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "juvenileStocks": [
+        "forage",
+        "benthos"
+      ],
+      "juvenilePrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "squid",
+        "giant_squid",
+        "antarctic_squid"
+      ],
+      "stageDietGroup": "marine_mammal",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "queen_angelfish": {
       "kind": "species",
@@ -2469,12 +3556,25 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/queen-angelfish/",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod"
+      ],
+      "subadultStocks": [
+        "zoo",
+        "krill"
+      ],
+      "subadultExtraPrey": [
+        "seaweed",
+        "kelp"
+      ],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "stoplight_parrotfish": {
       "kind": "species",
@@ -2496,12 +3596,27 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/stoplight-parrotfish/",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "phytoplankton",
+        "ice_algae",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ],
+      "subadultStocks": [
+        "seaweed",
+        "zoo"
+      ],
+      "subadultExtraPrey": [
+        "seaweed",
+        "kelp"
+      ],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "caribbean_spiny_lobster": {
       "kind": "species",
@@ -2523,12 +3638,27 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/caribbean-spiny-lobster",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "phyto",
+        "zoo"
+      ],
       "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "subadultStocks": [
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "sea_snail",
+        "queen_conch",
+        "giant_clam",
+        "atlantic_sea_scallop"
+      ],
+      "stageDietGroup": "benthic_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "atlantic_sea_scallop": {
       "kind": "species",
@@ -2550,12 +3680,26 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/atlantic-sea-scallop",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "phyto",
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod",
+        "phytoplankton",
+        "ice_algae",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ],
+      "subadultStocks": [
+        "zoo"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "benthic_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "powder_blue_tang": {
       "kind": "species",
@@ -2577,12 +3721,27 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.aquariumofpacific.org/onlinelearningcenter/species/powder_blue_tang",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "phytoplankton",
+        "ice_algae",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ],
+      "subadultStocks": [
+        "seaweed",
+        "zoo"
+      ],
+      "subadultExtraPrey": [
+        "seaweed",
+        "kelp"
+      ],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "regal_angelfish": {
       "kind": "species",
@@ -2604,12 +3763,25 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://australian.museum/learn/animals/fishes/regal-angelfish-pygoplites-diacanthus-boddaert-1772/",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod"
+      ],
+      "subadultStocks": [
+        "zoo",
+        "krill"
+      ],
+      "subadultExtraPrey": [
+        "seaweed",
+        "kelp"
+      ],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "moorish_idol": {
       "kind": "species",
@@ -2631,12 +3803,25 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://nas.er.usgs.gov/queries/factsheet.aspx?SpeciesID=2303",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod"
+      ],
+      "subadultStocks": [
+        "zoo",
+        "krill"
+      ],
+      "subadultExtraPrey": [
+        "seaweed",
+        "kelp"
+      ],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "humphead_wrasse": {
       "kind": "species",
@@ -2658,12 +3843,24 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://australian.museum/learn/animals/fishes/humphead-maori-wrasse-cheilinus-undulatus/",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
       "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "subadultStocks": [
+        "forage",
+        "benthos",
+        "zoo"
+      ],
+      "subadultExtraPrey": [
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp"
+      ],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "giant_trevally": {
       "kind": "species",
@@ -2685,12 +3882,39 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://australian.museum/learn/animals/fishes/giant-trevally-caranx-ignobilis-forsskal-1775/",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos",
+        "zoo"
+      ],
+      "subadultExtraPrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp"
+      ],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "indian_mackerel": {
       "kind": "species",
@@ -2712,12 +3936,25 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fao.org/4/ad468e/AD468eKQ.pdf",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "zoo",
+        "krill"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "longnose_butterflyfish": {
       "kind": "representative",
@@ -2739,12 +3976,25 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod"
+      ],
+      "subadultStocks": [
+        "zoo",
+        "krill"
+      ],
+      "subadultExtraPrey": [
+        "seaweed",
+        "kelp"
+      ],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "indian_ocean_bottlenose": {
       "kind": "representative",
@@ -2766,12 +4016,36 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "juvenileStocks": [
+        "forage",
+        "benthos"
+      ],
+      "juvenilePrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "squid",
+        "giant_squid",
+        "antarctic_squid"
+      ],
+      "stageDietGroup": "marine_mammal",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "tiger_shark": {
       "kind": "species",
@@ -2835,12 +4109,26 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fao.org/fishery/docs/DOCUMENT/aquaculture/CulturedSpecies/file/en/en_gianttigerprawn.htm",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "phyto",
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "phytoplankton",
+        "ice_algae",
+        "marine_diatoms",
+        "marine_dinoflagellates",
+        "zooplankton",
+        "arctic_copepod"
+      ],
+      "subadultStocks": [
+        "benthos"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "crustacean_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "shorthorn_sculpin": {
       "kind": "species",
@@ -2862,12 +4150,39 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://helcom.fi/wp-content/uploads/2025/12/HELCOM-Red-List-Myoxocephalus-scorpius_II.pdf",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos",
+        "zoo"
+      ],
+      "subadultExtraPrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp"
+      ],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "arctic_char": {
       "kind": "species",
@@ -2889,12 +4204,39 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.dfo-mpo.gc.ca/species-especes/profiles-profils/arctic-char-omble-chevalier-eng.html",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos",
+        "zoo"
+      ],
+      "subadultExtraPrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp"
+      ],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "capelin": {
       "kind": "species",
@@ -2916,12 +4258,25 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.dfo-mpo.gc.ca/species-especes/profiles-profils/capelin-capelan-eng.html",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "zoo",
+        "krill"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "northern_shrimp": {
       "kind": "species",
@@ -2943,12 +4298,26 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/atlantic-northern-shrimp",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "phyto",
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "phytoplankton",
+        "ice_algae",
+        "marine_diatoms",
+        "marine_dinoflagellates",
+        "zooplankton",
+        "arctic_copepod"
+      ],
+      "subadultStocks": [
+        "benthos"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "crustacean_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "bearded_seal": {
       "kind": "species",
@@ -2970,12 +4339,39 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/bearded-seal",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "juvenileStocks": [
+        "forage",
+        "benthos"
+      ],
+      "juvenilePrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "squid",
+        "giant_squid",
+        "antarctic_squid"
+      ],
+      "stageDietGroup": "marine_mammal",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "harp_seal": {
       "kind": "species",
@@ -2997,12 +4393,39 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/harp-seal",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "juvenileStocks": [
+        "forage",
+        "benthos"
+      ],
+      "juvenilePrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "squid",
+        "giant_squid",
+        "antarctic_squid"
+      ],
+      "stageDietGroup": "marine_mammal",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "hooded_seal": {
       "kind": "species",
@@ -3024,12 +4447,39 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/hooded-seal",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "juvenileStocks": [
+        "forage",
+        "benthos"
+      ],
+      "juvenilePrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "squid",
+        "giant_squid",
+        "antarctic_squid"
+      ],
+      "stageDietGroup": "marine_mammal",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "arctic_copepod": {
       "kind": "representative",
@@ -3051,12 +4501,23 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "phyto"
+      ],
+      "juvenilePrey": [
+        "phytoplankton",
+        "ice_algae",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ],
+      "subadultStocks": [
+        "phyto"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "plankton_grazer",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "weddell_seal": {
       "kind": "species",
@@ -3078,12 +4539,39 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.antarctica.gov.au/about-antarctica/animals/seals/weddell-seal/",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "juvenileStocks": [
+        "forage",
+        "benthos"
+      ],
+      "juvenilePrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "squid",
+        "giant_squid",
+        "antarctic_squid"
+      ],
+      "stageDietGroup": "marine_mammal",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "southern_elephant_seal": {
       "kind": "species",
@@ -3105,12 +4593,39 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.antarctica.gov.au/about-antarctica/animals/seals/elephant-seal/",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "juvenileStocks": [
+        "forage",
+        "benthos"
+      ],
+      "juvenilePrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "squid",
+        "giant_squid",
+        "antarctic_squid"
+      ],
+      "stageDietGroup": "marine_mammal",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "chinstrap_penguin": {
       "kind": "species",
@@ -3132,12 +4647,38 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/chinstrap-penguin/",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
+      "stageDietEvidence": "functional_proxy",
       "stageDietSource": null,
-      "juvenileStocks": null,
+      "juvenileStocks": [
+        "forage",
+        "benthos"
+      ],
       "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "subadultStocks": [
+        "forage",
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "squid",
+        "giant_squid",
+        "antarctic_squid",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "stageDietGroup": "seabird_dependent_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "gentoo_penguin": {
       "kind": "species",
@@ -3159,12 +4700,38 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/gentoo-penguin/",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
+      "stageDietEvidence": "functional_proxy",
       "stageDietSource": null,
-      "juvenileStocks": null,
+      "juvenileStocks": [
+        "forage",
+        "benthos"
+      ],
       "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "subadultStocks": [
+        "forage",
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "squid",
+        "giant_squid",
+        "antarctic_squid",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "stageDietGroup": "seabird_dependent_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "antarctic_toothfish": {
       "kind": "species",
@@ -3186,12 +4753,39 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.antarctica.gov.au/about-antarctica/animals/fish/",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos",
+        "zoo"
+      ],
+      "subadultExtraPrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp"
+      ],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "mackerel_icefish": {
       "kind": "species",
@@ -3213,12 +4807,39 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.antarctica.gov.au/about-antarctica/animals/fish/",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos",
+        "zoo"
+      ],
+      "subadultExtraPrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp"
+      ],
+      "stageDietGroup": "fish_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "crystal_krill": {
       "kind": "species",
@@ -3240,12 +4861,23 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.ccamlr.org/en/system/files/e-CCAMLR%20Bycatch%20Guide%20Low%20Res_2019%20Update.pdf",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "phyto"
+      ],
+      "juvenilePrey": [
+        "phytoplankton",
+        "ice_algae",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ],
+      "subadultStocks": [
+        "phyto"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "plankton_grazer",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "antarctic_squid": {
       "kind": "representative",
@@ -3267,12 +4899,39 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.dfo-mpo.gc.ca/science/species-especes/plankton-plancton/zoolab/index-eng.html",
+      "juvenileStocks": [
+        "zoo",
+        "benthos"
+      ],
+      "juvenilePrey": [
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin"
+      ],
+      "stageDietGroup": "cephalopod_juvenile",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "green_sea_turtle": {
       "kind": "species",
@@ -3332,12 +4991,24 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/hawksbill-turtle",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
+      "stageDietEvidence": "functional_proxy",
       "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "juvenileStocks": [
+        "benthos",
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "jellyfish",
+        "moon_jelly"
+      ],
+      "subadultStocks": [
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "sea_anemone"
+      ],
+      "stageDietGroup": "reptile_juvenile",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "oceanic_manta": {
       "kind": "species",
@@ -3359,12 +5030,26 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/giant-manta-ray",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
+      "stageDietEvidence": "functional_proxy",
       "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "juvenileStocks": [
+        "zoo",
+        "krill"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "zoo",
+        "krill"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "direct_development",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "moon_jelly": {
       "kind": "representative",
@@ -3386,12 +5071,26 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://depts.washington.edu/fhl/zoo432/plankton/plfeeding/Plankton%20Feeding.html",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod"
+      ],
+      "subadultStocks": [
+        "zoo",
+        "krill"
+      ],
+      "subadultExtraPrey": [
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "stageDietGroup": "cnidarian_development_proxy",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "common_octopus": {
       "kind": "representative",
@@ -3413,12 +5112,35 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "functional_proxy",
+      "stageDietSource": "https://www.dfo-mpo.gc.ca/science/species-especes/plankton-plancton/zoolab/index-eng.html",
+      "juvenileStocks": [
+        "zoo",
+        "benthos"
+      ],
+      "juvenilePrey": [
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "crab",
+        "hermit_crab",
+        "japanese_spider_crab",
+        "american_lobster",
+        "caribbean_spiny_lobster",
+        "sea_snail",
+        "queen_conch",
+        "giant_clam",
+        "atlantic_sea_scallop",
+        "neon_fish"
+      ],
+      "stageDietGroup": "cephalopod_juvenile",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "tube_worm": {
       "kind": "representative",
@@ -3440,12 +5162,14 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
+      "stageDietEvidence": "functional_proxy",
       "stageDietSource": null,
-      "juvenileStocks": null,
+      "juvenileStocks": [],
       "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "subadultStocks": [],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "unsupported_chemosymbiosis",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "marine_diatoms": {
       "kind": "functional_group",
@@ -3467,12 +5191,14 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
+      "stageDietEvidence": "functional_proxy",
       "stageDietSource": null,
-      "juvenileStocks": null,
+      "juvenileStocks": [],
       "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "subadultStocks": [],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "producer",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     },
     "marine_dinoflagellates": {
       "kind": "functional_group",
@@ -3494,12 +5220,14 @@
       "scaleEvidence": "art_direction",
       "educationURL": null,
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
+      "stageDietEvidence": "functional_proxy",
       "stageDietSource": null,
-      "juvenileStocks": null,
+      "juvenileStocks": [],
       "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "subadultStocks": [],
+      "subadultExtraPrey": [],
+      "stageDietGroup": "producer",
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
     }
   }
 }
