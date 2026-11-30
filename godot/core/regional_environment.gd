@@ -384,12 +384,20 @@ func needs_air(c:Dictionary) -> bool:
 	var distance:float=Vector2(c.pos).distance_to(air_target(c))
 	var travel:=distance/maxf(5.0,float(c.spec.speed)*0.65)
 	return float(c.get("air_seconds",0.0))+travel*maxf(1.0,air_demand(c))>=air_capacity(c)*0.75 or float(c.get("air_recovery",0.0))>0.0
-func air_step(c:Dictionary,p:Vector2,dt:float,natural:bool,allow_death:bool=false) -> void:
+func air_step(c:Dictionary,p:Vector2,dt:float,natural:bool,allow_death:bool=false,kernel=null) -> void:
 	if not air_enabled(c.spec):
 		c.erase("air_risk")
 		return
 	var exposed:bool=has_surface() and p.y<=SURFACE_Y+14.0 and (surface_open(p.x) or nursery_air(c,p))
-	if dynamic_air(c.spec):
+	var dynamic:=dynamic_air(c.spec)
+	var native_result:=PackedFloat64Array()
+	if kernel!=null:
+		native_result=kernel.air_transition(float(c.get("air_seconds",0.0)),float(c.get("air_recovery",0.0)),float(c.spec.get("physiology",{}).get("recoverySeconds",3.0)),air_demand(c) if dynamic else 1.0,dt,dynamic,exposed)
+	if native_result.size()==2 and is_finite(native_result[0]) and is_finite(native_result[1]):
+		c.air_seconds=native_result[0]
+		if dynamic or exposed:
+			c.air_recovery=native_result[1]
+	elif dynamic:
 		# Equivalent oxygen debt in baseline dive-seconds; no new mass pool.
 		# A brief surface contact restores only the elapsed share of reserve.
 		var recovery:float=float(c.spec.physiology.recoverySeconds)

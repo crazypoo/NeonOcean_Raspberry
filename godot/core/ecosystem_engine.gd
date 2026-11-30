@@ -635,7 +635,10 @@ func update_social(sim, live: Dictionary) -> void:
 				if announce:
 					symbioses+=1
 					sim.life.emit(sim,"creature.eco.symbiosis",a,"Friends",{"partner":b.uuid,"edgeKind":relation,"sourceSpecies":a.spec.id,"targetSpecies":b.spec.id})
-	social.decay(clock,live)
+	var social_kernel=null
+	if sim.native_motion.active() and OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="1" and sim.native_motion.kernel.has_method("social_decay_batch"):
+		social_kernel=sim.native_motion.kernel
+	social.decay(clock,live,social_kernel)
 
 func update_water(sim) -> void:
 	var plants := 0

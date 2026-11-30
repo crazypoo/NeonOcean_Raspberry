@@ -990,7 +990,15 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			emit(sim,"creature.life.sex_change",candidate,"Sex change",{"kind":"protandry" if protandry else "protogyny"})
 	# Finish existing broods first; eggs survive parental loss, carried brood does not.
 	var pending: Array[Dictionary] = []
+	var incubation_input:=PackedFloat64Array()
+	var incubation_result:=PackedFloat64Array()
+	if sim.native_motion.active() and OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="1" and sim.native_motion.kernel.has_method("remaining_batch"):
+		for brood in broods:
+			incubation_input.append(float(brood.get("remaining_biological",0.0)))
+		incubation_result=sim.native_motion.kernel.remaining_batch(incubation_input,gestation_seconds)
+	var brood_index:=-1
 	for brood in broods:
+		brood_index+=1
 		var carrier: Dictionary = by_id.get(brood.carrier,{})
 		if dead.has(brood.carrier):
 			carrier={}
@@ -1026,7 +1034,11 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			brood.pos = carrier.pos
 		var ready_to_birth: bool=clock>=float(brood.due)
 		if brood.has("remaining_biological"):
-			brood.remaining_biological=maxf(0.0,float(brood.remaining_biological)-gestation_seconds)
+			var old_remaining: float=float(brood.remaining_biological)
+			if incubation_result.size()==incubation_input.size() and brood_index<incubation_result.size() and old_remaining==incubation_input[brood_index] and is_finite(incubation_result[brood_index]):
+				brood.remaining_biological=incubation_result[brood_index]
+			else:
+				brood.remaining_biological=maxf(0.0,old_remaining-gestation_seconds)
 			# Estimated simulation-clock due time, not an absolute wall timestamp.
 			brood.due=clock+float(brood.remaining_biological)/minf(float(time_scale),MAX_REPRODUCTION_SCALE)
 			ready_to_birth=float(brood.remaining_biological)<=0.0

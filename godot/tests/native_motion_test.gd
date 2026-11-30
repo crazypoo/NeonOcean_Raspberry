@@ -133,6 +133,24 @@ func _initialize() -> void:
 				push_error("exact native cohort mismatch")
 				quit(1)
 				return
+	if native.kernel.has_method("air_transition"):
+		var air: PackedFloat64Array=native.kernel.air_transition(100.0,0.0,10.0,2.0,1.0,true,true)
+		if air.size()!=2 or not is_equal_approx(air[0],90.0) or air[1]!=9.0:
+			push_error("native partial air recovery mismatch")
+			quit(1)
+			return
+	if native.kernel.has_method("social_decay_batch"):
+		var relation: PackedFloat64Array=native.kernel.social_decay_batch(PackedFloat64Array([0.1,-0.05,0.2,5.0,-1.0,2.0]))
+		if relation.size()!=6 or relation[0]!=0.0 or relation[1]!=0.0 or relation[2]!=0.0 or not is_equal_approx(relation[4],-0.9):
+			push_error("native social decay mismatch")
+			quit(1)
+			return
+	if native.kernel.has_method("remaining_batch"):
+		var remaining: PackedFloat64Array=native.kernel.remaining_batch(PackedFloat64Array([0.5,10000000000.0]),0.5)
+		if remaining.size()!=2 or remaining[0]!=0.0 or remaining[1]!=9999999999.5:
+			push_error("native gestation duration mismatch")
+			quit(1)
+			return
 	if native.kernel.has_method("age_batch"):
 		var ages: PackedFloat64Array=native.kernel.age_batch(PackedFloat64Array([999.0,42.0,1000.0,10000.0,9999999999.5,0.0,1000.0,10000000000.0]),1.0)
 		if ages.size()!=12 or ages[0]!=1000.0 or ages[1]!=43.0 or ages[2]!=1.0 or ages[3]!=3.0 or ages[6]!=10000000000.5 or ages[11]!=1.0:

@@ -118,7 +118,31 @@ func relationship(a: Dictionary, b: Dictionary) -> Dictionary:
 		edge.partner = true
 	return edge
 
-func decay(now: float, live: Dictionary) -> void:
+var decay_rows:=PackedFloat64Array()
+var decay_keys: Array[String]=[]
+func decay(now: float, live: Dictionary,kernel=null) -> void:
+	if kernel!=null:
+		decay_rows.clear()
+		decay_keys.clear()
+		for k in relations:
+			var edge: Dictionary=relations[k]
+			if live.has(edge.a) and live.has(edge.b) and now-float(edge.last_seen)<=300.0:
+				decay_keys.append(k)
+				decay_rows.append(float(edge.familiarity))
+				decay_rows.append(float(edge.affinity))
+				decay_rows.append(float(edge.rivalry))
+		var result: PackedFloat64Array=kernel.social_decay_batch(decay_rows)
+		if result.size()==decay_rows.size():
+			for k in relations.keys():
+				var edge: Dictionary=relations[k]
+				if not live.has(edge.a) or not live.has(edge.b) or now-float(edge.last_seen)>300.0:
+					relations.erase(k)
+			for i in range(decay_keys.size()):
+				var edge: Dictionary=relations[decay_keys[i]]
+				edge.familiarity=result[i*3]
+				edge.affinity=result[i*3+1]
+				edge.rivalry=result[i*3+2]
+			return
 	for k in relations.keys():
 		var edge: Dictionary = relations[k]
 		if not live.has(edge.a) or not live.has(edge.b) or now-float(edge.last_seen)>300.0:

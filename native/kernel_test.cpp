@@ -1,4 +1,5 @@
 #include "motion_kernel.h"
+#include "life_numeric.h"
 #include <cassert>
 #include <cstdio>
 int main(){
@@ -65,6 +66,19 @@ int main(){
   assert(a.age==8000&&a.companion==1e12&&a.stage==2&&a.growth==2&&!a.old);
   a=advance_age(9999999999.5,0,1000,1e10,.5);
   assert(a.age==1e10&&a.old&&a.stage==2);
+  auto air=advance_air(100,0,10,2,1,true,true);
+  assert(air.debt==90&&air.recovery==9);
+  air=advance_air(599,5,10,2,1,true,false);
+  assert(air.debt==600&&air.recovery==0);
+  air=advance_air(5,0,10,2,1,false,true);
+  assert(air.debt==0&&air.recovery==2);
+  air=advance_air(5,2,10,2,1,false,false);
+  assert(air.debt==6&&air.recovery==2);
+  auto social=decay_social(0.1,-0.05,0.2);
+  assert(social.familiarity==0&&social.affinity==0&&social.rivalry==0);
+  social=decay_social(5,-1,2);
+  assert(social.affinity==-0.9&&social.rivalry==1.75);
+  assert(advance_remaining(0.5,1)==0&&advance_remaining(1e10,0.5)==9999999999.5);
   for(int i=0;i<26;++i){auto v=desired(i,80,2,1,4);assert(std::isfinite(v.x)&&std::isfinite(v.y));}
   assert(desired(coral,80,2,1,4).x==0);
   std::puts("native scalar/SIMD kernel: PASS");

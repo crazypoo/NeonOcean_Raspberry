@@ -1,4 +1,5 @@
 #include "motion_kernel.h"
+#include "life_numeric.h"
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/godot.hpp>
@@ -26,6 +27,9 @@ protected:
         ClassDB::bind_method(D_METHOD("set_indexed_neighbors","enabled"),&NeonMotionKernel::set_indexed_neighbors);
         ClassDB::bind_method(D_METHOD("api_version"),&NeonMotionKernel::api_version);
         ClassDB::bind_method(D_METHOD("backend"),&NeonMotionKernel::backend);
+        ClassDB::bind_method(D_METHOD("air_transition","debt","remaining","recovery","demand","dt","dynamic","exposed"),&NeonMotionKernel::air_transition);
+        ClassDB::bind_method(D_METHOD("social_decay_batch","rows"),&NeonMotionKernel::social_decay_batch);
+        ClassDB::bind_method(D_METHOD("remaining_batch","rows","seconds"),&NeonMotionKernel::remaining_batch);
         ClassDB::bind_method(D_METHOD("age_batch","rows","biological_seconds"),&NeonMotionKernel::age_batch);
         ClassDB::bind_method(D_METHOD("desired_batch","shapes","speeds","phases","dirs","now"),&NeonMotionKernel::desired_batch);
         ClassDB::bind_method(D_METHOD("neighbor_exact_batch","positions","velocities","shapes","species","flags","previous","offsets","entries"),&NeonMotionKernel::neighbor_exact_batch);
@@ -73,6 +77,32 @@ public:
 #else
         return "native-scalar";
 #endif
+    }
+    PackedFloat64Array air_transition(double debt,double remaining,double recovery,double demand,double dt,bool dynamic,bool exposed)const{
+        PackedFloat64Array out;
+        for(double x:{debt,remaining,recovery,demand,dt})if(!std::isfinite(x)||x<0)return out;
+        if(debt>600.0||dt<=0.0)return out;
+        auto r=neon::advance_air(debt,remaining,recovery,demand,dt,dynamic,exposed);
+        if(!std::isfinite(r.debt)||!std::isfinite(r.recovery))return out;
+        out.resize(2);out.set(0,r.debt);out.set(1,r.recovery);return out;
+    }
+    PackedFloat64Array social_decay_batch(const PackedFloat64Array &rows)const{
+        PackedFloat64Array out;
+        if(rows.size()%3||rows.size()/3>768)return out;
+        for(int i=0;i<rows.size();i+=3){
+            if(!std::isfinite(rows[i])||!std::isfinite(rows[i+1])||!std::isfinite(rows[i+2])||rows[i]<0||rows[i]>100||std::abs(rows[i+1])>100||rows[i+2]<0||rows[i+2]>100)return out;
+        }
+        out.resize(rows.size());auto *p=out.ptrw();
+        for(int i=0;i<rows.size();i+=3){auto r=neon::decay_social(rows[i],rows[i+1],rows[i+2]);p[i]=r.familiarity;p[i+1]=r.affinity;p[i+2]=r.rivalry;}
+        return out;
+    }
+    PackedFloat64Array remaining_batch(const PackedFloat64Array &rows,double seconds)const{
+        PackedFloat64Array out;
+        if(rows.size()>neon::capacity||!std::isfinite(seconds)||seconds<0)return out;
+        for(int i=0;i<rows.size();++i)if(!std::isfinite(rows[i])||rows[i]<0)return out;
+        out.resize(rows.size());auto *p=out.ptrw();
+        for(int i=0;i<rows.size();++i)p[i]=neon::advance_remaining(rows[i],seconds);
+        return out;
     }
     PackedFloat64Array age_batch(const PackedFloat64Array &rows,double biological_seconds)const{
         PackedFloat64Array out;

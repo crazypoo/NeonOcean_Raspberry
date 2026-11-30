@@ -773,6 +773,9 @@ func tick(dt: float = STEP) -> void:
 	var skipped_food_index:=extended_backend
 	# Compact integration can keep exact hunting eligibility in the script while
 	# moving only the final numeric transform to native code.
+	var air_kernel=null
+	if native_motion.active() and OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="1" and native_motion.kernel.has_method("air_transition"):
+		air_kernel=native_motion.kernel
 	var compact_integration: bool=native_motion.extended() and not parallel_neighbors and native_motion.kernel.has_method("integrate_compact") and OS.get_environment("NEONOCEAN_NATIVE_COMPACT")!="0"
 	var indexed:=Time.get_ticks_usec()
 	food_index_us=indexed-started
@@ -1198,7 +1201,7 @@ func tick(dt: float = STEP) -> void:
 				v.y=maxf(0.0,v.y)
 		c.pos = p
 		if life.mode!="view" and ecology.environment_enabled:
-			ecology.habitat.air_step(c,p,local_dt,life.mode=="natural",life.natural_death)
+			ecology.habitat.air_step(c,p,local_dt,life.mode=="natural",life.natural_death,air_kernel)
 		c.vel = v
 		if absf(v.x) > 3.0:
 			c.dir = signf(v.x)
