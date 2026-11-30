@@ -22,5 +22,9 @@ int main(){
   {neon::NativeWorldState::NumericFence f(world);assert(std::isnan(world.environment.commit(0,89,80)));}
   assert(world.journal.revision==third);
   world.journal.mark(J::Age,3);assert(world.journal.since(third,masks)&&masks[J::Age]==3);
+  auto graph_base=world.journal.revision;
+  world.journal.mark(J::Graph,3);
+  assert(world.journal.since(graph_base,masks)&&masks[J::Graph]==3);
+  assert(world.journal.since(graph_base,masks)&&masks[J::Graph]==3);
   assert(!world.journal.since(world.journal.revision+1,masks));
 }

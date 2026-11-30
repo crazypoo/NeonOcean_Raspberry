@@ -149,6 +149,7 @@ static func capture_native_numeric(sim,world:Dictionary) -> bool:
 	return true
 
 static func capture(sim,scenes) -> Dictionary:
+	var graph:Dictionary=sim.native_graph_checkpoint()
 	var world:=capture_fields(sim,WORLD_FIELDS)
 	capture_native_numeric(sim,world)
 	# Presentation metadata is derived at capture, never restored into simulation.
@@ -164,13 +165,20 @@ static func capture(sim,scenes) -> Dictionary:
 	world["lifeSummaries"]=life_summaries
 	world["currentTrophicCandidates"]=current_trophic_candidates(sim)
 	world["currentInteractionCandidates"]=current_interaction_candidates(sim)
-	world.rng=str(sim.rng.state)
+	world.rng=graph.get("worldRng",str(sim.rng.state))
 	world.population_managed=encode(sim.population_managed)
 	world.population_revision=sim.population_revision
 	world.habitat_policy=sim.habitat_policy
 	world.population_receipts=encode(sim.population_receipts)
-	var life:=capture_fields(sim.life,LIFE_FIELDS)
-	life.rng=str(sim.life.rng.state)
+	var life_fields:Array=LIFE_FIELDS.duplicate()
+	if not graph.is_empty():
+		for key in ["lineage","events","pairs","broods"]:
+			life_fields.erase(key)
+	var life:=capture_fields(sim.life,life_fields)
+	if not graph.is_empty():
+		for key in ["lineage","events","pairs","broods"]:
+			life[key]=encode(graph[key])
+	life.rng=graph.get("lifeRng",str(sim.life.rng.state))
 	life.event_sequence=sim.life.event_sequence
 	var native_layout: Dictionary=sim.life.capture_native_age_layout(sim)
 	if not native_layout.is_empty():
@@ -186,12 +194,25 @@ static func capture(sim,scenes) -> Dictionary:
 		body_by_uuid[individual.uuid]=sim.ecology.Balance.structural_mass(individual)
 	balance_state.bodyShadowMasses=body_by_uuid
 	balance_state.boundaryMode=sim.ecology.balance.boundary_mode(sim.ecology)
-	var ecology_state:=capture_fields(sim.ecology,ECO_FIELDS)
+	var eco_fields:Array=ECO_FIELDS.duplicate()
+	if not graph.is_empty():
+		eco_fields.erase("detritus")
+	var ecology_state:=capture_fields(sim.ecology,eco_fields)
+	if not graph.is_empty():
+		ecology_state.detritus=encode(graph.detritus)
+	var territory_fields:Array=TERRITORY_FIELDS.duplicate()
+	if not graph.is_empty():
+		for key in ["sites","contests","cooldowns","retreats"]:
+			territory_fields.erase(key)
+	var territory_state:=capture_fields(sim.ecology.territory,territory_fields)
+	if not graph.is_empty():
+		for key in ["sites","contests","cooldowns","retreats"]:
+			territory_state[key]=encode(graph[key])
 	var environment:PackedFloat64Array=sim.ecology.environment_checkpoint()
 	var environment_keys:=["oxygen","quality","temperature","salinity","aeration","light"]
 	for i in range(environment_keys.size()):
 		ecology_state[environment_keys[i]]=environment[i]
-	return {"regionalEnvironment":sim.ecology.habitat.state(),"bootstrap":sim.bootstrap_config.duplicate(true),"schemaVersion":1,"lifeProfileVersion":Life.PROFILE_VERSION,"archiveCandidates":archive_candidates(sim),"balance":balance_state,"foodWeb":{},"foodWebRevision":sim.ecology.FoodWeb.REVISION,"world":world,"life":life,"ecology":ecology_state,"territory":capture_fields(sim.ecology.territory,TERRITORY_FIELDS),"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(sim.ecology.social.relations)},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
+	return {"regionalEnvironment":sim.ecology.habitat.state(),"bootstrap":sim.bootstrap_config.duplicate(true),"schemaVersion":1,"lifeProfileVersion":Life.PROFILE_VERSION,"archiveCandidates":archive_candidates(sim),"balance":balance_state,"foodWeb":{},"foodWebRevision":sim.ecology.FoodWeb.REVISION,"world":world,"life":life,"ecology":ecology_state,"territory":territory_state,"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(graph.get("social",sim.ecology.social.relations))},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
 
 static func has_fields(data: Dictionary,fields: Array) -> bool:
 	for field in fields:
@@ -299,6 +320,7 @@ static func adopt(sim,candidate) -> void:
 	sim.ecology.bind_native_environment(sim.native_motion)
 	sim.bind_native_membership()
 	sim.bind_native_vitals()
+	sim.bind_native_graph()
 
 static func restore(sim,data: Dictionary) -> bool:
 	var candidate=prepare(sim,data)

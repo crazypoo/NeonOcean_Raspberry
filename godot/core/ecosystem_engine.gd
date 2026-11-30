@@ -1,4 +1,6 @@
 extends RefCounted
+const Graph=preload("res://core/world_graph.gd")
+var graph_kernel=null
 const Vitals=preload("res://core/vital_state.gd")
 const StageDiet=preload("res://core/life_stage_diet.gd")
 const Health=preload("res://core/health_history.gd")
@@ -206,6 +208,7 @@ func environment_checkpoint() -> PackedFloat64Array:
 	return PackedFloat64Array([oxygen,quality,temperature,salinity,aeration,light])
 
 func reset() -> void:
+	graph_kernel=null
 	environment_kernel=null
 	mixing_policy="strict"
 	biome_id=""
@@ -259,7 +262,7 @@ func add_waste(pos: Vector2, amount: float,kind: String="detritus",from_pool:boo
 	var retained:=0.0
 	if detritus.size()<MAX_DETRITUS:
 		retained=minf(25.0,amount)
-		detritus.append({"pos":Vector2(clampf(pos.x,12.0,1268.0),clampf(pos.y,35.0,690.0)),"amount":retained,"kind":kind})
+		Graph.append(graph_kernel,"detritus",detritus,{"pos":Vector2(clampf(pos.x,12.0,1268.0),clampf(pos.y,35.0,690.0)),"amount":retained,"kind":kind})
 	var overflow:=amount-retained
 	if overflow>0.0:
 		balance.ledger.add("detritusOverflow",overflow)
@@ -404,14 +407,14 @@ func step(sim, dt: float = STEP) -> void:
 			p.y = minf(690.0,p.y+dt*16.0)
 			if habitat.active():
 				p.x=clampf(p.x+sim.current.x*dt,12.0,1268.0)
-			item.pos=p
+			Graph.put(graph_kernel,"detritus",item,"pos",p)
 		for c in live.values():
 			if not Balance.proxy_stock(c.spec).is_empty() or StageDiet.milk_dependent(c) or not scavenger(c.spec) or not runtime_region_spec(c.spec) or float(c.satiety)>=85.0:
 				continue
 			for item in detritus:
 				if float(item.amount)>0.0 and c.pos.distance_to(item.pos)<32.0:
 					var amount := minf(float(item.amount),dt*1.5)
-					item.amount-=amount
+					Graph.put(graph_kernel,"detritus",item,"amount",float(item.amount)-(amount))
 					scavenged+=amount
 					balance.ledger.add("detritusScavenged",amount)
 					if sim.life.mode=="natural":
@@ -421,7 +424,7 @@ func step(sim, dt: float = STEP) -> void:
 						balance.queue_waste(c,amount*0.25,false,self)
 						balance.material.add("externalOutput",amount*0.75)
 					break
-		detritus=detritus.filter(func(d: Dictionary) -> bool: return float(d.amount)>0.0)
+		Graph.replace(graph_kernel,"detritus",detritus,detritus.filter(func(d: Dictionary) -> bool: return float(d.amount)>0.0))
 	social_accumulator+=dt
 	if social_accumulator>=2.0:
 		social_accumulator-=2.0
@@ -697,11 +700,11 @@ func update_water(sim) -> void:
 	var decomposed := 0.0
 	for item in detritus:
 		var amount := minf(float(item.amount),0.4*habitat.scene_factor("recyclingFactor"))
-		item.amount-=amount
+		Graph.put(graph_kernel,"detritus",item,"amount",float(item.amount)-(amount))
 		decomposed+=amount
 		balance.mineralize(self,amount,float(item.pos.y))
 	balance.ledger.add("detritusMineralized",decomposed)
-	detritus=detritus.filter(func(d: Dictionary) -> bool: return float(d.amount)>0.0)
+	Graph.replace(graph_kernel,"detritus",detritus,detritus.filter(func(d: Dictionary) -> bool: return float(d.amount)>0.0))
 	var legacy_plant_uptake:=0.0 if sim.life.mode=="natural" else float(plants)*0.08*clampf(light,0.0,1.0)
 	balance.withdraw_minerals(self,legacy_plant_uptake/Balance.MaterialLedger.SCALE,true)
 	var legacy_plant_oxygen:=0.0 if sim.life.mode=="natural" else float(plants)*0.12*clampf(light,0.0,1.0)

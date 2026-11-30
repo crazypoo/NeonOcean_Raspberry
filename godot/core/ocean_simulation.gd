@@ -1,4 +1,7 @@
 extends RefCounted
+const Graph=preload("res://core/world_graph.gd")
+var graph_kernel=null
+var journal_session:String=""
 const Vitals=preload("res://core/vital_state.gd")
 ## Fixed-step state, independent of rendering. All coordinates are logical pixels.
 signal ocean_event(event: Dictionary)
@@ -111,6 +114,7 @@ func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
 	creatures.clear()
 	bind_native_membership()
 	bind_native_vitals()
+	bind_native_graph()
 	installed_specs.clear()
 	population_managed.clear()
 	population_receipts.clear()
@@ -155,6 +159,46 @@ func introduce_combat_species() -> void:
 	for spec in raw:
 		if spec.id in ["humpback_whale","pilot_whale","sperm_whale"] and not population_managed.has(spec.id) and not known.has(spec.id) and life.available(self)>=int(spec.count):
 			_spawn_species(spec)
+
+func graph_roots() -> Dictionary:
+	return {"lineage":life.lineage,"events":life.events,"pairs":life.pairs,"broods":life.broods,"social":ecology.social.relations,"sites":ecology.territory.sites,"contests":ecology.territory.contests,"cooldowns":ecology.territory.cooldowns,"retreats":ecology.territory.retreats,"detritus":ecology.detritus}
+
+func bind_native_graph() -> void:
+	graph_kernel=null
+	journal_session=str(OS.get_process_id())+":"+str(Time.get_ticks_usec())
+	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")!="0" and native_motion.active():
+		var kernel=native_motion.kernel
+		if kernel.has_method("graph_bind") and kernel.has_method("graph_mutate") and kernel.has_method("graph_checkpoint") and kernel.graph_bind(graph_roots(),rng,life.rng):
+			graph_kernel=kernel
+	life.graph_kernel=graph_kernel
+	ecology.graph_kernel=graph_kernel
+	ecology.social.graph_kernel=graph_kernel
+	ecology.territory.graph_kernel=graph_kernel
+
+func native_graph_checkpoint() -> Dictionary:
+	if graph_kernel==null:
+		return {}
+	var checkpoint:Dictionary=graph_kernel.graph_checkpoint()
+	if checkpoint.is_empty():
+		return {}
+	# Legacy tests and external script extensions may replace a container
+	# rather than write through its handle. Never persist a stale graph.
+	var roots:=graph_roots()
+	for key in roots:
+		if checkpoint.get(key)!=roots[key]:
+			graph_kernel.graph_clear()
+			return {}
+	return checkpoint
+
+func native_world_changes(cursor:int) -> PackedInt64Array:
+	var kernel=ecology.environment_kernel
+	if kernel==null:
+		return PackedInt64Array()
+	if kernel.has_method("world_changes_full"):
+		return kernel.world_changes_full(cursor)
+	if kernel.has_method("world_changes"):
+		return kernel.world_changes(cursor)
+	return PackedInt64Array()
 
 func bind_native_vitals() -> void:
 	vitals_kernel=null
@@ -747,8 +791,8 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 		selected.companion_name=name
 		selected.favorite=cmd.favorite
 		selected.protected=cmd.protected
-		life.lineage[uid]["companion_name"]=name
-		life.lineage[uid]["favorite"]=cmd.favorite
+		Graph.put(life.graph_kernel,"lineage",life.lineage[uid],"companion_name",name)
+		Graph.put(life.graph_kernel,"lineage",life.lineage[uid],"favorite",cmd.favorite)
 		affected.append(uid)
 	elif cmd.op=="population_remove":
 		var uid:Variant=cmd.get("uuid")
@@ -770,8 +814,8 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 		for brood in life.broods:
 			if brood.parents.has(uid):
 				return {"ok":false,"error":"reproduction_busy"}
-		life.lineage[uid]["removed_at"]=life.clock
-		life.lineage[uid]["age_at_removal"]=float(selected.age_seconds)
+		Graph.put(life.graph_kernel,"lineage",life.lineage[uid],"removed_at",life.clock)
+		Graph.put(life.graph_kernel,"lineage",life.lineage[uid],"age_at_removal",float(selected.age_seconds))
 		life.emit(self,"creature.life.removed",selected,"Moved",{"cause":"owner_removal"})
 		ecology.balance.drain_reserves(selected,true)
 		ecology.balance.body_shadow.add("removals",Ecology.Balance.structural_mass(selected))

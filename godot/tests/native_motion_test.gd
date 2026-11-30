@@ -348,6 +348,10 @@ func verify_resident_state(sim) -> bool:
 	if sim.vitals_kernel==null or sim.creatures.is_empty():
 		return false
 	var kernel=sim.vitals_kernel
+	if kernel.has_method("graph_checkpoint"):
+		var graph:Dictionary=sim.native_graph_checkpoint()
+		if graph.is_empty() or graph.worldRng!=str(sim.rng.state) or graph.lifeRng!=str(sim.life.rng.state) or graph.lineage!=sim.life.lineage or graph.events!=sim.life.events or graph.social!=sim.ecology.social.relations or graph.detritus!=sim.ecology.detritus:
+			return false
 	if kernel.has_method("environment_checkpoint"):
 		if sim.ecology.environment_kernel!=kernel:
 			return false

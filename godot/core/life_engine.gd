@@ -1,4 +1,6 @@
 extends RefCounted
+const Graph=preload("res://core/world_graph.gd")
+var graph_kernel=null
 const Vitals=preload("res://core/vital_state.gd")
 ## Artificial life with referenced biological ages for explicitly identified taxa.
 ## Other profiles and simulated genetics are gameplay approximations.
@@ -351,6 +353,7 @@ var event_sequence: int=0
 const MAX_EVENTS := 512
 
 func reset(seed_value: int) -> void:
+	graph_kernel=null
 	rng.seed = seed_value
 	clock = 0.0
 	accumulator = 0.0
@@ -601,10 +604,10 @@ func commit_registration(c:Dictionary,graph_committed:bool=false) -> void:
 	var parents:Array=c.parents
 	var child:bool=not parents.is_empty()
 	if not graph_committed:
-		lineage[uid]=registration_row(c)
+		Graph.put(graph_kernel,"lineage",lineage,uid,registration_row(c))
 		for parent in parents:
 			if lineage.has(parent):
-				lineage[parent].children.append(uid)
+				Graph.append(graph_kernel,"lineage",lineage[parent].children,uid)
 	if child:
 		births += 1
 		if c.genome.mutated:
@@ -632,9 +635,9 @@ func publish_event(sim,event:Dictionary,graph_committed:bool=false) -> void:
 		return
 	event_sequence=int(event.sequence)
 	if not graph_committed:
-		events.append(event.duplicate(true))
+		Graph.append(graph_kernel,"events",events,event.duplicate(true))
 		if events.size()>MAX_EVENTS:
-			events.pop_front()
+			Graph.remove_at(graph_kernel,"events",events,0)
 	sim.ocean_event.emit(event)
 
 func emit(sim, kind: String, c: Dictionary, label: String, extra: Dictionary = {}) -> void:
@@ -772,12 +775,12 @@ func lose_brood(sim,brood:Dictionary,carrier:Dictionary,reason:String) -> void:
 
 func defer_brood(sim,brood:Dictionary,carrier:Dictionary,pending:Array[Dictionary],reason:String) -> void:
 	if not brood.has("blocked_since"):
-		brood.blocked_since=clock
-		brood.blocked_reason=reason
+		Graph.put(graph_kernel,"broods",brood,"blocked_since",clock)
+		Graph.put(graph_kernel,"broods",brood,"blocked_reason",reason)
 		var subject:Dictionary=carrier if not carrier.is_empty() else {"id":0,"uuid":brood.carrier,"pos":brood.pos}
 		emit(sim,"creature.life.brood_wait",subject,"Waiting",{"count":int(brood.count),"cause":reason})
 	else:
-		brood.blocked_reason=reason
+		Graph.put(graph_kernel,"broods",brood,"blocked_reason",reason)
 	if clock-float(brood.blocked_since)>=BROOD_BLOCK_LIMIT:
 		lose_brood(sim,brood,carrier,reason)
 	else:
@@ -786,8 +789,8 @@ func defer_brood(sim,brood:Dictionary,carrier:Dictionary,pending:Array[Dictionar
 func clear_brood_wait(sim,brood:Dictionary,carrier:Dictionary) -> void:
 	if not brood.has("blocked_since"):
 		return
-	brood.erase("blocked_since")
-	brood.erase("blocked_reason")
+	Graph.erase(graph_kernel,"broods",brood,"blocked_since")
+	Graph.erase(graph_kernel,"broods",brood,"blocked_reason")
 	var subject:Dictionary=carrier if not carrier.is_empty() else {"id":0,"uuid":brood.carrier,"pos":brood.pos}
 	var remaining:int=int(brood.count)
 	emit(sim,"creature.life.brood_recovered",subject,"Conditions restored",{"count":remaining} if remaining>0 else {})
@@ -838,7 +841,7 @@ func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0) -> 
 			sim.ecology.balance.body_shadow.add("explicitDeathExport",Balance.structural_mass(c))
 		publish_event(sim,event,true)
 		return
-	lineage[c.uuid]=row
+	Graph.put(graph_kernel,"lineage",lineage,c.uuid,row)
 	var native_reserves:float=sim.ecology.balance.native_death_remove(sim,c,body,mode!="natural")
 	if native_reserves<0.0:
 		sim.commit_native_member(str(c.uuid),false)
@@ -1150,7 +1153,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			for c in members:
 				if c.sex=="male" and c.stage=="adult" and float(c.age_seconds)>=4.5*YEAR_SECONDS and not c.brooding and c.partner_uuid=="" and conception_condition(c):
 					c.sex="female"
-					lineage[c.uuid].sex="female"
+					Graph.put(graph_kernel,"lineage",lineage[c.uuid],"sex","female")
 					c.cooldown_until=maxf(float(c.cooldown_until),clock+86400.0)
 					emit(sim,"creature.life.sex_change",c,"Sex change",{"kind":"protandry"})
 			continue
@@ -1180,7 +1183,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 					candidate=c
 		if not existing and not candidate.is_empty() and (protandry or (candidates>=2 and conception_condition(candidate))):
 			candidate.sex=to_sex
-			lineage[candidate.uuid].sex=to_sex
+			Graph.put(graph_kernel,"lineage",lineage[candidate.uuid],"sex",to_sex)
 			if protogyny:
 				# Provisional simulation-clock recovery before reproduction.
 				candidate.cooldown_until=maxf(float(candidate.cooldown_until),clock+86400.0)
@@ -1217,27 +1220,27 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 				defer_brood(sim,brood,carrier,pending,"nursery_unavailable")
 				continue
 			clear_brood_wait(sim,brood,carrier)
-			brood.laid=true
-			brood.pos=sim.ecology.habitat.nursery_target(nursery,brood.spec)
+			Graph.put(graph_kernel,"broods",brood,"laid",true)
+			Graph.put(graph_kernel,"broods",brood,"pos",sim.ecology.habitat.nursery_target(nursery,brood.spec))
 			if not incubator.is_empty():
 				carrier.brooding=false
 				carrier=incubator
-				brood.carrier=incubator.uuid
+				Graph.put(graph_kernel,"broods",brood,"carrier",incubator.uuid)
 				emit(sim,"creature.life.egg_handoff",carrier,"Incubating",{"parents":brood.parents.duplicate(),"count":int(brood.count),"kind":"egg"})
 		if nursery!="" and brood.kind=="egg" and (not sim.ecology.environment_enabled or not sim.ecology.habitat.nursery_for(brood.spec,nursery) or (not incubator.is_empty() and not sim.ecology.habitat.at_nursery(incubator,nursery))):
 			defer_brood(sim,brood,carrier,pending,"nursery_unavailable")
 			continue
 		if not carrier.is_empty() and brood.kind in ["live","male_brood"]:
-			brood.pos = carrier.pos
+			Graph.put(graph_kernel,"broods",brood,"pos",carrier.pos)
 		var ready_to_birth: bool=clock>=float(brood.due)
 		if brood.has("remaining_biological"):
 			var old_remaining: float=float(brood.remaining_biological)
 			if incubation_result.size()==incubation_input.size() and brood_index<incubation_result.size() and old_remaining==incubation_input[brood_index] and is_finite(incubation_result[brood_index]):
-				brood.remaining_biological=incubation_result[brood_index]
+				Graph.put(graph_kernel,"broods",brood,"remaining_biological",incubation_result[brood_index])
 			else:
-				brood.remaining_biological=maxf(0.0,old_remaining-gestation_seconds)
+				Graph.put(graph_kernel,"broods",brood,"remaining_biological",maxf(0.0,old_remaining-gestation_seconds))
 			# Estimated simulation-clock due time, not an absolute wall timestamp.
-			brood.due=clock+float(brood.remaining_biological)/minf(float(time_scale),MAX_REPRODUCTION_SCALE)
+			Graph.put(graph_kernel,"broods",brood,"due",clock+float(brood.remaining_biological)/minf(float(time_scale),MAX_REPRODUCTION_SCALE))
 			ready_to_birth=float(brood.remaining_biological)<=0.0
 		# Breeding setting stops new conceptions, not existing pregnancies.
 		# View mode freezes the entire biological clock before reaching this.
@@ -1249,7 +1252,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			defer_brood(sim,brood,carrier,pending,"nursery_unavailable")
 			continue
 		if nursery!="":
-			brood.pos=sim.ecology.habitat.nursery_target(nursery,brood.spec)
+			Graph.put(graph_kernel,"broods",brood,"pos",sim.ecology.habitat.nursery_target(nursery,brood.spec))
 		var delivered:=0
 		for i in range(int(brood.count)):
 			if sim.creatures.size()>=sim.MAX_VISIBLE_CREATURES or lineage.size()>=MAX_LINEAGE:
@@ -1261,7 +1264,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 				if genes.mutated:
 					emit(sim,"creature.life.mutation",child,"Rare!")
 		# Do not discard reserved offspring on an unexpected capacity failure.
-		brood.count=int(brood.count)-delivered
+		Graph.put(graph_kernel,"broods",brood,"count",int(brood.count)-delivered)
 		if int(brood.count)>0:
 			if delivered>0:
 				clear_brood_wait(sim,brood,carrier)
@@ -1269,7 +1272,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 		else:
 			clear_brood_wait(sim,brood,carrier)
 			release_brood_carriers(sim,brood,carrier)
-	broods = pending
+	Graph.replace(graph_kernel,"broods",broods,pending)
 	# Remove each resolved reservation before creating its brood; other pairs
 	# retain their own slots, including when the aquarium is at capacity.
 	var previous_pairs: Array[Dictionary]=pairs.duplicate()
@@ -1280,14 +1283,14 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 		if valid:
 			valid = compatible_mates(a,b) and a.sex=="female" and b.sex=="male" and unrelated(a,b) and breeding_habitat(a,sim.ecology) and breeding_habitat(b,sim.ecology) and seasonal_conception(a,sim.ecology,mode) and seasonal_conception(b,sim.ecology,mode) and float(a.health)>=55.0 and float(b.health)>=55.0 and float(a.satiety)>=45.0 and float(b.satiety)>=45.0 and a.stage=="adult" and b.stage=="adult"
 		if not valid or clock>=float(pair.expires) or not breeding_enabled:
-			pairs.erase(pair)
+			Graph.remove(graph_kernel,"pairs",pairs,pair)
 			for c in [a,b]:
 				if not c.is_empty():
 					c.partner_uuid = ""
 					c.cooldown_until = clock+25.0
 			continue
 		if clock>=float(pair.ready) and a.action not in ["escape","retreat","surface","challenge"] and b.action not in ["escape","retreat","surface","challenge"] and a.pos.distance_to(b.pos)<=65.0:
-			pairs.erase(pair)
+			Graph.remove(graph_kernel,"pairs",pairs,pair)
 			a.partner_uuid = ""
 			b.partner_uuid = ""
 			start_brood(sim,a,b,int(pair.count))
@@ -1328,7 +1331,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 				var count: int = mini(room,rng.randi_range(int(p[5]),int(p[6])))
 				a.partner_uuid = best.uuid
 				best.partner_uuid = a.uuid
-				pairs.append({"a":a.uuid,"b":best.uuid,"ready":clock+5.0,"expires":clock+90.0,"count":count})
+				Graph.append(graph_kernel,"pairs",pairs,{"a":a.uuid,"b":best.uuid,"ready":clock+5.0,"expires":clock+90.0,"count":count})
 				emit(sim,"creature.life.courtship",a,"<3 <3",{"partner_uuid":best.uuid})
 
 func species_room(sim,c: Dictionary,population: int) -> int:
@@ -1399,20 +1402,20 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
 			if single_episode(c):
 				c.reproduction_completed=true
 	carrier.brooding = kind in ["live","male_brood"]
-	broods.append({"kind":kind,"carrier":carrier.uuid,"parents":parents,"generation":generation,"count":count,"due":clock+float(p[3])*breeding_multiplier(),"pos":carrier.pos,"spec":a.spec.duplicate(true),"genome_a":a.genome.duplicate(true),"genome_b":a.genome.duplicate(true) if b.is_empty() else b.genome.duplicate(true)})
+	Graph.append(graph_kernel,"broods",broods,{"kind":kind,"carrier":carrier.uuid,"parents":parents,"generation":generation,"count":count,"due":clock+float(p[3])*breeding_multiplier(),"pos":carrier.pos,"spec":a.spec.duplicate(true),"genome_a":a.genome.duplicate(true),"genome_b":a.genome.duplicate(true) if b.is_empty() else b.genome.duplicate(true)})
 	var nursery:String=reproductive_policy(a)[1]
 	if nursery in ["shore","ice","deep","freshwater"]:
-		broods[-1].nursery=nursery
-		broods[-1].laid=false
+		Graph.put(graph_kernel,"broods",broods[-1],"nursery",nursery)
+		Graph.put(graph_kernel,"broods",broods[-1],"laid",false)
 		carrier.brooding=true
 		if not b.is_empty() and ((mode=="natural" and a.spec.id=="emperor_penguin") or a.spec.get("reproduction",{}).get("eggIncubation")=="father"):
-			broods[-1].incubator=b.uuid
+			Graph.put(graph_kernel,"broods",broods[-1],"incubator",b.uuid)
 			b.brooding=true
 	var real:=real_profile(a)
 	if not real.is_empty():
 		var duration:=float(real[4])*YEAR_SECONDS/12.0
-		broods[-1].remaining_biological=duration
-		broods[-1].due=clock+duration/minf(float(time_scale),MAX_REPRODUCTION_SCALE)
+		Graph.put(graph_kernel,"broods",broods[-1],"remaining_biological",duration)
+		Graph.put(graph_kernel,"broods",broods[-1],"due",clock+duration/minf(float(time_scale),MAX_REPRODUCTION_SCALE))
 		# Apply inter-birth spacing to the egg-producing parent even when the
 		# male carries the brood. The carrier is also reserved until term.
 		a.breeding_age_until=maxf(float(a.get("breeding_age_until",0.0)),float(a.age_seconds)+maxf(float(real[5])*YEAR_SECONDS,duration))

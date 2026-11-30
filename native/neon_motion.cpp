@@ -17,6 +17,7 @@
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
+#include <godot_cpp/classes/random_number_generator.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/godot.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
@@ -30,6 +31,9 @@ class NeonMotionKernel : public RefCounted {
     GDCLASS(NeonMotionKernel,RefCounted)
     neon::Snapshot world;
     neon::NativeWorldState state_owner;
+    Dictionary graph_roots;
+    Ref<RandomNumberGenerator> world_rng,life_rng;
+    bool graph_ready=false;
     neon::ResidentState &residents=state_owner.ages;
     neon::StockState &stocks=state_owner.stocks;
     neon::EntityPublication publication;
@@ -89,6 +93,11 @@ protected:
         ClassDB::bind_method(D_METHOD("environment_clear"),&NeonMotionKernel::environment_clear);
         ClassDB::bind_method(D_METHOD("environment_checkpoint"),&NeonMotionKernel::environment_checkpoint);
         ClassDB::bind_method(D_METHOD("world_changes","cursor"),&NeonMotionKernel::world_changes);
+        ClassDB::bind_method(D_METHOD("world_changes_full","cursor"),&NeonMotionKernel::world_changes_full);
+        ClassDB::bind_method(D_METHOD("graph_bind","roots","world_rng","life_rng"),&NeonMotionKernel::graph_bind);
+        ClassDB::bind_method(D_METHOD("graph_clear"),&NeonMotionKernel::graph_clear);
+        ClassDB::bind_method(D_METHOD("graph_mutate","domain","container","operation","key","value"),&NeonMotionKernel::graph_mutate);
+        ClassDB::bind_method(D_METHOD("graph_checkpoint"),&NeonMotionKernel::graph_checkpoint);
         ClassDB::bind_method(D_METHOD("water_sync","total","rows"),&NeonMotionKernel::water_sync);
         ClassDB::bind_method(D_METHOD("water_mix","rate"),&NeonMotionKernel::water_mix);
         ClassDB::bind_method(D_METHOD("water_transfer","expected","layer","amount","deposit","external","ledger"),&NeonMotionKernel::water_transfer);
@@ -430,6 +439,7 @@ public:
         Array keys=staged.keys();
         for(int i=0;i<keys.size();++i){Variant key=keys[i];lineage[key]=staged[key];}
         lineage[child]=new_row;graph_append(events,event);
+        if(graph_ready)state_owner.journal.mark(neon::WorldJournal::Graph,event.is_empty()?1:3);
         return out;
     }
     Dictionary death_graph_commit(const String &id,const PackedFloat64Array &opening,const PackedFloat64Array &ledger,double body,bool pet,const Dictionary &graph){
@@ -453,6 +463,7 @@ public:
             carcass["amount"]=receipt.retained;carcass["kind"]="carcass";detritus.append(carcass);
         }
         lineage[id]=closed;graph_append(events,event);
+        if(graph_ready)state_owner.journal.mark(neon::WorldJournal::Graph,3|(receipt.retained>0?512:0));
         PackedFloat64Array counters,water_rows;
         counters.resize(17);std::copy(material.values.begin(),material.values.end(),counters.ptrw());
         water_rows.resize(water.count+1);water_rows.set(0,water.total);
@@ -566,9 +577,68 @@ public:
     PackedInt64Array world_changes(int64_t cursor)const{
         PackedInt64Array out;neon::WorldJournal::Masks masks{};
         if(!state_owner.journal.since(cursor,masks))return out;
+        // Legacy five-domain bridge shape remains unchanged.
+        out.resize(6);
+        out.set(0,state_owner.journal.revision);
+        for(int i=0;i<5;++i)out.set(i+1,masks[i]);
+        return out;
+    }
+    PackedInt64Array world_changes_full(int64_t cursor)const{
+        PackedInt64Array out;neon::WorldJournal::Masks masks{};
+        if(!state_owner.journal.since(cursor,masks))return out;
         out.resize(1+neon::WorldJournal::Domains);
         out.set(0,state_owner.journal.revision);
         for(int i=0;i<neon::WorldJournal::Domains;++i)out.set(i+1,masks[i]);
+        return out;
+    }
+    static int graph_domain(const String &domain){
+        static const char *names[]={"lineage","events","pairs","broods","social","sites","contests","cooldowns","retreats","detritus"};
+        for(int i=0;i<10;++i)if(domain==names[i])return i;
+        return -1;
+    }
+    bool graph_bind(const Dictionary &roots,const Ref<RandomNumberGenerator> &world_random,const Ref<RandomNumberGenerator> &life_random){
+        if(world_random.is_null()||life_random.is_null()||roots.size()!=10)return false;
+        const char *dicts[]={"lineage","social","contests","cooldowns","retreats"};
+        const char *arrays[]={"events","pairs","broods","sites","detritus"};
+        for(auto k:dicts)if(roots.get(k,Variant()).get_type()!=Variant::DICTIONARY)return false;
+        for(auto k:arrays)if(roots.get(k,Variant()).get_type()!=Variant::ARRAY)return false;
+        // Shallow root map owns the same live container handles. No second graph.
+        graph_roots=roots.duplicate(false);world_rng=world_random;life_rng=life_random;graph_ready=true;
+        state_owner.journal.mark(neon::WorldJournal::Graph,0x3ff);return true;
+    }
+    void graph_clear(){
+        if(graph_ready)state_owner.journal.mark(neon::WorldJournal::Graph,0x3ff);
+        graph_ready=false;graph_roots.clear();world_rng.unref();life_rng.unref();
+    }
+    // Internal rule-layer commands address the bound graph or one of its
+    // nested rows. The rule layer chooses values; this gateway writes them.
+    bool graph_mutate(const String &domain,const Variant &container,int operation,const Variant &key,const Variant &value){
+        const int slot=graph_domain(domain);
+        if(!graph_ready||slot<0||!graph_roots.has(domain))return false;
+        if(container.get_type()==Variant::DICTIONARY){
+            Dictionary target=container;
+            if(operation==0){target[key]=value;}
+            else if(operation==1){if(!target.has(key))return true;target.erase(key);}
+            else if(operation==6){if(value.get_type()!=Variant::DICTIONARY)return false;Dictionary changes=value;target.merge(changes,true);}
+            else return false;
+        }else if(container.get_type()==Variant::ARRAY){
+            Array target=container;
+            if(operation==2){target.append(value);}
+            else if(operation==3){target.erase(value);}
+            else if(operation==4){int64_t index=key;if(index<0||index>=target.size())return false;target.remove_at(index);}
+            else if(operation==5){
+                if(value.get_type()!=Variant::ARRAY)return false;
+                Array source=value;Array copied=source.duplicate(false);
+                target.clear();target.append_array(copied);
+            }else return false;
+        }else return false;
+        state_owner.journal.mark(neon::WorldJournal::Graph,uint32_t(1)<<slot);return true;
+    }
+    Dictionary graph_checkpoint()const{
+        if(!graph_ready||world_rng.is_null()||life_rng.is_null())return Dictionary();
+        Dictionary out=graph_roots.duplicate(true);
+        out["worldRng"]=String::num_int64(static_cast<int64_t>(world_rng->get_state()));
+        out["lifeRng"]=String::num_int64(static_cast<int64_t>(life_rng->get_state()));
         return out;
     }
     bool water_sync(double total,const PackedFloat64Array &rows){

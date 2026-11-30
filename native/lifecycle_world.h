@@ -8,7 +8,7 @@ struct DeathWorldReceipt { double amount=0,retained=0,overflow=0; };
 inline bool death_world_transaction(VitalState &v,MaterialState &m,IdentityTransactions &identity,WaterState &water,
  const std::string &id,const VitalState::Physiology &before,const std::array<double,17> &expected,
  double body,bool pet,bool environment,int detritus_count,double nutrients,int layer,DeathWorldReceipt &receipt){
-    if(detritus_count<0||detritus_count>96)return false;
+    if(detritus_count<0||detritus_count>96||(environment&&(!water.ready||water.total!=nutrients)))return false;
     auto nv=v;auto nm=m;auto ni=identity;auto nw=water;
     if(!death_remove_transaction(nv,nm,ni,id,before,expected,body,pet))return false;
     DeathWorldReceipt r;

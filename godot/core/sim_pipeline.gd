@@ -165,10 +165,10 @@ func snapshot(reuse: Dictionary={}) -> Dictionary:
 	var journal:=PackedInt64Array()
 	if kernel!=null and kernel.has_method("world_changes"):
 		var cursor:int=int(reuse.get("worldRevision",-1)) if int(reuse.get("worldJournalGeneration",-1))==journal_generation else -1
-		journal=kernel.world_changes(cursor)
+		journal=sim.native_world_changes(cursor)
 	var oxygen:float=sim.ecology.oxygen
 	var quality:float=sim.ecology.quality
-	if journal.size()==6:
+	if journal.size()>=6:
 		if (journal[1]&3)==0 and reuse.has("ecology") and reuse.ecology.has("oxygen") and reuse.ecology.has("quality"):
 			oxygen=float(reuse.ecology.oxygen)
 			quality=float(reuse.ecology.quality)
@@ -176,9 +176,9 @@ func snapshot(reuse: Dictionary={}) -> Dictionary:
 			var environment:PackedFloat64Array=sim.ecology.environment_checkpoint()
 			oxygen=environment[0]
 			quality=environment[1]
-	reuse["worldRevision"]=journal[0] if journal.size()==6 else -1
+	reuse["worldRevision"]=journal[0] if journal.size()>=6 else -1
 	reuse["worldJournalGeneration"]=journal_generation
-	reuse["worldFieldMasks"]=Array(journal.slice(1)) if journal.size()==6 else []
+	reuse["worldFieldMasks"]=Array(journal.slice(1)) if journal.size()>=6 else []
 	var creatures: Array[Dictionary]=[]
 	if reuse.has("creatures"):
 		creatures=reuse.creatures

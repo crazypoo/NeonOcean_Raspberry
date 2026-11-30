@@ -1,4 +1,6 @@
 extends RefCounted
+const Graph=preload("res://core/world_graph.gd")
+var graph_kernel=null
 const Vitals=preload("res://core/vital_state.gd")
 ## Resource-based territories. All state uses UUID, never array indices.
 const Life = preload("res://core/life_engine.gd")
@@ -16,6 +18,7 @@ var intensity: int=1
 var owner_kernel=null
 
 func reset() -> void:
+	graph_kernel=null
 	owner_kernel=null
 	sites.clear()
 	contests.clear()
@@ -34,7 +37,7 @@ func add_site(id: String, kind: String, pos: Vector2, radius: float, source: Str
 	for site in sites:
 		if site.id==id:
 			return false
-	sites.append({"id":id,"kind":kind,"pos":pos,"radius":radius,"owner":"","source":source,"away_since":-1.0})
+	Graph.append(graph_kernel,"sites",sites,{"id":id,"kind":kind,"pos":pos,"radius":radius,"owner":"","source":source,"away_since":-1.0})
 	return true
 
 func matches(c: Dictionary, site: Dictionary) -> bool:
@@ -94,8 +97,8 @@ func retreat(c: Dictionary, site: Dictionary) -> void:
 	if absf(p.x-float(site.pos.x))<1.0:
 		direction = -1.0 if int(c.id)%2==0 else 1.0
 	p.x = clampf(float(site.pos.x)+direction*(float(site.radius)+120.0),12.0,1268.0)
-	retreats[c.uuid] = {"pos":p,"until":clock+8.0}
-	cooldowns[c.uuid] = clock+[55.0,25.0,14.0][intensity]
+	Graph.put(graph_kernel,"retreats",retreats,c.uuid,{"pos":p,"until":clock+8.0})
+	Graph.put(graph_kernel,"cooldowns",cooldowns,c.uuid,clock+[55.0,25.0,14.0][intensity])
 
 # Shelter footprint is a bounded visual/ecological effect, never a mass source.
 static func provider_radius(c:Dictionary,kind:String) -> float:
@@ -111,15 +114,15 @@ func sync_sources(live: Dictionary,biome:String="",dt:float=0.0) -> void:
 			continue
 		var provider:Dictionary=live.get(site.source,{})
 		if provider.is_empty() or float(provider.health)<=30.0 or not FoodWeb.region_allows(biome,provider.spec.id) or FoodWeb.HABITAT_PROVIDERS.get(provider.spec.id,"")!=site.kind:
-			contests.erase(site.id)
-			sites.remove_at(i)
+			Graph.erase(graph_kernel,"contests",contests,site.id)
+			Graph.remove_at(graph_kernel,"sites",sites,i)
 		else:
-			site.pos=provider.pos
+			Graph.put(graph_kernel,"sites",site,"pos",provider.pos)
 			var target:=provider_radius(provider,str(site.kind))
 			# Living structure develops gradually; damage contracts shelter faster.
 			# Existing site radius is already persisted. No stock is manufactured.
 			var rate:=0.002 if target>float(site.radius) else 0.02
-			site.radius=move_toward(float(site.radius),target,maxf(0.0,dt)*rate) if dt>0.0 else target
+			Graph.put(graph_kernel,"sites",site,"radius",move_toward(float(site.radius),target,maxf(0.0,dt)*rate) if dt>0.0 else target)
 	for c in live.values():
 		var kind:String=FoodWeb.HABITAT_PROVIDERS.get(c.spec.id,"")
 		if not kind.is_empty() and float(c.health)>30.0 and FoodWeb.region_allows(biome,c.spec.id):
@@ -146,6 +149,9 @@ func engaged(uid: String) -> bool:
 # Site/provider changes are reconciled before the ownership transaction phase.
 func bind_native_owners(motion) -> void:
 	owner_kernel=null
+	# The unified graph handle now owns site records; no per-step owner map import.
+	if graph_kernel!=null:
+		return
 	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="0" or not motion.active():
 		return
 	var kernel=motion.kernel
@@ -163,7 +169,7 @@ func set_owner(site:Dictionary,uid:String) -> void:
 	if owner_kernel!=null and not owner_kernel.owner_commit(str(site.id),str(site.owner),uid):
 		owner_kernel.owner_clear()
 		owner_kernel=null
-	site.owner=uid
+	Graph.put(graph_kernel,"sites",site,"owner",uid)
 
 func step(sim, live: Dictionary, social, dt: float) -> void:
 	clock += dt
@@ -171,37 +177,37 @@ func step(sim, live: Dictionary, social, dt: float) -> void:
 	bind_native_owners(sim.native_motion)
 	for uid in retreats.keys():
 		if not live.has(uid) or float(retreats[uid].until)<=clock:
-			retreats.erase(uid)
+			Graph.erase(graph_kernel,"retreats",retreats,uid)
 	for uid in cooldowns.keys():
 		if not live.has(uid) or float(cooldowns[uid])<=clock:
-			cooldowns.erase(uid)
+			Graph.erase(graph_kernel,"cooldowns",cooldowns,uid)
 	for site in sites:
 		if site.owner!="" and (not live.has(site.owner) or not matches(live[site.owner],site)):
 			set_owner(site,"")
-			site.away_since = -1.0
-			contests.erase(site.id)
+			Graph.put(graph_kernel,"sites",site,"away_since",-1.0)
+			Graph.erase(graph_kernel,"contests",contests,site.id)
 		if site.owner!="" and not contests.has(site.id):
 			var current_owner: Dictionary = live[site.owner]
 			if current_owner.pos.distance_to(home_position(current_owner,site))>float(site.radius)+100.0:
 				if float(site.away_since)<0.0:
-					site.away_since=clock
+					Graph.put(graph_kernel,"sites",site,"away_since",clock)
 				elif clock-float(site.away_since)>=25.0:
 					set_owner(site,"")
-					site.away_since=-1.0
-					cooldowns[current_owner.uuid]=clock+12.0
+					Graph.put(graph_kernel,"sites",site,"away_since",-1.0)
+					Graph.put(graph_kernel,"cooldowns",cooldowns,current_owner.uuid,clock+12.0)
 					sim.life.emit(sim,"creature.territory.release",current_owner,"Leaving",{"site":site.id})
 			else:
-				site.away_since=-1.0
+				Graph.put(graph_kernel,"sites",site,"away_since",-1.0)
 		if contests.has(site.id):
 			var duel: Dictionary = contests[site.id]
 			var a: Dictionary = live.get(duel.owner,{})
 			var b: Dictionary = live.get(duel.challenger,{})
 			if a.is_empty() or b.is_empty() or site.owner!=duel.owner or not matches(b,site):
-				contests.erase(site.id)
+				Graph.erase(graph_kernel,"contests",contests,site.id)
 				continue
 			if a.action=="escape" or b.action=="escape" or b.pos.distance_to(home_position(b,site))>float(site.radius)+45.0 or a.pos.distance_to(home_position(a,site))>float(site.radius)+70.0:
-				cooldowns[b.uuid] = clock+12.0
-				contests.erase(site.id)
+				Graph.put(graph_kernel,"cooldowns",cooldowns,b.uuid,clock+12.0)
+				Graph.erase(graph_kernel,"contests",contests,site.id)
 				continue
 			if clock<float(duel.due):
 				continue
@@ -219,13 +225,13 @@ func step(sim, live: Dictionary, social, dt: float) -> void:
 			sim.life.emit(sim,"creature.territory.clash",winner,"CLASH!",{"opponent":loser.uuid,"site":site.id})
 			if winner.uuid!=a.uuid:
 				set_owner(site,str(winner.uuid))
-				site.away_since = -1.0
+				Graph.put(graph_kernel,"sites",site,"away_since",-1.0)
 				takeovers += 1
 				sim.life.emit(sim,"creature.territory.takeover",winner,"Mine!",{"site":site.id})
 			retreat(loser,site)
 			sim.life.emit(sim,"creature.territory.retreat",loser,"Retreat",{"site":site.id})
-			cooldowns[winner.uuid] = clock+[25.0,12.0,7.0][intensity]
-			contests.erase(site.id)
+			Graph.put(graph_kernel,"cooldowns",cooldowns,winner.uuid,clock+[25.0,12.0,7.0][intensity])
+			Graph.erase(graph_kernel,"contests",contests,site.id)
 			continue
 		for c in live.values():
 			if not matches(c,site) or c.action in ["escape","surface"] or not str(c.partner_uuid).is_empty() or retreats.has(c.uuid) or engaged(c.uuid) or float(cooldowns.get(c.uuid,0.0))>clock:
@@ -234,7 +240,7 @@ func step(sim, live: Dictionary, social, dt: float) -> void:
 				continue
 			if site.owner=="":
 				set_owner(site,str(c.uuid))
-				site.away_since = -1.0
+				Graph.put(graph_kernel,"sites",site,"away_since",-1.0)
 				sim.life.emit(sim,"creature.territory.claim",c,"Home!",{"site":site.id})
 				break
 			var owner: Dictionary = live[site.owner]
@@ -245,6 +251,6 @@ func step(sim, live: Dictionary, social, dt: float) -> void:
 			if float(c.genome.boldness)<[0.5,0.18,0.05][intensity] or float(c.personality.territoriality)<0.5 or float(c.energy)<[55.0,35.0,28.0][intensity] or float(c.health)<45.0:
 				retreat(c,site)
 				continue
-			contests[site.id] = {"owner":owner.uuid,"challenger":c.uuid,"due":clock+2.0}
+			Graph.put(graph_kernel,"contests",contests,site.id,{"owner":owner.uuid,"challenger":c.uuid,"due":clock+2.0})
 			sim.life.emit(sim,"creature.territory.warning",owner,"!",{"opponent":c.uuid,"site":site.id})
 			break

@@ -18,6 +18,8 @@ int main(){
     assert(!v.rows.count("parent")&&!i.members.count("parent"));
     assert(!death_world_transaction(v,m,i,w,"parent",opening,m.values,40,false,true,95,w.total,1,r));
     assert(v.phys_read("child",opening));
+    assert(!death_world_transaction(v,m,i,w,"child",opening,m.values,0,true,true,0,w.total-1,1,r));
+    assert(v.rows.count("child")&&i.members.count("child"));
     assert(death_world_transaction(v,m,i,w,"child",opening,m.values,0,true,false,0,w.total,1,r));
     assert(r.amount==5&&r.retained==0&&r.overflow==0&&v.rows.empty()&&i.members.empty());
 }

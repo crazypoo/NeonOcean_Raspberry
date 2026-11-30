@@ -99,6 +99,18 @@ func handle(raw: Variant) -> Dictionary:
 	var rid: String = str(raw.get("id", ""))
 	if rid.length() < 1 or rid.length() > 80:
 		return {"ok":false,"id":rid}
+	if raw.get("op")=="world_changes":
+		# Authenticated local reader only; a process/world change forces baseline.
+		var cursor_text:String=str(raw.get("cursor","-1"))
+		if not cursor_text.is_valid_int() or not sim.world_ready:
+			return {"ok":false,"id":rid}
+		var cursor:int=int(cursor_text) if raw.get("session")==sim.journal_session else -1
+		var changes:PackedInt64Array=sim.native_world_changes(cursor)
+		if changes.is_empty():
+			changes=sim.native_world_changes(-1)
+		if changes.size()<6:
+			return {"ok":false,"id":rid,"error":"native_unavailable"}
+		return {"ok":true,"id":rid,"session":sim.journal_session,"revision":str(changes[0]),"fields":Array(changes.slice(1))}
 	if str(raw.get("op","")).begins_with("population_"):
 		var result:Dictionary
 		match raw.op:

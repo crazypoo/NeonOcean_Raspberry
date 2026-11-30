@@ -1,5 +1,6 @@
 extends RefCounted
 const Snapshot=preload("res://core/world_snapshot.gd")
+const Graph=preload("res://core/world_graph.gd")
 var root: String=""
 var enabled:=false
 var timer:=0.0
@@ -19,6 +20,8 @@ var last_duration_ms:=0
 var last_capture_ms:=0.0
 var last_json_write_ms:=0.0
 var last_store_invoke_ms:=0.0
+var durable_journal:Dictionary={}
+var pending_journal:Dictionary={}
 func start(simulation,scene_engine) -> bool:
 	sim=simulation
 	scenes=scene_engine
@@ -115,6 +118,15 @@ func timed_capture(simulation) -> Dictionary:
 	last_capture_ms=float(Time.get_ticks_usec()-started)/1000.0
 	return result
 
+# Read at the same idle fence as capture. Advance only after SQLite success.
+# The disk format remains full snapshots, not a competing delta-only store.
+func capture_journal() -> Dictionary:
+	var cursor:int=int(durable_journal.get("revision",-1)) if durable_journal.get("session")==sim.journal_session else -1
+	var delta:PackedInt64Array=sim.native_world_changes(cursor)
+	if delta.size()<6:
+		return {}
+	return {"session":sim.journal_session,"revision":delta[0],"fields":Array(delta.slice(1))}
+
 func write_snapshot(data: Dictionary,initial: bool=false) -> Dictionary:
 	var started:=Time.get_ticks_msec()
 	var write_started:=Time.get_ticks_usec()
@@ -135,7 +147,7 @@ func prune_archived(ids: Array) -> void:
 	for uid in ids:
 		var row: Dictionary=sim.life.lineage.get(uid,{})
 		if not row.is_empty() and (row.get("death_at")!=null or row.get("removed_at")!=null):
-			sim.life.lineage.erase(uid)
+			Graph.erase(sim.life.graph_kernel,"lineage",sim.life.lineage,uid)
 
 func reap(block: bool=false) -> void:
 	if worker==null or (not block and worker.is_alive()):
@@ -146,10 +158,12 @@ func reap(block: bool=false) -> void:
 	last_json_write_ms=float(result.get("jsonWriteMs",0.0))
 	last_store_invoke_ms=float(result.get("storeInvokeMs",0.0))
 	if result.ok:
+		durable_journal=pending_journal
 		last_saved=float(result.at)
 		prune_archived(result.get("archived",[]))
 	else:
 		save_errors+=1
+	pending_journal={}
 
 func save() -> bool:
 	if not enabled or failed or not sim.world_ready:
@@ -160,9 +174,11 @@ func save() -> bool:
 		return true
 	queued=false
 	var data:=timed_capture(sim)
+	pending_journal=capture_journal()
 	worker=Thread.new()
 	if worker.start(write_snapshot.bind(data))!=OK:
 		worker=null
+		pending_journal={}
 		save_errors+=1
 		return false
 	return true
@@ -174,11 +190,14 @@ func flush() -> bool:
 		return true
 	reap(true)
 	queued=false
-	var result:=write_snapshot(timed_capture(sim))
+	var data:=timed_capture(sim)
+	var journal:=capture_journal()
+	var result:=write_snapshot(data)
 	last_duration_ms=int(result.ms)
 	last_json_write_ms=float(result.get("jsonWriteMs",0.0))
 	last_store_invoke_ms=float(result.get("storeInvokeMs",0.0))
 	if result.ok:
+		durable_journal=journal
 		last_saved=float(result.at)
 		prune_archived(result.get("archived",[]))
 	else:
@@ -212,6 +231,7 @@ func mutate_population(raw:Dictionary) -> Dictionary:
 		sim.world_ready=false
 		return {"ok":false,"error":"save_uncertain"}
 	Snapshot.adopt(sim,candidate)
+	durable_journal={}
 	last_saved=float(result.at)
 	prune_archived(result.get("archived",[]))
 	if raw.op=="population_add":
@@ -241,6 +261,7 @@ func initialize_world(record: Dictionary) -> bool:
 		failed=true
 		return false
 	var data:=timed_capture(sim)
+	var journal:=capture_journal()
 	var result:=write_snapshot(data,true)
 	last_duration_ms=int(result.ms)
 	last_json_write_ms=float(result.get("jsonWriteMs",0.0))
@@ -250,6 +271,7 @@ func initialize_world(record: Dictionary) -> bool:
 		sim.world_ready=false
 		save_errors+=1
 		return false
+	durable_journal=journal
 	last_saved=float(result.at)
 	sim.world_ready=true
 	return true

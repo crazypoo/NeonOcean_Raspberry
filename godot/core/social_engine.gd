@@ -1,4 +1,6 @@
 extends RefCounted
+const Graph=preload("res://core/world_graph.gd")
+var graph_kernel=null
 ## Bounded sparse relationship graph, keyed by stable UUID pairs.
 const MAX_RELATIONS := 768
 var relations: Dictionary = {}
@@ -6,6 +8,7 @@ var relations: Dictionary = {}
 var group_targets:Dictionary={}
 
 func reset() -> void:
+	graph_kernel=null
 	relations.clear()
 	group_targets.clear()
 
@@ -89,9 +92,9 @@ func observe(a: Dictionary, b: Dictionary, kind: String, now: float, winner: Str
 				if float(relations[id].last_seen)<stamp:
 					oldest = id
 					stamp = float(relations[id].last_seen)
-			relations.erase(oldest)
-		relations[k] = {"a":a.uuid,"b":b.uuid,"familiarity":0.0,"affinity":0.0,"rivalry":0.0,"dominant":"","last_seen":now,"interactions":0,"kind":kind}
-	var edge: Dictionary = relations[k]
+			Graph.erase(graph_kernel,"social",relations,oldest)
+		Graph.put(graph_kernel,"social",relations,k,{"a":a.uuid,"b":b.uuid,"familiarity":0.0,"affinity":0.0,"rivalry":0.0,"dominant":"","last_seen":now,"interactions":0,"kind":kind})
+	var edge: Dictionary = relations[k].duplicate()
 	edge.last_seen = now
 	edge.kind = kind
 	edge.interactions += 1
@@ -104,6 +107,7 @@ func observe(a: Dictionary, b: Dictionary, kind: String, now: float, winner: Str
 		edge.rivalry = minf(100.0,float(edge.rivalry)+10.0)
 	if not winner.is_empty():
 		edge.dominant = winner
+	Graph.put(graph_kernel,"social",relations,k,edge)
 
 func relationship(a: Dictionary, b: Dictionary) -> Dictionary:
 	var edge: Dictionary = relations.get(key(a.uuid,b.uuid),{}).duplicate(true)
@@ -136,18 +140,18 @@ func decay(now: float, live: Dictionary,kernel=null) -> void:
 			for k in relations.keys():
 				var edge: Dictionary=relations[k]
 				if not live.has(edge.a) or not live.has(edge.b) or now-float(edge.last_seen)>300.0:
-					relations.erase(k)
+					Graph.erase(graph_kernel,"social",relations,k)
 			for i in range(decay_keys.size()):
 				var edge: Dictionary=relations[decay_keys[i]]
-				edge.familiarity=result[i*3]
-				edge.affinity=result[i*3+1]
-				edge.rivalry=result[i*3+2]
+				Graph.put(graph_kernel,"social",edge,"familiarity",result[i*3])
+				Graph.put(graph_kernel,"social",edge,"affinity",result[i*3+1])
+				Graph.put(graph_kernel,"social",edge,"rivalry",result[i*3+2])
 			return
 	for k in relations.keys():
 		var edge: Dictionary = relations[k]
 		if not live.has(edge.a) or not live.has(edge.b) or now-float(edge.last_seen)>300.0:
-			relations.erase(k)
+			Graph.erase(graph_kernel,"social",relations,k)
 			continue
-		edge.familiarity = maxf(0.0,float(edge.familiarity)-0.2)
-		edge.affinity = move_toward(float(edge.affinity),0.0,0.1)
-		edge.rivalry = maxf(0.0,float(edge.rivalry)-0.25)
+		Graph.put(graph_kernel,"social",edge,"familiarity",maxf(0.0,float(edge.familiarity)-0.2))
+		Graph.put(graph_kernel,"social",edge,"affinity",move_toward(float(edge.affinity),0.0,0.1))
+		Graph.put(graph_kernel,"social",edge,"rivalry",maxf(0.0,float(edge.rivalry)-0.25))

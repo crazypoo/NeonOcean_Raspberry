@@ -26,6 +26,20 @@ class EngineClient:
                 raise ValueError("engine rejected request")
             return reply.get("accepted")
 
+    def world_changes(self, cursor=None):
+        """Independent coalesced native change cursor, authenticated loopback."""
+        command = {"op": "world_changes", "cursor": "-1", "session": ""}
+        if cursor is not None:
+            command["cursor"] = str(cursor["revision"])
+            command["session"] = cursor["session"]
+        result = self.population(command)
+        if result.get("ok") is not True:
+            return None
+        if not isinstance(result.get("session"), str) or not isinstance(result.get("fields"), list):
+            raise ValueError("invalid native change receipt")
+        int(result["revision"])
+        return result
+
     def population(self, command):
         import uuid
         request_id = str(uuid.uuid4())
