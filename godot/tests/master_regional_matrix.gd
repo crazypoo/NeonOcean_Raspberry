@@ -19,7 +19,8 @@ func sample(ocean:Dictionary,biome:Dictionary,seed:int,ticks:int) -> Dictionary:
 		sim.tick()
 	var b=sim.ecology.balance
 	var gate:Dictionary=b.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
-	return {"ready":true,"population":sim.creatures.size(),"reserved":sim.life.reserved_count(),"lineage":sim.life.lineage.size(),"lifeClock":sim.life.clock,"births":sim.life.births,"deaths":sim.life.deaths,"stocks":b.stocks.duplicate(true),"oxygen":sim.ecology.oxygen,"quality":sim.ecology.quality,"residual":gate.residual,"sixPoolPassed":gate.passed}
+	var five:Dictionary=b.material.summary(sim.creatures,sim.ecology.nutrients,b.stock_total(),sim.ecology.waste_total())
+	return {"fivePoolResidual":five.residual,"ready":true,"population":sim.creatures.size(),"reserved":sim.life.reserved_count(),"lineage":sim.life.lineage.size(),"lifeClock":sim.life.clock,"births":sim.life.births,"deaths":sim.life.deaths,"stocks":b.stocks.duplicate(true),"oxygen":sim.ecology.oxygen,"quality":sim.ecology.quality,"residual":gate.residual,"sixPoolPassed":gate.passed}
 
 func _initialize() -> void:
 	var catalog=Catalog.new()
@@ -42,7 +43,7 @@ func _initialize() -> void:
 				var second:=sample(ocean,biome,seed,ticks)
 				var valid:bool=first==second and first.ready==biome.runtime.ready
 				if first.ready:
-					valid=valid and int(first.population)+int(first.reserved)<=100 and int(first.lineage)+int(first.reserved)<=4096 and is_finite(float(first.lifeClock)) and is_finite(float(first.residual))
+					valid=valid and int(first.population)+int(first.reserved)<=100 and int(first.lineage)+int(first.reserved)<=4096 and is_finite(float(first.lifeClock)) and is_finite(float(first.residual)) and is_finite(float(first.fivePoolResidual)) and absf(float(first.fivePoolResidual))<0.005
 					for value in first.stocks.values():
 						valid=valid and is_finite(float(value)) and float(value)>=0.0
 				else:
