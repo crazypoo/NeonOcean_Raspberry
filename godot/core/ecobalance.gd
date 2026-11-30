@@ -946,6 +946,13 @@ func step(sim,eco) -> void:
 			extinct.erase(sid)
 	if boundary_mode(eco)=="open" and (not eco.habitat.active() or eco.habitat.migration_window) and clock-last_migration>=120.0 and sim.life.available(sim)>5 and float(eco.oxygen)>=45.0 and float(eco.quality)>=50.0:
 		last_migration=clock
+		# Build once per migration pass; preserve original candidate order and RNG calls.
+		var sexes_by_species:Dictionary={}
+		for individual in sim.creatures:
+			var sid:String=individual.spec.id
+			if not sexes_by_species.has(sid):
+				sexes_by_species[sid]={}
+			sexes_by_species[sid][individual.sex]=true
 		var candidates: Array=definitions.keys()
 		candidates.sort()
 		# Rotate order to avoid alphabetically first species starving all others.
@@ -958,10 +965,7 @@ func step(sim,eco) -> void:
 			var count: int=int(counts.get(sid,0))
 			if not supports_recruitment(spec,eco):
 				continue
-			var sexes: Dictionary={}
-			for individual in sim.creatures:
-				if individual.spec.id==sid:
-					sexes[individual.sex]=true
+			var sexes: Dictionary=sexes_by_species.get(sid,{})
 			var sexual: bool=spec.shape not in ["coral","anemone","seaweed","phyto"]
 			var need_pair: bool=sexual and spec.shape!="clownfish" and not (sexes.has("male") and sexes.has("female"))
 			if count>=2 and (not need_pair or count>=4):
