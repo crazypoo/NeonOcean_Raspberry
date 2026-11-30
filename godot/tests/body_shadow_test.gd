@@ -2,6 +2,7 @@ extends SceneTree
 const Ledger=preload("res://core/body_shadow_ledger.gd")
 const Balance=preload("res://core/ecobalance.gd")
 const Eco=preload("res://core/ecosystem_engine.gd")
+const Sim=preload("res://core/ocean_simulation.gd")
 func _initialize() -> void:
 	var ledger=Ledger.new()
 	ledger.reset(10.0)
@@ -55,5 +56,31 @@ func _initialize() -> void:
 	eco.balance.body_shadow.add("growth",0.2)
 	var bad:Dictionary=eco.balance.six_pool_gate([actual],eco.nutrients,eco.waste_total())
 	ok=ok and not bad.passed and absf(float(bad.unclassifiedGrowth)-0.2)<0.000001 and absf(float(bad.residual)-0.2)<0.000001
+	# Actual lifecycle death, not an inferred 65/35 split from cause alone.
+	var sim=Sim.new()
+	ok=ok and sim.setup(42,false)
+	sim.life.set_mode("natural")
+	var prey:Dictionary=sim._spawn_individual(sim.bundled_region_specs["neon_fish"],Vector2(640,320),1.0)
+	var pred:Dictionary=sim._spawn_individual(sim.bundled_region_specs["shark"],Vector2(660,320),1.0)
+	if prey.is_empty() or pred.is_empty():
+		ok=false
+	else:
+		var mass:float=Balance.structural_mass(prey)
+		var captured:float=sim.ecology.balance.capture(pred,prey,1.0,sim.ecology)
+		sim.life.record_death(sim,prey,"predation",captured)
+		sim.creatures.erase(prey)
+		ok=ok and is_equal_approx(captured,mass*0.65)
+		ok=ok and is_equal_approx(float(sim.ecology.balance.body_shadow.values.carcassTransfer),mass-captured)
+		var after_capture:Dictionary=sim.ecology.balance.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
+		ok=ok and after_capture.passed
+		# Injury attributed to predation without an actual consumed body:
+		# no missing 65% may be inferred as a boundary output.
+		var delayed:Dictionary=sim._spawn_individual(sim.bundled_region_specs["neon_fish"],Vector2(640,320),1.0)
+		var previous:float=sim.ecology.balance.body_shadow.values.carcassTransfer
+		sim.life.record_death(sim,delayed,"predation")
+		sim.creatures.erase(delayed)
+		ok=ok and is_equal_approx(float(sim.ecology.balance.body_shadow.values.carcassTransfer)-previous,Balance.structural_mass(delayed))
+		var after_delayed:Dictionary=sim.ecology.balance.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
+		ok=ok and after_delayed.passed
 	print("structural shadow ledger: ", "PASS" if ok else "FAIL")
 	quit(0 if ok else 1)

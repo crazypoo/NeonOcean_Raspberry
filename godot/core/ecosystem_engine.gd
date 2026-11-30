@@ -555,7 +555,11 @@ func update_social(sim, live: Dictionary) -> void:
 			if relation=="competition" and territory_enabled and sim.life.competition>0 and d<65.0 and float(a.satiety)<60.0 and float(b.satiety)<60.0 and not competed.has(a.uuid) and not competed.has(b.uuid) and (sim.life.mode!="natural" or balance.resource_conflict(a.spec,b.spec)):
 				competed[a.uuid]=true
 				competed[b.uuid]=true
+				var before:Dictionary=social.relations.get(Social.key(a.uuid,b.uuid),{})
+				var announce:bool=before.get("kind","")!="rival"
 				social.observe(a,b,"rival",clock)
+				if announce:
+					sim.life.emit(sim,"creature.eco.competition",a,"Rival",{"partner":b.uuid,"edgeKind":"competition","sourceSpecies":a.spec.id,"targetSpecies":b.spec.id})
 				for c in [a,b]:
 					c.stress=minf(100.0,float(c.stress)+0.25)
 			var served:Dictionary=cleaning_served if cleaner else mutual_served
@@ -583,7 +587,7 @@ func update_social(sim, live: Dictionary) -> void:
 						shrimp.satiety=minf(100.0,float(shrimp.satiety)+1.5)
 				if announce:
 					symbioses+=1
-					sim.life.emit(sim,"creature.eco.symbiosis",a,"Friends",{"partner":b.uuid,"edgeKind":relation})
+					sim.life.emit(sim,"creature.eco.symbiosis",a,"Friends",{"partner":b.uuid,"edgeKind":relation,"sourceSpecies":a.spec.id,"targetSpecies":b.spec.id})
 	social.decay(clock,live)
 
 func update_water(sim) -> void:

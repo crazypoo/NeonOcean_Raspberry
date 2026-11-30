@@ -187,13 +187,14 @@ def current_query(cmd,data,common):
                 k=(q,p,kind(q,p))
             else:
                 continue
-        elif extended and event_type=="creature.eco.symbiosis":
+        elif extended and event_type in ("creature.eco.symbiosis","creature.eco.competition"):
             p=lineage.get(event.get("uuid"),{}).get("species_id")
             q=lineage.get(event.get("partner"),{}).get("species_id")
             if not isinstance(p,str) or not isinstance(q,str) or not oc.valid_id(p) or not oc.valid_id(q) or p==q:
                 continue
             pair=sorted((p,q))
-            known=next((name for name in ("mutualism","cleaning") if any(sorted(x)==pair for x in d[name])),None)
+            kinds=("competition",) if event_type=="creature.eco.competition" else ("mutualism","cleaning")
+            known=next((name for name in kinds if any(sorted(x)==pair for x in d[name])),None)
             if not known or event.get("edgeKind",known)!=known:
                 continue
             k=(*pair,known)
@@ -201,8 +202,12 @@ def current_query(cmd,data,common):
             continue
         add(*k,observed=rows.get(k,{}).get("observedContacts",0)+1)
     ordered=[rows[k] for k in sorted(rows)]
+    # Hash the complete candidate/observed view, not just built-in catalog;
+    # signed custom edges and policy eligibility are represented in it.
+    import hashlib
+    current_blob=hashlib.sha256(json.dumps({"policy":policy,"speciesIds":sorted(members),"rows":ordered},sort_keys=True,separators=(",",":")).encode()).hexdigest()
     return {"available":True,"schemaVersion":1,"revision":3,"graphRevision":d["revision"],
             "sourceBlob":graph_blob(),"worldId":world_id,"worldEpoch":epoch,
             "snapshotId":common["snapshotId"],"policy":policy,"biomeId":biome,
             "speciesIds":sorted(members),"total":len(ordered),"offset":offset,
-            "items":ordered[offset:offset+limit],"model":"snapshot_policy_candidates",**({"includeInteractions":True} if extended else {})}
+            "items":ordered[offset:offset+limit],"model":"snapshot_policy_candidates",**({"includeInteractions":True,"currentGraphBlob":current_blob} if extended else {})}
