@@ -123,13 +123,27 @@ def validate(command):
     if not isinstance(op,str):
         raise LiveWireError("live_operation")
     fields={"capabilities":set(),"offer":{"sessionId","sdp"},"ice":{"sessionId","sequence","candidate"},
-            "poll":{"sessionId"},"stop":{"sessionId"}}
-    if op not in fields or set(command)!={"op","version"}|fields[op]:
+            "poll":{"sessionId"},"stop":{"sessionId"},"quality":{"sessionId","fps","bitrateKbps"}}
+    if op not in fields:
+        raise LiveWireError("live_envelope")
+    required={"op","version"}|fields[op]
+    optional={"source","encoder","profile"} if op=="offer" else set()
+    if not required<=set(command)<=required|optional:
         raise LiveWireError("live_envelope")
     if op!="capabilities":
         session_id(command["sessionId"])
     if op=="offer":
         offer_payload(command["sdp"])
+        source=command.get("source","test")
+        if source not in ("test","aquarium"):
+            raise LiveWireError("live_source")
+        if source=="test" and set(command)&{"encoder","profile"}:
+            raise LiveWireError("live_test_fixed_profile")
+        if source=="aquarium" and (command.get("encoder","auto") not in ("auto","v4l2","software") or command.get("profile","low") not in ("low","standard")):
+            raise LiveWireError("live_capture_profile")
+    if op=="quality":
+        if type(command["fps"]) is not int or command["fps"] not in (3,5,10) or type(command["bitrateKbps"]) is not int or not 150<=command["bitrateKbps"]<=700:
+            raise LiveWireError("live_quality")
     if op=="ice":
         seq=command["sequence"]
         if type(seq) is not int or not 1<=seq<=64:
