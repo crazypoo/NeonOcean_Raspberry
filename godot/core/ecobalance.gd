@@ -510,6 +510,27 @@ func fund_birth(sim,parents:Array,mass:float) -> bool:
 			available+=reserve+tissue
 	if available+0.000000001<mass:
 		return false
+	if physiology_kernel!=null and material.native_kernel==physiology_kernel and physiology_kernel.has_method("fund_birth_commit"):
+		var ids:=PackedStringArray()
+		var opening:=PackedFloat64Array()
+		for row in donors:
+			var c:Dictionary=row.c
+			ids.append(str(c.uuid))
+			opening.append_array(PackedFloat64Array([float(c.get("digest",0.0)),float(row.reserve),structural_mass(c),float(row.tissue)]))
+		var receipt:PackedFloat64Array=physiology_kernel.fund_birth_commit(ids,opening,native_material_opening(),mass)
+		if receipt.size()==donors.size()*5+17:
+			for i in range(donors.size()):
+				var c:Dictionary=donors[i].c
+				c.digest=receipt[i*5+2]
+				c.digest_mass=receipt[i*5+3]
+				c.structural_mass=receipt[i*5+4]
+				if receipt[i*5]>0.0:
+					body_shadow.add("digestFunding",receipt[i*5])
+				if receipt[i*5+1]>0.0:
+					body_shadow.add("shrinkage",receipt[i*5+1])
+					body_shadow.add("parentTransfer",receipt[i*5+1])
+			apply_material_receipt(receipt,donors.size()*5)
+			return true
 	# Plan the entire authorized parent debit before writing any reserve.
 	# Actual stock/structural/ledger writes retain the sole ecology writer.
 	var debit_input:=PackedFloat64Array()

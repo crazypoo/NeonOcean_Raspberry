@@ -303,6 +303,17 @@ int main(){
   assert(dirty.values[5]==89&&!dirty_v.dirty_collect(dirty_base,dirty));
   assert(dirty_v.dirty_collect(dirty.revision,dirty)&&dirty.changed.empty());
   assert(dirty_v.remove("first")&&dirty_v.dirty_collect(dirty.revision,dirty)&&dirty.removed.size()==1);
+  VitalState birth_v;MaterialState birth_m;
+  assert(birth_v.sync(vital_ids,nursing_rows,2,10)&&birth_m.sync(ledger_rows,17));
+  const double birth_open[]={10,4,20,2,1,1,5,1};
+  auto birth_ledger=birth_m.values;double birth_receipt[10]{};
+  assert(!fund_birth_transaction(birth_v,birth_m,vital_ids,2,birth_open,birth_ledger,9,birth_receipt));
+  assert(birth_v.rows.at("first").physiology[3]==4&&birth_m.values==birth_ledger);
+  assert(fund_birth_transaction(birth_v,birth_m,vital_ids,2,birth_open,birth_ledger,7,birth_receipt));
+  assert(birth_receipt[0]==4&&birth_receipt[1]==2&&birth_receipt[5]==1&&birth_receipt[6]==0);
+  assert(birth_v.rows.at("first").physiology[5]==18&&birth_v.rows.at("second").physiology[3]==0);
+  assert(birth_m.values[2]==5&&birth_m.values[16]==5);
+  assert(!fund_birth_transaction(birth_v,birth_m,vital_ids,2,birth_open,birth_ledger,7,birth_receipt));
   for(int i=0;i<26;++i){auto v=desired(i,80,2,1,4);assert(std::isfinite(v.x)&&std::isfinite(v.y));}
   assert(desired(coral,80,2,1,4).x==0);
   std::puts("native scalar/SIMD kernel: PASS");

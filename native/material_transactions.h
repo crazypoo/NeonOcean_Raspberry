@@ -1,5 +1,6 @@
 #pragma once
 #include "material_state.h"
+#include "life_numeric.h"
 namespace neon {
 // Internal transaction: validate both domains before touching either.
 // Ledger slot names follow the existing formal MaterialLedger.KEYS contract.
@@ -46,5 +47,40 @@ inline bool drain_transaction(VitalState &v,MaterialState &m,const std::string &
     std::array<double,17> legs{};legs[2]=before[3];legs[5]=before[4];
     if(removed)legs[12]=legs[16]=before[3]+before[4];
     return commit_phys_ledger(v,m,id,before,after,expected,legs);
+}
+// All authorized donors and both formal debit counters commit together.
+// Child identity, lineage and birth event are still outside this boundary.
+inline bool fund_birth_transaction(VitalState &v,MaterialState &m,const std::string *ids,int n,
+ const double *opening,const std::array<double,17> &expected,double mass,double *receipt){
+    if(n<=0||n>100||!m.ready||m.values!=expected)return false;
+    std::array<VitalState::Physiology,100> before{},after{};
+    std::array<double,200> input{},debits{};
+    for(int i=0;i<n;++i){
+        for(int j=0;j<i;++j)if(ids[i]==ids[j])return false;
+        if(!v.phys_read(ids[i],before[i]))return false;
+        const auto &p=before[i];
+        const double tissue=opening[i*4+3];
+        if(p[2]!=opening[i*4]||p[3]!=opening[i*4+1]||p[5]!=opening[i*4+2]||!std::isfinite(tissue)||tissue<0||tissue>p[5])return false;
+        input[i*2]=p[3];input[i*2+1]=tissue;
+    }
+    if(!birth_funding(input.data(),n,mass,debits.data()))return false;
+    auto ledger=expected;
+    for(int i=0;i<n;++i){
+        after[i]=before[i];
+        const double reserve=debits[i*2],body=debits[i*2+1];
+        if(reserve>0){
+            after[i][2]*=1.0-reserve/before[i][3];after[i][3]-=reserve;
+            ledger[2]+=reserve;ledger[16]+=reserve;
+        }
+        after[i][5]-=body;
+        if(!VitalState::valid_phys(after[i]))return false;
+    }
+    for(double x:ledger)if(!std::isfinite(x)||x<0)return false;
+    for(int i=0;i<n;++i){
+        v.phys_commit(ids[i],before[i],after[i]);
+        receipt[i*5]=debits[i*2];receipt[i*5+1]=debits[i*2+1];
+        receipt[i*5+2]=after[i][2];receipt[i*5+3]=after[i][3];receipt[i*5+4]=after[i][5];
+    }
+    m.values=ledger;return true;
 }
 }

@@ -81,6 +81,7 @@ protected:
         ClassDB::bind_method(D_METHOD("water_transfer","expected","layer","amount","deposit","external","ledger"),&NeonMotionKernel::water_transfer);
         ClassDB::bind_method(D_METHOD("material_sync","rows"),&NeonMotionKernel::material_sync);
         ClassDB::bind_method(D_METHOD("digest_water_commit","id","opening","ledger","target","nutrients","layer"),&NeonMotionKernel::digest_water_commit);
+        ClassDB::bind_method(D_METHOD("fund_birth_commit","ids","opening","ledger","mass"),&NeonMotionKernel::fund_birth_commit);
         ClassDB::bind_method(D_METHOD("digest_commit","id","opening","ledger","target"),&NeonMotionKernel::digest_commit);
         ClassDB::bind_method(D_METHOD("drain_commit","id","opening","ledger","removed"),&NeonMotionKernel::drain_commit);
         ClassDB::bind_method(D_METHOD("nursing_commit","mother","calf","opening","mass","factor"),&NeonMotionKernel::nursing_commit);
@@ -354,6 +355,15 @@ public:
         std::copy(material.values.begin(),material.values.end(),p+8);
         p[25]=water.total;std::copy_n(water.mass.begin(),water.count,p+26);
         return out;
+    }
+    PackedFloat64Array fund_birth_commit(const PackedStringArray &ids,const PackedFloat64Array &opening,const PackedFloat64Array &ledger,double mass){
+        PackedFloat64Array out;if(ids.is_empty()||ids.size()>neon::capacity||opening.size()!=ids.size()*4||ledger.size()!=17)return out;
+        std::array<std::string,neon::capacity> names{};std::array<double,17> expected{};
+        for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
+        std::copy_n(ledger.ptr(),17,expected.begin());
+        out.resize(ids.size()*5+17);
+        if(!neon::fund_birth_transaction(vitals,material,names.data(),ids.size(),opening.ptr(),expected,mass,out.ptrw()))return PackedFloat64Array();
+        std::copy(material.values.begin(),material.values.end(),out.ptrw()+ids.size()*5);return out;
     }
     PackedFloat64Array digest_commit(const String &id,const PackedFloat64Array &opening,const PackedFloat64Array &ledger,double target){
         PackedFloat64Array out;if(opening.size()!=6||ledger.size()!=17)return out;
