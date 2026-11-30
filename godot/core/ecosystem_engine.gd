@@ -1,4 +1,5 @@
 extends RefCounted
+const Health=preload("res://core/health_history.gd")
 ## Arcade food web and water budget. Values are game indices, not aquarium advice.
 const Behavior = preload("res://core/ocean_behavior.gd")
 const Life = preload("res://core/life_engine.gd")
@@ -470,7 +471,7 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 			damage*=1.4
 			cooperative_captures+=1
 		var floor_health := 0.0 if lethal else minf(45.0,float(prey.health))
-		prey.health=maxf(floor_health,float(prey.health)-damage)
+		Health.injury(prey,"predation",damage,floor_health)
 		prey.stress=minf(100.0,float(prey.stress)+15.0)
 		for member in members:
 			hunt_cooldown[member.uuid]=clock+(combat.attack_interval() if combat.is_large_encounter(predator,prey) else 5.0)
@@ -548,7 +549,8 @@ func update_social(sim, live: Dictionary) -> void:
 				for c in [a,b]:
 					c.stress=maxf(0.0,float(c.stress)-2.0)
 					if sim.life.mode=="pet":
-						c.health=minf(100.0,float(c.health)+0.25)
+						if not c.get("environment_risk",false):
+							Health.heal(c,0.25)
 				if cleaner:
 					var shrimp: Dictionary = a if a.spec.id=="shrimp" else b
 					var host: Dictionary=b if a.spec.id=="shrimp" else a
@@ -604,13 +606,20 @@ func update_water(sim) -> void:
 		var local_temp:float=habitat.temperature_at(c.pos.y,temperature)
 		var local_oxygen:float=habitat.oxygen_at(c.pos.y,oxygen)
 		Balance.acclimation_step(c,local_temp,local_oxygen,quality,mixing_policy,10.0)
-		var impact: float=Balance.stressor(c,local_temp,salinity,local_oxygen,quality,mixing_policy) if sim.life.mode=="natural" or habitat.active() or mixing_policy!="strict" else stressor
+		var components:=Balance.stress_components(c,local_temp,salinity,local_oxygen,quality,mixing_policy)
+		if sim.life.mode!="natural" and not habitat.active() and mixing_policy=="strict":
+			components={"cold":maxf(0.0,20.0-temperature)*0.12,"heat":maxf(0.0,temperature-28.0)*0.12,"salinity":maxf(0.0,absf(salinity-35.0)-5.0)*0.1,"hypoxia":maxf(0.0,40.0-oxygen)*0.05,"water_quality":maxf(0.0,45.0-quality)*0.04}
 		if sim.life.mode=="natural" and habitat.active() and c.spec.id in ["coral","cold_water_coral","giant_clam"]:
-			impact+=maxf(0.0,7.8-habitat.ph_proxy(nutrients,quality))*0.2
+			components["acidification"]=maxf(0.0,7.8-habitat.ph_proxy(nutrients,quality))*0.2
+		var impact:=0.0
+		for value in components.values():
+			impact+=float(value)
+		c.environment_risk=impact>0.0
 		if impact>0.0:
 			c.stress=minf(100.0,float(c.stress)+impact)
 			var floor_health := 0.0 if sim.life.mode=="natural" and sim.life.natural_death and not c.protected else minf(1.0,float(c.health))
-			c.health=maxf(floor_health,float(c.health)-impact*0.3)
+			for reason in components:
+				Health.injury(c,reason,float(components[reason])*0.3,floor_health)
 
 # Bounded virtual ectoparasite pressure. Existing disease flag is the opt-in.
 # No external animal, new rendered individual, or species-specific diagnosis.
@@ -645,7 +654,7 @@ func parasite_step(sim) -> void:
 		if burden>0.15:
 			c.stress=minf(100.0,float(c.stress)+burden*0.12)
 			c.energy=maxf(0.0,float(c.energy)-burden*0.08)
-			c.health=maxf(minf(25.0,float(c.health)),float(c.health)-burden*0.05)
+			Health.injury(c,"disease",burden*0.05,0.0 if sim.life.natural_death and not c.protected else 25.0)
 
 func clean_parasites(host:Dictionary) -> float:
 	if not balance.disease_enabled or not environment_enabled or not symbiosis_enabled or not FoodWeb.PARASITE_HOSTS.has(host.spec.id) or not runtime_region_spec(host.spec):
