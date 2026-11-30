@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "reviewDate": "2026-11-30",
   "policy": "diet_batch_policy_v1.json",
-  "meaning": "Model disposition covers every historical row; scientific verification is separate. Nonlocal means no shared current catalog region, not impossible in nature. No changes to live feeding rules.",
+  "meaning": "All historical rows have model dispositions. Focused local proxies have explicit context and unresolved scientific evidence; nonlocal proxies remain unverified. No live feeding change.",
   "byPredator": {
     "zooplankton": {
       "retain_source_group": [
@@ -53,7 +53,7 @@
       ]
     },
     "neon_fish": {
-      "retain_local_no_profile_proxy": [
+      "retain_local_reviewed_proxy": [
         "zooplankton"
       ],
       "retain_nonlocal_gameplay_proxy": [
@@ -64,7 +64,7 @@
       ]
     },
     "clownfish": {
-      "retain_local_no_profile_proxy": [
+      "retain_source_group": [
         "zooplankton"
       ],
       "retain_nonlocal_gameplay_proxy": [
@@ -75,7 +75,7 @@
       ]
     },
     "seychelles_anemonefish": {
-      "retain_local_no_profile_proxy": [
+      "retain_source_group": [
         "zooplankton"
       ],
       "retain_nonlocal_gameplay_proxy": [
@@ -86,7 +86,7 @@
       ]
     },
     "seahorse": {
-      "retain_local_no_profile_proxy": [
+      "retain_source_group": [
         "zooplankton"
       ],
       "retain_nonlocal_gameplay_proxy": [
@@ -152,7 +152,7 @@
       ]
     },
     "antarctic_silverfish": {
-      "retain_local_no_profile_proxy": [
+      "retain_source_group": [
         "zooplankton",
         "krill",
         "antarctic_krill",
@@ -186,7 +186,8 @@
     },
     "humpback_whale": {
       "retain_source_group": [
-        "krill"
+        "krill",
+        "atlantic_mackerel"
       ],
       "retain_species_evidence": [
         "antarctic_krill",
@@ -205,8 +206,7 @@
       "exclude_model_conflict": [
         "seychelles_anemonefish"
       ],
-      "retain_local_no_profile_proxy": [
-        "atlantic_mackerel",
+      "retain_local_reviewed_proxy": [
         "antarctic_silverfish"
       ]
     },
@@ -283,19 +283,21 @@
       ]
     },
     "giant_clam": {
-      "retain_local_no_profile_proxy": [
+      "retain_local_reviewed_proxy": [
         "zooplankton",
-        "phytoplankton",
-        "marine_diatoms",
         "marine_dinoflagellates"
       ],
       "retain_nonlocal_gameplay_proxy": [
         "arctic_copepod",
         "ice_algae"
+      ],
+      "retain_source_group": [
+        "phytoplankton",
+        "marine_diatoms"
       ]
     },
     "atlantic_sea_scallop": {
-      "retain_local_unmatched_proxy": [
+      "retain_local_reviewed_proxy": [
         "zooplankton"
       ],
       "retain_nonlocal_gameplay_proxy": [
@@ -309,15 +311,17 @@
       ]
     },
     "coral": {
-      "retain_local_no_profile_proxy": [
-        "zooplankton",
-        "phytoplankton",
-        "marine_diatoms",
-        "marine_dinoflagellates"
+      "retain_source_group": [
+        "zooplankton"
       ],
       "retain_nonlocal_gameplay_proxy": [
         "arctic_copepod",
         "ice_algae"
+      ],
+      "retain_local_reviewed_proxy": [
+        "phytoplankton",
+        "marine_diatoms",
+        "marine_dinoflagellates"
       ]
     },
     "cold_water_coral": {
@@ -361,6 +365,17 @@
         "arctic_cod",
         "antarctic_silverfish",
         "capelin",
+        "atlantic_cod",
+        "chum_salmon",
+        "black_rockfish",
+        "haddock",
+        "european_hake",
+        "shorthorn_sculpin",
+        "arctic_char",
+        "antarctic_toothfish",
+        "mackerel_icefish",
+        "squid",
+        "antarctic_squid",
         "seal",
         "ringed_seal",
         "california_sea_lion",
@@ -392,23 +407,12 @@
         "blue_whale",
         "harbor_porpoise"
       ],
-      "retain_local_unmatched_proxy": [
-        "atlantic_cod",
+      "retain_local_reviewed_proxy": [
         "pacific_bluefin_tuna",
         "atlantic_bluefin_tuna",
-        "chum_salmon",
-        "black_rockfish",
-        "haddock",
-        "european_hake",
         "garibaldi",
         "california_sheephead",
-        "shorthorn_sculpin",
-        "arctic_char",
-        "antarctic_toothfish",
-        "mackerel_icefish",
         "wolf_eel",
-        "squid",
-        "antarctic_squid",
         "chinstrap_penguin",
         "gentoo_penguin",
         "greenland_shark",
@@ -416,14 +420,10 @@
       ]
     },
     "shark": {
-      "retain_local_no_profile_proxy": [
+      "retain_source_group": [
         "neon_fish",
         "clownfish",
-        "seahorse",
-        "hawaiian_monk_seal",
-        "green_sea_turtle",
-        "sea_turtle",
-        "hawksbill_turtle"
+        "seahorse"
       ],
       "retain_nonlocal_gameplay_proxy": [
         "seychelles_anemonefish",
@@ -473,6 +473,12 @@
         "weddell_seal",
         "southern_elephant_seal",
         "walrus"
+      ],
+      "retain_local_reviewed_proxy": [
+        "hawaiian_monk_seal",
+        "green_sea_turtle",
+        "sea_turtle",
+        "hawksbill_turtle"
       ]
     },
     "tiger_shark": {
@@ -582,6 +588,7 @@
       ],
       "retain_species_evidence": [
         "arctic_cod",
+        "capelin",
         "atlantic_cod",
         "haddock",
         "ringed_seal",
@@ -589,26 +596,19 @@
         "harp_seal",
         "hooded_seal"
       ],
-      "retain_local_no_profile_proxy": [
-        "capelin",
+      "retain_source_group": [
         "shorthorn_sculpin",
-        "arctic_char",
+        "arctic_char"
+      ],
+      "retain_local_reviewed_proxy": [
         "walrus"
       ]
     },
     "dolphin": {
-      "retain_local_no_profile_proxy": [
+      "retain_local_reviewed_proxy": [
         "neon_fish",
         "seahorse",
-        "atlantic_herring",
-        "atlantic_mackerel",
-        "indian_mackerel",
-        "capelin",
-        "atlantic_cod",
-        "atlantic_bluefin_tuna",
-        "haddock",
-        "european_hake",
-        "squid"
+        "atlantic_bluefin_tuna"
       ],
       "retain_nonlocal_gameplay_proxy": [
         "clownfish",
@@ -638,6 +638,16 @@
         "wolf_eel",
         "giant_squid",
         "antarctic_squid"
+      ],
+      "retain_source_group": [
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "capelin",
+        "atlantic_cod",
+        "haddock",
+        "european_hake",
+        "squid"
       ]
     },
     "pilot_whale": {
@@ -673,15 +683,17 @@
         "giant_squid",
         "antarctic_squid"
       ],
-      "retain_local_no_profile_proxy": [
+      "retain_source_group": [
         "atlantic_herring",
         "atlantic_mackerel",
         "capelin",
         "atlantic_cod",
-        "atlantic_bluefin_tuna",
         "haddock",
         "european_hake",
         "squid"
+      ],
+      "retain_local_reviewed_proxy": [
+        "atlantic_bluefin_tuna"
       ]
     },
     "sperm_whale": {
@@ -716,7 +728,7 @@
         "humphead_wrasse",
         "longnose_butterflyfish"
       ],
-      "retain_local_unmatched_proxy": [
+      "retain_local_reviewed_proxy": [
         "atlantic_herring",
         "atlantic_mackerel",
         "antarctic_silverfish",
@@ -774,7 +786,7 @@
       "retain_species_evidence": [
         "arctic_cod"
       ],
-      "retain_local_no_profile_proxy": [
+      "retain_source_group": [
         "capelin",
         "atlantic_cod",
         "haddock",
@@ -865,13 +877,15 @@
         "atlantic_herring",
         "capelin"
       ],
-      "retain_local_no_profile_proxy": [
+      "retain_source_group": [
         "atlantic_mackerel",
         "atlantic_cod",
-        "atlantic_bluefin_tuna",
         "haddock",
         "european_hake",
         "squid"
+      ],
+      "retain_local_reviewed_proxy": [
+        "atlantic_bluefin_tuna"
       ]
     },
     "pacific_white_sided_dolphin": {
@@ -907,19 +921,23 @@
         "giant_squid",
         "antarctic_squid"
       ],
-      "retain_local_no_profile_proxy": [
+      "retain_source_group": [
         "pacific_sardine",
+        "black_rockfish"
+      ],
+      "retain_local_reviewed_proxy": [
         "pacific_bluefin_tuna",
         "pacific_halibut",
-        "chum_salmon",
-        "black_rockfish",
         "garibaldi",
         "california_sheephead",
         "wolf_eel"
+      ],
+      "retain_species_evidence": [
+        "chum_salmon"
       ]
     },
     "indian_ocean_humpback_dolphin": {
-      "retain_local_no_profile_proxy": [
+      "retain_local_reviewed_proxy": [
         "neon_fish",
         "seahorse",
         "indian_mackerel"
@@ -963,10 +981,9 @@
       ]
     },
     "indian_ocean_bottlenose": {
-      "retain_local_no_profile_proxy": [
+      "retain_local_reviewed_proxy": [
         "neon_fish",
-        "seahorse",
-        "indian_mackerel"
+        "seahorse"
       ],
       "retain_nonlocal_gameplay_proxy": [
         "clownfish",
@@ -1004,6 +1021,9 @@
         "squid",
         "giant_squid",
         "antarctic_squid"
+      ],
+      "retain_source_group": [
+        "indian_mackerel"
       ]
     },
     "seal": {
@@ -1054,10 +1074,9 @@
       ]
     },
     "hawaiian_monk_seal": {
-      "retain_local_no_profile_proxy": [
+      "retain_source_group": [
         "neon_fish",
-        "clownfish",
-        "seahorse"
+        "clownfish"
       ],
       "retain_nonlocal_gameplay_proxy": [
         "seychelles_anemonefish",
@@ -1098,6 +1117,9 @@
         "krill",
         "antarctic_krill",
         "crystal_krill"
+      ],
+      "retain_local_reviewed_proxy": [
+        "seahorse"
       ]
     },
     "ringed_seal": {
@@ -1187,15 +1209,17 @@
       "retain_species_evidence": [
         "pacific_sardine"
       ],
-      "retain_local_no_profile_proxy": [
+      "retain_local_reviewed_proxy": [
         "pacific_bluefin_tuna",
         "pacific_halibut",
-        "chum_salmon",
-        "black_rockfish",
         "garibaldi",
         "california_sheephead",
         "wolf_eel",
         "krill"
+      ],
+      "retain_source_group": [
+        "chum_salmon",
+        "black_rockfish"
       ]
     },
     "gray_seal": {
@@ -1285,15 +1309,15 @@
         "antarctic_krill",
         "crystal_krill"
       ],
-      "retain_local_unmatched_proxy": [
-        "arctic_cod",
-        "capelin"
-      ],
       "retain_source_group": [
+        "arctic_cod",
         "atlantic_cod",
         "haddock",
         "shorthorn_sculpin",
         "arctic_char"
+      ],
+      "retain_local_reviewed_proxy": [
+        "capelin"
       ]
     },
     "harp_seal": {
@@ -1336,15 +1360,15 @@
       ],
       "retain_source_group": [
         "atlantic_mackerel",
-        "squid",
-        "krill"
-      ],
-      "retain_local_unmatched_proxy": [
-        "atlantic_bluefin_tuna",
         "haddock",
         "european_hake",
         "shorthorn_sculpin",
-        "arctic_char"
+        "arctic_char",
+        "squid",
+        "krill"
+      ],
+      "retain_local_reviewed_proxy": [
+        "atlantic_bluefin_tuna"
       ]
     },
     "hooded_seal": {
@@ -1440,7 +1464,7 @@
       "retain_source_group": [
         "antarctic_squid"
       ],
-      "retain_local_unmatched_proxy": [
+      "retain_local_reviewed_proxy": [
         "krill",
         "crystal_krill"
       ]
@@ -1491,7 +1515,7 @@
         "antarctic_toothfish",
         "mackerel_icefish"
       ],
-      "retain_local_unmatched_proxy": [
+      "retain_local_reviewed_proxy": [
         "krill",
         "antarctic_krill"
       ]
@@ -1564,7 +1588,7 @@
         "american_lobster",
         "caribbean_spiny_lobster"
       ],
-      "retain_local_unmatched_proxy": [
+      "retain_local_reviewed_proxy": [
         "starfish"
       ]
     },
@@ -1613,14 +1637,12 @@
       ],
       "retain_species_evidence": [
         "antarctic_silverfish",
+        "antarctic_squid",
         "antarctic_krill",
         "crystal_krill"
       ],
-      "retain_local_unmatched_proxy": [
-        "squid",
-        "antarctic_squid"
-      ],
       "retain_source_group": [
+        "squid",
         "krill"
       ]
     },
@@ -1645,7 +1667,7 @@
         "antarctic_silverfish",
         "krill"
       ],
-      "retain_local_unmatched_proxy": [
+      "retain_local_reviewed_proxy": [
         "squid",
         "antarctic_squid"
       ],
@@ -1681,7 +1703,7 @@
       ]
     },
     "sea_turtle": {
-      "retain_local_no_profile_proxy": [
+      "retain_source_group": [
         "jellyfish",
         "seaweed",
         "seagrass"
@@ -1706,8 +1728,10 @@
       ]
     },
     "hawksbill_turtle": {
-      "retain_local_no_profile_proxy": [
-        "sea_anemone",
+      "retain_local_reviewed_proxy": [
+        "sea_anemone"
+      ],
+      "retain_source_group": [
         "jellyfish"
       ],
       "retain_nonlocal_gameplay_proxy": [
@@ -1727,7 +1751,7 @@
         "northern_shrimp",
         "crystal_krill"
       ],
-      "retain_local_no_profile_proxy": [
+      "retain_source_group": [
         "atlantic_herring",
         "atlantic_mackerel",
         "antarctic_silverfish",
@@ -1774,7 +1798,7 @@
         "giant_tiger_prawn",
         "northern_shrimp"
       ],
-      "retain_local_no_profile_proxy": [
+      "retain_source_group": [
         "antarctic_silverfish",
         "krill",
         "antarctic_krill",
@@ -1782,7 +1806,7 @@
       ]
     },
     "octopus": {
-      "retain_local_no_profile_proxy": [
+      "retain_source_group": [
         "shrimp",
         "crab",
         "hermit_crab",
@@ -1790,19 +1814,22 @@
         "caribbean_spiny_lobster",
         "sea_snail",
         "queen_conch",
-        "giant_clam",
-        "neon_fish"
+        "giant_clam"
       ],
       "retain_nonlocal_gameplay_proxy": [
         "giant_tiger_prawn",
         "northern_shrimp",
         "american_lobster",
         "atlantic_sea_scallop"
+      ],
+      "retain_local_reviewed_proxy": [
+        "neon_fish"
       ]
     },
     "giant_pacific_octopus": {
-      "retain_local_unmatched_proxy": [
+      "retain_source_group": [
         "shrimp",
+        "crab",
         "sea_snail"
       ],
       "retain_nonlocal_gameplay_proxy": [
@@ -1816,13 +1843,10 @@
         "giant_clam",
         "atlantic_sea_scallop",
         "neon_fish"
-      ],
-      "retain_source_group": [
-        "crab"
       ]
     },
     "common_octopus": {
-      "retain_local_no_profile_proxy": [
+      "retain_source_group": [
         "shrimp",
         "crab",
         "hermit_crab",
@@ -1830,18 +1854,20 @@
         "caribbean_spiny_lobster",
         "sea_snail",
         "queen_conch",
-        "atlantic_sea_scallop",
-        "neon_fish"
+        "atlantic_sea_scallop"
       ],
       "retain_nonlocal_gameplay_proxy": [
         "giant_tiger_prawn",
         "northern_shrimp",
         "japanese_spider_crab",
         "giant_clam"
+      ],
+      "retain_local_reviewed_proxy": [
+        "neon_fish"
       ]
     },
     "shrimp": {
-      "retain_local_no_profile_proxy": [
+      "retain_local_reviewed_proxy": [
         "phytoplankton",
         "marine_diatoms",
         "marine_dinoflagellates",
@@ -1853,7 +1879,7 @@
       ]
     },
     "giant_tiger_prawn": {
-      "retain_local_no_profile_proxy": [
+      "retain_local_reviewed_proxy": [
         "phytoplankton",
         "zooplankton"
       ],
@@ -1865,7 +1891,7 @@
       ]
     },
     "northern_shrimp": {
-      "retain_local_unmatched_proxy": [
+      "retain_local_reviewed_proxy": [
         "phytoplankton"
       ],
       "retain_nonlocal_gameplay_proxy": [
@@ -1879,7 +1905,7 @@
       ]
     },
     "crab": {
-      "retain_local_no_profile_proxy": [
+      "retain_local_reviewed_proxy": [
         "shrimp",
         "giant_tiger_prawn",
         "sea_snail",
@@ -1916,7 +1942,7 @@
       ]
     },
     "caribbean_spiny_lobster": {
-      "retain_local_unmatched_proxy": [
+      "retain_local_reviewed_proxy": [
         "shrimp"
       ],
       "retain_nonlocal_gameplay_proxy": [
@@ -1931,7 +1957,7 @@
       ]
     },
     "hermit_crab": {
-      "retain_local_no_profile_proxy": [
+      "retain_local_reviewed_proxy": [
         "seaweed",
         "phytoplankton",
         "marine_diatoms",
@@ -1943,9 +1969,11 @@
       ]
     },
     "sea_snail": {
-      "retain_local_no_profile_proxy": [
+      "retain_source_group": [
         "seaweed",
-        "kelp",
+        "kelp"
+      ],
+      "retain_local_reviewed_proxy": [
         "phytoplankton",
         "marine_diatoms",
         "marine_dinoflagellates"
@@ -1963,15 +1991,17 @@
         "ice_algae",
         "marine_diatoms"
       ],
-      "retain_local_unmatched_proxy": [
+      "retain_local_reviewed_proxy": [
         "phytoplankton",
         "marine_dinoflagellates"
       ]
     },
     "sea_urchin": {
-      "retain_local_no_profile_proxy": [
+      "retain_source_group": [
         "seaweed",
-        "kelp",
+        "kelp"
+      ],
+      "retain_local_reviewed_proxy": [
         "phytoplankton",
         "marine_diatoms"
       ],
@@ -1981,7 +2011,7 @@
       ]
     },
     "starfish": {
-      "retain_local_no_profile_proxy": [
+      "retain_local_reviewed_proxy": [
         "sea_snail",
         "queen_conch",
         "giant_clam"
@@ -1991,7 +2021,7 @@
       ]
     },
     "crown_of_thorns": {
-      "retain_local_no_profile_proxy": [
+      "retain_source_group": [
         "coral"
       ],
       "exclude_model_conflict": [
@@ -1999,7 +2029,7 @@
       ]
     },
     "jellyfish": {
-      "retain_local_no_profile_proxy": [
+      "retain_source_group": [
         "zooplankton",
         "krill"
       ],
@@ -2010,7 +2040,7 @@
       ]
     },
     "moon_jelly": {
-      "retain_local_no_profile_proxy": [
+      "retain_source_group": [
         "zooplankton",
         "krill"
       ],
@@ -2021,7 +2051,7 @@
       ]
     },
     "sea_anemone": {
-      "retain_local_no_profile_proxy": [
+      "retain_source_group": [
         "shrimp",
         "zooplankton"
       ],
@@ -2054,7 +2084,7 @@
       "retain_source_group": [
         "pacific_sardine"
       ],
-      "retain_local_unmatched_proxy": [
+      "retain_local_reviewed_proxy": [
         "shrimp",
         "krill"
       ]
@@ -2081,7 +2111,7 @@
         "atlantic_mackerel",
         "capelin"
       ],
-      "retain_local_unmatched_proxy": [
+      "retain_source_group": [
         "shrimp",
         "squid",
         "krill"
@@ -2116,7 +2146,7 @@
       ]
     },
     "atlantic_goliath_grouper": {
-      "retain_local_no_profile_proxy": [
+      "retain_local_reviewed_proxy": [
         "neon_fish",
         "seahorse",
         "shrimp"
@@ -2165,7 +2195,7 @@
         "pacific_sardine",
         "shrimp"
       ],
-      "retain_local_unmatched_proxy": [
+      "retain_local_reviewed_proxy": [
         "krill"
       ]
     },
@@ -2192,7 +2222,7 @@
       "retain_source_group": [
         "pacific_sardine"
       ],
-      "retain_local_unmatched_proxy": [
+      "retain_local_reviewed_proxy": [
         "shrimp",
         "krill"
       ]
@@ -2217,10 +2247,12 @@
         "antarctic_krill",
         "crystal_krill"
       ],
-      "retain_local_no_profile_proxy": [
+      "retain_source_group": [
         "pacific_sardine",
-        "shrimp",
         "krill"
+      ],
+      "retain_local_reviewed_proxy": [
+        "shrimp"
       ]
     },
     "haddock": {
@@ -2238,15 +2270,19 @@
         "antarctic_krill",
         "crystal_krill"
       ],
-      "retain_local_unmatched_proxy": [
+      "retain_source_group": [
         "atlantic_herring",
-        "atlantic_mackerel",
         "arctic_cod",
-        "capelin",
+        "krill"
+      ],
+      "retain_local_reviewed_proxy": [
+        "atlantic_mackerel",
         "shrimp",
         "northern_shrimp",
-        "squid",
-        "krill"
+        "squid"
+      ],
+      "retain_species_evidence": [
+        "capelin"
       ]
     },
     "european_hake": {
@@ -2266,7 +2302,7 @@
         "antarctic_krill",
         "crystal_krill"
       ],
-      "retain_local_no_profile_proxy": [
+      "retain_source_group": [
         "atlantic_herring",
         "atlantic_mackerel",
         "capelin",
@@ -2321,7 +2357,7 @@
         "antarctic_krill",
         "crystal_krill"
       ],
-      "retain_local_no_profile_proxy": [
+      "retain_source_group": [
         "arctic_cod",
         "capelin",
         "northern_shrimp"
@@ -2347,8 +2383,10 @@
         "antarctic_krill",
         "crystal_krill"
       ],
-      "retain_local_no_profile_proxy": [
-        "arctic_cod",
+      "retain_species_evidence": [
+        "arctic_cod"
+      ],
+      "retain_source_group": [
         "capelin",
         "northern_shrimp"
       ]
@@ -2437,7 +2475,7 @@
         "antarctic_krill",
         "crystal_krill"
       ],
-      "retain_local_no_profile_proxy": [
+      "retain_local_reviewed_proxy": [
         "squid",
         "giant_squid"
       ]
@@ -2459,7 +2497,7 @@
         "giant_tiger_prawn",
         "northern_shrimp"
       ],
-      "retain_local_unmatched_proxy": [
+      "retain_local_reviewed_proxy": [
         "sea_snail"
       ]
     },
@@ -2480,7 +2518,7 @@
         "giant_tiger_prawn",
         "northern_shrimp"
       ],
-      "retain_local_unmatched_proxy": [
+      "retain_local_reviewed_proxy": [
         "shrimp"
       ]
     },
@@ -2505,7 +2543,7 @@
       ]
     },
     "garibaldi": {
-      "retain_local_unmatched_proxy": [
+      "retain_local_reviewed_proxy": [
         "zooplankton",
         "seaweed",
         "kelp"
@@ -2515,7 +2553,7 @@
       ]
     },
     "queen_angelfish": {
-      "retain_local_unmatched_proxy": [
+      "retain_local_reviewed_proxy": [
         "zooplankton"
       ],
       "retain_nonlocal_gameplay_proxy": [
@@ -2527,7 +2565,7 @@
       ]
     },
     "regal_angelfish": {
-      "retain_local_no_profile_proxy": [
+      "retain_local_reviewed_proxy": [
         "zooplankton",
         "seaweed"
       ],
@@ -2537,7 +2575,7 @@
       ]
     },
     "moorish_idol": {
-      "retain_local_unmatched_proxy": [
+      "retain_local_reviewed_proxy": [
         "zooplankton"
       ],
       "retain_nonlocal_gameplay_proxy": [
@@ -2549,7 +2587,7 @@
       ]
     },
     "longnose_butterflyfish": {
-      "retain_local_no_profile_proxy": [
+      "retain_local_reviewed_proxy": [
         "zooplankton",
         "seaweed"
       ],
@@ -2559,15 +2597,17 @@
       ]
     },
     "stoplight_parrotfish": {
-      "retain_local_no_profile_proxy": [
-        "seaweed",
-        "phytoplankton",
-        "marine_dinoflagellates"
+      "retain_source_group": [
+        "seaweed"
       ],
       "retain_nonlocal_gameplay_proxy": [
         "kelp",
         "ice_algae",
         "marine_diatoms"
+      ],
+      "retain_local_reviewed_proxy": [
+        "phytoplankton",
+        "marine_dinoflagellates"
       ]
     },
     "powder_blue_tang": {
@@ -2578,7 +2618,7 @@
         "kelp",
         "ice_algae"
       ],
-      "retain_local_unmatched_proxy": [
+      "retain_local_reviewed_proxy": [
         "phytoplankton",
         "marine_diatoms",
         "marine_dinoflagellates"
@@ -2586,18 +2626,26 @@
     }
   },
   "counts": {
-    "retain_source_group": 182,
+    "retain_source_group": 311,
     "retain_nonlocal_gameplay_proxy": 1248,
-    "retain_local_no_profile_proxy": 180,
-    "retain_species_evidence": 67,
-    "exclude_model_conflict": 64,
-    "retain_local_unmatched_proxy": 73
+    "retain_local_reviewed_proxy": 119,
+    "retain_species_evidence": 72,
+    "exclude_model_conflict": 64
   },
   "scientificEvidence": {
-    "species": 67,
-    "sourceBackedGroup": 182,
-    "unverifiedPairs": 1501,
+    "species": 72,
+    "sourceBackedGroup": 311,
+    "unverifiedPairs": 1367,
     "excluded": 64
   },
-  "promotedThisBatch": 173
+  "promotedThisBatch": 173,
+  "localReview": {
+    "file": "diet_local_review_v1.json",
+    "reviewed": 253,
+    "predators": 70,
+    "group": 129,
+    "exact": 5,
+    "proxy": 119,
+    "localUnreviewed": 0
+  }
 }
