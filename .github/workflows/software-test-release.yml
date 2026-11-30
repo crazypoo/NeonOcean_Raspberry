@@ -1,0 +1,103 @@
+name: Publish signed NeonOcean hardware test
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'deployment/software-test-release-request.json'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: neonocean-software-release
+  cancel-in-progress: false
+jobs:
+  test-release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate explicit test channel and monotonic build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG=$(python3 -c 'import json; r=json.load(open("deployment/software-test-release-request.json")); assert r["channel"]=="hardware-test"; print(r["tag"])')
+          [[ "$TAG" =~ ^software-v([0-9]+\.[0-9]+\.[0-9]+)-b([1-9][0-9]{0,9})$ ]]
+          version="${BASH_REMATCH[1]}"
+          build="${BASH_REMATCH[2]}"
+          [[ "$build" -le 4294967295 ]]
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            echo "Test release tag already exists; never replace it" >&2
+            exit 1
+          fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false) | .tag_name' > "$RUNNER_TEMP/release-tags"
+          python3 - "$build" "$RUNNER_TEMP/release-tags" <<'PY'
+          import re,sys
+          for tag in open(sys.argv[2]):
+              m=re.fullmatch(r"software-v[0-9]+\.[0-9]+\.[0-9]+-b([0-9]+)",tag.strip())
+              if m and int(m[1])>=int(sys.argv[1]):
+                  raise SystemExit("Test build must exceed every published software build")
+          PY
+          printf 'SOFTWARE_VERSION=%s\nSOFTWARE_BUILD=%s\nSOFTWARE_TAG=%s\n' "$version" "$build" "$TAG" >> "$GITHUB_ENV"
+      - name: Python regression
+        run: python3 -m unittest discover -s tests -v
+      - name: Build and test ARM64 native module before signing
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq g++ scons unzip
+          g++ -std=c++17 -O3 -ffp-contract=off native/kernel_test.cpp -o /tmp/neon-kernel-test
+          /tmp/neon-kernel-test
+          NEONOCEAN_BUILD_JOBS=4 bash deployment/build_native.sh
+          curl -fL --retry 3 -o /tmp/neon-release-godot.zip https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_linux.arm64.zip
+          unzip -q /tmp/neon-release-godot.zip -d /tmp/neon-release-godot
+          GODOT=/tmp/neon-release-godot/Godot_v4.3-stable_linux.arm64
+          chmod +x "$GODOT"
+          for test in native_motion_test performance_test sim_pipeline_test life_test life_clock_soak_test ecology_activity_test ecobalance_test regional_environment_test persistence_test master_regional_matrix; do
+            NEONOCEAN_NATIVE=1 NEONOCEAN_REQUIRE_NATIVE=1 timeout 600s "$GODOT" --headless --path godot --script "res://tests/$test.gd" 2>&1 | tee "/tmp/release-$test.log"
+            if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "/tmp/release-$test.log"; then exit 1; fi
+            grep -q PASS "/tmp/release-$test.log"
+          done
+      - name: Sign and independently verify bundle
+        env:
+          SIGNING_KEY: ${{ secrets.NEONOCEAN_SOFTWARE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$SIGNING_KEY" || { echo "Signing secret not provisioned"; exit 1; }
+          test -f deployment/keys/software-public.pem || { echo "Repository public key not provisioned"; exit 1; }
+          key=$(mktemp "$RUNNER_TEMP/software-key.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$SIGNING_KEY" > "$key"
+          unset SIGNING_KEY
+          openssl pkey -in "$key" -pubout -outform DER > "$RUNNER_TEMP/derived.der"
+          openssl pkey -pubin -in deployment/keys/software-public.pem -outform DER > "$RUNNER_TEMP/pinned.der"
+          cmp "$RUNNER_TEMP/derived.der" "$RUNNER_TEMP/pinned.der"
+          python3 -m tools.build_software_bundle --ref HEAD --key "$key" --build "$SOFTWARE_BUILD" --version "$SOFTWARE_VERSION" --architecture aarch64 --native-dir godot/native --output "$RUNNER_TEMP/neonocean-release.zip"
+          python3 -c 'import sys; from deployment.software_release import verify_bundle; print(verify_bundle(sys.argv[1],sys.argv[2],architecture="aarch64")["build"])' "$RUNNER_TEMP/neonocean-release.zip" deployment/keys/software-public.pem
+      - name: Record signed bundle provenance
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD > "$RUNNER_TEMP/raspberry-source-sha.txt"
+          sha256sum "$RUNNER_TEMP/neonocean-release.zip" > "$RUNNER_TEMP/neonocean-release.sha256"
+      - name: Preserve signed test candidate evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: neonocean-hardware-test-${{ env.SOFTWARE_TAG }}
+          path: |
+            ${{ runner.temp }}/neonocean-release.zip
+            ${{ runner.temp }}/neonocean-release.sha256
+            ${{ runner.temp }}/raspberry-source-sha.txt
+          if-no-files-found: error
+      - name: Publish immutable test pre-release only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -c 'import json; r=json.load(open("deployment/software-test-release-request.json")); print(r["notes"])' > "$RUNNER_TEMP/test-notes"
+          printf '\nSource: %s\nChannel: hardware test; not stable.\n' "$GITHUB_SHA" >> "$RUNNER_TEMP/test-notes"
+          gh release create "$SOFTWARE_TAG" "$RUNNER_TEMP/neonocean-release.zip" "$RUNNER_TEMP/neonocean-release.sha256" "$RUNNER_TEMP/raspberry-source-sha.txt" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "NeonOcean $SOFTWARE_VERSION (build $SOFTWARE_BUILD) hardware test" --notes-file "$RUNNER_TEMP/test-notes"
