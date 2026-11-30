@@ -6,6 +6,7 @@ import struct
 import time
 import tempfile
 from pathlib import Path
+from .liveview_h264 import default_level,minimum_level,RANK
 
 HEADER=struct.Struct("<4s36sIIII")
 PROFILES={"low":(320,180,5,300), "standard":(640,360,10,700)}
@@ -25,17 +26,28 @@ def encoder_description(encoder,fps,kbps):
                 f'video_bitrate={kbps*1000},h264_i_frame_period={fps},repeat_sequence_header=1;"')
     raise ValueError("invalid encoder")
 
-def pipeline_description(encoder,width,height,fps,kbps,pt):
+def encoder_caps(encoder,width,height,fps,kbps,level=None):
+    """One exact encoder + level configuration for both probe and live media."""
+    level=level or default_level(width,height,fps,kbps)
+    if level not in RANK or RANK[level]<RANK[minimum_level(width,height,fps,kbps)]:
+        raise ValueError("H264 level insufficient")
+    if encoder=="v4l2" and level!=default_level(width,height,fps,kbps):
+        raise ValueError("unqualified hardware level")
+    return (encoder_description(encoder,fps,kbps),
+            f"video/x-h264,profile=(string)constrained-baseline,level=(string){level}")
+
+def pipeline_description(encoder,width,height,fps,kbps,pt,level=None):
     # GStreamer >=1.20: latest raw frame wins, never discard encoded delta frames.
     limit=width*height*3
+    enc,caps=encoder_caps(encoder,width,height,fps,kbps,level)
     return ("webrtcbin name=rtc bundle-policy=max-bundle "
             f"appsrc name=frames is-live=true format=time do-timestamp=true block=false "
             f"max-buffers=1 max-bytes={limit} leaky-type=downstream "
             f"caps=video/x-raw,format=RGB,width={width},height={height},framerate={fps}/1 "
             "! queue max-size-buffers=1 max-size-bytes=0 max-size-time=0 leaky=downstream "
             "! videoconvert ! video/x-raw,format=I420 ! "
-            +encoder_description(encoder,fps,kbps)+
-            " ! video/x-h264,profile=constrained-baseline ! h264parse name=parser config-interval=-1 "
+            +enc+" ! "+caps+
+            " ! h264parse name=parser config-interval=-1 "
             f"! rtph264pay name=pay pt={pt} config-interval=-1 "
             f"! application/x-rtp,media=video,encoding-name=H264,payload={pt},clock-rate=90000,packetization-mode=(string)1 ! rtc.")
 
