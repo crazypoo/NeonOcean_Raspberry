@@ -39,12 +39,15 @@ func predator_case(mode: String, protect: bool, enabled: bool) -> void:
 	sim.creatures.assign([shark,prey])
 	place(shark,Vector2(590,320))
 	place(prey,Vector2(600,320))
-	prey.health=10.0
+	var dead: bool=mode=="natural" and not protect and enabled
+	# The sole remaining prey has a 0.2 scarcity damage modifier. Use a
+	# genuinely lethal initial condition for the death settlement fixture,
+	# rather than assuming pre-scarcity damage at 10 health.
+	prey.health=1.0 if dead else 10.0
 	prey.protected=protect
 	sim.life.set_mode(mode)
 	sim.ecology.lethal_predation=enabled
 	sim.ecology.step(sim)
-	var dead: bool=mode=="natural" and not protect and enabled
 	check(sim.creatures.size()==(1 if dead else 2),"predation mode "+mode+" protected "+str(protect)+" enabled "+str(enabled))
 	if mode=="view":
 		check(sim.ecology.captures==0 and prey.health==10.0,"view mode freezes ecosystem")
