@@ -81,6 +81,35 @@ class OTATests(unittest.TestCase):
         self.assertEqual(self.cmd(INSTALL, sid)[3], OK)
         return self.wait_phase(INSTALLED, sid)
 
+    def test_v2_signed_profiles_and_v1_compatibility(self):
+        v1=self.pack()
+        with zipfile.ZipFile(v1) as z:
+            self.assertEqual(json.loads(z.read("manifest.json"))["schemaVersion"],1)
+        self.assertEqual(verify_pack(v1,self.pub)["spec"],self.spec)
+        spec=dict(self.spec, lifecycle={"maturityDays":30,"lifespanDays":365,"gestationDays":3,"interBirthDays":30},
+                  reproduction={"kind":"egg","habitat":"water","offspring":[1,3],"parentalCare":0.4,"singleEpisode":False,"protandry":False},
+                  behavior={"aggression":0.2,"territoriality":0.8})
+        path=self.pack("2.0.0",spec=spec)
+        with zipfile.ZipFile(path) as z:
+            m=json.loads(z.read("manifest.json"))
+            self.assertEqual((m["schemaVersion"],m["minEngineVersion"]),(2,"2.0.0"))
+        self.assertEqual(verify_pack(path,self.pub)["spec"],spec)
+        self.install(path)
+
+    def test_v2_rejects_invalid_profiles(self):
+        from services.neonpack import validate_spec
+        profiles=[
+            {"lifecycle":{"maturityDays":400,"lifespanDays":365,"gestationDays":3,"interBirthDays":30}},
+            {"lifecycle":{"maturityDays":30,"lifespanDays":365,"gestationDays":40,"interBirthDays":30}},
+            {"behavior":{"aggression":True,"territoriality":0.5}},
+            {"physiology":{"diveSeconds":120}},
+            {"behavior":{"aggression":0.5,"territoriality":0.5,"script":"attack"}},
+            {"reproduction":{"kind":"egg","habitat":"water","offspring":[1,3],"parentalCare":0.4,"singleEpisode":False,"protandry":False}},
+        ]
+        for profile in profiles:
+            with self.subTest(profile=profile),self.assertRaises(PackError):
+                validate_spec(dict(self.spec,**profile),self.spec["id"])
+
     def test_signed_package_and_payload_tamper(self):
         path = self.pack()
         record = verify_pack(path, self.pub)
@@ -340,7 +369,9 @@ class OTATests(unittest.TestCase):
         while len(data)<total:
             data.extend(self.ota.handle("PHONE",CATALOG_FRAME.pack(1,CATALOG,99,len(data)))[10:])
         summary=json.loads(data)
-        self.assertEqual(summary["engineVersion"],"1.5.0")
+        self.assertEqual(summary["engineVersion"],"2.0.0")
+        self.assertEqual(summary["capabilities"]["packSchemas"],[1,2])
+        self.assertIn("authoredLifecycle",summary["capabilities"]["features"])
         self.assertIn("regionalFoodWeb",summary["capabilities"]["features"])
         self.assertIn("regionalHabitat",summary["capabilities"]["features"])
         self.assertTrue(summary["species"][0]["shadowed"])
