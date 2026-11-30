@@ -51,6 +51,8 @@ def validate_full_world(w,l,e,t):
         raise ValueError("life policy")
     if not numeric(l["accumulator"],0) or l["accumulator"]>=1 or not numeric(l.get("age_credit",l["accumulator"]),0,l["accumulator"]*365+1e-6):
         raise ValueError("age accumulator")
+    if not numeric(l.get("reproduction_credit",0),0,l["accumulator"]*30+1e-6):
+        raise ValueError("reproduction accumulator")
     for name in ("oxygen","quality","nutrients"):
         if not numeric(e[name],0,100): raise ValueError("water parameter "+name)
     def vector(value):
