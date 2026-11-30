@@ -424,6 +424,8 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 	else:
 		sim.ecology.balance.reset()
 		sim.ecology.balance.ledger.reset(sim.ecology.balance.stock_total(),sim.ecology.waste_total())
+	if not sim.ecology.balance.restore_oxygen(data.get("balance",{}).get("oxygenFlow"),float(sim.ecology.oxygen)):
+		return false
 	var body_total:=0.0
 	for c in sim.creatures:
 		body_total+=sim.ecology.Balance.structural_mass(c)

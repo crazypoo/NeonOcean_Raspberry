@@ -354,6 +354,32 @@ const MaterialLedger=preload("res://core/material_ledger.gd")
 var material=MaterialLedger.new()
 const BodyLedger=preload("res://core/body_shadow_ledger.gd")
 var body_shadow=BodyLedger.new()
+# Independent oxygen INDEX, not organic or nitrogen mass.
+const OXYGEN_KEYS=["opening","gasExchange","aeration","photosynthesis","respiration","decomposition","weather"]
+var oxygen_flow:Dictionary={}
+func reset_oxygen(opening:float) -> void:
+	oxygen_flow={}
+	for key in OXYGEN_KEYS:
+		oxygen_flow[key]=0.0
+	oxygen_flow.opening=opening
+func restore_oxygen(raw:Variant,current:float) -> bool:
+	if raw==null:
+		reset_oxygen(current)
+		return true
+	if not raw is Dictionary or raw.size()!=OXYGEN_KEYS.size():
+		return false
+	for key in OXYGEN_KEYS:
+		var v:Variant=raw.get(key)
+		if not (v is int or v is float) or not is_finite(float(v)) or v<0.0:
+			return false
+	oxygen_flow=raw.duplicate(true)
+	return true
+func oxygen_adjust(eco,delta:float,reason:String) -> void:
+	if not oxygen_flow.has(reason) or reason=="opening" or not is_finite(delta):
+		return
+	var before:float=eco.oxygen
+	eco.oxygen=clampf(before+delta,0.0,100.0)
+	oxygen_flow[reason]=float(oxygen_flow[reason])+absf(float(eco.oxygen)-before)
 var parasite_eggs:=0.0
 var parasite_larvae:=0.0
 var parasite_attached:=0.0
@@ -476,6 +502,7 @@ func reset() -> void:
 	ledger.reset(stock_total())
 	material.reset(0.0,0.0,12.0/MaterialLedger.SCALE,stock_total())
 	body_shadow.reset(0.0)
+	reset_oxygen(90.0)
 	parasite_eggs=0.0
 	parasite_larvae=0.0
 	parasite_attached=0.0
@@ -683,7 +710,7 @@ func step(sim,eco) -> void:
 		irradiance*=0.6
 		eco.quality=maxf(0.0,float(eco.quality)-0.6)
 	elif hazard_kind=="low_oxygen":
-		eco.oxygen=maxf(0.0,float(eco.oxygen)-1.0)
+		oxygen_adjust(eco,-1.0,"weather")
 	var fertility:=clampf(float(eco.nutrients)/18.0,0.0,1.0)
 	var phyto_need:=minf(LIMIT-float(stocks.phyto),float(stocks.phyto)*0.15*irradiance*fertility*(1.0-float(stocks.phyto)/LIMIT))
 	var grown:=grow("phyto",withdraw_minerals(eco,phyto_need,false,100.0),false)
@@ -691,7 +718,7 @@ func step(sim,eco) -> void:
 	var seaweed:=grow("seaweed",withdraw_minerals(eco,weed_need,false,100.0),false)
 	grown+=seaweed
 	production+=grown
-	eco.oxygen=minf(100.0,float(eco.oxygen)+grown*0.018)
+	oxygen_adjust(eco,grown*0.018,"photosynthesis")
 	var grazing:=forage("phyto",float(stocks.zoo)*0.055*(1.0-float(stocks.zoo)/LIMIT))
 	mineralize(eco,grazing-grow("zoo",grazing*0.55,false))
 	var krill_food:=forage("phyto",float(stocks.krill)*0.055*(1.0-float(stocks.krill)/LIMIT))
@@ -701,9 +728,9 @@ func step(sim,eco) -> void:
 	var benthic_food:=forage("seaweed",float(stocks.benthos)*0.055*(1.0-float(stocks.benthos)/LIMIT))
 	mineralize(eco,benthic_food-grow("benthos",benthic_food*0.5,false))
 	if eco.habitat.active() and not eco.habitat.has_surface():
-		var deep_food:=forage("benthos",float(stocks.forage)*0.025+0.1)
+		var deep_food:=forage("benthos",float(stocks.forage)*0.025)
 		mineralize(eco,deep_food-grow("forage",deep_food*0.45,false))
-		var suspended:=forage("benthos",float(stocks.zoo)*0.02+0.1)
+		var suspended:=forage("benthos",float(stocks.zoo)*0.02)
 		mineralize(eco,suspended-grow("zoo",suspended*0.45,false))
 	for key in STOCK_KEYS:
 		var loss:=take(key,float(stocks[key])*0.0015,false)
@@ -744,7 +771,7 @@ func step(sim,eco) -> void:
 			elif immunity<0.5 and sim.rng.randf()<0.0008+float(diseased)*0.00015+maxf(0.0,50.0-float(eco.quality))*0.00008:
 				c.illness=1.0
 				disease_cases+=1
-	if migration_enabled and int(clock)%60==0 and eco.habitat.has_surface():
+	if boundary_mode(eco)=="open" and int(clock)%60==0:
 		# Finite open-water recruitment, sized to local food demand rather than
 		# a single 15-unit inflow that cannot sustain a large feeding guild.
 		var pressure:Dictionary={}
@@ -766,7 +793,7 @@ func step(sim,eco) -> void:
 			extinct[sid]=true
 		else:
 			extinct.erase(sid)
-	if migration_enabled and (not eco.habitat.active() or eco.habitat.migration_window) and clock-last_migration>=120.0 and sim.life.available(sim)>5 and float(eco.oxygen)>=45.0 and float(eco.quality)>=50.0:
+	if boundary_mode(eco)=="open" and (not eco.habitat.active() or eco.habitat.migration_window) and clock-last_migration>=120.0 and sim.life.available(sim)>5 and float(eco.oxygen)>=45.0 and float(eco.quality)>=50.0:
 		last_migration=clock
 		var candidates: Array=definitions.keys()
 		candidates.sort()
@@ -829,7 +856,7 @@ func step(sim,eco) -> void:
 		if history.size()>168:
 			history.pop_front()
 func state() -> Dictionary:
-	return {"bodyShadow":body_shadow.snapshot(),"materialLedger":material.snapshot(),"parasiteStages":{"eggs":parasite_eggs,"larvae":parasite_larvae,"attached":parasite_attached,"cleaned":parasite_cleaned},"resourceLedger":ledger.snapshot(),"stocks":stocks.duplicate(true),"clock":clock,"production":production,"recycling":recycling,"consumed":consumed,"respiration":respiration,"stockImported":stock_imported,"fecalMass":fecal_mass,"excretions":excretions,"immigrants":immigrants,"lastMigration":last_migration,"lastSample":last_sample,"history":history.duplicate(true),"extinct":extinct.duplicate(true),"deathCauses":deaths.duplicate(true),"diseaseCases":disease_cases,"hazardKind":hazard_kind,"hazardUntil":hazard_until,"hazardCount":hazard_count}
+	return {"oxygenFlow":oxygen_flow.duplicate(true),"bodyShadow":body_shadow.snapshot(),"materialLedger":material.snapshot(),"parasiteStages":{"eggs":parasite_eggs,"larvae":parasite_larvae,"attached":parasite_attached,"cleaned":parasite_cleaned},"resourceLedger":ledger.snapshot(),"stocks":stocks.duplicate(true),"clock":clock,"production":production,"recycling":recycling,"consumed":consumed,"respiration":respiration,"stockImported":stock_imported,"fecalMass":fecal_mass,"excretions":excretions,"immigrants":immigrants,"lastMigration":last_migration,"lastSample":last_sample,"history":history.duplicate(true),"extinct":extinct.duplicate(true),"deathCauses":deaths.duplicate(true),"diseaseCases":disease_cases,"hazardKind":hazard_kind,"hazardUntil":hazard_until,"hazardCount":hazard_count}
 func restore(d: Dictionary) -> bool:
 	if not d.get("stocks") is Dictionary or d.stocks.size() not in [4,6]:
 		return false
@@ -905,7 +932,16 @@ static func stock_options(spec:Dictionary) -> Array:
 		return ["krill"]
 	if spec.id=="moon_jelly":
 		return ["zoo","krill"]
-	return BUILTIN_STOCKS.get(spec.id,[])
+	if BUILTIN_STOCKS.has(spec.id):
+		return BUILTIN_STOCKS[spec.id]
+	# Old signed packs without trophic declarations: use authored food,
+	# not the visual shape. These are bounded game proxies.
+	var stocks_out:Array=[]
+	for food in spec.get("food",[]):
+		var key:String={"flake":"zoo","plankton":"phyto","krill":"krill","shrimp":"benthos","meat":"forage"}.get(food,"")
+		if key!="" and not stocks_out.has(key):
+			stocks_out.append(key)
+	return stocks_out
 
 func supports_recruitment(spec:Dictionary,eco) -> bool:
 	if float(eco.oxygen)<45.0 or float(eco.quality)<50.0:

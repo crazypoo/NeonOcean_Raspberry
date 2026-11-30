@@ -444,7 +444,7 @@ func step(sim,eco,dt:float) -> void:
 	var flow:=2.5+absf(seasonal)*2.0
 	sim.current=Vector2(cos(clock/DAY*TAU)*flow,sin(clock/DAY*TAU)*0.8)*(1.0+intensity if event=="storm" else 1.0)
 	if event=="low_oxygen":
-		eco.oxygen=maxf(0.0,float(eco.oxygen)-dt*0.05*intensity)
+		bal.oxygen_adjust(eco,-dt*0.05*intensity,"weather")
 	elif event=="algal_bloom":
 		eco.quality=maxf(0.0,float(eco.quality)-dt*0.025*intensity)
 	var window:bool=bal.migration_enabled and bal.cycle_enabled and absf(seasonal)>0.65

@@ -579,11 +579,14 @@ func update_social(sim, live: Dictionary) -> void:
 func update_water(sim) -> void:
 	var plants := 0
 	var animals := 0
+	var oxygen_demand:=0.0
 	for c in sim.creatures:
 		if FoodWeb.producer(c.spec) or (not FoodWeb.DIET.has(c.spec.id) and PRODUCERS.has(c.spec.shape)):
 			plants+=1
 		else:
 			animals+=1
+			if sim.life.mode=="natural" and Balance.proxy_stock(c.spec).is_empty():
+				oxygen_demand+=clampf(Balance.metabolism(c)*sqrt(Balance.biomass(c))*0.5,0.005,0.12)
 	var decomposed := 0.0
 	for item in detritus:
 		var amount := minf(float(item.amount),0.4)
@@ -599,13 +602,19 @@ func update_water(sim) -> void:
 	# supplying a constant amount regardless of concentration. Closed/deep
 	# habitats get no atmospheric input; low-oxygen events and demand remain.
 	var gas_exchange:=0.0
-	if sim.life.mode=="natural" and balance.migration_enabled and habitat.has_surface():
+	if sim.life.mode=="natural" and balance.boundary_mode(self)=="open":
 		gas_exchange=clampf(100.0-oxygen,0.0,100.0)*0.05*(1.0-habitat.sea_ice*0.8)*(1.3 if habitat.event=="storm" else 1.0)
-	oxygen=clampf(oxygen+gas_exchange+clampf(aeration,0.0,1.0)*2.0+legacy_plant_oxygen-float(animals)*0.025-decomposed*0.08,0.0,100.0)
+	balance.oxygen_adjust(self,gas_exchange,"gasExchange")
+	balance.oxygen_adjust(self,clampf(aeration,0.0,1.0)*2.0,"aeration")
+	balance.oxygen_adjust(self,legacy_plant_oxygen,"photosynthesis")
+	# The oxygen index is a separate bounded budget; actual organic
+	# mineralization remains in the mass ledger.
+	balance.oxygen_adjust(self,-(oxygen_demand if sim.life.mode=="natural" else float(animals)*0.025),"respiration")
+	balance.oxygen_adjust(self,-decomposed*0.08,"decomposition")
 	if sim.life.mode=="natural":
 		# Open-water exchange exports actual mineral mass; closed worlds do not
 		# receive this sink. Nutrient concentration is a state, not accumulated damage.
-		if balance.migration_enabled and habitat.has_surface() and nutrients>35.0:
+		if balance.boundary_mode(self)=="open" and nutrients>35.0:
 			balance.withdraw_minerals(self,(nutrients-35.0)*0.03/Balance.MaterialLedger.SCALE,true,100.0)
 		var equilibrium:=clampf(100.0-maxf(0.0,nutrients-35.0)*0.65-minf(60.0,waste_total()*0.4),0.0,100.0)
 		quality=lerpf(quality,equilibrium,0.04)

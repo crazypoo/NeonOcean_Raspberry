@@ -90,6 +90,28 @@ class FoodWebTests(unittest.TestCase):
         many=data("legacy",list(fw.load()["diet"])[:100])
         bounded=fw.individual_scope(many,many["world"]["creatures"][0]["spec"]["id"])
         self.assertLess(len(json.dumps(bounded).encode()),4096)
+    def test_current_snapshot_fence_and_observed_contacts(self):
+        species=json.loads((fw.oc.DATA_ROOT/"species.json").read_text())
+        specs={row["id"]:row for row in species}
+        d=fw.load()
+        p="orca"
+        q=d["diet"][p][0]
+        data={"foodWebRevision":1,"bootstrap":{},"world":{"habitat_policy":"free","creatures":[{"spec":specs[p],"health":90},{"spec":specs[q],"health":90}]},"life":{"lineage":{"pred":{"species_id":p},"prey":{"species_id":q}},"events":[{"type":"creature.eco.capture","uuid":"pred","target":"prey"}]}}
+        common={"snapshotId":17,"worldId":"legacy","worldEpoch":0}
+        cmd={"op":"food_web_current","offset":0,"limit":20}
+        page=fw.current_query(cmd,data,common)
+        self.assertEqual(page["revision"],3)
+        row=next(r for r in page["items"] if r["source"]==q and r["target"]==p)
+        self.assertTrue(row["coResident"] and row["policyCandidate"])
+        self.assertEqual(row["observedContacts"],1)
+        self.assertEqual(fw.current_query(dict(cmd,snapshotId=16,worldId="legacy",worldEpoch=0),data,common)["error"],"snapshot_changed")
+        with self.assertRaises(ValueError): fw.current_query(dict(cmd,offset=20),data,common)
+        data["world"]["creatures"].pop()
+        historic=fw.current_query(cmd,data,common)
+        row=next(r for r in historic["items"] if r["source"]==q and r["target"]==p)
+        self.assertFalse(row["coResident"] or row["policyCandidate"])
+        self.assertEqual(row["observedContacts"],1)
+        self.assertEqual(validate_request("device",json.dumps(cmd).encode()),cmd)
     def test_read_only_and_validation(self):
         cmd={"op":"food_web","biomeId":"southern_ice","offset":0,"limit":20}
         with TemporaryDirectory() as tmp:

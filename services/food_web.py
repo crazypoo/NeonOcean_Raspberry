@@ -124,6 +124,10 @@ def current_query(cmd,data,common):
     if type(offset) is not int or not 0<=offset<=10000 or type(limit) is not int or not 1<=limit<=20:
         raise ValueError("current food web page")
     world_id,epoch=common.get("worldId","legacy"),common.get("worldEpoch",0)
+    if offset>0 and "snapshotId" not in cmd:
+        raise ValueError("current food web requires snapshot for pagination")
+    if "snapshotId" in cmd and (type(cmd["snapshotId"]) is not int or type(cmd["worldEpoch"]) is not int or not isinstance(cmd["worldId"],str)):
+        raise ValueError("snapshot stamp")
     if "snapshotId" in cmd and (cmd["snapshotId"],cmd["worldId"],cmd["worldEpoch"])!=(common["snapshotId"],world_id,epoch):
         return {"available":False,"error":"snapshot_changed"}
     d=load()

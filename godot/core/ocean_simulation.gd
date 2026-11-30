@@ -942,7 +942,7 @@ func tick(dt: float = STEP) -> void:
 		var best_index_native: int=-1
 		var target: Dictionary = {}
 		var best := 260.0 * 260.0
-		var allowed_food:Array=spec.food if life.mode=="view" else Ecology.Balance.manual_food(c)
+		var allowed_food:Array=spec.food if life.mode=="view" else (spec.food if life.mode=="pet" and not StageDiet.milk_dependent(c) else Ecology.Balance.manual_food(c))
 		if not foods.is_empty() and not allowed_food.is_empty() and not offscreen and not fleeing and c.action not in ["surface","retreat"] and float(c.satiety) < (68.0 if not str(c.partner_uuid).is_empty() else 95.0):
 			var food_started:=Time.get_ticks_usec()
 			if extended_backend:

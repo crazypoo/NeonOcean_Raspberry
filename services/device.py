@@ -125,6 +125,10 @@ class Device(Scenes):
                     inflow=sum(float(shadow[k]) for k in ("founders","births","growth","immigration"))
                     outflow=sum(float(shadow.get(k,0)) for k in ("shrinkage","deaths","removals","emigration"))
                     reply["balance"]["bodyShadow"]=dict(shadow,emigration=float(shadow.get("emigration",0)),current=current,residual=current-(opening+inflow-outflow))
+                flow=balance.get("oxygenFlow")
+                if isinstance(flow,dict):
+                    expected=flow["opening"]+flow["gasExchange"]+flow["aeration"]+flow["photosynthesis"]-flow["respiration"]-flow["decomposition"]-flow["weather"]
+                    reply["balance"]["oxygenFlow"]=dict(flow,current=float(e["oxygen"]),residual=float(e["oxygen"])-expected)
                 if balance.get("boundaryMode") in ("open","semi_open","closed"):
                     reply["balance"]["boundaryMode"]=balance["boundaryMode"]
                 consumers=[c for c in w["creatures"] if c["spec"]["id"] not in ("phytoplankton","ice_algae","marine_diatoms","marine_dinoflagellates","seaweed","kelp","seagrass","zooplankton","arctic_copepod","krill","antarctic_krill","crystal_krill") and c["spec"].get("food")]
