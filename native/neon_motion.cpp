@@ -10,6 +10,8 @@ using namespace godot;
 class NeonMotionKernel : public RefCounted {
     GDCLASS(NeonMotionKernel,RefCounted)
     neon::Snapshot world;
+    neon::NeighborIndex neighbor_index;
+    bool indexed_neighbors=false;
     std::array<neon::V,180> food_pos{};
     std::array<int,180> food_kind{};
     std::array<bool,180> food_used{};
@@ -21,6 +23,7 @@ protected:
         ClassDB::bind_method(D_METHOD("consume_food","index"),&NeonMotionKernel::consume_food);
         ClassDB::bind_method(D_METHOD("nearest_prey","index"),&NeonMotionKernel::nearest_prey);
         ClassDB::bind_method(D_METHOD("integrate","position","velocity","desired","current","speed","dt","low","high","flags"),&NeonMotionKernel::integrate);
+        ClassDB::bind_method(D_METHOD("set_indexed_neighbors","enabled"),&NeonMotionKernel::set_indexed_neighbors);
         ClassDB::bind_method(D_METHOD("api_version"),&NeonMotionKernel::api_version);
         ClassDB::bind_method(D_METHOD("backend"),&NeonMotionKernel::backend);
         ClassDB::bind_method(D_METHOD("desired_batch","shapes","speeds","phases","dirs","now"),&NeonMotionKernel::desired_batch);
@@ -28,6 +31,7 @@ protected:
     }
 public:
     int api_version()const{return 3;}
+    void set_indexed_neighbors(bool enabled){indexed_neighbors=enabled;}
     bool prepare_food(const PackedVector2Array &positions,const PackedInt32Array &kinds,const PackedInt32Array &used){
         food_count=0;int n=positions.size();if(n>180||kinds.size()!=n||used.size()!=n)return false;
         for(int i=0;i<n;++i){if(kinds[i]<0||kinds[i]>4||!positions[i].is_finite())return false;food_pos[i]={positions[i].x,positions[i].y};food_kind[i]=kinds[i];food_used[i]=used[i]!=0;}
@@ -72,19 +76,22 @@ public:
     }
     PackedVector3Array neighbor_batch(const PackedVector2Array &positions,const PackedVector2Array &velocities,const PackedInt32Array &shapes,const PackedInt32Array &species,const PackedInt32Array &diets,const PackedInt32Array &flags,const PackedVector3Array &previous){
         PackedVector3Array out;
+        world.n=0; // rejected input cannot leave a stale/partially updated snapshot
         int n=positions.size();
         if(n<0||n>neon::capacity||velocities.size()!=n||shapes.size()!=n||species.size()!=n||diets.size()!=n||flags.size()!=n||previous.size()!=n)return out;
-        auto &s=world;s.n=n;
+        auto &s=world;
         for(int i=0;i<n;++i){
-            if(shapes[i]<0||shapes[i]>25||!positions[i].is_finite()||!velocities[i].is_finite())return out;
+            if(shapes[i]<0||shapes[i]>25||!positions[i].is_finite()||!velocities[i].is_finite()||!previous[i].is_finite())return out;
             s.x[i]=positions[i].x;s.y[i]=positions[i].y;s.vx[i]=velocities[i].x;s.vy[i]=velocities[i].y;
             s.shape[i]=shapes[i];s.species[i]=species[i];s.diet[i]=diets[i];s.flags[i]=flags[i];
         }
+        s.n=n;
+        if(indexed_neighbors)neighbor_index.rebuild(s);
         out.resize(n);
         auto *p=out.ptrw();
         for(int i=0;i<n;++i){
             if(!(s.flags[i]&32)){p[i]=previous[i];continue;}
-            auto v=neon::neighbors(s,i);
+            auto v=indexed_neighbors?neighbor_index.solve(s,i):neon::neighbors(s,i);
             p[i]=Vector3(v.v.x,v.v.y,v.flee?1:0);
         }
         return out;

@@ -50,6 +50,8 @@ var food_index_us:=0
 var behavior_us:=0
 var integration_us:=0
 var native_us:=0
+var native_batch_calls:=0
+var native_scalar_calls:=0
 const NativeMotion=preload("res://core/native_motion.gd")
 var native_motion=NativeMotion.new()
 var native_backend: String="gdscript"
@@ -722,6 +724,8 @@ func tick(dt: float = STEP) -> void:
 	if not world_ready:
 		return
 	var started:=Time.get_ticks_usec()
+	native_batch_calls=0
+	native_scalar_calls=0
 	elapsed += dt
 	ecology.sync_region(self)
 	for food in foods:
@@ -741,6 +745,7 @@ func tick(dt: float = STEP) -> void:
 			native_food_positions[i]=foods[i].pos
 			native_food_kinds[i]=FOOD_TYPES.find(foods[i].kind)
 			native_food_used[i]=int(foods[i].used)
+		native_batch_calls+=1
 		extended_backend=native_motion.kernel.prepare_food(native_food_positions,native_food_kinds,native_food_used)
 	if not extended_backend:
 		for i in range(foods.size()):
@@ -859,10 +864,12 @@ func tick(dt: float = STEP) -> void:
 	native_desired=PackedVector2Array()
 	native_backend="gdscript"
 	if native_ok:
+		native_batch_calls+=1
 		native_desired=native_motion.kernel.desired_batch(shape_codes,speeds,phases,directions,elapsed)
 	if native_ok and native_desired.size()==n:
 		native_backend=native_motion.backend
 	if native_ok and native_desired.size()==n and not parallel_neighbors and not hunting:
+		native_batch_calls+=1
 		extended_backend=neighbor_solver.solve_native(native_motion.kernel,native_positions,native_velocities,shape_codes,species_codes,diet_masks,decision_tick,decision_interval,invalidated) and extended_backend
 	else:
 		if extended_backend:
@@ -945,6 +952,7 @@ func tick(dt: float = STEP) -> void:
 					var closest:=32400.0
 					target_index=-1
 					if extended_backend and not hunting:
+						native_scalar_calls+=1
 						target_index=native_motion.kernel.nearest_prey(index)
 					else:
 						for j in grid.cached_nearby(p,180.0):
@@ -985,6 +993,7 @@ func tick(dt: float = STEP) -> void:
 					var code:=FOOD_TYPES.find(kind)
 					if code>=0:
 						stage_mask|=1<<code
+				native_scalar_calls+=1
 				var chosen: int=native_motion.kernel.nearest_food(p,stage_mask)
 				if chosen>=0:
 					target=foods[chosen]
@@ -1014,6 +1023,7 @@ func tick(dt: float = STEP) -> void:
 			if p.distance_to(fp) < 24.0 * maxf(0.6, float(spec.scale)):
 				target.used = true
 				if extended_backend:
+					native_scalar_calls+=1
 					native_motion.kernel.consume_food(best_index_native)
 				consumed += 1
 				if life.mode!="view":
@@ -1119,6 +1129,7 @@ func tick(dt: float = STEP) -> void:
 		if air_due:
 			migratory=false # do not wrap out of the selected breathing route
 		if extended_backend:
+			native_scalar_calls+=1
 			var integrated: PackedVector2Array=native_motion.kernel.integrate(p,v,desired,current,speed,local_dt,low,high,int(anchored)|int(migratory)<<1|int(fleeing)<<2)
 			p=integrated[0]
 			v=integrated[1]

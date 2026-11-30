@@ -36,7 +36,7 @@ struct Snapshot {
 };
 // flags: predator=1 hungry=2 schooling=4 escape=8 eligible=16 selected=32
 struct Steering { V v; bool flee=false; };
-inline Steering neighbors(const Snapshot &s,int i,bool simd=true) {
+inline Steering neighbors(const Snapshot &s,int i,bool simd=true,const int *indices=nullptr,int count_indices=0) {
     Steering out{};
     if(!(s.flags[i]&16))return out;
     V center{},alignment{},repel{};
@@ -54,7 +54,10 @@ inline Steering neighbors(const Snapshot &s,int i,bool simd=true) {
         ++count;center=center+V{s.x[j],s.y[j]};alignment=alignment+V{s.vx[j],s.vy[j]};
         if(d2<1444.f&&d2>.0001f){float dist=std::sqrt(d2);repel=repel-d*((38.f-dist)/dist);}
     };
-    int j=0;
+    if(indices){
+        for(int k=0;k<count_indices;++k){int j=indices[k];float dx=s.x[j]-s.x[i],dy=s.y[j]-s.y[i];visit(j,dx*dx+dy*dy);}
+    }
+    int j=indices?s.n:0;
 #if defined(__aarch64__) && defined(__ARM_NEON)
     if(simd){
         float32x4_t px=vdupq_n_f32(s.x[i]),py=vdupq_n_f32(s.y[i]);
@@ -72,4 +75,28 @@ inline Steering neighbors(const Snapshot &s,int i,bool simd=true) {
     if(count){float n=float(count);out.v=out.v+(center*(1.f/n)-V{s.x[i],s.y[i]})*.6f+(alignment*(1.f/n)-V{s.vx[i],s.vy[i]})*.7f+repel*2.f;}
     return out;
 }
+// Immutable per-batch broad phase. Keep original slot order for floating-point
+// accumulation; dense neighborhoods retain the existing SIMD full scan.
+struct NeighborIndex {
+    std::array<int,capacity> order{};
+    void rebuild(const Snapshot &s){
+        for(int i=0;i<s.n;++i)order[i]=i;
+        std::sort(order.begin(),order.begin()+s.n,[&](int a,int b){
+            return s.x[a]<s.x[b]||(s.x[a]==s.x[b]&&a<b);
+        });
+    }
+    Steering solve(const Snapshot &s,int i)const{
+        if(!(s.flags[i]&16))return {};
+        // Widen the broad phase by one unit to avoid float-rounding edge exclusions.
+        const double lo=double(s.x[i])-166.0,hi=double(s.x[i])+166.0;
+        auto begin=std::lower_bound(order.begin(),order.begin()+s.n,lo,[&](int j,double x){return double(s.x[j])<x;});
+        auto end=std::upper_bound(begin,order.begin()+s.n,hi,[&](double x,int j){return x<double(s.x[j]);});
+        if(end-begin>s.n/2)return neighbors(s,i);
+        std::array<int,capacity> candidates{};
+        int n=0;
+        for(auto p=begin;p!=end;++p)if(std::abs(double(s.y[*p])-double(s.y[i]))<=166.0)candidates[n++]=*p;
+        std::sort(candidates.begin(),candidates.begin()+n);
+        return neighbors(s,i,false,candidates.data(),n);
+    }
+};
 }

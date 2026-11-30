@@ -6,7 +6,7 @@ from pathlib import Path
 
 PREFIX = "NEON_PERF_REPORT "
 CONFIG = ("schemaVersion", "kind", "seed", "ticks", "initialSpecies",
-          "resourceHashes", "backend", "extended", "decisionInterval", "parallel")
+          "resourceHashes", "backend", "extended", "decisionInterval", "parallel", "indexedNeighborsRequested")
 METRICS = ("p50", "p95", "p99", "max")
 
 

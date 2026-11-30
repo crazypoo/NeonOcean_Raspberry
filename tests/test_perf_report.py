@@ -8,7 +8,7 @@ def sample():
     return {"schemaVersion": 1, "kind": "headless-tick", "seed": 17, "ticks": 3600,
             "initialSpecies": {"fish": 100}, "resourceHashes": {str(i): "a"*64 for i in range(3)},
             "backend": "gdscript", "extended": False, "decisionInterval": 3, "parallel": False,
-            "elapsedMs": 6000, "tickUs": {"p50": 100, "p95": 200, "p99": 300, "max": 400},
+            "indexedNeighborsRequested": False, "elapsedMs": 6000, "tickUs": {"p50": 100, "p95": 200, "p99": 300, "max": 400},
             "passed": True}
 
 

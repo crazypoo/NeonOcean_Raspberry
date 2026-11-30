@@ -2,6 +2,7 @@ extends SceneTree
 const Sim=preload("res://core/ocean_simulation.gd")
 const Quality=preload("res://core/quality_controller.gd")
 const Cache=preload("res://render/creature_cache.gd")
+const FrameStats=preload("res://render/frame_stats.gd")
 var failures:=0
 func check(ok: bool,label: String) -> void:
 	if not ok:
@@ -26,6 +27,12 @@ func cache_queue_case() -> void:
 		check(cache.pending.is_empty() and cache.textures.is_empty() and cache.atlas_pages.is_empty(),"cache reset releases all owned entries")
 func _initialize() -> void:
 	cache_queue_case()
+	var frame_stats=FrameStats.new()
+	check(frame_stats.summary().samples==0,"empty frame sample")
+	for i in range(300):
+		frame_stats.add(10.0 if i<60 else 20.0)
+	var fs: Dictionary=frame_stats.summary()
+	check(fs.samples==240 and fs.p95Ms==20.0 and fs.counts[2]==240,"bounded frame window and histogram")
 	var quality=Quality.new()
 	for i in range(3):
 		quality.observe(25.0)
@@ -73,6 +80,8 @@ func _initialize() -> void:
 	var behavior_total:=0
 	var integration_total:=0
 	var native_total:=0
+	var native_batch_total:=0
+	var native_scalar_total:=0
 	for i in range(3600):
 		if i%15==0:
 			sim.drop_food(float(i%1200),32,"flake")
@@ -89,6 +98,8 @@ func _initialize() -> void:
 		behavior_total+=sim.behavior_us
 		integration_total+=sim.integration_us
 		native_total+=sim.native_us
+		native_batch_total+=sim.native_batch_calls
+		native_scalar_total+=sim.native_scalar_calls
 		if i%60==0:
 			check(sim.creatures.size()+sim.life.reserved_count()<=100,"population bound")
 			check(sim.foods.size()<=180 and sim.ecology.detritus.size()<=96,"particle bounds")
@@ -106,6 +117,7 @@ func _initialize() -> void:
 	var report: Dictionary={"schemaVersion":1,"kind":"headless-tick","seed":17,"ticks":3600,
 		"initialSpecies":initial_species,"resourceHashes":resources,"backend":sim.native_backend,
 		"extended":sim.extended_backend,"decisionInterval":sim.decision_interval,"parallel":sim.parallel_neighbors,
+		"nativeCalls":{"batch":native_batch_total,"scalar":native_scalar_total},"indexedNeighborsRequested":OS.get_environment("NEONOCEAN_NATIVE_INDEXED")=="1",
 		"elapsedMs":elapsed_ms,"tickUs":{"p50":samples[1799],"p95":samples[3419],"p99":samples[3563],"max":samples[-1]},
 		"componentTotalUs":{"movement":move_total,"ecology":eco_total,"life":life_total,"neighbor":neighbor_total,
 		"food":food_total,"pursuit":pursuit_total,"snapshot":snapshot_total,"foodIndex":food_index_total,

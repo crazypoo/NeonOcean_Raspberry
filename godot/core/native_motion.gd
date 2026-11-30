@@ -14,6 +14,9 @@ func start() -> void:
 		if candidate!=null and candidate.api_version() == 3:
 			kernel=candidate
 			backend=kernel.backend()
+			# Experimental broad phase; keep existing default until real A/B evidence.
+			if kernel.has_method("set_indexed_neighbors"):
+				kernel.set_indexed_neighbors(OS.get_environment("NEONOCEAN_NATIVE_INDEXED")=="1")
 func active() -> bool:
 	return kernel!=null
 
