@@ -1,0 +1,923 @@
+{
+  "schemaVersion": 1,
+  "reviewDate": "2026-11-30",
+  "baselineAuditBlob": "9ba02783d40a9accb0d6a12c6bcd7f7913309eca",
+  "scope": "Focused review of every previously unverified common-model-biome pair; sources support categories or explicitly named prey only; retained proxy is not scientific validation. No removal solely for missing evidence.",
+  "profiles": {
+    "neon_fish": {
+      "source": null,
+      "group": [],
+      "exact": {},
+      "reason": "Representative fish has no taxon-exact feeding profile.",
+      "hold": "Unresolved mixed small-fish model; no species or category support asserted.",
+      "proxy": [
+        "zooplankton"
+      ]
+    },
+    "clownfish": {
+      "source": "https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/clownfish",
+      "group": [
+        "zooplankton"
+      ],
+      "exact": {},
+      "reason": "Anemonefish consume small drifting animals.",
+      "hold": "",
+      "proxy": []
+    },
+    "seychelles_anemonefish": {
+      "source": "https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/clownfish",
+      "group": [
+        "zooplankton"
+      ],
+      "exact": {},
+      "reason": "Anemonefish group analogy only; not direct evidence for A. fuscocaudatus.",
+      "hold": "",
+      "proxy": []
+    },
+    "seahorse": {
+      "source": "https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/big-belly-seahorse",
+      "group": [
+        "zooplankton"
+      ],
+      "exact": {},
+      "reason": "Small drifting crustacean analogue; generic seahorse.",
+      "hold": "",
+      "proxy": []
+    },
+    "antarctic_silverfish": {
+      "source": "https://pubmed.ncbi.nlm.nih.gov/23331143/",
+      "group": [
+        "zooplankton",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "exact": {},
+      "reason": "Stomach samples contain krill and copepods; stages and sizes vary.",
+      "hold": "",
+      "proxy": []
+    },
+    "humpback_whale": {
+      "source": "https://nammco.no/humpback-whale/",
+      "group": [
+        "atlantic_mackerel"
+      ],
+      "exact": {},
+      "reason": "Schooling mackerels at genus/category level; not every stock.",
+      "hold": "Southern silverfish is a plausible small-fish proxy but the source does not identify this taxon or Antarctic feeding event.",
+      "proxy": [
+        "antarctic_silverfish"
+      ]
+    },
+    "giant_clam": {
+      "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4231208/",
+      "group": [
+        "phytoplankton",
+        "marine_diatoms"
+      ],
+      "exact": {},
+      "reason": "Suspension-feeding microalgae proxy, separate from symbiont photosynthesis.",
+      "hold": "Particle size and taxon selection are not resolved for the zooplankton or dinoflagellate nodes.",
+      "proxy": [
+        "zooplankton",
+        "marine_dinoflagellates"
+      ]
+    },
+    "atlantic_sea_scallop": {
+      "source": "https://www.fisheries.noaa.gov/species/atlantic-sea-scallop",
+      "group": [],
+      "exact": {},
+      "reason": "Microscopic suspended particles.",
+      "hold": "Whole zooplankton node is not necessarily edible particle size; retain model-only proxy.",
+      "proxy": [
+        "zooplankton"
+      ]
+    },
+    "coral": {
+      "source": "https://oceanservice.noaa.gov/education/tutorial_corals/coral01_intro.html",
+      "group": [
+        "zooplankton"
+      ],
+      "exact": {},
+      "reason": "Polyps capture small animal plankton.",
+      "hold": "Algal ingestion is taxon-specific; symbiont photosynthesis is not consumption of free-living algae.",
+      "proxy": [
+        "phytoplankton",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ]
+    },
+    "orca": {
+      "source": "https://www.fisheries.noaa.gov/species/killer-whale/science",
+      "group": [
+        "atlantic_cod",
+        "chum_salmon",
+        "black_rockfish",
+        "haddock",
+        "european_hake",
+        "shorthorn_sculpin",
+        "arctic_char",
+        "antarctic_toothfish",
+        "mackerel_icefish",
+        "squid",
+        "antarctic_squid"
+      ],
+      "exact": {},
+      "reason": "Fish and squid categories, conditional on ecotype and suitable prey size.",
+      "hold": "Large tuna, reef fish, wolf eel, penguins, shark and otter pairs need explicit ecotype, size or local prey evidence. Existing gameplay relation is not a generic killer-whale diet.",
+      "proxy": [
+        "pacific_bluefin_tuna",
+        "atlantic_bluefin_tuna",
+        "garibaldi",
+        "california_sheephead",
+        "wolf_eel",
+        "chinstrap_penguin",
+        "gentoo_penguin",
+        "greenland_shark",
+        "sea_otter"
+      ]
+    },
+    "shark": {
+      "source": "https://ocean.si.edu/ocean-life/sharks-rays/sharks",
+      "group": [
+        "neon_fish",
+        "clownfish",
+        "seahorse"
+      ],
+      "exact": {},
+      "reason": "Predatory fish analogue for the unspecified shark node.",
+      "hold": "Mammal and turtle hunting varies substantially by shark taxon and prey size.",
+      "proxy": [
+        "hawaiian_monk_seal",
+        "green_sea_turtle",
+        "sea_turtle",
+        "hawksbill_turtle"
+      ]
+    },
+    "greenland_shark": {
+      "source": "https://www.dfo-mpo.gc.ca/species-especes/profiles-profils/greenlandshark-laimargueatlantique-eng.html",
+      "group": [
+        "shorthorn_sculpin",
+        "arctic_char"
+      ],
+      "exact": {
+        "capelin": "Canadian fisheries profile explicitly identifies capelin in the diet; acquisition mode not established."
+      },
+      "reason": "Fish/char/sculpin consumption group context.",
+      "hold": "Walrus acquisition and prey life stage unresolved; carrion must not be interpreted as a confirmed active kill.",
+      "proxy": [
+        "walrus"
+      ]
+    },
+    "dolphin": {
+      "source": "https://www.dcceew.gov.au/environment/marine/marine-species/cetaceans/whales-dolphins-porpoises",
+      "group": [
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "capelin",
+        "atlantic_cod",
+        "haddock",
+        "european_hake",
+        "squid"
+      ],
+      "exact": {},
+      "reason": "Fish and squid in delphinid foraging; representative species node.",
+      "hold": "Tiny reef fish or large tuna require species and size-specific confirmation.",
+      "proxy": [
+        "neon_fish",
+        "seahorse",
+        "atlantic_bluefin_tuna"
+      ]
+    },
+    "pilot_whale": {
+      "source": "https://www.fisheries.noaa.gov/species/long-finned-pilot-whale",
+      "group": [
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "capelin",
+        "atlantic_cod",
+        "haddock",
+        "european_hake",
+        "squid"
+      ],
+      "exact": {},
+      "reason": "Pilot whale fish and squid group; primarily squid.",
+      "hold": "Tuna size and taxon are unresolved.",
+      "proxy": [
+        "atlantic_bluefin_tuna"
+      ]
+    },
+    "sperm_whale": {
+      "source": "https://www.fisheries.noaa.gov/species/sperm-whale",
+      "group": [],
+      "exact": {},
+      "reason": "Deep-water squid and fish predominate.",
+      "hold": "All four are retained as game proxies: schooling fish or shallow/ice-associated prey are not established deep-foraging targets.",
+      "proxy": [
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "antarctic_silverfish",
+        "capelin"
+      ]
+    },
+    "beluga": {
+      "source": "https://www.fisheries.noaa.gov/species/beluga-whale?page=0",
+      "group": [
+        "capelin",
+        "atlantic_cod",
+        "haddock",
+        "shorthorn_sculpin",
+        "arctic_char"
+      ],
+      "exact": {},
+      "reason": "Fish category and Arctic prey envelope; not every species or population.",
+      "hold": "",
+      "proxy": []
+    },
+    "harbor_porpoise": {
+      "source": "https://www.fisheries.noaa.gov/species/harbor-porpoise",
+      "group": [
+        "atlantic_mackerel",
+        "atlantic_cod",
+        "haddock",
+        "european_hake",
+        "squid"
+      ],
+      "exact": {},
+      "reason": "Small schooling fish and occasional cephalopods; juvenile fish proxy where needed.",
+      "hold": "Large tuna not demonstrated; prey size is unresolved.",
+      "proxy": [
+        "atlantic_bluefin_tuna"
+      ]
+    },
+    "pacific_white_sided_dolphin": {
+      "source": "https://porpoise.org/library/food-pacific-white-sided-dolphin-lagenorhynchus-obliquidens-dalls-porpoise-phocoenoides-dalli-northern-fur-seal-callorhinus-ursinus-off-california-washington-appendices/",
+      "group": [
+        "pacific_sardine",
+        "black_rockfish"
+      ],
+      "exact": {
+        "chum_salmon": "Diet study identifies Oncorhynchus keta among salmon prey; observation scope California and Washington."
+      },
+      "reason": "Small schooling fish and rockfish category; species pair not inferred.",
+      "hold": "Large tuna, halibut, reef fish and wolf eel need prey-size and taxon confirmation.",
+      "proxy": [
+        "pacific_bluefin_tuna",
+        "pacific_halibut",
+        "garibaldi",
+        "california_sheephead",
+        "wolf_eel"
+      ]
+    },
+    "indian_ocean_humpback_dolphin": {
+      "source": "https://www.marinemammals.in/mmi/identification-guide/character-matrix-2/indian-ocean-humpback-dolphin/",
+      "group": [],
+      "exact": {},
+      "reason": "Regional species identification context.",
+      "hold": "Specific reef and mackerel prey not confirmed from this source.",
+      "proxy": [
+        "neon_fish",
+        "seahorse",
+        "indian_mackerel"
+      ]
+    },
+    "indian_ocean_bottlenose": {
+      "source": "https://www.dcceew.gov.au/environment/marine/marine-species/cetaceans/whales-dolphins-porpoises",
+      "group": [
+        "indian_mackerel"
+      ],
+      "exact": {},
+      "reason": "Bottlenose dolphin group consumes fish.",
+      "hold": "Very small reef prey and seahorse are not demonstrated.",
+      "proxy": [
+        "neon_fish",
+        "seahorse"
+      ]
+    },
+    "hawaiian_monk_seal": {
+      "source": "https://www.fisheries.noaa.gov/species/hawaiian-monk-seal/management",
+      "group": [
+        "neon_fish",
+        "clownfish"
+      ],
+      "exact": {},
+      "reason": "Broad reef fish prey group; representative node or anemonefish proxy.",
+      "hold": "Seahorse-specific prey and prey-size suitability unresolved.",
+      "proxy": [
+        "seahorse"
+      ]
+    },
+    "california_sea_lion": {
+      "source": "https://www.fisheries.noaa.gov/national/ecosystems/california-sea-lions-ecosystem-indicators",
+      "group": [
+        "chum_salmon",
+        "black_rockfish"
+      ],
+      "exact": {},
+      "reason": "Fish and rockfish category proxy; stock/size not established.",
+      "hold": "Tuna, halibut, reef fish, wolf eel and krill not established by selected source.",
+      "proxy": [
+        "pacific_bluefin_tuna",
+        "pacific_halibut",
+        "garibaldi",
+        "california_sheephead",
+        "wolf_eel",
+        "krill"
+      ]
+    },
+    "bearded_seal": {
+      "source": "https://www.fisheries.noaa.gov/species/bearded-seal/science",
+      "group": [
+        "arctic_cod"
+      ],
+      "exact": {},
+      "reason": "Demersal fish group; Arctic cod prey-size context.",
+      "hold": "Capelin is not established in this selected benthic-diet source.",
+      "proxy": [
+        "capelin"
+      ]
+    },
+    "harp_seal": {
+      "source": "https://nammco.no/harp-seal/",
+      "group": [
+        "haddock",
+        "european_hake",
+        "shorthorn_sculpin",
+        "arctic_char"
+      ],
+      "exact": {},
+      "reason": "Small fish category, juvenile-sized proxies.",
+      "hold": "Large tuna not supported.",
+      "proxy": [
+        "atlantic_bluefin_tuna"
+      ]
+    },
+    "weddell_seal": {
+      "source": "https://www.antarctica.gov.au/about-antarctica/animals/seals/weddell-seal/",
+      "group": [],
+      "exact": {},
+      "reason": "Fish and squid dominate selected source.",
+      "hold": "Krill nodes not generalized from the source; retain as provisional.",
+      "proxy": [
+        "krill",
+        "crystal_krill"
+      ]
+    },
+    "southern_elephant_seal": {
+      "source": "https://www.antarctica.gov.au/about-antarctica/animals/seals/elephant-seal/",
+      "group": [],
+      "exact": {},
+      "reason": "Fish and squid dominate selected source.",
+      "hold": "Krill is not established as a regular adult prey category.",
+      "proxy": [
+        "krill",
+        "antarctic_krill"
+      ]
+    },
+    "sea_otter": {
+      "source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/cosewic-assessments-status-reports/sea-otter-2022.html",
+      "group": [],
+      "exact": {},
+      "reason": "Benthic invertebrate feeding.",
+      "hold": "Sea star taxon/size and handling not established in selected source.",
+      "proxy": [
+        "starfish"
+      ]
+    },
+    "adelie_penguin": {
+      "source": "https://www.sciencedirect.com/science/article/pii/S0272771426002209",
+      "group": [
+        "squid"
+      ],
+      "exact": {
+        "antarctic_squid": "Study identifies Psychroteuthis glacialis as a minor diet item; not a dominant food."
+      },
+      "reason": "Minor squid component in Western Antarctic Peninsula sampling.",
+      "hold": "",
+      "proxy": []
+    },
+    "chinstrap_penguin": {
+      "source": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/chinstrap-penguin/",
+      "group": [],
+      "exact": {},
+      "reason": "Mainly krill and fish.",
+      "hold": "Squid is not established by selected reference; retain provisional.",
+      "proxy": [
+        "squid",
+        "antarctic_squid"
+      ]
+    },
+    "sea_turtle": {
+      "source": "https://ocean.si.edu/ocean-life/reptiles/sea-turtles",
+      "group": [
+        "jellyfish",
+        "seaweed",
+        "seagrass"
+      ],
+      "exact": {},
+      "reason": "Composite sea-turtle node represents contrasting species diets, not a single individual diet.",
+      "hold": "",
+      "proxy": []
+    },
+    "hawksbill_turtle": {
+      "source": "https://www.fisheries.noaa.gov/species/hawksbill-turtle",
+      "group": [
+        "jellyfish"
+      ],
+      "exact": {},
+      "reason": "Jellyfish included among alternative foods; sponges often preferred.",
+      "hold": "Sea anemones not specifically supported by selected source.",
+      "proxy": [
+        "sea_anemone"
+      ]
+    },
+    "squid": {
+      "source": "https://ocean.si.edu/ocean-life/invertebrates/octopuses-squids-and-relatives",
+      "group": [
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "antarctic_silverfish",
+        "capelin",
+        "shrimp",
+        "krill",
+        "antarctic_krill"
+      ],
+      "exact": {},
+      "reason": "Representative squid consumes fish and crustaceans; actual size and habitat vary.",
+      "hold": "",
+      "proxy": []
+    },
+    "antarctic_squid": {
+      "source": "https://www.sciencedirect.com/science/article/pii/0022098192902434",
+      "group": [
+        "antarctic_silverfish",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "exact": {},
+      "reason": "Antarctic squid stomach study includes P. glacialis; euphausiids and fishes as group context.",
+      "hold": "",
+      "proxy": []
+    },
+    "octopus": {
+      "source": "https://imagine.sa.ucsb.edu/issue/51/2024/aquarists-comprehensive-guide-octopus-husbandry-small-scale-aquaristry",
+      "group": [
+        "shrimp",
+        "crab",
+        "hermit_crab",
+        "japanese_spider_crab",
+        "caribbean_spiny_lobster",
+        "sea_snail",
+        "queen_conch",
+        "giant_clam"
+      ],
+      "exact": {},
+      "reason": "Crustacean and mollusk food-category analogues; shell and animal size matter.",
+      "hold": "Small fish edge remains a representative gameplay possibility; selected source is strongest for benthic invertebrates.",
+      "proxy": [
+        "neon_fish"
+      ]
+    },
+    "giant_pacific_octopus": {
+      "source": "https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/giant-pacific-octopus",
+      "group": [
+        "shrimp",
+        "sea_snail"
+      ],
+      "exact": {},
+      "reason": "Benthic crustacean/mollusk category; exact shrimp or gastropod taxa not established.",
+      "hold": "",
+      "proxy": []
+    },
+    "common_octopus": {
+      "source": "https://imagine.sa.ucsb.edu/issue/51/2024/aquarists-comprehensive-guide-octopus-husbandry-small-scale-aquaristry",
+      "group": [
+        "shrimp",
+        "crab",
+        "hermit_crab",
+        "american_lobster",
+        "caribbean_spiny_lobster",
+        "sea_snail",
+        "queen_conch",
+        "atlantic_sea_scallop"
+      ],
+      "exact": {},
+      "reason": "General octopus benthic prey analogue, not O. vulgaris species-specific proof.",
+      "hold": "Representative fish and taxon-specific predation not established.",
+      "proxy": [
+        "neon_fish"
+      ]
+    },
+    "shrimp": {
+      "source": null,
+      "group": [],
+      "exact": {},
+      "reason": "Representative shrimp includes many feeding strategies.",
+      "hold": "Plankton feeding depends on species and developmental stage; no exact model profile.",
+      "proxy": [
+        "phytoplankton",
+        "marine_diatoms",
+        "marine_dinoflagellates",
+        "zooplankton"
+      ]
+    },
+    "giant_tiger_prawn": {
+      "source": "https://www.fao.org/fishery/docs/DOCUMENT/aquaculture/CulturedSpecies/file/en/en_gianttigerprawn.htm",
+      "group": [],
+      "exact": {},
+      "reason": "Ontogenetic shift from plankton to benthic prey.",
+      "hold": "Phytoplankton/zooplankton are stage-specific proxies, not validated adult hunting diet.",
+      "proxy": [
+        "phytoplankton",
+        "zooplankton"
+      ]
+    },
+    "northern_shrimp": {
+      "source": "https://www.fisheries.noaa.gov/species/atlantic-northern-shrimp",
+      "group": [],
+      "exact": {},
+      "reason": "Small planktonic animals dominate selected profile.",
+      "hold": "Direct phytoplankton consumption is not established for the adult model.",
+      "proxy": [
+        "phytoplankton"
+      ]
+    },
+    "crab": {
+      "source": null,
+      "group": [],
+      "exact": {},
+      "reason": "Representative crab has no fixed feeding taxon.",
+      "hold": "Benthic predation and omnivory vary across crabs; all six remain gameplay proxies pending species and size.",
+      "proxy": [
+        "shrimp",
+        "giant_tiger_prawn",
+        "sea_snail",
+        "queen_conch",
+        "giant_clam",
+        "atlantic_sea_scallop"
+      ]
+    },
+    "caribbean_spiny_lobster": {
+      "source": "https://www.fisheries.noaa.gov/species/caribbean-spiny-lobster",
+      "group": [],
+      "exact": {},
+      "reason": "Benthic snails, crabs and clams.",
+      "hold": "Shrimp is plausible but not established by selected diet source.",
+      "proxy": [
+        "shrimp"
+      ]
+    },
+    "hermit_crab": {
+      "source": null,
+      "group": [],
+      "exact": {},
+      "reason": "Representative scavenger/grazer.",
+      "hold": "Source does not establish hermit crab algal diet; particulate vs live prey unresolved.",
+      "proxy": [
+        "seaweed",
+        "phytoplankton",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ]
+    },
+    "sea_snail": {
+      "source": "https://www.montereybayaquarium.org/animals-the-ocean/ecosystems/kelp-forest",
+      "group": [
+        "seaweed",
+        "kelp"
+      ],
+      "exact": {},
+      "reason": "Kelp forest snail grazing analogue.",
+      "hold": "Microalgal nodes are pelagic/attached ambiguous; generic gastropod identity.",
+      "proxy": [
+        "phytoplankton",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ]
+    },
+    "queen_conch": {
+      "source": "https://www.fisheries.noaa.gov/species/queen-conch/science",
+      "group": [],
+      "exact": {},
+      "reason": "Larvae eat phytoplankton; adults graze filamentous and epiphytic algae.",
+      "hold": "Current adult graph uses free-living microalgal nodes; retain stage/substrate-dependent proxy.",
+      "proxy": [
+        "phytoplankton",
+        "marine_dinoflagellates"
+      ]
+    },
+    "sea_urchin": {
+      "source": "https://www.montereybayaquarium.org/animals-the-ocean/ecosystems/kelp-forest",
+      "group": [
+        "seaweed",
+        "kelp"
+      ],
+      "exact": {},
+      "reason": "Macroalgal grazing category.",
+      "hold": "Free-living microalgae and benthic film are not equivalent.",
+      "proxy": [
+        "phytoplankton",
+        "marine_diatoms"
+      ]
+    },
+    "starfish": {
+      "source": "https://ocean.si.edu/ocean-life/invertebrates/sea-stars-urchins-and-relatives",
+      "group": [],
+      "exact": {},
+      "reason": "Sea stars encompass distinct trophic strategies.",
+      "hold": "Specific gastropod and giant-clam predation depends on species and size.",
+      "proxy": [
+        "sea_snail",
+        "queen_conch",
+        "giant_clam"
+      ]
+    },
+    "crown_of_thorns": {
+      "source": "https://www.aims.gov.au/research-topics/marine-life/crown-thorns-starfish",
+      "group": [
+        "coral"
+      ],
+      "exact": {},
+      "reason": "Adult corallivory; taxonomic complex and coral species not resolved.",
+      "hold": "",
+      "proxy": []
+    },
+    "jellyfish": {
+      "source": "https://www.georgiaaquarium.org/animal/moon-jelly/",
+      "group": [
+        "zooplankton",
+        "krill"
+      ],
+      "exact": {},
+      "reason": "Animal plankton and small crustacean analogue for representative jellyfish.",
+      "hold": "",
+      "proxy": []
+    },
+    "moon_jelly": {
+      "source": "https://www.sheddaquarium.org/moon-jelly",
+      "group": [
+        "zooplankton",
+        "krill"
+      ],
+      "exact": {},
+      "reason": "Zooplankton and small krill-size prey; not every krill taxon.",
+      "hold": "",
+      "proxy": []
+    },
+    "sea_anemone": {
+      "source": "https://www.flaquarium.org/explore/habitats/waves-of-wonder/sea-anemone/",
+      "group": [
+        "shrimp",
+        "zooplankton"
+      ],
+      "exact": {},
+      "reason": "Zooplankton and crustacean prey categories; prey size dependent.",
+      "hold": "",
+      "proxy": []
+    },
+    "pacific_bluefin_tuna": {
+      "source": "https://www.fisheries.noaa.gov/species/pacific-bluefin-tuna",
+      "group": [],
+      "exact": {},
+      "reason": "Selected adult fish/squid source.",
+      "hold": "Shrimp and krill need life stage and stock context.",
+      "proxy": [
+        "shrimp",
+        "krill"
+      ]
+    },
+    "atlantic_bluefin_tuna": {
+      "source": "https://www.fisheries.noaa.gov/species/western-atlantic-bluefin-tuna",
+      "group": [
+        "squid",
+        "shrimp",
+        "krill"
+      ],
+      "exact": {},
+      "reason": "Juvenile or size-dependent cephalopod/crustacean category; explicitly not generalized adult diet.",
+      "hold": "",
+      "proxy": []
+    },
+    "atlantic_goliath_grouper": {
+      "source": "https://www.fisheries.noaa.gov/species/atlantic-goliath-grouper",
+      "group": [],
+      "exact": {},
+      "reason": "Predator profile context.",
+      "hold": "Specific small fish/seahorse and shrimp classes not established by reviewed source content.",
+      "proxy": [
+        "neon_fish",
+        "seahorse",
+        "shrimp"
+      ]
+    },
+    "pacific_halibut": {
+      "source": "https://www.fisheries.noaa.gov/species/pacific-halibut",
+      "group": [],
+      "exact": {},
+      "reason": "Fish and benthic invertebrate adult diet.",
+      "hold": "Pelagic krill requires juvenile-stage and local prey evidence.",
+      "proxy": [
+        "krill"
+      ]
+    },
+    "chum_salmon": {
+      "source": "https://www.fisheries.noaa.gov/species/chum-salmon",
+      "group": [],
+      "exact": {},
+      "reason": "Marine diet varies by developmental stage.",
+      "hold": "Shrimp and krill need explicit stage/category reference beyond existing copepod/fish facts.",
+      "proxy": [
+        "shrimp",
+        "krill"
+      ]
+    },
+    "black_rockfish": {
+      "source": "https://myodfw.com/fishing/species/black-rockfish",
+      "group": [
+        "pacific_sardine",
+        "krill"
+      ],
+      "exact": {},
+      "reason": "Fish and krill group.",
+      "hold": "Shrimp not established in selected diet description.",
+      "proxy": [
+        "shrimp"
+      ]
+    },
+    "haddock": {
+      "source": "https://www.hi.no/hi/nettrapporter/imr-pinro-en-2025-1",
+      "group": [
+        "atlantic_herring",
+        "arctic_cod",
+        "krill"
+      ],
+      "exact": {
+        "capelin": "Norwegian fisheries report identifies capelin as a seasonal haddock food."
+      },
+      "reason": "Barents Sea haddock fish and macroplankton category; season and age variation.",
+      "hold": "Mackerel, shrimp and squid are not identified in selected diet summary.",
+      "proxy": [
+        "atlantic_mackerel",
+        "shrimp",
+        "northern_shrimp",
+        "squid"
+      ]
+    },
+    "european_hake": {
+      "source": "https://agris.fao.org/search/en/providers/122436/records/6759c4290ce2cede71cb747a",
+      "group": [
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "capelin",
+        "shrimp",
+        "squid",
+        "krill"
+      ],
+      "exact": {},
+      "reason": "Teleost, cephalopod and crustacean category; stage, region and size vary.",
+      "hold": "",
+      "proxy": []
+    },
+    "shorthorn_sculpin": {
+      "source": "https://www.gov.nt.ca/species-search/myoxocephalus-scorpius",
+      "group": [
+        "arctic_cod",
+        "capelin",
+        "northern_shrimp"
+      ],
+      "exact": {},
+      "reason": "Fish and crustacean category; ontogenetic prey-size shift.",
+      "hold": "",
+      "proxy": []
+    },
+    "arctic_char": {
+      "source": "https://www.canada.ca/en/polar-knowledge/publications/aqhaliat/volume-4/arctic-char.html",
+      "group": [
+        "capelin",
+        "northern_shrimp"
+      ],
+      "exact": {
+        "arctic_cod": "Canadian polar research summary explicitly identifies Arctic cod in Arctic char diet."
+      },
+      "reason": "Small fish and crustacean prey categories; migratory and local populations vary.",
+      "hold": "",
+      "proxy": []
+    },
+    "deep_sea_anglerfish": {
+      "source": null,
+      "group": [],
+      "exact": {},
+      "reason": "Functional group includes distinct taxa and gape sizes.",
+      "hold": "Squid and especially giant squid are unvalidated whole-prey proxies.",
+      "proxy": [
+        "squid",
+        "giant_squid"
+      ]
+    },
+    "wolf_eel": {
+      "source": "https://wdfw.wa.gov/species-habitats/species/anarrhichthys-ocellatus",
+      "group": [],
+      "exact": {},
+      "reason": "Crustaceans, sea urchins and small fish.",
+      "hold": "Gastropod prey not established in selected description.",
+      "proxy": [
+        "sea_snail"
+      ]
+    },
+    "california_sheephead": {
+      "source": "https://www.aquariumofpacific.org/onlinelearningcenter/species/california_sheephead",
+      "group": [],
+      "exact": {},
+      "reason": "Hard-shelled invertebrates including sea urchins, crabs and mollusks.",
+      "hold": "Shrimp size and species not directly supported.",
+      "proxy": [
+        "shrimp"
+      ]
+    },
+    "garibaldi": {
+      "source": "https://www.aquariumofpacific.org/onlinelearningcenter/species/garabaldi/",
+      "group": [],
+      "exact": {},
+      "reason": "Benthic invertebrates are primary described foods.",
+      "hold": "Pelagic plankton and macroalgal nodes are not established adult foods by selected source.",
+      "proxy": [
+        "zooplankton",
+        "seaweed",
+        "kelp"
+      ]
+    },
+    "queen_angelfish": {
+      "source": "https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/queen-angelfish/",
+      "group": [],
+      "exact": {},
+      "reason": "Mostly sponges, also algae and small benthic animals.",
+      "hold": "Pelagic zooplankton not equivalent to small benthic invertebrates.",
+      "proxy": [
+        "zooplankton"
+      ]
+    },
+    "regal_angelfish": {
+      "source": "https://australian.museum/learn/animals/fishes/regal-angelfish-pygoplites-diacanthus-boddaert-1772/",
+      "group": [],
+      "exact": {},
+      "reason": "Sponges and sea squirts are described foods.",
+      "hold": "Both zooplankton and seaweed are provisional substitutes; missing actual sponge/tunicate resources.",
+      "proxy": [
+        "zooplankton",
+        "seaweed"
+      ]
+    },
+    "moorish_idol": {
+      "source": "https://nas.er.usgs.gov/queries/factsheet.aspx?SpeciesID=2303",
+      "group": [],
+      "exact": {},
+      "reason": "Algae, sponges, other bottom invertebrates.",
+      "hold": "Pelagic zooplankton not established.",
+      "proxy": [
+        "zooplankton"
+      ]
+    },
+    "longnose_butterflyfish": {
+      "source": null,
+      "group": [],
+      "exact": {},
+      "reason": "Specialized benthic foraging needs taxon-specific source.",
+      "hold": "Zooplankton and seaweed are retained as model-only proxies, not confirmed foods.",
+      "proxy": [
+        "zooplankton",
+        "seaweed"
+      ]
+    },
+    "stoplight_parrotfish": {
+      "source": "https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/stoplight-parrotfish/",
+      "group": [],
+      "exact": {},
+      "reason": "Algal grazing and benthic substrate context.",
+      "hold": "Free-water phytoplankton is not benthic biofilm; macroalgal proxy needs substrate context.",
+      "proxy": [
+        "seaweed",
+        "phytoplankton",
+        "marine_dinoflagellates"
+      ]
+    },
+    "powder_blue_tang": {
+      "source": "https://www.aquariumofpacific.org/onlinelearningcenter/species/powder_blue_tang",
+      "group": [],
+      "exact": {},
+      "reason": "Algal grazing.",
+      "hold": "Pelagic microalgae nodes are not equivalent to attached benthic algae.",
+      "proxy": [
+        "phytoplankton",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ]
+    }
+  },
+  "counts": {
+    "group": 128,
+    "exact": 5,
+    "proxy": 120
+  }
+}
