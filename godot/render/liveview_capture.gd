@@ -15,6 +15,9 @@ var pending: bool = false
 var capture_us: int = 0
 var frame_count: int = 0
 var skipped: int = 0
+var worker: Thread
+var closing: bool = false
+var slow_readbacks: int = 0
 
 func read_lease(root: String) -> bool:
 	if root.is_empty():
@@ -48,8 +51,9 @@ func read_lease(root: String) -> bool:
 	return true
 
 func poll(root: String, viewport: Viewport, safe: bool, gate: Callable) -> void:
-	if root.is_empty() or DisplayServer.get_name() == "headless":
+	if closing or root.is_empty() or DisplayServer.get_name() == "headless":
 		return
+	reap_worker()
 	var now: int = Time.get_ticks_usec()
 	if not safe:
 		lease_id = ""
@@ -58,46 +62,45 @@ func poll(root: String, viewport: Viewport, safe: bool, gate: Callable) -> void:
 		next_poll_us = now + 200000
 		if not read_lease(root):
 			lease_id = ""
-	if pending or lease_id.is_empty() or now < next_capture_us:
+	if pending or worker != null or lease_id.is_empty() or now < next_capture_us:
 		return
 	next_capture_us = now + int(1000000.0 / fps)
 	pending = true
 	var requested: String = lease_id
 	RenderingServer.frame_post_draw.connect(func() -> void:
 		pending = false
-		if not gate.call() or not read_lease(root) or lease_id != requested:
+		if closing or not gate.is_valid() or not gate.call() or not read_lease(root) or lease_id != requested:
 			skipped += 1
 			return
 		capture(root, viewport)
 	, Object.CONNECT_ONE_SHOT | Object.CONNECT_DEFERRED)
 
-func capture(root: String, viewport: Viewport) -> void:
-	var started: int = Time.get_ticks_usec()
-	var data: PackedByteArray = capture_rgb(viewport)
-	if data.size() != width * height * 3:
-		return
-	sequence += 1
-	var temp: String = root.path_join("liveview-frame.tmp")
-	var file := FileAccess.open(temp, FileAccess.WRITE)
-	if file == null:
-		return
-	file.big_endian = false
-	file.store_buffer("NLV1".to_ascii_buffer())
-	file.store_buffer(lease_id.to_ascii_buffer())
-	file.store_32(sequence)
-	file.store_32(width)
-	file.store_32(height)
-	file.store_32(Time.get_ticks_usec() - started)
-	file.store_buffer(data)
-	file.close()
-	if DirAccess.rename_absolute(temp, root.path_join("liveview-frame.rgb")) == OK:
-		frame_count += 1
-	capture_us = Time.get_ticks_usec() - started
-	# Slow readback automatically lowers capture cadence without touching ecology.
-	if capture_us > 20000:
-		next_capture_us = maxi(next_capture_us, Time.get_ticks_usec() + 333333)
+func reap_worker() -> void:
+	if worker != null and not worker.is_alive():
+		var result: Variant = worker.wait_to_finish()
+		worker = null
+		if result is Dictionary and result.get("id", "") == last_session_id:
+			if result.get("published", false):
+				frame_count += 1
+			else:
+				skipped += 1
 
-func capture_rgb(viewport: Viewport) -> PackedByteArray:
+func dispose() -> void:
+	closing = true
+	lease_id = ""
+	# The worker owns only a CPU image and bounded local IPC; never waits on GPU.
+	# Join on scene teardown only, not during rendering.
+	if worker != null:
+		worker.wait_to_finish()
+		worker = null
+
+func capture(root: String, viewport: Viewport) -> void:
+	if worker != null or closing:
+		return
+	var started: int = Time.get_ticks_usec()
+	var native_data := PackedByteArray()
+	var image: Image
+	# Native capture remains an explicit synchronous experimental option.
 	if not native_checked:
 		native_checked = true
 		var descriptor: String = "res://native/neon_liveview.gdextension"
@@ -109,23 +112,79 @@ func capture_rgb(viewport: Viewport) -> PackedByteArray:
 				if kernel != null and kernel.call("api_version") == 1:
 					native_kernel = kernel
 	if native_kernel != null:
-		var data: PackedByteArray = native_kernel.call("capture_rgb", viewport, width, height)
-		return data
-	var texture: ViewportTexture = viewport.get_texture()
-	if texture == null:
-		return PackedByteArray()
-	var image: Image = texture.get_image()
-	if image == null or image.is_empty():
-		return PackedByteArray()
-	# Letterbox to negotiated output; preserve original aspect ratio.
-	var ratio: float = minf(float(width) / image.get_width(), float(height) / image.get_height())
-	var w: int = clampi(int(round(image.get_width() * ratio)), 1, width)
-	var h: int = clampi(int(round(image.get_height() * ratio)), 1, height)
-	image.convert(Image.FORMAT_RGB8)
-	image.resize(w, h, Image.INTERPOLATE_BILINEAR)
-	if w != width or h != height:
-		var canvas: Image = Image.create(width, height, false, Image.FORMAT_RGB8)
-		canvas.fill(Color.BLACK)
-		canvas.blit_rect(image, Rect2i(0, 0, w, h), Vector2i(int((width-w)/2.0), int((height-h)/2.0)))
-		image = canvas
-	return image.get_data()
+		native_data = native_kernel.call("capture_rgb", viewport, width, height)
+	else:
+		var texture: ViewportTexture = viewport.get_texture()
+		if texture == null:
+			return
+		# GL Compatibility public readback is still synchronous. Only this operation
+		# must run on the Godot owner; CPU conversion, resize and IPC run on a worker.
+		image = texture.get_image()
+		if image == null or image.is_empty():
+			return
+	capture_us = Time.get_ticks_usec() - started
+	if capture_us > 20000:
+		slow_readbacks = mini(slow_readbacks + 1, 3)
+	else:
+		slow_readbacks = maxi(slow_readbacks - 1, 0)
+	if slow_readbacks > 0:
+		next_capture_us = maxi(next_capture_us, Time.get_ticks_usec() + slow_readbacks * 333333)
+	if capture_us > 100000:
+		# Drop an already-expensive sample; prioritize local simulation.
+		skipped += 1
+		return
+	sequence += 1
+	worker = Thread.new()
+	var err: Error = worker.start(publish_frame.bind(root, lease_id, sequence, width, height, started, capture_us, image, native_data))
+	if err != OK:
+		worker = null
+		skipped += 1
+
+static func lease_matches(root: String, id: String) -> bool:
+	var file := FileAccess.open(root.path_join("liveview-capture.json"), FileAccess.READ)
+	if file == null or file.get_length() > 1024:
+		return false
+	var raw: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
+	if not raw is Dictionary:
+		return false
+	var now: float = Time.get_unix_time_from_system()
+	var expires: float = float(raw.get("expires", 0.0))
+	return str(raw.get("id", "")) == id and expires >= now and expires <= now + 4.0
+
+static func publish_frame(root: String, id: String, seq: int, out_w: int, out_h: int,
+		started: int, readback: int, image: Image, data: PackedByteArray) -> Dictionary:
+	# Worker does not touch scene tree, RenderingServer, shared images, or lease state.
+	var result: Dictionary = {"id": id, "published": false}
+	if image != null:
+		var ratio: float = minf(float(out_w) / image.get_width(), float(out_h) / image.get_height())
+		var w: int = clampi(int(round(image.get_width() * ratio)), 1, out_w)
+		var h: int = clampi(int(round(image.get_height() * ratio)), 1, out_h)
+		image.convert(Image.FORMAT_RGB8)
+		image.resize(w, h, Image.INTERPOLATE_BILINEAR)
+		if w != out_w or h != out_h:
+			var canvas: Image = Image.create(out_w, out_h, false, Image.FORMAT_RGB8)
+			canvas.fill(Color.BLACK)
+			canvas.blit_rect(image, Rect2i(0, 0, w, h), Vector2i(int((out_w-w)/2.0), int((out_h-h)/2.0)))
+			image = canvas
+		data = image.get_data()
+	if data.size() != out_w * out_h * 3 or Time.get_ticks_usec() - started > 500000 or not lease_matches(root, id):
+		return result
+	var temp: String = root.path_join("liveview-frame.tmp")
+	var file := FileAccess.open(temp, FileAccess.WRITE)
+	if file == null:
+		return result
+	file.big_endian = false
+	file.store_buffer("NLV1".to_ascii_buffer())
+	file.store_buffer(id.to_ascii_buffer())
+	file.store_32(seq)
+	file.store_32(out_w)
+	file.store_32(out_h)
+	file.store_32(readback)
+	file.store_buffer(data)
+	file.close()
+	if Time.get_ticks_usec() - started > 500000 or not lease_matches(root, id):
+		DirAccess.remove_absolute(temp)
+		return result
+	result["published"] = DirAccess.rename_absolute(temp, root.path_join("liveview-frame.rgb")) == OK
+	return result
