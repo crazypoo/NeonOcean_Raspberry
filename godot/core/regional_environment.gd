@@ -129,6 +129,7 @@ func needs_air(c:Dictionary) -> bool:
 	return float(c.get("air_seconds",0.0))+travel>=breath_limit(c.spec)*0.75 or float(c.get("air_recovery",0.0))>0.0
 func air_step(c:Dictionary,p:Vector2,dt:float,natural:bool,allow_death:bool=false) -> void:
 	if not active() or not Behavior.BREATHERS.has(c.spec.shape):
+		c.erase("air_risk")
 		return
 	var exposed:bool=has_surface() and p.y<=SURFACE_Y+14.0 and (surface_open(p.x) or nursery_air(c,p))
 	if exposed:
@@ -138,7 +139,8 @@ func air_step(c:Dictionary,p:Vector2,dt:float,natural:bool,allow_death:bool=fals
 		c.air_recovery=maxf(0.0,float(c.get("air_recovery",0.0))-dt)
 	else:
 		c.air_seconds=minf(600.0,float(c.get("air_seconds",0.0))+dt)
-	if natural and float(c.air_seconds)>breath_limit(c.spec):
+	c.air_risk=natural and float(c.air_seconds)>breath_limit(c.spec)
+	if c.air_risk:
 		c.stress=minf(100.0,float(c.stress)+dt*0.3)
 		var before:float=float(c.health)
 		var lethal:bool=allow_death and not bool(c.get("protected",false))
