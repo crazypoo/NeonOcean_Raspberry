@@ -72,7 +72,7 @@ class LiveTestService:
             if len(self.terminal)>=64:
                 self.terminal.pop(next(iter(self.terminal)))
             self.terminal[peer["sid"]]=(peer["token"],peer["identity"],peer["remote"],peer["local"],reason,now+60)
-            if self.shared is None and peer.get("encoder")=="v4l2" and reason not in ("stopped","lease_or_authorization"):
+            if self.shared is None and peer.get("encoder")=="v4l2" and reason not in ("stopped","lease_or_authorization","live_media_budget_paused","live_transport_timeout"):
                 if reason!="live_capture_frame_timeout":
                     self.qualification.invalidate(peer["quality"])
             if peer.get("feederStop") is not None:
@@ -255,6 +255,8 @@ class LiveTestService:
         remote=private_ipv4(cmd["_remote"])
         local=private_ipv4(cmd["_local"])
         if op=="probe":
+            if self.budget.tier==2:
+                return {"state":"unavailable","reason":"live_media_budget_paused"}
             if not self.v4l2_available:
                 return {"state":"unavailable","reason":"v4l2_factory_unavailable"}
             if self.peer is not None or self.retiring is not None:
