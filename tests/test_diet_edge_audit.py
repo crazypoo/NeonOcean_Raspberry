@@ -22,8 +22,8 @@ class DietAudit(unittest.TestCase):
             for key in ("predator","prey"):
                 self.assertEqual(catalog[row[key]]["identity"],"species",row)
                 self.assertTrue(catalog[row[key]]["scientificName"],row)
-        self.assertEqual(sum(r["evidence"]=="functional_group" for r in edges),262)
-        self.assertEqual(sum(r["evidence"]=="game_approximation" for r in edges),1421)
+        self.assertEqual(sum(r["evidence"]=="functional_group" for r in edges),279)
+        self.assertEqual(sum(r["evidence"]=="game_approximation" for r in edges),1404)
         removed=[r for r in edges if r.get("runtimeStatus")=="removed"]
         expected_removed={("crown_of_thorns","cold_water_coral"),("sperm_whale","powder_blue_tang")}
         polar={"greenland_shark","beluga","narwhal","emperor_penguin","adelie_penguin","chinstrap_penguin","gentoo_penguin","leopard_seal","southern_elephant_seal"}
@@ -39,7 +39,7 @@ class DietAudit(unittest.TestCase):
                 self.assertIn(row["conflictRule"],{"deep_whale_vs_reef","benthic_predator_vs_tropical_mollusc","filter_feeder_vs_polar_range"})
                 self.assertFalse(row["sharedModelBiomes"])
         supported_groups=[r for r in edges if r["review"]=="source_group_verified"]
-        self.assertEqual(len(supported_groups),165)
+        self.assertEqual(len(supported_groups),182)
         self.assertTrue(all(r["evidence"]=="functional_group" and r["source"].startswith("https://") and r["scope"] for r in supported_groups))
         for q in ("ringed_seal","bearded_seal","harp_seal","hooded_seal"):
             row=next(r for r in edges if r["predator"]=="greenland_shark" and r["prey"]==q)
@@ -135,8 +135,8 @@ class DietAudit(unittest.TestCase):
             counts[expected]=counts.get(expected,0)+1
         self.assertEqual(counts,report["counts"])
         self.assertEqual(promoted,report["promotedThisBatch"])
-        self.assertEqual(promoted,156)
-        self.assertEqual(report["scientificEvidence"],{"species":67,"sourceBackedGroup":165,"unverifiedPairs":1518,"excluded":64})
+        self.assertEqual(promoted,173)
+        self.assertEqual(report["scientificEvidence"],{"species":67,"sourceBackedGroup":182,"unverifiedPairs":1501,"excluded":64})
 
     def test_stock_ids(self):
         specs=json.loads((ROOT/"data/species.json").read_text())
