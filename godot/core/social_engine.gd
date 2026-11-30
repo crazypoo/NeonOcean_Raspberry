@@ -2,9 +2,74 @@ extends RefCounted
 ## Bounded sparse relationship graph, keyed by stable UUID pairs.
 const MAX_RELATIONS := 768
 var relations: Dictionary = {}
+# Derived steering hints only; persistent graph and resident specs remain authoritative.
+var group_targets:Dictionary={}
 
 func reset() -> void:
 	relations.clear()
+	group_targets.clear()
+
+static func organization(spec:Dictionary) -> Dictionary:
+	return spec.get("social",{}).get("organization",{})
+
+static func care_allowed(parent:Dictionary,young:Dictionary,kind:String) -> bool:
+	if parent.is_empty() or parent.uuid==young.uuid or not young.parents.has(parent.uuid) or parent.spec.id!=young.spec.id or parent.health<=0.0 or young.health<=0.0 or parent.stage not in ["adult","elder"] or young.stage!="juvenile":
+		return false
+	if float(parent.personality.parental_care)<0.5:
+		return false
+	var policy:=organization(parent.spec)
+	var mode:String=str(policy.get("careMode","both"))
+	return mode=="both" or mode==kind
+
+static func care_radius(parent:Dictionary,kind:String) -> float:
+	return float(organization(parent.spec).get("careRadius",150.0 if kind=="guard" else 400.0))
+
+static func leader_score(c:Dictionary) -> float:
+	return float(c.health)+float(c.energy)+float(c.genome.boldness)*10.0
+
+static func higher_rank(a:Dictionary,b:Dictionary) -> bool:
+	if (a.stage in ["adult","elder"])!=(b.stage in ["adult","elder"]):
+		return a.stage in ["adult","elder"]
+	var x:=leader_score(a)
+	var y:=leader_score(b)
+	return x>y or (x==y and str(a.uuid)<str(b.uuid))
+
+func plan_groups(live:Dictionary,eco) -> void:
+	group_targets.clear()
+	var groups:Dictionary={}
+	for c in live.values():
+		var policy:=organization(c.spec)
+		if policy.get("groupStyle","loose")=="loose" or not bool(c.spec.school) or float(c.health)<=0.0:
+			continue
+		if not groups.has(c.spec.id):
+			groups[c.spec.id]=[]
+		groups[c.spec.id].append(c)
+	for members in groups.values():
+		for follower in members:
+			var policy:=organization(follower.spec)
+			var radius:float=float(policy.groupRadius)
+			var best:Dictionary={}
+			for candidate in members:
+				if candidate.uuid==follower.uuid or candidate.spec!=follower.spec or candidate.stage not in ["adult","elder"] or float(candidate.health)<55.0 or float(candidate.energy)<30.0 or not higher_rank(candidate,follower):
+					continue
+				if not eco.runtime_region_pair(follower.spec,candidate.spec) or follower.pos.distance_squared_to(candidate.pos)>radius*radius:
+					continue
+				if policy.groupStyle=="family" and not (follower.parents.has(candidate.uuid) or candidate.parents.has(follower.uuid) or follower.parents.any(func(id):return candidate.parents.has(id))):
+					continue
+				if best.is_empty() or higher_rank(candidate,best):
+					best=candidate
+			if not best.is_empty():
+				group_targets[follower.uuid]=best.uuid
+
+func group_goal(c:Dictionary,live:Dictionary) -> Dictionary:
+	var leader:Dictionary=live.get(group_targets.get(c.uuid,""),{})
+	if leader.is_empty() or float(leader.health)<55.0 or float(leader.energy)<30.0 or float(c.energy)<30.0 or float(c.satiety)<55.0:
+		return {}
+	var radius:float=float(organization(c.spec).get("groupRadius",0.0))
+	var distance:float=c.pos.distance_squared_to(leader.pos)
+	if distance<=2025.0 or distance>radius*radius:
+		return {}
+	return {"pos":leader.pos,"action":"follow"}
 
 static func key(a: String, b: String) -> String:
 	return a+"|"+b if a<b else b+"|"+a
