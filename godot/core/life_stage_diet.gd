@@ -449,7 +449,7 @@ const SUBADULT_EXTRA_PREY={
 	"black_rockfish":["neon_fish","clownfish","seychelles_anemonefish","seahorse","pacific_sardine","atlantic_herring","atlantic_mackerel","indian_mackerel","arctic_cod","antarctic_silverfish","capelin","shrimp","giant_tiger_prawn","northern_shrimp"],
 	"california_sea_lion":["squid","giant_squid","antarctic_squid"],
 	"pacific_white_sided_dolphin":["squid","giant_squid","antarctic_squid"],
-	"crown_of_thorns":["coral","cold_water_coral"],
+	"crown_of_thorns":["coral"],
 	"giant_clam":[],
 	"atlantic_mackerel":[],
 	"european_hake":["neon_fish","clownfish","seychelles_anemonefish","seahorse","pacific_sardine","atlantic_herring","atlantic_mackerel","indian_mackerel","arctic_cod","antarctic_silverfish","capelin","shrimp","giant_tiger_prawn","northern_shrimp"],
