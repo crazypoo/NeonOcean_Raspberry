@@ -295,14 +295,17 @@ func steering(c: Dictionary, live: Dictionary) -> Dictionary:
 		if not best.is_empty():
 			return {"pos":best.pos,"action":"scavenge"}
 	if territory_enabled:
-		return territory.goal(c)
-	return {}
+		var goal:Dictionary=territory.goal(c)
+		if not goal.is_empty():
+			return goal
+	return social.group_goal(c,live)
 
 func tick(sim, dt: float) -> void:
 	if sim.life.mode=="view":
 		hunt_targets.clear()
 		pack_targets.clear()
 		guard_targets.clear()
+		social.group_targets.clear()
 		combat.clear_goals()
 		return
 	accumulator+=dt
@@ -367,6 +370,7 @@ func step(sim, dt: float = STEP) -> void:
 	if social_accumulator>=2.0:
 		social_accumulator-=2.0
 		update_social(sim,live)
+		social.plan_groups(live,self)
 	water_accumulator+=dt
 	if water_accumulator>=10.0:
 		water_accumulator-=10.0
@@ -391,11 +395,13 @@ func plan_guards(sim, live: Dictionary) -> void:
 			continue
 		for parent_id in young.parents:
 			var parent: Dictionary = live.get(parent_id,{})
-			if not parent.is_empty() and float(parent.personality.parental_care)>=0.5 and parent.pos.distance_to(young.pos)<150.0 and float(parent.energy)>30.0:
+			if Social.care_allowed(parent,young,"guard") and parent.pos.distance_to(young.pos)<Social.care_radius(parent,"guard") and float(parent.energy)>30.0 and runtime_region_pair(parent.spec,young.spec):
+				if guard_targets.has(parent_id):
+					continue
 				guard_targets[parent_id]=young.uuid
 				social.observe(parent,young,"family",clock)
 				# Nearby caregiving lowers juvenile stress without granting invulnerability.
-				young.stress=maxf(0.0,float(young.stress)-0.4)
+				young.stress=maxf(0.0,float(young.stress)-float(Social.organization(parent.spec).get("careStressRelief",0.4)))
 
 func hunt_threshold(sim) -> float:
 	return minf(95.0,sim.life.hunger_threshold()+(10.0 if combat.intensity==3 else 0.0))
