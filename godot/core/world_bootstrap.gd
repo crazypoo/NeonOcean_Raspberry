@@ -15,13 +15,15 @@ static func generate(sim,scenes,record: Dictionary) -> bool:
 	if not whole(record.get("modeRevision"),0,4294967294) or not whole(record.get("lifetimeRevision"),0,4294967294):
 		return false
 	var c: Dictionary=record.config
-	if c.size()!=6 or c.get("catalogVersion")!=1 or c.get("acceptProvisional")!=true or not ["view","pet","natural"].has(c.get("mode")) or not whole(c.get("timeScale"),1,365) or not STARTERS.has(c.get("biomeId")):
+	if c.size()!=(7 if c.has("ventField") else 6) or c.get("catalogVersion")!=1 or c.get("acceptProvisional")!=true or not ["view","pet","natural"].has(c.get("mode")) or not whole(c.get("timeScale"),1,365) or not STARTERS.has(c.get("biomeId")):
 		return false
 	var catalog=Catalog.new()
 	if not catalog.load_catalog():
 		return false
 	var b: Dictionary=catalog.biome(str(c.biomeId))
 	if b.is_empty() or b.oceanId!=c.get("oceanId") or b.get("activation")!="catalog_only" or not b.get("runtime",{}).get("ready",false):
+		return false
+	if c.has("ventField") and (c.ventField!=true or c.mode!="natural" or b.get("runtime",{}).get("ventFieldAvailable",false)!=true):
 		return false
 	var defs: Dictionary=sim.population_definitions()
 	var seed: Dictionary=b.seedPopulation
@@ -40,6 +42,8 @@ static func generate(sim,scenes,record: Dictionary) -> bool:
 	sim.bootstrap_config=record.duplicate(true)
 	sim.bootstrap_config.seedSpecies=seed.keys()
 	if not sim.ecology.habitat.configure(str(c.biomeId)):
+		return false
+	if c.get("ventField",false)==true and not sim.ecology.habitat.configure_vent():
 		return false
 	sim.ecology.temperature=(float(b.environment.temperatureC[0])+float(b.environment.temperatureC[1]))*0.5
 	sim.ecology.salinity=(float(b.environment.salinityPSU[0])+float(b.environment.salinityPSU[1]))*0.5

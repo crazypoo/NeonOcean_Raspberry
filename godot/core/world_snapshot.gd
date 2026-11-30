@@ -512,6 +512,8 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 	sim.bootstrap_config=bootstrap.duplicate(true)
 	if not sim.ecology.habitat.restore(data.get("regionalEnvironment"),str(bootstrap.get("config",{}).get("biomeId",""))):
 		return false
+	if sim.ecology.habitat.vent_enabled!=bool(bootstrap.get("config",{}).get("ventField",false)):
+		return false
 	if sim.ecology.habitat.active():
 		var regional:Variant=data.get("regionalEnvironment")
 		var column:Variant=regional.get("waterColumn") if regional is Dictionary else null

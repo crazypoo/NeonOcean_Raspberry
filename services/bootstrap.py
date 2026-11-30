@@ -17,7 +17,8 @@ MODES = ("view","pet","natural")
 REQUEST_FILE = "bootstrap-request.json"
 
 def config_valid(config):
-    if not isinstance(config,dict) or set(config)!={"oceanId","biomeId","catalogVersion","mode","timeScale","acceptProvisional"}:
+    required={"oceanId","biomeId","catalogVersion","mode","timeScale","acceptProvisional"}
+    if not isinstance(config,dict) or set(config) not in (required, required|{"ventField"}):
         raise ValueError("bootstrap config fields")
     if type(config["catalogVersion"]) is not int or config["catalogVersion"]!=1 or type(config["timeScale"]) is not int or not 1<=config["timeScale"]<=365:
         raise ValueError("bootstrap version or scale")
@@ -28,6 +29,8 @@ def config_valid(config):
     b=ocean_catalog.query({"op":"ocean_biome","biomeId":config["biomeId"]})["biome"]
     if b["oceanId"]!=config["oceanId"]:
         raise ValueError("bootstrap ocean mismatch")
+    if "ventField" in config and (config["ventField"] is not True or config["mode"]!="natural" or not b.get("runtime",{}).get("ventFieldAvailable")):
+        raise ValueError("vent field requires a supported natural deep preset")
     return b
 
 def token(config):

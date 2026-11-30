@@ -223,7 +223,24 @@ func vent_energy_case() -> void:
 	old.erase("vent")
 	check(clone.restore(old,"pacific_deep") and not clone.vent_enabled,"legacy deep world remains non-vent")
 
+func vent_preset_case() -> void:
+	var sim=Sim.new()
+	sim.setup(45,false)
+	var scenes=Scenes.new()
+	var request={"schemaVersion":1,"requestId":"00000000-0000-4000-8000-000000000045","modeRevision":0,"lifetimeRevision":0,"config":{"catalogVersion":1,"oceanId":"pacific","biomeId":"pacific_deep","mode":"natural","timeScale":1,"acceptProvisional":true,"ventField":true}}
+	check(Bootstrap.generate(sim,scenes,request),"explicit new vent preset")
+	check(sim.ecology.habitat.vent_enabled and sim.ecology.habitat.vent_fuel==24.0,"vent opening energy")
+	var copy=Sim.new()
+	copy.setup(46,false)
+	check(Snapshot.restore(copy,Snapshot.capture(sim,scenes)) and copy.ecology.habitat.vent_enabled,"vent preset restore")
+	var bad:Dictionary=request.duplicate(true)
+	bad.config.biomeId="pacific_reef"
+	var surface=Sim.new()
+	surface.setup(47,false)
+	check(not Bootstrap.generate(surface,Scenes.new(),bad),"surface vent request rejected")
+
 func _initialize() -> void:
+	vent_preset_case()
 	vent_energy_case()
 	local_route_case()
 	test_acclimation()

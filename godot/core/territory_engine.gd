@@ -100,7 +100,7 @@ static func provider_radius(c:Dictionary,kind:String) -> float:
 	var condition:=clampf(float(c.health)/100.0,0.3,1.0)
 	return clampf((100.0 if kind=="anemone" else 65.0)*maturity*sqrt(condition),20.0,100.0)
 
-func sync_sources(live: Dictionary,biome:String="") -> void:
+func sync_sources(live: Dictionary,biome:String="",dt:float=0.0) -> void:
 	# Existing provider UUID anchors expand/contract with health and stage.
 	for i in range(sites.size()-1,-1,-1):
 		var site:Dictionary=sites[i]
@@ -112,7 +112,11 @@ func sync_sources(live: Dictionary,biome:String="") -> void:
 			sites.remove_at(i)
 		else:
 			site.pos=provider.pos
-			site.radius=provider_radius(provider,str(site.kind))
+			var target:=provider_radius(provider,str(site.kind))
+			# Living structure develops gradually; damage contracts shelter faster.
+			# Existing site radius is already persisted. No stock is manufactured.
+			var rate:=0.002 if target>float(site.radius) else 0.02
+			site.radius=move_toward(float(site.radius),target,maxf(0.0,dt)*rate) if dt>0.0 else target
 	for c in live.values():
 		var kind:String=FoodWeb.HABITAT_PROVIDERS.get(c.spec.id,"")
 		if not kind.is_empty() and float(c.health)>30.0 and FoodWeb.region_allows(biome,c.spec.id):
@@ -126,7 +130,7 @@ func engaged(uid: String) -> bool:
 
 func step(sim, live: Dictionary, social, dt: float) -> void:
 	clock += dt
-	sync_sources(live,sim.ecology.biome_id)
+	sync_sources(live,sim.ecology.biome_id,dt)
 	for uid in retreats.keys():
 		if not live.has(uid) or float(retreats[uid].until)<=clock:
 			retreats.erase(uid)

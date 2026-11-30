@@ -3361,6 +3361,7 @@
         "tube_worm"
       ],
       "runtime": {
+        "ventFieldAvailable": true,
         "revision": 1,
         "ready": true,
         "model": "provisional_game_environment",
@@ -3700,6 +3701,7 @@
         "tube_worm"
       ],
       "runtime": {
+        "ventFieldAvailable": true,
         "revision": 1,
         "ready": true,
         "model": "provisional_game_environment",
@@ -4031,6 +4033,7 @@
         "tube_worm"
       ],
       "runtime": {
+        "ventFieldAvailable": true,
         "revision": 1,
         "ready": true,
         "model": "provisional_game_environment",
