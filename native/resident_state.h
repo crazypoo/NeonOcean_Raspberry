@@ -2,6 +2,8 @@
 #include "motion_kernel.h"
 #include <string>
 #include <limits>
+#include <vector>
+#include <cstdint>
 namespace neon {
 // Stable runtime slots for the age domain only. Dense caller rows are ordered
 // separately. The script still owns durable world transactions and the ledger.
@@ -9,11 +11,12 @@ struct ResidentState {
     struct Slot {
         std::string uuid;
         double age=0,companion=0,maturity=0,lifespan=0;
+        std::array<int64_t,4> stamps{};
     };
     std::array<Slot,capacity> slots{};
     std::array<int,capacity> order{};
     int count=0;
-    int64_t revision=0;
+    int64_t revision=0,baseline_revision=0;
     bool ready=false;
     std::array<int,capacity> dirty_slots{};
     int dirty_count=0;
@@ -52,7 +55,8 @@ struct ResidentState {
         for(int i=0;i<n;++i){
             slots[next_order[i]]=Slot{ids[i],rows[i*4],rows[i*4+1],rows[i*4+2],rows[i*4+3]};
         }
-        order=next_order;count=n;ready=true;
+        order=next_order;count=n;ready=true;baseline_revision=revision;
+        for(int i=0;i<count;++i)slots[order[i]].stamps.fill(revision);
         return revision;
     }
     // Checkpoint import preserves slot assignment, but creates a fresh local
@@ -72,7 +76,9 @@ struct ResidentState {
         invalidate();
         slots=restored;count=n;
         for(int i=0;i<n;++i)order[i]=layout[i];
-        ready=true;return revision;
+        ready=true;baseline_revision=revision;
+        for(int i=0;i<count;++i)slots[order[i]].stamps.fill(revision);
+        return revision;
     }
     // Atomic age-domain write: validate/plan all residents before mutation.
     // Delta is tied to precisely one base/result revision. Membership changes
@@ -83,6 +89,8 @@ struct ResidentState {
         for(int i=0;i<count;++i){
             auto &s=slots[order[i]];
             if(s.age!=out[i*6]||s.companion!=out[i*6+1])dirty_slots[dirty_count++]=order[i];
+            if(s.age!=out[i*6])s.stamps[0]=revision+1;
+            if(s.companion!=out[i*6+1])s.stamps[1]=revision+1;
             s.age=out[i*6];s.companion=out[i*6+1];
         }
         return ++revision;
@@ -105,6 +113,24 @@ struct ResidentState {
         auto version=candidate.sync(ids,next.data(),n);
         if(version<0)return -1;
         *this=std::move(candidate);return version;
+    }
+    // Membership/profile reconciliation uses a fresh baseline; ordinary age
+    // advancement has individual field stamps for independent readers.
+    struct AgeChanges {
+        int64_t revision=0;bool reset=false;
+        std::vector<std::string> ids;std::vector<int32_t> masks;std::vector<double> values;
+    };
+    bool changes_since(int64_t cursor,AgeChanges &out)const{
+        if(cursor< -1||cursor>revision)return false;
+        AgeChanges next;next.revision=revision;next.reset=cursor<baseline_revision||cursor==-1||!ready;
+        if(ready)for(int i=0;i<count;++i){
+            const auto &r=slots[order[i]];uint32_t mask=next.reset?15u:0u;
+            if(!next.reset)for(int b=0;b<4;++b)if(r.stamps[b]>cursor)mask|=1u<<b;
+            if(!mask)continue;
+            next.ids.push_back(r.uuid);next.masks.push_back(int32_t(mask));
+            next.values.insert(next.values.end(),{r.age,r.companion,r.maturity,r.lifespan});
+        }
+        out=std::move(next);return true;
     }
     bool matches(int64_t expected)const{return ready&&expected==revision;}
     bool plan(int64_t expected,double dt,double *out)const{

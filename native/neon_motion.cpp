@@ -94,6 +94,7 @@ protected:
         ClassDB::bind_method(D_METHOD("environment_checkpoint"),&NeonMotionKernel::environment_checkpoint);
         ClassDB::bind_method(D_METHOD("world_changes","cursor"),&NeonMotionKernel::world_changes);
         ClassDB::bind_method(D_METHOD("world_changes_full","cursor"),&NeonMotionKernel::world_changes_full);
+        ClassDB::bind_method(D_METHOD("world_delta","cursor","width"),&NeonMotionKernel::world_delta);
         ClassDB::bind_method(D_METHOD("graph_bind","roots","world_rng","life_rng"),&NeonMotionKernel::graph_bind);
         ClassDB::bind_method(D_METHOD("graph_clear"),&NeonMotionKernel::graph_clear);
         ClassDB::bind_method(D_METHOD("graph_mutate","domain","container","operation","key","value"),&NeonMotionKernel::graph_mutate);
@@ -591,6 +592,33 @@ public:
         for(int i=0;i<neon::WorldJournal::Domains;++i)out.set(i+1,masks[i]);
         return out;
     }
+    Dictionary world_delta(const PackedInt64Array &cursor,int width)const{
+        Dictionary out;
+        if(cursor.size()!=3)return out;
+        neon::WorldJournal::Masks masks{};
+        neon::VitalState::DirtyDelta living;
+        neon::ResidentState::AgeChanges ages;
+        bool reset=false;
+        if(!state_owner.journal.since(cursor[0],masks)||!state_owner.vitals.changes_since(cursor[1],living,reset,width)||!state_owner.ages.changes_since(cursor[2],ages))return out;
+        PackedInt64Array next,fields;
+        next.append(state_owner.journal.revision);next.append(living.revision);next.append(ages.revision);
+        for(auto mask:masks)fields.append(mask);
+        PackedStringArray changed,removed,age_ids;
+        PackedInt32Array living_masks,age_masks;
+        PackedFloat64Array living_values,age_values;
+        for(const auto &id:living.changed)changed.append(String::utf8(id.data(),id.size()));
+        for(const auto &id:living.removed)removed.append(String::utf8(id.data(),id.size()));
+        for(auto mask:living.masks)living_masks.append(mask);
+        living_values.resize(living.values.size());std::copy(living.values.begin(),living.values.end(),living_values.ptrw());
+        for(const auto &id:ages.ids)age_ids.append(String::utf8(id.data(),id.size()));
+        for(auto mask:ages.masks)age_masks.append(mask);
+        age_values.resize(ages.values.size());std::copy(ages.values.begin(),ages.values.end(),age_values.ptrw());
+        Dictionary vital,age;
+        vital["reset"]=reset;vital["changed"]=changed;vital["removed"]=removed;vital["masks"]=living_masks;vital["rows"]=living_values;vital["width"]=width;
+        age["reset"]=ages.reset;age["ready"]=state_owner.ages.ready;age["ids"]=age_ids;age["masks"]=age_masks;age["rows"]=age_values;
+        out["cursor"]=next;out["fields"]=fields;out["vitals"]=vital;out["ages"]=age;
+        return out;
+    }
     static int graph_domain(const String &domain){
         static const char *names[]={"lineage","events","pairs","broods","social","sites","contests","cooldowns","retreats","detritus"};
         for(int i=0;i<10;++i)if(domain==names[i])return i;
@@ -617,7 +645,7 @@ public:
         if(!graph_ready||slot<0||!graph_roots.has(domain))return false;
         if(container.get_type()==Variant::DICTIONARY){
             Dictionary target=container;
-            if(operation==0){target[key]=value;}
+            if(operation==0){if(target.has(key)&&target[key]==value)return true;target[key]=value;}
             else if(operation==1){if(!target.has(key))return true;target.erase(key);}
             else if(operation==6){if(value.get_type()!=Variant::DICTIONARY)return false;Dictionary changes=value;target.merge(changes,true);}
             else return false;
@@ -628,7 +656,7 @@ public:
             else if(operation==4){int64_t index=key;if(index<0||index>=target.size())return false;target.remove_at(index);}
             else if(operation==5){
                 if(value.get_type()!=Variant::ARRAY)return false;
-                Array source=value;Array copied=source.duplicate(false);
+                Array source=value;if(target==source)return true;Array copied=source.duplicate(false);
                 target.clear();target.append_array(copied);
             }else return false;
         }else return false;

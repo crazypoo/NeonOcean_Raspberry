@@ -15,6 +15,8 @@ var elapsed_us:=0
 var entity_kernel=null
 var entity_revision:int=-1
 var entity_dirty_mode:=false
+var entity_delta_mode:=false
+var entity_cursor:=PackedInt64Array([-1,-1,-1])
 var entity_rows:Dictionary={}
 var entity_ids:=PackedStringArray()
 var entity_input:=PackedFloat64Array()
@@ -48,11 +50,96 @@ func recycle(old: Dictionary) -> void:
 # The native publication stores numerical state and emits revisioned
 # changes. The consumer keeps only detached UUID rows and never mutates sim.
 # Structural lifecycle events remain in the authoritative life event history.
+# Unified non-destructive numeric/age reader. The only retained numerical
+# map is the existing detached render cache.
+func publish_native_delta(kernel) -> bool:
+	if entity_kernel!=kernel or not entity_delta_mode:
+		entity_kernel=kernel
+		entity_delta_mode=true
+		entity_cursor=PackedInt64Array([-1,-1,-1])
+		entity_rows.clear()
+	var delta:Dictionary=sim.native_world_delta(entity_cursor)
+	if delta.is_empty() or not apply_native_delta(delta):
+		entity_cursor=PackedInt64Array([-1,-1,-1])
+		entity_rows.clear()
+		return false
+	return true
+
+func apply_native_delta(delta:Dictionary) -> bool:
+	var next:PackedInt64Array=delta.get("cursor",PackedInt64Array())
+	if next.size()!=3:
+		return false
+	var vital:Dictionary=delta.vitals
+	var age:Dictionary=delta.ages
+	var changed:PackedStringArray=vital.changed
+	var removed:PackedStringArray=vital.removed
+	var masks:PackedInt32Array=vital.masks
+	var rows:PackedFloat64Array=vital.rows
+	if rows.size()!=changed.size()*8 or masks.size()!=changed.size():
+		return false
+	var age_ids:PackedStringArray=age.ids
+	var age_values:PackedFloat64Array=age.rows
+	var age_masks:PackedInt32Array=age.masks
+	if age_values.size()!=age_ids.size()*4 or age_masks.size()!=age_ids.size():
+		return false
+	var expected:Dictionary={}
+	for c in sim.creatures:
+		expected[str(c.uuid)]=true
+	var added:Array=[]
+	if vital.reset:
+		entity_rows.clear()
+	for uid in removed:
+		entity_rows.erase(uid)
+	var seen:Dictionary={}
+	for i in range(changed.size()):
+		var uid:String=changed[i]
+		if not expected.has(uid) or seen.has(uid):
+			return false
+		seen[uid]=true
+		var row:=rows.slice(i*8,(i+1)*8)
+		if not entity_rows.has(uid):
+			added.append(uid)
+		else:
+			var old:PackedFloat64Array=entity_rows[uid]
+			if old.size()==10:
+				row.append(old[8])
+				row.append(old[9])
+		entity_rows[uid]=row
+	if entity_rows.size()!=expected.size():
+		return false
+	for uid in expected:
+		if not entity_rows.has(uid):
+			return false
+	var age_valid:bool=age.ready and sim.life.native_age_revision==next[2]
+	if age.reset or not age_valid:
+		for uid in entity_rows:
+			var row:PackedFloat64Array=entity_rows[uid]
+			if row.size()>8:
+				entity_rows[uid]=row.slice(0,8)
+	if age_valid:
+		for i in range(age_ids.size()):
+			var uid:String=age_ids[i]
+			if entity_rows.has(uid):
+				var row:PackedFloat64Array=entity_rows[uid]
+				row.resize(10)
+				row[8]=age_values[i*4]
+				row[9]=age_values[i*4+1]
+				entity_rows[uid]=row
+	entity_cursor=next
+	entity_changes={"revision":next[1],"reset":bool(vital.reset),"added":added,"removed":Array(removed),"changed":Array(changed),"fieldMasks":Array(masks),"ageChanged":Array(age_ids),"ageMasks":Array(age_masks)}
+	return true
+
 func publish_entities() -> bool:
 	entity_changes={}
 	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="0" or not sim.native_motion.active():
 		return false
 	var kernel=sim.native_motion.kernel
+	if sim.resident_motion_enabled and sim.vitals_kernel==kernel and kernel.has_method("world_delta"):
+		return publish_native_delta(kernel)
+	if entity_delta_mode:
+		entity_delta_mode=false
+		entity_revision=-1
+		entity_rows.clear()
 	if not kernel.has_method("entity_publish") or not kernel.has_method("entity_reset"):
 		return false
 	var use_dirty:bool=sim.resident_motion_enabled and sim.vitals_kernel==kernel and kernel.has_method("vital_dirty_collect") and kernel.has_method("vital_dirty_reset")

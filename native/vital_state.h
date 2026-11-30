@@ -22,11 +22,25 @@ struct VitalState {
         bool has_physiology=false;
         uint32_t dirty=0x3fff;
         bool added=true;
+        std::array<int64_t,14> stamps{};
     };
     std::map<std::string,Resident> rows;
     bool ready=false;
     int64_t dirty_revision=0;
     std::set<std::string> removed;
+    // Independent reader stamps, never cleared by rendering.
+    int64_t mutation_revision=0,baseline_revision=0;
+    std::map<std::string,int64_t> tombstones;
+    void stamp(Resident &r,uint32_t mask){
+        if(!mask)return;
+        if(mutation_revision<std::numeric_limits<int64_t>::max())++mutation_revision;
+        for(int b=0;b<14;++b)if(mask&(1u<<b))r.stamps[b]=mutation_revision;
+    }
+    void reset_readers(){
+        if(mutation_revision<std::numeric_limits<int64_t>::max())++mutation_revision;
+        baseline_revision=mutation_revision;tombstones.clear();
+        for(auto &entry:rows)entry.second.stamps.fill(mutation_revision);
+    }
     struct DirtyDelta {
         int64_t base=-1,revision=-1;
         std::vector<std::string> added,removed,changed;
@@ -52,14 +66,15 @@ struct VitalState {
             if(width==10||width==14){std::copy_n(values+i*width+width-6,6,r.physiology.begin());r.has_physiology=true;}
             if(ids[i].empty()||ids[i].size()>128||!valid(r.vital)||(r.has_motion&&!valid_motion(r.motion))||(r.has_physiology&&!valid_phys(r.physiology))||!next.emplace(ids[i],r).second)return false;
         }
-        rows.swap(next);ready=true;dirty_reset();return true;
+        rows.swap(next);ready=true;dirty_reset();reset_readers();return true;
     }
-    void clear(){rows.clear();ready=false;dirty_reset();}
+    void clear(){rows.clear();ready=false;dirty_reset();reset_readers();}
     bool add(const std::string &id,const Row &row,const Row *motion=nullptr,const Physiology *phys=nullptr){
         if(!ready||rows.size()>=100||id.empty()||id.size()>128||!valid(row)||(motion&&!valid_motion(*motion))||(phys&&!valid_phys(*phys)))return false;
         Resident r{};r.vital=row;if(motion){r.motion=*motion;r.has_motion=true;}if(phys){r.physiology=*phys;r.has_physiology=true;}
         if(!rows.emplace(id,r).second)return false;
         if(removed.erase(id))rows.at(id).added=false;
+        tombstones.erase(id);stamp(rows.at(id),0x3fff);
         return true;
     }
     bool motion_read(const std::string &id,const Row &expected,Row &out)const{
@@ -72,8 +87,8 @@ struct VitalState {
         Row opening{};
         if(!motion_read(id,expected,opening)||!valid_motion(next))return false;
         auto &r=rows.at(id);
-        for(int i=0;i<4;++i)if(opening[i]!=next[i])r.dirty|=1u<<i;
-        r.motion=next;return true;
+        uint32_t mask=0;for(int i=0;i<4;++i)if(opening[i]!=next[i])mask|=1u<<i;
+        r.dirty|=mask;stamp(r,mask);r.motion=next;return true;
     }
     // Export from committed rows, never import the presentation read view.
     bool export_rows(const std::string *ids,int n,double *out,int width)const{
@@ -99,8 +114,8 @@ struct VitalState {
         Physiology current{};
         if(!phys_read(id,current)||current!=expected||!valid_phys(next))return false;
         auto &r=rows.at(id);
-        for(int i=0;i<6;++i)if(current[i]!=next[i])r.dirty|=1u<<(i+8);
-        r.physiology=next;return true;
+        uint32_t mask=0;for(int i=0;i<6;++i)if(current[i]!=next[i])mask|=1u<<(i+8);
+        r.dirty|=mask;stamp(r,mask);r.physiology=next;return true;
     }
     double phys_set(const std::string &id,int field,double expected,double next){
         Physiology current{};
@@ -108,12 +123,17 @@ struct VitalState {
         auto updated=current;updated[field]=next;
         return phys_commit(id,current,updated)?next:-1;
     }
-    void phys_clear(){for(auto &entry:rows)entry.second.has_physiology=false;}
+    void phys_clear(){for(auto &entry:rows)entry.second.has_physiology=false;reset_readers();}
     bool remove(const std::string &id){
         if(!ready)return false;
         auto it=rows.find(id);if(it==rows.end())return false;
         if(!it->second.added)removed.insert(id);
-        rows.erase(it);return true;
+        rows.erase(it);
+        if(mutation_revision<std::numeric_limits<int64_t>::max())++mutation_revision;
+        tombstones[id]=mutation_revision;
+        // A reader lagging beyond bounded tombstone retention gets a baseline.
+        if(tombstones.size()>256){baseline_revision=mutation_revision;tombstones.clear();}
+        return true;
     }
     int64_t dirty_reset(){
         if(dirty_revision==std::numeric_limits<int64_t>::max())return -1;
@@ -121,7 +141,26 @@ struct VitalState {
         for(auto &entry:rows){entry.second.added=true;entry.second.dirty=0x3fff;}
         return ++dirty_revision;
     }
-    // One render consumer. No second numerical table and no comparison to
+    // Non-destructive upserts. A reset is a complete current membership.
+    bool changes_since(int64_t cursor,DirtyDelta &out,bool &reset,int width=8)const{
+        if(!ready||cursor< -1||cursor>mutation_revision||(width!=8&&width!=14))return false;
+        reset=cursor<baseline_revision||cursor==-1;
+        DirtyDelta next;next.base=cursor;next.revision=mutation_revision;
+        for(const auto &entry:rows){
+            const auto &r=entry.second;
+            if(!r.has_motion||(width==14&&!r.has_physiology))return false;
+            uint32_t mask=reset?0x3fff:0;
+            if(!reset)for(int b=0;b<14;++b)if(r.stamps[b]>cursor)mask|=1u<<b;
+            if(!mask)continue;
+            next.changed.push_back(entry.first);next.masks.push_back(int32_t(mask));
+            next.values.insert(next.values.end(),r.motion.begin(),r.motion.end());
+            next.values.insert(next.values.end(),r.vital.begin(),r.vital.end());
+            if(width==14)next.values.insert(next.values.end(),r.physiology.begin(),r.physiology.end());
+        }
+        if(!reset)for(const auto &entry:tombstones)if(entry.second>cursor)next.removed.push_back(entry.first);
+        out=std::move(next);return true;
+    }
+    // Legacy one render consumer. No second numerical table and no comparison to
     // previous published rows. Coalesces writes until the next worker fence.
     bool dirty_collect(int64_t expected,DirtyDelta &out){
         if(!ready||expected!=dirty_revision||dirty_revision==std::numeric_limits<int64_t>::max())return false;
@@ -158,7 +197,7 @@ struct VitalState {
         if(it==rows.end()||it->second.vital[field]!=expected)return -1;
         const double next=transition(it->second.vital[field],op,amount,floor);
         if(next<0||!std::isfinite(next))return -1;
-        if(it->second.vital[field]!=next)it->second.dirty|=1u<<(field+4);
+        if(it->second.vital[field]!=next){const uint32_t mask=1u<<(field+4);it->second.dirty|=mask;stamp(it->second,mask);}
         it->second.vital[field]=next;return next;
     }
 };

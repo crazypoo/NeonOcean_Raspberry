@@ -32,6 +32,8 @@ class EngineClient:
         if cursor is not None:
             command["cursor"] = str(cursor["revision"])
             command["session"] = cursor["session"]
+            if "vector" in cursor:
+                command["vector"] = [str(value) for value in cursor["vector"]]
         result = self.population(command)
         if result.get("ok") is not True:
             return None

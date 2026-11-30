@@ -121,7 +121,12 @@ func timed_capture(simulation) -> Dictionary:
 # Read at the same idle fence as capture. Advance only after SQLite success.
 # The disk format remains full snapshots, not a competing delta-only store.
 func capture_journal() -> Dictionary:
-	var cursor:int=int(durable_journal.get("revision",-1)) if durable_journal.get("session")==sim.journal_session else -1
+	var same:bool=durable_journal.get("session")==sim.journal_session
+	var vector:=PackedInt64Array(durable_journal.get("cursor",[-1,-1,-1])) if same else PackedInt64Array([-1,-1,-1])
+	var full:Dictionary=sim.native_world_delta(vector,14)
+	if not full.is_empty():
+		return {"session":sim.journal_session,"revision":full.cursor[0],"cursor":Array(full.cursor),"fields":Array(full.fields),"changedResidents":full.vitals.changed.size(),"removedResidents":full.vitals.removed.size(),"changedAges":full.ages.ids.size()}
+	var cursor:int=int(durable_journal.get("revision",-1)) if same else -1
 	var delta:PackedInt64Array=sim.native_world_changes(cursor)
 	if delta.size()<6:
 		return {}

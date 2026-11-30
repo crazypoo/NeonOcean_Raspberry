@@ -200,6 +200,11 @@ func native_world_changes(cursor:int) -> PackedInt64Array:
 		return kernel.world_changes(cursor)
 	return PackedInt64Array()
 
+func native_world_delta(cursor:PackedInt64Array,width:int=8) -> Dictionary:
+	if vitals_kernel==null or not resident_motion_enabled or not vitals_kernel.has_method("world_delta"):
+		return {}
+	return vitals_kernel.world_delta(cursor,width)
+
 func bind_native_vitals() -> void:
 	vitals_kernel=null
 	ecology.balance.physiology_kernel=null

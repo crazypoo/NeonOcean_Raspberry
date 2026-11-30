@@ -348,6 +348,14 @@ func verify_resident_state(sim) -> bool:
 	if sim.vitals_kernel==null or sim.creatures.is_empty():
 		return false
 	var kernel=sim.vitals_kernel
+	if sim.resident_motion_enabled and kernel.has_method("world_delta"):
+		var first:Dictionary=sim.native_world_delta(PackedInt64Array([-1,-1,-1]))
+		var second:Dictionary=sim.native_world_delta(PackedInt64Array([-1,-1,-1]))
+		if first.is_empty() or first!=second or not first.vitals.reset or first.vitals.changed.size()!=sim.creatures.size():
+			return false
+		var current:Dictionary=sim.native_world_delta(first.cursor)
+		if current.is_empty() or not current.vitals.changed.is_empty() or not current.ages.ids.is_empty():
+			return false
 	if kernel.has_method("graph_checkpoint"):
 		var graph:Dictionary=sim.native_graph_checkpoint()
 		if graph.is_empty() or graph.worldRng!=str(sim.rng.state) or graph.lifeRng!=str(sim.life.rng.state) or graph.lineage!=sim.life.lineage or graph.events!=sim.life.events or graph.social!=sim.ecology.social.relations or graph.detritus!=sim.ecology.detritus:

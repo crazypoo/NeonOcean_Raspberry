@@ -104,7 +104,24 @@ func handle(raw: Variant) -> Dictionary:
 		var cursor_text:String=str(raw.get("cursor","-1"))
 		if not cursor_text.is_valid_int() or not sim.world_ready:
 			return {"ok":false,"id":rid}
-		var cursor:int=int(cursor_text) if raw.get("session")==sim.journal_session else -1
+		var same:bool=raw.get("session")==sim.journal_session
+		var vector:=PackedInt64Array([-1,-1,-1])
+		var supplied:Variant=raw.get("vector",[])
+		if same and supplied is Array and supplied.size()==3:
+			for i in range(3):
+				if not str(supplied[i]).is_valid_int():
+					return {"ok":false,"id":rid}
+				vector[i]=int(str(supplied[i]))
+		var full:Dictionary=sim.native_world_delta(vector,8)
+		if full.is_empty():
+			full=sim.native_world_delta(PackedInt64Array([-1,-1,-1]),8)
+		if not full.is_empty():
+			var next:Array=[]
+			for revision in full.cursor:
+				next.append(str(revision))
+			# Local invalidation metadata, not a public BLE population payload.
+			return {"ok":true,"id":rid,"session":sim.journal_session,"revision":next[0],"vector":next,"fields":Array(full.fields),"reset":bool(full.vitals.reset),"changed":Array(full.vitals.changed),"removed":Array(full.vitals.removed),"masks":Array(full.vitals.masks),"ageChanged":Array(full.ages.ids),"ageMasks":Array(full.ages.masks)}
+		var cursor:int=int(cursor_text) if same else -1
 		var changes:PackedInt64Array=sim.native_world_changes(cursor)
 		if changes.is_empty():
 			changes=sim.native_world_changes(-1)
