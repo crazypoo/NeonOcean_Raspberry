@@ -5,6 +5,9 @@ import os
 import time
 import logging
 import re
+import threading
+from .liveview_health import EncoderQualification, MediaProgress
+from deployment.probe_liveview_encoder import probe
 from .liveview_wire import candidate, offer_payload, private_ipv4, LiveWireError
 from .liveview_capture import LatestFrame, profile, pipeline_description
 
@@ -20,6 +23,8 @@ class LiveTestService:
         self.runtime=os.getenv("NEONOCEAN_RUNTIME_DIR","")
         self.capture_enabled=os.getenv("NEONOCEAN_LIVE_CAPTURE")=="1" and bool(self.runtime)
         self.v4l2_available=False
+        self.qualification=EncoderQualification(probe,clock)
+        self.retiring=None
         if os.getenv("NEONOCEAN_LIVE_TEST")!="1":
             logging.info("LIVEVIEW test backend disabled")
             return
@@ -46,7 +51,9 @@ class LiveTestService:
                 "codecs":["h264"],"audioSupported":False,"remoteAccess":False,
                 "testSource":True,"hardwareEncoding":False,"reason":self.reason,
                 "aquariumSource":self.reason is None and self.capture_enabled,
-                "v4l2Available":self.v4l2_available,"captureProfiles":["low","standard"] if self.v4l2_available else ["low"]}
+                "v4l2Available":self.v4l2_available,"encoderProbe":True,
+                "v4l2Qualification":{q:self.qualification.status(q)["state"] for q in ("low","standard")},
+                "captureProfiles":["low","standard"] if self.v4l2_available else ["low"]}
 
     def close(self,reason="stopped"):
         peer,self.peer=self.peer,None
@@ -57,6 +64,11 @@ class LiveTestService:
             if len(self.terminal)>=64:
                 self.terminal.pop(next(iter(self.terminal)))
             self.terminal[peer["sid"]]=(peer["token"],peer["identity"],peer["remote"],peer["local"],reason,now+60)
+            if peer.get("encoder")=="v4l2" and reason not in ("stopped","lease_or_authorization"):
+                if reason!="live_capture_frame_timeout":
+                    self.qualification.invalidate(peer["quality"])
+            if peer.get("feederStop") is not None:
+                peer["feederStop"].set()
             if peer.get("capture") is not None:
                 try:
                     peer["capture"].close()
@@ -65,7 +77,31 @@ class LiveTestService:
             if peer.get("pumpSource") is not None:
                 self.GLib.source_remove(peer["pumpSource"])
                 peer["pumpSource"]=None
-            peer["pipeline"].set_state(self.Gst.State.NULL)
+            # A wedged V4L2 ioctl may block NULL transition; don't block BLE/GLib.
+            # Keep a single retiring pipeline fence. No second encoder until released.
+            def retire():
+                try:
+                    peer["pipeline"].set_state(self.Gst.State.NULL)
+                    worker=peer.get("feederThread")
+                    if worker is not None:
+                        worker.join(timeout=2)
+                        if worker.is_alive():
+                            logging.error("LIVEVIEW feeder still retiring")
+                            worker.join()
+                except Exception:
+                    logging.error("LIVEVIEW pipeline retirement failed")
+                    # Deliberately keep admission fenced after an uncertain release.
+                    return
+                self.GLib.idle_add(done)
+            def done():
+                self.retiring=None
+                logging.info("LIVEVIEW pipeline released")
+                return False
+            if peer.get("source")=="aquarium":
+                self.retiring=peer["sid"]
+                threading.Thread(target=retire,name="neon-media-retire",daemon=True).start()
+            else:
+                peer["pipeline"].set_state(self.Gst.State.NULL)
 
     def diagnostics(self,p):
         out={}
@@ -87,7 +123,12 @@ class LiveTestService:
             c=p["capture"]
             out.update(captureFrames=c.pushed,captureDropped=c.dropped,captureFps=c.fps,
                        captureReadbackUs=c.readback_us,captureFrameAgeMs=c.frame_age_ms)
-            out["encoderOutputFrames"]=p.get("encodedFrames",0)
+            progress=p["progress"].snapshot()
+            out.update(encoderOutputFrames=progress["encodedCount"],rtpOutputPackets=progress["rtpCount"],
+                       captureProgressAgeMs=progress["captureAgeMs"],encoderProgressAgeMs=progress["encodedAgeMs"],
+                       rtpProgressAgeMs=progress["rtpAgeMs"],
+                       captureSequence=c.sequence,requestedEncoder=p["requestedEncoder"],
+                       encoderFallback=p["encoderFallback"])
         # Do not infer DTLS state from ICE; read the negotiated transport.
         try:
             transceiver=p["rtc"].emit("get-transceiver",0)
@@ -112,10 +153,24 @@ class LiveTestService:
                             logging.error("LIVEVIEW pipeline error domain=%s code=%s",err.domain,err.code)
                         self.close("pipeline_error_or_eos")
                     else:
+                        c=p.get("capture")
+                        if p.get("source")=="aquarium" and not p.get("answer") and self.clock()-p["started"]>12:
+                            self.close("live_answer_timeout")
+                            return True
+                        if c is not None:
+                            c.renew()
+                            if p.get("mediaStarted"):
+                                fault=p["progress"].fault(self.diagnostics(p).get("iceConnection") in ("connected","completed"))
+                                if fault:
+                                    self.close(fault)
+                                    return True
+                        # Avoid logging every counter change; state changes or a 2s sample.
                         diag=self.diagnostics(p)
-                        if diag!=p.get("lastDiagnostics"):
+                        stable=tuple(diag.get(k) for k in ("iceConnection","dtls","signaling","peerConnection","source","encoder"))
+                        if stable!=p.get("lastState") or self.clock()-p.get("lastLog",0)>=2:
                             logging.info("LIVEVIEW state %s",diag)
-                            p["lastDiagnostics"]=diag
+                            p["lastState"]=stable
+                            p["lastLog"]=self.clock()
             except Exception as exc:
                 logging.warning("LIVEVIEW tick failed type=%s",type(exc).__name__)
                 self.close("tick_failed")
@@ -131,12 +186,20 @@ class LiveTestService:
         # Addresses are taken from the TLS socket, not from JSON supplied by the client.
         remote=private_ipv4(cmd["_remote"])
         local=private_ipv4(cmd["_local"])
+        if op=="probe":
+            if not self.v4l2_available:
+                return {"state":"unavailable","reason":"v4l2_factory_unavailable"}
+            if self.peer is not None or self.retiring is not None:
+                return {"state":"busy","reason":"media_busy"}
+            return self.qualification.request(cmd["profile"])
         sid=cmd["sessionId"]
         if op=="offer":
             now=self.clock()
             self.used_sessions={key:expiry for key,expiry in self.used_sessions.items() if expiry>now}
+            if self.retiring is not None or self.qualification.busy():
+                raise LiveWireError("live_encoder_busy")
             if self.peer is not None or len(self.used_sessions)>=64 or sid in self.used_sessions:
-                raise ValueError("peer capacity or replay")
+                raise LiveWireError("live_peer_busy_or_replay")
             self.used_sessions[sid]=now+600
             try:
                 self.start(token,identity,sid,remote,local,cmd["sdp"],cmd.get("source","test"),
@@ -209,11 +272,16 @@ class LiveTestService:
                 raise LiveWireError("live_capture_disabled")
             if requested=="v4l2" and not self.v4l2_available:
                 raise LiveWireError("live_v4l2_unavailable")
-            encoder="v4l2" if requested!="software" and self.v4l2_available else "software"
+            qualified=self.qualification.status(quality)["state"]=="verified"
+            if requested=="v4l2" and not qualified:
+                raise LiveWireError("live_v4l2_probe_required")
+            encoder="v4l2" if requested!="software" and self.v4l2_available and qualified else "software"
             width,height,fps,kbps=profile(quality,encoder)
             try:
                 pipe=Gst.parse_launch(pipeline_description(encoder,width,height,fps,kbps,pt))
             except Exception:
+                if encoder=="v4l2":
+                    self.qualification.invalidate(quality)
                 if requested!="auto" or encoder!="v4l2":
                     raise
                 encoder="software"
@@ -236,7 +304,11 @@ class LiveTestService:
            "pipeline":pipe,"rtc":rtc,"deadline":self.clock()+15,"sequence":0,"remoteEnded":False,
            "remoteSet":False,"pending":[],"answer":None,"candidates":[],"remoteCount":0,
            "source":source,"encoder":encoder,"width":width,"height":height,"fps":fps,"kbps":kbps,
-           "capture":None,"pumpSource":None,"encodedFrames":0}
+           "capture":None,"pumpSource":None,"encodedFrames":0,
+           "quality":quality,"requestedEncoder":requested,
+           "encoderFallback":source=="aquarium" and requested=="auto" and encoder=="software",
+           "started":self.clock(),"progress":MediaProgress(self.clock),
+           "mediaStarted":False,"feederStop":None,"feederThread":None}
         self.peer=p
 
         def on_owner(fn,*args):
@@ -245,7 +317,7 @@ class LiveTestService:
                     try: fn(*args)
                     except Exception as exc:
                         logging.error("LIVEVIEW negotiation callback=%s type=%s",fn.__name__,type(exc).__name__)
-                        self.close("negotiation_callback_failed")
+                        self.close(exc.code if isinstance(exc,LiveWireError) else "negotiation_callback_failed")
                 return False
             GLib.idle_add(run)
 
@@ -281,8 +353,15 @@ class LiveTestService:
             # Trickle only: prevent accidental unvalidated embedded addresses.
             if any(line.startswith("a=candidate:") for line in answer_text.splitlines()):
                 raise ValueError("embedded ICE")
+            # The encoder must not wait for WebRTC downstream to accept its first buffer
+            # before creating the SDP answer. Start frame feeding only after the answer.
+            if source=="aquarium" and ("a=sendonly" not in answer_text.splitlines() or
+                    not any(line.startswith("a=rtpmap:"+str(pt)+" ") and "H264/90000" in line.upper() for line in answer_text.splitlines())):
+                raise LiveWireError("live_answer_codec_or_direction")
             p["answer"]=answer_text
             logging.info("LIVEVIEW local SDP answer ready")
+            if source=="aquarium":
+                start_feeder()
 
         def answer_done(promise):
             reply=check(promise)
@@ -300,72 +379,111 @@ class LiveTestService:
             p["pending"].clear()
             rtc.emit("create-answer",None,promise_for(answer_done))
 
+        def start_feeder():
+            capture=LatestFrame(self.runtime,sid,width,height,fps)
+            p["capture"]=capture
+            p["progress"]=MediaProgress(self.clock)
+            progress=p["progress"]
+            appsrc=pipe.get_by_name("frames")
+            parser=pipe.get_by_name("parser")
+            pay=pipe.get_by_name("pay")
+            fmtp=next((line for line in sdp.splitlines() if line.startswith(f"a=fmtp:{pt} ")), "")
+            match=re.search(r"profile-level-id\s*=\s*([0-9a-fA-F]{6})",fmtp,re.I)
+            if not match:
+                raise LiveWireError("live_h264_level_missing")
+            offered_level=int(match.group(1)[4:6],16)
+            stop=threading.Event()
+            p["feederStop"]=stop
+            def fail(code):
+                def finish():
+                    if self.peer is p:
+                        self.close(code)
+                    return False
+                GLib.idle_add(finish)
+            levels={"1":10,"1b":9,"1.1":11,"1.2":12,"1.3":13,"2":20,"2.1":21,
+                    "2.2":22,"3":30,"3.1":31,"3.2":32,"4":40,"4.1":41,"4.2":42,
+                    "5":50,"5.1":51,"5.2":52}
+            checked=False
+            def verify_encoded(pad,info):
+                nonlocal checked
+                # Before accepting an encoded access unit, verify actual parser caps.
+                if not checked:
+                    caps=pad.get_current_caps()
+                    if caps is None:
+                        fail("live_h264_caps_missing")
+                        return Gst.PadProbeReturn.DROP
+                    st=caps.get_structure(0)
+                    actual_profile=st.get_string("profile")
+                    actual_level=st.get_string("level")
+                    if actual_profile!="constrained-baseline" or levels.get(actual_level,999)>offered_level:
+                        fail("live_h264_profile_or_level_mismatch")
+                        return Gst.PadProbeReturn.DROP
+                    checked=True
+                    logging.info("LIVEVIEW encoded H264 caps verified profile=%s level=%s",actual_profile,actual_level)
+                progress.advance("encoded")
+                return Gst.PadProbeReturn.OK
+            def count_rtp(_pad,_info):
+                progress.advance("rtp")
+                return Gst.PadProbeReturn.OK
+            parser.get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER,verify_encoded)
+            pay.get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER,count_rtp)
+            def feed():
+                # Only this worker reads raw files and copies/pushes frames.
+                # The GLib owner renews the lease and handles authentication/SDP.
+                last_pts=-1
+                while not stop.wait(.025):
+                    try:
+                        raw=capture.read(renew=False)
+                        if raw is None or stop.is_set():
+                            continue
+                        progress.advance("capture")
+                        if appsrc.get_property("current-level-buffers")>=1:
+                            capture.dropped+=1
+                            continue
+                        buf=Gst.Buffer.new_allocate(None,len(raw),None)
+                        buf.fill(0,raw)
+                        clock=pipe.get_clock()
+                        if clock is None:
+                            continue
+                        pts=max(last_pts+1,clock.get_time()-pipe.get_base_time(),0)
+                        buf.pts=pts
+                        buf.dts=Gst.CLOCK_TIME_NONE
+                        buf.duration=Gst.SECOND//capture.fps
+                        last_pts=pts
+                        if stop.is_set():
+                            break
+                        if appsrc.emit("push-buffer",buf)!=Gst.FlowReturn.OK:
+                            if not stop.is_set():
+                                fail("live_appsrc_push")
+                            break
+                        capture.pushed+=1
+                    except Exception as exc:
+                        logging.error("LIVEVIEW feeder failed type=%s",type(exc).__name__)
+                        if not stop.is_set():
+                            fail("live_capture_worker_failed")
+                        break
+            p["mediaStarted"]=True
+            p["feederThread"]=threading.Thread(target=feed,name="neon-frame-feed",daemon=True)
+            p["feederThread"].start()
+            logging.info("LIVEVIEW capture feeder started encoder=%s",encoder)
+
         try:
             result,msg=SDP.SDPMessage.new()
             if result!=SDP.SDPResult.OK or SDP.sdp_message_parse_buffer(sdp.encode(),msg)!=SDP.SDPResult.OK:
                 raise ValueError("SDP parse")
             offer=WebRTC.WebRTCSessionDescription.new(WebRTC.WebRTCSDPType.OFFER,msg)
+            if source=="aquarium":
+                transceiver=rtc.emit("get-transceiver",0)
+                if transceiver is None:
+                    raise LiveWireError("live_transceiver_missing")
+                transceiver.set_property("direction",WebRTC.WebRTCRTPTransceiverDirection.SENDONLY)
+                caps=Gst.Caps.from_string(f"application/x-rtp,media=video,encoding-name=H264,payload={pt},clock-rate=90000,packetization-mode=(string)1")
+                transceiver.set_property("codec-preferences",caps)
+                # No input is needed to answer; actual bitstream caps are checked by the parser probe.
             if pipe.set_state(Gst.State.PLAYING)==Gst.StateChangeReturn.FAILURE:
-                raise ValueError("pipeline failed")
+                raise LiveWireError("live_pipeline_start_failed")
             logging.info("LIVEVIEW pipeline started; applying remote SDP")
-            if source=="test":
-                rtc.emit("set-remote-description",offer,promise_for(remote_done))
-            else:
-                capture=LatestFrame(self.runtime,sid,width,height,fps)
-                p["capture"]=capture
-                appsrc=pipe.get_by_name("frames")
-                pay=pipe.get_by_name("pay")
-                parser=pipe.get_by_name("parser")
-                fmtp=next((line for line in sdp.splitlines() if line.startswith(f"a=fmtp:{pt} ")), "")
-                match=re.search(r"profile-level-id\s*=\s*([0-9a-fA-F]{6})",fmtp,re.I)
-                if not match:
-                    raise LiveWireError("live_h264_level_missing")
-                offered_level=int(match.group(1)[4:6],16)
-                encoder_src=pipe.get_by_name("videoencoder").get_static_pad("src")
-                def count_encoded(_pad,_info):
-                    p["encodedFrames"]+=1
-                    return Gst.PadProbeReturn.OK
-                encoder_src.add_probe(Gst.PadProbeType.BUFFER,count_encoded)
-                def pump():
-                    if self.peer is not p:
-                        return False
-                    try:
-                        if time.monotonic()-capture.last_frame>8:
-                            raise LiveWireError("live_capture_frame_timeout")
-                        raw=capture.read()
-                        if raw is not None:
-                            buf=Gst.Buffer.new_allocate(None,len(raw),None)
-                            buf.fill(0,raw)
-                            buf.duration=Gst.SECOND//capture.fps
-                            if appsrc.emit("push-buffer",buf)!=Gst.FlowReturn.OK:
-                                raise LiveWireError("live_appsrc_push")
-                            capture.pushed+=1
-                        # Wait for actual H264 payloader caps (including SPS/profile)
-                        # rather than inventing negotiation parameters.
-                        if not p.get("offerApplied") and p["encodedFrames"]>0 and pay.get_static_pad("src").get_current_caps() is not None:
-                            caps=parser.get_static_pad("src").get_current_caps()
-                            if caps is not None:
-                                st=caps.get_structure(0)
-                                actual_profile=st.get_string("profile")
-                                actual_level=st.get_string("level")
-                                if actual_profile and actual_level:
-                                    if actual_profile!="constrained-baseline":
-                                        raise LiveWireError("live_h264_profile_mismatch")
-                                    levels={"1":10,"1b":9,"1.1":11,"1.2":12,"1.3":13,"2":20,"2.1":21,
-                                            "2.2":22,"3":30,"3.1":31,"3.2":32,"4":40,"4.1":41,"4.2":42,
-                                            "5":50,"5.1":51,"5.2":52}
-                                    if levels.get(actual_level,999)>offered_level:
-                                        raise LiveWireError("live_h264_level_mismatch")
-                                    p["offerApplied"]=True
-                                    logging.info("LIVEVIEW encoded H264 caps verified profile=%s level=%s",actual_profile,actual_level)
-                                    rtc.emit("set-remote-description",offer,promise_for(remote_done))
-                        return True
-                    except Exception as exc:
-                        logging.error("LIVEVIEW capture pump failed type=%s code=%s",type(exc).__name__,getattr(exc,"code","unknown"))
-                        p["pumpSource"]=None
-                        self.close(getattr(exc,"code","capture_failed") if isinstance(exc,LiveWireError) else "capture_failed")
-                        return False
-                p["pumpSource"]=GLib.timeout_add(50,pump)
+            rtc.emit("set-remote-description",offer,promise_for(remote_done))
         except Exception:
-            self.close()
+            self.close("start_failed")
             raise
