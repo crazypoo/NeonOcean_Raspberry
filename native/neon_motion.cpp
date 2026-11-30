@@ -10,6 +10,8 @@
 #include "lifecycle_transactions.h"
 #include "water_state.h"
 #include "resource_cycle.h"
+#include "native_world_state.h"
+#include <godot_cpp/variant/packed_int64_array.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
@@ -25,13 +27,14 @@ using namespace godot;
 class NeonMotionKernel : public RefCounted {
     GDCLASS(NeonMotionKernel,RefCounted)
     neon::Snapshot world;
-    neon::ResidentState residents;
-    neon::StockState stocks;
+    neon::NativeWorldState state_owner;
+    neon::ResidentState &residents=state_owner.ages;
+    neon::StockState &stocks=state_owner.stocks;
     neon::EntityPublication publication;
-    neon::IdentityTransactions identities;
-    neon::VitalState vitals;
-    neon::MaterialState material;
-    neon::WaterState water;
+    neon::IdentityTransactions &identities=state_owner.identities;
+    neon::VitalState &vitals=state_owner.vitals;
+    neon::MaterialState &material=state_owner.material;
+    neon::WaterState &water=state_owner.water;
     neon::NeighborIndex neighbor_index;
     bool indexed_neighbors=true;
     neon::FoodIndex food;
@@ -79,6 +82,11 @@ protected:
         ClassDB::bind_method(D_METHOD("stock_commit","slot","expected","amount","add"),&NeonMotionKernel::stock_commit);
         ClassDB::bind_method(D_METHOD("stock_clear"),&NeonMotionKernel::stock_clear);
         ClassDB::bind_method(D_METHOD("resource_cycle_commit","stocks","nutrients","ledger","parameters","layers"),&NeonMotionKernel::resource_cycle_commit);
+        ClassDB::bind_method(D_METHOD("environment_sync","values"),&NeonMotionKernel::environment_sync);
+        ClassDB::bind_method(D_METHOD("environment_commit","field","expected","value"),&NeonMotionKernel::environment_commit);
+        ClassDB::bind_method(D_METHOD("environment_clear"),&NeonMotionKernel::environment_clear);
+        ClassDB::bind_method(D_METHOD("environment_checkpoint"),&NeonMotionKernel::environment_checkpoint);
+        ClassDB::bind_method(D_METHOD("world_changes","cursor"),&NeonMotionKernel::world_changes);
         ClassDB::bind_method(D_METHOD("water_sync","total","rows"),&NeonMotionKernel::water_sync);
         ClassDB::bind_method(D_METHOD("water_mix","rate"),&NeonMotionKernel::water_mix);
         ClassDB::bind_method(D_METHOD("water_transfer","expected","layer","amount","deposit","external","ledger"),&NeonMotionKernel::water_transfer);
@@ -341,14 +349,22 @@ public:
         out["base"]=delta.base;out["revision"]=delta.revision;out["added"]=added;out["removed"]=removed;out["changed"]=changed;out["rows"]=values;
         return out;
     }
-    bool stock_sync(const PackedFloat64Array &opening){return stocks.sync(opening.ptr(),opening.size());}
+    bool stock_sync(const PackedFloat64Array &opening){
+        neon::NativeWorldState::NumericFence mutation(state_owner);
+        return stocks.sync(opening.ptr(),opening.size());}
     PackedFloat64Array stock_commit(int slot,double expected,double amount,bool add){
+        neon::NativeWorldState::NumericFence mutation(state_owner);
+        
         PackedFloat64Array out;out.resize(2);
         if(!stocks.commit(slot,expected,amount,add,out.ptrw()))return PackedFloat64Array();
         return out;
     }
-    void stock_clear(){stocks.clear();}
+    void stock_clear(){
+        neon::NativeWorldState::NumericFence mutation(state_owner);
+        stocks.clear();}
     PackedFloat64Array digest_water_commit(const String &id,const PackedFloat64Array &opening,const PackedFloat64Array &ledger,double target,double nutrients,int layer){
+        neon::NativeWorldState::NumericFence mutation(state_owner);
+        
         PackedFloat64Array out;if(opening.size()!=6||ledger.size()!=17)return out;
         neon::VitalState::Physiology before{};std::array<double,17> expected{};
         std::copy_n(opening.ptr(),6,before.begin());std::copy_n(ledger.ptr(),17,expected.begin());
@@ -362,6 +378,8 @@ public:
         return out;
     }
     PackedFloat64Array birth_register_commit(const String &child,const PackedFloat64Array &child_row,const PackedStringArray &ids,const PackedFloat64Array &opening,const PackedFloat64Array &ledger,double mass){
+        neon::NativeWorldState::NumericFence mutation(state_owner);
+        
         PackedFloat64Array out;if((child_row.size()!=10&&child_row.size()!=14)||ids.size()>neon::capacity||opening.size()!=ids.size()*4||ledger.size()!=17)return out;
         std::array<std::string,neon::capacity> names{};std::array<double,17> expected{};
         neon::VitalState::Row condition{},motion{};neon::VitalState::Physiology phys{};
@@ -375,6 +393,8 @@ public:
         std::copy(material.values.begin(),material.values.end(),out.ptrw()+ids.size()*5);return out;
     }
     PackedFloat64Array death_remove_commit(const String &id,const PackedFloat64Array &opening,const PackedFloat64Array &ledger,double body,bool removed){
+        neon::NativeWorldState::NumericFence mutation(state_owner);
+        
         PackedFloat64Array out;if(opening.size()!=6||ledger.size()!=17)return out;
         neon::VitalState::Physiology before{};std::array<double,17> expected{};
         std::copy_n(opening.ptr(),6,before.begin());std::copy_n(ledger.ptr(),17,expected.begin());
@@ -383,6 +403,8 @@ public:
         std::copy(material.values.begin(),material.values.end(),out.ptrw());return out;
     }
     PackedFloat64Array fund_birth_commit(const PackedStringArray &ids,const PackedFloat64Array &opening,const PackedFloat64Array &ledger,double mass){
+        neon::NativeWorldState::NumericFence mutation(state_owner);
+        
         PackedFloat64Array out;if(ids.is_empty()||ids.size()>neon::capacity||opening.size()!=ids.size()*4||ledger.size()!=17)return out;
         std::array<std::string,neon::capacity> names{};std::array<double,17> expected{};
         for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
@@ -392,6 +414,8 @@ public:
         std::copy(material.values.begin(),material.values.end(),out.ptrw()+ids.size()*5);return out;
     }
     PackedFloat64Array digest_commit(const String &id,const PackedFloat64Array &opening,const PackedFloat64Array &ledger,double target){
+        neon::NativeWorldState::NumericFence mutation(state_owner);
+        
         PackedFloat64Array out;if(opening.size()!=6||ledger.size()!=17)return out;
         neon::VitalState::Physiology before{};std::array<double,17> expected{};
         std::copy_n(opening.ptr(),6,before.begin());std::copy_n(ledger.ptr(),17,expected.begin());
@@ -403,6 +427,8 @@ public:
         std::copy(material.values.begin(),material.values.end(),p+8);return out;
     }
     PackedFloat64Array drain_commit(const String &id,const PackedFloat64Array &opening,const PackedFloat64Array &ledger,bool removed){
+        neon::NativeWorldState::NumericFence mutation(state_owner);
+        
         PackedFloat64Array out;if(opening.size()!=6||ledger.size()!=17)return out;
         neon::VitalState::Physiology before{};std::array<double,17> expected{};
         std::copy_n(opening.ptr(),6,before.begin());std::copy_n(ledger.ptr(),17,expected.begin());
@@ -411,12 +437,16 @@ public:
         std::copy(material.values.begin(),material.values.end(),out.ptrw());return out;
     }
     PackedFloat64Array nursing_commit(const String &mother,const String &calf,const PackedFloat64Array &opening,double mass,double factor){
+        neon::NativeWorldState::NumericFence mutation(state_owner);
+        
         PackedFloat64Array out;if(opening.size()!=6)return out;
         out.resize(6);
         if(!neon::nursing_transfer(vitals,material,native_id(mother),native_id(calf),opening.ptr(),mass,factor,out.ptrw()))return PackedFloat64Array();
         return out;
     }
     PackedFloat64Array resource_cycle_commit(const PackedFloat64Array &opening,double nutrients,const PackedFloat64Array &ledger,const PackedFloat64Array &parameters,const PackedInt32Array &layers){
+        neon::NativeWorldState::NumericFence mutation(state_owner);
+        
         PackedFloat64Array out;if(opening.size()!=6||ledger.size()!=17||parameters.size()!=6||layers.size()!=2||(parameters[5]!=0&&parameters[5]!=1))return out;
         std::array<double,6> stock_open{};std::array<double,17> ledger_open{};
         std::copy_n(opening.ptr(),6,stock_open.begin());std::copy_n(ledger.ptr(),17,ledger_open.begin());
@@ -431,14 +461,47 @@ public:
         std::copy_n(water.mass.begin(),water.count,p+21);
         std::copy(material.values.begin(),material.values.end(),p+21+water.count);return out;
     }
+    bool environment_sync(const PackedFloat64Array &values){
+        if(!state_owner.environment.sync(values.ptr(),values.size()))return false;
+        state_owner.journal.mark(neon::WorldJournal::full);return true;
+    }
+    double environment_commit(int field,double expected,double value){
+        const double result=state_owner.environment.commit(field,expected,value);
+        if(std::isfinite(result)&&result!=expected)state_owner.journal.mark(neon::WorldJournal::Environment,uint32_t(1)<<field);
+        return result;
+    }
+    void environment_clear(){
+        if(state_owner.environment.ready){
+            state_owner.environment.ready=false;
+            state_owner.journal.mark(neon::WorldJournal::Environment,neon::WorldJournal::full[neon::WorldJournal::Environment]);
+        }
+    }
+    PackedFloat64Array environment_checkpoint()const{
+        PackedFloat64Array out;if(!state_owner.environment.ready)return out;
+        out.resize(6);std::copy(state_owner.environment.values.begin(),state_owner.environment.values.end(),out.ptrw());return out;
+    }
+    PackedInt64Array world_changes(int64_t cursor)const{
+        PackedInt64Array out;neon::WorldJournal::Masks masks{};
+        if(!state_owner.journal.since(cursor,masks))return out;
+        out.resize(1+neon::WorldJournal::Domains);
+        out.set(0,state_owner.journal.revision);
+        for(int i=0;i<neon::WorldJournal::Domains;++i)out.set(i+1,masks[i]);
+        return out;
+    }
     bool water_sync(double total,const PackedFloat64Array &rows){
+        neon::NativeWorldState::NumericFence mutation(state_owner);
+        
         return rows.size()%2==0&&water.sync(total,rows.ptr(),rows.size()/2);
     }
     PackedFloat64Array water_mix(double rate){
+        neon::NativeWorldState::NumericFence mutation(state_owner);
+        
         PackedFloat64Array out;if(!water.mix(rate))return out;
         out.resize(water.count);std::copy_n(water.mass.begin(),water.count,out.ptrw());return out;
     }
     PackedFloat64Array water_transfer(double expected,int layer,double amount,bool deposit,bool external,const PackedFloat64Array &ledger){
+        neon::NativeWorldState::NumericFence mutation(state_owner);
+        
         PackedFloat64Array out;if(ledger.size()!=17)return out;
         out.resize(19+water.count);double actual=0;
         if(!water.transfer(material,expected,layer,amount,deposit,external,ledger.ptr(),actual))return PackedFloat64Array();
@@ -446,9 +509,15 @@ public:
         std::copy_n(water.mass.begin(),water.count,p+2);
         std::copy(material.values.begin(),material.values.end(),p+2+water.count);return out;
     }
-    bool material_sync(const PackedFloat64Array &rows){return material.sync(rows.ptr(),rows.size());}
-    double material_add(int slot,double expected,double amount){return material.add(slot,expected,amount);}
-    void material_clear(){material.clear();}
+    bool material_sync(const PackedFloat64Array &rows){
+        neon::NativeWorldState::NumericFence mutation(state_owner);
+        return material.sync(rows.ptr(),rows.size());}
+    double material_add(int slot,double expected,double amount){
+        neon::NativeWorldState::NumericFence mutation(state_owner);
+        return material.add(slot,expected,amount);}
+    void material_clear(){
+        neon::NativeWorldState::NumericFence mutation(state_owner);
+        material.clear();}
     PackedFloat64Array material_checkpoint()const{
         PackedFloat64Array out;if(!material.ready)return out;
         out.resize(neon::MaterialState::size);std::copy(material.values.begin(),material.values.end(),out.ptrw());return out;
@@ -458,7 +527,9 @@ public:
         std::array<std::string,neon::capacity> names{},changes{};
         for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
         for(int i=0;i<edited.size();++i)changes[i]=native_id(edited[i]);
-        return residents.reconcile(revision,names.data(),ids.size(),changes.data(),rows.ptr(),edited.size());
+        const int64_t updated=residents.reconcile(revision,names.data(),ids.size(),changes.data(),rows.ptr(),edited.size());
+        if(updated>=0)state_owner.journal.mark(neon::WorldJournal::Age,neon::WorldJournal::full[neon::WorldJournal::Age]);
+        return updated;
     }
     int64_t resident_sync(const PackedStringArray &ids,const PackedFloat64Array &rows){
         if(ids.size()>neon::capacity||rows.size()!=ids.size()*4){residents.invalidate();return -1;}
@@ -467,7 +538,9 @@ public:
             auto utf8=ids[i].utf8();
             names[i]=std::string(utf8.get_data(),utf8.length());
         }
-        return residents.sync(names.data(),rows.ptr(),ids.size());
+        const int64_t updated=residents.sync(names.data(),rows.ptr(),ids.size());
+        if(updated>=0)state_owner.journal.mark(neon::WorldJournal::Age,neon::WorldJournal::full[neon::WorldJournal::Age]);
+        return updated;
     }
     PackedFloat64Array resident_age_plan(int64_t revision,double seconds)const{
         PackedFloat64Array out;
@@ -495,6 +568,7 @@ public:
         if(!residents.matches(revision))return out;
         PackedFloat64Array plan;plan.resize(residents.count*6);
         const int64_t next=residents.advance(revision,seconds,plan.ptrw());
+        if(next>=0&&residents.dirty_count>0)state_owner.journal.mark(neon::WorldJournal::Age,3);
         if(next<0)return out;
         out["revision"]=next;out["plan"]=plan;
         return out;
@@ -515,9 +589,11 @@ public:
         if(schema!=1||ids.size()>neon::capacity||rows.size()!=ids.size()*4||slots.size()!=ids.size())return -1;
         std::array<std::string,neon::capacity> names{};
         for(int i=0;i<ids.size();++i){auto utf8=ids[i].utf8();names[i]=std::string(utf8.get_data(),utf8.length());}
-        return residents.restore(names.data(),rows.ptr(),slots.ptr(),ids.size());
+        const int64_t updated=residents.restore(names.data(),rows.ptr(),slots.ptr(),ids.size());
+        if(updated>=0)state_owner.journal.mark(neon::WorldJournal::Age,neon::WorldJournal::full[neon::WorldJournal::Age]);
+        return updated;
     }
-    void resident_clear(){residents.clear();}
+    void resident_clear(){residents.clear();state_owner.journal.mark(neon::WorldJournal::Age,neon::WorldJournal::full[neon::WorldJournal::Age]);}
     PackedFloat64Array age_batch(const PackedFloat64Array &rows,double biological_seconds)const{
         PackedFloat64Array out;
         if(rows.size()%4!=0||rows.size()/4>neon::capacity||!std::isfinite(biological_seconds)||biological_seconds<=0)return out;

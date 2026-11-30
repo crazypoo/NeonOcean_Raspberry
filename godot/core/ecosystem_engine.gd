@@ -147,13 +147,27 @@ var hunt_targets: Dictionary = {}
 var pack_targets: Dictionary = {}
 var guard_targets: Dictionary = {}
 var detritus: Array[Dictionary] = []
-var oxygen: float = 90.0
-var quality: float = 95.0
+# Native owner writes; backing values remain the compatible synchronous read view.
+var environment_kernel=null
+var oxygen: float = 90.0:
+	set(value):
+		oxygen=commit_environment(0,oxygen,value)
+var quality: float = 95.0:
+	set(value):
+		quality=commit_environment(1,quality,value)
 var nutrients: float = 12.0
-var temperature: float = 24.0
-var salinity: float = 35.0
-var aeration: float = 0.7
-var light: float = 0.8
+var temperature: float = 24.0:
+	set(value):
+		temperature=commit_environment(2,temperature,value)
+var salinity: float = 35.0:
+	set(value):
+		salinity=commit_environment(3,salinity,value)
+var aeration: float = 0.7:
+	set(value):
+		aeration=commit_environment(4,aeration,value)
+var light: float = 0.8:
+	set(value):
+		light=commit_environment(5,light,value)
 var captures: int = 0
 var cooperative_captures: int = 0
 var scavenged: float = 0.0
@@ -164,7 +178,35 @@ var territory_enabled: bool = true
 var symbiosis_enabled: bool = true
 var environment_enabled: bool = true
 
+func bind_native_environment(motion) -> void:
+	environment_kernel=null
+	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="0" or not motion.active():
+		return
+	var kernel=motion.kernel
+	for method in ["environment_sync","environment_commit","environment_clear","environment_checkpoint"]:
+		if not kernel.has_method(method):
+			return
+	if kernel.environment_sync(PackedFloat64Array([oxygen,quality,temperature,salinity,aeration,light])):
+		environment_kernel=kernel
+
+func commit_environment(field:int,before:float,value:float) -> float:
+	if environment_kernel!=null:
+		var committed:float=environment_kernel.environment_commit(field,before,value)
+		if is_finite(committed):
+			return committed
+		environment_kernel.environment_clear()
+		environment_kernel=null
+	return value
+
+func environment_checkpoint() -> PackedFloat64Array:
+	if environment_kernel!=null:
+		var rows:PackedFloat64Array=environment_kernel.environment_checkpoint()
+		if rows.size()==6:
+			return rows
+	return PackedFloat64Array([oxygen,quality,temperature,salinity,aeration,light])
+
 func reset() -> void:
+	environment_kernel=null
 	mixing_policy="strict"
 	biome_id=""
 	habitat.clear()

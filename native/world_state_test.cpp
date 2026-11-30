@@ -1,0 +1,26 @@
+#include "native_world_state.h"
+#include <cassert>
+int main(){
+  neon::NativeWorldState world;
+  using J=neon::WorldJournal;
+  J::Masks masks{};
+  double env[]={90,95,24,35,.7,.8};
+  double stocks[]={650,360,300,400,250,220};
+  double ledger[17]{};
+  double layers[]={4,.5,8,.5};
+  {neon::NativeWorldState::NumericFence f(world);assert(world.environment.sync(env,6)&&world.stocks.sync(stocks,6)&&world.material.sync(ledger,17)&&world.water.sync(12,layers,2));}
+  auto initial=world.journal.revision;
+  assert(initial==1&&world.journal.since(-1,masks)&&masks==J::full);
+  {neon::NativeWorldState::NumericFence f(world);assert(world.environment.commit(2,24,-1)==-1);assert(std::isnan(world.environment.commit(0,90,101)));}
+  auto second=world.journal.revision;
+  assert(second==initial+1&&world.journal.since(initial,masks)&&masks[J::Environment]==4&&masks[J::Material]==0);
+  {neon::NativeWorldState::NumericFence f(world);double transferred=0;assert(world.water.transfer(world.material,12,0,100,true,false,world.material.values.data(),transferred));double out[2]{};assert(world.stocks.commit(0,650,10,false,out));}
+  auto third=world.journal.revision;
+  assert(third==second+1&&world.journal.since(second,masks)&&masks[J::Water]==5&&masks[J::Material]==128&&masks[J::Stock]==1);
+  assert(world.journal.since(initial,masks)&&masks[J::Environment]==4&&masks[J::Water]==5);
+  assert(world.journal.since(third,masks)&&masks==J::Masks{});
+  {neon::NativeWorldState::NumericFence f(world);assert(std::isnan(world.environment.commit(0,89,80)));}
+  assert(world.journal.revision==third);
+  world.journal.mark(J::Age,3);assert(world.journal.since(third,masks)&&masks[J::Age]==3);
+  assert(!world.journal.since(world.journal.revision+1,masks));
+}

@@ -20,6 +20,8 @@ var entity_ids:=PackedStringArray()
 var entity_input:=PackedFloat64Array()
 var entity_ages:=PackedFloat64Array()
 var entity_changes:Dictionary={}
+var journal_kernel=null
+var journal_generation:int=0
 
 func start(simulation) -> void:
 	sim=simulation
@@ -156,6 +158,27 @@ func consume_entity_delta(delta:Dictionary) -> bool:
 
 func snapshot(reuse: Dictionary={}) -> Dictionary:
 	var native_publication:=publish_entities()
+	var kernel=sim.ecology.environment_kernel
+	if kernel!=journal_kernel:
+		journal_kernel=kernel
+		journal_generation+=1
+	var journal:=PackedInt64Array()
+	if kernel!=null and kernel.has_method("world_changes"):
+		var cursor:int=int(reuse.get("worldRevision",-1)) if int(reuse.get("worldJournalGeneration",-1))==journal_generation else -1
+		journal=kernel.world_changes(cursor)
+	var oxygen:float=sim.ecology.oxygen
+	var quality:float=sim.ecology.quality
+	if journal.size()==6:
+		if (journal[1]&3)==0 and reuse.has("ecology") and reuse.ecology.has("oxygen") and reuse.ecology.has("quality"):
+			oxygen=float(reuse.ecology.oxygen)
+			quality=float(reuse.ecology.quality)
+		else:
+			var environment:PackedFloat64Array=sim.ecology.environment_checkpoint()
+			oxygen=environment[0]
+			quality=environment[1]
+	reuse["worldRevision"]=journal[0] if journal.size()==6 else -1
+	reuse["worldJournalGeneration"]=journal_generation
+	reuse["worldFieldMasks"]=Array(journal.slice(1)) if journal.size()==6 else []
 	var creatures: Array[Dictionary]=[]
 	if reuse.has("creatures"):
 		creatures=reuse.creatures
@@ -194,7 +217,7 @@ func snapshot(reuse: Dictionary={}) -> Dictionary:
 		creatures[i]=d
 	reuse.merge({"entityPublication":entity_changes.duplicate(true),"creatures":creatures,"foods":sim.foods.duplicate(true),"consumed":sim.consumed,"visible":sim.visible_count(),
 		"life":{"clock":sim.life.clock,"breeding_enabled":sim.life.breeding_enabled,"pairs":sim.life.pairs.duplicate(true),"broods":sim.life.broods.duplicate(true),"mode":sim.life.mode,"time_scale":sim.life.time_scale,"births":sim.life.births,"deaths":sim.life.deaths,"mutations":sim.life.mutations},
-		"ecology":{"regional_environment":sim.ecology.habitat.summary(),"predation_enabled":sim.ecology.predation_enabled,"balance_flags":sim.ecology.balance.flags(),"combat":{"intensity":sim.ecology.combat.intensity,"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"territory_enabled":sim.ecology.territory_enabled,"detritus":sim.ecology.detritus.duplicate(true),"oxygen":sim.ecology.oxygen,"quality":sim.ecology.quality,"nutrients":sim.ecology.nutrients,"captures":sim.ecology.captures,"relation_count":sim.ecology.social.relations.size(),"territory":{"sites":sim.ecology.territory.sites.duplicate(true),"contests":sim.ecology.territory.contests.duplicate(true),"clashes":sim.ecology.territory.clashes}},
+		"ecology":{"regional_environment":sim.ecology.habitat.summary(),"predation_enabled":sim.ecology.predation_enabled,"balance_flags":sim.ecology.balance.flags(),"combat":{"intensity":sim.ecology.combat.intensity,"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"territory_enabled":sim.ecology.territory_enabled,"detritus":sim.ecology.detritus.duplicate(true),"oxygen":oxygen,"quality":quality,"nutrients":sim.ecology.nutrients,"captures":sim.ecology.captures,"relation_count":sim.ecology.social.relations.size(),"territory":{"sites":sim.ecology.territory.sites.duplicate(true),"contests":sim.ecology.territory.contests.duplicate(true),"clashes":sim.ecology.territory.clashes}},
 		"extended_backend":sim.extended_backend,"native_backend":sim.native_backend,"snapshot_us":sim.snapshot_us,"food_index_us":sim.food_index_us,"behavior_us":sim.behavior_us,"integration_us":sim.integration_us,"native_us":sim.native_us,"native_batch_calls":sim.native_batch_calls,"native_scalar_calls":sim.native_scalar_calls,"indexed_neighbors_used":sim.indexed_neighbors_used,"exact_neighbors_used":sim.exact_neighbors_used,"indexed_neighbors_enabled":sim.native_motion.indexed_enabled,"tick_us":sim.tick_us,"movement_us":sim.movement_us,"ecology_us":sim.ecology_us,"life_us":sim.life_us,"parallel_neighbors":false,"decision_interval":sim.decision_interval,"food_query_us":sim.food_query_us,"pursuit_us":sim.pursuit_us,"neighbor_solver":{"worker_us":sim.neighbor_solver.worker_us,"evaluated":sim.neighbor_solver.evaluated}},true)
 	return reuse
 

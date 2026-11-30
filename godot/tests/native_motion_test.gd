@@ -348,6 +348,12 @@ func verify_resident_state(sim) -> bool:
 	if sim.vitals_kernel==null or sim.creatures.is_empty():
 		return false
 	var kernel=sim.vitals_kernel
+	if kernel.has_method("environment_checkpoint"):
+		if sim.ecology.environment_kernel!=kernel:
+			return false
+		var environment:PackedFloat64Array=kernel.environment_checkpoint()
+		if environment!=PackedFloat64Array([sim.ecology.oxygen,sim.ecology.quality,sim.ecology.temperature,sim.ecology.salinity,sim.ecology.aeration,sim.ecology.light]):
+			return false
 	var expect_motion:bool=sim.native_motion.extended() and not sim.parallel_neighbors and OS.get_environment("NEONOCEAN_NATIVE_COMPACT")!="0" and kernel.has_method("resident_integrate")
 	if expect_motion and not sim.resident_motion_enabled:
 		return false
@@ -422,6 +428,15 @@ func lifecycle_resource_case() -> bool:
 	if not sim.setup(19,false):
 		return false
 	var balance=sim.ecology.balance
+	if sim.ecology.environment_kernel!=null and sim.ecology.environment_kernel.has_method("world_changes"):
+		var journal_kernel=sim.ecology.environment_kernel
+		var first:PackedInt64Array=journal_kernel.world_changes(-1)
+		if first.size()!=6:
+			return false
+		sim.ecology.temperature=25.0
+		var after:PackedInt64Array=journal_kernel.world_changes(first[0])
+		if after.size()!=6 or after[1]!=4 or journal_kernel.world_changes(first[0])!=after:
+			return false
 	if not balance.native_lifecycle_available(sim,"birth_register_commit"):
 		return false
 	var spec:Dictionary=sim.bundled_region_specs["neon_fish"]

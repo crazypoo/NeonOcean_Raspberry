@@ -107,6 +107,7 @@ func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
 	ecology.reset()
 	ecology.balance.bind_native_stocks(native_motion)
 	ecology.habitat.column.bind_native(native_motion,ecology.nutrients)
+	ecology.bind_native_environment(native_motion)
 	creatures.clear()
 	bind_native_membership()
 	bind_native_vitals()
@@ -240,10 +241,12 @@ func _spawn_individual(spec: Dictionary, pos: Vector2, dir: float, parents: Arra
 func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[],genome:Dictionary={},generation:int=0,immigrant:bool=false) -> Dictionary:
 	if immigrant and not parents.is_empty():
 		return {}
+	var old_world_rng:int=rng.state
 	var c := {"id": next_id, "spec": spec, "pos": pos, "vel": Vector2.ZERO if Behavior.ANCHORED.has(spec.shape) else Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 82.0, "last_expression": -10.0, "offscreen_dt": 0.0, "last_action": -100.0, "action": "cruise"}
 	var native_registered:=false
 	if life.mode=="natural" and not parents.is_empty():
 		if genome.is_empty():
+			rng.state=old_world_rng
 			return {}
 		var prospective:Dictionary={"spec":spec,"stage":"juvenile","genome":genome}
 		var cost:=Ecology.Balance.structural_mass(prospective)
@@ -255,10 +258,12 @@ func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[]
 			c.body_growth_target=0.35
 			if not ecology.balance.fund_birth(self,parents,cost,c):
 				life.rng.state=old_life_rng
+				rng.state=old_world_rng
 				return {}
 			native_registered=true
 		else:
 			if not ecology.balance.fund_birth(self,parents,cost):
+				rng.state=old_world_rng
 				return {}
 	next_id += 1
 	if native_registered:
@@ -289,11 +294,16 @@ func spawn_child(spec: Dictionary, origin: Vector2, parents: Array, genome: Dict
 			return {}
 		if ecology.habitat.active() and not custom_habitat_allows(current):
 			return {}
+	var birth_rng:int=rng.state
 	var bounds: Vector2 = Behavior.bounds(current.shape)
 	var pos := Vector2(clampf(origin.x+rng.randf_range(-18,18),bounds.x,bounds.y),clampf(origin.y+rng.randf_range(-8,8),float(current.min_y),float(current.max_y)))
 	if ecology.habitat.active() and habitat_spawn_layer(current,pos.y,false,true).is_empty():
+		rng.state=birth_rng
 		return {} # keep the reserved brood pending, never fabricate a safe birth
-	return _spawn_individual(current,pos,1.0,parents,genome,generation,true)
+	var child:=_spawn_individual(current,pos,1.0,parents,genome,generation,true)
+	if child.is_empty():
+		rng.state=birth_rng
+	return child
 
 
 func apply_installed_species(specs: Dictionary) -> void:
