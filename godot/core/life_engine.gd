@@ -264,6 +264,8 @@ const REPRODUCTION := {
 	"marine_dinoflagellates":["bud","water",1,2,0.2,false,false]
 }
 const START_COOLDOWN := 60.0
+# Gameplay rescue window in simulation-clock seconds, not biological gestation.
+const BROOD_BLOCK_LIMIT := 7.0*86400.0
 # User policy is stored separately from world schema; 0 calm, 1 standard, 2 active.
 var activity: int=1
 var breeding_rate: int=1
@@ -626,14 +628,56 @@ func inherit(a: Dictionary, b: Dictionary) -> Dictionary:
 func eligible(c: Dictionary) -> bool:
 	return not (single_episode(c) and bool(c.get("reproduction_completed",false))) and c.stage == "adult" and float(c.health)>=(65.0 if mode=="pet" else 75.0) and float(c.satiety)>=(58.0 if mode=="pet" else 70.0) and float(c.energy)>=50.0 and float(c.stress)<60.0 and clock>=float(c.cooldown_until) and clock>=float(c.get("reproductive_ready_at",0.0)) and float(c.age_seconds)>=float(c.get("breeding_age_until",0.0)) and not c.brooding and c.partner_uuid=="" and c.action not in ["escape","retreat","challenge","surface","defend","intervene","combat_retreat","combat_rest"]
 
+# Known ancestors through grandparents, including half relatives. Missing
+# archived ancestry is unknown, not evidence of real genetic unrelatedness.
+func close_ancestors(c:Dictionary) -> Dictionary:
+	var result:Dictionary={}
+	for parent in c.parents:
+		result[parent]=true
+		for grandparent in lineage.get(parent,{}).get("parents",[]):
+			result[grandparent]=true
+	return result
+
 func unrelated(a: Dictionary, b: Dictionary) -> bool:
-	# Block parent/child and siblings (including half siblings); deeper genealogy retained.
-	if a.parents.has(b.uuid) or b.parents.has(a.uuid):
+	if a.uuid==b.uuid:
 		return false
-	for parent in a.parents:
-		if b.parents.has(parent):
+	var aa:=close_ancestors(a)
+	var bb:=close_ancestors(b)
+	if aa.has(b.uuid) or bb.has(a.uuid):
+		return false
+	for ancestor in aa:
+		if bb.has(ancestor):
 			return false
 	return true
+
+# Record a loss explicitly even when the carrier has died or been removed.
+# These are unmaterialized offspring reservations, not living body mass.
+func lose_brood(sim,brood:Dictionary,carrier:Dictionary,reason:String) -> void:
+	if not carrier.is_empty():
+		carrier.brooding=false
+	var subject:Dictionary=carrier if not carrier.is_empty() else {"id":0,"uuid":brood.carrier,"pos":brood.pos}
+	emit(sim,"creature.life.brood_loss",subject,"Brood lost",{"parents":brood.parents.duplicate(),"count":int(brood.count),"speciesId":brood.spec.id,"cause":reason})
+
+func defer_brood(sim,brood:Dictionary,carrier:Dictionary,pending:Array[Dictionary],reason:String) -> void:
+	if not brood.has("blocked_since"):
+		brood.blocked_since=clock
+		brood.blocked_reason=reason
+		var subject:Dictionary=carrier if not carrier.is_empty() else {"id":0,"uuid":brood.carrier,"pos":brood.pos}
+		emit(sim,"creature.life.brood_wait",subject,"Waiting",{"count":int(brood.count),"cause":reason})
+	else:
+		brood.blocked_reason=reason
+	if clock-float(brood.blocked_since)>=BROOD_BLOCK_LIMIT:
+		lose_brood(sim,brood,carrier,reason)
+	else:
+		pending.append(brood)
+
+func clear_brood_wait(sim,brood:Dictionary,carrier:Dictionary) -> void:
+	if not brood.has("blocked_since"):
+		return
+	brood.erase("blocked_since")
+	brood.erase("blocked_reason")
+	var subject:Dictionary=carrier if not carrier.is_empty() else {"id":0,"uuid":brood.carrier,"pos":brood.pos}
+	emit(sim,"creature.life.brood_recovered",subject,"Conditions restored",{"count":int(brood.count)})
 
 func tick(sim, dt: float) -> void:
 	if mode == "view":
@@ -807,18 +851,21 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 		if dead.has(brood.carrier):
 			carrier={}
 		if brood.kind in ["live","male_brood"] and carrier.is_empty():
+			lose_brood(sim,brood,carrier,"carrier_lost")
 			continue
 		var nursery:String=str(brood.get("nursery",""))
 		if nursery!="" and brood.kind=="egg" and not bool(brood.get("laid",false)):
 			if carrier.is_empty():
+				lose_brood(sim,brood,carrier,"carrier_lost_before_laying")
 				continue
 			if not sim.ecology.environment_enabled or not sim.ecology.habitat.at_nursery(carrier,nursery):
-				pending.append(brood)
+				defer_brood(sim,brood,carrier,pending,"nursery_unavailable")
 				continue
+			clear_brood_wait(sim,brood,carrier)
 			brood.laid=true
 			brood.pos=sim.ecology.habitat.nursery_target(nursery)
 		if nursery!="" and brood.kind=="egg" and (not sim.ecology.environment_enabled or not sim.ecology.habitat.nursery_for(brood.spec,nursery)):
-			pending.append(brood)
+			defer_brood(sim,brood,carrier,pending,"nursery_unavailable")
 			continue
 		if not carrier.is_empty() and brood.kind in ["live","male_brood"]:
 			brood.pos = carrier.pos
@@ -831,10 +878,11 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 		# Breeding setting stops new conceptions, not existing pregnancies.
 		# View mode freezes the entire biological clock before reaching this.
 		if not ready_to_birth:
+			clear_brood_wait(sim,brood,carrier)
 			pending.append(brood)
 			continue
 		if nursery!="" and (not sim.ecology.environment_enabled or not sim.ecology.habitat.nursery_for(brood.spec,nursery) or (brood.kind!="egg" and not sim.ecology.habitat.at_nursery(carrier,nursery))):
-			pending.append(brood)
+			defer_brood(sim,brood,carrier,pending,"nursery_unavailable")
 			continue
 		if nursery!="":
 			brood.pos=sim.ecology.habitat.nursery_target(nursery)
@@ -852,9 +900,13 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 		# Do not discard reserved offspring on an unexpected capacity failure.
 		brood.count=int(brood.count)-delivered
 		if int(brood.count)>0:
-			pending.append(brood)
-		elif not carrier.is_empty():
-			carrier.brooding=false
+			if delivered>0:
+				clear_brood_wait(sim,brood,carrier)
+			defer_brood(sim,brood,carrier,pending,"birth_resources_or_placement")
+		else:
+			clear_brood_wait(sim,brood,carrier)
+			if not carrier.is_empty():
+				carrier.brooding=false
 	broods = pending
 	# Remove each resolved reservation before creating its brood; other pairs
 	# retain their own slots, including when the aquarium is at capacity.
