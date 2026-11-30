@@ -59,6 +59,12 @@ int main(){
       V query{float(i*47%1280),float(i*23%720)};
       assert(f.nearest(query,mask,true)==f.nearest(query,mask,false));
   }
+  auto a=advance_age(999,42,1000,10000,1);
+  assert(a.age==1000&&a.companion==43&&a.previous_growth==3&&a.stage==1&&a.growth==1&&!a.old);
+  a=advance_age(7999,1e12,1000,10000,1);
+  assert(a.age==8000&&a.companion==1e12&&a.stage==2&&a.growth==2&&!a.old);
+  a=advance_age(9999999999.5,0,1000,1e10,.5);
+  assert(a.age==1e10&&a.old&&a.stage==2);
   for(int i=0;i<26;++i){auto v=desired(i,80,2,1,4);assert(std::isfinite(v.x)&&std::isfinite(v.y));}
   assert(desired(coral,80,2,1,4).x==0);
   std::puts("native scalar/SIMD kernel: PASS");

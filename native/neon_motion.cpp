@@ -26,6 +26,7 @@ protected:
         ClassDB::bind_method(D_METHOD("set_indexed_neighbors","enabled"),&NeonMotionKernel::set_indexed_neighbors);
         ClassDB::bind_method(D_METHOD("api_version"),&NeonMotionKernel::api_version);
         ClassDB::bind_method(D_METHOD("backend"),&NeonMotionKernel::backend);
+        ClassDB::bind_method(D_METHOD("age_batch","rows","biological_seconds"),&NeonMotionKernel::age_batch);
         ClassDB::bind_method(D_METHOD("desired_batch","shapes","speeds","phases","dirs","now"),&NeonMotionKernel::desired_batch);
         ClassDB::bind_method(D_METHOD("neighbor_exact_batch","positions","velocities","shapes","species","flags","previous","offsets","entries"),&NeonMotionKernel::neighbor_exact_batch);
         ClassDB::bind_method(D_METHOD("neighbor_batch","positions","velocities","shapes","species","diets","flags","previous"),&NeonMotionKernel::neighbor_batch);
@@ -72,6 +73,25 @@ public:
 #else
         return "native-scalar";
 #endif
+    }
+    PackedFloat64Array age_batch(const PackedFloat64Array &rows,double biological_seconds)const{
+        PackedFloat64Array out;
+        if(rows.size()%4!=0||rows.size()/4>neon::capacity||!std::isfinite(biological_seconds)||biological_seconds<=0)return out;
+        const int n=rows.size()/4;
+        for(int i=0;i<n;++i){
+            const int k=i*4;
+            for(int j=0;j<4;++j)if(!std::isfinite(rows[k+j])||rows[k+j]<0)return out;
+            if(rows[k+2]<=0||rows[k+3]<=0||!std::isfinite(rows[k]+biological_seconds))return out;
+        }
+        out.resize(n*6);
+        auto *p=out.ptrw();
+        for(int i=0;i<n;++i){
+            const int k=i*4;
+            auto step=neon::advance_age(rows[k],rows[k+1],rows[k+2],rows[k+3],biological_seconds);
+            p[i*6]=step.age;p[i*6+1]=step.companion;p[i*6+2]=step.stage;
+            p[i*6+3]=step.previous_growth;p[i*6+4]=step.growth;p[i*6+5]=step.old?1:0;
+        }
+        return out;
     }
     PackedVector2Array desired_batch(const PackedInt32Array &shapes,const PackedFloat64Array &speeds,const PackedFloat64Array &phases,const PackedFloat64Array &dirs,double now){
         PackedVector2Array out;

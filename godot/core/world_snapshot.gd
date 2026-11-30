@@ -237,6 +237,7 @@ static func adopt(sim,candidate) -> void:
 	sim.previous_signature.clear()
 	sim.decision_ids.clear()
 	sim.pursuit_cache.clear()
+	sim.uuid_rows.clear()
 	sim.static_profiles.clear()
 	sim.habitat_refuges.clear()
 	sim.previous_flags.clear()

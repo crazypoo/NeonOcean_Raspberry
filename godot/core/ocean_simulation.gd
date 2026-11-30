@@ -37,6 +37,8 @@ var decision_ids: Array=[]
 var food_by_kind: Dictionary={}
 var food_kind_grids: Dictionary={}
 var pursuit_cache: Dictionary={}
+# Snapshot-local rows resolve durable UUIDs. Never store a mutable row as identity.
+var uuid_rows: Dictionary={}
 # Ephemeral, bounded by live individuals; recalculated on ecology cadence.
 var habitat_refuges:Dictionary={}
 var native_food_positions:=PackedVector2Array()
@@ -109,6 +111,7 @@ func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
 	previous_signature.clear()
 	decision_ids.clear()
 	pursuit_cache.clear()
+	uuid_rows.clear()
 	habitat_refuges.clear()
 	decision_tick=0
 	elapsed = 0.0
@@ -777,6 +780,7 @@ func tick(dt: float = STEP) -> void:
 	positions.clear()
 	velocities.clear()
 	live.clear()
+	uuid_rows.clear()
 	shapes.clear()
 	species_ids.clear()
 	shape_diets.clear()
@@ -810,6 +814,7 @@ func tick(dt: float = STEP) -> void:
 		positions.append(c.pos)
 		velocities.append(c.vel)
 		live[c.uuid] = c
+		uuid_rows[c.uuid]=i
 		var shape: String=c.spec.shape
 		shapes.append(shape)
 		species_ids.append(c.spec.id)
@@ -964,7 +969,8 @@ func tick(dt: float = STEP) -> void:
 				c.action="pursuit"
 			elif shape!="orca":
 				var pursuit_started:=Time.get_ticks_usec()
-				var target_index: int=int(pursuit_cache.get(c.uuid,-1))
+				var target_uuid: String=str(pursuit_cache.get(c.uuid,""))
+				var target_index: int=int(uuid_rows.get(target_uuid,-1))
 				if invalidated or (decision_tick+index)%decision_interval==0 or (target_index>=0 and (target_index>=positions.size() or p.distance_squared_to(positions[target_index])>=32400.0)):
 					var closest:=32400.0
 					target_index=-1
@@ -979,7 +985,7 @@ func tick(dt: float = STEP) -> void:
 							if dist<closest:
 								closest=dist
 								target_index=j
-					pursuit_cache[c.uuid]=target_index
+					pursuit_cache[c.uuid]=str(creatures[target_index].uuid) if target_index>=0 else ""
 				if target_index>=0 and target_index<creatures.size() and float(creatures[target_index].health)>0.0 and ecology.eligible_encounter(c,creatures[target_index]) and ecology.combat.can_target(c,creatures[target_index],live):
 					desired=(positions[target_index]-p).normalized()*speed*1.3
 					c.action="pursuit"

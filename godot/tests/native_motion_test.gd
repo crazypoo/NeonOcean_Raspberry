@@ -133,6 +133,16 @@ func _initialize() -> void:
 				push_error("exact native cohort mismatch")
 				quit(1)
 				return
+	if native.kernel.has_method("age_batch"):
+		var ages: PackedFloat64Array=native.kernel.age_batch(PackedFloat64Array([999.0,42.0,1000.0,10000.0,9999999999.5,0.0,1000.0,10000000000.0]),1.0)
+		if ages.size()!=12 or ages[0]!=1000.0 or ages[1]!=43.0 or ages[2]!=1.0 or ages[3]!=3.0 or ages[6]!=10000000000.5 or ages[11]!=1.0:
+			push_error("native age precision or phase mismatch")
+			quit(1)
+			return
+		if not native.kernel.age_batch(PackedFloat64Array([1.0,0.0,0.0,100.0]),1.0).is_empty():
+			push_error("invalid age row accepted")
+			quit(1)
+			return
 	if native.kernel.desired_batch(shapes,PackedFloat64Array(),phases,dirs,3.1).size()!=0:
 		push_error("malformed native arrays not rejected")
 		quit(1)

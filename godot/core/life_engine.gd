@@ -831,6 +831,25 @@ func death_reason(c: Dictionary,old: bool,eco) -> String:
 		return "water_quality"
 	return "health"
 
+const NATIVE_AGE_PHASES := ["juvenile","adult","elder","subadult"]
+var native_age_rows:=PackedFloat64Array()
+
+# Pure numerical batch, deliberately opt-in pending full natural-life parity.
+# The script still owns all state writes, death order, genetics and ledger.
+func age_plan(sim,biological_seconds:float) -> PackedFloat64Array:
+	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")!="1" or not sim.native_motion.active() or not sim.native_motion.kernel.has_method("age_batch"):
+		return PackedFloat64Array()
+	native_age_rows.resize(sim.creatures.size()*4)
+	for i in range(sim.creatures.size()):
+		var c: Dictionary=sim.creatures[i]
+		var p:=profile(c)
+		native_age_rows[i*4]=float(c.age_seconds)
+		native_age_rows[i*4+1]=float(c.get("companion_seconds",0.0))
+		native_age_rows[i*4+2]=float(p[1])
+		native_age_rows[i*4+3]=Balance.lifespan(c,float(p[2]))
+	var result: PackedFloat64Array=sim.native_motion.kernel.age_batch(native_age_rows,biological_seconds)
+	return result if result.size()==sim.creatures.size()*6 else PackedFloat64Array()
+
 func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) -> void:
 	if mode == "view" or not is_finite(biological_seconds) or biological_seconds<=0.0:
 		return
@@ -839,14 +858,27 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 	var by_id: Dictionary = {}
 	var dead: Array[String] = []
 	var groups: Dictionary = {}
+	var age_rows:=age_plan(sim,biological_seconds)
+	var age_index:=-1
 	for c in sim.creatures:
+		age_index+=1
 		by_id[c.uuid] = c
 		var p := profile(c)
-		c.companion_seconds=minf(1e12,float(c.get("companion_seconds",0.0))+1.0)
-		var previous_growth:=growth_stage(c)
-		c.age_seconds += biological_seconds
-		var age: float = c.age_seconds
 		var lifespan: float=Balance.lifespan(c,float(p[2]))
+		var native_row: bool=age_rows.size()>age_index*6+5 and native_age_rows[age_index*4]==float(c.age_seconds) and native_age_rows[age_index*4+1]==float(c.get("companion_seconds",0.0)) and native_age_rows[age_index*4+2]==float(p[1]) and native_age_rows[age_index*4+3]==lifespan
+		var previous_growth: String
+		var next_stage: String
+		if native_row:
+			previous_growth=NATIVE_AGE_PHASES[int(age_rows[age_index*6+3])]
+			c.companion_seconds=age_rows[age_index*6+1]
+			c.age_seconds=age_rows[age_index*6]
+			next_stage=NATIVE_AGE_PHASES[int(age_rows[age_index*6+2])]
+		else:
+			c.companion_seconds=minf(1e12,float(c.get("companion_seconds",0.0))+1.0)
+			previous_growth=growth_stage(c)
+			c.age_seconds += biological_seconds
+			next_stage="juvenile" if float(c.age_seconds)<float(p[1]) else ("elder" if float(c.age_seconds)>=lifespan*0.8 else "adult")
+		var age: float = c.age_seconds
 		if natural_death and not c.protected and (age>=lifespan or float(c.health)<=0.0):
 			dead.append(c.uuid)
 			record_death(sim,c,death_reason(c,age>=lifespan,sim.ecology))
@@ -854,11 +886,11 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 		# Freeze legacy mass before a stage change; actual tissue is resource-funded.
 		if not c.has("structural_mass"):
 			c.structural_mass=Balance.structural_mass(c)
-		c.stage = "juvenile" if age<float(p[1]) else ("elder" if age>=lifespan*0.8 else "adult")
+		c.stage = next_stage
 		c.body_growth_target=minf(0.85 if c.stage=="elder" else 1.0,size_factor(c)/maxf(0.001,float(c.genome.size)))
 		if mode=="natural":
 			sim.ecology.balance.reduce_body(c,sim.ecology)
-		var growth:=growth_stage(c)
+		var growth: String=NATIVE_AGE_PHASES[int(age_rows[age_index*6+4])] if native_row else growth_stage(c)
 		c.growth_phase=growth
 		if growth!=previous_growth:
 			emit(sim,"creature.life.milestone",c,"Growth",{"stage":growth})

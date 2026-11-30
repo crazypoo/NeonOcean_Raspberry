@@ -92,6 +92,17 @@ inline bool decode_exact_row(const Snapshot &s,const int32_t *entries,int count,
     }
     return true;
 }
+// Double precision is required: biological ages can be billions of seconds.
+// Stage codes: juvenile=0, adult=1, elder=2, subadult=3 (growth only).
+struct AgeStep {double age,companion;int stage,previous_growth,growth;bool old;};
+inline int growth_phase(double age,double maturity,double lifespan){
+    return age>=lifespan*.8?2:age>=maturity?1:age>=maturity*.5?3:0;
+}
+inline AgeStep advance_age(double age,double companion,double maturity,double lifespan,double dt){
+    double next=age+dt;
+    return {next,std::min(1e12,companion+1.0),next<maturity?0:next>=lifespan*.8?2:1,
+            growth_phase(age,maturity,lifespan),growth_phase(next,maturity,lifespan),next>=lifespan};
+}
 // A single resource claim is authoritative only in the script transaction;
 // the native pool mirrors sequential consumption and never creates food.
 struct FoodIndex {
