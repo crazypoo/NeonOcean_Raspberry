@@ -3,6 +3,28 @@ const Ledger=preload("res://core/body_shadow_ledger.gd")
 const Balance=preload("res://core/ecobalance.gd")
 const Eco=preload("res://core/ecosystem_engine.gd")
 const Sim=preload("res://core/ocean_simulation.gd")
+# Cross-wire contract: the iOS client independently reconciles these fields.
+func companion_ledgers_agree(balance,creatures:Array,nutrients:float,waste:float,gate:Dictionary) -> bool:
+	var shadow:Dictionary=balance.six_pool_summary(creatures,nutrients,waste)
+	var body:Dictionary=balance.body_shadow.summary(balance.structural_total(creatures))
+	var five:Dictionary=balance.material.summary(creatures,nutrients,balance.stock_total(),waste)
+	var pairs:Array=[
+		[gate.opening,shadow.opening],[gate.current,shadow.current],
+		[gate.unclassifiedGrowth,shadow.unclassifiedGrowth],
+		[gate.unclassifiedShrinkage,shadow.unclassifiedShrinkage],
+		[gate.transferMismatch,shadow.transferMismatch],
+		[gate.input,float(shadow.input)-float(shadow.unclassifiedGrowth)],
+		[shadow.deathExport,float(gate.unclassifiedDeath)+float(gate.explicitDeathExport)],
+		[gate.output,float(shadow.output)-float(shadow.unclassifiedShrinkage)-float(gate.unclassifiedDeath)],
+		[gate.bodyResidual,body.residual],
+		[gate.opening,float(body.opening)+float(five.totalOpening)],
+		[gate.current,float(body.current)+float(five.totalCurrent)]]
+	for pair in pairs:
+		var lhs:float=float(pair[0])
+		var rhs:float=float(pair[1])
+		if not is_finite(lhs) or not is_finite(rhs) or absf(lhs-rhs)>maxf(1e-8,maxf(absf(lhs),absf(rhs))*1e-12):
+			return false
+	return true
 func _initialize() -> void:
 	var ledger=Ledger.new()
 	ledger.reset(10.0)
@@ -55,6 +77,7 @@ func _initialize() -> void:
 	for i in range(64):
 		eco.balance.digest(actual,eco)
 	var gate:Dictionary=eco.balance.six_pool_gate([actual],eco.nutrients,eco.waste_total())
+	ok=ok and companion_ledgers_agree(eco.balance,[actual],eco.nutrients,eco.waste_total(),gate)
 	ok=ok and gate.passed and absf(float(gate.residual))<0.000001 and eco.balance.structural_mass(actual)>0.35
 	# A 0.002 stock imbalance is below the aggregate 0.005 threshold but
 	# exceeds the stock-specific 0.001 restore tolerance.
@@ -67,6 +90,7 @@ func _initialize() -> void:
 	actual.structural_mass=float(actual.structural_mass)+0.2
 	eco.balance.body_shadow.add("growth",0.2)
 	var bad:Dictionary=eco.balance.six_pool_gate([actual],eco.nutrients,eco.waste_total())
+	ok=ok and companion_ledgers_agree(eco.balance,[actual],eco.nutrients,eco.waste_total(),bad)
 	ok=ok and not bad.passed and absf(float(bad.unclassifiedGrowth)-0.2)<0.000001 and absf(float(bad.residual)-0.2)<0.000001
 	# Actual lifecycle death, not an inferred 65/35 split from cause alone.
 	var sim=Sim.new()
