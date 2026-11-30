@@ -26,7 +26,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "shark": {
       "kind": "representative",
@@ -51,7 +53,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "orca": {
       "kind": "species",
@@ -79,7 +83,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "blue_whale": {
       "kind": "species",
@@ -107,7 +113,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "dolphin": {
       "kind": "representative",
@@ -132,7 +140,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "seal": {
       "kind": "representative",
@@ -157,7 +167,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "squid": {
       "kind": "representative",
@@ -182,7 +194,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "shrimp": {
       "kind": "representative",
@@ -207,7 +221,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "jellyfish": {
       "kind": "representative",
@@ -232,7 +248,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "clownfish": {
       "kind": "representative",
@@ -257,7 +275,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "seahorse": {
       "kind": "representative",
@@ -282,7 +302,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "octopus": {
       "kind": "representative",
@@ -307,7 +329,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "krill": {
       "kind": "representative",
@@ -332,7 +356,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "crab": {
       "kind": "representative",
@@ -357,7 +383,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "hermit_crab": {
       "kind": "representative",
@@ -382,7 +410,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "sea_turtle": {
       "kind": "representative",
@@ -407,7 +437,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "coral": {
       "kind": "representative",
@@ -432,7 +464,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "sea_anemone": {
       "kind": "representative",
@@ -457,7 +491,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "starfish": {
       "kind": "representative",
@@ -482,7 +518,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "sea_snail": {
       "kind": "representative",
@@ -507,7 +545,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "seaweed": {
       "kind": "functional_group",
@@ -532,7 +572,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "phytoplankton": {
       "kind": "functional_group",
@@ -557,7 +599,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "zooplankton": {
       "kind": "functional_group",
@@ -582,7 +626,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "humpback_whale": {
       "kind": "species",
@@ -610,7 +656,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "pilot_whale": {
       "kind": "representative",
@@ -635,7 +683,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "sperm_whale": {
       "kind": "species",
@@ -663,7 +713,13 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "growthSource": {
+        "url": "https://www.fisheries.noaa.gov/species/sperm-whale",
+        "note": "Sexual and physical maturity are separate. Full-size ages about 50 male / 30 female years; birth ratios are rounded render proxies."
+      },
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "giant_pacific_octopus": {
       "kind": "species",
@@ -688,7 +744,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "hawaiian_monk_seal": {
       "kind": "species",
@@ -713,7 +771,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "pacific_bluefin_tuna": {
       "kind": "species",
@@ -736,7 +796,7 @@
       "educationURL": "https://www.fisheries.noaa.gov/species/pacific-bluefin-tuna",
       "ageSource": null,
       "stageDietEvidence": "source_context",
-      "stageDietSource": "https://www.fisheries.noaa.gov/species/pacific-bluefin-tuna/resources",
+      "stageDietSource": "https://pubmed.ncbi.nlm.nih.gov/23331149/",
       "juvenileStocks": [
         "zoo",
         "krill",
@@ -750,6 +810,14 @@
         "antarctic_krill",
         "crystal_krill",
         "squid"
+      ],
+      "subadultStocks": [
+        "forage",
+        "krill"
+      ],
+      "subadultExtraPrey": [
+        "pacific_sardine",
+        "capelin"
       ]
     },
     "japanese_spider_crab": {
@@ -775,7 +843,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "atlantic_cod": {
       "kind": "species",
@@ -797,10 +867,28 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/atlantic-cod",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": []
+      "stageDietEvidence": "source_context",
+      "stageDietSource": "https://www.dfo-mpo.gc.ca/fisheries-peches/ifmp-gmp/cod-morue/2020/cod-atl-morue-2020-eng.html",
+      "juvenileStocks": [
+        "zoo",
+        "krill",
+        "benthos"
+      ],
+      "juvenilePrey": [
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "capelin"
+      ]
     },
     "atlantic_herring": {
       "kind": "species",
@@ -825,7 +913,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "north_atlantic_right_whale": {
       "kind": "species",
@@ -850,7 +940,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "atlantic_goliath_grouper": {
       "kind": "species",
@@ -875,7 +967,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "queen_conch": {
       "kind": "species",
@@ -900,7 +994,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "indian_ocean_humpback_dolphin": {
       "kind": "species",
@@ -925,7 +1021,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "seychelles_anemonefish": {
       "kind": "species",
@@ -950,7 +1048,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "seagrass": {
       "kind": "functional_group",
@@ -975,7 +1075,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "beluga": {
       "kind": "species",
@@ -1000,7 +1102,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "bowhead_whale": {
       "kind": "species",
@@ -1025,7 +1129,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "greenland_shark": {
       "kind": "species",
@@ -1050,7 +1156,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "arctic_cod": {
       "kind": "species",
@@ -1075,7 +1183,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "ringed_seal": {
       "kind": "species",
@@ -1100,7 +1210,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "ice_algae": {
       "kind": "functional_group",
@@ -1125,7 +1237,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "leopard_seal": {
       "kind": "species",
@@ -1150,7 +1264,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "antarctic_silverfish": {
       "kind": "species",
@@ -1175,7 +1291,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "antarctic_krill": {
       "kind": "species",
@@ -1200,7 +1318,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "giant_squid": {
       "kind": "species",
@@ -1225,7 +1345,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "cold_water_coral": {
       "kind": "representative",
@@ -1250,7 +1372,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "kelp": {
       "kind": "functional_group",
@@ -1275,7 +1399,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "sea_otter": {
       "kind": "species",
@@ -1300,7 +1426,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "wolf_eel": {
       "kind": "species",
@@ -1325,7 +1453,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "american_lobster": {
       "kind": "species",
@@ -1350,7 +1480,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "dugong": {
       "kind": "species",
@@ -1375,7 +1507,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "west_indian_ocean_coelacanth": {
       "kind": "species",
@@ -1400,7 +1534,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "reef_manta_ray": {
       "kind": "species",
@@ -1425,7 +1561,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "whale_shark": {
       "kind": "species",
@@ -1450,7 +1588,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "narwhal": {
       "kind": "species",
@@ -1475,7 +1615,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "walrus": {
       "kind": "species",
@@ -1500,7 +1642,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "emperor_penguin": {
       "kind": "species",
@@ -1525,7 +1669,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "adelie_penguin": {
       "kind": "species",
@@ -1550,7 +1696,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "crabeater_seal": {
       "kind": "species",
@@ -1575,7 +1723,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "deep_sea_anglerfish": {
       "kind": "representative",
@@ -1600,7 +1750,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "deep_sea_brittle_star": {
       "kind": "representative",
@@ -1625,7 +1777,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "sea_cucumber": {
       "kind": "representative",
@@ -1650,7 +1804,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "sea_urchin": {
       "kind": "representative",
@@ -1675,7 +1831,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "garibaldi": {
       "kind": "species",
@@ -1700,7 +1858,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "california_sheephead": {
       "kind": "species",
@@ -1725,7 +1885,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "pacific_halibut": {
       "kind": "species",
@@ -1750,7 +1912,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "chum_salmon": {
       "kind": "species",
@@ -1775,7 +1939,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "pacific_sardine": {
       "kind": "species",
@@ -1800,7 +1966,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "black_rockfish": {
       "kind": "species",
@@ -1825,7 +1993,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "california_sea_lion": {
       "kind": "species",
@@ -1850,7 +2020,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "pacific_white_sided_dolphin": {
       "kind": "species",
@@ -1875,7 +2047,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "crown_of_thorns": {
       "kind": "representative",
@@ -1900,7 +2074,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "giant_clam": {
       "kind": "representative",
@@ -1925,7 +2101,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "atlantic_mackerel": {
       "kind": "species",
@@ -1950,7 +2128,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "haddock": {
       "kind": "species",
@@ -1975,7 +2155,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "european_hake": {
       "kind": "species",
@@ -2000,7 +2182,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "atlantic_bluefin_tuna": {
       "kind": "species",
@@ -2037,6 +2221,15 @@
         "antarctic_krill",
         "crystal_krill",
         "squid"
+      ],
+      "subadultStocks": [
+        "forage",
+        "krill"
+      ],
+      "subadultExtraPrey": [
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "capelin"
       ]
     },
     "harbor_porpoise": {
@@ -2062,7 +2255,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "gray_seal": {
       "kind": "species",
@@ -2087,7 +2282,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "queen_angelfish": {
       "kind": "species",
@@ -2112,7 +2309,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "stoplight_parrotfish": {
       "kind": "species",
@@ -2137,7 +2336,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "caribbean_spiny_lobster": {
       "kind": "species",
@@ -2162,7 +2363,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "atlantic_sea_scallop": {
       "kind": "species",
@@ -2187,7 +2390,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "powder_blue_tang": {
       "kind": "species",
@@ -2212,7 +2417,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "regal_angelfish": {
       "kind": "species",
@@ -2237,7 +2444,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "moorish_idol": {
       "kind": "species",
@@ -2262,7 +2471,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "humphead_wrasse": {
       "kind": "species",
@@ -2287,7 +2498,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "giant_trevally": {
       "kind": "species",
@@ -2312,7 +2525,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "indian_mackerel": {
       "kind": "species",
@@ -2337,7 +2552,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "longnose_butterflyfish": {
       "kind": "representative",
@@ -2362,7 +2579,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "indian_ocean_bottlenose": {
       "kind": "representative",
@@ -2387,7 +2606,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "tiger_shark": {
       "kind": "species",
@@ -2412,7 +2633,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "giant_tiger_prawn": {
       "kind": "species",
@@ -2437,7 +2660,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "shorthorn_sculpin": {
       "kind": "species",
@@ -2462,7 +2687,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "arctic_char": {
       "kind": "species",
@@ -2487,7 +2714,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "capelin": {
       "kind": "species",
@@ -2512,7 +2741,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "northern_shrimp": {
       "kind": "species",
@@ -2537,7 +2768,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "bearded_seal": {
       "kind": "species",
@@ -2562,7 +2795,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "harp_seal": {
       "kind": "species",
@@ -2587,7 +2822,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "hooded_seal": {
       "kind": "species",
@@ -2612,7 +2849,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "arctic_copepod": {
       "kind": "representative",
@@ -2637,7 +2876,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "weddell_seal": {
       "kind": "species",
@@ -2662,7 +2903,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "southern_elephant_seal": {
       "kind": "species",
@@ -2687,7 +2930,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "chinstrap_penguin": {
       "kind": "species",
@@ -2712,7 +2957,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "gentoo_penguin": {
       "kind": "species",
@@ -2737,7 +2984,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "antarctic_toothfish": {
       "kind": "species",
@@ -2762,7 +3011,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "mackerel_icefish": {
       "kind": "species",
@@ -2787,7 +3038,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "crystal_krill": {
       "kind": "species",
@@ -2812,7 +3065,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "antarctic_squid": {
       "kind": "representative",
@@ -2837,7 +3092,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "green_sea_turtle": {
       "kind": "species",
@@ -2870,7 +3127,12 @@
         "seagrass",
         "seaweed",
         "kelp"
-      ]
+      ],
+      "subadultStocks": [
+        "seaweed",
+        "benthos"
+      ],
+      "subadultExtraPrey": []
     },
     "hawksbill_turtle": {
       "kind": "species",
@@ -2895,7 +3157,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "oceanic_manta": {
       "kind": "species",
@@ -2920,7 +3184,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "moon_jelly": {
       "kind": "representative",
@@ -2945,7 +3211,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "common_octopus": {
       "kind": "representative",
@@ -2970,7 +3238,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "tube_worm": {
       "kind": "representative",
@@ -2995,7 +3265,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "marine_diatoms": {
       "kind": "functional_group",
@@ -3020,7 +3292,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     },
     "marine_dinoflagellates": {
       "kind": "functional_group",
@@ -3045,7 +3319,9 @@
       "stageDietEvidence": "adult_proxy",
       "stageDietSource": null,
       "juvenileStocks": null,
-      "juvenilePrey": []
+      "juvenilePrey": [],
+      "subadultStocks": null,
+      "subadultExtraPrey": []
     }
   }
 }
