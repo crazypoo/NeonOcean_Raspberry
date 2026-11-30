@@ -3317,8 +3317,7 @@
         "benthos"
       ],
       "subadultExtraPrey": [
-        "coral",
-        "cold_water_coral"
+        "coral"
       ],
       "stageDietGroup": "benthic_development_proxy",
       "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
