@@ -504,7 +504,10 @@ class LiveTestService:
                 if transceiver is None:
                     raise LiveWireError("live_transceiver_missing")
                 transceiver.set_property("direction",WebRTC.WebRTCRTPTransceiverDirection.SENDONLY)
-                caps=Gst.Caps.from_string(f"application/x-rtp,media=video,encoding-name=H264,payload={pt},clock-rate=90000,packetization-mode=(string)1,profile-level-id=(string){profile_level_id(level)}")
+                # Keep the exact offered constraint flags when choosing its level.
+                # For a lower answer level, use canonical constrained-baseline flags.
+                negotiated_id=codec.profile_level if level==codec.level else profile_level_id(level)
+                caps=Gst.Caps.from_string(f"application/x-rtp,media=video,encoding-name=H264,payload={pt},clock-rate=90000,packetization-mode=(string)1,profile-level-id=(string){negotiated_id}")
                 transceiver.set_property("codec-preferences",caps)
                 # No input is needed to answer; actual bitstream caps are checked by the parser probe.
             if pipe.set_state(Gst.State.PLAYING)==Gst.StateChangeReturn.FAILURE:
