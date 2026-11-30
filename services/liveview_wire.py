@@ -4,6 +4,7 @@ import re
 import uuid
 import subprocess
 import shutil
+from .liveview_h264 import Codec,parse_profile_level
 
 MAX_SDP = 12000
 NETWORKS = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"))
@@ -78,7 +79,7 @@ def resolve_mdns(name):
     except (OSError,ValueError,subprocess.SubprocessError):
         raise LiveWireError("ice_mdns_unresolved") from None
 
-def offer_payload(sdp):
+def offer_codecs(sdp):
     if not isinstance(sdp,str) or not 0<len(sdp.encode("utf-8"))<=MAX_SDP or not sdp.isascii() or "\x00" in sdp:
         raise LiveWireError("sdp_size")
     lines=sdp.splitlines()
@@ -103,6 +104,7 @@ def offer_payload(sdp):
         raise LiveWireError("sdp_fingerprint_required")
     if {x for x in lines if x.startswith("a=setup:")}!={"a=setup:actpass"}:
         raise LiveWireError("sdp_setup_required")
+    codecs=[]
     for pt in m[3:]:
         if not pt.isdigit() or not 96<=int(pt)<=127:
             continue
@@ -112,9 +114,38 @@ def offer_payload(sdp):
         if len(formats)!=1:
             continue
         params={k.strip().lower():v.strip().lower() for k,v in (p.strip().split("=",1) for p in formats[0].split(";") if "=" in p)}
-        if params.get("packetization-mode")=="1" and re.fullmatch(r"42[0-9a-f]{2}(?:0[abcd]|1[456e f]|2[0128]|3[234])".replace(" ",""),params.get("profile-level-id","")) and (int(params["profile-level-id"][2:4],16)&0x4f)==0x40:
-            return int(pt)
-    raise LiveWireError("sdp_h264_profile_required")
+        if params.get("packetization-mode")!="1":
+            continue
+        try:
+            level=parse_profile_level(params.get("profile-level-id"))
+        except ValueError:
+            continue
+        codecs.append(Codec(int(pt),params["profile-level-id"],level))
+    if not codecs:
+        raise LiveWireError("sdp_h264_profile_required")
+    return codecs
+
+def offer_payload(sdp):
+    # Preserve existing SMPTE/test callers; aquarium chooses by required level.
+    return offer_codecs(sdp)[0].payload
+
+def answer_codec(sdp,payload):
+    lines=sdp.splitlines()
+    video=[line for line in lines if line.startswith("m=video ")]
+    if len(video)!=1 or video[0].split()[1]=="0" or str(payload) not in video[0].split()[3:]:
+        raise LiveWireError("live_answer_codec_or_direction")
+    if "a=sendonly" not in lines or ("a=rtpmap:"+str(payload)+" h264/90000") not in [x.lower() for x in lines]:
+        raise LiveWireError("live_answer_codec_or_direction")
+    formats=[x.split(" ",1)[1] for x in lines if x.startswith("a=fmtp:"+str(payload)+" ")]
+    if len(formats)!=1:
+        raise LiveWireError("live_answer_level_missing")
+    params={k.strip().lower():v.strip().lower() for k,v in (p.strip().split("=",1) for p in formats[0].split(";") if "=" in p)}
+    try:
+        if params.get("packetization-mode")!="1":
+            raise ValueError("packetization")
+        return Codec(payload,params["profile-level-id"],parse_profile_level(params["profile-level-id"]))
+    except (KeyError,ValueError):
+        raise LiveWireError("live_answer_level_invalid") from None
 
 def validate(command):
     if not isinstance(command,dict) or type(command.get("version")) is not int or command["version"]!=1:
