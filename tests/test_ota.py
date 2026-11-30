@@ -110,6 +110,33 @@ class OTATests(unittest.TestCase):
             with self.subTest(profile=profile),self.assertRaises(PackError):
                 validate_spec(dict(self.spec,**profile),self.spec["id"])
 
+    def test_v2_extended_profiles_signed_install(self):
+        spec=dict(self.spec,
+                  genetics={"mutationRate":0.0,"mutationStrength":0.5,"protogyny":False},
+                  social={"mutualists":["sea_anemone"],"cooperativeHunt":False},
+                  migration={"localSeasonal":True},
+                  habitat={"biomes":["pacific_reef"],"temperatureC":[20,30],"salinityPSU":[30,40],"depthMeters":[0,200]},
+                  metabolism={"rateFactor":1.25,"assimilation":0.6,"excretionSeconds":90})
+        path=self.pack("2.0.1",spec=spec)
+        with zipfile.ZipFile(path) as z:
+            manifest=json.loads(z.read("manifest.json"))
+            self.assertEqual((manifest["schemaVersion"],manifest["minEngineVersion"]),(2,"2.0.0"))
+        self.assertEqual(verify_pack(path,self.pub)["spec"],spec)
+        self.install(path)
+        from services.neonpack import validate_spec
+        bad=[
+            {"genetics":{"mutationRate":0.5,"mutationStrength":0.5,"protogyny":False}},
+            {"genetics":{"mutationRate":0.0,"mutationStrength":0.5,"protogyny":True}},
+            {"social":{"mutualists":["rainbow_fish"],"cooperativeHunt":False}},
+            {"social":{"mutualists":[],"cooperativeHunt":True}},
+            {"migration":{"localSeasonal":True}},
+            {"substrate":{"kind":"reef","growthFactor":1,"lightRequired":True}},
+            {"metabolism":{"rateFactor":1,"assimilation":1.1,"excretionSeconds":90}},
+        ]
+        for profile in bad:
+            with self.subTest(profile=profile),self.assertRaises(PackError):
+                validate_spec(dict(self.spec,**profile),self.spec["id"])
+
     def test_signed_package_and_payload_tamper(self):
         path = self.pack()
         record = verify_pack(path, self.pub)
