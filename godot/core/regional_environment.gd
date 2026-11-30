@@ -1,4 +1,5 @@
 extends RefCounted
+const Health=preload("res://core/health_history.gd")
 ## Provisional 2-D habitat model. Depth and oxygen are game approximations.
 ## Environmental seconds are independent of biological age multipliers.
 const Catalog=preload("res://core/ocean_catalog.gd")
@@ -142,7 +143,7 @@ func air_step(c:Dictionary,p:Vector2,dt:float,natural:bool,allow_death:bool=fals
 		var before:float=float(c.health)
 		var lethal:bool=allow_death and not bool(c.get("protected",false))
 		var floor_health:=0.0 if lethal else minf(1.0,before)
-		c.health=maxf(floor_health,before-dt*0.05)
+		Health.injury(c,"air_deprivation",dt*0.05,floor_health)
 		if lethal and before>0.0 and float(c.health)<=0.0:
 			c.fatal_air_deprivation=true
 func can_reside(spec:Dictionary) -> bool:
