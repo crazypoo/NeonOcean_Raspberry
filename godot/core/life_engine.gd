@@ -492,6 +492,9 @@ func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, gener
 	c.energy = 90.0
 	c.stress = 0.0
 	c.protected = false
+	c.companion_name=""
+	c.favorite=false
+	c.companion_seconds=0.0
 	c.generation = generation
 	c.parents = parents.duplicate()
 	c.genome = genome.duplicate(true) if not genome.is_empty() else {"hue":0.0, "size":rng.randf_range(0.9,1.1), "speed":rng.randf_range(0.95,1.05), "boldness":rng.randf(), "mutated":false}
@@ -637,6 +640,7 @@ func record_death(sim, c: Dictionary, cause: String) -> void:
 	lineage[c.uuid].death_at=clock
 	lineage[c.uuid].death_cause=cause
 	lineage[c.uuid].age_at_death=float(c.age_seconds)
+	lineage[c.uuid].companion_seconds=float(c.get("companion_seconds",0.0))
 	if c.has("health_history"):
 		lineage[c.uuid].health_history=c.health_history.duplicate(true)
 	emit(sim,"creature.life.death",c,"RIP",{"cause":cause})
@@ -682,6 +686,7 @@ func step(sim, biological_seconds: float=1.0) -> void:
 	for c in sim.creatures:
 		by_id[c.uuid] = c
 		var p := profile(c)
+		c.companion_seconds=minf(1e12,float(c.get("companion_seconds",0.0))+1.0)
 		var previous_growth:=growth_stage(c)
 		c.age_seconds += biological_seconds
 		var age: float = c.age_seconds
