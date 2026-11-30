@@ -81,7 +81,7 @@ class ReleaseTests(unittest.TestCase):
         uid="legacy"
         backups=self.root/"trial-worlds"
         backups.mkdir()
-        raw=json.dumps({"life":{"clock":10}}).encode()
+        raw=json.dumps({"life":{"clock":10,"mode":"natural"}}).encode()
         with sqlite3.connect(backups/"legacy.sqlite3") as db:
             db.execute("CREATE TABLE snapshots(id INTEGER,payload BLOB,digest TEXT)")
             db.execute("INSERT INTO snapshots VALUES(?,?,?)",(7,raw,hashlib.sha256(raw).hexdigest()))
@@ -97,6 +97,25 @@ class ReleaseTests(unittest.TestCase):
             current["data"]["life"]["clock"]=11
             current["headSnapshotId"]=9
             self.assertFalse(trial_snapshot_ready(self.world,self.root,sample,100,uid))
+            current["headSnapshotId"]=8
+            current["data"]["life"]["mode"]="pet"
+            sample["lifeMode"]="pet"
+            self.assertFalse(trial_snapshot_ready(self.world,self.root,sample,100,uid))
+
+    def test_trial_empty_heartbeat_cannot_hide_durable_snapshot(self):
+        from deployment.supervisor import trial_snapshot_ready
+        uid="legacy"
+        r.atomic(self.root/"trial.json",{"worldId":uid,"worldBackups":{uid:{"existed":False}}})
+        world=self.world/"empty-trial"
+        world.mkdir()
+        sample={"worldInitialized":False,"saveErrors":0}
+        self.assertTrue(trial_snapshot_ready(world,self.root,sample,100,uid))
+        with sqlite3.connect(world/"world.sqlite3") as db:
+            db.execute("CREATE TABLE snapshots(id INTEGER)")
+        self.assertTrue(trial_snapshot_ready(world,self.root,sample,100,uid))
+        with sqlite3.connect(world/"world.sqlite3") as db:
+            db.execute("INSERT INTO snapshots VALUES(1)")
+        self.assertFalse(trial_snapshot_ready(world,self.root,sample,100,uid))
 
     def test_trial_power_loss_rollback_restores_world(self):
         self.queue()
