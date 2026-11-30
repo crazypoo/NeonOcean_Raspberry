@@ -2,14 +2,14 @@
 import math
 
 def numeric(value,lo=None,hi=None):
-    return type(value) in (int,float) and math.isfinite(value) and (lo is None or value>=lo) and (hi is None or value<=hi)
+    return type(value) in (int,float) and (lo is None or value>=lo) and (hi is None or value<=hi) and math.isfinite(value)
 
 HEALTH_CAUSES=frozenset(("heat","cold","salinity","hypoxia","water_quality","starvation","disease","predation","combat","air_deprivation","stress","acclimation","acidification","age"))
 def validate_life_extensions(row):
     if not isinstance(row,dict): raise ValueError("life record")
     if "health_history" in row:
         h=row["health_history"]
-        if not isinstance(h,dict) or set(h)!={"damage","burden","recovery","last"} or h["last"] not in HEALTH_CAUSES|{""} or not numeric(h["recovery"],0,1e9):
+        if not isinstance(h,dict) or set(h)!={"damage","burden","recovery","last"} or not isinstance(h["last"],str) or h["last"] not in HEALTH_CAUSES|{""} or not numeric(h["recovery"],0,1e9):
             raise ValueError("health history")
         for key,limit in (("damage",1e9),("burden",100)):
             values=h[key]
