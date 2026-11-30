@@ -1,5 +1,11 @@
 name: Publish signed NeonOcean software
 on:
+  workflow_dispatch:
+    inputs:
+      candidate_tag:
+        description: 'Candidate software tag (software-vX.Y.Z-bN); never publishes a GitHub release'
+        required: true
+        type: string
   push:
     tags:
       - 'software-v*-b*'
@@ -13,6 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   release:
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
@@ -24,11 +31,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+          CANDIDATE_TAG: ${{ inputs.candidate_tag }}
         run: |
           set -euo pipefail
           # Main pushes trigger only when an explicit reviewed release request changes.
           # The tag is created after the signed bundle has passed verification.
-          if [[ "$GITHUB_REF_TYPE" == branch ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            TAG="$CANDIDATE_TAG"
+            [[ "$GITHUB_REF" == refs/heads/main ]]
+          elif [[ "$GITHUB_REF_TYPE" == branch ]]; then
             [[ "$GITHUB_REF" == refs/heads/main ]]
             TAG=$(python3 -c 'import json; print(json.load(open("deployment/software-release-request.json"))["tag"])')
             if git show-ref --verify --quiet "refs/tags/$TAG"; then
@@ -89,7 +100,23 @@ jobs:
           cmp "$RUNNER_TEMP/derived.der" "$RUNNER_TEMP/pinned.der"
           python3 -m tools.build_software_bundle --ref HEAD --key "$key" --build "$SOFTWARE_BUILD" --version "$SOFTWARE_VERSION" --architecture aarch64 --native-dir godot/native --output "$RUNNER_TEMP/neonocean-release.zip"
           python3 -c 'import sys; from deployment.software_release import verify_bundle; print(verify_bundle(sys.argv[1],sys.argv[2],architecture="aarch64")["build"])' "$RUNNER_TEMP/neonocean-release.zip" deployment/keys/software-public.pem
+      - name: Record signed bundle provenance
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD > "$RUNNER_TEMP/raspberry-source-sha.txt"
+          sha256sum "$RUNNER_TEMP/neonocean-release.zip" > "$RUNNER_TEMP/neonocean-release.sha256"
+      - name: Upload isolated candidate (not latest)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: neonocean-candidate-${{ env.SOFTWARE_TAG }}
+          path: |
+            ${{ runner.temp }}/neonocean-release.zip
+            ${{ runner.temp }}/neonocean-release.sha256
+            ${{ runner.temp }}/raspberry-source-sha.txt
+          if-no-files-found: error
       - name: Publish immutable release
+        if: github.event_name != 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
