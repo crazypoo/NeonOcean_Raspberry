@@ -372,6 +372,7 @@ func step(sim, dt: float = STEP) -> void:
 		water_accumulator-=10.0
 		if environment_enabled:
 			habitat.step(sim,self,10.0)
+			habitat.vent_step(sim,self,10.0)
 			for c in sim.creatures:
 				balance.release_waste(c,self)
 			update_water(sim)

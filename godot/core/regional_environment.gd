@@ -31,12 +31,26 @@ var migration_window:bool=false
 const Column=preload("res://core/water_column.gd")
 var column=Column.new()
 var route_phase:float=0.0
+# Experimental, explicit vent field; ordinary deep presets remain non-vent.
+# Chemical energy units are separate from the five-pool material units.
+const VENT_BIOMES=["pacific_deep","atlantic_deep","indian_deep"]
+const VENT_FUEL_MAX:=24.0
+var vent_enabled:=false
+var vent_fuel:=0.0
+var vent_fuel_used:=0.0
+var vent_fuel_imported:=0.0
+var vent_production:=0.0
 const ICE_REST=["ringed_seal","bearded_seal","harp_seal","hooded_seal","weddell_seal","crabeater_seal","leopard_seal","emperor_penguin","walrus"]
 func clear() -> void:
 	biome=""
 	profile={}
 	column.clear()
 	route_phase=0.0
+	vent_enabled=false
+	vent_fuel=0.0
+	vent_fuel_used=0.0
+	vent_fuel_imported=0.0
+	vent_production=0.0
 	clock=0.0
 	event=""
 	event_until=0.0
@@ -479,8 +493,45 @@ func step(sim,eco,dt:float) -> void:
 			item.amount=float(item.amount)-transfer
 			bal.ledger.add("detritusScavenged",transfer)
 			snow_recycled+=transfer
+# Must be explicitly enabled for a newly initialized experimental vent.
+# Re-enabling a spent field never grants a new opening energy allocation.
+func configure_vent() -> bool:
+	if not active() or has_surface() or not VENT_BIOMES.has(biome) or vent_enabled:
+		return false
+	vent_enabled=true
+	vent_fuel=VENT_FUEL_MAX
+	return true
+
+func vent_step(sim,eco,dt:float) -> void:
+	if not vent_enabled or has_surface() or sim.life.mode!="natural" or not eco.environment_enabled or not is_finite(dt) or dt<=0.0:
+		return
+	var bal=eco.balance
+	# Only nonclosed worlds can import chemical energy across the boundary.
+	if bal.boundary_mode(eco)!="closed":
+		var recharge:=minf(VENT_FUEL_MAX-vent_fuel,dt*0.002)
+		vent_fuel+=recharge
+		vent_fuel_imported+=recharge
+	var oxygen:float=eco.oxygen
+	if oxygen<=20.0 or vent_fuel<=0.0:
+		return
+	# Convert existing mineral mass into nutritional reserve. This is a
+	# coarse conserved substrate proxy, not a stoichiometric sulfur/CO2 model.
+	# No sunlight, no free biomass, no new mass pool and no ordinary plankton.
+	for c in sim.creatures:
+		if c.spec.id!="tube_worm" or c.pos.y<530.0 or float(c.health)<=0.0 or float(c.get("digest",0.0))>=80.0:
+			continue
+		var desired:=minf(dt*0.004,minf(vent_fuel*0.25,maxf(0.0,float(eco.oxygen)-20.0)*0.01))
+		var substrate:float=bal.withdraw_minerals(eco,desired,false,float(c.pos.y))
+		if substrate<=0.0:
+			continue
+		vent_fuel-=substrate*4.0
+		vent_fuel_used+=substrate*4.0
+		vent_production+=substrate
+		bal.oxygen_adjust(eco,-substrate*0.5,"respiration")
+		bal.feed(c,substrate,false,eco)
+
 func state() -> Dictionary:
-	return {"revision":1,"biomeId":biome,"clock":clock,"event":event,"eventUntil":event_until,"eventCount":event_count,"nextEvent":next_event,"seaIce":sea_ice,"daylight":daylight,"seasonal":seasonal,"snowImported":snow_imported,"snowRecycled":snow_recycled,"migrationWindows":migration_windows,"migrationWindow":migration_window,"waterColumn":column.rows.duplicate(true),"routePhase":route_phase,"environmentHistory":event_history.duplicate(true),"recoveryKind":recovery_kind,"recoveryUntil":recovery_until,"environmentPhases":phases.duplicate(true)}
+	return {"revision":1,"vent":{"enabled":vent_enabled,"fuel":vent_fuel,"used":vent_fuel_used,"imported":vent_fuel_imported,"production":vent_production},"biomeId":biome,"clock":clock,"event":event,"eventUntil":event_until,"eventCount":event_count,"nextEvent":next_event,"seaIce":sea_ice,"daylight":daylight,"seasonal":seasonal,"snowImported":snow_imported,"snowRecycled":snow_recycled,"migrationWindows":migration_windows,"migrationWindow":migration_window,"waterColumn":column.rows.duplicate(true),"routePhase":route_phase,"environmentHistory":event_history.duplicate(true),"recoveryKind":recovery_kind,"recoveryUntil":recovery_until,"environmentPhases":phases.duplicate(true)}
 func restore(raw:Variant,id:String) -> bool:
 	clear()
 	if not configure(id):
@@ -495,6 +546,27 @@ func restore(raw:Variant,id:String) -> bool:
 			return false
 	if raw.seaIce>0.92 or raw.daylight>1.0 or (id.is_empty() and (raw.seaIce!=0 or raw.event!="" or raw.migrationWindow)) or absf(float(raw.seasonal))>1.0 or raw.eventCount!=floor(float(raw.eventCount)) or raw.migrationWindows!=floor(float(raw.migrationWindows)):
 		return false
+	var vent:Variant=raw.get("vent",{"enabled":false,"fuel":0.0,"used":0.0,"imported":0.0,"production":0.0})
+	if not vent is Dictionary or not vent.get("enabled") is bool:
+		return false
+	for key in ["fuel","used","imported","production"]:
+		var value:Variant=vent.get(key)
+		if not (value is int or value is float) or not is_finite(float(value)) or value<0.0:
+			return false
+	if vent.enabled and (not VENT_BIOMES.has(id) or has_surface()):
+		return false
+	if float(vent.fuel)>VENT_FUEL_MAX or absf(float(vent.used)-float(vent.production)*4.0)>maxf(0.00001,float(vent.used)*1e-10):
+		return false
+	var opening:float=VENT_FUEL_MAX if vent.enabled else 0.0
+	if absf(opening+float(vent.imported)-float(vent.used)-float(vent.fuel))>maxf(0.00001,float(vent.used)*1e-10):
+		return false
+	if not vent.enabled and (float(vent.fuel)+float(vent.used)+float(vent.imported)+float(vent.production))!=0.0:
+		return false
+	vent_enabled=vent.enabled
+	vent_fuel=float(vent.fuel)
+	vent_fuel_used=float(vent.used)
+	vent_fuel_imported=float(vent.imported)
+	vent_production=float(vent.production)
 	clock=float(raw.clock)
 	event=str(raw.event)
 	event_until=float(raw.eventUntil)

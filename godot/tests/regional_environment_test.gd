@@ -195,7 +195,36 @@ func local_route_case() -> void:
 	c.protected=true
 	check(h.seasonal_goal(c)==0.0,"protected resident not routed")
 
+func vent_energy_case() -> void:
+	var sim=Sim.new()
+	sim.setup(43,false)
+	var eco=sim.ecology
+	var h=eco.habitat
+	check(h.configure("pacific_deep"),"deep experimental habitat")
+	var c:Dictionary=sim._register_individual(sim.bundled_region_specs["tube_worm"],Vector2(640,600),1.0)
+	sim.life.set_mode("natural")
+	eco.balance.set_flags(4)
+	eco.oxygen=90.0
+	h.sync_column(eco)
+	var before:float=eco.nutrients
+	h.vent_step(sim,eco,10.0)
+	check(h.vent_production==0.0,"ordinary deep world has no implicit vent")
+	check(h.configure_vent(),"explicit deep vent")
+	h.vent_step(sim,eco,10.0)
+	check(h.vent_production>0.0 and eco.nutrients<before and float(c.digest_mass)>0.0,"vent converts existing substrate")
+	check(h.vent_fuel<24.0 and h.vent_fuel_imported==0.0,"closed vent uses finite opening energy")
+	check(not h.configure_vent(),"no reset of opening fuel")
+	budget(sim)
+	var snapshot:Dictionary=h.state()
+	var clone=eco.habitat.get_script().new()
+	check(clone.restore(snapshot,"pacific_deep"),"vent energy persistence")
+	check(is_equal_approx(float(clone.vent_fuel),h.vent_fuel),"fuel preserved")
+	var old:Dictionary=snapshot.duplicate(true)
+	old.erase("vent")
+	check(clone.restore(old,"pacific_deep") and not clone.vent_enabled,"legacy deep world remains non-vent")
+
 func _initialize() -> void:
+	vent_energy_case()
 	local_route_case()
 	test_acclimation()
 	var cat=Catalog.new()
