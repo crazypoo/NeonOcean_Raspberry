@@ -859,28 +859,30 @@ func step(sim,eco) -> void:
 	elif hazard_kind=="low_oxygen":
 		oxygen_adjust(eco,-1.0,"weather")
 	var fertility:=clampf(float(eco.nutrients)/18.0,0.0,1.0)
-	var phyto_need:=minf(LIMIT-float(stocks.phyto),float(stocks.phyto)*0.15*irradiance*fertility*(1.0-float(stocks.phyto)/LIMIT))
+	var primary_factor:float=eco.habitat.scene_factor("primaryProductionFactor")
+	var food_factor:float=eco.habitat.scene_factor("foodWebFactor")
+	var phyto_need:=minf(LIMIT-float(stocks.phyto),float(stocks.phyto)*0.15*irradiance*fertility*primary_factor*(1.0-float(stocks.phyto)/LIMIT))
 	var grown:=grow("phyto",withdraw_minerals(eco,phyto_need,false,100.0),false)
-	var weed_need:=minf(LIMIT-float(stocks.seaweed),float(stocks.seaweed)*0.045*irradiance*fertility*(1.0-float(stocks.seaweed)/LIMIT))
+	var weed_need:=minf(LIMIT-float(stocks.seaweed),float(stocks.seaweed)*0.045*irradiance*fertility*primary_factor*(1.0-float(stocks.seaweed)/LIMIT))
 	var seaweed:=grow("seaweed",withdraw_minerals(eco,weed_need,false,100.0),false)
 	grown+=seaweed
 	production+=grown
 	oxygen_adjust(eco,grown*0.018,"photosynthesis")
-	var grazing:=forage("phyto",float(stocks.zoo)*0.055*(1.0-float(stocks.zoo)/LIMIT))
+	var grazing:=forage("phyto",float(stocks.zoo)*0.055*food_factor*(1.0-float(stocks.zoo)/LIMIT))
 	mineralize(eco,grazing-grow("zoo",grazing*0.55,false))
-	var krill_food:=forage("phyto",float(stocks.krill)*0.055*(1.0-float(stocks.krill)/LIMIT))
+	var krill_food:=forage("phyto",float(stocks.krill)*0.055*food_factor*(1.0-float(stocks.krill)/LIMIT))
 	mineralize(eco,krill_food-grow("krill",krill_food*0.55,false))
-	var forage_food:=forage("zoo",float(stocks.forage)*0.035*(1.0-float(stocks.forage)/LIMIT))+forage("krill",float(stocks.forage)*0.025*(1.0-float(stocks.forage)/LIMIT))
+	var forage_food:=forage("zoo",float(stocks.forage)*0.035*food_factor*(1.0-float(stocks.forage)/LIMIT))+forage("krill",float(stocks.forage)*0.025*food_factor*(1.0-float(stocks.forage)/LIMIT))
 	mineralize(eco,forage_food-grow("forage",forage_food*0.45,false))
-	var benthic_food:=forage("seaweed",float(stocks.benthos)*0.055*(1.0-float(stocks.benthos)/LIMIT))
+	var benthic_food:=forage("seaweed",float(stocks.benthos)*0.055*food_factor*(1.0-float(stocks.benthos)/LIMIT))
 	mineralize(eco,benthic_food-grow("benthos",benthic_food*0.5,false))
 	if eco.habitat.active() and not eco.habitat.has_surface():
-		var deep_food:=forage("benthos",float(stocks.forage)*0.025)
+		var deep_food:=forage("benthos",float(stocks.forage)*0.025*food_factor)
 		mineralize(eco,deep_food-grow("forage",deep_food*0.45,false))
-		var suspended:=forage("benthos",float(stocks.zoo)*0.02)
+		var suspended:=forage("benthos",float(stocks.zoo)*0.02*food_factor)
 		mineralize(eco,suspended-grow("zoo",suspended*0.45,false))
 	for key in STOCK_KEYS:
-		var loss:=take(key,float(stocks[key])*0.0015,false)
+		var loss:=take(key,float(stocks[key])*0.0015*eco.habitat.scene_factor("recyclingFactor"),false)
 		mineralize(eco,loss)
 		recycling+=loss
 	var diseased:=0
