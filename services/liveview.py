@@ -4,6 +4,7 @@ No Godot capture, remote ICE service, audio, or persistent credentials.
 import os
 import time
 import logging
+import re
 from .liveview_wire import candidate, offer_payload, private_ipv4, LiveWireError
 from .liveview_capture import LatestFrame, profile, pipeline_description
 
@@ -13,6 +14,7 @@ class LiveTestService:
         self.clock=clock
         self.peer=None
         self.used_sessions={}
+        self.terminal={}
         self.Gst=self.SDP=self.WebRTC=self.GLib=None
         self.reason="media_backend_unavailable"
         self.runtime=os.getenv("NEONOCEAN_RUNTIME_DIR","")
@@ -50,6 +52,11 @@ class LiveTestService:
         peer,self.peer=self.peer,None
         if peer is not None:
             logging.info("LIVEVIEW peer closed reason=%s",reason)
+            now=self.clock()
+            self.terminal={sid:v for sid,v in self.terminal.items() if v[-1]>now}
+            if len(self.terminal)>=64:
+                self.terminal.pop(next(iter(self.terminal)))
+            self.terminal[peer["sid"]]=(peer["token"],peer["identity"],peer["remote"],peer["local"],reason,now+60)
             if peer.get("capture") is not None:
                 try:
                     peer["capture"].close()
@@ -143,6 +150,9 @@ class LiveTestService:
             return {"sessionId":sid,"state":"negotiating","answer":None,"candidates":[]}
         p=self.peer
         if p is None or (p["token"],p["identity"],p["sid"],p["remote"],p["local"])!=(token,identity,sid,remote,local):
+            ended=self.terminal.get(sid)
+            if ended and ended[:4]==(token,identity,remote,local) and self.clock()<ended[-1]:
+                raise LiveWireError("live_ended_"+ended[4])
             raise PermissionError("peer unavailable")
         if op=="check_ice":
             return {"authorized":True}
@@ -305,6 +315,12 @@ class LiveTestService:
                 p["capture"]=capture
                 appsrc=pipe.get_by_name("frames")
                 pay=pipe.get_by_name("pay")
+                parser=pipe.get_by_name("parser")
+                fmtp=next((line for line in sdp.splitlines() if line.startswith(f"a=fmtp:{pt} ")), "")
+                match=re.search(r"profile-level-id\s*=\s*([0-9a-fA-F]{6})",fmtp,re.I)
+                if not match:
+                    raise LiveWireError("live_h264_level_missing")
+                offered_level=int(match.group(1)[4:6],16)
                 encoder_src=pipe.get_by_name("videoencoder").get_static_pad("src")
                 def count_encoded(_pad,_info):
                     p["encodedFrames"]+=1
@@ -326,14 +342,28 @@ class LiveTestService:
                             capture.pushed+=1
                         # Wait for actual H264 payloader caps (including SPS/profile)
                         # rather than inventing negotiation parameters.
-                        if not p.get("offerApplied") and pay.get_static_pad("src").get_current_caps() is not None:
-                            p["offerApplied"]=True
-                            rtc.emit("set-remote-description",offer,promise_for(remote_done))
+                        if not p.get("offerApplied") and p["encodedFrames"]>0 and pay.get_static_pad("src").get_current_caps() is not None:
+                            caps=parser.get_static_pad("src").get_current_caps()
+                            if caps is not None:
+                                st=caps.get_structure(0)
+                                actual_profile=st.get_string("profile")
+                                actual_level=st.get_string("level")
+                                if actual_profile and actual_level:
+                                    if actual_profile!="constrained-baseline":
+                                        raise LiveWireError("live_h264_profile_mismatch")
+                                    levels={"1":10,"1b":9,"1.1":11,"1.2":12,"1.3":13,"2":20,"2.1":21,
+                                            "2.2":22,"3":30,"3.1":31,"3.2":32,"4":40,"4.1":41,"4.2":42,
+                                            "5":50,"5.1":51,"5.2":52}
+                                    if levels.get(actual_level,999)>offered_level:
+                                        raise LiveWireError("live_h264_level_mismatch")
+                                    p["offerApplied"]=True
+                                    logging.info("LIVEVIEW encoded H264 caps verified profile=%s level=%s",actual_profile,actual_level)
+                                    rtc.emit("set-remote-description",offer,promise_for(remote_done))
                         return True
                     except Exception as exc:
                         logging.error("LIVEVIEW capture pump failed type=%s code=%s",type(exc).__name__,getattr(exc,"code","unknown"))
                         p["pumpSource"]=None
-                        self.close("capture_failed")
+                        self.close(getattr(exc,"code","capture_failed") if isinstance(exc,LiveWireError) else "capture_failed")
                         return False
                 p["pumpSource"]=GLib.timeout_add(50,pump)
         except Exception:
