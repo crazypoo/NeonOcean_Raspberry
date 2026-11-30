@@ -1,6 +1,7 @@
 extends RefCounted
 ## Artificial life with referenced biological ages for explicitly identified taxa.
 ## Other profiles and simulated genetics are gameplay approximations.
+const Health=preload("res://core/health_history.gd")
 const Balance=preload("res://core/ecobalance.gd")
 const MODES := ["view", "pet", "natural"]
 const MAX_LINEAGE := 4096
@@ -485,6 +486,7 @@ func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, gener
 	c.age_seconds = 0.0 if child else float(p[1])*1.25
 	c.stage = "juvenile" if child else "adult"
 	c.health = 100.0
+	Health.ledger(c)
 	c.energy = 90.0
 	c.stress = 0.0
 	c.protected = false
@@ -616,6 +618,9 @@ func record_death(sim, c: Dictionary, cause: String) -> void:
 		return
 	lineage[c.uuid].death_at=clock
 	lineage[c.uuid].death_cause=cause
+	lineage[c.uuid].age_at_death=float(c.age_seconds)
+	if c.has("health_history"):
+		lineage[c.uuid].health_history=c.health_history.duplicate(true)
 	emit(sim,"creature.life.death",c,"RIP",{"cause":cause})
 	deaths+=1
 	if mode=="natural":
@@ -632,6 +637,11 @@ func record_death(sim, c: Dictionary, cause: String) -> void:
 func death_reason(c: Dictionary,old: bool,eco) -> String:
 	if bool(c.get("fatal_air_deprivation",false)):
 		return "air_deprivation"
+	if old and float(c.health)>0.0:
+		return "age"
+	var attributed:=Health.cause(c)
+	if float(c.health)<=0.0 and not attributed.is_empty():
+		return attributed
 	if old:
 		return "age"
 	if float(c.get("illness",0.0))>0.0:
@@ -681,9 +691,10 @@ func step(sim, biological_seconds: float=1.0) -> void:
 			c.resting = false
 		c.energy = clampf(float(c.energy)+(0.65 if c.resting or passive or c.action=="combat_rest" else (-0.32 if c.action in ["escape","pursuit","defend","intervene","combat_retreat"] else (0.12 if mode=="pet" and c.action in ["cruise","territory","courtship","follow","combat_rest"] else -0.04))),0.0,100.0)
 		if float(c.satiety)<12.0 or float(c.stress)>85.0:
-			c.health = maxf(0.0,float(c.health)-(0.002 if mode=="natural" else 0.15))
-		elif float(c.satiety)>60.0:
-			c.health = minf(100.0,float(c.health)+(0.18 if mode=="pet" else 0.015))
+			Health.injury(c,"starvation" if float(c.satiety)<12.0 else "stress",0.002 if mode=="natural" else 0.15,0.0 if natural_death and not c.protected else 1.0)
+		elif float(c.satiety)>60.0 and not bool(c.get("environment_risk",false)) and float(c.get("illness",0.0))<=0.0 and float(c.get("parasite_load",0.0))<0.15 and not bool(c.get("fatal_air_deprivation",false)):
+			Health.heal(c,0.18 if mode=="pet" else 0.015)
+		Health.decay(c,1.0)
 		if float(c.satiety)<20.0 and clock-float(c.last_life_event)>60.0:
 			c.last_life_event = clock
 			emit(sim,"creature.life.hungry",c,"Hungry!")
