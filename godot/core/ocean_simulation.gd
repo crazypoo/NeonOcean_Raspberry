@@ -393,7 +393,7 @@ func population_list(sid:String,after:String="") -> Dictionary:
 	candidates.sort_custom(func(a:Dictionary,b:Dictionary)->bool: return str(a.uuid)<str(b.uuid))
 	var rows:Array=[]
 	for c in candidates.slice(0,8):
-		rows.append({"uuid":c.uuid,"sex":c.sex,"stage":c.stage,"age":c.age_seconds,"health":c.health,"energy":c.energy,"satiety":c.satiety,"stress":c.stress,"action":c.action})
+		rows.append({"uuid":c.uuid,"sex":c.sex,"stage":c.stage,"age":c.age_seconds,"health":c.health,"energy":c.energy,"satiety":c.satiety,"stress":c.stress,"action":c.action,"companionName":str(c.get("companion_name","")),"favorite":bool(c.get("favorite",false)),"protected":bool(c.protected)})
 	var next:Variant=rows[-1].uuid if candidates.size()>8 else null
 	return {"ok":true,"revision":population_revision,"individuals":rows,"next":next}
 
@@ -422,7 +422,7 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 		return old.reply if old.fingerprint==fingerprint else {"ok":false,"error":"conflict"}
 	if int(rev)!=population_revision or population_revision>=2147483646:
 		return {"ok":false,"error":"conflict"}
-	if not population_managed.has(sid) and population_managed.size()>=128:
+	if cmd.op!="population_companion" and not population_managed.has(sid) and population_managed.size()>=128:
 		return {"ok":false,"error":"capacity_or_species"}
 	var affected:Array=[]
 	if cmd.op=="population_add":
@@ -440,6 +440,28 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 			var pos:=Vector2(rng.randf_range(100,SIZE.x-100),rng.randf_range(float(spec.min_y),float(spec.max_y)))
 			var c:=_spawn_individual(spec,pos,-1.0 if rng.randf()<0.5 else 1.0)
 			affected.append(c.uuid)
+	elif cmd.op=="population_companion":
+		var uid:Variant=cmd.get("uuid")
+		var name:Variant=cmd.get("name")
+		if not uid is String or uid.length()!=36 or not name is String or name.length()>32 or name!=name.strip_edges() or not cmd.get("favorite") is bool or not cmd.get("protected") is bool:
+			return {"ok":false,"error":"invalid"}
+		for i in range(name.length()):
+			var cp:int=name.unicode_at(i)
+			if cp<32 or (cp>=127 and cp<=159):
+				return {"ok":false,"error":"invalid"}
+		var selected:Dictionary={}
+		for c in creatures:
+			if c.uuid==uid and c.spec.id==sid:
+				selected=c
+				break
+		if selected.is_empty():
+			return {"ok":false,"error":"not_found"}
+		selected.companion_name=name
+		selected.favorite=cmd.favorite
+		selected.protected=cmd.protected
+		life.lineage[uid]["companion_name"]=name
+		life.lineage[uid]["favorite"]=cmd.favorite
+		affected.append(uid)
 	elif cmd.op=="population_remove":
 		var uid:Variant=cmd.get("uuid")
 		if not uid is String or uid.length()!=36:
@@ -451,6 +473,8 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 				break
 		if selected.is_empty():
 			return {"ok":false,"error":"not_found"}
+		if bool(selected.get("protected",false)):
+			return {"ok":false,"error":"protected_individual"}
 		# Do not break an in-flight brood or courtship. Retry after it finishes.
 		for pair in life.pairs:
 			if pair.a==uid or pair.b==uid:
@@ -459,6 +483,8 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 			if brood.parents.has(uid):
 				return {"ok":false,"error":"reproduction_busy"}
 		life.lineage[uid]["removed_at"]=life.clock
+		life.lineage[uid]["age_at_removal"]=float(selected.age_seconds)
+		life.emit(self,"creature.life.removed",selected,"Moved",{"cause":"owner_removal"})
 		ecology.balance.drain_reserves(selected,true)
 		creatures.erase(selected)
 		ecology.hunt_cooldown.erase(uid)
@@ -468,7 +494,8 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 		affected.append(uid)
 	else:
 		return {"ok":false,"error":"invalid"}
-	population_managed[sid]=true
+	if cmd.op!="population_companion":
+		population_managed[sid]=true
 	population_revision+=1
 	var reply:Dictionary={"ok":true,"revision":population_revision,"affected":affected}
 	population_receipts[request]={"fingerprint":fingerprint,"reply":reply}
