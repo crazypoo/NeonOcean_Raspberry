@@ -8,7 +8,8 @@ import threading
 from .liveview_health import EncoderQualification, MediaProgress
 from deployment.probe_liveview_encoder import probe
 from .liveview_wire import candidate, offer_payload, offer_codecs, answer_codec, private_ipv4, LiveWireError
-from .liveview_h264 import choose_codec, minimum_level, profile_level_id, valid_actual_level
+from .liveview_h264 import choose_codec, minimum_level, profile_level_id, valid_actual_level, RANK
+from .liveview_diagnostics import media_error_details, media_caps_snapshot, media_transport_ready, valid_probe_id
 from .liveview_capture import LatestFrame, profile, pipeline_description
 
 class LiveTestService:
@@ -158,14 +159,29 @@ class LiveTestService:
                     msg=p["pipeline"].get_bus().pop_filtered(self.Gst.MessageType.ERROR|self.Gst.MessageType.EOS)
                     if msg:
                         if msg.type==self.Gst.MessageType.ERROR:
-                            err,_=msg.parse_error()
-                            logging.error("LIVEVIEW pipeline error domain=%s code=%s",err.domain,err.code)
+                            err,debug=msg.parse_error()
+                            # Never publish raw SDP, ICE addresses or arbitrary Gst debug text.
+                            # Fixed element/stage and reason tokens distinguish a caps failure
+                            # from a driver, allocation or transport failure.
+                            reason,element=media_error_details(msg,err,debug)
+                            logging.error("LIVEVIEW pipeline error domain=%s code=%s element=%s reason=%s",err.domain,err.code,element,reason)
+                            logging.info("LIVEVIEW pipeline caps %s",media_caps_snapshot(p["pipeline"]))
+                            logging.info("LIVEVIEW pipeline failed state %s",self.diagnostics(p))
                         self.close("pipeline_error_or_eos")
                     else:
                         c=p.get("capture")
                         if p.get("source")=="aquarium" and not p.get("answer") and self.clock()-p["started"]>12:
                             self.close("live_answer_timeout")
                             return True
+                        if p.get("source")=="aquarium" and p.get("answer") and not p["mediaStarted"]:
+                            # Do not feed the first access unit into an unready DTLS transport.
+                            state=self.diagnostics(p)
+                            if media_transport_ready(state):
+                                p["startFeeder"]()
+                                c=p.get("capture")
+                            elif self.clock()-p["answerAt"]>12:
+                                self.close("live_transport_timeout")
+                                return True
                         if c is not None:
                             c.renew()
                             if p.get("mediaStarted"):
@@ -182,7 +198,7 @@ class LiveTestService:
                             p["lastLog"]=self.clock()
             except Exception as exc:
                 logging.warning("LIVEVIEW tick failed type=%s",type(exc).__name__)
-                self.close("tick_failed")
+                self.close(exc.code if isinstance(exc,LiveWireError) else "tick_failed")
         return True
 
     def command(self,token,identity,cmd):
@@ -224,6 +240,9 @@ class LiveTestService:
         if p is None or (p["token"],p["identity"],p["sid"],p["remote"],p["local"])!=(token,identity,sid,remote,local):
             ended=self.terminal.get(sid)
             if ended and ended[:4]==(token,identity,remote,local) and self.clock()<ended[-1]:
+                if op=="stop":
+                    # Cleanup can arrive after the bus already retired this peer.
+                    return {"sessionId":sid,"state":"closed","answer":None,"candidates":[]}
                 raise LiveWireError("live_ended_"+ended[4])
             raise PermissionError("peer unavailable")
         if op=="check_ice":
@@ -388,13 +407,14 @@ class LiveTestService:
             if source=="aquarium":
                 negotiated=answer_codec(answer_text,pt)
                 # Never claim asymmetry or a max-recv extension to exceed the offer.
-                if not valid_actual_level(negotiated.level,level,codec.level):
+                if not valid_actual_level(negotiated.level,level if encoder=="v4l2" else floor,codec.level):
                     raise LiveWireError("live_answer_level_mismatch")
                 p["h264AnswerLevel"]=negotiated.level
             p["answer"]=answer_text
+            p["answerAt"]=self.clock()
             logging.info("LIVEVIEW local SDP answer ready")
             if source=="aquarium":
-                start_feeder()
+                logging.info("LIVEVIEW waiting for authenticated ICE/DTLS before capture")
 
         def answer_done(promise):
             reply=check(promise)
@@ -439,7 +459,8 @@ class LiveTestService:
                 st=caps.get_structure(0)
                 actual_profile=st.get_string("profile")
                 actual_level=st.get_string("level")
-                if actual_profile!="constrained-baseline" or not valid_actual_level(actual_level,floor,level):
+                ceiling=min((level,p["h264AnswerLevel"]),key=RANK.get)
+                if actual_profile!="constrained-baseline" or not valid_actual_level(actual_level,floor,ceiling):
                     fail("live_h264_profile_or_level_mismatch")
                     return Gst.PadProbeReturn.DROP
                 if checked!=(actual_profile,actual_level):
@@ -494,6 +515,7 @@ class LiveTestService:
             p["feederThread"].start()
             logging.info("LIVEVIEW capture feeder started encoder=%s",encoder)
 
+        p["startFeeder"]=start_feeder
         try:
             result,msg=SDP.SDPMessage.new()
             if result!=SDP.SDPResult.OK or SDP.sdp_message_parse_buffer(sdp.encode(),msg)!=SDP.SDPResult.OK:
@@ -504,10 +526,18 @@ class LiveTestService:
                 if transceiver is None:
                     raise LiveWireError("live_transceiver_missing")
                 transceiver.set_property("direction",WebRTC.WebRTCRTPTransceiverDirection.SENDONLY)
-                # Keep the exact offered constraint flags when choosing its level.
-                # For a lower answer level, use canonical constrained-baseline flags.
-                negotiated_id=codec.profile_level if level==codec.level else profile_level_id(level)
-                caps=Gst.Caps.from_string(f"application/x-rtp,media=video,encoding-name=H264,payload={pt},clock-rate=90000,packetization-mode=(string)1,profile-level-id=(string){negotiated_id}")
+                # Restore the previously working software negotiation path.
+                # Do not constrain x264 using an invented SPS profile-level-id.
+                caps_text=f"application/x-rtp,media=video,encoding-name=H264,payload={pt},clock-rate=90000,packetization-mode=(string)1"
+                if encoder=="v4l2":
+                    # Use the real SPS flags reported by the qualified encoder
+                    # when possible; no fabricated SPS/PPS or bitstream rewrite.
+                    probe_id=self.qualification.status(quality).get("profileLevelId")
+                    negotiated_id=codec.profile_level if level==codec.level else profile_level_id(level)
+                    if probe_id and valid_probe_id(probe_id,level):
+                        negotiated_id=probe_id
+                    caps_text+=f",profile-level-id=(string){negotiated_id}"
+                caps=Gst.Caps.from_string(caps_text)
                 transceiver.set_property("codec-preferences",caps)
                 # No input is needed to answer; actual bitstream caps are checked by the parser probe.
             if pipe.set_state(Gst.State.PLAYING)==Gst.StateChangeReturn.FAILURE:
