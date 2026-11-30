@@ -1,7 +1,8 @@
 """Explicit, offline, same-device migration of a single independent founder.
 
 Both engines and supervisor must be stopped. SQLite rollback-journal super-journal
-commits both world databases atomically on one filesystem. No automatic migration.
+commits both world databases atomically on one filesystem. Optional seasonal
+scheduling uses the same quiescent transaction and a durable arrival fence.
 """
 import argparse
 import fcntl
@@ -75,7 +76,7 @@ def eligible(a,b,uid,source_id=None,target_id=None):
         e=data["ecology"]
         if not lo<=e["temperature"]<=hi or e["quality"]<50 or e["oxygen"]<45 or not e["environment_enabled"]:
             raise ValueError("water conditions unsuitable")
-    if c.get("protected") or c.get("stage")!="adult" or c.get("health",0)<75 or c.get("energy",0)<50 or c.get("satiety",0)<60 or c.get("brooding") or c.get("partner_uuid") or c.get("parents") or row.get("parents") or row.get("children"):
+    if c.get("protected") or c.get("favorite") or c.get("companion_name") or c.get("stage")!="adult" or c.get("health",0)<75 or c.get("energy",0)<50 or c.get("satiety",0)<60 or c.get("brooding") or c.get("partner_uuid") or c.get("parents") or row.get("parents") or row.get("children"):
         raise ValueError("only healthy independent unprotected adult founders")
     if any(uid in p.get("parents",[]) or uid in (p.get("a"),p.get("b"),p.get("carrier")) for p in a["life"]["pairs"]+a["life"]["broods"]):
         raise ValueError("active reproductive reservation")
@@ -317,6 +318,8 @@ def _move_locked(root,source,target,uid,request_id,seasonal_window=None):
                 # the most energetic healthy founder; stable UUID tie-break.
                 candidates=set(migration_candidates(*latest,source,target))
                 candidates={x for x in candidates if not db.execute("SELECT 1 FROM target.lineage_archive WHERE uuid=? LIMIT 1",(x,)).fetchone()}
+                if seasonal_window is not None:
+                    candidates={x for x in candidates if seasonal_residence_ready(db,x,seasonal_window)}
                 if not candidates:
                     return {"requestId":request_id,"state":"no_candidate","uuid":None}
                 residents={c["uuid"]:c for c in latest[0]["world"]["creatures"] if c["uuid"] in candidates}
@@ -335,7 +338,15 @@ def _move_locked(root,source,target,uid,request_id,seasonal_window=None):
                 db.execute("DELETE FROM "+schema+".snapshots WHERE id NOT IN (SELECT id FROM "+schema+".snapshots ORDER BY id DESC LIMIT ?)",(RETAIN,))
             if seasonal_window is not None:
                 db.execute("INSERT INTO main.metadata VALUES(?,?)",(season_key,receipt))
+                arrival_window=int(b.get("regionalEnvironment",{}).get("migrationWindows",0))
+                db.execute("INSERT OR REPLACE INTO target.metadata VALUES(?,?)",("seasonal_arrival:"+uid,str(arrival_window)))
         return {"requestId":request_id,"state":"completed","uuid":uid}
+
+def seasonal_residence_ready(db,uid,window,schema="main"):
+    # An arrival cannot immediately depart during the destination's same
+    # seasonal window. Older arrivals without metadata retain compatibility.
+    row=db.execute("SELECT value FROM "+schema+".metadata WHERE key=?",("seasonal_arrival:"+uid,)).fetchone()
+    return row is None or (row[0].isdigit() and int(row[0])<window)
 
 def seasonal_preview(worlds):
     """Read-only live preflight; never holds an engine write lock or moves data."""
@@ -352,9 +363,11 @@ def seasonal_preview(worlds):
     window=int(window)
     path=worlds.world_root(source)/"world.sqlite3"
     with sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=1) as db:
-        if db.execute("SELECT 1 FROM metadata WHERE key=?",("seasonal_migration:"+str(window),)).fetchone():
-            return None
+        used=db.execute("SELECT 1 FROM metadata WHERE key=?",("seasonal_migration:"+str(window),)).fetchone()
+        ready={c["uuid"] for c in a["world"]["creatures"] if seasonal_residence_ready(db,c["uuid"],window)}
     db.close()
+    if used or not ready:
+        return None
     for target in sorted(manifest["worlds"]):
         if target==source:
             continue
@@ -362,7 +375,7 @@ def seasonal_preview(worlds):
         b=snap_b.get("data",{})
         if snap_b.get("recovered") or b.get("balance",{}).get("boundaryMode")!="open":
             continue
-        if migration_candidates(a,b,source,target):
+        if ready.intersection(migration_candidates(a,b,source,target)):
             return (source,window)
     return None
 

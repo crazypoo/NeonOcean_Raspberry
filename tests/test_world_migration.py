@@ -234,6 +234,15 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(seasonal_pass_locked(self.w)["state"],"no_candidate")
         self.assertEqual(len(self.w.snapshot(self.target)["data"]["world"]["creatures"]),1)
 
+    def test_seasonal_arrival_requires_next_window(self):
+        from services.world_migration import seasonal_residence_ready
+        with sqlite3.connect(":memory:") as db:
+            db.execute("CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT)")
+            self.assertTrue(seasonal_residence_ready(db,UID,1))
+            db.execute("INSERT INTO metadata VALUES(?,?)",("seasonal_arrival:"+UID,"4"))
+            self.assertFalse(seasonal_residence_ready(db,UID,4))
+            self.assertTrue(seasonal_residence_ready(db,UID,5))
+
     def test_reject_unsafe(self):
         a,b=[self.w.snapshot(k)["data"] for k in ("legacy",self.target)]
         for key,value in (("protected",True),("brooding",True),("parents",["other"]),("health",30)):

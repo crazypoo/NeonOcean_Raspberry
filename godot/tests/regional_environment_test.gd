@@ -213,6 +213,7 @@ func vent_energy_case() -> void:
 	h.vent_step(sim,eco,10.0)
 	check(h.vent_production>0.0 and eco.nutrients<before and float(c.digest_mass)>0.0,"vent converts existing substrate")
 	check(h.vent_fuel<24.0 and h.vent_fuel_imported==0.0,"closed vent uses finite opening energy")
+	check(absf(h.vent_fuel+h.vent_fuel_used-24.0)<0.00001,"closed chemical energy budget")
 	var production:float=h.vent_production
 	c.pos=Vector2(100.0,600.0)
 	h.vent_step(sim,eco,10.0)

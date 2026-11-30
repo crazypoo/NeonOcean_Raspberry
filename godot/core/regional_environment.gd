@@ -522,21 +522,29 @@ func vent_step(sim,eco,dt:float) -> void:
 	var oxygen:float=eco.oxygen
 	if oxygen<=20.0 or vent_fuel<=0.0:
 		return
-	# Convert existing mineral mass into nutritional reserve. This is a
-	# coarse conserved substrate proxy, not a stoichiometric sulfur/CO2 model.
-	# No sunlight, no free biomass, no new mass pool and no ordinary plankton.
+	# Convert existing mineral mass into nutritional reserve. Chemical
+	# energy and nutritional mass are separate abstract units. Allocate a
+	# shared finite per-step fuel budget rather than preferentially exhausting
+	# the entire field on the first resident in array order.
+	var consumers:Array[Dictionary]=[]
 	for c in sim.creatures:
 		if c.spec.id!="tube_worm" or c.pos.y<530.0 or float(c.health)<=0.0 or float(c.get("digest",0.0))>=80.0 or vent_fuel<=0.0 or float(eco.oxygen)<=20.0:
 			continue
 		var mixing:=vent_mixing_factor(c.pos)
 		if mixing<=0.0:
 			continue
+		consumers.append(c)
+	if consumers.is_empty():
+		return
+	var shared_mass_limit:=vent_fuel*0.25/float(consumers.size())
+	for c in consumers:
+		var mixing:=vent_mixing_factor(c.pos)
 		var local_oxygen:=oxygen_at(float(c.pos.y),float(eco.oxygen))
-		var desired:=minf(dt*0.004*mixing,minf(vent_fuel*0.25,maxf(0.0,minf(local_oxygen,float(eco.oxygen))-20.0)*0.01))
+		var desired:=minf(shared_mass_limit,minf(dt*0.004*mixing,minf(vent_fuel*0.25,maxf(0.0,minf(local_oxygen,float(eco.oxygen))-20.0)*0.01)))
 		var substrate:float=bal.withdraw_minerals(eco,desired,false,float(c.pos.y))
 		if substrate<=0.0:
 			continue
-		vent_fuel-=substrate*4.0
+		vent_fuel=maxf(0.0,vent_fuel-substrate*4.0)
 		vent_fuel_used+=substrate*4.0
 		vent_production+=substrate
 		bal.oxygen_adjust(eco,-substrate*0.5,"respiration")

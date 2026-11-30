@@ -27,6 +27,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 	if scenario=="few_predators":
+		sim.world_ready=true
 		# Restrict the three focal apex-predator shapes without removing mass.
 		for spec in sim.bundled_region_specs.values():
 			if spec.shape in ["orca","shark","sperm"]:
@@ -43,6 +44,14 @@ func _initialize() -> void:
 	b.set_flags(4 if scenario=="closed" else 5)
 	var initial_population:int=sim.creatures.size()
 	var initial_species:int=b.population(sim).size()
+	check(initial_population>0 and initial_species>0,"nonempty scenario fixture")
+	if scenario=="few_predators":
+		check(sim.creatures.filter(func(c:Dictionary)->bool: return c.spec.shape in ["orca","shark","sperm"]).size()==1,"exactly one focal apex predator")
+	if scenario=="overcrowded":
+		check(initial_population==100,"crowding scenario reaches visible capacity")
+	if failed:
+		quit(1)
+		return
 	var initial_temp:float=eco.temperature
 	var initial_aeration:float=eco.aeration
 	var minimum_population:int=initial_population
@@ -53,6 +62,7 @@ func _initialize() -> void:
 	var shock_hour:=6
 	var release_hour:=12
 	var loss_mass:=0.0
+	var completed_hours:=0
 	for step in range(days*8640):
 		var hour:int=int(step/360)
 		if step==shock_hour*360:
@@ -78,6 +88,7 @@ func _initialize() -> void:
 			sim.life.step(sim)
 		if step%360!=359:
 			continue
+		completed_hours=hour+1
 		var population:int=sim.creatures.size()
 		minimum_population=mini(minimum_population,population)
 		minimum_oxygen=minf(minimum_oxygen,float(eco.oxygen))
@@ -100,6 +111,7 @@ func _initialize() -> void:
 		print(JSON.stringify({"scenario":scenario,"seed":seed_value,"hour":hour+1,"population":population,"species":b.population(sim).size(),"births":sim.life.births,"deaths":sim.life.deaths,"deathCauses":b.deaths,"extinct":b.extinct.keys(),"oxygen":eco.oxygen,"quality":eco.quality,"stocks":b.stocks,"fiveResidual":five.residual,"sixPoolPassed":gate.passed,"sixResidual":gate.residual}))
 		if failed:
 			break
-	print(JSON.stringify({"scenario":scenario,"seed":seed_value,"days":days,"initialPopulation":initial_population,"initialSpecies":initial_species,"finalPopulation":sim.creatures.size(),"finalSpecies":b.population(sim).size(),"minimumPopulation":minimum_population,"minimumOxygen":minimum_oxygen,"minimumQuality":minimum_quality,"recoveryHour":recovery_hour,"resourceLoss":loss_mass,"firstFailedSixPoolHour":first_failed_gate_hour,"populationResilience":b.population_resilience(sim),"births":sim.life.births,"deaths":sim.life.deaths,"deathCauses":b.deaths,"extinct":b.extinct.keys()}))
+	check(completed_hours==days*24,"all simulated hours completed")
+	print(JSON.stringify({"scenario":scenario,"seed":seed_value,"days":days,"completedHours":completed_hours,"initialPopulation":initial_population,"initialSpecies":initial_species,"finalPopulation":sim.creatures.size(),"finalSpecies":b.population(sim).size(),"minimumPopulation":minimum_population,"minimumOxygen":minimum_oxygen,"minimumQuality":minimum_quality,"recoveryHour":recovery_hour,"resourceLoss":loss_mass,"firstFailedSixPoolHour":first_failed_gate_hour,"populationResilience":b.population_resilience(sim),"births":sim.life.births,"deaths":sim.life.deaths,"deathCauses":b.deaths,"extinct":b.extinct.keys()}))
 	print("ecology resilience invariants: ","FAIL" if failed else "PASS")
 	quit(1 if failed else 0)
