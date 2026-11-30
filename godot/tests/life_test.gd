@@ -218,8 +218,11 @@ func _initialize() -> void:
 	var spec: Dictionary = first.spec.duplicate(true)
 	spec.id="test_extra"
 	spec.count=100
+	var before_install:int=cap.creatures.size()
 	cap.apply_installed_species({"test_extra":spec})
-	check(cap.creatures.size()+reserved==100,"OTA respects reservation cap")
+	check(cap.creatures.size()==before_install,"resource install never populates world")
+	cap._spawn_species(spec)
+	check(cap.creatures.size()+reserved==100,"explicit spawning respects reservation cap")
 	# Genetics off and clock multiplier are independent of physical motion.
 	var test_gen = Life.new()
 	test_gen.reset(5)

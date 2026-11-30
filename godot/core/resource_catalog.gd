@@ -60,7 +60,9 @@ func refresh() -> void:
 				return
 		if not spec.get("food") is Array or not spec.get("color") is String:
 			return
-		active[sid] = spec
+		var pinned:Dictionary=spec.duplicate(true)
+		pinned.resourceVersion=str(item.active)
+		active[sid] = pinned
 	sim.apply_installed_species(active)
 	revision = int(raw.get("revision", -1))
 	print("NeonOcean resource registry applied revision ", revision, "; active OTA species ", active.size())

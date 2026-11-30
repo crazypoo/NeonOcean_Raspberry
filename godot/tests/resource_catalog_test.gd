@@ -20,7 +20,11 @@ func _initialize() -> void:
 	file.close()
 	var original_count: int = sim.creatures.size()
 	catalog.refresh()
-	var ok: bool = sim.creatures.size() == original_count + 4 and catalog.revision == 1
+	var ok: bool = sim.creatures.size() == original_count and catalog.revision == 1
+	var loaded:Dictionary=sim.population_catalog("","rainbow_fish")
+	ok=ok and loaded.species.size()==1 and loaded.species[0].engineLoaded
+	var added:Dictionary=sim.population_mutate({"op":"population_add","speciesId":"rainbow_fish","count":4,"revision":sim.population_revision,"request":"00000000-0000-4000-8000-000000000001"})
+	ok=ok and added.ok and sim.creatures.size()==original_count+4
 	if not ok:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(catalog.path))
 		quit(1)
@@ -36,9 +40,11 @@ func _initialize() -> void:
 	var updated := spec.duplicate(true)
 	updated.color = "#55FFFF"
 	sim.apply_installed_species({"rainbow_fish":updated})
-	ok = ok and individual.id == old_id and individual.satiety == 41.0 and individual.spec.color == "#55FFFF" and individual.uuid == old_uuid and individual.genome == old_genome and individual.age_seconds == old_age
+	ok = ok and individual.id == old_id and individual.satiety == 41.0 and individual.spec.color == "#FF85D4" and individual.spec.resourceVersion=="1.0.0" and individual.uuid == old_uuid and individual.genome == old_genome and individual.age_seconds == old_age
 	sim.apply_installed_species({})
 	ok = ok and sim.creatures.size() == original_count + 4 and sim.installed_specs.is_empty()
+	ok=ok and sim.population_catalog("","rainbow_fish").species[0].engineLoaded==false
+	ok=ok and sim.spawn_child(individual.spec,individual.pos,[],individual.genome,1).is_empty()
 	sim.apply_installed_species({"rainbow_fish":spec})
 	ok = ok and sim.creatures.size() == original_count + 4 and individual.spec.color == "#FF85D4"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(catalog.path))

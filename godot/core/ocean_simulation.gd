@@ -187,11 +187,14 @@ func spawn_child(spec: Dictionary, origin: Vector2, parents: Array, genome: Dict
 	# Brood slot is reserved before conception; still enforce absolute limits.
 	if creatures.size()>=MAX_VISIBLE_CREATURES or life.lineage.size()>=Life.MAX_LINEAGE:
 		return {}
-	var current: Dictionary = installed_specs.get(spec.id,spec)
-	if ecology.habitat.active() and not Ecology.FoodWeb.DIET.has(spec.id) and not custom_habitat_allows(current):
-		current=spec # do not replace an existing reserved brood with an incompatible update
-		if not custom_habitat_allows(current):
-			return {} # wait without violating the signed original habitat
+	var current:Dictionary=spec
+	if not bundled_region_specs.has(spec.id):
+		# A reserved brood may only deliver the exact currently active
+		# version. Revoked/inactive or changed versions wait for resolution.
+		if not installed_specs.has(spec.id) or installed_specs[spec.id]!=spec:
+			return {}
+		if ecology.habitat.active() and not custom_habitat_allows(current):
+			return {}
 	var bounds: Vector2 = Behavior.bounds(current.shape)
 	var pos := Vector2(clampf(origin.x+rng.randf_range(-18,18),bounds.x,bounds.y),clampf(origin.y+rng.randf_range(-8,8),float(current.min_y),float(current.max_y)))
 	if ecology.habitat.active() and habitat_spawn_layer(current,pos.y,false,true).is_empty():
@@ -205,20 +208,9 @@ func apply_installed_species(specs: Dictionary) -> void:
 	next_species_number=0
 	previous_flags.clear()
 	decision_ids.clear()
-	# Existing individuals retain IDs and state on version change or deactivation.
-	# Deactivation removes the catalog entry, not the already living individuals.
-	for sid in specs:
-		var spec: Dictionary = specs[sid]
-		var found := false
-		for c in creatures:
-			if c.spec.id == sid:
-				found = true
-				if custom_habitat_allows(spec):
-					if not c.has("structural_mass"):
-						c.structural_mass=Ecology.Balance.structural_mass(c)
-					c.spec = spec
-		if world_ready and bootstrap_config.is_empty() and not spec.has("habitat") and not found and not installed_specs.has(sid) and not population_managed.has(sid):
-			_spawn_species(spec)
+	# Installation is catalog-only in every world, including legacy.
+	# Residents keep their full saved spec. Future explicit adds use the
+	# active signed version; deactivation never rewrites existing bodies.
 	installed_specs = specs.duplicate(true)
 
 func population_definitions() -> Dictionary:

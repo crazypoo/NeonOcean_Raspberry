@@ -28,6 +28,7 @@ func _initialize() -> void:
 	spec.id="stress_fish"
 	spec.count=100
 	sim.apply_installed_species({"stress_fish":spec})
+	sim._spawn_species(spec) # explicit synthetic performance fixture, not installation
 	check(sim.creatures.size()==100,"capacity populated")
 	var definitions:Dictionary=sim.population_definitions()
 	check(definitions.size()==sim.bundled_region_specs.size()+1 and definitions.has("stress_fish"),"cached bundled and installed definitions")
