@@ -482,6 +482,11 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 			return false
 		# Freeze legacy fallback at the measured opening, not a future age stage.
 		if has_mass_index:
+			# An indexed snapshot must contain the actual persisted field. In
+			# particular a proxy cannot silently discard nonzero raw tissue.
+			var persisted:Variant=c.get("structural_mass")
+			if not finite_range(persisted,0.0,10000.0) or absf(float(persisted)-mass)>maxf(1e-8,mass*1e-12):
+				return false
 			var recorded:Variant=recorded_masses.get(c.uuid)
 			if not finite_range(recorded,0.0,10000.0) or absf(float(recorded)-mass)>maxf(1e-8,mass*1e-12):
 				return false
