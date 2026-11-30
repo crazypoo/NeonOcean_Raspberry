@@ -124,7 +124,11 @@ class Device(Scenes):
                     opening=float(shadow["opening"])
                     inflow=sum(float(shadow[k]) for k in ("founders","births","growth","immigration"))
                     outflow=sum(float(shadow.get(k,0)) for k in ("shrinkage","deaths","removals","emigration"))
-                    reply["balance"]["bodyShadow"]=dict(shadow,emigration=float(shadow.get("emigration",0)),current=current,residual=current-(opening+inflow-outflow))
+                    legacy_keys=("opening","founders","births","growth","shrinkage","deaths","removals","immigration","predationTransfer","carcassTransfer")
+                    reply["balance"]["bodyShadow"]=dict({k:shadow[k] for k in legacy_keys},emigration=float(shadow.get("emigration",0)),current=current,residual=current-(opening+inflow-outflow))
+                six=balance.get("sixPoolShadow")
+                if isinstance(six,dict):
+                    reply["balance"]["sixPoolShadow"]=six
                 flow=balance.get("oxygenFlow")
                 if isinstance(flow,dict):
                     expected=flow["opening"]+flow["gasExchange"]+flow["aeration"]+flow["photosynthesis"]-flow["respiration"]-flow["decomposition"]-flow["weather"]

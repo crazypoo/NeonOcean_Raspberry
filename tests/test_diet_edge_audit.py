@@ -9,7 +9,10 @@ class DietAudit(unittest.TestCase):
         self.assertEqual(len(edges),1813)
         self.assertEqual(len({(r["predator"],r["prey"]) for r in edges}),1813)
         self.assertEqual({(r["predator"],r["prey"]) for r in edges},{(p,q) for p,qs in graph.items() for q in qs})
-        self.assertTrue(all(r["review"]=="unverified_pair" and r["source"] is None for r in edges))
+        verified=[r for r in edges if r["evidence"]=="species_evidence"]
+        self.assertEqual(len(verified),9)
+        self.assertTrue(all(r["review"]=="source_context_verified" and r["source"].startswith("https://") for r in verified))
+        self.assertTrue(all(r["review"]=="unverified_pair" and r["source"] is None for r in edges if r["evidence"]!="species_evidence"))
     def test_stock_ids(self):
         specs=json.loads((ROOT/"data/species.json").read_text())
         stocks=json.loads(re.search(r"const BUILTIN_STOCKS=(\{[\s\S]*?\n\})",(ROOT/"core/ecobalance.gd").read_text()).group(1))

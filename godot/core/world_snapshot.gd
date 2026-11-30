@@ -70,6 +70,26 @@ static func archive_candidates(sim) -> Array:
 				break
 	return result
 
+# Snapshot-derived eligibility, not a promise of actual future hunting.
+static func current_trophic_candidates(sim) -> Dictionary:
+	var rows:Dictionary={}
+	for predator in sim.creatures:
+		if float(predator.health)<=0.0:
+			continue
+		var allowed:Array=[]
+		for prey in sim.creatures:
+			if float(prey.health)>0.0 and sim.ecology.eligible_encounter(predator,prey):
+				var target:String=prey.spec.id
+				if not allowed.has(target):
+					allowed.append(target)
+		var sid:String=predator.spec.id
+		var previous:Array=rows.get(sid,[])
+		for target in allowed:
+			if not previous.has(target):
+				previous.append(target)
+		previous.sort()
+		rows[sid]=previous
+	return rows
 static func capture(sim,scenes) -> Dictionary:
 	var world:=capture_fields(sim,WORLD_FIELDS)
 	# Presentation metadata is derived at capture, never restored into simulation.
@@ -83,6 +103,7 @@ static func capture(sim,scenes) -> Dictionary:
 		visuals[c.uuid]=v
 	world["visuals"]=visuals
 	world["lifeSummaries"]=life_summaries
+	world["currentTrophicCandidates"]=current_trophic_candidates(sim)
 	world.rng=str(sim.rng.state)
 	world.population_managed=encode(sim.population_managed)
 	world.population_revision=sim.population_revision
@@ -94,6 +115,7 @@ static func capture(sim,scenes) -> Dictionary:
 	life.reproduction_credit=sim.life.reproduction_credit
 	var balance_state:Dictionary=sim.ecology.balance.state()
 	balance_state.bodyShadowCurrent=sim.ecology.Balance.structural_total(sim.creatures)
+	balance_state.sixPoolShadow=sim.ecology.balance.six_pool_summary(sim.creatures,float(sim.ecology.nutrients),sim.ecology.waste_total())
 	var body_by_uuid:Dictionary={}
 	for individual in sim.creatures:
 		body_by_uuid[individual.uuid]=sim.ecology.Balance.structural_mass(individual)

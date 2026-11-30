@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "model": "provisional classification, not evidence of individual pair; no edges removed",
+  "model": "provisional classification with reviewed source-context subset; no edges removed; evidence does not imply universal encounter",
   "categories": [
     "species_evidence",
     "functional_group",
@@ -613,9 +613,9 @@
     {
       "predator": "humpback_whale",
       "prey": "atlantic_herring",
-      "evidence": "functional_group",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://nammco.no/humpback-whale/"
     },
     {
       "predator": "humpback_whale",
@@ -648,9 +648,9 @@
     {
       "predator": "humpback_whale",
       "prey": "capelin",
-      "evidence": "functional_group",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://nammco.no/humpback-whale/"
     },
     {
       "predator": "north_atlantic_right_whale",
@@ -837,9 +837,9 @@
     {
       "predator": "crabeater_seal",
       "prey": "antarctic_krill",
-      "evidence": "functional_group",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://www.antarctica.gov.au/about-antarctica/animals/seals/crabeater-seal/"
     },
     {
       "predator": "crabeater_seal",
@@ -1404,9 +1404,9 @@
     {
       "predator": "orca",
       "prey": "blue_whale",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://onlinelibrary.wiley.com/doi/10.1111/mms.12906"
     },
     {
       "predator": "orca",
@@ -8047,9 +8047,9 @@
     {
       "predator": "leopard_seal",
       "prey": "adelie_penguin",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/adelie-penguin/"
     },
     {
       "predator": "leopard_seal",
@@ -8068,16 +8068,16 @@
     {
       "predator": "leopard_seal",
       "prey": "crabeater_seal",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://www.antarctica.gov.au/about-antarctica/animals/seals/crabeater-seal/"
     },
     {
       "predator": "leopard_seal",
       "prey": "weddell_seal",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://environments.aq/publications/leopard-seal-hydrurga-leptonyx/"
     },
     {
       "predator": "leopard_seal",
@@ -8467,16 +8467,16 @@
     {
       "predator": "adelie_penguin",
       "prey": "antarctic_krill",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/adelie-penguin/"
     },
     {
       "predator": "adelie_penguin",
       "prey": "crystal_krill",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/adelie-penguin/"
     },
     {
       "predator": "chinstrap_penguin",

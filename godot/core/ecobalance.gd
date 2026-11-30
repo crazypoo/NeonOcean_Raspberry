@@ -918,6 +918,19 @@ func step(sim,eco) -> void:
 		history.append({"clock":clock,"population":sim.creatures.size(),"species":counts.size(),"births":sim.life.births,"deaths":sim.life.deaths,"immigrants":immigrants,"nutrients":float(eco.nutrients),"oxygen":float(eco.oxygen),"hungry":hungry,"consumers":consumers})
 		if history.size()>168:
 			history.pop_front()
+# Six-pool reconciliation: removes internal body-to-five and five-to-body
+# transfers from external flows. Historical unfunded growth is exposed.
+func six_pool_summary(creatures:Array,nutrients:float,waste:float) -> Dictionary:
+	var five:=material.summary(creatures,nutrients,stock_total(),waste)
+	var body:=body_shadow.summary(structural_total(creatures))
+	var unclassified_growth:float=float(body.births)+float(body.growth)-float(body.digestFunding)-float(body.parentTransfer)-float(body.unfundedBirth)
+	var unclassified_shrink:float=float(body.shrinkage)-float(body.parentTransfer)-float(body.recycledShrinkage)
+	var death_export:float=float(body.deaths)-float(body.predationTransfer)-float(body.carcassTransfer)
+	var opening:float=float(five.totalOpening)+float(body.opening)
+	var incoming:float=float(five.externalInput)-float(body.predationTransfer)-float(body.carcassTransfer)-float(body.recycledShrinkage)+float(body.founders)+float(body.immigration)+float(body.unfundedBirth)+unclassified_growth
+	var outgoing:float=float(five.externalOutput)-float(body.digestFunding)+float(body.removals)+float(body.emigration)+unclassified_shrink+death_export
+	var current:float=float(five.totalCurrent)+float(body.current)
+	return {"opening":opening,"input":incoming,"output":outgoing,"current":current,"residual":current-(opening+incoming-outgoing),"digestFunding":body.digestFunding,"parentTransfer":body.parentTransfer,"unfundedBirth":body.unfundedBirth,"unclassifiedGrowth":unclassified_growth,"unclassifiedShrinkage":unclassified_shrink,"deathExport":death_export,"transferMismatch":float(five.bodyInput)-float(body.predationTransfer)-float(body.carcassTransfer)-float(body.recycledShrinkage)}
 func state() -> Dictionary:
 	return {"oxygenFlow":oxygen_flow.duplicate(true),"bodyShadow":body_shadow.snapshot(),"materialLedger":material.snapshot(),"parasiteStages":{"eggs":parasite_eggs,"larvae":parasite_larvae,"attached":parasite_attached,"cleaned":parasite_cleaned},"resourceLedger":ledger.snapshot(),"stocks":stocks.duplicate(true),"clock":clock,"production":production,"recycling":recycling,"consumed":consumed,"respiration":respiration,"stockImported":stock_imported,"fecalMass":fecal_mass,"excretions":excretions,"immigrants":immigrants,"lastMigration":last_migration,"lastSample":last_sample,"history":history.duplicate(true),"extinct":extinct.duplicate(true),"deathCauses":deaths.duplicate(true),"diseaseCases":disease_cases,"hazardKind":hazard_kind,"hazardUntil":hazard_until,"hazardCount":hazard_count}
 func restore(d: Dictionary) -> bool:

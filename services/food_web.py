@@ -144,19 +144,24 @@ def current_query(cmd,data,common):
         profile=oc.query({"op":"ocean_biome","biomeId":biome})["biome"]
         if not profile["runtime"]["surfaceAccess"]:
             allowed-={c["spec"]["id"] for c in world["creatures"] if c["spec"].get("shape") in ("orca","whale","dolphin","seal","turtle","humpback","pilot","sperm","phyto","seaweed")}
+    specs={c["spec"]["id"]:c["spec"] for c in world["creatures"] if c.get("health",0)>0}
+    runtime=world.get("currentTrophicCandidates")
     rows={}
     def add(prey,pred,kind,observed=0):
         key=(prey,pred,kind)
         resident=prey in members and pred in members
         # This is a candidate relation, not a promise of stage/health/size eligibility.
-        candidate=resident and prey in allowed and pred in allowed
+        candidate=resident and (prey in runtime.get(pred,[]) if isinstance(runtime,dict) else prey in allowed and pred in allowed)
         if resident or observed:
             rows[key]={"source":prey,"target":pred,"kind":kind,"coResident":resident,
                        "policyCandidate":candidate,"observedContacts":observed}
     def kind(prey,pred):
-        return "grazing" if d["feedingKind"][prey]=="producer" else "filter" if d["feedingKind"][pred]=="filter" else "predation"
-    for predator in sorted(members&set(d["diet"])):
-        for prey in sorted(set(d["diet"][predator])&members):
+        def role(sid):
+            return d["feedingKind"].get(sid,specs.get(sid,{}).get("trophic",{}).get("role","custom"))
+        return "grazing" if role(prey)=="producer" else "filter" if role(pred)=="filter" else "predation"
+    for predator in sorted(members):
+        prey_ids=d["diet"].get(predator,specs[predator].get("trophic",{}).get("prey",[]))
+        for prey in sorted(set(prey_ids)&members):
             add(prey,predator,kind(prey,predator))
     lineage=data["life"]["lineage"]
     for event in data["life"]["events"]:
