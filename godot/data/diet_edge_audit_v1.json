@@ -625,6 +625,7 @@
       "review": "unverified_pair",
       "source": null,
       "sharedModelBiomes": [
+        "southern_ice",
         "southern_open",
         "southern_shelf"
       ]
@@ -644,6 +645,7 @@
       "review": "unverified_pair",
       "source": null,
       "sharedModelBiomes": [
+        "southern_ice",
         "southern_open",
         "southern_shelf"
       ]
@@ -655,6 +657,7 @@
       "review": "unverified_pair",
       "source": null,
       "sharedModelBiomes": [
+        "southern_ice",
         "southern_open",
         "southern_shelf"
       ]
@@ -665,7 +668,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "southern_ice"
+      ]
     },
     {
       "predator": "capelin",
@@ -674,7 +679,8 @@
       "review": "unverified_pair",
       "source": null,
       "sharedModelBiomes": [
-        "arctic_shelf"
+        "arctic_shelf",
+        "atlantic_shelf"
       ]
     },
     {
@@ -691,7 +697,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "atlantic_shelf"
+      ]
     },
     {
       "predator": "capelin",
@@ -864,7 +872,9 @@
       "review": "source_context_verified",
       "source": "https://nammco.no/humpback-whale/",
       "scope": "North Atlantic; schooling fish",
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "atlantic_shelf"
+      ]
     },
     {
       "predator": "north_atlantic_right_whale",
@@ -1427,6 +1437,7 @@
       "review": "unverified_pair",
       "source": null,
       "sharedModelBiomes": [
+        "southern_ice",
         "southern_open",
         "southern_shelf"
       ]
@@ -1438,7 +1449,8 @@
       "review": "unverified_pair",
       "source": null,
       "sharedModelBiomes": [
-        "arctic_shelf"
+        "arctic_shelf",
+        "atlantic_shelf"
       ]
     },
     {
@@ -1448,6 +1460,7 @@
       "review": "unverified_pair",
       "source": null,
       "sharedModelBiomes": [
+        "arctic_shelf",
         "atlantic_shelf"
       ]
     },
@@ -1517,6 +1530,7 @@
       "review": "unverified_pair",
       "source": null,
       "sharedModelBiomes": [
+        "arctic_shelf",
         "atlantic_shelf"
       ]
     },
@@ -1690,6 +1704,7 @@
       "review": "unverified_pair",
       "source": null,
       "sharedModelBiomes": [
+        "southern_ice",
         "southern_open"
       ]
     },
@@ -1773,7 +1788,8 @@
       "review": "unverified_pair",
       "source": null,
       "sharedModelBiomes": [
-        "arctic_ice"
+        "arctic_ice",
+        "arctic_shelf"
       ]
     },
     {
@@ -1784,7 +1800,9 @@
       "source": "https://nammco.no/harp-seal/",
       "scope": "Southeast Greenland stomach contents; harp seal pups",
       "sharedModelBiomes": [
-        "arctic_ice"
+        "arctic_ice",
+        "arctic_shelf",
+        "atlantic_shelf"
       ]
     },
     {
@@ -3063,7 +3081,9 @@
       "review": "source_context_verified",
       "source": "https://www.frontiersin.org/journals/marine-science/articles/10.3389/fmars.2019.00125/full",
       "scope": "Greenland stomach contents; size-dependent diet; consumption does not establish active predation",
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf"
+      ]
     },
     {
       "predator": "greenland_shark",
@@ -3120,7 +3140,9 @@
       "review": "source_context_verified",
       "source": "https://doi.pangaea.de/10.1594/PANGAEA.815268",
       "scope": "Svalbard stomach contents; major fish prey",
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf"
+      ]
     },
     {
       "predator": "greenland_shark",
@@ -3344,7 +3366,9 @@
       "review": "source_context_verified",
       "source": "https://doi.pangaea.de/10.1594/PANGAEA.815268",
       "scope": "Svalbard stomach contents; seal tissue may be scavenged, not proof of active hunting",
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf"
+      ]
     },
     {
       "predator": "greenland_shark",
@@ -3353,7 +3377,9 @@
       "review": "source_context_verified",
       "source": "https://www.frontiersin.org/journals/marine-science/articles/10.3389/fmars.2019.00125/full",
       "scope": "Greenland stomach contents; size-dependent diet; consumption does not establish active predation",
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf"
+      ]
     },
     {
       "predator": "greenland_shark",
@@ -3488,7 +3514,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "atlantic_shelf"
+      ]
     },
     {
       "predator": "dolphin",
@@ -3806,7 +3834,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "atlantic_shelf"
+      ]
     },
     {
       "predator": "pilot_whale",
@@ -4126,7 +4156,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "atlantic_shelf"
+      ]
     },
     {
       "predator": "sperm_whale",
@@ -4464,7 +4496,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf"
+      ]
     },
     {
       "predator": "beluga",
@@ -4520,7 +4554,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf"
+      ]
     },
     {
       "predator": "beluga",
@@ -5077,7 +5113,9 @@
       "review": "source_context_verified",
       "source": "https://nammco.no/harbour-porpoise/",
       "scope": "St Lawrence and regional feeding studies",
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "atlantic_shelf"
+      ]
     },
     {
       "predator": "harbor_porpoise",
@@ -6337,7 +6375,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "atlantic_shelf"
+      ]
     },
     {
       "predator": "seal",
@@ -7040,7 +7080,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf"
+      ]
     },
     {
       "predator": "ringed_seal",
@@ -7096,7 +7138,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf"
+      ]
     },
     {
       "predator": "ringed_seal",
@@ -7717,7 +7761,9 @@
       "review": "source_context_verified",
       "source": "https://septentrio.uit.no/index.php/NAMMCOSP/article/view/2729",
       "scope": "Gulf of St Lawrence and Newfoundland regional diet",
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "atlantic_shelf"
+      ]
     },
     {
       "predator": "gray_seal",
@@ -8043,7 +8089,8 @@
       "review": "unverified_pair",
       "source": null,
       "sharedModelBiomes": [
-        "arctic_ice"
+        "arctic_ice",
+        "arctic_shelf"
       ]
     },
     {
@@ -8060,7 +8107,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf"
+      ]
     },
     {
       "predator": "bearded_seal",
@@ -8068,7 +8117,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf"
+      ]
     },
     {
       "predator": "bearded_seal",
@@ -8124,7 +8175,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf"
+      ]
     },
     {
       "predator": "bearded_seal",
@@ -8220,7 +8273,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf"
+      ]
     },
     {
       "predator": "bearded_seal",
@@ -8228,7 +8283,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf"
+      ]
     },
     {
       "predator": "bearded_seal",
@@ -8349,7 +8406,9 @@
       "review": "source_context_verified",
       "source": "https://nammco.no/harp-seal/",
       "scope": "Gulf of St Lawrence regional diet",
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "atlantic_shelf"
+      ]
     },
     {
       "predator": "harp_seal",
@@ -8357,7 +8416,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "atlantic_shelf"
+      ]
     },
     {
       "predator": "harp_seal",
@@ -8375,7 +8436,8 @@
       "source": "https://nammco.no/harp-seal/",
       "scope": "Gulf of St Lawrence regional diet",
       "sharedModelBiomes": [
-        "arctic_ice"
+        "arctic_ice",
+        "arctic_shelf"
       ]
     },
     {
@@ -8393,7 +8455,10 @@
       "review": "source_context_verified",
       "source": "https://nammco.no/harp-seal/",
       "scope": "Gulf of St Lawrence regional diet",
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf",
+        "atlantic_shelf"
+      ]
     },
     {
       "predator": "harp_seal",
@@ -8402,7 +8467,10 @@
       "review": "source_context_verified",
       "source": "https://nammco.no/harp-seal/",
       "scope": "Gulf of St Lawrence regional diet",
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf",
+        "atlantic_shelf"
+      ]
     },
     {
       "predator": "harp_seal",
@@ -8418,7 +8486,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "atlantic_shelf"
+      ]
     },
     {
       "predator": "harp_seal",
@@ -8458,7 +8528,10 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf",
+        "atlantic_shelf"
+      ]
     },
     {
       "predator": "harp_seal",
@@ -8466,7 +8539,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "atlantic_shelf"
+      ]
     },
     {
       "predator": "harp_seal",
@@ -8554,7 +8629,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf"
+      ]
     },
     {
       "predator": "harp_seal",
@@ -8562,7 +8639,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf"
+      ]
     },
     {
       "predator": "harp_seal",
@@ -8594,7 +8673,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "atlantic_shelf"
+      ]
     },
     {
       "predator": "harp_seal",
@@ -8618,7 +8699,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "atlantic_shelf"
+      ]
     },
     {
       "predator": "harp_seal",
@@ -8734,7 +8817,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf"
+      ]
     },
     {
       "predator": "hooded_seal",
@@ -8790,7 +8875,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf"
+      ]
     },
     {
       "predator": "hooded_seal",
@@ -9051,7 +9138,9 @@
       "review": "source_context_verified",
       "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8585811/",
       "scope": "Antarctic pack-ice seal diet estimate",
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "southern_ice"
+      ]
     },
     {
       "predator": "weddell_seal",
@@ -9275,7 +9364,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "southern_ice"
+      ]
     },
     {
       "predator": "weddell_seal",
@@ -9726,6 +9817,7 @@
       "source": "https://www.nature.com/articles/s41598-025-07004-7",
       "scope": "Diet estimate; regional context",
       "sharedModelBiomes": [
+        "southern_ice",
         "southern_open",
         "southern_shelf"
       ]
@@ -9763,6 +9855,7 @@
       "review": "unverified_pair",
       "source": null,
       "sharedModelBiomes": [
+        "southern_ice",
         "southern_open"
       ]
     },
@@ -10141,6 +10234,7 @@
       "source": "https://pubmed.ncbi.nlm.nih.gov/34573647/",
       "scope": "Ross Sea chick diet; parental provisioning",
       "sharedModelBiomes": [
+        "southern_ice",
         "southern_shelf"
       ]
     },
@@ -10175,7 +10269,9 @@
       "review": "source_context_verified",
       "source": "https://www.frontiersin.org/journals/marine-science/articles/10.3389/fmars.2020.602972/full",
       "scope": "Antarctic diet synthesis; winter krill, summer fish and squid",
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "southern_ice"
+      ]
     },
     {
       "predator": "emperor_penguin",
@@ -10290,6 +10386,7 @@
       "review": "source_context_verified",
       "source": "https://www.antarctica.gov.au/science/publications/other/9487/",
       "sharedModelBiomes": [
+        "southern_ice",
         "southern_open"
       ]
     },
@@ -10326,6 +10423,7 @@
       "review": "unverified_pair",
       "source": null,
       "sharedModelBiomes": [
+        "southern_ice",
         "southern_open"
       ]
     },
@@ -10867,7 +10965,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "atlantic_shelf"
+      ]
     },
     {
       "predator": "squid",
@@ -11139,6 +11239,7 @@
       "review": "unverified_pair",
       "source": null,
       "sharedModelBiomes": [
+        "southern_ice",
         "southern_open"
       ]
     },
@@ -11181,6 +11282,7 @@
       "review": "unverified_pair",
       "source": null,
       "sharedModelBiomes": [
+        "southern_ice",
         "southern_open"
       ]
     },
@@ -11191,6 +11293,7 @@
       "review": "unverified_pair",
       "source": null,
       "sharedModelBiomes": [
+        "southern_ice",
         "southern_open"
       ]
     },
@@ -11200,7 +11303,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "southern_ice"
+      ]
     },
     {
       "predator": "octopus",
@@ -12713,7 +12818,9 @@
       "review": "source_context_verified",
       "source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/cosewic-assessments-status-reports/atlantic-bluefin-tuna-2011.html",
       "scope": "Canadian waters, western Atlantic prey",
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "atlantic_shelf"
+      ]
     },
     {
       "predator": "atlantic_bluefin_tuna",
@@ -12869,7 +12976,9 @@
       "review": "source_context_verified",
       "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7771159/",
       "scope": "Barents Sea diet; Boreogadus saida",
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf"
+      ]
     },
     {
       "predator": "atlantic_cod",
@@ -12886,7 +12995,10 @@
       "review": "source_context_verified",
       "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7771159/",
       "scope": "Barents Sea feeding season; documented Mallotus villosus",
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf",
+        "atlantic_shelf"
+      ]
     },
     {
       "predator": "atlantic_cod",
@@ -12913,7 +13025,9 @@
       "review": "source_context_verified",
       "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7771159/",
       "scope": "Barents Sea diet; Pandalus borealis",
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf"
+      ]
     },
     {
       "predator": "atlantic_cod",
@@ -13705,7 +13819,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf"
+      ]
     },
     {
       "predator": "haddock",
@@ -13721,7 +13837,10 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf",
+        "atlantic_shelf"
+      ]
     },
     {
       "predator": "haddock",
@@ -13747,7 +13866,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "arctic_shelf"
+      ]
     },
     {
       "predator": "haddock",
@@ -13891,7 +14012,9 @@
       "evidence": "game_approximation",
       "review": "unverified_pair",
       "source": null,
-      "sharedModelBiomes": []
+      "sharedModelBiomes": [
+        "atlantic_shelf"
+      ]
     },
     {
       "predator": "european_hake",
