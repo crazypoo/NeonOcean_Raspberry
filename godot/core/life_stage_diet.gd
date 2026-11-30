@@ -1,30 +1,52 @@
 extends RefCounted
-## Only explicitly curated juvenile prey subsets may hunt before maturity.
-## All other taxa keep their prior virtual-stock diet and no juvenile hunts.
-## No new adult graph edges, implicit custom prey, or claims of exact wild diets.
+## Explicit age-dependent proxy. Curated juvenile/subadult prey are subsets
+## of the existing adult graph, not added scientific claims or new edges.
+## Remaining taxa keep the previous virtual-stock diet and no immature hunts.
 const JUVENILE_STOCKS={
 	"green_sea_turtle":["seaweed","zoo","benthos"],
 	"atlantic_bluefin_tuna":["forage","krill","benthos"],
-	"pacific_bluefin_tuna":["zoo","krill","forage"]
+	"pacific_bluefin_tuna":["zoo","krill","forage"],
+	"atlantic_cod":["zoo","krill","benthos"]
 }
 const JUVENILE_PREY={
 	"green_sea_turtle":["seagrass","seaweed","kelp"],
 	"atlantic_bluefin_tuna":["shrimp","giant_tiger_prawn","northern_shrimp","krill","antarctic_krill","crystal_krill","squid"],
-	"pacific_bluefin_tuna":["shrimp","giant_tiger_prawn","northern_shrimp","krill","antarctic_krill","crystal_krill","squid"]
+	"pacific_bluefin_tuna":["shrimp","giant_tiger_prawn","northern_shrimp","krill","antarctic_krill","crystal_krill","squid"],
+	"atlantic_cod":["shrimp","giant_tiger_prawn","northern_shrimp","krill","antarctic_krill","crystal_krill"]
 }
+const SUBADULT_STOCKS={
+	"green_sea_turtle":["seaweed","benthos"],
+	"atlantic_bluefin_tuna":["forage","krill"],
+	"pacific_bluefin_tuna":["forage","krill"],
+	"atlantic_cod":["forage","benthos"]
+}
+const SUBADULT_EXTRA_PREY={
+	"atlantic_bluefin_tuna":["atlantic_herring","atlantic_mackerel","capelin"],
+	"pacific_bluefin_tuna":["pacific_sardine","capelin"],
+	"atlantic_cod":["capelin"]
+}
+static func phase(c:Dictionary) -> String:
+	var stage:String=str(c.get("stage","adult"))
+	# growth_phase is derived from age by Life, including after restoration.
+	return "subadult" if stage=="juvenile" and c.get("growth_phase")=="subadult" else stage
 static func immature(c:Dictionary) -> bool:
-	return c.get("stage","adult") in ["juvenile","subadult"]
+	return phase(c) in ["juvenile","subadult"]
 static func stocks(c:Dictionary,base:Array) -> Array:
-	return JUVENILE_STOCKS.get(c.spec.id,base) if immature(c) else base
+	var stage:=phase(c)
+	if stage=="juvenile":
+		return JUVENILE_STOCKS.get(c.spec.id,base)
+	if stage=="subadult":
+		return SUBADULT_STOCKS.get(c.spec.id,base)
+	return base
 static func can_hunt(c:Dictionary) -> bool:
 	return not immature(c) or JUVENILE_PREY.has(c.spec.id)
 static func allows(a:Dictionary,b:Dictionary) -> bool:
-	if not immature(a):
+	var stage:=phase(a)
+	if stage not in ["juvenile","subadult"]:
 		return true
-	return JUVENILE_PREY.get(a.spec.id,[]).has(b.spec.id)
+	var sid:String=a.spec.id
+	return JUVENILE_PREY.get(sid,[]).has(b.spec.id) or (stage=="subadult" and SUBADULT_EXTRA_PREY.get(sid,[]).has(b.spec.id))
 static func label(c:Dictionary) -> String:
 	if not immature(c):
 		return "standard"
-	if JUVENILE_STOCKS.has(c.spec.id):
-		return "juvenile_mixed"
-	return "juvenile_proxy"
+	return "stage_proxy" if JUVENILE_STOCKS.has(c.spec.id) else "adult_proxy"
