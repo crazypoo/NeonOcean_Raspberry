@@ -997,7 +997,14 @@ func species_room(sim,c: Dictionary,population: int) -> int:
 			room=mini(room,maxi(0,available(sim)-5))
 	return room
 
+# Revalidate actual conception even when invoked outside courtship.
+# Pet mode retains relaxed nutrition; natural mode requires healthy parents.
+func conception_condition(c:Dictionary) -> bool:
+	return float(c.health)>=(55.0 if mode=="pet" else 75.0) and float(c.satiety)>=(45.0 if mode=="pet" else 70.0) and float(c.energy)>=40.0 and float(c.stress)<70.0
+
 func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
+	if not conception_condition(a) or (not b.is_empty() and not conception_condition(b)):
+		return
 	if count<=0 or not breeding_enabled or mode=="view" or not breeding_habitat(a,sim.ecology):
 		return
 	var p := profile(a)
@@ -1015,6 +1022,8 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
 	# Courtship reservations are released by the caller before conversion.
 	count=mini(count,mini(int(p[6]),available(sim)))
 	count=sim.ecology.balance.regional_birth_room(sim,a,count)
+	if not b.is_empty():
+		count=sim.ecology.balance.regional_birth_room(sim,b,count)
 	if count<=0:
 		return
 	var carrier: Dictionary = b if kind=="male_brood" else a
