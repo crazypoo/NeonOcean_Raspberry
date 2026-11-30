@@ -1,0 +1,2607 @@
+{
+  "schemaVersion": 1,
+  "reviewDate": "2026-11-30",
+  "policy": "diet_batch_policy_v1.json",
+  "meaning": "Model disposition covers every historical row; scientific verification is separate. Nonlocal means no shared current catalog region, not impossible in nature. No changes to live feeding rules.",
+  "byPredator": {
+    "zooplankton": {
+      "retain_source_group": [
+        "phytoplankton",
+        "ice_algae",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ]
+    },
+    "arctic_copepod": {
+      "retain_source_group": [
+        "phytoplankton",
+        "ice_algae",
+        "marine_diatoms"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "marine_dinoflagellates"
+      ]
+    },
+    "krill": {
+      "retain_source_group": [
+        "phytoplankton",
+        "ice_algae",
+        "marine_diatoms"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "marine_dinoflagellates"
+      ]
+    },
+    "antarctic_krill": {
+      "retain_source_group": [
+        "phytoplankton",
+        "ice_algae",
+        "marine_diatoms"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "marine_dinoflagellates"
+      ]
+    },
+    "crystal_krill": {
+      "retain_source_group": [
+        "phytoplankton",
+        "ice_algae"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ]
+    },
+    "neon_fish": {
+      "retain_local_no_profile_proxy": [
+        "zooplankton"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "arctic_copepod",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ]
+    },
+    "clownfish": {
+      "retain_local_no_profile_proxy": [
+        "zooplankton"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "arctic_copepod",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ]
+    },
+    "seychelles_anemonefish": {
+      "retain_local_no_profile_proxy": [
+        "zooplankton"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "arctic_copepod",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ]
+    },
+    "seahorse": {
+      "retain_local_no_profile_proxy": [
+        "zooplankton"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "arctic_copepod",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ]
+    },
+    "pacific_sardine": {
+      "retain_source_group": [
+        "zooplankton",
+        "krill"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "arctic_copepod",
+        "antarctic_krill",
+        "crystal_krill"
+      ]
+    },
+    "atlantic_herring": {
+      "retain_source_group": [
+        "zooplankton",
+        "krill"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "arctic_copepod",
+        "antarctic_krill",
+        "crystal_krill"
+      ]
+    },
+    "atlantic_mackerel": {
+      "retain_source_group": [
+        "zooplankton",
+        "krill"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "arctic_copepod",
+        "antarctic_krill",
+        "crystal_krill"
+      ]
+    },
+    "indian_mackerel": {
+      "retain_source_group": [
+        "zooplankton"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "arctic_copepod",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ]
+    },
+    "arctic_cod": {
+      "retain_source_group": [
+        "zooplankton",
+        "arctic_copepod"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ]
+    },
+    "antarctic_silverfish": {
+      "retain_local_no_profile_proxy": [
+        "zooplankton",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "arctic_copepod"
+      ]
+    },
+    "capelin": {
+      "retain_source_group": [
+        "zooplankton",
+        "krill"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "arctic_copepod",
+        "antarctic_krill",
+        "crystal_krill"
+      ]
+    },
+    "blue_whale": {
+      "retain_source_group": [
+        "krill"
+      ],
+      "retain_species_evidence": [
+        "antarctic_krill"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "crystal_krill"
+      ]
+    },
+    "humpback_whale": {
+      "retain_source_group": [
+        "krill"
+      ],
+      "retain_species_evidence": [
+        "antarctic_krill",
+        "pacific_sardine",
+        "atlantic_herring",
+        "capelin"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "crystal_krill",
+        "neon_fish",
+        "clownfish",
+        "seahorse",
+        "indian_mackerel",
+        "arctic_cod"
+      ],
+      "exclude_model_conflict": [
+        "seychelles_anemonefish"
+      ],
+      "retain_local_no_profile_proxy": [
+        "atlantic_mackerel",
+        "antarctic_silverfish"
+      ]
+    },
+    "north_atlantic_right_whale": {
+      "retain_source_group": [
+        "zooplankton",
+        "krill"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "arctic_copepod"
+      ],
+      "exclude_model_conflict": [
+        "antarctic_krill",
+        "crystal_krill"
+      ]
+    },
+    "bowhead_whale": {
+      "retain_source_group": [
+        "zooplankton",
+        "krill"
+      ],
+      "retain_species_evidence": [
+        "arctic_copepod"
+      ],
+      "exclude_model_conflict": [
+        "antarctic_krill",
+        "crystal_krill"
+      ]
+    },
+    "reef_manta_ray": {
+      "retain_source_group": [
+        "zooplankton"
+      ],
+      "exclude_model_conflict": [
+        "arctic_copepod",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "krill"
+      ]
+    },
+    "oceanic_manta": {
+      "retain_source_group": [
+        "zooplankton"
+      ],
+      "exclude_model_conflict": [
+        "arctic_copepod",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "krill"
+      ]
+    },
+    "whale_shark": {
+      "retain_source_group": [
+        "zooplankton",
+        "krill"
+      ],
+      "exclude_model_conflict": [
+        "arctic_copepod",
+        "antarctic_krill",
+        "crystal_krill"
+      ]
+    },
+    "crabeater_seal": {
+      "retain_source_group": [
+        "krill",
+        "crystal_krill"
+      ],
+      "retain_species_evidence": [
+        "antarctic_krill"
+      ]
+    },
+    "giant_clam": {
+      "retain_local_no_profile_proxy": [
+        "zooplankton",
+        "phytoplankton",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "arctic_copepod",
+        "ice_algae"
+      ]
+    },
+    "atlantic_sea_scallop": {
+      "retain_local_unmatched_proxy": [
+        "zooplankton"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "arctic_copepod",
+        "ice_algae",
+        "marine_dinoflagellates"
+      ],
+      "retain_source_group": [
+        "phytoplankton",
+        "marine_diatoms"
+      ]
+    },
+    "coral": {
+      "retain_local_no_profile_proxy": [
+        "zooplankton",
+        "phytoplankton",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "arctic_copepod",
+        "ice_algae"
+      ]
+    },
+    "cold_water_coral": {
+      "retain_nonlocal_gameplay_proxy": [
+        "zooplankton",
+        "arctic_copepod",
+        "phytoplankton",
+        "ice_algae",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ]
+    },
+    "orca": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "indian_mackerel",
+        "atlantic_goliath_grouper",
+        "queen_angelfish",
+        "stoplight_parrotfish",
+        "powder_blue_tang",
+        "regal_angelfish",
+        "moorish_idol",
+        "humphead_wrasse",
+        "giant_trevally",
+        "longnose_butterflyfish",
+        "giant_squid",
+        "hawaiian_monk_seal",
+        "indian_ocean_humpback_dolphin",
+        "indian_ocean_bottlenose",
+        "shark",
+        "tiger_shark",
+        "sea_turtle",
+        "green_sea_turtle",
+        "hawksbill_turtle"
+      ],
+      "retain_source_group": [
+        "pacific_sardine",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "seal",
+        "ringed_seal",
+        "california_sea_lion",
+        "bearded_seal",
+        "hooded_seal",
+        "southern_elephant_seal",
+        "walrus",
+        "humpback_whale",
+        "sperm_whale",
+        "pilot_whale",
+        "dolphin",
+        "beluga",
+        "bowhead_whale",
+        "north_atlantic_right_whale",
+        "narwhal",
+        "pacific_white_sided_dolphin"
+      ],
+      "retain_species_evidence": [
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "pacific_halibut",
+        "leopard_seal",
+        "crabeater_seal",
+        "gray_seal",
+        "harp_seal",
+        "weddell_seal",
+        "emperor_penguin",
+        "adelie_penguin",
+        "blue_whale",
+        "harbor_porpoise"
+      ],
+      "retain_local_unmatched_proxy": [
+        "atlantic_cod",
+        "pacific_bluefin_tuna",
+        "atlantic_bluefin_tuna",
+        "chum_salmon",
+        "black_rockfish",
+        "haddock",
+        "european_hake",
+        "garibaldi",
+        "california_sheephead",
+        "shorthorn_sculpin",
+        "arctic_char",
+        "antarctic_toothfish",
+        "mackerel_icefish",
+        "wolf_eel",
+        "squid",
+        "antarctic_squid",
+        "chinstrap_penguin",
+        "gentoo_penguin",
+        "greenland_shark",
+        "sea_otter"
+      ]
+    },
+    "shark": {
+      "retain_local_no_profile_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seahorse",
+        "hawaiian_monk_seal",
+        "green_sea_turtle",
+        "sea_turtle",
+        "hawksbill_turtle"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "seychelles_anemonefish",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "atlantic_cod",
+        "pacific_bluefin_tuna",
+        "atlantic_bluefin_tuna",
+        "atlantic_goliath_grouper",
+        "pacific_halibut",
+        "chum_salmon",
+        "black_rockfish",
+        "haddock",
+        "european_hake",
+        "garibaldi",
+        "california_sheephead",
+        "queen_angelfish",
+        "stoplight_parrotfish",
+        "powder_blue_tang",
+        "regal_angelfish",
+        "moorish_idol",
+        "humphead_wrasse",
+        "giant_trevally",
+        "longnose_butterflyfish",
+        "shorthorn_sculpin",
+        "arctic_char",
+        "antarctic_toothfish",
+        "mackerel_icefish",
+        "wolf_eel",
+        "squid",
+        "giant_squid",
+        "antarctic_squid",
+        "seal",
+        "ringed_seal",
+        "leopard_seal",
+        "crabeater_seal",
+        "california_sea_lion",
+        "gray_seal",
+        "bearded_seal",
+        "harp_seal",
+        "hooded_seal",
+        "weddell_seal",
+        "southern_elephant_seal",
+        "walrus"
+      ]
+    },
+    "tiger_shark": {
+      "retain_source_group": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "powder_blue_tang",
+        "regal_angelfish",
+        "moorish_idol",
+        "humphead_wrasse",
+        "giant_trevally",
+        "longnose_butterflyfish",
+        "sea_turtle",
+        "hawksbill_turtle"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "atlantic_cod",
+        "pacific_bluefin_tuna",
+        "atlantic_bluefin_tuna",
+        "atlantic_goliath_grouper",
+        "pacific_halibut",
+        "chum_salmon",
+        "black_rockfish",
+        "haddock",
+        "european_hake",
+        "garibaldi",
+        "california_sheephead",
+        "queen_angelfish",
+        "stoplight_parrotfish",
+        "shorthorn_sculpin",
+        "arctic_char",
+        "antarctic_toothfish",
+        "mackerel_icefish",
+        "wolf_eel",
+        "squid",
+        "giant_squid",
+        "antarctic_squid",
+        "seal",
+        "hawaiian_monk_seal",
+        "ringed_seal",
+        "leopard_seal",
+        "crabeater_seal",
+        "california_sea_lion",
+        "gray_seal",
+        "bearded_seal",
+        "harp_seal",
+        "hooded_seal",
+        "weddell_seal",
+        "southern_elephant_seal",
+        "walrus",
+        "green_sea_turtle"
+      ]
+    },
+    "greenland_shark": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "antarctic_silverfish",
+        "pacific_bluefin_tuna",
+        "atlantic_bluefin_tuna",
+        "atlantic_goliath_grouper",
+        "pacific_halibut",
+        "chum_salmon",
+        "black_rockfish",
+        "european_hake",
+        "garibaldi",
+        "california_sheephead",
+        "giant_trevally",
+        "antarctic_toothfish",
+        "mackerel_icefish",
+        "wolf_eel",
+        "squid",
+        "giant_squid",
+        "antarctic_squid",
+        "seal",
+        "hawaiian_monk_seal",
+        "leopard_seal",
+        "crabeater_seal",
+        "california_sea_lion",
+        "gray_seal",
+        "weddell_seal",
+        "southern_elephant_seal"
+      ],
+      "exclude_model_conflict": [
+        "seychelles_anemonefish",
+        "queen_angelfish",
+        "stoplight_parrotfish",
+        "powder_blue_tang",
+        "regal_angelfish",
+        "moorish_idol",
+        "humphead_wrasse",
+        "longnose_butterflyfish"
+      ],
+      "retain_species_evidence": [
+        "arctic_cod",
+        "atlantic_cod",
+        "haddock",
+        "ringed_seal",
+        "bearded_seal",
+        "harp_seal",
+        "hooded_seal"
+      ],
+      "retain_local_no_profile_proxy": [
+        "capelin",
+        "shorthorn_sculpin",
+        "arctic_char",
+        "walrus"
+      ]
+    },
+    "dolphin": {
+      "retain_local_no_profile_proxy": [
+        "neon_fish",
+        "seahorse",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "capelin",
+        "atlantic_cod",
+        "atlantic_bluefin_tuna",
+        "haddock",
+        "european_hake",
+        "squid"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "clownfish",
+        "seychelles_anemonefish",
+        "pacific_sardine",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "pacific_bluefin_tuna",
+        "atlantic_goliath_grouper",
+        "pacific_halibut",
+        "chum_salmon",
+        "black_rockfish",
+        "garibaldi",
+        "california_sheephead",
+        "queen_angelfish",
+        "stoplight_parrotfish",
+        "powder_blue_tang",
+        "regal_angelfish",
+        "moorish_idol",
+        "humphead_wrasse",
+        "giant_trevally",
+        "longnose_butterflyfish",
+        "shorthorn_sculpin",
+        "arctic_char",
+        "antarctic_toothfish",
+        "mackerel_icefish",
+        "wolf_eel",
+        "giant_squid",
+        "antarctic_squid"
+      ]
+    },
+    "pilot_whale": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "pacific_bluefin_tuna",
+        "atlantic_goliath_grouper",
+        "pacific_halibut",
+        "chum_salmon",
+        "black_rockfish",
+        "garibaldi",
+        "california_sheephead",
+        "queen_angelfish",
+        "stoplight_parrotfish",
+        "powder_blue_tang",
+        "regal_angelfish",
+        "moorish_idol",
+        "humphead_wrasse",
+        "giant_trevally",
+        "longnose_butterflyfish",
+        "shorthorn_sculpin",
+        "arctic_char",
+        "antarctic_toothfish",
+        "mackerel_icefish",
+        "wolf_eel",
+        "giant_squid",
+        "antarctic_squid"
+      ],
+      "retain_local_no_profile_proxy": [
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "capelin",
+        "atlantic_cod",
+        "atlantic_bluefin_tuna",
+        "haddock",
+        "european_hake",
+        "squid"
+      ]
+    },
+    "sperm_whale": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seahorse",
+        "pacific_sardine",
+        "indian_mackerel",
+        "arctic_cod",
+        "pacific_bluefin_tuna",
+        "atlantic_goliath_grouper",
+        "pacific_halibut",
+        "chum_salmon",
+        "black_rockfish",
+        "garibaldi",
+        "california_sheephead",
+        "giant_trevally",
+        "shorthorn_sculpin",
+        "arctic_char",
+        "antarctic_toothfish",
+        "mackerel_icefish",
+        "wolf_eel"
+      ],
+      "exclude_model_conflict": [
+        "seychelles_anemonefish",
+        "queen_angelfish",
+        "stoplight_parrotfish",
+        "powder_blue_tang",
+        "regal_angelfish",
+        "moorish_idol",
+        "humphead_wrasse",
+        "longnose_butterflyfish"
+      ],
+      "retain_local_unmatched_proxy": [
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "antarctic_silverfish",
+        "capelin"
+      ],
+      "retain_source_group": [
+        "atlantic_cod",
+        "atlantic_bluefin_tuna",
+        "haddock",
+        "european_hake",
+        "squid",
+        "antarctic_squid"
+      ],
+      "retain_species_evidence": [
+        "giant_squid"
+      ]
+    },
+    "beluga": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "antarctic_silverfish",
+        "pacific_bluefin_tuna",
+        "atlantic_bluefin_tuna",
+        "atlantic_goliath_grouper",
+        "pacific_halibut",
+        "chum_salmon",
+        "black_rockfish",
+        "european_hake",
+        "garibaldi",
+        "california_sheephead",
+        "giant_trevally",
+        "antarctic_toothfish",
+        "mackerel_icefish",
+        "wolf_eel",
+        "squid",
+        "giant_squid",
+        "antarctic_squid"
+      ],
+      "exclude_model_conflict": [
+        "seychelles_anemonefish",
+        "queen_angelfish",
+        "stoplight_parrotfish",
+        "powder_blue_tang",
+        "regal_angelfish",
+        "moorish_idol",
+        "humphead_wrasse",
+        "longnose_butterflyfish"
+      ],
+      "retain_species_evidence": [
+        "arctic_cod"
+      ],
+      "retain_local_no_profile_proxy": [
+        "capelin",
+        "atlantic_cod",
+        "haddock",
+        "shorthorn_sculpin",
+        "arctic_char"
+      ]
+    },
+    "narwhal": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "antarctic_silverfish",
+        "capelin",
+        "atlantic_cod",
+        "pacific_bluefin_tuna",
+        "atlantic_bluefin_tuna",
+        "atlantic_goliath_grouper",
+        "pacific_halibut",
+        "chum_salmon",
+        "black_rockfish",
+        "haddock",
+        "european_hake",
+        "garibaldi",
+        "california_sheephead",
+        "giant_trevally",
+        "shorthorn_sculpin",
+        "arctic_char",
+        "antarctic_toothfish",
+        "mackerel_icefish",
+        "wolf_eel",
+        "squid",
+        "giant_squid",
+        "antarctic_squid"
+      ],
+      "exclude_model_conflict": [
+        "seychelles_anemonefish",
+        "queen_angelfish",
+        "stoplight_parrotfish",
+        "powder_blue_tang",
+        "regal_angelfish",
+        "moorish_idol",
+        "humphead_wrasse",
+        "longnose_butterflyfish"
+      ],
+      "retain_species_evidence": [
+        "arctic_cod"
+      ]
+    },
+    "harbor_porpoise": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "pacific_bluefin_tuna",
+        "atlantic_goliath_grouper",
+        "pacific_halibut",
+        "chum_salmon",
+        "black_rockfish",
+        "garibaldi",
+        "california_sheephead",
+        "queen_angelfish",
+        "stoplight_parrotfish",
+        "powder_blue_tang",
+        "regal_angelfish",
+        "moorish_idol",
+        "humphead_wrasse",
+        "giant_trevally",
+        "longnose_butterflyfish",
+        "shorthorn_sculpin",
+        "arctic_char",
+        "antarctic_toothfish",
+        "mackerel_icefish",
+        "wolf_eel",
+        "giant_squid",
+        "antarctic_squid"
+      ],
+      "retain_species_evidence": [
+        "atlantic_herring",
+        "capelin"
+      ],
+      "retain_local_no_profile_proxy": [
+        "atlantic_mackerel",
+        "atlantic_cod",
+        "atlantic_bluefin_tuna",
+        "haddock",
+        "european_hake",
+        "squid"
+      ]
+    },
+    "pacific_white_sided_dolphin": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "atlantic_cod",
+        "atlantic_bluefin_tuna",
+        "atlantic_goliath_grouper",
+        "haddock",
+        "european_hake",
+        "queen_angelfish",
+        "stoplight_parrotfish",
+        "powder_blue_tang",
+        "regal_angelfish",
+        "moorish_idol",
+        "humphead_wrasse",
+        "giant_trevally",
+        "longnose_butterflyfish",
+        "shorthorn_sculpin",
+        "arctic_char",
+        "antarctic_toothfish",
+        "mackerel_icefish",
+        "squid",
+        "giant_squid",
+        "antarctic_squid"
+      ],
+      "retain_local_no_profile_proxy": [
+        "pacific_sardine",
+        "pacific_bluefin_tuna",
+        "pacific_halibut",
+        "chum_salmon",
+        "black_rockfish",
+        "garibaldi",
+        "california_sheephead",
+        "wolf_eel"
+      ]
+    },
+    "indian_ocean_humpback_dolphin": {
+      "retain_local_no_profile_proxy": [
+        "neon_fish",
+        "seahorse",
+        "indian_mackerel"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "clownfish",
+        "seychelles_anemonefish",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "atlantic_cod",
+        "pacific_bluefin_tuna",
+        "atlantic_bluefin_tuna",
+        "atlantic_goliath_grouper",
+        "pacific_halibut",
+        "chum_salmon",
+        "black_rockfish",
+        "haddock",
+        "european_hake",
+        "garibaldi",
+        "california_sheephead",
+        "queen_angelfish",
+        "stoplight_parrotfish",
+        "powder_blue_tang",
+        "regal_angelfish",
+        "moorish_idol",
+        "humphead_wrasse",
+        "giant_trevally",
+        "longnose_butterflyfish",
+        "shorthorn_sculpin",
+        "arctic_char",
+        "antarctic_toothfish",
+        "mackerel_icefish",
+        "wolf_eel",
+        "squid",
+        "giant_squid",
+        "antarctic_squid"
+      ]
+    },
+    "indian_ocean_bottlenose": {
+      "retain_local_no_profile_proxy": [
+        "neon_fish",
+        "seahorse",
+        "indian_mackerel"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "clownfish",
+        "seychelles_anemonefish",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "atlantic_cod",
+        "pacific_bluefin_tuna",
+        "atlantic_bluefin_tuna",
+        "atlantic_goliath_grouper",
+        "pacific_halibut",
+        "chum_salmon",
+        "black_rockfish",
+        "haddock",
+        "european_hake",
+        "garibaldi",
+        "california_sheephead",
+        "queen_angelfish",
+        "stoplight_parrotfish",
+        "powder_blue_tang",
+        "regal_angelfish",
+        "moorish_idol",
+        "humphead_wrasse",
+        "giant_trevally",
+        "longnose_butterflyfish",
+        "shorthorn_sculpin",
+        "arctic_char",
+        "antarctic_toothfish",
+        "mackerel_icefish",
+        "wolf_eel",
+        "squid",
+        "giant_squid",
+        "antarctic_squid"
+      ]
+    },
+    "seal": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "atlantic_goliath_grouper",
+        "queen_angelfish",
+        "stoplight_parrotfish",
+        "powder_blue_tang",
+        "regal_angelfish",
+        "moorish_idol",
+        "humphead_wrasse",
+        "giant_trevally",
+        "longnose_butterflyfish",
+        "shorthorn_sculpin",
+        "arctic_char",
+        "antarctic_toothfish",
+        "mackerel_icefish",
+        "giant_squid",
+        "antarctic_squid",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "retain_source_group": [
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "capelin",
+        "squid",
+        "krill"
+      ],
+      "retain_local_unmatched_proxy": [
+        "atlantic_cod",
+        "pacific_bluefin_tuna",
+        "atlantic_bluefin_tuna",
+        "pacific_halibut",
+        "chum_salmon",
+        "black_rockfish",
+        "haddock",
+        "european_hake",
+        "garibaldi",
+        "california_sheephead",
+        "wolf_eel"
+      ]
+    },
+    "hawaiian_monk_seal": {
+      "retain_local_no_profile_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seahorse"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "seychelles_anemonefish",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "atlantic_cod",
+        "pacific_bluefin_tuna",
+        "atlantic_bluefin_tuna",
+        "atlantic_goliath_grouper",
+        "pacific_halibut",
+        "chum_salmon",
+        "black_rockfish",
+        "haddock",
+        "european_hake",
+        "garibaldi",
+        "california_sheephead",
+        "queen_angelfish",
+        "stoplight_parrotfish",
+        "powder_blue_tang",
+        "regal_angelfish",
+        "moorish_idol",
+        "humphead_wrasse",
+        "giant_trevally",
+        "longnose_butterflyfish",
+        "shorthorn_sculpin",
+        "arctic_char",
+        "antarctic_toothfish",
+        "mackerel_icefish",
+        "wolf_eel",
+        "squid",
+        "giant_squid",
+        "antarctic_squid",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ]
+    },
+    "ringed_seal": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "antarctic_silverfish",
+        "pacific_bluefin_tuna",
+        "atlantic_bluefin_tuna",
+        "atlantic_goliath_grouper",
+        "pacific_halibut",
+        "chum_salmon",
+        "black_rockfish",
+        "european_hake",
+        "garibaldi",
+        "california_sheephead",
+        "queen_angelfish",
+        "stoplight_parrotfish",
+        "powder_blue_tang",
+        "regal_angelfish",
+        "moorish_idol",
+        "humphead_wrasse",
+        "giant_trevally",
+        "longnose_butterflyfish",
+        "antarctic_toothfish",
+        "mackerel_icefish",
+        "wolf_eel",
+        "squid",
+        "giant_squid",
+        "antarctic_squid",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "retain_species_evidence": [
+        "arctic_cod"
+      ],
+      "retain_source_group": [
+        "capelin"
+      ],
+      "retain_local_unmatched_proxy": [
+        "atlantic_cod",
+        "haddock",
+        "shorthorn_sculpin",
+        "arctic_char"
+      ]
+    },
+    "california_sea_lion": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "atlantic_cod",
+        "atlantic_bluefin_tuna",
+        "atlantic_goliath_grouper",
+        "haddock",
+        "european_hake",
+        "queen_angelfish",
+        "stoplight_parrotfish",
+        "powder_blue_tang",
+        "regal_angelfish",
+        "moorish_idol",
+        "humphead_wrasse",
+        "giant_trevally",
+        "longnose_butterflyfish",
+        "shorthorn_sculpin",
+        "arctic_char",
+        "antarctic_toothfish",
+        "mackerel_icefish",
+        "squid",
+        "giant_squid",
+        "antarctic_squid",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "retain_species_evidence": [
+        "pacific_sardine"
+      ],
+      "retain_local_no_profile_proxy": [
+        "pacific_bluefin_tuna",
+        "pacific_halibut",
+        "chum_salmon",
+        "black_rockfish",
+        "garibaldi",
+        "california_sheephead",
+        "wolf_eel",
+        "krill"
+      ]
+    },
+    "gray_seal": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "pacific_bluefin_tuna",
+        "atlantic_goliath_grouper",
+        "pacific_halibut",
+        "chum_salmon",
+        "black_rockfish",
+        "garibaldi",
+        "california_sheephead",
+        "queen_angelfish",
+        "stoplight_parrotfish",
+        "powder_blue_tang",
+        "regal_angelfish",
+        "moorish_idol",
+        "humphead_wrasse",
+        "giant_trevally",
+        "longnose_butterflyfish",
+        "shorthorn_sculpin",
+        "arctic_char",
+        "antarctic_toothfish",
+        "mackerel_icefish",
+        "wolf_eel",
+        "giant_squid",
+        "antarctic_squid",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "retain_species_evidence": [
+        "atlantic_herring",
+        "capelin",
+        "atlantic_cod"
+      ],
+      "retain_source_group": [
+        "atlantic_mackerel",
+        "atlantic_bluefin_tuna",
+        "haddock",
+        "european_hake",
+        "squid",
+        "krill"
+      ]
+    },
+    "bearded_seal": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "antarctic_silverfish",
+        "pacific_bluefin_tuna",
+        "atlantic_bluefin_tuna",
+        "atlantic_goliath_grouper",
+        "pacific_halibut",
+        "chum_salmon",
+        "black_rockfish",
+        "european_hake",
+        "garibaldi",
+        "california_sheephead",
+        "queen_angelfish",
+        "stoplight_parrotfish",
+        "powder_blue_tang",
+        "regal_angelfish",
+        "moorish_idol",
+        "humphead_wrasse",
+        "giant_trevally",
+        "longnose_butterflyfish",
+        "antarctic_toothfish",
+        "mackerel_icefish",
+        "wolf_eel",
+        "squid",
+        "giant_squid",
+        "antarctic_squid",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "retain_source_group": [
+        "arctic_cod",
+        "capelin"
+      ],
+      "retain_local_unmatched_proxy": [
+        "atlantic_cod",
+        "haddock",
+        "shorthorn_sculpin",
+        "arctic_char"
+      ]
+    },
+    "harp_seal": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "indian_mackerel",
+        "antarctic_silverfish",
+        "pacific_bluefin_tuna",
+        "atlantic_goliath_grouper",
+        "pacific_halibut",
+        "chum_salmon",
+        "black_rockfish",
+        "garibaldi",
+        "california_sheephead",
+        "queen_angelfish",
+        "stoplight_parrotfish",
+        "powder_blue_tang",
+        "regal_angelfish",
+        "moorish_idol",
+        "humphead_wrasse",
+        "giant_trevally",
+        "longnose_butterflyfish",
+        "antarctic_toothfish",
+        "mackerel_icefish",
+        "wolf_eel",
+        "giant_squid",
+        "antarctic_squid",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "retain_species_evidence": [
+        "atlantic_herring",
+        "arctic_cod",
+        "capelin",
+        "atlantic_cod"
+      ],
+      "retain_source_group": [
+        "atlantic_mackerel",
+        "squid",
+        "krill"
+      ],
+      "retain_local_unmatched_proxy": [
+        "atlantic_bluefin_tuna",
+        "haddock",
+        "european_hake",
+        "shorthorn_sculpin",
+        "arctic_char"
+      ]
+    },
+    "hooded_seal": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "antarctic_silverfish",
+        "pacific_bluefin_tuna",
+        "atlantic_bluefin_tuna",
+        "atlantic_goliath_grouper",
+        "pacific_halibut",
+        "chum_salmon",
+        "black_rockfish",
+        "european_hake",
+        "garibaldi",
+        "california_sheephead",
+        "queen_angelfish",
+        "stoplight_parrotfish",
+        "powder_blue_tang",
+        "regal_angelfish",
+        "moorish_idol",
+        "humphead_wrasse",
+        "giant_trevally",
+        "longnose_butterflyfish",
+        "antarctic_toothfish",
+        "mackerel_icefish",
+        "wolf_eel",
+        "squid",
+        "giant_squid",
+        "antarctic_squid",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "retain_source_group": [
+        "arctic_cod",
+        "capelin",
+        "atlantic_cod",
+        "haddock",
+        "shorthorn_sculpin",
+        "arctic_char"
+      ]
+    },
+    "weddell_seal": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "capelin",
+        "atlantic_cod",
+        "pacific_bluefin_tuna",
+        "atlantic_bluefin_tuna",
+        "atlantic_goliath_grouper",
+        "pacific_halibut",
+        "chum_salmon",
+        "black_rockfish",
+        "haddock",
+        "european_hake",
+        "garibaldi",
+        "california_sheephead",
+        "queen_angelfish",
+        "stoplight_parrotfish",
+        "powder_blue_tang",
+        "regal_angelfish",
+        "moorish_idol",
+        "humphead_wrasse",
+        "giant_trevally",
+        "longnose_butterflyfish",
+        "shorthorn_sculpin",
+        "arctic_char",
+        "antarctic_toothfish",
+        "mackerel_icefish",
+        "wolf_eel",
+        "squid",
+        "giant_squid"
+      ],
+      "retain_species_evidence": [
+        "antarctic_silverfish",
+        "antarctic_krill"
+      ],
+      "retain_source_group": [
+        "antarctic_squid"
+      ],
+      "retain_local_unmatched_proxy": [
+        "krill",
+        "crystal_krill"
+      ]
+    },
+    "southern_elephant_seal": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "capelin",
+        "atlantic_cod",
+        "pacific_bluefin_tuna",
+        "atlantic_bluefin_tuna",
+        "atlantic_goliath_grouper",
+        "pacific_halibut",
+        "chum_salmon",
+        "black_rockfish",
+        "haddock",
+        "european_hake",
+        "garibaldi",
+        "california_sheephead",
+        "giant_trevally",
+        "shorthorn_sculpin",
+        "arctic_char",
+        "wolf_eel",
+        "squid",
+        "giant_squid",
+        "antarctic_squid",
+        "crystal_krill"
+      ],
+      "exclude_model_conflict": [
+        "seychelles_anemonefish",
+        "queen_angelfish",
+        "stoplight_parrotfish",
+        "powder_blue_tang",
+        "regal_angelfish",
+        "moorish_idol",
+        "humphead_wrasse",
+        "longnose_butterflyfish"
+      ],
+      "retain_source_group": [
+        "antarctic_silverfish",
+        "antarctic_toothfish",
+        "mackerel_icefish"
+      ],
+      "retain_local_unmatched_proxy": [
+        "krill",
+        "antarctic_krill"
+      ]
+    },
+    "leopard_seal": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "capelin",
+        "giant_squid",
+        "ringed_seal"
+      ],
+      "exclude_model_conflict": [
+        "seychelles_anemonefish"
+      ],
+      "retain_species_evidence": [
+        "antarctic_silverfish",
+        "antarctic_krill",
+        "emperor_penguin",
+        "adelie_penguin",
+        "chinstrap_penguin",
+        "gentoo_penguin",
+        "crabeater_seal",
+        "weddell_seal"
+      ],
+      "retain_source_group": [
+        "squid",
+        "antarctic_squid",
+        "krill",
+        "crystal_krill"
+      ]
+    },
+    "walrus": {
+      "retain_nonlocal_gameplay_proxy": [
+        "sea_snail",
+        "atlantic_sea_scallop",
+        "crab",
+        "hermit_crab",
+        "japanese_spider_crab",
+        "american_lobster",
+        "caribbean_spiny_lobster",
+        "sea_urchin",
+        "starfish"
+      ],
+      "exclude_model_conflict": [
+        "queen_conch",
+        "giant_clam"
+      ]
+    },
+    "sea_otter": {
+      "retain_source_group": [
+        "sea_snail",
+        "crab",
+        "sea_urchin"
+      ],
+      "exclude_model_conflict": [
+        "queen_conch",
+        "giant_clam"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "atlantic_sea_scallop",
+        "hermit_crab",
+        "japanese_spider_crab",
+        "american_lobster",
+        "caribbean_spiny_lobster"
+      ],
+      "retain_local_unmatched_proxy": [
+        "starfish"
+      ]
+    },
+    "emperor_penguin": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "capelin",
+        "squid",
+        "giant_squid"
+      ],
+      "exclude_model_conflict": [
+        "seychelles_anemonefish"
+      ],
+      "retain_species_evidence": [
+        "antarctic_silverfish",
+        "antarctic_squid",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "retain_source_group": [
+        "krill"
+      ]
+    },
+    "adelie_penguin": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "capelin",
+        "giant_squid"
+      ],
+      "exclude_model_conflict": [
+        "seychelles_anemonefish"
+      ],
+      "retain_species_evidence": [
+        "antarctic_silverfish",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "retain_local_unmatched_proxy": [
+        "squid",
+        "antarctic_squid"
+      ],
+      "retain_source_group": [
+        "krill"
+      ]
+    },
+    "chinstrap_penguin": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "capelin",
+        "giant_squid",
+        "crystal_krill"
+      ],
+      "exclude_model_conflict": [
+        "seychelles_anemonefish"
+      ],
+      "retain_source_group": [
+        "antarctic_silverfish",
+        "krill"
+      ],
+      "retain_local_unmatched_proxy": [
+        "squid",
+        "antarctic_squid"
+      ],
+      "retain_species_evidence": [
+        "antarctic_krill"
+      ]
+    },
+    "gentoo_penguin": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "capelin",
+        "squid",
+        "giant_squid",
+        "antarctic_squid",
+        "crystal_krill"
+      ],
+      "exclude_model_conflict": [
+        "seychelles_anemonefish"
+      ],
+      "retain_species_evidence": [
+        "antarctic_silverfish",
+        "antarctic_krill"
+      ],
+      "retain_source_group": [
+        "krill"
+      ]
+    },
+    "sea_turtle": {
+      "retain_local_no_profile_proxy": [
+        "jellyfish",
+        "seaweed",
+        "seagrass"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "moon_jelly",
+        "kelp"
+      ]
+    },
+    "green_sea_turtle": {
+      "retain_source_group": [
+        "seagrass",
+        "seaweed"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "kelp"
+      ]
+    },
+    "dugong": {
+      "retain_source_group": [
+        "seagrass"
+      ]
+    },
+    "hawksbill_turtle": {
+      "retain_local_no_profile_proxy": [
+        "sea_anemone",
+        "jellyfish"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "moon_jelly"
+      ]
+    },
+    "squid": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "indian_mackerel",
+        "arctic_cod",
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "crystal_krill"
+      ],
+      "retain_local_no_profile_proxy": [
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "antarctic_silverfish",
+        "capelin",
+        "shrimp",
+        "krill",
+        "antarctic_krill"
+      ]
+    },
+    "giant_squid": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ]
+    },
+    "antarctic_squid": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "capelin",
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp"
+      ],
+      "retain_local_no_profile_proxy": [
+        "antarctic_silverfish",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ]
+    },
+    "octopus": {
+      "retain_local_no_profile_proxy": [
+        "shrimp",
+        "crab",
+        "hermit_crab",
+        "japanese_spider_crab",
+        "caribbean_spiny_lobster",
+        "sea_snail",
+        "queen_conch",
+        "giant_clam",
+        "neon_fish"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "american_lobster",
+        "atlantic_sea_scallop"
+      ]
+    },
+    "giant_pacific_octopus": {
+      "retain_local_unmatched_proxy": [
+        "shrimp",
+        "sea_snail"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "hermit_crab",
+        "japanese_spider_crab",
+        "american_lobster",
+        "caribbean_spiny_lobster",
+        "queen_conch",
+        "giant_clam",
+        "atlantic_sea_scallop",
+        "neon_fish"
+      ],
+      "retain_source_group": [
+        "crab"
+      ]
+    },
+    "common_octopus": {
+      "retain_local_no_profile_proxy": [
+        "shrimp",
+        "crab",
+        "hermit_crab",
+        "american_lobster",
+        "caribbean_spiny_lobster",
+        "sea_snail",
+        "queen_conch",
+        "atlantic_sea_scallop",
+        "neon_fish"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "japanese_spider_crab",
+        "giant_clam"
+      ]
+    },
+    "shrimp": {
+      "retain_local_no_profile_proxy": [
+        "phytoplankton",
+        "marine_diatoms",
+        "marine_dinoflagellates",
+        "zooplankton"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "ice_algae",
+        "arctic_copepod"
+      ]
+    },
+    "giant_tiger_prawn": {
+      "retain_local_no_profile_proxy": [
+        "phytoplankton",
+        "zooplankton"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "ice_algae",
+        "marine_diatoms",
+        "marine_dinoflagellates",
+        "arctic_copepod"
+      ]
+    },
+    "northern_shrimp": {
+      "retain_local_unmatched_proxy": [
+        "phytoplankton"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "ice_algae",
+        "marine_diatoms",
+        "marine_dinoflagellates",
+        "arctic_copepod"
+      ],
+      "retain_source_group": [
+        "zooplankton"
+      ]
+    },
+    "crab": {
+      "retain_local_no_profile_proxy": [
+        "shrimp",
+        "giant_tiger_prawn",
+        "sea_snail",
+        "queen_conch",
+        "giant_clam",
+        "atlantic_sea_scallop"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "northern_shrimp"
+      ]
+    },
+    "japanese_spider_crab": {
+      "retain_nonlocal_gameplay_proxy": [
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "sea_snail",
+        "queen_conch",
+        "giant_clam",
+        "atlantic_sea_scallop"
+      ]
+    },
+    "american_lobster": {
+      "retain_source_group": [
+        "shrimp",
+        "sea_snail",
+        "atlantic_sea_scallop"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "queen_conch",
+        "giant_clam"
+      ]
+    },
+    "caribbean_spiny_lobster": {
+      "retain_local_unmatched_proxy": [
+        "shrimp"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "giant_clam",
+        "atlantic_sea_scallop"
+      ],
+      "retain_source_group": [
+        "sea_snail",
+        "queen_conch"
+      ]
+    },
+    "hermit_crab": {
+      "retain_local_no_profile_proxy": [
+        "seaweed",
+        "phytoplankton",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "kelp",
+        "ice_algae"
+      ]
+    },
+    "sea_snail": {
+      "retain_local_no_profile_proxy": [
+        "seaweed",
+        "kelp",
+        "phytoplankton",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "ice_algae"
+      ]
+    },
+    "queen_conch": {
+      "retain_source_group": [
+        "seaweed"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "kelp",
+        "ice_algae",
+        "marine_diatoms"
+      ],
+      "retain_local_unmatched_proxy": [
+        "phytoplankton",
+        "marine_dinoflagellates"
+      ]
+    },
+    "sea_urchin": {
+      "retain_local_no_profile_proxy": [
+        "seaweed",
+        "kelp",
+        "phytoplankton",
+        "marine_diatoms"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "ice_algae",
+        "marine_dinoflagellates"
+      ]
+    },
+    "starfish": {
+      "retain_local_no_profile_proxy": [
+        "sea_snail",
+        "queen_conch",
+        "giant_clam"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "atlantic_sea_scallop"
+      ]
+    },
+    "crown_of_thorns": {
+      "retain_local_no_profile_proxy": [
+        "coral"
+      ],
+      "exclude_model_conflict": [
+        "cold_water_coral"
+      ]
+    },
+    "jellyfish": {
+      "retain_local_no_profile_proxy": [
+        "zooplankton",
+        "krill"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "arctic_copepod",
+        "antarctic_krill",
+        "crystal_krill"
+      ]
+    },
+    "moon_jelly": {
+      "retain_local_no_profile_proxy": [
+        "zooplankton",
+        "krill"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "arctic_copepod",
+        "antarctic_krill",
+        "crystal_krill"
+      ]
+    },
+    "sea_anemone": {
+      "retain_local_no_profile_proxy": [
+        "shrimp",
+        "zooplankton"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "arctic_copepod"
+      ]
+    },
+    "pacific_bluefin_tuna": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "squid",
+        "giant_squid",
+        "antarctic_squid",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "retain_source_group": [
+        "pacific_sardine"
+      ],
+      "retain_local_unmatched_proxy": [
+        "shrimp",
+        "krill"
+      ]
+    },
+    "atlantic_bluefin_tuna": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "giant_squid",
+        "antarctic_squid",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "retain_species_evidence": [
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "capelin"
+      ],
+      "retain_local_unmatched_proxy": [
+        "shrimp",
+        "squid",
+        "krill"
+      ]
+    },
+    "atlantic_cod": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "indian_mackerel",
+        "antarctic_silverfish",
+        "giant_tiger_prawn",
+        "giant_squid",
+        "antarctic_squid",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "retain_species_evidence": [
+        "atlantic_herring",
+        "arctic_cod",
+        "capelin",
+        "northern_shrimp"
+      ],
+      "retain_source_group": [
+        "atlantic_mackerel",
+        "shrimp",
+        "squid",
+        "krill"
+      ]
+    },
+    "atlantic_goliath_grouper": {
+      "retain_local_no_profile_proxy": [
+        "neon_fish",
+        "seahorse",
+        "shrimp"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "clownfish",
+        "seychelles_anemonefish",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "squid",
+        "giant_squid",
+        "antarctic_squid",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ]
+    },
+    "pacific_halibut": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "squid",
+        "giant_squid",
+        "antarctic_squid",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "retain_source_group": [
+        "pacific_sardine",
+        "shrimp"
+      ],
+      "retain_local_unmatched_proxy": [
+        "krill"
+      ]
+    },
+    "chum_salmon": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "squid",
+        "giant_squid",
+        "antarctic_squid",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "retain_source_group": [
+        "pacific_sardine"
+      ],
+      "retain_local_unmatched_proxy": [
+        "shrimp",
+        "krill"
+      ]
+    },
+    "black_rockfish": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "squid",
+        "giant_squid",
+        "antarctic_squid",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "retain_local_no_profile_proxy": [
+        "pacific_sardine",
+        "shrimp",
+        "krill"
+      ]
+    },
+    "haddock": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "indian_mackerel",
+        "antarctic_silverfish",
+        "giant_tiger_prawn",
+        "giant_squid",
+        "antarctic_squid",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "retain_local_unmatched_proxy": [
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "arctic_cod",
+        "capelin",
+        "shrimp",
+        "northern_shrimp",
+        "squid",
+        "krill"
+      ]
+    },
+    "european_hake": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "giant_squid",
+        "antarctic_squid",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "retain_local_no_profile_proxy": [
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "capelin",
+        "shrimp",
+        "squid",
+        "krill"
+      ]
+    },
+    "giant_trevally": {
+      "retain_source_group": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "shrimp"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "squid",
+        "giant_squid",
+        "antarctic_squid",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ]
+    },
+    "shorthorn_sculpin": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "antarctic_silverfish",
+        "shrimp",
+        "giant_tiger_prawn",
+        "squid",
+        "giant_squid",
+        "antarctic_squid",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "retain_local_no_profile_proxy": [
+        "arctic_cod",
+        "capelin",
+        "northern_shrimp"
+      ]
+    },
+    "arctic_char": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "antarctic_silverfish",
+        "shrimp",
+        "giant_tiger_prawn",
+        "squid",
+        "giant_squid",
+        "antarctic_squid",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "retain_local_no_profile_proxy": [
+        "arctic_cod",
+        "capelin",
+        "northern_shrimp"
+      ]
+    },
+    "antarctic_toothfish": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "capelin",
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "squid",
+        "giant_squid",
+        "antarctic_squid",
+        "crystal_krill"
+      ],
+      "retain_source_group": [
+        "antarctic_silverfish",
+        "krill",
+        "antarctic_krill"
+      ]
+    },
+    "mackerel_icefish": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "capelin",
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "squid",
+        "giant_squid",
+        "antarctic_squid",
+        "crystal_krill"
+      ],
+      "retain_source_group": [
+        "antarctic_silverfish",
+        "krill",
+        "antarctic_krill"
+      ]
+    },
+    "west_indian_ocean_coelacanth": {
+      "retain_source_group": [
+        "squid",
+        "giant_squid",
+        "deep_sea_anglerfish"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "shrimp",
+        "neon_fish"
+      ]
+    },
+    "deep_sea_anglerfish": {
+      "retain_nonlocal_gameplay_proxy": [
+        "neon_fish",
+        "clownfish",
+        "seychelles_anemonefish",
+        "seahorse",
+        "pacific_sardine",
+        "atlantic_herring",
+        "atlantic_mackerel",
+        "indian_mackerel",
+        "arctic_cod",
+        "antarctic_silverfish",
+        "capelin",
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "antarctic_squid",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "retain_local_no_profile_proxy": [
+        "squid",
+        "giant_squid"
+      ]
+    },
+    "wolf_eel": {
+      "retain_source_group": [
+        "crab",
+        "sea_urchin",
+        "shrimp"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "hermit_crab",
+        "japanese_spider_crab",
+        "american_lobster",
+        "caribbean_spiny_lobster",
+        "queen_conch",
+        "giant_clam",
+        "atlantic_sea_scallop",
+        "giant_tiger_prawn",
+        "northern_shrimp"
+      ],
+      "retain_local_unmatched_proxy": [
+        "sea_snail"
+      ]
+    },
+    "california_sheephead": {
+      "retain_source_group": [
+        "crab",
+        "sea_snail",
+        "sea_urchin"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "hermit_crab",
+        "japanese_spider_crab",
+        "american_lobster",
+        "caribbean_spiny_lobster",
+        "queen_conch",
+        "giant_clam",
+        "atlantic_sea_scallop",
+        "giant_tiger_prawn",
+        "northern_shrimp"
+      ],
+      "retain_local_unmatched_proxy": [
+        "shrimp"
+      ]
+    },
+    "humphead_wrasse": {
+      "retain_source_group": [
+        "crab",
+        "hermit_crab",
+        "sea_snail",
+        "shrimp",
+        "crown_of_thorns"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "japanese_spider_crab",
+        "american_lobster",
+        "caribbean_spiny_lobster",
+        "queen_conch",
+        "giant_clam",
+        "atlantic_sea_scallop",
+        "sea_urchin",
+        "giant_tiger_prawn",
+        "northern_shrimp"
+      ]
+    },
+    "garibaldi": {
+      "retain_local_unmatched_proxy": [
+        "zooplankton",
+        "seaweed",
+        "kelp"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "arctic_copepod"
+      ]
+    },
+    "queen_angelfish": {
+      "retain_local_unmatched_proxy": [
+        "zooplankton"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "arctic_copepod",
+        "kelp"
+      ],
+      "retain_source_group": [
+        "seaweed"
+      ]
+    },
+    "regal_angelfish": {
+      "retain_local_no_profile_proxy": [
+        "zooplankton",
+        "seaweed"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "arctic_copepod",
+        "kelp"
+      ]
+    },
+    "moorish_idol": {
+      "retain_local_unmatched_proxy": [
+        "zooplankton"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "arctic_copepod",
+        "kelp"
+      ],
+      "retain_source_group": [
+        "seaweed"
+      ]
+    },
+    "longnose_butterflyfish": {
+      "retain_local_no_profile_proxy": [
+        "zooplankton",
+        "seaweed"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "arctic_copepod",
+        "kelp"
+      ]
+    },
+    "stoplight_parrotfish": {
+      "retain_local_no_profile_proxy": [
+        "seaweed",
+        "phytoplankton",
+        "marine_dinoflagellates"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "kelp",
+        "ice_algae",
+        "marine_diatoms"
+      ]
+    },
+    "powder_blue_tang": {
+      "retain_source_group": [
+        "seaweed"
+      ],
+      "retain_nonlocal_gameplay_proxy": [
+        "kelp",
+        "ice_algae"
+      ],
+      "retain_local_unmatched_proxy": [
+        "phytoplankton",
+        "marine_diatoms",
+        "marine_dinoflagellates"
+      ]
+    }
+  },
+  "counts": {
+    "retain_source_group": 165,
+    "retain_nonlocal_gameplay_proxy": 1248,
+    "retain_local_no_profile_proxy": 180,
+    "retain_species_evidence": 67,
+    "exclude_model_conflict": 64,
+    "retain_local_unmatched_proxy": 90
+  },
+  "scientificEvidence": {
+    "species": 67,
+    "sourceBackedGroup": 165,
+    "unverifiedPairs": 1518,
+    "excluded": 64
+  },
+  "promotedThisBatch": 156
+}
