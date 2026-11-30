@@ -669,9 +669,11 @@ func record_death(sim, c: Dictionary, cause: String) -> void:
 		lineage[c.uuid].health_history=c.health_history.duplicate(true)
 	emit(sim,"creature.life.death",c,"RIP",{"cause":cause})
 	deaths+=1
+	sim.ecology.balance.body_shadow.add("deaths",Balance.biomass(c))
 	if mode=="natural":
 		sim.ecology.balance.record_death(c,cause)
 		var body:=Balance.biomass(c)*(0.35 if cause=="predation" else 1.0)
+		sim.ecology.balance.body_shadow.add("carcassTransfer",body)
 		sim.ecology.balance.material.add("bodyInput",body)
 		sim.ecology.balance.material.add("externalInput",body)
 		var reserves:float=sim.ecology.balance.drain_reserves(c,false)
@@ -720,7 +722,10 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			dead.append(c.uuid)
 			record_death(sim,c,death_reason(c,age>=lifespan,sim.ecology))
 			continue
+		var previous_mass:=Balance.biomass(c)
 		c.stage = "juvenile" if age<float(p[1]) else ("elder" if age>=lifespan*0.8 else "adult")
+		var mass_delta:=Balance.biomass(c)-previous_mass
+		sim.ecology.balance.body_shadow.add("growth" if mass_delta>=0.0 else "shrinkage",absf(mass_delta))
 		var growth:=growth_stage(c)
 		c.growth_phase=growth
 		if growth!=previous_growth:

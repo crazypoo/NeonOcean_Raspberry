@@ -223,6 +223,128 @@ const REGIONAL_STOCK_DIET := {
 }
 const STOCK_KEYS=["phyto","zoo","krill","seaweed","forage","benthos"]
 const DEFAULT_STOCKS={"phyto":650.0,"zoo":360.0,"krill":300.0,"seaweed":400.0,"forage":250.0,"benthos":220.0}
+const BUILTIN_STOCKS={
+	"neon_fish":["zoo"],
+	"shark":["forage"],
+	"orca":["forage"],
+	"blue_whale":["krill"],
+	"dolphin":["forage"],
+	"seal":["forage"],
+	"squid":["forage","krill"],
+	"shrimp":["phyto","benthos"],
+	"jellyfish":["krill","zoo"],
+	"clownfish":["zoo"],
+	"seahorse":["krill","zoo"],
+	"octopus":["benthos"],
+	"krill":["phyto"],
+	"crab":["benthos"],
+	"hermit_crab":["seaweed","benthos"],
+	"sea_turtle":["seaweed"],
+	"coral":["zoo"],
+	"sea_anemone":["zoo"],
+	"starfish":["benthos"],
+	"sea_snail":["seaweed"],
+	"seaweed":[],
+	"phytoplankton":[],
+	"zooplankton":["phyto"],
+	"humpback_whale":["krill","zoo","forage"],
+	"pilot_whale":["forage"],
+	"sperm_whale":["forage"],
+	"giant_pacific_octopus":["benthos"],
+	"hawaiian_monk_seal":["forage"],
+	"pacific_bluefin_tuna":["forage","krill"],
+	"japanese_spider_crab":["benthos"],
+	"atlantic_cod":["forage","benthos"],
+	"atlantic_herring":["zoo","krill"],
+	"north_atlantic_right_whale":["zoo","krill"],
+	"atlantic_goliath_grouper":["forage","benthos"],
+	"queen_conch":["seaweed"],
+	"indian_ocean_humpback_dolphin":["forage"],
+	"seychelles_anemonefish":["zoo"],
+	"seagrass":[],
+	"beluga":["forage","benthos"],
+	"bowhead_whale":["zoo","krill"],
+	"greenland_shark":["forage"],
+	"arctic_cod":["zoo","krill"],
+	"ringed_seal":["forage","krill"],
+	"ice_algae":[],
+	"leopard_seal":["forage","krill"],
+	"antarctic_silverfish":["zoo","krill"],
+	"antarctic_krill":["phyto"],
+	"giant_squid":["forage"],
+	"cold_water_coral":["zoo"],
+	"kelp":[],
+	"sea_otter":["benthos"],
+	"wolf_eel":["benthos","forage"],
+	"american_lobster":["benthos"],
+	"dugong":["seaweed"],
+	"west_indian_ocean_coelacanth":["forage","benthos"],
+	"reef_manta_ray":["zoo","krill"],
+	"whale_shark":["zoo","krill"],
+	"narwhal":["forage","benthos"],
+	"walrus":["benthos"],
+	"emperor_penguin":["forage","benthos"],
+	"adelie_penguin":["forage","benthos"],
+	"crabeater_seal":["krill"],
+	"deep_sea_anglerfish":["forage","benthos"],
+	"deep_sea_brittle_star":["benthos"],
+	"sea_cucumber":["benthos"],
+	"sea_urchin":["seaweed"],
+	"garibaldi":["zoo","krill"],
+	"california_sheephead":["forage","benthos"],
+	"pacific_halibut":["forage","benthos"],
+	"chum_salmon":["forage","benthos"],
+	"pacific_sardine":["zoo","krill"],
+	"black_rockfish":["forage","benthos"],
+	"california_sea_lion":["forage","benthos"],
+	"pacific_white_sided_dolphin":["forage","benthos"],
+	"crown_of_thorns":["benthos"],
+	"giant_clam":["zoo"],
+	"atlantic_mackerel":["zoo","krill"],
+	"haddock":["forage","benthos"],
+	"european_hake":["forage","benthos"],
+	"atlantic_bluefin_tuna":["forage","benthos"],
+	"harbor_porpoise":["forage","benthos"],
+	"gray_seal":["forage","benthos"],
+	"queen_angelfish":["zoo","krill"],
+	"stoplight_parrotfish":["seaweed"],
+	"caribbean_spiny_lobster":["benthos"],
+	"atlantic_sea_scallop":["zoo"],
+	"powder_blue_tang":["seaweed"],
+	"regal_angelfish":["zoo","krill"],
+	"moorish_idol":["zoo","krill"],
+	"humphead_wrasse":["forage","benthos"],
+	"giant_trevally":["forage","benthos"],
+	"indian_mackerel":["zoo","krill"],
+	"longnose_butterflyfish":["zoo","krill"],
+	"indian_ocean_bottlenose":["forage","benthos"],
+	"tiger_shark":["forage","benthos"],
+	"giant_tiger_prawn":["benthos"],
+	"shorthorn_sculpin":["forage","benthos"],
+	"arctic_char":["forage","benthos"],
+	"capelin":["zoo","krill"],
+	"northern_shrimp":["benthos"],
+	"bearded_seal":["forage","benthos"],
+	"harp_seal":["forage","benthos"],
+	"hooded_seal":["forage","benthos"],
+	"arctic_copepod":["phyto"],
+	"weddell_seal":["forage","benthos"],
+	"southern_elephant_seal":["forage","benthos"],
+	"chinstrap_penguin":["forage","benthos"],
+	"gentoo_penguin":["forage","benthos"],
+	"antarctic_toothfish":["forage","benthos"],
+	"mackerel_icefish":["forage","benthos"],
+	"crystal_krill":["phyto"],
+	"antarctic_squid":["forage","benthos"],
+	"green_sea_turtle":["seaweed"],
+	"hawksbill_turtle":["benthos"],
+	"oceanic_manta":["zoo","krill"],
+	"moon_jelly":["zoo","krill"],
+	"common_octopus":["forage","benthos"],
+	"tube_worm":[],
+	"marine_diatoms":[],
+	"marine_dinoflagellates":[]
+}
 const STOCK_DIET={"zoo":["phyto"],"krill":["phyto"],"shrimp":["phyto","benthos"],"whale":["krill","zoo"],"humpback":["krill","zoo","forage"],"seahorse":["krill","zoo"],"jelly":["krill","zoo"],"fish":["zoo"],"clownfish":["zoo"],"coral":["zoo"],"anemone":["zoo"],"snail":["seaweed"],"hermit":["seaweed","benthos"],"turtle":["seaweed"],"shark":["forage"],"orca":["forage"],"dolphin":["forage"],"seal":["forage"],"pilot":["forage"],"sperm":["forage"],"squid":["forage","krill"],"octopus":["benthos"],"crab":["benthos"],"starfish":["benthos"]}
 const LIMIT=1000.0
 const Ledger=preload("res://core/resource_ledger.gd")
@@ -230,6 +352,8 @@ const FoodWeb=preload("res://core/food_web.gd")
 var ledger=Ledger.new()
 const MaterialLedger=preload("res://core/material_ledger.gd")
 var material=MaterialLedger.new()
+const BodyLedger=preload("res://core/body_shadow_ledger.gd")
+var body_shadow=BodyLedger.new()
 var parasite_eggs:=0.0
 var parasite_larvae:=0.0
 var parasite_attached:=0.0
@@ -337,6 +461,7 @@ func reset() -> void:
 	stocks=DEFAULT_STOCKS.duplicate(true)
 	ledger.reset(stock_total())
 	material.reset(0.0,0.0,12.0/MaterialLedger.SCALE,stock_total())
+	body_shadow.reset(0.0)
 	parasite_eggs=0.0
 	parasite_larvae=0.0
 	parasite_attached=0.0
@@ -513,6 +638,7 @@ func drain_reserves(c:Dictionary,removed:bool=false) -> float:
 	return digest_mass+gut
 func capture(predator: Dictionary,prey: Dictionary,share: float,eco=null) -> void:
 	var amount:=biomass(prey)*0.65*share
+	body_shadow.add("predationTransfer",amount)
 	material.add("bodyInput",amount)
 	feed(predator,amount,true,eco)
 func record_death(c: Dictionary,cause: String) -> void:
@@ -570,7 +696,7 @@ func step(sim,eco) -> void:
 		if float(c.get("illness",0.0))>0.0:
 			diseased+=1
 	var feeding_order:Array=sim.creatures
-	if sim.habitat_policy!="strict" and not feeding_order.is_empty():
+	if not feeding_order.is_empty():
 		# Rotate the first consumer across each ten-second step; scarcity
 		# cannot permanently privilege whichever founder was inserted first.
 		var start:=int(clock/10.0)%feeding_order.size()
@@ -579,7 +705,7 @@ func step(sim,eco) -> void:
 		var shape: String=c.spec.shape
 		var need:=clampf(2.5-float(c.get("digest",0.0)),0.0,2.5)
 		var demand:=need*maxf(0.5,sqrt(biomass(c)))/8.0
-		if shape in ["orca","shark","dolphin","seal","pilot","sperm","squid","octopus","crab","starfish"]:
+		if FoodWeb.feeding_kind(c.spec)=="predation":
 			demand*=0.55
 		if float(c.satiety)<88.0 and demand>0.0:
 			var options: Array=individual_stock_options(c)
@@ -628,7 +754,7 @@ func step(sim,eco) -> void:
 		var offset:=int(clock/120.0)%maxi(1,candidates.size())
 		for j in range(candidates.size()):
 			var sid: String=candidates[(offset+j)%candidates.size()]
-			if not sim.regional_available(sid) or (REGIONAL_PROFILES.has(sid) and sim.bootstrap_config.is_empty()) or sim.population_managed.has(sid) or sim.installed_specs.has(sid) or (not sim.bootstrap_config.is_empty() and not sim.bootstrap_config.get("seedSpecies",[]).has(sid)):
+			if extinct.has(sid) or not sim.regional_available(sid) or (REGIONAL_PROFILES.has(sid) and sim.bootstrap_config.is_empty()) or sim.population_managed.has(sid) or sim.installed_specs.has(sid) or (not sim.bootstrap_config.is_empty() and not sim.bootstrap_config.get("seedSpecies",[]).has(sid)):
 				continue
 			var spec: Dictionary=definitions[sid]
 			var count: int=int(counts.get(sid,0))
@@ -674,7 +800,7 @@ func step(sim,eco) -> void:
 		if history.size()>168:
 			history.pop_front()
 func state() -> Dictionary:
-	return {"materialLedger":material.snapshot(),"parasiteStages":{"eggs":parasite_eggs,"larvae":parasite_larvae,"attached":parasite_attached,"cleaned":parasite_cleaned},"resourceLedger":ledger.snapshot(),"stocks":stocks.duplicate(true),"clock":clock,"production":production,"recycling":recycling,"consumed":consumed,"respiration":respiration,"stockImported":stock_imported,"fecalMass":fecal_mass,"excretions":excretions,"immigrants":immigrants,"lastMigration":last_migration,"lastSample":last_sample,"history":history.duplicate(true),"extinct":extinct.duplicate(true),"deathCauses":deaths.duplicate(true),"diseaseCases":disease_cases,"hazardKind":hazard_kind,"hazardUntil":hazard_until,"hazardCount":hazard_count}
+	return {"bodyShadow":body_shadow.snapshot(),"materialLedger":material.snapshot(),"parasiteStages":{"eggs":parasite_eggs,"larvae":parasite_larvae,"attached":parasite_attached,"cleaned":parasite_cleaned},"resourceLedger":ledger.snapshot(),"stocks":stocks.duplicate(true),"clock":clock,"production":production,"recycling":recycling,"consumed":consumed,"respiration":respiration,"stockImported":stock_imported,"fecalMass":fecal_mass,"excretions":excretions,"immigrants":immigrants,"lastMigration":last_migration,"lastSample":last_sample,"history":history.duplicate(true),"extinct":extinct.duplicate(true),"deathCauses":deaths.duplicate(true),"diseaseCases":disease_cases,"hazardKind":hazard_kind,"hazardUntil":hazard_until,"hazardCount":hazard_count}
 func restore(d: Dictionary) -> bool:
 	if not d.get("stocks") is Dictionary or d.stocks.size() not in [4,6]:
 		return false
@@ -750,7 +876,7 @@ static func stock_options(spec:Dictionary) -> Array:
 		return ["krill"]
 	if spec.id=="moon_jelly":
 		return ["zoo","krill"]
-	return REGIONAL_STOCK_DIET.get(spec.id,STOCK_DIET.get(spec.shape,[]))
+	return BUILTIN_STOCKS.get(spec.id,[])
 
 func supports_recruitment(spec:Dictionary,eco) -> bool:
 	if float(eco.oxygen)<45.0 or float(eco.quality)<50.0:
@@ -812,3 +938,19 @@ func regional_birth_room(sim,c:Dictionary,room:int) -> int:
 			if supply<35.0*float(options.size())+minf(80.0,demand):
 				return 0
 	return room
+
+# Explicit stage-compatible pellet proxies. Custom signed food lists remain an upper bound.
+static func manual_food(c:Dictionary) -> Array:
+	if StageDiet.milk_dependent(c):
+		return []
+	var foods:Array=c.spec.get("food",[])
+	if not FoodWeb.DIET.has(c.spec.id):
+		return foods
+	if FoodWeb.producer(c.spec) or FoodWeb.feeding_kind(c.spec)=="unsupported":
+		return []
+	var options:=individual_stock_options(c)
+	var permitted:Array=[]
+	for kind in foods:
+		if (kind=="flake" and (options.has("phyto") or options.has("zoo") or options.has("seaweed"))) or (kind=="krill" and options.has("krill")) or (kind=="shrimp" and (options.has("benthos") or options.has("krill") or options.has("forage"))) or (kind=="meat" and StageDiet.can_hunt(c)) or (kind=="algae" and (options.has("phyto") or options.has("seaweed"))):
+			permitted.append(kind)
+	return permitted

@@ -417,6 +417,11 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 	else:
 		sim.ecology.balance.reset()
 		sim.ecology.balance.ledger.reset(sim.ecology.balance.stock_total(),sim.ecology.waste_total())
+	var body_total:=0.0
+	for c in sim.creatures:
+		body_total+=sim.ecology.Balance.biomass(c)
+	if not sim.ecology.balance.body_shadow.restore(data.get("balance",{}).get("bodyShadow"),body_total):
+		return false
 	var material:Variant=data.get("balance",{}).get("materialLedger")
 	if not sim.ecology.balance.material.restore(material,sim.creatures,float(sim.ecology.nutrients),sim.ecology.balance.stock_total(),sim.ecology.waste_total()):
 		return false

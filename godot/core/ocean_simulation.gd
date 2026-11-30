@@ -163,6 +163,7 @@ func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[]
 	var c := {"id": next_id, "spec": spec, "pos": pos, "vel": Vector2.ZERO if Behavior.ANCHORED.has(spec.shape) else Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 82.0, "last_expression": -10.0, "offscreen_dt": 0.0, "last_action": -100.0, "action": "cruise"}
 	next_id += 1
 	life.register(c,parents,genome,generation)
+	ecology.balance.body_shadow.add("births" if not parents.is_empty() else "founders",Ecology.Balance.biomass(c))
 	creatures.append(c)
 	return c
 
@@ -624,6 +625,7 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 		life.lineage[uid]["age_at_removal"]=float(selected.age_seconds)
 		life.emit(self,"creature.life.removed",selected,"Moved",{"cause":"owner_removal"})
 		ecology.balance.drain_reserves(selected,true)
+		ecology.balance.body_shadow.add("removals",Ecology.Balance.biomass(selected))
 		creatures.erase(selected)
 		ecology.hunt_cooldown.erase(uid)
 		ecology.hunt_targets.erase(uid)
@@ -937,16 +939,22 @@ func tick(dt: float = STEP) -> void:
 		var best_index_native: int=-1
 		var target: Dictionary = {}
 		var best := 260.0 * 260.0
-		if not foods.is_empty() and not spec.food.is_empty() and (life.mode=="view" or not StageDiet.milk_dependent(c)) and not offscreen and not fleeing and c.action not in ["surface","retreat"] and float(c.satiety) < (68.0 if not str(c.partner_uuid).is_empty() else 95.0):
+		var allowed_food:Array=spec.food if life.mode=="view" else Ecology.Balance.manual_food(c)
+		if not foods.is_empty() and not allowed_food.is_empty() and not offscreen and not fleeing and c.action not in ["surface","retreat"] and float(c.satiety) < (68.0 if not str(c.partner_uuid).is_empty() else 95.0):
 			var food_started:=Time.get_ticks_usec()
 			if extended_backend:
-				var chosen: int=native_motion.kernel.nearest_food(p,profile.food_mask)
+				var stage_mask:=0
+				for kind in allowed_food:
+					var code:=FOOD_TYPES.find(kind)
+					if code>=0:
+						stage_mask|=1<<code
+				var chosen: int=native_motion.kernel.nearest_food(p,stage_mask)
 				if chosen>=0:
 					target=foods[chosen]
 					best_index_native=chosen
 			else:
 				var best_index:=2147483647
-				for kind in spec.food:
+				for kind in allowed_food:
 					if not food_by_kind.has(kind):
 						continue
 					var indices: Array=food_by_kind[kind]

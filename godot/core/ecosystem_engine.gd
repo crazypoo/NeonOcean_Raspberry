@@ -347,7 +347,7 @@ func step(sim, dt: float = STEP) -> void:
 				p.x=clampf(p.x+sim.current.x*dt,12.0,1268.0)
 			item.pos=p
 		for c in live.values():
-			if not scavenger(c.spec) or not runtime_region_spec(c.spec) or float(c.satiety)>=85.0:
+			if StageDiet.milk_dependent(c) or not scavenger(c.spec) or not runtime_region_spec(c.spec) or float(c.satiety)>=85.0:
 				continue
 			for item in detritus:
 				if float(item.amount)>0.0 and c.pos.distance_to(item.pos)<32.0:
