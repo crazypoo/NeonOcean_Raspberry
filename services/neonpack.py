@@ -105,10 +105,23 @@ def validate_v2_profiles(spec):
         require(number(p["gestationDays"],0.01,p["lifespanDays"]*0.4) and number(p["interBirthDays"],p["gestationDays"],p["lifespanDays"]), "invalid biological reproduction timing")
     if "reproduction" in spec:
         p=spec["reproduction"]
-        exact(p,("kind","habitat","offspring","parentalCare","singleEpisode","protandry"))
+        base={"kind","habitat","offspring","parentalCare","singleEpisode","protandry"}
+        require(isinstance(p,dict) and base<=set(p)<=base|{"seasonMask","eggIncubation"}, "invalid reproduction fields")
+        if "seasonMask" in p:
+            require(type(p["seasonMask"]) is int and 1<=p["seasonMask"]<=15, "invalid breeding season mask")
+        if "eggIncubation" in p:
+            require(p["eggIncubation"] in ("independent","father") and (p["eggIncubation"]=="independent" or (p["kind"]=="egg" and p["habitat"] in ("shore","ice","deep","freshwater"))), "invalid incubation policy")
         require("lifecycle" in spec and p["kind"] in ("egg","live","bud","male_brood") and p["habitat"] in ("water","shore","ice","freshwater","deep"), "invalid reproduction policy")
         require((p["kind"]=="bud")== (spec["shape"] in ("phyto","seaweed","coral","anemone")) and (p["kind"]=="male_brood")== (spec["shape"]=="seahorse"), "reproduction incompatible with shape")
         require(p["habitat"]=="water" or p["kind"]=="egg", "non-water nursery requires eggs")
+        if p["habitat"] in ("shore","ice"):
+            require(spec["shape"] in ("seal","turtle"), "platform nursery requires a platform-capable shape")
+        if p["habitat"] in ("deep","freshwater"):
+            require("habitat" in spec and spec["shape"] not in ("orca","whale","dolphin","seal","turtle","humpback","pilot","sperm","coral","anemone","seaweed"), "aquatic nursery requires a matching mobile habitat")
+            if p["habitat"]=="deep":
+                require(spec["habitat"]["depthMeters"][1]>200, "deep nursery requires a deep habitat")
+            else:
+                require(spec["habitat"]["salinityPSU"][1]<=0.5, "freshwater nursery requires freshwater salinity")
         require(not p["protandry"] or (p["kind"]=="egg" and spec["shape"] in ("fish","clownfish")), "invalid protandry")
         n=p["offspring"]
         require(isinstance(n,list) and len(n)==2 and all(type(x) is int and 1<=x<=5 for x in n) and n[0]<=n[1], "invalid offspring count")
