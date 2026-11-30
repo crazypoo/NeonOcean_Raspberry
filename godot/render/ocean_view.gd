@@ -109,6 +109,9 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	if persistence.restored:
+		# Saved installed definitions are not current authorization. Fail closed
+		# for new admissions if the live registry is missing or malformed.
+		sim.apply_installed_species({})
 		resource_catalog.revision=-1
 		resource_catalog.refresh()
 	poll_ecology()
