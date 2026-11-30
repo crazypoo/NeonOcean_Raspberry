@@ -102,6 +102,8 @@ def transform(a,b,uid,source_id,target_id):
     # render ID, position and local-clock timestamps are rebased.
     for k in ("cooldown_until","last_life_event"):
         if k in moving: moving[k]=float(moving[k])-a["life"]["clock"]+b["life"]["clock"]
+    if moving.get("reproductive_ready_at",0)>0:
+        moving["reproductive_ready_at"]=max(0,float(moving["reproductive_ready_at"])-a["life"]["clock"])+b["life"]["clock"]
     if moving.get("next_excretion",0)>0:
         moving["next_excretion"]=max(0,float(moving["next_excretion"])-a["ecology"]["clock"])+b["ecology"]["clock"]
     for k in ("last_expression","last_action"):
@@ -119,6 +121,8 @@ def transform(a,b,uid,source_id,target_id):
     b["world"].get("visuals",{}).pop(uid,None)
     if isinstance(visual,dict):
         b["world"].setdefault("visuals",{})[uid]=visual
+    a["world"].get("lifeSummaries",{}).pop(uid,None)
+    b["world"].get("lifeSummaries",{}).pop(uid,None)
     b["life"]["lineage"][uid]=deepcopy(row)
     row["removed_at"]=a["life"]["clock"]
     row["migration_to"]=target_id
@@ -126,6 +130,7 @@ def transform(a,b,uid,source_id,target_id):
     incoming.pop("migration_to",None)
     incoming["migration_from"]=source_id
     incoming["removed_at"]=None
+    incoming.pop("age_at_removal",None)
     # A returning founder becomes live again only in the receiving world.
     b["archiveCandidates"]=[x for x in b.get("archiveCandidates",[]) if x!=uid]
     # Purge transient source goals; other surviving creatures retain identity.
