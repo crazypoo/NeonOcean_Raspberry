@@ -406,6 +406,7 @@ func finish_async(block: bool=false) -> void:
 		_on_event(event)
 
 func _exit_tree() -> void:
+	live_capture.dispose()
 	if initialized:
 		if async_sim:
 			finish_async(true)
