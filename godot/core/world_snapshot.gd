@@ -318,6 +318,9 @@ static func validate_runtime_fields(w:Dictionary,l:Dictionary,e:Dictionary) -> b
 	for brood in l.broods:
 		if not brood is Dictionary or not brood.get("parents") is Array or brood.parents.is_empty() or not brood.get("spec") is Dictionary or not decode(brood.get("pos")) is Vector2 or not finite_range(brood.get("count"),1.0,100.0) or brood.count!=int(brood.count):
 			return false
+		if brood.has("blocked_since") or brood.has("blocked_reason"):
+			if not finite_range(brood.get("blocked_since"),0.0,float(l.clock)) or not brood.get("blocked_reason") in ["nursery_unavailable","birth_resources_or_placement"]:
+				return false
 		for uid in brood.parents:
 			if not uid is String or not l.lineage.has(uid):
 				return false
