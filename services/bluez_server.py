@@ -458,7 +458,12 @@ class Application(dbus.service.Object):
                     # Media is a passive independent lease; do not acquire the feeding/business lease.
                     if not self.live_authorized(token,key):
                         raise PermissionError("live authorization")
-                    result.append({"revision":0,"data":self.live_test.command(token,key,command)})
+                    if self.live_reset_pending and command["op"] in ("offer","probe"):
+                        raise LiveWireError("live_encoder_busy")
+                    data=self.live_test.command(token,key,command)
+                    if self.live_reset_pending and command["op"]=="capabilities":
+                        data=dict(data,mediaBusy=True)
+                    result.append({"revision":0,"data":data})
                     return False
                 role={"device":"device_control","events":"device_control","live":"device_control","resource-data":"ota_data"}.get(endpoint,"scene_control")
                 if endpoint=="settings":
