@@ -12,6 +12,7 @@ from .liveview_fanout import Fanout, MAX_AU
 from .liveview_health import MediaProgress, annexb_evidence
 from .liveview_h264 import parse_profile_level,valid_actual_level,minimum_level
 from .liveview_wire import LiveWireError
+from .liveview_diagnostics import media_error_details,media_caps_snapshot
 
 class SharedEncoder:
     def __init__(self,runtime,limit=2):
@@ -25,6 +26,7 @@ class SharedEncoder:
         self.capture=None
         self.retiring=False
         self.fault=None
+        self.fault_reported=False
         self.worker=None
         self.stop=None
         self.Gst=self.GLib=None
@@ -76,6 +78,7 @@ class SharedEncoder:
         pipe=Gst.parse_launch(shared_encoder_description(encoder,w,h,fps,kbps,level))
         self.pipeline=pipe
         self.progress=MediaProgress()
+        self.fault_reported=False
         self.last_caps=None
         self.capture=LatestFrame(self.runtime,str(uuid.uuid4()),w,h,fps)
         self.stop=threading.Event()
@@ -106,7 +109,7 @@ class SharedEncoder:
                 if evidence.get("profileLevelId") and evidence["profileLevelId"]!=self.evidence["profileLevelId"]:
                     self.fault="live_shared_encoder_sps_mismatch"
                     return Gst.FlowReturn.ERROR
-                duration=buf.duration if buf.duration!=Gst.CLOCK_TIME_NONE else Gst.SECOND//fps
+                duration=buf.duration if 0<buf.duration<=Gst.SECOND else Gst.SECOND//fps
                 progress.advance("encoded")
                 self.fanout.publish(data,time.monotonic_ns(),duration)
                 return Gst.FlowReturn.OK
@@ -150,6 +153,11 @@ class SharedEncoder:
             self.capture.renew()
             msg=self.pipeline.get_bus().pop_filtered(self.Gst.MessageType.ERROR|self.Gst.MessageType.EOS)
             if msg:
+                if msg.type==self.Gst.MessageType.ERROR:
+                    err,debug=msg.parse_error()
+                    reason,element=media_error_details(msg,err,debug)
+                    logging.error("LIVEVIEW shared encoder error element=%s reason=%s",element,reason)
+                    logging.info("LIVEVIEW shared encoder caps %s",media_caps_snapshot(self.pipeline))
                 self.fault="live_shared_encoder_bus_error"
                 return
             fault=self.progress.fault(False)
