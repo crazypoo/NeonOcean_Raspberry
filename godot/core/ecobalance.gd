@@ -1064,6 +1064,45 @@ func commit_resource_cycle(eco,irradiance:float,fertility:float,primary_factor:f
 	oxygen_adjust(eco,receipt[18]*0.018,"photosynthesis")
 	return true
 
+func reference_resource_cycle(sim,eco,irradiance:float,fertility:float,primary_factor:float,food_factor:float) -> void:
+	var phyto_need:=minf(LIMIT-float(stocks.phyto),float(stocks.phyto)*0.15*irradiance*fertility*primary_factor*(1.0-float(stocks.phyto)/LIMIT))
+	var grown:=grow("phyto",withdraw_minerals(eco,phyto_need,false,100.0),false)
+	var weed_need:=minf(LIMIT-float(stocks.seaweed),float(stocks.seaweed)*0.045*irradiance*fertility*primary_factor*(1.0-float(stocks.seaweed)/LIMIT))
+	var seaweed:=grow("seaweed",withdraw_minerals(eco,weed_need,false,100.0),false)
+	grown+=seaweed
+	production+=grown
+	oxygen_adjust(eco,grown*0.018,"photosynthesis")
+	var grazing:=forage("phyto",float(stocks.zoo)*0.055*food_factor*(1.0-float(stocks.zoo)/LIMIT))
+	mineralize(eco,grazing-grow("zoo",grazing*0.55,false))
+	var krill_food:=forage("phyto",float(stocks.krill)*0.055*food_factor*(1.0-float(stocks.krill)/LIMIT))
+	mineralize(eco,krill_food-grow("krill",krill_food*0.55,false))
+	var forage_food:=forage("zoo",float(stocks.forage)*0.035*food_factor*(1.0-float(stocks.forage)/LIMIT))+forage("krill",float(stocks.forage)*0.025*food_factor*(1.0-float(stocks.forage)/LIMIT))
+	mineralize(eco,forage_food-grow("forage",forage_food*0.45,false))
+	var benthic_food:=forage("seaweed",float(stocks.benthos)*0.055*food_factor*(1.0-float(stocks.benthos)/LIMIT))
+	mineralize(eco,benthic_food-grow("benthos",benthic_food*0.5,false))
+	if eco.habitat.active() and not eco.habitat.has_surface():
+		var deep_food:=forage("benthos",float(stocks.forage)*0.025*food_factor)
+		mineralize(eco,deep_food-grow("forage",deep_food*0.45,false))
+		var suspended:=forage("benthos",float(stocks.zoo)*0.02*food_factor)
+		mineralize(eco,suspended-grow("zoo",suspended*0.45,false))
+	# Each stock has an independent opening value; mineralization writes
+	# only the nutrient column and ledger. Native output is a proposal.
+	var recycle_factor: float=eco.habitat.scene_factor("recyclingFactor")
+	var recycle_opening:=PackedFloat64Array()
+	var recycle_plan:=PackedFloat64Array()
+	if sim.native_motion.active() and OS.get_environment("NEONOCEAN_NATIVE_LIFE")!="0" and sim.native_motion.kernel.has_method("recycling_batch"):
+		for key in STOCK_KEYS:
+			recycle_opening.append(float(stocks[key]))
+		recycle_plan=sim.native_motion.kernel.recycling_batch(recycle_opening,recycle_factor)
+	for i in range(STOCK_KEYS.size()):
+		var key: String=STOCK_KEYS[i]
+		var request: float=float(stocks[key])*0.0015*recycle_factor
+		if recycle_plan.size()==STOCK_KEYS.size() and recycle_opening[i]==float(stocks[key]) and is_finite(recycle_plan[i]) and recycle_plan[i]>=0.0:
+			request=recycle_plan[i]
+		var loss:=take(key,request,false)
+		mineralize(eco,loss)
+		recycling+=loss
+
 func step(sim,eco) -> void:
 	clock+=10.0
 	var daylight:=0.2+0.8*maxf(0.0,sin(fposmod(clock,3600.0)/3600.0*TAU))
@@ -1086,43 +1125,7 @@ func step(sim,eco) -> void:
 	var primary_factor:float=eco.habitat.scene_factor("primaryProductionFactor")
 	var food_factor:float=eco.habitat.scene_factor("foodWebFactor")
 	if not commit_resource_cycle(eco,irradiance,fertility,primary_factor,food_factor):
-		var phyto_need:=minf(LIMIT-float(stocks.phyto),float(stocks.phyto)*0.15*irradiance*fertility*primary_factor*(1.0-float(stocks.phyto)/LIMIT))
-		var grown:=grow("phyto",withdraw_minerals(eco,phyto_need,false,100.0),false)
-		var weed_need:=minf(LIMIT-float(stocks.seaweed),float(stocks.seaweed)*0.045*irradiance*fertility*primary_factor*(1.0-float(stocks.seaweed)/LIMIT))
-		var seaweed:=grow("seaweed",withdraw_minerals(eco,weed_need,false,100.0),false)
-		grown+=seaweed
-		production+=grown
-		oxygen_adjust(eco,grown*0.018,"photosynthesis")
-		var grazing:=forage("phyto",float(stocks.zoo)*0.055*food_factor*(1.0-float(stocks.zoo)/LIMIT))
-		mineralize(eco,grazing-grow("zoo",grazing*0.55,false))
-		var krill_food:=forage("phyto",float(stocks.krill)*0.055*food_factor*(1.0-float(stocks.krill)/LIMIT))
-		mineralize(eco,krill_food-grow("krill",krill_food*0.55,false))
-		var forage_food:=forage("zoo",float(stocks.forage)*0.035*food_factor*(1.0-float(stocks.forage)/LIMIT))+forage("krill",float(stocks.forage)*0.025*food_factor*(1.0-float(stocks.forage)/LIMIT))
-		mineralize(eco,forage_food-grow("forage",forage_food*0.45,false))
-		var benthic_food:=forage("seaweed",float(stocks.benthos)*0.055*food_factor*(1.0-float(stocks.benthos)/LIMIT))
-		mineralize(eco,benthic_food-grow("benthos",benthic_food*0.5,false))
-		if eco.habitat.active() and not eco.habitat.has_surface():
-			var deep_food:=forage("benthos",float(stocks.forage)*0.025*food_factor)
-			mineralize(eco,deep_food-grow("forage",deep_food*0.45,false))
-			var suspended:=forage("benthos",float(stocks.zoo)*0.02*food_factor)
-			mineralize(eco,suspended-grow("zoo",suspended*0.45,false))
-		# Each stock has an independent opening value; mineralization writes
-		# only the nutrient column and ledger. Native output is a proposal.
-		var recycle_factor: float=eco.habitat.scene_factor("recyclingFactor")
-		var recycle_opening:=PackedFloat64Array()
-		var recycle_plan:=PackedFloat64Array()
-		if sim.native_motion.active() and OS.get_environment("NEONOCEAN_NATIVE_LIFE")!="0" and sim.native_motion.kernel.has_method("recycling_batch"):
-			for key in STOCK_KEYS:
-				recycle_opening.append(float(stocks[key]))
-			recycle_plan=sim.native_motion.kernel.recycling_batch(recycle_opening,recycle_factor)
-		for i in range(STOCK_KEYS.size()):
-			var key: String=STOCK_KEYS[i]
-			var request: float=float(stocks[key])*0.0015*recycle_factor
-			if recycle_plan.size()==STOCK_KEYS.size() and recycle_opening[i]==float(stocks[key]) and is_finite(recycle_plan[i]) and recycle_plan[i]>=0.0:
-				request=recycle_plan[i]
-			var loss:=take(key,request,false)
-			mineralize(eco,loss)
-			recycling+=loss
+		reference_resource_cycle(sim,eco,irradiance,fertility,primary_factor,food_factor)
 	var diseased:=0
 	for c in sim.creatures:
 		if float(c.get("illness",0.0))>0.0:

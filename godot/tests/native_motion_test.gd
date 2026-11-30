@@ -333,6 +333,11 @@ func _initialize() -> void:
 			push_error("live resident authority or restore failed")
 			quit(1)
 			return
+	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")!="0" and native.kernel.has_method("birth_register_commit") and native.kernel.has_method("resource_cycle_commit"):
+		if not lifecycle_resource_case():
+			push_error("production lifecycle/resource parity failed")
+			quit(1)
+			return
 	print("native all species/neighbor parity: PASS (",native.backend,")")
 	quit()
 
@@ -402,3 +407,69 @@ func live_resident_case() -> bool:
 	for i in range(30):
 		restored.tick()
 	return verify_resident_state(restored)
+
+
+func material_conserved(sim) -> bool:
+	var eco=sim.ecology
+	var balance=eco.balance
+	var summary:Dictionary=balance.material.summary(sim.creatures,eco.nutrients,balance.stock_total(),eco.waste_total())
+	return absf(float(summary.residual))<=0.005
+
+# Exercise production birth/death and compare the actual reference script
+# cycle against the native transaction, not a second C++ implementation.
+func lifecycle_resource_case() -> bool:
+	var sim=Sim.new()
+	if not sim.setup(19,false):
+		return false
+	var balance=sim.ecology.balance
+	if not balance.native_lifecycle_available(sim,"birth_register_commit"):
+		return false
+	var spec:Dictionary=sim.bundled_region_specs["neon_fish"]
+	var a:Dictionary=sim._register_individual(spec,Vector2(500,300),1.0)
+	var b:Dictionary=sim._register_individual(spec,Vector2(520,300),-1.0)
+	sim.life.set_mode("natural")
+	balance.feed(a,8.0,true,sim.ecology)
+	balance.feed(b,8.0,true,sim.ecology)
+	var parents:Array=[a.uuid,b.uuid]
+	var child:Dictionary=sim.spawn_child(spec,a.pos,parents,a.genome,1)
+	if child.is_empty() or sim.life.births!=1 or not sim.life.lineage[a.uuid].children.has(child.uuid) or not sim.life.lineage[b.uuid].children.has(child.uuid):
+		return false
+	if sim.vitals_kernel.vitals_commit(str(child.uuid),0,float(child.health),0,0.0,0.0)!=float(child.health) or not material_conserved(sim):
+		return false
+	sim.life.record_death(sim,child,"fixture")
+	sim.creatures.erase(child)
+	if sim.life.deaths!=1 or sim.life.lineage[child.uuid].death_at==null or sim.life.events[-1].type!="creature.life.death" or sim.vitals_kernel.vitals_commit(str(child.uuid),0,float(child.health),0,0.0,0.0)>=0.0 or not material_conserved(sim):
+		return false
+	var native_sim=Sim.new()
+	if not native_sim.setup(21,false):
+		return false
+	var previous:=OS.get_environment("NEONOCEAN_NATIVE_LIFE")
+	OS.set_environment("NEONOCEAN_NATIVE_LIFE","0")
+	var reference_sim=Sim.new()
+	var ok:bool=reference_sim.setup(21,false)
+	if ok:
+		for i in range(120):
+			var n=native_sim.ecology
+			var r=reference_sim.ecology
+			var irradiance:=0.2+0.6*float(i%10)/9.0
+			var native_fertility:=clampf(float(n.nutrients)/18.0,0.0,1.0)
+			var reference_fertility:=clampf(float(r.nutrients)/18.0,0.0,1.0)
+			if not n.balance.commit_resource_cycle(n,irradiance,native_fertility,1.0,1.0):
+				ok=false
+				break
+			r.balance.reference_resource_cycle(reference_sim,r,irradiance,reference_fertility,1.0,1.0)
+			for key in n.balance.STOCK_KEYS:
+				if absf(float(n.balance.stocks[key])-float(r.balance.stocks[key]))>0.000001:
+					ok=false
+			for key in n.balance.material.KEYS:
+				if absf(float(n.balance.material.values[key])-float(r.balance.material.values[key]))>0.000001:
+					ok=false
+			if absf(float(n.nutrients)-float(r.nutrients))>0.000001 or absf(float(n.oxygen)-float(r.oxygen))>0.000001 or not material_conserved(native_sim) or not material_conserved(reference_sim):
+				ok=false
+			if not ok:
+				break
+	if previous.is_empty():
+		OS.unset_environment("NEONOCEAN_NATIVE_LIFE")
+	else:
+		OS.set_environment("NEONOCEAN_NATIVE_LIFE",previous)
+	return ok
