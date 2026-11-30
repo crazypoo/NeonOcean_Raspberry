@@ -116,7 +116,8 @@ class OTATests(unittest.TestCase):
                   social={"mutualists":["sea_anemone"],"cooperativeHunt":False},
                   migration={"localSeasonal":True},
                   habitat={"biomes":["pacific_reef"],"temperatureC":[20,30],"salinityPSU":[30,40],"depthMeters":[0,200]},
-                  metabolism={"rateFactor":1.25,"assimilation":0.6,"excretionSeconds":90})
+                  metabolism={"rateFactor":1.25,"assimilation":0.6,"excretionSeconds":90},
+                  combat={"powerFactor":1.1,"defendGroup":True})
         path=self.pack("2.0.1",spec=spec)
         with zipfile.ZipFile(path) as z:
             manifest=json.loads(z.read("manifest.json"))
@@ -132,6 +133,7 @@ class OTATests(unittest.TestCase):
             {"migration":{"localSeasonal":True}},
             {"substrate":{"kind":"reef","growthFactor":1,"lightRequired":True}},
             {"metabolism":{"rateFactor":1,"assimilation":1.1,"excretionSeconds":90}},
+            {"combat":{"powerFactor":2,"defendGroup":True}},
         ]
         for profile in bad:
             with self.subTest(profile=profile),self.assertRaises(PackError):
