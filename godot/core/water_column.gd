@@ -1,8 +1,39 @@
 extends RefCounted
 ## Partition the existing dissolved nutrient index; no additional mass pool.
 var rows:Array[Dictionary]=[]
+var native_kernel=null
+var native_total:float=0.0
 func clear() -> void:
 	rows.clear()
+	if native_kernel!=null:
+		sync_native(native_total)
+
+func bind_native(motion,nutrients:float) -> void:
+	native_kernel=null
+	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="0" or not motion.active():
+		return
+	var kernel=motion.kernel
+	for method in ["water_sync","water_mix","water_transfer"]:
+		if not kernel.has_method(method):
+			return
+	native_kernel=kernel
+	sync_native(nutrients)
+
+func sync_native(nutrients:float) -> void:
+	native_total=nutrients
+	if native_kernel==null:
+		return
+	var packed:=PackedFloat64Array()
+	for row in rows:
+		packed.append(float(row.nutrients))
+		packed.append(float(row.fraction))
+	if not native_kernel.water_sync(nutrients,packed):
+		native_kernel=null
+
+func apply_native_transfer(receipt:PackedFloat64Array) -> void:
+	native_total=receipt[1]
+	for i in range(rows.size()):
+		rows[i].nutrients=receipt[i+2]
 func configure(bands:Array,nutrients:float) -> void:
 	rows.clear()
 	var span:=0.0
@@ -11,6 +42,7 @@ func configure(bands:Array,nutrients:float) -> void:
 	for band in bands:
 		var fraction:float=(float(band.maxDepth)-float(band.minDepth))/maxf(1.0,span)
 		rows.append({"id":band.id,"minDepth":band.minDepth,"maxDepth":band.maxDepth,"fraction":fraction,"nutrients":nutrients*fraction})
+	sync_native(nutrients)
 func total() -> float:
 	var n:=0.0
 	for row in rows:
@@ -26,6 +58,7 @@ func reconcile(nutrients:float) -> void:
 	if absf(old-nutrients)>0.0000001:
 		for row in rows:
 			row.nutrients=nutrients*float(row.nutrients)/old if old>0.0 else nutrients*float(row.fraction)
+		sync_native(nutrients)
 func deposit(depth:float,amount:float) -> void:
 	var i:=index_at(depth)
 	if i>=0:
@@ -43,6 +76,13 @@ func concentration_at(depth:float,fallback:float) -> float:
 		return fallback
 	return clampf(float(rows[i].nutrients)/maxf(0.000001,float(rows[i].fraction)),0.0,100.0)
 func mix(rate:float=0.025) -> void:
+	if native_kernel!=null:
+		var result:PackedFloat64Array=native_kernel.water_mix(rate)
+		if result.size()==rows.size():
+			for i in range(rows.size()):
+				rows[i].nutrients=result[i]
+			return
+		native_kernel=null
 	for i in range(rows.size()-1):
 		var a:Dictionary=rows[i]
 		var b:Dictionary=rows[i+1]

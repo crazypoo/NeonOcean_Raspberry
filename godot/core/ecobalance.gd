@@ -829,8 +829,31 @@ func digest(c: Dictionary,eco=null) -> float:
 		material.add("externalOutput",used)
 	return portion
 
+func native_mineral_transfer(eco,mass:float,y:float,deposit:bool,external:bool) -> PackedFloat64Array:
+	var column=eco.habitat.column
+	if column.native_kernel==null or column.native_kernel!=material.native_kernel:
+		column.native_kernel=null
+		return PackedFloat64Array()
+	var layer: int=-1
+	if eco.habitat.active():
+		eco.habitat.sync_column(eco)
+		layer=column.index_at(eco.habitat.depth(y))
+	if column.native_kernel==null:
+		return PackedFloat64Array()
+	var receipt:PackedFloat64Array=column.native_kernel.water_transfer(float(eco.nutrients),layer,mass,deposit,external,native_material_opening())
+	if receipt.size()==19+column.rows.size():
+		column.apply_native_transfer(receipt)
+		eco.nutrients=receipt[1]
+		apply_material_receipt(receipt,2+column.rows.size())
+		return receipt
+	# Reference fallback must never leave an active stale column owner.
+	column.native_kernel=null
+	return PackedFloat64Array()
+
 func mineralize(eco,mass:float,y:float=690.0) -> void:
 	if not is_finite(mass) or mass<=0.0:
+		return
+	if not native_mineral_transfer(eco,mass,y,true,false).is_empty():
 		return
 	var accepted:=minf(mass,maxf(0.0,100.0-float(eco.nutrients))/MaterialLedger.SCALE)
 	if eco.habitat.active():
@@ -842,6 +865,10 @@ func mineralize(eco,mass:float,y:float=690.0) -> void:
 	material.add("externalOutput",mass-accepted)
 
 func withdraw_minerals(eco,mass:float,external:bool=false,y:float=100.0) -> float:
+	if is_finite(mass):
+		var receipt:=native_mineral_transfer(eco,maxf(0.0,mass),y,false,external)
+		if not receipt.is_empty():
+			return receipt[0]
 	var actual:=minf(maxf(0.0,mass),float(eco.nutrients)/MaterialLedger.SCALE)
 	if eco.habitat.active():
 		eco.habitat.sync_column(eco)

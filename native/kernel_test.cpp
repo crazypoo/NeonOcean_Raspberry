@@ -7,6 +7,7 @@
 #include "vital_state.h"
 #include "material_state.h"
 #include "material_transactions.h"
+#include "water_state.h"
 #include <cassert>
 #include <cstdio>
 int main(){
@@ -268,6 +269,17 @@ int main(){
   assert(drain_transaction(tx_v,tx_m,"first",tx_receipt.phys,tx_m.values,true));
   assert(tx_m.values[2]==4&&tx_m.values[5]==2&&tx_m.values[12]==5&&tx_m.values[16]==6);
   assert(tx_v.phys_read("first",tx_open)&&tx_open[2]==0&&tx_open[3]==0&&tx_open[4]==0);
+  WaterState water_native;MaterialState water_ledger;
+  const double layers[]={4,0.5,8,0.5};
+  assert(water_native.sync(12,layers,2)&&water_ledger.sync(ledger_rows,17));
+  auto water_open=water_ledger.values;double transferred=0;
+  assert(water_native.transfer(water_ledger,12,0,100,true,false,water_open.data(),transferred));
+  assert(transferred==100&&std::abs(water_native.total-13.4)<1e-12&&std::abs(water_native.mass[0]-5.4)<1e-12&&water_ledger.values[7]==100);
+  assert(!water_native.transfer(water_ledger,12,0,100,true,false,water_open.data(),transferred));
+  const double total_before_mix=water_native.total;
+  assert(water_native.mix(0.05)&&std::abs(water_native.mass[0]+water_native.mass[1]-total_before_mix)<1e-12);
+  assert(water_native.transfer(water_ledger,total_before_mix,0,1e6,false,true,water_ledger.values.data(),transferred));
+  assert(water_native.mass[0]==0&&std::abs(water_native.total-water_native.mass[1])<1e-12&&water_ledger.values[8]==transferred&&water_ledger.values[16]==transferred);
   for(int i=0;i<26;++i){auto v=desired(i,80,2,1,4);assert(std::isfinite(v.x)&&std::isfinite(v.y));}
   assert(desired(coral,80,2,1,4).x==0);
   std::puts("native scalar/SIMD kernel: PASS");

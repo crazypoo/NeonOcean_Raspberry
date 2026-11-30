@@ -106,6 +106,7 @@ func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
 	life.reset(seed_value)
 	ecology.reset()
 	ecology.balance.bind_native_stocks(native_motion)
+	ecology.habitat.column.bind_native(native_motion,ecology.nutrients)
 	creatures.clear()
 	bind_native_membership()
 	bind_native_vitals()

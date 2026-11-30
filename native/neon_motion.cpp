@@ -7,6 +7,7 @@
 #include "vital_state.h"
 #include "material_state.h"
 #include "material_transactions.h"
+#include "water_state.h"
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
@@ -28,6 +29,7 @@ class NeonMotionKernel : public RefCounted {
     neon::IdentityTransactions identities;
     neon::VitalState vitals;
     neon::MaterialState material;
+    neon::WaterState water;
     neon::NeighborIndex neighbor_index;
     bool indexed_neighbors=true;
     neon::FoodIndex food;
@@ -72,6 +74,9 @@ protected:
         ClassDB::bind_method(D_METHOD("stock_sync","opening"),&NeonMotionKernel::stock_sync);
         ClassDB::bind_method(D_METHOD("stock_commit","slot","expected","amount","add"),&NeonMotionKernel::stock_commit);
         ClassDB::bind_method(D_METHOD("stock_clear"),&NeonMotionKernel::stock_clear);
+        ClassDB::bind_method(D_METHOD("water_sync","total","rows"),&NeonMotionKernel::water_sync);
+        ClassDB::bind_method(D_METHOD("water_mix","rate"),&NeonMotionKernel::water_mix);
+        ClassDB::bind_method(D_METHOD("water_transfer","expected","layer","amount","deposit","external","ledger"),&NeonMotionKernel::water_transfer);
         ClassDB::bind_method(D_METHOD("material_sync","rows"),&NeonMotionKernel::material_sync);
         ClassDB::bind_method(D_METHOD("digest_commit","id","opening","ledger","target"),&NeonMotionKernel::digest_commit);
         ClassDB::bind_method(D_METHOD("drain_commit","id","opening","ledger","removed"),&NeonMotionKernel::drain_commit);
@@ -345,6 +350,21 @@ public:
         out.resize(6);
         if(!neon::nursing_transfer(vitals,material,native_id(mother),native_id(calf),opening.ptr(),mass,factor,out.ptrw()))return PackedFloat64Array();
         return out;
+    }
+    bool water_sync(double total,const PackedFloat64Array &rows){
+        return rows.size()%2==0&&water.sync(total,rows.ptr(),rows.size()/2);
+    }
+    PackedFloat64Array water_mix(double rate){
+        PackedFloat64Array out;if(!water.mix(rate))return out;
+        out.resize(water.count);std::copy_n(water.mass.begin(),water.count,out.ptrw());return out;
+    }
+    PackedFloat64Array water_transfer(double expected,int layer,double amount,bool deposit,bool external,const PackedFloat64Array &ledger){
+        PackedFloat64Array out;if(ledger.size()!=17)return out;
+        out.resize(19+water.count);double actual=0;
+        if(!water.transfer(material,expected,layer,amount,deposit,external,ledger.ptr(),actual))return PackedFloat64Array();
+        auto *p=out.ptrw();p[0]=actual;p[1]=water.total;
+        std::copy_n(water.mass.begin(),water.count,p+2);
+        std::copy(material.values.begin(),material.values.end(),p+2+water.count);return out;
     }
     bool material_sync(const PackedFloat64Array &rows){return material.sync(rows.ptr(),rows.size());}
     double material_add(int slot,double expected,double amount){return material.add(slot,expected,amount);}
