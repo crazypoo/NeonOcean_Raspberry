@@ -25,6 +25,9 @@ def safe_health(path,now=None):
         if not 0<=age<=10: return {"stale":True}
         result={key:value[key] for key in HEALTH_NUMERIC if key in value and type(value[key]) in (int,float) and math.isfinite(value[key])}
         result["stale"]=False
+        result["timestamp"]=stamp
+        if value.get("quality") in ("low","medium","high"):
+            result["quality"]=value["quality"]
         result["sampleAgeSeconds"]=age
         return result
     except (OSError,ValueError,TypeError,OverflowError):
