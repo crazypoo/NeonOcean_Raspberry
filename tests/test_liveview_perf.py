@@ -96,7 +96,7 @@ class PerfTests(unittest.TestCase):
         desc=encoder_description("v4l2",5,300)
         self.assertNotIn("h264_profile=0",desc)
         pipe=pipeline_description("v4l2",320,180,5,300,102)
-        self.assertIn("profile=constrained-baseline",pipe)
+        self.assertIn("profile=(string)constrained-baseline,level=(string)3.1",pipe)
         self.assertIn("packetization-mode=(string)1",pipe)
         self.assertIn("block=false",pipe)
         self.assertIn("max-buffers=1",pipe)
