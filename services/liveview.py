@@ -12,6 +12,7 @@ from .liveview_h264 import choose_codec, minimum_level, valid_actual_level, chec
 from .liveview_diagnostics import media_error_details, media_caps_snapshot, media_transport_ready
 from .liveview_capture import LatestFrame, profile, pipeline_description, shared_peer_description
 from .liveview_shared import SharedPeerCapture
+from .liveview_feedback import Feedback, offered_feedback
 
 class LiveTestService:
     def __init__(self, authorize, clock=time.monotonic, shared=None, qualification=None):
@@ -155,6 +156,10 @@ class LiveTestService:
             if p.get("capture") is not None:
                 q=p["capture"].sub.snapshot()
                 out.update(peerQueueDepth=q["queued"],peerQueueDrops=q["dropped"],peerWaitingForIDR=q["waitingForIDR"])
+        if p.get("feedback") is not None:
+            out["rtcp"]=p["feedback"].snapshot()
+            out["rtcpFeedbackOffered"]=p.get("feedbackOffered",[])
+            out["congestionHint"]=p["feedback"].congested()
         # Do not infer DTLS state from ICE; read the negotiated transport.
         try:
             transceiver=p["rtc"].emit("get-transceiver",0)
@@ -207,6 +212,8 @@ class LiveTestService:
                                 if fault:
                                     self.close(fault)
                                     return True
+                        if p.get("answer"):
+                            p["feedback"].sample(p["rtc"],self.Gst)
                         # Avoid logging every counter change; state changes or a 2s sample.
                         diag=self.diagnostics(p)
                         stable=tuple(diag.get(k) for k in ("iceConnection","dtls","signaling","peerConnection","source","encoder"))
@@ -322,6 +329,8 @@ class LiveTestService:
             if requested=="v4l2" and not self.v4l2_available:
                 raise LiveWireError("live_v4l2_unavailable")
             qualified=self.qualification.status(quality)["state"]=="verified"
+            if self.shared is not None and self.shared.spec is not None and self.shared.spec[0]=="v4l2" and self.shared.evidence:
+                qualified=True
             if requested=="v4l2" and not qualified:
                 raise LiveWireError("live_v4l2_probe_required")
             encoder="v4l2" if requested!="software" and self.v4l2_available and qualified else "software"
@@ -379,7 +388,8 @@ class LiveTestService:
            "h264AnswerLevel":None,"h264ActualLevel":None,
            "encoderFallback":source=="aquarium" and requested=="auto" and encoder=="software",
            "started":self.clock(),"progress":MediaProgress(self.clock),
-           "mediaStarted":False,"feederStop":None,"feederThread":None}
+           "mediaStarted":False,"feederStop":None,"feederThread":None,
+           "feedback":Feedback(),"feedbackOffered":sorted(offered_feedback(sdp,pt))}
         self.peer=p
 
         def on_owner(fn,*args):
@@ -507,6 +517,17 @@ class LiveTestService:
                 return Gst.PadProbeReturn.OK
             parser.get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER,verify_encoded)
             pay.get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER,count_rtp)
+            def feedback_event(_pad,info):
+                event=info.get_event()
+                st=event.get_structure() if event is not None else None
+                if st is not None and st.get_name()=="GstForceKeyUnit":
+                    p["feedback"].event()
+                    if self.shared is not None:
+                        capture.sub.request_keyframe()
+                        return Gst.PadProbeReturn.DROP
+                # Single-peer path leaves native upstream feedback intact.
+                return Gst.PadProbeReturn.OK
+            pay.get_static_pad("src").add_probe(Gst.PadProbeType.EVENT_UPSTREAM,feedback_event)
             def feed():
                 # Only this worker reads raw files and copies/pushes frames.
                 # The GLib owner renews the lease and handles authentication/SDP.
@@ -583,6 +604,15 @@ class LiveTestService:
                 # Advertise the measured SPS ID for this exact encoder configuration.
                 # x264 stays free to choose its actual level; V4L2 stays explicitly 3.1.
                 caps_text=f"application/x-rtp,media=video,encoding-name=H264,payload={pt},clock-rate=90000,packetization-mode=(string)1,profile-level-id=(string){measured_id}"
+                # Feedback is negotiated only when offered and opt-in; native
+                # webrtcbin/rtpbin handles retransmission, not a custom RTP cache.
+                if self.shared is not None or os.getenv("NEONOCEAN_LIVE_FEEDBACK")=="1":
+                    offered=set(p["feedbackOffered"])
+                    for label,field in (("nack","rtcp-fb-nack"),("nack pli","rtcp-fb-nack-pli"),("ccm fir","rtcp-fb-ccm-fir")):
+                        if label in offered:
+                            caps_text+=f",{field}=(boolean)true"
+                    if "nack" in offered and transceiver.find_property("do-nack") is not None:
+                        transceiver.set_property("do-nack",True)
                 caps=Gst.Caps.from_string(caps_text)
                 transceiver.set_property("codec-preferences",caps)
                 logging.info("LIVEVIEW encoder SPS preflight verified encoder=%s profileLevelId=%s level=%s",encoder,measured_id,measured_level)
