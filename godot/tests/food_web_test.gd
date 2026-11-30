@@ -33,6 +33,13 @@ func _initialize() -> void:
 	check(Web.allows({"id":"narwhal"},{"id":"arctic_cod"}),"narwhal Arctic prey retained")
 	check(Web.allows({"id":"greenland_shark"},{"id":"atlantic_cod"}),"Greenland shark fish prey retained")
 	check(Web.allows({"id":"emperor_penguin"},{"id":"antarctic_krill"}),"penguin Antarctic prey retained")
+	var exclusions:Dictionary={"sperm_whale":["seychelles_anemonefish","regal_angelfish","moorish_idol","humphead_wrasse","longnose_butterflyfish","queen_angelfish","stoplight_parrotfish"],"humpback_whale":["seychelles_anemonefish"],"walrus":["queen_conch","giant_clam"],"sea_otter":["queen_conch","giant_clam"],"whale_shark":["arctic_copepod","antarctic_krill","crystal_krill"],"reef_manta_ray":["arctic_copepod","antarctic_krill","crystal_krill"],"oceanic_manta":["arctic_copepod","antarctic_krill","crystal_krill"],"north_atlantic_right_whale":["antarctic_krill","crystal_krill"],"bowhead_whale":["antarctic_krill","crystal_krill"]}
+	for predator in exclusions:
+		for prey in exclusions[predator]:
+			check(not Web.allows({"id":predator},{"id":prey}),"whale and filter exclusion "+predator+"/"+prey)
+	check(Web.allows({"id":"humpback_whale"},{"id":"pacific_sardine"}) and Web.region_pair("pacific_kelp",{"id":"humpback_whale"},{"id":"pacific_sardine"}),"North Pacific humpback diet")
+	check(Web.allows({"id":"sperm_whale"},{"id":"giant_squid"}),"sperm whale squid retained")
+	check(Web.allows({"id":"whale_shark"},{"id":"krill"}),"generic krill retained")
 	check(Web.allows({"id":"humphead_wrasse"},{"id":"crown_of_thorns"}) and Web.region_pair("indian_reef",{"id":"humphead_wrasse"},{"id":"crown_of_thorns"}),"reef predator edge and regional membership")
 	var leopard:=create(sim,"leopard_seal",Vector2(500,300))
 	var penguin:=create(sim,"emperor_penguin",Vector2(510,300))
