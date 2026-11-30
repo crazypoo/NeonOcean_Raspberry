@@ -1,0 +1,3051 @@
+{
+  "schemaVersion": 1,
+  "checkedAt": "2026-11-30",
+  "notes": "Runtime temperatures, rendering scale, biomass, and default stage thresholds are game parameters, not measured biological ranges. Species/group identities follow the education catalog. Source-backed age references are not maximum-life guarantees. Stage feeding is a simplified proxy, not exhaustive wild diet.",
+  "entries": {
+    "neon_fish": {
+      "kind": "representative",
+      "temperatureC": [
+        18,
+        29
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        0.5,
+        0.5
+      ],
+      "lifespanYears": [
+        5,
+        5
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.48,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "shark": {
+      "kind": "representative",
+      "temperatureC": [
+        10,
+        30
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        5,
+        5
+      ],
+      "lifespanYears": [
+        15,
+        15
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.08,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "orca": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        28
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        15,
+        11.5
+      ],
+      "lifespanYears": [
+        30,
+        50
+      ],
+      "lifespanEvidence": "source_context",
+      "renderScale": 1.15,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/killer-whale",
+      "ageSource": {
+        "url": "https://www.fisheries.noaa.gov/species/killer-whale",
+        "note": "Typical male/female lifespan 30/50 years; female maturity 10–13 years."
+      },
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "blue_whale": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        27
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        10,
+        10
+      ],
+      "lifespanYears": [
+        85,
+        85
+      ],
+      "lifespanEvidence": "source_context",
+      "renderScale": 1.65,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/blue-whale",
+      "ageSource": {
+        "url": "https://www.fisheries.noaa.gov/species/blue-whale",
+        "note": "Average lifespan 80–90 years; model 85 years."
+      },
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "dolphin": {
+      "kind": "representative",
+      "temperatureC": [
+        8,
+        30
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        10,
+        8
+      ],
+      "lifespanYears": [
+        40,
+        40
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.8,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "seal": {
+      "kind": "representative",
+      "temperatureC": [
+        -2,
+        25
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        5,
+        4
+      ],
+      "lifespanYears": [
+        25,
+        30
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.72,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "squid": {
+      "kind": "representative",
+      "temperatureC": [
+        3,
+        29
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        0.5,
+        0.5
+      ],
+      "lifespanYears": [
+        1,
+        1
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.75,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "shrimp": {
+      "kind": "representative",
+      "temperatureC": [
+        15,
+        30
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        0.25,
+        0.25
+      ],
+      "lifespanYears": [
+        2,
+        2
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.45,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "jellyfish": {
+      "kind": "representative",
+      "temperatureC": [
+        5,
+        29
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        0.2,
+        0.2
+      ],
+      "lifespanYears": [
+        0.83,
+        0.83
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.68,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "clownfish": {
+      "kind": "representative",
+      "temperatureC": [
+        22,
+        31
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        1,
+        1
+      ],
+      "lifespanYears": [
+        10,
+        10
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.54,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "seahorse": {
+      "kind": "representative",
+      "temperatureC": [
+        15,
+        29
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        0.5,
+        0.5
+      ],
+      "lifespanYears": [
+        4,
+        4
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.58,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "octopus": {
+      "kind": "representative",
+      "temperatureC": [
+        5,
+        29
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        0.5,
+        0.5
+      ],
+      "lifespanYears": [
+        1.25,
+        1.25
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.75,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "krill": {
+      "kind": "representative",
+      "temperatureC": [
+        -2,
+        24
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        2.5,
+        2.5
+      ],
+      "lifespanYears": [
+        6,
+        6
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.22,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "crab": {
+      "kind": "representative",
+      "temperatureC": [
+        8,
+        30
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        1,
+        1
+      ],
+      "lifespanYears": [
+        5,
+        5
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.63,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "hermit_crab": {
+      "kind": "representative",
+      "temperatureC": [
+        15,
+        30
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        0.5,
+        0.5
+      ],
+      "lifespanYears": [
+        5,
+        5
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.58,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "sea_turtle": {
+      "kind": "representative",
+      "temperatureC": [
+        18,
+        30
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        30,
+        30
+      ],
+      "lifespanYears": [
+        80,
+        80
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.92,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "coral": {
+      "kind": "representative",
+      "temperatureC": [
+        22,
+        30
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        2,
+        2
+      ],
+      "lifespanYears": [
+        30,
+        30
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.8,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "sea_anemone": {
+      "kind": "representative",
+      "temperatureC": [
+        18,
+        30
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        1,
+        1
+      ],
+      "lifespanYears": [
+        20,
+        20
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.72,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "starfish": {
+      "kind": "representative",
+      "temperatureC": [
+        5,
+        28
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        1,
+        1
+      ],
+      "lifespanYears": [
+        10,
+        10
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.58,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "sea_snail": {
+      "kind": "representative",
+      "temperatureC": [
+        10,
+        30
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        0.5,
+        0.5
+      ],
+      "lifespanYears": [
+        3,
+        3
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.49,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "seaweed": {
+      "kind": "functional_group",
+      "temperatureC": [
+        4,
+        29
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        0.25,
+        0.25
+      ],
+      "lifespanYears": [
+        2,
+        2
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.85,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "phytoplankton": {
+      "kind": "functional_group",
+      "temperatureC": [
+        -2,
+        30
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        0.0005,
+        0.0005
+      ],
+      "lifespanYears": [
+        0.003,
+        0.003
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.2,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "zooplankton": {
+      "kind": "functional_group",
+      "temperatureC": [
+        -2,
+        30
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        0.04,
+        0.04
+      ],
+      "lifespanYears": [
+        0.2,
+        0.2
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.22,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "humpback_whale": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        28
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        7,
+        7
+      ],
+      "lifespanYears": [
+        85,
+        85
+      ],
+      "lifespanEvidence": "source_context",
+      "renderScale": 1.48,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/humpback-whale",
+      "ageSource": {
+        "url": "https://www.fisheries.noaa.gov/species/humpback-whale",
+        "note": "Typical lifespan 80–90 years, maturity 4–10 years, gestation 11 months."
+      },
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "pilot_whale": {
+      "kind": "representative",
+      "temperatureC": [
+        5,
+        28
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        10,
+        10
+      ],
+      "lifespanYears": [
+        40,
+        60
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.89,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "sperm_whale": {
+      "kind": "species",
+      "temperatureC": [
+        2,
+        28
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        20,
+        9
+      ],
+      "lifespanYears": [
+        60,
+        60
+      ],
+      "lifespanEvidence": "source_context",
+      "renderScale": 1.52,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/sperm-whale",
+      "ageSource": {
+        "url": "https://www.fisheries.noaa.gov/species/sperm-whale",
+        "note": "Reported lifespan up to 60 years; female maturity around 9 years. Model uses 60 as a reference, not mean."
+      },
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "giant_pacific_octopus": {
+      "kind": "species",
+      "temperatureC": [
+        5,
+        16
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        2,
+        2
+      ],
+      "lifespanYears": [
+        4,
+        4
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.05,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/giant-pacific-octopus",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "hawaiian_monk_seal": {
+      "kind": "species",
+      "temperatureC": [
+        19,
+        29
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        5,
+        5
+      ],
+      "lifespanYears": [
+        30,
+        30
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.95,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/hawaiian-monk-seal",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "pacific_bluefin_tuna": {
+      "kind": "species",
+      "temperatureC": [
+        8,
+        27
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        5,
+        5
+      ],
+      "lifespanYears": [
+        20,
+        20
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.1,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/pacific-bluefin-tuna",
+      "ageSource": null,
+      "stageDietEvidence": "source_context",
+      "stageDietSource": "https://www.fisheries.noaa.gov/species/pacific-bluefin-tuna/resources",
+      "juvenileStocks": [
+        "zoo",
+        "krill",
+        "forage"
+      ],
+      "juvenilePrey": [
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill",
+        "squid"
+      ]
+    },
+    "japanese_spider_crab": {
+      "kind": "species",
+      "temperatureC": [
+        5,
+        18
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        4,
+        4
+      ],
+      "lifespanYears": [
+        50,
+        50
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.2,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.nhm.at/presse/top10/japanese_giant_spider_crab",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "atlantic_cod": {
+      "kind": "species",
+      "temperatureC": [
+        2,
+        16
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        3,
+        3
+      ],
+      "lifespanYears": [
+        20,
+        20
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.88,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/atlantic-cod",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "atlantic_herring": {
+      "kind": "species",
+      "temperatureC": [
+        3,
+        18
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        3,
+        3
+      ],
+      "lifespanYears": [
+        15,
+        15
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.56,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/atlantic-herring",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "north_atlantic_right_whale": {
+      "kind": "species",
+      "temperatureC": [
+        3,
+        23
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        10,
+        10
+      ],
+      "lifespanYears": [
+        70,
+        70
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.55,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/north-atlantic-right-whale",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "atlantic_goliath_grouper": {
+      "kind": "species",
+      "temperatureC": [
+        20,
+        30
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        5,
+        6
+      ],
+      "lifespanYears": [
+        35,
+        35
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.15,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/atlantic-goliath-grouper",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "queen_conch": {
+      "kind": "species",
+      "temperatureC": [
+        22,
+        31
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        3,
+        3
+      ],
+      "lifespanYears": [
+        20,
+        20
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.8,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/queen-conch",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "indian_ocean_humpback_dolphin": {
+      "kind": "species",
+      "temperatureC": [
+        20,
+        31
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        10,
+        9
+      ],
+      "lifespanYears": [
+        40,
+        40
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.98,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.marinemammals.in/mmi/identification-guide/character-matrix-2/indian-ocean-humpback-dolphin/",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "seychelles_anemonefish": {
+      "kind": "species",
+      "temperatureC": [
+        23,
+        30
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        1,
+        1
+      ],
+      "lifespanYears": [
+        10,
+        10
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.58,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fws.gov/species/seychelles-anemonefish-amphiprion-fuscocaudatus",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "seagrass": {
+      "kind": "functional_group",
+      "temperatureC": [
+        18,
+        32
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        0.4,
+        0.4
+      ],
+      "lifespanYears": [
+        5,
+        5
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.72,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "beluga": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        12
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        10,
+        8
+      ],
+      "lifespanYears": [
+        60,
+        60
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.15,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/beluga-whale",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "bowhead_whale": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        10
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        25,
+        25
+      ],
+      "lifespanYears": [
+        150,
+        150
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.7,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/bowhead-whale",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "greenland_shark": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        10
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        120,
+        150
+      ],
+      "lifespanYears": [
+        300,
+        300
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.35,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://oceanservice.noaa.gov/facts/greenland-shark.html",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "arctic_cod": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        7
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        2,
+        2
+      ],
+      "lifespanYears": [
+        7,
+        7
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.48,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.gov.nt.ca/species-search/boreogadus-saida",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "ringed_seal": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        12
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        5,
+        5
+      ],
+      "lifespanYears": [
+        35,
+        35
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.8,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/ringed-seal",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "ice_algae": {
+      "kind": "functional_group",
+      "temperatureC": [
+        -2,
+        4
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        0.001,
+        0.001
+      ],
+      "lifespanYears": [
+        0.02,
+        0.02
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.2,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "leopard_seal": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        12
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        4,
+        4
+      ],
+      "lifespanYears": [
+        25,
+        25
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.12,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.antarctica.gov.au/about-antarctica/animals/seals/leopard-seal/",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "antarctic_silverfish": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        5
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        5,
+        5
+      ],
+      "lifespanYears": [
+        14,
+        14
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.5,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://bie.ala.org.au/species/https%3A/biodiversity.org.au/afd/taxa/7cedaf9b-a0b7-48b2-9c84-e07f6d9c857b",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "antarctic_krill": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        5
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        2.5,
+        2.5
+      ],
+      "lifespanYears": [
+        6,
+        6
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.28,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.antarctica.gov.au/about-antarctica/animals/krill/",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "giant_squid": {
+      "kind": "species",
+      "temperatureC": [
+        2,
+        16
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        1,
+        1
+      ],
+      "lifespanYears": [
+        3,
+        3
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.55,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://ocean.si.edu/ocean-life/invertebrates/giant-squid",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "cold_water_coral": {
+      "kind": "representative",
+      "temperatureC": [
+        2,
+        15
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        4,
+        4
+      ],
+      "lifespanYears": [
+        100,
+        100
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.85,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "kelp": {
+      "kind": "functional_group",
+      "temperatureC": [
+        4,
+        18
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        0.4,
+        0.4
+      ],
+      "lifespanYears": [
+        5,
+        5
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.1,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "sea_otter": {
+      "kind": "species",
+      "temperatureC": [
+        2,
+        18
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        3,
+        3
+      ],
+      "lifespanYears": [
+        18,
+        18
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.82,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/cosewic-assessments-status-reports/sea-otter-2022.html",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "wolf_eel": {
+      "kind": "species",
+      "temperatureC": [
+        3,
+        17
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        4,
+        4
+      ],
+      "lifespanYears": [
+        20,
+        20
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.05,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://wdfw.wa.gov/species-habitats/species/anarrhichthys-ocellatus",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "american_lobster": {
+      "kind": "species",
+      "temperatureC": [
+        0,
+        20
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        6,
+        6
+      ],
+      "lifespanYears": [
+        45,
+        45
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.85,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/american-lobster",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "dugong": {
+      "kind": "species",
+      "temperatureC": [
+        20,
+        32
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        10,
+        10
+      ],
+      "lifespanYears": [
+        65,
+        65
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.25,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://dugong.cms.int/species/dugong-facts",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "west_indian_ocean_coelacanth": {
+      "kind": "species",
+      "temperatureC": [
+        12,
+        23
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        50,
+        60
+      ],
+      "lifespanYears": [
+        100,
+        100
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.95,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://ocean.si.edu/ocean-life/fish/coelacanth",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "reef_manta_ray": {
+      "kind": "species",
+      "temperatureC": [
+        22,
+        30
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        10,
+        10
+      ],
+      "lifespanYears": [
+        40,
+        40
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.25,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.cms.int/species/manta-alfredi",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "whale_shark": {
+      "kind": "species",
+      "temperatureC": [
+        20,
+        31
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        25,
+        25
+      ],
+      "lifespanYears": [
+        90,
+        90
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.65,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.cms.int/species/rhincodon-typus",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "narwhal": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        10
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        10,
+        10
+      ],
+      "lifespanYears": [
+        60,
+        60
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.15,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/narwhal",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "walrus": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        12
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        8,
+        8
+      ],
+      "lifespanYears": [
+        35,
+        35
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.15,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.adfg.alaska.gov/index.cfm?adfg=walrus.printerfriendly",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "emperor_penguin": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        6
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        5,
+        5
+      ],
+      "lifespanYears": [
+        20,
+        20
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.8,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/emperor-penguin/",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "adelie_penguin": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        6
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        4,
+        4
+      ],
+      "lifespanYears": [
+        18,
+        18
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.62,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/adelie-penguin/",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "crabeater_seal": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        8
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        4,
+        4
+      ],
+      "lifespanYears": [
+        30,
+        30
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.02,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.antarctica.gov.au/about-antarctica/animals/seals/crabeater-seal/",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "deep_sea_anglerfish": {
+      "kind": "representative",
+      "temperatureC": [
+        1,
+        9
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        2,
+        2
+      ],
+      "lifespanYears": [
+        15,
+        15
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.7,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "deep_sea_brittle_star": {
+      "kind": "representative",
+      "temperatureC": [
+        1,
+        12
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        1,
+        1
+      ],
+      "lifespanYears": [
+        8,
+        8
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.65,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "sea_cucumber": {
+      "kind": "representative",
+      "temperatureC": [
+        -2,
+        28
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        2,
+        2
+      ],
+      "lifespanYears": [
+        12,
+        12
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.65,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "sea_urchin": {
+      "kind": "representative",
+      "temperatureC": [
+        2,
+        25
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        3,
+        3
+      ],
+      "lifespanYears": [
+        20,
+        20
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.7,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "garibaldi": {
+      "kind": "species",
+      "temperatureC": [
+        12,
+        23
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        3,
+        3
+      ],
+      "lifespanYears": [
+        20,
+        20
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.58,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.aquariumofpacific.org/onlinelearningcenter/species/garabaldi/",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "california_sheephead": {
+      "kind": "species",
+      "temperatureC": [
+        12,
+        24
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        4,
+        4
+      ],
+      "lifespanYears": [
+        20,
+        20
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.78,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.aquariumofpacific.org/onlinelearningcenter/species/california_sheephead",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "pacific_halibut": {
+      "kind": "species",
+      "temperatureC": [
+        2,
+        16
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        7,
+        7
+      ],
+      "lifespanYears": [
+        40,
+        40
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.9,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/pacific-halibut",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "chum_salmon": {
+      "kind": "species",
+      "temperatureC": [
+        2,
+        18
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        3,
+        3
+      ],
+      "lifespanYears": [
+        6,
+        6
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.8,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/chum-salmon",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "pacific_sardine": {
+      "kind": "species",
+      "temperatureC": [
+        9,
+        24
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        2,
+        2
+      ],
+      "lifespanYears": [
+        12,
+        12
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.43,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/pacific-sardine",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "black_rockfish": {
+      "kind": "species",
+      "temperatureC": [
+        5,
+        18
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        5,
+        5
+      ],
+      "lifespanYears": [
+        45,
+        45
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.74,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://wdfw.wa.gov/species-habitats/species/sebastes-melanops",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "california_sea_lion": {
+      "kind": "species",
+      "temperatureC": [
+        10,
+        25
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        5,
+        5
+      ],
+      "lifespanYears": [
+        25,
+        25
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.97,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/california-sea-lion",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "pacific_white_sided_dolphin": {
+      "kind": "species",
+      "temperatureC": [
+        6,
+        21
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        8,
+        8
+      ],
+      "lifespanYears": [
+        40,
+        40
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.98,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/pacific-white-sided-dolphin",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "crown_of_thorns": {
+      "kind": "representative",
+      "temperatureC": [
+        23,
+        31
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        2,
+        2
+      ],
+      "lifespanYears": [
+        7,
+        7
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.8,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "giant_clam": {
+      "kind": "representative",
+      "temperatureC": [
+        23,
+        31
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        5,
+        5
+      ],
+      "lifespanYears": [
+        70,
+        70
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.85,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "atlantic_mackerel": {
+      "kind": "species",
+      "temperatureC": [
+        5,
+        20
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        3,
+        3
+      ],
+      "lifespanYears": [
+        20,
+        20
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.68,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/atlantic-mackerel",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "haddock": {
+      "kind": "species",
+      "temperatureC": [
+        2,
+        15
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        3,
+        3
+      ],
+      "lifespanYears": [
+        15,
+        15
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.76,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/haddock",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "european_hake": {
+      "kind": "species",
+      "temperatureC": [
+        6,
+        20
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        3,
+        3
+      ],
+      "lifespanYears": [
+        18,
+        18
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.78,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://fishery-aquaculture-market-observatory.ec.europa.eu/en/country-and-species-profiles/species-profiles/european-hake",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "atlantic_bluefin_tuna": {
+      "kind": "species",
+      "temperatureC": [
+        8,
+        27
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        5,
+        5
+      ],
+      "lifespanYears": [
+        30,
+        30
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.15,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/western-atlantic-bluefin-tuna",
+      "ageSource": null,
+      "stageDietEvidence": "source_context",
+      "stageDietSource": "https://www.fisheries.noaa.gov/species/western-atlantic-bluefin-tuna/overview",
+      "juvenileStocks": [
+        "forage",
+        "krill",
+        "benthos"
+      ],
+      "juvenilePrey": [
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill",
+        "squid"
+      ]
+    },
+    "harbor_porpoise": {
+      "kind": "species",
+      "temperatureC": [
+        2,
+        20
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        4,
+        4
+      ],
+      "lifespanYears": [
+        20,
+        20
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.83,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/harbor-porpoise",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "gray_seal": {
+      "kind": "species",
+      "temperatureC": [
+        0,
+        18
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        5,
+        5
+      ],
+      "lifespanYears": [
+        30,
+        30
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.04,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/gray-seal",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "queen_angelfish": {
+      "kind": "species",
+      "temperatureC": [
+        23,
+        30
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        2,
+        2
+      ],
+      "lifespanYears": [
+        15,
+        15
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.64,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/queen-angelfish/",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "stoplight_parrotfish": {
+      "kind": "species",
+      "temperatureC": [
+        23,
+        30
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        2,
+        2
+      ],
+      "lifespanYears": [
+        15,
+        15
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.76,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/stoplight-parrotfish/",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "caribbean_spiny_lobster": {
+      "kind": "species",
+      "temperatureC": [
+        22,
+        30
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        3,
+        3
+      ],
+      "lifespanYears": [
+        20,
+        20
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.84,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/caribbean-spiny-lobster",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "atlantic_sea_scallop": {
+      "kind": "species",
+      "temperatureC": [
+        2,
+        18
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        2,
+        2
+      ],
+      "lifespanYears": [
+        20,
+        20
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.65,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/atlantic-sea-scallop",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "powder_blue_tang": {
+      "kind": "species",
+      "temperatureC": [
+        24,
+        30
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        2,
+        2
+      ],
+      "lifespanYears": [
+        15,
+        15
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.57,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.aquariumofpacific.org/onlinelearningcenter/species/powder_blue_tang",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "regal_angelfish": {
+      "kind": "species",
+      "temperatureC": [
+        24,
+        30
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        2,
+        2
+      ],
+      "lifespanYears": [
+        15,
+        15
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.6,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://australian.museum/learn/animals/fishes/regal-angelfish-pygoplites-diacanthus-boddaert-1772/",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "moorish_idol": {
+      "kind": "species",
+      "temperatureC": [
+        23,
+        30
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        2,
+        2
+      ],
+      "lifespanYears": [
+        8,
+        8
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.65,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://nas.er.usgs.gov/queries/factsheet.aspx?SpeciesID=2303",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "humphead_wrasse": {
+      "kind": "species",
+      "temperatureC": [
+        23,
+        30
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        5,
+        5
+      ],
+      "lifespanYears": [
+        30,
+        30
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.12,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://australian.museum/learn/animals/fishes/humphead-maori-wrasse-cheilinus-undulatus/",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "giant_trevally": {
+      "kind": "species",
+      "temperatureC": [
+        22,
+        31
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        4,
+        4
+      ],
+      "lifespanYears": [
+        25,
+        25
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.95,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://australian.museum/learn/animals/fishes/giant-trevally-caranx-ignobilis-forsskal-1775/",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "indian_mackerel": {
+      "kind": "species",
+      "temperatureC": [
+        22,
+        31
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        1,
+        1
+      ],
+      "lifespanYears": [
+        6,
+        6
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.52,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fao.org/4/ad468e/AD468eKQ.pdf",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "longnose_butterflyfish": {
+      "kind": "representative",
+      "temperatureC": [
+        23,
+        30
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        2,
+        2
+      ],
+      "lifespanYears": [
+        10,
+        10
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.55,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "indian_ocean_bottlenose": {
+      "kind": "representative",
+      "temperatureC": [
+        20,
+        31
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        9,
+        9
+      ],
+      "lifespanYears": [
+        40,
+        40
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.97,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "tiger_shark": {
+      "kind": "species",
+      "temperatureC": [
+        20,
+        30
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        8,
+        8
+      ],
+      "lifespanYears": [
+        35,
+        35
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.3,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://australian.museum/learn/animals/fishes/tiger-shark-galeocerdo-cuvier-pron-lesueur-1822/",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "giant_tiger_prawn": {
+      "kind": "species",
+      "temperatureC": [
+        20,
+        32
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        0.7,
+        0.7
+      ],
+      "lifespanYears": [
+        3,
+        3
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.58,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fao.org/fishery/docs/DOCUMENT/aquaculture/CulturedSpecies/file/en/en_gianttigerprawn.htm",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "shorthorn_sculpin": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        12
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        3,
+        3
+      ],
+      "lifespanYears": [
+        15,
+        15
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.65,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://helcom.fi/wp-content/uploads/2025/12/HELCOM-Red-List-Myoxocephalus-scorpius_II.pdf",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "arctic_char": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        12
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        4,
+        4
+      ],
+      "lifespanYears": [
+        20,
+        20
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.65,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.dfo-mpo.gc.ca/species-especes/profiles-profils/arctic-char-omble-chevalier-eng.html",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "capelin": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        10
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        2,
+        2
+      ],
+      "lifespanYears": [
+        6,
+        6
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.43,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.dfo-mpo.gc.ca/species-especes/profiles-profils/capelin-capelan-eng.html",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "northern_shrimp": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        10
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        3,
+        3
+      ],
+      "lifespanYears": [
+        8,
+        8
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.46,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/atlantic-northern-shrimp",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "bearded_seal": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        8
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        5,
+        5
+      ],
+      "lifespanYears": [
+        30,
+        30
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.05,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/bearded-seal",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "harp_seal": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        12
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        5,
+        5
+      ],
+      "lifespanYears": [
+        30,
+        30
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.95,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/harp-seal",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "hooded_seal": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        10
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        5,
+        5
+      ],
+      "lifespanYears": [
+        30,
+        30
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.12,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/hooded-seal",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "arctic_copepod": {
+      "kind": "representative",
+      "temperatureC": [
+        -2,
+        5
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        0.5,
+        0.5
+      ],
+      "lifespanYears": [
+        2,
+        2
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.22,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "weddell_seal": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        6
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        5,
+        5
+      ],
+      "lifespanYears": [
+        25,
+        25
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.08,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.antarctica.gov.au/about-antarctica/animals/seals/weddell-seal/",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "southern_elephant_seal": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        12
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        6,
+        6
+      ],
+      "lifespanYears": [
+        20,
+        20
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.35,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.antarctica.gov.au/about-antarctica/animals/seals/elephant-seal/",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "chinstrap_penguin": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        8
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        4,
+        4
+      ],
+      "lifespanYears": [
+        20,
+        20
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.67,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/chinstrap-penguin/",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "gentoo_penguin": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        9
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        3,
+        3
+      ],
+      "lifespanYears": [
+        20,
+        20
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.75,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/gentoo-penguin/",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "antarctic_toothfish": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        5
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        14,
+        14
+      ],
+      "lifespanYears": [
+        40,
+        40
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.1,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.antarctica.gov.au/about-antarctica/animals/fish/",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "mackerel_icefish": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        5
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        3,
+        3
+      ],
+      "lifespanYears": [
+        12,
+        12
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.61,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.antarctica.gov.au/about-antarctica/animals/fish/",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "crystal_krill": {
+      "kind": "species",
+      "temperatureC": [
+        -2,
+        3
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        2,
+        2
+      ],
+      "lifespanYears": [
+        5,
+        5
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.25,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.ccamlr.org/en/system/files/e-CCAMLR%20Bycatch%20Guide%20Low%20Res_2019%20Update.pdf",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "antarctic_squid": {
+      "kind": "representative",
+      "temperatureC": [
+        -2,
+        6
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        1,
+        1
+      ],
+      "lifespanYears": [
+        3,
+        3
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.65,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "green_sea_turtle": {
+      "kind": "species",
+      "temperatureC": [
+        20,
+        31
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        25,
+        25
+      ],
+      "lifespanYears": [
+        70,
+        70
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.15,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/green-turtle",
+      "ageSource": null,
+      "stageDietEvidence": "source_context",
+      "stageDietSource": "https://www.fisheries.noaa.gov/species/green-turtle/science",
+      "juvenileStocks": [
+        "seaweed",
+        "zoo",
+        "benthos"
+      ],
+      "juvenilePrey": [
+        "seagrass",
+        "seaweed",
+        "kelp"
+      ]
+    },
+    "hawksbill_turtle": {
+      "kind": "species",
+      "temperatureC": [
+        22,
+        31
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        20,
+        20
+      ],
+      "lifespanYears": [
+        60,
+        60
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.02,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/hawksbill-turtle",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "oceanic_manta": {
+      "kind": "species",
+      "temperatureC": [
+        20,
+        30
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        12,
+        12
+      ],
+      "lifespanYears": [
+        45,
+        45
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 1.55,
+      "scaleEvidence": "art_direction",
+      "educationURL": "https://www.fisheries.noaa.gov/species/giant-manta-ray",
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "moon_jelly": {
+      "kind": "representative",
+      "temperatureC": [
+        5,
+        25
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        0.15,
+        0.15
+      ],
+      "lifespanYears": [
+        1,
+        1
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.75,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "common_octopus": {
+      "kind": "representative",
+      "temperatureC": [
+        10,
+        28
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        0.8,
+        0.8
+      ],
+      "lifespanYears": [
+        2,
+        2
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.83,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "tube_worm": {
+      "kind": "representative",
+      "temperatureC": [
+        2,
+        14
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        1,
+        1
+      ],
+      "lifespanYears": [
+        12,
+        12
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.6,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "marine_diatoms": {
+      "kind": "functional_group",
+      "temperatureC": [
+        -2,
+        30
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        0.0005,
+        0.0005
+      ],
+      "lifespanYears": [
+        0.003,
+        0.003
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.18,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    },
+    "marine_dinoflagellates": {
+      "kind": "functional_group",
+      "temperatureC": [
+        18,
+        31
+      ],
+      "temperatureEvidence": "game_approximation",
+      "maturityYears": [
+        0.0005,
+        0.0005
+      ],
+      "lifespanYears": [
+        0.004,
+        0.004
+      ],
+      "lifespanEvidence": "game_approximation",
+      "renderScale": 0.19,
+      "scaleEvidence": "art_direction",
+      "educationURL": null,
+      "ageSource": null,
+      "stageDietEvidence": "adult_proxy",
+      "stageDietSource": null,
+      "juvenileStocks": null,
+      "juvenilePrey": []
+    }
+  }
+}
