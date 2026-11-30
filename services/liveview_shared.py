@@ -13,11 +13,13 @@ from .liveview_health import MediaProgress, annexb_evidence
 from .liveview_h264 import parse_profile_level,valid_actual_level,minimum_level
 from .liveview_wire import LiveWireError
 from .liveview_diagnostics import media_error_details,media_caps_snapshot
+from .liveview_budget import MediaBudget,reduced_fps
 
 class SharedEncoder:
     def __init__(self,runtime,limit=2):
         self.runtime=runtime
         self.limit=limit
+        self.budget=MediaBudget(runtime)
         self.fanout=Fanout(limit)
         self.spec=None
         self.reserved=set()
@@ -132,7 +134,7 @@ class SharedEncoder:
                         continue
                     buf=Gst.Buffer.new_allocate(None,len(raw),None)
                     buf.fill(0,raw)
-                    buf.duration=Gst.SECOND//fps
+                    buf.duration=Gst.SECOND//capture.fps
                     if frames.emit("push-buffer",buf)!=Gst.FlowReturn.OK:
                         if not stop.is_set():
                             self.fault="live_shared_encoder_push_failed"
@@ -147,9 +149,15 @@ class SharedEncoder:
         logging.info("LIVEVIEW shared encoder started encoder=%s %dx%d/%dfps",encoder,w,h,fps)
 
     def tick(self):
+        self.budget.sample(bool(self.reserved))
         if self.pipeline is None or self.retiring or self.fault:
             return
         try:
+            if self.budget.tier==2:
+                self.fault="live_media_budget_paused"
+                return
+            if self.budget.tier==1:
+                self.capture.fps=reduced_fps(self.capture.width,self.capture.fps)
             self.capture.renew()
             msg=self.pipeline.get_bus().pop_filtered(self.Gst.MessageType.ERROR|self.Gst.MessageType.EOS)
             if msg:
@@ -227,8 +235,10 @@ class SharedPeerCapture:
     """Read-only diagnostics facade; never owns or renews the shared capture lease."""
     def __init__(self,hub,sid,sub):
         self.hub,self.sid,self.sub=hub,sid,sub
-        _,self.width,self.height,self.fps,_,_=hub.spec
+        _,self.width,self.height,self.configured_fps,_,_=hub.spec
         self.pushed=0
+    @property
+    def fps(self): return self.hub.capture.fps if self.hub.capture else self.configured_fps
     def renew(self): pass
     def close(self): self.hub.detach(self.sid)
     @property
