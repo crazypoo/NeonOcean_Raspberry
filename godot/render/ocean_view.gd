@@ -200,12 +200,18 @@ func _process(delta: float) -> void:
 			apply_internal_scale(adjusted)
 	Engine.max_fps=20 if thermal_level==2 else quality.target_fps()
 	visual_time+=delta
-	# Keep a bounded catch-up window independent of the render quality tier.
-	var debt: float=accumulator+wall_delta
-	accumulator=minf(debt,Simulation.STEP*6.0)
-	var lost:float=maxf(0.0,debt-accumulator)
-	dropped_frame_seconds+=lost
-	dropped_sim_seconds+=lost
+	# Uninitialized time is not simulation debt or a performance loss.
+	# Bootstrap occurs on this thread; only time after readiness may advance it.
+	if not sim.world_ready:
+		uninitialized_seconds+=accumulator+wall_delta
+		accumulator=0.0
+	else:
+		# Bounded catch-up independent of the render quality tier.
+		var debt: float=accumulator+wall_delta
+		accumulator=minf(debt,Simulation.STEP*6.0)
+		var lost:float=maxf(0.0,debt-accumulator)
+		dropped_frame_seconds+=lost
+		dropped_sim_seconds+=lost
 	maintenance_debt+=wall_delta
 	if async_sim:
 		finish_async()
