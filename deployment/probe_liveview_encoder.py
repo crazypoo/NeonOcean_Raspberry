@@ -2,6 +2,7 @@
 """Finite real encode probe; does not start the aquarium or claim end-to-end playback."""
 import argparse
 import json
+import os
 import shlex
 import shutil
 import subprocess
@@ -29,7 +30,9 @@ def probe(encoder,quality):
                "video/x-h264,stream-format=byte-stream,alignment=au","!","filesink",f"location={output}"]
         started=time.monotonic()
         try:
-            run=subprocess.run(argv,capture_output=True,timeout=20,check=False)
+            env=dict(os.environ,GST_DEBUG="0")
+            env.pop("GST_DEBUG_FILE",None)
+            run=subprocess.run(argv,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,env=env,timeout=20,check=False)
             result["elapsedMs"]=round((time.monotonic()-started)*1000)
             size=output.stat().st_size if output.exists() else 0
             result["outputBytes"]=size
