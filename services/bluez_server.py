@@ -9,6 +9,7 @@ import threading
 import subprocess
 from .lan import LAN
 from .liveview import LiveTestService
+from .liveview_wire import LiveWireError
 from pathlib import Path
 from .binding import Binding, identity
 from .pairing_agent import Agent, PATH as AGENT_PATH
@@ -426,6 +427,12 @@ class Application(dbus.service.Object):
                 if event.is_set() or self.lan.closed:
                     return False
                 path,key=self.lan.tickets.resolve(token)
+                if endpoint=="live":
+                    # Media is a passive independent lease; do not acquire the feeding/business lease.
+                    if not self.live_authorized(token,key):
+                        raise PermissionError("live authorization")
+                    result.append({"revision":0,"data":self.live_test.command(token,key,command)})
+                    return False
                 role={"device":"device_control","events":"device_control","live":"device_control","resource-data":"ota_data"}.get(endpoint,"scene_control")
                 if endpoint=="settings":
                     role={"graphics":"graphics_control","ecology":"ecology_control","combat":"ecology_combat","mode":"ecology_mode","balance":"ecology_balance","lifetime":"ecology_lifetime","software-status":"software_status"}[command["kind"]]
@@ -436,11 +443,6 @@ class Application(dbus.service.Object):
                 if endpoint!="events" and self.transaction_owner!=key:
                     raise PermissionError("identity changed")
                 self.feeding.expire()
-                if endpoint=="live":
-                    if not self.live_authorized(token,key):
-                        raise PermissionError("live authorization")
-                    result.append({"revision":0,"data":self.live_test.command(token,key,command)})
-                    return False
                 if endpoint=="events":
                     # Snapshot-only stream; never reserve the business lease or write.
                     result.append({"revision":0,"data":self.device.command({"op":"status"})})
@@ -497,9 +499,13 @@ class Application(dbus.service.Object):
                     if target.state["revision"]!=revision:
                         raise ValueError("read changed revision")
                     result.append({"revision":revision,"data":data})
+            except LiveWireError as exc:
+                result.append(exc)
             except (ValueError,NotPermitted,PermissionError):
+                if endpoint=="live": logging.warning("LIVEVIEW authorization/session rejected")
                 result.append(PermissionError("LAN request unavailable"))
-            except Exception:
+            except Exception as exc:
+                if endpoint=="live": logging.error("LIVEVIEW dispatch exception type=%s",type(exc).__name__)
                 result.append(OSError("LAN query failed"))
             finally:
                 event.set()
