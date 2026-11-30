@@ -455,7 +455,7 @@ static func is_protandrous(c: Dictionary) -> bool:
 # Monandric protogyny: source https://pmc.ncbi.nlm.nih.gov/articles/PMC4386901/
 # Do not extend this strategy to other wrasses/parrotfish by visual shape.
 static func is_protogynous(c:Dictionary) -> bool:
-	return c.spec.id in ["california_sheephead","humphead_wrasse","stoplight_parrotfish"]
+	return c.spec.id in ["california_sheephead","humphead_wrasse","stoplight_parrotfish"] or bool(c.spec.get("genetics",{}).get("protogyny",false))
 
 static func real_profile(c: Dictionary) -> Array:
 	var id:String=str(c.spec.get("id",""))
@@ -673,21 +673,28 @@ static func bounded_trait(key:String,value:float) -> float:
 	var fallback:float=0.0 if key=="hue" else (0.5 if key=="boldness" else 1.0)
 	return clampf(value,float(bounds[0]),float(bounds[1])) if is_finite(value) else fallback
 
-func inherit(a: Dictionary, b: Dictionary) -> Dictionary:
+func inherit(a: Dictionary, b: Dictionary, spec:Dictionary={}) -> Dictionary:
+	var authored:Dictionary=spec.get("genetics",{})
+	var rate:float=clampf(float(authored.get("mutationRate",mutation_rate)),0.0,0.25) if not authored.is_empty() else mutation_rate
+	var strength:float=clampf(float(authored.get("mutationStrength",1.0)),0.25,1.0)
 	var genes: Dictionary = {}
 	for key in ["hue","size","speed","boldness"]:
 		var x: float = bounded_trait(key,float(a[key]))
 		var y: float = bounded_trait(key,float(b[key]))
 		genes[key] = lerpf(x,y,rng.randf()) if genetics_enabled else (0.0 if key == "hue" else (0.5 if key == "boldness" else 1.0))
-	genes.mutated = genetics_enabled and rng.randf() < clampf(mutation_rate,0.0,1.0)
+	genes.mutated = genetics_enabled and rng.randf() < clampf(rate,0.0,1.0)
 	if genes.mutated:
-		genes.hue = clampf(float(genes.hue) + rng.randf_range(0.12,0.28)*(-1.0 if rng.randf()<0.5 else 1.0),-0.45,0.45)
-		genes.size = clampf(float(genes.size)+rng.randf_range(-0.15,0.15),0.65,1.4)
-		genes.speed = clampf(float(genes.speed)+rng.randf_range(-0.1,0.1),0.7,1.3)
-		genes.boldness=clampf(float(genes.boldness)+rng.randf_range(-0.1,0.1),0.0,1.0)
+		genes.hue = clampf(float(genes.hue) + rng.randf_range(0.12,0.28)*strength*(-1.0 if rng.randf()<0.5 else 1.0),-0.45,0.45)
+		genes.size = clampf(float(genes.size)+rng.randf_range(-0.15,0.15)*strength,0.65,1.4)
+		genes.speed = clampf(float(genes.speed)+rng.randf_range(-0.1,0.1)*strength,0.7,1.3)
+		genes.boldness=clampf(float(genes.boldness)+rng.randf_range(-0.1,0.1)*strength,0.0,1.0)
 	for key in TRAIT_BOUNDS:
 		genes[key]=bounded_trait(key,float(genes[key]))
 	return genes
+
+static func compatible_mates(a:Dictionary,b:Dictionary) -> bool:
+	# Never combine incompatible signed resource versions or reinterpret a brood.
+	return a.spec.id==b.spec.id and (not a.spec.has("resourceVersion") and not b.spec.has("resourceVersion") or a.spec==b.spec)
 
 func eligible(c: Dictionary) -> bool:
 	return not (single_episode(c) and bool(c.get("reproduction_completed",false))) and c.stage == "adult" and float(c.health)>=(65.0 if mode=="pet" else 75.0) and float(c.satiety)>=(58.0 if mode=="pet" else 70.0) and float(c.energy)>=50.0 and float(c.stress)<60.0 and clock>=float(c.cooldown_until) and clock>=float(c.get("reproductive_ready_at",0.0)) and float(c.age_seconds)>=float(c.get("breeding_age_until",0.0)) and not c.brooding and c.partner_uuid=="" and c.action not in ["escape","retreat","challenge","surface","defend","intervene","combat_retreat","combat_rest"]
@@ -992,7 +999,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 		for i in range(int(brood.count)):
 			if sim.creatures.size()>=sim.MAX_VISIBLE_CREATURES or lineage.size()>=MAX_LINEAGE:
 				break
-			var genes := inherit(brood.genome_a,brood.genome_b)
+			var genes := inherit(brood.genome_a,brood.genome_b,brood.spec)
 			var child: Dictionary = sim.spawn_child(brood.spec,brood.pos,brood.parents,genes,int(brood.generation))
 			if not child.is_empty():
 				delivered+=1
@@ -1017,7 +1024,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 		var b: Dictionary = by_id.get(pair.b,{})
 		var valid: bool = not a.is_empty() and not b.is_empty()
 		if valid:
-			valid = a.spec.id==b.spec.id and a.sex=="female" and b.sex=="male" and unrelated(a,b) and breeding_habitat(a,sim.ecology) and breeding_habitat(b,sim.ecology) and float(a.health)>=55.0 and float(b.health)>=55.0 and float(a.satiety)>=45.0 and float(b.satiety)>=45.0 and a.stage=="adult" and b.stage=="adult"
+			valid = compatible_mates(a,b) and a.sex=="female" and b.sex=="male" and unrelated(a,b) and breeding_habitat(a,sim.ecology) and breeding_habitat(b,sim.ecology) and float(a.health)>=55.0 and float(b.health)>=55.0 and float(a.satiety)>=45.0 and float(b.satiety)>=45.0 and a.stage=="adult" and b.stage=="adult"
 		if not valid or clock>=float(pair.expires) or not breeding_enabled:
 			pairs.erase(pair)
 			for c in [a,b]:
@@ -1057,7 +1064,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			var best: Dictionary = {}
 			var distance: float=[420.0,1500.0,2400.0][activity]
 			for b in members:
-				if b.sex!="male" or not eligible(b) or not breeding_habitat(b,sim.ecology) or not unrelated(a,b):
+				if b.sex!="male" or not compatible_mates(a,b) or not eligible(b) or not breeding_habitat(b,sim.ecology) or not unrelated(a,b):
 					continue
 				var d: float = a.pos.distance_to(b.pos)
 				if d<distance:
@@ -1110,7 +1117,7 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
 		return
 	var p := profile(a)
 	var kind: String = p[0]
-	if (kind=="bud" and not b.is_empty()) or (kind!="bud" and (b.is_empty() or a.uuid==b.uuid or a.spec.id!=b.spec.id or a.sex!="female" or b.sex!="male" or not unrelated(a,b) or not breeding_habitat(b,sim.ecology))):
+	if (kind=="bud" and not b.is_empty()) or (kind!="bud" and (b.is_empty() or a.uuid==b.uuid or not compatible_mates(a,b) or a.sex!="female" or b.sex!="male" or not unrelated(a,b) or not breeding_habitat(b,sim.ecology))):
 		return
 	if a.stage!="adult" or bool(a.brooding) or clock<float(a.get("reproductive_ready_at",0.0)) or float(a.age_seconds)<float(a.get("breeding_age_until",0.0)):
 		return
