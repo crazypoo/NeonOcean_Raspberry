@@ -417,6 +417,11 @@ static func seasonal_conception(c:Dictionary,eco,life_mode:String) -> bool:
 		return true
 	var sid:String=c.spec.id
 	var phase:float=fposmod(float(eco.habitat.clock)/float(eco.habitat.YEAR),1.0)
+	var authored:Dictionary=c.spec.get("reproduction",{})
+	if authored.has("seasonMask"):
+		var southern:bool=eco.habitat.profile.oceanId in ["southern","indian"]
+		var season:int=int(floor(fposmod(phase+(0.5 if southern else 0.0),1.0)*4.0))
+		return (int(authored.seasonMask)&(1<<season))!=0
 	if sid=="emperor_penguin":
 		return eco.habitat.biome=="southern_ice" and phase>=0.0 and phase<0.25
 	if eco.habitat.biome=="atlantic_shelf":
@@ -1126,7 +1131,7 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
 		return
 	var p := profile(a)
 	var kind: String = p[0]
-	if (kind=="bud" and not b.is_empty()) or (kind!="bud" and (b.is_empty() or a.uuid==b.uuid or not compatible_mates(a,b) or a.sex!="female" or b.sex!="male" or not unrelated(a,b) or not breeding_habitat(b,sim.ecology))):
+	if (kind=="bud" and not b.is_empty()) or (kind!="bud" and (b.is_empty() or a.uuid==b.uuid or not compatible_mates(a,b) or a.sex!="female" or b.sex!="male" or not unrelated(a,b) or not breeding_habitat(b,sim.ecology) or not seasonal_conception(b,sim.ecology,mode))):
 		return
 	if a.stage!="adult" or bool(a.brooding) or clock<float(a.get("reproductive_ready_at",0.0)) or float(a.age_seconds)<float(a.get("breeding_age_until",0.0)):
 		return
@@ -1160,7 +1165,7 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
 		broods[-1].nursery=nursery
 		broods[-1].laid=false
 		carrier.brooding=true
-		if mode=="natural" and a.spec.id=="emperor_penguin" and not b.is_empty():
+		if not b.is_empty() and ((mode=="natural" and a.spec.id=="emperor_penguin") or a.spec.get("reproduction",{}).get("eggIncubation")=="father"):
 			broods[-1].incubator=b.uuid
 			b.brooding=true
 	var real:=real_profile(a)
