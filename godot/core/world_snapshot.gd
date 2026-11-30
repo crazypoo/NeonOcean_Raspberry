@@ -219,6 +219,7 @@ static func prepare(sim,data:Dictionary,preserve_runtime:bool=false):
 			candidate.ecology.set(field,sim.ecology.get(field).duplicate(true))
 		candidate.ecology.combat.encounter_clock=sim.ecology.combat.encounter_clock
 		candidate.ecology.combat.goals=sim.ecology.combat.goals.duplicate(true)
+		candidate.ecology.social.group_targets=sim.ecology.social.group_targets.duplicate(true)
 	return candidate
 
 static func adopt(sim,candidate) -> void:
