@@ -9,6 +9,7 @@ const DAY:=86400.0
 const YEAR:=31557600.0
 const SURFACE_Y:=35.0
 const BOTTOM_Y:=690.0
+var scene_ecology:Dictionary={}
 var biome:String=""
 var profile:Dictionary={}
 var clock:float=0.0
@@ -91,6 +92,22 @@ func configure(id:String) -> bool:
 	profile=b
 	sea_ice=float(b.environment.seaIceFraction)
 	return true
+static func valid_scene_ecology(raw:Variant) -> bool:
+	if not raw is Dictionary or raw.size()!=6:
+		return false
+	for k in ["lightFactor","currentFactor","reefGrowthFactor","sedimentTrapFactor","vegetationGrowthFactor","erosionFactor"]:
+		var v:Variant=raw.get(k)
+		var environment:bool=k in ["lightFactor","currentFactor"]
+		if not (v is int or v is float) or not is_finite(float(v)) or float(v)<(0.5 if environment else 0.25) or float(v)>(1.5 if environment else 2.0):
+			return false
+	return true
+
+func set_scene_ecology(raw:Variant) -> void:
+	scene_ecology=raw.duplicate(true) if valid_scene_ecology(raw) else {}
+
+func scene_factor(key:String) -> float:
+	return float(scene_ecology.get(key,1.0))
+
 func active() -> bool:
 	return not profile.is_empty()
 func has_surface() -> bool:
@@ -548,9 +565,9 @@ func step(sim,eco,dt:float) -> void:
 	var thermal:float=(2.0 if event=="heatwave" else -2.0 if event=="cold_snap" else 2.0*recovery_strength if recovery_kind=="heatwave" else -2.0*recovery_strength if recovery_kind=="cold_snap" else 0.0)*intensity
 	eco.temperature=clampf(t+span*float(profile.runtime.seasonAmplitude)*seasonal+thermal,-2.0,40.0)
 	eco.salinity=clampf((float(env.salinityPSU[0])+float(env.salinityPSU[1]))*0.5+(sea_ice-float(env.seaIceFraction))*0.5,0.0,45.0)
-	eco.light=clampf(float(env.light)*daylight*(1.0-sea_ice*0.65)*(1.0-0.4*intensity if event in ["storm","algal_bloom"] else 1.0),0.0,1.0)
+	eco.light=clampf(float(env.light)*daylight*(1.0-sea_ice*0.65)*(1.0-0.4*intensity if event in ["storm","algal_bloom"] else 1.0)*scene_factor("lightFactor"),0.0,1.0)
 	var flow:=2.5+absf(seasonal)*2.0
-	sim.current=Vector2(cos(clock/DAY*TAU)*flow,sin(clock/DAY*TAU)*0.8)*(1.0+intensity if event=="storm" else 1.0)
+	sim.current=Vector2(cos(clock/DAY*TAU)*flow,sin(clock/DAY*TAU)*0.8)*(1.0+intensity if event=="storm" else 1.0)*scene_factor("currentFactor")
 	if event=="low_oxygen":
 		bal.oxygen_adjust(eco,-dt*0.05*intensity,"weather")
 	elif event=="algal_bloom":
