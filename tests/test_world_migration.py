@@ -70,6 +70,39 @@ class MigrationTests(unittest.TestCase):
             with self.assertRaises(ValueError): store.load()
             with self.assertRaises(ValueError): store.reset()
         finally: store.close()
+    def test_structural_mass_transfer_and_reject_stale_index(self):
+        a=fixture("atlantic","atlantic_shelf",True)
+        b=fixture("southern","southern_open",False)
+        a["world"]["creatures"][0]["structural_mass"]=12.5
+        for data,masses,total in ((a,{UID:12.5},12.5),(b,{},0)):
+            data["balance"].update(bodyShadowMasses=masses,bodyShadowCurrent=total,
+                bodyShadow={"opening":total,"immigration":0,"emigration":0})
+        for defect in ("value","identity","total","missing_actual","partial"):
+            bad=deepcopy(a)
+            if defect=="value": bad["balance"]["bodyShadowMasses"][UID]=11
+            elif defect=="identity": bad["balance"]["bodyShadowMasses"]["unexpected"]=0
+            elif defect=="total": bad["balance"]["bodyShadowCurrent"]=11
+            elif defect=="missing_actual": del bad["world"]["creatures"][0]["structural_mass"]
+            else: del bad["balance"]["bodyShadowMasses"]
+            before=deepcopy(bad)
+            with self.assertRaises(ValueError):
+                transform(bad,b,UID,"legacy",self.target)
+            self.assertEqual(bad,before)
+        x,y=transform(a,b,UID,"legacy",self.target)
+        self.assertEqual(x["balance"]["bodyShadowMasses"],{})
+        self.assertEqual(y["balance"]["bodyShadowMasses"],{UID:12.5})
+        self.assertEqual(x["balance"]["bodyShadowCurrent"],0)
+        self.assertEqual(y["balance"]["bodyShadowCurrent"],12.5)
+        self.assertEqual(x["balance"]["bodyShadow"]["emigration"],12.5)
+        self.assertEqual(y["balance"]["bodyShadow"]["immigration"],12.5)
+        self.assertEqual(y["world"]["creatures"][0]["structural_mass"],12.5)
+        x2,y2=transform(y,x,UID,self.target,"legacy")
+        self.assertEqual(x2["balance"]["bodyShadow"]["emigration"],12.5)
+        self.assertEqual(y2["balance"]["bodyShadow"]["immigration"],12.5)
+        self.assertEqual(y2["balance"]["bodyShadowMasses"],{UID:12.5})
+        self.assertEqual(a["balance"]["bodyShadowMasses"],{UID:12.5})
+        self.assertEqual(b["balance"]["bodyShadowMasses"],{})
+
     def test_round_trip_preserves_identity(self):
         self.transfer()
         request=str(uuid.uuid4())
