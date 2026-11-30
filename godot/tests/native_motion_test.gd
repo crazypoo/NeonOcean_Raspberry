@@ -3,6 +3,9 @@ const Native=preload("res://core/native_motion.gd")
 const Behavior=preload("res://core/ocean_behavior.gd")
 const Solver=preload("res://core/neighbor_solver.gd")
 const Grid=preload("res://core/spatial_grid.gd")
+const Sim=preload("res://core/ocean_simulation.gd")
+const Scenes=preload("res://core/scene_engine.gd")
+const Snapshot=preload("res://core/world_snapshot.gd")
 func _initialize() -> void:
 	var native=Native.new()
 	native.start()
@@ -309,5 +312,58 @@ func _initialize() -> void:
 			push_error("native migration wrap")
 			quit(1)
 			return
+	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")!="0" and native.kernel.has_method("vitals_sync"):
+		if not live_resident_case():
+			push_error("live resident authority or restore failed")
+			quit(1)
+			return
 	print("native all species/neighbor parity: PASS (",native.backend,")")
 	quit()
+
+
+# Exercise the actual simulation, not merely a manually seeded kernel.
+# A fallback caused by a bypassed writer must fail this fixture.
+func verify_resident_state(sim) -> bool:
+	if sim.vitals_kernel==null or sim.creatures.is_empty():
+		return false
+	var kernel=sim.vitals_kernel
+	var expect_motion:bool=sim.native_motion.extended() and not sim.parallel_neighbors and OS.get_environment("NEONOCEAN_NATIVE_COMPACT")!="0" and kernel.has_method("resident_integrate")
+	if expect_motion and not sim.resident_motion_enabled:
+		return false
+	for c in sim.creatures:
+		var fields:=PackedFloat64Array([float(c.health),float(c.energy),float(c.stress),float(c.satiety)])
+		for i in range(fields.size()):
+			# Zero-delta compare and commit is a non-mutating equivalence probe.
+			if kernel.vitals_commit(str(c.uuid),i,fields[i],0,0.0,0.0)!=fields[i]:
+				return false
+		if expect_motion:
+			var opening:=Vector4(c.pos.x,c.pos.y,c.vel.x,c.vel.y)
+			var same:Vector4=kernel.resident_ice(str(c.uuid),opening,opening.y)
+			if same!=opening:
+				return false
+	return true
+
+func live_resident_case() -> bool:
+	var sim=Sim.new()
+	if not sim.setup(17) or not verify_resident_state(sim):
+		return false
+	var scenes=Scenes.new()
+	scenes.start(sim)
+	for mode in ["pet","natural"]:
+		sim.life.set_mode(mode)
+		sim.drop_food(640,8)
+		for i in range(120):
+			sim.tick()
+		if not verify_resident_state(sim):
+			push_error("live resident writer lost in "+mode+" mode")
+			return false
+	# Validated JSON snapshot adoption must rebind the native writer.
+	var raw:Variant=JSON.parse_string(JSON.stringify(Snapshot.capture(sim,scenes),"",true,true))
+	if not raw is Dictionary:
+		return false
+	var restored=Sim.new()
+	if not restored.setup(17) or not Snapshot.restore(restored,raw) or not verify_resident_state(restored):
+		return false
+	for i in range(30):
+		restored.tick()
+	return verify_resident_state(restored)
