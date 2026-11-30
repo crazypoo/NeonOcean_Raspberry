@@ -163,7 +163,7 @@ func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[]
 	var c := {"id": next_id, "spec": spec, "pos": pos, "vel": Vector2.ZERO if Behavior.ANCHORED.has(spec.shape) else Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 82.0, "last_expression": -10.0, "offscreen_dt": 0.0, "last_action": -100.0, "action": "cruise"}
 	next_id += 1
 	life.register(c,parents,genome,generation)
-	ecology.balance.body_shadow.add("births" if not parents.is_empty() else "founders",Ecology.Balance.biomass(c))
+	ecology.balance.body_shadow.add("births" if not parents.is_empty() else "founders",Ecology.Balance.structural_mass(c))
 	creatures.append(c)
 	return c
 
@@ -198,7 +198,10 @@ func apply_installed_species(specs: Dictionary) -> void:
 			if c.spec.id == sid:
 				found = true
 				if custom_habitat_allows(spec):
+					var previous_mass:=Ecology.Balance.structural_mass(c)
 					c.spec = spec
+					var delta:=Ecology.Balance.structural_mass(c)-previous_mass
+					ecology.balance.body_shadow.add("growth" if delta>=0.0 else "shrinkage",absf(delta))
 		if world_ready and bootstrap_config.is_empty() and not spec.has("habitat") and not found and not installed_specs.has(sid) and not population_managed.has(sid):
 			_spawn_species(spec)
 	installed_specs = specs.duplicate(true)
@@ -625,7 +628,7 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 		life.lineage[uid]["age_at_removal"]=float(selected.age_seconds)
 		life.emit(self,"creature.life.removed",selected,"Moved",{"cause":"owner_removal"})
 		ecology.balance.drain_reserves(selected,true)
-		ecology.balance.body_shadow.add("removals",Ecology.Balance.biomass(selected))
+		ecology.balance.body_shadow.add("removals",Ecology.Balance.structural_mass(selected))
 		creatures.erase(selected)
 		ecology.hunt_cooldown.erase(uid)
 		ecology.hunt_targets.erase(uid)

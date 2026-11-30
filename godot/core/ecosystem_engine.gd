@@ -347,7 +347,7 @@ func step(sim, dt: float = STEP) -> void:
 				p.x=clampf(p.x+sim.current.x*dt,12.0,1268.0)
 			item.pos=p
 		for c in live.values():
-			if StageDiet.milk_dependent(c) or not scavenger(c.spec) or not runtime_region_spec(c.spec) or float(c.satiety)>=85.0:
+			if not Balance.proxy_stock(c.spec).is_empty() or StageDiet.milk_dependent(c) or not scavenger(c.spec) or not runtime_region_spec(c.spec) or float(c.satiety)>=85.0:
 				continue
 			for item in detritus:
 				if float(item.amount)>0.0 and c.pos.distance_to(item.pos)<32.0:
@@ -440,8 +440,14 @@ func plan_hunts(sim, live: Dictionary) -> void:
 			if i>0:
 				social.observe(leader,member,"cooperate",clock)
 
+# Deterministic scarcity modifier, not an extinction immunity rule.
+static func scarcity_factor(count:int) -> float:
+	return clampf(float(count)/5.0,0.2,1.0)
 func resolve_hunts(sim, live: Dictionary) -> void:
 	var dead: Array[String] = []
+	var abundance:Dictionary={}
+	for individual in live.values():
+		abundance[individual.spec.id]=int(abundance.get(individual.spec.id,0))+1
 	for uid in hunt_targets.keys():
 		if not live.has(uid) or not hunt_targets.has(uid) or hunt_cooldown.has(uid):
 			continue
@@ -455,8 +461,8 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 		# At most one capture per prey per ecology step, including cooperative hunts.
 		var grazing:bool=FoodWeb.edge_kind(predator.spec,prey.spec)=="grazing"
 		var lethal: bool = sim.life.mode=="natural" and lethal_predation and sim.life.natural_death and not prey.protected and not grazing
-		var harvest_stock:String="phyto" if prey.spec.shape=="phyto" else "seaweed"
-		if grazing and sim.life.mode=="natural" and float(balance.stocks.get(harvest_stock,0.0))<=0.001:
+		var harvest_stock:String=Balance.proxy_stock(prey.spec)
+		if not harvest_stock.is_empty() and sim.life.mode=="natural" and float(balance.stocks.get(harvest_stock,0.0))<=0.001:
 			continue
 		var damage := 4.0 if grazing else (45.0 if filter_feeder(predator.spec) else 26.0+float(predator.genome.boldness)*12.0)
 		var members: Array[Dictionary] = [predator]
@@ -471,6 +477,8 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 		if members.size()>1:
 			damage*=1.4
 			cooperative_captures+=1
+		if sim.life.mode=="natural" and lethal and harvest_stock.is_empty():
+			damage*=scarcity_factor(int(abundance.get(prey.spec.id,1)))
 		var floor_health := 0.0 if lethal else minf(45.0,float(prey.health))
 		Health.injury(prey,"predation",damage,floor_health)
 		prey.stress=minf(100.0,float(prey.stress)+15.0)
@@ -494,6 +502,7 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 		if lethal and float(prey.health)<=0.0:
 			sim.life.record_death(sim,prey,"predation")
 			dead.append(prey.uuid)
+			abundance[prey.spec.id]=maxi(0,int(abundance.get(prey.spec.id,1))-1)
 			live.erase(prey.uuid)
 		# Others cannot attack this same target until next step.
 		for other_id in hunt_targets.keys():

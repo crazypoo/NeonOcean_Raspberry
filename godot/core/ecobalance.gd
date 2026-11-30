@@ -404,6 +404,20 @@ static func profile(c: Dictionary) -> Array:
 	return base
 static func biomass(c: Dictionary) -> float:
 	return float(profile(c)[0])*(0.35 if c.stage=="juvenile" else 0.85 if c.stage=="elder" else 1.0)*float(c.genome.get("size",1.0))
+# Visible proxies represent a portion of a virtual resource population,
+# not independent structural mass in the shadow balance.
+const PROXY_STOCKS={"phytoplankton":"phyto","ice_algae":"phyto","marine_diatoms":"phyto","marine_dinoflagellates":"phyto","seaweed":"seaweed","kelp":"seaweed","seagrass":"seaweed","zooplankton":"zoo","arctic_copepod":"zoo","krill":"krill","antarctic_krill":"krill","crystal_krill":"krill"}
+static func proxy_stock(spec:Dictionary) -> String:
+	return str(PROXY_STOCKS.get(spec.id,""))
+static func structural_mass(c:Dictionary) -> float:
+	return biomass(c) if proxy_stock(c.spec).is_empty() else 0.0
+static func structural_total(creatures:Array) -> float:
+	var total:=0.0
+	for c in creatures:
+		total+=structural_mass(c)
+	return total
+func boundary_mode(eco) -> String:
+	return "closed" if not migration_enabled else ("open" if eco.habitat.has_surface() else "semi_open")
 static func metabolism(c: Dictionary) -> float:
 	return 0.025*float(profile(c)[1])*(1.35 if c.action in ["escape","pursuit","defend","intervene"] else 1.0)
 static func lifespan(c: Dictionary,base: float) -> float:
@@ -637,7 +651,11 @@ func drain_reserves(c:Dictionary,removed:bool=false) -> float:
 	c.gut_waste=0.0
 	return digest_mass+gut
 func capture(predator: Dictionary,prey: Dictionary,share: float,eco=null) -> void:
-	var amount:=biomass(prey)*0.65*share
+	var amount:=structural_mass(prey)*0.65*share
+	var proxy:=proxy_stock(prey.spec)
+	if not proxy.is_empty():
+		feed(predator,take(proxy,biomass(prey)*0.65*share,false),false,eco)
+		return
 	body_shadow.add("predationTransfer",amount)
 	material.add("bodyInput",amount)
 	feed(predator,amount,true,eco)
@@ -702,7 +720,9 @@ func step(sim,eco) -> void:
 		var start:=int(clock/10.0)%feeding_order.size()
 		feeding_order=feeding_order.slice(start)+feeding_order.slice(0,start)
 	for c in feeding_order:
-		var shape: String=c.spec.shape
+		# Virtual proxies are already represented by stock production/consumption.
+		if not proxy_stock(c.spec).is_empty():
+			continue
 		var need:=clampf(2.5-float(c.get("digest",0.0)),0.0,2.5)
 		var demand:=need*maxf(0.5,sqrt(biomass(c)))/8.0
 		if FoodWeb.feeding_kind(c.spec)=="predation":
@@ -783,6 +803,9 @@ func step(sim,eco) -> void:
 			var incoming: Dictionary=sim._spawn_individual(spec,pos,1.0,[],{},0,true)
 			if incoming.is_empty():
 				continue
+			var immigrant_mass:=structural_mass(incoming)
+			body_shadow.add("immigration",immigrant_mass)
+			body_shadow.values.founders=maxf(0.0,float(body_shadow.values.founders)-immigrant_mass)
 			if sexual and spec.shape!="clownfish":
 				if not sexes.has("male"):
 					incoming.sex="male"
@@ -796,7 +819,13 @@ func step(sim,eco) -> void:
 			break
 	if history.is_empty() or clock-last_sample>=3600.0:
 		last_sample=clock
-		history.append({"clock":clock,"population":sim.creatures.size(),"species":counts.size(),"births":sim.life.births,"deaths":sim.life.deaths,"immigrants":immigrants})
+		var hungry:=0
+		var consumers:=0
+		for individual in sim.creatures:
+			if proxy_stock(individual.spec).is_empty() and not FoodWeb.producer(individual.spec):
+				consumers+=1
+				hungry+=int(float(individual.satiety)<20.0)
+		history.append({"clock":clock,"population":sim.creatures.size(),"species":counts.size(),"births":sim.life.births,"deaths":sim.life.deaths,"immigrants":immigrants,"nutrients":float(eco.nutrients),"oxygen":float(eco.oxygen),"hungry":hungry,"consumers":consumers})
 		if history.size()>168:
 			history.pop_front()
 func state() -> Dictionary:
@@ -946,11 +975,11 @@ static func manual_food(c:Dictionary) -> Array:
 	var foods:Array=c.spec.get("food",[])
 	if not FoodWeb.DIET.has(c.spec.id):
 		return foods
-	if FoodWeb.producer(c.spec) or FoodWeb.feeding_kind(c.spec)=="unsupported":
+	if not proxy_stock(c.spec).is_empty() or FoodWeb.producer(c.spec) or FoodWeb.feeding_kind(c.spec)=="unsupported":
 		return []
 	var options:=individual_stock_options(c)
 	var permitted:Array=[]
 	for kind in foods:
-		if (kind=="flake" and (options.has("phyto") or options.has("zoo") or options.has("seaweed"))) or (kind=="krill" and options.has("krill")) or (kind=="shrimp" and (options.has("benthos") or options.has("krill") or options.has("forage"))) or (kind=="meat" and StageDiet.can_hunt(c)) or (kind=="algae" and (options.has("phyto") or options.has("seaweed"))):
+		if (kind=="flake" and (options.has("phyto") or options.has("zoo") or options.has("seaweed"))) or (kind=="krill" and options.has("krill")) or (kind=="shrimp" and (options.has("benthos") or options.has("krill") or options.has("forage"))) or (kind=="meat" and StageDiet.can_hunt(c)) or (kind=="plankton" and (options.has("phyto") or options.has("zoo") or options.has("krill"))):
 			permitted.append(kind)
 	return permitted

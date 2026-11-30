@@ -92,7 +92,10 @@ static func capture(sim,scenes) -> Dictionary:
 	life.rng=str(sim.life.rng.state)
 	life.age_credit=sim.life.age_credit
 	life.reproduction_credit=sim.life.reproduction_credit
-	return {"regionalEnvironment":sim.ecology.habitat.state(),"bootstrap":sim.bootstrap_config.duplicate(true),"schemaVersion":1,"lifeProfileVersion":Life.PROFILE_VERSION,"archiveCandidates":archive_candidates(sim),"balance":sim.ecology.balance.state(),"foodWeb":{},"foodWebRevision":sim.ecology.FoodWeb.REVISION,"world":world,"life":life,"ecology":capture_fields(sim.ecology,ECO_FIELDS),"territory":capture_fields(sim.ecology.territory,TERRITORY_FIELDS),"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(sim.ecology.social.relations)},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
+	var balance_state:Dictionary=sim.ecology.balance.state()
+	balance_state.bodyShadowCurrent=sim.ecology.Balance.structural_total(sim.creatures)
+	balance_state.boundaryMode=sim.ecology.balance.boundary_mode(sim.ecology)
+	return {"regionalEnvironment":sim.ecology.habitat.state(),"bootstrap":sim.bootstrap_config.duplicate(true),"schemaVersion":1,"lifeProfileVersion":Life.PROFILE_VERSION,"archiveCandidates":archive_candidates(sim),"balance":balance_state,"foodWeb":{},"foodWebRevision":sim.ecology.FoodWeb.REVISION,"world":world,"life":life,"ecology":capture_fields(sim.ecology,ECO_FIELDS),"territory":capture_fields(sim.ecology.territory,TERRITORY_FIELDS),"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(sim.ecology.social.relations)},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
 
 static func has_fields(data: Dictionary,fields: Array) -> bool:
 	for field in fields:
@@ -419,7 +422,7 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 		sim.ecology.balance.ledger.reset(sim.ecology.balance.stock_total(),sim.ecology.waste_total())
 	var body_total:=0.0
 	for c in sim.creatures:
-		body_total+=sim.ecology.Balance.biomass(c)
+		body_total+=sim.ecology.Balance.structural_mass(c)
 	if not sim.ecology.balance.body_shadow.restore(data.get("balance",{}).get("bodyShadow"),body_total):
 		return false
 	var material:Variant=data.get("balance",{}).get("materialLedger")
