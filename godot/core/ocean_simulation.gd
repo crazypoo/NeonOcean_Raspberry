@@ -147,7 +147,7 @@ func _spawn_species(spec: Dictionary) -> void:
 		var dir := -1.0 if rng.randf() < 0.5 else 1.0
 		_spawn_individual(spec,pos,dir)
 
-func _spawn_individual(spec: Dictionary, pos: Vector2, dir: float, parents: Array = [], genome: Dictionary = {}, generation: int = 0,require_oxygen:bool=false) -> Dictionary:
+func _spawn_individual(spec: Dictionary, pos: Vector2, dir: float, parents: Array = [], genome: Dictionary = {}, generation: int = 0,require_oxygen:bool=false,immigrant:bool=false) -> Dictionary:
 	if ecology.habitat.active():
 		var selected:=habitat_spawn_layer(spec,pos.y,false,require_oxygen or not parents.is_empty())
 		if selected.is_empty() and not require_oxygen and habitat_policy=="fantasy" and parents.is_empty() and Ecology.FoodWeb.DIET.has(spec.id):
@@ -155,11 +155,13 @@ func _spawn_individual(spec: Dictionary, pos: Vector2, dir: float, parents: Arra
 		if selected.is_empty():
 			return {}
 		pos.y=float(selected.y)
-	return _register_individual(spec,pos,dir,parents,genome,generation)
+	return _register_individual(spec,pos,dir,parents,genome,generation,immigrant)
 
 # Register only after a placement is validated; population_add preflights
 # the entire batch before this synchronous commit phase.
-func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[],genome:Dictionary={},generation:int=0) -> Dictionary:
+func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[],genome:Dictionary={},generation:int=0,immigrant:bool=false) -> Dictionary:
+	if immigrant and not parents.is_empty():
+		return {}
 	var c := {"id": next_id, "spec": spec, "pos": pos, "vel": Vector2.ZERO if Behavior.ANCHORED.has(spec.shape) else Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 82.0, "last_expression": -10.0, "offscreen_dt": 0.0, "last_action": -100.0, "action": "cruise"}
 	# Inherited genome is already chosen; birth preflight must occur before
 	# assigning UUIDs or changing lineage/parent child lists.
@@ -174,7 +176,8 @@ func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[]
 	life.register(c,parents,genome,generation)
 	c.structural_mass=Ecology.Balance.structural_mass(c)
 	c.body_growth_target=0.35 if not parents.is_empty() else 1.0
-	ecology.balance.body_shadow.add("births" if not parents.is_empty() else "founders",float(c.structural_mass))
+	var origin:String="births" if not parents.is_empty() else ("immigration" if immigrant else "founders")
+	ecology.balance.body_shadow.add(origin,float(c.structural_mass))
 	if life.mode!="natural" and not parents.is_empty():
 		ecology.balance.body_shadow.add("unfundedBirth",float(c.structural_mass))
 	creatures.append(c)
