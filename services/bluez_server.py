@@ -409,7 +409,7 @@ class Application(dbus.service.Object):
                 if event.is_set() or self.lan.closed:
                     return False
                 path,key=self.lan.tickets.resolve(token)
-                role={"device":"device_control","events":"device_control","resource-data":"ota_data"}.get(endpoint,"scene_control")
+                role={"device":"device_control","events":"device_control","live":"device_control","resource-data":"ota_data"}.get(endpoint,"scene_control")
                 if endpoint=="settings":
                     role={"graphics":"graphics_control","ecology":"ecology_control","combat":"ecology_combat","mode":"ecology_mode","balance":"ecology_balance","lifetime":"ecology_lifetime","software-status":"software_status"}[command["kind"]]
                 if self.lan.tickets.independent(path):
@@ -419,6 +419,10 @@ class Application(dbus.service.Object):
                 if endpoint!="events" and self.transaction_owner!=key:
                     raise PermissionError("identity changed")
                 self.feeding.expire()
+                if endpoint=="live":
+                    # Capability discovery only. Never advertise a working media backend until one exists.
+                    result.append({"revision":0,"data":{"protocolVersion":1,"supported":False,"transport":"webrtc","scope":"lan","codecs":["h264"],"audioSupported":False,"remoteAccess":False,"reason":"media_backend_unavailable"}})
+                    return False
                 if endpoint=="events":
                     # Snapshot-only stream; never reserve the business lease or write.
                     result.append({"revision":0,"data":self.device.command({"op":"status"})})
