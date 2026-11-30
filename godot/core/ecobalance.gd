@@ -978,6 +978,10 @@ func six_pool_gate(creatures:Array,nutrients:float,waste:float) -> Dictionary:
 	var residual:float=float(shadow.current)-(float(shadow.opening)+input-output)
 	var tolerance:float=maxf(0.005,maxf(absf(input),absf(output))*1e-8)
 	var pool_tolerance:float=maxf(0.002,maxf(float(five.digestIn),maxf(float(five.gutIn),float(five.mineralIn)))*1e-8)
+	# A busy food/mineral pool cannot widen the tolerance of structural mass.
+	var body_in:float=float(body.founders)+float(body.births)+float(body.growth)+float(body.immigration)
+	var body_out:float=float(body.shrinkage)+float(body.deaths)+float(body.removals)+float(body.emigration)
+	var body_tolerance:float=maxf(0.002,maxf(body_in,body_out)*1e-8)
 	var pool_max:=0.0
 	var pool_checks:Dictionary={}
 	for key in ["digest","gut","mineral"]:
@@ -991,12 +995,14 @@ func six_pool_gate(creatures:Array,nutrients:float,waste:float) -> Dictionary:
 	pool_checks["stock"]={"residual":stock_residual,"tolerance":maxf(0.001,float(resource.stockAdded)*1e-8)}
 	pool_checks["detritus"]={"residual":waste_residual,"tolerance":maxf(0.001,float(resource.detritusAdded)*1e-8)}
 	pool_checks["five"]={"residual":float(five.residual),"tolerance":maxf(0.005,float(five.externalInput)*1e-8)}
-	var passed:bool=pool_max<=pool_tolerance and input>=-tolerance and output>=-tolerance
+	var passed:bool=pool_max<=pool_tolerance and input>=-tolerance and output>=-tolerance and is_finite(body_tolerance)
+	for error in [body.residual,shadow.transferMismatch,shadow.unclassifiedGrowth,shadow.unclassifiedShrinkage,unclassified_death]:
+		passed=passed and is_finite(float(error)) and absf(float(error))<=body_tolerance
 	for row in pool_checks.values():
 		passed=passed and is_finite(float(row.residual)) and absf(float(row.residual))<=float(row.tolerance)
 	for error in errors:
 		passed=passed and is_finite(float(error)) and absf(float(error))<=tolerance
-	return {"opening":shadow.opening,"input":input,"output":output,"current":shadow.current,"residual":residual,"tolerance":tolerance,"poolTolerance":pool_tolerance,"poolMaxResidual":pool_max,"stockResidual":stock_residual,"detritusResidual":waste_residual,"fiveResidual":five.residual,"bodyResidual":body.residual,"transferMismatch":shadow.transferMismatch,"unclassifiedGrowth":shadow.unclassifiedGrowth,"unclassifiedShrinkage":shadow.unclassifiedShrinkage,"unclassifiedDeath":unclassified_death,"explicitDeathExport":body.explicitDeathExport,"poolChecks":pool_checks,"passed":passed,"mode":"parallel_calibration"}
+	return {"opening":shadow.opening,"input":input,"output":output,"current":shadow.current,"residual":residual,"tolerance":tolerance,"poolTolerance":pool_tolerance,"bodyTolerance":body_tolerance,"poolMaxResidual":pool_max,"stockResidual":stock_residual,"detritusResidual":waste_residual,"fiveResidual":five.residual,"bodyResidual":body.residual,"transferMismatch":shadow.transferMismatch,"unclassifiedGrowth":shadow.unclassifiedGrowth,"unclassifiedShrinkage":shadow.unclassifiedShrinkage,"unclassifiedDeath":unclassified_death,"explicitDeathExport":body.explicitDeathExport,"poolChecks":pool_checks,"passed":passed,"mode":"parallel_calibration"}
 func state() -> Dictionary:
 	return {"oxygenFlow":oxygen_flow.duplicate(true),"bodyShadow":body_shadow.snapshot(),"materialLedger":material.snapshot(),"parasiteStages":{"eggs":parasite_eggs,"larvae":parasite_larvae,"attached":parasite_attached,"cleaned":parasite_cleaned},"resourceLedger":ledger.snapshot(),"stocks":stocks.duplicate(true),"clock":clock,"production":production,"recycling":recycling,"consumed":consumed,"respiration":respiration,"stockImported":stock_imported,"importWindow":import_window,"importUsed":import_used,"fecalMass":fecal_mass,"excretions":excretions,"immigrants":immigrants,"lastMigration":last_migration,"lastSample":last_sample,"history":history.duplicate(true),"extinct":extinct.duplicate(true),"deathCauses":deaths.duplicate(true),"diseaseCases":disease_cases,"hazardKind":hazard_kind,"hazardUntil":hazard_until,"hazardCount":hazard_count}
 func restore(d: Dictionary) -> bool:
