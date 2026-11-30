@@ -33,8 +33,12 @@ func run() -> void:
 		valid = valid and file.get_buffer(36).get_string_from_ascii()==SID and file.get_32()==1 and file.get_32()==320 and file.get_32()==180 and file.get_32()==123
 		file.close()
 	write_lease(root, OTHER)
-	var stale: Dictionary = Capture.publish_frame(root, SID, 2, 320, 180, Time.get_ticks_usec(), 0, null, PackedByteArray())
+	var data := PackedByteArray()
+	data.resize(320*180*3)
+	var stale: Dictionary = Capture.publish_frame(root, SID, 2, 320, 180, Time.get_ticks_usec(), 0, null, data)
 	valid = valid and not stale.get("published",false)
+	var old: Dictionary = Capture.publish_frame(root, OTHER, 3, 320, 180, Time.get_ticks_usec()-600000, 0, null, data)
+	valid = valid and not old.get("published",false)
 	DirAccess.remove_absolute(slot)
 	DirAccess.remove_absolute(root.path_join("liveview-capture.json"))
 	DirAccess.remove_absolute(root)
