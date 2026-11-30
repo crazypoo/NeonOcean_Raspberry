@@ -677,7 +677,8 @@ func clear_brood_wait(sim,brood:Dictionary,carrier:Dictionary) -> void:
 	brood.erase("blocked_since")
 	brood.erase("blocked_reason")
 	var subject:Dictionary=carrier if not carrier.is_empty() else {"id":0,"uuid":brood.carrier,"pos":brood.pos}
-	emit(sim,"creature.life.brood_recovered",subject,"Conditions restored",{"count":int(brood.count)})
+	var remaining:int=int(brood.count)
+	emit(sim,"creature.life.brood_recovered",subject,"Conditions restored",{"count":remaining} if remaining>0 else {})
 
 func tick(sim, dt: float) -> void:
 	if mode == "view":
