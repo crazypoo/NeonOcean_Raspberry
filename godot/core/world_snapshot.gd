@@ -1,6 +1,7 @@
 extends RefCounted
 ## JSON-safe explicit snapshot. Vector2 encoded as tagged arrays; RNG state as decimal string.
 const Life=preload("res://core/life_engine.gd")
+const Health=preload("res://core/health_history.gd")
 const Geometry=preload("res://render/creature_geometry.gd")
 const WORLD_FIELDS := ["creatures","foods","elapsed","consumed","next_id","installed_specs","current"]
 const LIFE_FIELDS := ["clock","accumulator","mode","time_scale","breeding_enabled","genetics_enabled","natural_death","mutation_rate","pairs","broods","lineage","births","deaths","mutations","events"]
@@ -196,6 +197,25 @@ static func restore(sim,data: Dictionary) -> bool:
 static func finite_range(value:Variant,lo:float,hi:float) -> bool:
 	return (value is int or value is float) and is_finite(float(value)) and float(value)>=lo and float(value)<=hi
 
+static func validate_life_extensions(row:Dictionary) -> bool:
+	if row.has("health_history") and not Health.valid(row.health_history):
+		return false
+	if row.has("companion_name"):
+		var name:Variant=row.companion_name
+		if not name is String or name.length()>32 or name!=name.strip_edges():
+			return false
+		for i in range(name.length()):
+			var cp:int=name.unicode_at(i)
+			if cp<32 or (cp>=127 and cp<=159):
+				return false
+	for key in ["favorite","environment_risk"]:
+		if row.has(key) and not row[key] is bool:
+			return false
+	for key in ["companion_seconds","reproductive_ready_at","age_at_death","age_at_removal"]:
+		if row.has(key) and not finite_range(row[key],0.0,1e15):
+			return false
+	return true
+
 static func validate_runtime_fields(w:Dictionary,l:Dictionary,e:Dictionary) -> bool:
 	if not l.mode in ["view","pet","natural"] or not w.foods is Array or w.foods.size()>180:
 		return false
@@ -203,13 +223,13 @@ static func validate_runtime_fields(w:Dictionary,l:Dictionary,e:Dictionary) -> b
 		if not finite_range(e.get(name),0.0,100.0):
 			return false
 	for row in l.lineage.values():
-		if not row is Dictionary or not row.get("parents") is Array or not row.get("children") is Array:
+		if not row is Dictionary or not row.get("parents") is Array or not row.get("children") is Array or not validate_life_extensions(row):
 			return false
 	var ids:Dictionary={}
 	for c in w.creatures:
 		if not c is Dictionary or not c.get("spec") is Dictionary or not c.get("genome") is Dictionary or not c.get("personality") is Dictionary or not c.get("parents") is Array:
 			return false
-		if c.has("health_history") and not preload("res://core/health_history.gd").valid(c.health_history):
+		if not validate_life_extensions(c):
 			return false
 		if not decode(c.get("pos")) is Vector2 or not decode(c.get("vel")) is Vector2:
 			return false
