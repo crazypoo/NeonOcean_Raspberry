@@ -1,0 +1,7 @@
+# Independent optional library; do not change the motion kernel's build target.
+env = SConscript("godot-cpp/SConstruct")
+env.Append(CPPPATH=["."])
+env.Append(CCFLAGS=["-O3"])
+env.Append(LINKFLAGS=["-static-libstdc++", "-static-libgcc"])
+library = env.SharedLibrary("../godot/native/libneon_liveview"+env["suffix"]+env["SHLIBSUFFIX"], source=["liveview_capture.cpp"])
+Default(library)
