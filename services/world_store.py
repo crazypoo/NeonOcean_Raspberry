@@ -144,6 +144,8 @@ def validate(data):
     if w.get("habitat_policy","strict") not in ("strict","free","fantasy"):
         raise ValueError("habitat policy")
     for row in l["lineage"].values(): validate_life_extensions(row)
+    if sum(row.get("favorite") is True for row in l["lineage"].values())>100:
+        raise ValueError("favorite capacity")
     for c in w["creatures"]:
         if not isinstance(c,dict):
             raise ValueError("creature")
