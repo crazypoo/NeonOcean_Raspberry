@@ -1,9 +1,46 @@
 """Local diagnostics; never includes token, phone address or world identities."""
 import json
+import math
+import hashlib
+import time
 import os
 import platform
 import shutil
 from pathlib import Path
+
+# Only scalar telemetry is exported, never raw health, identifiers, paths,
+# credentials, user names or arbitrary strings.
+HEALTH_NUMERIC=("fps","population","memoryBytes","memoryAvailableKiB","memoryTotalKiB","memorySwapUsedKiB","temperatureTenths","thermalLevel","memoryLevel","throttled","lifeClock","tickMs","ecologyMs","lifeMs","drawCpuMs","simFrameMs","saveDurationMs","saveErrors","droppedSimSeconds","droppedFrameSeconds","droppedWorkerSeconds","uninitializedSeconds","completedSimSteps","simDebtSeconds","internalScale","atlasPages","spriteCache","drawCalls","savedAt")
+def safe_health(path,now=None):
+    try:
+        with Path(path).open("rb") as f:
+            raw=f.read(65537)
+        if len(raw)>65536: return {}
+        value=json.loads(raw)
+        if not isinstance(value,dict): return {}
+        stamp=value.get("timestamp")
+        now=time.time() if now is None else now
+        if type(stamp) not in (int,float) or not math.isfinite(stamp): return {}
+        age=now-stamp
+        if not 0<=age<=10: return {"stale":True}
+        result={key:value[key] for key in HEALTH_NUMERIC if key in value and type(value[key]) in (int,float) and math.isfinite(value[key])}
+        result["stale"]=False
+        result["sampleAgeSeconds"]=age
+        return result
+    except (OSError,ValueError,TypeError,OverflowError):
+        return {}
+
+def fingerprints():
+    data=Path(__file__).resolve().parents[1]/"godot"/"data"
+    result={}
+    for name in ("food_web_v1.json","species_education_v1.json","life_model_audit_v1.json"):
+        try:
+            with (data/name).open("rb") as f:
+                raw=f.read(1048577)
+            if len(raw)<=1048576: result[name]=hashlib.sha256(raw).hexdigest()
+        except OSError:
+            pass
+    return result
 
 def collect():
     root=Path(os.environ.get("NEONOCEAN_WORLD_ROOT",Path.home()/".local/share/neonocean/world"))
@@ -19,6 +56,10 @@ def collect():
         result["memoryKiB"]={line.split(":")[0]:int(line.split()[1]) for line in lines if line.startswith(("MemTotal:","MemAvailable:"))}
     except (OSError,ValueError):
         pass
+    result["resourceFingerprints"]=fingerprints()
+    runtime=os.environ.get("NEONOCEAN_RUNTIME_DIR")
+    if runtime:
+        result["performance"]=safe_health(Path(runtime)/"health.json")
     if (root/"world.sqlite3").exists():
         from services.world_store import WorldStore
         try:
