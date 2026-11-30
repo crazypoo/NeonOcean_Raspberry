@@ -24,7 +24,11 @@ def validate_scene(s):
     check(ident(s["id"]),"scene identity")
     if s["schemaVersion"]==2:
         e=s["ecology"]
-        obj(e,("lightFactor","currentFactor","reefGrowthFactor","sedimentTrapFactor","vegetationGrowthFactor","erosionFactor"))
+        base=("lightFactor","currentFactor","reefGrowthFactor","sedimentTrapFactor","vegetationGrowthFactor","erosionFactor")
+        extras=("primaryProductionFactor","recyclingFactor","foodWebFactor")
+        check(isinstance(e,dict) and set(e) in (set(base),set(base+extras)),"scene ecology fields")
+        for k in extras:
+            if k in e: number(e[k],0.5,1.5)
         for k,lo,hi in (("lightFactor",0.5,1.5),("currentFactor",0.5,1.5),("reefGrowthFactor",0.25,2),("sedimentTrapFactor",0.25,2),("vegetationGrowthFactor",0.25,2),("erosionFactor",0.25,2)):
             number(e[k],lo,hi)
     check(isinstance(s["name"],str) and 1<=len(s["name"])<=80,"scene name")
