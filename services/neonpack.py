@@ -125,10 +125,14 @@ def validate_spec(spec, expected):
     return spec
 
 
-def verify_signature(manifest, signature, public_key):
-    require(len(signature) == 64, "invalid Ed25519 signature size")
+def key_fingerprint(public_key):
     key = subprocess.run(["openssl", "pkey", "-pubin", "-in", str(public_key), "-outform", "DER"], capture_output=True, timeout=5, check=False)
     require(key.returncode == 0 and len(key.stdout) == 44 and key.stdout.startswith(bytes.fromhex("302a300506032b6570032100")), "trusted key must be Ed25519")
+    return hashlib.sha256(key.stdout[-32:]).hexdigest()
+
+def verify_signature(manifest, signature, public_key):
+    require(len(signature) == 64, "invalid Ed25519 signature size")
+    fingerprint=key_fingerprint(public_key)
     with tempfile.TemporaryDirectory() as tmp:
         message, sig = Path(tmp) / "manifest", Path(tmp) / "sig"
         message.write_bytes(manifest)
@@ -138,6 +142,7 @@ def verify_signature(manifest, signature, public_key):
                                  "-in", str(message), "-sigfile", str(sig)],
                                 capture_output=True, timeout=5, check=False)
         require(result.returncode == 0, "signature verification failed")
+    return fingerprint
 
 
 def verify_pack(path, public_key, creator_public_key=None):
@@ -161,7 +166,7 @@ def verify_pack(path, public_key, creator_public_key=None):
         require(bool(keys),"no trusted resource signing key")
         for index,key in enumerate(keys):
             try:
-                verify_signature(raw,signature,key)
+                signer=verify_signature(raw,signature,key)
                 break
             except PackError:
                 if index==len(keys)-1: raise
@@ -201,7 +206,7 @@ def verify_pack(path, public_key, creator_public_key=None):
                 require(version(manifest["minEngineVersion"]) >= (1,3,0), "custom appearance requires engine 1.3.0")
             require(spec["shape"] in LEGACY_SHAPES or version(manifest["minEngineVersion"]) >= (1, 1, 0), "new shape requires engine 1.1.0")
     return {"speciesId": sid, "version": manifest["packageVersion"], "sha256": digest,
-            "dependencies": deps, "spec": spec, **({"packageType":"scene"} if is_scene else {})}
+            "dependencies": deps, "spec": spec, "signerFingerprint":signer, **({"packageType":"scene"} if is_scene else {})}
 
 
 def sync_dir(path):
@@ -299,7 +304,18 @@ class Registry:
         item = entries.setdefault(sid, {"active": None, "versions": {}})
         versions = item["versions"]
         if ver in versions:
-            require(versions[ver] == record, "version already exists with different content")
+            old=versions[ver]
+            if "signerFingerprint" not in old and "signerFingerprint" in record and old=={k:v for k,v in record.items() if k!="signerFingerprint"}:
+                # Re-verification of the exact legacy archive supplies missing
+                # provenance. Never infer a signer from its species ID.
+                versions[ver]=record
+                item["active"]=ver
+                if dry_run:
+                    self.check_dependencies(data)
+                    require(len(canonical(data))<=MAX_REGISTRY,"registry size limit")
+                    return data["revision"]
+                return self.save(data)
+            require(old == record, "version already exists with different content")
             require(item["active"] == ver, "use explicit version selection")
             return data["revision"]
         require(not versions or version(ver) > max(map(version, versions)), "version must increase")
@@ -312,15 +328,42 @@ class Registry:
             return data["revision"]
         return self.save(data)
 
-    def select(self, sid, ver, package_type="creature"):
+    def reconcile_signers(self, allowed):
+        """Quarantine active untrusted versions and transitive dependents.
+        Retained specs and living residents are never deleted.
+        """
         with self.locked():
-            return self._select(sid, ver, package_type)
+            data=self.read()
+            entries=data["species"]
+            rows=list(entries.values())+list(data.get("scenes",{}).values())
+            changed=False
+            for item in rows:
+                active=item["active"]
+                if active is not None and item["versions"][active].get("signerFingerprint") not in allowed:
+                    item["active"]=None
+                    changed=True
+            again=True
+            while again:
+                again=False
+                for item in rows:
+                    active=item["active"]
+                    if active is None: continue
+                    deps=item["versions"][active]["dependencies"]
+                    if any(dep not in BUILTINS and (dep not in entries or entries[dep]["active"] is None or version(entries[dep]["active"])<version(minimum)) for dep,minimum in deps.items()):
+                        item["active"]=None
+                        changed=again=True
+            return self.save(data) if changed else data["revision"]
 
-    def _select(self, sid, ver, package_type="creature"):
+    def select(self, sid, ver, package_type="creature", allowed=None):
+        with self.locked():
+            return self._select(sid, ver, package_type, allowed)
+
+    def _select(self, sid, ver, package_type="creature", allowed=None):
         data = self.read()
         item = data.get("scenes",{}).get(sid) if package_type=="scene" else data["species"].get(sid)
         require(item is not None and (ver is None or ver in item["versions"]), "unknown retained version")
         require(ver is None or sid not in (PRESETS if package_type=="scene" else BUILTINS), "resource shadowed by bundled ID")
+        require(ver is None or allowed is None or item["versions"][ver].get("signerFingerprint") in allowed,"resource signer no longer trusted; re-verify original archive")
         if item["active"] == ver:
             return data["revision"]
         item["active"] = ver

@@ -112,6 +112,25 @@ class OTATests(unittest.TestCase):
         with self.assertRaises(PackError):
             verify_pack(path, pub)
 
+    def test_retained_signer_revocation_and_legacy_reverification(self):
+        from services.neonpack import Registry
+        record=verify_pack(self.pack(),self.pub)
+        signer=record["signerFingerprint"]
+        registry=Registry(self.root/"trust-registry")
+        legacy={k:v for k,v in record.items() if k!="signerFingerprint"}
+        registry.install(legacy)
+        registry.reconcile_signers({signer})
+        self.assertIsNone(registry.read()["species"]["rainbow_fish"]["active"])
+        with self.assertRaises(PackError): registry.select("rainbow_fish","1.0.0",allowed={signer})
+        registry.install(record)
+        self.assertEqual(registry.read()["species"]["rainbow_fish"]["active"],"1.0.0")
+        registry.reconcile_signers(set())
+        row=registry.read()["species"]["rainbow_fish"]
+        self.assertIsNone(row["active"])
+        self.assertEqual(row["versions"]["1.0.0"],record)
+        with self.assertRaises(PackError): registry.select("rainbow_fish","1.0.0",allowed=set())
+        registry.select("rainbow_fish","1.0.0",allowed={signer})
+
     def test_locally_provisioned_creator_key(self):
         creator = self.root / "creator.key"
         creator_pub = self.root / "creator.pub"

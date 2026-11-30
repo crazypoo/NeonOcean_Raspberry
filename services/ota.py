@@ -11,7 +11,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .neonpack import MAX_PACK, PackError, Registry, atomic_json, canonical, strict_json, verify_pack, sync_dir, ENGINE, BUILTINS, CAPABILITIES
+from .neonpack import MAX_PACK, PackError, Registry, atomic_json, canonical, strict_json, verify_pack, key_fingerprint, sync_dir, ENGINE, BUILTINS, CAPABILITIES
 from .scene_schema import PRESETS
 
 VERSION = 1
@@ -63,6 +63,8 @@ class OTA:
         self.catalog_snapshot = None
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.future = None
+        if self.binding is not None:
+            self.registry.reconcile_signers(self.trusted_signers())
         # A crashed verify/install is retryable. Registry commit itself is atomic.
         if self.state.get("phase") == VERIFYING:
             self.state["phase"] = RECEIVING
@@ -74,6 +76,19 @@ class OTA:
         if self.state.get("phase")==VERIFIED and not self.state.get("verifiedDigest"):
             self.state["phase"]=RECEIVING
             self.save()
+
+    def trusted_signers(self, include_creator=True):
+        allowed=set()
+        if self.public_key:
+            allowed.add(key_fingerprint(self.public_key))
+        if include_creator:
+            if self.binding is not None:
+                owner=next((key for _,key,role in self.binding.phones() if role==2),None)
+                raw=self.binding.creator_key(owner) if owner else None
+                if raw: allowed.add(hashlib.sha256(raw).hexdigest())
+            elif self.creator_public_key:
+                allowed.add(key_fingerprint(self.creator_public_key))
+        return allowed
 
     def save(self):
         atomic_json(self.meta, self.state)
@@ -131,6 +146,8 @@ class OTA:
                 self.save()
                 self.part.unlink(missing_ok=True)
                 sync_dir(self.root)
+            # Quarantine before deleting the key; a crash in between is safe.
+            self.registry.reconcile_signers(self.trusted_signers(include_creator=False))
             self.binding.revoke_creator(owner)
             self.creator_stage=None
             self.catalog_snapshot=None
@@ -165,6 +182,8 @@ class OTA:
         # Local physical reset must not race an installation worker.
         self.poll()
         if self.future is not None: return False
+        if self.binding is not None:
+            self.registry.reconcile_signers(self.trusted_signers(include_creator=False))
         self.creator_stage=None
         self.catalog_snapshot=None
         self.state={}
@@ -265,7 +284,7 @@ class OTA:
                 if len(matches) != 1:
                     return self.receipt(sid, STATE)
                 target = None if (a, b, c) == (65535, 65535, 65535) else f"{a}.{b}.{c}"
-                self.registry.select(matches[0][0], target, matches[0][1])
+                self.registry.select(matches[0][0], target, matches[0][1], self.trusted_signers() if self.binding is not None else None)
                 self.catalog_snapshot = None
                 return ACK_FRAME.pack(VERSION, ACK, sid, OK, EMPTY, 0, 0)
             if op == BEGIN and len(raw) == BEGIN_FRAME.size:
@@ -329,7 +348,7 @@ class OTA:
                 _, _, _, a, b, c = SELECT_FRAME.unpack(raw)
                 # 65535.65535.65535 reserved for deactivation.
                 ver = None if (a, b, c) == (65535, 65535, 65535) else f"{a}.{b}.{c}"
-                self.registry.select(self.state["species"], ver, self.state.get("packageType","creature"))
+                self.registry.select(self.state["species"], ver, self.state.get("packageType","creature"), self.trusted_signers() if self.binding is not None else None)
                 return self.receipt(sid)
             return self.receipt(sid, STATE)
         except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
