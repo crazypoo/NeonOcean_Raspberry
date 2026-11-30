@@ -3,7 +3,6 @@ from collections import Counter
 import re
 import threading
 import time
-from .liveview_wire import LiveWireError
 
 def annexb_evidence(raw):
     units=[unit for unit in re.split(rb"\x00\x00(?:\x00)?\x01",raw)[1:] if unit]
