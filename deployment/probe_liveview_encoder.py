@@ -9,12 +9,17 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
-from services.liveview_capture import profile,encoder_description
+from services.liveview_capture import profile,encoder_caps
+from services.liveview_h264 import default_level,minimum_level,parse_profile_level,valid_actual_level
 from services.liveview_health import annexb_evidence
 
 def probe(encoder,quality):
     w,h,fps,kbps=profile(quality,encoder)
+    level=default_level(w,h,fps,kbps)
+    floor=minimum_level(w,h,fps,kbps)
+    enc,caps=encoder_caps(encoder,w,h,fps,kbps,level)
     result={"encoder":encoder,"width":w,"height":h,"fps":fps,"bitrateKbps":kbps,
+            "requestedLevel":level,"minimumLevel":floor,
             "encoded":False,"hardwareEncodingVerified":False}
     binary=shutil.which("gst-launch-1.0")
     if not binary:
@@ -25,8 +30,8 @@ def probe(encoder,quality):
         argv=[binary,"-q","videotestsrc","num-buffers=24","is-live=true","pattern=ball","!",
               f"video/x-raw,width={w},height={h},framerate={fps}/1","!",
               "videoconvert","!","video/x-raw,format=I420","!"]
-        argv+=shlex.split(encoder_description(encoder,fps,kbps))
-        argv+=["!","video/x-h264,profile=constrained-baseline","!","h264parse","config-interval=-1","!",
+        argv+=shlex.split(enc)
+        argv+=["!",caps,"!","h264parse","config-interval=-1","!",
                "video/x-h264,stream-format=byte-stream,alignment=au","!","filesink",f"location={output}"]
         started=time.monotonic()
         try:
@@ -42,8 +47,15 @@ def probe(encoder,quality):
                 return result
             raw=output.read_bytes()
             result.update(annexb_evidence(raw))
+            try:
+                actual=parse_profile_level(result.get("profileLevelId"))
+            except ValueError:
+                actual=None
+            result["actualLevel"]=actual
+            level_ok=valid_actual_level(actual,floor,level)
+            result["encoded"]=result["encoded"] and level_ok
             result["hardwareEncodingVerified"]=encoder=="v4l2" and result["encoded"]
-            result["reason"]=None if result["encoded"] else "insufficient_continuous_constrained_baseline_output"
+            result["reason"]=None if result["encoded"] else ("h264_level_mismatch" if not level_ok else "insufficient_continuous_constrained_baseline_output")
         except subprocess.TimeoutExpired:
             result["reason"]="encode_timeout"
         except OSError:
