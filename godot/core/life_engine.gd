@@ -457,6 +457,7 @@ func advance_offline_age(sim,seconds: float) -> void:
 		c.age_seconds=float(c.age_seconds)+delta
 		var age: float=c.age_seconds
 		c.stage="juvenile" if age<float(p[1]) else ("elder" if age>=lifespan*0.8 else "adult")
+		c.growth_phase=growth_stage(c)
 
 static func uuid_v4() -> String:
 	var bytes := Crypto.new().generate_random_bytes(16)
@@ -492,6 +493,7 @@ func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, gener
 	p=profile(c)
 	c.age_seconds = 0.0 if child else float(p[1])*1.25
 	c.stage = "juvenile" if child else "adult"
+	c.growth_phase=growth_stage(c)
 	c.health = 100.0
 	Health.ledger(c)
 	c.energy = 90.0
@@ -574,7 +576,7 @@ static func life_summary(c:Dictionary,scale:int) -> Dictionary:
 	var age:=float(c.age_seconds)
 	var low:=maxf(0.0,float(p[2])*0.85-age)
 	var high:=maxf(0.0,float(p[2])*1.15-age)
-	return {"stage":growth_stage(c),"ageScale":scale,"reproductionScale":minf(float(scale),MAX_REPRODUCTION_SCALE),"remainingLow":low,"remainingHigh":high,"referenceKind":"representative" if real_profile(c).is_empty() or AUDITED_REPRESENTATIVES.has(str(c.spec.id)) else "species_model","dietStage":"juvenile_mixed" if StageDiet.immature(c) and StageDiet.JUVENILE_STOCKS.has(c.spec.id) else "standard","ageEvidence":"source_context" if SOURCE_CONTEXT_AGES.has(c.spec.id) else "game_approximation","dietEvidence":"stage_proxy" if StageDiet.immature(c) and StageDiet.JUVENILE_STOCKS.has(c.spec.id) else "adult_proxy" if StageDiet.immature(c) else "standard","temperatureEvidence":"game_approximation"}
+	return {"stage":growth_stage(c),"ageScale":scale,"reproductionScale":minf(float(scale),MAX_REPRODUCTION_SCALE),"remainingLow":low,"remainingHigh":high,"referenceKind":"representative" if real_profile(c).is_empty() or AUDITED_REPRESENTATIVES.has(str(c.spec.id)) else "species_model","dietStage":"juvenile_mixed" if StageDiet.immature(c) and StageDiet.JUVENILE_STOCKS.has(c.spec.id) else "standard","ageEvidence":"source_context" if SOURCE_CONTEXT_AGES.has(c.spec.id) else "game_approximation","dietEvidence":StageDiet.label(c),"temperatureEvidence":"game_approximation","stageFoodStocks":Balance.individual_stock_options(c),"stageHuntAllowed":StageDiet.can_hunt(c) and not Balance.FoodWeb.prey_ids(c.spec).is_empty()}
 
 static func size_factor(c: Dictionary) -> float:
 	var p:=profile(c)
@@ -717,6 +719,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			continue
 		c.stage = "juvenile" if age<float(p[1]) else ("elder" if age>=lifespan*0.8 else "adult")
 		var growth:=growth_stage(c)
+		c.growth_phase=growth
 		if growth!=previous_growth:
 			emit(sim,"creature.life.milestone",c,"Growth",{"stage":growth})
 		var passive: bool = c.spec.food.is_empty()
