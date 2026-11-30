@@ -8,7 +8,7 @@ if command -v vcgencmd >/dev/null; then
   vcgencmd measure_temp || true
   vcgencmd get_throttled || true
 fi
-if [[ ! -f godot/native/neon_motion.gdextension ]]; then
+if [[ "${1:-all}" != script && ! -f godot/native/neon_motion.gdextension ]]; then
   echo "Native extension not built; run bash deployment/build_native.sh first." >&2
   exit 1
 fi
@@ -58,6 +58,13 @@ for settings in "${modes[@]}"; do
     echo "Native API 2 inactive; rebuild native library." >&2
     rm -f "$log"
     exit 1
+  fi
+  if [[ -n "${NEONOCEAN_PERF_OUTPUT_DIR:-}" ]]; then
+    mkdir -p "$NEONOCEAN_PERF_OUTPUT_DIR"
+    python3 -m deployment.perf_report "$log" --output "$NEONOCEAN_PERF_OUTPUT_DIR/native-$native-extended-$extended.json"
+  else
+    python3 -m deployment.perf_report "$log" --output "$log.json"
+    rm -f "$log.json"
   fi
   rm -f "$log"
   thermal_check

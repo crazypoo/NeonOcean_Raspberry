@@ -33,6 +33,14 @@ jobs:
           "$GODOT" --headless --path godot --quit-after 30 2>&1 | tee /tmp/neonocean-start.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/neonocean-start.log; then exit 1; fi
 
+      - name: Validate headless performance evidence
+        run: python3 -m deployment.perf_report /tmp/performance_test.log --output /tmp/neon-perf-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: headless-perf-report
+          path: /tmp/neon-perf-report.json
+          if-no-files-found: error
+
       - name: Verify real SQLite restart round trip
         run: |
           set -euo pipefail

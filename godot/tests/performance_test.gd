@@ -53,6 +53,13 @@ func _initialize() -> void:
 	check(definitions.size()==sim.bundled_region_specs.size()+1 and definitions.has("stress_fish"),"cached bundled and installed definitions")
 	definitions.erase("neon_fish")
 	check(sim.population_definitions().has("neon_fish"),"catalog mapping isolated from caller")
+	var initial_species: Dictionary={}
+	for c in sim.creatures:
+		var species_id: String=str(c.spec.id)
+		initial_species[species_id]=int(initial_species.get(species_id,0))+1
+	var resources: Dictionary={}
+	for path in ["res://data/species.json","res://data/ocean_catalog_v1.json","res://data/species_visual_v2.json"]:
+		resources[path]=FileAccess.get_sha256(path)
 	var started:=Time.get_ticks_msec()
 	var samples: Array[int]=[]
 	var move_total:=0
@@ -89,11 +96,22 @@ func _initialize() -> void:
 			check(sim.life.lineage.size()<=4096,"lineage bound")
 			for c in sim.creatures:
 				check(Vector2(c.pos).is_finite() and Vector2(c.vel).is_finite(),"finite movement")
-	print("stress 3600 ticks elapsed ms: ",Time.get_ticks_msec()-started)
+	var elapsed_ms:=Time.get_ticks_msec()-started
+	print("stress 3600 ticks elapsed ms: ",elapsed_ms)
 	samples.sort()
 	print("tick mean components ms: movement %.3f ecology %.3f life %.3f; p50 %.3f p95 %.3f max %.3f" % [move_total/3600000.0,eco_total/3600000.0,life_total/3600000.0,samples[1800]/1000.0,samples[3420]/1000.0,samples[-1]/1000.0])
 	print("AI interval %d; mean neighbor %.3f ms food %.3f ms pursuit %.3f ms" % [sim.decision_interval,neighbor_total/3600000.0,food_total/3600000.0,pursuit_total/3600000.0])
 	print("backend %s; mean snapshot %.3f ms food index %.3f ms behavior %.3f ms integration %.3f ms native span %.3f ms" % [sim.native_backend,snapshot_total/3600000.0,food_index_total/3600000.0,behavior_total/3600000.0,integration_total/3600000.0,native_total/3600000.0])
 	print("native extended food/prey/integration: ",sim.extended_backend)
+	var report: Dictionary={"schemaVersion":1,"kind":"headless-tick","seed":17,"ticks":3600,
+		"initialSpecies":initial_species,"resourceHashes":resources,"backend":sim.native_backend,
+		"extended":sim.extended_backend,"decisionInterval":sim.decision_interval,"parallel":sim.parallel_neighbors,
+		"elapsedMs":elapsed_ms,"tickUs":{"p50":samples[1799],"p95":samples[3419],"p99":samples[3563],"max":samples[-1]},
+		"componentTotalUs":{"movement":move_total,"ecology":eco_total,"life":life_total,"neighbor":neighbor_total,
+		"food":food_total,"pursuit":pursuit_total,"snapshot":snapshot_total,"foodIndex":food_index_total,
+		"behavior":behavior_total,"integration":integration_total,"native":native_total},
+		"final":{"population":sim.creatures.size(),"births":sim.life.births,"deaths":sim.life.deaths,"captures":sim.ecology.captures},
+		"passed":failures==0}
+	print("NEON_PERF_REPORT ",JSON.stringify(report))
 	print("quality and stress tests: ","PASS" if failures==0 else "FAIL")
 	quit(0 if failures==0 else 1)
