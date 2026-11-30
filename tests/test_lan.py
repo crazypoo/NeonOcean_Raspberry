@@ -9,6 +9,36 @@ class LANTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_request("device",b'{"op":"capabilities","version":1}')
 
+    def test_live_http_validation_reports_safe_error(self):
+        import http.client, json, ssl, tempfile
+        from services.lan import LAN
+        calls=[]
+        def dispatch(token,endpoint,cmd):
+            calls.append(endpoint)
+            raise PermissionError("sensitive internal detail")
+        with tempfile.TemporaryDirectory() as runtime:
+            lan=LAN(runtime,dispatch)
+            try:
+                def request(payload):
+                    conn=http.client.HTTPSConnection("127.0.0.1",lan.server.server_port,
+                        context=ssl._create_unverified_context(),timeout=4)
+                    try:
+                        conn.request("POST","/v1/live",json.dumps(payload),
+                            {"Authorization":"Bearer "+"ab"*32,"Content-Type":"application/json"})
+                        response=conn.getresponse()
+                        return response.status,json.loads(response.read())
+                    finally:
+                        conn.close()
+                status,body=request({"op":"offer","version":1,"sessionId":"00000000-0000-4000-8000-000000000001","sdp":"secret"})
+                self.assertEqual(status,400)
+                self.assertEqual(body,{"error":"sdp_single_video_required","phase":"validation"})
+                self.assertEqual(calls,[])
+                status,body=request({"op":"capabilities","version":1})
+                self.assertEqual(status,403)
+                self.assertEqual(body,{"error":"authorization_or_session_denied","phase":"capabilities"})
+            finally:
+                lan.close()
+
     def test_ticket_bound_and_expired(self):
         now=[0]
         t=Tickets(lambda:now[0])
