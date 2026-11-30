@@ -29,6 +29,35 @@ func verify_durable_ledger(sim,persistence) -> void:
 		check(left.size()==right.size(),"restored ledger key count")
 		for key in left:
 			check(right.has(key) and absf(float(left[key])-float(right.get(key,INF)))<=maxf(1e-8,absf(float(left[key]))*1e-12),"restored ledger counter "+str(key))
+	# A matching aggregate alone can hide mass shifted between individuals.
+	var by_uuid:Dictionary={}
+	for individual in sim.creatures:
+		var uuid:String=str(individual.uuid)
+		check(not by_uuid.has(uuid),"duplicate live individual "+uuid)
+		by_uuid[uuid]=individual
+	check(candidate.creatures.size()==by_uuid.size(),"restored individual count")
+	var restored_uuids:Dictionary={}
+	for individual in candidate.creatures:
+		var uuid:String=str(individual.uuid)
+		if not by_uuid.has(uuid) or restored_uuids.has(uuid):
+			check(false,"missing or duplicate restored individual "+uuid)
+			continue
+		restored_uuids[uuid]=true
+		var original:Dictionary=by_uuid[uuid]
+		for key in ["structural_mass","digest_mass","gut_waste"]:
+			check(original.has(key) and individual.has(key),"missing individual mass field "+uuid+" "+key)
+			var before:float=float(original.get(key,NAN))
+			var after:float=float(individual.get(key,NAN))
+			check(is_finite(before) and is_finite(after) and absf(before-after)<=maxf(1e-8,absf(before)*1e-12),"restored individual mass "+uuid+" "+key)
+	check(restored_uuids.size()==by_uuid.size(),"restored UUID coverage")
+	for key in live.stocks:
+		var before:float=float(live.stocks[key])
+		var after:float=float(restored.stocks.get(key,NAN))
+		check(is_finite(before) and is_finite(after) and absf(before-after)<=maxf(1e-8,absf(before)*1e-12),"restored stock "+str(key))
+	for pair in [[sim.ecology.nutrients,candidate.ecology.nutrients],[sim.ecology.waste_total(),candidate.ecology.waste_total()]]:
+		var before:float=float(pair[0])
+		var after:float=float(pair[1])
+		check(is_finite(before) and is_finite(after) and absf(before-after)<=maxf(1e-8,absf(before)*1e-12),"restored environmental pool")
 	var gate:Dictionary=restored.six_pool_gate(candidate.creatures,candidate.ecology.nutrients,candidate.ecology.waste_total())
 	check(bool(gate.passed),"restored strict six-pool gate "+JSON.stringify(gate))
 	var expected:Dictionary=live.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
@@ -70,6 +99,14 @@ func _initialize() -> void:
 	for frame in range(9000):
 		sim.tick()
 	check(sim.creatures.size()+sim.life.reserved_count()<=100,"full motion 300 seconds capacity")
+	var motion_gate:Dictionary=b.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
+	check(bool(motion_gate.passed),"full motion six-pool gate "+JSON.stringify(motion_gate))
+	check(persistence.flush(),"full motion durable checkpoint")
+	if not failed:
+		verify_durable_ledger(sim,persistence)
+	if failed:
+		quit(1)
+		return
 	for step in range(days*8640):
 		sim.ecology.step(sim,10.0)
 		for second in range(10):
