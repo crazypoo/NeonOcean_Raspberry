@@ -376,6 +376,9 @@ static func reproductive_policy(c: Dictionary) -> Array:
 	var id: String=str(c.spec.get("id",""))
 	if REPRODUCTION.has(id):
 		return REPRODUCTION[id]
+	var authored:Variant=c.spec.get("reproduction")
+	if authored is Dictionary:
+		return [authored.kind,authored.habitat,authored.offspring[0],authored.offspring[1],authored.parentalCare,authored.singleEpisode,authored.protandry]
 	# Custom packages retain the existing shape-based compatibility contract.
 	var p: Array=PROFILES.get(c.spec.shape,PROFILES["fish"])
 	var care:=0.8 if c.spec.shape in ["orca","whale","humpback","pilot","sperm","dolphin","seal","clownfish","seahorse","octopus"] else 0.2
@@ -455,7 +458,14 @@ static func is_protogynous(c:Dictionary) -> bool:
 	return c.spec.id in ["california_sheephead","humphead_wrasse","stoplight_parrotfish"]
 
 static func real_profile(c: Dictionary) -> Array:
-	return REAL_AGE.get(str(c.spec.get("id","")),[])
+	var id:String=str(c.spec.get("id",""))
+	if REAL_AGE.has(id):
+		return REAL_AGE[id]
+	var authored:Variant=c.spec.get("lifecycle")
+	if authored is Dictionary:
+		var year_days:float=YEAR_SECONDS/86400.0
+		return [float(authored.maturityDays)/year_days,float(authored.maturityDays)/year_days,float(authored.lifespanDays)/year_days,float(authored.lifespanDays)/year_days,float(authored.gestationDays)*12.0/year_days,float(authored.interBirthDays)/year_days]
+	return []
 
 static func profile(c: Dictionary) -> Array:
 	var original:=legacy_profile(c)
@@ -514,7 +524,7 @@ func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, gener
 	while lineage.has(uid):
 		uid = uuid_v4()
 	var sex := "asexual" if p[0] == "bud" else ("male" if int(c.id)%2 == 0 else "female")
-	if p[0]!="bud" and REPRODUCTION.has(c.spec.id) and not is_protandrous(c):
+	if p[0]!="bud" and (REPRODUCTION.has(c.spec.id) or c.spec.has("reproduction")) and not is_protandrous(c):
 		if not parents.is_empty():
 			sex="male" if rng.randf()<0.5 else "female"
 		else:
@@ -553,6 +563,10 @@ func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, gener
 	c.genome = genome.duplicate(true) if not genome.is_empty() else {"hue":0.0, "size":rng.randf_range(0.9,1.1), "speed":rng.randf_range(0.95,1.05), "boldness":rng.randf(), "mutated":false}
 	var bold: float = float(c.genome.boldness)
 	c.personality = {"aggression":clampf(0.15+bold*0.65,0.0,1.0),"territoriality":0.8 if c.spec.shape in ["octopus","crab","hermit","clownfish","seahorse"] else 0.1,"sociability":0.8 if bool(c.spec.school) else 0.25,"parental_care":float(reproductive_policy(c)[4])}
+	var authored_behavior:Variant=c.spec.get("behavior")
+	if authored_behavior is Dictionary:
+		c.personality.aggression=float(authored_behavior.aggression)
+		c.personality.territoriality=float(authored_behavior.territoriality)
 	c.cooldown_until = clock + START_COOLDOWN * breeding_multiplier() + rng.randf_range(0.0,12.0)
 	c.partner_uuid = ""
 	c.reproduction_completed=false
@@ -622,7 +636,7 @@ static func life_summary(c:Dictionary,scale:int) -> Dictionary:
 	var age:=float(c.age_seconds)
 	var low:=maxf(0.0,float(p[2])*0.85-age)
 	var high:=maxf(0.0,float(p[2])*1.15-age)
-	return {"stage":growth_stage(c),"ageScale":scale,"reproductionScale":minf(float(scale),MAX_REPRODUCTION_SCALE),"remainingLow":low,"remainingHigh":high,"referenceKind":"representative" if real_profile(c).is_empty() or AUDITED_REPRESENTATIVES.has(str(c.spec.id)) else "species_model","dietStage":"juvenile_mixed" if StageDiet.immature(c) and StageDiet.JUVENILE_STOCKS.has(c.spec.id) else "standard","ageEvidence":"source_context" if SOURCE_CONTEXT_AGES.has(c.spec.id) else "game_approximation","dietEvidence":StageDiet.label(c),"temperatureEvidence":"game_approximation","stageFoodStocks":Balance.individual_stock_options(c),"stageHuntAllowed":StageDiet.can_hunt(c) and not Balance.FoodWeb.prey_ids(c.spec).is_empty(),"milkDependent":StageDiet.milk_dependent(c),"nursingFraction":StageDiet.nursing_fraction(c),"reproductionStrategy":reproductive_strategy(c),"reproductionEvidence":reproduction_evidence(c)}
+	return {"stage":growth_stage(c),"ageScale":scale,"reproductionScale":minf(float(scale),MAX_REPRODUCTION_SCALE),"remainingLow":low,"remainingHigh":high,"referenceKind":"representative" if real_profile(c).is_empty() or c.spec.has("lifecycle") or AUDITED_REPRESENTATIVES.has(str(c.spec.id)) else "species_model","dietStage":"juvenile_mixed" if StageDiet.immature(c) and StageDiet.JUVENILE_STOCKS.has(c.spec.id) else "standard","ageEvidence":"source_context" if SOURCE_CONTEXT_AGES.has(c.spec.id) else "game_approximation","dietEvidence":StageDiet.label(c),"temperatureEvidence":"game_approximation","stageFoodStocks":Balance.individual_stock_options(c),"stageHuntAllowed":StageDiet.can_hunt(c) and not Balance.FoodWeb.prey_ids(c.spec).is_empty(),"milkDependent":StageDiet.milk_dependent(c),"nursingFraction":StageDiet.nursing_fraction(c),"reproductionStrategy":reproductive_strategy(c),"reproductionEvidence":reproduction_evidence(c)}
 
 static func size_factor(c: Dictionary) -> float:
 	var p:=profile(c)
