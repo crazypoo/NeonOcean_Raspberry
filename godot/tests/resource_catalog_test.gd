@@ -46,6 +46,10 @@ func _initialize() -> void:
 	sim.apply_installed_species({})
 	ok = ok and sim.creatures.size() == original_count + 4 and sim.installed_specs.is_empty()
 	ok=ok and sim.population_catalog("","rainbow_fish").species[0].engineLoaded==false
+	var replay:Dictionary=sim.population_mutate({"op":"population_add","speciesId":"rainbow_fish","count":4,"revision":int(added.revision)-1,"request":"00000000-0000-4000-8000-000000000001","resourceVersion":""})
+	ok=ok and replay==added and sim.creatures.size()==original_count+4
+	var denied:Dictionary=sim.population_mutate({"op":"population_add","speciesId":"rainbow_fish","count":1,"revision":sim.population_revision,"request":"00000000-0000-4000-8000-000000000002","resourceVersion":""})
+	ok=ok and not denied.ok and denied.error=="species_unavailable"
 	ok=ok and sim.spawn_child(individual.spec,individual.pos,[],individual.genome,1).is_empty()
 	sim.apply_installed_species({"rainbow_fish":spec})
 	ok = ok and sim.creatures.size() == original_count + 4 and individual.spec.color == "#FF85D4"

@@ -48,6 +48,7 @@ class SceneTests(unittest.TestCase):
                 self.calls=[]
             def population(self,cmd):
                 self.calls.append(dict(cmd))
+                if cmd.get("resourceVersion")=="": return {"ok":False,"error":"species_unavailable"}
                 return {"ok":True,"revision":1,"affected":[]}
         engine=Engine()
         self.scenes.engine=engine
@@ -66,7 +67,8 @@ class SceneTests(unittest.TestCase):
         self.assertTrue(self.scenes.command({"op":"population_add","speciesId":"orca","count":1,"revision":0,"request":"00000000-0000-4000-8000-000000000001"})["ok"])
         self.assertEqual(self.scenes.command({"op":"population_add","speciesId":"untrusted_fish","count":1,"revision":0,"request":"00000000-0000-4000-8000-000000000002"})["error"],"species_unavailable")
         self.assertEqual(self.scenes.state["revision"],0)
-        self.assertEqual(len(engine.calls),3)
+        self.assertEqual(len(engine.calls),6)
+        self.assertEqual(engine.calls[-1]["resourceVersion"],"")
         policy={"op":"population_policy","policy":"free","revision":1,"request":"00000000-0000-4000-8000-000000000002"}
         self.assertTrue(self.scenes.command(policy.copy())["ok"])
         self.assertEqual(engine.calls[-1],policy)

@@ -577,6 +577,8 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 		return {"ok":false,"error":"capacity_or_species"}
 	var affected:Array=[]
 	if cmd.op=="population_add":
+		if cmd.get("resourceVersion",null)=="":
+			return {"ok":false,"error":"species_unavailable"}
 		var definitions:=population_definitions()
 		var amount:Variant=cmd.get("count")
 		var reason:String=population_admission(sid)

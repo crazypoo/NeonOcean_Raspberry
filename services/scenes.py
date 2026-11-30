@@ -152,9 +152,8 @@ class Scenes:
                     # A renderer polls the registry asynchronously. Check the
                     # durable active version before admitting any custom animal.
                     item=Registry(self.ota_root).read()["species"].get(cmd["speciesId"]) if self.ota_root else None
-                    if not item or item.get("active") is None:
-                        return {"ok":False,"error":"species_unavailable"}
-                    cmd=dict(cmd,resourceVersion=item["active"])
+                    # Deny new admissions without denying an already committed UUID.
+                    cmd=dict(cmd,resourceVersion=(item or {}).get("active") or "")
                 if context is not None and mutation:
                     if not isinstance(owner,str) or not owner:
                         raise ValueError("owner identity required")
