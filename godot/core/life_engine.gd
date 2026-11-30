@@ -576,7 +576,7 @@ static func life_summary(c:Dictionary,scale:int) -> Dictionary:
 	var age:=float(c.age_seconds)
 	var low:=maxf(0.0,float(p[2])*0.85-age)
 	var high:=maxf(0.0,float(p[2])*1.15-age)
-	return {"stage":growth_stage(c),"ageScale":scale,"reproductionScale":minf(float(scale),MAX_REPRODUCTION_SCALE),"remainingLow":low,"remainingHigh":high,"referenceKind":"representative" if real_profile(c).is_empty() or AUDITED_REPRESENTATIVES.has(str(c.spec.id)) else "species_model","dietStage":"juvenile_mixed" if StageDiet.immature(c) and StageDiet.JUVENILE_STOCKS.has(c.spec.id) else "standard","ageEvidence":"source_context" if SOURCE_CONTEXT_AGES.has(c.spec.id) else "game_approximation","dietEvidence":StageDiet.label(c),"temperatureEvidence":"game_approximation","stageFoodStocks":Balance.individual_stock_options(c),"stageHuntAllowed":StageDiet.can_hunt(c) and not Balance.FoodWeb.prey_ids(c.spec).is_empty()}
+	return {"stage":growth_stage(c),"ageScale":scale,"reproductionScale":minf(float(scale),MAX_REPRODUCTION_SCALE),"remainingLow":low,"remainingHigh":high,"referenceKind":"representative" if real_profile(c).is_empty() or AUDITED_REPRESENTATIVES.has(str(c.spec.id)) else "species_model","dietStage":"juvenile_mixed" if StageDiet.immature(c) and StageDiet.JUVENILE_STOCKS.has(c.spec.id) else "standard","ageEvidence":"source_context" if SOURCE_CONTEXT_AGES.has(c.spec.id) else "game_approximation","dietEvidence":StageDiet.label(c),"temperatureEvidence":"game_approximation","stageFoodStocks":Balance.individual_stock_options(c),"stageHuntAllowed":StageDiet.can_hunt(c) and not Balance.FoodWeb.prey_ids(c.spec).is_empty(),"milkDependent":StageDiet.milk_dependent(c)}
 
 static func size_factor(c: Dictionary) -> float:
 	var p:=profile(c)
@@ -762,6 +762,13 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 		by_id.erase(uid)
 	if not dead.is_empty():
 		sim.creatures = sim.creatures.filter(func(c: Dictionary) -> bool: return not dead.has(c.uuid))
+	# After survival checks; dead or removed mothers cannot feed.
+	if mode=="natural":
+		for calf in sim.creatures:
+			if StageDiet.milk_dependent(calf):
+				var nursing_mother:=StageDiet.mother(calf,by_id)
+				if not nursing_mother.is_empty():
+					sim.ecology.balance.nurse(nursing_mother,calf)
 	# Simplified protandry: largest adult male transitions only if no female exists.
 	for sid in groups:
 		var members: Array = groups[sid]

@@ -77,7 +77,7 @@ func diet_case() -> void:
 		c.stage="adult"
 		check(Balance.individual_stock_options(c)==Balance.stock_options(c.spec),"adult stock "+sid)
 	var other:Dictionary={"spec":defs["orca"],"stage":"juvenile","uuid":"a"}
-	check(not Diet.can_hunt(other) and not sim.ecology.eats(other,{"spec":defs["seal"],"uuid":"b"}),"unverified juvenile hunt denied")
+	check(not sim.ecology.eats(other,{"spec":defs["seal"],"uuid":"b"}),"juvenile orca large prey denied")
 	var sperm:Dictionary={"spec":defs["sperm_whale"],"sex":"male","genome":{"size":1.0},"age_seconds":20.0*Life.YEAR_SECONDS}
 	var at_maturity:=Life.size_factor(sperm)
 	sperm.age_seconds=50.0*Life.YEAR_SECONDS
@@ -128,8 +128,34 @@ func audit_diet_case() -> void:
 	check(not sim.ecology.eats(tiger,turtle),"subadult tiger cannot hunt turtle")
 	tiger.stage="adult"
 	check(sim.ecology.eats(tiger,turtle),"adult tiger retains existing turtle edge")
+func milk_case() -> void:
+	var sim=Sim.new()
+	sim.setup(33,false)
+	var defs:Dictionary=sim.population_definitions()
+	for sid in Diet.MILK_DAYS:
+		var c:Dictionary={"spec":defs[sid],"stage":"juvenile","growth_phase":"juvenile","uuid":"calf","parents":["mom"],"age_seconds":0.0}
+		check(Diet.milk_dependent(c) and not Diet.can_hunt(c) and Balance.individual_stock_options(c).is_empty(),"milk only "+sid)
+		for target in Balance.FoodWeb.prey_ids(c.spec):
+			check(not Diet.allows(c,{"spec":defs[target]}),"milk prey denied "+sid)
+		c.age_seconds=float(Diet.MILK_DAYS[sid])*86400.0
+		check(not Diet.milk_dependent(c) and Diet.can_hunt(c) and not Balance.individual_stock_options(c).is_empty(),"solid food cutoff "+sid)
+		c.age_seconds=0.0
+		c.parents=[]
+		check(not Diet.milk_dependent(c),"founder compatibility "+sid)
+	var mom:Dictionary={"spec":defs["blue_whale"],"uuid":"mom","sex":"female","stage":"adult","health":100.0,"satiety":80.0,"pos":Vector2.ZERO,"digest":5.0,"digest_mass":2.0}
+	var calf:Dictionary={"spec":defs["blue_whale"],"uuid":"calf","stage":"juvenile","parents":["mom"],"age_seconds":0.0,"satiety":50.0,"pos":Vector2(20,0),"genome":{"size":1.0},"digest":0.0,"digest_mass":0.0}
+	var balance=sim.ecology.balance
+	check(Diet.mother(calf,{"mom":mom})==mom,"mother lineage")
+	check(Diet.mother(calf,{}).is_empty(),"orphan cannot obtain mother")
+	check(balance.nurse(mom,calf)>0.0 and is_equal_approx(mom.digest_mass+calf.digest_mass,2.0),"conserved maternal reserve")
+	calf.pos=Vector2(1000,0)
+	check(balance.nurse(mom,calf)==0.0,"distant mother cannot transfer")
+	calf.pos=Vector2.ZERO
+	mom.health=0.0
+	check(balance.nurse(mom,calf)==0.0 and Diet.mother(calf,{"mom":mom}).is_empty(),"dead mother cannot transfer")
 func _initialize() -> void:
 	diet_case()
+	milk_case()
 	audit_diet_case()
 	for rate in [1,30,365]:
 		clock_case(rate)

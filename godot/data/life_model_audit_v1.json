@@ -80,12 +80,28 @@
         "url": "https://www.fisheries.noaa.gov/species/killer-whale",
         "note": "Typical male/female lifespan 30/50 years; female maturity 10–13 years."
       },
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "source_context",
+      "stageDietSource": "https://www.fisheries.noaa.gov/species/killer-whale/management",
+      "juvenileStocks": [
+        "forage"
+      ],
+      "juvenilePrey": [
+        "atlantic_herring",
+        "pacific_sardine",
+        "capelin"
+      ],
+      "subadultStocks": [
+        "forage"
+      ],
+      "subadultExtraPrey": [
+        "chum_salmon",
+        "atlantic_cod",
+        "squid"
+      ],
+      "stageDietNote": "At least one year exclusive nursing. Fish-based young prey are not a universal ecotype diet. Post-milk prey are conservative adult-graph game proxies, not documented juvenile prey lists.",
+      "milkDependencyDays": 365,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.fisheries.noaa.gov/species/killer-whale/management"
     },
     "blue_whale": {
       "kind": "species",
@@ -110,12 +126,24 @@
         "url": "https://www.fisheries.noaa.gov/species/blue-whale",
         "note": "Average lifespan 80–90 years; model 85 years."
       },
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "source_context",
+      "stageDietSource": "https://www.fisheries.noaa.gov/species/blue-whale/science?page=0",
+      "juvenileStocks": [
+        "krill"
+      ],
+      "juvenilePrey": [
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "krill"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietNote": "Weaning about 6–7 months; 195 days chosen. Post-milk prey are conservative adult-graph game proxies, not documented juvenile prey lists.",
+      "milkDependencyDays": 195,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.fisheries.noaa.gov/species/blue-whale/science?page=0"
     },
     "dolphin": {
       "kind": "representative",
@@ -653,12 +681,28 @@
         "url": "https://www.fisheries.noaa.gov/species/humpback-whale",
         "note": "Typical lifespan 80–90 years, maturity 4–10 years, gestation 11 months."
       },
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "source_context",
+      "stageDietSource": "https://www.fisheries.noaa.gov/species/humpback-whale",
+      "juvenileStocks": [
+        "krill"
+      ],
+      "juvenilePrey": [
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "krill"
+      ],
+      "subadultExtraPrey": [
+        "atlantic_herring",
+        "pacific_sardine",
+        "capelin"
+      ],
+      "stageDietNote": "Calves remain near mothers up to a year; 180 days is a milk-only game cutoff, not end of lactation. Post-milk prey are conservative adult-graph game proxies, not documented juvenile prey lists.",
+      "milkDependencyDays": 180,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.fisheries.noaa.gov/species/humpback-whale"
     },
     "pilot_whale": {
       "kind": "representative",
@@ -710,16 +754,26 @@
         "url": "https://www.fisheries.noaa.gov/species/sperm-whale",
         "note": "Reported lifespan up to 60 years; female maturity around 9 years. Model uses 60 as a reference, not mean."
       },
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
+      "stageDietEvidence": "source_context",
+      "stageDietSource": "https://www.fisheries.noaa.gov/species/sperm-whale/science?page=0",
+      "juvenileStocks": [
+        "forage"
+      ],
+      "juvenilePrey": [
+        "squid"
+      ],
       "growthSource": {
         "url": "https://www.fisheries.noaa.gov/species/sperm-whale",
         "note": "Sexual and physical maturity are separate. Full-size ages about 50 male / 30 female years; birth ratios are rounded render proxies."
       },
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "subadultStocks": [
+        "forage"
+      ],
+      "subadultExtraPrey": [],
+      "stageDietNote": "Solid food begins before age one, nursing continues years. 180 days is provisional. Post-milk prey are conservative adult-graph game proxies, not documented juvenile prey lists.",
+      "milkDependencyDays": 180,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.fisheries.noaa.gov/species/sperm-whale/science?page=0"
     },
     "giant_pacific_octopus": {
       "kind": "species",
@@ -768,12 +822,26 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/hawaiian-monk-seal",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "source_context",
+      "stageDietSource": "https://www.fisheries.noaa.gov/pacific-islands/endangered-species-conservation/frequent-questions-hawaiian-monk-seal-mothers-and",
+      "juvenileStocks": [
+        "forage"
+      ],
+      "juvenilePrey": [
+        "atlantic_herring",
+        "pacific_sardine",
+        "capelin"
+      ],
+      "subadultStocks": [
+        "forage"
+      ],
+      "subadultExtraPrey": [
+        "squid"
+      ],
+      "stageDietNote": "Nursing 5–7 weeks. Fasting and maternal fat reserves not simulated. Post-milk prey are conservative adult-graph game proxies, not documented juvenile prey lists.",
+      "milkDependencyDays": 42,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.fisheries.noaa.gov/pacific-islands/endangered-species-conservation/frequent-questions-hawaiian-monk-seal-mothers-and"
     },
     "pacific_bluefin_tuna": {
       "kind": "species",
@@ -1112,12 +1180,28 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/beluga-whale",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "source_context",
+      "stageDietSource": "https://www.fisheries.noaa.gov/species/beluga-whale",
+      "juvenileStocks": [
+        "forage",
+        "benthos"
+      ],
+      "juvenilePrey": [
+        "atlantic_herring",
+        "pacific_sardine",
+        "capelin"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "squid"
+      ],
+      "stageDietNote": "Nursing at least two years; one-year milk-only cutoff is a game choice. Post-milk prey are conservative adult-graph game proxies, not documented juvenile prey lists.",
+      "milkDependencyDays": 365,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.fisheries.noaa.gov/species/beluga-whale"
     },
     "bowhead_whale": {
       "kind": "species",
@@ -1220,12 +1304,30 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/ringed-seal",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "source_context",
+      "stageDietSource": "https://www.fisheries.noaa.gov/species/ringed-seal",
+      "juvenileStocks": [
+        "forage",
+        "krill"
+      ],
+      "juvenilePrey": [
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "forage",
+        "krill"
+      ],
+      "subadultExtraPrey": [
+        "atlantic_herring",
+        "pacific_sardine",
+        "capelin"
+      ],
+      "stageDietNote": "Nursing 3–6 weeks in moving ice, up to two months in stable ice; fixed 42 days is a proxy. Post-milk prey are conservative adult-graph game proxies, not documented juvenile prey lists.",
+      "milkDependencyDays": 42,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.fisheries.noaa.gov/species/ringed-seal"
     },
     "ice_algae": {
       "kind": "functional_group",
@@ -2299,12 +2401,26 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/harbor-porpoise",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "source_context",
+      "stageDietSource": "https://www.fisheries.noaa.gov/species/harbor-porpoise",
+      "juvenileStocks": [
+        "forage"
+      ],
+      "juvenilePrey": [
+        "atlantic_herring",
+        "pacific_sardine",
+        "capelin"
+      ],
+      "subadultStocks": [
+        "forage"
+      ],
+      "subadultExtraPrey": [
+        "squid"
+      ],
+      "stageDietNote": "Lactation 8–12 months; 240 days is a proxy cutoff. Post-milk prey are conservative adult-graph game proxies, not documented juvenile prey lists.",
+      "milkDependencyDays": 240,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.fisheries.noaa.gov/species/harbor-porpoise"
     },
     "gray_seal": {
       "kind": "species",

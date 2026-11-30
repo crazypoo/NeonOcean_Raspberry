@@ -436,6 +436,29 @@ func release_waste(c: Dictionary,eco) -> void:
 	eco.add_waste(c.pos+Vector2(-float(c.dir)*8.0,8.0),released,"feces",true)
 	fecal_mass+=released
 	excretions+=1
+# Conserved already-assimilated reserve transfer, not actual milk volume.
+func nurse(mother:Dictionary,calf:Dictionary) -> float:
+	if mother.is_empty() or not StageDiet.milk_dependent(calf) or mother.uuid==calf.uuid or not calf.parents.has(mother.uuid) or mother.spec.id!=calf.spec.id or mother.sex!="female" or mother.health<=0.0 or mother.stage not in ["adult","elder"] or mother.pos.distance_squared_to(calf.pos)>StageDiet.NURSING_RADIUS_SQ:
+		return 0.0
+	if float(mother.satiety)<35.0 or float(calf.satiety)>=88.0:
+		return 0.0
+	var source:=float(mother.get("digest",0.0))
+	var reserve:=float(mother.get("digest_mass",0.0))
+	var target:=float(calf.get("digest",0.0))
+	if source<=0.0 or reserve<=0.0 or target>=2.5:
+		return 0.0
+	var factor:=8.0/maxf(0.5,sqrt(biomass(calf)))
+	var mass:=minf(reserve*minf(source,0.35)/source,(2.5-target)/factor)
+	if mass<=0.0:
+		return 0.0
+	mother.digest=maxf(0.0,source-mass*source/reserve)
+	mother.digest_mass=reserve-mass
+	calf.digest=target+mass*factor
+	calf.digest_mass=float(calf.get("digest_mass",0.0))+mass
+	material.add("digestOut",mass)
+	material.add("digestIn",mass)
+	return mass
+
 func digest(c: Dictionary,eco=null) -> float:
 	var available:=float(c.get("digest",0.0))
 	var portion:=minf(available,0.25)

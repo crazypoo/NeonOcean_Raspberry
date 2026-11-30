@@ -52,3 +52,9 @@ def validate_life_summary(row):
             raise ValueError("summary stock keys")
     if "stageHuntAllowed" in row and type(row["stageHuntAllowed"]) is not bool:
         raise ValueError("summary hunting flag")
+
+    if "milkDependent" in row:
+        if type(row["milkDependent"]) is not bool:
+            raise ValueError("summary milk flag")
+        if row["milkDependent"] and (row["stage"] not in ("juvenile","subadult") or row.get("stageHuntAllowed") is not False or row.get("stageFoodStocks")!=[]):
+            raise ValueError("summary milk dependency")

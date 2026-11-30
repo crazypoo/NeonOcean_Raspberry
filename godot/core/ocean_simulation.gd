@@ -805,7 +805,7 @@ func tick(dt: float = STEP) -> void:
 		var best_index_native: int=-1
 		var target: Dictionary = {}
 		var best := 260.0 * 260.0
-		if not foods.is_empty() and not spec.food.is_empty() and not offscreen and not fleeing and c.action not in ["surface","retreat"] and float(c.satiety) < (68.0 if not str(c.partner_uuid).is_empty() else 95.0):
+		if not foods.is_empty() and not spec.food.is_empty() and (life.mode=="view" or not StageDiet.milk_dependent(c)) and not offscreen and not fleeing and c.action not in ["surface","retreat"] and float(c.satiety) < (68.0 if not str(c.partner_uuid).is_empty() else 95.0):
 			var food_started:=Time.get_ticks_usec()
 			if extended_backend:
 				var chosen: int=native_motion.kernel.nearest_food(p,profile.food_mask)
@@ -862,7 +862,14 @@ func tick(dt: float = STEP) -> void:
 			if home_goal.get("action","") in ["territory","challenge"]:
 				desired=(Vector2(home_goal.pos)-p).limit_length(speed*1.15)
 				c.action=home_goal.action
-		if life.mode!="view" and not anchored and not offscreen and c.action=="cruise" and c.stage=="juvenile":
+		if life.mode!="view" and not anchored and not offscreen and c.action=="cruise" and StageDiet.milk_dependent(c):
+			var nursing_mother:=StageDiet.mother(c,live)
+			if not nursing_mother.is_empty():
+				var offset:Vector2=Vector2(nursing_mother.pos)-p
+				if offset.length_squared()>900.0:
+					desired=offset.limit_length(speed)
+					c.action="follow"
+		elif life.mode!="view" and not anchored and not offscreen and c.action=="cruise" and c.stage=="juvenile":
 			for parent_id in c.parents:
 				var parent: Dictionary=live.get(parent_id,{})
 				if not parent.is_empty() and float(parent.personality.parental_care)>=0.5 and p.distance_squared_to(parent.pos)<160000.0:
