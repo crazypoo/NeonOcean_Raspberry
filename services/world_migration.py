@@ -94,9 +94,38 @@ def eligible(a,b,uid,source_id=None,target_id=None):
             raise ValueError("material ledger required")
     return c,row
 
+def validate_body_index(data):
+    """Reject inconsistent derived mass before any offline world transfer."""
+    balance=data["balance"]
+    if "bodyShadowMasses" not in balance:
+        if "bodyShadow" in balance or "bodyShadowCurrent" in balance:
+            raise ValueError("incomplete structural ledger; save world with current engine")
+        return None
+    masses=balance["bodyShadowMasses"]
+    creatures=data["world"]["creatures"]
+    if not isinstance(masses,dict) or not isinstance(balance.get("bodyShadow"),dict):
+        raise ValueError("invalid structural mass index")
+    by_uid={c["uuid"]:c for c in creatures}
+    if len(by_uid)!=len(creatures) or set(masses)!=set(by_uid):
+        raise ValueError("structural mass index identity mismatch")
+    def finite_mass(value,limit):
+        return type(value) in (int,float) and 0<=value<=limit and math.isfinite(value)
+    for uid,mass in masses.items():
+        actual=by_uid[uid].get("structural_mass")
+        if not finite_mass(mass,10000) or not finite_mass(actual,10000) or not math.isclose(mass,actual,rel_tol=1e-12,abs_tol=1e-8):
+            raise ValueError("structural mass index value mismatch; save world with current engine")
+    current=balance.get("bodyShadowCurrent")
+    total=math.fsum(masses.values())
+    if not finite_mass(current,1000000) or not math.isclose(current,total,rel_tol=1e-12,abs_tol=1e-8):
+        raise ValueError("structural mass index total mismatch")
+    return masses
+
 def transform(a,b,uid,source_id,target_id):
     a,b=deepcopy(a),deepcopy(b)
     c,row=eligible(a,b,uid,source_id,target_id)
+    source_index,target_index=validate_body_index(a),validate_body_index(b)
+    if (source_index is None)!=(target_index is None):
+        raise ValueError("shadow model mismatch; save both worlds with current engine")
     moving=deepcopy(c)
     # Keep UUID, age, genome, health, digestion and parasite load. Only local
     # render ID, position and local-clock timestamps are rebased.
@@ -167,12 +196,14 @@ def transform(a,b,uid,source_id,target_id):
         if type(mass) not in (float,int) or not math.isfinite(mass) or mass<0 or uid in target_masses:
             raise ValueError("invalid shadow migration mass")
         target_masses[uid]=mass
-        for bal,field,delta in ((source_balance,"emigration",-mass),(target_balance,"immigration",mass)):
+        for bal,field in ((source_balance,"emigration"),(target_balance,"immigration")):
             shadow=bal.get("bodyShadow")
             if not isinstance(shadow,dict):
                 raise ValueError("shadow ledger missing")
             shadow[field]=float(shadow.get(field,0))+mass
-            bal["bodyShadowCurrent"]=float(bal["bodyShadowCurrent"])+delta
+            bal["bodyShadowCurrent"]=math.fsum(bal["bodyShadowMasses"].values())
+        validate_body_index(a)
+        validate_body_index(b)
     # These derived fields are rebuilt on the next engine capture, not reused after migration.
     for data in (a,b):
         data["balance"].pop("sixPoolShadow",None)
