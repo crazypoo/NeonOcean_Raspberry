@@ -112,7 +112,7 @@ def offer_payload(sdp):
         if len(formats)!=1:
             continue
         params={k.strip().lower():v.strip().lower() for k,v in (p.strip().split("=",1) for p in formats[0].split(";") if "=" in p)}
-        if params.get("packetization-mode")=="1" and re.fullmatch(r"42[0-9a-f][0-9a-f](?:0[abcde]|1[456ef]|2[0-9a-f]|3[0-4])",params.get("profile-level-id","").replace(" ","")) and (int(params["profile-level-id"][2:4],16)&0x40)!=0:
+        if params.get("packetization-mode")=="1" and re.fullmatch(r"42[0-9a-f]{2}(?:0[abcd]|1[456e f]|2[0128]|3[234])".replace(" ",""),params.get("profile-level-id","")) and (int(params["profile-level-id"][2:4],16)&0x4f)==0x40:
             return int(pt)
     raise LiveWireError("sdp_h264_profile_required")
 
