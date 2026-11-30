@@ -1,0 +1,172 @@
+"""Opt-in test-pattern peer. All public methods run on the existing GLib owner.
+No Godot capture, remote ICE service, audio, or persistent credentials.
+"""
+import os
+import time
+from .liveview_wire import candidate, offer_payload, private_ipv4
+
+class LiveTestService:
+    def __init__(self, authorize, clock=time.monotonic):
+        self.authorize=authorize
+        self.clock=clock
+        self.peer=None
+        self.Gst=self.SDP=self.WebRTC=self.GLib=None
+        self.reason="media_backend_unavailable"
+        if os.getenv("NEONOCEAN_LIVE_TEST")!="1":
+            return
+        try:
+            import gi
+            for name in ("Gst","GstSdp","GstWebRTC"):
+                gi.require_version(name,"1.0")
+            from gi.repository import Gst,GstSdp,GstWebRTC,GLib
+            Gst.init(None)
+            for element in ("videotestsrc","x264enc","h264parse","rtph264pay","webrtcbin","nicesrc","dtlssrtpenc"):
+                if Gst.ElementFactory.find(element) is None:
+                    raise ValueError("plugin missing")
+            self.Gst,self.SDP,self.WebRTC,self.GLib=Gst,GstSdp,GstWebRTC,GLib
+            self.reason=None
+        except Exception:
+            self.reason="test_dependencies_unavailable"
+
+    def capabilities(self):
+        return {"protocolVersion":1,"supported":self.reason is None,"transport":"webrtc","scope":"lan",
+                "codecs":["h264"],"audioSupported":False,"remoteAccess":False,
+                "testSource":True,"hardwareEncoding":False,"reason":self.reason}
+
+    def close(self):
+        peer,self.peer=self.peer,None
+        if peer is not None:
+            peer["pipeline"].set_state(self.Gst.State.NULL)
+
+    def tick(self):
+        p=self.peer
+        if p is not None:
+            try:
+                if self.clock()>=p["deadline"] or not self.authorize(p["token"],p["identity"]):
+                    self.close()
+                elif p["pipeline"].get_bus().pop_filtered(self.Gst.MessageType.ERROR|self.Gst.MessageType.EOS):
+                    self.close()
+            except Exception:
+                self.close()
+        return True
+
+    def command(self,token,identity,cmd):
+        self.tick()
+        op=cmd["op"]
+        if op=="capabilities":
+            return self.capabilities()
+        if self.reason is not None:
+            raise ValueError("test peer disabled")
+        # Addresses are taken from the TLS socket, not from JSON supplied by the client.
+        remote=private_ipv4(cmd["_remote"])
+        local=private_ipv4(cmd["_local"])
+        sid=cmd["sessionId"]
+        if op=="offer":
+            if self.peer is not None:
+                raise ValueError("peer capacity")
+            self.start(token,identity,sid,remote,local,cmd["sdp"])
+            return {"sessionId":sid,"state":"negotiating","answer":None,"candidates":[]}
+        p=self.peer
+        if p is None or (p["token"],p["identity"],p["sid"],p["remote"],p["local"])!=(token,identity,sid,remote,local):
+            raise PermissionError("peer unavailable")
+        if op=="stop":
+            self.close()
+            return {"sessionId":sid,"state":"closed","answer":None,"candidates":[]}
+        if op=="ice":
+            if cmd["sequence"]!=p["sequence"]+1 or p["remoteEnded"]:
+                raise ValueError("ICE sequence")
+            value=cmd["candidate"]
+            if value is None:
+                p["remoteEnded"]=True
+            else:
+                candidate(value,remote)
+                if p["remoteSet"]:
+                    p["rtc"].emit("add-ice-candidate",0,value)
+                else:
+                    p["pending"].append(value)
+            p["sequence"]=cmd["sequence"]
+        p["deadline"]=self.clock()+15
+        return {"sessionId":sid,"state":"answer" if p["answer"] else "negotiating",
+                "answer":p["answer"],"candidates":list(p["candidates"])}
+
+    def start(self,token,identity,sid,remote,local,sdp):
+        Gst,SDP,WebRTC,GLib=self.Gst,self.SDP,self.WebRTC,self.GLib
+        pt=offer_payload(sdp)
+        # Test pattern only: deliberately small software encode, never claim hardware acceleration.
+        pipe=Gst.parse_launch("webrtcbin name=rtc bundle-policy=max-bundle "
+            "videotestsrc is-live=true pattern=smpte ! video/x-raw,width=320,height=180,framerate=10/1 "
+            "! videoconvert ! video/x-raw,format=I420 ! queue max-size-buffers=2 leaky=downstream "
+            "! x264enc tune=zerolatency speed-preset=ultrafast bitrate=300 key-int-max=10 "
+            "! video/x-h264,profile=constrained-baseline ! h264parse "
+            f"! rtph264pay pt={pt} config-interval=-1 ! application/x-rtp,media=video,encoding-name=H264,payload={pt},clock-rate=90000 ! rtc.")
+        rtc=pipe.get_by_name("rtc")
+        p={"token":token,"identity":identity,"sid":sid,"remote":remote,"local":local,
+           "pipeline":pipe,"rtc":rtc,"deadline":self.clock()+15,"sequence":0,"remoteEnded":False,
+           "remoteSet":False,"pending":[],"answer":None,"candidates":[]}
+        self.peer=p
+
+        def on_owner(fn,*args):
+            def run():
+                if self.peer is p:
+                    try: fn(*args)
+                    except Exception: self.close()
+                return False
+            GLib.idle_add(run)
+
+        def ice(_rtc,index,value):
+            def store():
+                if index!=0: return
+                try: candidate(value,local)
+                except ValueError: return
+                if value not in p["candidates"]:
+                    if len(p["candidates"])>=64: raise ValueError("candidate capacity")
+                    p["candidates"].append(value)
+            on_owner(store)
+        rtc.connect("on-ice-candidate",ice)
+
+        def check(promise):
+            if promise.wait()!=Gst.PromiseResult.REPLIED:
+                raise ValueError("GStreamer promise failed")
+            reply=promise.get_reply()
+            if reply is not None and reply.has_field("error"):
+                raise ValueError("GStreamer promise error")
+            return reply
+
+        def promise_for(fn):
+            def done(promise,*_):
+                on_owner(fn,promise)
+            return Gst.Promise.new_with_change_func(done,None,None)
+
+        def local_done(promise,answer_text):
+            check(promise)
+            # Trickle only: prevent accidental unvalidated embedded addresses.
+            if any(line.startswith("a=candidate:") for line in answer_text.splitlines()):
+                raise ValueError("embedded ICE")
+            p["answer"]=answer_text
+
+        def answer_done(promise):
+            reply=check(promise)
+            answer=reply.get_value("answer")
+            if answer is None: raise ValueError("missing answer")
+            answer_text=answer.sdp.as_text()
+            rtc.emit("set-local-description",answer,promise_for(lambda pr:local_done(pr,answer_text)))
+
+        def remote_done(promise):
+            check(promise)
+            p["remoteSet"]=True
+            for value in p["pending"]:
+                rtc.emit("add-ice-candidate",0,value)
+            p["pending"].clear()
+            rtc.emit("create-answer",None,promise_for(answer_done))
+
+        try:
+            result,msg=SDP.SDPMessage.new()
+            if result!=SDP.SDPResult.OK or SDP.sdp_message_parse_buffer(sdp.encode(),msg)!=SDP.SDPResult.OK:
+                raise ValueError("SDP parse")
+            offer=WebRTC.WebRTCSessionDescription.new(WebRTC.WebRTCSDPType.OFFER,msg)
+            if pipe.set_state(Gst.State.PLAYING)==Gst.StateChangeReturn.FAILURE:
+                raise ValueError("pipeline failed")
+            rtc.emit("set-remote-description",offer,promise_for(remote_done))
+        except Exception:
+            self.close()
+            raise
