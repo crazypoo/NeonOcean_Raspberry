@@ -414,14 +414,48 @@ func nursery_available(kind:String) -> bool:
 	if kind=="shore":
 		return SHORE_BIOMES.has(biome)
 	return false
+func authored_nursery_band(spec:Dictionary,kind:String) -> Vector2:
+	# No fabricated river or deep layer in a surface-only world.
+	if not active() or not spec.get("habitat") is Dictionary:
+		return Vector2(1.0,0.0)
+	var declared:Dictionary=spec.habitat
+	if not declared.biomes.has(biome):
+		return Vector2(1.0,0.0)
+	var span:Array=declared.depthMeters
+	var lo:float=maxf(float(span[0]),float(profile.depthMeters[0]))
+	var hi:float=minf(float(span[1]),float(profile.depthMeters[1]))
+	if kind=="deep":
+		lo=maxf(lo,200.0)
+	elif kind=="freshwater":
+		if float(profile.environment.salinityPSU[1])>0.5 or float(declared.salinityPSU[1])>0.5:
+			return Vector2(1.0,0.0)
+	else:
+		return Vector2(1.0,0.0)
+	if hi<=lo:
+		return Vector2(1.0,0.0)
+	var band:=activity_band(spec)
+	return Vector2(maxf(band.x,y_at_depth(lo)),minf(band.y,y_at_depth(hi)))
+
 func nursery_for(spec:Dictionary,kind:String) -> bool:
+	var authored:Dictionary=spec.get("reproduction",{})
+	var explicit:bool=authored.get("kind")=="egg" and authored.get("habitat")==kind
+	if kind in ["deep","freshwater"]:
+		if not explicit or Behavior.BREATHERS.has(spec.shape) or Behavior.ANCHORED.has(spec.shape):
+			return false
+		var band:=authored_nursery_band(spec,kind)
+		return band.x<=band.y
 	if not nursery_available(kind):
 		return false
-	return ICE_NURSERY.has(spec.id) if kind=="ice" else SHORE_NURSERY.has(spec.id) if kind=="shore" else false
-func nursery_target(kind:String) -> Vector2:
+	var builtin:bool=ICE_NURSERY.has(spec.id) if kind=="ice" else SHORE_NURSERY.has(spec.id) if kind=="shore" else false
+	# Only platform-capable authored egg layers may use a logical shore/ice site.
+	return builtin or (explicit and kind in ["shore","ice"] and spec.shape in ["turtle","seal"])
+func nursery_target(kind:String,spec:Dictionary={}) -> Vector2:
+	if kind in ["deep","freshwater"]:
+		var band:=authored_nursery_band(spec,kind)
+		return Vector2(640.0,(band.x+band.y)*0.5)
 	return Vector2(640.0 if kind=="ice" else 110.0,SURFACE_Y)
 func at_nursery(c:Dictionary,kind:String) -> bool:
-	return nursery_for(c.spec,kind) and Vector2(c.pos).distance_to(nursery_target(kind))<=24.0
+	return nursery_for(c.spec,kind) and Vector2(c.pos).distance_to(nursery_target(kind,c.spec))<=24.0
 func nursery_air(c:Dictionary,p:Vector2) -> bool:
 	# Resting on a solid ice platform is air access, even before the
 	# higher minimum ice coverage required for a breeding reservation.
