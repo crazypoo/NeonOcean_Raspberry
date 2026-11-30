@@ -887,8 +887,13 @@ func step(sim,eco) -> void:
 				stock_imported+=grow(key,reserve_import(requested,float(eco.clock)))
 	var counts:=population(sim)
 	var definitions: Dictionary=sim.population_definitions()
+	# Previously present regional residents must not disappear from the
+	# extinction ledger just because they were not a founder/seed species.
+	var known_species:Dictionary={}
+	for row in sim.life.lineage.values():
+		known_species[str(row.species_id)]=true
 	for sid in definitions:
-		if not counts.has(sid) and not sim.population_managed.has(sid) and (REGIONAL_PROFILES.has(sid) or (not sim.bootstrap_config.is_empty() and not sim.bootstrap_config.get("seedSpecies",[]).has(sid))):
+		if not counts.has(sid) and not sim.population_managed.has(sid) and not known_species.has(sid) and not extinct.has(sid) and (REGIONAL_PROFILES.has(sid) or (not sim.bootstrap_config.is_empty() and not sim.bootstrap_config.get("seedSpecies",[]).has(sid))):
 			continue
 		if int(counts.get(sid,0))==0:
 			extinct[sid]=true
