@@ -3,7 +3,8 @@ No Godot capture, remote ICE service, audio, or persistent credentials.
 """
 import os
 import time
-from .liveview_wire import candidate, offer_payload, private_ipv4
+import logging
+from .liveview_wire import candidate, offer_payload, private_ipv4, LiveWireError
 
 class LiveTestService:
     def __init__(self, authorize, clock=time.monotonic):
@@ -14,6 +15,7 @@ class LiveTestService:
         self.Gst=self.SDP=self.WebRTC=self.GLib=None
         self.reason="media_backend_unavailable"
         if os.getenv("NEONOCEAN_LIVE_TEST")!="1":
+            logging.info("LIVEVIEW test backend disabled")
             return
         try:
             import gi
@@ -26,29 +28,63 @@ class LiveTestService:
                     raise ValueError("plugin missing")
             self.Gst,self.SDP,self.WebRTC,self.GLib=Gst,GstSdp,GstWebRTC,GLib
             self.reason=None
-        except Exception:
+            logging.info("LIVEVIEW test backend ready")
+        except Exception as exc:
             self.reason="test_dependencies_unavailable"
+            logging.warning("LIVEVIEW backend unavailable type=%s",type(exc).__name__)
 
     def capabilities(self):
         return {"protocolVersion":1,"supported":self.reason is None,"transport":"webrtc","scope":"lan",
                 "codecs":["h264"],"audioSupported":False,"remoteAccess":False,
                 "testSource":True,"hardwareEncoding":False,"reason":self.reason}
 
-    def close(self):
+    def close(self,reason="stopped"):
         peer,self.peer=self.peer,None
         if peer is not None:
+            logging.info("LIVEVIEW peer closed reason=%s",reason)
             peer["pipeline"].set_state(self.Gst.State.NULL)
+
+    def diagnostics(self,p):
+        out={}
+        for prop,key in (("ice-gathering-state","iceGathering"),("ice-connection-state","iceConnection"),
+                         ("connection-state","peerConnection"),("signaling-state","signaling")):
+            try:
+                out[key]=p["rtc"].get_property(prop).value_nick
+            except Exception:
+                out[key]="unknown"
+        out["localCandidates"]=len(p["candidates"])
+        out["remoteCandidates"]=p["remoteCount"]
+        # Do not infer DTLS state from ICE; read the negotiated transport.
+        try:
+            transceiver=p["rtc"].emit("get-transceiver",0)
+            sender=transceiver.get_property("sender")
+            transport=sender.get_property("transport")
+            out["dtls"]=transport.get_property("state").value_nick if transport else "new"
+        except Exception:
+            out["dtls"]="unknown"
+        return out
 
     def tick(self):
         p=self.peer
         if p is not None:
             try:
                 if self.clock()>=p["deadline"] or not self.authorize(p["token"],p["identity"]):
-                    self.close()
-                elif p["pipeline"].get_bus().pop_filtered(self.Gst.MessageType.ERROR|self.Gst.MessageType.EOS):
-                    self.close()
-            except Exception:
-                self.close()
+                    self.close("lease_or_authorization")
+                else:
+                    msg=p["pipeline"].get_bus().pop_filtered(self.Gst.MessageType.ERROR|self.Gst.MessageType.EOS)
+                    if msg:
+                        if msg.type==self.Gst.MessageType.ERROR:
+                            err,_=msg.parse_error()
+                            logging.error("LIVEVIEW pipeline error domain=%s code=%s",err.domain,err.code)
+                        self.close("pipeline_error_or_eos")
+                    else:
+                        diag=self.diagnostics(p)
+                        if diag!=p.get("lastDiagnostics"):
+                            logging.info("LIVEVIEW state %s",diag)
+                            p["lastDiagnostics"]=diag
+            except Exception as exc:
+                logging.warning("LIVEVIEW tick failed type=%s",type(exc).__name__)
+                self.close("tick_failed")
         return True
 
     def command(self,token,identity,cmd):
@@ -68,11 +104,20 @@ class LiveTestService:
             if self.peer is not None or len(self.used_sessions)>=64 or sid in self.used_sessions:
                 raise ValueError("peer capacity or replay")
             self.used_sessions[sid]=now+600
-            self.start(token,identity,sid,remote,local,cmd["sdp"])
+            try:
+                self.start(token,identity,sid,remote,local,cmd["sdp"])
+            except LiveWireError:
+                raise
+            except Exception as exc:
+                logging.error("LIVEVIEW pipeline start failed type=%s",type(exc).__name__)
+                self.close("start_failed")
+                raise LiveWireError("pipeline_start_failed") from None
             return {"sessionId":sid,"state":"negotiating","answer":None,"candidates":[]}
         p=self.peer
         if p is None or (p["token"],p["identity"],p["sid"],p["remote"],p["local"])!=(token,identity,sid,remote,local):
             raise PermissionError("peer unavailable")
+        if op=="check_ice":
+            return {"authorized":True}
         if op=="stop":
             self.close()
             return {"sessionId":sid,"state":"closed","answer":None,"candidates":[]}
@@ -82,8 +127,11 @@ class LiveTestService:
             value=cmd["candidate"]
             if value is None:
                 p["remoteEnded"]=True
+                logging.info("LIVEVIEW remote ICE gathering complete count=%d",p["remoteCount"])
             else:
-                candidate(value,remote)
+                value=candidate(value,remote)
+                p["remoteCount"]+=1
+                logging.info("LIVEVIEW remote ICE accepted count=%d",p["remoteCount"])
                 if p["remoteSet"]:
                     p["rtc"].emit("add-ice-candidate",0,value)
                 else:
@@ -91,11 +139,12 @@ class LiveTestService:
             p["sequence"]=cmd["sequence"]
         p["deadline"]=self.clock()+15
         return {"sessionId":sid,"state":"answer" if p["answer"] else "negotiating",
-                "answer":p["answer"],"candidates":list(p["candidates"])}
+                "answer":p["answer"],"candidates":list(p["candidates"]),"diagnostics":self.diagnostics(p)}
 
     def start(self,token,identity,sid,remote,local,sdp):
         Gst,SDP,WebRTC,GLib=self.Gst,self.SDP,self.WebRTC,self.GLib
         pt=offer_payload(sdp)
+        logging.info("LIVEVIEW offer accepted H264 payload=%d; creating pipeline",pt)
         # Test pattern only: deliberately small software encode, never claim hardware acceleration.
         pipe=Gst.parse_launch("webrtcbin name=rtc bundle-policy=max-bundle "
             "videotestsrc is-live=true pattern=smpte ! video/x-raw,width=320,height=180,framerate=10/1 "
@@ -104,16 +153,21 @@ class LiveTestService:
             "! video/x-h264,profile=constrained-baseline ! h264parse "
             f"! rtph264pay pt={pt} config-interval=-1 ! application/x-rtp,media=video,encoding-name=H264,payload={pt},clock-rate=90000 ! rtc.")
         rtc=pipe.get_by_name("rtc")
+        if rtc is None:
+            pipe.set_state(Gst.State.NULL)
+            raise LiveWireError("pipeline_webrtc_missing")
         p={"token":token,"identity":identity,"sid":sid,"remote":remote,"local":local,
            "pipeline":pipe,"rtc":rtc,"deadline":self.clock()+15,"sequence":0,"remoteEnded":False,
-           "remoteSet":False,"pending":[],"answer":None,"candidates":[]}
+           "remoteSet":False,"pending":[],"answer":None,"candidates":[],"remoteCount":0}
         self.peer=p
 
         def on_owner(fn,*args):
             def run():
                 if self.peer is p:
                     try: fn(*args)
-                    except Exception: self.close()
+                    except Exception as exc:
+                        logging.error("LIVEVIEW negotiation callback=%s type=%s",fn.__name__,type(exc).__name__)
+                        self.close("negotiation_callback_failed")
                 return False
             GLib.idle_add(run)
 
@@ -121,10 +175,13 @@ class LiveTestService:
             def store():
                 if index!=0: return
                 try: candidate(value,local)
-                except ValueError: return
+                except ValueError:
+                    logging.info("LIVEVIEW local ICE candidate skipped (not bound LAN IPv4)")
+                    return
                 if value not in p["candidates"]:
                     if len(p["candidates"])>=64: raise ValueError("candidate capacity")
                     p["candidates"].append(value)
+                    logging.info("LIVEVIEW local ICE accepted count=%d",len(p["candidates"]))
             on_owner(store)
         rtc.connect("on-ice-candidate",ice)
 
@@ -147,6 +204,7 @@ class LiveTestService:
             if any(line.startswith("a=candidate:") for line in answer_text.splitlines()):
                 raise ValueError("embedded ICE")
             p["answer"]=answer_text
+            logging.info("LIVEVIEW local SDP answer ready")
 
         def answer_done(promise):
             reply=check(promise)
@@ -158,6 +216,7 @@ class LiveTestService:
         def remote_done(promise):
             check(promise)
             p["remoteSet"]=True
+            logging.info("LIVEVIEW remote SDP applied")
             for value in p["pending"]:
                 rtc.emit("add-ice-candidate",0,value)
             p["pending"].clear()
@@ -170,6 +229,7 @@ class LiveTestService:
             offer=WebRTC.WebRTCSessionDescription.new(WebRTC.WebRTCSDPType.OFFER,msg)
             if pipe.set_state(Gst.State.PLAYING)==Gst.StateChangeReturn.FAILURE:
                 raise ValueError("pipeline failed")
+            logging.info("LIVEVIEW pipeline started; applying remote SDP")
             rtc.emit("set-remote-description",offer,promise_for(remote_done))
         except Exception:
             self.close()
