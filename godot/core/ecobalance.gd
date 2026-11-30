@@ -644,10 +644,16 @@ func step(sim,eco) -> void:
 				continue
 			if not sexual and count>=1:
 				continue
-			var p: Array=profile({"spec":spec})
-			if float(eco.temperature)<float(p[3])-5.0 or float(eco.temperature)>float(p[4])+5.0:
-				continue
 			var pos:=Vector2(sim.rng.randf_range(100,1180),sim.rng.randf_range(float(spec.min_y),float(spec.max_y)))
+			if eco.habitat.active():
+				var viable:Dictionary=sim.habitat_spawn_layer(spec,pos.y,false,true)
+				if viable.is_empty():
+					continue
+				pos.y=float(viable.y)
+			else:
+				var p:Array=profile({"spec":spec})
+				if float(eco.temperature)<float(p[3])-5.0 or float(eco.temperature)>float(p[4])+5.0:
+					continue
 			var incoming: Dictionary=sim._spawn_individual(spec,pos,1.0)
 			if sexual and spec.shape!="clownfish":
 				if not sexes.has("male"):

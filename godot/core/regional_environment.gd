@@ -84,7 +84,13 @@ func layer_at(y:float) -> String:
 func temperature_at(y:float,base:float) -> float:
 	# Deep presets are a single coarse, mixed thermal column; avoid
 	# fabricating a further gradient from their uncertain temperature range.
-	if not active() or not has_surface():
+	if not active():
+		return base
+	if biome=="indian_deep":
+		# A provisional upper continental-slope refuge (200–450 m),
+		# NOT a measured vertical profile. Preserve the existing deep baseline.
+		return clampf(base+10.5*clampf((450.0-depth(y))/250.0,0.0,1.0),-2.0,40.0)
+	if not has_surface():
 		return base
 	var span:float=float(profile.environment.temperatureC[1])-float(profile.environment.temperatureC[0])
 	var fraction:=clampf((y-SURFACE_Y)/(BOTTOM_Y-SURFACE_Y),0.0,1.0)
@@ -116,15 +122,35 @@ static func safe_range(value:Variant,fallback:Array) -> Array:
 			return fallback
 	return value if float(value[0])<=float(value[1]) else fallback
 
+# Source-context physical depth for one explicitly reviewed species.
+# Other built-ins retain projected render bands, not measured depth limits.
+const REVIEWED_DEPTH={"west_indian_ocean_coelacanth":[150.0,700.0]}
+func y_at_depth(metres:float) -> float:
+	if not active():
+		return SURFACE_Y
+	return lerpf(SURFACE_Y,BOTTOM_Y,clampf((metres-float(profile.depthMeters[0]))/maxf(0.001,float(profile.depthMeters[1])-float(profile.depthMeters[0])),0.0,1.0))
+
+func activity_band(spec:Dictionary) -> Vector2:
+	var band:=Vector2(float(spec.get("min_y",SURFACE_Y)),float(spec.get("max_y",BOTTOM_Y)))
+	if active() and REVIEWED_DEPTH.has(spec.id):
+		var span:Array=REVIEWED_DEPTH[spec.id]
+		var lo:=maxf(float(span[0]),float(profile.depthMeters[0]))
+		var hi:=minf(float(span[1]),float(profile.depthMeters[1]))
+		if hi<lo:
+			return Vector2(BOTTOM_Y,SURFACE_Y)
+		return Vector2(y_at_depth(lo),y_at_depth(hi))
+	return band
+
 func habitat_profile(spec:Dictionary,thermal:Array) -> Dictionary:
 	var declared:Variant=spec.get("habitat")
 	var custom:bool=declared is Dictionary
 	var lo:float=thermal[0]
 	var hi:float=thermal[1]
 	var margin:float=(hi-lo)*0.2
-	var band:Array=[float(spec.get("min_y",SURFACE_Y)),float(spec.get("max_y",BOTTOM_Y))]
+	var projected:=activity_band(spec)
+	var band:Array=[projected.x,projected.y]
 	var salt:Array=safe_range(declared.get("salinityPSU"),[30.0,40.0]) if custom else [30.0,40.0]
-	var depth_span:Array=safe_range(declared.get("depthMeters"),[0.0,11000.0]) if custom else [depth(band[0]),depth(band[1])]
+	var depth_span:Array=safe_range(declared.get("depthMeters"),[0.0,11000.0]) if custom else REVIEWED_DEPTH.get(spec.id,[minf(depth(band[0]),depth(band[1])),maxf(depth(band[0]),depth(band[1]))])
 	var sid:String=str(spec.id)
 	return {"temperatureC":[lo,hi],"preferredTemperatureC":[lo+margin,hi-margin],"salinityPSU":salt,"depthMeters":depth_span,"activityY":band,"airRequired":Behavior.BREATHERS.has(spec.shape),"lightRequired":spec.shape in ["phyto","seaweed"],"nursery":"ice" if ICE_NURSERY.has(sid) else "shore" if SHORE_NURSERY.has(sid) else "water","evidence":"signed_author_model" if custom else "game_approximation"}
 
@@ -141,15 +167,15 @@ func local_assessment(spec:Dictionary,thermal:Array,y:float,temperature:float,sa
 		hard.append("surface_required")
 	if p.lightRequired and not has_surface():
 		hard.append("light_required")
-	if y<float(p.activityY[0])-0.001 or y>float(p.activityY[1])+0.001 or z<float(p.depthMeters[0])-0.001 or z>float(p.depthMeters[1])+0.001:
+	if float(p.activityY[0])>float(p.activityY[1]) or y<float(p.activityY[0])-0.001 or y>float(p.activityY[1])+0.001 or z<float(p.depthMeters[0])-0.001 or z>float(p.depthMeters[1])+0.001:
 		hard.append("depth_mismatch")
-	if t<float(p.temperatureC[0]):
+	if t<float(p.temperatureC[0])-0.000001:
 		risks.append("temperature_low")
-	elif t>float(p.temperatureC[1]):
+	elif t>float(p.temperatureC[1])+0.000001:
 		risks.append("temperature_high")
-	if salt<float(p.salinityPSU[0]):
+	if salt<float(p.salinityPSU[0])-0.000001:
 		risks.append("salinity_low")
-	elif salt>float(p.salinityPSU[1]):
+	elif salt>float(p.salinityPSU[1])+0.000001:
 		risks.append("salinity_high")
 	if o<40.0:
 		risks.append("low_oxygen")
@@ -159,28 +185,81 @@ func local_assessment(spec:Dictionary,thermal:Array,y:float,temperature:float,sa
 
 # Sample the existing render activity band; this is a finite approximation
 # of the projected water column, not a measured ocean depth range.
-func best_layer(spec:Dictionary,thermal:Array,preferred:float,temperature:float,salinity:float,oxygen:float,light:float,allow_thermal_risk:bool=false) -> Dictionary:
-	var lo:=maxf(SURFACE_Y,float(spec.get("min_y",SURFACE_Y)))
-	var hi:=minf(BOTTOM_Y,float(spec.get("max_y",BOTTOM_Y)))
+func candidate_layers(spec:Dictionary,thermal:Array,preferred:float,temperature:float,salinity:float,oxygen:float) -> Array:
+	var band:=activity_band(spec)
+	var lo:=maxf(SURFACE_Y,band.x)
+	var hi:=minf(BOTTOM_Y,band.y)
 	if hi<lo:
-		return {}
-	var target:=clampf(preferred,lo,hi)
-	var samples:Array=[target]
-	for i in range(9):
+		return []
+	var samples:Array=[lo,hi,clampf(preferred,lo,hi)]
+	for i in range(1,8):
 		samples.append(lerpf(lo,hi,float(i)/8.0))
+	if active():
+		for z in [200.0,450.0,1000.0]:
+			var knot:=y_at_depth(z)
+			if knot>lo and knot<hi:
+				samples.append(knot)
+				samples.append(clampf(knot-0.001,lo,hi))
+				samples.append(clampf(knot+0.001,lo,hi))
+	samples.sort()
+	var profile_data:=habitat_profile(spec,thermal)
+	var extra:Array=[]
+	for i in range(samples.size()-1):
+		var a:float=samples[i]
+		var b:float=samples[i+1]
+		if b-a<0.000001:
+			continue
+		# Include threshold crossings, not just uniformly spaced samples:
+		# narrow signed thermal/salt windows may lie between grid points.
+		for axis in ["temperature","salinity","oxygen"]:
+			var av:=temperature_at(a,temperature) if axis=="temperature" else salinity_at(a,salinity) if axis=="salinity" else oxygen_at(a,oxygen)
+			var bv:=temperature_at(b,temperature) if axis=="temperature" else salinity_at(b,salinity) if axis=="salinity" else oxygen_at(b,oxygen)
+			var limits:Array=thermal if axis=="temperature" else profile_data.salinityPSU if axis=="salinity" else [40.0]
+			if absf(bv-av)>0.000001:
+				for limit in limits:
+					var ratio:float=(float(limit)-av)/(bv-av)
+					if ratio>0.0 and ratio<1.0:
+						extra.append(lerpf(a,b,ratio))
+	samples.append_array(extra)
+	samples.sort()
+	var midpoints:Array=[]
+	for i in range(samples.size()-1):
+		midpoints.append((float(samples[i])+float(samples[i+1]))*0.5)
+	samples.append_array(midpoints)
+	return samples
+
+func best_layer(spec:Dictionary,thermal:Array,preferred:float,temperature:float,salinity:float,oxygen:float,light:float,allow_thermal_risk:bool=false,require_oxygen:bool=false,refuge:bool=false) -> Dictionary:
 	var best:Dictionary={}
 	var best_score:=INF
-	for y in samples:
+	for y in candidate_layers(spec,thermal,preferred,temperature,salinity,oxygen):
 		var a:=local_assessment(spec,thermal,float(y),temperature,salinity,oxygen,light)
-		if not a.hard.is_empty() or a.risks.has("salinity_low") or a.risks.has("salinity_high"):
+		if not a.hard.is_empty():
 			continue
-		if not allow_thermal_risk and (a.risks.has("temperature_low") or a.risks.has("temperature_high")):
+		if not refuge and (a.risks.has("salinity_low") or a.risks.has("salinity_high")):
 			continue
-		var score:float=float(a.score)+absf(float(y)-target)*0.002
+		if not refuge and not allow_thermal_risk and (a.risks.has("temperature_low") or a.risks.has("temperature_high")):
+			continue
+		if require_oxygen and a.risks.has("low_oxygen"):
+			continue
+		var score:float=float(a.score)+absf(float(y)-preferred)*0.002
 		if score<best_score:
 			best_score=score
 			best=a
 	return best
+
+# Shared physiology result. Structural mismatch stays visible; no destructive
+# removal when a policy changes or an old world contains a displaced animal.
+func survival_assessment(spec:Dictionary,thermal:Array,y:float,temperature:float,salinity:float,oxygen:float,light:float,quality:float,transit:bool=false) -> Dictionary:
+	var a:=local_assessment(spec,thermal,y,temperature,salinity,oxygen,light)
+	if transit and has_surface():
+		a.hard.erase("depth_mismatch")
+	var p:Dictionary=a.profile
+	var v:Dictionary=a.current
+	var salt:float=maxf(0.0,maxf(float(p.salinityPSU[0])-float(v.salinityPSU),float(v.salinityPSU)-float(p.salinityPSU[1])))
+	a.components={"cold":maxf(0.0,float(thermal[0])-float(v.temperatureC))*0.1,"heat":maxf(0.0,float(v.temperatureC)-float(thermal[1]))*0.1,"salinity":salt*0.1,"hypoxia":maxf(0.0,40.0-float(v.oxygenIndex))*0.05,"water_quality":maxf(0.0,45.0-quality)*0.04}
+	if not a.hard.is_empty():
+		a.components["stress"]=0.05
+	return a
 
 func pressure_at(y:float) -> float:
 	return 1.0+depth(y)*0.1
@@ -216,10 +295,21 @@ func breath_limit(spec:Dictionary) -> float:
 	# Deliberately conservative game dive intervals; not measured apnea limits.
 	var intervals:Dictionary={"sperm_whale":240.0,"bowhead_whale":180.0,"blue_whale":160.0,"humpback_whale":150.0,"orca":120.0,"emperor_penguin":100.0,"ringed_seal":100.0,"beluga":110.0,"narwhal":120.0,"sea_otter":50.0,"dugong":80.0}
 	return float(intervals.get(spec.id,120.0 if spec.shape in ["whale","humpback","pilot","turtle"] else 75.0))
+func air_target(c:Dictionary) -> Vector2:
+	var p:=Vector2(c.pos)
+	if nursery_air(c,p):
+		return Vector2(p.x,SURFACE_Y)
+	return Vector2(surface_x(p.x),SURFACE_Y)
+
+func air_velocity(c:Dictionary,speed:float,flow:Vector2) -> Vector2:
+	# Compensate current, including storm drift, and hold position during
+	# recovery instead of oscillating out of a narrow opening.
+	return ((air_target(c)-Vector2(c.pos))*2.0-flow).limit_length(speed*1.3)
+
 func needs_air(c:Dictionary) -> bool:
 	if not active() or not Behavior.BREATHERS.has(c.spec.shape):
 		return false
-	var distance:float=0.0 if nursery_air(c,Vector2(c.pos)) else Vector2(c.pos).distance_to(Vector2(surface_x(c.pos.x),SURFACE_Y))
+	var distance:float=Vector2(c.pos).distance_to(air_target(c))
 	var travel:=distance/maxf(5.0,float(c.spec.speed)*0.65)
 	return float(c.get("air_seconds",0.0))+travel>=breath_limit(c.spec)*0.75 or float(c.get("air_recovery",0.0))>0.0
 func air_step(c:Dictionary,p:Vector2,dt:float,natural:bool,allow_death:bool=false) -> void:

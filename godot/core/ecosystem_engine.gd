@@ -603,11 +603,17 @@ func update_water(sim) -> void:
 	else:
 		quality=clampf(quality+0.8-waste_total()*0.035-nutrients*0.012,0.0,100.0)
 	var stressor := maxf(0.0,40.0-oxygen)*0.05+maxf(0.0,45.0-quality)*0.04+maxf(0.0,absf(temperature-24.0)-4.0)*0.12+maxf(0.0,absf(salinity-35.0)-5.0)*0.1
+	sim.habitat_refuges.clear()
 	for c in sim.creatures:
 		var local_temp:float=habitat.temperature_at(c.pos.y,temperature)
 		var local_oxygen:float=habitat.oxygen_at(c.pos.y,oxygen)
 		Balance.acclimation_step(c,local_temp,local_oxygen,quality,mixing_policy,10.0)
 		var components:=Balance.stress_components(c,local_temp,habitat.salinity_at(c.pos.y,salinity),local_oxygen,quality,mixing_policy)
+		if habitat.active():
+			var transit:bool=c.action in ["surface","nursery"] or (habitat.has_surface() and Behavior.BREATHERS.has(c.spec.shape) and float(c.pos.y)<habitat.activity_band(c.spec).x)
+			var assessment:Dictionary=habitat.survival_assessment(c.spec,Balance.thermal_bounds(c,mixing_policy),float(c.pos.y),temperature,salinity,oxygen,light,quality,transit)
+			components=assessment.components
+			sim.update_habitat_refuge(c,assessment)
 		if sim.life.mode!="natural" and not habitat.active() and mixing_policy=="strict":
 			components={"cold":maxf(0.0,20.0-temperature)*0.12,"heat":maxf(0.0,temperature-28.0)*0.12,"salinity":maxf(0.0,absf(salinity-35.0)-5.0)*0.1,"hypoxia":maxf(0.0,40.0-oxygen)*0.05,"water_quality":maxf(0.0,45.0-quality)*0.04}
 		if sim.life.mode=="natural" and habitat.active() and c.spec.id in ["coral","cold_water_coral","giant_clam"]:

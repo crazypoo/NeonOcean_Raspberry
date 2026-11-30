@@ -37,6 +37,8 @@ var decision_ids: Array=[]
 var food_by_kind: Dictionary={}
 var food_kind_grids: Dictionary={}
 var pursuit_cache: Dictionary={}
+# Ephemeral, bounded by live individuals; recalculated on ecology cadence.
+var habitat_refuges:Dictionary={}
 var native_food_positions:=PackedVector2Array()
 var native_food_kinds:=PackedInt32Array()
 var native_food_used:=PackedInt32Array()
@@ -103,6 +105,7 @@ func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
 	previous_signature.clear()
 	decision_ids.clear()
 	pursuit_cache.clear()
+	habitat_refuges.clear()
 	decision_tick=0
 	elapsed = 0.0
 	consumed = 0
@@ -146,7 +149,7 @@ func _spawn_species(spec: Dictionary) -> void:
 
 func _spawn_individual(spec: Dictionary, pos: Vector2, dir: float, parents: Array = [], genome: Dictionary = {}, generation: int = 0) -> Dictionary:
 	if ecology.habitat.active():
-		var selected:=habitat_spawn_layer(spec,pos.y,false)
+		var selected:=habitat_spawn_layer(spec,pos.y,false,not parents.is_empty())
 		if selected.is_empty() and habitat_policy=="fantasy" and parents.is_empty() and Ecology.FoodWeb.DIET.has(spec.id):
 			selected=habitat_spawn_layer(spec,pos.y,true)
 		if not selected.is_empty():
@@ -166,7 +169,7 @@ func spawn_child(spec: Dictionary, origin: Vector2, parents: Array, genome: Dict
 		current=spec # do not replace an existing reserved brood with an incompatible update
 	var bounds: Vector2 = Behavior.bounds(current.shape)
 	var pos := Vector2(clampf(origin.x+rng.randf_range(-18,18),bounds.x,bounds.y),clampf(origin.y+rng.randf_range(-8,8),float(current.min_y),float(current.max_y)))
-	if ecology.habitat.active() and habitat_spawn_layer(current,pos.y,false).is_empty():
+	if ecology.habitat.active() and habitat_spawn_layer(current,pos.y,false,true).is_empty():
 		return {} # keep the reserved brood pending, never fabricate a safe birth
 	return _spawn_individual(current,pos,1.0,parents,genome,generation)
 
@@ -258,9 +261,17 @@ func custom_habitat_allows(spec:Dictionary) -> bool:
 const HABITAT_POLICIES := ["strict","free","fantasy"]
 var habitat_policy: String="strict"
 
-func habitat_spawn_layer(spec:Dictionary,y:float,allow_thermal_risk:bool=false) -> Dictionary:
+func habitat_spawn_layer(spec:Dictionary,y:float,allow_thermal_risk:bool=false,require_oxygen:bool=false) -> Dictionary:
 	var thermal:=Ecology.Balance.thermal_bounds({"spec":spec},"strict")
-	return ecology.habitat.best_layer(spec,thermal,y,ecology.temperature,ecology.salinity,ecology.oxygen,ecology.light,allow_thermal_risk)
+	return ecology.habitat.best_layer(spec,thermal,y,ecology.temperature,ecology.salinity,ecology.oxygen,ecology.light,allow_thermal_risk,require_oxygen)
+
+func update_habitat_refuge(c:Dictionary,assessment:Dictionary) -> void:
+	if not ecology.habitat.active() or Behavior.ANCHORED.has(c.spec.shape) or (assessment.hard.is_empty() and assessment.risks.is_empty()):
+		return
+	var thermal:=Ecology.Balance.thermal_bounds(c,habitat_policy)
+	var best:Dictionary=ecology.habitat.best_layer(c.spec,thermal,float(c.pos.y),ecology.temperature,ecology.salinity,ecology.oxygen,ecology.light,true,false,true)
+	if not best.is_empty() and (not assessment.hard.is_empty() or float(best.score)+0.15<float(assessment.score)) and absf(float(best.y)-float(c.pos.y))>4.0:
+		habitat_refuges[c.uuid]=float(best.y)
 
 func habitat_recommendations(sid:String) -> Array:
 	var result:Array=[]
@@ -818,6 +829,7 @@ func tick(dt: float = STEP) -> void:
 		var anchored: bool=profile.anchored
 		var migratory: bool=profile.migratory
 		var local_dt: float = dt
+		var air_due:bool=profile.breather and life.mode!="view" and ecology.environment_enabled and ecology.habitat.active() and ecology.habitat.has_surface() and ecology.habitat.needs_air(c)
 		var offscreen: bool = not Behavior.visible(p, 250.0)
 		if offscreen:
 			c.offscreen_dt += dt
@@ -845,7 +857,7 @@ func tick(dt: float = STEP) -> void:
 				ocean_event.emit({"type":"creature.escape.ink", "id":c.id, "position":p, "text":"*ink*"})
 		# Food-web pursuit: use cooperative target if planned, otherwise local snapshot.
 		# Feeding, surface visits and escape retain priority.
-		if hunting and not shape_diets[index].is_empty() and not offscreen and not anchored and not fleeing and float(c.satiety)<ecology.hunt_threshold(self) and float(c.energy)>=20.0 and StageDiet.can_hunt(c) and not ecology.hunt_cooldown.has(c.uuid) and not ecology.combat.recovering(c,ecology.clock) and (str(c.partner_uuid).is_empty() or float(c.satiety)<55.0):
+		if hunting and not air_due and not shape_diets[index].is_empty() and not offscreen and not anchored and not fleeing and float(c.satiety)<ecology.hunt_threshold(self) and float(c.energy)>=20.0 and StageDiet.can_hunt(c) and not ecology.hunt_cooldown.has(c.uuid) and not ecology.combat.recovering(c,ecology.clock) and (str(c.partner_uuid).is_empty() or float(c.satiety)<55.0):
 			cached_goal=ecology.steering(c,live)
 			goal_checked=true
 			var goal: Dictionary=cached_goal
@@ -874,10 +886,10 @@ func tick(dt: float = STEP) -> void:
 					c.action="pursuit"
 				pursuit_us+=Time.get_ticks_usec()-pursuit_started
 		# Predictive air seeking, with legacy visual fallback.
-		if profile.breather and (ecology.habitat.needs_air(c) if ecology.habitat.active() and life.mode!="view" else fposmod(elapsed + float(c.phase) * 4.0, 28.0) < 6.0) and ecology.habitat.has_surface():
+		if profile.breather and (air_due if ecology.habitat.active() and life.mode!="view" else fposmod(elapsed + float(c.phase) * 4.0, 28.0) < 6.0) and ecology.habitat.has_surface():
 			desired.y = -speed
 			if ecology.habitat.active():
-				desired=(Vector2(ecology.habitat.surface_x(p.x),ecology.habitat.SURFACE_Y)-p).limit_length(speed*1.3)
+				desired=ecology.habitat.air_velocity(c,speed,current)
 			c.action = "surface"
 			if not offscreen and p.y <= (ecology.habitat.SURFACE_Y if ecology.habitat.active() else float(spec.min_y)) + 12.0 and elapsed - float(c.last_action) > 20.0:
 				c.last_action = elapsed
@@ -993,14 +1005,15 @@ func tick(dt: float = STEP) -> void:
 				desired=(ecology.habitat.ice_rest_target(c)-p).limit_length(speed*0.6)
 				if p.distance_to(ecology.habitat.ice_rest_target(c))<30.0:
 					c.energy=minf(100.0,float(c.energy)+local_dt*0.5)
-		# Environmental steering never overrides urgent surface, escape or parental care.
-		if life.mode!="view" and ecology.environment_enabled and ecology.habitat.active() and not anchored and not offscreen and c.action=="cruise" and bool(c.get("environment_risk",false)) and (decision_tick+index)%6==0:
-			var safe_layer:=habitat_spawn_layer(spec,p.y,false)
-			if not safe_layer.is_empty() and absf(float(safe_layer.y)-p.y)>8.0:
-				desired.y=clampf((float(safe_layer.y)-p.y)*0.5,-speed,speed)
-		# Final priority fence: no later goal may suppress the air route.
-		if life.mode!="view" and ecology.environment_enabled and profile.breather and ecology.habitat.active() and ecology.habitat.has_surface() and ecology.habitat.needs_air(c):
-			desired=(Vector2(ecology.habitat.surface_x(p.x),ecology.habitat.SURFACE_Y)-p).limit_length(speed*1.3)
+		# Risk steering persists between ecology samples, not a one-frame pulse.
+		# Air, immediate escape, nursery and protective actions retain priority.
+		if life.mode!="view" and ecology.environment_enabled and not anchored and not offscreen and not fleeing and not resting_on_ice and c.action in ["cruise","pursuit","courtship","territory","scavenge","combat_rest"] and habitat_refuges.has(c.uuid):
+			var target_y:float=float(habitat_refuges[c.uuid])
+			desired.y=clampf((target_y-p.y)*0.6-current.y,-speed,speed)
+			c.action="cruise"
+		# Final priority fence, before shared script/native integration.
+		if air_due:
+			desired=ecology.habitat.air_velocity(c,speed,current)
 			c.action="surface"
 			fleeing=false
 			resting_on_ice=false
@@ -1009,8 +1022,22 @@ func tick(dt: float = STEP) -> void:
 		behavior_us+=Time.get_ticks_usec()-behavior_started
 		var integration_started:=Time.get_ticks_usec()
 		# Habitat bands are logical world coordinates. Migrants wrap only beyond both hidden margins.
-		var low: float = ecology.habitat.SURFACE_Y if ecology.habitat.active() and (c.action in ["surface","nursery"] or resting_on_ice) else float(spec.min_y)
-		var high: float = float(spec.max_y)
+		var band:=ecology.habitat.activity_band(spec)
+		if band.x>band.y:
+			band=Vector2(float(spec.min_y),float(spec.max_y))
+		var low:float=ecology.habitat.SURFACE_Y if ecology.habitat.active() and (c.action in ["surface","nursery"] or resting_on_ice) else band.x
+		var high:float=band.y
+		# After recovery (or restore into an older render band) swim back,
+		# rather than teleporting to the normal activity band in one tick.
+		if ecology.habitat.active() and not anchored and not air_due and c.action!="nursery" and not resting_on_ice:
+			if p.y<low:
+				desired.y=maxf(desired.y,minf(speed,(low-p.y)*0.7)-current.y)
+				low=p.y
+			elif p.y>high:
+				desired.y=minf(desired.y,-minf(speed,(p.y-high)*0.7)-current.y)
+				high=p.y
+		if air_due:
+			migratory=false # do not wrap out of the selected breathing route
 		if extended_backend:
 			var integrated: PackedVector2Array=native_motion.kernel.integrate(p,v,desired,current,speed,local_dt,low,high,int(anchored)|int(migratory)<<1|int(fleeing)<<2)
 			p=integrated[0]
