@@ -42,20 +42,41 @@ def encoder_caps(encoder,width,height,fps,kbps,level=None):
         caps+=f",level=(string){level}"
     return encoder_description(encoder,fps,kbps),caps
 
-def pipeline_description(encoder,width,height,fps,kbps,pt,level=None):
-    # GStreamer >=1.20: latest raw frame wins, never discard encoded delta frames.
+def raw_encoder_pipeline(encoder,width,height,fps,kbps,level=None):
     limit=width*height*3
     enc,caps=encoder_caps(encoder,width,height,fps,kbps,level)
-    return ("webrtcbin name=rtc bundle-policy=max-bundle "
-            f"appsrc name=frames is-live=true format=time do-timestamp=true block=false "
+    return (f"appsrc name=frames is-live=true format=time do-timestamp=true block=false "
             f"max-buffers=1 max-bytes={limit} leaky-type=downstream "
             f"caps=video/x-raw,format=RGB,width={width},height={height},framerate={fps}/1 "
             "! queue max-size-buffers=1 max-size-bytes=0 max-size-time=0 leaky=downstream "
             "! videoconvert ! video/x-raw,format=I420 ! "
             +enc+" ! "+caps+
-            " ! h264parse name=parser config-interval=-1 "
-            f"! rtph264pay name=pay pt={pt} config-interval=-1 "
+            " ! h264parse name=parser config-interval=-1 ")
+
+def rtp_pipeline(pt):
+    if type(pt) is not int or not 96<=pt<=127:
+        raise ValueError("invalid RTP payload")
+    return (f"rtph264pay name=pay pt={pt} config-interval=-1 "
             f"! application/x-rtp,media=video,encoding-name=H264,payload={pt},clock-rate=90000,packetization-mode=(string)1 ! rtc.")
+
+def pipeline_description(encoder,width,height,fps,kbps,pt,level=None):
+    # Preserve the single-peer path and raw-frame backpressure.
+    return ("webrtcbin name=rtc bundle-policy=max-bundle "+
+            raw_encoder_pipeline(encoder,width,height,fps,kbps,level)+"! "+rtp_pipeline(pt))
+
+def shared_encoder_description(encoder,width,height,fps,kbps,level=None):
+    return (raw_encoder_pipeline(encoder,width,height,fps,kbps,level)+
+            "! video/x-h264,stream-format=byte-stream,alignment=au "
+            "! appsink name=encoded emit-signals=true sync=false max-buffers=2 drop=false")
+
+def shared_peer_description(pt):
+    # Encoded data is never leaky inside the prediction chain. The feeder
+    # only pushes to a free appsrc slot; fanout recovers overflow at IDR+SPS+PPS.
+    return ("webrtcbin name=rtc bundle-policy=max-bundle "
+            "appsrc name=frames is-live=true format=time do-timestamp=true block=false "
+            "max-buffers=1 max-bytes=1048576 leaky-type=none "
+            "caps=video/x-h264,stream-format=byte-stream,alignment=au "
+            "! h264parse name=parser config-interval=-1 ! "+rtp_pipeline(pt))
 
 class LatestFrame:
     def __init__(self,runtime,sid,width,height,fps):
