@@ -325,6 +325,7 @@ const MAX_TIME_SCALE := 365
 # Age acceleration is not a physiological reproduction acceleration beyond 30x.
 const MAX_REPRODUCTION_SCALE := 30.0
 var age_credit: float = 0.0
+var reproduction_credit:float=0.0
 var time_scale: int = 1:
 	set(value):
 		if value>=1 and value<=MAX_TIME_SCALE:
@@ -347,6 +348,7 @@ func reset(seed_value: int) -> void:
 	clock = 0.0
 	accumulator = 0.0
 	age_credit = 0.0
+	reproduction_credit=0.0
 	pairs.clear()
 	broods.clear()
 	lineage.clear()
@@ -625,12 +627,15 @@ func tick(sim, dt: float) -> void:
 		var portion:=minf(remaining,1.0-accumulator)
 		accumulator+=portion
 		age_credit+=portion*float(time_scale)
+		reproduction_credit+=portion*minf(float(time_scale),MAX_REPRODUCTION_SCALE)
 		remaining-=portion
 		if accumulator>=1.0:
 			var biological_seconds:=age_credit
+			var reproductive_seconds:=reproduction_credit
 			accumulator=0.0
 			age_credit=0.0
-			step(sim,biological_seconds)
+			reproduction_credit=0.0
+			step(sim,biological_seconds,reproductive_seconds)
 		else:
 			break
 
@@ -676,10 +681,11 @@ func death_reason(c: Dictionary,old: bool,eco) -> String:
 		return "water_quality"
 	return "health"
 
-func step(sim, biological_seconds: float=1.0) -> void:
+func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) -> void:
 	if mode == "view" or not is_finite(biological_seconds) or biological_seconds<=0.0:
 		return
 	clock += 1.0
+	var gestation_seconds:=minf(biological_seconds,MAX_REPRODUCTION_SCALE) if reproductive_seconds<0.0 else clampf(reproductive_seconds,0.0,MAX_REPRODUCTION_SCALE)
 	var by_id: Dictionary = {}
 	var dead: Array[String] = []
 	var groups: Dictionary = {}
@@ -719,7 +725,7 @@ func step(sim, biological_seconds: float=1.0) -> void:
 		c.energy = clampf(float(c.energy)+(0.65 if c.resting or passive or c.action=="combat_rest" else (-0.32 if c.action in ["escape","pursuit","defend","intervene","combat_retreat"] else (0.12 if mode=="pet" and c.action in ["cruise","territory","courtship","follow","combat_rest"] else -0.04))),0.0,100.0)
 		if float(c.satiety)<12.0 or float(c.stress)>85.0:
 			Health.injury(c,"starvation" if float(c.satiety)<12.0 else "stress",0.002 if mode=="natural" else 0.15,0.0 if natural_death and not c.protected else 1.0)
-		elif float(c.satiety)>60.0 and not bool(c.get("environment_risk",false)) and float(c.get("illness",0.0))<=0.0 and float(c.get("parasite_load",0.0))<0.15 and not bool(c.get("fatal_air_deprivation",false)):
+		elif float(c.satiety)>60.0 and (not sim.ecology.environment_enabled or not bool(c.get("environment_risk",false))) and not bool(c.get("air_risk",false)) and float(c.get("illness",0.0))<=0.0 and float(c.get("parasite_load",0.0))<0.15 and not bool(c.get("fatal_air_deprivation",false)):
 			Health.heal(c,0.18 if mode=="pet" else 0.015)
 		Health.decay(c,1.0)
 		if float(c.satiety)<20.0 and clock-float(c.last_life_event)>60.0:
@@ -779,7 +785,7 @@ func step(sim, biological_seconds: float=1.0) -> void:
 			brood.pos = carrier.pos
 		var ready_to_birth: bool=clock>=float(brood.due)
 		if brood.has("remaining_biological"):
-			brood.remaining_biological=maxf(0.0,float(brood.remaining_biological)-minf(biological_seconds,MAX_REPRODUCTION_SCALE))
+			brood.remaining_biological=maxf(0.0,float(brood.remaining_biological)-gestation_seconds)
 			# Estimated simulation-clock due time, not an absolute wall timestamp.
 			brood.due=clock+float(brood.remaining_biological)/minf(float(time_scale),MAX_REPRODUCTION_SCALE)
 			ready_to_birth=float(brood.remaining_biological)<=0.0
