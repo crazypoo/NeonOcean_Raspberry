@@ -45,7 +45,7 @@ jobs:
           set -euxo pipefail
           GODOT=/tmp/neon-godot/Godot_v4.3-stable_linux.arm64
           for backend in 0 1; do
-            for test in performance_test sim_pipeline_test life_test life_clock_soak_test ecology_activity_test ecobalance_test regional_environment_test persistence_test master_regional_matrix; do
+            for test in performance_test sim_pipeline_test life_test life_clock_soak_test ecology_activity_test ecobalance_test regional_environment_test persistence_test resource_profiles_v2_test master_regional_matrix; do
               log="evidence/${test}-backend-${backend}.log"
               NEONOCEAN_NATIVE="$backend" NEONOCEAN_REQUIRE_NATIVE="$backend" timeout 600s "$GODOT" --headless --path godot --script "res://tests/$test.gd" 2>&1 | tee "$log"
               if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "$log"; then exit 1; fi
