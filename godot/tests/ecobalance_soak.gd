@@ -4,11 +4,36 @@ extends SceneTree
 const Sim=preload("res://core/ocean_simulation.gd")
 const Scenes=preload("res://core/scene_engine.gd")
 const Persistence=preload("res://core/persistence.gd")
+const Snapshot=preload("res://core/world_snapshot.gd")
 var failed:=false
 func check(ok: bool,label: String) -> void:
 	if not ok:
 		failed=true
 		push_error(label)
+# Re-read the actual SQLite head, not an in-memory serialization. The
+# candidate remains detached; no live world or ledger is reset to pass a gate.
+func verify_durable_ledger(sim,persistence) -> void:
+	var raw:Dictionary=persistence.read_candidate()
+	if raw.has("error") or not raw.get("data") is Dictionary:
+		check(false,"durable six-pool checkpoint missing")
+		return
+	var candidate=Snapshot.prepare(sim,raw.data)
+	if candidate==null:
+		check(false,"durable six-pool checkpoint cannot restore")
+		return
+	var live=sim.ecology.balance
+	var restored=candidate.ecology.balance
+	for pair in [[live.body_shadow.snapshot(),restored.body_shadow.snapshot()],[live.material.snapshot(),restored.material.snapshot()],[live.ledger.snapshot(),restored.ledger.snapshot()]]:
+		var left:Dictionary=pair[0]
+		var right:Dictionary=pair[1]
+		check(left.size()==right.size(),"restored ledger key count")
+		for key in left:
+			check(right.has(key) and absf(float(left[key])-float(right.get(key,INF)))<=maxf(1e-8,absf(float(left[key]))*1e-12),"restored ledger counter "+str(key))
+	var gate:Dictionary=restored.six_pool_gate(candidate.creatures,candidate.ecology.nutrients,candidate.ecology.waste_total())
+	check(bool(gate.passed),"restored strict six-pool gate "+JSON.stringify(gate))
+	var expected:Dictionary=live.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
+	for key in ["opening","input","output","current","residual"]:
+		check(absf(float(gate[key])-float(expected[key]))<=maxf(1e-8,absf(float(expected[key]))*1e-12),"restored strict gate "+key)
 func _initialize() -> void:
 	var days:=7
 	var boundary:="open"
@@ -71,6 +96,9 @@ func _initialize() -> void:
 			if failed:
 				break
 		if step%8640==8639:
+			verify_durable_ledger(sim,persistence)
+			if failed:
+				break
 			print(JSON.stringify({"day":int((step+1)/8640),"population":sim.creatures.size(),"species":b.population(sim).size(),"births":sim.life.births,"deaths":sim.life.deaths,"lineage":sim.life.lineage.size(),"immigrants":b.immigrants,"stockImported":b.stock_imported,"stocks":b.stocks,"oxygen":sim.ecology.oxygen,"quality":sim.ecology.quality,"nutrients":sim.ecology.nutrients}))
 	if boundary=="open":
 		check(sim.life.deaths>0,"natural deaths observed")
