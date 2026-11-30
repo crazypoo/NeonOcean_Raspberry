@@ -1,6 +1,9 @@
 extends RefCounted
 ## Artificial life with referenced biological ages for explicitly identified taxa.
 ## Other profiles and simulated genetics are gameplay approximations.
+const StageDiet=preload("res://core/life_stage_diet.gd")
+const AUDITED_REPRESENTATIVES=["neon_fish","shark","dolphin","seal","squid","shrimp","jellyfish","clownfish","seahorse","octopus","krill","crab","hermit_crab","sea_turtle","coral","sea_anemone","starfish","sea_snail","seaweed","phytoplankton","zooplankton","pilot_whale","seagrass","ice_algae","cold_water_coral","kelp","deep_sea_anglerfish","deep_sea_brittle_star","sea_cucumber","sea_urchin","crown_of_thorns","giant_clam","longnose_butterflyfish","indian_ocean_bottlenose","arctic_copepod","antarctic_squid","moon_jelly","common_octopus","tube_worm","marine_diatoms","marine_dinoflagellates"]
+const SOURCE_CONTEXT_AGES=["blue_whale","humpback_whale","orca","sperm_whale"]
 const Health=preload("res://core/health_history.gd")
 const Balance=preload("res://core/ecobalance.gd")
 const MODES := ["view", "pet", "natural"]
@@ -571,7 +574,7 @@ static func life_summary(c:Dictionary,scale:int) -> Dictionary:
 	var age:=float(c.age_seconds)
 	var low:=maxf(0.0,float(p[2])*0.85-age)
 	var high:=maxf(0.0,float(p[2])*1.15-age)
-	return {"stage":growth_stage(c),"ageScale":scale,"reproductionScale":minf(float(scale),MAX_REPRODUCTION_SCALE),"remainingLow":low,"remainingHigh":high,"referenceKind":"representative" if real_profile(c).is_empty() or Balance.REPRESENTATIVE_IDS.has(str(c.spec.id)) else "species_model","dietStage":"juvenile_mixed" if c.spec.id=="green_sea_turtle" and c.stage=="juvenile" else "standard"}
+	return {"stage":growth_stage(c),"ageScale":scale,"reproductionScale":minf(float(scale),MAX_REPRODUCTION_SCALE),"remainingLow":low,"remainingHigh":high,"referenceKind":"representative" if real_profile(c).is_empty() or AUDITED_REPRESENTATIVES.has(str(c.spec.id)) else "species_model","dietStage":"juvenile_mixed" if StageDiet.immature(c) and StageDiet.JUVENILE_STOCKS.has(c.spec.id) else "standard","ageEvidence":"source_context" if SOURCE_CONTEXT_AGES.has(c.spec.id) else "game_approximation","dietEvidence":"stage_proxy" if StageDiet.immature(c) and StageDiet.JUVENILE_STOCKS.has(c.spec.id) else "adult_proxy" if StageDiet.immature(c) else "standard","temperatureEvidence":"game_approximation"}
 
 static func size_factor(c: Dictionary) -> float:
 	var p := profile(c)
