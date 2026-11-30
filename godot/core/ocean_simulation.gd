@@ -456,6 +456,12 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 				break
 		if selected.is_empty():
 			return {"ok":false,"error":"not_found"}
+		if cmd.favorite and not bool(selected.get("favorite",false)):
+			var count:=0
+			for row in life.lineage.values():
+				count+=int(bool(row.get("favorite",false)))
+			if count>=100:
+				return {"ok":false,"error":"favorite_capacity"}
 		selected.companion_name=name
 		selected.favorite=cmd.favorite
 		selected.protected=cmd.protected
