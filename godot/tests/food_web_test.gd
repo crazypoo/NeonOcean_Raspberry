@@ -24,6 +24,15 @@ func _initialize() -> void:
 	check(not Web.allows({"id":"crown_of_thorns"},{"id":"cold_water_coral"}),"no cold-water coral diet for crown-of-thorns")
 	check(not Web.allows({"id":"sperm_whale"},{"id":"powder_blue_tang"}),"no shallow reef specialist prey for sperm whale")
 	check(Web.allows({"id":"crown_of_thorns"},{"id":"coral"}),"tropical coral diet retained")
+	# Explicitly adjudicated polar/reef conflicts stay excluded in every
+	# habitat policy; positive controls keep native polar feeding intact.
+	for predator in ["greenland_shark","beluga","narwhal","emperor_penguin","adelie_penguin","chinstrap_penguin","gentoo_penguin","leopard_seal","southern_elephant_seal"]:
+		for prey in ["seychelles_anemonefish","powder_blue_tang","regal_angelfish","moorish_idol","humphead_wrasse","longnose_butterflyfish","queen_angelfish","stoplight_parrotfish"]:
+			check(not Web.allows({"id":predator},{"id":prey}),"polar reef exclusion "+predator+"/"+prey)
+	check(Web.allows({"id":"beluga"},{"id":"arctic_cod"}),"beluga Arctic prey retained")
+	check(Web.allows({"id":"narwhal"},{"id":"arctic_cod"}),"narwhal Arctic prey retained")
+	check(Web.allows({"id":"greenland_shark"},{"id":"atlantic_cod"}),"Greenland shark fish prey retained")
+	check(Web.allows({"id":"emperor_penguin"},{"id":"antarctic_krill"}),"penguin Antarctic prey retained")
 	check(Web.allows({"id":"humphead_wrasse"},{"id":"crown_of_thorns"}) and Web.region_pair("indian_reef",{"id":"humphead_wrasse"},{"id":"crown_of_thorns"}),"reef predator edge and regional membership")
 	var leopard:=create(sim,"leopard_seal",Vector2(500,300))
 	var penguin:=create(sim,"emperor_penguin",Vector2(510,300))
