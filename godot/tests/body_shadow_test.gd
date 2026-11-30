@@ -36,6 +36,12 @@ func _initialize() -> void:
 	# independent five-pool and body residuals must both be zero.
 	var eco=Eco.new()
 	eco.reset()
+	eco.balance.set_flags(20)
+	ok=ok and eco.balance.flags()==20 and eco.balance.boundary_mode(eco)=="semi_open" and not eco.balance.migration_enabled
+	eco.balance.set_flags(4)
+	ok=ok and eco.balance.boundary_mode(eco)=="closed"
+	eco.balance.set_flags(5)
+	ok=ok and eco.balance.boundary_mode(eco)=="open"
 	var actual:Dictionary={"spec":{"id":"neon_fish","shape":"fish"},"stage":"juvenile","genome":{"size":1.0},"structural_mass":0.35,"body_growth_target":1.0,"digest":0.0,"digest_mass":0.0,"gut_waste":0.0,"pos":Vector2(640,320),"uuid":"fixture"}
 	eco.balance.body_shadow.add("founders",0.35)
 	eco.balance.feed(actual,1.0,true,eco)

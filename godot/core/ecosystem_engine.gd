@@ -506,7 +506,7 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 		captures+=1
 		if combat.is_large_encounter(predator,prey):
 			combat.record_strike(sim,predator,prey,members.size(),clock)
-		sim.life.emit(sim,"creature.eco.capture",predator,"Team!" if members.size()>1 else "Chomp!",{"target":prey.uuid,"cooperative":members.size()>1})
+		sim.life.emit(sim,"creature.eco.capture",predator,"Team!" if members.size()>1 else "Chomp!",{"target":prey.uuid,"cooperative":members.size()>1,"predatorSpecies":predator.spec.id,"preySpecies":prey.spec.id,"edgeKind":FoodWeb.edge_kind(predator.spec,prey.spec)})
 		sim.life.emit(sim,"creature.eco.injury",prey,"Ouch!")
 		if lethal and float(prey.health)<=0.0:
 			sim.life.record_death(sim,prey,"predation")
@@ -582,7 +582,7 @@ func update_social(sim, live: Dictionary) -> void:
 						shrimp.satiety=minf(100.0,float(shrimp.satiety)+1.5)
 				if announce:
 					symbioses+=1
-					sim.life.emit(sim,"creature.eco.symbiosis",a,"Friends",{"partner":b.uuid})
+					sim.life.emit(sim,"creature.eco.symbiosis",a,"Friends",{"partner":b.uuid,"edgeKind":relation})
 	social.decay(clock,live)
 
 func update_water(sim) -> void:

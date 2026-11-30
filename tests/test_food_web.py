@@ -112,6 +112,21 @@ class FoodWebTests(unittest.TestCase):
         self.assertFalse(row["coResident"] or row["policyCandidate"])
         self.assertEqual(row["observedContacts"],1)
         self.assertEqual(validate_request("device",json.dumps(cmd).encode()),cmd)
+    def test_current_interaction_opt_in_and_custom_observation(self):
+        data={"foodWebRevision":1,"bootstrap":{},"world":{"habitat_policy":"free","creatures":[{"spec":{"id":"clownfish"},"health":90},{"spec":{"id":"sea_anemone"},"health":90}],"currentInteractionCandidates":[["clownfish","sea_anemone","mutualism"]]},"life":{"lineage":{"a":{"species_id":"clownfish"},"b":{"species_id":"sea_anemone"},"c":{"species_id":"custom_predator"},"d":{"species_id":"custom_prey"}},"events":[{"type":"creature.eco.symbiosis","uuid":"a","partner":"b","edgeKind":"mutualism"},{"type":"creature.eco.capture","uuid":"c","target":"d","predatorSpecies":"custom_predator","preySpecies":"custom_prey","edgeKind":"predation"}]}}
+        common={"snapshotId":18,"worldId":"legacy","worldEpoch":0}
+        cmd={"op":"food_web_current","offset":0,"limit":20}
+        old=fw.current_query(cmd,data,common)
+        self.assertFalse(any(r["kind"]=="mutualism" for r in old["items"]))
+        new=fw.current_query(dict(cmd,includeInteractions=True),data,common)
+        self.assertTrue(new["includeInteractions"])
+        mutual=next(r for r in new["items"] if r["kind"]=="mutualism")
+        self.assertTrue(mutual["policyCandidate"] and mutual["coResident"])
+        self.assertEqual(mutual["observedContacts"],1)
+        custom=next(r for r in new["items"] if r["target"]=="custom_predator")
+        self.assertFalse(custom["coResident"] or custom["policyCandidate"])
+        self.assertEqual(custom["observedContacts"],1)
+        with self.assertRaises(ValueError): fw.current_query(dict(cmd,includeInteractions=1),data,common)
     def test_read_only_and_validation(self):
         cmd={"op":"food_web","biomeId":"southern_ice","offset":0,"limit":20}
         with TemporaryDirectory() as tmp:

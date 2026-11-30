@@ -90,6 +90,24 @@ static func current_trophic_candidates(sim) -> Dictionary:
 		previous.sort()
 		rows[sid]=previous
 	return rows
+static func current_interaction_candidates(sim) -> Array:
+	var rows:Array=[]
+	if sim.life.mode=="view":
+		return rows
+	for i in range(sim.creatures.size()):
+		var a:Dictionary=sim.creatures[i]
+		for j in range(i+1,sim.creatures.size()):
+			var b:Dictionary=sim.creatures[j]
+			if float(a.health)<=0.0 or float(b.health)<=0.0 or not sim.ecology.runtime_region_pair(a.spec,b.spec):
+				continue
+			var kind:String=sim.ecology.FoodWeb.interaction(a.spec.id,b.spec.id)
+			if (kind in ["mutualism","cleaning"] and sim.ecology.symbiosis_enabled) or (kind=="competition" and sim.ecology.territory_enabled and sim.life.competition>0 and (sim.life.mode!="natural" or sim.ecology.balance.resource_conflict(a.spec,b.spec))):
+				var pair:Array=[a.spec.id,b.spec.id]
+				pair.sort()
+				var row:Array=[pair[0],pair[1],kind]
+				if not rows.has(row):
+					rows.append(row)
+	return rows
 static func capture(sim,scenes) -> Dictionary:
 	var world:=capture_fields(sim,WORLD_FIELDS)
 	# Presentation metadata is derived at capture, never restored into simulation.
@@ -104,6 +122,7 @@ static func capture(sim,scenes) -> Dictionary:
 	world["visuals"]=visuals
 	world["lifeSummaries"]=life_summaries
 	world["currentTrophicCandidates"]=current_trophic_candidates(sim)
+	world["currentInteractionCandidates"]=current_interaction_candidates(sim)
 	world.rng=str(sim.rng.state)
 	world.population_managed=encode(sim.population_managed)
 	world.population_revision=sim.population_revision

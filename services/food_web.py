@@ -118,7 +118,9 @@ def current_query(cmd,data,common):
     Capture events denote recorded attempts/contacts, not confirmed consumption.
     Historical events with missing lineage or unsupported graph edges stay out.
     """
-    if set(cmd) not in ({"op","offset","limit"},{"op","offset","limit","snapshotId","worldId","worldEpoch"}):
+    keys=set(cmd)-{"includeInteractions"}
+    extended=cmd.get("includeInteractions",False)
+    if type(extended) is not bool or keys not in ({"op","offset","limit"},{"op","offset","limit","snapshotId","worldId","worldEpoch"}):
         raise ValueError("current food web request")
     offset,limit=cmd["offset"],cmd["limit"]
     if type(offset) is not int or not 0<=offset<=10000 or type(limit) is not int or not 1<=limit<=20:
@@ -147,11 +149,12 @@ def current_query(cmd,data,common):
     specs={c["spec"]["id"]:c["spec"] for c in world["creatures"] if c.get("health",0)>0}
     runtime=world.get("currentTrophicCandidates")
     rows={}
+    interactions={tuple(x) for x in world.get("currentInteractionCandidates",[]) if isinstance(x,list) and len(x)==3}
     def add(prey,pred,kind,observed=0):
         key=(prey,pred,kind)
         resident=prey in members and pred in members
         # This is a candidate relation, not a promise of stage/health/size eligibility.
-        candidate=resident and (prey in runtime.get(pred,[]) if isinstance(runtime,dict) else prey in allowed and pred in allowed)
+        candidate=resident and ((prey,pred,kind) in interactions if kind in ("mutualism","cleaning","competition") else prey in runtime.get(pred,[]) if isinstance(runtime,dict) else prey in allowed and pred in allowed)
         if resident or observed:
             rows[key]={"source":prey,"target":pred,"kind":kind,"coResident":resident,
                        "policyCandidate":candidate,"observedContacts":observed}
@@ -163,19 +166,43 @@ def current_query(cmd,data,common):
         prey_ids=d["diet"].get(predator,specs[predator].get("trophic",{}).get("prey",[]))
         for prey in sorted(set(prey_ids)&members):
             add(prey,predator,kind(prey,predator))
+    if extended:
+        for kind_name in ("mutualism","cleaning","competition"):
+            for x,y in d[kind_name]:
+                if x in members and y in members:
+                    add(*sorted((x,y)),kind_name)
     lineage=data["life"]["lineage"]
     for event in data["life"]["events"]:
-        if event.get("type")!="creature.eco.capture":
+        event_type=event.get("type")
+        if event_type=="creature.eco.capture":
+            p=lineage.get(event.get("uuid"),{}).get("species_id")
+            q=lineage.get(event.get("target"),{}).get("species_id")
+            # New captures carry immutable species and edge type. Legacy
+            # events may only be classified using a known built-in edge.
+            declared=event.get("edgeKind")
+            if (extended and isinstance(p,str) and isinstance(q,str) and oc.valid_id(p) and oc.valid_id(q) and p!=q and
+                    event.get("predatorSpecies")==p and event.get("preySpecies")==q and declared in ("grazing","filter","predation")):
+                k=(q,p,declared)
+            elif p in d["diet"] and q in d["diet"][p]:
+                k=(q,p,kind(q,p))
+            else:
+                continue
+        elif extended and event_type=="creature.eco.symbiosis":
+            p=lineage.get(event.get("uuid"),{}).get("species_id")
+            q=lineage.get(event.get("partner"),{}).get("species_id")
+            if not isinstance(p,str) or not isinstance(q,str) or not oc.valid_id(p) or not oc.valid_id(q) or p==q:
+                continue
+            pair=sorted((p,q))
+            known=next((name for name in ("mutualism","cleaning") if any(sorted(x)==pair for x in d[name])),None)
+            if not known or event.get("edgeKind",known)!=known:
+                continue
+            k=(*pair,known)
+        else:
             continue
-        p=lineage.get(event.get("uuid"),{}).get("species_id")
-        q=lineage.get(event.get("target"),{}).get("species_id")
-        if p not in d["diet"] or q not in d["diet"][p]:
-            continue
-        k=(q,p,kind(q,p))
         add(*k,observed=rows.get(k,{}).get("observedContacts",0)+1)
     ordered=[rows[k] for k in sorted(rows)]
     return {"available":True,"schemaVersion":1,"revision":3,"graphRevision":d["revision"],
             "sourceBlob":graph_blob(),"worldId":world_id,"worldEpoch":epoch,
             "snapshotId":common["snapshotId"],"policy":policy,"biomeId":biome,
             "speciesIds":sorted(members),"total":len(ordered),"offset":offset,
-            "items":ordered[offset:offset+limit],"model":"snapshot_policy_candidates"}
+            "items":ordered[offset:offset+limit],"model":"snapshot_policy_candidates",**({"includeInteractions":True} if extended else {})}
