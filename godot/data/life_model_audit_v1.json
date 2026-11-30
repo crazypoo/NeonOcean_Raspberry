@@ -53,9 +53,11 @@
         "evidence": "game_approximation",
         "source": null,
         "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
-        "reviewDisposition": "unresolved_proxy",
+        "reviewDisposition": "bounded_group_proxy",
         "numericEvidence": "game_approximation",
-        "modelLimit": "conditional_proxy"
+        "modelLimit": "conditional_proxy",
+        "groupSource": "https://www.fisheries.noaa.gov/west-coast/science-data/frequently-asked-questions-about-ichthyoplankton",
+        "groupNote": "Marine egg-producing forage fish proxy, not an identified freshwater neon tetra."
       }
     },
     "shark": {
@@ -822,9 +824,11 @@
         "evidence": "game_approximation",
         "source": null,
         "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
-        "reviewDisposition": "unresolved_proxy",
+        "reviewDisposition": "bounded_group_proxy",
         "numericEvidence": "game_approximation",
-        "modelLimit": "conditional_proxy"
+        "modelLimit": "conditional_proxy",
+        "groupSource": "https://www.antarctica.gov.au/about-antarctica/animals/krill/",
+        "groupNote": "Antarctic krill reference only; generic krill has no species-specific season."
       }
     },
     "crab": {
@@ -1232,9 +1236,11 @@
         "evidence": "game_approximation",
         "source": null,
         "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
-        "reviewDisposition": "unresolved_proxy",
+        "reviewDisposition": "bounded_group_proxy",
         "numericEvidence": "game_approximation",
-        "modelLimit": "conditional_proxy"
+        "modelLimit": "conditional_proxy",
+        "groupSource": "https://www.wildsingapore.com/wildfacts/mollusca/gastropoda/snaileggs.htm",
+        "groupNote": "Representative egg capsules from marine gastropods; species and reproductive method vary."
       }
     },
     "seaweed": {
@@ -1380,9 +1386,11 @@
         "evidence": "game_approximation",
         "source": null,
         "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
-        "reviewDisposition": "unresolved_proxy",
+        "reviewDisposition": "bounded_group_proxy",
         "numericEvidence": "game_approximation",
-        "modelLimit": "conditional_proxy"
+        "modelLimit": "conditional_proxy",
+        "groupSource": "https://copepods.obs-banyuls.fr/en/generalites_x.php",
+        "groupNote": "Egg-producing copepod proxy; zooplankton includes taxa with different life histories."
       }
     },
     "humpback_whale": {
@@ -3814,9 +3822,11 @@
         "evidence": "game_approximation",
         "source": null,
         "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
-        "reviewDisposition": "unresolved_proxy",
+        "reviewDisposition": "bounded_group_proxy",
         "numericEvidence": "game_approximation",
-        "modelLimit": "blocked_unsupported_habitat"
+        "modelLimit": "blocked_unsupported_habitat",
+        "groupSource": "https://ocean.si.edu/ocean-life/fish/anglerfish-lure-prey-throughout-ocean",
+        "groupNote": "Some deep-sea anglerfish exhibit sexual parasitism; no generalized fusion or unverified deep breeding."
       }
     },
     "deep_sea_brittle_star": {
@@ -4607,9 +4617,11 @@
         "evidence": "game_approximation",
         "source": null,
         "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
-        "reviewDisposition": "unresolved_proxy",
+        "reviewDisposition": "bounded_group_proxy",
         "numericEvidence": "game_approximation",
-        "modelLimit": "conditional_proxy"
+        "modelLimit": "conditional_proxy",
+        "groupSource": "https://www.govinfo.gov/content/pkg/FR-2024-07-25/html/2024-14970.htm",
+        "groupNote": "Giant clam group broadcast spawning; hermaphroditism and synchronized gamete release are not represented by current paired egg proxy."
       }
     },
     "atlantic_mackerel": {
@@ -5102,7 +5114,7 @@
         "sexChange": "protogyny",
         "evidence": "source_context",
         "source": "https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/stoplight-parrotfish/",
-        "note": "Sex change and deep reef spawning; primary males possible; retain simplified social trigger. Numerical model values remain game approximations.",
+        "note": "Sex change and deep reef spawning; primary males possible; retain simplified social trigger. Numerical model values remain game approximations. Primary male pathway is retained; no assertion of monandry.",
         "reviewDisposition": "species_context",
         "numericEvidence": "game_approximation",
         "modelLimit": "conditional_proxy"
@@ -5625,9 +5637,11 @@
         "evidence": "game_approximation",
         "source": null,
         "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
-        "reviewDisposition": "unresolved_proxy",
+        "reviewDisposition": "bounded_group_proxy",
         "numericEvidence": "game_approximation",
-        "modelLimit": "conditional_proxy"
+        "modelLimit": "conditional_proxy",
+        "groupSource": "https://www.animaldiversity.org/accounts/Chaetodontidae/",
+        "groupNote": "Family context for pelagic eggs; longnose representative has no independently verified species schedule."
       }
     },
     "indian_ocean_bottlenose": {
@@ -6067,7 +6081,7 @@
         "sexChange": "age_protandry",
         "evidence": "source_context",
         "source": "https://www.fisheries.noaa.gov/species/atlantic-northern-shrimp",
-        "note": "Age-linked male-to-female transition; not clownfish social hierarchy. Numerical model values remain game approximations.",
+        "note": "Age-linked male-to-female transition; not clownfish social hierarchy. Numerical model values remain game approximations. Founders have staggered model ages/sexes; transition at 4.5 model years, not a measured threshold.",
         "reviewDisposition": "species_context",
         "numericEvidence": "game_approximation",
         "modelLimit": "conditional_proxy"
@@ -6350,9 +6364,11 @@
         "evidence": "game_approximation",
         "source": null,
         "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked.",
-        "reviewDisposition": "unresolved_proxy",
+        "reviewDisposition": "bounded_group_proxy",
         "numericEvidence": "game_approximation",
-        "modelLimit": "conditional_proxy"
+        "modelLimit": "conditional_proxy",
+        "groupSource": "https://copepods.obs-banyuls.fr/en/generalites_x.php",
+        "groupNote": "Marine copepod egg release or egg sacs; generic Arctic taxon and dormancy timing unspecified."
       }
     },
     "weddell_seal": {

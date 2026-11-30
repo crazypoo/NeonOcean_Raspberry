@@ -527,15 +527,17 @@ func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, gener
 					females+=int(row.sex=="female")
 			if males!=females:
 				sex="male" if males<females else "female"
-	if is_protandrous(c) or c.spec.id=="northern_shrimp":
+	if is_protandrous(c) or (c.spec.id=="northern_shrimp" and not parents.is_empty()):
 		sex = "male"
-	elif is_protogynous(c) and not parents.is_empty():
+	elif is_protogynous(c) and c.spec.id!="stoplight_parrotfish" and not parents.is_empty():
 		sex="female"
 	var child := not parents.is_empty()
 	c.uuid = uid
 	c.sex = sex
 	p=profile(c)
 	c.age_seconds = 0.0 if child else float(p[1])*1.25
+	if c.spec.id=="northern_shrimp" and not child and sex=="female":
+		c.age_seconds=maxf(float(c.age_seconds),4.5*YEAR_SECONDS)
 	c.stage = "juvenile" if child else "adult"
 	c.growth_phase=growth_stage(c)
 	c.health = 100.0
@@ -888,10 +890,10 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 	for sid in groups:
 		var members: Array = groups[sid]
 		# Northern shrimp mature as males, then transition by age rather than
-		# the absence of a dominant female. Three years is a game proxy.
+		# the absence of a dominant female. 4.5 years is a game proxy.
 		if sid=="northern_shrimp":
 			for c in members:
-				if c.sex=="male" and c.stage=="adult" and float(c.age_seconds)>=3.0*YEAR_SECONDS and not c.brooding and c.partner_uuid=="" and conception_condition(c):
+				if c.sex=="male" and c.stage=="adult" and float(c.age_seconds)>=4.5*YEAR_SECONDS and not c.brooding and c.partner_uuid=="" and conception_condition(c):
 					c.sex="female"
 					lineage[c.uuid].sex="female"
 					c.cooldown_until=maxf(float(c.cooldown_until),clock+86400.0)

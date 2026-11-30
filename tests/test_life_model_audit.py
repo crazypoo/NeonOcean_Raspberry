@@ -94,6 +94,8 @@ class LifeModelAuditTests(unittest.TestCase):
         entries=self.audit["entries"]
         context=json.loads(re.search(r"const REPRODUCTION_SOURCE_CONTEXT=(\[[^\n]+\])",self.life).group(1))
         self.assertEqual(set(context),{k for k,v in entries.items() if v["reproduction"]["evidence"]=="source_context"})
+        self.assertEqual(len(entries),120)
+        self.assertFalse(any(v["reproduction"]["reviewDisposition"]=="unresolved_proxy" for v in entries.values()))
         for sid,row in entries.items():
             r=row["reproduction"]
             self.assertIn(r["reviewDisposition"],("species_context","bounded_group_proxy","unresolved_proxy"))
