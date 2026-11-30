@@ -46,14 +46,11 @@ class Device(Scenes):
         if op=="diagnostics":
             from deployment.diagnostics import collect
             result=collect()
-            runtime=os.getenv("NEONOCEAN_RUNTIME_DIR")
-            if runtime:
-                try:
-                    path=Path(runtime)/"health.json"
-                    if path.stat().st_size<=8192:
-                        result["engine"]=json.loads(path.read_text())
-                except (OSError,ValueError):
-                    pass
+            # Legacy readers receive only the documented numeric subset, not
+            # arbitrary health JSON (which may contain custom scene identifiers).
+            performance=result.get("performance",{})
+            if performance.get("stale") is False:
+                result["engine"]={k:performance[k] for k in ("fps","memoryBytes","savedAt","saveErrors","saveDurationMs","timestamp") if k in performance}
             return result
         context=self.worlds.context() if self.worlds is not None else {}
         if context and os.getenv("NEONOCEAN_WORLD_ID",context["worldId"])!=context["worldId"]:
