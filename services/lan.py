@@ -20,6 +20,7 @@ import uuid
 from collections import OrderedDict
 from pathlib import Path
 from .neonpack import strict_json
+from .liveview_wire import validate as validate_live
 
 DEVICE_OPS=frozenset(("info","status","diagnostics","creatures","individual","lineage","companions","events","territories","relations","ocean_catalog","ocean_biomes","ocean_biome","food_web","food_web_extended","food_web_current","bootstrap_status","world_list"))
 SCENE_OPS=frozenset(("list","get","export","population_catalog","population_list","population_receipt","bootstrap_preview","world_preview","world_setting"))
@@ -54,9 +55,7 @@ def validate_request(endpoint,raw):
     # Also rejects overflowing exponential literals, e.g. 1e9999.
     json.dumps(command,allow_nan=False)
     if endpoint=="live":
-        if command != {"op":"capabilities","version":1} or type(command.get("version")) is not int:
-            raise ValueError("unsupported live command")
-        return command
+        return validate_live(command)
     if endpoint=="settings":
         if not isinstance(command,dict) or set(command) not in ({"kind"},{"kind","frame"}):
             raise ValueError("settings envelope")
@@ -277,6 +276,9 @@ class LAN:
                     if len(raw)!=length:
                         raise ValueError("short body")
                     cmd=parse_chunk(raw) if endpoint=="resource-data" else validate_request(endpoint,raw)
+                    if endpoint=="live" and cmd["op"]!="capabilities":
+                        cmd["_remote"]=self.client_address[0]
+                        cmd["_local"]=self.connection.getsockname()[0]
                     result=owner.dispatch(token,endpoint,cmd)
                     body=json.dumps(result,separators=(",",":"),allow_nan=False).encode()
                     if len(body)>MAX_REPLY:
