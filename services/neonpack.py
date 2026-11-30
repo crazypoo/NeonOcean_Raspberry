@@ -16,9 +16,9 @@ MAX_REGISTRY = 512 * 1024
 MAX_SPECIES = 64
 MAX_VERSIONS = 4
 ENGINE = (2, 0, 0)
-V2_FIELDS = frozenset(("lifecycle","reproduction","behavior","physiology"))
+V2_FIELDS = frozenset(("lifecycle","reproduction","behavior","physiology","genetics","social","migration","substrate","metabolism"))
 CAPABILITIES = {"revision":1,"packSchemas":[1,2],"maxArchive":MAX_PACK,"maxVersions":MAX_VERSIONS,
-                "features":["creature","scene","appearance","regionalHabitat","regionalFoodWeb","authoredLifecycle","authoredReproduction","authoredBehavior","authoredDiveInterval","verifiedDigest","shadowedResources"]}
+                "features":["creature","scene","appearance","regionalHabitat","regionalFoodWeb","authoredLifecycle","authoredReproduction","authoredBehavior","authoredDiveInterval","authoredGenetics","authoredSocial","authoredLocalMigration","authoredSubstrate","authoredMetabolism","verifiedDigest","shadowedResources"]}
 from .scene_schema import validate_scene, PRESETS
 LEGACY_SHAPES = frozenset(("fish", "shark", "orca", "whale", "dolphin", "seal", "squid", "shrimp", "jelly"))
 BUILTINS = frozenset(["neon_fish","shark","orca","blue_whale","dolphin","seal","squid","shrimp","jellyfish","clownfish","seahorse","octopus","krill","crab","hermit_crab","sea_turtle","coral","sea_anemone","starfish","sea_snail","seaweed","phytoplankton","zooplankton","humpback_whale","pilot_whale","sperm_whale","giant_pacific_octopus","hawaiian_monk_seal","pacific_bluefin_tuna","japanese_spider_crab","atlantic_cod","atlantic_herring","north_atlantic_right_whale","atlantic_goliath_grouper","queen_conch","indian_ocean_humpback_dolphin","seychelles_anemonefish","seagrass","beluga","bowhead_whale","greenland_shark","arctic_cod","ringed_seal","ice_algae","leopard_seal","antarctic_silverfish","antarctic_krill","giant_squid","cold_water_coral","kelp","sea_otter","wolf_eel","american_lobster","dugong","west_indian_ocean_coelacanth","reef_manta_ray","whale_shark","narwhal","walrus","emperor_penguin","adelie_penguin","crabeater_seal","deep_sea_anglerfish","deep_sea_brittle_star","sea_cucumber","sea_urchin","garibaldi","california_sheephead","pacific_halibut","chum_salmon","pacific_sardine","black_rockfish","california_sea_lion","pacific_white_sided_dolphin","crown_of_thorns","giant_clam","atlantic_mackerel","haddock","european_hake","atlantic_bluefin_tuna","harbor_porpoise","gray_seal","queen_angelfish","stoplight_parrotfish","caribbean_spiny_lobster","atlantic_sea_scallop","powder_blue_tang","regal_angelfish","moorish_idol","humphead_wrasse","giant_trevally","indian_mackerel","longnose_butterflyfish","indian_ocean_bottlenose","tiger_shark","giant_tiger_prawn","shorthorn_sculpin","arctic_char","capelin","northern_shrimp","bearded_seal","harp_seal","hooded_seal","arctic_copepod","weddell_seal","southern_elephant_seal","chinstrap_penguin","gentoo_penguin","antarctic_toothfish","mackerel_icefish","crystal_krill","antarctic_squid","green_sea_turtle","hawksbill_turtle","oceanic_manta","moon_jelly","common_octopus","tube_worm","marine_diatoms","marine_dinoflagellates"])
@@ -121,6 +121,34 @@ def validate_v2_profiles(spec):
         p=spec["physiology"]
         exact(p,("diveSeconds",))
         require(spec["shape"] in ("orca","whale","dolphin","seal","turtle","humpback","pilot","sperm") and number(p["diveSeconds"],10,600), "invalid air-breather dive interval")
+
+    if "genetics" in spec:
+        p=spec["genetics"]
+        exact(p,("mutationRate","mutationStrength","protogyny"))
+        require(number(p["mutationRate"],0,0.25) and number(p["mutationStrength"],0.25,1) and type(p["protogyny"]) is bool, "invalid authored genetics")
+        if p["protogyny"]:
+            rep=spec.get("reproduction",{})
+            require(rep.get("kind")=="egg" and rep.get("protandry") is False and spec["shape"]=="fish", "invalid protogyny")
+    if "social" in spec:
+        p=spec["social"]
+        exact(p,("mutualists","cooperativeHunt"))
+        peers=p["mutualists"]
+        require(isinstance(peers,list) and len(peers)<=8 and all(isinstance(x,str) and species_id(x) and x!=spec["id"] for x in peers) and len(set(peers))==len(peers), "invalid authored mutualists")
+        require(type(p["cooperativeHunt"]) is bool and (not p["cooperativeHunt"] or (spec.get("trophic",{}).get("role")=="consumer" and bool(spec.get("trophic",{}).get("prey")) and spec["school"])), "cooperative hunting requires schooling consumer with prey")
+        require(not set(peers)&set(spec.get("trophic",{}).get("prey",[])), "mutualist cannot be prey")
+    if "migration" in spec:
+        p=spec["migration"]
+        exact(p,("localSeasonal",))
+        require(type(p["localSeasonal"]) is bool and (not p["localSeasonal"] or (spec["shape"] in ("fish","shark","orca","whale","dolphin","seal","turtle","humpback","pilot","sperm") and "habitat" in spec)), "local seasonal migration requires mobile regional species")
+    if "substrate" in spec:
+        p=spec["substrate"]
+        exact(p,("kind","growthFactor","lightRequired"))
+        require(p["kind"] in ("reef","grass","algae") and number(p["growthFactor"],0.25,2) and type(p["lightRequired"]) is bool and "habitat" in spec, "invalid authored substrate")
+        require((p["kind"]=="reef" and spec["shape"]=="coral") or (p["kind"] in ("grass","algae") and spec["shape"]=="seaweed" and p["lightRequired"]), "substrate incompatible with shape")
+    if "metabolism" in spec:
+        p=spec["metabolism"]
+        exact(p,("rateFactor","assimilation","excretionSeconds"))
+        require(spec["shape"] not in ("phyto","seaweed","zoo","krill") and number(p["rateFactor"],0.5,2) and number(p["assimilation"],0.25,0.85) and number(p["excretionSeconds"],30,600), "invalid authored metabolism")
 
 def validate_spec(spec, expected):
     required={"id", "shape", "color", "scale", "speed", "food", "count", "school", "min_y", "max_y"}
@@ -230,6 +258,8 @@ def verify_pack(path, public_key, creator_public_key=None):
         else:
             spec = validate_spec(strict_json(payload), sid)
             require(not (V2_FIELDS & set(spec)) or manifest["schemaVersion"]==2, "authored profiles require V2")
+            if "social" in spec:
+                require(all(x in BUILTINS or x in deps for x in spec["social"]["mutualists"]), "custom mutualist dependency not declared")
             if "trophic" in spec:
                 require(version(manifest["minEngineVersion"]) >= (1,5,0), "regional food web requires engine 1.5.0")
                 require(all(x in BUILTINS or x in deps for x in spec["trophic"]["prey"]),"custom prey dependency not declared")
