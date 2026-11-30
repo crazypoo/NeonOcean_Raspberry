@@ -3,7 +3,7 @@ from unittest.mock import patch
 from pathlib import Path
 from types import SimpleNamespace
 from services.liveview_h264 import (minimum_level,default_level,parse_profile_level,
-    profile_level_id,choose_codec,valid_actual_level)
+    profile_level_id,choose_codec,valid_actual_level,checked_probe_id)
 from services.liveview_wire import offer_codecs,answer_codec,LiveWireError
 from services.liveview_capture import encoder_caps,pipeline_description,profile
 from deployment.probe_liveview_encoder import probe
@@ -71,3 +71,43 @@ class LevelTests(unittest.TestCase):
                 result=probe("v4l2",name)
                 self.assertTrue(result["hardwareEncodingVerified"])
                 self.assertEqual(result["actualLevel"],"3.1")
+
+    def test_answer_rejects_missing_or_wrong_sps_and_mode_separately(self):
+        answer=OFFER.replace("recvonly","sendonly").replace("actpass","active")
+        for invalid,reason in (
+            (answer.replace(";profile-level-id=42e01f",""),"live_answer_level_missing"),
+            (answer.replace("42e01f","64001f"),"live_answer_level_invalid"),
+            (answer.replace("packetization-mode=1","packetization-mode=0"),"live_answer_packetization_invalid")):
+            with self.assertRaisesRegex(LiveWireError,reason):
+                answer_codec(invalid,102)
+        measured=answer.replace("42e01f","42c00c")
+        self.assertEqual(answer_codec(measured,102).level,"1.2")
+
+    def test_sps_evidence_must_be_measured_and_compatible(self):
+        self.assertEqual(checked_probe_id({"encoded":True,"profileLevelId":"42c00c"},"1.2","3.1"),("42c00c","1.2"))
+        self.assertEqual(checked_probe_id({"encoded":True,"profileLevelId":"42e01f"},"2.2","3.1"),("42e01f","3.1"))
+        for evidence in ({"encoded":False,"profileLevelId":"42e01f"},{"encoded":True},
+                         {"encoded":True,"profileLevelId":"64001f"},{"encoded":True,"profileLevelId":"42c00a"},
+                         {"encoded":True,"profileLevelId":"42c028"}):
+            with self.assertRaises(ValueError):
+                checked_probe_id(evidence,"1.2","3.1")
+
+    def test_software_sps_fast_probe_keeps_original_caps(self):
+        _,caps=encoder_caps("software",320,180,5,300)
+        def fake_run(argv,**kwargs):
+            self.assertIn(caps,argv)
+            self.assertNotIn("level=",caps)
+            self.assertIn("num-buffers=12",argv)
+            self.assertIn("is-live=false",argv)
+            self.assertEqual(kwargs["timeout"],5)
+            raw=b"\x00\x00\x01\x67\x42\xc0\x0c\xaa"+b"\x00\x00\x01\x68\xaa"+(b"\x00\x00\x01\x65\xaa")*3+(b"\x00\x00\x01\x41\xaa")*9
+            dest=next(x.split("=",1)[1] for x in argv if x.startswith("location="))
+            Path(dest).write_bytes(raw)
+            return SimpleNamespace(returncode=0)
+        with patch("deployment.probe_liveview_encoder.shutil.which",return_value="/usr/bin/gst-launch-1.0"), patch("deployment.probe_liveview_encoder.subprocess.run",side_effect=fake_run):
+            result=probe("software","low",realtime=False)
+            self.assertTrue(result["encoded"])
+            self.assertEqual(result["profileLevelId"],"42c00c")
+            self.assertFalse(result["hardwareEncodingVerified"])
+        with self.assertRaises(ValueError):
+            probe("v4l2","low",realtime=False)
