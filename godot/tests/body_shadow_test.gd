@@ -110,6 +110,24 @@ func _initialize() -> void:
 		quit(1)
 		return
 	sim.life.set_mode("natural")
+	# Immigrants are entered directly as external body inflow, never as
+	# founder mass that must subsequently be subtracted or clamped.
+	var founder_before:float=float(sim.ecology.balance.body_shadow.values.founders)
+	var immigrant_before:float=float(sim.ecology.balance.body_shadow.values.immigration)
+	var immigrant:Dictionary=sim._spawn_individual(sim.bundled_region_specs["neon_fish"],Vector2(600,320),1.0,[],{},0,false,true)
+	ok=ok and not immigrant.is_empty()
+	if not immigrant.is_empty():
+		var immigrant_mass:float=Balance.structural_mass(immigrant)
+		ok=ok and immigrant_mass>0.0
+		ok=ok and is_equal_approx(float(sim.ecology.balance.body_shadow.values.founders),founder_before)
+		ok=ok and is_equal_approx(float(sim.ecology.balance.body_shadow.values.immigration)-immigrant_before,immigrant_mass)
+		var arrival_gate:Dictionary=sim.ecology.balance.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
+		ok=ok and arrival_gate.passed
+		# Invalid mixed birth/immigration origin cannot change the ledger.
+		var before_invalid_origin:Dictionary=sim.ecology.balance.body_shadow.snapshot()
+		var before_invalid_count:int=sim.creatures.size()
+		var invalid_origin:Dictionary=sim._register_individual(immigrant.spec,immigrant.pos,1.0,[immigrant.uuid],immigrant.genome,1,true)
+		ok=ok and invalid_origin.is_empty() and sim.creatures.size()==before_invalid_count and sim.ecology.balance.body_shadow.snapshot()==before_invalid_origin
 	var prey:Dictionary=sim._spawn_individual(sim.bundled_region_specs["neon_fish"],Vector2(640,320),1.0)
 	var pred:Dictionary=sim._spawn_individual(sim.bundled_region_specs["shark"],Vector2(660,320),1.0)
 	if prey.is_empty() or pred.is_empty():
