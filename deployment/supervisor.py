@@ -29,6 +29,7 @@ def trial_snapshot_ready(world, release_root, sample, started_wall, active_id):
         return False
     old_head=0
     old_clock=None
+    old_mode=None
     if record.get("existed"):
         backup=Path(release_root)/"trial-worlds"/(active_id+".sqlite3")
         with closing(sqlite3.connect(backup.resolve().as_uri()+"?mode=ro",uri=True)) as db:
@@ -37,9 +38,19 @@ def trial_snapshot_ready(world, release_root, sample, started_wall, active_id):
             if row:
                 old_head=row[0]
                 if hashlib.sha256(row[1]).hexdigest()!=row[2]: return False
-                old_clock=json.loads(row[1])["life"]["clock"]
+                old_life=json.loads(row[1])["life"]
+                old_clock=old_life["clock"]
+                old_mode=old_life.get("mode")
     if sample.get("worldInitialized") is False:
-        return old_head==0
+        if old_head or sample.get("saveErrors")!=0:
+            return False
+        # A healthy empty-world heartbeat cannot override a durable snapshot,
+        # including a corrupt head that WorldStore.load() might skip.
+        database=Path(world)/"world.sqlite3"
+        if not database.exists():
+            return not record.get("existed")
+        with closing(sqlite3.connect(database.resolve().as_uri()+"?mode=ro",uri=True,timeout=.08)) as db:
+            return db.execute("SELECT 1 FROM snapshots LIMIT 1").fetchone() is None
     if sample.get("worldInitialized") is not True or sample.get("saveErrors")!=0:
         return False
     store=WorldStore(world,readonly=True)
@@ -50,10 +61,11 @@ def trial_snapshot_ready(world, release_root, sample, started_wall, active_id):
         data=current["data"]
         life=data["life"]
         clock=life.get("clock")
-        if not isinstance(clock,(int,float)) or not math.isfinite(clock) or (old_clock is not None and clock<old_clock):
+        if type(clock) not in (int,float) or not math.isfinite(clock) or (old_clock is not None and clock<old_clock):
             return False
         # No accidental bootstrap/mode change, missing balance or corrupt water.
-        if life.get("mode")!=sample.get("lifeMode") or not isinstance(data.get("balance"),dict):
+        if (life.get("mode")!=sample.get("lifeMode") or (old_mode is not None and life.get("mode")!=old_mode)
+                or not isinstance(data.get("balance"),dict)):
             return False
         stocks=data["balance"].get("stocks")
         if not isinstance(stocks,dict) or not stocks or any(type(v) not in (int,float) or not math.isfinite(v) or v<0 for v in stocks.values()):
