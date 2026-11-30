@@ -1,0 +1,2766 @@
+{
+  "schemaVersion": 1,
+  "note": "Runtime profile projection, not species-specific observed tolerances; depth in meters is derived from selected biome and activityY. Preferred temperatures are central 60% of modeled interval.",
+  "entries": {
+    "neon_fish": {
+      "temperatureC": [
+        18,
+        29
+      ],
+      "preferredTemperatureC": [
+        20.2,
+        26.8
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        120,
+        570
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "shark": {
+      "temperatureC": [
+        10,
+        30
+      ],
+      "preferredTemperatureC": [
+        14,
+        26
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        240,
+        570
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "orca": {
+      "temperatureC": [
+        -2,
+        28
+      ],
+      "preferredTemperatureC": [
+        4,
+        22
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        55,
+        380
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "blue_whale": {
+      "temperatureC": [
+        -2,
+        27
+      ],
+      "preferredTemperatureC": [
+        3.8000000000000007,
+        21.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        45,
+        280
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "dolphin": {
+      "temperatureC": [
+        8,
+        30
+      ],
+      "preferredTemperatureC": [
+        12.4,
+        25.6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        45,
+        370
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "seal": {
+      "temperatureC": [
+        -2,
+        25
+      ],
+      "preferredTemperatureC": [
+        3.4000000000000004,
+        19.6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        45,
+        490
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "shore",
+      "evidence": "game_approximation"
+    },
+    "squid": {
+      "temperatureC": [
+        3,
+        29
+      ],
+      "preferredTemperatureC": [
+        8.2,
+        23.8
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        180,
+        510
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "shrimp": {
+      "temperatureC": [
+        15,
+        30
+      ],
+      "preferredTemperatureC": [
+        18,
+        27
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        590,
+        660
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "jellyfish": {
+      "temperatureC": [
+        5,
+        29
+      ],
+      "preferredTemperatureC": [
+        9.8,
+        24.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        470
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "clownfish": {
+      "temperatureC": [
+        22,
+        31
+      ],
+      "preferredTemperatureC": [
+        23.8,
+        29.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        360,
+        570
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "seahorse": {
+      "temperatureC": [
+        15,
+        29
+      ],
+      "preferredTemperatureC": [
+        17.8,
+        26.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        400,
+        615
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "octopus": {
+      "temperatureC": [
+        5,
+        29
+      ],
+      "preferredTemperatureC": [
+        9.8,
+        24.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        500,
+        655
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "krill": {
+      "temperatureC": [
+        -2,
+        24
+      ],
+      "preferredTemperatureC": [
+        3.2,
+        18.8
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        130,
+        500
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "crab": {
+      "temperatureC": [
+        8,
+        30
+      ],
+      "preferredTemperatureC": [
+        12.4,
+        25.6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        645,
+        670
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "hermit_crab": {
+      "temperatureC": [
+        15,
+        30
+      ],
+      "preferredTemperatureC": [
+        18,
+        27
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        650,
+        670
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "sea_turtle": {
+      "temperatureC": [
+        18,
+        30
+      ],
+      "preferredTemperatureC": [
+        20.4,
+        27.6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        45,
+        480
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "shore",
+      "evidence": "game_approximation"
+    },
+    "coral": {
+      "temperatureC": [
+        22,
+        30
+      ],
+      "preferredTemperatureC": [
+        23.6,
+        28.4
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        665,
+        665
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "sea_anemone": {
+      "temperatureC": [
+        18,
+        30
+      ],
+      "preferredTemperatureC": [
+        20.4,
+        27.6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        645,
+        645
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "starfish": {
+      "temperatureC": [
+        5,
+        28
+      ],
+      "preferredTemperatureC": [
+        9.600000000000001,
+        23.4
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        650,
+        670
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "sea_snail": {
+      "temperatureC": [
+        10,
+        30
+      ],
+      "preferredTemperatureC": [
+        14,
+        26
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        655,
+        670
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "seaweed": {
+      "temperatureC": [
+        4,
+        29
+      ],
+      "preferredTemperatureC": [
+        9,
+        24
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        675,
+        675
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": true,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "phytoplankton": {
+      "temperatureC": [
+        -2,
+        30
+      ],
+      "preferredTemperatureC": [
+        4.4,
+        23.6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        90,
+        330
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": true,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "zooplankton": {
+      "temperatureC": [
+        -2,
+        30
+      ],
+      "preferredTemperatureC": [
+        4.4,
+        23.6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        120,
+        490
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "humpback_whale": {
+      "temperatureC": [
+        -2,
+        28
+      ],
+      "preferredTemperatureC": [
+        4,
+        22
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        55,
+        400
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "pilot_whale": {
+      "temperatureC": [
+        5,
+        28
+      ],
+      "preferredTemperatureC": [
+        9.600000000000001,
+        23.4
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        75,
+        455
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "sperm_whale": {
+      "temperatureC": [
+        2,
+        28
+      ],
+      "preferredTemperatureC": [
+        7.2,
+        22.8
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        80,
+        570
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "giant_pacific_octopus": {
+      "temperatureC": [
+        5,
+        16
+      ],
+      "preferredTemperatureC": [
+        7.2,
+        13.8
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        460,
+        650
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "hawaiian_monk_seal": {
+      "temperatureC": [
+        19,
+        29
+      ],
+      "preferredTemperatureC": [
+        21,
+        27
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        80,
+        480
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "shore",
+      "evidence": "game_approximation"
+    },
+    "pacific_bluefin_tuna": {
+      "temperatureC": [
+        8,
+        27
+      ],
+      "preferredTemperatureC": [
+        11.8,
+        23.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        100,
+        450
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "japanese_spider_crab": {
+      "temperatureC": [
+        5,
+        18
+      ],
+      "preferredTemperatureC": [
+        7.6,
+        15.4
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        535,
+        655
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "atlantic_cod": {
+      "temperatureC": [
+        2,
+        16
+      ],
+      "preferredTemperatureC": [
+        4.800000000000001,
+        13.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        300,
+        590
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "atlantic_herring": {
+      "temperatureC": [
+        3,
+        18
+      ],
+      "preferredTemperatureC": [
+        6,
+        15
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        120,
+        470
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "north_atlantic_right_whale": {
+      "temperatureC": [
+        3,
+        23
+      ],
+      "preferredTemperatureC": [
+        7,
+        19
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        50,
+        280
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "atlantic_goliath_grouper": {
+      "temperatureC": [
+        20,
+        30
+      ],
+      "preferredTemperatureC": [
+        22,
+        28
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        300,
+        570
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "queen_conch": {
+      "temperatureC": [
+        22,
+        31
+      ],
+      "preferredTemperatureC": [
+        23.8,
+        29.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        570,
+        650
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "indian_ocean_humpback_dolphin": {
+      "temperatureC": [
+        20,
+        31
+      ],
+      "preferredTemperatureC": [
+        22.2,
+        28.8
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        55,
+        410
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "seychelles_anemonefish": {
+      "temperatureC": [
+        23,
+        30
+      ],
+      "preferredTemperatureC": [
+        24.4,
+        28.6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        300,
+        590
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "seagrass": {
+      "temperatureC": [
+        18,
+        32
+      ],
+      "preferredTemperatureC": [
+        20.8,
+        29.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        575,
+        655
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": true,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "beluga": {
+      "temperatureC": [
+        -2,
+        12
+      ],
+      "preferredTemperatureC": [
+        0.8000000000000003,
+        9.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        60,
+        440
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "bowhead_whale": {
+      "temperatureC": [
+        -2,
+        10
+      ],
+      "preferredTemperatureC": [
+        0.40000000000000036,
+        7.6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        50,
+        310
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "greenland_shark": {
+      "temperatureC": [
+        -2,
+        10
+      ],
+      "preferredTemperatureC": [
+        0.40000000000000036,
+        7.6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        350,
+        630
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "arctic_cod": {
+      "temperatureC": [
+        -2,
+        7
+      ],
+      "preferredTemperatureC": [
+        -0.19999999999999996,
+        5.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        160,
+        530
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "ringed_seal": {
+      "temperatureC": [
+        -2,
+        12
+      ],
+      "preferredTemperatureC": [
+        0.8000000000000003,
+        9.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        60,
+        410
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "ice",
+      "evidence": "game_approximation"
+    },
+    "ice_algae": {
+      "temperatureC": [
+        -2,
+        4
+      ],
+      "preferredTemperatureC": [
+        -0.7999999999999998,
+        2.8
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        45,
+        160
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": true,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "leopard_seal": {
+      "temperatureC": [
+        -2,
+        12
+      ],
+      "preferredTemperatureC": [
+        0.8000000000000003,
+        9.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        60,
+        430
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "ice",
+      "evidence": "game_approximation"
+    },
+    "antarctic_silverfish": {
+      "temperatureC": [
+        -2,
+        5
+      ],
+      "preferredTemperatureC": [
+        -0.5999999999999999,
+        3.5999999999999996
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        120,
+        520
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "antarctic_krill": {
+      "temperatureC": [
+        -2,
+        5
+      ],
+      "preferredTemperatureC": [
+        -0.5999999999999999,
+        3.5999999999999996
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        90,
+        500
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "giant_squid": {
+      "temperatureC": [
+        2,
+        16
+      ],
+      "preferredTemperatureC": [
+        4.800000000000001,
+        13.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        360,
+        640
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "cold_water_coral": {
+      "temperatureC": [
+        2,
+        15
+      ],
+      "preferredTemperatureC": [
+        4.6,
+        12.4
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        560,
+        655
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "kelp": {
+      "temperatureC": [
+        4,
+        18
+      ],
+      "preferredTemperatureC": [
+        6.800000000000001,
+        15.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        550,
+        650
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": true,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "sea_otter": {
+      "temperatureC": [
+        2,
+        18
+      ],
+      "preferredTemperatureC": [
+        5.2,
+        14.8
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        55,
+        470
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "wolf_eel": {
+      "temperatureC": [
+        3,
+        17
+      ],
+      "preferredTemperatureC": [
+        5.800000000000001,
+        14.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "american_lobster": {
+      "temperatureC": [
+        0,
+        20
+      ],
+      "preferredTemperatureC": [
+        4,
+        16
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        530,
+        655
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "dugong": {
+      "temperatureC": [
+        20,
+        32
+      ],
+      "preferredTemperatureC": [
+        22.4,
+        29.6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        55,
+        470
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "west_indian_ocean_coelacanth": {
+      "temperatureC": [
+        12,
+        23
+      ],
+      "preferredTemperatureC": [
+        14.2,
+        20.8
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        340,
+        650
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "reef_manta_ray": {
+      "temperatureC": [
+        22,
+        30
+      ],
+      "preferredTemperatureC": [
+        23.6,
+        28.4
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "whale_shark": {
+      "temperatureC": [
+        20,
+        31
+      ],
+      "preferredTemperatureC": [
+        22.2,
+        28.8
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "narwhal": {
+      "temperatureC": [
+        -2,
+        10
+      ],
+      "preferredTemperatureC": [
+        0.40000000000000036,
+        7.6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        55,
+        470
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "walrus": {
+      "temperatureC": [
+        -2,
+        12
+      ],
+      "preferredTemperatureC": [
+        0.8000000000000003,
+        9.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        55,
+        470
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "ice",
+      "evidence": "game_approximation"
+    },
+    "emperor_penguin": {
+      "temperatureC": [
+        -2,
+        6
+      ],
+      "preferredTemperatureC": [
+        -0.3999999999999999,
+        4.4
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        55,
+        470
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "ice",
+      "evidence": "game_approximation"
+    },
+    "adelie_penguin": {
+      "temperatureC": [
+        -2,
+        6
+      ],
+      "preferredTemperatureC": [
+        -0.3999999999999999,
+        4.4
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        55,
+        470
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "shore",
+      "evidence": "game_approximation"
+    },
+    "crabeater_seal": {
+      "temperatureC": [
+        -2,
+        8
+      ],
+      "preferredTemperatureC": [
+        0,
+        6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        55,
+        470
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "ice",
+      "evidence": "game_approximation"
+    },
+    "deep_sea_anglerfish": {
+      "temperatureC": [
+        1,
+        9
+      ],
+      "preferredTemperatureC": [
+        2.6,
+        7.4
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        340,
+        650
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "deep_sea_brittle_star": {
+      "temperatureC": [
+        1,
+        12
+      ],
+      "preferredTemperatureC": [
+        3.2,
+        9.8
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        530,
+        655
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "sea_cucumber": {
+      "temperatureC": [
+        -2,
+        28
+      ],
+      "preferredTemperatureC": [
+        4,
+        22
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        530,
+        655
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "sea_urchin": {
+      "temperatureC": [
+        2,
+        25
+      ],
+      "preferredTemperatureC": [
+        6.6000000000000005,
+        20.4
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        530,
+        655
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "garibaldi": {
+      "temperatureC": [
+        12,
+        23
+      ],
+      "preferredTemperatureC": [
+        14.2,
+        20.8
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "california_sheephead": {
+      "temperatureC": [
+        12,
+        24
+      ],
+      "preferredTemperatureC": [
+        14.4,
+        21.6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "pacific_halibut": {
+      "temperatureC": [
+        2,
+        16
+      ],
+      "preferredTemperatureC": [
+        4.800000000000001,
+        13.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "chum_salmon": {
+      "temperatureC": [
+        2,
+        18
+      ],
+      "preferredTemperatureC": [
+        5.2,
+        14.8
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "pacific_sardine": {
+      "temperatureC": [
+        9,
+        24
+      ],
+      "preferredTemperatureC": [
+        12,
+        21
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "black_rockfish": {
+      "temperatureC": [
+        5,
+        18
+      ],
+      "preferredTemperatureC": [
+        7.6,
+        15.4
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "california_sea_lion": {
+      "temperatureC": [
+        10,
+        25
+      ],
+      "preferredTemperatureC": [
+        13,
+        22
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        55,
+        470
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "shore",
+      "evidence": "game_approximation"
+    },
+    "pacific_white_sided_dolphin": {
+      "temperatureC": [
+        6,
+        21
+      ],
+      "preferredTemperatureC": [
+        9,
+        18
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        55,
+        470
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "crown_of_thorns": {
+      "temperatureC": [
+        23,
+        31
+      ],
+      "preferredTemperatureC": [
+        24.6,
+        29.4
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        530,
+        655
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "giant_clam": {
+      "temperatureC": [
+        23,
+        31
+      ],
+      "preferredTemperatureC": [
+        24.6,
+        29.4
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        530,
+        655
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "atlantic_mackerel": {
+      "temperatureC": [
+        5,
+        20
+      ],
+      "preferredTemperatureC": [
+        8,
+        17
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "haddock": {
+      "temperatureC": [
+        2,
+        15
+      ],
+      "preferredTemperatureC": [
+        4.6,
+        12.4
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "european_hake": {
+      "temperatureC": [
+        6,
+        20
+      ],
+      "preferredTemperatureC": [
+        8.8,
+        17.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "atlantic_bluefin_tuna": {
+      "temperatureC": [
+        8,
+        27
+      ],
+      "preferredTemperatureC": [
+        11.8,
+        23.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "harbor_porpoise": {
+      "temperatureC": [
+        2,
+        20
+      ],
+      "preferredTemperatureC": [
+        5.6,
+        16.4
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        55,
+        470
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "gray_seal": {
+      "temperatureC": [
+        0,
+        18
+      ],
+      "preferredTemperatureC": [
+        3.6,
+        14.4
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        55,
+        470
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "shore",
+      "evidence": "game_approximation"
+    },
+    "queen_angelfish": {
+      "temperatureC": [
+        23,
+        30
+      ],
+      "preferredTemperatureC": [
+        24.4,
+        28.6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "stoplight_parrotfish": {
+      "temperatureC": [
+        23,
+        30
+      ],
+      "preferredTemperatureC": [
+        24.4,
+        28.6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "caribbean_spiny_lobster": {
+      "temperatureC": [
+        22,
+        30
+      ],
+      "preferredTemperatureC": [
+        23.6,
+        28.4
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        530,
+        655
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "atlantic_sea_scallop": {
+      "temperatureC": [
+        2,
+        18
+      ],
+      "preferredTemperatureC": [
+        5.2,
+        14.8
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        530,
+        655
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "powder_blue_tang": {
+      "temperatureC": [
+        24,
+        30
+      ],
+      "preferredTemperatureC": [
+        25.2,
+        28.8
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "regal_angelfish": {
+      "temperatureC": [
+        24,
+        30
+      ],
+      "preferredTemperatureC": [
+        25.2,
+        28.8
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "moorish_idol": {
+      "temperatureC": [
+        23,
+        30
+      ],
+      "preferredTemperatureC": [
+        24.4,
+        28.6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "humphead_wrasse": {
+      "temperatureC": [
+        23,
+        30
+      ],
+      "preferredTemperatureC": [
+        24.4,
+        28.6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "giant_trevally": {
+      "temperatureC": [
+        22,
+        31
+      ],
+      "preferredTemperatureC": [
+        23.8,
+        29.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "indian_mackerel": {
+      "temperatureC": [
+        22,
+        31
+      ],
+      "preferredTemperatureC": [
+        23.8,
+        29.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "longnose_butterflyfish": {
+      "temperatureC": [
+        23,
+        30
+      ],
+      "preferredTemperatureC": [
+        24.4,
+        28.6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "indian_ocean_bottlenose": {
+      "temperatureC": [
+        20,
+        31
+      ],
+      "preferredTemperatureC": [
+        22.2,
+        28.8
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        55,
+        470
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "tiger_shark": {
+      "temperatureC": [
+        20,
+        30
+      ],
+      "preferredTemperatureC": [
+        22,
+        28
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "giant_tiger_prawn": {
+      "temperatureC": [
+        20,
+        32
+      ],
+      "preferredTemperatureC": [
+        22.4,
+        29.6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        530,
+        655
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "shorthorn_sculpin": {
+      "temperatureC": [
+        -2,
+        12
+      ],
+      "preferredTemperatureC": [
+        0.8000000000000003,
+        9.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "arctic_char": {
+      "temperatureC": [
+        -2,
+        12
+      ],
+      "preferredTemperatureC": [
+        0.8000000000000003,
+        9.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "capelin": {
+      "temperatureC": [
+        -2,
+        10
+      ],
+      "preferredTemperatureC": [
+        0.40000000000000036,
+        7.6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "northern_shrimp": {
+      "temperatureC": [
+        -2,
+        10
+      ],
+      "preferredTemperatureC": [
+        0.40000000000000036,
+        7.6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        530,
+        655
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "bearded_seal": {
+      "temperatureC": [
+        -2,
+        8
+      ],
+      "preferredTemperatureC": [
+        0,
+        6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        55,
+        470
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "ice",
+      "evidence": "game_approximation"
+    },
+    "harp_seal": {
+      "temperatureC": [
+        -2,
+        12
+      ],
+      "preferredTemperatureC": [
+        0.8000000000000003,
+        9.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        55,
+        470
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "ice",
+      "evidence": "game_approximation"
+    },
+    "hooded_seal": {
+      "temperatureC": [
+        -2,
+        10
+      ],
+      "preferredTemperatureC": [
+        0.40000000000000036,
+        7.6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        55,
+        470
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "ice",
+      "evidence": "game_approximation"
+    },
+    "arctic_copepod": {
+      "temperatureC": [
+        -2,
+        5
+      ],
+      "preferredTemperatureC": [
+        -0.5999999999999999,
+        3.5999999999999996
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "weddell_seal": {
+      "temperatureC": [
+        -2,
+        6
+      ],
+      "preferredTemperatureC": [
+        -0.3999999999999999,
+        4.4
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        55,
+        470
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "ice",
+      "evidence": "game_approximation"
+    },
+    "southern_elephant_seal": {
+      "temperatureC": [
+        -2,
+        12
+      ],
+      "preferredTemperatureC": [
+        0.8000000000000003,
+        9.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        55,
+        470
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "shore",
+      "evidence": "game_approximation"
+    },
+    "chinstrap_penguin": {
+      "temperatureC": [
+        -2,
+        8
+      ],
+      "preferredTemperatureC": [
+        0,
+        6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        55,
+        470
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "shore",
+      "evidence": "game_approximation"
+    },
+    "gentoo_penguin": {
+      "temperatureC": [
+        -2,
+        9
+      ],
+      "preferredTemperatureC": [
+        0.20000000000000018,
+        6.8
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        55,
+        470
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "shore",
+      "evidence": "game_approximation"
+    },
+    "antarctic_toothfish": {
+      "temperatureC": [
+        -2,
+        5
+      ],
+      "preferredTemperatureC": [
+        -0.5999999999999999,
+        3.5999999999999996
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "mackerel_icefish": {
+      "temperatureC": [
+        -2,
+        5
+      ],
+      "preferredTemperatureC": [
+        -0.5999999999999999,
+        3.5999999999999996
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "crystal_krill": {
+      "temperatureC": [
+        -2,
+        3
+      ],
+      "preferredTemperatureC": [
+        -1,
+        2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "antarctic_squid": {
+      "temperatureC": [
+        -2,
+        6
+      ],
+      "preferredTemperatureC": [
+        -0.3999999999999999,
+        4.4
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "green_sea_turtle": {
+      "temperatureC": [
+        20,
+        31
+      ],
+      "preferredTemperatureC": [
+        22.2,
+        28.8
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        55,
+        470
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "shore",
+      "evidence": "game_approximation"
+    },
+    "hawksbill_turtle": {
+      "temperatureC": [
+        22,
+        31
+      ],
+      "preferredTemperatureC": [
+        23.8,
+        29.2
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        55,
+        470
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": true,
+      "lightRequired": false,
+      "nursery": "shore",
+      "evidence": "game_approximation"
+    },
+    "oceanic_manta": {
+      "temperatureC": [
+        20,
+        30
+      ],
+      "preferredTemperatureC": [
+        22,
+        28
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "moon_jelly": {
+      "temperatureC": [
+        5,
+        25
+      ],
+      "preferredTemperatureC": [
+        9,
+        21
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "common_octopus": {
+      "temperatureC": [
+        10,
+        28
+      ],
+      "preferredTemperatureC": [
+        13.6,
+        24.4
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        530,
+        655
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "tube_worm": {
+      "temperatureC": [
+        2,
+        14
+      ],
+      "preferredTemperatureC": [
+        4.4,
+        11.6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        530,
+        655
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": false,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "marine_diatoms": {
+      "temperatureC": [
+        -2,
+        30
+      ],
+      "preferredTemperatureC": [
+        4.4,
+        23.6
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": true,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    },
+    "marine_dinoflagellates": {
+      "temperatureC": [
+        18,
+        31
+      ],
+      "preferredTemperatureC": [
+        20.6,
+        28.4
+      ],
+      "salinityPSU": [
+        30,
+        40
+      ],
+      "activityY": [
+        110,
+        540
+      ],
+      "depthModel": "biome_projection",
+      "airRequired": false,
+      "lightRequired": true,
+      "nursery": "water",
+      "evidence": "game_approximation"
+    }
+  }
+}

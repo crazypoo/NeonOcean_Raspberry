@@ -159,6 +159,16 @@ func _initialize() -> void:
 			custom.habitat.depthMeters=[0,11000]
 			custom.habitat.salinityPSU=[0,0]
 			check(sim.custom_habitat_reason(custom)=="salinity_high","wrong salinity rejected")
+			custom.habitat.salinityPSU=[0,45]
+			custom.habitat.depthMeters=[0,11000]
+			sim.installed_specs[custom.id]=custom
+			check(sim.habitat_recommendations(custom.id).has(biome.id),"signed authored profile recommendation")
+			custom.habitat.salinityPSU=[0,0]
+			sim.installed_specs[custom.id]=custom
+			check(not sim.habitat_recommendations(custom.id).has(biome.id),"signed incompatible profile not recommended")
+			for policy in ["strict","free","fantasy"]:
+				check(sim.habitat_reason(custom.id,policy)=="salinity_high","signed custom fence "+policy)
+			sim.installed_specs.erase(custom.id)
 			check(is_equal_approx(h.depth(35.0),float(biome.depthMeters[0])) and is_equal_approx(h.depth(690.0),float(biome.depthMeters[1])),"depth endpoints")
 			check(h.pressure_at(690.0)>=h.pressure_at(35.0),"pressure monotonic")
 			h.step(sim,sim.ecology,10.0)

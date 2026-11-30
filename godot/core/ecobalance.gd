@@ -764,8 +764,9 @@ func regional_birth_room(sim,c:Dictionary,room:int) -> int:
 	if policy=="strict" and sim.bootstrap_config.is_empty():
 		return room
 	if policy=="strict":
-		var thermal:=profile(c)
-		if not sim.regional_available(str(c.spec.id)) or float(sim.ecology.temperature)<float(thermal[3]) or float(sim.ecology.temperature)>float(thermal[4]) or not supports_recruitment(c.spec,sim.ecology):
+		var thermal:=thermal_bounds(c,"strict")
+		var assessment:Dictionary=sim.ecology.habitat.local_assessment(c.spec,thermal,float(c.pos.y),sim.ecology.temperature,sim.ecology.salinity,sim.ecology.oxygen,sim.ecology.light)
+		if not sim.regional_available(str(c.spec.id)) or not assessment.hard.is_empty() or not assessment.risks.is_empty() or not supports_recruitment(c.spec,sim.ecology):
 			return 0
 		var config:Dictionary=sim.bootstrap_config.get("config",{})
 		var members:Array=FoodWeb.REGIONS.get(config.get("biomeId",""),[])
@@ -779,8 +780,8 @@ func regional_birth_room(sim,c:Dictionary,room:int) -> int:
 	if not FoodWeb.DIET.has(c.spec.id) and (not c.spec.has("trophic") or not sim.custom_habitat_allows(c.spec)):
 		return 0
 	var bounds:=thermal_bounds(c,policy)
-	var temp:float=sim.ecology.habitat.temperature_at(c.pos.y,sim.ecology.temperature)
-	if temp<float(bounds[0]) or temp>float(bounds[1]) or not supports_recruitment(c.spec,sim.ecology):
+	var local_assessment:Dictionary=sim.ecology.habitat.local_assessment(c.spec,bounds,float(c.pos.y),sim.ecology.temperature,sim.ecology.salinity,sim.ecology.oxygen,sim.ecology.light)
+	if not local_assessment.hard.is_empty() or not local_assessment.risks.is_empty() or not supports_recruitment(c.spec,sim.ecology):
 		return 0
 	# Preserve original strict capacity policy; mixed worlds share existing
 	# bounded stock pools and count reservations, without creating extra food.

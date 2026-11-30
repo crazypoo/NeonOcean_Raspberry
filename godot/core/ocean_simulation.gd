@@ -205,11 +205,13 @@ var bundled_region_specs:Dictionary={}
 # V1.4 optional signed game habitat. Old custom packs remain manually
 # addable in surface worlds only, within the generic shape thermal profile.
 func custom_habitat_reason(spec:Dictionary) -> String:
+	return custom_habitat_reason_in(spec,ecology.habitat,ecology.temperature,ecology.salinity)
+
+func custom_habitat_reason_in(spec:Dictionary,h,temperature:float,salinity:float) -> String:
 	if spec.is_empty():
 		return "species_unavailable"
-	if not ecology.habitat.can_reside(spec):
+	if not h.can_reside(spec):
 		return "surface_required"
-	var h=ecology.habitat
 	if not h.active():
 		return "regional_world_required" if spec.has("habitat") else "ok"
 	if not h.has_surface() and spec.get("shape") in ["phyto","seaweed"]:
@@ -219,9 +221,9 @@ func custom_habitat_reason(spec:Dictionary) -> String:
 		if not h.has_surface():
 			return "custom_habitat"
 		var limits:Array=Ecology.Balance.profile({"spec":spec})
-		if ecology.temperature<float(limits[3]):
+		if temperature<float(limits[3]):
 			return "temperature_low"
-		if ecology.temperature>float(limits[4]):
+		if temperature>float(limits[4]):
 			return "temperature_high"
 		return "ok"
 	if not declared is Dictionary or not declared.get("biomes") is Array:
@@ -237,13 +239,13 @@ func custom_habitat_reason(spec:Dictionary) -> String:
 				return "custom_habitat"
 		if float(span[0])>float(span[1]):
 			return "custom_habitat"
-	if ecology.temperature<float(declared.temperatureC[0]):
+	if temperature<float(declared.temperatureC[0]):
 		return "temperature_low"
-	if ecology.temperature>float(declared.temperatureC[1]):
+	if temperature>float(declared.temperatureC[1]):
 		return "temperature_high"
-	if ecology.salinity<float(declared.salinityPSU[0]):
+	if salinity<float(declared.salinityPSU[0]):
 		return "salinity_low"
-	if ecology.salinity>float(declared.salinityPSU[1]):
+	if salinity>float(declared.salinityPSU[1]):
 		return "salinity_high"
 	if h.depth(float(spec.min_y))<float(declared.depthMeters[0]) or h.depth(float(spec.max_y))>float(declared.depthMeters[1]):
 		return "depth_mismatch"
@@ -292,6 +294,8 @@ func habitat_recommendations(sid:String) -> Array:
 		var env:Dictionary=profile.environment
 		var t:float=(float(env.temperatureC[0])+float(env.temperatureC[1]))*0.5
 		var salt:float=(float(env.salinityPSU[0])+float(env.salinityPSU[1]))*0.5
+		if not Ecology.FoodWeb.DIET.has(sid) and custom_habitat_reason_in(spec,probe,t,salt)!="ok":
+			continue
 		var thermal:=Ecology.Balance.thermal_bounds({"spec":spec},"strict")
 		var layer:Dictionary=probe.best_layer(spec,thermal,(float(spec.min_y)+float(spec.max_y))*0.5,t,salt,90.0,float(env.light),false)
 		if not layer.is_empty():
