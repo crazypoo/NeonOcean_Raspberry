@@ -44,7 +44,7 @@ func clock_case(rate:int) -> void:
 		whale=sim.creatures[0]
 		check(whale.uuid==uid and whale.companion_name=="Blue" and whale.favorite,"companion identity across restart")
 		check(Snapshot.compensate(sim,-86400.0,true)==0 and Snapshot.compensate(sim,86400.0,false)==0,"rollback and managed offline time")
-	check(is_equal_approx(float(whale.age_seconds)-age,float(rate)*86400.0),"24h age rate "+str(rate))
+	check(absf(float(whale.age_seconds)-age-float(rate)*86400.0)<0.001,"24h age rate "+str(rate))
 	check(is_equal_approx(sim.life.clock,86400.0) and is_equal_approx(float(whale.companion_seconds),86400.0),"unscaled companion and life clock")
 	check(whale.health>0.0 and sim.life.deaths==0,"pet companion survival")
 	sim.life.set_mode("view")
@@ -69,6 +69,11 @@ func diet_case() -> void:
 		for target in sim.ecology.FoodWeb.prey_ids(c.spec):
 			var prey:Dictionary={"spec":defs[target],"uuid":"b"}
 			check(sim.ecology.eats(c,prey)==Diet.JUVENILE_PREY[sid].has(target),"stage graph "+sid+"/"+target)
+		c.growth_phase="subadult"
+		check(Balance.individual_stock_options(c)==Diet.SUBADULT_STOCKS[sid],"subadult stock "+sid)
+		for target in sim.ecology.FoodWeb.prey_ids(c.spec):
+			var prey:Dictionary={"spec":defs[target],"uuid":"b"}
+			check(sim.ecology.eats(c,prey)==(Diet.JUVENILE_PREY[sid].has(target) or Diet.SUBADULT_EXTRA_PREY.get(sid,[]).has(target)),"subadult graph "+sid+"/"+target)
 		c.stage="adult"
 		check(Balance.individual_stock_options(c)==Balance.stock_options(c.spec),"adult stock "+sid)
 	var other:Dictionary={"spec":defs["orca"],"stage":"juvenile","uuid":"a"}
