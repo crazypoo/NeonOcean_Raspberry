@@ -179,7 +179,7 @@ func local_route_case() -> void:
 	sim.setup(42,false)
 	var h=sim.ecology.habitat
 	check(h.configure("atlantic_shelf"),"local route habitat")
-	var c:Dictionary=sim._spawn_individual(sim.bundled_region_specs["blue_whale"],Vector2(640,320),1.0)
+	var c:Dictionary=sim._register_individual(sim.bundled_region_specs["blue_whale"],Vector2(640,320),1.0)
 	if c.is_empty():
 		check(false,"local route resident")
 		return

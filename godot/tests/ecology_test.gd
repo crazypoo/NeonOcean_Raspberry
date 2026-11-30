@@ -166,6 +166,19 @@ func mutualism_case() -> void:
 	check(sim.ecology.symbioses>=1 and fish.stress<20.0,"clownfish/anemone mutualism")
 	check(sim.ecology.social.relationship(fish,host).get("kind","")=="symbiosis","mutualism memory")
 	check(sim.ecology.territory.sites.any(func(s: Dictionary) -> bool: return s.source==host.uuid),"anemone shelter source")
+	var ter=sim.ecology.territory
+	var adult_radius:float=ter.provider_radius(host,"anemone")
+	host.stage="juvenile"
+	host.health=50.0
+	ter.sync_sources({host.uuid:host})
+	var juvenile_radius:float=ter.provider_radius(host,"anemone")
+	check(juvenile_radius<adult_radius and juvenile_radius>=20.0,"provider health and maturity constrain shelter")
+	for site in ter.sites:
+		if site.source==host.uuid:
+			check(is_equal_approx(float(site.radius),juvenile_radius),"shelter updates in place")
+	host.health=0.0
+	ter.sync_sources({host.uuid:host})
+	check(not ter.sites.any(func(s:Dictionary)->bool: return s.source==host.uuid),"dead provider cannot retain shelter")
 
 func water_case() -> void:
 	var sim=Sim.new()

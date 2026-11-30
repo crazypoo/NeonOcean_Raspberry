@@ -550,7 +550,7 @@ func update_social(sim, live: Dictionary) -> void:
 			if not runtime_region_pair(a.spec,b.spec):
 				continue
 			var relation:=FoodWeb.interaction(a.spec.id,b.spec.id)
-			var clown:bool=relation=="mutualism" and d<65.0
+			var clown:bool=relation=="mutualism" and (sim.life.mode!="natural" or d<65.0)
 			var cleaner:bool=relation=="cleaning" and d<65.0
 			if sim.life.mode=="natural" and cleaner:
 				var cleaner_individual:Dictionary=a if a.spec.id=="shrimp" else b
