@@ -73,7 +73,7 @@ static func archive_candidates(sim) -> Array:
 # Snapshot-derived eligibility, not a promise of actual future hunting.
 static func current_trophic_candidates(sim) -> Dictionary:
 	var rows:Dictionary={}
-	if sim.life.mode=="view" or not sim.ecology.predation_enabled:
+	if sim.life.mode=="view" or not sim.ecology.predation_enabled or sim.ecology.combat.intensity<=0:
 		return rows
 	for predator in sim.creatures:
 		if float(predator.health)<=0.0:

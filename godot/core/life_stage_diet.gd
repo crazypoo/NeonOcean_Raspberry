@@ -594,12 +594,21 @@ static func stocks(c:Dictionary,base:Array) -> Array:
 	if stage=="subadult":
 		return SUBADULT_STOCKS.get(c.spec.id,base)
 	return base
+# For an authored custom organism, only the explicitly signed prey list
+# may be used as a stage fallback. No visual-shape or arbitrary target inference.
+static func authored_prey(spec:Dictionary) -> Array:
+	var trophic:Variant=spec.get("trophic")
+	if trophic is Dictionary and trophic.get("prey") is Array:
+		return trophic.prey
+	return []
 static func can_hunt(c:Dictionary) -> bool:
 	if milk_dependent(c):
 		return false
 	if not immature(c):
 		return true
 	var sid:String=c.spec.id
+	if not JUVENILE_PREY.has(sid):
+		return not authored_prey(c.spec).is_empty()
 	return not JUVENILE_PREY.get(sid,[]).is_empty() or (phase(c)=="subadult" and not SUBADULT_EXTRA_PREY.get(sid,[]).is_empty())
 static func allows(a:Dictionary,b:Dictionary) -> bool:
 	if milk_dependent(a):
@@ -608,6 +617,8 @@ static func allows(a:Dictionary,b:Dictionary) -> bool:
 	if stage not in ["juvenile","subadult"]:
 		return true
 	var sid:String=a.spec.id
+	if not JUVENILE_PREY.has(sid):
+		return authored_prey(a.spec).has(b.spec.id)
 	return JUVENILE_PREY.get(sid,[]).has(b.spec.id) or (stage=="subadult" and SUBADULT_EXTRA_PREY.get(sid,[]).has(b.spec.id))
 static func label(c:Dictionary) -> String:
 	if not immature(c):

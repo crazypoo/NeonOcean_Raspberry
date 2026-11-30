@@ -124,6 +124,11 @@ func audit_diet_case() -> void:
 				check(Balance.individual_stock_options(c)==Balance.stock_options(c.spec) and Diet.label(c)=="standard","adult/elder compatibility "+sid)
 	var custom:Dictionary={"spec":{"id":"custom_stage_test"},"stage":"juvenile"}
 	check(not Diet.can_hunt(custom) and Diet.stocks(custom,["zoo"])==["zoo"] and Diet.label(custom)=="adult_proxy","custom conservative fallback")
+	custom.spec.trophic={"role":"predation","prey":["neon_fish"],"stocks":["zoo"]}
+	check(Diet.can_hunt(custom) and Diet.allows(custom,{"spec":defs["neon_fish"]}),"signed custom immature authored fallback")
+	check(not Diet.allows(custom,{"spec":defs["green_sea_turtle"]}),"signed custom cannot expand authored prey")
+	custom.growth_phase="subadult"
+	check(Diet.can_hunt(custom) and Diet.allows(custom,{"spec":defs["neon_fish"]}),"signed custom subadult authored fallback")
 	var tiger:Dictionary={"spec":defs["tiger_shark"],"stage":"juvenile","uuid":"a"}
 	var turtle:Dictionary={"spec":defs["green_sea_turtle"],"uuid":"b"}
 	check(not sim.ecology.eats(tiger,turtle),"juvenile tiger cannot hunt turtle")

@@ -3514,9 +3514,10 @@
     {
       "predator": "beluga",
       "prey": "arctic_cod",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://www.tandfonline.com/doi/full/10.3402/polar.v34.24295",
+      "scope": "Canadian High Arctic stomach content and isotope study; main prey"
     },
     {
       "predator": "beluga",
@@ -3780,9 +3781,10 @@
     {
       "predator": "narwhal",
       "prey": "arctic_cod",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://www.tandfonline.com/doi/full/10.3402/polar.v34.24295",
+      "scope": "Canadian High Arctic stomach content and isotope study; main prey"
     },
     {
       "predator": "narwhal",
@@ -4025,9 +4027,10 @@
     {
       "predator": "harbor_porpoise",
       "prey": "atlantic_herring",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://nammco.no/harbour-porpoise/",
+      "scope": "St Lawrence and regional feeding studies"
     },
     {
       "predator": "harbor_porpoise",
@@ -4060,9 +4063,10 @@
     {
       "predator": "harbor_porpoise",
       "prey": "capelin",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://nammco.no/harbour-porpoise/",
+      "scope": "St Lawrence and regional feeding studies"
     },
     {
       "predator": "harbor_porpoise",
@@ -5684,9 +5688,10 @@
     {
       "predator": "ringed_seal",
       "prey": "arctic_cod",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://www.tandfonline.com/doi/full/10.3402/polar.v34.24295",
+      "scope": "Canadian High Arctic stomach content and isotope study; main prey"
     },
     {
       "predator": "ringed_seal",

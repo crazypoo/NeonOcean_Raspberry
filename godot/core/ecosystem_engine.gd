@@ -284,7 +284,7 @@ func steering(c: Dictionary, live: Dictionary) -> Dictionary:
 		var young: Dictionary = live.get(guard_targets[c.uuid],{})
 		if not young.is_empty():
 			return {"pos":young.pos,"action":"guard"}
-	if environment_enabled and scavenger(c.spec) and runtime_region_spec(c.spec) and float(c.satiety)<85.0:
+	if environment_enabled and Balance.proxy_stock(c.spec).is_empty() and not StageDiet.milk_dependent(c) and scavenger(c.spec) and runtime_region_spec(c.spec) and float(c.satiety)<85.0:
 		var best: Dictionary = {}
 		var distance := 115.0*115.0
 		for item in detritus:
@@ -401,7 +401,7 @@ func hunt_threshold(sim) -> float:
 func plan_hunts(sim, live: Dictionary) -> void:
 	var orcas: Array[Dictionary] = []
 	for c in sim.creatures:
-		if diet_for(c.spec).is_empty() or float(c.satiety)>=hunt_threshold(sim) or float(c.energy)<20.0 or hunt_cooldown.has(c.uuid) or c.action in ["escape","surface","retreat","challenge","combat_retreat","combat_rest","defend","intervene"] or combat.recovering(c,clock) or (not str(c.partner_uuid).is_empty() and float(c.satiety)>=55.0) or not StageDiet.can_hunt(c) or not Behavior.visible(c.pos,100.0):
+		if (sim.life.mode=="natural" and not Balance.proxy_stock(c.spec).is_empty()) or diet_for(c.spec).is_empty() or float(c.satiety)>=hunt_threshold(sim) or float(c.energy)<20.0 or hunt_cooldown.has(c.uuid) or c.action in ["escape","surface","retreat","challenge","combat_retreat","combat_rest","defend","intervene"] or combat.recovering(c,clock) or (not str(c.partner_uuid).is_empty() and float(c.satiety)>=55.0) or not StageDiet.can_hunt(c) or not Behavior.visible(c.pos,100.0):
 			continue
 		var prey: Dictionary={}
 		var best:=32400.0

@@ -396,8 +396,13 @@ const IMPORT_LIMIT:=3600.0
 var import_window:=0
 var import_used:=0.0
 func reserve_import(amount:float,environment_clock:float) -> float:
+	if not is_finite(amount) or not is_finite(environment_clock) or amount<=0.0 or environment_clock<0.0:
+		return 0.0
 	var window:=int(environment_clock/3600.0)
-	if window!=import_window:
+	# A restored or out-of-order caller may never reopen an expired window.
+	if window<import_window:
+		return 0.0
+	if window>import_window:
 		import_window=window
 		import_used=0.0
 	var allowed:=minf(maxf(0.0,amount),maxf(0.0,IMPORT_LIMIT-import_used))
@@ -451,6 +456,12 @@ static func biomass(c: Dictionary) -> float:
 const PROXY_STOCKS={"phytoplankton":"phyto","ice_algae":"phyto","marine_diatoms":"phyto","marine_dinoflagellates":"phyto","seaweed":"seaweed","kelp":"seaweed","seagrass":"seaweed","zooplankton":"zoo","arctic_copepod":"zoo","krill":"krill","antarctic_krill":"krill","crystal_krill":"krill"}
 static func proxy_stock(spec:Dictionary) -> String:
 	return str(PROXY_STOCKS.get(spec.id,""))
+func proxy_nutrition(spec:Dictionary) -> float:
+	var key:=proxy_stock(spec)
+	if key.is_empty():
+		return 0.0
+	# Visual abundance/condition reflects the existing stock; no extra take.
+	return lerpf(-0.025,0.12,clampf(float(stocks.get(key,0.0))/35.0,0.0,1.0))
 static func structural_mass(c:Dictionary) -> float:
 	return float(c.get("structural_mass",biomass(c))) if proxy_stock(c.spec).is_empty() else 0.0
 # Actual body mass is independent of render size and biological age.
@@ -716,8 +727,10 @@ func digest(c: Dictionary,eco=null) -> float:
 	c.digest=available-portion
 	c.digest_mass=maxf(0.0,mass-used)
 	material.add("digestOut",used)
+	# Assimilation is biological; disabling environmental feedback only
+	# changes the destination of the non-assimilated respiratory material.
+	used-=body_growth(c,used,eco)
 	if eco!=null and eco.environment_enabled:
-		used-=body_growth(c,used,eco)
 		mineralize(eco,used*0.2,float(c.pos.y))
 		material.add("respired",used*0.8)
 		material.add("externalOutput",used*0.8)
@@ -833,7 +846,7 @@ func step(sim,eco) -> void:
 		feeding_order=feeding_order.slice(start)+feeding_order.slice(0,start)
 	for c in feeding_order:
 		# Virtual proxies are already represented by stock production/consumption.
-		if not proxy_stock(c.spec).is_empty():
+		if not proxy_stock(c.spec).is_empty() or not eco.runtime_region_spec(c.spec):
 			continue
 		var need:=clampf(2.5-float(c.get("digest",0.0)),0.0,2.5)
 		var demand:=need*maxf(0.5,sqrt(biomass(c)))/8.0
@@ -871,7 +884,7 @@ func step(sim,eco) -> void:
 				var requested:=minf(clampf(15.0+demand*1.5,15.0,60.0),target-float(stocks[key]))
 				if boundary_mode(eco)=="semi_open":
 					requested*=0.25
-				stock_imported+=grow(key,reserve_import(requested,clock))
+				stock_imported+=grow(key,reserve_import(requested,float(eco.clock)))
 	var counts:=population(sim)
 	var definitions: Dictionary=sim.population_definitions()
 	for sid in definitions:

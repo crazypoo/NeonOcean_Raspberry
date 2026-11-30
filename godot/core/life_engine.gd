@@ -734,10 +734,13 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 		c.growth_phase=growth
 		if growth!=previous_growth:
 			emit(sim,"creature.life.milestone",c,"Growth",{"stage":growth})
-		var passive: bool = c.spec.food.is_empty() or (mode=="natural" and not Balance.proxy_stock(c.spec).is_empty())
+		var stock_proxy:bool=mode=="natural" and not Balance.proxy_stock(c.spec).is_empty()
+		var passive:bool=c.spec.food.is_empty() or stock_proxy
 		# Pet mode includes background micro-food; no artificial feeding events or forced births.
 		var nutrition: float=0.12 if passive else -0.025
-		if mode=="natural" and not passive:
+		if stock_proxy:
+			nutrition=sim.ecology.balance.proxy_nutrition(c.spec)
+		elif mode=="natural" and not passive:
 			nutrition=sim.ecology.balance.digest(c,sim.ecology)-Balance.metabolism(c)
 		if mode=="pet" and not passive and float(c.satiety)<72.0:
 			nutrition=0.09

@@ -33,6 +33,12 @@ func _initialize() -> void:
 	ok=ok and is_equal_approx(bal.reserve_import(200.0,10.0),100.0)
 	ok=ok and is_equal_approx(bal.reserve_import(1.0,100.0),0.0)
 	ok=ok and is_equal_approx(bal.reserve_import(200.0,3600.0),200.0)
+	ok=ok and is_equal_approx(bal.reserve_import(5000.0,3599.0),0.0) and is_equal_approx(bal.import_used,200.0)
+	ok=ok and is_equal_approx(bal.reserve_import(NAN,3600.0),0.0)
+	bal.stocks.krill=0.0
+	ok=ok and bal.proxy_nutrition({"id":"antarctic_krill"})<0.0
+	bal.stocks.krill=100.0
+	ok=ok and bal.proxy_nutrition({"id":"antarctic_krill"})>0.0
 	# Exercise the actual digest path (not manually calling body_growth);
 	# independent five-pool and body residuals must both be zero.
 	var eco=Eco.new()
@@ -82,5 +88,29 @@ func _initialize() -> void:
 		ok=ok and is_equal_approx(float(sim.ecology.balance.body_shadow.values.carcassTransfer)-previous,Balance.structural_mass(delayed))
 		var after_delayed:Dictionary=sim.ecology.balance.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
 		ok=ok and after_delayed.passed
+		# Failed parental preflight has no side effects; actual birth uses
+		# the existing parental reserve and/or tissue, not outside input.
+		var parent:Dictionary=sim._spawn_individual(sim.bundled_region_specs["neon_fish"],Vector2(640,320),1.0)
+		var before_parent:float=Balance.structural_mass(parent)
+		var before_reserve:float=parent.digest_mass
+		var before_body:Dictionary=sim.ecology.balance.body_shadow.snapshot()
+		ok=ok and not sim.ecology.balance.fund_birth(sim,[parent.uuid],100000.0)
+		ok=ok and is_equal_approx(Balance.structural_mass(parent),before_parent) and is_equal_approx(float(parent.digest_mass),before_reserve) and sim.ecology.balance.body_shadow.snapshot()==before_body
+		sim.ecology.balance.feed(parent,1.0,true,sim.ecology)
+		var child:Dictionary=sim.spawn_child(parent.spec,parent.pos,[parent.uuid],parent.genome.duplicate(true),1)
+		ok=ok and not child.is_empty()
+		var after_birth:Dictionary=sim.ecology.balance.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
+		ok=ok and after_birth.passed
+		# Turning off water simulation must not turn off resource-funded growth.
+		if not child.is_empty():
+			sim.ecology.environment_enabled=false
+			child.body_growth_target=1.0
+			var before_growth:=Balance.structural_mass(child)
+			sim.ecology.balance.feed(child,1.0,true,sim.ecology)
+			for i in range(64):
+				sim.ecology.balance.digest(child,sim.ecology)
+			ok=ok and Balance.structural_mass(child)>before_growth
+			var after_disabled:Dictionary=sim.ecology.balance.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
+			ok=ok and after_disabled.passed
 	print("structural shadow ledger: ", "PASS" if ok else "FAIL")
 	quit(0 if ok else 1)
