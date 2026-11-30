@@ -22,8 +22,8 @@ class DietAudit(unittest.TestCase):
             for key in ("predator","prey"):
                 self.assertEqual(catalog[row[key]]["identity"],"species",row)
                 self.assertTrue(catalog[row[key]]["scientificName"],row)
-        self.assertEqual(sum(r["evidence"]=="functional_group" for r in edges),135)
-        self.assertEqual(sum(r["evidence"]=="game_approximation" for r in edges),1548)
+        self.assertEqual(sum(r["evidence"]=="functional_group" for r in edges),262)
+        self.assertEqual(sum(r["evidence"]=="game_approximation" for r in edges),1421)
         removed=[r for r in edges if r.get("runtimeStatus")=="removed"]
         expected_removed={("crown_of_thorns","cold_water_coral"),("sperm_whale","powder_blue_tang")}
         polar={"greenland_shark","beluga","narwhal","emperor_penguin","adelie_penguin","chinstrap_penguin","gentoo_penguin","leopard_seal","southern_elephant_seal"}
@@ -39,7 +39,7 @@ class DietAudit(unittest.TestCase):
                 self.assertIn(row["conflictRule"],{"deep_whale_vs_reef","benthic_predator_vs_tropical_mollusc","filter_feeder_vs_polar_range"})
                 self.assertFalse(row["sharedModelBiomes"])
         supported_groups=[r for r in edges if r["review"]=="source_group_verified"]
-        self.assertEqual(len(supported_groups),9)
+        self.assertEqual(len(supported_groups),165)
         self.assertTrue(all(r["evidence"]=="functional_group" and r["source"].startswith("https://") and r["scope"] for r in supported_groups))
         for q in ("ringed_seal","bearded_seal","harp_seal","hooded_seal"):
             row=next(r for r in edges if r["predator"]=="greenland_shark" and r["prey"]==q)
@@ -81,6 +81,62 @@ class DietAudit(unittest.TestCase):
         for predator,preys in {"harp_seal":["atlantic_herring","arctic_cod","capelin","atlantic_cod"],"orca":["harp_seal"],"gray_seal":["atlantic_herring","capelin","atlantic_cod"],"atlantic_bluefin_tuna":["atlantic_herring","atlantic_mackerel","capelin"],"california_sea_lion":["pacific_sardine"]}.items():
             for prey in preys:
                 self.assertTrue(by_pair[predator,prey]["scope"])
+
+
+    def test_batch_policy_complete_and_reproducible(self):
+        policy=json.loads((ROOT/"data/diet_batch_policy_v1.json").read_text())
+        report=json.loads((ROOT/"data/diet_batch_review_v1.json").read_text())
+        audit=json.loads((ROOT/"data/diet_edge_audit_v1.json").read_text())["edges"]
+        education=json.loads((ROOT/"data/species_education_v1.json").read_text())
+        catalog=json.loads((ROOT/"data/ocean_catalog_v1.json").read_text())["species"]
+        prey_classes={sid:category for category,ids in policy["preyClasses"].items() for sid in ids}
+        self.assertEqual(sum(map(len,policy["preyClasses"].values())),120)
+        self.assertEqual(set(prey_classes),set(catalog))
+        for predator,profile in policy["predatorProfiles"].items():
+            self.assertIn(predator,catalog)
+            self.assertTrue(set(profile["classes"])<=set(policy["preyClasses"]))
+            self.assertTrue(profile["scope"] and profile["sourceURLs"])
+            if profile["sourceKind"]=="existing_species_education":
+                self.assertEqual(profile["sourceIds"],education["entries"][predator]["factSources"]["diet"])
+                self.assertEqual(profile["sourceURLs"],[education["sources"][sid]["url"] for sid in profile["sourceIds"]])
+                self.assertEqual(profile["scope"],education["entries"][predator]["facts"]["diet"]["en"])
+        seen={}
+        for predator,buckets in report["byPredator"].items():
+            for decision,preys in buckets.items():
+                for prey in preys:
+                    pair=(predator,prey)
+                    self.assertNotIn(pair,seen)
+                    seen[pair]=decision
+        self.assertEqual(set(seen),{(r["predator"],r["prey"]) for r in audit})
+        counts={}
+        promoted=0
+        for row in audit:
+            pair=(row["predator"],row["prey"])
+            profile=policy["predatorProfiles"].get(pair[0])
+            local=bool(row["sharedModelBiomes"])
+            if row.get("runtimeStatus")=="removed":
+                expected="exclude_model_conflict"
+            elif row["evidence"]=="species_evidence":
+                expected="retain_species_evidence"
+            elif row["review"]=="source_group_verified":
+                expected="retain_source_group"
+                if row.get("batchPolicy")=="diet_batch_policy_v1":
+                    promoted+=1
+                    self.assertTrue(local and profile and prey_classes[pair[1]] in profile["classes"],pair)
+                    self.assertEqual(row["source"],profile["sourceURLs"][0])
+                    self.assertEqual(row["reviewedAt"],policy["reviewDate"])
+                    self.assertIn("No specific prey species",row["scope"])
+            elif not local:
+                expected="retain_nonlocal_gameplay_proxy"
+            else:
+                expected="retain_local_unmatched_proxy" if profile else "retain_local_no_profile_proxy"
+                self.assertFalse(profile and prey_classes[pair[1]] in profile["classes"],pair)
+            self.assertEqual(seen[pair],expected,pair)
+            counts[expected]=counts.get(expected,0)+1
+        self.assertEqual(counts,report["counts"])
+        self.assertEqual(promoted,report["promotedThisBatch"])
+        self.assertEqual(promoted,156)
+        self.assertEqual(report["scientificEvidence"],{"species":67,"sourceBackedGroup":165,"unverifiedPairs":1518,"excluded":64})
 
     def test_stock_ids(self):
         specs=json.loads((ROOT/"data/species.json").read_text())
