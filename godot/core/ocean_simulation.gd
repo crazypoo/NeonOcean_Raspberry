@@ -146,7 +146,9 @@ func _spawn_species(spec: Dictionary) -> void:
 
 func _spawn_individual(spec: Dictionary, pos: Vector2, dir: float, parents: Array = [], genome: Dictionary = {}, generation: int = 0) -> Dictionary:
 	if ecology.habitat.active():
-		var selected:=habitat_spawn_layer(spec,pos.y,habitat_policy=="fantasy" and parents.is_empty() and Ecology.FoodWeb.DIET.has(spec.id))
+		var selected:=habitat_spawn_layer(spec,pos.y,false)
+		if selected.is_empty() and habitat_policy=="fantasy" and parents.is_empty() and Ecology.FoodWeb.DIET.has(spec.id):
+			selected=habitat_spawn_layer(spec,pos.y,true)
 		if not selected.is_empty():
 			pos.y=float(selected.y)
 	var c := {"id": next_id, "spec": spec, "pos": pos, "vel": Vector2.ZERO if Behavior.ANCHORED.has(spec.shape) else Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 82.0, "last_expression": -10.0, "offscreen_dt": 0.0, "last_action": -100.0, "action": "cruise"}

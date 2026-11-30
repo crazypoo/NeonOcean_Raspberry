@@ -37,11 +37,16 @@ func withdraw(depth:float,amount:float) -> float:
 	var accepted:=minf(float(rows[i].nutrients),maxf(0.0,amount))
 	rows[i].nutrients=float(rows[i].nutrients)-accepted
 	return accepted
-func mix() -> void:
+func concentration_at(depth:float,fallback:float) -> float:
+	var i:=index_at(depth)
+	if i<0:
+		return fallback
+	return clampf(float(rows[i].nutrients)/maxf(0.000001,float(rows[i].fraction)),0.0,100.0)
+func mix(rate:float=0.025) -> void:
 	for i in range(rows.size()-1):
 		var a:Dictionary=rows[i]
 		var b:Dictionary=rows[i+1]
-		var flux:float=(float(a.nutrients)/float(a.fraction)-float(b.nutrients)/float(b.fraction))*minf(float(a.fraction),float(b.fraction))*0.025
+		var flux:float=(float(a.nutrients)/float(a.fraction)-float(b.nutrients)/float(b.fraction))*minf(float(a.fraction),float(b.fraction))*clampf(rate,0.0,0.1)
 		flux=clampf(flux,-float(b.nutrients),float(a.nutrients))
 		a.nutrients=float(a.nutrients)-flux
 		b.nutrients=float(b.nutrients)+flux

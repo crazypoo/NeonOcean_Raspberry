@@ -15,6 +15,11 @@ var clock:float=0.0
 var event:String=""
 var event_until:float=0.0
 var event_count:int=0
+var event_history:Array[Dictionary]=[]
+var recovery_kind:String=""
+var recovery_until:float=0.0
+var phases:Dictionary={}
+const HISTORY_LIMIT:=24
 var next_event:float=21600.0
 var sea_ice:float=0.0
 var daylight:float=1.0
@@ -36,6 +41,10 @@ func clear() -> void:
 	event=""
 	event_until=0.0
 	event_count=0
+	event_history.clear()
+	recovery_kind=""
+	recovery_until=0.0
+	phases.clear()
 	next_event=21600.0
 	sea_ice=0.0
 	daylight=1.0
@@ -73,7 +82,9 @@ func layer_at(y:float) -> String:
 	var metres:=depth(y)
 	return "surface" if metres<200.0 else "twilight" if metres<1000.0 else "deep"
 func temperature_at(y:float,base:float) -> float:
-	if not active():
+	# Deep presets are a single coarse, mixed thermal column; avoid
+	# fabricating a further gradient from their uncertain temperature range.
+	if not active() or not has_surface():
 		return base
 	var span:float=float(profile.environment.temperatureC[1])-float(profile.environment.temperatureC[0])
 	var fraction:=clampf((y-SURFACE_Y)/(BOTTOM_Y-SURFACE_Y),0.0,1.0)
@@ -81,12 +92,14 @@ func temperature_at(y:float,base:float) -> float:
 func light_at(y:float,base:float) -> float:
 	if not active():
 		return base
-	return clampf(base*exp(-depth(y)/180.0),0.0,1.0)
+	var turbidity:=1.0+maxf(0.0,column.concentration_at(depth(y),12.0)-12.0)*0.005
+	return clampf(base*exp(-depth(y)*turbidity/180.0),0.0,1.0)
 func oxygen_at(y:float,base:float) -> float:
 	if not active():
 		return base
 	var fraction:=clampf((y-SURFACE_Y)/(BOTTOM_Y-SURFACE_Y),0.0,1.0)
-	return clampf(base-(6.0 if has_surface() else 10.0)*fraction,0.0,100.0)
+	var local_demand:=maxf(0.0,column.concentration_at(depth(y),12.0)-12.0)*0.06
+	return clampf(base-(6.0 if has_surface() else 10.0)*fraction-local_demand,0.0,100.0)
 # All physical fields below are gameplay proxies, not sensor measurements.
 func salinity_at(y:float,base:float) -> float:
 	if not active():
@@ -278,12 +291,26 @@ func seasonal_goal(c:Dictionary) -> float:
 	if not active() or not migration_window or not Behavior.MIGRATORY.has(c.spec.shape):
 		return 0.0
 	return 1.0 if route_phase<0.5 else -1.0
+func history(kind:String,state_name:String) -> void:
+	event_history.append({"kind":kind,"state":state_name,"clock":clock})
+	while event_history.size()>HISTORY_LIMIT:
+		event_history.pop_front()
+
+func phase_transition(axis:String,value:String) -> void:
+	var old:String=str(phases.get(axis,""))
+	if old==value:
+		return
+	if old!="":
+		history(old,"end")
+	phases[axis]=value
+	history(value,"start")
+
 func step(sim,eco,dt:float) -> void:
 	if not active() or not is_finite(dt) or dt<=0.0 or sim.life.mode=="view" or not eco.environment_enabled:
 		return
 	clock+=dt
 	sync_column(eco)
-	column.mix()
+	column.mix(clampf((0.05 if event=="storm" else 0.025)*(1.0-sea_ice*0.6)*dt/10.0,0.0,0.1))
 	var bal=eco.balance
 	var polar:bool=profile.oceanId in ["arctic","southern"]
 	var southern:bool=profile.oceanId=="southern" or profile.oceanId=="indian"
@@ -294,7 +321,19 @@ func step(sim,eco,dt:float) -> void:
 	var t:float=(float(env.temperatureC[0])+float(env.temperatureC[1]))*0.5
 	var span:float=float(env.temperatureC[1])-float(env.temperatureC[0])
 	sea_ice=clampf(float(env.seaIceFraction)-seasonal*0.25,0.0,0.92) if float(env.seaIceFraction)>0.0 else 0.0
-	if not bal.events_enabled or event_until<=clock:
+	phase_transition("day","day" if daylight>=0.5 else "night")
+	var season_index:=int(floor(fposmod(clock/YEAR+(0.5 if southern else 0.0),1.0)*4.0))
+	phase_transition("season",["spring","summer","autumn","winter"][season_index] if bal.cycle_enabled else "season_disabled")
+	phase_transition("ice","ice_present" if sea_ice>=0.25 else "ice_clear")
+	if recovery_kind!="" and clock>=recovery_until:
+		history(recovery_kind,"recovered")
+		recovery_kind=""
+		recovery_until=0.0
+	if event!="" and (not bal.events_enabled or event_until<=clock):
+		history(event,"end")
+		recovery_kind=event
+		recovery_until=clock+600.0
+		history(event,"recovering")
 		event=""
 	if not bal.events_enabled:
 		next_event=clock+21600.0
@@ -305,16 +344,19 @@ func step(sim,eco,dt:float) -> void:
 			event=choices[sim.rng.randi_range(0,choices.size()-1)]
 			event_until=clock+1800.0
 			event_count+=1
-	var thermal:=2.0 if event=="heatwave" else -2.0 if event=="cold_snap" else 0.0
+			history(event,"start")
+	var intensity:=0.35 if sim.life.mode=="pet" else 1.0
+	var recovery_strength:=clampf((recovery_until-clock)/600.0,0.0,1.0)*0.25 if bal.events_enabled and event=="" else 0.0
+	var thermal:float=(2.0 if event=="heatwave" else -2.0 if event=="cold_snap" else 2.0*recovery_strength if recovery_kind=="heatwave" else -2.0*recovery_strength if recovery_kind=="cold_snap" else 0.0)*intensity
 	eco.temperature=clampf(t+span*float(profile.runtime.seasonAmplitude)*seasonal+thermal,-2.0,40.0)
 	eco.salinity=clampf((float(env.salinityPSU[0])+float(env.salinityPSU[1]))*0.5+(sea_ice-float(env.seaIceFraction))*0.5,0.0,45.0)
-	eco.light=clampf(float(env.light)*daylight*(1.0-sea_ice*0.65)*(0.6 if event in ["storm","algal_bloom"] else 1.0),0.0,1.0)
+	eco.light=clampf(float(env.light)*daylight*(1.0-sea_ice*0.65)*(1.0-0.4*intensity if event in ["storm","algal_bloom"] else 1.0),0.0,1.0)
 	var flow:=2.5+absf(seasonal)*2.0
-	sim.current=Vector2(cos(clock/DAY*TAU)*flow,sin(clock/DAY*TAU)*0.8)*(2.0 if event=="storm" else 1.0)
+	sim.current=Vector2(cos(clock/DAY*TAU)*flow,sin(clock/DAY*TAU)*0.8)*(1.0+intensity if event=="storm" else 1.0)
 	if event=="low_oxygen":
-		eco.oxygen=maxf(0.0,float(eco.oxygen)-dt*0.05)
+		eco.oxygen=maxf(0.0,float(eco.oxygen)-dt*0.05*intensity)
 	elif event=="algal_bloom":
-		eco.quality=maxf(0.0,float(eco.quality)-dt*0.025)
+		eco.quality=maxf(0.0,float(eco.quality)-dt*0.025*intensity)
 	var window:bool=bal.migration_enabled and bal.cycle_enabled and absf(seasonal)>0.65
 	if window and not migration_window:
 		migration_windows+=1
@@ -339,7 +381,7 @@ func step(sim,eco,dt:float) -> void:
 			bal.ledger.add("detritusScavenged",transfer)
 			snow_recycled+=transfer
 func state() -> Dictionary:
-	return {"revision":1,"biomeId":biome,"clock":clock,"event":event,"eventUntil":event_until,"eventCount":event_count,"nextEvent":next_event,"seaIce":sea_ice,"daylight":daylight,"seasonal":seasonal,"snowImported":snow_imported,"snowRecycled":snow_recycled,"migrationWindows":migration_windows,"migrationWindow":migration_window,"waterColumn":column.rows.duplicate(true),"routePhase":route_phase}
+	return {"revision":1,"biomeId":biome,"clock":clock,"event":event,"eventUntil":event_until,"eventCount":event_count,"nextEvent":next_event,"seaIce":sea_ice,"daylight":daylight,"seasonal":seasonal,"snowImported":snow_imported,"snowRecycled":snow_recycled,"migrationWindows":migration_windows,"migrationWindow":migration_window,"waterColumn":column.rows.duplicate(true),"routePhase":route_phase,"environmentHistory":event_history.duplicate(true),"recoveryKind":recovery_kind,"recoveryUntil":recovery_until,"environmentPhases":phases.duplicate(true)}
 func restore(raw:Variant,id:String) -> bool:
 	clear()
 	if not configure(id):
@@ -373,6 +415,33 @@ func restore(raw:Variant,id:String) -> bool:
 	if not (phase is int or phase is float) or not is_finite(float(phase)) or phase<0.0 or phase>=1.0:
 		return false
 	route_phase=float(phase)
+	var history_rows:Variant=raw.get("environmentHistory",[])
+	if not history_rows is Array or history_rows.size()>HISTORY_LIMIT:
+		return false
+	var allowed:Array=EVENTS+["day","night","spring","summer","autumn","winter","season_disabled","ice_present","ice_clear"]
+	var previous:float=0.0
+	for row in history_rows:
+		if not row is Dictionary or not row.get("kind") is String or not allowed.has(row.kind) or row.kind=="" or not ["start","end","recovering","recovered"].has(row.get("state")):
+			return false
+		var timestamp:Variant=row.get("clock")
+		if not (timestamp is int or timestamp is float) or not is_finite(float(timestamp)) or timestamp<previous or timestamp>clock:
+			return false
+		previous=float(timestamp)
+		event_history.append({"kind":row.kind,"state":row.state,"clock":previous})
+	var recover:Variant=raw.get("recoveryKind","")
+	var until:Variant=raw.get("recoveryUntil",0.0)
+	if not recover is String or not EVENTS.has(recover) or not (until is int or until is float) or not is_finite(float(until)) or until<0.0 or until>clock+600.0 or (recover=="" and until!=0.0):
+		return false
+	recovery_kind=recover
+	recovery_until=float(until)
+	var saved_phases:Variant=raw.get("environmentPhases",{})
+	if not saved_phases is Dictionary or saved_phases.size()>3:
+		return false
+	var phase_values:Dictionary={"day":["day","night"],"season":["spring","summer","autumn","winter","season_disabled"],"ice":["ice_present","ice_clear"]}
+	for axis in saved_phases:
+		if not phase_values.has(axis) or not phase_values[axis].has(saved_phases[axis]):
+			return false
+	phases=saved_phases.duplicate(true)
 	return true
 func summary() -> Dictionary:
 	var out:=state()

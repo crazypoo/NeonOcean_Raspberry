@@ -44,6 +44,10 @@ static func generate(sim,scenes,record: Dictionary) -> bool:
 	sim.ecology.temperature=(float(b.environment.temperatureC[0])+float(b.environment.temperatureC[1]))*0.5
 	sim.ecology.salinity=(float(b.environment.salinityPSU[0])+float(b.environment.salinityPSU[1]))*0.5
 	sim.ecology.light=float(b.environment.light)
+	for sid in seed:
+		var spec:Dictionary=defs[sid]
+		if sim.habitat_spawn_layer(spec,(float(spec.min_y)+float(spec.max_y))*0.5,false).is_empty():
+			return false
 	# Only authorized catalog seed IDs. Custom resource installation does not
 	# auto-spawn; legacy scenes cannot append unrelated founders.
 	for sid in seed:

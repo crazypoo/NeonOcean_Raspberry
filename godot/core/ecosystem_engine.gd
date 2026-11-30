@@ -591,7 +591,7 @@ func update_water(sim) -> void:
 	# habitats get no atmospheric input; low-oxygen events and demand remain.
 	var gas_exchange:=0.0
 	if sim.life.mode=="natural" and balance.migration_enabled and habitat.has_surface():
-		gas_exchange=clampf(100.0-oxygen,0.0,100.0)*0.05
+		gas_exchange=clampf(100.0-oxygen,0.0,100.0)*0.05*(1.0-habitat.sea_ice*0.8)*(1.3 if habitat.event=="storm" else 1.0)
 	oxygen=clampf(oxygen+gas_exchange+clampf(aeration,0.0,1.0)*2.0+legacy_plant_oxygen-float(animals)*0.025-decomposed*0.08,0.0,100.0)
 	if sim.life.mode=="natural":
 		# Open-water exchange exports actual mineral mass; closed worlds do not
@@ -611,7 +611,7 @@ func update_water(sim) -> void:
 		if sim.life.mode!="natural" and not habitat.active() and mixing_policy=="strict":
 			components={"cold":maxf(0.0,20.0-temperature)*0.12,"heat":maxf(0.0,temperature-28.0)*0.12,"salinity":maxf(0.0,absf(salinity-35.0)-5.0)*0.1,"hypoxia":maxf(0.0,40.0-oxygen)*0.05,"water_quality":maxf(0.0,45.0-quality)*0.04}
 		if sim.life.mode=="natural" and habitat.active() and c.spec.id in ["coral","cold_water_coral","giant_clam"]:
-			components["acidification"]=maxf(0.0,7.8-habitat.ph_proxy(nutrients,quality))*0.2
+			components["acidification"]=maxf(0.0,7.8-habitat.ph_proxy(habitat.column.concentration_at(habitat.depth(c.pos.y),nutrients),quality))*0.2
 		var impact:=0.0
 		for value in components.values():
 			impact+=float(value)

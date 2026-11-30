@@ -196,8 +196,9 @@ func _initialize() -> void:
 					check(suffocating.health==1.0 and not suffocating.get("fatal_air_deprivation",false),"protected air floor")
 			check(absf(h.column.total()-sim.ecology.nutrients)<0.0001,"column total")
 			var before:float=h.column.total()
-			h.column.mix()
-			check(absf(h.column.total()-before)<0.0001,"mix conservation")
+			for rate in [0.0,0.01,0.025,0.1]:
+				h.column.mix(rate)
+				check(absf(h.column.total()-before)<0.0001,"mix conservation")
 			budget(sim)
 			var clock:float=h.clock
 			sim.life.set_mode("view")
@@ -213,11 +214,13 @@ func _initialize() -> void:
 			b.events_enabled=false
 			h.step(sim,sim.ecology,10.0)
 			check(h.event=="","event toggle")
+			check(h.recovery_kind=="low_oxygen" and h.event_history[-1].state=="recovering","event recovery recorded")
 			var data:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(sim,scenes)))
 			var restored=Sim.new()
 			restored.setup(42,false)
 			check(Snapshot.restore(restored,data),"regional restore "+biome.id)
 			check(restored.ecology.habitat.clock==h.clock and restored.creatures.size()==sim.creatures.size(),"environment and population survive")
+			check(restored.ecology.habitat.event_history==h.event_history,"event history survives")
 			budget(restored)
 			var invalid:Dictionary=data.duplicate(true)
 			invalid.regionalEnvironment.biomeId="wrong"
