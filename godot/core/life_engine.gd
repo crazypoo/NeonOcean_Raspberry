@@ -690,9 +690,16 @@ func unrelated(a: Dictionary, b: Dictionary) -> bool:
 
 # Record a loss explicitly even when the carrier has died or been removed.
 # These are unmaterialized offspring reservations, not living body mass.
-func lose_brood(sim,brood:Dictionary,carrier:Dictionary,reason:String) -> void:
+func release_brood_carriers(sim,brood:Dictionary,carrier:Dictionary) -> void:
 	if not carrier.is_empty():
 		carrier.brooding=false
+	if brood.has("incubator"):
+		for c in sim.creatures:
+			if c.uuid==brood.incubator:
+				c.brooding=false
+
+func lose_brood(sim,brood:Dictionary,carrier:Dictionary,reason:String) -> void:
+	release_brood_carriers(sim,brood,carrier)
 	var subject:Dictionary=carrier if not carrier.is_empty() else {"id":0,"uuid":brood.carrier,"pos":brood.pos}
 	emit(sim,"creature.life.brood_loss",subject,"Brood lost",{"parents":brood.parents.duplicate(),"count":int(brood.count),"speciesId":brood.spec.id,"cause":reason})
 
@@ -902,17 +909,28 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			lose_brood(sim,brood,carrier,"carrier_lost")
 			continue
 		var nursery:String=str(brood.get("nursery",""))
+		# Emperor penguin egg handoff: only the female lays; the male
+		# incubates. Both must reach the ice platform before the handoff.
+		var incubator:Dictionary=by_id.get(brood.get("incubator",""),{})
+		if brood.has("incubator") and incubator.is_empty():
+			lose_brood(sim,brood,carrier,"incubator_lost")
+			continue
 		if nursery!="" and brood.kind=="egg" and not bool(brood.get("laid",false)):
 			if carrier.is_empty():
 				lose_brood(sim,brood,carrier,"carrier_lost_before_laying")
 				continue
-			if not sim.ecology.environment_enabled or not sim.ecology.habitat.at_nursery(carrier,nursery):
+			if not sim.ecology.environment_enabled or not sim.ecology.habitat.at_nursery(carrier,nursery) or (not incubator.is_empty() and not sim.ecology.habitat.at_nursery(incubator,nursery)):
 				defer_brood(sim,brood,carrier,pending,"nursery_unavailable")
 				continue
 			clear_brood_wait(sim,brood,carrier)
 			brood.laid=true
 			brood.pos=sim.ecology.habitat.nursery_target(nursery)
-		if nursery!="" and brood.kind=="egg" and (not sim.ecology.environment_enabled or not sim.ecology.habitat.nursery_for(brood.spec,nursery)):
+			if not incubator.is_empty():
+				carrier.brooding=false
+				carrier=incubator
+				brood.carrier=incubator.uuid
+				emit(sim,"creature.life.egg_handoff",carrier,"Incubating",{"parents":brood.parents.duplicate(),"count":int(brood.count),"kind":"egg"})
+		if nursery!="" and brood.kind=="egg" and (not sim.ecology.environment_enabled or not sim.ecology.habitat.nursery_for(brood.spec,nursery) or (not incubator.is_empty() and not sim.ecology.habitat.at_nursery(incubator,nursery))):
 			defer_brood(sim,brood,carrier,pending,"nursery_unavailable")
 			continue
 		if not carrier.is_empty() and brood.kind in ["live","male_brood"]:
@@ -953,8 +971,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			defer_brood(sim,brood,carrier,pending,"birth_resources_or_placement")
 		else:
 			clear_brood_wait(sim,brood,carrier)
-			if not carrier.is_empty():
-				carrier.brooding=false
+			release_brood_carriers(sim,brood,carrier)
 	broods = pending
 	# Remove each resolved reservation before creating its brood; other pairs
 	# retain their own slots, including when the aquarium is at capacity.
@@ -1091,6 +1108,9 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
 		broods[-1].nursery=nursery
 		broods[-1].laid=false
 		carrier.brooding=true
+		if mode=="natural" and a.spec.id=="emperor_penguin" and not b.is_empty():
+			broods[-1].incubator=b.uuid
+			b.brooding=true
 	var real:=real_profile(a)
 	if not real.is_empty():
 		var duration:=float(real[4])*YEAR_SECONDS/12.0
@@ -1111,9 +1131,9 @@ func nursery_goal(c:Dictionary,eco) -> Dictionary:
 		return {}
 	for brood in broods:
 		var kind:String=str(brood.get("nursery",""))
-		if kind=="" or brood.carrier!=c.uuid or not eco.habitat.nursery_for(c.spec,kind):
+		if kind=="" or (brood.carrier!=c.uuid and brood.get("incubator","")!=c.uuid) or not eco.habitat.nursery_for(c.spec,kind):
 			continue
-		if brood.kind=="egg" and bool(brood.get("laid",false)):
+		if brood.kind=="egg" and bool(brood.get("laid",false)) and brood.get("incubator","")!=c.uuid:
 			continue
 		if brood.kind!="egg" and float(brood.get("remaining_biological",maxf(0.0,float(brood.due)-clock)*time_scale))>86400.0:
 			continue

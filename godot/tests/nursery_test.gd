@@ -84,5 +84,44 @@ func _initialize() -> void:
 	h.sea_ice=0.8
 	sim.life.step(sim)
 	check(sim.creatures.size()==count+1,"hatch after ice returns")
+	# Separate controlled natural-mode fixture for male incubation. Preserve
+	# pet-mode legacy behavior tested above and avoid a months-long gestation.
+	var natural=Sim.new()
+	natural.setup(78,false)
+	var ns=Scenes.new()
+	check(Bootstrap.generate(natural,ns,request),"natural incubation fixture")
+	natural.world_ready=true
+	var nh=natural.ecology.habitat
+	var np:Array[Dictionary]=[]
+	for c in natural.creatures:
+		if c.spec.id=="emperor_penguin":
+			np.append(c)
+	check(np.size()>=2,"male incubation parents")
+	if np.size()>=2:
+		var female:Dictionary=np[0]
+		var male:Dictionary=np[1]
+		female.sex="female"
+		male.sex="male"
+		# First reserve in compatibility mode, then exercise the exact
+		# natural handoff state machine without depending on stock calibration.
+		nh.sea_ice=0.8
+		natural.life.start_brood(natural,female,male,1)
+		check(natural.life.broods.size()==1,"incubation reservation fixture")
+		if not natural.life.broods.is_empty():
+			natural.life.set_mode("natural")
+			natural.life.breeding_enabled=false
+			var egg:Dictionary=natural.life.broods[0]
+			egg.incubator=male.uuid
+			male.brooding=true
+			female.pos=nh.nursery_target("ice")
+			male.pos=Vector2(400,400)
+			natural.life.step(natural)
+			check(not egg.laid and not natural.life.nursery_goal(male,natural.ecology).is_empty(),"male must reach egg platform")
+			male.pos=nh.nursery_target("ice")
+			natural.life.step(natural)
+			check(egg.laid and egg.carrier==male.uuid and male.brooding and not female.brooding,"male takes over incubation")
+			male.health=0.0
+			natural.life.step(natural)
+			check(natural.life.broods.is_empty() and natural.life.reserved_count()==0,"incubator death releases egg reservation")
 	print("nursery regression: ","PASS" if failures==0 else "FAIL")
 	quit(0 if failures==0 else 1)
