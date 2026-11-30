@@ -42,7 +42,7 @@ class Device(Scenes):
                 raise ValueError("bootstrap unavailable")
             return self.bootstrap.status()
         if op=="info":
-            return {"protocol":1,"resourceEngine":".".join(map(str,ENGINE)),"databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":["status","creatures","individual","lineage","events","territories","relations","diagnostics","ocean_catalog","ocean_biomes","ocean_biome","food_web","food_web_extended"]+ (["world_context_v1","population_receipt","world_maintenance_v1","world_settings_v1","world_scene_v1","world_feeding_v1","population_companion_v1","launcher_config_guard_v1"] if self.worlds else [])+(["launcher_config_ready_v1"] if os.getenv("NEONOCEAN_LAUNCHER_WORLDSET")=="2" and os.getenv("NEONOCEAN_LAUNCHER_TRIAL_CONFIG")=="1" else [])+(["bootstrap_status","bootstrap_preview","bootstrap_confirm"] if self.bootstrap else [])+(["world_list","world_preview","world_create","world_switch"] if self.worlds else [])}
+            return {"protocol":1,"resourceEngine":".".join(map(str,ENGINE)),"databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":["status","creatures","individual","lineage","events","territories","relations","diagnostics","ocean_catalog","ocean_biomes","ocean_biome","food_web","food_web_extended","companions_v1"]+ (["world_context_v1","population_receipt","world_maintenance_v1","world_settings_v1","world_scene_v1","world_feeding_v1","population_companion_v1","launcher_config_guard_v1"] if self.worlds else [])+(["launcher_config_ready_v1"] if os.getenv("NEONOCEAN_LAUNCHER_WORLDSET")=="2" and os.getenv("NEONOCEAN_LAUNCHER_TRIAL_CONFIG")=="1" else [])+(["bootstrap_status","bootstrap_preview","bootstrap_confirm"] if self.bootstrap else [])+(["world_list","world_preview","world_create","world_switch"] if self.worlds else [])}
         if op=="diagnostics":
             from deployment.diagnostics import collect
             result=collect()
@@ -148,6 +148,17 @@ class Device(Scenes):
                 if scope is not None:
                     record["relationshipScope"]=scope
             return dict(common,record=record)
+        if op=="companions":
+            offset,limit=cmd.get("offset",0),cmd.get("limit",10)
+            if type(offset) is not int or type(limit) is not int or not 0<=offset<=100 or not 1<=limit<=20: raise ValueError("companion page")
+            living={c["uuid"] for c in w["creatures"]}
+            rows=[]
+            for uid,row in sorted(l["lineage"].items()):
+                if row.get("favorite") is not True: continue
+                state="living" if uid in living else "deceased" if row.get("death_at") is not None else "migrated" if row.get("migration_to") else "removed" if row.get("removed_at") is not None else "unknown"
+                rows.append({"uuid":uid,"species":row["species_id"],"name":row.get("companion_name",""),"state":state})
+            rows=rows[:100]
+            return dict(common,total=len(rows),offset=offset,items=rows[offset:offset+limit])
         collections={"creatures":w["creatures"],"events":l["events"],"territories":t["sites"],"relations":list(s["relations"].values())}
         if op not in collections:
             raise ValueError("unsupported device command")
