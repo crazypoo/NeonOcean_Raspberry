@@ -133,6 +133,9 @@ static func capture(sim,scenes) -> Dictionary:
 	var life:=capture_fields(sim.life,LIFE_FIELDS)
 	life.rng=str(sim.life.rng.state)
 	life.event_sequence=sim.life.event_sequence
+	var native_layout: Dictionary=sim.life.capture_native_age_layout(sim)
+	if not native_layout.is_empty():
+		life.nativeAgeLayout=native_layout
 	life.age_credit=sim.life.age_credit
 	life.reproduction_credit=sim.life.reproduction_credit
 	var balance_state:Dictionary=sim.ecology.balance.state()
@@ -450,6 +453,9 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 	sim.population_receipts=receipts
 	sim.population_revision=int(rev)
 	apply_fields(sim.life,l,LIFE_FIELDS)
+	# Derived hint only; canonical life rows are validated independently.
+	var native_layout: Variant=l.get("nativeAgeLayout",{})
+	sim.life.restored_age_layout=native_layout.duplicate() if native_layout is Dictionary and native_layout.size()<=sim.MAX_VISIBLE_CREATURES else {}
 	# Legacy schema-1 events have no sequence. They are a retained prefix;
 	# once a sequence exists, every following event must increase strictly.
 	var sequence: Variant=l.get("event_sequence",0)

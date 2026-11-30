@@ -47,6 +47,19 @@ func _initialize() -> void:
 	var b=Sim.new()
 	b.setup(99)
 	check(Snapshot.restore(b,raw),"restore snapshot")
+	if raw.life.has("nativeAgeLayout"):
+		var rebuilt: Dictionary=Snapshot.capture(b,scenes)
+		check(rebuilt.life.get("nativeAgeLayout",{})==raw.life.nativeAgeLayout,"native UUID slot layout JSON round trip")
+		var broken_layout: Dictionary=raw.duplicate(true)
+		for uid in broken_layout.life.nativeAgeLayout:
+			broken_layout.life.nativeAgeLayout[uid]=-1
+		var fresh_native=Sim.new()
+		fresh_native.setup(111)
+		check(Snapshot.restore(fresh_native,broken_layout),"invalid optional native layout falls back to canonical state")
+		check(fresh_native.creatures[0].uuid==parent.uuid and float(fresh_native.creatures[0].age_seconds)==float(parent.age_seconds),"native layout never changes canonical age")
+		var fresh_capture: Dictionary=Snapshot.capture(fresh_native,scenes)
+		for slot in fresh_capture.life.get("nativeAgeLayout",{}).values():
+			check(int(slot)>=0,"native recovery rebuilds valid slots")
 	check(b.life.event_sequence==a.life.event_sequence,"persisted event sequence")
 	var invalid_events: Dictionary=raw.duplicate(true)
 	invalid_events.life.event_sequence=-1

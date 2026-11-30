@@ -839,6 +839,8 @@ func death_reason(c: Dictionary,old: bool,eco) -> String:
 const NATIVE_AGE_PHASES := ["juvenile","adult","elder","subadult"]
 var native_age_rows:=PackedFloat64Array()
 var native_age_ids:=PackedStringArray()
+# Optional persisted layout only. Age and maturity values come from canonical residents.
+var restored_age_layout: Dictionary={}
 
 # Default-on native age commit; canonical ecology owns lifecycle transactions.
 # Reference backend remains available with NEONOCEAN_NATIVE_LIFE=0.
@@ -872,12 +874,53 @@ func collect_native_age_rows(sim) -> void:
 		native_age_rows[i*4+2]=float(p[1])
 		native_age_rows[i*4+3]=Balance.lifespan(c,float(p[2]))
 func rebuild_native_age(sim) -> void:
+	var layout:=restored_age_layout
+	restored_age_layout={}
 	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="0" or not sim.native_motion.active() or not sim.native_motion.kernel.has_method("resident_sync"):
 		return
 	collect_native_age_rows(sim)
-	var revision: int=sim.native_motion.kernel.resident_sync(native_age_ids,native_age_rows)
-	if revision<0 and sim.native_motion.kernel.has_method("resident_clear"):
-		sim.native_motion.kernel.resident_clear()
+	var kernel=sim.native_motion.kernel
+	# Layout is a cache hint only. Never accept serialized age, stage or revision
+	# as a competing source of truth. Missing/invalid hints get fresh slots.
+	if kernel.has_method("resident_restore") and layout.size()==native_age_ids.size():
+		var slots:=PackedInt32Array()
+		var used: Dictionary={}
+		var valid:=true
+		for uid in native_age_ids:
+			var slot: Variant=layout.get(uid,-1)
+			if not (slot is int or slot is float) or not is_finite(float(slot)) or slot<0 or slot>=sim.MAX_VISIBLE_CREATURES or slot!=int(slot) or used.has(int(slot)):
+				valid=false
+				break
+			slots.append(int(slot))
+			used[int(slot)]=true
+		if valid:
+			var restored: int=kernel.resident_restore(1,native_age_ids,native_age_rows,slots)
+			if restored>=0:
+				return
+	var revision: int=kernel.resident_sync(native_age_ids,native_age_rows)
+	if revision<0 and kernel.has_method("resident_clear"):
+		kernel.resident_clear()
+
+func capture_native_age_layout(sim) -> Dictionary:
+	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="0" or not sim.native_motion.active():
+		return {}
+	var kernel=sim.native_motion.kernel
+	if not kernel.has_method("resident_sync") or not kernel.has_method("resident_checkpoint") or not kernel.has_method("resident_restore"):
+		return {}
+	# Capture runs at a world transaction/worker fence. Refresh from canonical
+	# residents to include births, deaths, offline-age changes and mode edits.
+	collect_native_age_rows(sim)
+	var revision: int=kernel.resident_sync(native_age_ids,native_age_rows)
+	if revision<0:
+		return {}
+	var checkpoint: Dictionary=kernel.resident_checkpoint(revision)
+	var slots: PackedInt32Array=checkpoint.get("slots",PackedInt32Array())
+	if slots.size()!=native_age_ids.size():
+		return {}
+	var layout: Dictionary={}
+	for i in range(slots.size()):
+		layout[native_age_ids[i]]=slots[i]
+	return layout
 
 var condition_input:=PackedFloat64Array()
 var condition_ids:=PackedStringArray()
