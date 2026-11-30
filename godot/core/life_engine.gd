@@ -322,6 +322,8 @@ var accumulator: float = 0.0
 var mode: String = "pet"
 # Ecology/behavior clock stays unscaled; biological age uses this multiplier.
 const MAX_TIME_SCALE := 365
+# Age acceleration is not a physiological reproduction acceleration beyond 30x.
+const MAX_REPRODUCTION_SCALE := 30.0
 var age_credit: float = 0.0
 var time_scale: int = 1:
 	set(value):
@@ -550,6 +552,22 @@ func reconcile_reproductive_policy(sim) -> void:
 				c.reproduction_completed=bool(c.get("reproduction_completed",false)) or prior.has(c.uuid) or not row.get("children",[]).is_empty() or float(c.get("breeding_age_until",0.0))>0.0
 			c.reproduction_policy_version=1
 
+static func growth_stage(c:Dictionary) -> String:
+	var p:=profile(c)
+	var age:=float(c.age_seconds)
+	if age>=Balance.lifespan(c,float(p[2]))*0.8:
+		return "elder"
+	if age>=float(p[1]):
+		return "adult"
+	return "subadult" if age>=float(p[1])*0.5 else "juvenile"
+
+static func life_summary(c:Dictionary,scale:int) -> Dictionary:
+	var p:=profile(c)
+	var age:=float(c.age_seconds)
+	var low:=maxf(0.0,float(p[2])*0.85-age)
+	var high:=maxf(0.0,float(p[2])*1.15-age)
+	return {"stage":growth_stage(c),"ageScale":scale,"reproductionScale":minf(float(scale),MAX_REPRODUCTION_SCALE),"remainingLow":low,"remainingHigh":high,"referenceKind":"representative" if real_profile(c).is_empty() or Balance.REPRESENTATIVE_IDS.has(str(c.spec.id)) else "species_model","dietStage":"juvenile_mixed" if c.spec.id=="green_sea_turtle" and c.stage=="juvenile" else "standard"}
+
 static func size_factor(c: Dictionary) -> float:
 	var p := profile(c)
 	return lerpf(0.34, 1.0, clampf(float(c.age_seconds)/float(p[1]),0.0,1.0))*float(c.genome.size)
@@ -582,7 +600,7 @@ func inherit(a: Dictionary, b: Dictionary) -> Dictionary:
 	return genes
 
 func eligible(c: Dictionary) -> bool:
-	return not (single_episode(c) and bool(c.get("reproduction_completed",false))) and c.stage == "adult" and float(c.health)>=(65.0 if mode=="pet" else 75.0) and float(c.satiety)>=(58.0 if mode=="pet" else 70.0) and float(c.energy)>=50.0 and float(c.stress)<60.0 and clock>=float(c.cooldown_until) and float(c.age_seconds)>=float(c.get("breeding_age_until",0.0)) and not c.brooding and c.partner_uuid=="" and c.action not in ["escape","retreat","challenge","surface","defend","intervene","combat_retreat","combat_rest"]
+	return not (single_episode(c) and bool(c.get("reproduction_completed",false))) and c.stage == "adult" and float(c.health)>=(65.0 if mode=="pet" else 75.0) and float(c.satiety)>=(58.0 if mode=="pet" else 70.0) and float(c.energy)>=50.0 and float(c.stress)<60.0 and clock>=float(c.cooldown_until) and clock>=float(c.get("reproductive_ready_at",0.0)) and float(c.age_seconds)>=float(c.get("breeding_age_until",0.0)) and not c.brooding and c.partner_uuid=="" and c.action not in ["escape","retreat","challenge","surface","defend","intervene","combat_retreat","combat_rest"]
 
 func unrelated(a: Dictionary, b: Dictionary) -> bool:
 	# Block parent/child and siblings (including half siblings); deeper genealogy retained.
@@ -664,6 +682,7 @@ func step(sim, biological_seconds: float=1.0) -> void:
 	for c in sim.creatures:
 		by_id[c.uuid] = c
 		var p := profile(c)
+		var previous_growth:=growth_stage(c)
 		c.age_seconds += biological_seconds
 		var age: float = c.age_seconds
 		var lifespan: float=Balance.lifespan(c,float(p[2]))
@@ -672,6 +691,9 @@ func step(sim, biological_seconds: float=1.0) -> void:
 			record_death(sim,c,death_reason(c,age>=lifespan,sim.ecology))
 			continue
 		c.stage = "juvenile" if age<float(p[1]) else ("elder" if age>=lifespan*0.8 else "adult")
+		var growth:=growth_stage(c)
+		if growth!=previous_growth:
+			emit(sim,"creature.life.milestone",c,"Growth",{"stage":growth})
 		var passive: bool = c.spec.food.is_empty()
 		# Pet mode includes background micro-food; no artificial feeding events or forced births.
 		var nutrition: float=0.12 if passive else -0.025
@@ -751,9 +773,9 @@ func step(sim, biological_seconds: float=1.0) -> void:
 			brood.pos = carrier.pos
 		var ready_to_birth: bool=clock>=float(brood.due)
 		if brood.has("remaining_biological"):
-			brood.remaining_biological=maxf(0.0,float(brood.remaining_biological)-biological_seconds)
+			brood.remaining_biological=maxf(0.0,float(brood.remaining_biological)-minf(biological_seconds,MAX_REPRODUCTION_SCALE))
 			# Estimated simulation-clock due time, not an absolute wall timestamp.
-			brood.due=clock+float(brood.remaining_biological)/float(time_scale)
+			brood.due=clock+float(brood.remaining_biological)/minf(float(time_scale),MAX_REPRODUCTION_SCALE)
 			ready_to_birth=float(brood.remaining_biological)<=0.0
 		# Breeding setting stops new conceptions, not existing pregnancies.
 		# View mode freezes the entire biological clock before reaching this.
@@ -879,9 +901,9 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
 	var kind: String = p[0]
 	if (kind=="bud" and not b.is_empty()) or (kind!="bud" and (b.is_empty() or a.uuid==b.uuid or a.spec.id!=b.spec.id or a.sex!="female" or b.sex!="male" or not unrelated(a,b) or not breeding_habitat(b,sim.ecology))):
 		return
-	if a.stage!="adult" or bool(a.brooding) or float(a.age_seconds)<float(a.get("breeding_age_until",0.0)):
+	if a.stage!="adult" or bool(a.brooding) or clock<float(a.get("reproductive_ready_at",0.0)) or float(a.age_seconds)<float(a.get("breeding_age_until",0.0)):
 		return
-	if not b.is_empty() and (b.stage!="adult" or bool(b.brooding) or float(b.age_seconds)<float(b.get("breeding_age_until",0.0))):
+	if not b.is_empty() and (b.stage!="adult" or bool(b.brooding) or clock<float(b.get("reproductive_ready_at",0.0)) or float(b.age_seconds)<float(b.get("breeding_age_until",0.0))):
 		return
 	if single_episode(a) and bool(a.get("reproduction_completed",false)):
 		return
@@ -913,11 +935,13 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
 	if not real.is_empty():
 		var duration:=float(real[4])*YEAR_SECONDS/12.0
 		broods[-1].remaining_biological=duration
-		broods[-1].due=clock+duration/float(time_scale)
+		broods[-1].due=clock+duration/minf(float(time_scale),MAX_REPRODUCTION_SCALE)
 		# Apply inter-birth spacing to the egg-producing parent even when the
 		# male carries the brood. The carrier is also reserved until term.
 		a.breeding_age_until=maxf(float(a.get("breeding_age_until",0.0)),float(a.age_seconds)+maxf(float(real[5])*YEAR_SECONDS,duration))
 		carrier.breeding_age_until=maxf(float(carrier.get("breeding_age_until",0.0)),float(carrier.age_seconds)+duration)
+		a.reproductive_ready_at=maxf(float(a.get("reproductive_ready_at",0.0)),clock+maxf(float(real[5])*YEAR_SECONDS,duration)/MAX_REPRODUCTION_SCALE)
+		carrier.reproductive_ready_at=maxf(float(carrier.get("reproductive_ready_at",0.0)),clock+duration/MAX_REPRODUCTION_SCALE)
 	var label := "Eggs!" if kind=="egg" else ("Bud!" if kind=="bud" else ("Brooding" if kind=="male_brood" else "Expecting"))
 	emit(sim,"creature.life.brood",carrier,label,{"parents":parents,"count":count,"kind":kind})
 
