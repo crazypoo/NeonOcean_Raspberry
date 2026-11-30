@@ -214,6 +214,8 @@ func vent_energy_case() -> void:
 	check(h.vent_production>0.0 and eco.nutrients<before and float(c.digest_mass)>0.0,"vent converts existing substrate")
 	check(h.vent_fuel<24.0 and h.vent_fuel_imported==0.0,"closed vent uses finite opening energy")
 	check(absf(h.vent_fuel+h.vent_fuel_used-24.0)<0.00001,"closed chemical energy budget")
+	check(h.valid_reagents(h.vent_reagents,h.vent_production),"balanced reaction equivalents")
+	check(h.vent_reagents.carbonImported==0.0 and h.vent_reagents.oxygenImported==0.0,"closed vent no reagent imports")
 	var production:float=h.vent_production
 	c.pos=Vector2(100.0,600.0)
 	h.vent_step(sim,eco,10.0)
@@ -225,6 +227,13 @@ func vent_energy_case() -> void:
 	var clone=eco.habitat.get_script().new()
 	check(clone.restore(snapshot,"pacific_deep"),"vent energy persistence")
 	check(is_equal_approx(float(clone.vent_fuel),h.vent_fuel),"fuel preserved")
+	check(clone.vent_reagents==h.vent_reagents,"reagent inventory preserved")
+	var bad:Dictionary=snapshot.duplicate(true)
+	bad.vent.reagents.sulfurProduct+=1.0
+	check(not clone.restore(bad,"pacific_deep"),"reject unbalanced reaction products")
+	var legacy:Dictionary=snapshot.duplicate(true)
+	legacy.vent.erase("reagents")
+	check(clone.restore(legacy,"pacific_deep") and clone.vent_reagents.baselineProduction==h.vent_production and clone.vent_reagents.extent==0.0,"legacy calibration epoch without fabricated historical reactions")
 	var old:Dictionary=snapshot.duplicate(true)
 	old.erase("vent")
 	check(clone.restore(old,"pacific_deep") and not clone.vent_enabled,"legacy deep world remains non-vent")

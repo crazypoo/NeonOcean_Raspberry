@@ -40,6 +40,10 @@ var vent_fuel:=0.0
 var vent_fuel_used:=0.0
 var vent_fuel_imported:=0.0
 var vent_production:=0.0
+# Normalized reaction-equivalent units, not measured mol/L or actual tank pH.
+# 4 H2S + CO2 + O2 -> CH2O + 4 S + 3 H2O (idealized net sulfur pathway).
+const VENT_REAGENT_MAX:=6.0
+var vent_reagents:Dictionary={}
 const ICE_REST=["ringed_seal","bearded_seal","harp_seal","hooded_seal","weddell_seal","crabeater_seal","leopard_seal","emperor_penguin","walrus"]
 func clear() -> void:
 	biome=""
@@ -51,6 +55,7 @@ func clear() -> void:
 	vent_fuel_used=0.0
 	vent_fuel_imported=0.0
 	vent_production=0.0
+	vent_reagents.clear()
 	clock=0.0
 	event=""
 	event_until=0.0
@@ -500,6 +505,7 @@ func configure_vent() -> bool:
 		return false
 	vent_enabled=true
 	vent_fuel=VENT_FUEL_MAX
+	vent_reagents=opening_reagents(0.0)
 	return true
 
 # A mixing interface rather than a uniformly productive deep tank.
@@ -510,6 +516,28 @@ static func vent_mixing_factor(pos:Vector2) -> float:
 	var distance:=pos.distance_to(VENT_CENTER)
 	return clampf(1.0-distance/VENT_RADIUS,0.0,1.0)
 
+# Source: https://origin.oceanexplorer.noaa.gov/ocean-fact/photochemo/
+# Prior saves had no independent reagent measurement. Begin a new, explicitly
+# recorded calibration epoch without backfilling historical chemical reactions.
+static func opening_reagents(baseline:float) -> Dictionary:
+	return {"revision":1,"baselineProduction":baseline,"carbonOpening":VENT_REAGENT_MAX,"oxygenOpening":VENT_REAGENT_MAX,"carbon":VENT_REAGENT_MAX,"oxygen":VENT_REAGENT_MAX,"carbonImported":0.0,"oxygenImported":0.0,"extent":0.0,"sulfurProduct":0.0,"waterProduct":0.0,"organicEquivalent":0.0}
+
+static func valid_reagents(raw:Variant,production:float) -> bool:
+	if not raw is Dictionary or raw.get("revision")!=1 or raw.size()!=12:
+		return false
+	for key in ["baselineProduction","carbonOpening","oxygenOpening","carbon","oxygen","carbonImported","oxygenImported","extent","sulfurProduct","waterProduct","organicEquivalent"]:
+		var v:Variant=raw.get(key)
+		if not (v is float or v is int) or not is_finite(float(v)) or v<0.0:
+			return false
+	if float(raw.carbonOpening)!=VENT_REAGENT_MAX or float(raw.oxygenOpening)!=VENT_REAGENT_MAX or float(raw.carbon)>VENT_REAGENT_MAX or float(raw.oxygen)>VENT_REAGENT_MAX:
+		return false
+	var extent:float=raw.extent
+	var tolerance:=maxf(0.00001,extent*1e-10)
+	for residual in [float(raw.baselineProduction)+extent-production,float(raw.carbonOpening)+float(raw.carbonImported)-extent-float(raw.carbon),float(raw.oxygenOpening)+float(raw.oxygenImported)-extent-float(raw.oxygen),float(raw.sulfurProduct)-4.0*extent,float(raw.waterProduct)-3.0*extent,float(raw.organicEquivalent)-extent]:
+		if not is_finite(float(residual)) or absf(float(residual))>tolerance:
+			return false
+	return true
+
 func vent_step(sim,eco,dt:float) -> void:
 	if not vent_enabled or has_surface() or sim.life.mode!="natural" or not eco.environment_enabled or not is_finite(dt) or dt<=0.0:
 		return
@@ -519,6 +547,13 @@ func vent_step(sim,eco,dt:float) -> void:
 		var recharge:=minf(VENT_FUEL_MAX-vent_fuel,dt*0.002)
 		vent_fuel+=recharge
 		vent_fuel_imported+=recharge
+		# Separate finite reagent boundary inputs. These are not additions to
+		# the existing mineral, digest or oxygen-index accounts.
+		for key in ["carbon","oxygen"]:
+			var rate:=0.0005 if key=="carbon" else 0.0003
+			var incoming:=minf(VENT_REAGENT_MAX-float(vent_reagents[key]),dt*rate)
+			vent_reagents[key]=float(vent_reagents[key])+incoming
+			vent_reagents[key+"Imported"]=float(vent_reagents[key+"Imported"])+incoming
 	var oxygen:float=eco.oxygen
 	if oxygen<=20.0 or vent_fuel<=0.0:
 		return
@@ -536,7 +571,7 @@ func vent_step(sim,eco,dt:float) -> void:
 		consumers.append(c)
 	if consumers.is_empty():
 		return
-	var shared_mass_limit:=vent_fuel*0.25/float(consumers.size())
+	var shared_mass_limit:=minf(vent_fuel*0.25,minf(float(vent_reagents.carbon),float(vent_reagents.oxygen)))/float(consumers.size())
 	for c in consumers:
 		var mixing:=vent_mixing_factor(c.pos)
 		var local_oxygen:=oxygen_at(float(c.pos.y),float(eco.oxygen))
@@ -547,11 +582,18 @@ func vent_step(sim,eco,dt:float) -> void:
 		vent_fuel=maxf(0.0,vent_fuel-substrate*4.0)
 		vent_fuel_used+=substrate*4.0
 		vent_production+=substrate
+		vent_reagents.carbon=maxf(0.0,float(vent_reagents.carbon)-substrate)
+		vent_reagents.oxygen=maxf(0.0,float(vent_reagents.oxygen)-substrate)
+		vent_reagents.extent=float(vent_reagents.extent)+substrate
+		vent_reagents.sulfurProduct=float(vent_reagents.sulfurProduct)+substrate*4.0
+		vent_reagents.waterProduct=float(vent_reagents.waterProduct)+substrate*3.0
+		vent_reagents.organicEquivalent=float(vent_reagents.organicEquivalent)+substrate
+		# Existing substrate transfer is the only nutritional mass credit.
 		bal.oxygen_adjust(eco,-substrate*0.5,"respiration")
 		bal.feed(c,substrate,false,eco)
 
 func state() -> Dictionary:
-	return {"revision":1,"vent":{"enabled":vent_enabled,"fuel":vent_fuel,"used":vent_fuel_used,"imported":vent_fuel_imported,"production":vent_production},"biomeId":biome,"clock":clock,"event":event,"eventUntil":event_until,"eventCount":event_count,"nextEvent":next_event,"seaIce":sea_ice,"daylight":daylight,"seasonal":seasonal,"snowImported":snow_imported,"snowRecycled":snow_recycled,"migrationWindows":migration_windows,"migrationWindow":migration_window,"waterColumn":column.rows.duplicate(true),"routePhase":route_phase,"environmentHistory":event_history.duplicate(true),"recoveryKind":recovery_kind,"recoveryUntil":recovery_until,"environmentPhases":phases.duplicate(true)}
+	return {"revision":1,"vent":{"enabled":vent_enabled,"fuel":vent_fuel,"used":vent_fuel_used,"imported":vent_fuel_imported,"production":vent_production,"reagents":vent_reagents.duplicate(true)},"biomeId":biome,"clock":clock,"event":event,"eventUntil":event_until,"eventCount":event_count,"nextEvent":next_event,"seaIce":sea_ice,"daylight":daylight,"seasonal":seasonal,"snowImported":snow_imported,"snowRecycled":snow_recycled,"migrationWindows":migration_windows,"migrationWindow":migration_window,"waterColumn":column.rows.duplicate(true),"routePhase":route_phase,"environmentHistory":event_history.duplicate(true),"recoveryKind":recovery_kind,"recoveryUntil":recovery_until,"environmentPhases":phases.duplicate(true)}
 func restore(raw:Variant,id:String) -> bool:
 	clear()
 	if not configure(id):
@@ -587,6 +629,13 @@ func restore(raw:Variant,id:String) -> bool:
 	vent_fuel_used=float(vent.used)
 	vent_fuel_imported=float(vent.imported)
 	vent_production=float(vent.production)
+	var reagents:Variant=vent.get("reagents",opening_reagents(vent_production) if vent_enabled else {})
+	if vent_enabled:
+		if not valid_reagents(reagents,vent_production):
+			return false
+	elif not reagents is Dictionary or not reagents.is_empty():
+		return false
+	vent_reagents=reagents.duplicate(true)
 	clock=float(raw.clock)
 	event=str(raw.event)
 	event_until=float(raw.eventUntil)
