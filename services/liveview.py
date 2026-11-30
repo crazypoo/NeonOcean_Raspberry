@@ -72,7 +72,7 @@ class LiveTestService:
             if len(self.terminal)>=64:
                 self.terminal.pop(next(iter(self.terminal)))
             self.terminal[peer["sid"]]=(peer["token"],peer["identity"],peer["remote"],peer["local"],reason,now+60)
-            if self.shared is None and peer.get("encoder")=="v4l2" and reason not in ("stopped","lease_or_authorization","live_media_budget_paused","live_transport_timeout"):
+            if self.shared is None and peer.get("encoder")=="v4l2" and reason not in ("stopped","lease_or_authorization","live_media_budget_paused","live_transport_timeout","live_media_reset"):
                 if reason!="live_capture_frame_timeout":
                     self.qualification.invalidate(peer["quality"])
             if peer.get("feederStop") is not None:
