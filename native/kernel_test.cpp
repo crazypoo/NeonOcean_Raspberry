@@ -96,8 +96,21 @@ int main(){
   assert(residents.sync(duplicate,rows,2)<0&&!residents.matches(next));
   auto recovered=residents.sync(changed,rows,3);
   assert(recovered>next&&residents.order[1]==a_slot);
-  residents.clear();
+  const auto committed=residents.advance(recovered,1,planned);
+  assert(committed>recovered&&residents.dirty_base==recovered&&residents.dirty_count==3);
   assert(!residents.plan(recovered,1,planned));
+  assert(residents.slots[residents.order[0]].age==1000);
+  int32_t layout[]={residents.order[0],residents.order[1],residents.order[2]};
+  double checkpoint[12]{};
+  for(int i=0;i<3;++i){auto &slot=residents.slots[layout[i]];checkpoint[i*4]=slot.age;checkpoint[i*4+1]=slot.companion;checkpoint[i*4+2]=slot.maturity;checkpoint[i*4+3]=slot.lifespan;}
+  int32_t invalid_layout[]={0,0,1};
+  assert(residents.restore(changed,checkpoint,invalid_layout,3)<0&&residents.matches(committed));
+  residents.clear();
+  assert(!residents.plan(committed,1,planned));
+  const auto restored=residents.restore(changed,checkpoint,layout,3);
+  assert(restored>committed&&residents.order[0]==layout[0]);
+  assert(residents.plan(restored,1,planned)&&planned[0]==1001);
+  assert(residents.advance(restored,-1,planned)<0&&residents.matches(restored));
   auto condition=advance_condition(99.5,21.0,8|32);
   assert(condition.stress==100&&condition.resting&&condition.energy==21.65);
   condition=advance_condition(0.1,73.0,1|4|64);

@@ -245,6 +245,8 @@ static func adopt(sim,candidate) -> void:
 	sim.habitat_refuges.clear()
 	sim.previous_flags.clear()
 	sim.current_flags.clear()
+	# Canonical saved UUID/age rows are the recovery source, never stale native memory.
+	sim.life.rebuild_native_age(sim)
 
 static func restore(sim,data: Dictionary) -> bool:
 	var candidate=prepare(sim,data)

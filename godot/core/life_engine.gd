@@ -843,8 +843,24 @@ var native_age_ids:=PackedStringArray()
 # Pure numerical batch, deliberately opt-in pending full natural-life parity.
 # The script still owns all state writes, death order, genetics and ledger.
 func age_plan(sim,biological_seconds:float) -> PackedFloat64Array:
-	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")!="1" or not sim.native_motion.active() or not sim.native_motion.kernel.has_method("age_batch"):
+	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="0" or not sim.native_motion.active() or not sim.native_motion.kernel.has_method("age_batch"):
 		return PackedFloat64Array()
+	collect_native_age_rows(sim)
+	var kernel=sim.native_motion.kernel
+	var result:=PackedFloat64Array()
+	if kernel.has_method("resident_sync") and kernel.has_method("resident_age_plan"):
+		var revision: int=kernel.resident_sync(native_age_ids,native_age_rows)
+		if revision>=0:
+			if kernel.has_method("resident_advance"):
+				var committed: Dictionary=kernel.resident_advance(revision,biological_seconds)
+				result=committed.get("plan",PackedFloat64Array())
+			else:
+				result=kernel.resident_age_plan(revision,biological_seconds)
+	else:
+		result=kernel.age_batch(native_age_rows,biological_seconds)
+	return result if result.size()==sim.creatures.size()*6 else PackedFloat64Array()
+
+func collect_native_age_rows(sim) -> void:
 	native_age_rows.resize(sim.creatures.size()*4)
 	native_age_ids.resize(sim.creatures.size())
 	for i in range(sim.creatures.size()):
@@ -855,15 +871,13 @@ func age_plan(sim,biological_seconds:float) -> PackedFloat64Array:
 		native_age_rows[i*4+1]=float(c.get("companion_seconds",0.0))
 		native_age_rows[i*4+2]=float(p[1])
 		native_age_rows[i*4+3]=Balance.lifespan(c,float(p[2]))
-	var kernel=sim.native_motion.kernel
-	var result:=PackedFloat64Array()
-	if kernel.has_method("resident_sync") and kernel.has_method("resident_age_plan"):
-		var revision: int=kernel.resident_sync(native_age_ids,native_age_rows)
-		if revision>=0:
-			result=kernel.resident_age_plan(revision,biological_seconds)
-	else:
-		result=kernel.age_batch(native_age_rows,biological_seconds)
-	return result if result.size()==sim.creatures.size()*6 else PackedFloat64Array()
+func rebuild_native_age(sim) -> void:
+	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="0" or not sim.native_motion.active() or not sim.native_motion.kernel.has_method("resident_sync"):
+		return
+	collect_native_age_rows(sim)
+	var revision: int=sim.native_motion.kernel.resident_sync(native_age_ids,native_age_rows)
+	if revision<0 and sim.native_motion.kernel.has_method("resident_clear"):
+		sim.native_motion.kernel.resident_clear()
 
 var condition_input:=PackedFloat64Array()
 var condition_ids:=PackedStringArray()
@@ -873,7 +887,7 @@ func condition_flags(c:Dictionary,passive:bool) -> int:
 	return int(bool(c.resting))|int(passive)<<1|int(mode=="pet")<<2|int(action in ["escape","defend","intervene","combat_retreat"])<<3|int(action=="combat_rest")<<4|int(action in ["escape","pursuit","defend","intervene","combat_retreat"])<<5|int(action in ["cruise","territory","courtship","follow","combat_rest"])<<6
 
 func condition_plan(sim) -> PackedFloat64Array:
-	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")!="1" or not sim.native_motion.active() or not sim.native_motion.kernel.has_method("condition_batch"):
+	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="0" or not sim.native_motion.active() or not sim.native_motion.kernel.has_method("condition_batch"):
 		return PackedFloat64Array()
 	condition_input.resize(sim.creatures.size()*3)
 	condition_ids.resize(sim.creatures.size())
@@ -1041,7 +1055,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 	var pending: Array[Dictionary] = []
 	var incubation_input:=PackedFloat64Array()
 	var incubation_result:=PackedFloat64Array()
-	if sim.native_motion.active() and OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="1" and sim.native_motion.kernel.has_method("remaining_batch"):
+	if sim.native_motion.active() and OS.get_environment("NEONOCEAN_NATIVE_LIFE")!="0" and sim.native_motion.kernel.has_method("remaining_batch"):
 		for brood in broods:
 			incubation_input.append(float(brood.get("remaining_biological",0.0)))
 		incubation_result=sim.native_motion.kernel.remaining_batch(incubation_input,gestation_seconds)

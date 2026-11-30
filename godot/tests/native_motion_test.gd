@@ -183,6 +183,23 @@ func _initialize() -> void:
 			quit(1)
 			return
 		native.kernel.resident_clear()
+		if native.kernel.has_method("resident_advance"):
+			var base: int=native.kernel.resident_sync(PackedStringArray(["first","second"]),rows)
+			var committed: Dictionary=native.kernel.resident_advance(base,1.0)
+			var version: int=committed.get("revision",-1)
+			var delta: Dictionary=native.kernel.resident_delta(base,version)
+			var saved: Dictionary=native.kernel.resident_checkpoint(version)
+			if version<=base or delta.get("ids",PackedStringArray()).size()!=2 or saved.rows[0]!=1000.0 or not native.kernel.resident_advance(base,1.0).is_empty():
+				push_error("resident write/delta/revision mismatch")
+				quit(1)
+				return
+			native.kernel.resident_clear()
+			var restored: int=native.kernel.resident_restore(saved.schemaVersion,saved.ids,saved.rows,saved.slots)
+			if restored<=version or native.kernel.resident_checkpoint(restored).rows!=saved.rows or native.kernel.resident_checkpoint(restored).slots!=saved.slots:
+				push_error("resident checkpoint round trip mismatch")
+				quit(1)
+				return
+			native.kernel.resident_clear()
 	if native.kernel.has_method("age_batch"):
 		var ages: PackedFloat64Array=native.kernel.age_batch(PackedFloat64Array([999.0,42.0,1000.0,10000.0,9999999999.5,0.0,1000.0,10000000000.0]),1.0)
 		if ages.size()!=12 or ages[0]!=1000.0 or ages[1]!=43.0 or ages[2]!=1.0 or ages[3]!=3.0 or ages[6]!=10000000000.5 or ages[11]!=1.0:

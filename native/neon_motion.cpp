@@ -39,6 +39,9 @@ protected:
         ClassDB::bind_method(D_METHOD("resident_sync","ids","rows"),&NeonMotionKernel::resident_sync);
         ClassDB::bind_method(D_METHOD("resident_age_plan","revision","seconds"),&NeonMotionKernel::resident_age_plan);
         ClassDB::bind_method(D_METHOD("resident_checkpoint","revision"),&NeonMotionKernel::resident_checkpoint);
+        ClassDB::bind_method(D_METHOD("resident_advance","revision","seconds"),&NeonMotionKernel::resident_advance);
+        ClassDB::bind_method(D_METHOD("resident_delta","base","revision"),&NeonMotionKernel::resident_delta);
+        ClassDB::bind_method(D_METHOD("resident_restore","schema","ids","rows","slots"),&NeonMotionKernel::resident_restore);
         ClassDB::bind_method(D_METHOD("resident_clear"),&NeonMotionKernel::resident_clear);
         ClassDB::bind_method(D_METHOD("age_batch","rows","biological_seconds"),&NeonMotionKernel::age_batch);
         ClassDB::bind_method(D_METHOD("desired_batch","shapes","speeds","phases","dirs","now"),&NeonMotionKernel::desired_batch);
@@ -165,6 +168,33 @@ public:
         }
         out["schemaVersion"]=1;out["revision"]=revision;out["ids"]=ids;out["slots"]=slots;out["rows"]=rows;
         return out;
+    }
+    Dictionary resident_advance(int64_t revision,double seconds){
+        Dictionary out;
+        if(!residents.matches(revision))return out;
+        PackedFloat64Array plan;plan.resize(residents.count*6);
+        const int64_t next=residents.advance(revision,seconds,plan.ptrw());
+        if(next<0)return out;
+        out["revision"]=next;out["plan"]=plan;
+        return out;
+    }
+    Dictionary resident_delta(int64_t base,int64_t revision)const{
+        Dictionary out;
+        if(!residents.matches(revision)||base!=residents.dirty_base)return out;
+        PackedStringArray ids;PackedInt32Array slots;PackedFloat64Array rows;
+        for(int i=0;i<residents.dirty_count;++i){
+            const int j=residents.dirty_slots[i];const auto &s=residents.slots[j];
+            ids.append(String::utf8(s.uuid.data(),s.uuid.size()));slots.append(j);
+            rows.append(s.age);rows.append(s.companion);
+        }
+        out["base"]=base;out["revision"]=revision;out["ids"]=ids;out["slots"]=slots;out["rows"]=rows;
+        return out;
+    }
+    int64_t resident_restore(int schema,const PackedStringArray &ids,const PackedFloat64Array &rows,const PackedInt32Array &slots){
+        if(schema!=1||ids.size()>neon::capacity||rows.size()!=ids.size()*4||slots.size()!=ids.size())return -1;
+        std::array<std::string,neon::capacity> names{};
+        for(int i=0;i<ids.size();++i){auto utf8=ids[i].utf8();names[i]=std::string(utf8.get_data(),utf8.length());}
+        return residents.restore(names.data(),rows.ptr(),slots.ptr(),ids.size());
     }
     void resident_clear(){residents.clear();}
     PackedFloat64Array age_batch(const PackedFloat64Array &rows,double biological_seconds)const{

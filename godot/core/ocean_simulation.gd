@@ -774,7 +774,7 @@ func tick(dt: float = STEP) -> void:
 	# Compact integration can keep exact hunting eligibility in the script while
 	# moving only the final numeric transform to native code.
 	var air_kernel=null
-	if native_motion.active() and OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="1" and native_motion.kernel.has_method("air_transition"):
+	if native_motion.active() and OS.get_environment("NEONOCEAN_NATIVE_LIFE")!="0" and native_motion.kernel.has_method("air_transition"):
 		air_kernel=native_motion.kernel
 	var compact_integration: bool=native_motion.extended() and not parallel_neighbors and native_motion.kernel.has_method("integrate_compact") and OS.get_environment("NEONOCEAN_NATIVE_COMPACT")!="0"
 	var indexed:=Time.get_ticks_usec()

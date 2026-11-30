@@ -15,8 +15,11 @@ struct ResidentState {
     int count=0;
     int64_t revision=0;
     bool ready=false;
+    std::array<int,capacity> dirty_slots{};
+    int dirty_count=0;
+    int64_t dirty_base=-1;
     void invalidate(){
-        ready=false;
+        ready=false;dirty_count=0;dirty_base=-1;
         if(revision<std::numeric_limits<int64_t>::max())++revision;
     }
     void clear(){
@@ -51,6 +54,38 @@ struct ResidentState {
         }
         order=next_order;count=n;ready=true;
         return revision;
+    }
+    // Checkpoint import preserves slot assignment, but creates a fresh local
+    // revision: serialized revisions are never usable as live write tokens.
+    int64_t restore(const std::string *ids,const double *rows,const int32_t *layout,int n){
+        if(n<0||n>capacity)return -1;
+        ResidentState next;
+        if(next.sync(ids,rows,n)<0)return -1;
+        std::array<bool,capacity> seen{};
+        std::array<Slot,capacity> restored{};
+        for(int i=0;i<n;++i){
+            const int slot=layout[i];
+            if(slot<0||slot>=capacity||seen[slot])return -1;
+            seen[slot]=true;restored[slot]=next.slots[next.order[i]];
+        }
+        if(revision>=std::numeric_limits<int64_t>::max()-1)return -1;
+        invalidate();
+        slots=restored;count=n;
+        for(int i=0;i<n;++i)order[i]=layout[i];
+        ready=true;return revision;
+    }
+    // Atomic age-domain write: validate/plan all residents before mutation.
+    // Delta is tied to precisely one base/result revision. Membership changes
+    // require a fresh full checkpoint (sync invalidates this delta).
+    int64_t advance(int64_t expected,double dt,double *out){
+        if(revision>=std::numeric_limits<int64_t>::max()-1||!plan(expected,dt,out))return -1;
+        dirty_count=0;dirty_base=expected;
+        for(int i=0;i<count;++i){
+            auto &s=slots[order[i]];
+            if(s.age!=out[i*6]||s.companion!=out[i*6+1])dirty_slots[dirty_count++]=order[i];
+            s.age=out[i*6];s.companion=out[i*6+1];
+        }
+        return ++revision;
     }
     bool matches(int64_t expected)const{return ready&&expected==revision;}
     bool plan(int64_t expected,double dt,double *out)const{
