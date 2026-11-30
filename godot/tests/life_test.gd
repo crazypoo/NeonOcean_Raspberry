@@ -197,6 +197,11 @@ func _initialize() -> void:
 		ready(female,"female")
 		ready(male,"male")
 		check(Life.profile(female)[2]==50.0*Life.YEAR_SECONDS and Life.profile(male)[2]==30.0*Life.YEAR_SECONDS,"sex-specific reference lifespan")
+		male.health=20.0
+		var reserved_before:int=whale_sim.life.reserved_count()
+		whale_sim.life.start_brood(whale_sim,female,male,1)
+		check(whale_sim.life.broods.is_empty() and whale_sim.life.reserved_count()==reserved_before,"unhealthy second parent cannot conceive or reserve")
+		male.health=100.0
 		whale_sim.life.start_brood(whale_sim,female,male,1)
 		check(whale_sim.life.broods.size()==1 and whale_sim.life.broods[0].remaining_biological>Life.YEAR_SECONDS,"biological gestation")
 		if not whale_sim.life.broods.is_empty():
