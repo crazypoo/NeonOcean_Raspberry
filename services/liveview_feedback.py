@@ -50,7 +50,11 @@ class Feedback:
         """Advisory based on remote receiver reports, never infer loss from local RTP."""
         with self.lock:
             d=self.snapshot_value
-            if not d or d is self.previous:
+            if not d:
+                self.congestion_streak=0
+                self.previous=d
+                return False
+            if d is self.previous:
                 return self.congestion_streak>=3
             self.previous=d
             loss=d.get("fractionLost")
