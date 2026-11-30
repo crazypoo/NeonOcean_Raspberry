@@ -1,0 +1,64 @@
+name: Master runtime regression
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'godot/**'
+      - 'native/**'
+      - 'deployment/**'
+      - 'services/**'
+      - 'tests/**'
+      - 'tools/**'
+      - '.github/workflows/master-runtime-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Record evidence inputs
+        run: |
+          mkdir -p evidence
+          git rev-parse HEAD > evidence/source-sha.txt
+          uname -a > evidence/environment.txt
+          sha256sum godot/data/food_web_v1.json godot/data/species_education_v1.json godot/data/life_model_audit_v1.json > evidence/resources.sha256
+      - name: Python full suite
+        run: |
+          set -o pipefail
+          python3 -m unittest discover -s tests -v 2>&1 | tee evidence/python.log
+      - name: ARM64 native
+        run: |
+          set -euxo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq g++ scons unzip
+          g++ -std=c++17 -O3 -ffp-contract=off native/kernel_test.cpp -o /tmp/neon-kernel-test
+          /tmp/neon-kernel-test 2>&1 | tee evidence/native-kernel.log
+          NEONOCEAN_BUILD_JOBS=4 bash deployment/build_native.sh 2>&1 | tee evidence/native-build.log
+          curl -fL --retry 3 -o /tmp/neon-godot.zip https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_linux.arm64.zip
+          unzip -q /tmp/neon-godot.zip -d /tmp/neon-godot
+          chmod +x /tmp/neon-godot/Godot_v4.3-stable_linux.arm64
+      - name: Full-motion and regional regression
+        run: |
+          set -euxo pipefail
+          GODOT=/tmp/neon-godot/Godot_v4.3-stable_linux.arm64
+          for backend in 0 1; do
+            for test in performance_test sim_pipeline_test life_test life_clock_soak_test ecology_activity_test ecobalance_test regional_environment_test persistence_test master_regional_matrix; do
+              log="evidence/${test}-backend-${backend}.log"
+              NEONOCEAN_NATIVE="$backend" NEONOCEAN_REQUIRE_NATIVE="$backend" timeout 600s "$GODOT" --headless --path godot --script "res://tests/$test.gd" 2>&1 | tee "$log"
+              if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "$log"; then exit 1; fi
+              grep -q PASS "$log"
+            done
+          done
+          NEONOCEAN_NATIVE=1 NEONOCEAN_REQUIRE_NATIVE=1 timeout 180s "$GODOT" --headless --path godot --script res://tests/native_motion_test.gd 2>&1 | tee evidence/native-motion.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' evidence/native-motion.log; then exit 1; fi
+          grep -q PASS evidence/native-motion.log
+      - name: Preserve logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: master-runtime-evidence
+          path: evidence/
+          if-no-files-found: error
