@@ -105,6 +105,34 @@ func _initialize() -> void:
 			push_error("unselected steering changed")
 			quit(1)
 			return
+	if native.kernel.has_method("neighbor_exact_batch"):
+		# Asymmetric directed relationships independent of shape masks.
+		solver.species_diets=true
+		solver.threat_rows=[]
+		for i in range(100):
+			var row: Dictionary={}
+			for j in range(100):
+				if (i+j)%7==0 and i!=j:
+					row[j]=true
+			solver.threat_rows.append(row)
+		solver.solve()
+		var exact_expected: Array[Vector3]=solver.results.duplicate()
+		if not solver.solve_native_exact(native.kernel,PackedVector2Array(solver.positions),PackedVector2Array(solver.velocities),codes,species,0,1,true):
+			push_error("exact native steering rejected")
+			quit(1)
+			return
+		for i in range(100):
+			if exact_expected[i].distance_to(solver.results[i])>0.01:
+				push_error("exact native steering mismatch")
+				quit(1)
+				return
+		var exact_previous: Array[Vector3]=solver.results.duplicate()
+		solver.solve_native_exact(native.kernel,PackedVector2Array(solver.positions),PackedVector2Array(solver.velocities),codes,species,1,3,false)
+		for i in range(100):
+			if (i+1)%3!=0 and solver.results[i]!=exact_previous[i]:
+				push_error("exact native cohort mismatch")
+				quit(1)
+				return
 	if native.kernel.desired_batch(shapes,PackedFloat64Array(),phases,dirs,3.1).size()!=0:
 		push_error("malformed native arrays not rejected")
 		quit(1)

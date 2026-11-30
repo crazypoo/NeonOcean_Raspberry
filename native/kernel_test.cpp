@@ -22,6 +22,25 @@ int main(){
       assert(a.flee==b.flee);assert(std::abs(a.v.x-b.v.x)<.001f);assert(std::abs(a.v.y-b.v.y)<.001f);
     }
   }
+  // Shape mask grants no rights when an authoritative exact row is supplied.
+  Snapshot e{};e.n=3;
+  e.x[0]=0;e.x[1]=20;e.x[2]=-20;
+  e.shape[0]=fish;e.shape[1]=shark;e.shape[2]=shark;
+  e.species[0]=1;e.species[1]=2;e.species[2]=3;
+  e.flags[0]=24;e.flags[1]=3;e.flags[2]=3;
+  e.diet[1]=0;e.diet[2]=1u<<fish;
+  std::array<int,capacity> indices{};
+  std::array<uint8_t,capacity> threats{};
+  const int32_t entries[]={3,4};
+  assert(decode_exact_row(e,entries,2,indices,threats));
+  auto exact=neighbors(e,0,false,indices.data(),2,threats.data());
+  assert(exact.flee&&exact.v.x<0);
+  const int32_t malformed[]={3,2};
+  assert(!decode_exact_row(e,malformed,2,indices,threats));
+  const int32_t bad_slot[]={6};
+  assert(!decode_exact_row(e,bad_slot,1,indices,threats));
+  assert(decode_exact_row(e,nullptr,0,indices,threats));
+  assert(!neighbors(e,0,false,indices.data(),0,threats.data()).flee);
   for(int i=0;i<26;++i){auto v=desired(i,80,2,1,4);assert(std::isfinite(v.x)&&std::isfinite(v.y));}
   assert(desired(coral,80,2,1,4).x==0);
   std::puts("native scalar/SIMD kernel: PASS");

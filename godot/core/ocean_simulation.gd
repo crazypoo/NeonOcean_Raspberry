@@ -53,6 +53,7 @@ var native_us:=0
 var native_batch_calls:=0
 var native_scalar_calls:=0
 var indexed_neighbors_used:=false
+var exact_neighbors_used:=false
 const NativeMotion=preload("res://core/native_motion.gd")
 var native_motion=NativeMotion.new()
 var native_backend: String="gdscript"
@@ -728,6 +729,7 @@ func tick(dt: float = STEP) -> void:
 	native_batch_calls=0
 	native_scalar_calls=0
 	indexed_neighbors_used=false
+	exact_neighbors_used=false
 	elapsed += dt
 	ecology.sync_region(self)
 	for food in foods:
@@ -878,6 +880,11 @@ func tick(dt: float = STEP) -> void:
 		var solved: bool=neighbor_solver.solve_native(native_motion.kernel,native_positions,native_velocities,shape_codes,species_codes,diet_masks,decision_tick,decision_interval,invalidated)
 		indexed_neighbors_used=solved and native_motion.indexed_enabled
 		extended_backend=solved and extended_backend
+	elif native_ok and native_desired.size()==n and not parallel_neighbors and hunting and native_motion.exact_neighbors():
+		native_batch_calls+=1
+		exact_neighbors_used=neighbor_solver.solve_native_exact(native_motion.kernel,native_positions,native_velocities,shape_codes,species_codes,decision_tick,decision_interval,invalidated)
+		# Exact steering does not authorize native food/capture/integration paths.
+		extended_backend=false
 	else:
 		if extended_backend:
 			grid.rebuild(positions)

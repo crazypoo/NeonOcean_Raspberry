@@ -24,6 +24,9 @@ func start() -> void:
 			if kernel.has_method("set_indexed_neighbors"):
 				kernel.set_indexed_neighbors(indexed_requested)
 				indexed_enabled=indexed_requested
+func exact_neighbors() -> bool:
+	return active() and indexed_enabled and kernel.has_method("neighbor_exact_batch") and OS.get_environment("NEONOCEAN_NATIVE_EXACT")!="0"
+
 func active() -> bool:
 	return kernel!=null
 

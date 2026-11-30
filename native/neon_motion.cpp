@@ -27,6 +27,7 @@ protected:
         ClassDB::bind_method(D_METHOD("api_version"),&NeonMotionKernel::api_version);
         ClassDB::bind_method(D_METHOD("backend"),&NeonMotionKernel::backend);
         ClassDB::bind_method(D_METHOD("desired_batch","shapes","speeds","phases","dirs","now"),&NeonMotionKernel::desired_batch);
+        ClassDB::bind_method(D_METHOD("neighbor_exact_batch","positions","velocities","shapes","species","flags","previous","offsets","entries"),&NeonMotionKernel::neighbor_exact_batch);
         ClassDB::bind_method(D_METHOD("neighbor_batch","positions","velocities","shapes","species","diets","flags","previous"),&NeonMotionKernel::neighbor_batch);
     }
 public:
@@ -72,6 +73,34 @@ public:
         out.resize(n);
         auto *p=out.ptrw();
         for(int i=0;i<n;++i){auto v=neon::desired(shapes[i],speeds[i],phases[i],dirs[i],now);p[i]=Vector2(v.x,v.y);}
+        return out;
+    }
+    PackedVector3Array neighbor_exact_batch(const PackedVector2Array &positions,const PackedVector2Array &velocities,const PackedInt32Array &shapes,const PackedInt32Array &species,const PackedInt32Array &flags,const PackedVector3Array &previous,const PackedInt32Array &offsets,const PackedInt32Array &entries){
+        PackedVector3Array out;
+        world.n=0;
+        const int n=positions.size();
+        if(n<0||n>neon::capacity||velocities.size()!=n||shapes.size()!=n||species.size()!=n||flags.size()!=n||previous.size()!=n||offsets.size()!=n+1||entries.size()>n*n||offsets[0]!=0||offsets[n]!=entries.size())return out;
+        auto &s=world;
+        for(int i=0;i<n;++i){
+            if(shapes[i]<0||shapes[i]>25||!positions[i].is_finite()||!velocities[i].is_finite()||!previous[i].is_finite()||offsets[i]<0||offsets[i+1]<offsets[i]||offsets[i+1]>entries.size())return out;
+            s.x[i]=positions[i].x;s.y[i]=positions[i].y;s.vx[i]=velocities[i].x;s.vy[i]=velocities[i].y;
+            s.shape[i]=shapes[i];s.species[i]=species[i];s.diet[i]=0;s.flags[i]=flags[i];
+        }
+        s.n=n;
+        out.resize(n);
+        auto *p=out.ptrw();
+        std::array<int,neon::capacity> indices{};
+        std::array<uint8_t,neon::capacity> threats{};
+        for(int i=0;i<n;++i){
+            const int count=offsets[i+1]-offsets[i];
+            const int32_t *row=count?entries.ptr()+offsets[i]:nullptr;
+            if(!neon::decode_exact_row(s,row,count,indices,threats)||(!(s.flags[i]&32)&&count!=0)){
+                s.n=0;return PackedVector3Array();
+            }
+            if(!(s.flags[i]&32)){p[i]=previous[i];continue;}
+            auto v=neon::neighbors(s,i,false,indices.data(),count,threats.data());
+            p[i]=Vector3(v.v.x,v.v.y,v.flee?1:0);
+        }
         return out;
     }
     PackedVector3Array neighbor_batch(const PackedVector2Array &positions,const PackedVector2Array &velocities,const PackedInt32Array &shapes,const PackedInt32Array &species,const PackedInt32Array &diets,const PackedInt32Array &flags,const PackedVector3Array &previous){

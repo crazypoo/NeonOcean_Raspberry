@@ -21,6 +21,8 @@ var parallel:=false
 var selected: Array[bool]=[]
 var evaluated:=0
 var native_flags:=PackedInt32Array()
+var exact_offsets:=PackedInt32Array()
+var exact_entries:=PackedInt32Array()
 
 func solve(tick: int=0,interval: int=1,force: bool=true) -> void:
 	force=force or results.size()!=positions.size()
@@ -102,6 +104,40 @@ func solve_native(kernel,p: PackedVector2Array,v: PackedVector2Array,codes: Pack
 		grid.rebuild(positions)
 		solve(tick,interval,force)
 		return false
+	for i in range(result.size()):
+		results[i]=result[i]
+	worker_us=Time.get_ticks_usec()-started
+	return true
+
+
+# Preserve script grid candidate order and the exact directed encounter mask.
+# All biology/permissions are decided before crossing the native boundary.
+func solve_native_exact(kernel,p: PackedVector2Array,v: PackedVector2Array,codes: PackedInt32Array,species: PackedInt32Array,tick: int,interval: int,force: bool) -> bool:
+	var started:=Time.get_ticks_usec()
+	force=force or results.size()!=p.size()
+	results.resize(p.size())
+	native_flags.resize(p.size())
+	exact_offsets.resize(p.size()+1)
+	exact_entries.clear()
+	evaluated=0
+	for i in range(p.size()):
+		var choose: bool=force or (tick+i)%interval==0
+		native_flags[i]=int(predators[i])|int(hungry[i])<<1|int(schooling[i])<<2|int(escape[i])<<3|int(eligible[i])<<4|int(choose)<<5
+		exact_offsets[i]=exact_entries.size()
+		if choose:
+			evaluated+=1
+			if eligible[i]:
+				for j in grid.cached_nearby(positions[i],165.0):
+					exact_entries.append((j<<1)|int(threat_rows[j].has(i)))
+	exact_offsets[p.size()]=exact_entries.size()
+	var result: PackedVector3Array=kernel.neighbor_exact_batch(p,v,codes,species,native_flags,PackedVector3Array(results),exact_offsets,exact_entries)
+	if result.size()!=p.size():
+		solve(tick,interval,force)
+		return false
+	for i in range(result.size()):
+		if not result[i].is_finite():
+			solve(tick,interval,true)
+			return false
 	for i in range(result.size()):
 		results[i]=result[i]
 	worker_us=Time.get_ticks_usec()-started

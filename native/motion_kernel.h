@@ -36,7 +36,7 @@ struct Snapshot {
 };
 // flags: predator=1 hungry=2 schooling=4 escape=8 eligible=16 selected=32
 struct Steering { V v; bool flee=false; };
-inline Steering neighbors(const Snapshot &s,int i,bool simd=true,const int *indices=nullptr,int count_indices=0) {
+inline Steering neighbors(const Snapshot &s,int i,bool simd=true,const int *indices=nullptr,int count_indices=0,const uint8_t *exact_threats=nullptr) {
     Steering out{};
     if(!(s.flags[i]&16))return out;
     V center{},alignment{},repel{};
@@ -45,7 +45,7 @@ inline Steering neighbors(const Snapshot &s,int i,bool simd=true,const int *indi
         if(j==i||d2>=27225.f)return;
         V d{s.x[j]-s.x[i],s.y[j]-s.y[i]};
         bool same=s.species[i]==s.species[j];
-        if((s.flags[i]&8)&&!same&&(s.flags[j]&3)==3&&(uint32_t(s.diet[j])&(1u<<s.shape[i]))&&d2>.0001f){
+        if((s.flags[i]&8)&&!same&&(s.flags[j]&3)==3&&(exact_threats?exact_threats[j]!=0:(uint32_t(s.diet[j])&(1u<<s.shape[i]))!=0)&&d2>.0001f){
             float dist=std::sqrt(d2);
             out.v=out.v-d*((165.f-dist)*1.8f/dist);
             out.flee=true;
@@ -74,6 +74,23 @@ inline Steering neighbors(const Snapshot &s,int i,bool simd=true,const int *indi
     for(;j<s.n;++j){float dx=s.x[j]-s.x[i],dy=s.y[j]-s.y[i];visit(j,dx*dx+dy*dy);}
     if(count){float n=float(count);out.v=out.v+(center*(1.f/n)-V{s.x[i],s.y[i]})*.6f+(alignment*(1.f/n)-V{s.vx[i],s.vy[i]})*.7f+repel*2.f;}
     return out;
+}
+// Packed rows preserve the reference grid's traversal order. Each entry
+// encodes (candidate slot << 1) | authorized directed threat.
+// This is a read-only computation; the authoritative ecology decides threats.
+inline bool decode_exact_row(const Snapshot &s,const int32_t *entries,int count,
+                             std::array<int,capacity> &indices,std::array<uint8_t,capacity> &threats){
+    if(count<0||count>s.n)return false;
+    std::array<bool,capacity> seen{};
+    threats.fill(0);
+    for(int k=0;k<count;++k){
+        int code=entries[k];
+        if(code<0)return false;
+        int j=code>>1;
+        if(j>=s.n||seen[j])return false;
+        seen[j]=true;indices[k]=j;threats[j]=uint8_t(code&1);
+    }
+    return true;
 }
 // Immutable per-batch broad phase. Keep original slot order for floating-point
 // accumulation; dense neighborhoods retain the existing SIMD full scan.
