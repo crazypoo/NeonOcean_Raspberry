@@ -2,6 +2,8 @@
 import ipaddress
 import re
 import uuid
+import subprocess
+import shutil
 
 MAX_SDP = 12000
 NETWORKS = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"))
@@ -10,81 +12,120 @@ def private_ipv4(value):
     try:
         ip = ipaddress.IPv4Address(value)
     except (ValueError, TypeError):
-        raise ValueError("invalid IPv4") from None
+        raise LiveWireError("ice_invalid_ipv4") from None
     if not any(ip in network for network in NETWORKS):
-        raise ValueError("non-LAN IPv4")
+        raise LiveWireError("ice_non_lan")
     return str(ip)
 
 def session_id(value):
-    if not isinstance(value,str) or str(uuid.UUID(value)) != value:
-        raise ValueError("invalid session id")
+    try:
+        valid=isinstance(value,str) and str(uuid.UUID(value))==value
+    except (ValueError,TypeError):
+        valid=False
+    if not valid:
+        raise LiveWireError("invalid_session_id")
     return value
 
-def candidate(value, address=None):
+class LiveWireError(ValueError):
+    """Only fixed, non-secret diagnostic codes cross the wire."""
+    def __init__(self, code):
+        self.code=code
+        super().__init__(code)
+
+def is_mdns(value):
+    return re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\.local\.?",value) is not None
+
+def candidate(value, address=None, resolve=None):
     if not isinstance(value,str) or not 0 < len(value) <= 1024 or not value.isascii() or any(c in value for c in "\r\n\x00"):
-        raise ValueError("candidate size")
+        raise LiveWireError("ice_candidate_size")
     p=value.split()
     if len(p)<8 or not p[0].startswith("candidate:") or not p[0][10:] or p[1]!="1" or p[2].lower()!="udp" or p[6:8]!=["typ","host"]:
-        raise ValueError("only UDP host component 1")
+        raise LiveWireError("ice_host_udp_required")
     if not p[3].isdigit() or not 0<int(p[3])<=4294967295 or not p[5].isdigit() or not 1<=int(p[5])<=65535:
-        raise ValueError("candidate numbers")
-    ip=private_ipv4(p[4])
+        raise LiveWireError("ice_candidate_numbers")
+    if is_mdns(p[4]):
+        if address is None:
+            ip=None # syntactic check, resolution happens in bounded HTTP worker
+        elif resolve is None:
+            raise LiveWireError("ice_mdns_resolution_required")
+        else:
+            ip=private_ipv4(resolve(p[4]))
+    else:
+        ip=private_ipv4(p[4])
     if address is not None and ip!=private_ipv4(address):
-        raise ValueError("candidate differs from authenticated TLS peer")
+        raise LiveWireError("ice_address_mismatch")
     # Accept only harmless standard extensions; no related/remote addresses.
     tail=p[8:]
     if len(tail)%2 or any(tail[i] not in ("generation","network-id","network-cost","ufrag") for i in range(0,len(tail),2)):
-        raise ValueError("candidate extensions")
+        raise LiveWireError("ice_candidate_extensions")
+    if ip is not None and is_mdns(p[4]):
+        p[4]=ip
+        return " ".join(p)
     return value
+
+def resolve_mdns(name):
+    # No generic DNS, no shell, no remote/STUN fallback. A resolved candidate
+    # must still equal the authenticated TLS peer's IPv4 address.
+    if not is_mdns(name) or not shutil.which("avahi-resolve-host-name"):
+        raise LiveWireError("ice_mdns_resolver_unavailable")
+    try:
+        result=subprocess.run(["avahi-resolve-host-name","-4","-n",name],
+            capture_output=True,text=True,timeout=2,check=True)
+        parts=result.stdout.split()
+        if len(parts)!=2 or parts[0].rstrip(".").lower()!=name.rstrip(".").lower():
+            raise ValueError("unexpected result")
+        return private_ipv4(parts[1])
+    except (OSError,ValueError,subprocess.SubprocessError):
+        raise LiveWireError("ice_mdns_unresolved") from None
 
 def offer_payload(sdp):
     if not isinstance(sdp,str) or not 0<len(sdp.encode("utf-8"))<=MAX_SDP or not sdp.isascii() or "\x00" in sdp:
-        raise ValueError("SDP size")
+        raise LiveWireError("sdp_size")
     lines=sdp.splitlines()
     if len(lines)>160 or any(len(x)>1024 for x in lines):
-        raise ValueError("SDP bounds")
+        raise LiveWireError("sdp_bounds")
     media=[x for x in lines if x.startswith("m=")]
     if len(media)!=1:
-        raise ValueError("one video media only")
+        raise LiveWireError("sdp_single_video_required")
     m=media[0].split()
     if len(m)<4 or m[:3]!=["m=video","9","UDP/TLS/RTP/SAVPF"]:
-        raise ValueError("video DTLS only")
+        raise LiveWireError("sdp_dtls_video_required")
     if lines.count("a=recvonly")!=1 or any(x in lines for x in ("a=sendrecv","a=sendonly","a=inactive")) or "a=rtcp-mux" not in lines:
-        raise ValueError("receive only and RTCP mux required")
+        raise LiveWireError("sdp_recvonly_rtcp_mux_required")
     if any(x.startswith(("a=candidate:","a=remote-candidates:","a=crypto:","a=ice-lite","a=ice-mismatch")) for x in lines):
-        raise ValueError("use separately validated trickle ICE")
-    if any(x.startswith("c=") and x!="c=IN IP4 0.0.0.0" for x in lines):
-        raise ValueError("non-placeholder connection")
-    if any(x.startswith("a=rtcp:") and x!="a=rtcp:9 IN IP4 0.0.0.0" for x in lines):
-        raise ValueError("non-placeholder RTCP")
-    fps=[x for x in lines if x.startswith("a=fingerprint:")]
-    if len(fps)!=1 or not re.fullmatch(r"a=fingerprint:sha-256 (?:[0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}",fps[0]):
-        raise ValueError("SHA256 DTLS fingerprint required")
-    if lines.count("a=setup:actpass")!=1:
-        raise ValueError("DTLS setup")
+        raise LiveWireError("sdp_embedded_ice_or_crypto")
+    if any(x.startswith("c=") and x not in ("c=IN IP4 0.0.0.0","c=IN IP6 ::") for x in lines):
+        raise LiveWireError("sdp_connection_address")
+    if any(x.startswith("a=rtcp:") and x not in ("a=rtcp:9","a=rtcp:9 IN IP4 0.0.0.0","a=rtcp:9 IN IP6 ::") for x in lines):
+        raise LiveWireError("sdp_rtcp_address")
+    fps={x.lower() for x in lines if x.lower().startswith("a=fingerprint:")}
+    if len(fps)!=1 or not re.fullmatch(r"a=fingerprint:sha-256 (?:[0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}",next(iter(fps))):
+        raise LiveWireError("sdp_fingerprint_required")
+    if {x for x in lines if x.startswith("a=setup:")}!={"a=setup:actpass"}:
+        raise LiveWireError("sdp_setup_required")
     for pt in m[3:]:
         if not pt.isdigit() or not 96<=int(pt)<=127:
             continue
-        if "a=rtpmap:"+pt+" H264/90000" not in lines:
+        if ("a=rtpmap:"+pt+" h264/90000") not in [x.lower() for x in lines]:
             continue
         formats=[x.split(" ",1)[1] for x in lines if x.startswith("a=fmtp:"+pt+" ")]
         if len(formats)!=1:
             continue
-        params=dict(p.strip().split("=",1) for p in formats[0].split(";") if "=" in p)
-        if params.get("packetization-mode")=="1" and params.get("profile-level-id","").lower() in ("42e01f","42e015","42e016","42e01e","42e00d","42c01f","42001f"):
+        params={k.strip().lower():v.strip().lower() for k,v in (p.strip().split("=",1) for p in formats[0].split(";") if "=" in p)}
+        if params.get("packetization-mode")=="1" and re.fullmatch(r"42[0-9a-f][0-9a-f](?:0[abcde]|1[456ef]|2[0-9a-f]|3[0-4])",params.get("profile-level-id","").replace(" ","")) and (int(params["profile-level-id"][2:4],16)&0x40)!=0:
             return int(pt)
-    raise ValueError("no supported H264 profile")
+    raise LiveWireError("sdp_h264_profile_required")
 
 def validate(command):
     if not isinstance(command,dict) or type(command.get("version")) is not int or command["version"]!=1:
-        raise ValueError("live protocol version")
+        raise LiveWireError("live_version")
     op=command.get("op")
     if not isinstance(op,str):
-        raise ValueError("live operation")
+        raise LiveWireError("live_operation")
     fields={"capabilities":set(),"offer":{"sessionId","sdp"},"ice":{"sessionId","sequence","candidate"},
             "poll":{"sessionId"},"stop":{"sessionId"}}
     if op not in fields or set(command)!={"op","version"}|fields[op]:
-        raise ValueError("live envelope")
+        raise LiveWireError("live_envelope")
     if op!="capabilities":
         session_id(command["sessionId"])
     if op=="offer":
@@ -92,7 +133,7 @@ def validate(command):
     if op=="ice":
         seq=command["sequence"]
         if type(seq) is not int or not 1<=seq<=64:
-            raise ValueError("candidate sequence")
+            raise LiveWireError("ice_sequence")
         if command["candidate"] is not None:
             candidate(command["candidate"])
     return command
