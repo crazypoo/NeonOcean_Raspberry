@@ -51,7 +51,10 @@ class LiveTestService:
         if peer is not None:
             logging.info("LIVEVIEW peer closed reason=%s",reason)
             if peer.get("capture") is not None:
-                peer["capture"].close()
+                try:
+                    peer["capture"].close()
+                except OSError:
+                    logging.warning("LIVEVIEW capture lease cleanup failed; lease will expire")
             if peer.get("pumpSource") is not None:
                 self.GLib.source_remove(peer["pumpSource"])
                 peer["pumpSource"]=None
@@ -75,7 +78,8 @@ class LiveTestService:
         out["bitrateKbps"]=p.get("kbps",300)
         if p.get("capture") is not None:
             c=p["capture"]
-            out.update(captureFrames=c.pushed,captureDropped=c.dropped,captureFps=c.fps)
+            out.update(captureFrames=c.pushed,captureDropped=c.dropped,captureFps=c.fps,
+                       captureReadbackUs=c.readback_us,captureFrameAgeMs=c.frame_age_ms)
             out["encoderOutputFrames"]=p.get("encodedFrames",0)
         # Do not infer DTLS state from ICE; read the negotiated transport.
         try:
@@ -316,7 +320,7 @@ class LiveTestService:
                         if raw is not None:
                             buf=Gst.Buffer.new_allocate(None,len(raw),None)
                             buf.fill(0,raw)
-                            buf.duration=Gst.SECOND//fps
+                            buf.duration=Gst.SECOND//capture.fps
                             if appsrc.emit("push-buffer",buf)!=Gst.FlowReturn.OK:
                                 raise LiveWireError("live_appsrc_push")
                             capture.pushed+=1
