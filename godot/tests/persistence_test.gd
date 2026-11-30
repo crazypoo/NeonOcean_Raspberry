@@ -139,6 +139,11 @@ func _initialize() -> void:
 	check(restored.creatures.size()==base_count,"policy does not delete creatures")
 	var individual:Dictionary=restored.creatures[0]
 	individual.thermal_acclimation=0.5
+	individual.companion_name="Blue"
+	individual.favorite=true
+	individual.companion_seconds=123.0
+	restored.life.lineage[individual.uuid].companion_name="Blue"
+	restored.life.lineage[individual.uuid].favorite=true
 	var policy_save:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(restored,ps)))
 	var other=Sim.new()
 	other.setup(9)
@@ -146,6 +151,7 @@ func _initialize() -> void:
 	check(Snapshot.restore(other,policy_save) and other.habitat_policy=="fantasy","policy snapshot restore")
 	check(other.population_set_policy(policy_cmd)==policy_reply,"durable policy receipt")
 	check(is_equal_approx(float(other.creatures[0].thermal_acclimation),0.5),"acclimation round trip")
+	check(other.creatures[0].companion_name=="Blue" and other.creatures[0].favorite and other.creatures[0].companion_seconds==123.0,"companion round trip")
 	var invalid_policy:Dictionary=policy_save.duplicate(true)
 	invalid_policy.world.creatures[0].thermal_acclimation=2.0
 	var before_invalid:String=JSON.stringify(Snapshot.capture(other,ps),"",true,true)
