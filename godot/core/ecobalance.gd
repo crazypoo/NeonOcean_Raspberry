@@ -1,5 +1,6 @@
 extends RefCounted
 ## Game-scale resource stocks. Visible plankton represent, rather than enumerate, stocks.
+const StageDiet=preload("res://core/life_stage_diet.gd")
 const Health=preload("res://core/health_history.gd")
 const PROFILES := {
 	"phyto":[0.1,0.5,1,2,28],"seaweed":[1.0,0.5,1,4,29],
@@ -579,7 +580,7 @@ func step(sim,eco) -> void:
 		# a single 15-unit inflow that cannot sustain a large feeding guild.
 		var pressure:Dictionary={}
 		for c in sim.creatures:
-			var options:=stock_options(c.spec)
+			var options:=individual_stock_options(c)
 			for key in options:
 				pressure[key]=float(pressure.get(key,0.0))+sqrt(biomass(c))/float(options.size())
 		for key in STOCK_KEYS:
@@ -705,10 +706,7 @@ func restore(d: Dictionary) -> bool:
 	return true
 
 static func individual_stock_options(c:Dictionary) -> Array:
-	# Simplified juvenile green turtle mixed diet; no new visible prey edges.
-	if c.spec.id=="green_sea_turtle" and c.stage=="juvenile":
-		return ["seaweed","zoo","benthos"]
-	return stock_options(c.spec)
+	return StageDiet.stocks(c,stock_options(c.spec))
 
 static func stock_options(spec:Dictionary) -> Array:
 	var t:Variant=spec.get("trophic")
@@ -767,11 +765,11 @@ func regional_birth_room(sim,c:Dictionary,room:int) -> int:
 	if occupied>=95 and int(profile(c)[2])<=2:
 		return 0
 	if policy!="strict":
-		var options:=stock_options(c.spec)
+		var options:=individual_stock_options(c)
 		if not FoodWeb.producer(c.spec):
 			var demand:=0.0
 			for other in sim.creatures:
-				var other_options:=stock_options(other.spec)
+				var other_options:=individual_stock_options(other)
 				for key in options:
 					if other_options.has(key):
 						demand+=sqrt(biomass(other))/maxf(1.0,float(other_options.size()))
