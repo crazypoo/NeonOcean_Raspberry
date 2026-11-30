@@ -174,7 +174,7 @@ func habitat_profile(spec:Dictionary,thermal:Array) -> Dictionary:
 	var salt:Array=safe_range(declared.get("salinityPSU"),[30.0,40.0]) if custom else [30.0,40.0]
 	var depth_span:Array=safe_range(declared.get("depthMeters"),[0.0,11000.0]) if custom else REVIEWED_DEPTH.get(spec.id,[minf(depth(band[0]),depth(band[1])),maxf(depth(band[0]),depth(band[1]))])
 	var sid:String=str(spec.id)
-	return {"temperatureC":[lo,hi],"preferredTemperatureC":[lo+margin,hi-margin],"salinityPSU":salt,"depthMeters":depth_span,"activityY":band,"airRequired":Behavior.BREATHERS.has(spec.shape),"lightRequired":spec.shape in ["phyto","seaweed"],"nursery":"ice" if ICE_NURSERY.has(sid) else "shore" if SHORE_NURSERY.has(sid) else "water","evidence":"signed_author_model" if custom else "game_approximation"}
+	return {"temperatureC":[lo,hi],"preferredTemperatureC":[lo+margin,hi-margin],"salinityPSU":salt,"depthMeters":depth_span,"activityY":band,"airRequired":Behavior.BREATHERS.has(spec.shape),"lightRequired":spec.shape in ["phyto","seaweed"],"nursery":spec.get("reproduction",{}).get("habitat","ice" if ICE_NURSERY.has(sid) else "shore" if SHORE_NURSERY.has(sid) else "water"),"evidence":"signed_author_model" if custom else "game_approximation"}
 
 func local_assessment(spec:Dictionary,thermal:Array,y:float,temperature:float,salinity:float,oxygen:float,light:float) -> Dictionary:
 	var p:=habitat_profile(spec,thermal)
