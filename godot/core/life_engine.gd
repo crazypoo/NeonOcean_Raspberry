@@ -1,4 +1,5 @@
 extends RefCounted
+const Vitals=preload("res://core/vital_state.gd")
 ## Artificial life with referenced biological ages for explicitly identified taxa.
 ## Other profiles and simulated genetics are gameplay approximations.
 const StageDiet=preload("res://core/life_stage_diet.gd")
@@ -795,6 +796,7 @@ func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0) -> 
 	if lineage.has(c.uuid) and lineage[c.uuid].death_at!=null:
 		return
 	sim.commit_native_member(str(c.uuid),false)
+	sim.remove_native_vitals(str(c.uuid))
 	lineage[c.uuid].death_at=clock
 	lineage[c.uuid].death_cause=cause
 	lineage[c.uuid].age_at_death=float(c.age_seconds)
@@ -957,28 +959,6 @@ func capture_native_age_layout(sim) -> Dictionary:
 		layout[native_age_ids[i]]=slots[i]
 	return layout
 
-var condition_input:=PackedFloat64Array()
-var condition_ids:=PackedStringArray()
-
-func condition_flags(c:Dictionary,passive:bool) -> int:
-	var action: String=c.action
-	return int(bool(c.resting))|int(passive)<<1|int(mode=="pet")<<2|int(action in ["escape","defend","intervene","combat_retreat"])<<3|int(action=="combat_rest")<<4|int(action in ["escape","pursuit","defend","intervene","combat_retreat"])<<5|int(action in ["cruise","territory","courtship","follow","combat_rest"])<<6
-
-func condition_plan(sim) -> PackedFloat64Array:
-	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="0" or not sim.native_motion.active() or not sim.native_motion.kernel.has_method("condition_batch"):
-		return PackedFloat64Array()
-	condition_input.resize(sim.creatures.size()*3)
-	condition_ids.resize(sim.creatures.size())
-	for i in range(sim.creatures.size()):
-		var c: Dictionary=sim.creatures[i]
-		var passive: bool=c.spec.food.is_empty() or (mode=="natural" and not Balance.proxy_stock(c.spec).is_empty())
-		condition_ids[i]=str(c.uuid)
-		condition_input[i*3]=float(c.stress)
-		condition_input[i*3+1]=float(c.energy)
-		condition_input[i*3+2]=float(condition_flags(c,passive))
-	var result: PackedFloat64Array=sim.native_motion.kernel.condition_batch(condition_input)
-	return result if result.size()==condition_input.size() else PackedFloat64Array()
-
 func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) -> void:
 	if mode == "view" or not is_finite(biological_seconds) or biological_seconds<=0.0:
 		return
@@ -988,7 +968,6 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 	var dead: Array[String] = []
 	var groups: Dictionary = {}
 	var age_rows:=age_plan(sim,biological_seconds)
-	var condition_rows:=condition_plan(sim)
 	var age_index:=-1
 	for c in sim.creatures:
 		age_index+=1
@@ -1036,30 +1015,19 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			nutrition=0.09
 			# Background micro-food is also ingested organic matter.
 			sim.ecology.balance.queue_waste(c,0.002,true,sim.ecology)
-		c.satiety=clampf(float(c.satiety)+nutrition,0.0,100.0)
-		var condition_index:=age_index*3
-		var initial_flags:=condition_flags(c,passive) if condition_rows.size()>condition_index+2 else 0
-		var native_condition: bool=condition_rows.size()>condition_index+2 and condition_ids[age_index]==str(c.uuid) and condition_input[condition_index]==float(c.stress) and condition_input[condition_index+1]==float(c.energy) and int(condition_input[condition_index+2])==initial_flags
-		if native_condition:
-			c.stress=condition_rows[condition_index]
-		else:
-			c.stress = clampf(float(c.stress)+(1.0 if c.action in ["escape","defend","intervene","combat_retreat"] else (-0.8 if c.action=="combat_rest" else -0.35)),0.0,100.0)
+		Vitals.adjust(c,Vitals.SATIETY,nutrition,sim.vitals_kernel)
+		Vitals.adjust(c,Vitals.STRESS,1.0 if c.action in ["escape","defend","intervene","combat_retreat"] else (-0.8 if c.action=="combat_rest" else -0.35),sim.vitals_kernel)
 		if float(c.energy)<22.0:
 			if not c.resting:
 				c.resting = true
 				emit(sim,"creature.life.rest",c,"zZz")
 		elif float(c.energy)>72.0:
 			c.resting = false
-		# A rest event is emitted at the original point. Recheck any changed
-		# inputs after that signal, rather than applying a stale plan.
-		if native_condition and condition_input[condition_index+1]==float(c.energy) and bool(condition_rows[condition_index+2])==bool(c.resting) and (condition_flags(c,passive)&126)==(initial_flags&126):
-			c.energy=condition_rows[condition_index+1]
-		else:
-			c.energy = clampf(float(c.energy)+(0.65 if c.resting or passive or c.action=="combat_rest" else (-0.32 if c.action in ["escape","pursuit","defend","intervene","combat_retreat"] else (0.12 if mode=="pet" and c.action in ["cruise","territory","courtship","follow","combat_rest"] else -0.04))),0.0,100.0)
+		Vitals.adjust(c,Vitals.ENERGY,0.65 if c.resting or passive or c.action=="combat_rest" else (-0.32 if c.action in ["escape","pursuit","defend","intervene","combat_retreat"] else (0.12 if mode=="pet" and c.action in ["cruise","territory","courtship","follow","combat_rest"] else -0.04)),sim.vitals_kernel)
 		if float(c.satiety)<12.0 or float(c.stress)>85.0:
-			Health.injury(c,"starvation" if float(c.satiety)<12.0 else "stress",0.002 if mode=="natural" else 0.15,0.0 if natural_death and not c.protected else 1.0)
+			Health.injury(c,"starvation" if float(c.satiety)<12.0 else "stress",0.002 if mode=="natural" else 0.15,0.0 if natural_death and not c.protected else 1.0,sim.vitals_kernel)
 		elif float(c.satiety)>60.0 and (not sim.ecology.environment_enabled or not bool(c.get("environment_risk",false))) and not bool(c.get("air_risk",false)) and float(c.get("illness",0.0))<=0.0 and float(c.get("parasite_load",0.0))<0.15 and not bool(c.get("fatal_air_deprivation",false)):
-			Health.heal(c,0.18 if mode=="pet" else 0.015)
+			Health.heal(c,0.18 if mode=="pet" else 0.015,sim.vitals_kernel)
 		Health.decay(c,1.0)
 		if float(c.satiety)<20.0 and clock-float(c.last_life_event)>60.0:
 			c.last_life_event = clock
@@ -1069,7 +1037,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			record_death(sim,c,death_reason(c,age>=lifespan,sim.ecology))
 			continue
 		if not natural_death or c.protected:
-			c.health = maxf(1.0,float(c.health))
+			Vitals.minimum(c,Vitals.HEALTH,1.0,sim.vitals_kernel)
 			c.erase("fatal_air_deprivation")
 		if not groups.has(c.spec.id):
 			groups[c.spec.id] = []
@@ -1339,8 +1307,8 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
 	for c in [a,b]:
 		if not c.is_empty():
 			c.cooldown_until = clock+float(p[4])*breeding_multiplier()
-			c.energy = maxf(0.0,float(c.energy)-12.0)
-			c.satiety = maxf(0.0,float(c.satiety)-8.0)
+			Vitals.adjust(c,Vitals.ENERGY,-12.0,sim.vitals_kernel)
+			Vitals.adjust(c,Vitals.SATIETY,-8.0,sim.vitals_kernel)
 			if single_episode(c):
 				c.reproduction_completed=true
 	carrier.brooding = kind in ["live","male_brood"]

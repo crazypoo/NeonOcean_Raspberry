@@ -4,6 +4,7 @@
 #include "stock_state.h"
 #include "entity_publication.h"
 #include "identity_transactions.h"
+#include "vital_state.h"
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
@@ -23,6 +24,7 @@ class NeonMotionKernel : public RefCounted {
     neon::StockState stocks;
     neon::EntityPublication publication;
     neon::IdentityTransactions identities;
+    neon::VitalState vitals;
     neon::NeighborIndex neighbor_index;
     bool indexed_neighbors=true;
     neon::FoodIndex food;
@@ -44,6 +46,11 @@ protected:
         ClassDB::bind_method(D_METHOD("condition_batch","rows"),&NeonMotionKernel::condition_batch);
         ClassDB::bind_method(D_METHOD("recycling_batch","stocks","factor"),&NeonMotionKernel::recycling_batch);
         ClassDB::bind_method(D_METHOD("remaining_batch","rows","seconds"),&NeonMotionKernel::remaining_batch);
+        ClassDB::bind_method(D_METHOD("vitals_sync","ids","rows"),&NeonMotionKernel::vitals_sync);
+        ClassDB::bind_method(D_METHOD("vitals_add","id","row"),&NeonMotionKernel::vitals_add);
+        ClassDB::bind_method(D_METHOD("vitals_remove","id"),&NeonMotionKernel::vitals_remove);
+        ClassDB::bind_method(D_METHOD("vitals_commit","id","field","expected","op","amount","floor"),&NeonMotionKernel::vitals_commit);
+        ClassDB::bind_method(D_METHOD("vitals_clear"),&NeonMotionKernel::vitals_clear);
         ClassDB::bind_method(D_METHOD("member_sync","ids"),&NeonMotionKernel::member_sync);
         ClassDB::bind_method(D_METHOD("member_commit","id","add"),&NeonMotionKernel::member_commit);
         ClassDB::bind_method(D_METHOD("member_clear"),&NeonMotionKernel::member_clear);
@@ -175,6 +182,22 @@ public:
         return out;
     }
     static std::string native_id(const String &id){auto utf8=id.utf8();return std::string(utf8.get_data(),utf8.length());}
+    bool vitals_sync(const PackedStringArray &ids,const PackedFloat64Array &rows){
+        if(ids.size()>neon::capacity||rows.size()!=ids.size()*4)return false;
+        std::array<std::string,neon::capacity> names{};
+        for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
+        return vitals.sync(names.data(),rows.ptr(),ids.size());
+    }
+    bool vitals_add(const String &id,const PackedFloat64Array &row){
+        if(row.size()!=4)return false;
+        neon::VitalState::Row values{};std::copy_n(row.ptr(),4,values.begin());
+        return vitals.add(native_id(id),values);
+    }
+    bool vitals_remove(const String &id){return vitals.remove(native_id(id));}
+    double vitals_commit(const String &id,int field,double expected,int op,double amount,double floor){
+        return vitals.commit(native_id(id),field,expected,op,amount,floor);
+    }
+    void vitals_clear(){vitals.clear();}
     bool member_sync(const PackedStringArray &ids){
         if(ids.size()>neon::capacity)return false;
         std::array<std::string,neon::capacity> names{};

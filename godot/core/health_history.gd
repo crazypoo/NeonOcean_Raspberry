@@ -1,4 +1,5 @@
 extends RefCounted
+const Vitals=preload("res://core/vital_state.gd")
 ## Game-scale health accounting, not a diagnosis or measured physiology.
 const CAUSES=["heat","cold","salinity","hypoxia","water_quality","starvation","disease","predation","combat","air_deprivation","stress","acclimation","acidification","age"]
 const MAX_TOTAL:=1000000000.0
@@ -6,11 +7,11 @@ static func ledger(c:Dictionary) -> Dictionary:
 	if not c.get("health_history") is Dictionary:
 		c.health_history={"damage":{},"burden":{},"recovery":0.0,"last":""}
 	return c.health_history
-static func injury(c:Dictionary,cause:String,amount:float,floor_health:float=0.0) -> void:
+static func injury(c:Dictionary,cause:String,amount:float,floor_health:float=0.0,kernel=null) -> void:
 	if not CAUSES.has(cause) or not is_finite(amount) or amount<=0.0:
 		return
 	var before:=float(c.health)
-	c.health=maxf(minf(before,floor_health),before-amount)
+	Vitals.damage(c,amount,floor_health,kernel)
 	var actual:=before-float(c.health)
 	if actual<=0.0:
 		return
@@ -18,11 +19,11 @@ static func injury(c:Dictionary,cause:String,amount:float,floor_health:float=0.0
 	h.damage[cause]=minf(MAX_TOTAL,float(h.damage.get(cause,0.0))+actual)
 	h.burden[cause]=minf(100.0,float(h.burden.get(cause,0.0))+actual)
 	h.last=cause
-static func heal(c:Dictionary,amount:float) -> void:
+static func heal(c:Dictionary,amount:float,kernel=null) -> void:
 	if not is_finite(amount) or amount<=0.0 or float(c.health)<=0.0:
 		return
 	var before:=float(c.health)
-	c.health=minf(100.0,before+amount)
+	Vitals.adjust(c,Vitals.HEALTH,amount,kernel)
 	var h:=ledger(c)
 	h.recovery=minf(MAX_TOTAL,float(h.recovery)+float(c.health)-before)
 static func decay(c:Dictionary,seconds:float) -> void:

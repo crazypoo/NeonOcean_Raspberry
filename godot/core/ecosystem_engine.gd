@@ -1,4 +1,5 @@
 extends RefCounted
+const Vitals=preload("res://core/vital_state.gd")
 const StageDiet=preload("res://core/life_stage_diet.gd")
 const Health=preload("res://core/health_history.gd")
 ## Arcade food web and water budget. Values are game indices, not aquarium advice.
@@ -374,7 +375,7 @@ func step(sim, dt: float = STEP) -> void:
 					if sim.life.mode=="natural":
 						balance.feed(c,amount,false,self)
 					else:
-						c.satiety=minf(100.0,float(c.satiety)+amount*4.0)
+						Vitals.adjust(c,Vitals.SATIETY,amount*4.0,sim.vitals_kernel)
 						balance.queue_waste(c,amount*0.25,false,self)
 						balance.material.add("externalOutput",amount*0.75)
 					break
@@ -418,7 +419,7 @@ func plan_guards(sim, live: Dictionary) -> void:
 				guard_targets[parent_id]=young.uuid
 				social.observe(parent,young,"family",clock)
 				# Nearby caregiving lowers juvenile stress without granting invulnerability.
-				young.stress=maxf(0.0,float(young.stress)-float(Social.organization(parent.spec).get("careStressRelief",0.4)))
+				Vitals.adjust(young,Vitals.STRESS,-float(Social.organization(parent.spec).get("careStressRelief",0.4)),sim.vitals_kernel)
 
 func hunt_threshold(sim) -> float:
 	return minf(95.0,sim.life.hunger_threshold()+(10.0 if combat.intensity==3 else 0.0))
@@ -532,20 +533,20 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 		if sim.life.mode=="natural" and lethal and harvest_stock.is_empty():
 			damage*=scarcity_factor(int(abundance.get(prey.spec.id,1)))*refuge_factor(predator,prey)*school_defense_factor(predator,prey,live)
 		var floor_health := 0.0 if lethal else minf(45.0,float(prey.health))
-		Health.injury(prey,"predation",damage,floor_health)
-		prey.stress=minf(100.0,float(prey.stress)+15.0)
+		Health.injury(prey,"predation",damage,floor_health,sim.vitals_kernel)
+		Vitals.adjust(prey,Vitals.STRESS,15.0,sim.vitals_kernel)
 		var captured_mass:=0.0
 		for member in members:
 			hunt_cooldown[member.uuid]=clock+(combat.attack_interval() if combat.is_large_encounter(predator,prey) else 5.0)
 			if sim.life.mode!="natural":
-				member.satiety=minf(100.0,float(member.satiety)+9.0)
+				Vitals.adjust(member,Vitals.SATIETY,9.0,sim.vitals_kernel)
 				balance.queue_waste(member,0.2,true,self)
 			elif lethal and float(prey.health)<=0.0:
 				captured_mass+=balance.capture(member,prey,1.0/float(members.size()),self)
 			elif grazing and FoodWeb.producer(prey.spec):
 				# Harvest background producer stock, not free biomass or a killed plant.
 				balance.feed(member,balance.take(harvest_stock,minf(0.6,Balance.biomass(prey)*0.1)/float(members.size()),false),false,self)
-			member.energy=maxf(0.0,float(member.energy)-4.0)
+			Vitals.adjust(member,Vitals.ENERGY,-4.0,sim.vitals_kernel)
 			social.observe(member,prey,"predator",clock)
 		captures+=1
 		if combat.is_large_encounter(predator,prey):
@@ -608,7 +609,7 @@ func update_social(sim, live: Dictionary) -> void:
 				if announce:
 					sim.life.emit(sim,"creature.eco.competition",a,"Rival",{"partner":b.uuid,"edgeKind":"competition","sourceSpecies":a.spec.id,"targetSpecies":b.spec.id})
 				for c in [a,b]:
-					c.stress=minf(100.0,float(c.stress)+0.25)
+					Vitals.adjust(c,Vitals.STRESS,0.25,sim.vitals_kernel)
 			var served:Dictionary=cleaning_served if cleaner else mutual_served
 			if symbiosis_enabled and (clown or cleaner) and float(a.health)>0.0 and float(b.health)>0.0 and not served.has(a.uuid) and not served.has(b.uuid):
 				served[a.uuid]=true
@@ -618,10 +619,10 @@ func update_social(sim, live: Dictionary) -> void:
 				var announce: bool = before.get("kind","")!="symbiosis"
 				social.observe(a,b,"symbiosis",clock)
 				for c in [a,b]:
-					c.stress=maxf(0.0,float(c.stress)-2.0)
+					Vitals.adjust(c,Vitals.STRESS,-2.0,sim.vitals_kernel)
 					if sim.life.mode=="pet":
 						if not c.get("environment_risk",false):
-							Health.heal(c,0.25)
+							Health.heal(c,0.25,sim.vitals_kernel)
 				if cleaner:
 					var shrimp: Dictionary = a if a.spec.id=="shrimp" else b
 					var host: Dictionary=b if a.spec.id=="shrimp" else a
@@ -631,7 +632,7 @@ func update_social(sim, live: Dictionary) -> void:
 							# Load is not a mass unit: use actual benthos resource for nutrition.
 							balance.feed(shrimp,balance.take("benthos",minf(0.04,removed*0.5),false),false,self)
 					else:
-						shrimp.satiety=minf(100.0,float(shrimp.satiety)+1.5)
+						Vitals.adjust(shrimp,Vitals.SATIETY,1.5,sim.vitals_kernel)
 				if announce:
 					symbioses+=1
 					sim.life.emit(sim,"creature.eco.symbiosis",a,"Friends",{"partner":b.uuid,"edgeKind":relation,"sourceSpecies":a.spec.id,"targetSpecies":b.spec.id})
@@ -689,7 +690,7 @@ func update_water(sim) -> void:
 	for c in sim.creatures:
 		var local_temp:float=habitat.temperature_at(c.pos.y,temperature)
 		var local_oxygen:float=habitat.oxygen_at(c.pos.y,oxygen)
-		Balance.acclimation_step(c,local_temp,local_oxygen,quality,mixing_policy,10.0)
+		Balance.acclimation_step(c,local_temp,local_oxygen,quality,mixing_policy,10.0,sim.vitals_kernel)
 		var components:=Balance.stress_components(c,local_temp,habitat.salinity_at(c.pos.y,salinity),local_oxygen,quality,mixing_policy)
 		if habitat.active():
 			var transit:bool=c.action in ["surface","nursery"] or (habitat.has_surface() and Behavior.BREATHERS.has(c.spec.shape) and float(c.pos.y)<habitat.activity_band(c.spec).x)
@@ -707,10 +708,10 @@ func update_water(sim) -> void:
 			impact+=float(value)
 		c.environment_risk=impact>0.0
 		if impact>0.0:
-			c.stress=minf(100.0,float(c.stress)+impact)
+			Vitals.adjust(c,Vitals.STRESS,impact,sim.vitals_kernel)
 			var floor_health := 0.0 if sim.life.mode=="natural" and sim.life.natural_death and not c.protected else minf(1.0,float(c.health))
 			for reason in components:
-				Health.injury(c,reason,float(components[reason])*0.3,floor_health)
+				Health.injury(c,reason,float(components[reason])*0.3,floor_health,sim.vitals_kernel)
 
 # Bounded virtual ectoparasite pressure. Existing disease flag is the opt-in.
 # No external animal, new rendered individual, or species-specific diagnosis.
@@ -743,9 +744,9 @@ func parasite_step(sim) -> void:
 		balance.parasite_eggs=minf(10.0,balance.parasite_eggs+mature*0.015)
 		var burden:=mature+float(c.parasite_juvenile)*0.5
 		if burden>0.15:
-			c.stress=minf(100.0,float(c.stress)+burden*0.12)
-			c.energy=maxf(0.0,float(c.energy)-burden*0.08)
-			Health.injury(c,"disease",burden*0.05,0.0 if sim.life.natural_death and not c.protected else 25.0)
+			Vitals.adjust(c,Vitals.STRESS,burden*0.12,sim.vitals_kernel)
+			Vitals.adjust(c,Vitals.ENERGY,-burden*0.08,sim.vitals_kernel)
+			Health.injury(c,"disease",burden*0.05,0.0 if sim.life.natural_death and not c.protected else 25.0,sim.vitals_kernel)
 
 func clean_parasites(host:Dictionary) -> float:
 	if not balance.disease_enabled or not environment_enabled or not symbiosis_enabled or not FoodWeb.PARASITE_HOSTS.has(host.spec.id) or not runtime_region_spec(host.spec):

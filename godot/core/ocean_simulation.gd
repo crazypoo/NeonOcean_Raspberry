@@ -1,4 +1,5 @@
 extends RefCounted
+const Vitals=preload("res://core/vital_state.gd")
 ## Fixed-step state, independent of rendering. All coordinates are logical pixels.
 signal ocean_event(event: Dictionary)
 const Life = preload("res://core/life_engine.gd")
@@ -59,6 +60,7 @@ var exact_neighbors_used:=false
 const NativeMotion=preload("res://core/native_motion.gd")
 var native_motion=NativeMotion.new()
 var membership_kernel=null
+var vitals_kernel=null
 var native_backend: String="gdscript"
 var shape_codes:=PackedInt32Array()
 var species_codes:=PackedInt32Array()
@@ -105,6 +107,7 @@ func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
 	ecology.balance.bind_native_stocks(native_motion)
 	creatures.clear()
 	bind_native_membership()
+	bind_native_vitals()
 	installed_specs.clear()
 	population_managed.clear()
 	population_receipts.clear()
@@ -149,6 +152,33 @@ func introduce_combat_species() -> void:
 	for spec in raw:
 		if spec.id in ["humpback_whale","pilot_whale","sperm_whale"] and not population_managed.has(spec.id) and not known.has(spec.id) and life.available(self)>=int(spec.count):
 			_spawn_species(spec)
+
+func bind_native_vitals() -> void:
+	vitals_kernel=null
+	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="0" or not native_motion.active():
+		return
+	var kernel=native_motion.kernel
+	for method in ["vitals_sync","vitals_add","vitals_remove","vitals_commit","vitals_clear"]:
+		if not kernel.has_method(method):
+			return
+	var ids:=PackedStringArray()
+	var rows:=PackedFloat64Array()
+	for c in creatures:
+		ids.append(str(c.uuid))
+		for key in Vitals.KEYS:
+			rows.append(float(c[key]))
+	if kernel.vitals_sync(ids,rows):
+		vitals_kernel=kernel
+
+func add_native_vitals(c:Dictionary) -> void:
+	if vitals_kernel!=null and not vitals_kernel.vitals_add(str(c.uuid),PackedFloat64Array([float(c.health),float(c.energy),float(c.stress),float(c.satiety)])):
+		vitals_kernel.vitals_clear()
+		vitals_kernel=null
+
+func remove_native_vitals(uid:String) -> void:
+	if vitals_kernel!=null and not vitals_kernel.vitals_remove(uid):
+		vitals_kernel.vitals_clear()
+		vitals_kernel=null
 
 func bind_native_membership() -> void:
 	membership_kernel=null
@@ -211,6 +241,7 @@ func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[]
 	if life.mode!="natural" and not parents.is_empty():
 		ecology.balance.body_shadow.add("unfundedBirth",float(c.structural_mass))
 	commit_native_member(str(c.uuid),true)
+	add_native_vitals(c)
 	creatures.append(c)
 	return c
 
@@ -694,6 +725,7 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 		ecology.balance.drain_reserves(selected,true)
 		ecology.balance.body_shadow.add("removals",Ecology.Balance.structural_mass(selected))
 		commit_native_member(str(uid),false)
+		remove_native_vitals(str(uid))
 		creatures.erase(selected)
 		ecology.hunt_cooldown.erase(uid)
 		ecology.hunt_targets.erase(uid)
@@ -1083,7 +1115,7 @@ func tick(dt: float = STEP) -> void:
 				if life.mode=="natural":
 					ecology.balance.feed(c,0.88,true,ecology)
 				else:
-					c.satiety = minf(100.0, float(c.satiety) + 7.0)
+					Vitals.adjust(c,Vitals.SATIETY,7.0,vitals_kernel)
 					if life.mode!="view":
 						ecology.balance.queue_waste(c,0.22,true,ecology)
 				if elapsed - float(c.last_expression) > 1.5:
@@ -1145,7 +1177,7 @@ func tick(dt: float = STEP) -> void:
 				resting_on_ice=true
 				desired=(ecology.habitat.ice_rest_target(c)-p).limit_length(speed*0.6)
 				if p.distance_to(ecology.habitat.ice_rest_target(c))<30.0:
-					c.energy=minf(100.0,float(c.energy)+local_dt*0.5)
+					Vitals.adjust(c,Vitals.ENERGY,local_dt*0.5,vitals_kernel)
 		# Risk steering persists between ecology samples, not a one-frame pulse.
 		# Air, immediate escape, nursery and protective actions retain priority.
 		if life.mode!="view" and ecology.environment_enabled and not anchored and not offscreen and not fleeing and not resting_on_ice and c.action in ["cruise","pursuit","courtship","territory","scavenge","combat_rest","follow"] and habitat_refuges.has(c.uuid):
@@ -1226,7 +1258,7 @@ func tick(dt: float = STEP) -> void:
 				v.y=maxf(0.0,v.y)
 		c.pos = p
 		if life.mode!="view" and ecology.environment_enabled:
-			ecology.habitat.air_step(c,p,local_dt,life.mode=="natural",life.natural_death,air_kernel)
+			ecology.habitat.air_step(c,p,local_dt,life.mode=="natural",life.natural_death,air_kernel,vitals_kernel)
 		c.vel = v
 		if absf(v.x) > 3.0:
 			c.dir = signf(v.x)

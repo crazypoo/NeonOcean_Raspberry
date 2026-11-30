@@ -1,4 +1,5 @@
 extends RefCounted
+const Vitals=preload("res://core/vital_state.gd")
 const Health=preload("res://core/health_history.gd")
 ## Provisional 2-D habitat model. Depth and oxygen are game approximations.
 ## Environmental seconds are independent of biological age multipliers.
@@ -384,7 +385,7 @@ func needs_air(c:Dictionary) -> bool:
 	var distance:float=Vector2(c.pos).distance_to(air_target(c))
 	var travel:=distance/maxf(5.0,float(c.spec.speed)*0.65)
 	return float(c.get("air_seconds",0.0))+travel*maxf(1.0,air_demand(c))>=air_capacity(c)*0.75 or float(c.get("air_recovery",0.0))>0.0
-func air_step(c:Dictionary,p:Vector2,dt:float,natural:bool,allow_death:bool=false,kernel=null) -> void:
+func air_step(c:Dictionary,p:Vector2,dt:float,natural:bool,allow_death:bool=false,kernel=null,vitals_kernel=null) -> void:
 	if not air_enabled(c.spec):
 		c.erase("air_risk")
 		return
@@ -421,11 +422,11 @@ func air_step(c:Dictionary,p:Vector2,dt:float,natural:bool,allow_death:bool=fals
 			c.air_seconds=minf(600.0,float(c.get("air_seconds",0.0))+dt)
 	c.air_risk=natural and not exposed and float(c.air_seconds)>=air_capacity(c)
 	if c.air_risk:
-		c.stress=minf(100.0,float(c.stress)+dt*0.3)
+		Vitals.adjust(c,Vitals.STRESS,dt*0.3,vitals_kernel)
 		var before:float=float(c.health)
 		var lethal:bool=allow_death and not bool(c.get("protected",false))
 		var floor_health:=0.0 if lethal else minf(1.0,before)
-		Health.injury(c,"air_deprivation",dt*0.05,floor_health)
+		Health.injury(c,"air_deprivation",dt*0.05,floor_health,vitals_kernel)
 		if lethal and before>0.0 and float(c.health)<=0.0:
 			c.fatal_air_deprivation=true
 func can_reside(spec:Dictionary) -> bool:

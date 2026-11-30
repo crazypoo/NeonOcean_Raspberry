@@ -1,4 +1,5 @@
 extends RefCounted
+const Vitals=preload("res://core/vital_state.gd")
 ## Resource-based territories. All state uses UUID, never array indices.
 const Life = preload("res://core/life_engine.gd")
 const FoodWeb=preload("res://core/food_web.gd")
@@ -206,26 +207,14 @@ func step(sim, live: Dictionary, social, dt: float) -> void:
 				continue
 			var score_a:=strength(a,true)
 			var score_b:=strength(b,false)
-			var numeric:=PackedFloat64Array()
-			if sim.native_motion.active() and OS.get_environment("NEONOCEAN_NATIVE_LIFE")!="0" and sim.native_motion.kernel.has_method("territory_transaction"):
-				numeric=sim.native_motion.kernel.territory_transaction(PackedFloat64Array([score_a,score_b,float(a.energy),float(b.energy),float(a.stress),float(b.stress),float(a.health),float(b.health)]))
 			var winner: Dictionary = a if score_a>=score_b else b
-			if numeric.size()==6:
-				winner=a if numeric[0]==0.0 else b
 			var loser: Dictionary = b if winner.uuid==a.uuid else a
 			clashes += 1
-			if numeric.size()==6:
-				a.energy=numeric[1]
-				b.energy=numeric[2]
-				a.stress=numeric[3]
-				b.stress=numeric[4]
-				loser.health=numeric[5]
-			else:
-				for c in [a,b]:
-					c.energy = maxf(0.0,float(c.energy)-8.0)
-					c.stress = minf(100.0,float(c.stress)+8.0)
-				# Territorial fighting is deliberately nonlethal in all modes.
-				loser.health = maxf(minf(1.0,float(loser.health)),float(loser.health)-5.0)
+			for c in [a,b]:
+				Vitals.adjust(c,Vitals.ENERGY,-8.0,sim.vitals_kernel)
+				Vitals.adjust(c,Vitals.STRESS,8.0,sim.vitals_kernel)
+			# Preserve nonlethal floor and historical health attribution.
+			Vitals.damage(loser,5.0,1.0,sim.vitals_kernel)
 			social.observe(a,b,"rival",sim.ecology.clock,winner.uuid)
 			sim.life.emit(sim,"creature.territory.clash",winner,"CLASH!",{"opponent":loser.uuid,"site":site.id})
 			if winner.uuid!=a.uuid:

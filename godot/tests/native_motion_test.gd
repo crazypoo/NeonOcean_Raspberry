@@ -176,6 +176,20 @@ func _initialize() -> void:
 			push_error("native gestation duration mismatch")
 			quit(1)
 			return
+	if native.kernel.has_method("vitals_sync"):
+		if not native.kernel.vitals_sync(PackedStringArray(["first"]),PackedFloat64Array([100,90,0,82])) or native.kernel.vitals_commit("first",1,90.0,0,-12.0,0.0)!=78.0 or native.kernel.vitals_commit("first",1,90.0,0,-12.0,0.0)>=0.0:
+			push_error("native vital write or stale opening mismatch")
+			quit(1)
+			return
+		var gateway=preload("res://core/vital_state.gd")
+		var c:Dictionary={"uuid":"first","health":100.0,"energy":78.0,"stress":0.0,"satiety":82.0}
+		gateway.damage(c,120.0,1.0,native.kernel)
+		gateway.adjust(c,gateway.ENERGY,-8.0,native.kernel)
+		if c.health!=1.0 or c.energy!=70.0 or native.kernel.vitals_commit("first",0,1.0,0,1.0,0.0)!=2.0:
+			push_error("native vital gateway read view mismatch")
+			quit(1)
+			return
+		native.kernel.vitals_clear()
 	if native.kernel.has_method("member_sync"):
 		if not native.kernel.member_sync(PackedStringArray(["first","second"])) or not native.kernel.member_commit("child",true) or not native.kernel.member_commit("first",false) or native.kernel.member_commit("first",false):
 			push_error("native membership transaction mismatch")

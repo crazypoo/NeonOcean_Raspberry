@@ -4,6 +4,7 @@
 #include "stock_state.h"
 #include "entity_publication.h"
 #include "identity_transactions.h"
+#include "vital_state.h"
 #include <cassert>
 #include <cstdio>
 int main(){
@@ -178,6 +179,22 @@ int main(){
   assert(!identity.sync_owners(sites,owners,65)&&identity.owners.at("shell")=="second");
   identity.clear_members();identity.clear_owners();
   assert(!identity.member_commit("first",true)&&!identity.owner_commit("shell","second",""));
+  VitalState vital;
+  std::string vital_ids[]={"first","second"};
+  double opening_vitals[]={100,90,0,82, 0.5,20,97,1};
+  assert(vital.sync(vital_ids,opening_vitals,2));
+  assert(vital.commit("first",1,90,0,-12,0)==78);
+  assert(vital.commit("first",1,90,0,-12,0)<0&&vital.rows.at("first")[1]==78);
+  assert(vital.commit("second",0,0.5,1,5,1)==0.5);
+  assert(vital.commit("second",2,97,0,8,0)==100);
+  assert(vital.commit("second",3,1,0,-8,0)==0);
+  assert(vital.commit("second",0,0.5,1,5,0)==0);
+  assert(vital.commit("second",0,0,2,1,0)==1);
+  assert(vital.commit("second",0,1,3,101,0)<0);
+  assert(vital.add("child",{100,90,0,82})&&!vital.add("child",{100,90,0,82}));
+  assert(vital.remove("second")&&!vital.remove("second"));
+  assert(vital.commit("second",0,1,0,2,0)<0);
+  vital.clear();assert(vital.commit("first",1,78,0,1,0)<0);
   for(int i=0;i<26;++i){auto v=desired(i,80,2,1,4);assert(std::isfinite(v.x)&&std::isfinite(v.y));}
   assert(desired(coral,80,2,1,4).x==0);
   std::puts("native scalar/SIMD kernel: PASS");

@@ -1,4 +1,5 @@
 extends RefCounted
+const Vitals=preload("res://core/vital_state.gd")
 const Health=preload("res://core/health_history.gd")
 ## Arcade encounters. Goals are transient; retreat deadlines live in saved individuals.
 const Life=preload("res://core/life_engine.gd")
@@ -149,9 +150,9 @@ func resolve(sim,live:Dictionary,eco) -> void:
 		if defender.pos.distance_squared_to(attacker.pos)>reach*reach:
 			continue
 		var damage:=clampf(12.0*power(defender)/maxf(0.2,power(attacker))*[0.0,0.65,1.0,1.3][intensity],4.0,22.0)
-		Health.injury(attacker,"combat",damage,0.0 if sim.life.natural_death and not attacker.protected else 1.0)
-		attacker.stress=minf(100.0,float(attacker.stress)+12.0)
-		defender.energy=maxf(0.0,float(defender.energy)-5.0)
+		Health.injury(attacker,"combat",damage,0.0 if sim.life.natural_death and not attacker.protected else 1.0,sim.vitals_kernel)
+		Vitals.adjust(attacker,Vitals.STRESS,12.0,sim.vitals_kernel)
+		Vitals.adjust(defender,Vitals.ENERGY,-5.0,sim.vitals_kernel)
 		defender.combat_strike_until=eco.clock+attack_interval()
 		retreat(attacker,defender,eco.clock)
 		eco.hunt_targets.erase(attacker.uuid)

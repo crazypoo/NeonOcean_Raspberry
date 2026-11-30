@@ -1,4 +1,5 @@
 extends RefCounted
+const Vitals=preload("res://core/vital_state.gd")
 ## Game-scale resource stocks. Visible plankton represent, rather than enumerate, stocks.
 const StageDiet=preload("res://core/life_stage_diet.gd")
 const Health=preload("res://core/health_history.gd")
@@ -558,7 +559,7 @@ const ACCLIMATION_SECONDS:=86400.0
 static func thermal_offset(c:Dictionary) -> float:
 	return clampf(float(c.get("thermal_acclimation",0.0)),-ACCLIMATION_MAX,ACCLIMATION_MAX)
 
-static func acclimation_step(c:Dictionary,temp:float,oxygen:float,quality:float,policy:String,dt:float) -> void:
+static func acclimation_step(c:Dictionary,temp:float,oxygen:float,quality:float,policy:String,dt:float,kernel=null) -> void:
 	var target:=0.0
 	var p:=profile(c)
 	if policy!="strict" and FoodWeb.DIET.has(str(c.spec.id)) and oxygen>=45.0 and quality>=50.0 and float(c.health)>=65.0 and float(c.satiety)>=55.0:
@@ -573,9 +574,9 @@ static func acclimation_step(c:Dictionary,temp:float,oxygen:float,quality:float,
 	c.thermal_acclimation=next
 	if absf(next)>absf(current):
 		var cost:=absf(next-current)
-		c.energy=maxf(0.0,float(c.get("energy",90.0))-cost*2.0)
-		c.satiety=maxf(0.0,float(c.satiety)-cost)
-		Health.injury(c,"acclimation",cost*0.1,1.0)
+		Vitals.adjust(c,Vitals.ENERGY,-cost*2.0,kernel)
+		Vitals.adjust(c,Vitals.SATIETY,-cost,kernel)
+		Health.injury(c,"acclimation",cost*0.1,1.0,kernel)
 
 static func acclimation_capacity(c:Dictionary) -> float:
 	var stage_factor:=0.5 if c.get("stage","adult") in ["juvenile","elder"] else 1.0
@@ -978,7 +979,7 @@ func step(sim,eco) -> void:
 				c.illness=maxf(0.0,illness-0.025-immunity*0.015)
 				c.immunity=minf(1.0,immunity+0.004)
 				var floor_health:float=minf(1.0,float(c.health)) if c.protected or not sim.life.natural_death else 0.0
-				Health.injury(c,"disease",illness*0.5,floor_health)
+				Health.injury(c,"disease",illness*0.5,floor_health,sim.vitals_kernel)
 			elif immunity<0.5 and sim.rng.randf()<0.0008+float(diseased)*0.00015+maxf(0.0,50.0-float(eco.quality))*0.00008:
 				c.illness=1.0
 				disease_cases+=1
