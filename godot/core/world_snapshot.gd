@@ -206,6 +206,8 @@ static func validate_runtime_fields(w:Dictionary,l:Dictionary,e:Dictionary) -> b
 	for c in w.creatures:
 		if not c is Dictionary or not c.get("spec") is Dictionary or not c.get("genome") is Dictionary or not c.get("personality") is Dictionary or not c.get("parents") is Array:
 			return false
+		if c.has("health_history") and not preload("res://core/health_history.gd").valid(c.health_history):
+			return false
 		if not decode(c.get("pos")) is Vector2 or not decode(c.get("vel")) is Vector2:
 			return false
 		for name in ["health","energy","satiety","stress"]:
