@@ -910,12 +910,25 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/atlantic-herring",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "source_context",
+      "stageDietSource": "https://academic.oup.com/icesjms/article/81/8/1521/7721264",
+      "juvenileStocks": [
+        "zoo"
+      ],
+      "juvenilePrey": [
+        "zooplankton",
+        "arctic_copepod"
+      ],
+      "subadultStocks": [
+        "zoo",
+        "krill"
+      ],
+      "subadultExtraPrey": [
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "stageDietNote": "Juvenile herring consume copepods and other small organisms, and larger individuals use a broader prey spectrum. Game phase boundaries are not empirical length thresholds."
     },
     "north_atlantic_right_whale": {
       "kind": "species",
@@ -1909,12 +1922,31 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/pacific-halibut",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "source_context",
+      "stageDietSource": "https://www.fisheries.noaa.gov/species/pacific-halibut",
+      "juvenileStocks": [
+        "zoo",
+        "krill",
+        "benthos"
+      ],
+      "juvenilePrey": [
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp",
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "forage",
+        "benthos"
+      ],
+      "subadultExtraPrey": [
+        "pacific_sardine",
+        "atlantic_herring",
+        "capelin"
+      ],
+      "stageDietNote": "Larvae use zooplankton and juveniles use small crustaceans and benthic organisms; fish become more important with growth. Visible prey are existing game proxies."
     },
     "chum_salmon": {
       "kind": "species",
@@ -2152,12 +2184,27 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://www.fisheries.noaa.gov/species/haddock",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "source_context",
+      "stageDietSource": "https://doi.org/10.1093/icesjms/fsu029",
+      "juvenileStocks": [
+        "zoo",
+        "krill"
+      ],
+      "juvenilePrey": [
+        "krill",
+        "antarctic_krill",
+        "crystal_krill"
+      ],
+      "subadultStocks": [
+        "benthos",
+        "krill"
+      ],
+      "subadultExtraPrey": [
+        "shrimp",
+        "giant_tiger_prawn",
+        "northern_shrimp"
+      ],
+      "stageDietNote": "Early juveniles use pelagic prey, including copepods; crustaceans increase during settlement. Existing adult graph lacks visible copepods, so zoo is a virtual stock only."
     },
     "european_hake": {
       "kind": "species",
@@ -2630,12 +2677,27 @@
       "scaleEvidence": "art_direction",
       "educationURL": "https://australian.museum/learn/animals/fishes/tiger-shark-galeocerdo-cuvier-pron-lesueur-1822/",
       "ageSource": null,
-      "stageDietEvidence": "adult_proxy",
-      "stageDietSource": null,
-      "juvenileStocks": null,
-      "juvenilePrey": [],
-      "subadultStocks": null,
-      "subadultExtraPrey": []
+      "stageDietEvidence": "source_context",
+      "stageDietSource": "https://doi.org/10.1371/journal.pone.0222754",
+      "juvenileStocks": [
+        "forage"
+      ],
+      "juvenilePrey": [
+        "pacific_sardine",
+        "atlantic_herring",
+        "capelin",
+        "squid"
+      ],
+      "subadultStocks": [
+        "forage"
+      ],
+      "subadultExtraPrey": [
+        "atlantic_cod",
+        "atlantic_mackerel",
+        "pacific_bluefin_tuna",
+        "atlantic_bluefin_tuna"
+      ],
+      "stageDietNote": "Galapagos smaller tiger sharks predominantly consumed squid and pelagic fish; large sharks relied more on turtles. The game conservatively withholds large reptile/mammal prey until adult; prey IDs are existing proxies."
     },
     "giant_tiger_prawn": {
       "kind": "species",

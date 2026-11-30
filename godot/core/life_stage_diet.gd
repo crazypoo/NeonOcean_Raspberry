@@ -6,24 +6,40 @@ const JUVENILE_STOCKS={
 	"green_sea_turtle":["seaweed","zoo","benthos"],
 	"atlantic_bluefin_tuna":["forage","krill","benthos"],
 	"pacific_bluefin_tuna":["zoo","krill","forage"],
-	"atlantic_cod":["zoo","krill","benthos"]
+	"atlantic_cod":["zoo","krill","benthos"],
+	"pacific_halibut":["zoo","krill","benthos"],
+	"haddock":["zoo","krill"],
+	"atlantic_herring":["zoo"],
+	"tiger_shark":["forage"]
 }
 const JUVENILE_PREY={
 	"green_sea_turtle":["seagrass","seaweed","kelp"],
 	"atlantic_bluefin_tuna":["shrimp","giant_tiger_prawn","northern_shrimp","krill","antarctic_krill","crystal_krill","squid"],
 	"pacific_bluefin_tuna":["shrimp","giant_tiger_prawn","northern_shrimp","krill","antarctic_krill","crystal_krill","squid"],
-	"atlantic_cod":["shrimp","giant_tiger_prawn","northern_shrimp","krill","antarctic_krill","crystal_krill"]
+	"atlantic_cod":["shrimp","giant_tiger_prawn","northern_shrimp","krill","antarctic_krill","crystal_krill"],
+	"pacific_halibut":["shrimp","giant_tiger_prawn","northern_shrimp","krill","antarctic_krill","crystal_krill"],
+	"haddock":["krill","antarctic_krill","crystal_krill"],
+	"atlantic_herring":["zooplankton","arctic_copepod"],
+	"tiger_shark":["pacific_sardine","atlantic_herring","capelin","squid"]
 }
 const SUBADULT_STOCKS={
 	"green_sea_turtle":["seaweed","benthos"],
 	"atlantic_bluefin_tuna":["forage","krill"],
 	"pacific_bluefin_tuna":["forage","krill"],
-	"atlantic_cod":["forage","benthos"]
+	"atlantic_cod":["forage","benthos"],
+	"pacific_halibut":["forage","benthos"],
+	"haddock":["benthos","krill"],
+	"atlantic_herring":["zoo","krill"],
+	"tiger_shark":["forage"]
 }
 const SUBADULT_EXTRA_PREY={
 	"atlantic_bluefin_tuna":["atlantic_herring","atlantic_mackerel","capelin"],
 	"pacific_bluefin_tuna":["pacific_sardine","capelin"],
-	"atlantic_cod":["capelin"]
+	"atlantic_cod":["capelin"],
+	"pacific_halibut":["pacific_sardine","atlantic_herring","capelin"],
+	"haddock":["shrimp","giant_tiger_prawn","northern_shrimp"],
+	"atlantic_herring":["krill","antarctic_krill","crystal_krill"],
+	"tiger_shark":["atlantic_cod","atlantic_mackerel","pacific_bluefin_tuna","atlantic_bluefin_tuna"]
 }
 static func phase(c:Dictionary) -> String:
 	var stage:String=str(c.get("stage","adult"))

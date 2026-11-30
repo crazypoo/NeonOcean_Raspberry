@@ -82,8 +82,55 @@ func diet_case() -> void:
 	var at_maturity:=Life.size_factor(sperm)
 	sperm.age_seconds=50.0*Life.YEAR_SECONDS
 	check(at_maturity<Life.size_factor(sperm) and is_equal_approx(Life.size_factor(sperm),1.0),"physical growth after sexual maturity")
+func audit_diet_case() -> void:
+	var sim=Sim.new()
+	sim.setup(17,false)
+	var defs:Dictionary=sim.population_definitions()
+	var raw:Variant=JSON.parse_string(FileAccess.get_file_as_string("res://data/life_model_audit_v1.json"))
+	if not raw is Dictionary or not raw.get("entries") is Dictionary:
+		check(false,"stage diet audit resource")
+		return
+	var entries:Dictionary=raw.entries
+	check(entries.size()==120 and Balance.FoodWeb.DIET.size()==120,"all builtin audit entries")
+	for sid in Balance.FoodWeb.DIET:
+		if not defs.has(sid) or not entries.has(sid):
+			check(false,"missing builtin definition or audit "+sid)
+			continue
+		var row:Dictionary=entries[sid]
+		var modeled:bool=Diet.JUVENILE_STOCKS.has(sid)
+		check(modeled==Diet.JUVENILE_PREY.has(sid) and modeled==Diet.SUBADULT_STOCKS.has(sid),"stage map parity "+sid)
+		check((row.stageDietEvidence=="source_context")==modeled,"audit evidence "+sid)
+		var c:Dictionary={"spec":defs[sid],"stage":"juvenile","uuid":"a"}
+		var adult:Array=Balance.FoodWeb.prey_ids(c.spec)
+		if modeled:
+			check(row.juvenileStocks==Diet.JUVENILE_STOCKS[sid] and row.juvenilePrey==Diet.JUVENILE_PREY[sid],"juvenile audit parity "+sid)
+			check(row.subadultStocks==Diet.SUBADULT_STOCKS[sid] and row.subadultExtraPrey==Diet.SUBADULT_EXTRA_PREY.get(sid,[]),"subadult audit parity "+sid)
+			for target in row.juvenilePrey+row.subadultExtraPrey:
+				check(adult.has(target),"no new adult edge "+sid+"/"+target)
+		for phase in ["juvenile","subadult","adult","elder"]:
+			c.stage="juvenile" if phase in ["juvenile","subadult"] else phase
+			c.growth_phase=phase
+			check(Diet.phase(c)==phase,"legacy stage mapping "+sid+"/"+phase)
+			for stock in Balance.individual_stock_options(c):
+				check(Balance.STOCK_KEYS.has(stock),"valid stock "+sid+"/"+phase)
+			if phase in ["juvenile","subadult"]:
+				check(Diet.can_hunt(c)==modeled and Diet.label(c)==("stage_proxy" if modeled else "adult_proxy"),"immature policy "+sid+"/"+phase)
+				if not modeled:
+					check(Balance.individual_stock_options(c)==Balance.stock_options(c.spec),"fallback stocks "+sid)
+					for target in adult:
+						check(not Diet.allows(c,{"spec":defs[target]}),"fallback hunt denied "+sid+"/"+target)
+			else:
+				check(Balance.individual_stock_options(c)==Balance.stock_options(c.spec) and Diet.label(c)=="standard","adult/elder compatibility "+sid)
+	var tiger:Dictionary={"spec":defs["tiger_shark"],"stage":"juvenile","uuid":"a"}
+	var turtle:Dictionary={"spec":defs["green_sea_turtle"],"uuid":"b"}
+	check(not sim.ecology.eats(tiger,turtle),"juvenile tiger cannot hunt turtle")
+	tiger.growth_phase="subadult"
+	check(not sim.ecology.eats(tiger,turtle),"subadult tiger cannot hunt turtle")
+	tiger.stage="adult"
+	check(sim.ecology.eats(tiger,turtle),"adult tiger retains existing turtle edge")
 func _initialize() -> void:
 	diet_case()
+	audit_diet_case()
 	for rate in [1,30,365]:
 		clock_case(rate)
 	print("life clock and stage diet soak: ","PASS" if failures==0 else "FAIL")
