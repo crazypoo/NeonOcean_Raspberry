@@ -1,6 +1,14 @@
 import unittest
 from services.lan import Tickets,validate_request
 class LANTests(unittest.TestCase):
+    def test_live_capabilities_only(self):
+        self.assertEqual(validate_request("live",b'{"op":"capabilities","version":1}'),{"op":"capabilities","version":1})
+        for raw in (b'{"op":"start","version":1}',b'{"op":"capabilities","version":true}',b'{"op":"capabilities","version":1.0}',b'{"op":"capabilities","version":2}',b'{"op":"capabilities","version":1,"extra":0}',b'[]',b'{"op":"capabilities","version":1,"version":1}'):
+            with self.assertRaises(ValueError):
+                validate_request("live",raw)
+        with self.assertRaises(ValueError):
+            validate_request("device",b'{"op":"capabilities","version":1}')
+
     def test_ticket_bound_and_expired(self):
         now=[0]
         t=Tickets(lambda:now[0])
