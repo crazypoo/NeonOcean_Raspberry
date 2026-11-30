@@ -47,6 +47,9 @@ func request(shape: String,frame: int,tier: int) -> Texture2D:
 	if active_tier!=tier:
 		clear_cache()
 		active_tier=tier
+	resolved_key=""
+	if not SHAPES.has(shape):
+		return null
 	var key: String="%s:%d:%d" % [shape,frame,tier]
 	if textures.has(key):
 		resolved_key=key
@@ -115,7 +118,8 @@ func svg_for(strokes: Array[Dictionary],tier: int,stripes: bool) -> String:
 
 func quantize_frame(frame: int) -> int:
 	var stride:=clampi(frame_stride,1,4)
-	return posmod(frame,FRAMES)-posmod(frame,stride)
+	var wrapped:=posmod(frame,FRAMES)
+	return wrapped-posmod(wrapped,stride)
 
 func frame_for(shape: String,time: float,phase: float) -> int:
 	var rate: float=frequency(shape)
