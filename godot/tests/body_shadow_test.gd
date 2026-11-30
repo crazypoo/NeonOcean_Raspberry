@@ -38,6 +38,16 @@ func _initialize() -> void:
 	var ok:bool=is_equal_approx(float(ledger.summary(15.0).residual),0.0)
 	var saved:Dictionary=ledger.snapshot()
 	ok=ok and ledger.restore(saved,15.0) and ledger.restore(saved,16.0) and is_equal_approx(float(ledger.summary(16.0).residual),1.0)
+	# Invalid candidate input cannot replace an already validated ledger.
+	var malformed:Dictionary=saved.duplicate(true)
+	malformed.opening=1e308
+	malformed.founders=1e308
+	ok=ok and not ledger.restore(malformed,16.0) and ledger.snapshot()==saved
+	ok=ok and not ledger.restore(null,NAN) and ledger.snapshot()==saved
+	ok=ok and not ledger.restore(saved,-1.0) and ledger.snapshot()==saved
+	# A legacy opening establishes exactly the measured current mass.
+	var legacy=Ledger.new()
+	ok=ok and legacy.restore(null,16.0) and legacy.values.opening==16.0 and legacy.summary(16.0).residual==0.0
 	ok=ok and Eco.scarcity_factor(1)<Eco.scarcity_factor(5)
 	ok=ok and Balance.proxy_stock({"id":"antarctic_krill"})=="krill"
 	ok=ok and Balance.proxy_stock({"id":"unknown_custom"})==""
