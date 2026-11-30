@@ -2,7 +2,6 @@
 """Finite real encode probe; does not start the aquarium or claim end-to-end playback."""
 import argparse
 import json
-import re
 import shlex
 import shutil
 import subprocess
@@ -10,6 +9,7 @@ import tempfile
 import time
 from pathlib import Path
 from services.liveview_capture import profile,encoder_description
+from services.liveview_health import annexb_evidence
 
 def probe(encoder,quality):
     w,h,fps,kbps=profile(quality,encoder)
@@ -21,7 +21,7 @@ def probe(encoder,quality):
         return result
     with tempfile.TemporaryDirectory(prefix="neon-encode-probe-") as temp:
         output=Path(temp)/"probe.h264"
-        argv=[binary,"-q","videotestsrc","num-buffers=24","!",
+        argv=[binary,"-q","videotestsrc","num-buffers=24","is-live=true","pattern=ball","!",
               f"video/x-raw,width={w},height={h},framerate={fps}/1","!",
               "videoconvert","!","video/x-raw,format=I420","!"]
         argv+=shlex.split(encoder_description(encoder,fps,kbps))
@@ -38,11 +38,9 @@ def probe(encoder,quality):
                 result["exitCode"]=run.returncode
                 return result
             raw=output.read_bytes()
-            nal_types={unit[0]&31 for unit in re.split(rb"\x00\x00(?:\x00)?\x01",raw)[1:] if unit}
-            result["nalTypes"]=sorted(nal_types)
-            result["encoded"]={5,7,8}<=nal_types
+            result.update(annexb_evidence(raw))
             result["hardwareEncodingVerified"]=encoder=="v4l2" and result["encoded"]
-            result["reason"]=None if result["encoded"] else "missing_idr_sps_pps"
+            result["reason"]=None if result["encoded"] else "insufficient_continuous_constrained_baseline_output"
         except subprocess.TimeoutExpired:
             result["reason"]="encode_timeout"
         except OSError:
