@@ -2,6 +2,7 @@
 #include "life_numeric.h"
 #include "resident_state.h"
 #include "stock_state.h"
+#include "entity_publication.h"
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
@@ -19,6 +20,7 @@ class NeonMotionKernel : public RefCounted {
     neon::Snapshot world;
     neon::ResidentState residents;
     neon::StockState stocks;
+    neon::EntityPublication publication;
     neon::NeighborIndex neighbor_index;
     bool indexed_neighbors=true;
     neon::FoodIndex food;
@@ -40,6 +42,8 @@ protected:
         ClassDB::bind_method(D_METHOD("condition_batch","rows"),&NeonMotionKernel::condition_batch);
         ClassDB::bind_method(D_METHOD("recycling_batch","stocks","factor"),&NeonMotionKernel::recycling_batch);
         ClassDB::bind_method(D_METHOD("remaining_batch","rows","seconds"),&NeonMotionKernel::remaining_batch);
+        ClassDB::bind_method(D_METHOD("entity_reset"),&NeonMotionKernel::entity_reset);
+        ClassDB::bind_method(D_METHOD("entity_publish","revision","ids","rows"),&NeonMotionKernel::entity_publish);
         ClassDB::bind_method(D_METHOD("stock_sync","opening"),&NeonMotionKernel::stock_sync);
         ClassDB::bind_method(D_METHOD("stock_commit","slot","expected","amount","add"),&NeonMotionKernel::stock_commit);
         ClassDB::bind_method(D_METHOD("stock_clear"),&NeonMotionKernel::stock_clear);
@@ -160,6 +164,23 @@ public:
         for(int i=0;i<rows.size();++i)if(!std::isfinite(rows[i])||rows[i]<0)return out;
         out.resize(rows.size());auto *p=out.ptrw();
         for(int i=0;i<rows.size();++i)p[i]=neon::advance_remaining(rows[i],seconds);
+        return out;
+    }
+    int64_t entity_reset(){return publication.clear();}
+    Dictionary entity_publish(int64_t revision,const PackedStringArray &ids,const PackedFloat64Array &rows){
+        Dictionary out;
+        if(ids.size()>neon::capacity||rows.size()!=ids.size()*neon::EntityPublication::width)return out;
+        std::array<std::string,neon::capacity> names{};
+        for(int i=0;i<ids.size();++i){auto utf8=ids[i].utf8();names[i]=std::string(utf8.get_data(),utf8.length());}
+        neon::EntityPublication::Delta delta;
+        if(!publication.commit(revision,names.data(),rows.ptr(),ids.size(),delta))return out;
+        PackedStringArray added,removed,changed;
+        PackedFloat64Array values;
+        for(const auto &id:delta.added)added.append(String::utf8(id.data(),id.size()));
+        for(const auto &id:delta.removed)removed.append(String::utf8(id.data(),id.size()));
+        for(const auto &id:delta.changed)changed.append(String::utf8(id.data(),id.size()));
+        values.resize(delta.values.size());std::copy(delta.values.begin(),delta.values.end(),values.ptrw());
+        out["base"]=delta.base;out["revision"]=delta.revision;out["added"]=added;out["removed"]=removed;out["changed"]=changed;out["rows"]=values;
         return out;
     }
     bool stock_sync(const PackedFloat64Array &opening){return stocks.sync(opening.ptr(),opening.size());}

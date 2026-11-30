@@ -12,6 +12,12 @@ var visual_sequence: int=0
 var batch_first_sequence: int=0
 var completed_steps:=0
 var elapsed_us:=0
+var entity_kernel=null
+var entity_revision:int=-1
+var entity_rows:Dictionary={}
+var entity_ids:=PackedStringArray()
+var entity_input:=PackedFloat64Array()
+var entity_changes:Dictionary={}
 
 func start(simulation) -> void:
 	sim=simulation
@@ -35,7 +41,94 @@ func recycle(old: Dictionary) -> void:
 	assert(not busy())
 	spare=old
 
+# The native publication stores numerical state and emits revisioned
+# changes. The consumer keeps only detached UUID rows and never mutates sim.
+# Structural lifecycle events remain in the authoritative life event history.
+func publish_entities() -> bool:
+	entity_changes={}
+	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="0" or not sim.native_motion.active():
+		return false
+	var kernel=sim.native_motion.kernel
+	if not kernel.has_method("entity_publish") or not kernel.has_method("entity_reset"):
+		return false
+	if entity_kernel!=kernel or entity_revision<0:
+		entity_kernel=kernel
+		entity_revision=kernel.entity_reset()
+		entity_rows.clear()
+	entity_ids.resize(sim.creatures.size())
+	entity_input.resize(sim.creatures.size()*10)
+	for i in range(sim.creatures.size()):
+		var c:Dictionary=sim.creatures[i]
+		entity_ids[i]=str(c.uuid)
+		var k:=i*10
+		entity_input[k]=c.pos.x
+		entity_input[k+1]=c.pos.y
+		entity_input[k+2]=c.vel.x
+		entity_input[k+3]=c.vel.y
+		entity_input[k+4]=float(c.health)
+		entity_input[k+5]=float(c.energy)
+		entity_input[k+6]=float(c.stress)
+		entity_input[k+7]=float(c.satiety)
+		entity_input[k+8]=float(c.age_seconds)
+		entity_input[k+9]=float(c.get("companion_seconds",0.0))
+	var delta:Dictionary=kernel.entity_publish(entity_revision,entity_ids,entity_input)
+	if not consume_entity_delta(delta):
+		# Recover a failed consumer with a new full baseline next publication.
+		entity_revision=-1
+		entity_rows.clear()
+		return false
+	return true
+
+func consume_entity_delta(delta:Dictionary) -> bool:
+	var next:int=int(delta.get("revision",-1))
+	if int(delta.get("base",-2))!=entity_revision or next<=entity_revision:
+		return false
+	var changed:PackedStringArray=delta.get("changed",PackedStringArray())
+	var added:PackedStringArray=delta.get("added",PackedStringArray())
+	var removed:PackedStringArray=delta.get("removed",PackedStringArray())
+	var rows:PackedFloat64Array=delta.get("rows",PackedFloat64Array())
+	if rows.size()!=changed.size()*10:
+		return false
+	# Validate membership and unique changes before applying anything.
+	var expected:Dictionary={}
+	for uid in entity_ids:
+		if expected.has(uid):
+			return false
+		expected[uid]=true
+	var new_ids:Dictionary={}
+	for uid in added:
+		if new_ids.has(uid) or entity_rows.has(uid) or not expected.has(uid):
+			return false
+		new_ids[uid]=true
+	var gone:Dictionary={}
+	for uid in removed:
+		if gone.has(uid) or not entity_rows.has(uid) or expected.has(uid):
+			return false
+		gone[uid]=true
+	var seen:Dictionary={}
+	for uid in changed:
+		if seen.has(uid) or not expected.has(uid) or (not entity_rows.has(uid) and not new_ids.has(uid)):
+			return false
+		seen[uid]=true
+	for uid in expected:
+		if not entity_rows.has(uid) and not (new_ids.has(uid) and seen.has(uid)):
+			return false
+	for uid in entity_rows:
+		if not expected.has(uid) and not gone.has(uid):
+			return false
+	for value in rows:
+		if not is_finite(value):
+			return false
+	for uid in removed:
+		entity_rows.erase(uid)
+	for i in range(changed.size()):
+		entity_rows[changed[i]]=rows.slice(i*10,(i+1)*10)
+	entity_revision=next
+	entity_changes={"revision":next,"added":Array(added),"removed":Array(removed),"changed":Array(changed)}
+	return true
+
 func snapshot(reuse: Dictionary={}) -> Dictionary:
+	var native_publication:=publish_entities()
 	var creatures: Array[Dictionary]=[]
 	if reuse.has("creatures"):
 		creatures=reuse.creatures
@@ -45,10 +138,18 @@ func snapshot(reuse: Dictionary={}) -> Dictionary:
 		var c: Dictionary=sim.creatures[i]
 		var d: Dictionary=creatures[i] if i<old_size else {"spec":{},"genome":{}}
 		d.uuid=c.uuid
-		d.pos=c.pos
+		var row:PackedFloat64Array=entity_rows.get(str(c.uuid),PackedFloat64Array()) if native_publication else PackedFloat64Array()
+		d.pos=Vector2(row[0],row[1]) if row.size()==10 else c.pos
 		d.dir=c.dir
 		d.phase=c.phase
-		d.age_seconds=c.age_seconds
+		d.age_seconds=row[8] if row.size()==10 else c.age_seconds
+		# These values share the same detached revision as position and age.
+		d.vel=Vector2(row[2],row[3]) if row.size()==10 else c.vel
+		d.health=row[4] if row.size()==10 else c.health
+		d.energy=row[5] if row.size()==10 else c.energy
+		d.stress=row[6] if row.size()==10 else c.stress
+		d.satiety=row[7] if row.size()==10 else c.satiety
+		d.companion_seconds=row[9] if row.size()==10 else c.get("companion_seconds",0.0)
 		d.action=c.action
 		d.brooding=c.brooding
 		d.spec.shape=c.spec.shape
@@ -64,7 +165,7 @@ func snapshot(reuse: Dictionary={}) -> Dictionary:
 		d.genome.hue=c.genome.hue
 		d.genome.size=c.genome.size
 		creatures[i]=d
-	reuse.merge({"creatures":creatures,"foods":sim.foods.duplicate(true),"consumed":sim.consumed,"visible":sim.visible_count(),
+	reuse.merge({"entityPublication":entity_changes.duplicate(true),"creatures":creatures,"foods":sim.foods.duplicate(true),"consumed":sim.consumed,"visible":sim.visible_count(),
 		"life":{"clock":sim.life.clock,"breeding_enabled":sim.life.breeding_enabled,"pairs":sim.life.pairs.duplicate(true),"broods":sim.life.broods.duplicate(true),"mode":sim.life.mode,"time_scale":sim.life.time_scale,"births":sim.life.births,"deaths":sim.life.deaths,"mutations":sim.life.mutations},
 		"ecology":{"regional_environment":sim.ecology.habitat.summary(),"predation_enabled":sim.ecology.predation_enabled,"balance_flags":sim.ecology.balance.flags(),"combat":{"intensity":sim.ecology.combat.intensity,"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"territory_enabled":sim.ecology.territory_enabled,"detritus":sim.ecology.detritus.duplicate(true),"oxygen":sim.ecology.oxygen,"quality":sim.ecology.quality,"nutrients":sim.ecology.nutrients,"captures":sim.ecology.captures,"relation_count":sim.ecology.social.relations.size(),"territory":{"sites":sim.ecology.territory.sites.duplicate(true),"contests":sim.ecology.territory.contests.duplicate(true),"clashes":sim.ecology.territory.clashes}},
 		"extended_backend":sim.extended_backend,"native_backend":sim.native_backend,"snapshot_us":sim.snapshot_us,"food_index_us":sim.food_index_us,"behavior_us":sim.behavior_us,"integration_us":sim.integration_us,"native_us":sim.native_us,"native_batch_calls":sim.native_batch_calls,"native_scalar_calls":sim.native_scalar_calls,"indexed_neighbors_used":sim.indexed_neighbors_used,"exact_neighbors_used":sim.exact_neighbors_used,"indexed_neighbors_enabled":sim.native_motion.indexed_enabled,"tick_us":sim.tick_us,"movement_us":sim.movement_us,"ecology_us":sim.ecology_us,"life_us":sim.life_us,"parallel_neighbors":false,"decision_interval":sim.decision_interval,"food_query_us":sim.food_query_us,"pursuit_us":sim.pursuit_us,"neighbor_solver":{"worker_us":sim.neighbor_solver.worker_us,"evaluated":sim.neighbor_solver.evaluated}},true)

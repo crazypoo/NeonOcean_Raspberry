@@ -7,6 +7,25 @@ func _initialize() -> void:
 	var pipeline=Pipeline.new()
 	pipeline.start(sim)
 	var first: Dictionary=pipeline.snapshot()
+	if sim.native_motion.active() and sim.native_motion.kernel.has_method("entity_publish") and OS.get_environment("NEONOCEAN_NATIVE_LIFE")!="0":
+		if first.entityPublication.added.size()!=sim.creatures.size():
+			push_error("native initial entity publication")
+			quit(1)
+			return
+		# Exercise membership publication with a reversible fixture removal.
+		# This is not a death transaction and does not modify the lineage.
+		var removed:Dictionary=sim.creatures.pop_back()
+		var reduced:Dictionary=pipeline.snapshot()
+		if reduced.entityPublication.removed!=[removed.uuid]:
+			push_error("native entity removal delta")
+			quit(1)
+			return
+		sim.creatures.append(removed)
+		var restored:Dictionary=pipeline.snapshot()
+		if restored.entityPublication.added!=[removed.uuid] or restored.creatures[-1].health!=removed.health:
+			push_error("native entity addition delta")
+			quit(1)
+			return
 	var pos: Vector2=first.creatures[0].pos
 	var displayed: Dictionary=pipeline.snapshot()
 	for i in range(60):

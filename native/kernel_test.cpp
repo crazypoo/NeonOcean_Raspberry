@@ -2,6 +2,7 @@
 #include "life_numeric.h"
 #include "resident_state.h"
 #include "stock_state.h"
+#include "entity_publication.h"
 #include <cassert>
 #include <cstdio>
 int main(){
@@ -143,6 +144,25 @@ int main(){
   const double invalid_stock[]={-1,360,300,400,250,220};
   assert(!stock.sync(invalid_stock,6)&&stock.values[0]==1000);
   stock.clear();assert(!stock.commit(0,1000,1,false,receipt));
+  EntityPublication entities;
+  EntityPublication::Delta delta;
+  std::string initial_ids[]={"a","b"};
+  double entity_input[]={1,2,3,4,100,90,0,82,999,1, 5,6,7,8,80,60,2,70,2000,2};
+  assert(entities.commit(0,initial_ids,entity_input,2,delta)&&delta.added.size()==2&&delta.changed.size()==2);
+  auto publication_revision=delta.revision;
+  assert(entities.commit(publication_revision,initial_ids,entity_input,2,delta)&&delta.changed.empty());
+  publication_revision=delta.revision;
+  std::string next_ids[]={"b","c"};
+  std::swap_ranges(entity_input,entity_input+10,entity_input+10);
+  entity_input[10]=99;
+  assert(entities.commit(publication_revision,next_ids,entity_input,2,delta));
+  assert(delta.added.size()==1&&delta.added[0]=="c"&&delta.removed.size()==1&&delta.removed[0]=="a");
+  assert(delta.changed.size()==1&&delta.changed[0]=="c"&&delta.values[0]==99);
+  auto after=delta.revision;
+  assert(!entities.commit(publication_revision,next_ids,entity_input,2,delta)&&entities.revision==after);
+  entity_input[4]=101;
+  assert(!entities.commit(after,next_ids,entity_input,2,delta)&&entities.state.at("b")[4]==80);
+  assert(entities.clear()>after&&entities.state.empty());
   for(int i=0;i<26;++i){auto v=desired(i,80,2,1,4);assert(std::isfinite(v.x)&&std::isfinite(v.y));}
   assert(desired(coral,80,2,1,4).x==0);
   std::puts("native scalar/SIMD kernel: PASS");
