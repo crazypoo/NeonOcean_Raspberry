@@ -65,7 +65,7 @@ func diet_case() -> void:
 	var defs:Dictionary=sim.population_definitions()
 	for sid in Diet.JUVENILE_PREY:
 		var c:Dictionary={"spec":defs[sid],"stage":"juvenile","uuid":"a"}
-		check(Diet.can_hunt(c)==not Diet.JUVENILE_PREY[sid].is_empty() and Balance.individual_stock_options(c)==Diet.JUVENILE_STOCKS[sid],"juvenile stock "+sid)
+		check(Diet.can_hunt(c)==(not Diet.JUVENILE_PREY[sid].is_empty()) and Balance.individual_stock_options(c)==Diet.JUVENILE_STOCKS[sid],"juvenile stock "+sid)
 		for target in sim.ecology.FoodWeb.prey_ids(c.spec):
 			var prey:Dictionary={"spec":defs[target],"uuid":"b"}
 			check(sim.ecology.eats(c,prey)==Diet.JUVENILE_PREY[sid].has(target),"stage graph "+sid+"/"+target)
@@ -141,7 +141,14 @@ func milk_case() -> void:
 		for target in Balance.FoodWeb.prey_ids(c.spec):
 			check(not Diet.allows(c,{"spec":defs[target]}),"milk prey denied "+sid)
 		c.age_seconds=float(Diet.MILK_DAYS[sid])*86400.0
-		check(not Diet.milk_dependent(c) and Diet.can_hunt(c) and not Balance.individual_stock_options(c).is_empty(),"solid food cutoff "+sid)
+		check(not Diet.milk_dependent(c) and not Balance.individual_stock_options(c).is_empty(),"solid food cutoff "+sid)
+		var end_days:float=float(Diet.NURSING_END_DAYS[sid])
+		if end_days>float(Diet.MILK_DAYS[sid]):
+			check(is_equal_approx(Diet.nursing_fraction(c),0.75),"mixed start "+sid)
+			c.age_seconds=(float(Diet.MILK_DAYS[sid])+end_days)*43200.0
+			check(is_equal_approx(Diet.nursing_fraction(c),0.375),"mixed taper "+sid)
+		c.age_seconds=end_days*86400.0
+		check(Diet.nursing_fraction(c)==0.0,"independent cutoff "+sid)
 		c.age_seconds=0.0
 		c.parents=[]
 		check(not Diet.milk_dependent(c),"founder compatibility "+sid)
@@ -151,6 +158,9 @@ func milk_case() -> void:
 	check(Diet.mother(calf,{"mom":mom})==mom,"mother lineage")
 	check(Diet.mother(calf,{}).is_empty(),"orphan cannot obtain mother")
 	check(balance.nurse(mom,calf)>0.0 and is_equal_approx(mom.digest_mass+calf.digest_mass,2.0),"conserved maternal reserve")
+	calf.age_seconds=float(Diet.MILK_DAYS["blue_whale"])*86400.0
+	check(Diet.mother(calf,{"mom":mom})==mom and not Diet.milk_dependent(calf),"mixed mother still present")
+	check(balance.nurse(mom,calf)>0.0 and is_equal_approx(mom.digest_mass+calf.digest_mass,2.0),"mixed transfer conserved")
 	calf.pos=Vector2(1000,0)
 	check(balance.nurse(mom,calf)==0.0,"distant mother cannot transfer")
 	calf.pos=Vector2.ZERO

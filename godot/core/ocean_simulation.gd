@@ -862,7 +862,7 @@ func tick(dt: float = STEP) -> void:
 			if home_goal.get("action","") in ["territory","challenge"]:
 				desired=(Vector2(home_goal.pos)-p).limit_length(speed*1.15)
 				c.action=home_goal.action
-		if life.mode!="view" and not anchored and not offscreen and c.action=="cruise" and StageDiet.milk_dependent(c):
+		if life.mode!="view" and not anchored and not offscreen and c.action=="cruise" and StageDiet.nursing_fraction(c)>0.0:
 			var nursing_mother:=StageDiet.mother(c,live)
 			if not nursing_mother.is_empty():
 				var offset:Vector2=Vector2(nursing_mother.pos)-p

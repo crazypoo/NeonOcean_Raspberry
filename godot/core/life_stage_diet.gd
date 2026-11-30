@@ -499,14 +499,79 @@ const MILK_DAYS={
 	"beluga":365,
 	"harbor_porpoise":240,
 	"hawaiian_monk_seal":42,
-	"ringed_seal":42
+	"ringed_seal":42,
+	"dolphin":180,
+	"seal":21,
+	"pilot_whale":365,
+	"north_atlantic_right_whale":240,
+	"indian_ocean_humpback_dolphin":180,
+	"bowhead_whale":180,
+	"leopard_seal":28,
+	"sea_otter":90,
+	"dugong":90,
+	"narwhal":365,
+	"walrus":365,
+	"crabeater_seal":21,
+	"california_sea_lion":120,
+	"pacific_white_sided_dolphin":180,
+	"gray_seal":18,
+	"indian_ocean_bottlenose":180,
+	"bearded_seal":21,
+	"harp_seal":12,
+	"hooded_seal":4,
+	"weddell_seal":42,
+	"southern_elephant_seal":23
+}
+# End of modeled mixed feeding. Equal start/end intentionally keeps abrupt weaning.
+# These are rounded game cutoffs, not exact wild lactation measurements.
+const NURSING_END_DAYS={
+	"blue_whale":210,
+	"humpback_whale":365,
+	"orca":540,
+	"sperm_whale":730,
+	"beluga":730,
+	"harbor_porpoise":365,
+	"hawaiian_monk_seal":42,
+	"ringed_seal":42,
+	"dolphin":365,
+	"seal":21,
+	"pilot_whale":730,
+	"north_atlantic_right_whale":365,
+	"indian_ocean_humpback_dolphin":365,
+	"bowhead_whale":270,
+	"leopard_seal":28,
+	"sea_otter":180,
+	"dugong":365,
+	"narwhal":540,
+	"walrus":730,
+	"crabeater_seal":21,
+	"california_sea_lion":300,
+	"pacific_white_sided_dolphin":365,
+	"gray_seal":18,
+	"indian_ocean_bottlenose":365,
+	"bearded_seal":21,
+	"harp_seal":12,
+	"hooded_seal":4,
+	"weddell_seal":42,
+	"southern_elephant_seal":23
 }
 const NURSING_RADIUS_SQ:=6400.0
-static func milk_dependent(c:Dictionary) -> bool:
+static func nursing_fraction(c:Dictionary) -> float:
+	if not immature(c) or c.get("parents",[]).is_empty():
+		return 0.0
 	var days:float=float(MILK_DAYS.get(c.spec.id,0.0))
-	return days>0.0 and immature(c) and not c.get("parents",[]).is_empty() and float(c.get("age_seconds",days*86400.0))<days*86400.0
+	var end:float=float(NURSING_END_DAYS.get(c.spec.id,days))
+	var age:float=float(c.get("age_seconds",end*86400.0))/86400.0
+	if days<=0.0 or age>=end:
+		return 0.0
+	if age<days:
+		return 1.0
+	# Mixed feeding starts at 75% of the modeled maternal transfer cap.
+	return 0.75*clampf((end-age)/maxf(1.0,end-days),0.0,1.0)
+static func milk_dependent(c:Dictionary) -> bool:
+	return nursing_fraction(c)>=1.0
 static func mother(c:Dictionary,live:Dictionary) -> Dictionary:
-	if not milk_dependent(c):
+	if nursing_fraction(c)<=0.0:
 		return {}
 	for uid in c.get("parents",[]):
 		var parent:Dictionary=live.get(uid,{})

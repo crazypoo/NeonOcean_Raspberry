@@ -438,7 +438,7 @@ func release_waste(c: Dictionary,eco) -> void:
 	excretions+=1
 # Conserved already-assimilated reserve transfer, not actual milk volume.
 func nurse(mother:Dictionary,calf:Dictionary) -> float:
-	if mother.is_empty() or not StageDiet.milk_dependent(calf) or mother.uuid==calf.uuid or not calf.parents.has(mother.uuid) or mother.spec.id!=calf.spec.id or mother.sex!="female" or mother.health<=0.0 or mother.stage not in ["adult","elder"] or mother.pos.distance_squared_to(calf.pos)>StageDiet.NURSING_RADIUS_SQ:
+	if mother.is_empty() or StageDiet.nursing_fraction(calf)<=0.0 or mother.uuid==calf.uuid or not calf.parents.has(mother.uuid) or mother.spec.id!=calf.spec.id or mother.sex!="female" or mother.health<=0.0 or mother.stage not in ["adult","elder"] or mother.pos.distance_squared_to(calf.pos)>StageDiet.NURSING_RADIUS_SQ:
 		return 0.0
 	if float(mother.satiety)<35.0 or float(calf.satiety)>=88.0:
 		return 0.0
@@ -448,7 +448,7 @@ func nurse(mother:Dictionary,calf:Dictionary) -> float:
 	if source<=0.0 or reserve<=0.0 or target>=2.5:
 		return 0.0
 	var factor:=8.0/maxf(0.5,sqrt(biomass(calf)))
-	var mass:=minf(reserve*minf(source,0.35)/source,(2.5-target)/factor)
+	var mass:=minf(reserve*minf(source,0.35*StageDiet.nursing_fraction(calf))/source,(2.5-target)/factor)
 	if mass<=0.0:
 		return 0.0
 	mother.digest=maxf(0.0,source-mass*source/reserve)

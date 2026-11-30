@@ -58,3 +58,8 @@ def validate_life_summary(row):
             raise ValueError("summary milk flag")
         if row["milkDependent"] and (row["stage"] not in ("juvenile","subadult") or row.get("stageHuntAllowed") is not False or row.get("stageFoodStocks")!=[]):
             raise ValueError("summary milk dependency")
+
+    if "nursingFraction" in row:
+        fraction=row["nursingFraction"]
+        if not numeric(fraction,0,1) or type(row.get("milkDependent")) is not bool or row["milkDependent"]!=(fraction==1) or (fraction>0 and row["stage"] not in ("juvenile","subadult")):
+            raise ValueError("summary nursing fraction")

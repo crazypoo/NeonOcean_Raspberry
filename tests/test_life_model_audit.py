@@ -89,5 +89,19 @@ class LifeModelAuditTests(unittest.TestCase):
                 if sid in ("phytoplankton","ice_algae","marine_diatoms","marine_dinoflagellates","seaweed","kelp","seagrass","tube_worm"):
                     self.assertEqual(row["juvenilePrey"]+row["subadultExtraPrey"]+row["juvenileStocks"]+row["subadultStocks"],[])
 
+    def test_nursing_cutoffs_match_audit(self):
+        milk={k:int(v) for k,v in re.findall(r'"([a-z_]+)":([0-9]+)',section(self.stage,"const MILK_DAYS","const NURSING_END_DAYS"))}
+        end={k:int(v) for k,v in re.findall(r'"([a-z_]+)":([0-9]+)',section(self.stage,"const NURSING_END_DAYS","const NURSING_RADIUS_SQ"))}
+        entries=self.audit["entries"]
+        self.assertEqual(len(milk),29)
+        self.assertEqual(set(milk),set(end))
+        self.assertEqual(set(milk),{sid for sid,row in entries.items() if "milkDependencyDays" in row})
+        for sid,start in milk.items():
+            self.assertEqual(start,entries[sid]["milkDependencyDays"])
+            self.assertEqual(end[sid],entries[sid]["nursingEndDays"])
+            self.assertGreaterEqual(end[sid],start)
+            self.assertGreater(start,0)
+            self.assertEqual(entries[sid]["nursingTransitionEvidence"],"game_approximation")
+
 if __name__=="__main__":
     unittest.main()

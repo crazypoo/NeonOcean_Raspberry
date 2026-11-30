@@ -135,7 +135,10 @@
       "stageDietNote": "At least one year exclusive nursing. Fish-based young prey are not a universal ecotype diet. Post-milk prey are conservative adult-graph game proxies, not documented juvenile prey lists.",
       "milkDependencyDays": 365,
       "milkDependencyEvidence": "game_approximation",
-      "milkDependencySource": "https://www.fisheries.noaa.gov/species/killer-whale/management"
+      "milkDependencySource": "https://www.fisheries.noaa.gov/species/killer-whale/management",
+      "nursingEndDays": 540,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Mixed transfer cap decreases linearly from 0.75 to zero; equal cutoff denotes abrupt transition. Not a measured diet fraction."
     },
     "blue_whale": {
       "kind": "species",
@@ -177,7 +180,10 @@
       "stageDietNote": "Weaning about 6–7 months; 195 days chosen. Post-milk prey are conservative adult-graph game proxies, not documented juvenile prey lists.",
       "milkDependencyDays": 195,
       "milkDependencyEvidence": "game_approximation",
-      "milkDependencySource": "https://www.fisheries.noaa.gov/species/blue-whale/science?page=0"
+      "milkDependencySource": "https://www.fisheries.noaa.gov/species/blue-whale/science?page=0",
+      "nursingEndDays": 210,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Mixed transfer cap decreases linearly from 0.75 to zero; equal cutoff denotes abrupt transition. Not a measured diet fraction."
     },
     "dolphin": {
       "kind": "representative",
@@ -226,7 +232,13 @@
         "antarctic_squid"
       ],
       "stageDietGroup": "marine_mammal",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "milkDependencyDays": 180,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "nursingEndDays": 365,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
     },
     "seal": {
       "kind": "representative",
@@ -278,7 +290,13 @@
         "antarctic_squid"
       ],
       "stageDietGroup": "marine_mammal",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "milkDependencyDays": 21,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "nursingEndDays": 21,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
     },
     "squid": {
       "kind": "representative",
@@ -1009,7 +1027,10 @@
       "stageDietNote": "Calves remain near mothers up to a year; 180 days is a milk-only game cutoff, not end of lactation. Post-milk prey are conservative adult-graph game proxies, not documented juvenile prey lists.",
       "milkDependencyDays": 180,
       "milkDependencyEvidence": "game_approximation",
-      "milkDependencySource": "https://www.fisheries.noaa.gov/species/humpback-whale"
+      "milkDependencySource": "https://www.fisheries.noaa.gov/species/humpback-whale",
+      "nursingEndDays": 365,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Mixed transfer cap decreases linearly from 0.75 to zero; equal cutoff denotes abrupt transition. Not a measured diet fraction."
     },
     "pilot_whale": {
       "kind": "representative",
@@ -1058,7 +1079,13 @@
         "antarctic_squid"
       ],
       "stageDietGroup": "marine_mammal",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "milkDependencyDays": 365,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "nursingEndDays": 730,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
     },
     "sperm_whale": {
       "kind": "species",
@@ -1102,7 +1129,10 @@
       "stageDietNote": "Solid food begins before age one, nursing continues years. 180 days is provisional. Post-milk prey are conservative adult-graph game proxies, not documented juvenile prey lists.",
       "milkDependencyDays": 180,
       "milkDependencyEvidence": "game_approximation",
-      "milkDependencySource": "https://www.fisheries.noaa.gov/species/sperm-whale/science?page=0"
+      "milkDependencySource": "https://www.fisheries.noaa.gov/species/sperm-whale/science?page=0",
+      "nursingEndDays": 730,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Mixed transfer cap decreases linearly from 0.75 to zero; equal cutoff denotes abrupt transition. Not a measured diet fraction."
     },
     "giant_pacific_octopus": {
       "kind": "species",
@@ -1192,7 +1222,10 @@
       "stageDietNote": "Nursing 5–7 weeks. Fasting and maternal fat reserves not simulated. Post-milk prey are conservative adult-graph game proxies, not documented juvenile prey lists.",
       "milkDependencyDays": 42,
       "milkDependencyEvidence": "game_approximation",
-      "milkDependencySource": "https://www.fisheries.noaa.gov/pacific-islands/endangered-species-conservation/frequent-questions-hawaiian-monk-seal-mothers-and"
+      "milkDependencySource": "https://www.fisheries.noaa.gov/pacific-islands/endangered-species-conservation/frequent-questions-hawaiian-monk-seal-mothers-and",
+      "nursingEndDays": 42,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Mixed transfer cap decreases linearly from 0.75 to zero; equal cutoff denotes abrupt transition. Not a measured diet fraction."
     },
     "pacific_bluefin_tuna": {
       "kind": "species",
@@ -1403,7 +1436,13 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "marine_mammal",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "milkDependencyDays": 240,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.fisheries.noaa.gov/endangered-species-conservation/north-atlantic-right-whale-health-updates-2024",
+      "nursingEndDays": 365,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
     },
     "atlantic_goliath_grouper": {
       "kind": "species",
@@ -1548,7 +1587,13 @@
         "antarctic_squid"
       ],
       "stageDietGroup": "marine_mammal",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "milkDependencyDays": 180,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "nursingEndDays": 365,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
     },
     "seychelles_anemonefish": {
       "kind": "species",
@@ -1659,7 +1704,10 @@
       "stageDietNote": "Nursing at least two years; one-year milk-only cutoff is a game choice. Post-milk prey are conservative adult-graph game proxies, not documented juvenile prey lists.",
       "milkDependencyDays": 365,
       "milkDependencyEvidence": "game_approximation",
-      "milkDependencySource": "https://www.fisheries.noaa.gov/species/beluga-whale"
+      "milkDependencySource": "https://www.fisheries.noaa.gov/species/beluga-whale",
+      "nursingEndDays": 730,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Mixed transfer cap decreases linearly from 0.75 to zero; equal cutoff denotes abrupt transition. Not a measured diet fraction."
     },
     "bowhead_whale": {
       "kind": "species",
@@ -1700,7 +1748,13 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "marine_mammal",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "milkDependencyDays": 180,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "nursingEndDays": 270,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
     },
     "greenland_shark": {
       "kind": "species",
@@ -1834,7 +1888,10 @@
       "stageDietNote": "Nursing 3–6 weeks in moving ice, up to two months in stable ice; fixed 42 days is a proxy. Post-milk prey are conservative adult-graph game proxies, not documented juvenile prey lists.",
       "milkDependencyDays": 42,
       "milkDependencyEvidence": "game_approximation",
-      "milkDependencySource": "https://www.fisheries.noaa.gov/species/ringed-seal"
+      "milkDependencySource": "https://www.fisheries.noaa.gov/species/ringed-seal",
+      "nursingEndDays": 42,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Mixed transfer cap decreases linearly from 0.75 to zero; equal cutoff denotes abrupt transition. Not a measured diet fraction."
     },
     "ice_algae": {
       "kind": "functional_group",
@@ -1917,7 +1974,13 @@
         "antarctic_squid"
       ],
       "stageDietGroup": "marine_mammal",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "milkDependencyDays": 28,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "nursingEndDays": 28,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
     },
     "antarctic_silverfish": {
       "kind": "species",
@@ -2160,7 +2223,13 @@
         "caribbean_spiny_lobster"
       ],
       "stageDietGroup": "marine_mammal",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "milkDependencyDays": 90,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "nursingEndDays": 180,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
     },
     "wolf_eel": {
       "kind": "species",
@@ -2276,7 +2345,13 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "marine_mammal",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "milkDependencyDays": 90,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "nursingEndDays": 365,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
     },
     "west_indian_ocean_coelacanth": {
       "kind": "species",
@@ -2450,7 +2525,13 @@
         "antarctic_squid"
       ],
       "stageDietGroup": "marine_mammal",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "milkDependencyDays": 365,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "nursingEndDays": 540,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
     },
     "walrus": {
       "kind": "species",
@@ -2494,7 +2575,13 @@
         "caribbean_spiny_lobster"
       ],
       "stageDietGroup": "marine_mammal",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "milkDependencyDays": 365,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "nursingEndDays": 730,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
     },
     "emperor_penguin": {
       "kind": "species",
@@ -2637,7 +2724,13 @@
       ],
       "subadultExtraPrey": [],
       "stageDietGroup": "marine_mammal",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "milkDependencyDays": 21,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "nursingEndDays": 21,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
     },
     "deep_sea_anglerfish": {
       "kind": "representative",
@@ -3128,7 +3221,13 @@
         "antarctic_squid"
       ],
       "stageDietGroup": "marine_mammal",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "milkDependencyDays": 120,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://mmru.ubc.ca/2024/11/how-long-do-sea-lion-pups-rely-on-milk/",
+      "nursingEndDays": 300,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
     },
     "pacific_white_sided_dolphin": {
       "kind": "species",
@@ -3179,7 +3278,13 @@
         "antarctic_squid"
       ],
       "stageDietGroup": "marine_mammal",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "milkDependencyDays": 180,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "nursingEndDays": 365,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
     },
     "crown_of_thorns": {
       "kind": "representative",
@@ -3480,7 +3585,10 @@
       "stageDietNote": "Lactation 8–12 months; 240 days is a proxy cutoff. Post-milk prey are conservative adult-graph game proxies, not documented juvenile prey lists.",
       "milkDependencyDays": 240,
       "milkDependencyEvidence": "game_approximation",
-      "milkDependencySource": "https://www.fisheries.noaa.gov/species/harbor-porpoise"
+      "milkDependencySource": "https://www.fisheries.noaa.gov/species/harbor-porpoise",
+      "nursingEndDays": 365,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Mixed transfer cap decreases linearly from 0.75 to zero; equal cutoff denotes abrupt transition. Not a measured diet fraction."
     },
     "gray_seal": {
       "kind": "species",
@@ -3534,7 +3642,13 @@
         "antarctic_squid"
       ],
       "stageDietGroup": "marine_mammal",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "milkDependencyDays": 18,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "nursingEndDays": 18,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
     },
     "queen_angelfish": {
       "kind": "species",
@@ -4045,7 +4159,13 @@
         "antarctic_squid"
       ],
       "stageDietGroup": "marine_mammal",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "milkDependencyDays": 180,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "nursingEndDays": 365,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
     },
     "tiger_shark": {
       "kind": "species",
@@ -4371,7 +4491,13 @@
         "antarctic_squid"
       ],
       "stageDietGroup": "marine_mammal",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "milkDependencyDays": 21,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "nursingEndDays": 21,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
     },
     "harp_seal": {
       "kind": "species",
@@ -4425,7 +4551,13 @@
         "antarctic_squid"
       ],
       "stageDietGroup": "marine_mammal",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "milkDependencyDays": 12,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.fisheries.noaa.gov/species/harp-seal/science",
+      "nursingEndDays": 12,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
     },
     "hooded_seal": {
       "kind": "species",
@@ -4479,7 +4611,13 @@
         "antarctic_squid"
       ],
       "stageDietGroup": "marine_mammal",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "milkDependencyDays": 4,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "nursingEndDays": 4,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
     },
     "arctic_copepod": {
       "kind": "representative",
@@ -4571,7 +4709,13 @@
         "antarctic_squid"
       ],
       "stageDietGroup": "marine_mammal",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "milkDependencyDays": 42,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "nursingEndDays": 42,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
     },
     "southern_elephant_seal": {
       "kind": "species",
@@ -4625,7 +4769,13 @@
         "antarctic_squid"
       ],
       "stageDietGroup": "marine_mammal",
-      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged."
+      "stageDietNote": "Conservative gameplay functional-group rule, not a species-specific wild diet or measured larval period. Virtual stocks may represent unresolved food. Adult graph is unchanged.",
+      "milkDependencyDays": 23,
+      "milkDependencyEvidence": "game_approximation",
+      "milkDependencySource": "https://www.msdvetmanual.com/exotic-and-laboratory-animals/marine-mammals/nutrition-and-nutritional-diseases-of-marine-mammals",
+      "nursingEndDays": 23,
+      "nursingTransitionEvidence": "game_approximation",
+      "nursingTransitionNote": "Provisional game cutoff for this mammal or representative group, not a verified species-specific duration. Mixed transfer cap decreases from 0.75 to zero; equal cutoffs denote abrupt transition."
     },
     "chinstrap_penguin": {
       "kind": "species",

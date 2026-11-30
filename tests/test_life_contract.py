@@ -65,6 +65,16 @@ class LifeSummaryTests(unittest.TestCase):
         for key,value in (("milkDependent",1),("stage","adult"),("stageFoodStocks",["krill"]),("stageHuntAllowed",True)):
             with self.subTest(key=key),self.assertRaises(ValueError):
                 validate_life_summary(dict(row,**{key:value}))
+    def test_nursing_transition(self):
+        row=dict(self.sample(),milkDependent=False,stageFoodStocks=["krill"],stageHuntAllowed=True,nursingFraction=0.5)
+        validate_life_summary(row)
+        validate_life_summary(dict(row,nursingFraction=0))
+        for val in (-1,1.1,1,True,float("nan"),None):
+            with self.subTest(value=val),self.assertRaises(ValueError):
+                validate_life_summary(dict(row,nursingFraction=val))
+        with self.assertRaises(ValueError):
+            validate_life_summary(dict(row,stage="adult"))
+        validate_life_summary(dict(row,milkDependent=True,nursingFraction=1,stageFoodStocks=[],stageHuntAllowed=False))
     def test_bad_clock_or_range(self):
         for key,value in (("ageScale",366),("reproductionScale",365),("remainingLow",300),("remainingHigh",float("inf")),("stage","larva")):
             with self.subTest(key=key),self.assertRaises(ValueError):
