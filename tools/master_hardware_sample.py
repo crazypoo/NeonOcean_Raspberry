@@ -37,13 +37,14 @@ def main():
         p.error("set NEONOCEAN_RUNTIME_DIR to active aquarium runtime")
     start=time.monotonic()
     deadline=start+args.hours*3600
+    # Record the terminal sample at the requested duration even when the
+    # sampling interval is not an exact divisor; do not claim a full soak early.
     next_sample=start
     with args.output.open("x",encoding="utf-8") as f:
         while True:
             now=time.monotonic()
-            if now>deadline and next_sample!=start: break
             if now<next_sample:
-                time.sleep(min(next_sample-now,deadline-now))
+                time.sleep(next_sample-now)
                 continue
             row=collect()
             row.update({"elapsedSeconds":round(now-start,3),"boardModel":read_model(),"kernel":platform.release(),
@@ -51,10 +52,11 @@ def main():
             row.pop("world",None)
             f.write(json.dumps(row,allow_nan=False,separators=(",",":"))+"\n")
             f.flush()
-            next_sample+=args.interval
+            if now>=deadline:
+                break
+            next_sample=min(deadline,next_sample+args.interval)
             if next_sample<=now:
-                next_sample=now+args.interval
-            if next_sample>deadline: break
+                next_sample=min(deadline,now+args.interval)
     print("Collection finished; evaluate gaps, metrics and hardware acceptance separately.")
 if __name__=="__main__":
     main()
