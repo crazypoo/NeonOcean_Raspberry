@@ -1,17 +1,6 @@
 name: Lifecycle real supervisor soak
 on:
   workflow_dispatch:
-    inputs:
-      mode:
-        description: Life mode
-        type: choice
-        options: [pet, natural]
-        default: pet
-      rate:
-        description: Age multiplier
-        type: choice
-        options: ['1', '30', '365']
-        default: '1'
   push:
     branches: [main]
     paths:
@@ -28,6 +17,14 @@ jobs:
   lifecycle:
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { mode: pet, rate: 1 }
+          - { mode: pet, rate: 30 }
+          - { mode: pet, rate: 365 }
+          - { mode: natural, rate: 1 }
     steps:
       - uses: actions/checkout@v4
       - name: Install pinned Godot
@@ -41,14 +38,14 @@ jobs:
           python3 -m unittest discover -s tests -p 'test_life*.py' -v
       - name: Real three minute restart smoke
         env:
-          LIFE_MODE: ${{ inputs.mode || 'pet' }}
-          LIFE_RATE: ${{ inputs.rate || '1' }}
+          LIFE_MODE: ${{ matrix.mode }}
+          LIFE_RATE: ${{ matrix.rate }}
         run: |
           python3 -m tools.life_soak --godot /tmp/neon-life-godot/Godot_v4.3-stable_linux.x86_64 --output /tmp/neon-life-smoke --hours 0.05 --restart-hours 0.025 --interval 5 --mode "$LIFE_MODE" --rate "$LIFE_RATE"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: lifecycle-smoke-report
+          name: lifecycle-smoke-${{ matrix.mode }}-${{ matrix.rate }}
           path: |
             /tmp/neon-life-smoke/report.json
             /tmp/neon-life-smoke/samples.jsonl
