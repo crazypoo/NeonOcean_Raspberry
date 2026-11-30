@@ -61,7 +61,8 @@ class LiveTestService:
                 "mediaBusy":self.peer is not None or self.retiring is not None or self.qualification.busy(),
                 "v4l2Qualification":{q:self.qualification.status(q)["state"] for q in ("low","standard")},
                 "captureProfiles":["low","standard"] if self.v4l2_available else ["low"],
-                "mediaBudget":self.budget.snapshot(),"playerAvailable":self.reason is None and self.capture_enabled}
+                "mediaBudget":self.budget.snapshot(),"playerAvailable":self.reason is None and self.capture_enabled,
+                "recoveryMode":"newSessionV1","deploymentMode":"managed" if os.getenv("NEONOCEAN_MANAGED_RELEASE")=="1" else "source"}
 
     def close(self,reason="stopped"):
         peer,self.peer=self.peer,None
