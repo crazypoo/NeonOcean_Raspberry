@@ -53,6 +53,9 @@ class SceneTests(unittest.TestCase):
         self.scenes.engine=engine
         self.assertTrue(self.scenes.command({"op":"population_catalog"})["ok"])
         self.assertTrue(self.scenes.command({"op":"population_catalog","after":"orca"})["ok"])
+        self.assertTrue(self.scenes.command({"op":"population_catalog","speciesId":"orca"})["ok"])
+        with self.assertRaises(ValueError):
+            self.scenes.command({"op":"population_catalog","speciesId":"orca","after":"orca"})
         with self.assertRaises(ValueError):
             self.scenes.command({"op":"population_add","speciesId":"orca","count":True,"revision":0,"request":"00000000-0000-4000-8000-000000000001"})
         with self.assertRaises(ValueError):

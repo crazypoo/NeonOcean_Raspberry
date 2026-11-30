@@ -69,5 +69,18 @@ func _initialize() -> void:
 	engine.mode_override="pet"
 	engine.apply_life_mode(engine.active.rules)
 	check(sim.life.mode=="pet" and not sim.life.natural_death,"pet mode disables natural death")
+	engine.manual_id=""
+	sim.bootstrap_config={"config":{"biomeId":"pacific_reef"}}
+	var regional_count:int=sim.creatures.size()
+	var regional_current:Vector2=sim.current
+	var regional_oxygen:float=sim.ecology.oxygen
+	engine.state.active="custom"
+	engine.state.preview={"scene":preview,"until":Time.get_unix_time_from_system()+30.0}
+	engine.refresh()
+	check(engine.preview==preview and engine.visual==preview.visual,"regional visual preview starts")
+	check(sim.life.mode=="pet" and sim.current==regional_current and sim.ecology.oxygen==regional_oxygen and sim.creatures.size()==regional_count,"regional preview preserves real habitat")
+	engine.state.preview.until=0
+	engine.refresh()
+	check(engine.preview.is_empty() and engine.visual==engine.active.visual,"regional preview expires")
 	print("scene engine tests: ","PASS" if failures==0 else "FAIL")
 	quit(0 if failures==0 else 1)

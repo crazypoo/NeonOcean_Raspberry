@@ -107,13 +107,16 @@ func refresh() -> void:
 		last_key=""
 		return
 	if not sim.bootstrap_config.is_empty():
-		# Regional worlds retain their initialized environment until multi-world
-		# management is implemented. Legacy scene changes are visual only.
+		# Regional worlds keep their actual habitat and life policy. Continue
+		# through shared visual preview handling, including its expiry.
+		if key!=last_key:
+			previous_background=background()
+			transition=0.0
 		active=scene.duplicate(true)
 		visual=active.visual
 		last_key=key
-		return
-	if key!=last_key or missing.any(func(id: String) -> bool: return sim.installed_specs.has(id)):
+		missing.clear()
+	elif key!=last_key or missing.any(func(id: String) -> bool: return sim.installed_specs.has(id)):
 		apply(scene)
 		last_key=key
 	else:

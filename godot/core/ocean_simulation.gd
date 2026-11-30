@@ -486,7 +486,7 @@ func population_habitat_diagnostic(spec:Dictionary,reason:String) -> Dictionary:
 	var risk: String="high" if reason!="ok" or not a.hard.is_empty() else "warning" if not reasons.is_empty() else "none"
 	return {"reasons":reasons,"risk":risk,"current":a.current,"ranges":{"temperatureC":p.temperatureC,"preferredTemperatureC":p.preferredTemperatureC,"salinityPSU":p.salinityPSU,"depthMeters":p.depthMeters,"oxygenIndex":[40.0,100.0],"lightIndex":[0.0,1.0]}}
 
-func population_catalog(after:String="") -> Dictionary:
+func population_catalog(after:String="",exact:String="") -> Dictionary:
 	var definitions:=population_definitions()
 	var counts:Dictionary={}
 	var names:Dictionary={}
@@ -502,13 +502,15 @@ func population_catalog(after:String="") -> Dictionary:
 	var rows:Array=[]
 	var next:Variant=null
 	for sid in ids:
+		if not exact.is_empty() and sid!=exact:
+			continue
 		if not after.is_empty() and str(sid)<=after:
 			continue
 		if rows.size()==12:
 			next=rows[-1].id
 			break
 		var reason:String=population_admission(sid)
-		var row:Dictionary={"id":sid,"count":int(counts.get(sid,0)),"available":reason=="ok","managed":population_managed.has(sid),"habitatReason":reason,"recommendedBiomes":habitat_recommendations(sid)}
+		var row:Dictionary={"id":sid,"count":int(counts.get(sid,0)),"available":reason=="ok","managed":population_managed.has(sid),"engineLoaded":definitions.has(sid),"habitatReason":reason,"recommendedBiomes":habitat_recommendations(sid)}
 		var spec:Dictionary=definitions.get(sid,{})
 		if not spec.is_empty():
 			row.habitatDiagnostic=population_habitat_diagnostic(spec,reason)

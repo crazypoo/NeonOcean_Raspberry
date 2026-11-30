@@ -162,6 +162,9 @@ func _initialize() -> void:
 	var page:Dictionary=restored.population_catalog()
 	check(page.species.size()==12 and page.next!=null,"bounded population catalog")
 	check(restored.population_catalog(str(page.next)).species[0].id>page.species[-1].id,"catalog cursor")
+	var exact:Dictionary=restored.population_catalog("","orca")
+	check(exact.species.size()==1 and exact.species[0].id=="orca" and exact.species[0].engineLoaded and exact.next==null,"direct exact species lookup")
+	check(restored.population_catalog("","missing_species").species.is_empty(),"unloaded species lookup empty")
 	var policy_cmd:Dictionary={"op":"population_policy","policy":"fantasy","revision":2,"request":"00000000-0000-4000-8000-000000000004"}
 	var policy_reply:Dictionary=restored.population_set_policy(policy_cmd)
 	check(policy_reply.get("ok",false) and restored.habitat_policy=="fantasy" and restored.population_revision==3,"world habitat policy")

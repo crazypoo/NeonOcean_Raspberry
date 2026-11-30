@@ -102,7 +102,7 @@ func handle(raw: Variant) -> Dictionary:
 	if str(raw.get("op","")).begins_with("population_"):
 		var result:Dictionary
 		match raw.op:
-			"population_catalog": result=sim.population_catalog(str(raw.get("after","")))
+			"population_catalog": result=sim.population_catalog(str(raw.get("after","")),str(raw.get("speciesId","")))
 			"population_list": result=sim.population_list(str(raw.get("speciesId","")),str(raw.get("after","")))
 			"population_add","population_remove","population_policy","population_companion":
 				if not world_write_allowed(raw):

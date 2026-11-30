@@ -94,6 +94,10 @@ class Scenes:
                 except ValueError: return {"ok":False,"error":"world_context_changed"}
             if context is not None and os.getenv("NEONOCEAN_WORLD_ID",context["worldId"])!=context["worldId"]:
                 return {"ok":False,"error":"world_context_changed"}
+            if op=="population_catalog" and "speciesId" in cmd:
+                if "after" in cmd:
+                    raise ValueError("exact species lookup cannot use cursor")
+                expected|={"speciesId"}
             if op in ("population_catalog","population_list") and "after" in cmd:
                 expected = expected | {"after"}
                 pattern = r"[a-z][a-z0-9_]{0,47}" if op == "population_catalog" else r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
