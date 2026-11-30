@@ -154,6 +154,20 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(ACK.unpack(d.handle("P",HEADER.pack(1,34,7)))[3],OK)
         self.assertEqual(json.loads(d.reply[2])["population"],1)
 
+    def test_companion_album_living_deceased_and_migrated(self):
+        data=sample()
+        data["life"]["lineage"][UID].update(species_id="neon_fish",favorite=True,companion_name="Blue")
+        dead="12345678-1234-4234-8234-123456789abd"
+        migrated="12345678-1234-4234-8234-123456789abe"
+        for uid,extra in ((dead,{"death_at":12,"age_at_death":100}), (migrated,{"removed_at":10,"migration_to":"legacy"})):
+            data["life"]["lineage"][uid]={"uuid":uid,"species_id":"neon_fish","parents":[],"children":[],"favorite":True,"companion_name":"Memory",**extra}
+        self.store.save(data)
+        device=Device(self.root)
+        page=device.query({"op":"companions","offset":0,"limit":2})
+        self.assertEqual(page["total"],3)
+        self.assertEqual([x["state"] for x in page["items"]],["living","deceased"])
+        self.assertEqual(device.query({"op":"companions","offset":2,"limit":2})["items"][0]["state"],"migrated")
+        self.assertEqual(device.query({"op":"lineage","uuid":dead})["record"]["age_at_death"],100)
     def test_visual_snapshot_list_and_detail(self):
         data=sample()
         v={"revision":2,"shape":"fish","color":"#55aaff","scale":0.48,"growth":0.6,
