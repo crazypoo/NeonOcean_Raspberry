@@ -174,9 +174,9 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.fisheries.noaa.gov/species/killer-whale",
+        "note": "Species life history including reproductive cessation; no menopause implementation claimed. All numerical runtime parameters remain game approximations."
       }
     },
     "blue_whale": {
@@ -1808,9 +1808,9 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://cd2-www.fisheries.noaa.gov/species/atlantic-herring/science",
+        "note": "Spawning and egg deposition; spawning closures are stock-specific. All numerical runtime parameters remain game approximations."
       }
     },
     "north_atlantic_right_whale": {
@@ -2209,9 +2209,9 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.fisheries.noaa.gov/species/beluga-whale",
+        "note": "Species reproductive life history and seasonal habitat. All numerical runtime parameters remain game approximations."
       }
     },
     "bowhead_whale": {
@@ -2267,9 +2267,9 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://cd2-www.fisheries.noaa.gov/species/bowhead-whale?page=1",
+        "note": "Single calf, 13–14 month gestation and 3–4 year interval context. All numerical runtime parameters remain game approximations."
       }
     },
     "greenland_shark": {
@@ -2442,9 +2442,9 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.fisheries.noaa.gov/species/ringed-seal?page=1",
+        "note": "Pup birth in snow-covered lairs; ice platform only a proxy. All numerical runtime parameters remain game approximations."
       }
     },
     "ice_algae": {
@@ -2988,9 +2988,9 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.fisheries.noaa.gov/species/american-lobster/resources",
+        "note": "Egg-bearing females and inshore hatch migration. All numerical runtime parameters remain game approximations."
       }
     },
     "dugong": {
@@ -3267,9 +3267,9 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.fisheries.noaa.gov/species/narwhal",
+        "note": "Species reproduction context; calf and game timing proxy. All numerical runtime parameters remain game approximations."
       }
     },
     "walrus": {
@@ -3458,9 +3458,9 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/adelie-penguin/",
+        "note": "Egg laying on exposed rock; marine scene only has logical shore nursery. All numerical runtime parameters remain game approximations."
       }
     },
     "crabeater_seal": {
@@ -3894,9 +3894,9 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://cd3-www.fisheries.noaa.gov/species/pacific-halibut/seafood",
+        "note": "Regional spawning grounds; no globally fixed dates. All numerical runtime parameters remain game approximations."
       }
     },
     "chum_salmon": {
@@ -4014,9 +4014,9 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://cd2-www.fisheries.noaa.gov/species/pacific-sardine",
+        "note": "Seasonal spawning grounds and migrations; no stock-specific calendar. All numerical runtime parameters remain game approximations."
       }
     },
     "black_rockfish": {
@@ -4154,9 +4154,9 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.fisheries.noaa.gov/species/california-sea-lion?page=1",
+        "note": "Pup nursing ashore and maternal foraging trips. All numerical runtime parameters remain game approximations."
       }
     },
     "pacific_white_sided_dolphin": {
@@ -4380,9 +4380,9 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://cd3-www.fisheries.noaa.gov/species/atlantic-mackerel/seafood",
+        "note": "Western Atlantic spawning groups; no universal spawning calendar. All numerical runtime parameters remain game approximations."
       }
     },
     "haddock": {
@@ -4561,9 +4561,9 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://cd2-www.fisheries.noaa.gov/species/western-atlantic-bluefin-tuna/overview",
+        "note": "Western stock spawning area context, not eastern stock or global timing. All numerical runtime parameters remain game approximations."
       }
     },
     "harbor_porpoise": {
@@ -4618,9 +4618,9 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.fisheries.noaa.gov/species/harbor-porpoise",
+        "note": "Species reproductive life history; live calf, timing proxy. All numerical runtime parameters remain game approximations."
       }
     },
     "gray_seal": {
@@ -4691,9 +4691,9 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.fisheries.noaa.gov/species/gray-seal/science?page=1",
+        "note": "Species reproduction context; shore nursery proxy. All numerical runtime parameters remain game approximations."
       }
     },
     "queen_angelfish": {
@@ -4854,9 +4854,9 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://cd2-www.fisheries.noaa.gov/species/caribbean-spiny-lobster",
+        "note": "Egg-bearing female protection; no quantitative larval model. All numerical runtime parameters remain game approximations."
       }
     },
     "atlantic_sea_scallop": {
@@ -5860,9 +5860,9 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.fisheries.noaa.gov/species/harp-seal?page=1",
+        "note": "Ice-associated reproduction; simulated nursery is simplified. All numerical runtime parameters remain game approximations."
       }
     },
     "hooded_seal": {
@@ -6259,9 +6259,9 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/gentoo-penguin/",
+        "note": "Breeding colonies and age at maturity; shore egg proxy. All numerical runtime parameters remain game approximations."
       }
     },
     "antarctic_toothfish": {
@@ -6562,9 +6562,9 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.fisheries.noaa.gov/species/green-turtle/science",
+        "note": "Beach nests and repeated clutches; simulated offspring cap not natural clutch size. All numerical runtime parameters remain game approximations."
       }
     },
     "hawksbill_turtle": {
@@ -6614,9 +6614,9 @@
         ],
         "singleEpisode": false,
         "sexChange": "none_modeled",
-        "evidence": "game_approximation",
-        "source": null,
-        "note": "Existing runtime strategy; species-specific reproduction evidence not independently reviewed. Offspring counts and timing are game proxies. Unsupported habitats stay blocked."
+        "evidence": "source_context",
+        "source": "https://www.fisheries.noaa.gov/species/hawksbill-turtle?page=1",
+        "note": "Remote beach nesting; simulated nursery and egg count are proxies. All numerical runtime parameters remain game approximations."
       }
     },
     "oceanic_manta": {

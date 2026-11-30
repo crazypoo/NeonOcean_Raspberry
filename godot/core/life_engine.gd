@@ -393,7 +393,7 @@ static func legacy_profile(c: Dictionary) -> Array:
 # modeled platform. River and deep breeding remain blocked.
 # Source-backed reproductive type, distinct from the compatible runtime brood kind.
 # Aplacental live birth still uses the existing maternal carrier and mass funding.
-const REPRODUCTION_SOURCE_CONTEXT=["blue_whale","sperm_whale","whale_shark","tiger_shark","reef_manta_ray","oceanic_manta","emperor_penguin","chinstrap_penguin","chum_salmon","west_indian_ocean_coelacanth","black_rockfish"]
+const REPRODUCTION_SOURCE_CONTEXT=["orca","blue_whale","sperm_whale","atlantic_herring","beluga","bowhead_whale","ringed_seal","american_lobster","west_indian_ocean_coelacanth","reef_manta_ray","whale_shark","narwhal","emperor_penguin","adelie_penguin","pacific_halibut","chum_salmon","pacific_sardine","black_rockfish","california_sea_lion","atlantic_mackerel","atlantic_bluefin_tuna","harbor_porpoise","gray_seal","caribbean_spiny_lobster","tiger_shark","harp_seal","chinstrap_penguin","gentoo_penguin","green_sea_turtle","hawksbill_turtle","oceanic_manta"]
 static func reproduction_evidence(c:Dictionary) -> String:
 	return "source_context" if REPRODUCTION_SOURCE_CONTEXT.has(c.spec.id) else "game_approximation"
 
