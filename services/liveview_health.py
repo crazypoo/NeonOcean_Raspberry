@@ -3,6 +3,8 @@ from collections import Counter
 import re
 import threading
 import time
+import logging
+from .liveview_h264 import RANK
 
 def annexb_evidence(raw):
     units=[unit for unit in re.split(rb"\x00\x00(?:\x00)?\x01",raw)[1:] if unit]
@@ -44,8 +46,19 @@ class EncoderQualification:
             try:
                 value=self.probe("v4l2",quality)
                 good=value.get("hardwareEncodingVerified") is True and value.get("encoded") is True
+                reason=value.get("reason")
+                if reason not in ("encode_failed","encode_timeout","encode_io_error","gst_launch_missing",
+                                  "h264_level_mismatch","insufficient_continuous_constrained_baseline_output"):
+                    reason="hardware_probe_failed"
                 result={"state":"verified" if good else "failed",
-                        "reason":None if good else "hardware_probe_failed"}
+                        "reason":None if good else reason}
+                for field in ("requestedLevel","minimumLevel","actualLevel"):
+                    if value.get(field) in RANK:
+                        result[field]=value[field]
+                profile_id=value.get("profileLevelId")
+                if isinstance(profile_id,str) and re.fullmatch(r"[0-9a-f]{6}",profile_id):
+                    result["profileLevelId"]=profile_id
+                logging.info("LIVEVIEW V4L2 qualification profile=%s result=%s",quality,result)
             except Exception:
                 result={"state":"failed","reason":"hardware_probe_exception"}
             with self.lock:
