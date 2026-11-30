@@ -3,6 +3,7 @@ extends RefCounted
 signal ocean_event(event: Dictionary)
 const Life = preload("res://core/life_engine.gd")
 var life = Life.new()
+const StageDiet=preload("res://core/life_stage_diet.gd")
 const Ecology = preload("res://core/ecosystem_engine.gd")
 var ecology = Ecology.new()
 const Grid = preload("res://core/spatial_grid.gd")
@@ -664,7 +665,7 @@ func tick(dt: float = STEP) -> void:
 	# Immutable directed index rows, computed before any individual moves.
 	for i in range(n):
 		var threats:Dictionary={}
-		if hunting and predators[i] and hungry[i] and creatures[i].stage!="juvenile" and float(creatures[i].health)>0.0 and float(creatures[i].energy)>=20.0 and not ecology.hunt_cooldown.has(creatures[i].uuid) and not ecology.combat.recovering(creatures[i],ecology.clock):
+		if hunting and predators[i] and hungry[i] and StageDiet.can_hunt(creatures[i]) and float(creatures[i].health)>0.0 and float(creatures[i].energy)>=20.0 and not ecology.hunt_cooldown.has(creatures[i].uuid) and not ecology.combat.recovering(creatures[i],ecology.clock):
 			for j in grid.cached_nearby(positions[i],165.0):
 				if i!=j and float(creatures[j].health)>0.0 and ecology.eligible_encounter(creatures[i],creatures[j]) and ecology.combat.can_target(creatures[i],creatures[j],live):
 					threats[j]=true
@@ -759,7 +760,7 @@ func tick(dt: float = STEP) -> void:
 				ocean_event.emit({"type":"creature.escape.ink", "id":c.id, "position":p, "text":"*ink*"})
 		# Food-web pursuit: use cooperative target if planned, otherwise local snapshot.
 		# Feeding, surface visits and escape retain priority.
-		if hunting and not shape_diets[index].is_empty() and not offscreen and not anchored and not fleeing and float(c.satiety)<ecology.hunt_threshold(self) and float(c.energy)>=20.0 and c.stage!="juvenile" and not ecology.hunt_cooldown.has(c.uuid) and not ecology.combat.recovering(c,ecology.clock) and (str(c.partner_uuid).is_empty() or float(c.satiety)<55.0):
+		if hunting and not shape_diets[index].is_empty() and not offscreen and not anchored and not fleeing and float(c.satiety)<ecology.hunt_threshold(self) and float(c.energy)>=20.0 and StageDiet.can_hunt(c) and not ecology.hunt_cooldown.has(c.uuid) and not ecology.combat.recovering(c,ecology.clock) and (str(c.partner_uuid).is_empty() or float(c.satiety)<55.0):
 			cached_goal=ecology.steering(c,live)
 			goal_checked=true
 			var goal: Dictionary=cached_goal
