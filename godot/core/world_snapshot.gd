@@ -80,19 +80,17 @@ static func current_trophic_candidates(sim) -> Dictionary:
 	for predator in sim.creatures:
 		if float(predator.health)<=0.0 or (sim.life.mode=="natural" and not sim.ecology.Balance.proxy_stock(predator.spec).is_empty()):
 			continue
-		var allowed:Array=[]
-		for prey in sim.creatures:
-			if float(prey.health)>0.0 and sim.ecology.eligible_encounter(predator,prey):
-				var target:String=prey.spec.id
-				if not allowed.has(target):
-					allowed.append(target)
 		var sid:String=predator.spec.id
 		var previous:Array=rows.get(sid,[])
-		for target in allowed:
-			if not previous.has(target):
+		for prey in sim.creatures:
+			var target:String=prey.spec.id
+			# This is a species-level union, not an individual target list.
+			# Skip a predicate only after that species is already admitted.
+			if not previous.has(target) and float(prey.health)>0.0 and sim.ecology.eligible_encounter(predator,prey):
 				previous.append(target)
-		previous.sort()
 		rows[sid]=previous
+	for sid in rows:
+		rows[sid].sort()
 	return rows
 static func current_interaction_candidates(sim) -> Array:
 	var rows:Array=[]

@@ -16,6 +16,9 @@ var worker: Thread
 var queued:=false
 var save_errors:=0
 var last_duration_ms:=0
+var last_capture_ms:=0.0
+var last_json_write_ms:=0.0
+var last_store_invoke_ms:=0.0
 func start(simulation,scene_engine) -> bool:
 	sim=simulation
 	scenes=scene_engine
@@ -106,17 +109,26 @@ func invoke(op: String,file_path: String,extra:Array=[]) -> bool:
 		return false
 	return true
 # Snapshot capture is main-thread only; immutable detached data goes to one worker.
+func timed_capture(simulation) -> Dictionary:
+	var started:=Time.get_ticks_usec()
+	var result:=Snapshot.capture(simulation,scenes)
+	last_capture_ms=float(Time.get_ticks_usec()-started)/1000.0
+	return result
+
 func write_snapshot(data: Dictionary,initial: bool=false) -> Dictionary:
 	var started:=Time.get_ticks_msec()
+	var write_started:=Time.get_ticks_usec()
 	var file_path:=root.path_join("pending.json")
 	var file:=FileAccess.open(file_path,FileAccess.WRITE)
 	if file==null:
 		return {"ok":false,"ms":Time.get_ticks_msec()-started}
 	file.store_string(JSON.stringify(data,"",true,true))
 	file.close()
+	var json_written:=Time.get_ticks_usec()
 	var ok:=invoke("initialize" if initial else "save",file_path)
+	var invoked:=Time.get_ticks_usec()
 	DirAccess.remove_absolute(file_path)
-	return {"ok":ok,"ms":Time.get_ticks_msec()-started,"at":Time.get_unix_time_from_system(),"archived":data.get("archiveCandidates",[]) if ok else []}
+	return {"ok":ok,"ms":Time.get_ticks_msec()-started,"jsonWriteMs":float(json_written-write_started)/1000.0,"storeInvokeMs":float(invoked-json_written)/1000.0,"at":Time.get_unix_time_from_system(),"archived":data.get("archiveCandidates",[]) if ok else []}
 
 func prune_archived(ids: Array) -> void:
 	# Snapshot worker only returns candidates after successful SQLite COMMIT.
@@ -131,6 +143,8 @@ func reap(block: bool=false) -> void:
 	var result: Dictionary=worker.wait_to_finish()
 	worker=null
 	last_duration_ms=int(result.ms)
+	last_json_write_ms=float(result.get("jsonWriteMs",0.0))
+	last_store_invoke_ms=float(result.get("storeInvokeMs",0.0))
 	if result.ok:
 		last_saved=float(result.at)
 		prune_archived(result.get("archived",[]))
@@ -145,7 +159,7 @@ func save() -> bool:
 		queued=true
 		return true
 	queued=false
-	var data:=Snapshot.capture(sim,scenes)
+	var data:=timed_capture(sim)
 	worker=Thread.new()
 	if worker.start(write_snapshot.bind(data))!=OK:
 		worker=null
@@ -160,8 +174,10 @@ func flush() -> bool:
 		return true
 	reap(true)
 	queued=false
-	var result:=write_snapshot(Snapshot.capture(sim,scenes))
+	var result:=write_snapshot(timed_capture(sim))
 	last_duration_ms=int(result.ms)
+	last_json_write_ms=float(result.get("jsonWriteMs",0.0))
+	last_store_invoke_ms=float(result.get("storeInvokeMs",0.0))
 	if result.ok:
 		last_saved=float(result.at)
 		prune_archived(result.get("archived",[]))
@@ -176,16 +192,18 @@ func mutate_population(raw:Dictionary) -> Dictionary:
 		return {"ok":false,"error":"persistence_disabled"}
 	reap(true)
 	queued=false
-	var candidate=Snapshot.prepare(sim,Snapshot.capture(sim,scenes),true)
+	var candidate=Snapshot.prepare(sim,timed_capture(sim),true)
 	if candidate==null:
 		return {"ok":false,"error":"candidate_invalid"}
 	var already_seen:bool=candidate.population_receipts.has(str(raw.get("request","")))
 	var reply:Dictionary=candidate.population_set_policy(raw) if raw.op=="population_policy" else candidate.population_mutate(raw)
 	if not reply.get("ok",false) or already_seen:
 		return reply
-	var data:=Snapshot.capture(candidate,scenes)
+	var data:=timed_capture(candidate)
 	var result:=write_snapshot(data)
 	last_duration_ms=int(result.ms)
+	last_json_write_ms=float(result.get("jsonWriteMs",0.0))
+	last_store_invoke_ms=float(result.get("storeInvokeMs",0.0))
 	if not result.ok:
 		# A subprocess failure can follow COMMIT; never publish a candidate or
 		# overwrite the possibly committed snapshot. Restart and query receipt.
@@ -222,9 +240,11 @@ func initialize_world(record: Dictionary) -> bool:
 	if not Bootstrap.generate(sim,scenes,record):
 		failed=true
 		return false
-	var data:=Snapshot.capture(sim,scenes)
+	var data:=timed_capture(sim)
 	var result:=write_snapshot(data,true)
 	last_duration_ms=int(result.ms)
+	last_json_write_ms=float(result.get("jsonWriteMs",0.0))
+	last_store_invoke_ms=float(result.get("storeInvokeMs",0.0))
 	if not result.ok:
 		failed=true
 		sim.world_ready=false

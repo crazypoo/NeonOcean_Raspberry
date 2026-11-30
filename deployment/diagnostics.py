@@ -10,7 +10,7 @@ from pathlib import Path
 
 # Only scalar telemetry is exported, never raw health, identifiers, paths,
 # credentials, user names or arbitrary strings.
-HEALTH_NUMERIC=("fps","population","memoryBytes","memoryAvailableKiB","memoryTotalKiB","memorySwapUsedKiB","temperatureTenths","thermalLevel","memoryLevel","throttled","lifeClock","tickMs","ecologyMs","lifeMs","drawCpuMs","simFrameMs","saveDurationMs","saveErrors","droppedSimSeconds","droppedFrameSeconds","droppedWorkerSeconds","uninitializedSeconds","completedSimSteps","simDebtSeconds","internalScale","atlasPages","spriteCache","drawCalls","savedAt")
+HEALTH_NUMERIC=("fps","population","memoryBytes","memoryAvailableKiB","memoryTotalKiB","memorySwapUsedKiB","temperatureTenths","thermalLevel","memoryLevel","throttled","lifeClock","tickMs","ecologyMs","lifeMs","drawCpuMs","simFrameMs","saveDurationMs","saveErrors","droppedSimSeconds","droppedFrameSeconds","droppedWorkerSeconds","uninitializedSeconds","completedSimSteps","simDebtSeconds","internalScale","atlasPages","spriteCache","drawCalls","savedAt","nativeBatchCalls","nativeScalarCalls","saveCaptureMs","saveJsonWriteMs","saveStoreInvokeMs","omittedVisualEvents","snapshotPublishMs","cacheBuildMs")
 def safe_health(path,now=None):
     try:
         with Path(path).open("rb") as f:
@@ -24,6 +24,19 @@ def safe_health(path,now=None):
         age=now-stamp
         if not 0<=age<=10: return {"stale":True}
         result={key:value[key] for key in HEALTH_NUMERIC if key in value and type(value[key]) in (int,float) and math.isfinite(value[key])}
+        for key in ("indexedNeighborsEnabled","indexedNeighborsUsed"):
+            if type(value.get(key)) is bool:
+                result[key]=value[key]
+        frame=value.get("frameStats")
+        if isinstance(frame,dict):
+            for key in ("samples","p50Ms","p95Ms","p99Ms","maxMs"):
+                n=frame.get(key)
+                if type(n) in (int,float) and math.isfinite(n) and n>=0:
+                    result["frame"+key[0].upper()+key[1:]]=n
+        flags=value.get("throttled")
+        if type(flags) is int and flags>=0:
+            result["currentThrottleFlags"]=flags&15
+            result["historicalThrottleFlags"]=(flags>>16)&15
         result["stale"]=False
         result["timestamp"]=stamp
         if value.get("quality") in ("low","medium","high"):

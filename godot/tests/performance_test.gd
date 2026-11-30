@@ -3,6 +3,7 @@ const Sim=preload("res://core/ocean_simulation.gd")
 const Quality=preload("res://core/quality_controller.gd")
 const Cache=preload("res://render/creature_cache.gd")
 const FrameStats=preload("res://render/frame_stats.gd")
+const DynamicScale=preload("res://render/dynamic_scale.gd")
 var failures:=0
 func check(ok: bool,label: String) -> void:
 	if not ok:
@@ -27,6 +28,15 @@ func cache_queue_case() -> void:
 		check(cache.pending.is_empty() and cache.textures.is_empty() and cache.atlas_pages.is_empty(),"cache reset releases all owned entries")
 func _initialize() -> void:
 	cache_queue_case()
+	var ds=DynamicScale.new()
+	var ds_value:=1.0
+	for i in range(120):
+		ds_value=ds.sample(0.05,ds_value,30,20.0)
+	check(is_equal_approx(ds_value,0.875),"dynamic scale low windows")
+	ds.reset()
+	for i in range(40):
+		ds_value=ds.sample(0.05,ds_value,30,20.0)
+	check(is_equal_approx(ds_value,0.875),"pressure transition resets prior windows")
 	var frame_stats=FrameStats.new()
 	check(frame_stats.summary().samples==0,"empty frame sample")
 	for i in range(300):
