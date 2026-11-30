@@ -1,6 +1,8 @@
 extends SceneTree
 const Sim = preload("res://core/ocean_simulation.gd")
 const Life = preload("res://core/life_engine.gd")
+const Health=preload("res://core/health_history.gd")
+const Snapshot=preload("res://core/world_snapshot.gd")
 var failures := 0
 
 func check(ok: bool, label: String) -> void:
@@ -185,12 +187,64 @@ func _initialize() -> void:
 		whale_sim.life.start_brood(whale_sim,female,male,1)
 		check(whale_sim.life.broods.size()==1 and whale_sim.life.broods[0].remaining_biological>Life.YEAR_SECONDS,"biological gestation")
 		if not whale_sim.life.broods.is_empty():
+			whale_sim.life.broods[0].remaining_biological=100.0
+			whale_sim.life.time_scale=365
+			whale_sim.life.tick(whale_sim,0.5)
+			whale_sim.life.time_scale=1
+			whale_sim.life.tick(whale_sim,0.5)
+			check(is_equal_approx(float(whale_sim.life.broods[0].remaining_biological),84.5),"fractional gestation capped at 30x independently")
 			whale_sim.life.broods[0].remaining_biological=3.0
 			whale_sim.life.time_scale=2
 			whale_sim.life.tick(whale_sim,1.0)
 			check(whale_sim.life.births==0 and whale_sim.life.broods[0].remaining_biological==1.0,"gestation uses age rate")
 			whale_sim.life.tick(whale_sim,1.0)
 			check(whale_sim.life.births==1 and not whale_sim.life.eligible(female),"birth and biological calving interval")
+	var companion_sim=Sim.new()
+	companion_sim.setup(91)
+	var animals:=isolate(companion_sim,"blue_whale",1)
+	check(animals.size()==1,"blue whale companion")
+	if not animals.is_empty():
+		var whale:Dictionary=animals[0]
+		companion_sim.life.breeding_enabled=false
+		for rate in [1,30,365]:
+			companion_sim.life.time_scale=rate
+			var before:float=whale.age_seconds
+			var clock:float=companion_sim.life.clock
+			companion_sim.life.tick(companion_sim,60.0)
+			check(is_equal_approx(float(whale.age_seconds)-before,float(rate)*60.0),"age rate "+str(rate))
+			check(companion_sim.life.clock-clock==60.0,"unscaled health clock")
+		var before:float=whale.age_seconds
+		check(Snapshot.compensate(companion_sim,-3600.0,true)==0 and whale.age_seconds==before,"clock rollback does not age")
+		check(Snapshot.compensate(companion_sim,86400.0,false)==0 and whale.age_seconds==before,"managed offline world stays paused")
+		check(companion_sim.creatures.size()==1 and whale.health>0.0,"companion survives age-rate fixture")
+		whale.health=90.0
+		Health.injury(whale,"heat",12.0)
+		Health.injury(whale,"hypoxia",8.0)
+		Health.heal(whale,2.0)
+		check(is_equal_approx(float(whale.health),72.0),"health arithmetic")
+		check(Health.valid(whale.health_history) and whale.health_history.damage.heat==12.0,"cause ledger")
+		whale.environment_risk=true
+		whale.satiety=95.0
+		whale.stress=0.0
+		companion_sim.life.step(companion_sim)
+		check(is_equal_approx(float(whale.health),72.0),"active environment risk blocks recovery")
+		whale.environment_risk=false
+		companion_sim.life.step(companion_sim)
+		check(whale.health>72.0,"recovery after risk clears")
+		var uid:String=whale.uuid
+		var cmd:Dictionary={"op":"population_companion","speciesId":whale.spec.id,"uuid":uid,"name":"Blue","favorite":true,"protected":true,"revision":companion_sim.population_revision,"request":"00000000-0000-4000-8000-000000000011"}
+		var reply:Dictionary=companion_sim.population_mutate(cmd)
+		check(reply.ok and whale.favorite and whale.protected and whale.companion_name=="Blue","companion owner operation")
+		check(companion_sim.population_mutate(cmd)==reply,"idempotent companion request")
+		check(companion_sim.life.lineage[uid].favorite,"memorial favorite retained")
+		var remove:Dictionary={"op":"population_remove","speciesId":whale.spec.id,"uuid":uid,"revision":companion_sim.population_revision,"request":"00000000-0000-4000-8000-000000000012"}
+		check(companion_sim.population_mutate(remove).get("error")=="protected_individual","protected removal denied")
+		whale.protected=false
+		companion_sim.life.set_mode("natural")
+		Health.injury(whale,"air_deprivation",100.0)
+		companion_sim.life.step(companion_sim)
+		check(companion_sim.life.lineage[uid].death_cause=="air_deprivation","actual fatal source")
+		check(companion_sim.life.lineage[uid].favorite and companion_sim.life.lineage[uid].has("age_at_death"),"memorial preserves identity")
 	var source:=Life.REAL_AGE
 	check(source.size()==120,"all bundled biological-scale profiles")
 	for c in sim.creatures:
