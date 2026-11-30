@@ -84,3 +84,13 @@ def choose_codec(codecs,width,height,fps,kbps,encoder):
 
 def valid_actual_level(actual,minimum,maximum):
     return actual in RANK and RANK[minimum]<=RANK[actual]<=RANK[maximum]
+
+def checked_probe_id(evidence,minimum,maximum):
+    """Only advertise measured SPS from a successful matching encode probe."""
+    if evidence.get("encoded") is not True:
+        raise ValueError("encoder preflight failed")
+    value=evidence.get("profileLevelId")
+    actual=parse_profile_level(value)
+    if not valid_actual_level(actual,minimum,maximum):
+        raise ValueError("preflight SPS outside selected level")
+    return value.lower(),actual
