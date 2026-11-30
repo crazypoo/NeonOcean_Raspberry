@@ -920,6 +920,15 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 					c.cooldown_until=maxf(float(c.cooldown_until),clock+86400.0)
 					emit(sim,"creature.life.sex_change",c,"Sex change",{"kind":"protandry"})
 			continue
+		# Sex-transition rules are pinned to each resident's resource version.
+		# A mixed-version group cannot supply a reliable dominance context.
+		var mixed_profiles:=false
+		for member in members:
+			if not compatible_mates(members[0],member):
+				mixed_profiles=true
+				break
+		if mixed_profiles:
+			continue
 		var protandry:bool=is_protandrous(members[0])
 		var protogyny:bool=is_protogynous(members[0])
 		if not protandry and not protogyny:
