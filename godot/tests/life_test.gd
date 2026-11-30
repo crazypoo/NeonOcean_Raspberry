@@ -110,7 +110,31 @@ func protogyny_case() -> void:
 	sim.life.step(sim)
 	check(a.sex!=b.sex,"no reverse or duplicate transition")
 
+func science_reproduction_case() -> void:
+	var sim=Sim.new()
+	sim.setup(42,false)
+	for sid in ["whale_shark","tiger_shark","reef_manta_ray","oceanic_manta"]:
+		var c:Dictionary={"spec":sim.bundled_region_specs[sid]}
+		check(Life.reproductive_strategy(c).begins_with("aplacental") and Life.reproductive_policy(c)[0]=="live","aplacental carrier contract "+sid)
+	var penguin:Dictionary={"spec":sim.bundled_region_specs["emperor_penguin"]}
+	var eco=sim.ecology
+	check(eco.habitat.configure("southern_ice"),"season habitat")
+	eco.habitat.clock=0.0
+	check(not Life.seasonal_conception(penguin,eco,"natural"),"no off-season emperor conception")
+	eco.habitat.clock=eco.habitat.YEAR*0.875
+	check(Life.seasonal_conception(penguin,eco,"natural"),"austral autumn window")
+	check(Life.seasonal_conception(penguin,eco,"pet"),"pet calendar optional")
+	var life=Life.new()
+	life.mutation_rate=1.0
+	var extreme:Dictionary={"hue":9.0,"size":-9.0,"speed":9.0,"boldness":9.0}
+	for i in range(50):
+		var genes:Dictionary=life.inherit(extreme,extreme)
+		for key in Life.TRAIT_BOUNDS:
+			var bounds:Array=Life.TRAIT_BOUNDS[key]
+			check(float(genes[key])>=float(bounds[0]) and float(genes[key])<=float(bounds[1]),"bounded inherited trait "+key)
+
 func _initialize() -> void:
+	science_reproduction_case()
 	close_kin_case()
 	protogyny_case()
 	var sim = Sim.new()

@@ -53,6 +53,8 @@ static func archive_candidates(sim) -> Array:
 		keep[c.uuid]=true
 		for parent in c.parents:
 			keep[parent]=true
+			for grandparent in sim.life.lineage.get(parent,{}).get("parents",[]):
+				keep[grandparent]=true
 	for brood in sim.life.broods:
 		for parent in brood.parents:
 			keep[parent]=true

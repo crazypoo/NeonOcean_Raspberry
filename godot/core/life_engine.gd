@@ -391,6 +391,28 @@ static func legacy_profile(c: Dictionary) -> Array:
 
 # Pure guard for new courtship/conception. Ice/shore require an available
 # modeled platform. River and deep breeding remain blocked.
+# Source-backed reproductive type, distinct from the compatible runtime brood kind.
+# Aplacental live birth still uses the existing maternal carrier and mass funding.
+static func reproductive_strategy(c:Dictionary) -> String:
+	var sid:String=str(c.spec.id)
+	if sid in ["whale_shark","tiger_shark"]:
+		return "aplacental_live_birth"
+	if sid in ["reef_manta_ray","oceanic_manta"]:
+		return "aplacental_histotrophy"
+	if sid=="emperor_penguin":
+		return "egg_ice_seasonal"
+	return str(reproductive_policy(c)[0])
+
+static func seasonal_conception(c:Dictionary,eco,life_mode:String) -> bool:
+	# Australian Antarctic Program: emperor penguins begin in austral autumn.
+	# Window is a coarse game calendar; pet/disabled cycles remain simplified.
+	if life_mode!="natural" or c.spec.id!="emperor_penguin" or not eco.habitat.active() or not eco.balance.cycle_enabled:
+		return true
+	if eco.habitat.biome!="southern_ice":
+		return false
+	var phase:float=fposmod(float(eco.habitat.clock)/float(eco.habitat.YEAR)+0.5,1.0)
+	return phase>=0.25 and phase<0.5
+
 static func breeding_habitat(c: Dictionary, eco) -> bool:
 	var kind:String=reproductive_policy(c)[1]
 	if kind!="water" and (not eco.environment_enabled or not eco.habitat.nursery_for(c.spec,kind)):
@@ -588,7 +610,7 @@ static func life_summary(c:Dictionary,scale:int) -> Dictionary:
 	var age:=float(c.age_seconds)
 	var low:=maxf(0.0,float(p[2])*0.85-age)
 	var high:=maxf(0.0,float(p[2])*1.15-age)
-	return {"stage":growth_stage(c),"ageScale":scale,"reproductionScale":minf(float(scale),MAX_REPRODUCTION_SCALE),"remainingLow":low,"remainingHigh":high,"referenceKind":"representative" if real_profile(c).is_empty() or AUDITED_REPRESENTATIVES.has(str(c.spec.id)) else "species_model","dietStage":"juvenile_mixed" if StageDiet.immature(c) and StageDiet.JUVENILE_STOCKS.has(c.spec.id) else "standard","ageEvidence":"source_context" if SOURCE_CONTEXT_AGES.has(c.spec.id) else "game_approximation","dietEvidence":StageDiet.label(c),"temperatureEvidence":"game_approximation","stageFoodStocks":Balance.individual_stock_options(c),"stageHuntAllowed":StageDiet.can_hunt(c) and not Balance.FoodWeb.prey_ids(c.spec).is_empty(),"milkDependent":StageDiet.milk_dependent(c),"nursingFraction":StageDiet.nursing_fraction(c)}
+	return {"stage":growth_stage(c),"ageScale":scale,"reproductionScale":minf(float(scale),MAX_REPRODUCTION_SCALE),"remainingLow":low,"remainingHigh":high,"referenceKind":"representative" if real_profile(c).is_empty() or AUDITED_REPRESENTATIVES.has(str(c.spec.id)) else "species_model","dietStage":"juvenile_mixed" if StageDiet.immature(c) and StageDiet.JUVENILE_STOCKS.has(c.spec.id) else "standard","ageEvidence":"source_context" if SOURCE_CONTEXT_AGES.has(c.spec.id) else "game_approximation","dietEvidence":StageDiet.label(c),"temperatureEvidence":"game_approximation","stageFoodStocks":Balance.individual_stock_options(c),"stageHuntAllowed":StageDiet.can_hunt(c) and not Balance.FoodWeb.prey_ids(c.spec).is_empty(),"milkDependent":StageDiet.milk_dependent(c),"nursingFraction":StageDiet.nursing_fraction(c),"reproductionStrategy":reproductive_strategy(c)}
 
 static func size_factor(c: Dictionary) -> float:
 	var p:=profile(c)
@@ -619,17 +641,26 @@ static func motion_factor(c: Dictionary) -> float:
 		factor *= 0.25
 	return factor
 
+const TRAIT_BOUNDS={"hue":[-0.45,0.45],"size":[0.65,1.4],"speed":[0.7,1.3],"boldness":[0.0,1.0]}
+static func bounded_trait(key:String,value:float) -> float:
+	var bounds:Array=TRAIT_BOUNDS[key]
+	var fallback:float=0.0 if key=="hue" else (0.5 if key=="boldness" else 1.0)
+	return clampf(value,float(bounds[0]),float(bounds[1])) if is_finite(value) else fallback
+
 func inherit(a: Dictionary, b: Dictionary) -> Dictionary:
 	var genes: Dictionary = {}
 	for key in ["hue","size","speed","boldness"]:
-		var x: float = float(a[key])
-		var y: float = float(b[key])
+		var x: float = bounded_trait(key,float(a[key]))
+		var y: float = bounded_trait(key,float(b[key]))
 		genes[key] = lerpf(x,y,rng.randf()) if genetics_enabled else (0.0 if key == "hue" else (0.5 if key == "boldness" else 1.0))
-	genes.mutated = genetics_enabled and rng.randf() < mutation_rate
+	genes.mutated = genetics_enabled and rng.randf() < clampf(mutation_rate,0.0,1.0)
 	if genes.mutated:
 		genes.hue = clampf(float(genes.hue) + rng.randf_range(0.12,0.28)*(-1.0 if rng.randf()<0.5 else 1.0),-0.45,0.45)
 		genes.size = clampf(float(genes.size)+rng.randf_range(-0.15,0.15),0.65,1.4)
 		genes.speed = clampf(float(genes.speed)+rng.randf_range(-0.1,0.1),0.7,1.3)
+		genes.boldness=clampf(float(genes.boldness)+rng.randf_range(-0.1,0.1),0.0,1.0)
+	for key in TRAIT_BOUNDS:
+		genes[key]=bounded_trait(key,float(genes[key]))
 	return genes
 
 func eligible(c: Dictionary) -> bool:
@@ -959,7 +990,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 		for a in members:
 			if available(sim)<=0:
 				return
-			if not eligible(a) or not breeding_habitat(a,sim.ecology):
+			if not eligible(a) or not breeding_habitat(a,sim.ecology) or not seasonal_conception(a,sim.ecology,mode):
 				continue
 			var p := profile(a)
 			var room: int=species_room(sim,a,members.size())
@@ -1022,7 +1053,7 @@ func conception_condition(c:Dictionary) -> bool:
 func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
 	if not conception_condition(a) or (not b.is_empty() and not conception_condition(b)):
 		return
-	if count<=0 or not breeding_enabled or mode=="view" or not breeding_habitat(a,sim.ecology):
+	if count<=0 or not breeding_enabled or mode=="view" or not breeding_habitat(a,sim.ecology) or not seasonal_conception(a,sim.ecology,mode):
 		return
 	var p := profile(a)
 	var kind: String = p[0]

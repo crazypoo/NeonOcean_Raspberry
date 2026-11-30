@@ -786,6 +786,51 @@ func capture(predator: Dictionary,prey: Dictionary,share: float,eco=null) -> flo
 	return amount
 func record_death(c: Dictionary,cause: String) -> void:
 	deaths[cause]=int(deaths.get(cause,0))+1
+# Local resilience indicators only: not IUCN status, alleles or effective population size.
+func population_resilience(sim) -> Dictionary:
+	var groups:Dictionary={}
+	for c in sim.creatures:
+		var sid:String=c.spec.id
+		if not groups.has(sid):
+			groups[sid]=[]
+		groups[sid].append(c)
+	var rows:Dictionary={}
+	for sid in groups:
+		var members:Array=groups[sid]
+		var males:=0
+		var females:=0
+		var adults:=0
+		var asexual:=0
+		var generation:=0
+		var trait_bins:Dictionary={}
+		for c in members:
+			if c.stage=="adult":
+				adults+=1
+				males+=int(c.sex=="male")
+				females+=int(c.sex=="female")
+				asexual+=int(c.sex=="asexual")
+			generation=maxi(generation,int(c.generation))
+			# Quantized rendered trait combinations, not genetic heterozygosity.
+			var key:String="%d:%d:%d:%d"%[roundi(float(c.genome.hue)*20),roundi(float(c.genome.size)*20),roundi(float(c.genome.speed)*20),roundi(float(c.genome.boldness)*20)]
+			trait_bins[key]=true
+		var pairable:=false
+		if males>0 and females>0:
+			for a in members:
+				if a.stage!="adult" or a.sex!="female":
+					continue
+				for b in members:
+					if b.stage=="adult" and b.sex=="male" and sim.life.unrelated(a,b):
+						pairable=true
+						break
+				if pairable:
+					break
+		var risk:String="limited" if members.size()<=2 or (asexual==0 and not pairable) else "present"
+		rows[sid]={"living":members.size(),"adult":adults,"adultMale":males,"adultFemale":females,"adultAsexual":asexual,"knownPairable":pairable,"traitVariants":trait_bins.size(),"maxGeneration":generation,"localRisk":risk}
+	for sid in extinct:
+		if not rows.has(sid):
+			rows[sid]={"living":0,"adult":0,"adultMale":0,"adultFemale":0,"adultAsexual":0,"knownPairable":false,"traitVariants":0,"maxGeneration":0,"localRisk":"extinct"}
+	return rows
+
 func population(sim) -> Dictionary:
 	var counts: Dictionary={}
 	for c in sim.creatures:

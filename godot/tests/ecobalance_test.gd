@@ -31,6 +31,8 @@ func historical_extinction_case() -> void:
 	check(not restored.is_empty(),"explicit founder recovery")
 	b.step(sim,sim.ecology)
 	check(not b.extinct.has("emperor_penguin"),"explicit recovery clears extinction")
+	var risk:Dictionary=b.population_resilience(sim)
+	check(risk.emperor_penguin.living==1 and risk.emperor_penguin.localRisk=="limited" and not risk.emperor_penguin.knownPairable,"single resident local recovery risk")
 
 func resource_capacity_case() -> void:
 	var sim=Sim.new()
