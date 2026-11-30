@@ -1,6 +1,6 @@
 import copy
 import unittest
-from services.life_contract import validate_life_extensions
+from services.life_contract import validate_life_extensions, validate_life_summary
 
 class LifeContractTests(unittest.TestCase):
     def sample(self):
@@ -38,6 +38,30 @@ class LifeContractTests(unittest.TestCase):
             row["health_history"][key]=value
             with self.subTest(key=key,value=value),self.assertRaises(ValueError):
                 validate_life_extensions(row)
+
+class LifeSummaryTests(unittest.TestCase):
+    def sample(self):
+        return {"stage":"subadult","ageScale":365,"reproductionScale":30,
+                "remainingLow":100,"remainingHigh":200,"referenceKind":"species_model",
+                "dietStage":"juvenile_mixed"}
+    def test_legacy_summary(self):
+        validate_life_summary(self.sample())
+    def test_current_summary(self):
+        validate_life_summary(dict(self.sample(),ageEvidence="game_approximation",
+            temperatureEvidence="game_approximation",dietEvidence="stage_proxy",
+            stageFoodStocks=["forage","krill"],stageHuntAllowed=True))
+    def test_bad_provenance(self):
+        for key,value in (("ageEvidence","verified_all"),("dietEvidence","unknown"),("temperatureEvidence","exact")):
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                validate_life_summary(dict(self.sample(),**{key:value}))
+    def test_bad_stocks_and_flags(self):
+        for value in (["zoo","zoo"],["unknown"],[{}],None,"zoo"):
+            with self.assertRaises(ValueError): validate_life_summary(dict(self.sample(),stageFoodStocks=value))
+        with self.assertRaises(ValueError): validate_life_summary(dict(self.sample(),stageHuntAllowed=1))
+    def test_bad_clock_or_range(self):
+        for key,value in (("ageScale",366),("reproductionScale",365),("remainingLow",300),("remainingHigh",float("inf")),("stage","larva")):
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                validate_life_summary(dict(self.sample(),**{key:value}))
 
 if __name__=="__main__":
     unittest.main()
