@@ -4,10 +4,10 @@ import os
 import stat
 import struct
 import time
+import tempfile
 from pathlib import Path
-from .neonpack import atomic_json
 
-HEADER=struct.Struct("<4s36sIII")
+HEADER=struct.Struct("<4s36sIIII")
 PROFILES={"low":(320,180,5,300), "standard":(640,360,10,700)}
 MAX_FRAME=HEADER.size+640*360*3
 
@@ -52,14 +52,24 @@ class LatestFrame:
         self.last_frame=time.monotonic()
         self.last_renew=0.0
         self.last_signature=None
+        self.readback_us=0
+        self.frame_age_ms=0
         self.renew()
 
     def renew(self):
         now=time.monotonic()
         if now-self.last_renew < .5:
             return
-        atomic_json(self.root/"liveview-capture.json",{"id":self.sid,"width":self.width,
-            "height":self.height,"fps":self.fps,"expires":time.time()+2.0})
+        # Ephemeral lease: atomic rename without persistence fsync on the GLib owner.
+        fd,tmp=tempfile.mkstemp(prefix=".liveview-lease-",dir=self.root)
+        try:
+            with os.fdopen(fd,"w") as file:
+                json.dump({"id":self.sid,"width":self.width,"height":self.height,
+                           "fps":self.fps,"expires":time.time()+2.0},file,separators=(",",":"))
+            os.replace(tmp,self.root/"liveview-capture.json")
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
         self.last_renew=now
 
     def close(self):
@@ -88,10 +98,12 @@ class LatestFrame:
             raw=file.read(size+1)
         if len(raw)!=size:
             return None
-        magic,identity,seq,w,h=HEADER.unpack_from(raw)
+        magic,identity,seq,w,h,readback=HEADER.unpack_from(raw)
         if magic!=b"NLV1" or identity!=self.sid.encode("ascii") or (w,h)!=(self.width,self.height) or seq<=self.sequence:
             return None
         self.dropped+=max(0,seq-self.sequence-1)
         self.sequence=seq
+        self.readback_us=readback
+        self.frame_age_ms=round(max(0,age)*1000,2)
         self.last_frame=time.monotonic()
         return raw[HEADER.size:]
