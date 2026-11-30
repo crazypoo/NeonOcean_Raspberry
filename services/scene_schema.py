@@ -18,8 +18,15 @@ def obj(v,keys):
 def number(v,lo,hi,integer=False):
     check(type(v) in (int,float) and math.isfinite(v) and lo<=v<=hi and (not integer or type(v) is int),"number out of range")
 def validate_scene(s):
-    obj(s,("schemaVersion","id","name","visual","environment","rules","population","decorations"))
-    check(type(s["schemaVersion"]) is int and s["schemaVersion"]==1 and ident(s["id"]),"scene identity")
+    check(isinstance(s,dict) and type(s.get("schemaVersion")) is int and s["schemaVersion"] in (1,2),"scene schema")
+    fields=("schemaVersion","id","name","visual","environment","rules","population","decorations")
+    obj(s,fields+("ecology",) if s["schemaVersion"]==2 else fields)
+    check(ident(s["id"]),"scene identity")
+    if s["schemaVersion"]==2:
+        e=s["ecology"]
+        obj(e,("lightFactor","currentFactor","reefGrowthFactor","sedimentTrapFactor","vegetationGrowthFactor","erosionFactor"))
+        for k,lo,hi in (("lightFactor",0.5,1.5),("currentFactor",0.5,1.5),("reefGrowthFactor",0.25,2),("sedimentTrapFactor",0.25,2),("vegetationGrowthFactor",0.25,2),("erosionFactor",0.25,2)):
+            number(e[k],lo,hi)
     check(isinstance(s["name"],str) and 1<=len(s["name"])<=80,"scene name")
     v=s["visual"]
     obj(v,("background","glow","brightness","bubbles","seaweed","scale","dayNight","expressions"))
@@ -54,7 +61,7 @@ def validate_scene(s):
         check(not item["id"].startswith("anemone_"),"reserved dynamic site prefix")
     return deepcopy(s)
 def patch_scene(scene,patch):
-    check(isinstance(patch,dict) and set(patch)<={"name","visual","environment","rules","population","decorations"},"patch fields")
+    check(isinstance(patch,dict) and set(patch)<={"name","visual","environment","rules","population","decorations","schemaVersion","ecology"},"patch fields")
     s=deepcopy(scene)
     for k,v in patch.items():
         if k in ("visual","environment","rules"):
@@ -62,4 +69,6 @@ def patch_scene(scene,patch):
             s[k].update(v)
         else:
             s[k]=v
+    if s.get("schemaVersion")==1 and "schemaVersion" in patch and "ecology" not in patch:
+        s.pop("ecology",None)
     return validate_scene(s)
