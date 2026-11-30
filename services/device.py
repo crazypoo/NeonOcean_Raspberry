@@ -82,6 +82,9 @@ class Device(Scenes):
             return food_web.current_query(cmd,data,common)
         if op=="status":
             reply=dict(common,population=len(w["creatures"]),births=l["births"],deaths=l["deaths"],mutations=l["mutations"],mode=l["mode"],timeScale=l["time_scale"],scene=data["scene"]["active"],oxygen=e["oxygen"],quality=e["quality"],nutrients=e["nutrients"],broods=len(l["broods"]),territories=len(t["sites"]),relations=len(s["relations"]))
+            reserved=sum(int(row["count"]) for row in l["pairs"]+l["broods"])
+            reply["reservedPopulation"]=reserved
+            reply["availableSlots"]=max(0,min(100-len(w["creatures"])-reserved,4096-len(l["lineage"])-reserved))
             if result.get("rendererRecovery"):
                 reply["rendererRecovery"]=result["rendererRecovery"]
             regional=data.get("regionalEnvironment")
