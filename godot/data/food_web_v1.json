@@ -128,7 +128,6 @@
       "crystal_krill",
       "neon_fish",
       "clownfish",
-      "seychelles_anemonefish",
       "seahorse",
       "pacific_sardine",
       "atlantic_herring",
@@ -141,37 +140,24 @@
     "north_atlantic_right_whale": [
       "zooplankton",
       "arctic_copepod",
-      "krill",
-      "antarctic_krill",
-      "crystal_krill"
+      "krill"
     ],
     "bowhead_whale": [
       "zooplankton",
       "arctic_copepod",
-      "krill",
-      "antarctic_krill",
-      "crystal_krill"
+      "krill"
     ],
     "reef_manta_ray": [
       "zooplankton",
-      "arctic_copepod",
-      "krill",
-      "antarctic_krill",
-      "crystal_krill"
+      "krill"
     ],
     "oceanic_manta": [
       "zooplankton",
-      "arctic_copepod",
-      "krill",
-      "antarctic_krill",
-      "crystal_krill"
+      "krill"
     ],
     "whale_shark": [
       "zooplankton",
-      "arctic_copepod",
-      "krill",
-      "antarctic_krill",
-      "crystal_krill"
+      "krill"
     ],
     "crabeater_seal": [
       "krill",
@@ -527,7 +513,6 @@
     "sperm_whale": [
       "neon_fish",
       "clownfish",
-      "seychelles_anemonefish",
       "seahorse",
       "pacific_sardine",
       "atlantic_herring",
@@ -547,13 +532,7 @@
       "european_hake",
       "garibaldi",
       "california_sheephead",
-      "queen_angelfish",
-      "stoplight_parrotfish",
-      "regal_angelfish",
-      "moorish_idol",
-      "humphead_wrasse",
       "giant_trevally",
-      "longnose_butterflyfish",
       "shorthorn_sculpin",
       "arctic_char",
       "antarctic_toothfish",
@@ -1236,8 +1215,6 @@
     ],
     "walrus": [
       "sea_snail",
-      "queen_conch",
-      "giant_clam",
       "atlantic_sea_scallop",
       "crab",
       "hermit_crab",
@@ -1249,8 +1226,6 @@
     ],
     "sea_otter": [
       "sea_snail",
-      "queen_conch",
-      "giant_clam",
       "atlantic_sea_scallop",
       "crab",
       "hermit_crab",
@@ -2248,6 +2223,7 @@
       "crab",
       "garibaldi",
       "giant_pacific_octopus",
+      "humpback_whale",
       "jellyfish",
       "kelp",
       "krill",
