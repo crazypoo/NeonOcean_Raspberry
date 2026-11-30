@@ -393,7 +393,7 @@ static func legacy_profile(c: Dictionary) -> Array:
 # modeled platform. River and deep breeding remain blocked.
 # Source-backed reproductive type, distinct from the compatible runtime brood kind.
 # Aplacental live birth still uses the existing maternal carrier and mass funding.
-const REPRODUCTION_SOURCE_CONTEXT=["orca","blue_whale","sperm_whale","atlantic_herring","beluga","bowhead_whale","ringed_seal","american_lobster","west_indian_ocean_coelacanth","reef_manta_ray","whale_shark","narwhal","emperor_penguin","adelie_penguin","pacific_halibut","chum_salmon","pacific_sardine","black_rockfish","california_sea_lion","atlantic_mackerel","atlantic_bluefin_tuna","harbor_porpoise","gray_seal","caribbean_spiny_lobster","tiger_shark","harp_seal","chinstrap_penguin","gentoo_penguin","green_sea_turtle","hawksbill_turtle","oceanic_manta"]
+const REPRODUCTION_SOURCE_CONTEXT=["orca","blue_whale","humpback_whale","sperm_whale","hawaiian_monk_seal","atlantic_cod","atlantic_herring","north_atlantic_right_whale","beluga","bowhead_whale","ringed_seal","leopard_seal","antarctic_krill","sea_otter","american_lobster","west_indian_ocean_coelacanth","reef_manta_ray","whale_shark","narwhal","emperor_penguin","adelie_penguin","crabeater_seal","california_sheephead","pacific_halibut","chum_salmon","pacific_sardine","black_rockfish","california_sea_lion","atlantic_mackerel","haddock","atlantic_bluefin_tuna","harbor_porpoise","gray_seal","caribbean_spiny_lobster","humphead_wrasse","tiger_shark","bearded_seal","harp_seal","weddell_seal","southern_elephant_seal","chinstrap_penguin","gentoo_penguin","green_sea_turtle","hawksbill_turtle","oceanic_manta"]
 static func reproduction_evidence(c:Dictionary) -> String:
 	return "source_context" if REPRODUCTION_SOURCE_CONTEXT.has(c.spec.id) else "game_approximation"
 
@@ -408,14 +408,20 @@ static func reproductive_strategy(c:Dictionary) -> String:
 	return str(reproductive_policy(c)[0])
 
 static func seasonal_conception(c:Dictionary,eco,life_mode:String) -> bool:
-	# Australian Antarctic Program: emperor penguins begin in austral autumn.
-	# Window is a coarse game calendar; pet/disabled cycles remain simplified.
-	if life_mode!="natural" or c.spec.id!="emperor_penguin" or not eco.habitat.active() or not eco.balance.cycle_enabled:
+	# Match RegionalEnvironment's displayed seasons: 0=spring, .25=summer,
+	# .5=autumn, .75=winter. Coarse context, not exact wild spawning dates.
+	if life_mode!="natural" or not eco.habitat.active() or not eco.balance.cycle_enabled:
 		return true
-	if eco.habitat.biome!="southern_ice":
-		return false
-	var phase:float=fposmod(float(eco.habitat.clock)/float(eco.habitat.YEAR)+0.5,1.0)
-	return phase>=0.25 and phase<0.5
+	var sid:String=c.spec.id
+	var phase:float=fposmod(float(eco.habitat.clock)/float(eco.habitat.YEAR),1.0)
+	if sid=="emperor_penguin":
+		return eco.habitat.biome=="southern_ice" and phase>=0.0 and phase<0.25
+	if eco.habitat.biome=="atlantic_shelf":
+		if sid=="atlantic_cod":
+			return phase>=0.75 or phase<0.10
+		if sid=="haddock":
+			return phase>=0.75 or phase<0.25
+	return true
 
 static func breeding_habitat(c: Dictionary, eco) -> bool:
 	var kind:String=reproductive_policy(c)[1]
@@ -446,7 +452,7 @@ static func is_protandrous(c: Dictionary) -> bool:
 # Monandric protogyny: source https://pmc.ncbi.nlm.nih.gov/articles/PMC4386901/
 # Do not extend this strategy to other wrasses/parrotfish by visual shape.
 static func is_protogynous(c:Dictionary) -> bool:
-	return c.spec.id=="california_sheephead"
+	return c.spec.id in ["california_sheephead","humphead_wrasse"]
 
 static func real_profile(c: Dictionary) -> Array:
 	return REAL_AGE.get(str(c.spec.get("id","")),[])

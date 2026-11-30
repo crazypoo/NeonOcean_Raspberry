@@ -121,11 +121,19 @@ func science_reproduction_case() -> void:
 	check(Life.reproduction_evidence({"spec":{"id":"unreviewed_custom"}})=="game_approximation","unknown evidence remains approximate")
 	var eco=sim.ecology
 	check(eco.habitat.configure("southern_ice"),"season habitat")
-	eco.habitat.clock=0.0
+	eco.habitat.clock=eco.habitat.YEAR*0.5
 	check(not Life.seasonal_conception(penguin,eco,"natural"),"no off-season emperor conception")
-	eco.habitat.clock=eco.habitat.YEAR*0.875
+	eco.habitat.clock=eco.habitat.YEAR*0.125
 	check(Life.seasonal_conception(penguin,eco,"natural"),"austral autumn window")
 	check(Life.seasonal_conception(penguin,eco,"pet"),"pet calendar optional")
+	check(Life.is_protogynous({"spec":{"id":"humphead_wrasse"}}),"verified wrasse protogyny")
+	check(eco.habitat.configure("atlantic_shelf"),"shelf spawning fixture")
+	var cod:Dictionary={"spec":{"id":"atlantic_cod"}}
+	var haddock:Dictionary={"spec":{"id":"haddock"}}
+	eco.habitat.clock=eco.habitat.YEAR*0.8
+	check(Life.seasonal_conception(cod,eco,"natural") and Life.seasonal_conception(haddock,eco,"natural"),"winter shelf reproduction")
+	eco.habitat.clock=eco.habitat.YEAR*0.4
+	check(not Life.seasonal_conception(cod,eco,"natural") and not Life.seasonal_conception(haddock,eco,"natural"),"summer shelf breeding suspended")
 	var life=Life.new()
 	life.mutation_rate=1.0
 	var extreme:Dictionary={"hue":9.0,"size":-9.0,"speed":9.0,"boldness":9.0}
