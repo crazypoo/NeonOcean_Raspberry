@@ -17,6 +17,7 @@ var entity_revision:int=-1
 var entity_rows:Dictionary={}
 var entity_ids:=PackedStringArray()
 var entity_input:=PackedFloat64Array()
+var entity_ages:=PackedFloat64Array()
 var entity_changes:Dictionary={}
 
 func start(simulation) -> void:
@@ -56,22 +57,33 @@ func publish_entities() -> bool:
 		entity_revision=kernel.entity_reset()
 		entity_rows.clear()
 	entity_ids.resize(sim.creatures.size())
-	entity_input.resize(sim.creatures.size()*10)
-	for i in range(sim.creatures.size()):
-		var c:Dictionary=sim.creatures[i]
-		entity_ids[i]=str(c.uuid)
-		var k:=i*10
-		entity_input[k]=c.pos.x
-		entity_input[k+1]=c.pos.y
-		entity_input[k+2]=c.vel.x
-		entity_input[k+3]=c.vel.y
-		entity_input[k+4]=float(c.health)
-		entity_input[k+5]=float(c.energy)
-		entity_input[k+6]=float(c.stress)
-		entity_input[k+7]=float(c.satiety)
-		entity_input[k+8]=float(c.age_seconds)
-		entity_input[k+9]=float(c.get("companion_seconds",0.0))
-	var delta:Dictionary=kernel.entity_publish(entity_revision,entity_ids,entity_input)
+	var delta:Dictionary={}
+	if sim.resident_motion_enabled and sim.vitals_kernel==kernel and kernel.has_method("entity_publish_residents"):
+		entity_ages.resize(sim.creatures.size()*2)
+		for i in range(sim.creatures.size()):
+			var c:Dictionary=sim.creatures[i]
+			entity_ids[i]=str(c.uuid)
+			entity_ages[i*2]=float(c.age_seconds)
+			entity_ages[i*2+1]=float(c.get("companion_seconds",0.0))
+		delta=kernel.entity_publish_residents(entity_revision,entity_ids,entity_ages)
+	if delta.is_empty():
+		# Legacy or detached owner: only this path marshals all script fields.
+		entity_input.resize(sim.creatures.size()*10)
+		for i in range(sim.creatures.size()):
+			var c:Dictionary=sim.creatures[i]
+			entity_ids[i]=str(c.uuid)
+			var k:=i*10
+			entity_input[k]=c.pos.x
+			entity_input[k+1]=c.pos.y
+			entity_input[k+2]=c.vel.x
+			entity_input[k+3]=c.vel.y
+			entity_input[k+4]=float(c.health)
+			entity_input[k+5]=float(c.energy)
+			entity_input[k+6]=float(c.stress)
+			entity_input[k+7]=float(c.satiety)
+			entity_input[k+8]=float(c.age_seconds)
+			entity_input[k+9]=float(c.get("companion_seconds",0.0))
+		delta=kernel.entity_publish(entity_revision,entity_ids,entity_input)
 	if not consume_entity_delta(delta):
 		# Recover a failed consumer with a new full baseline next publication.
 		entity_revision=-1

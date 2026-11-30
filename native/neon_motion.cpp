@@ -66,6 +66,8 @@ protected:
         ClassDB::bind_method(D_METHOD("owner_clear"),&NeonMotionKernel::owner_clear);
         ClassDB::bind_method(D_METHOD("entity_reset"),&NeonMotionKernel::entity_reset);
         ClassDB::bind_method(D_METHOD("entity_publish","revision","ids","rows"),&NeonMotionKernel::entity_publish);
+        ClassDB::bind_method(D_METHOD("entity_publish_residents","revision","ids","ages"),&NeonMotionKernel::entity_publish_residents);
+        ClassDB::bind_method(D_METHOD("resident_numeric_checkpoint","ids"),&NeonMotionKernel::resident_numeric_checkpoint);
         ClassDB::bind_method(D_METHOD("stock_sync","opening"),&NeonMotionKernel::stock_sync);
         ClassDB::bind_method(D_METHOD("stock_commit","slot","expected","amount","add"),&NeonMotionKernel::stock_commit);
         ClassDB::bind_method(D_METHOD("stock_clear"),&NeonMotionKernel::stock_clear);
@@ -269,6 +271,29 @@ public:
     }
     void owner_clear(){identities.clear_owners();}
     int64_t entity_reset(){return publication.clear();}
+    PackedFloat64Array resident_numeric_checkpoint(const PackedStringArray &ids)const{
+        PackedFloat64Array out;
+        if(ids.size()>neon::capacity)return out;
+        std::array<std::string,neon::capacity> names{};
+        for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
+        out.resize(ids.size()*14);
+        if(!vitals.export_rows(names.data(),ids.size(),out.ptrw(),14))return PackedFloat64Array();
+        return out;
+    }
+    Dictionary entity_publish_residents(int64_t revision,const PackedStringArray &ids,const PackedFloat64Array &ages){
+        if(ids.size()>neon::capacity||ages.size()!=ids.size()*2)return Dictionary();
+        std::array<std::string,neon::capacity> names{};
+        std::array<double,neon::capacity*8> committed{};
+        for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
+        if(!vitals.export_rows(names.data(),ids.size(),committed.data(),8))return Dictionary();
+        PackedFloat64Array values;values.resize(ids.size()*10);
+        auto *out=values.ptrw();
+        for(int i=0;i<ids.size();++i){
+            std::copy_n(committed.begin()+i*8,8,out+i*10);
+            out[i*10+8]=ages[i*2];out[i*10+9]=ages[i*2+1];
+        }
+        return entity_publish(revision,ids,values);
+    }
     Dictionary entity_publish(int64_t revision,const PackedStringArray &ids,const PackedFloat64Array &rows){
         Dictionary out;
         if(ids.size()>neon::capacity||rows.size()!=ids.size()*neon::EntityPublication::width)return out;

@@ -1,6 +1,7 @@
 extends RefCounted
 ## JSON-safe explicit snapshot. Vector2 encoded as tagged arrays; RNG state as decimal string.
 const Life=preload("res://core/life_engine.gd")
+const Vitals=preload("res://core/vital_state.gd")
 const Health=preload("res://core/health_history.gd")
 const Geometry=preload("res://render/creature_geometry.gd")
 const WORLD_FIELDS := ["creatures","foods","elapsed","consumed","next_id","installed_specs","current"]
@@ -110,8 +111,46 @@ static func current_interaction_candidates(sim) -> Array:
 				if not rows.has(row):
 					rows.append(row)
 	return rows
+# Store native numerical rows in the existing canonical creature records.
+# Never serialize a parallel native-world copy or a runtime revision token.
+# Old callers can still modify read views, so validate equality before export.
+static func capture_native_numeric(sim,world:Dictionary) -> bool:
+	var kernel=sim.vitals_kernel
+	if kernel==null or not sim.resident_motion_enabled or not kernel.has_method("resident_numeric_checkpoint"):
+		return false
+	var ids:=PackedStringArray()
+	for c in sim.creatures:
+		ids.append(str(c.uuid))
+	var rows:PackedFloat64Array=kernel.resident_numeric_checkpoint(ids)
+	if rows.size()!=ids.size()*14:
+		return false
+	for i in range(ids.size()):
+		var c:Dictionary=sim.creatures[i]
+		var k:=i*14
+		if Vector2(rows[k],rows[k+1])!=c.pos or Vector2(rows[k+2],rows[k+3])!=c.vel:
+			return false
+		for j in range(Vitals.KEYS.size()):
+			if rows[k+4+j]!=float(c[Vitals.KEYS[j]]):
+				return false
+		for j in range(Vitals.PHYS_KEYS.size()):
+			if rows[k+8+j]!=float(c.get(Vitals.PHYS_KEYS[j],0.0)):
+				return false
+	for i in range(ids.size()):
+		var c:Dictionary=world.creatures[i]
+		var k:=i*14
+		c.pos=encode(Vector2(rows[k],rows[k+1]))
+		c.vel=encode(Vector2(rows[k+2],rows[k+3]))
+		for j in range(Vitals.KEYS.size()):
+			c[Vitals.KEYS[j]]=rows[k+4+j]
+		for j in range(Vitals.PHYS_KEYS.size()):
+			# Do not invent optional legacy fields on non-breathing species.
+			if c.has(Vitals.PHYS_KEYS[j]):
+				c[Vitals.PHYS_KEYS[j]]=rows[k+8+j]
+	return true
+
 static func capture(sim,scenes) -> Dictionary:
 	var world:=capture_fields(sim,WORLD_FIELDS)
+	capture_native_numeric(sim,world)
 	# Presentation metadata is derived at capture, never restored into simulation.
 	var visuals:Dictionary={}
 	var life_summaries:Dictionary={}

@@ -341,6 +341,25 @@ func verify_resident_state(sim) -> bool:
 			var same:Vector4=kernel.resident_ice(str(c.uuid),opening,opening.y)
 			if same!=opening:
 				return false
+	if expect_motion and kernel.has_method("resident_numeric_checkpoint"):
+		var ids:=PackedStringArray()
+		for c in sim.creatures:
+			ids.append(str(c.uuid))
+		var rows:PackedFloat64Array=kernel.resident_numeric_checkpoint(ids)
+		if rows.size()!=ids.size()*14:
+			return false
+		var keys=["air_seconds","air_recovery","digest","digest_mass","gut_waste","structural_mass"]
+		for i in range(sim.creatures.size()):
+			for j in range(keys.size()):
+				if rows[i*14+8+j]!=float(sim.creatures[i].get(keys[j],0.0)):
+					return false
+	if kernel.has_method("material_checkpoint"):
+		var ledger:PackedFloat64Array=kernel.material_checkpoint()
+		if ledger.size()!=sim.ecology.balance.material.KEYS.size():
+			return false
+		for i in range(ledger.size()):
+			if ledger[i]!=float(sim.ecology.balance.material.values[sim.ecology.balance.material.KEYS[i]]):
+				return false
 	return true
 
 func live_resident_case() -> bool:

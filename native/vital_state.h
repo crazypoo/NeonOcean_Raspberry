@@ -57,6 +57,20 @@ struct VitalState {
         if(!motion_read(id,expected,opening)||!valid_motion(next))return false;
         rows.at(id).motion=next;return true;
     }
+    // Export from committed rows, never import the presentation read view.
+    bool export_rows(const std::string *ids,int n,double *out,int width)const{
+        if(!ready||n<0||size_t(n)!=rows.size()||(width!=8&&width!=14))return false;
+        for(int i=0;i<n;++i){
+            auto it=rows.find(ids[i]);
+            if(it==rows.end()||!it->second.has_motion||(width==14&&!it->second.has_physiology))return false;
+            for(int j=0;j<i;++j)if(ids[j]==ids[i])return false;
+            const auto &r=it->second;
+            std::copy(r.motion.begin(),r.motion.end(),out+i*width);
+            std::copy(r.vital.begin(),r.vital.end(),out+i*width+4);
+            if(width==14)std::copy(r.physiology.begin(),r.physiology.end(),out+i*width+8);
+        }
+        return true;
+    }
     bool phys_read(const std::string &id,Physiology &out)const{
         if(!ready)return false;
         auto it=rows.find(id);

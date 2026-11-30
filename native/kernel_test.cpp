@@ -234,7 +234,11 @@ int main(){
   phys_next=phys_open;phys_next[0]=breath.debt;phys_next[1]=breath.recovery;
   assert(vital.phys_commit("first",phys_open,phys_next)&&!vital.phys_commit("first",phys_open,phys_next));
   assert(vital.phys_set("first",3,2,1.5)==1.5&&vital.phys_set("first",4,1,26)<0);
+  double exported[14]{};
+  assert(vital.export_rows(vital_ids,1,exported,14)&&exported[0]==10&&exported[4]==100&&exported[11]==1.5&&exported[13]==20);
+  assert(!vital.export_rows(vital_ids,2,exported,14));
   vital.phys_clear();assert(!vital.phys_read("first",phys_open)&&vital.commit("first",1,90,0,-1,0)==89);
+  assert(!vital.export_rows(vital_ids,1,exported,14)&&vital.export_rows(vital_ids,1,exported,8)&&exported[5]==89);
   for(int i=0;i<26;++i){auto v=desired(i,80,2,1,4);assert(std::isfinite(v.x)&&std::isfinite(v.y));}
   assert(desired(coral,80,2,1,4).x==0);
   std::puts("native scalar/SIMD kernel: PASS");
