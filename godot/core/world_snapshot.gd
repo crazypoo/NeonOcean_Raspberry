@@ -91,6 +91,7 @@ static func capture(sim,scenes) -> Dictionary:
 	var life:=capture_fields(sim.life,LIFE_FIELDS)
 	life.rng=str(sim.life.rng.state)
 	life.age_credit=sim.life.age_credit
+	life.reproduction_credit=sim.life.reproduction_credit
 	return {"regionalEnvironment":sim.ecology.habitat.state(),"bootstrap":sim.bootstrap_config.duplicate(true),"schemaVersion":1,"lifeProfileVersion":Life.PROFILE_VERSION,"archiveCandidates":archive_candidates(sim),"balance":sim.ecology.balance.state(),"foodWeb":{},"foodWebRevision":sim.ecology.FoodWeb.REVISION,"world":world,"life":life,"ecology":capture_fields(sim.ecology,ECO_FIELDS),"territory":capture_fields(sim.ecology.territory,TERRITORY_FIELDS),"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(sim.ecology.social.relations)},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
 
 static func has_fields(data: Dictionary,fields: Array) -> bool:
@@ -208,7 +209,7 @@ static func validate_life_extensions(row:Dictionary) -> bool:
 			var cp:int=name.unicode_at(i)
 			if cp<32 or (cp>=127 and cp<=159):
 				return false
-	for key in ["favorite","environment_risk"]:
+	for key in ["favorite","environment_risk","air_risk"]:
 		if row.has(key) and not row[key] is bool:
 			return false
 	for key in ["companion_seconds","reproductive_ready_at","age_at_death","age_at_removal"]:
@@ -225,6 +226,11 @@ static func validate_runtime_fields(w:Dictionary,l:Dictionary,e:Dictionary) -> b
 	for row in l.lineage.values():
 		if not row is Dictionary or not row.get("parents") is Array or not row.get("children") is Array or not validate_life_extensions(row):
 			return false
+	var favorite_count:=0
+	for row in l.lineage.values():
+		favorite_count+=int(bool(row.get("favorite",false)))
+	if favorite_count>100:
+		return false
 	var ids:Dictionary={}
 	for c in w.creatures:
 		if not c is Dictionary or not c.get("spec") is Dictionary or not c.get("genome") is Dictionary or not c.get("personality") is Dictionary or not c.get("parents") is Array:
@@ -378,6 +384,10 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 	apply_fields(sim.life,l,LIFE_FIELDS)
 	# Optional credit preserves the age of a partial tick across saves.
 	sim.life.age_credit=float(l.get("age_credit",sim.life.accumulator))
+	var reproductive:Variant=l.get("reproduction_credit",minf(sim.life.age_credit,sim.life.accumulator*Life.MAX_REPRODUCTION_SCALE))
+	if not finite_range(reproductive,0.0,sim.life.accumulator*Life.MAX_REPRODUCTION_SCALE+0.000001):
+		return false
+	sim.life.reproduction_credit=float(reproductive)
 	if profile_version==1:
 		for c in sim.creatures:
 			Life.migrate_legacy_age(c)
