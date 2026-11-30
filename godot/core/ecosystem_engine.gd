@@ -630,7 +630,7 @@ func update_water(sim) -> void:
 		else:
 			animals+=1
 			if sim.life.mode=="natural" and Balance.proxy_stock(c.spec).is_empty():
-				oxygen_demand+=clampf(Balance.metabolism(c)*sqrt(Balance.biomass(c))*0.5,0.005,0.12)
+				oxygen_demand+=clampf(Balance.metabolism(c)*sqrt(Balance.biomass(c))*0.5,0.005,0.12)*float(c.spec.get("physiology",{}).get("oxygenDemandFactor",1.0))
 	var decomposed := 0.0
 	for item in detritus:
 		var amount := minf(float(item.amount),0.4)
@@ -678,6 +678,8 @@ func update_water(sim) -> void:
 			sim.update_habitat_refuge(c,assessment)
 		if sim.life.mode!="natural" and not habitat.active() and mixing_policy=="strict":
 			components={"cold":maxf(0.0,20.0-temperature)*0.12,"heat":maxf(0.0,temperature-28.0)*0.12,"salinity":maxf(0.0,absf(salinity-35.0)-5.0)*0.1,"hypoxia":maxf(0.0,40.0-oxygen)*0.05,"water_quality":maxf(0.0,45.0-quality)*0.04}
+		if c.spec.get("physiology",{}).has("minimumOxygen"):
+			components["hypoxia"]=maxf(0.0,habitat.water_oxygen_min(c.spec)-local_oxygen)*0.05
 		if sim.life.mode=="natural" and habitat.active() and c.spec.id in ["coral","cold_water_coral","giant_clam"]:
 			components["acidification"]=maxf(0.0,7.8-habitat.ph_proxy(habitat.column.concentration_at(habitat.depth(c.pos.y),nutrients),quality))*0.2
 		var impact:=0.0
