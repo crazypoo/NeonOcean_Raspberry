@@ -191,7 +191,7 @@
       ]
     },
     "pilot_whale": {
-      "source": "https://www.fisheries.noaa.gov/species/long-finned-pilot-whale",
+      "source": "https://cd1-www.fisheries.noaa.gov/species/long-finned-pilot-whale/science",
       "group": [
         "atlantic_herring",
         "atlantic_mackerel",
@@ -433,7 +433,7 @@
       ]
     },
     "squid": {
-      "source": "https://ocean.si.edu/ocean-life/invertebrates/octopuses-squids-and-relatives",
+      "source": "https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/common-market-squid",
       "group": [
         "atlantic_herring",
         "atlantic_mackerel",
@@ -444,7 +444,7 @@
         "antarctic_krill"
       ],
       "exact": {},
-      "reason": "Representative squid consumes fish and crustaceans; actual size and habitat vary.",
+      "reason": "Market-squid fish and crustacean diet supports a representative squid food-category analogue, not an Antarctic or Atlantic species pairing.",
       "hold": "",
       "proxy": []
     },
@@ -481,13 +481,13 @@
       ]
     },
     "giant_pacific_octopus": {
-      "source": "https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/giant-pacific-octopus",
+      "source": "https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/cephalopods",
       "group": [
         "shrimp",
         "sea_snail"
       ],
       "exact": {},
-      "reason": "Benthic crustacean/mollusk category; exact shrimp or gastropod taxa not established.",
+      "reason": "General octopus feeding-category support for crustaceans and mollusks; specific shrimp and gastropod taxa not established.",
       "hold": "",
       "proxy": []
     },
@@ -892,12 +892,13 @@
     },
     "stoplight_parrotfish": {
       "source": "https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/stoplight-parrotfish/",
-      "group": [],
+      "group": [
+        "seaweed"
+      ],
       "exact": {},
-      "reason": "Algal grazing and benthic substrate context.",
-      "hold": "Free-water phytoplankton is not benthic biofilm; macroalgal proxy needs substrate context.",
+      "reason": "Algal grazing on reef surfaces supports generic seaweed as an algal-resource proxy; not whole kelp or suspended plankton.",
+      "hold": "Free-water phytoplankton and dinoflagellates are not equivalent to benthic biofilm.",
       "proxy": [
-        "seaweed",
         "phytoplankton",
         "marine_dinoflagellates"
       ]
@@ -916,8 +917,8 @@
     }
   },
   "counts": {
-    "group": 128,
+    "group": 129,
     "exact": 5,
-    "proxy": 120
+    "proxy": 119
   }
 }
