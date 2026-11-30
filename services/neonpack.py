@@ -15,9 +15,10 @@ MAX_JSON = 16 * 1024
 MAX_REGISTRY = 512 * 1024
 MAX_SPECIES = 64
 MAX_VERSIONS = 4
-ENGINE = (1, 5, 0)
-CAPABILITIES = {"revision":1,"packSchemas":[1],"maxArchive":MAX_PACK,"maxVersions":MAX_VERSIONS,
-                "features":["creature","scene","appearance","regionalHabitat","regionalFoodWeb","verifiedDigest","shadowedResources"]}
+ENGINE = (2, 0, 0)
+V2_FIELDS = frozenset(("lifecycle","reproduction","behavior","physiology"))
+CAPABILITIES = {"revision":1,"packSchemas":[1,2],"maxArchive":MAX_PACK,"maxVersions":MAX_VERSIONS,
+                "features":["creature","scene","appearance","regionalHabitat","regionalFoodWeb","authoredLifecycle","authoredReproduction","authoredBehavior","authoredDiveInterval","verifiedDigest","shadowedResources"]}
 from .scene_schema import validate_scene, PRESETS
 LEGACY_SHAPES = frozenset(("fish", "shark", "orca", "whale", "dolphin", "seal", "squid", "shrimp", "jelly"))
 BUILTINS = frozenset(["neon_fish","shark","orca","blue_whale","dolphin","seal","squid","shrimp","jellyfish","clownfish","seahorse","octopus","krill","crab","hermit_crab","sea_turtle","coral","sea_anemone","starfish","sea_snail","seaweed","phytoplankton","zooplankton","humpback_whale","pilot_whale","sperm_whale","giant_pacific_octopus","hawaiian_monk_seal","pacific_bluefin_tuna","japanese_spider_crab","atlantic_cod","atlantic_herring","north_atlantic_right_whale","atlantic_goliath_grouper","queen_conch","indian_ocean_humpback_dolphin","seychelles_anemonefish","seagrass","beluga","bowhead_whale","greenland_shark","arctic_cod","ringed_seal","ice_algae","leopard_seal","antarctic_silverfish","antarctic_krill","giant_squid","cold_water_coral","kelp","sea_otter","wolf_eel","american_lobster","dugong","west_indian_ocean_coelacanth","reef_manta_ray","whale_shark","narwhal","walrus","emperor_penguin","adelie_penguin","crabeater_seal","deep_sea_anglerfish","deep_sea_brittle_star","sea_cucumber","sea_urchin","garibaldi","california_sheephead","pacific_halibut","chum_salmon","pacific_sardine","black_rockfish","california_sea_lion","pacific_white_sided_dolphin","crown_of_thorns","giant_clam","atlantic_mackerel","haddock","european_hake","atlantic_bluefin_tuna","harbor_porpoise","gray_seal","queen_angelfish","stoplight_parrotfish","caribbean_spiny_lobster","atlantic_sea_scallop","powder_blue_tang","regal_angelfish","moorish_idol","humphead_wrasse","giant_trevally","indian_mackerel","longnose_butterflyfish","indian_ocean_bottlenose","tiger_shark","giant_tiger_prawn","shorthorn_sculpin","arctic_char","capelin","northern_shrimp","bearded_seal","harp_seal","hooded_seal","arctic_copepod","weddell_seal","southern_elephant_seal","chinstrap_penguin","gentoo_penguin","antarctic_toothfish","mackerel_icefish","crystal_krill","antarctic_squid","green_sea_turtle","hawksbill_turtle","oceanic_manta","moon_jelly","common_octopus","tube_worm","marine_diatoms","marine_dinoflagellates"])
@@ -92,9 +93,38 @@ def validate_trophic(spec):
         if role=="filter":
             require(set(stocks)<={"phyto","zoo","krill"},"invalid filter diet")
 
+def validate_v2_profiles(spec):
+    def exact(value, keys):
+        require(isinstance(value,dict) and set(value)==set(keys), "invalid V2 profile fields")
+    def number(v, lo, hi):
+        return type(v) in (int,float) and lo<=v<=hi
+    if "lifecycle" in spec:
+        p=spec["lifecycle"]
+        exact(p,("maturityDays","lifespanDays","gestationDays","interBirthDays"))
+        require(number(p["lifespanDays"],2,73050) and number(p["maturityDays"],0.25,p["lifespanDays"]*0.6), "invalid biological lifespan")
+        require(number(p["gestationDays"],0.01,p["lifespanDays"]*0.4) and number(p["interBirthDays"],p["gestationDays"],p["lifespanDays"]), "invalid biological reproduction timing")
+    if "reproduction" in spec:
+        p=spec["reproduction"]
+        exact(p,("kind","habitat","offspring","parentalCare","singleEpisode","protandry"))
+        require("lifecycle" in spec and p["kind"] in ("egg","live","bud","male_brood") and p["habitat"] in ("water","shore","ice","freshwater","deep"), "invalid reproduction policy")
+        require((p["kind"]=="bud")== (spec["shape"] in ("phyto","seaweed","coral","anemone")) and (p["kind"]=="male_brood")== (spec["shape"]=="seahorse"), "reproduction incompatible with shape")
+        require(p["habitat"]=="water" or p["kind"]=="egg", "non-water nursery requires eggs")
+        require(not p["protandry"] or (p["kind"]=="egg" and spec["shape"] in ("fish","clownfish")), "invalid protandry")
+        n=p["offspring"]
+        require(isinstance(n,list) and len(n)==2 and all(type(x) is int and 1<=x<=5 for x in n) and n[0]<=n[1], "invalid offspring count")
+        require(number(p["parentalCare"],0,1) and type(p["singleEpisode"]) is bool and type(p["protandry"]) is bool, "invalid parental policy")
+    if "behavior" in spec:
+        p=spec["behavior"]
+        exact(p,("aggression","territoriality"))
+        require(all(number(x,0,1) for x in p.values()), "invalid behavior profile")
+    if "physiology" in spec:
+        p=spec["physiology"]
+        exact(p,("diveSeconds",))
+        require(spec["shape"] in ("orca","whale","dolphin","seal","turtle","humpback","pilot","sperm") and number(p["diveSeconds"],10,600), "invalid air-breather dive interval")
+
 def validate_spec(spec, expected):
     required={"id", "shape", "color", "scale", "speed", "food", "count", "school", "min_y", "max_y"}
-    require(isinstance(spec,dict) and required<=set(spec)<=required|{"displayName","appearance","habitat","trophic"}, "unsupported creature fields")
+    require(isinstance(spec,dict) and required<=set(spec)<=required|{"displayName","appearance","habitat","trophic"}|V2_FIELDS, "unsupported creature fields")
     if "displayName" in spec:
         name=spec["displayName"]
         require(isinstance(name,str) and 1<=len(name)<=60 and name.strip()==name and all(ch.isprintable() for ch in name),"invalid display name")
@@ -122,6 +152,7 @@ def validate_spec(spec, expected):
             "invalid food")
     if "trophic" in spec:
         validate_trophic(spec)
+    validate_v2_profiles(spec)
     return spec
 
 
@@ -174,13 +205,14 @@ def verify_pack(path, public_key, creator_public_key=None):
         require(isinstance(manifest, dict) and set(manifest) == {
             "schemaVersion", "packageType", "speciesId", "packageVersion",
             "minEngineVersion", "dependencies", "files"}, "invalid manifest")
-        require(type(manifest["schemaVersion"]) is int and manifest["schemaVersion"] == 1
+        require(type(manifest["schemaVersion"]) is int and manifest["schemaVersion"] in (1,2)
                 and manifest["packageType"] in ("creature","scene"), "unsupported package type/schema")
         sid = manifest["speciesId"]
         is_scene = manifest["packageType"] == "scene"
         require(species_id(sid) and sid not in (PRESETS if is_scene else BUILTINS), "reserved resource")
         version(manifest["packageVersion"])
         require(version(manifest["minEngineVersion"]) <= ENGINE, "engine incompatible")
+        require(manifest["schemaVersion"]==1 or version(manifest["minEngineVersion"]) >= (2,0,0), "V2 requires engine 2.0.0")
         deps = manifest["dependencies"]
         require(isinstance(deps, dict) and len(deps) <= 16, "invalid dependencies")
         for dep, minimum in deps.items():
@@ -197,6 +229,7 @@ def verify_pack(path, public_key, creator_public_key=None):
             require(all(name in BUILTINS or name in deps for name,count in spec["population"].items() if count>0), "scene population dependency not declared")
         else:
             spec = validate_spec(strict_json(payload), sid)
+            require(not (V2_FIELDS & set(spec)) or manifest["schemaVersion"]==2, "authored profiles require V2")
             if "trophic" in spec:
                 require(version(manifest["minEngineVersion"]) >= (1,5,0), "regional food web requires engine 1.5.0")
                 require(all(x in BUILTINS or x in deps for x in spec["trophic"]["prey"]),"custom prey dependency not declared")
