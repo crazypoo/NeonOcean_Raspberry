@@ -104,7 +104,7 @@ static func current_interaction_candidates(sim) -> Array:
 			var b:Dictionary=sim.creatures[j]
 			if float(a.health)<=0.0 or float(b.health)<=0.0 or not sim.ecology.runtime_region_pair(a.spec,b.spec):
 				continue
-			var kind:String=sim.ecology.FoodWeb.interaction(a.spec.id,b.spec.id)
+			var kind:String=sim.ecology.FoodWeb.interaction_specs(a.spec,b.spec)
 			if (kind in ["mutualism","cleaning"] and sim.ecology.symbiosis_enabled) or (kind=="competition" and sim.ecology.territory_enabled and sim.life.competition>0 and (sim.life.mode!="natural" or sim.ecology.balance.resource_conflict(a.spec,b.spec))):
 				var pair:Array=[a.spec.id,b.spec.id]
 				pair.sort()
