@@ -77,14 +77,14 @@ class Scenes:
             return self.bootstrap.command(cmd)
         if self.bootstrap is not None and self.bootstrap.status()["state"]!="running" and op not in ("list","get","export","population_catalog","population_list"):
             raise ValueError("initialize world first")
-        if op in ("population_catalog","population_list","population_add","population_remove","population_policy","population_receipt"):
+        if op in ("population_catalog","population_list","population_add","population_remove","population_policy","population_companion","population_receipt"):
             import re
             import uuid
             expected = {"population_catalog":{"op"}, "population_list":{"op","speciesId"},
                         "population_add":{"op","speciesId","request","revision","count"},
                         "population_remove":{"op","speciesId","request","revision","uuid"},
-                        "population_policy":{"op","policy","request","revision"}, "population_receipt":{"op","request","worldId","worldEpoch"}}[op]
-            mutation=op in ("population_add","population_remove","population_policy")
+                        "population_policy":{"op","policy","request","revision"}, "population_companion":{"op","speciesId","uuid","name","favorite","protected","request","revision"}, "population_receipt":{"op","request","worldId","worldEpoch"}}[op]
+            mutation=op in ("population_add","population_remove","population_policy","population_companion")
             context=self.worlds.context() if self.worlds is not None else None
             if context is not None and mutation:
                 if not {"worldId","worldEpoch"}<=set(cmd):
@@ -110,6 +110,10 @@ class Scenes:
                     cmd[field] = cmd[field].lower()
             if "revision" in cmd and (type(cmd["revision"]) is not int or not 0<=cmd["revision"]<2147483647):
                 raise ValueError("population revision")
+            if op=="population_companion":
+                name=cmd["name"]
+                if not isinstance(name,str) or len(name)>32 or name!=name.strip() or any(ord(ch)<32 or 127<=ord(ch)<=159 for ch in name) or type(cmd["favorite"]) is not bool or type(cmd["protected"]) is not bool:
+                    raise ValueError("companion fields")
             if op=="population_policy" and cmd["policy"] not in ("strict","free","fantasy"):
                 raise ValueError("habitat policy")
             if "count" in cmd and (type(cmd["count"]) is not int or not 1<=cmd["count"]<=12):
