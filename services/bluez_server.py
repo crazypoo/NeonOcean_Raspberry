@@ -9,6 +9,7 @@ import threading
 import subprocess
 from .lan import LAN
 from .liveview_router import create_live_service, request_media_reset, media_idle
+from .liveview_evidence import EvidenceSampler
 from .liveview_wire import LiveWireError
 from pathlib import Path
 from .binding import Binding, identity
@@ -393,6 +394,7 @@ class Application(dbus.service.Object):
         self.live_test=create_live_service(self.live_authorized)
         self.live_reset_marker=Path(runtime)/"liveview-reset"
         self.live_reset_pending=False
+        self.live_evidence=EvidenceSampler(runtime) if os.getenv("NEONOCEAN_LIVE_EVIDENCE")=="1" else None
         service=Service(self.bus,8,LAN_SERVICE)
         self.services.append(service)
         self.chars.append(Characteristic(self,0,LAN_TICKET,["read","encrypt-read"],"lan_ticket",service))
@@ -421,6 +423,11 @@ class Application(dbus.service.Object):
         if self.live_reset_pending and media_idle(self.live_test):
             self.live_reset_pending=False
             logging.info("LIVEVIEW media reset complete")
+        if self.live_evidence is not None:
+            try:
+                self.live_evidence.tick(self.live_test)
+            except Exception as exc:
+                logging.warning("LIVEVIEW evidence sampling failed type=%s",type(exc).__name__)
         return True
 
     def live_authorized(self,token,key):
