@@ -1426,9 +1426,7 @@
       "juvenilePrey": [
         "zooplankton",
         "arctic_copepod",
-        "krill",
-        "antarctic_krill",
-        "crystal_krill"
+        "krill"
       ],
       "subadultStocks": [
         "zoo",
@@ -1738,9 +1736,7 @@
       "juvenilePrey": [
         "zooplankton",
         "arctic_copepod",
-        "krill",
-        "antarctic_krill",
-        "crystal_krill"
+        "krill"
       ],
       "subadultStocks": [
         "zoo",
@@ -2206,7 +2202,6 @@
       ],
       "juvenilePrey": [
         "sea_snail",
-        "queen_conch",
         "atlantic_sea_scallop",
         "crab",
         "hermit_crab"
@@ -2215,7 +2210,6 @@
         "benthos"
       ],
       "subadultExtraPrey": [
-        "giant_clam",
         "japanese_spider_crab",
         "american_lobster",
         "caribbean_spiny_lobster"
@@ -2420,10 +2414,7 @@
       ],
       "juvenilePrey": [
         "zooplankton",
-        "arctic_copepod",
-        "krill",
-        "antarctic_krill",
-        "crystal_krill"
+        "krill"
       ],
       "subadultStocks": [
         "zoo",
@@ -2461,10 +2452,7 @@
       ],
       "juvenilePrey": [
         "zooplankton",
-        "arctic_copepod",
-        "krill",
-        "antarctic_krill",
-        "crystal_krill"
+        "krill"
       ],
       "subadultStocks": [
         "zoo",
@@ -2557,7 +2545,6 @@
       ],
       "juvenilePrey": [
         "sea_snail",
-        "queen_conch",
         "atlantic_sea_scallop",
         "crab",
         "hermit_crab"
@@ -2566,7 +2553,6 @@
         "benthos"
       ],
       "subadultExtraPrey": [
-        "giant_clam",
         "japanese_spider_crab",
         "american_lobster",
         "caribbean_spiny_lobster"
@@ -5179,10 +5165,7 @@
       ],
       "juvenilePrey": [
         "zooplankton",
-        "arctic_copepod",
-        "krill",
-        "antarctic_krill",
-        "crystal_krill"
+        "krill"
       ],
       "subadultStocks": [
         "zoo",
