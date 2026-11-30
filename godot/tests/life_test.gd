@@ -80,7 +80,20 @@ func sexual_case(sid: String, kind: String) -> void:
 		check(child.stage=="adult","growth transition "+sid)
 	check(sim.life.mutations==expected,"mutation count "+sid)
 
+func close_kin_case() -> void:
+	var life=Life.new()
+	life.lineage={"p1":{"parents":["g1","g2"]},"p2":{"parents":["g1","g2"]},"other":{"parents":["g3","g4"]}}
+	var a:Dictionary={"uuid":"a","parents":["p1"]}
+	var cousin:Dictionary={"uuid":"b","parents":["p2"]}
+	var unrelated_individual:Dictionary={"uuid":"c","parents":["other"]}
+	check(not life.unrelated(a,cousin),"known first cousins blocked")
+	check(not life.unrelated(a,{"uuid":"g1","parents":[]}),"grandparent blocked")
+	check(not life.unrelated(a,{"uuid":"p2","parents":["g1","g2"]}),"aunt or uncle blocked")
+	check(not life.unrelated(a,a),"self pairing blocked")
+	check(life.unrelated(a,unrelated_individual),"separate known ancestry allowed")
+
 func _initialize() -> void:
+	close_kin_case()
 	var sim = Sim.new()
 	check(sim.setup(27),"setup")
 	var ids: Dictionary = {}
