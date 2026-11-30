@@ -33,8 +33,14 @@ def encoder_caps(encoder,width,height,fps,kbps,level=None):
         raise ValueError("H264 level insufficient")
     if encoder=="v4l2" and level!=default_level(width,height,fps,kbps):
         raise ValueError("unqualified hardware level")
-    return (encoder_description(encoder,fps,kbps),
-            f"video/x-h264,profile=(string)constrained-baseline,level=(string){level}")
+    # Level 3.1 is a V4L2 driver startup requirement, not an x264
+    # requirement. Let x264 select a valid level from downstream caps
+    # as in the working pre-PERF-016 software path. The parser checks the
+    # actual level against the negotiated ceiling before sending.
+    caps="video/x-h264,profile=(string)constrained-baseline"
+    if encoder=="v4l2":
+        caps+=f",level=(string){level}"
+    return encoder_description(encoder,fps,kbps),caps
 
 def pipeline_description(encoder,width,height,fps,kbps,pt,level=None):
     # GStreamer >=1.20: latest raw frame wins, never discard encoded delta frames.
