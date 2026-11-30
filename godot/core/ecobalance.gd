@@ -17,6 +17,17 @@ const PROFILES := {
 	"humpback":[50.0,0.9,3,-2,28],"sperm":[48.0,1.0,4,2,28]
 }
 # Optional species have independent approximate ecological profiles.
+const REPRESENTATIVE_IDS=["neon_fish","shark","dolphin","seal","squid","shrimp","jellyfish","clownfish","seahorse","octopus","krill","crab","hermit_crab","sea_turtle","coral","sea_anemone","starfish","sea_snail","seaweed","phytoplankton","zooplankton","pilot_whale","marine_diatoms","marine_dinoflagellates","ice_algae"]
+# Initial 24 IDs previously selected these game profiles by render shape.
+# Pin their existing parameters to identity, without claiming measured tolerances.
+const BASE_SPECIES_PROFILES={
+	"neon_fish":PROFILES.fish,"shark":PROFILES.shark,"orca":PROFILES.orca,"blue_whale":PROFILES.whale,
+	"dolphin":PROFILES.dolphin,"seal":PROFILES.seal,"squid":PROFILES.squid,"shrimp":PROFILES.shrimp,
+	"jellyfish":PROFILES.jelly,"clownfish":PROFILES.clownfish,"seahorse":PROFILES.seahorse,"octopus":PROFILES.octopus,
+	"krill":PROFILES.krill,"crab":PROFILES.crab,"hermit_crab":PROFILES.hermit,"sea_turtle":PROFILES.turtle,
+	"coral":PROFILES.coral,"sea_anemone":PROFILES.anemone,"starfish":PROFILES.starfish,"sea_snail":PROFILES.snail,
+	"seaweed":PROFILES.seaweed,"humpback_whale":PROFILES.humpback,"pilot_whale":PROFILES.pilot,"sperm_whale":PROFILES.sperm
+}
 const REGIONAL_PROFILES := {
 	"giant_pacific_octopus":[6,1,4,5,16],
 	"hawaiian_monk_seal":[12,1.1,4,19,29],
@@ -259,9 +270,9 @@ static func profile(c: Dictionary) -> Array:
 		return [0.1,0.5,1,-2,30] # representative functional group, not a specific taxon
 	if c.spec.id=="zooplankton":
 		return [0.2,1.3,2,-2,30]
-	var base:Array=REGIONAL_PROFILES.get(c.spec.id,PROFILES.get(c.spec.shape,PROFILES["fish"]))
+	var base:Array=REGIONAL_PROFILES.get(c.spec.id,BASE_SPECIES_PROFILES.get(c.spec.id,PROFILES.get(c.spec.shape,PROFILES["fish"])))
 	var declared:Variant=c.spec.get("habitat")
-	if not REGIONAL_PROFILES.has(c.spec.id) and declared is Dictionary and declared.get("temperatureC") is Array and declared.temperatureC.size()==2:
+	if not FoodWeb.DIET.has(c.spec.id) and declared is Dictionary and declared.get("temperatureC") is Array and declared.temperatureC.size()==2:
 		base=base.duplicate()
 		base[3]=float(declared.temperatureC[0])
 		base[4]=float(declared.temperatureC[1])
@@ -284,17 +295,28 @@ static func acclimation_step(c:Dictionary,temp:float,oxygen:float,quality:float,
 	var p:=profile(c)
 	if policy!="strict" and FoodWeb.DIET.has(str(c.spec.id)) and oxygen>=45.0 and quality>=50.0 and float(c.health)>=65.0 and float(c.satiety)>=55.0:
 		var width:=float(p[4])-float(p[3])
-		var limit:=minf(ACCLIMATION_MAX,maxf(0.0,width*0.1))
+		var limit:=minf(ACCLIMATION_MAX,maxf(0.0,width*0.1))*acclimation_capacity(c)
 		var deviation:=temp-clampf(temp,float(p[3]),float(p[4]))
 		# Extreme mismatch does not cause adaptation; the normal stress remains.
 		if absf(deviation)<=3.0:
 			target=clampf(deviation,-limit,limit)
 	var current:=thermal_offset(c)
-	c.thermal_acclimation=move_toward(current,target,ACCLIMATION_MAX*clampf(dt,0.0,10.0)/ACCLIMATION_SECONDS)
+	var next:=move_toward(current,target,ACCLIMATION_MAX*clampf(dt,0.0,10.0)/ACCLIMATION_SECONDS)
+	c.thermal_acclimation=next
+	if absf(next)>absf(current):
+		var cost:=absf(next-current)
+		c.energy=maxf(0.0,float(c.get("energy",90.0))-cost*2.0)
+		c.satiety=maxf(0.0,float(c.satiety)-cost)
+		Health.injury(c,"acclimation",cost*0.1,1.0)
+
+static func acclimation_capacity(c:Dictionary) -> float:
+	var stage_factor:=0.5 if c.get("stage","adult") in ["juvenile","elder"] else 1.0
+	var taxon_factor:=0.6 if c.spec.shape in ["coral","anemone","phyto","seaweed"] else 1.0
+	return stage_factor*taxon_factor
 
 static func thermal_bounds(c:Dictionary,policy:String) -> Array:
 	var p:=profile(c)
-	var limit:=minf(ACCLIMATION_MAX,maxf(0.0,(float(p[4])-float(p[3]))*0.1))
+	var limit:=minf(ACCLIMATION_MAX,maxf(0.0,(float(p[4])-float(p[3]))*0.1))*acclimation_capacity(c)
 	var offset:=clampf(thermal_offset(c),-limit,limit) if policy!="strict" and FoodWeb.DIET.has(str(c.spec.id)) else 0.0
 	return [float(p[3])+minf(0.0,offset),float(p[4])+maxf(0.0,offset)]
 
@@ -536,7 +558,7 @@ func step(sim,eco) -> void:
 		if shape in ["orca","shark","dolphin","seal","pilot","sperm","squid","octopus","crab","starfish"]:
 			demand*=0.55
 		if float(c.satiety)<88.0 and demand>0.0:
-			var options: Array=stock_options(c.spec)
+			var options: Array=individual_stock_options(c)
 			for key in options:
 				feed(c,forage(key,demand/float(options.size())),false,eco)
 		var usage:=metabolism(c)*10.0*sqrt(biomass(c))
@@ -681,6 +703,12 @@ func restore(d: Dictionary) -> bool:
 	hazard_until=float(until)
 	hazard_count=int(count)
 	return true
+
+static func individual_stock_options(c:Dictionary) -> Array:
+	# Simplified juvenile green turtle mixed diet; no new visible prey edges.
+	if c.spec.id=="green_sea_turtle" and c.stage=="juvenile":
+		return ["seaweed","zoo","benthos"]
+	return stock_options(c.spec)
 
 static func stock_options(spec:Dictionary) -> Array:
 	var t:Variant=spec.get("trophic")
