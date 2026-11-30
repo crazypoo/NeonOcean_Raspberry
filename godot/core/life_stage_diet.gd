@@ -370,6 +370,7 @@ const SUBADULT_STOCKS={
 	"marine_dinoflagellates":[]
 }
 const SUBADULT_EXTRA_PREY={
+	"green_sea_turtle":[],
 	"atlantic_bluefin_tuna":["atlantic_herring","atlantic_mackerel","capelin"],
 	"pacific_bluefin_tuna":["pacific_sardine","capelin"],
 	"atlantic_cod":["capelin"],

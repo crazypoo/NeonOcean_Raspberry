@@ -68,6 +68,7 @@ class LifeModelAuditTests(unittest.TestCase):
         sub_extra=string_arrays(self.stage,"const SUBADULT_EXTRA_PREY","const MILK_DAYS")
         self.assertEqual(set(juvenile),set(juvenile_stocks))
         self.assertEqual(set(juvenile),set(sub_stocks))
+        self.assertEqual(set(juvenile),set(sub_extra))
         self.assertEqual(set(juvenile),set(entries))
         self.assertEqual(sum(r["stageDietEvidence"]=="source_context" for r in entries.values()),16)
         self.assertEqual(sum(r["stageDietEvidence"]=="functional_proxy" for r in entries.values()),104)
