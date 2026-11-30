@@ -13,6 +13,7 @@ from .liveview_diagnostics import media_error_details, media_caps_snapshot, medi
 from .liveview_capture import LatestFrame, profile, pipeline_description, shared_peer_description
 from .liveview_shared import SharedPeerCapture
 from .liveview_feedback import Feedback, offered_feedback
+from .liveview_budget import MediaBudget, reduced_fps
 
 class LiveTestService:
     def __init__(self, authorize, clock=time.monotonic, shared=None, qualification=None):
@@ -27,6 +28,7 @@ class LiveTestService:
         self.capture_enabled=os.getenv("NEONOCEAN_LIVE_CAPTURE")=="1" and bool(self.runtime)
         self.v4l2_available=False
         self.shared=shared
+        self.budget=shared.budget if shared is not None else MediaBudget(self.runtime,clock)
         self.qualification=qualification if qualification is not None else EncoderQualification(probe,clock)
         self.retiring=None
         if os.getenv("NEONOCEAN_LIVE_TEST")!="1":
@@ -58,7 +60,8 @@ class LiveTestService:
                 "v4l2Available":self.v4l2_available,"encoderProbe":True,
                 "mediaBusy":self.peer is not None or self.retiring is not None or self.qualification.busy(),
                 "v4l2Qualification":{q:self.qualification.status(q)["state"] for q in ("low","standard")},
-                "captureProfiles":["low","standard"] if self.v4l2_available else ["low"]}
+                "captureProfiles":["low","standard"] if self.v4l2_available else ["low"],
+                "mediaBudget":self.budget.snapshot(),"playerAvailable":self.reason is None and self.capture_enabled}
 
     def close(self,reason="stopped"):
         peer,self.peer=self.peer,None
@@ -156,6 +159,8 @@ class LiveTestService:
             if p.get("capture") is not None:
                 q=p["capture"].sub.snapshot()
                 out.update(peerQueueDepth=q["queued"],peerQueueDrops=q["dropped"],peerWaitingForIDR=q["waitingForIDR"])
+        if p.get("source")=="aquarium":
+            out["mediaBudget"]=self.budget.snapshot()
         if p.get("feedback") is not None:
             out["rtcp"]=p["feedback"].snapshot()
             out["rtcpFeedbackOffered"]=p.get("feedbackOffered",[])
@@ -172,10 +177,14 @@ class LiveTestService:
 
     def tick(self):
         p=self.peer
+        if self.shared is None and self.capture_enabled:
+            self.budget.sample(bool(p and p.get("source")=="aquarium"))
         if p is not None:
             try:
                 if self.clock()>=p["deadline"] or not self.authorize(p["token"],p["identity"]):
                     self.close("lease_or_authorization")
+                elif p.get("source")=="aquarium" and self.budget.tier==2:
+                    self.close("live_media_budget_paused")
                 elif self.shared is not None and p.get("sharedReserved") and self.shared.fault:
                     self.close(self.shared.fault)
                 else:
@@ -206,6 +215,15 @@ class LiveTestService:
                                 self.close("live_transport_timeout")
                                 return True
                         if c is not None:
+                            if self.shared is None and self.budget.tier==1:
+                                rate=reduced_fps(c.width,c.fps)
+                                if rate<c.fps:
+                                    c.fps=rate
+                                    c.last_renew=0
+                                    logging.info("LIVEVIEW media budget lowered fps=%d",rate)
+                                if p["encoder"]=="software" and p["kbps"]>200:
+                                    p["pipeline"].get_by_name("videoencoder").set_property("bitrate",200)
+                                    p["kbps"]=200
                             c.renew()
                             if p.get("mediaStarted"):
                                 fault=p["progress"].fault(self.diagnostics(p).get("iceConnection") in ("connected","completed"))
@@ -292,7 +310,7 @@ class LiveTestService:
                 enc=p["pipeline"].get_by_name("videoencoder")
                 enc.set_property("bitrate",kbps)
                 p["kbps"]=int(enc.get_property("bitrate"))
-            c.fps=fps
+            c.fps=reduced_fps(c.width,fps) if self.budget.tier==1 else fps
             c.last_renew=0
             c.renew()
         if op=="ice":
@@ -326,6 +344,8 @@ class LiveTestService:
         if source=="aquarium":
             if not self.capture_enabled:
                 raise LiveWireError("live_capture_disabled")
+            if self.budget.tier==2:
+                raise LiveWireError("live_media_budget_paused")
             if requested=="v4l2" and not self.v4l2_available:
                 raise LiveWireError("live_v4l2_unavailable")
             qualified=self.qualification.status(quality)["state"]=="verified"
