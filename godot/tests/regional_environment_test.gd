@@ -32,6 +32,12 @@ func test_acclimation() -> void:
 	for i in range(8640):
 		Balance.acclimation_step(c,30.0,80.0,90.0,"fantasy",10.0)
 	check(is_zero_approx(float(c.thermal_acclimation)),"signed custom constraints unchanged")
+	var juvenile:Dictionary={"spec":sim.population_definitions()["clownfish"],"stage":"juvenile","health":100.0,"satiety":90.0,"energy":90.0}
+	for i in range(8640):
+		Balance.acclimation_step(juvenile,32.0,80.0,90.0,"free",10.0)
+	check(is_equal_approx(float(juvenile.thermal_acclimation),0.45),"juvenile tolerance capacity reduced")
+	check(juvenile.energy<90.0 and juvenile.satiety<90.0,"acclimation has nutrition cost")
+	check(is_equal_approx(float(Balance.thermal_bounds(juvenile,"strict")[1]),31.0),"strict tolerance unaffected")
 func _initialize() -> void:
 	test_acclimation()
 	var cat=Catalog.new()
