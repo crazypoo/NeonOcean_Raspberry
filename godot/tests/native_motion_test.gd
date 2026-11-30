@@ -446,8 +446,10 @@ func lifecycle_resource_case() -> bool:
 	balance.feed(a,8.0,true,sim.ecology)
 	balance.feed(b,8.0,true,sim.ecology)
 	var parents:Array=[a.uuid,b.uuid]
-	var child:Dictionary=sim.spawn_child(spec,a.pos,parents,a.genome,1)
+	var child:Dictionary=sim.spawn_child(spec,a.pos,parents,a.genome,1,"Hello!")
 	if child.is_empty() or sim.life.births!=1 or not sim.life.lineage[a.uuid].children.has(child.uuid) or not sim.life.lineage[b.uuid].children.has(child.uuid):
+		return false
+	if sim.life.events.is_empty() or sim.life.events[-1].type!="creature.life.birth" or sim.life.events[-1].uuid!=child.uuid:
 		return false
 	if sim.vitals_kernel.vitals_commit(str(child.uuid),0,float(child.health),0,0.0,0.0)!=float(child.health) or not material_conserved(sim):
 		return false

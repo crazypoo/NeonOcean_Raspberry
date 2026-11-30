@@ -593,14 +593,18 @@ func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, gener
 	if publish:
 		commit_registration(c)
 
-func commit_registration(c:Dictionary) -> void:
+func registration_row(c:Dictionary) -> Dictionary:
+	return {"uuid":c.uuid, "species_id":c.spec.id, "parents":c.parents.duplicate(), "children":[], "generation":c.generation, "born_at":clock if not c.parents.is_empty() else null, "sex":c.sex, "genome":c.genome.duplicate(true), "death_at":null}
+
+func commit_registration(c:Dictionary,graph_committed:bool=false) -> void:
 	var uid:String=c.uuid
 	var parents:Array=c.parents
 	var child:bool=not parents.is_empty()
-	lineage[uid] = {"uuid":uid, "species_id":c.spec.id, "parents":parents.duplicate(), "children":[], "generation":c.generation, "born_at":clock if child else null, "sex":c.sex, "genome":c.genome.duplicate(true), "death_at":null}
-	for parent in parents:
-		if lineage.has(parent):
-			lineage[parent].children.append(uid)
+	if not graph_committed:
+		lineage[uid]=registration_row(c)
+		for parent in parents:
+			if lineage.has(parent):
+				lineage[parent].children.append(uid)
 	if child:
 		births += 1
 		if c.genome.mutated:
@@ -617,16 +621,24 @@ func reserved_count() -> int:
 func available(sim) -> int:
 	return maxi(0, mini(sim.MAX_VISIBLE_CREATURES - sim.creatures.size() - reserved_count(), MAX_LINEAGE - lineage.size() - reserved_count()))
 
-func emit(sim, kind: String, c: Dictionary, label: String, extra: Dictionary = {}) -> void:
+func prepare_event(kind:String,c:Dictionary,label:String,extra:Dictionary={}) -> Dictionary:
 	var event := {"type":kind, "id":c.id, "uuid":c.uuid, "position":c.pos, "text":label, "life_time":clock}
-	event.merge(extra, true)
-	event_sequence+=1
-	# Sequence is assigned by the sole ecology writer after merging payload.
-	event.sequence=event_sequence
-	events.append(event.duplicate(true))
-	if events.size()>MAX_EVENTS:
-		events.pop_front()
+	event.merge(extra,true)
+	event.sequence=event_sequence+1
+	return event
+
+func publish_event(sim,event:Dictionary,graph_committed:bool=false) -> void:
+	if event.is_empty():
+		return
+	event_sequence=int(event.sequence)
+	if not graph_committed:
+		events.append(event.duplicate(true))
+		if events.size()>MAX_EVENTS:
+			events.pop_front()
 	sim.ocean_event.emit(event)
+
+func emit(sim, kind: String, c: Dictionary, label: String, extra: Dictionary = {}) -> void:
+	publish_event(sim,prepare_event(kind,c,label,extra))
 
 # Upgrade policy-only fields without remapping biological age or identities.
 func reconcile_reproductive_policy(sim) -> void:
@@ -806,15 +818,27 @@ func tick(sim, dt: float) -> void:
 func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0) -> void:
 	if lineage.has(c.uuid) and lineage[c.uuid].death_at!=null:
 		return
-	lineage[c.uuid].death_at=clock
-	lineage[c.uuid].death_cause=cause
-	lineage[c.uuid].age_at_death=float(c.age_seconds)
-	lineage[c.uuid].companion_seconds=float(c.get("companion_seconds",0.0))
+	var row:Dictionary=lineage[c.uuid].duplicate(true)
+	row.death_at=clock
+	row.death_cause=cause
+	row.age_at_death=float(c.age_seconds)
+	row.companion_seconds=float(c.get("companion_seconds",0.0))
 	if c.has("health_history"):
-		lineage[c.uuid].health_history=c.health_history.duplicate(true)
+		row.health_history=c.health_history.duplicate(true)
+	var event:=prepare_event("creature.life.death",c,"RIP",{"cause":cause})
+	var body:=maxf(0.0,Balance.structural_mass(c)-clampf(captured_mass,0.0,Balance.structural_mass(c))) if mode=="natural" else 0.0
+	var full:bool=sim.ecology.balance.native_death_graph(sim,c,body,mode!="natural",row,event)
 	deaths+=1
 	sim.ecology.balance.body_shadow.add("deaths",Balance.structural_mass(c))
-	var body:=maxf(0.0,Balance.structural_mass(c)-clampf(captured_mass,0.0,Balance.structural_mass(c))) if mode=="natural" else 0.0
+	if full:
+		if mode=="natural":
+			sim.ecology.balance.record_death(c,cause)
+			sim.ecology.balance.body_shadow.add("carcassTransfer",body)
+		else:
+			sim.ecology.balance.body_shadow.add("explicitDeathExport",Balance.structural_mass(c))
+		publish_event(sim,event,true)
+		return
+	lineage[c.uuid]=row
 	var native_reserves:float=sim.ecology.balance.native_death_remove(sim,c,body,mode!="natural")
 	if native_reserves<0.0:
 		sim.commit_native_member(str(c.uuid),false)
@@ -835,7 +859,7 @@ func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0) -> 
 	if native_reserves<0.0:
 		sim.remove_native_vitals(str(c.uuid))
 	# No death notification before the resource/identity commit and carcass.
-	emit(sim,"creature.life.death",c,"RIP",{"cause":cause})
+	publish_event(sim,event)
 
 func death_reason(c: Dictionary,old: bool,eco) -> String:
 	if float(c.health)<=0.0 and bool(c.get("fatal_air_deprivation",false)):
@@ -1231,10 +1255,9 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			if sim.creatures.size()>=sim.MAX_VISIBLE_CREATURES or lineage.size()>=MAX_LINEAGE:
 				break
 			var genes := inherit(brood.genome_a,brood.genome_b,brood.spec)
-			var child: Dictionary = sim.spawn_child(brood.spec,brood.pos,brood.parents,genes,int(brood.generation))
+			var child: Dictionary = sim.spawn_child(brood.spec,brood.pos,brood.parents,genes,int(brood.generation),"Hello!" if brood.kind in ["live","male_brood"] else "Hatch!")
 			if not child.is_empty():
 				delivered+=1
-				emit(sim,"creature.life.birth",child,"Hello!" if brood.kind in ["live","male_brood"] else "Hatch!",{"parents":child.parents})
 				if genes.mutated:
 					emit(sim,"creature.life.mutation",child,"Rare!")
 		# Do not discard reserved offspring on an unexpected capacity failure.

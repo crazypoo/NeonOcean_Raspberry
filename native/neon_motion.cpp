@@ -8,6 +8,8 @@
 #include "material_state.h"
 #include "material_transactions.h"
 #include "lifecycle_transactions.h"
+#include "lifecycle_world.h"
+#include <godot_cpp/variant/array.hpp>
 #include "water_state.h"
 #include "resource_cycle.h"
 #include "native_world_state.h"
@@ -92,6 +94,8 @@ protected:
         ClassDB::bind_method(D_METHOD("water_transfer","expected","layer","amount","deposit","external","ledger"),&NeonMotionKernel::water_transfer);
         ClassDB::bind_method(D_METHOD("material_sync","rows"),&NeonMotionKernel::material_sync);
         ClassDB::bind_method(D_METHOD("digest_water_commit","id","opening","ledger","target","nutrients","layer"),&NeonMotionKernel::digest_water_commit);
+        ClassDB::bind_method(D_METHOD("birth_graph_commit","child","child_row","ids","opening","ledger","mass","graph"),&NeonMotionKernel::birth_graph_commit);
+        ClassDB::bind_method(D_METHOD("death_graph_commit","id","opening","ledger","body","pet","graph"),&NeonMotionKernel::death_graph_commit);
         ClassDB::bind_method(D_METHOD("birth_register_commit","child","child_row","ids","opening","ledger","mass"),&NeonMotionKernel::birth_register_commit);
         ClassDB::bind_method(D_METHOD("death_remove_commit","id","opening","ledger","body","removed"),&NeonMotionKernel::death_remove_commit);
         ClassDB::bind_method(D_METHOD("fund_birth_commit","ids","opening","ledger","mass"),&NeonMotionKernel::fund_birth_commit);
@@ -375,6 +379,85 @@ public:
         std::copy(receipt.phys.begin(),receipt.phys.end(),p+2);
         std::copy(material.values.begin(),material.values.end(),p+8);
         p[25]=water.total;std::copy_n(water.mass.begin(),water.count,p+26);
+        return out;
+    }
+    // These handles are the existing canonical graph containers, not a
+    // periodically imported native copy. No signal is emitted in a commit.
+    static bool graph_event_valid(const Array &events,const Dictionary &event,const String &id,int64_t sequence,bool optional){
+        if(events.size()>512||sequence<0)return false;
+        if(event.is_empty())return optional;
+        if(sequence>=1000000000000000LL||!event.has("sequence")||int64_t(event["sequence"])!=sequence+1||String(event.get("uuid",String()))!=id)return false;
+        if(!events.is_empty()){
+            Variant last=events[events.size()-1];
+            if(last.get_type()!=Variant::DICTIONARY)return false;
+            Dictionary previous=last;
+            if(previous.has("sequence")&&int64_t(previous["sequence"])!=sequence)return false;
+        }
+        return true;
+    }
+    static void graph_append(Array &events,const Dictionary &event){
+        if(event.is_empty())return;
+        events.append(event.duplicate(true));
+        if(events.size()>512)events.pop_front();
+    }
+    PackedFloat64Array birth_graph_commit(const String &child,const PackedFloat64Array &child_row,const PackedStringArray &ids,const PackedFloat64Array &opening,const PackedFloat64Array &ledger,double mass,const Dictionary &graph){
+        Dictionary lineage=graph.get("lineage",Dictionary());
+        Dictionary row=graph.get("row",Dictionary());
+        Array events=graph.get("events",Array());
+        Dictionary event=graph.get("event",Dictionary());
+        if(!graph.has("lineage")||!graph.has("events")||lineage.size()>=4096||lineage.has(child)||String(row.get("uuid",String()))!=child||!row.has("parents")||!row.has("children")||!graph_event_valid(events,event,child,int64_t(graph.get("sequence",-1)),true))return PackedFloat64Array();
+        Array parents=row["parents"];
+        Array children=row["children"];
+        if(parents.is_empty()||!children.is_empty()||parents.size()>2)return PackedFloat64Array();
+        if(!event.is_empty()&&String(event.get("type",String()))!="creature.life.birth")return PackedFloat64Array();
+        Dictionary staged;
+        for(int i=0;i<parents.size();++i){
+            String parent=parents[i];
+            if(parent.is_empty()||parent==child)return PackedFloat64Array();
+            if(!lineage.has(parent))continue; // historical archived parent
+            Variant raw=staged.has(parent)?staged[parent]:lineage[parent];
+            if(raw.get_type()!=Variant::DICTIONARY)return PackedFloat64Array();
+            Dictionary base=raw;
+            if(!base.has("children")||Variant(base["children"]).get_type()!=Variant::ARRAY)return PackedFloat64Array();
+            Dictionary updated=base.duplicate(true);
+            Array offspring=updated["children"];
+            offspring.append(child);staged[parent]=updated;
+        }
+        // All graph validation and allocations precede the numeric commit.
+        Dictionary new_row=row.duplicate(true);
+        auto out=birth_register_commit(child,child_row,ids,opening,ledger,mass);
+        if(out.is_empty())return out;
+        Array keys=staged.keys();
+        for(int i=0;i<keys.size();++i){Variant key=keys[i];lineage[key]=staged[key];}
+        lineage[child]=new_row;graph_append(events,event);
+        return out;
+    }
+    Dictionary death_graph_commit(const String &id,const PackedFloat64Array &opening,const PackedFloat64Array &ledger,double body,bool pet,const Dictionary &graph){
+        neon::NativeWorldState::NumericFence mutation(state_owner);
+        Dictionary out;
+        if(opening.size()!=6||ledger.size()!=17||!graph.has("lineage")||!graph.has("events")||!graph.has("detritus"))return out;
+        Dictionary lineage=graph["lineage"],patch=graph.get("row",Dictionary()),event=graph.get("event",Dictionary());
+        Array events=graph["events"],detritus=graph["detritus"];
+        if(!lineage.has(id)||!graph_event_valid(events,event,id,int64_t(graph.get("sequence",-1)),false)||String(event.get("type",String()))!="creature.life.death")return out;
+        Dictionary previous=lineage[id];
+        if(previous.get("death_at",Variant()).get_type()!=Variant::NIL||patch.get("death_at",Variant()).get_type()==Variant::NIL||String(patch.get("uuid",String()))!=id)return out;
+        Dictionary closed=patch.duplicate(true);
+        Vector2 pos=graph.get("pos",Vector2());
+        const bool environment=bool(graph.get("environment",false))&&pos.is_finite();
+        neon::VitalState::Physiology before{};std::array<double,17> expected{};
+        std::copy_n(opening.ptr(),6,before.begin());std::copy_n(ledger.ptr(),17,expected.begin());
+        neon::DeathWorldReceipt receipt;
+        if(!neon::death_world_transaction(vitals,material,identities,water,native_id(id),before,expected,body,pet,environment,detritus.size(),double(graph.get("nutrients",0.0)),int(graph.get("layer",-1)),receipt))return out;
+        if(receipt.retained>0){
+            Dictionary carcass;carcass["pos"]=Vector2(std::clamp(double(pos.x),12.0,1268.0),std::clamp(double(pos.y),35.0,690.0));
+            carcass["amount"]=receipt.retained;carcass["kind"]="carcass";detritus.append(carcass);
+        }
+        lineage[id]=closed;graph_append(events,event);
+        PackedFloat64Array counters,water_rows;
+        counters.resize(17);std::copy(material.values.begin(),material.values.end(),counters.ptrw());
+        water_rows.resize(water.count+1);water_rows.set(0,water.total);
+        for(int i=0;i<water.count;++i)water_rows.set(i+1,water.mass[i]);
+        out["ledger"]=counters;out["water"]=water_rows;out["amount"]=receipt.amount;out["overflow"]=receipt.overflow;out["environment"]=environment;
         return out;
     }
     PackedFloat64Array birth_register_commit(const String &child,const PackedFloat64Array &child_row,const PackedStringArray &ids,const PackedFloat64Array &opening,const PackedFloat64Array &ledger,double mass){

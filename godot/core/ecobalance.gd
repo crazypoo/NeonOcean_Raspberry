@@ -500,6 +500,39 @@ func reduce_body(c:Dictionary,eco) -> void:
 func native_lifecycle_available(sim,method:String) -> bool:
 	return physiology_kernel!=null and material.native_kernel==physiology_kernel and sim.vitals_kernel==physiology_kernel and sim.membership_kernel==physiology_kernel and physiology_kernel.has_method(method)
 
+func native_death_graph(sim,c:Dictionary,body:float,pet:bool,row:Dictionary,event:Dictionary) -> bool:
+	if not native_lifecycle_available(sim,"death_graph_commit"):
+		return false
+	var eco=sim.ecology
+	var column=eco.habitat.column
+	var environment:bool=eco.environment_enabled and c.pos.is_finite()
+	var layer:int=-1
+	if environment:
+		if column.native_kernel!=physiology_kernel:
+			return false
+		if eco.habitat.active():
+			eco.habitat.sync_column(eco)
+			if column.native_kernel!=physiology_kernel:
+				return false
+			layer=column.index_at(eco.habitat.depth(float(c.pos.y)))
+	var graph:Dictionary={"lineage":sim.life.lineage,"events":sim.life.events,"row":row,"event":event,"sequence":sim.life.event_sequence,"detritus":eco.detritus,"pos":c.pos,"environment":environment,"nutrients":eco.nutrients,"layer":layer}
+	var receipt:Dictionary=physiology_kernel.death_graph_commit(str(c.uuid),native_physiology_opening(c),native_material_opening(),body,pet,graph)
+	if receipt.is_empty():
+		return false
+	c.digest=0.0
+	c.digest_mass=0.0
+	c.gut_waste=0.0
+	apply_material_receipt(receipt.ledger,0)
+	if environment:
+		var water_rows:PackedFloat64Array=receipt.water
+		eco.nutrients=water_rows[0]
+		column.native_total=water_rows[0]
+		for i in range(column.rows.size()):
+			column.rows[i].nutrients=water_rows[i+1]
+		ledger.add("detritusAdded",float(receipt.amount))
+		ledger.add("detritusOverflow",float(receipt.overflow))
+	return true
+
 func native_death_remove(sim,c:Dictionary,body:float,removed:bool) -> float:
 	if not native_lifecycle_available(sim,"death_remove_commit"):
 		return -1.0
@@ -513,7 +546,7 @@ func native_death_remove(sim,c:Dictionary,body:float,removed:bool) -> float:
 	apply_material_receipt(receipt,0)
 	return reserves
 
-func fund_birth(sim,parents:Array,mass:float,child:Dictionary={}) -> bool:
+func fund_birth(sim,parents:Array,mass:float,child:Dictionary={},birth_event:Dictionary={}) -> bool:
 	if mass<=0.0 and child.is_empty():
 		return true
 	var donors:Array=[]
@@ -537,7 +570,11 @@ func fund_birth(sim,parents:Array,mass:float,child:Dictionary={}) -> bool:
 		if not child.is_empty():
 			if not native_lifecycle_available(sim,"birth_register_commit"):
 				return false
-			receipt=physiology_kernel.birth_register_commit(str(child.uuid),sim.native_vital_row(child,sim.resident_motion_enabled,true),ids,opening,native_material_opening(),mass)
+			if native_lifecycle_available(sim,"birth_graph_commit"):
+				var graph:Dictionary={"lineage":sim.life.lineage,"row":sim.life.registration_row(child),"events":sim.life.events,"event":birth_event,"sequence":sim.life.event_sequence}
+				receipt=physiology_kernel.birth_graph_commit(str(child.uuid),sim.native_vital_row(child,sim.resident_motion_enabled,true),ids,opening,native_material_opening(),mass,graph)
+			else:
+				receipt=physiology_kernel.birth_register_commit(str(child.uuid),sim.native_vital_row(child,sim.resident_motion_enabled,true),ids,opening,native_material_opening(),mass)
 		else:
 			receipt=physiology_kernel.fund_birth_commit(ids,opening,native_material_opening(),mass)
 		if receipt.size()==donors.size()*5+17:
