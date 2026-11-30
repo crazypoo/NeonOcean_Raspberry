@@ -443,6 +443,15 @@ func plan_hunts(sim, live: Dictionary) -> void:
 # Deterministic scarcity modifier, not an extinction immunity rule.
 static func scarcity_factor(count:int) -> float:
 	return clampf(float(count)/5.0,0.2,1.0)
+# A smaller prey at a compatible physical refuge has reduced exposure;
+# large predators do not receive an equivalent shelter bonus.
+func refuge_factor(predator:Dictionary,prey:Dictionary) -> float:
+	if Balance.biomass(prey)>=Balance.biomass(predator)*0.5:
+		return 1.0
+	for site in territory.sites:
+		if str(site.kind) in ["cave","weed","anemone"] and territory.matches(prey,site) and prey.pos.distance_to(site.pos)<=float(site.radius):
+			return 0.5
+	return 1.0
 func resolve_hunts(sim, live: Dictionary) -> void:
 	var dead: Array[String] = []
 	var abundance:Dictionary={}
@@ -478,7 +487,7 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 			damage*=1.4
 			cooperative_captures+=1
 		if sim.life.mode=="natural" and lethal and harvest_stock.is_empty():
-			damage*=scarcity_factor(int(abundance.get(prey.spec.id,1)))
+			damage*=scarcity_factor(int(abundance.get(prey.spec.id,1)))*refuge_factor(predator,prey)
 		var floor_health := 0.0 if lethal else minf(45.0,float(prey.health))
 		Health.injury(prey,"predation",damage,floor_health)
 		prey.stress=minf(100.0,float(prey.stress)+15.0)

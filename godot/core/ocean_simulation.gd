@@ -164,6 +164,8 @@ func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[]
 	# Inherited genome is already chosen; birth preflight must occur before
 	# assigning UUIDs or changing lineage/parent child lists.
 	if life.mode=="natural" and not parents.is_empty():
+		if genome.is_empty():
+			return {}
 		var prospective:Dictionary={"spec":spec,"stage":"juvenile","genome":genome}
 		var cost:=Ecology.Balance.structural_mass(prospective)
 		if not ecology.balance.fund_birth(self,parents,cost):

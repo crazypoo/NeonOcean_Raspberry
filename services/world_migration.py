@@ -173,6 +173,10 @@ def transform(a,b,uid,source_id,target_id):
                 raise ValueError("shadow ledger missing")
             shadow[field]=float(shadow.get(field,0))+mass
             bal["bodyShadowCurrent"]=float(bal["bodyShadowCurrent"])+delta
+    # These derived fields are rebuilt on the next engine capture, not reused after migration.
+    for data in (a,b):
+        data["balance"].pop("sixPoolShadow",None)
+        data["world"].pop("currentTrophicCandidates",None)
     a["archiveCandidates"]=[x for x in a.get("archiveCandidates",[]) if x!=uid]
     return a,b
 

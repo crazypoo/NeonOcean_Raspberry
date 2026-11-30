@@ -391,6 +391,18 @@ var recycling:=0.0
 var consumed:=0.0
 var respiration:=0.0
 var stock_imported:=0.0
+# Total external resource input budget per simulated environmental hour.
+const IMPORT_LIMIT:=3600.0
+var import_window:=0
+var import_used:=0.0
+func reserve_import(amount:float,environment_clock:float) -> float:
+	var window:=int(environment_clock/3600.0)
+	if window!=import_window:
+		import_window=window
+		import_used=0.0
+	var allowed:=minf(maxf(0.0,amount),maxf(0.0,IMPORT_LIMIT-import_used))
+	import_used+=allowed
+	return allowed
 var fecal_mass:=0.0
 var excretions:=0
 var immigrants:=0
@@ -429,6 +441,8 @@ static func profile(c: Dictionary) -> Array:
 		base[4]=float(declared.temperatureC[1])
 	return base
 static func biomass(c: Dictionary) -> float:
+	if c.has("structural_mass") and proxy_stock(c.spec).is_empty():
+		return maxf(0.001,float(c.structural_mass))
 	return float(profile(c)[0])*(0.35 if c.stage=="juvenile" else 0.85 if c.stage=="elder" else 1.0)*float(c.genome.get("size",1.0))
 # Visible proxies represent a portion of a virtual resource population,
 # not independent structural mass in the shadow balance.
@@ -575,6 +589,8 @@ func reset() -> void:
 	consumed=0.0
 	respiration=0.0
 	stock_imported=0.0
+	import_window=0
+	import_used=0.0
 	fecal_mass=0.0
 	excretions=0
 	immigrants=0
@@ -846,7 +862,7 @@ func step(sim,eco) -> void:
 			var demand:float=float(pressure.get(key,0.0))
 			var target:=clampf(80.0+demand*2.0,80.0,220.0)
 			if float(stocks[key])<target:
-				stock_imported+=grow(key,minf(clampf(15.0+demand*1.5,15.0,60.0),target-float(stocks[key])))
+				stock_imported+=grow(key,reserve_import(minf(clampf(15.0+demand*1.5,15.0,60.0),target-float(stocks[key])),clock))
 	var counts:=population(sim)
 	var definitions: Dictionary=sim.population_definitions()
 	for sid in definitions:
@@ -932,7 +948,7 @@ func six_pool_summary(creatures:Array,nutrients:float,waste:float) -> Dictionary
 	var current:float=float(five.totalCurrent)+float(body.current)
 	return {"opening":opening,"input":incoming,"output":outgoing,"current":current,"residual":current-(opening+incoming-outgoing),"digestFunding":body.digestFunding,"parentTransfer":body.parentTransfer,"unfundedBirth":body.unfundedBirth,"unclassifiedGrowth":unclassified_growth,"unclassifiedShrinkage":unclassified_shrink,"deathExport":death_export,"transferMismatch":float(five.bodyInput)-float(body.predationTransfer)-float(body.carcassTransfer)-float(body.recycledShrinkage)}
 func state() -> Dictionary:
-	return {"oxygenFlow":oxygen_flow.duplicate(true),"bodyShadow":body_shadow.snapshot(),"materialLedger":material.snapshot(),"parasiteStages":{"eggs":parasite_eggs,"larvae":parasite_larvae,"attached":parasite_attached,"cleaned":parasite_cleaned},"resourceLedger":ledger.snapshot(),"stocks":stocks.duplicate(true),"clock":clock,"production":production,"recycling":recycling,"consumed":consumed,"respiration":respiration,"stockImported":stock_imported,"fecalMass":fecal_mass,"excretions":excretions,"immigrants":immigrants,"lastMigration":last_migration,"lastSample":last_sample,"history":history.duplicate(true),"extinct":extinct.duplicate(true),"deathCauses":deaths.duplicate(true),"diseaseCases":disease_cases,"hazardKind":hazard_kind,"hazardUntil":hazard_until,"hazardCount":hazard_count}
+	return {"oxygenFlow":oxygen_flow.duplicate(true),"bodyShadow":body_shadow.snapshot(),"materialLedger":material.snapshot(),"parasiteStages":{"eggs":parasite_eggs,"larvae":parasite_larvae,"attached":parasite_attached,"cleaned":parasite_cleaned},"resourceLedger":ledger.snapshot(),"stocks":stocks.duplicate(true),"clock":clock,"production":production,"recycling":recycling,"consumed":consumed,"respiration":respiration,"stockImported":stock_imported,"importWindow":import_window,"importUsed":import_used,"fecalMass":fecal_mass,"excretions":excretions,"immigrants":immigrants,"lastMigration":last_migration,"lastSample":last_sample,"history":history.duplicate(true),"extinct":extinct.duplicate(true),"deathCauses":deaths.duplicate(true),"diseaseCases":disease_cases,"hazardKind":hazard_kind,"hazardUntil":hazard_until,"hazardCount":hazard_count}
 func restore(d: Dictionary) -> bool:
 	if not d.get("stocks") is Dictionary or d.stocks.size() not in [4,6]:
 		return false
@@ -968,6 +984,12 @@ func restore(d: Dictionary) -> bool:
 	if not (imported is int or imported is float) or not is_finite(float(imported)) or imported<0.0:
 		return false
 	stock_imported=float(imported)
+	var window:Variant=d.get("importWindow",int(float(d.clock)/3600.0))
+	var used:Variant=d.get("importUsed",0.0)
+	if not (window is int or window is float) or not is_finite(float(window)) or window!=int(window) or window<0 or not (used is int or used is float) or not is_finite(float(used)) or used<0.0 or used>IMPORT_LIMIT:
+		return false
+	import_window=int(window)
+	import_used=float(used)
 	for key in ["fecalMass","excretions"]:
 		var n: Variant=d.get(key,0)
 		if not (n is int or n is float) or not is_finite(float(n)) or n<0:
