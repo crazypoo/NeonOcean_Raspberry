@@ -29,6 +29,11 @@ class LiveViewRouter:
     def tick(self):
         self.exclusive.tick()
         self.hub.tick()
+        if self.hub.fault and not self.hub.fault_reported:
+            self.hub.fault_reported=True
+            if self.hub.spec and self.hub.spec[0]=="v4l2" and self.hub.fault.startswith("live_shared_encoder_"):
+                quality="low" if self.hub.spec[1]==320 else "standard"
+                self.control.qualification.invalidate(quality)
         now=self.clock()
         self.used={sid:until for sid,until in self.used.items() if until>now}
         for sid,c in list(self.children.items()):
