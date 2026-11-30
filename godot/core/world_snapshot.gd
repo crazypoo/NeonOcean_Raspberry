@@ -73,12 +73,15 @@ static func capture(sim,scenes) -> Dictionary:
 	var world:=capture_fields(sim,WORLD_FIELDS)
 	# Presentation metadata is derived at capture, never restored into simulation.
 	var visuals:Dictionary={}
+	var life_summaries:Dictionary={}
 	for c in sim.creatures:
+		life_summaries[c.uuid]=Life.life_summary(c,sim.life.time_scale)
 		var v:Dictionary={"revision":2,"shape":Geometry.visual_key(c.spec),"color":"#"+Life.color_for(c).to_html(false),"scale":float(c.spec.scale),"growth":Life.size_factor(c)}
 		if c.spec.has("appearance"):
 			v["appearance"]=c.spec.appearance.duplicate(true)
 		visuals[c.uuid]=v
 	world["visuals"]=visuals
+	world["lifeSummaries"]=life_summaries
 	world.rng=str(sim.rng.state)
 	world.population_managed=encode(sim.population_managed)
 	world.population_revision=sim.population_revision
