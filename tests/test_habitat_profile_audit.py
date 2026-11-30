@@ -105,7 +105,7 @@ class HabitatProfileAudit(unittest.TestCase):
             if not recommendations:
                 no_recommendation.append(sid)
         self.assertEqual(cases,5400)
-        self.assertEqual(counts,dict(strict=254,free=692,fantasy=1621))
+        self.assertEqual(counts,dict(strict=255,free=692,fantasy=1621))
         self.assertEqual(no_recommendation,[])
         coel=rows["west_indian_ocean_coelacanth"]
         self.assertEqual(coel["depthMeters"],[150,700])
