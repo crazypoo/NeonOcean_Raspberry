@@ -52,7 +52,53 @@ func social_organization_case() -> void:
 	eco.social.plan_groups(live,eco)
 	check(eco.social.group_targets.get(young.uuid)==a.uuid,"group reconstructed from signed resident policy")
 
+func respiration_case() -> void:
+	var sim=Sim.new()
+	sim.setup(73,false)
+	sim.world_ready=true
+	sim.life.set_mode("pet")
+	var spec:Dictionary=sim.population_definitions()["dolphin"].duplicate(true)
+	spec.id="authored_air"
+	spec.count=0
+	spec.physiology={"diveSeconds":90,"recoverySeconds":6,"activityMultiplier":1.5,"juvenileCapacity":0.7,"elderCapacity":0.8}
+	sim.apply_installed_species({spec.id:spec})
+	var c:Dictionary=sim._register_individual(spec,Vector2(600,300),1.0)
+	var h=sim.ecology.habitat
+	c.stage="adult"
+	c.health=100.0
+	c.action="pursuit"
+	check(h.air_enabled(spec),"authored breathing in legacy world")
+	check(is_equal_approx(h.air_capacity(c),90.0),"adult reserve")
+	h.air_step(c,c.pos,10.0,true)
+	check(is_equal_approx(float(c.air_seconds),15.0),"exertion depletes reserve")
+	c.stage="juvenile"
+	check(is_equal_approx(h.air_capacity(c),63.0),"juvenile capacity")
+	c.stage="elder"
+	check(is_equal_approx(h.air_capacity(c),72.0),"elder capacity")
+	c.health=50.0
+	check(is_equal_approx(h.air_capacity(c),54.0),"health affects reserve")
+	c.action="surface"
+	c.pos=Vector2(600,h.SURFACE_Y)
+	h.air_step(c,c.pos,2.0,true)
+	check(is_equal_approx(float(c.air_seconds),10.0) and is_equal_approx(float(c.air_recovery),4.0),"partial recovery is not instant")
+	h.air_step(c,c.pos,4.0,true)
+	check(is_zero_approx(float(c.air_seconds)) and is_zero_approx(float(c.air_recovery)),"complete surface recovery")
+	c.stage="adult"
+	c.health=100.0
+	c.pos=Vector2(600,300)
+	c.air_seconds=89.0
+	c.action="cruise"
+	check(h.needs_air(c),"predictive ascent")
+	h.air_step(c,c.pos,1.0,true,false)
+	check(bool(c.air_risk) and float(c.health)<100.0,"depletion injures in natural mode")
+	var fish:Dictionary=sim.population_definitions()["neon_fish"].duplicate(true)
+	fish.id="authored_water"
+	fish.physiology={"oxygenDemandFactor":1.3,"minimumOxygen":55}
+	check(not h.air_enabled(fish),"water respiration never forces ascent")
+	check(is_equal_approx(h.water_oxygen_min(fish),55.0),"signed oxygen tolerance")
+	check(h.local_assessment(fish,[20.0,30.0],300.0,25.0,35.0,50.0,1.0).risks.has("low_oxygen"),"water oxygen threshold used")
 func _initialize() -> void:
+	respiration_case()
 	social_organization_case()
 	var sim=Sim.new()
 	sim.setup(42,false)
