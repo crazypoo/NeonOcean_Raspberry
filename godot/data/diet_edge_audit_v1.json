@@ -1057,16 +1057,18 @@
     {
       "predator": "orca",
       "prey": "atlantic_herring",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7244801/",
+      "scope": "Norwegian coastal populations; reported prey, ecotype-specific feeding"
     },
     {
       "predator": "orca",
       "prey": "atlantic_mackerel",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7244801/",
+      "scope": "Norwegian coastal populations; reported prey, ecotype-specific feeding"
     },
     {
       "predator": "orca",
@@ -1127,9 +1129,10 @@
     {
       "predator": "orca",
       "prey": "pacific_halibut",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://onlinelibrary.wiley.com/doi/10.1111/j.1748-7692.2000.tb00906.x",
+      "scope": "Prince William Sound, Alaska; observed fish-feeding population"
     },
     {
       "predator": "orca",
@@ -1330,9 +1333,10 @@
     {
       "predator": "orca",
       "prey": "gray_seal",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7244801/",
+      "scope": "Norwegian coastal populations; reported prey, ecotype-specific feeding"
     },
     {
       "predator": "orca",
@@ -1471,9 +1475,10 @@
     {
       "predator": "orca",
       "prey": "harbor_porpoise",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7244801/",
+      "scope": "Norwegian coastal populations; reported prey, ecotype-specific feeding"
     },
     {
       "predator": "orca",
@@ -2360,9 +2365,10 @@
     {
       "predator": "greenland_shark",
       "prey": "arctic_cod",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://www.frontiersin.org/journals/marine-science/articles/10.3389/fmars.2019.00125/full",
+      "scope": "Greenland stomach contents; size-dependent diet; consumption does not establish active predation"
     },
     {
       "predator": "greenland_shark",
@@ -2381,9 +2387,10 @@
     {
       "predator": "greenland_shark",
       "prey": "atlantic_cod",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://www.frontiersin.org/journals/marine-science/articles/10.3389/fmars.2019.00125/full",
+      "scope": "Greenland stomach contents; size-dependent diet; consumption does not establish active predation"
     },
     {
       "predator": "greenland_shark",
@@ -2430,9 +2437,10 @@
     {
       "predator": "greenland_shark",
       "prey": "haddock",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://doi.pangaea.de/10.1594/PANGAEA.815268",
+      "scope": "Svalbard stomach contents; seal tissue may be scavenged, not proof of active hunting"
     },
     {
       "predator": "greenland_shark",
@@ -2584,9 +2592,10 @@
     {
       "predator": "greenland_shark",
       "prey": "ringed_seal",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://doi.pangaea.de/10.1594/PANGAEA.815268",
+      "scope": "Svalbard stomach contents; seal tissue may be scavenged, not proof of active hunting"
     },
     {
       "predator": "greenland_shark",
@@ -2619,23 +2628,26 @@
     {
       "predator": "greenland_shark",
       "prey": "bearded_seal",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://doi.pangaea.de/10.1594/PANGAEA.815268",
+      "scope": "Svalbard stomach contents; seal tissue may be scavenged, not proof of active hunting"
     },
     {
       "predator": "greenland_shark",
       "prey": "harp_seal",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://www.frontiersin.org/journals/marine-science/articles/10.3389/fmars.2019.00125/full",
+      "scope": "Greenland stomach contents; size-dependent diet; consumption does not establish active predation"
     },
     {
       "predator": "greenland_shark",
       "prey": "hooded_seal",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://doi.pangaea.de/10.1594/PANGAEA.815268",
+      "scope": "Svalbard stomach contents; seal tissue may be scavenged, not proof of active hunting"
     },
     {
       "predator": "greenland_shark",
@@ -8362,9 +8374,10 @@
     {
       "predator": "emperor_penguin",
       "prey": "antarctic_squid",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://www.frontiersin.org/journals/marine-science/articles/10.3389/fmars.2020.602972/full",
+      "scope": "Antarctic diet synthesis; winter krill, summer fish and squid"
     },
     {
       "predator": "emperor_penguin",
@@ -8376,9 +8389,10 @@
     {
       "predator": "emperor_penguin",
       "prey": "antarctic_krill",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://www.frontiersin.org/journals/marine-science/articles/10.3389/fmars.2020.602972/full",
+      "scope": "Antarctic diet synthesis; winter krill, summer fish and squid"
     },
     {
       "predator": "emperor_penguin",
@@ -8614,9 +8628,10 @@
     {
       "predator": "chinstrap_penguin",
       "prey": "antarctic_krill",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8127181/",
+      "scope": "Antarctic diet synthesis; principal prey"
     },
     {
       "predator": "chinstrap_penguin",
@@ -8691,9 +8706,10 @@
     {
       "predator": "gentoo_penguin",
       "prey": "antarctic_silverfish",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://www.frontiersin.org/journals/marine-science/articles/10.3389/fmars.2020.602972/full",
+      "scope": "Antarctic diet synthesis; local diet variation"
     },
     {
       "predator": "gentoo_penguin",
@@ -8733,9 +8749,10 @@
     {
       "predator": "gentoo_penguin",
       "prey": "antarctic_krill",
-      "evidence": "game_approximation",
-      "review": "unverified_pair",
-      "source": null
+      "evidence": "species_evidence",
+      "review": "source_context_verified",
+      "source": "https://www.frontiersin.org/journals/marine-science/articles/10.3389/fmars.2020.602972/full",
+      "scope": "Antarctic diet synthesis; local diet variation"
     },
     {
       "predator": "gentoo_penguin",
