@@ -47,6 +47,31 @@ func _initialize() -> void:
 	var b=Sim.new()
 	b.setup(99)
 	check(Snapshot.restore(b,raw),"restore snapshot")
+	# Derived structural indexes must agree with actual individual masses.
+	var before_body_restore:String=JSON.stringify(Snapshot.capture(b,scenes),"",true,true)
+	for defect in ["mass","identity","total","missing_ledger"]:
+		var invalid_body:Dictionary=raw.duplicate(true)
+		if defect=="mass":
+			invalid_body.balance.bodyShadowMasses[uid]=float(invalid_body.balance.bodyShadowMasses[uid])+1.0
+		elif defect=="identity":
+			invalid_body.balance.bodyShadowMasses.erase(uid)
+		elif defect=="total":
+			invalid_body.balance.bodyShadowCurrent=float(invalid_body.balance.bodyShadowCurrent)+1.0
+		else:
+			invalid_body.balance.erase("bodyShadow")
+		check(not Snapshot.restore(b,invalid_body),"reject structural index "+defect)
+		check(JSON.stringify(Snapshot.capture(b,scenes),"",true,true)==before_body_restore,"atomic structural rejection "+defect)
+	var legacy_body:Dictionary=raw.duplicate(true)
+	for key in ["bodyShadow","bodyShadowMasses","bodyShadowCurrent","sixPoolShadow","sixPoolGate"]:
+		legacy_body.balance.erase(key)
+	for individual in legacy_body.world.creatures:
+		individual.erase("structural_mass")
+	var legacy_sim=Sim.new()
+	legacy_sim.setup(101)
+	check(Snapshot.restore(legacy_sim,legacy_body),"legacy structural opening restore")
+	for individual in legacy_sim.creatures:
+		check(individual.has("structural_mass"),"legacy structural mass frozen")
+	check(is_equal_approx(float(legacy_sim.ecology.balance.body_shadow.values.opening),legacy_sim.ecology.Balance.structural_total(legacy_sim.creatures)),"legacy opening from measured mass")
 	check(b.creatures.size()==a.creatures.size() and b.creatures[0].uuid==uid,"stable individual identities")
 	check(b.creatures[0].pos==parent.pos and b.creatures[0].health==72.5 and b.creatures[0].protected,"position and condition")
 	check(b.life.lineage[uid].children.has(child_uid) and b.life.broods.size()==1 and b.life.reserved_count()==2,"lineage and brood reservation")
