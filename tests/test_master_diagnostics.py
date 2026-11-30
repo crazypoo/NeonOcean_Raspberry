@@ -11,7 +11,7 @@ class DiagnosticPrivacyTests(unittest.TestCase):
             p.write_text(json.dumps({"timestamp":100,"fps":28,"completedSimSteps":300,
                 "worldId":"private-world","token":"secret","enginePid":42,"renderer":"private",
                 "saveErrors":False,"tickMs":float("nan")}))
-            self.assertEqual(safe_health(p,102),{"fps":28,"completedSimSteps":300,"stale":False,"sampleAgeSeconds":2})
+            self.assertEqual(safe_health(p,102),{"fps":28,"completedSimSteps":300,"stale":False,"timestamp":100,"sampleAgeSeconds":2})
             self.assertEqual(safe_health(p,111),{"stale":True})
             self.assertEqual(safe_health(p,99),{"stale":True})
             p.write_bytes(b"x"*65537)
