@@ -102,3 +102,15 @@ def create_live_service(authorize):
     if os.getenv("NEONOCEAN_LIVE_SHARED")=="1":
         return LiveViewRouter(authorize)
     return LiveTestService(authorize)
+
+
+def request_media_reset(service):
+    """Close only media, retain authorization, replay and terminal ledgers.
+    Called from the owner, never restart Godot or BlueZ."""
+    service.close("live_media_reset")
+
+def media_idle(service):
+    if isinstance(service,LiveViewRouter):
+        return not (service.active() or service.exclusive.peer or service.exclusive.retiring
+                    or service.hub.retiring or service.hub.pipeline or service.control.qualification.busy())
+    return not (service.peer or service.retiring or service.qualification.busy())
