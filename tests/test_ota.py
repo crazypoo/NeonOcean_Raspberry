@@ -139,6 +139,23 @@ class OTATests(unittest.TestCase):
             with self.subTest(profile=profile),self.assertRaises(PackError):
                 validate_spec(dict(self.spec,**profile),self.spec["id"])
 
+    def test_v2_group_organization_signed_install(self):
+        from services.neonpack import validate_spec, CAPABILITIES
+        self.assertIn("authoredGroupOrganization", CAPABILITIES["features"])
+        organization={"groupStyle":"leader","groupRadius":180,"careMode":"both","careRadius":150,"careStressRelief":0.3}
+        social={"mutualists":[],"cooperativeHunt":False,"organization":organization}
+        spec=dict(self.spec,social=social,school=True)
+        path=self.pack("2.0.2",spec=spec)
+        self.assertEqual(verify_pack(path,self.pub)["spec"],spec)
+        self.install(path)
+        validate_spec(dict(self.spec,social={"mutualists":[],"cooperativeHunt":False}),self.spec["id"])
+        for key,value in [("groupStyle","unknown"),("groupRadius",261),("careMode","invincible"),("careRadius",0),("careStressRelief",1),("careRadius",True)]:
+            invalid=dict(spec,social=dict(social,organization=dict(organization,**{key:value})))
+            with self.subTest(key=key),self.assertRaises(PackError):
+                validate_spec(invalid,self.spec["id"])
+        with self.assertRaises(PackError):
+            validate_spec(dict(spec,school=False),self.spec["id"])
+
     def test_signed_package_and_payload_tamper(self):
         path = self.pack()
         record = verify_pack(path, self.pub)
