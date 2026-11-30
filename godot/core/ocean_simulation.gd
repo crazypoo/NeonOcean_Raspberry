@@ -1048,7 +1048,7 @@ func tick(dt: float = STEP) -> void:
 		elif life.mode!="view" and not anchored and not offscreen and c.action=="cruise" and c.stage=="juvenile":
 			for parent_id in c.parents:
 				var parent: Dictionary=live.get(parent_id,{})
-				if not parent.is_empty() and float(parent.personality.parental_care)>=0.5 and p.distance_squared_to(parent.pos)<160000.0:
+				if Ecology.Social.care_allowed(parent,c,"follow") and ecology.runtime_region_pair(parent.spec,c.spec) and p.distance_squared_to(parent.pos)<pow(Ecology.Social.care_radius(parent,"follow"),2.0):
 					var offset: Vector2=Vector2(parent.pos)-p
 					if offset.length_squared()>2025.0:
 						desired=offset.limit_length(speed)
@@ -1056,7 +1056,7 @@ func tick(dt: float = STEP) -> void:
 					break
 		if life.mode!="view" and not anchored and not offscreen and c.action=="cruise":
 			var local_goal: Dictionary=cached_goal if goal_checked else ecology.steering(c,live)
-			if local_goal.get("action","") in ["territory","challenge","retreat","scavenge","guard"]:
+			if local_goal.get("action","") in ["territory","challenge","retreat","scavenge","guard","follow"]:
 				var offset: Vector2 = Vector2(local_goal.pos)-p
 				desired=offset.limit_length(speed)
 				c.action=local_goal.action
@@ -1086,7 +1086,7 @@ func tick(dt: float = STEP) -> void:
 					c.energy=minf(100.0,float(c.energy)+local_dt*0.5)
 		# Risk steering persists between ecology samples, not a one-frame pulse.
 		# Air, immediate escape, nursery and protective actions retain priority.
-		if life.mode!="view" and ecology.environment_enabled and not anchored and not offscreen and not fleeing and not resting_on_ice and c.action in ["cruise","pursuit","courtship","territory","scavenge","combat_rest"] and habitat_refuges.has(c.uuid):
+		if life.mode!="view" and ecology.environment_enabled and not anchored and not offscreen and not fleeing and not resting_on_ice and c.action in ["cruise","pursuit","courtship","territory","scavenge","combat_rest","follow"] and habitat_refuges.has(c.uuid):
 			var target_y:float=float(habitat_refuges[c.uuid])
 			desired.y=clampf((target_y-p.y)*0.6-current.y,-speed,speed)
 			c.action="cruise"
