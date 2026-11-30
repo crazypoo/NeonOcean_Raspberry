@@ -1093,39 +1093,49 @@
     },
     "seal": {
       "classes": [
+        "copepod",
+        "crab",
         "forage_fish",
         "krill",
+        "lobster",
+        "other_fish",
+        "reef_fish",
+        "shrimp",
         "squid"
       ],
-      "sourceURLs": [
-        "https://www.antarctica.gov.au/about-antarctica/animals/seals/"
-      ],
       "sourceKind": "group_reference",
-      "scope": "Broad pinniped trophic analogue only; Antarctic source does not establish Arctic species diet."
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/feature-story/seal-sea-lion-week-2023-celebrating-science-and-safety"
+      ],
+      "scope": "General pinniped food categories, not a species-specific representative diet."
     },
     "ringed_seal": {
       "classes": [
+        "copepod",
         "forage_fish",
         "krill",
-        "squid"
-      ],
-      "sourceURLs": [
-        "https://www.antarctica.gov.au/about-antarctica/animals/seals/"
+        "other_fish",
+        "shrimp"
       ],
       "sourceKind": "group_reference",
-      "scope": "Broad pinniped trophic analogue only; Antarctic source does not establish Arctic species diet."
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/species/ringed-seal?page=1"
+      ],
+      "scope": "Fish and crustaceans; seasonal and age variation."
     },
     "bearded_seal": {
       "classes": [
-        "forage_fish",
-        "krill",
-        "squid"
-      ],
-      "sourceURLs": [
-        "https://www.antarctica.gov.au/about-antarctica/animals/seals/"
+        "bivalve",
+        "crab",
+        "gastropod",
+        "other_fish",
+        "shrimp"
       ],
       "sourceKind": "group_reference",
-      "scope": "Broad pinniped trophic analogue only; Antarctic source does not establish Arctic species diet."
+      "sourceURLs": [
+        "https://www.fisheries.noaa.gov/species/bearded-seal/science"
+      ],
+      "scope": "Bottom-feeding on demersal fish and benthic invertebrates; the broad other_fish class is not an exact benthic taxon claim."
     }
   },
   "sourceContext": "Existing cited species education summaries reused; group web references checked for this batch. A source category does not establish species, region, stage, size, active capture, or frequency."
