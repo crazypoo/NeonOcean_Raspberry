@@ -8,6 +8,11 @@ on:
       - '.github/workflows/shared-poses-export.yml'
 permissions:
   contents: read
+# Supersede ordinary runs only; explicit acceptance runs keep their own identity.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
 jobs:
   export:
     runs-on: ubuntu-latest

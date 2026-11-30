@@ -1,24 +1,22 @@
 name: Lifecycle real supervisor soak
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'godot/core/life*.gd'
-      - 'godot/core/ecobalance.gd'
-      - 'godot/core/ecosystem_engine.gd'
-      - 'godot/core/world_snapshot.gd'
-      - 'services/life_contract.py'
-      - 'tools/life_soak.py'
-      - '.github/workflows/life-soak.yml'
+  schedule:
+    - cron: '49 8 * * *'
 permissions:
   contents: read
+# Keep explicit acceptance runs independent from recurring scheduled runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: false
+
 jobs:
   lifecycle:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
           - { mode: pet, rate: 1 }

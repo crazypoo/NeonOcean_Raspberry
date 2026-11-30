@@ -1,20 +1,22 @@
 name: Ecology resilience stress matrix
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'godot/core/**'
-      - 'godot/tests/ecology_resilience_soak.gd'
-      - '.github/workflows/ecology-resilience.yml'
+  schedule:
+    - cron: '37 21 * * *'
 permissions:
   contents: read
+# Keep explicit acceptance runs independent from recurring scheduled runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: false
+
 jobs:
   resilience:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         scenario: [normal, few_predators, overcrowded, no_feeding, closed, hypoxia, climate_pulse, resource_loss]
         seed: [42, 99]

@@ -1,27 +1,22 @@
 name: Natural ecology reduced-cadence soak
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'deployment/acceptance.py'
-      - 'deployment/soak_test.py'
-      # Include transitive ledger, snapshot, life and ecology dependencies.
-      - 'godot/core/**'
-      - 'godot/tests/ecobalance_soak.gd'
-      - 'godot/tests/body_shadow_test.gd'
-      - 'godot/tests/ecobalance_test.gd'
-      - 'services/food_web.py'
-      - 'services/world_store.py'
-      - '.github/workflows/ecobalance-soak.yml'
+  schedule:
+    - cron: '17 16 * * *'
 permissions:
   contents: read
+# Keep explicit acceptance runs independent from recurring scheduled runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: false
+
 jobs:
   soak:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         days: [7, 30]
         boundary: [open, semi_open, closed]
