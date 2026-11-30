@@ -902,7 +902,8 @@ func tick(dt: float = STEP) -> void:
 		var anchored: bool=profile.anchored
 		var migratory: bool=profile.migratory
 		var local_dt: float = dt
-		var air_due:bool=profile.breather and life.mode!="view" and ecology.environment_enabled and ecology.habitat.active() and ecology.habitat.has_surface() and ecology.habitat.needs_air(c)
+		var air_model:bool=profile.breather and life.mode!="view" and ecology.environment_enabled and ecology.habitat.air_enabled(spec)
+		var air_due:bool=air_model and ecology.habitat.has_surface() and ecology.habitat.needs_air(c)
 		var offscreen: bool = not Behavior.visible(p, 250.0)
 		if offscreen:
 			c.offscreen_dt += dt
@@ -959,9 +960,9 @@ func tick(dt: float = STEP) -> void:
 					c.action="pursuit"
 				pursuit_us+=Time.get_ticks_usec()-pursuit_started
 		# Predictive air seeking, with legacy visual fallback.
-		if profile.breather and (air_due if ecology.habitat.active() and life.mode!="view" else fposmod(elapsed + float(c.phase) * 4.0, 28.0) < 6.0) and ecology.habitat.has_surface():
+		if profile.breather and (air_due if air_model else fposmod(elapsed + float(c.phase) * 4.0, 28.0) < 6.0) and ecology.habitat.has_surface():
 			desired.y = -speed
-			if ecology.habitat.active():
+			if air_model:
 				desired=ecology.habitat.air_velocity(c,speed,current)
 			c.action = "surface"
 			if not offscreen and p.y <= (ecology.habitat.SURFACE_Y if ecology.habitat.active() else float(spec.min_y)) + 12.0 and elapsed - float(c.last_action) > 20.0:
@@ -1104,11 +1105,11 @@ func tick(dt: float = STEP) -> void:
 		var band:Vector2=ecology.habitat.activity_band(spec)
 		if band.x>band.y:
 			band=Vector2(float(spec.min_y),float(spec.max_y))
-		var low:float=ecology.habitat.SURFACE_Y if ecology.habitat.active() and (c.action in ["surface","nursery"] or resting_on_ice) else band.x
+		var low:float=ecology.habitat.SURFACE_Y if (ecology.habitat.active() or air_due) and (c.action in ["surface","nursery"] or resting_on_ice) else band.x
 		var high:float=band.y
 		# After recovery (or restore into an older render band) swim back,
 		# rather than teleporting to the normal activity band in one tick.
-		if ecology.habitat.active() and not anchored and not air_due and c.action!="nursery" and not resting_on_ice:
+		if (ecology.habitat.active() or air_model) and not anchored and not air_due and c.action!="nursery" and not resting_on_ice:
 			if p.y<low:
 				desired.y=maxf(desired.y,minf(speed,(low-p.y)*0.7)-current.y)
 				low=p.y
