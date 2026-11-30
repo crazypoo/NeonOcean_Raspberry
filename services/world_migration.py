@@ -53,6 +53,12 @@ def eligible(a,b,uid,source_id=None,target_id=None):
         raise ValueError("surface route required")
     if a["life"]["mode"]!="natural" or b["life"]["mode"]!="natural" or not a.get("regionalEnvironment",{}).get("migrationWindow"):
         raise ValueError("natural mode and source seasonal migration window required")
+    # Explicit modern boundaries must permit animal exchange in both directions.
+    # Older snapshots without a boundary retain the existing offline contract.
+    for data in (a,b):
+        boundary=data.get("balance",{}).get("boundaryMode")
+        if boundary is not None and boundary!="open":
+            raise ValueError("animal migration requires open boundaries")
     c=next((c for c in a["world"]["creatures"] if c["uuid"]==uid),None)
     row=a["life"]["lineage"].get(uid)
     if c is None or not row or row.get("death_at") is not None or row.get("removed_at") is not None:
@@ -93,6 +99,20 @@ def eligible(a,b,uid,source_id=None,target_id=None):
         if not isinstance(data.get("balance",{}).get("materialLedger"),dict):
             raise ValueError("material ledger required")
     return c,row
+
+def migration_candidates(a,b,source_id,target_id):
+    """Read-only route preview; the locked move transaction revalidates everything."""
+    candidates=[]
+    for c in a["world"]["creatures"]:
+        try:
+            eligible(a,b,c["uuid"],source_id,target_id)
+            x,y=validate_body_index(a),validate_body_index(b)
+            if (x is None)!=(y is None):
+                continue
+        except ValueError:
+            continue
+        candidates.append(c["uuid"])
+    return sorted(candidates)
 
 def validate_body_index(data):
     """Reject inconsistent derived mass before any offline world transfer."""

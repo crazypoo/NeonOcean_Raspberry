@@ -453,6 +453,20 @@ func refuge_factor(predator:Dictionary,prey:Dictionary) -> float:
 		if str(site.kind) in ["cave","weed","anemone"] and territory.matches(prey,site) and prey.pos.distance_to(site.pos)<=float(site.radius):
 			return 0.5
 	return 1.0
+# Schooling confusion/dilution proxy: nearby similar-size conspecifics
+# reduce individual capture damage, not a universal immunity or a true rate.
+static func school_defense_factor(predator:Dictionary,prey:Dictionary,live:Dictionary) -> float:
+	if not bool(prey.spec.school) or filter_feeder(predator.spec) or Balance.biomass(prey)>=Balance.biomass(predator)*0.5:
+		return 1.0
+	var companions:=0
+	for other in live.values():
+		if other.uuid==prey.uuid or other.spec.id!=prey.spec.id or float(other.health)<=0.0 or other.pos.distance_to(prey.pos)>65.0:
+			continue
+		var ratio:=Balance.biomass(other)/maxf(0.001,Balance.biomass(prey))
+		if ratio>=0.5 and ratio<=2.0:
+			companions+=1
+	return maxf(0.65,1.0-float(companions)*0.07)
+
 func resolve_hunts(sim, live: Dictionary) -> void:
 	var dead: Array[String] = []
 	var abundance:Dictionary={}
@@ -488,7 +502,7 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 			damage*=1.4
 			cooperative_captures+=1
 		if sim.life.mode=="natural" and lethal and harvest_stock.is_empty():
-			damage*=scarcity_factor(int(abundance.get(prey.spec.id,1)))*refuge_factor(predator,prey)
+			damage*=scarcity_factor(int(abundance.get(prey.spec.id,1)))*refuge_factor(predator,prey)*school_defense_factor(predator,prey,live)
 		var floor_health := 0.0 if lethal else minf(45.0,float(prey.health))
 		Health.injury(prey,"predation",damage,floor_health)
 		prey.stress=minf(100.0,float(prey.stress)+15.0)

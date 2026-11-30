@@ -214,7 +214,29 @@ func water_case() -> void:
 		sim.ecology.update_water(sim)
 	check(sim.ecology.oxygen>=0.0 and sim.ecology.oxygen<=100.0 and sim.ecology.quality>=0.0 and sim.ecology.quality<=100.0 and sim.ecology.nutrients>=0.0 and sim.ecology.nutrients<=100.0,"bounded water indices")
 
+func school_defense_case() -> void:
+	var sim=Sim.new()
+	sim.setup(42)
+	var shark:Dictionary=pick(sim,"shark")[0]
+	var school:Array=pick(sim,"neon_fish",4)
+	check(school.size()==4,"school fixture")
+	if school.size()!=4:
+		return
+	var prey:Dictionary=school[0]
+	var live:Dictionary={shark.uuid:shark,prey.uuid:prey}
+	check(Eco.school_defense_factor(shark,prey,live)==1.0,"isolated prey no school benefit")
+	for c in school:
+		c.pos=Vector2(600,320)
+		live[c.uuid]=c
+	var factor:float=Eco.school_defense_factor(shark,prey,live)
+	check(factor<1.0 and factor>=0.65,"bounded nearby school defense")
+	for c in school:
+		if c.uuid!=prey.uuid:
+			c.pos=Vector2(1100,320)
+	check(Eco.school_defense_factor(shark,prey,live)==1.0,"distant school no benefit")
+
 func _initialize() -> void:
+	school_defense_case()
 	var sim=Sim.new()
 	sim.setup()
 	for c in sim.creatures:

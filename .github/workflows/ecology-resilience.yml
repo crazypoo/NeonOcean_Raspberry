@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'godot/core/**'
       - 'godot/tests/ecology_resilience_soak.gd'
       - '.github/workflows/ecology-resilience.yml'
 permissions:

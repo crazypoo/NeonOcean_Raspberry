@@ -4,7 +4,7 @@ import uuid
 import sqlite3
 from pathlib import Path
 from copy import deepcopy
-from services.world_migration import move, transform, ROUTES
+from services.world_migration import move, transform, ROUTES, migration_candidates
 from services.worlds import Worlds
 from services.world_store import WorldStore
 from services.neonpack import atomic_json
@@ -189,6 +189,19 @@ class MigrationTests(unittest.TestCase):
         with self.assertRaises(sqlite3.Error): self.transfer()
         self.assertEqual(len(self.w.snapshot("legacy")["data"]["world"]["creatures"]),1)
         self.assertEqual(self.w.snapshot(self.target)["data"]["world"]["creatures"],[])
+    def test_route_preview_and_explicit_boundary(self):
+        a,b=[self.w.snapshot(k)["data"] for k in ("legacy",self.target)]
+        before=deepcopy((a,b))
+        self.assertEqual(migration_candidates(a,b,"legacy",self.target),[UID])
+        self.assertEqual((a,b),before)
+        for index in (0,1):
+            for boundary in ("closed","semi_open"):
+                worlds=deepcopy([a,b])
+                worlds[index]["balance"]["boundaryMode"]=boundary
+                self.assertEqual(migration_candidates(*worlds,"legacy",self.target),[])
+                with self.assertRaises(ValueError):
+                    transform(*worlds,UID,"legacy",self.target)
+
     def test_reject_unsafe(self):
         a,b=[self.w.snapshot(k)["data"] for k in ("legacy",self.target)]
         for key,value in (("protected",True),("brooding",True),("parents",["other"]),("health",30)):
