@@ -502,6 +502,14 @@ func configure_vent() -> bool:
 	vent_fuel=VENT_FUEL_MAX
 	return true
 
+# A mixing interface rather than a uniformly productive deep tank.
+# Coordinates are in the projected game world, not measured vent distances.
+const VENT_CENTER:=Vector2(640.0,600.0)
+const VENT_RADIUS:=140.0
+static func vent_mixing_factor(pos:Vector2) -> float:
+	var distance:=pos.distance_to(VENT_CENTER)
+	return clampf(1.0-distance/VENT_RADIUS,0.0,1.0)
+
 func vent_step(sim,eco,dt:float) -> void:
 	if not vent_enabled or has_surface() or sim.life.mode!="natural" or not eco.environment_enabled or not is_finite(dt) or dt<=0.0:
 		return
@@ -520,7 +528,11 @@ func vent_step(sim,eco,dt:float) -> void:
 	for c in sim.creatures:
 		if c.spec.id!="tube_worm" or c.pos.y<530.0 or float(c.health)<=0.0 or float(c.get("digest",0.0))>=80.0 or vent_fuel<=0.0 or float(eco.oxygen)<=20.0:
 			continue
-		var desired:=minf(dt*0.004,minf(vent_fuel*0.25,maxf(0.0,float(eco.oxygen)-20.0)*0.01))
+		var mixing:=vent_mixing_factor(c.pos)
+		if mixing<=0.0:
+			continue
+		var local_oxygen:=oxygen_at(float(c.pos.y),float(eco.oxygen))
+		var desired:=minf(dt*0.004*mixing,minf(vent_fuel*0.25,maxf(0.0,minf(local_oxygen,float(eco.oxygen))-20.0)*0.01))
 		var substrate:float=bal.withdraw_minerals(eco,desired,false,float(c.pos.y))
 		if substrate<=0.0:
 			continue

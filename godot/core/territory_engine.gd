@@ -122,6 +122,18 @@ func sync_sources(live: Dictionary,biome:String="",dt:float=0.0) -> void:
 		if not kind.is_empty() and float(c.health)>30.0 and FoodWeb.region_allows(biome,c.spec.id):
 			add_site(kind+"_"+str(c.uuid),kind,c.pos,provider_radius(c,kind),c.uuid)
 
+# Bounded overlapping living cover, derived from persisted provider sites.
+# This is a projected structural habitat index, not additional biomass,
+# sediment carbon, coral carbonate, or a universal species preference.
+func biogenic_cover(pos:Vector2) -> float:
+	var uncovered:=1.0
+	for site in sites:
+		if site.source=="" or not site.kind in ["weed","cave","anemone"]:
+			continue
+		var fraction:=clampf(1.0-pos.distance_to(site.pos)/maxf(20.0,float(site.radius)),0.0,1.0)
+		uncovered*=1.0-0.5*fraction
+	return clampf(1.0-uncovered,0.0,0.8)
+
 func engaged(uid: String) -> bool:
 	for contest in contests.values():
 		if uid==contest.owner or uid==contest.challenger:

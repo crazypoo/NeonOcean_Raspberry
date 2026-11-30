@@ -452,6 +452,10 @@ func refuge_factor(predator:Dictionary,prey:Dictionary) -> float:
 	for site in territory.sites:
 		if str(site.kind) in ["cave","weed","anemone"] and territory.matches(prey,site) and prey.pos.distance_to(site.pos)<=float(site.radius):
 			return 0.5
+	# Juveniles using established shelter-associated shapes benefit from
+	# actual living cover without claiming a universal reef nursery effect.
+	if prey.stage=="juvenile" and territory.PREFERRED.has(prey.spec.shape):
+		return 1.0-0.35*territory.biogenic_cover(prey.pos)
 	return 1.0
 # Schooling confusion/dilution proxy: nearby similar-size conspecifics
 # reduce individual capture damage, not a universal immunity or a true rate.

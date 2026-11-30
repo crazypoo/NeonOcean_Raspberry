@@ -63,7 +63,13 @@ static func generate(sim,scenes,record: Dictionary) -> bool:
 		if not sim.ecology.habitat.can_reside(spec):
 			return false
 		spec.count=int(seed[sid])
-		sim._spawn_species(spec)
+		if c.get("ventField",false)==true and sid=="tube_worm":
+			for i in range(int(spec.count)):
+				var pos:Vector2=sim.ecology.habitat.VENT_CENTER+Vector2((float(i)-1.0)*45.0,0.0)
+				if sim._spawn_individual(spec,pos,1.0).is_empty():
+					return false
+		else:
+			sim._spawn_species(spec)
 	if sim.creatures.size()!=total:
 		return false
 	sim.ecology.habitat.sync_column(sim.ecology)

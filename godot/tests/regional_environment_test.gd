@@ -213,6 +213,11 @@ func vent_energy_case() -> void:
 	h.vent_step(sim,eco,10.0)
 	check(h.vent_production>0.0 and eco.nutrients<before and float(c.digest_mass)>0.0,"vent converts existing substrate")
 	check(h.vent_fuel<24.0 and h.vent_fuel_imported==0.0,"closed vent uses finite opening energy")
+	var production:float=h.vent_production
+	c.pos=Vector2(100.0,600.0)
+	h.vent_step(sim,eco,10.0)
+	check(h.vent_production==production,"outside mixing field no chemosynthetic transfer")
+	c.pos=Vector2(640.0,600.0)
 	check(not h.configure_vent(),"no reset of opening fuel")
 	budget(sim)
 	var snapshot:Dictionary=h.state()
@@ -232,6 +237,9 @@ func vent_preset_case() -> void:
 	check(sim.ecology.habitat.vent_enabled and sim.ecology.habitat.vent_fuel==24.0,"vent opening energy")
 	check(sim.creatures.filter(func(c:Dictionary)->bool: return c.spec.id=="tube_worm").size()==3,"vent-specific founding cohort")
 	check(sim.creatures.size()==20,"vent preview population parity")
+	for resident in sim.creatures:
+		if resident.spec.id=="tube_worm":
+			check(sim.ecology.habitat.vent_mixing_factor(resident.pos)>0.0,"vent founders placed in mixing interface")
 	var copy=Sim.new()
 	copy.setup(46,false)
 	check(Snapshot.restore(copy,Snapshot.capture(sim,scenes)) and copy.ecology.habitat.vent_enabled,"vent preset restore")

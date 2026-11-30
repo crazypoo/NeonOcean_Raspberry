@@ -63,6 +63,15 @@ func _initialize() -> void:
 	check(Snapshot.restore(restored,snapshot),"legacy rebase")
 	sim.bootstrap_config={"config":{"biomeId":"pacific_reef"}}
 	eco.sync_region(sim)
+	# The generic fixture spawned at y=620, below clownfish's declared
+	# max_y=570. Select a viable layer after activating the reef; otherwise
+	# even restored food correctly fails the independent habitat guard.
+	eco.oxygen=90.0
+	eco.quality=90.0
+	var placement:Dictionary=sim.habitat_spawn_layer(host.spec,450.0,false,true)
+	check(not placement.is_empty(),"resource recovery fixture has viable reef layer")
+	if not placement.is_empty():
+		host.pos.y=float(placement.y)
 	bal.take("zoo",1000.0)
 	check(bal.regional_birth_room(sim,host,2)==0,"scarce food blocks conception")
 	bal.grow("zoo",100.0)
