@@ -314,6 +314,9 @@ func sync_column(eco) -> void:
 	else:
 		column.reconcile(float(eco.nutrients))
 func breath_limit(spec:Dictionary) -> float:
+	var authored:Variant=spec.get("physiology")
+	if authored is Dictionary and Behavior.BREATHERS.has(spec.shape):
+		return float(authored.diveSeconds)
 	# Deliberately conservative game dive intervals; not measured apnea limits.
 	var intervals:Dictionary={"sperm_whale":240.0,"bowhead_whale":180.0,"blue_whale":160.0,"humpback_whale":150.0,"orca":120.0,"emperor_penguin":100.0,"ringed_seal":100.0,"beluga":110.0,"narwhal":120.0,"sea_otter":50.0,"dugong":80.0}
 	return float(intervals.get(spec.id,120.0 if spec.shape in ["whale","humpback","pilot","turtle"] else 75.0))
