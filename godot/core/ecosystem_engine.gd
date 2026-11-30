@@ -1,4 +1,5 @@
 extends RefCounted
+const StageDiet=preload("res://core/life_stage_diet.gd")
 const Health=preload("res://core/health_history.gd")
 ## Arcade food web and water budget. Values are game indices, not aquarium advice.
 const Behavior = preload("res://core/ocean_behavior.gd")
@@ -197,7 +198,7 @@ func reset() -> void:
 	environment_enabled=true
 
 static func eats(predator: Dictionary, prey: Dictionary) -> bool:
-	return predator.uuid!=prey.uuid and FoodWeb.allows(predator.spec,prey.spec)
+	return predator.uuid!=prey.uuid and FoodWeb.allows(predator.spec,prey.spec) and StageDiet.allows(predator,prey)
 
 static func dangerous(predator: Dictionary, prey: Dictionary) -> bool:
 	return eats(predator,prey) and not filter_feeder(predator.spec) and not FoodWeb.producer(prey.spec) and not Behavior.ANCHORED.has(predator.spec.shape)
@@ -400,7 +401,7 @@ func hunt_threshold(sim) -> float:
 func plan_hunts(sim, live: Dictionary) -> void:
 	var orcas: Array[Dictionary] = []
 	for c in sim.creatures:
-		if diet_for(c.spec).is_empty() or float(c.satiety)>=hunt_threshold(sim) or float(c.energy)<20.0 or hunt_cooldown.has(c.uuid) or c.action in ["escape","surface","retreat","challenge","combat_retreat","combat_rest","defend","intervene"] or combat.recovering(c,clock) or (not str(c.partner_uuid).is_empty() and float(c.satiety)>=55.0) or c.stage=="juvenile" or not Behavior.visible(c.pos,100.0):
+		if diet_for(c.spec).is_empty() or float(c.satiety)>=hunt_threshold(sim) or float(c.energy)<20.0 or hunt_cooldown.has(c.uuid) or c.action in ["escape","surface","retreat","challenge","combat_retreat","combat_rest","defend","intervene"] or combat.recovering(c,clock) or (not str(c.partner_uuid).is_empty() and float(c.satiety)>=55.0) or not StageDiet.can_hunt(c) or not Behavior.visible(c.pos,100.0):
 			continue
 		var prey: Dictionary={}
 		var best:=32400.0
