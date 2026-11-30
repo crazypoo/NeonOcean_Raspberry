@@ -25,8 +25,8 @@ class DietAudit(unittest.TestCase):
         for row in edges:
             shared=sorted(k for k,ids in regions.items() if row["predator"] in ids and row["prey"] in ids)
             self.assertEqual(row["sharedModelBiomes"],shared,row)
-        self.assertEqual(sum(bool(r["sharedModelBiomes"]) for r in edges),450)
-        self.assertEqual(sum(not r["sharedModelBiomes"] for r in verified),16)
+        self.assertEqual(sum(bool(r["sharedModelBiomes"]) for r in edges),498)
+        self.assertEqual(sum(not r["sharedModelBiomes"] for r in verified),0)
         for predator,preys in {"atlantic_cod":["capelin","arctic_cod","atlantic_herring","northern_shrimp"],"bowhead_whale":["arctic_copepod"],"emperor_penguin":["crystal_krill"]}.items():
             for prey in preys:
                 self.assertTrue(by_pair[predator,prey]["scope"])
