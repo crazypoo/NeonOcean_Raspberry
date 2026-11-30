@@ -145,6 +145,12 @@ func _initialize() -> void:
 			push_error("native social decay mismatch")
 			quit(1)
 			return
+	if native.kernel.has_method("condition_batch"):
+		var condition: PackedFloat64Array=native.kernel.condition_batch(PackedFloat64Array([99.5,21.0,40.0,0.1,73.0,69.0]))
+		if condition.size()!=6 or condition[0]!=100.0 or condition[2]!=1.0 or not is_equal_approx(condition[1],21.65) or condition[3]!=0.0 or condition[5]!=0.0 or not is_equal_approx(condition[4],73.12):
+			push_error("native stress energy/rest parity mismatch")
+			quit(1)
+			return
 	if native.kernel.has_method("recycling_batch"):
 		var recycled: PackedFloat64Array=native.kernel.recycling_batch(PackedFloat64Array([1000.0,0.0,100.0,200.0,300.0,400.0]),2.0)
 		if recycled.size()!=6 or recycled[0]!=3.0 or recycled[1]!=0.0 or not is_equal_approx(recycled[2],0.3):

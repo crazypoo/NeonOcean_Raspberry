@@ -98,6 +98,14 @@ int main(){
   assert(recovered>next&&residents.order[1]==a_slot);
   residents.clear();
   assert(!residents.plan(recovered,1,planned));
+  auto condition=advance_condition(99.5,21.0,8|32);
+  assert(condition.stress==100&&condition.resting&&condition.energy==21.65);
+  condition=advance_condition(0.1,73.0,1|4|64);
+  assert(condition.stress==0&&!condition.resting&&condition.energy==73.12);
+  condition=advance_condition(10,50,32);
+  assert(condition.stress==9.65&&!condition.resting&&condition.energy==49.68);
+  condition=advance_condition(0.5,100,16);
+  assert(condition.stress==0&&!condition.resting&&condition.energy==100);
   assert(recycle_request(1000.0,2.0)==3.0);
   assert(recycle_request(0.0,1.0)==0.0);
   for(int i=0;i<26;++i){auto v=desired(i,80,2,1,4);assert(std::isfinite(v.x)&&std::isfinite(v.y));}

@@ -33,6 +33,7 @@ protected:
         ClassDB::bind_method(D_METHOD("backend"),&NeonMotionKernel::backend);
         ClassDB::bind_method(D_METHOD("air_transition","debt","remaining","recovery","demand","dt","dynamic","exposed"),&NeonMotionKernel::air_transition);
         ClassDB::bind_method(D_METHOD("social_decay_batch","rows"),&NeonMotionKernel::social_decay_batch);
+        ClassDB::bind_method(D_METHOD("condition_batch","rows"),&NeonMotionKernel::condition_batch);
         ClassDB::bind_method(D_METHOD("recycling_batch","stocks","factor"),&NeonMotionKernel::recycling_batch);
         ClassDB::bind_method(D_METHOD("remaining_batch","rows","seconds"),&NeonMotionKernel::remaining_batch);
         ClassDB::bind_method(D_METHOD("resident_sync","ids","rows"),&NeonMotionKernel::resident_sync);
@@ -103,6 +104,20 @@ public:
         }
         out.resize(rows.size());auto *p=out.ptrw();
         for(int i=0;i<rows.size();i+=3){auto r=neon::decay_social(rows[i],rows[i+1],rows[i+2]);p[i]=r.familiarity;p[i+1]=r.affinity;p[i+2]=r.rivalry;}
+        return out;
+    }
+    PackedFloat64Array condition_batch(const PackedFloat64Array &rows)const{
+        PackedFloat64Array out;
+        if(rows.size()%3||rows.size()/3>neon::capacity)return out;
+        for(int i=0;i<rows.size();i+=3){
+            for(int j=0;j<3;++j)if(!std::isfinite(rows[i+j])||rows[i+j]<0)return out;
+            if(rows[i]>100||rows[i+1]>100||rows[i+2]>127||rows[i+2]!=std::floor(rows[i+2]))return out;
+        }
+        out.resize(rows.size());auto *p=out.ptrw();
+        for(int i=0;i<rows.size();i+=3){
+            auto r=neon::advance_condition(rows[i],rows[i+1],int(rows[i+2]));
+            p[i]=r.stress;p[i+1]=r.energy;p[i+2]=r.resting?1.0:0.0;
+        }
         return out;
     }
     PackedFloat64Array recycling_batch(const PackedFloat64Array &stocks,double factor)const{
