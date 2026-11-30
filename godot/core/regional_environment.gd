@@ -199,9 +199,9 @@ func local_assessment(spec:Dictionary,thermal:Array,y:float,temperature:float,sa
 		risks.append("salinity_low")
 	elif salt>float(p.salinityPSU[1])+0.000001:
 		risks.append("salinity_high")
-	if o<40.0:
+	if o<water_oxygen_min(spec):
 		risks.append("low_oxygen")
-	var score:=maxf(0.0,maxf(float(p.temperatureC[0])-t,t-float(p.temperatureC[1])))*4.0+maxf(0.0,maxf(float(p.salinityPSU[0])-salt,salt-float(p.salinityPSU[1])))*4.0+maxf(0.0,40.0-o)*0.25
+	var score:=maxf(0.0,maxf(float(p.temperatureC[0])-t,t-float(p.temperatureC[1])))*4.0+maxf(0.0,maxf(float(p.salinityPSU[0])-salt,salt-float(p.salinityPSU[1])))*4.0+maxf(0.0,water_oxygen_min(spec)-o)*0.25
 	score+=absf(t-(float(p.temperatureC[0])+float(p.temperatureC[1]))*0.5)*0.01
 	return {"hard":hard,"risks":risks,"score":score,"current":{"temperatureC":t,"salinityPSU":salt,"oxygenIndex":o,"lightIndex":l,"depthMeters":z},"profile":p,"y":y}
 
@@ -236,7 +236,7 @@ func candidate_layers(spec:Dictionary,thermal:Array,preferred:float,temperature:
 		for axis in ["temperature","salinity","oxygen"]:
 			var av:=temperature_at(a,temperature) if axis=="temperature" else salinity_at(a,salinity) if axis=="salinity" else oxygen_at(a,oxygen)
 			var bv:=temperature_at(b,temperature) if axis=="temperature" else salinity_at(b,salinity) if axis=="salinity" else oxygen_at(b,oxygen)
-			var limits:Array=thermal if axis=="temperature" else profile_data.salinityPSU if axis=="salinity" else [40.0]
+			var limits:Array=thermal if axis=="temperature" else profile_data.salinityPSU if axis=="salinity" else [water_oxygen_min(spec)]
 			if absf(bv-av)>0.000001:
 				for limit in limits:
 					var ratio:float=(float(limit)-av)/(bv-av)
@@ -278,7 +278,7 @@ func survival_assessment(spec:Dictionary,thermal:Array,y:float,temperature:float
 	var p:Dictionary=a.profile
 	var v:Dictionary=a.current
 	var salt:float=maxf(0.0,maxf(float(p.salinityPSU[0])-float(v.salinityPSU),float(v.salinityPSU)-float(p.salinityPSU[1])))
-	a.components={"cold":maxf(0.0,float(thermal[0])-float(v.temperatureC))*0.1,"heat":maxf(0.0,float(v.temperatureC)-float(thermal[1]))*0.1,"salinity":salt*0.1,"hypoxia":maxf(0.0,40.0-float(v.oxygenIndex))*0.05,"water_quality":maxf(0.0,45.0-quality)*0.04}
+	a.components={"cold":maxf(0.0,float(thermal[0])-float(v.temperatureC))*0.1,"heat":maxf(0.0,float(v.temperatureC)-float(thermal[1]))*0.1,"salinity":salt*0.1,"hypoxia":maxf(0.0,water_oxygen_min(spec)-float(v.oxygenIndex))*0.05,"water_quality":maxf(0.0,45.0-quality)*0.04}
 	if not a.hard.is_empty():
 		a.components["stress"]=0.05
 	return a
@@ -315,11 +315,36 @@ func sync_column(eco) -> void:
 		column.reconcile(float(eco.nutrients))
 func breath_limit(spec:Dictionary) -> float:
 	var authored:Variant=spec.get("physiology")
-	if authored is Dictionary and Behavior.BREATHERS.has(spec.shape):
+	if authored is Dictionary and authored.has("diveSeconds") and Behavior.BREATHERS.has(spec.shape):
 		return float(authored.diveSeconds)
 	# Deliberately conservative game dive intervals; not measured apnea limits.
 	var intervals:Dictionary={"sperm_whale":240.0,"bowhead_whale":180.0,"blue_whale":160.0,"humpback_whale":150.0,"orca":120.0,"emperor_penguin":100.0,"ringed_seal":100.0,"beluga":110.0,"narwhal":120.0,"sea_otter":50.0,"dugong":80.0}
 	return float(intervals.get(spec.id,120.0 if spec.shape in ["whale","humpback","pilot","turtle"] else 75.0))
+static func dynamic_air(spec:Dictionary) -> bool:
+	return spec.get("physiology",{}).has("recoverySeconds")
+
+static func water_oxygen_min(spec:Dictionary) -> float:
+	return float(spec.get("physiology",{}).get("minimumOxygen",40.0))
+
+func air_enabled(spec:Dictionary) -> bool:
+	return Behavior.BREATHERS.has(spec.shape) and (active() or spec.get("physiology",{}).has("diveSeconds"))
+
+func air_capacity(c:Dictionary) -> float:
+	var base:=breath_limit(c.spec)
+	if not dynamic_air(c.spec):
+		return base
+	var authored:Dictionary=c.spec.physiology
+	var stage:String=str(c.get("stage","adult"))
+	var age_factor:float=float(authored.juvenileCapacity) if stage=="juvenile" else float(authored.elderCapacity) if stage=="elder" else 1.0
+	var health_factor:=lerpf(0.5,1.0,clampf(float(c.get("health",100.0))/100.0,0.0,1.0))
+	return maxf(2.5,base*age_factor*health_factor)
+
+func air_demand(c:Dictionary) -> float:
+	if not dynamic_air(c.spec):
+		return 1.0
+	var rate:float=float(c.spec.physiology.activityMultiplier) if c.get("action","") in ["pursuit","escape","defend","intervene","combat_retreat"] else 1.0
+	return rate*float(c.spec.get("metabolism",{}).get("rateFactor",1.0))
+
 func air_target(c:Dictionary) -> Vector2:
 	var p:=Vector2(c.pos)
 	if nursery_air(c,p):
@@ -332,24 +357,39 @@ func air_velocity(c:Dictionary,speed:float,flow:Vector2) -> Vector2:
 	return ((air_target(c)-Vector2(c.pos))*2.0-flow).limit_length(speed*1.3)
 
 func needs_air(c:Dictionary) -> bool:
-	if not active() or not Behavior.BREATHERS.has(c.spec.shape):
+	if not air_enabled(c.spec):
 		return false
 	var distance:float=Vector2(c.pos).distance_to(air_target(c))
 	var travel:=distance/maxf(5.0,float(c.spec.speed)*0.65)
-	return float(c.get("air_seconds",0.0))+travel>=breath_limit(c.spec)*0.75 or float(c.get("air_recovery",0.0))>0.0
+	return float(c.get("air_seconds",0.0))+travel*maxf(1.0,air_demand(c))>=air_capacity(c)*0.75 or float(c.get("air_recovery",0.0))>0.0
 func air_step(c:Dictionary,p:Vector2,dt:float,natural:bool,allow_death:bool=false) -> void:
-	if not active() or not Behavior.BREATHERS.has(c.spec.shape):
+	if not air_enabled(c.spec):
 		c.erase("air_risk")
 		return
 	var exposed:bool=has_surface() and p.y<=SURFACE_Y+14.0 and (surface_open(p.x) or nursery_air(c,p))
-	if exposed:
-		if float(c.get("air_seconds",0.0))>0.0:
-			c.air_recovery=3.0
-		c.air_seconds=0.0
-		c.air_recovery=maxf(0.0,float(c.get("air_recovery",0.0))-dt)
+	if dynamic_air(c.spec):
+		# Equivalent oxygen debt in baseline dive-seconds; no new mass pool.
+		# A brief surface contact restores only the elapsed share of reserve.
+		var recovery:float=float(c.spec.physiology.recoverySeconds)
+		var debt:float=float(c.get("air_seconds",0.0))
+		if exposed:
+			if debt>0.0 and float(c.get("air_recovery",0.0))<=0.0:
+				c.air_recovery=recovery
+			var remaining:=maxf(0.0,float(c.get("air_recovery",0.0)))
+			c.air_seconds=maxf(0.0,debt*(1.0-minf(1.0,dt/maxf(0.001,remaining))))
+			c.air_recovery=maxf(0.0,remaining-dt)
+		else:
+			c.air_recovery=0.0
+			c.air_seconds=minf(600.0,debt+dt*air_demand(c))
 	else:
-		c.air_seconds=minf(600.0,float(c.get("air_seconds",0.0))+dt)
-	c.air_risk=natural and float(c.air_seconds)>breath_limit(c.spec)
+		if exposed:
+			if float(c.get("air_seconds",0.0))>0.0:
+				c.air_recovery=3.0
+			c.air_seconds=0.0
+			c.air_recovery=maxf(0.0,float(c.get("air_recovery",0.0))-dt)
+		else:
+			c.air_seconds=minf(600.0,float(c.get("air_seconds",0.0))+dt)
+	c.air_risk=natural and not exposed and float(c.air_seconds)>=air_capacity(c)
 	if c.air_risk:
 		c.stress=minf(100.0,float(c.stress)+dt*0.3)
 		var before:float=float(c.health)
