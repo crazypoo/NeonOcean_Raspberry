@@ -34,5 +34,32 @@ inline ConditionStep advance_condition(double stress,double energy,int flags){
         (flags&32)?-0.32:((flags&4)&&(flags&64))?0.12:-0.04;
     return {std::clamp(stress+stress_delta,0.0,100.0),std::clamp(energy+energy_delta,0.0,100.0),resting};
 }
+// Numeric transaction planning. The caller is the sole ecology writer;
+// it has already authorized the duel and selected eligible living donors.
+struct TerritoryResult {int winner;double energy_a,energy_b,stress_a,stress_b,loser_health;};
+inline TerritoryResult territory_duel(double score_a,double score_b,double energy_a,double energy_b,double stress_a,double stress_b,double health_a,double health_b){
+    const int winner=score_a>=score_b?0:1;
+    const double health=winner==0?health_b:health_a;
+    return {winner,std::max(0.0,energy_a-8.0),std::max(0.0,energy_b-8.0),std::min(100.0,stress_a+8.0),std::min(100.0,stress_b+8.0),std::max(std::min(1.0,health),health-5.0)};
+}
+inline bool birth_funding(const double *rows,int n,double mass,double *debits){
+    if(n<0||n>100||!std::isfinite(mass)||mass<=0)return false;
+    double available=0.0;
+    for(int i=0;i<n;++i){
+        const double reserve=rows[i*2],tissue=rows[i*2+1];
+        if(!std::isfinite(reserve)||!std::isfinite(tissue)||reserve<0||tissue<0)return false;
+        available+=reserve+tissue;
+    }
+    if(!std::isfinite(available)||available+0.000000001<mass)return false;
+    double remaining=mass;
+    for(int i=0;i<n;++i){
+        const double from_reserve=std::min(remaining,rows[i*2]);
+        remaining-=from_reserve;
+        const double from_body=std::min(remaining,rows[i*2+1]);
+        remaining-=from_body;
+        debits[i*2]=from_reserve;debits[i*2+1]=from_body;
+    }
+    return true;
+}
 inline double recycle_request(double opening,double factor){return opening*0.0015*factor;}
 }

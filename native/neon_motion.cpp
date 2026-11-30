@@ -33,6 +33,8 @@ protected:
         ClassDB::bind_method(D_METHOD("backend"),&NeonMotionKernel::backend);
         ClassDB::bind_method(D_METHOD("air_transition","debt","remaining","recovery","demand","dt","dynamic","exposed"),&NeonMotionKernel::air_transition);
         ClassDB::bind_method(D_METHOD("social_decay_batch","rows"),&NeonMotionKernel::social_decay_batch);
+        ClassDB::bind_method(D_METHOD("territory_transaction","rows"),&NeonMotionKernel::territory_transaction);
+        ClassDB::bind_method(D_METHOD("birth_funding_transaction","rows","mass"),&NeonMotionKernel::birth_funding_transaction);
         ClassDB::bind_method(D_METHOD("condition_batch","rows"),&NeonMotionKernel::condition_batch);
         ClassDB::bind_method(D_METHOD("recycling_batch","stocks","factor"),&NeonMotionKernel::recycling_batch);
         ClassDB::bind_method(D_METHOD("remaining_batch","rows","seconds"),&NeonMotionKernel::remaining_batch);
@@ -109,6 +111,22 @@ public:
         for(int i=0;i<rows.size();i+=3){auto r=neon::decay_social(rows[i],rows[i+1],rows[i+2]);p[i]=r.familiarity;p[i+1]=r.affinity;p[i+2]=r.rivalry;}
         return out;
     }
+    PackedFloat64Array territory_transaction(const PackedFloat64Array &rows)const{
+        PackedFloat64Array out;
+        if(rows.size()!=8)return out;
+        for(int i=0;i<8;++i)if(!std::isfinite(rows[i])||rows[i]<0||(i>=2&&rows[i]>100))return out;
+        auto r=neon::territory_duel(rows[0],rows[1],rows[2],rows[3],rows[4],rows[5],rows[6],rows[7]);
+        out.resize(6);auto *p=out.ptrw();
+        p[0]=r.winner;p[1]=r.energy_a;p[2]=r.energy_b;p[3]=r.stress_a;p[4]=r.stress_b;p[5]=r.loser_health;
+        return out;
+    }
+    PackedFloat64Array birth_funding_transaction(const PackedFloat64Array &rows,double mass)const{
+        PackedFloat64Array out;
+        if(rows.size()%2||rows.size()/2>neon::capacity)return out;
+        out.resize(rows.size());
+        if(!neon::birth_funding(rows.ptr(),rows.size()/2,mass,out.ptrw()))return PackedFloat64Array();
+        return out;
+    }
     PackedFloat64Array condition_batch(const PackedFloat64Array &rows)const{
         PackedFloat64Array out;
         if(rows.size()%3||rows.size()/3>neon::capacity)return out;
@@ -180,7 +198,7 @@ public:
     }
     Dictionary resident_delta(int64_t base,int64_t revision)const{
         Dictionary out;
-        if(!residents.matches(revision)||base!=residents.dirty_base)return out;
+        if(base<0||!residents.matches(revision)||base!=residents.dirty_base)return out;
         PackedStringArray ids;PackedInt32Array slots;PackedFloat64Array rows;
         for(int i=0;i<residents.dirty_count;++i){
             const int j=residents.dirty_slots[i];const auto &s=residents.slots[j];

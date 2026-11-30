@@ -840,8 +840,8 @@ const NATIVE_AGE_PHASES := ["juvenile","adult","elder","subadult"]
 var native_age_rows:=PackedFloat64Array()
 var native_age_ids:=PackedStringArray()
 
-# Pure numerical batch, deliberately opt-in pending full natural-life parity.
-# The script still owns all state writes, death order, genetics and ledger.
+# Default-on native age commit; canonical ecology owns lifecycle transactions.
+# Reference backend remains available with NEONOCEAN_NATIVE_LIFE=0.
 func age_plan(sim,biological_seconds:float) -> PackedFloat64Array:
 	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")=="0" or not sim.native_motion.active() or not sim.native_motion.kernel.has_method("age_batch"):
 		return PackedFloat64Array()

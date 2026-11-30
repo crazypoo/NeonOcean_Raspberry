@@ -145,6 +145,19 @@ func _initialize() -> void:
 			push_error("native social decay mismatch")
 			quit(1)
 			return
+	if native.kernel.has_method("territory_transaction"):
+		var duel: PackedFloat64Array=native.kernel.territory_transaction(PackedFloat64Array([40.0,40.0,5.0,50.0,97.0,20.0,100.0,3.0]))
+		if duel!=PackedFloat64Array([0.0,0.0,42.0,100.0,28.0,1.0]):
+			push_error("native territory nonlethal transaction mismatch")
+			quit(1)
+			return
+	if native.kernel.has_method("birth_funding_transaction"):
+		var donors:=PackedFloat64Array([2.0,3.0,4.0,5.0])
+		var debit: PackedFloat64Array=native.kernel.birth_funding_transaction(donors,7.0)
+		if debit!=PackedFloat64Array([2.0,3.0,2.0,0.0]) or not native.kernel.birth_funding_transaction(donors,15.0).is_empty():
+			push_error("native birth funding transaction mismatch")
+			quit(1)
+			return
 	if native.kernel.has_method("condition_batch"):
 		var condition: PackedFloat64Array=native.kernel.condition_batch(PackedFloat64Array([99.5,21.0,40.0,0.1,73.0,69.0]))
 		if condition.size()!=6 or condition[0]!=100.0 or condition[2]!=1.0 or not is_equal_approx(condition[1],21.65) or condition[3]!=0.0 or condition[5]!=0.0 or not is_equal_approx(condition[4],73.12):

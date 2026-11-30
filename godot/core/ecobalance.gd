@@ -507,11 +507,22 @@ func fund_birth(sim,parents:Array,mass:float) -> bool:
 			available+=reserve+tissue
 	if available+0.000000001<mass:
 		return false
+	# Plan the entire authorized parent debit before writing any reserve.
+	# Actual stock/structural/ledger writes retain the sole ecology writer.
+	var debit_input:=PackedFloat64Array()
+	var debit_plan:=PackedFloat64Array()
+	if sim.native_motion.active() and OS.get_environment("NEONOCEAN_NATIVE_LIFE")!="0" and sim.native_motion.kernel.has_method("birth_funding_transaction"):
+		for row in donors:
+			debit_input.append(float(row.reserve))
+			debit_input.append(float(row.tissue))
+		debit_plan=sim.native_motion.kernel.birth_funding_transaction(debit_input,mass)
+	var use_plan: bool=debit_plan.size()==donors.size()*2
 	var remaining:=mass
-	for row in donors:
+	for i in range(donors.size()):
+		var row:Dictionary=donors[i]
 		var c:Dictionary=row.c
 		var reserve:float=row.reserve
-		var from_reserve:=minf(remaining,reserve)
+		var from_reserve: float=debit_plan[i*2] if use_plan else minf(remaining,reserve)
 		if from_reserve>0.0:
 			c.digest_mass=reserve-from_reserve
 			c.digest=float(c.get("digest",0.0))*(1.0-from_reserve/reserve)
@@ -519,7 +530,7 @@ func fund_birth(sim,parents:Array,mass:float) -> bool:
 			material.add("externalOutput",from_reserve)
 			body_shadow.add("digestFunding",from_reserve)
 			remaining-=from_reserve
-		var from_body:=minf(remaining,float(row.tissue))
+		var from_body: float=debit_plan[i*2+1] if use_plan else minf(remaining,float(row.tissue))
 		if from_body>0.0:
 			c.structural_mass=structural_mass(c)-from_body
 			body_shadow.add("shrinkage",from_body)

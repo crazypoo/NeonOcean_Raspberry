@@ -119,6 +119,16 @@ int main(){
   assert(condition.stress==9.65&&!condition.resting&&condition.energy==49.68);
   condition=advance_condition(0.5,100,16);
   assert(condition.stress==0&&!condition.resting&&condition.energy==100);
+  auto duel=territory_duel(40,40,5,50,97,20,100,3);
+  assert(duel.winner==0&&duel.energy_a==0&&duel.energy_b==42&&duel.stress_a==100&&duel.stress_b==28&&duel.loser_health==1);
+  duel=territory_duel(39,40,50,50,10,20,0.5,100);
+  assert(duel.winner==1&&duel.loser_health==0.5);
+  const double donor_rows[]={2,3,4,5};double debit[4]={-1,-1,-1,-1};
+  assert(!birth_funding(donor_rows,2,15,debit)&&debit[0]==-1);
+  assert(birth_funding(donor_rows,2,7,debit)&&debit[0]==2&&debit[1]==3&&debit[2]==2&&debit[3]==0);
+  assert(birth_funding(donor_rows,2,14,debit)&&debit[0]+debit[1]+debit[2]+debit[3]==14);
+  const double bad_donors[]={2,-1};
+  assert(!birth_funding(bad_donors,1,1,debit));
   assert(recycle_request(1000.0,2.0)==3.0);
   assert(recycle_request(0.0,1.0)==0.0);
   for(int i=0;i<26;++i){auto v=desired(i,80,2,1,4);assert(std::isfinite(v.x)&&std::isfinite(v.y));}
