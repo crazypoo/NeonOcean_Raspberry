@@ -77,15 +77,18 @@ class Scenes:
             return self.bootstrap.command(cmd)
         if self.bootstrap is not None and self.bootstrap.status()["state"]!="running" and op not in ("list","get","export","population_catalog","population_list"):
             raise ValueError("initialize world first")
-        if op in ("population_catalog","population_list","population_add","population_remove","population_policy","population_companion","population_receipt"):
+        if op in ("population_catalog","population_list","population_add","population_remove","population_policy","population_companion","population_receipt","population_expand"):
             import re
             import uuid
             expected = {"population_catalog":{"op"}, "population_list":{"op","speciesId"},
                         "population_add":{"op","speciesId","request","revision","count"},
+                        "population_expand":{"op","additions","request","revision"},
                         "population_remove":{"op","speciesId","request","revision","uuid"},
                         "population_policy":{"op","policy","request","revision"}, "population_companion":{"op","speciesId","uuid","name","favorite","protected","request","revision"}, "population_receipt":{"op","request","worldId","worldEpoch"}}[op]
-            mutation=op in ("population_add","population_remove","population_policy","population_companion")
+            mutation=op in ("population_add","population_remove","population_policy","population_companion","population_expand")
             context=self.worlds.context() if self.worlds is not None else None
+            if op=="population_expand" and (context is None or not isinstance(owner,str) or not owner):
+                return {"ok":False,"error":"world_context_required"}
             if context is not None and mutation:
                 if not {"worldId","worldEpoch"}<=set(cmd):
                     return {"ok":False,"error":"world_context_required"}
@@ -125,6 +128,11 @@ class Scenes:
                     cmd[field] = cmd[field].lower()
             if "revision" in cmd and (type(cmd["revision"]) is not int or not 0<=cmd["revision"]<2147483647):
                 raise ValueError("population revision")
+            if op=="population_expand":
+                from .scale_founders import POLICY
+                additions=cmd["additions"]
+                if not isinstance(additions,dict) or not 1<=len(additions)<=12 or any(k not in POLICY["expandable"] or k not in BUILTINS or type(v) is not int or not 1<=v<=12 for k,v in additions.items()) or sum(additions.values())>12:
+                    raise ValueError("expansion additions")
             if op=="population_companion":
                 name=cmd["name"]
                 if not isinstance(name,str) or len(name)>32 or name!=name.strip() or any(ord(ch)<32 or 127<=ord(ch)<=159 for ch in name) or type(cmd["favorite"]) is not bool or type(cmd["protected"]) is not bool:

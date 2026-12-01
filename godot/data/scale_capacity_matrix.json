@@ -40,5 +40,29 @@
       "state": "exploration_only"
     }
   ],
-  "autoEnable": false
+  "autoEnable": false,
+  "testWorkspace": {
+    "kind": "disposable_git_archive",
+    "entrypoint": "tools/scale_isolated_world.py",
+    "openingIndividuals": [
+      100,
+      200,
+      300,
+      500,
+      1000
+    ],
+    "temporaryLimits": [
+      120,
+      220,
+      320,
+      520,
+      1000
+    ],
+    "scienceDays": [
+      7,
+      30
+    ],
+    "execution": "pending_Godot",
+    "productionCapacityChanged": false
+  }
 }

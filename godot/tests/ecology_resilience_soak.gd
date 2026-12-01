@@ -12,20 +12,35 @@ func _initialize() -> void:
 	var scenario:="normal"
 	var seed_value:=42
 	var days:=7
+	var scale_population:=0
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--scenario="):
 			scenario=arg.trim_prefix("--scenario=")
 		elif arg.begins_with("--seed="):
 			seed_value=int(arg.trim_prefix("--seed="))
+		elif arg.begins_with("--scale-population="):
+			scale_population=int(arg.trim_prefix("--scale-population="))
 		elif arg.begins_with("--days="):
 			days=int(arg.trim_prefix("--days="))
 	if not scenario in Scenarios or days not in [1,7,30]:
 		quit(1)
 		return
 	var sim=Sim.new()
-	if not sim.setup(seed_value,scenario!="few_predators"):
+	if scale_population!=0 and (scenario!="normal" or scale_population not in [100,200,300,500,1000] or Sim.MAX_VISIBLE_CREATURES!=mini(1000,scale_population+20) or not OS.get_environment("NEONOCEAN_WORLD_ROOT").is_empty()):
 		quit(1)
 		return
+	if not sim.setup(seed_value,scenario!="few_predators" and scale_population==0):
+		quit(1)
+		return
+	if scale_population>0:
+		sim.world_ready=true
+		var species:Array=["neon_fish","clownfish","shrimp","crab","seahorse","hermit_crab"]
+		for i in range(scale_population):
+			var spec:Dictionary=sim.bundled_region_specs[species[i%species.size()]]
+			var y:float=lerpf(float(spec.min_y),float(spec.max_y),float(i%23)/22.0)
+			if sim._register_individual(spec,Vector2(100+i*37%1080,y),1.0).is_empty():
+				quit(1)
+				return
 	if scenario=="few_predators":
 		sim.world_ready=true
 		# Restrict the three focal apex-predator shapes without removing mass.
@@ -41,7 +56,7 @@ func _initialize() -> void:
 	sim.life.set_mode("natural")
 	var eco=sim.ecology
 	var b=eco.balance
-	b.set_flags(4 if scenario=="closed" else 5)
+	b.set_flags(4 if scenario=="closed" or scale_population>0 else 5)
 	var initial_population:int=sim.creatures.size()
 	var initial_species:int=b.population(sim).size()
 	check(initial_population>0 and initial_species>0,"nonempty scenario fixture")
@@ -95,7 +110,9 @@ func _initialize() -> void:
 		minimum_quality=minf(minimum_quality,float(eco.quality))
 		if hour>=release_hour and recovery_hour<0 and float(eco.oxygen)>=45.0 and float(eco.quality)>=50.0 and population>0:
 			recovery_hour=hour+1
-		check(population+sim.life.reserved_count()<=100,"visible capacity and reservations")
+		check(population+sim.life.reserved_count()<=sim.MAX_VISIBLE_CREATURES,"visible capacity and reservations")
+		if scale_population>0:
+			check(not sim.lifecycle_fault and sim.graph_consistent() and population==scale_population+sim.life.births-sim.life.deaths and population>0,"scaled identity and continuity")
 		check(sim.life.lineage.size()+sim.life.reserved_count()<=4096,"lineage capacity")
 		check(is_finite(float(eco.oxygen)) and float(eco.oxygen)>=0.0 and float(eco.oxygen)<=100.0,"bounded oxygen")
 		check(is_finite(float(eco.quality)) and float(eco.quality)>=0.0 and float(eco.quality)<=100.0,"bounded quality")
@@ -104,6 +121,8 @@ func _initialize() -> void:
 		var five:Dictionary=b.material.summary(sim.creatures,eco.nutrients,b.stock_total(),eco.waste_total())
 		check(is_finite(float(five.residual)) and absf(float(five.residual))<=maxf(0.005,float(five.externalInput)*1e-8),"authoritative five-pool residual")
 		var gate:Dictionary=b.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
+		if scale_population>0:
+			check(gate.passed,"scaled strict six-pool gate")
 		if not gate.passed and first_failed_gate_hour<0:
 			first_failed_gate_hour=hour+1
 		if scenario=="closed":
@@ -112,6 +131,6 @@ func _initialize() -> void:
 		if failed:
 			break
 	check(completed_hours==days*24,"all simulated hours completed")
-	print(JSON.stringify({"scenario":scenario,"seed":seed_value,"days":days,"completedHours":completed_hours,"initialPopulation":initial_population,"initialSpecies":initial_species,"finalPopulation":sim.creatures.size(),"finalSpecies":b.population(sim).size(),"minimumPopulation":minimum_population,"minimumOxygen":minimum_oxygen,"minimumQuality":minimum_quality,"recoveryHour":recovery_hour,"resourceLoss":loss_mass,"firstFailedSixPoolHour":first_failed_gate_hour,"populationResilience":b.population_resilience(sim),"births":sim.life.births,"deaths":sim.life.deaths,"deathCauses":b.deaths,"extinct":b.extinct.keys()}))
+	print(JSON.stringify({"scenario":scenario,"seed":seed_value,"days":days,"completedHours":completed_hours,"initialPopulation":initial_population,"initialSpecies":initial_species,"finalPopulation":sim.creatures.size(),"finalSpecies":b.population(sim).size(),"minimumPopulation":minimum_population,"minimumOxygen":minimum_oxygen,"minimumQuality":minimum_quality,"recoveryHour":recovery_hour,"resourceLoss":loss_mass,"firstFailedSixPoolHour":first_failed_gate_hour,"scalePopulation":scale_population,"backend":sim.native_backend,"reducedCadence":true,"populationResilience":b.population_resilience(sim),"births":sim.life.births,"deaths":sim.life.deaths,"deathCauses":b.deaths,"extinct":b.extinct.keys()}))
 	print("ecology resilience invariants: ","FAIL" if failed else "PASS")
 	quit(1 if failed else 0)

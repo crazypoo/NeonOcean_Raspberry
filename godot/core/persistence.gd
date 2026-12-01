@@ -231,7 +231,13 @@ func mutate_population(raw:Dictionary) -> Dictionary:
 	if candidate==null:
 		return {"ok":false,"error":"candidate_invalid"}
 	var already_seen:bool=candidate.population_receipts.has(str(raw.get("request","")))
-	var reply:Dictionary=candidate.population_set_policy(raw) if raw.op=="population_policy" else candidate.population_mutate(raw)
+	var reply:Dictionary
+	if raw.op=="population_expand":
+		reply=candidate.population_expand_candidate(raw)
+	elif raw.op=="population_policy":
+		reply=candidate.population_set_policy(raw)
+	else:
+		reply=candidate.population_mutate(raw)
 	if not reply.get("ok",false) or already_seen:
 		return reply
 	var data:=timed_capture(candidate)
@@ -252,7 +258,7 @@ func mutate_population(raw:Dictionary) -> Dictionary:
 	durable_journal={}
 	last_saved=float(result.at)
 	prune_archived(result.get("archived",[]))
-	if raw.op=="population_add":
+	if raw.op in ["population_add","population_expand"]:
 		for creature in sim.creatures:
 			if reply.affected.has(creature.uuid):
 				sim.ocean_event.emit({"type":"creature.life.arrival","uuid":creature.uuid,"position":creature.pos,"text":str(creature.spec.get("displayName",""))})

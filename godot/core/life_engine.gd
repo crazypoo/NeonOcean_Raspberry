@@ -607,15 +607,34 @@ func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, gener
 	c.sex = sex
 	p=profile(c)
 	c.age_seconds = 0.0 if child else float(p[1])*1.25
-	if bool(c.get("founder_age_variant",false)) and not child:
+	var explicit_founder:bool=bool(c.get("founder_age_variant",false)) and not child
+	if explicit_founder:
 		# Keep founder adulthood; vary age without changing parentage, sex
 		# progression or species-specific lower bound applied below.
 		if not is_protandrous(c) and not is_protogynous(c) and c.spec.id!="northern_shrimp":
-			c.age_seconds=float(p[1])*(1.05+float(int(c.id)%5)*0.05)
+			# Four adult cohorts, bounded below elder threshold. No orphan
+			# dependent juveniles or artificial parental relationships.
+			var adult_end:=Balance.lifespan(c,float(p[2]))*0.8
+			var maturity:=float(p[1])
+			if adult_end>maturity:
+				c.age_seconds=lerpf(maturity,adult_end,[0.05,0.18,0.35,0.55][int(c.id)%4])
+				# Only explicit independent post-metamorphosis cohorts.
+				# Preserve two mature founders of each species before diversity.
+				if c.spec.id in ["neon_fish","shrimp","crab","hermit_crab","sea_snail","starfish"]:
+					var preceding:=0
+					for row in _lineage.values():
+						if row.species_id==c.spec.id:
+							preceding+=1
+					if preceding>=2:
+						match preceding%5:
+							2: c.age_seconds=maturity*0.75
+							4: c.age_seconds=Balance.lifespan(c,float(p[2]))*0.83
 	c.erase("founder_age_variant")
 	if c.spec.id=="northern_shrimp" and not child and sex=="female":
 		c.age_seconds=maxf(float(c.age_seconds),4.5*YEAR_SECONDS)
 	c.stage = "juvenile" if child else "adult"
+	if explicit_founder:
+		c.stage = "juvenile" if float(c.age_seconds)<float(p[1]) else ("elder" if float(c.age_seconds)>=Balance.lifespan(c,float(p[2]))*0.8 else "adult")
 	c.growth_phase=growth_stage(c)
 	c.health = 100.0
 	Health.ledger(c)

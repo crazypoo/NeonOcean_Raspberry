@@ -579,6 +579,21 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 				return false
 			fp.worldEpoch=int(epoch)
 		reply.revision=int(reply.revision)
+		if fp.get("op")=="population_expand":
+			var expansion:=preload("res://core/scale_expansion.gd").normalize(fp.get("additions"))
+			if expansion.is_empty():
+				return false
+			fp.additions=expansion
+			var total:=0
+			for sid in expansion:
+				total+=int(expansion[sid])
+			if not reply.get("affected") is Array or reply.affected.size()!=total:
+				return false
+			var unique:Dictionary={}
+			for uid in reply.affected:
+				if not uid is String or uid.length()!=36 or unique.has(uid):
+					return false
+				unique[uid]=true
 		if fp.has("count"):
 			var count:Variant=fp.count
 			if not (count is int or count is float) or not is_finite(float(count)) or count!=int(count) or count<1 or count>12:

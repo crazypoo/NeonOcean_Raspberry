@@ -144,7 +144,7 @@ func handle(raw: Variant) -> Dictionary:
 		match raw.op:
 			"population_catalog": result=sim.population_catalog(str(raw.get("after","")),str(raw.get("speciesId","")),raw.get("filters",{}))
 			"population_list": result=sim.population_list(str(raw.get("speciesId","")),str(raw.get("after","")))
-			"population_add","population_remove","population_policy","population_companion":
+			"population_add","population_remove","population_policy","population_companion","population_expand":
 				if not world_write_allowed(raw):
 					result={"ok":false,"error":"world_context_changed"}
 				elif persistence==null or not persistence.enabled or persistence.failed:

@@ -303,6 +303,9 @@ func snapshot(reuse: Dictionary={}) -> Dictionary:
 		region_sample_tick=sim.decision_tick
 	reuse["regionStatus"]=region_status_cache.duplicate(true)
 	reuse["regionStatus"]["sampleTick"]=region_sample_tick
+	# Count identity categories on the exact render publication, independent
+	# of the throttled regional ecology report.
+	reuse["populationCounts"]=sim.Capacity.population_counts(sim.creatures,sim.Ecology.Balance.PROXY_STOCKS)
 	var creatures: Array[Dictionary]=[]
 	if reuse.has("creatures"):
 		creatures=reuse.creatures

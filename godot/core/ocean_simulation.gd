@@ -460,7 +460,8 @@ func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[]
 		return {}
 	var old_world_rng:int=rng.state
 	var c := {"id": next_id, "spec": spec, "pos": pos, "vel": Vector2.ZERO if Behavior.ANCHORED.has(spec.shape) else Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 82.0, "last_expression": -10.0, "offscreen_dt": 0.0, "last_action": -100.0, "action": "cruise"}
-	if not world_ready and bootstrap_config.get("config",{}).has("initialCount") and parents.is_empty():
+	var founder_variant:bool=not world_ready and bootstrap_config.get("config",{}).has("initialCount") and parents.is_empty()
+	if founder_variant:
 		# Deterministic bounded variation before native registration.
 		c["founder_age_variant"]=true
 	var native_registered:=false
@@ -500,6 +501,9 @@ func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[]
 		life.register(c,parents,genome,generation)
 		c.structural_mass=Ecology.Balance.structural_mass(c)
 		c.body_growth_target=0.35 if not parents.is_empty() else 1.0
+		if founder_variant:
+			c.body_growth_target=minf(0.85 if c.stage=="elder" else 1.0,Life.size_factor(c)/maxf(0.001,float(c.genome.size)))
+			c.structural_mass=Ecology.Balance.body_target(c)
 	var origin:String="births" if not parents.is_empty() else ("immigration" if immigrant else "founders")
 	ecology.balance.body_shadow.add(origin,float(c.structural_mass))
 	if life.mode!="natural" and not parents.is_empty():
@@ -848,6 +852,7 @@ func region_status() -> Dictionary:
 		if cell>=0:
 			demand[cell].detritusMass+=float(item.amount)
 	result["globalCapacity"]={"residentLimit":MAX_VISIBLE_CREATURES,"available":life.available(self),"reservedBirths":life.reserved_count()}
+	result["populationCounts"]=Capacity.population_counts(creatures,Ecology.Balance.PROXY_STOCKS)
 	result["sharedResourcePools"]=ecology.balance.stocks.duplicate(true)
 	result["resourceScope"]="world"
 	result["regionalAdmissionEnabled"]=scale_region_budget_enabled
@@ -942,6 +947,41 @@ func population_list(sid:String,after:String="") -> Dictionary:
 		rows.append({"uuid":c.uuid,"sex":c.sex,"stage":c.stage,"age":c.age_seconds,"health":c.health,"energy":c.energy,"satiety":c.satiety,"stress":c.stress,"action":c.action,"companionName":str(c.get("companion_name","")),"favorite":bool(c.get("favorite",false)),"protected":bool(c.protected)})
 	var next:Variant=rows[-1].uuid if candidates.size()>8 else null
 	return {"ok":true,"revision":population_revision,"individuals":rows,"next":next}
+
+const ScaleExpansion=preload("res://core/scale_expansion.gd")
+
+# Separate entry point is accessible only from the durable candidate path.
+func population_expand_candidate(cmd:Dictionary) -> Dictionary:
+	if lifecycle_fault or not world_ready:
+		return {"ok":false,"error":"engine_uncertain"}
+	var request:Variant=cmd.get("request")
+	var rev:Variant=cmd.get("revision")
+	if not request is String or request.length()!=36 or not (rev is int or rev is float) or not is_finite(float(rev)) or rev<0 or rev>2147483645 or rev!=int(rev):
+		return {"ok":false,"error":"invalid"}
+	var additions:=ScaleExpansion.normalize(cmd.get("additions"))
+	if additions.is_empty():
+		return {"ok":false,"error":"invalid"}
+	var fingerprint:Dictionary=cmd.duplicate(true)
+	fingerprint.erase("token")
+	fingerprint.erase("id")
+	fingerprint.revision=int(rev)
+	fingerprint.additions=additions
+	if fingerprint.has("worldEpoch"):
+		fingerprint.worldEpoch=int(fingerprint.worldEpoch)
+	if population_receipts.has(request):
+		var old:Dictionary=population_receipts[request]
+		return old.reply if old.fingerprint==fingerprint else {"ok":false,"error":"conflict"}
+	if int(rev)!=population_revision:
+		return {"ok":false,"error":"conflict"}
+	var result:=ScaleExpansion.apply(self,additions)
+	if not result.ok:
+		return result
+	population_revision+=1
+	var reply:Dictionary={"ok":true,"revision":population_revision,"affected":result.affected}
+	population_receipts[request]={"fingerprint":fingerprint,"reply":reply}
+	while population_receipts.size()>32:
+		population_receipts.erase(population_receipts.keys()[0])
+	return reply
 
 func population_mutate(cmd:Dictionary) -> Dictionary:
 	if lifecycle_fault:

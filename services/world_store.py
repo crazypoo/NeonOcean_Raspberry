@@ -128,6 +128,13 @@ def validate(data):
         old,new=fp.get("revision"),reply.get("revision")
         if not numeric(old,0,2147483645) or old!=int(old) or not numeric(new,1,2147483646) or new!=old+1 or new>rev or reply.get("ok") is not True:
             raise ValueError("population receipt revision")
+        if fp.get("op")=="population_expand":
+            additions=fp.get("additions")
+            affected=reply.get("affected")
+            if not isinstance(additions,dict) or not 1<=len(additions)<=12 or any(not isinstance(k,str) or not 1<=len(k)<=48 or type(v) is not int or not 1<=v<=12 for k,v in additions.items()) or sum(additions.values())>12:
+                raise ValueError("expansion receipt additions")
+            if not isinstance(affected,list) or len(affected)!=sum(additions.values()) or any(not isinstance(uid,str) or len(uid)!=36 for uid in affected) or len(set(affected))!=len(affected):
+                raise ValueError("expansion receipt identities")
         if "worldId" in fp or "worldEpoch" in fp or "ownerHash" in fp:
             if not isinstance(fp.get("worldId"),str) or not numeric(fp.get("worldEpoch"),0,2147483646) or fp["worldEpoch"]!=int(fp["worldEpoch"]) or not isinstance(fp.get("ownerHash"),str) or len(fp["ownerHash"])!=64 or any(ch not in "0123456789abcdef" for ch in fp["ownerHash"]):
                 raise ValueError("population receipt scope")

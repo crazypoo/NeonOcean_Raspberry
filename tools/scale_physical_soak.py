@@ -21,6 +21,13 @@ def read_sample(health):
     lines=Path(f"/proc/{pid}/status").read_text().splitlines()
     rss=next(int(line.split()[1]) for line in lines if line.startswith("VmRSS:"))
     result={k:raw[k] for k in FIELDS}
+    counts=raw.get("populationCounts",{})
+    if not isinstance(counts,dict) or type(counts.get("individualCount")) is not int or type(counts.get("proxyCount")) is not int:
+        raise ValueError("missing resident count evidence")
+    if counts["individualCount"]<0 or counts["proxyCount"]<0 or counts["individualCount"]+counts["proxyCount"]!=raw["population"]:
+        raise ValueError("population sampling mismatch")
+    result["individualCount"]=counts["individualCount"]
+    result["proxyCount"]=counts["proxyCount"]
     result["rssKiB"]=rss
     result["processStartTicks"]=Path(f"/proc/{pid}/stat").read_text().rsplit(")",1)[1].split()[19]
     return result
@@ -68,11 +75,17 @@ def summarize(rows):
         raise ValueError("sampling gap")
     errors=[row for row in s if "error" in row]
     ok=[row for row in s if "error" not in row]
+    for row in ok:
+        if any(type(row.get(k)) is not int or row[k]<0 for k in ("individualCount","proxyCount","population","rssKiB","saveErrors")) or row["individualCount"]+row["proxyCount"]!=row["population"]:
+            raise ValueError("invalid resident or resource sample")
+        for key in ("fps","tickMs","simDebtSeconds","droppedSimSeconds","temperatureTenths"):
+            if type(row.get(key)) not in (int,float) or not math.isfinite(row[key]) or row[key]<0:
+                raise ValueError("invalid physical sample "+key)
     if not ok:
         raise ValueError("no successful samples")
     identities={(row["enginePid"],row["processStartTicks"]) for row in ok}
     mem=[row["rssKiB"] for row in ok]
-    return {"kind":"physical_soak_summary","hours":hours,"samples":len(s),"sampleErrors":len(errors),"processIdentities":len(identities),"minPopulation":min(row["population"] for row in ok),"maxPopulation":max(row["population"] for row in ok),"minFps":min(row["fps"] for row in ok),"maxTickMs":max(row["tickMs"] for row in ok),"maxTickDebtSeconds":max(row["simDebtSeconds"] for row in ok),"maxRssKiB":max(mem),"rssStartKiB":mem[0],"rssEndKiB":mem[-1],"maxTemperatureTenths":max(row["temperatureTenths"] for row in ok),"maxSaveErrors":max(row["saveErrors"] for row in ok),"droppedSimSecondsDelta":ok[-1]["droppedSimSeconds"]-ok[0]["droppedSimSeconds"],"revision":h["revision"],"model":h["model"],"architecture":h["architecture"],"completeUninterrupted":not errors and len(identities)==1,"releaseCertified":False}
+    return {"kind":"physical_soak_summary","hours":hours,"samples":len(s),"sampleErrors":len(errors),"processIdentities":len(identities),"minIndividualCount":min(row["individualCount"] for row in ok),"maxIndividualCount":max(row["individualCount"] for row in ok),"maxProxyCount":max(row["proxyCount"] for row in ok),"minPopulation":min(row["population"] for row in ok),"maxPopulation":max(row["population"] for row in ok),"minFps":min(row["fps"] for row in ok),"maxTickMs":max(row["tickMs"] for row in ok),"maxTickDebtSeconds":max(row["simDebtSeconds"] for row in ok),"maxRssKiB":max(mem),"rssStartKiB":mem[0],"rssEndKiB":mem[-1],"maxTemperatureTenths":max(row["temperatureTenths"] for row in ok),"maxSaveErrors":max(row["saveErrors"] for row in ok),"droppedSimSecondsDelta":ok[-1]["droppedSimSeconds"]-ok[0]["droppedSimSeconds"],"revision":h["revision"],"model":h["model"],"architecture":h["architecture"],"completeUninterrupted":not errors and len(identities)==1 and all(b["droppedSimSeconds"]>=a["droppedSimSeconds"] and b["saveErrors"]>=a["saveErrors"] for a,b in zip(ok,ok[1:])),"releaseCertified":False}
 
 def main():
     p=argparse.ArgumentParser()
