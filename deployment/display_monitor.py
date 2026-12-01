@@ -53,9 +53,9 @@ class Handover:
             return None
         statuses=[r.get("status") for r in connectors]
         desired=None
-        if all(s=="disconnected" for s in statuses) and session.get("available") is True and not any(r.get("activeMode") for r in session.get("outputs",[])):
+        if all(s=="disconnected" for s in statuses) and session.get("available") is True and not any(r.get("activeMode") or r.get("connected") is not False for r in session.get("outputs",[])):
             desired=True
-        elif any(s=="connected" for s in statuses) and session.get("available") is True and any(r.get("activeMode") for r in session.get("outputs",[])):
+        elif any(s=="connected" for s in statuses) and session.get("available") is True and any(r.get("connected") is True and r.get("activeMode") for r in session.get("outputs",[])):
             desired=False
         if desired is None or desired==headless:
             self.candidate=None; self.samples=0

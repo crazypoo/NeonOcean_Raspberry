@@ -53,7 +53,7 @@ def parse_xrandr(text):
 
 def parse_wlr(text):
     data=json.loads(text)
-    if not isinstance(data,list): return []
+    if not isinstance(data,list): raise ValueError("unexpected Wayland output schema")
     records=[]
     for output in data[:64]:
         if not isinstance(output,dict) or not isinstance(output.get("name"),str): continue

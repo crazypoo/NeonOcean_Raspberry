@@ -56,10 +56,10 @@ class DisplaySettings:
             d=self.read()
             if not d["pending"]: return d
             h=self.effective()
-            if h.get("revision")==d["revision"] and h.get("aspect")==d["aspect"] and h.get("orientation")==d["orientation"]:
-                d.update(pending=False,deadline=0,previous=[d["aspect"],d["orientation"]])
-            elif self.clock()>=d["deadline"]:
+            if self.clock()>=d["deadline"] or self.clock()<d["deadline"]-21:
                 d.update(revision=d["revision"]+1,aspect=d["previous"][0],orientation=d["previous"][1],pending=False,deadline=0)
+            elif h.get("revision")==d["revision"] and h.get("aspect")==d["aspect"] and h.get("orientation")==d["orientation"]:
+                d.update(pending=False,deadline=0,previous=[d["aspect"],d["orientation"]])
             else: return d
             atomic_json(self.path,d)
             return d

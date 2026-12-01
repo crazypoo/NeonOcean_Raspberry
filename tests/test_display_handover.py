@@ -20,3 +20,9 @@ class HandoverTests(unittest.TestCase):
         h=Handover()
         for _ in range(5):
             self.assertIsNone(h.sample(False,{"connectors":[]},{"available":False},{"spiDevices":[]}))
+
+    def test_connected_output_missing_mode_is_unknown(self):
+        h=Handover()
+        drm={"connectors":[{"connector":"card0-HDMI-A-1","status":"disconnected"}]}
+        session={"available":True,"outputs":[{"connected":True,"activeMode":None}]}
+        for _ in range(5): self.assertIsNone(h.sample(False,drm,session,{"spiDevices":[]}))
