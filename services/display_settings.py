@@ -27,7 +27,10 @@ class DisplaySettings:
     def read(self):
         try:
             with self.path.open("rb") as stream:
-                d=json.loads(stream.read(2049))
+                raw=stream.read(2049)
+            if len(raw)>2048:
+                return DEFAULT.copy()
+            d=json.loads(raw)
             if (set(d)==set(DEFAULT) and type(d["revision"]) is int and 0<=d["revision"]<=0xffffffff
                 and type(d["aspect"]) is int and d["aspect"] in (0,1)
                 and type(d["orientation"]) is int and d["orientation"] in (0,1,2)
@@ -44,9 +47,11 @@ class DisplaySettings:
             p=self.runtime/"health.json"
             if not 0<=self.clock()-p.stat().st_mtime<8: return {}
             with p.open("rb") as stream:
-                h=json.loads(stream.read(65537))
+                raw=stream.read(65537)
+            if len(raw)>65536: return {}
+            h=json.loads(raw)
             v=h.get("displayV2")
-            if isinstance(v,dict) and v.get("version")==2 and v.get("revision") in range(0x100000000) and type(v.get("aspect")) is int and v["aspect"] in (0,1) and type(v.get("orientation")) is int and v["orientation"] in (0,1,2):
+            if isinstance(v,dict) and v.get("version")==2 and type(v.get("revision")) is int and 0<=v["revision"]<=0xffffffff and type(v.get("aspect")) is int and v["aspect"] in (0,1) and type(v.get("orientation")) is int and v["orientation"] in (0,1,2):
                 return v
         except (OSError,ValueError,TypeError,AttributeError): pass
         return {}

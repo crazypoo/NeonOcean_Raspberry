@@ -58,6 +58,10 @@ var presentation_revision:=0
 var presentation_aspect:=0
 var presentation_orientation:=0
 var presentation_applied:=false
+var presentation_geometry_key:=""
+var presentation_draw_key:=""
+var presentation_frame_key:=""
+var presentation_renderable:=false
 var render_suspended:=false
 var previous_render_loop:=true
 var requested_quality: int=0
@@ -138,6 +142,8 @@ func _ready() -> void:
 		resource_catalog.refresh()
 	poll_ecology()
 	initialized=true
+	if DisplayServer.get_name()!="headless":
+		RenderingServer.frame_post_draw.connect(_presentation_frame_drawn,Object.CONNECT_DEFERRED)
 	render_world=pipeline.snapshot() if async_sim else sim
 	cached_renderer=OS.get_environment("NEONOCEAN_RENDERER")!="vector" and DisplayServer.get_name()!="headless"
 	base_cache_stride=2 if OS.get_environment("NEONOCEAN_LOW_MEMORY")=="1" else 1
@@ -445,6 +451,9 @@ func poll_render_suspend() -> void:
 		return
 	render_suspended=next
 	if next:
+		presentation_applied=false
+		presentation_frame_key=""
+		presentation_draw_key=""
 		previous_render_loop=RenderingServer.render_loop_enabled
 		RenderingServer.render_loop_enabled=false
 		expressions.clear()
@@ -475,7 +484,14 @@ func refresh_presentation_transform() -> void:
 	scale=Vector2.ONE*internal_scale
 	rotation=angle
 	position=extent*0.5-(SIZE*internal_scale*0.5).rotated(angle)
-	presentation_applied=not render_suspended and DisplayServer.get_name()!="headless" and extent.x>0 and extent.y>0 and (presentation_aspect==0 or expand)
+	presentation_geometry_key="%s:%s:%s:%s:%s:%s" % [presentation_revision,presentation_aspect,presentation_orientation,target,output,extent]
+	presentation_renderable=not render_suspended and DisplayServer.get_name()!="headless" and extent.x>0 and extent.y>0 and (presentation_aspect==0 or expand)
+	presentation_applied=presentation_renderable and presentation_frame_key==presentation_geometry_key
+
+func _presentation_frame_drawn() -> void:
+	if presentation_renderable and not render_suspended and presentation_draw_key==presentation_geometry_key:
+		presentation_frame_key=presentation_draw_key
+		presentation_applied=true
 
 func capture_positions(creatures: Array) -> void:
 	var old:=last_tick_positions
@@ -506,6 +522,8 @@ func finish_async(block: bool=false) -> void:
 		_on_event(event)
 
 func _exit_tree() -> void:
+	if RenderingServer.frame_post_draw.is_connected(_presentation_frame_drawn):
+		RenderingServer.frame_post_draw.disconnect(_presentation_frame_drawn)
 	if render_suspended:
 		RenderingServer.render_loop_enabled=previous_render_loop
 	live_capture.dispose()
@@ -540,6 +558,8 @@ func write_health() -> void:
 	DirAccess.rename_absolute(runtime_dir.path_join("health.tmp"),runtime_dir.path_join("health.json"))
 
 func _on_event(event: Dictionary) -> void:
+	if render_suspended:
+		return
 	if not scenes.shows_event(str(event.type)):
 		return
 	# Birth/brood/courtship/death get priority over routine feeding labels.
@@ -683,6 +703,7 @@ func _draw() -> void:
 	if not initialized or render_world==null or render_suspended:
 		return
 	var draw_started:=Time.get_ticks_usec()
+	presentation_draw_key=presentation_geometry_key
 	world_draw_transform()
 	var t := visual_time
 	if weed_layer==null:
