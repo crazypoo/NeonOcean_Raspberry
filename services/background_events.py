@@ -18,6 +18,7 @@ def table(schema):
 
 def create(db,schema="main"):
     db.execute("CREATE TABLE IF NOT EXISTS "+table(schema)+"(id INTEGER PRIMARY KEY AUTOINCREMENT,event_key TEXT UNIQUE NOT NULL,snapshot_id INTEGER NOT NULL,kind TEXT NOT NULL,creature TEXT NOT NULL,sequence INTEGER NOT NULL,life_time REAL NOT NULL)")
+    db.execute("CREATE INDEX IF NOT EXISTS "+schema+".background_event_identity ON "+TABLE+"(kind,lower(creature),sequence,life_time)")
 
 def identity(kind,uid,seq,at):
     if not isinstance(kind,str) or not kind.startswith("creature.") or len(kind)>100 or not isinstance(uid,str) or not valid_request_id(uid.lower()) or type(seq) is not int or not 0<seq<2**63 or type(at) not in (int,float) or not math.isfinite(at) or at<0: return None
@@ -60,7 +61,7 @@ def append(db,data,sid,recovery_source=None,reset_history=False,schema="main"):
         # Avoid integer/float JSON representation duplicates across restore.
         if db.execute("SELECT 1 FROM "+name+" WHERE kind=? AND lower(creature)=? AND sequence=? AND life_time=?",(kind,uid.lower(),seq,at)).fetchone(): continue
         db.execute("INSERT OR IGNORE INTO "+name+"(event_key,snapshot_id,kind,creature,sequence,life_time) VALUES(?,?,?,?,?,?)",(key,sid,kind,uid.lower(),seq,at))
-    trim(db)
+    trim(db,schema)
 
 def page(db,world,snapshot,offset,limit):
     if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(TABLE,)).fetchone(): return [],0

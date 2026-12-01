@@ -13,11 +13,13 @@ func _initialize() -> void:
 	var n:=0
 	var count:=2
 	var ticks:=3600
+	var science_days:=0
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--population="): n=int(arg.trim_prefix("--population="))
 		if arg.begins_with("--worlds="): count=int(arg.trim_prefix("--worlds="))
 		if arg.begins_with("--ticks="): ticks=int(arg.trim_prefix("--ticks="))
-	if n not in [100,200] or count not in [2,3] or ticks<120 or ticks>108000 or Capacity.RELEASE_RESIDENTS!=n+20 or not OS.get_environment("NEONOCEAN_WORLD_ROOT").is_empty():
+		if arg.begins_with("--science-days="): science_days=int(arg.trim_prefix("--science-days="))
+	if science_days not in [0,7,30] or n not in [100,200] or count not in [2,3] or ticks<120 or ticks>108000 or Capacity.RELEASE_RESIDENTS!=n+20 or not OS.get_environment("NEONOCEAN_WORLD_ROOT").is_empty():
 		quit(1)
 		return
 	var scheduler=Scheduler.new()
@@ -43,6 +45,9 @@ func _initialize() -> void:
 				return
 		check(c.sim.capacity_status().individualCount==n and c.sim.capacity_status().proxyCount==0,"opening real residents")
 		check(scheduler.register(c),"register")
+	if science_days>0:
+		run_science(scheduler,n,science_days)
+		return
 	var samples:Array[int]=[]
 	var peak_memory:=0.0
 	scheduler.step(0)
@@ -67,4 +72,42 @@ func _initialize() -> void:
 	for c in scheduler.contexts.values():
 		results.append(c.summary())
 	print("BACKGROUND_PRESSURE "+JSON.stringify({"kind":"isolated_headless_full_ecology","worlds":results,"openingPopulationPerWorld":n,"requestedTicks":ticks,"completedBatches":samples.size(),"elapsedUs":Time.get_ticks_usec()-started,"p95BatchUs":samples[int((samples.size()-1)*0.95)],"peakGodotMemoryBytes":peak_memory,"passed":not failed and samples.size()==ticks,"productionCertified":false,"physicalFPS":null}))
+	quit(1 if failed else 0)
+
+# Same reduced-cadence stress contract as ecology_resilience_soak.gd. NOT full
+# motion ticks and NOT the runtime scheduler; no offline compensation or release gate.
+func run_science(scheduler,n:int,days:int) -> void:
+	var hours:=0
+	var reports:Array=[]
+	var started:=Time.get_ticks_usec()
+	for step in range(days*8640):
+		for c in scheduler.contexts.values():
+			var sim=c.sim
+			var eco=sim.ecology
+			if step%360==0:
+				for resident in sim.creatures:
+					if float(resident.satiety)<70.0 and not eco.balance.manual_food(resident).is_empty():
+						eco.balance.feed(resident,0.25,true,eco)
+			eco.step(sim,10.0)
+			for second in range(10):
+				sim.life.step(sim)
+		if step%360!=359:
+			continue
+		hours+=1
+		reports.clear()
+		for c in scheduler.contexts.values():
+			var sim=c.sim
+			var eco=sim.ecology
+			var gate:Dictionary=eco.balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
+			var five:Dictionary=eco.balance.material.summary(sim.creatures,eco.nutrients,eco.balance.stock_total(),eco.waste_total())
+			var pop:int=sim.creatures.size()
+			check(not sim.lifecycle_fault and sim.graph_consistent() and gate.passed,"science graph/six pools")
+			check(is_finite(float(five.residual)) and absf(float(five.residual))<=maxf(0.005,float(five.externalInput)*1e-8),"science five pools")
+			check(pop>0 and pop==n+sim.life.births-sim.life.deaths and pop+sim.life.reserved_count()<=Capacity.RELEASE_RESIDENTS,"science population and reservations")
+			check(is_finite(float(eco.oxygen)) and float(eco.oxygen)>=0.0 and float(eco.oxygen)<=100.0,"science oxygen")
+			check(is_finite(float(eco.quality)) and float(eco.quality)>=0.0 and float(eco.quality)<=100.0,"science quality")
+			reports.append({"id":c.world_id,"population":pop,"births":sim.life.births,"deaths":sim.life.deaths,"lifeClock":sim.life.clock,"oxygen":eco.oxygen,"quality":eco.quality,"sixResidual":gate.residual,"fiveResidual":five.residual,"backend":sim.native_backend})
+		print("BACKGROUND_SCIENCE_HOUR "+JSON.stringify({"hour":hours,"worlds":reports}))
+		if failed: break
+	print("BACKGROUND_SCIENCE "+JSON.stringify({"kind":"isolated_reduced_cadence_science","openingPopulationPerWorld":n,"worldCount":scheduler.contexts.size(),"requestedDays":days,"completedHours":hours,"worlds":reports,"elapsedUs":Time.get_ticks_usec()-started,"passed":not failed and hours==days*24,"productionCertified":false,"fullMotionTicks":false}))
 	quit(1 if failed else 0)

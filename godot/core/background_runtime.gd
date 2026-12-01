@@ -58,6 +58,8 @@ func update_plan(eligible:bool,io_idle:bool) -> void:
 				var c=contexts[id]
 				if c.status!="unavailable" and io_idle:
 					if c.flush():
+						c.paused_seconds+=c.debt
+						c.debt=0.0
 						retired[id]=c.summary()
 						contexts.erase(id)
 						last_advance.erase(id)
@@ -86,6 +88,8 @@ func tick(now:int,eligible:bool,remaining_us:int,io_idle:bool=true) -> void:
 	if last_poll<0 or now-last_poll>=1000000:
 		last_poll=now
 		update_plan(eligible and io_idle and remaining_us>=4000,io_idle)
+	for id in retired:
+		retired[id]["pausedSeconds"]=float(retired[id].get("pausedSeconds",0.0))+seconds
 	budget.refill(now,eligible and not pressure)
 	if pressure:
 		if pressure_since<0: pressure_since=now
@@ -96,6 +100,8 @@ func tick(now:int,eligible:bool,remaining_us:int,io_idle:bool=true) -> void:
 		for id in contexts.keys():
 			var c=contexts[id]
 			if c.status!="unavailable" and c.flush():
+				c.paused_seconds+=c.debt
+				c.debt=0.0
 				retired[id]=c.summary()
 				contexts.erase(id)
 				last_advance.erase(id)
