@@ -22,3 +22,6 @@ Read-only local CLI now includes X11 xrandr / Wayland wlr-randr active mode pars
 
 ## Batch 4
 Session-reported active modes integrated at five-second intervals; safe numeric projection only. BLE V2 characteristics 0063/0064 use existing graphics owner authorization and resource/scene/feeding busy gates. Shared oriented HUD safe canvas and bootstrap panel. Optional HDMI-only process handover with NEONOCEAN_AUTO_DISPLAY_HANDOVER=1, three stable samples, no SPI devices, healthy initialized world, no pending presentation/OTA trial, and save-ok before relaunch. Manual headless is not reversed. Handover restarts engine and radio, not seamless tick continuation; real reconnect and failure recovery remain unverified. No OS mode mutations or driver installation.
+
+## Batch 5
+Opt-in same-process graphics suspension (NEONOCEAN_AUTO_RENDER_SUSPEND=1) supersedes saved process handover when active; excludes live-capture configuration and manually headless sessions. RenderingServer.render_loop_enabled is changed without stopping simulation, persistence, or radio. Wake on unknown/connected/SPI, stale marker, pairing, or pending settings. Does not guarantee recovery from compositor/GPU loss. Debug HUD uses bounded shared safe geometry with modal exclusion. Tests added, not executed in connector environment.

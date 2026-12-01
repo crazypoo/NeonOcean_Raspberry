@@ -23,7 +23,7 @@ def safe_display(value):
         result["backend"]=value["backend"]
     if value.get("aspectPolicy")=="fit":
         result["aspectPolicy"]="fit"
-    for key in ("headless","connected","settled","sessionAvailable"):
+    for key in ("headless","connected","settled","sessionAvailable","renderSuspended"):
         if type(value.get(key)) is bool:
             result[key]=value[key]
     for key in ("dpi","revision","connectorCount"):

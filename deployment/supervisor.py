@@ -143,7 +143,9 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
             next_display=0.0
             session_display={}
             # Explicit opt-in only. A manually requested headless session is never reversed.
-            auto_display=env.get("NEONOCEAN_AUTO_DISPLAY_HANDOVER")=="1" and env.get("NEONOCEAN_MANUAL_HEADLESS")!="1"
+            suspend_display=env.get("NEONOCEAN_AUTO_RENDER_SUSPEND")=="1" and not headless and env.get("NEONOCEAN_LIVE_CAPTURE")!="1"
+            render_suspended=False
+            auto_display=not suspend_display and env.get("NEONOCEAN_AUTO_DISPLAY_HANDOVER")=="1" and env.get("NEONOCEAN_MANUAL_HEADLESS")!="1"
             presentation=DisplaySettings(env["NEONOCEAN_GRAPHICS_ROOT"],runtime)
             next_thermal=0.0
             next_migration=started+300.0
@@ -168,6 +170,15 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                             next_display=time.monotonic()+5
                             report=session_outputs(env)
                             session_display=session_summary(report)
+                            if suspend_display:
+                                drm=inventory()
+                                spi=spi_inventory()
+                                # Unknown output state or a newly detected SPI device must wake rendering.
+                                if not report.get("available") or not drm.get("connectors") or spi.get("spiDevices") or any(r.get("status")!="disconnected" for r in drm["connectors"]):
+                                    render_suspended=False
+                                    handover.sample(False,drm,report,spi)
+                                elif handover.sample(render_suspended,drm,report,spi) is True and not presentation.read()["pending"]:
+                                    render_suspended=True
                             if auto_display and time.monotonic()-started>=30 and not presentation.read()["pending"]:
                                 release=env.get("NEONOCEAN_RELEASE_ROOT")
                                 ready=env.get("NEONOCEAN_LAUNCH_READY")
@@ -175,7 +186,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                                     sample=json.loads(health.read_text())
                                     if sample.get("saveErrors")==0 and sample.get("worldInitialized") is True:
                                         display_restart=handover.sample(headless,inventory(),report,spi_inventory())
-                        atomic_json(Path(runtime)/"display.json",{**state_display,**session_display})
+                        atomic_json(Path(runtime)/"display.json",{**state_display,**session_display,"suspendRender":render_suspended and not presentation.read()["pending"]})
                         presentation.settle()
                         if display_restart is not None:
                             break

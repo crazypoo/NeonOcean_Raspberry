@@ -40,7 +40,9 @@ static func hud_rects(output:Vector2,orientation:int=0) -> Dictionary:
 	var modal_size:=Vector2(minf(1120,safe.size.x),470) if small else Vector2(760,360)
 	var modal:=Rect2(safe.get_center()-modal_size*0.5,modal_size)
 	var confirm_size:=Vector2(modal.size.x-60,120 if small else 70)
-	return {"pair":Rect2(Vector2(safe.end.x-pair_size.x,safe.position.y),pair_size),"reset":Rect2(Vector2(safe.end.x-reset_size.x,safe.position.y+pair_size.y+8),reset_size),"confirm":Rect2(Vector2(modal.get_center().x-confirm_size.x*0.5,modal.end.y-confirm_size.y-16),confirm_size),"modal":modal}
+	var debug_width:=minf(650.0,safe.size.x-pair_size.x-16.0)
+	var debug_rect:=Rect2(safe.position,Vector2(debug_width,180.0 if small else 132.0))
+	return {"debug":debug_rect,"pair":Rect2(Vector2(safe.end.x-pair_size.x,safe.position.y),pair_size),"reset":Rect2(Vector2(safe.end.x-reset_size.x,safe.position.y+pair_size.y+8),reset_size),"confirm":Rect2(Vector2(modal.get_center().x-confirm_size.x*0.5,modal.end.y-confirm_size.y-16),confirm_size),"modal":modal}
 
 static func snapshot(window:Window) -> Dictionary:
 	var backend:=DisplayServer.get_name()

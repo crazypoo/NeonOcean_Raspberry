@@ -56,6 +56,8 @@ var presentation_revision:=0
 var presentation_aspect:=0
 var presentation_orientation:=0
 var presentation_applied:=false
+var render_suspended:=false
+var previous_render_loop:=true
 var requested_quality: int=0
 var requested_scale:=1.0
 var requested_dynamic:=false
@@ -188,7 +190,7 @@ func _process(delta: float) -> void:
 	var frame_now:=Time.get_ticks_usec()
 	var wall_delta:=float(frame_now-previous_frame_us)/1000000.0
 	previous_frame_us=frame_now
-	if sim.world_ready and DisplayServer.get_name()!="headless":
+	if sim.world_ready and DisplayServer.get_name()!="headless" and not render_suspended:
 		frame_stats.add(wall_delta*1000.0)
 	if not runtime_dir.is_empty() and FileAccess.file_exists(runtime_dir.path_join("stop")):
 		quitting=true
@@ -208,13 +210,14 @@ func _process(delta: float) -> void:
 		graphics_timer=0.0
 		poll_graphics()
 		poll_presentation()
+		poll_render_suspend()
 	thermal_cache_counter=(thermal_cache_counter+1)%4
-	if cached_renderer and not creature_cache.failed and (thermal_level<2 or thermal_cache_counter==0):
+	if not render_suspended and cached_renderer and not creature_cache.failed and (thermal_level<2 or thermal_cache_counter==0):
 		creature_cache.build_one()
 	quality.sample(wall_delta)
 	if thermal_level>0 or memory_level>0:
 		quality.tier=0
-	if dynamic_scale_enabled and thermal_level==0 and memory_level==0:
+	if not render_suspended and dynamic_scale_enabled and thermal_level==0 and memory_level==0:
 		var adjusted: float=dynamic_scale.sample(wall_delta,internal_scale,quality.target_fps(),float(draw_us+sim_frame_us)/1000.0)
 		if not is_equal_approx(adjusted,internal_scale):
 			apply_internal_scale(adjusted)
@@ -283,6 +286,13 @@ func _process(delta: float) -> void:
 				if Time.get_ticks_usec()-started>=sim_budget_us:
 					break
 			sim_frame_us=Time.get_ticks_usec()-started
+	if render_suspended:
+		# Simulation, IPC and persistence above remain on the same owner.
+		heartbeat_timer+=wall_delta
+		if heartbeat_timer>=2.0 and not runtime_dir.is_empty():
+			heartbeat_timer=0.0
+			write_health()
+		return
 	if interpolate_motion:
 		visual_positions.clear()
 		var alpha:=clampf(accumulator/Simulation.STEP,0.0,1.0)
@@ -314,7 +324,7 @@ func _process(delta: float) -> void:
 
 func live_capture_safe() -> bool:
 	# Never stream the local pairing/passkey or reset screen.
-	return initialized and sim.world_ready and not quitting and thermal_level == 0 and memory_level == 0 and not pairing.get("open", false) and not pairing.get("resetPending", false)
+	return initialized and sim.world_ready and not quitting and not render_suspended and thermal_level == 0 and memory_level == 0 and not pairing.get("open", false) and not pairing.get("resetPending", false)
 
 func read_small_json(path: String) -> Dictionary:
 	if path.is_empty() or not FileAccess.file_exists(path):
@@ -416,6 +426,29 @@ func poll_presentation() -> void:
 	presentation_orientation=orientation
 	refresh_presentation_transform()
 
+func poll_render_suspend() -> void:
+	if DisplayServer.get_name()=="headless" or runtime_dir.is_empty():
+		return
+	var path:=runtime_dir.path_join("display.json")
+	var age:=Time.get_unix_time_from_system()-float(FileAccess.get_modified_time(path))
+	var monitor:=read_small_json(path)
+	var next:=age>=0.0 and age<10.0 and monitor.get("suspendRender",false)==true and not pairing.get("open",false) and not pairing.get("resetPending",false)
+	if next==render_suspended:
+		return
+	render_suspended=next
+	if next:
+		previous_render_loop=RenderingServer.render_loop_enabled
+		RenderingServer.render_loop_enabled=false
+		expressions.clear()
+		visual_positions.clear()
+	else:
+		RenderingServer.render_loop_enabled=previous_render_loop
+		dynamic_scale.reset()
+		last_tick_positions.clear()
+		current_tick_positions.clear()
+		visual_positions.clear()
+		queue_redraw()
+
 func refresh_presentation_transform() -> void:
 	var window:=get_window()
 	var logical:=SIZE if presentation_orientation==0 else Vector2(SIZE.y,SIZE.x)
@@ -434,7 +467,7 @@ func refresh_presentation_transform() -> void:
 	scale=Vector2.ONE*internal_scale
 	rotation=angle
 	position=extent*0.5-(SIZE*internal_scale*0.5).rotated(angle)
-	presentation_applied=DisplayServer.get_name()!="headless" and extent.x>0 and extent.y>0 and (presentation_aspect==0 or expand)
+	presentation_applied=not render_suspended and DisplayServer.get_name()!="headless" and extent.x>0 and extent.y>0 and (presentation_aspect==0 or expand)
 
 func capture_positions(creatures: Array) -> void:
 	var old:=last_tick_positions
@@ -465,6 +498,8 @@ func finish_async(block: bool=false) -> void:
 		_on_event(event)
 
 func _exit_tree() -> void:
+	if render_suspended:
+		RenderingServer.render_loop_enabled=previous_render_loop
 	live_capture.dispose()
 	if initialized:
 		if async_sim:
@@ -480,6 +515,7 @@ func _exit_tree() -> void:
 
 func display_snapshot() -> Dictionary:
 	var state:=DisplayContract.snapshot(get_window())
+	state["renderSuspended"]=render_suspended
 	var monitor:=read_small_json(runtime_dir.path_join("display.json"))
 	if int(monitor.get("version",0))==1:
 		for key in ["revision","connected","settled","connectorCount","sessionAvailable","activeModes"]:
@@ -535,6 +571,8 @@ func world_draw_transform(pos:Vector2=Vector2.ZERO,rotation:float=0.0,scale_valu
 	draw_set_transform_matrix(observation.matrix()*Transform2D(rotation,scale_value,0.0,pos))
 
 func _unhandled_input(event: InputEvent) -> void:
+	if render_suspended:
+		return
 	# Local inspection keys must not wait for or mutate the simulation.
 	if event is InputEventKey and event.pressed and not event.echo and not pairing.get("open",false) and not pairing.get("resetPending",false):
 		match event.keycode:
@@ -634,7 +672,7 @@ func ring(pos: Vector2, radius: float, color: Color, width: float = 1.6) -> void
 	draw_arc(pos, radius, 0, TAU, quality.arc_segments(), color, width, quality.tier>0)
 
 func _draw() -> void:
-	if not initialized or render_world==null:
+	if not initialized or render_world==null or render_suspended:
 		return
 	var draw_started:=Time.get_ticks_usec()
 	# Render-only extension outside the logical ocean; no new ecological area.
@@ -839,14 +877,17 @@ func _draw() -> void:
 		draw_string(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(tint, maxf(0.0,1.0 - float(event.age) / float(event.duration))))
 	# HUD and pairing always use unzoomed coordinates.
 	draw_set_transform(Vector2.ZERO)
-	if debug_visible and (get_window().size.x<=800 or get_window().size.y<=480):
-		draw_string(font,Vector2(16,34),"FPS %d | %s | pop %d" % [Engine.get_frames_per_second(),Quality.NAMES[quality.tier],render_world.creatures.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,30,Color.WHITE)
-		draw_string(font,Vector2(16,70),"Birth %d | brood %d | clash %d" % [render_world.life.births,render_world.life.broods.size(),render_world.ecology.territory.clashes],HORIZONTAL_ALIGNMENT_LEFT,-1,30,Color.WHITE)
-	elif debug_visible:
-		draw_string(font, Vector2(16, 26), "FPS %d | visible %d / world %d | food %d | eaten %d | scale %s" % [Engine.get_frames_per_second(), int(render_lod.summary.get("visibleSlots",0)), render_world.creatures.size(), render_world.foods.size(), render_world.consumed, SCALE_NAMES[scale_mode]], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
-		draw_string(font, Vector2(16, 50), "Life %s x%d | births %d | broods %d | deaths %d | rare %d" % [render_world.life.mode, render_world.life.time_scale, render_world.life.births, render_world.life.broods.size(), render_world.life.deaths, render_world.life.mutations], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)
-		draw_string(font,Vector2(16,73),"Water O2 %.0f | quality %.0f | nutrients %.0f | captures %d | clashes %d | relations %d" % [render_world.ecology.oxygen,render_world.ecology.quality,render_world.ecology.nutrients,render_world.ecology.captures,render_world.ecology.territory.clashes,(int(render_world.ecology.relation_count) if async_sim else sim.ecology.social.relations.size())],HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color.WHITE)
-
+	if debug_visible and not pairing.get("open",false) and not pairing.get("resetPending",false):
+		var debug_rect:Rect2=DisplayContract.hud_rects(Vector2(get_window().size),presentation_orientation).debug
+		draw_rect(debug_rect,Color("#102331c0"))
+		var row_h:=debug_rect.size.y/4.0
+		var lines:Array[String]=[
+			"FPS %d | %s | population %d" % [Engine.get_frames_per_second(),Quality.NAMES[quality.tier],render_world.creatures.size()],
+			"Life %s | births %d | deaths %d" % [render_world.life.mode,render_world.life.births,render_world.life.deaths],
+			"O2 %.0f | water %.0f | food %d" % [render_world.ecology.oxygen,render_world.ecology.quality,render_world.foods.size()],
+			"Tick %.1f ms | lost %.1fs" % [float(render_world.tick_us)/1000.0,dropped_sim_seconds]]
+		for i in range(lines.size()):
+			hud_text(font,lines[i],Rect2(debug_rect.position+Vector2(0,row_h*i),Vector2(debug_rect.size.x,row_h)),30,Color.WHITE)
 	if not sim.world_ready and not pairing.get("open",false) and not pairing.get("resetPending",false):
 		var setup_font:=ThemeDB.fallback_font
 		var hint: String="Pair your phone to configure your ocean" if int(pairing.get("count",0))==0 else "Choose your ocean and confirm in NeonOcean App"
@@ -855,12 +896,10 @@ func _draw() -> void:
 		draw_rect(panel,Color("#102331"))
 		hud_text(setup_font,hint,panel,40,Color("#b5e8f5"))
 	draw_pairing()
-	if debug_visible and get_window().size.x>800 and get_window().size.y>480:
-		draw_string(ThemeDB.fallback_font,Vector2(16,105),"Tick %.1f ms | Sim %.1f ms | Draw CPU %.1f ms | Lost %.1fs" % [float(render_world.tick_us)/1000.0,float(sim_frame_us)/1000.0,float(draw_us)/1000.0,dropped_sim_seconds],HORIZONTAL_ALIGNMENT_LEFT,-1,22,Color.WHITE)
 	draw_us=Time.get_ticks_usec()-draw_started
 
 func hud_text(font:Font,value:String,rect:Rect2,wanted:int,tint:Color) -> void:
-	var font_size:=wanted
+	var font_size:=mini(wanted,maxi(16,int(rect.size.y*0.72)))
 	while font_size>16 and font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x>rect.size.x-20.0:
 		font_size-=1
 	draw_string(font,rect.position+Vector2(10.0,(rect.size.y+font.get_ascent(font_size)-font.get_descent(font_size))*0.5),value,HORIZONTAL_ALIGNMENT_CENTER,rect.size.x-20.0,font_size,tint)

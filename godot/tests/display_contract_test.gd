@@ -22,9 +22,10 @@ func _initialize() -> void:
 			var safe:Rect2=Contract.safe_canvas(size,orientation)
 			var hud:Dictionary=Contract.hud_rects(size,orientation)
 			check(Rect2(Vector2.ZERO,Vector2(1280,720)).encloses(safe),"safe canvas")
-			for key in ["pair","reset","modal","confirm"]:
+			for key in ["pair","reset","modal","confirm","debug"]:
 				check(safe.encloses(hud[key]),"safe HUD "+key+" "+str(size)+" "+str(orientation))
 			check(hud.modal.encloses(hud.confirm),"confirm within modal")
+			check(not hud.debug.intersects(hud.pair),"debug and pairing must not overlap")
 		check(ocean.bounds()==before,"observation unchanged")
 	check(not Contract.fit_rect(Vector2.ZERO).has_area(),"invalid size")
 	print("DISPLAY geometry failures: ",failures)
