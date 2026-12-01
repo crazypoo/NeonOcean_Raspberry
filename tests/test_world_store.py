@@ -254,6 +254,10 @@ class FencedBackgroundSaveTests(unittest.TestCase):
                 self.assertEqual(store.db.execute("SELECT COUNT(*) FROM snapshot_deltas WHERE target_id=?",(b,)).fetchone()[0],1)
                 with store.db: store.db.execute("UPDATE snapshots SET payload=? WHERE id=?",(b"broken",b))
                 self.assertEqual(store.load()["snapshotId"],a)
+                before=store.db.execute("SELECT payload FROM snapshots WHERE id=?",(b,)).fetchone()[0]
+                raw,digest=store.exact_head_repair_candidate(b)
+                self.assertNotEqual(raw,before)
+                self.assertEqual(store.db.execute("SELECT payload FROM snapshots WHERE id=?",(b,)).fetchone()[0],before)
                 self.assertEqual(store.repair_head_payload(b),b)
                 self.assertEqual(store.load()["snapshotId"],b)
                 self.assertEqual(store.load()["savedAt"],101)

@@ -339,34 +339,37 @@ class WorldStore:
                 continue
         raise ValueError("no valid retained snapshot; refusing to overwrite")
 
-    def repair_head_payload(self,expected_head):
-        """Explicit offline repair. Preserve snapshot ID, receipts, time and history.
-        Never invent a target digest or promote an older snapshot.
-        """
+    def exact_head_repair_candidate(self,expected_head):
+        """Read-only preflight, never repair a digest or cross a history floor."""
         if type(expected_head) is not int or expected_head<=0:
             raise ValueError("invalid repair head")
+        head=self.db.execute("SELECT MAX(id) FROM snapshots").fetchone()[0]
+        if head!=expected_head: raise ValueError("repair head changed")
+        floors=self.db.execute("SELECT value FROM metadata WHERE key IN ('migration_floor','recovery_floor')").fetchall()
+        floor=max((int(r[0]) for r in floors),default=0)
+        original,digest=self.db.execute("SELECT payload,digest FROM snapshots WHERE id=?",(head,)).fetchone()
+        if not isinstance(original,bytes) or hashlib.sha256(original).hexdigest()==digest:
+            raise ValueError("head payload already intact or invalid type")
+        raw=snapshot_delta.reconstruct(self.db,head,floor)
+        data=strict_json(raw)
+        if validate(data)!=raw:
+            raise ValueError("reconstructed snapshot is not canonical")
+        if data.get("archiveCandidates") and any(self.archived_lineage(uid,data,head)!=data["life"]["lineage"][uid] for uid in data["archiveCandidates"]):
+            raise ValueError("reconstructed archive mismatch")
+        if hashlib.sha256(raw).hexdigest()!=digest: raise ValueError("repair digest mismatch")
+        return raw,digest
+
+    def repair_head_payload(self,expected_head):
+        """Exact repair under caller's exclusive engine lock; no history rollback."""
         release=os.getenv("NEONOCEAN_RELEASE_ROOT")
         if release and (Path(release)/"trial.json").exists():
             raise ValueError("repair forbidden during software trial")
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
-            head=self.db.execute("SELECT MAX(id) FROM snapshots").fetchone()[0]
-            if head!=expected_head: raise ValueError("repair head changed")
-            floors=self.db.execute("SELECT value FROM metadata WHERE key IN ('migration_floor','recovery_floor')").fetchall()
-            floor=max((int(r[0]) for r in floors),default=0)
-            original,digest=self.db.execute("SELECT payload,digest FROM snapshots WHERE id=?",(head,)).fetchone()
-            if hashlib.sha256(original).hexdigest()==digest:
-                raise ValueError("head payload already intact")
-            raw=snapshot_delta.reconstruct(self.db,head,floor)
-            data=strict_json(raw)
-            if validate(data)!=raw:
-                raise ValueError("reconstructed snapshot is not canonical")
-            if data.get("archiveCandidates") and any(self.archived_lineage(uid,data,head)!=data["life"]["lineage"][uid] for uid in data["archiveCandidates"]):
-                raise ValueError("reconstructed archive mismatch")
-            if hashlib.sha256(raw).hexdigest()!=digest: raise ValueError("repair digest mismatch")
-            self.db.execute("UPDATE snapshots SET payload=? WHERE id=? AND digest=?",(raw,head,digest))
-            if self.load()["snapshotId"]!=head: raise ValueError("repair validation failed")
-        return head
+            raw,digest=self.exact_head_repair_candidate(expected_head)
+            self.db.execute("UPDATE snapshots SET payload=? WHERE id=? AND digest=?",(raw,expected_head,digest))
+            if self.load()["snapshotId"]!=expected_head: raise ValueError("repair validation failed")
+        return expected_head
 
     def promote_renderer_candidate(self,head,source,approved=False):
         if type(head) is not int or type(source) is not int or not 0<source<head:

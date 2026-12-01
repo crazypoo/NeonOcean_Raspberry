@@ -99,3 +99,16 @@ class BackgroundCloseTests(unittest.TestCase):
                 self.assertEqual(effective_rows(root,"a","legacy",3,p.stat().st_mtime),{})
             atomic_json(p,dict(base,rows=[{"id":"other","state":"limited","reason":"device_budget","retiring":True}]))
             self.assertTrue(effective_rows(root,"a","legacy",3,p.stat().st_mtime)["other"]["retiring"])
+
+    def test_auto_repair_requires_explicit_experimental_opt_in(self):
+        from unittest.mock import patch
+        from deployment.background_admission import BackgroundAdmission
+        with tempfile.TemporaryDirectory() as root:
+            admission=BackgroundAdmission(object(),"legacy",{"NEONOCEAN_BACKGROUND_EXPERIMENT":"1"},root)
+            with patch("deployment.background_admission.WorldStore") as store:
+                self.assertEqual(admission._exact_repair("b",Path(root)),{})
+                store.assert_not_called()
+                admission.env["NEONOCEAN_BACKGROUND_AUTO_REPAIR"]="1"
+                admission.repair_attempts.add("b")
+                self.assertEqual(admission._exact_repair("b",Path(root)),{})
+                store.assert_not_called()

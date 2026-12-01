@@ -9,7 +9,8 @@ import sqlite3
 import time
 from pathlib import Path
 from .memory_pressure import read_meminfo
-from services.neonpack import atomic_json
+from services.neonpack import atomic_json, sync_dir
+from services.world_store import WorldStore
 
 def background_enabled(env):
     return (env.get("NEONOCEAN_BACKGROUND_EXPERIMENT")=="1"
@@ -36,6 +37,7 @@ class BackgroundAdmission:
         self.pressure=False
         self.recovery=0
         self.next_admit=0.0
+        self.repair_attempts=set()
 
     def acquire(self):
         if not self.enabled: return
@@ -44,6 +46,39 @@ class BackgroundAdmission:
         self._reserve()
         self.env["NEONOCEAN_BACKGROUND_IDS"]=",".join(sorted(self.roots))
         self.publish(allow_admit=False)
+
+    def _exact_repair(self,key,root):
+        # Called only while supervisor, manifest and this world's engine lock
+        # are held. At most one attempt per world per process session.
+        if self.env.get("NEONOCEAN_BACKGROUND_AUTO_REPAIR")!="1" or key in self.repair_attempts:
+            return {}
+        if not self.enabled or not background_enabled(self.env):
+            return {}
+        self.repair_attempts.add(key)
+        # Preflight on read-only connection before any database modification.
+        store=WorldStore(root,readonly=True)
+        try:
+            head=store.db.execute("SELECT MAX(id) FROM snapshots").fetchone()[0]
+            store.exact_head_repair_candidate(head)
+        finally: store.close()
+        # Budget both the database backup and the repair transaction.
+        size=(root/"world.sqlite3").stat().st_size
+        wal=root/"world.sqlite3-wal"
+        size+=wal.stat().st_size if wal.is_file() else 0
+        if shutil.disk_usage(root).free<256*1024*1024+2*size:
+            raise ValueError("insufficient space for exact repair backup")
+        store=WorldStore(root)
+        try:
+            backup=Path(store.backup(root/"backups"/("before-background-repair-"+str(time.time_ns())+".sqlite3")))
+            with backup.open("rb") as stream: os.fsync(stream.fileno())
+            sync_dir(backup.parent)
+            sync_dir(root)
+            store.repair_head_payload(head)
+            snapshot=store.load()
+            if snapshot.get("snapshotId")!=head or snapshot.get("headSnapshotId")!=head:
+                raise ValueError("exact repair verification failed")
+            return snapshot
+        finally: store.close()
 
     def _reserve(self):
         if not self.enabled or self.roots or self.pressure: return
@@ -61,7 +96,10 @@ class BackgroundAdmission:
                 try:
                     handle=(root/"engine.lock").open("a")
                     fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
-                    snapshot=self.worlds.snapshot(key)
+                    try: snapshot=self.worlds.snapshot(key)
+                    except (ValueError,sqlite3.Error): snapshot={}
+                    if not snapshot or snapshot["snapshotId"]!=snapshot["headSnapshotId"]:
+                        snapshot=self._exact_repair(key,root)
                     if not snapshot or snapshot["snapshotId"]!=snapshot["headSnapshotId"]: raise ValueError("missing or recovering snapshot")
                     if key=="legacy":
                         base=Path(self.env.get("XDG_DATA_HOME",Path.home()/".local/share"))/"neonocean"
