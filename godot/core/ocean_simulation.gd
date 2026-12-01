@@ -362,7 +362,7 @@ func _spawn_species(spec: Dictionary) -> void:
 		var dir := -1.0 if rng.randf() < 0.5 else 1.0
 		_spawn_individual(spec,pos,dir)
 
-func _spawn_individual(spec: Dictionary, pos: Vector2, dir: float, parents: Array = [], genome: Dictionary = {}, generation: int = 0,require_oxygen:bool=false,immigrant:bool=false,birth_label:String="") -> Dictionary:
+func _spawn_individual(spec: Dictionary, pos: Vector2, dir: float, parents: Array = [], genome: Dictionary = {}, generation: int = 0,require_oxygen:bool=false,immigrant:bool=false,birth_label:String="",reservation:Dictionary={}) -> Dictionary:
 	if ecology.habitat.active():
 		var selected:=habitat_spawn_layer(spec,pos.y,false,require_oxygen or not parents.is_empty())
 		if selected.is_empty() and not require_oxygen and habitat_policy=="fantasy" and parents.is_empty() and Ecology.FoodWeb.DIET.has(spec.id):
@@ -370,11 +370,11 @@ func _spawn_individual(spec: Dictionary, pos: Vector2, dir: float, parents: Arra
 		if selected.is_empty():
 			return {}
 		pos.y=float(selected.y)
-	return _register_individual(spec,pos,dir,parents,genome,generation,immigrant,birth_label)
+	return _register_individual(spec,pos,dir,parents,genome,generation,immigrant,birth_label,reservation)
 
 # Register only after a placement is validated; population_add preflights
 # the entire batch before this synchronous commit phase.
-func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[],genome:Dictionary={},generation:int=0,immigrant:bool=false,birth_label:String="") -> Dictionary:
+func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[],genome:Dictionary={},generation:int=0,immigrant:bool=false,birth_label:String="",reservation:Dictionary={}) -> Dictionary:
 	if immigrant and not parents.is_empty():
 		return {}
 	var old_world_rng:int=rng.state
@@ -382,12 +382,15 @@ func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[]
 	var native_registered:=false
 	var graph_committed:=false
 	var birth_event:Dictionary={}
-	if life.mode=="natural" and not parents.is_empty():
-		if genome.is_empty():
+	if not reservation.is_empty() and (int(reservation.get("count",0))<=0 or reservation.get("parents",[])!=parents or int(reservation.get("generation",-1))!=generation):
+		rng.state=old_world_rng
+		return {}
+	if not parents.is_empty() and (life.mode=="natural" or ecology.balance.native_lifecycle_available(self,"birth_graph_commit")):
+		if genome.is_empty() and life.mode=="natural":
 			rng.state=old_world_rng
 			return {}
 		var prospective:Dictionary={"spec":spec,"stage":"juvenile","genome":genome}
-		var cost:=Ecology.Balance.structural_mass(prospective)
+		var cost:=Ecology.Balance.structural_mass(prospective) if life.mode=="natural" else 0.0
 		if ecology.balance.native_lifecycle_available(self,"birth_register_commit"):
 			# Prepare the newborn without publishing lineage or consuming its ID.
 			var old_life_rng:int=life.rng.state
@@ -397,7 +400,7 @@ func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[]
 			if not birth_label.is_empty():
 				birth_event=life.prepare_event("creature.life.birth",c,birth_label,{"parents":c.parents})
 			graph_committed=ecology.balance.native_lifecycle_available(self,"birth_graph_commit")
-			if not ecology.balance.fund_birth(self,parents,cost,c,birth_event):
+			if not ecology.balance.fund_birth(self,parents,cost,c,birth_event,reservation):
 				life.rng.state=old_life_rng
 				rng.state=old_world_rng
 				return {}
@@ -421,13 +424,15 @@ func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[]
 		commit_native_member(str(c.uuid),true)
 		add_native_vitals(c)
 	creatures.append(c)
+	if not reservation.is_empty() and not graph_committed:
+		Graph.put(life.graph_kernel,"broods",reservation,"count",int(reservation.count)-1)
 	if not birth_label.is_empty():
 		if birth_event.is_empty():
 			birth_event=life.prepare_event("creature.life.birth",c,birth_label,{"parents":c.parents})
 		life.publish_event(self,birth_event,graph_committed)
 	return c
 
-func spawn_child(spec: Dictionary, origin: Vector2, parents: Array, genome: Dictionary, generation: int,birth_label:String="") -> Dictionary:
+func spawn_child(spec: Dictionary, origin: Vector2, parents: Array, genome: Dictionary, generation: int,birth_label:String="",reservation:Dictionary={}) -> Dictionary:
 	# Brood slot is reserved before conception; still enforce absolute limits.
 	if creatures.size()>=MAX_VISIBLE_CREATURES or life.lineage.size()>=Life.MAX_LINEAGE:
 		return {}
@@ -445,7 +450,7 @@ func spawn_child(spec: Dictionary, origin: Vector2, parents: Array, genome: Dict
 	if ecology.habitat.active() and habitat_spawn_layer(current,pos.y,false,true).is_empty():
 		rng.state=birth_rng
 		return {} # keep the reserved brood pending, never fabricate a safe birth
-	var child:=_spawn_individual(current,pos,1.0,parents,genome,generation,true,false,birth_label)
+	var child:=_spawn_individual(current,pos,1.0,parents,genome,generation,true,false,birth_label,reservation)
 	if child.is_empty():
 		rng.state=birth_rng
 	return child

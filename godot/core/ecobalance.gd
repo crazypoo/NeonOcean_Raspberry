@@ -546,7 +546,7 @@ func native_death_remove(sim,c:Dictionary,body:float,removed:bool) -> float:
 	apply_material_receipt(receipt,0)
 	return reserves
 
-func fund_birth(sim,parents:Array,mass:float,child:Dictionary={},birth_event:Dictionary={}) -> bool:
+func fund_birth(sim,parents:Array,mass:float,child:Dictionary={},birth_event:Dictionary={},reservation:Dictionary={}) -> bool:
 	if mass<=0.0 and child.is_empty():
 		return true
 	var donors:Array=[]
@@ -571,7 +571,7 @@ func fund_birth(sim,parents:Array,mass:float,child:Dictionary={},birth_event:Dic
 			if not native_lifecycle_available(sim,"birth_register_commit"):
 				return false
 			if native_lifecycle_available(sim,"birth_graph_commit"):
-				var graph:Dictionary={"lineage":sim.life.lineage,"row":sim.life.registration_row(child),"events":sim.life.events,"event":birth_event,"sequence":sim.life.event_sequence}
+				var graph:Dictionary={"lineage":sim.life.lineage,"row":sim.life.registration_row(child),"events":sim.life.events,"event":birth_event,"sequence":sim.life.event_sequence,"reservation":reservation}
 				receipt=physiology_kernel.birth_graph_commit(str(child.uuid),sim.native_vital_row(child,sim.resident_motion_enabled,true),ids,opening,native_material_opening(),mass,graph)
 			else:
 				receipt=physiology_kernel.birth_register_commit(str(child.uuid),sim.native_vital_row(child,sim.resident_motion_enabled,true),ids,opening,native_material_opening(),mass)

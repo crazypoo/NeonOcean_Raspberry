@@ -1257,14 +1257,16 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 		for i in range(int(brood.count)):
 			if sim.creatures.size()>=sim.MAX_VISIBLE_CREATURES or lineage.size()>=MAX_LINEAGE:
 				break
+			var opening_rng:int=rng.state
 			var genes := inherit(brood.genome_a,brood.genome_b,brood.spec)
-			var child: Dictionary = sim.spawn_child(brood.spec,brood.pos,brood.parents,genes,int(brood.generation),"Hello!" if brood.kind in ["live","male_brood"] else "Hatch!")
+			var child: Dictionary = sim.spawn_child(brood.spec,brood.pos,brood.parents,genes,int(brood.generation),"Hello!" if brood.kind in ["live","male_brood"] else "Hatch!",brood)
 			if not child.is_empty():
 				delivered+=1
 				if genes.mutated:
 					emit(sim,"creature.life.mutation",child,"Rare!")
-		# Do not discard reserved offspring on an unexpected capacity failure.
-		Graph.put(graph_kernel,"broods",brood,"count",int(brood.count)-delivered)
+			else:
+				rng.state=opening_rng
+		# Every successful spawn has already consumed one reservation before its event.
 		if int(brood.count)>0:
 			if delivered>0:
 				clear_brood_wait(sim,brood,carrier)

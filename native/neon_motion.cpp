@@ -10,6 +10,7 @@
 #include "lifecycle_transactions.h"
 #include "lifecycle_world.h"
 #include <godot_cpp/variant/array.hpp>
+#include <godot_cpp/variant/utility_functions.hpp>
 #include "water_state.h"
 #include "resource_cycle.h"
 #include "native_world_state.h"
@@ -423,6 +424,19 @@ public:
         Array children=row["children"];
         if(parents.is_empty()||!children.is_empty()||parents.size()>2)return PackedFloat64Array();
         if(!event.is_empty()&&String(event.get("type",String()))!="creature.life.birth")return PackedFloat64Array();
+        Dictionary reservation=graph.get("reservation",Dictionary());
+        int64_t count=0;
+        if(!reservation.is_empty()){
+            if(!graph_ready||!graph_roots.has("broods"))return PackedFloat64Array();
+            Array broods=graph_roots["broods"];
+            bool found=false;
+            for(int i=0;i<broods.size();++i)if(UtilityFunctions::is_same(broods[i],reservation)){found=true;break;}
+            Variant raw=reservation.get("count",Variant());
+            if(!found||(raw.get_type()!=Variant::INT&&raw.get_type()!=Variant::FLOAT))return PackedFloat64Array();
+            const double amount=raw;
+            if(!std::isfinite(amount)||amount<1||amount>100||std::floor(amount)!=amount||reservation.get("parents",Variant())!=Variant(parents)||reservation.get("generation",Variant())!=row.get("generation",Variant()))return PackedFloat64Array();
+            count=int64_t(amount);
+        }
         Dictionary staged;
         for(int i=0;i<parents.size();++i){
             String parent=parents[i];
@@ -442,8 +456,10 @@ public:
         if(out.is_empty())return out;
         Array keys=staged.keys();
         for(int i=0;i<keys.size();++i){Variant key=keys[i];lineage[key]=staged[key];}
-        lineage[child]=new_row;graph_append(events,event);
-        if(graph_ready)state_owner.journal.mark(neon::WorldJournal::Graph,event.is_empty()?1:3);
+        lineage[child]=new_row;
+        if(count>0)reservation["count"]=count-1;
+        graph_append(events,event);
+        if(graph_ready)state_owner.journal.mark(neon::WorldJournal::Graph,(event.is_empty()?1:3)|(count>0?8:0));
         return out;
     }
     Dictionary death_graph_commit(const String &id,const PackedFloat64Array &opening,const PackedFloat64Array &ledger,double body,bool pet,const Dictionary &graph){
