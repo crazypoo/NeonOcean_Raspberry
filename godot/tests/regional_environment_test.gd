@@ -210,6 +210,18 @@ func vent_energy_case() -> void:
 	h.vent_step(sim,eco,10.0)
 	check(h.vent_production==0.0,"ordinary deep world has no implicit vent")
 	check(h.configure_vent(),"explicit deep vent")
+	if sim.graph_kernel!=null and sim.graph_kernel.has_method("vent_initialize_commit"):
+		var initialized:Dictionary=sim.graph_kernel.graph_checkpoint()
+		check(initialized.auxiliary.vent_enabled and initialized.auxiliary.vent_fuel==24.0 and initialized.ventReagents.carbon==6.0,"atomic native vent opening")
+		check(h.vent_reagents.is_read_only(),"immutable vent reagent projection")
+		check(sim.graph_kernel.vent_initialize_commit(h.vent_opening(),true,"pacific_deep").is_empty(),"reject second opening")
+		check(sim.graph_kernel.graph_checkpoint()==initialized,"duplicate initialization is non-mutating")
+		var bad_aux:Dictionary=initialized.auxiliary.duplicate(true)
+		bad_aux.vent_fuel=0.0
+		check(not sim.graph_kernel.aux_sync(bad_aux),"live aux sync cannot reset the vent")
+		check(not sim.graph_kernel.aux_commit("vent_fuel",24.0,0.0),"individual vent scalar write rejected")
+		check(not sim.graph_kernel.graph_mutate("ventReagents",h._vent_reagents,0,"carbon",0.0),"individual vent reagent write rejected")
+		check(sim.graph_kernel.graph_checkpoint()==initialized and not sim.graph_kernel.graph_faulted(),"rejected bypasses leave native owner unchanged")
 	h.vent_step(sim,eco,10.0)
 	check(h.vent_production>0.0 and eco.nutrients<before and float(c.digest_mass)>0.0,"vent converts existing substrate")
 	check(h.vent_fuel<24.0 and h.vent_fuel_imported==0.0,"closed vent uses finite opening energy")
@@ -246,6 +258,13 @@ func vent_energy_case() -> void:
 	var old:Dictionary=snapshot.duplicate(true)
 	old.erase("vent")
 	check(clone.restore(old,"pacific_deep") and not clone.vent_enabled,"legacy deep world remains non-vent")
+	if sim.graph_kernel!=null and sim.graph_kernel.has_method("vent_initialize_commit"):
+		var active_before:Dictionary=sim.graph_kernel.graph_checkpoint()
+		check(not h.configure("invalid_biome") and sim.graph_kernel.graph_checkpoint()==active_before,"invalid region does not reset native vent")
+		check(h.configure("pacific_reef"),"explicit new region clears vent")
+		var reset:Dictionary=sim.graph_kernel.graph_checkpoint()
+		check(not reset.auxiliary.vent_enabled and reset.auxiliary.vent_fuel==0.0 and reset.auxiliary.vent_production==0.0 and reset.ventReagents.is_empty(),"native vent reset clears all compartments")
+		check(not h.vent_enabled and h.vent_reagents.is_empty() and sim.graph_consistent(),"reset projection consistent")
 
 func vent_preset_case() -> void:
 	var sim=Sim.new()
@@ -289,7 +308,7 @@ func biogenic_bed_case() -> void:
 		h.bed.step(sim,eco,h,3600.0)
 		check(h.bed.cells.has(key) and float(h.bed.cells[key].reef)>0.0 and float(h.bed.cells[key].reef)<before,"dead colony leaves gradually eroding framework")
 	var saved:Dictionary=h.bed.state()
-	var detached:Dictionary=h.bed.cells
+	var detached:Dictionary=h.bed.cells.duplicate(true)
 	detached.clear()
 	check(h.bed.state()==saved,"bed read projection cannot alter inventory")
 	if sim.graph_kernel!=null and sim.graph_kernel.has_method("bed_commit"):
@@ -297,7 +316,7 @@ func biogenic_bed_case() -> void:
 		check(graph_before.bed==saved and graph_before.is_read_only() and graph_before.bed.cells.is_read_only(),"native bed checkpoint is recursively immutable")
 		var malformed:Dictionary=saved.duplicate(true)
 		malformed.carbonate+=1.0
-		check(not sim.graph_kernel.bed_commit(h.bed.graph_projection(),malformed),"native bed rejects unbalanced candidate")
+		check(not sim.graph_kernel.bed_commit(h.bed._graph_binding_root(),malformed),"native bed rejects unbalanced candidate")
 		check(sim.graph_kernel.graph_checkpoint()==graph_before and h.bed.state()==saved,"rejected native bed leaves both states unchanged")
 	var copy=h.bed.get_script().new()
 	check(copy.restore(saved),"substrate inventory round trip")

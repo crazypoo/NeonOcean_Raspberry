@@ -51,7 +51,8 @@ func _initialize() -> void:
 	if sim.life.broods.is_empty():
 		quit(1)
 		return
-	var brood:Dictionary=sim.life.broods[0]
+	# Observe the internal row across ticks; edits still use the gateway.
+	var brood:Dictionary=sim.life._broods[0]
 	a.pos=Vector2(400,400)
 	check(not sim.life.nursery_goal(a,sim.ecology).is_empty(),"seek nesting platform")
 	sim.life.breeding_enabled=false
@@ -61,7 +62,7 @@ func _initialize() -> void:
 	sim.life.step(sim)
 	check(brood.laid,"lay on platform")
 	h.sea_ice=0.0
-	brood.remaining_biological=0.0
+	sim.life.update_brood_field(0,"remaining_biological",0.0)
 	var count:int=sim.creatures.size()
 	sim.life.step(sim)
 	check(sim.creatures.size()==count,"melt pauses hatch")
@@ -110,8 +111,8 @@ func _initialize() -> void:
 		if not natural.life.broods.is_empty():
 			natural.life.set_mode("natural")
 			natural.life.breeding_enabled=false
-			var egg:Dictionary=natural.life.broods[0]
-			egg.incubator=male.uuid
+			var egg:Dictionary=natural.life._broods[0]
+			natural.life.update_brood_field(0,"incubator",male.uuid)
 			male.brooding=true
 			female.pos=nh.nursery_target("ice")
 			male.pos=Vector2(400,400)

@@ -96,6 +96,10 @@ var world_ready: bool=true
 var bootstrap_config: Dictionary={}
 
 func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
+	# A new world epoch is an explicit teardown, not a vent refill.
+	if graph_kernel!=null and graph_kernel.has_method("graph_clear"):
+		graph_kernel.graph_clear()
+	graph_kernel=null
 	world_ready=spawn_defaults
 	bootstrap_config.clear()
 	native_motion.start()
@@ -160,11 +164,11 @@ func introduce_combat_species() -> void:
 		if spec.id in ["humpback_whale","pilot_whale","sperm_whale"] and not population_managed.has(spec.id) and not known.has(spec.id) and life.available(self)>=int(spec.count):
 			_spawn_species(spec)
 
-func graph_roots() -> Dictionary:
-	var roots:Dictionary={"lineage":life.lineage,"events":life.events,"pairs":life.pairs,"broods":life.broods,"social":ecology.social.relations,"sites":ecology.territory.sites,"contests":ecology.territory.contests,"cooldowns":ecology.territory.cooldowns,"retreats":ecology.territory.retreats,"detritus":ecology.detritus,"environmentHistory":ecology.habitat.event_history,"environmentPhases":ecology.habitat.phases,"ventReagents":ecology.habitat.vent_reagents,"oxygenFlow":ecology.balance.oxygen_flow}
+func _graph_binding_roots() -> Dictionary:
+	var roots:Dictionary={"lineage":life._lineage,"events":life._events,"pairs":life._pairs,"broods":life._broods,"social":ecology.social._relations,"sites":ecology.territory._sites,"contests":ecology.territory._contests,"cooldowns":ecology.territory._cooldowns,"retreats":ecology.territory._retreats,"detritus":ecology._detritus,"environmentHistory":ecology.habitat._event_history,"environmentPhases":ecology.habitat._phases,"ventReagents":ecology.habitat._vent_reagents,"oxygenFlow":ecology.balance._oxygen_flow}
 	# Keep 14-root ABI compatibility when running a previous extension.
 	if native_motion.active() and native_motion.kernel.has_method("bed_commit"):
-		roots["bed"]=ecology.habitat.bed.graph_projection()
+		roots["bed"]=ecology.habitat.bed._graph_binding_root()
 	return roots
 
 func bind_auxiliary() -> void:
@@ -186,7 +190,7 @@ func bind_native_graph() -> void:
 	journal_session=str(OS.get_process_id())+":"+str(Time.get_ticks_usec())
 	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")!="0" and native_motion.active():
 		var kernel=native_motion.kernel
-		if kernel.has_method("graph_bind") and kernel.has_method("graph_mutate") and kernel.has_method("graph_checkpoint") and kernel.graph_bind(graph_roots(),rng,life.rng):
+		if kernel.has_method("graph_bind") and kernel.has_method("graph_mutate") and kernel.has_method("graph_checkpoint") and kernel.graph_bind(_graph_binding_roots(),rng,life.rng):
 			graph_kernel=kernel
 	life.graph_kernel=graph_kernel
 	ecology.graph_kernel=graph_kernel
@@ -198,7 +202,7 @@ func graph_consistent() -> bool:
 	if graph_kernel==null or not graph_kernel.has_method("graph_verify"):
 		return true
 	if graph_kernel.has_method("graph_verify_roots"):
-		if not graph_kernel.graph_verify_roots(graph_roots()):
+		if not graph_kernel.graph_verify_roots(_graph_binding_roots()):
 			return false
 		# Detect detached auxiliary owners as well as replaced graph handles.
 		if ecology.habitat.aux_kernel!=graph_kernel or ecology.balance.aux_kernel!=graph_kernel:
@@ -211,7 +215,7 @@ func graph_consistent() -> bool:
 	var checkpoint:Dictionary=graph_kernel.graph_checkpoint()
 	if checkpoint.is_empty():
 		return true
-	var roots:=graph_roots()
+	var roots:=_graph_binding_roots()
 	for key in roots:
 		if checkpoint.get(key)!=roots[key]:
 			return false
@@ -225,7 +229,7 @@ func native_graph_checkpoint() -> Dictionary:
 		return {}
 	# Legacy tests and external script extensions may replace a container
 	# rather than write through its handle. Never persist a stale graph.
-	var roots:=graph_roots()
+	var roots:=_graph_binding_roots()
 	for key in roots:
 		if checkpoint.get(key)!=roots[key]:
 			if graph_kernel.has_method("graph_verify"):
@@ -275,7 +279,7 @@ func restore_native_world() -> bool:
 	for row in column.rows:
 		water_rows.append(float(row.nutrients))
 		water_rows.append(float(row.fraction))
-	var input:Dictionary={"ids":life.native_age_ids,"vitals":rows,"width":14 if with_motion else 10,"ages":life.native_age_rows,"slots":layout,"stocks":opening,"material":ecology.balance.native_material_opening(),"environment":PackedFloat64Array([ecology.oxygen,ecology.quality,ecology.temperature,ecology.salinity,ecology.aeration,ecology.light]),"water":water_rows,"nutrients":ecology.nutrients,"graph":graph_roots()}
+	var input:Dictionary={"ids":life.native_age_ids,"vitals":rows,"width":14 if with_motion else 10,"ages":life.native_age_rows,"slots":layout,"stocks":opening,"material":ecology.balance.native_material_opening(),"environment":PackedFloat64Array([ecology.oxygen,ecology.quality,ecology.temperature,ecology.salinity,ecology.aeration,ecology.light]),"water":water_rows,"nutrients":ecology.nutrients,"graph":_graph_binding_roots()}
 	var revision:int=kernel.world_restore(input,rng,life.rng)
 	if revision<0:
 		return false
@@ -313,7 +317,7 @@ func native_world_checkpoint() -> Dictionary:
 		return {}
 	# Legacy read-view extensions may bypass a writer. Reject stale native
 	# output rather than overwriting the canonical save with inconsistent rows.
-	var roots:=graph_roots()
+	var roots:=_graph_binding_roots()
 	for key in roots:
 		if checkpoint.graph.get(key)!=roots[key]:
 			return {}
@@ -935,8 +939,8 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 		selected.companion_name=name
 		selected.favorite=cmd.favorite
 		selected.protected=cmd.protected
-		Graph.put(life.graph_kernel,"lineage",life.lineage[uid],"companion_name",name)
-		Graph.put(life.graph_kernel,"lineage",life.lineage[uid],"favorite",cmd.favorite)
+		life.update_lineage_field(uid,"companion_name",name)
+		life.update_lineage_field(uid,"favorite",cmd.favorite)
 		affected.append(uid)
 	elif cmd.op=="population_remove":
 		var uid:Variant=cmd.get("uuid")
@@ -958,8 +962,8 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 		for brood in life.broods:
 			if brood.parents.has(uid):
 				return {"ok":false,"error":"reproduction_busy"}
-		Graph.put(life.graph_kernel,"lineage",life.lineage[uid],"removed_at",life.clock)
-		Graph.put(life.graph_kernel,"lineage",life.lineage[uid],"age_at_removal",float(selected.age_seconds))
+		life.update_lineage_field(uid,"removed_at",life.clock)
+		life.update_lineage_field(uid,"age_at_removal",float(selected.age_seconds))
 		life.emit(self,"creature.life.removed",selected,"Moved",{"cause":"owner_removal"})
 		ecology.balance.drain_reserves(selected,true)
 		ecology.balance.body_shadow.add("removals",Ecology.Balance.structural_mass(selected))

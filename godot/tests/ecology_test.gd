@@ -92,7 +92,8 @@ func territory_case() -> void:
 	a.health=35.0
 	a.energy=45.0
 	var ter=sim.ecology.territory
-	ter.sites.clear()
+	while not ter.sites.is_empty():
+		ter.remove_site_at(ter.sites.size()-1)
 	check(ter.add_site("test_cave","cave",Vector2(350,642),80.0),"add shelter")
 	sim.ecology.step(sim)
 	check(ter.sites[0].owner==a.uuid,"initial owner")

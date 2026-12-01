@@ -3,13 +3,22 @@ const Graph=preload("res://core/world_graph.gd")
 var graph_kernel=null
 ## Bounded sparse relationship graph, keyed by stable UUID pairs.
 const MAX_RELATIONS := 768
-var relations: Dictionary = {}
+var _relations: Dictionary = {}
+var relations: Dictionary:
+	get:
+		return Graph.read(graph_kernel,"social",_relations)
+	set(value):
+		if Graph.read_isolated(graph_kernel):
+			push_error("cannot replace native-owned social projection")
+			return
+		_relations=value
+
 # Derived steering hints only; persistent graph and resident specs remain authoritative.
 var group_targets:Dictionary={}
 
 func reset() -> void:
 	graph_kernel=null
-	relations.clear()
+	_relations.clear()
 	group_targets.clear()
 
 static func organization(spec:Dictionary) -> Dictionary:
@@ -64,7 +73,7 @@ func plan_groups(live:Dictionary,eco) -> void:
 			if not best.is_empty():
 				group_targets[follower.uuid]=best.uuid
 				# Keep the existing family/partner/predator graph semantics.
-				if not relations.has(key(follower.uuid,best.uuid)):
+				if not _relations.has(key(follower.uuid,best.uuid)):
 					observe(follower,best,"family" if policy.groupStyle=="family" else "school",eco.clock)
 
 func group_goal(c:Dictionary,live:Dictionary) -> Dictionary:
@@ -84,17 +93,17 @@ func observe(a: Dictionary, b: Dictionary, kind: String, now: float, winner: Str
 	if a.uuid == b.uuid:
 		return
 	var k := key(a.uuid,b.uuid)
-	if not relations.has(k):
-		if relations.size()>=MAX_RELATIONS:
+	if not _relations.has(k):
+		if _relations.size()>=MAX_RELATIONS:
 			var oldest: String = ""
 			var stamp := INF
-			for id in relations:
-				if float(relations[id].last_seen)<stamp:
+			for id in _relations:
+				if float(_relations[id].last_seen)<stamp:
 					oldest = id
-					stamp = float(relations[id].last_seen)
-			Graph.erase(graph_kernel,"social",relations,oldest)
-		Graph.put(graph_kernel,"social",relations,k,{"a":a.uuid,"b":b.uuid,"familiarity":0.0,"affinity":0.0,"rivalry":0.0,"dominant":"","last_seen":now,"interactions":0,"kind":kind})
-	var edge: Dictionary = relations[k].duplicate()
+					stamp = float(_relations[id].last_seen)
+			Graph.erase(graph_kernel,"social",_relations,oldest)
+		Graph.put(graph_kernel,"social",_relations,k,{"a":a.uuid,"b":b.uuid,"familiarity":0.0,"affinity":0.0,"rivalry":0.0,"dominant":"","last_seen":now,"interactions":0,"kind":kind})
+	var edge: Dictionary = _relations[k].duplicate()
 	edge.last_seen = now
 	edge.kind = kind
 	edge.interactions += 1
@@ -107,10 +116,10 @@ func observe(a: Dictionary, b: Dictionary, kind: String, now: float, winner: Str
 		edge.rivalry = minf(100.0,float(edge.rivalry)+10.0)
 	if not winner.is_empty():
 		edge.dominant = winner
-	Graph.put(graph_kernel,"social",relations,k,edge)
+	Graph.put(graph_kernel,"social",_relations,k,edge)
 
 func relationship(a: Dictionary, b: Dictionary) -> Dictionary:
-	var edge: Dictionary = relations.get(key(a.uuid,b.uuid),{}).duplicate(true)
+	var edge: Dictionary = _relations.get(key(a.uuid,b.uuid),{}).duplicate(true)
 	if a.parents.has(b.uuid) or b.parents.has(a.uuid):
 		edge.family = "parent_child"
 	else:
@@ -128,8 +137,8 @@ func decay(now: float, live: Dictionary,kernel=null) -> void:
 	if kernel!=null:
 		decay_rows.clear()
 		decay_keys.clear()
-		for k in relations:
-			var edge: Dictionary=relations[k]
+		for k in _relations:
+			var edge: Dictionary=_relations[k]
 			if live.has(edge.a) and live.has(edge.b) and now-float(edge.last_seen)<=300.0:
 				decay_keys.append(k)
 				decay_rows.append(float(edge.familiarity))
@@ -137,20 +146,20 @@ func decay(now: float, live: Dictionary,kernel=null) -> void:
 				decay_rows.append(float(edge.rivalry))
 		var result: PackedFloat64Array=kernel.social_decay_batch(decay_rows)
 		if result.size()==decay_rows.size():
-			for k in relations.keys():
-				var edge: Dictionary=relations[k]
+			for k in _relations.keys():
+				var edge: Dictionary=_relations[k]
 				if not live.has(edge.a) or not live.has(edge.b) or now-float(edge.last_seen)>300.0:
-					Graph.erase(graph_kernel,"social",relations,k)
+					Graph.erase(graph_kernel,"social",_relations,k)
 			for i in range(decay_keys.size()):
-				var edge: Dictionary=relations[decay_keys[i]]
+				var edge: Dictionary=_relations[decay_keys[i]]
 				Graph.put(graph_kernel,"social",edge,"familiarity",result[i*3])
 				Graph.put(graph_kernel,"social",edge,"affinity",result[i*3+1])
 				Graph.put(graph_kernel,"social",edge,"rivalry",result[i*3+2])
 			return
-	for k in relations.keys():
-		var edge: Dictionary = relations[k]
+	for k in _relations.keys():
+		var edge: Dictionary = _relations[k]
 		if not live.has(edge.a) or not live.has(edge.b) or now-float(edge.last_seen)>300.0:
-			Graph.erase(graph_kernel,"social",relations,k)
+			Graph.erase(graph_kernel,"social",_relations,k)
 			continue
 		Graph.put(graph_kernel,"social",edge,"familiarity",maxf(0.0,float(edge.familiarity)-0.2))
 		Graph.put(graph_kernel,"social",edge,"affinity",move_toward(float(edge.affinity),0.0,0.1))

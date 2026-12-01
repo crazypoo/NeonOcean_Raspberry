@@ -465,11 +465,17 @@ func lifecycle_resource_case() -> bool:
 	var parents:Array=[a.uuid,b.uuid]
 	var reservation:Dictionary={"parents":parents,"generation":1,"count":1}
 	const Graph=preload("res://core/world_graph.gd")
-	Graph.append(sim.life.graph_kernel,"broods",sim.life.broods,reservation)
+	Graph.append(sim.life.graph_kernel,"broods",sim.life._broods,reservation)
+	if sim.graph_kernel!=null and sim.graph_kernel.has_method("graph_read"):
+		# Command payload must not alias the internal reservation.
+		reservation.count=9
+		if int(sim.life.broods[-1].count)!=1 or not sim.graph_consistent():
+			return false
+		reservation=sim.life._broods[-1]
 	var child:Dictionary=sim.spawn_child(spec,a.pos,parents,a.genome,1,"Hello!",reservation)
 	if int(reservation.count)!=0:
 		return false
-	Graph.remove(sim.life.graph_kernel,"broods",sim.life.broods,reservation)
+	Graph.remove(sim.life.graph_kernel,"broods",sim.life._broods,reservation)
 	if child.is_empty() or sim.life.births!=1 or not sim.life.lineage[a.uuid].children.has(child.uuid) or not sim.life.lineage[b.uuid].children.has(child.uuid):
 		return false
 	if sim.life.events.is_empty() or sim.life.events[-1].type!="creature.life.birth" or sim.life.events[-1].uuid!=child.uuid:
@@ -489,9 +495,24 @@ func lifecycle_resource_case() -> bool:
 			var bed_before:Dictionary=sim.ecology.habitat.bed.state()
 			var invalid_bed:Dictionary=bed_before.duplicate(true)
 			invalid_bed.suspended+=1.0
-			if sim.graph_kernel.bed_commit(sim.ecology.habitat.bed.graph_projection(),invalid_bed) or sim.graph_kernel.graph_checkpoint()!=original or sim.ecology.habitat.bed.state()!=bed_before:
+			if sim.graph_kernel.bed_commit(sim.ecology.habitat.bed._graph_binding_root(),invalid_bed) or sim.graph_kernel.graph_checkpoint()!=original or sim.ecology.habitat.bed.state()!=bed_before:
 				return false
-		sim.life.lineage[a.uuid]["sex"]="invalid_projection"
+		if sim.graph_kernel.has_method("graph_read"):
+			var published:Dictionary=sim.life.lineage
+			if not published.is_read_only() or not published[a.uuid].is_read_only() or not published[a.uuid].children.is_read_only() or not sim.life.events.is_read_only() or not sim.ecology.detritus.is_read_only():
+				return false
+			if sim.graph_kernel.graph_mutate("lineage",published,0,a.uuid,{}) or sim.graph_kernel.graph_faulted():
+				return false
+			var edited:Dictionary=published.duplicate(true)
+			edited[a.uuid]["sex"]="detached_edit"
+			if sim.life.lineage!=published or not sim.graph_consistent():
+				return false
+			sim.life.update_lineage_field(str(a.uuid),"favorite",true)
+			if not sim.life.lineage[a.uuid].favorite or published[a.uuid].get("favorite",false) or not sim.graph_consistent():
+				return false
+			original=sim.graph_kernel.graph_checkpoint()
+		# Deliberately corrupt the internal binding handle (not public API).
+		sim.life._lineage[a.uuid]["sex"]="invalid_projection"
 		var after_edit:Dictionary=sim.graph_kernel.graph_checkpoint()
 		if after_edit.lineage!=original.lineage or sim.graph_kernel.graph_verify() or not sim.graph_kernel.graph_faulted():
 			return false

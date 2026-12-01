@@ -64,7 +64,7 @@ func sexual_case(sid: String, kind: String) -> void:
 	var expected: int = int(brood.count)
 	check(float(brood.get("remaining_biological",0.0))>float(Life.profile(a)[3]),"real incubation duration "+sid)
 	# Unit-test the terminal transition without simulating months of metabolism.
-	brood.remaining_biological=1.0
+	sim.life.update_brood_field(0,"remaining_biological",1.0)
 	steps(sim,1)
 	check(sim.life.births==expected and sim.creatures.size()==2+expected,"birth count "+sid)
 	check(sim.life.broods.is_empty() and not a.brooding and not b.brooding,"brood completed "+sid)
@@ -100,8 +100,8 @@ func protogyny_case() -> void:
 	var b:Dictionary=sim._spawn_individual(spec,Vector2(610,320),1.0)
 	ready(a,"female")
 	ready(b,"female")
-	sim.life.lineage[a.uuid].sex="female"
-	sim.life.lineage[b.uuid].sex="female"
+	sim.life.update_lineage_field(str(a.uuid),"sex","female")
+	sim.life.update_lineage_field(str(b.uuid),"sex","female")
 	sim.life.breeding_enabled=false
 	sim.life.step(sim)
 	check(a.sex!=b.sex,"known protogyny restores adult sex balance")
@@ -167,7 +167,7 @@ func _initialize() -> void:
 	steps(clone_sim,1)
 	check(clone_sim.life.broods.size()==1,"asexual budding")
 	check(float(clone_sim.life.broods[0].get("remaining_biological",0.0))>0.0,"biological budding")
-	clone_sim.life.broods[0].remaining_biological=1.0
+	clone_sim.life.update_brood_field(0,"remaining_biological",1.0)
 	steps(clone_sim,1)
 	check(clone_sim.life.births>=1,"bud birth")
 	if clone_sim.creatures.size()>1:
@@ -263,13 +263,13 @@ func _initialize() -> void:
 		whale_sim.life.start_brood(whale_sim,female,male,1)
 		check(whale_sim.life.broods.size()==1 and whale_sim.life.broods[0].remaining_biological>Life.YEAR_SECONDS,"biological gestation")
 		if not whale_sim.life.broods.is_empty():
-			whale_sim.life.broods[0].remaining_biological=100.0
+			whale_sim.life.update_brood_field(0,"remaining_biological",100.0)
 			whale_sim.life.time_scale=365
 			whale_sim.life.tick(whale_sim,0.5)
 			whale_sim.life.time_scale=1
 			whale_sim.life.tick(whale_sim,0.5)
 			check(is_equal_approx(float(whale_sim.life.broods[0].remaining_biological),84.5),"fractional gestation capped at 30x independently")
-			whale_sim.life.broods[0].remaining_biological=3.0
+			whale_sim.life.update_brood_field(0,"remaining_biological",3.0)
 			whale_sim.life.time_scale=2
 			whale_sim.life.tick(whale_sim,1.0)
 			check(whale_sim.life.births==0 and whale_sim.life.broods[0].remaining_biological==1.0,"gestation uses age rate")

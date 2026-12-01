@@ -33,7 +33,8 @@ class NeonMotionKernel : public RefCounted {
     GDCLASS(NeonMotionKernel,RefCounted)
     neon::Snapshot world;
     neon::NativeWorldState state_owner;
-    Dictionary graph_roots,graph_views;
+    Dictionary graph_roots,graph_views,graph_read_cache;
+    std::array<int64_t,16> graph_read_stamps{};
     bool graph_fault=false;
     Ref<RandomNumberGenerator> world_rng,life_rng;
     bool graph_ready=false;
@@ -108,6 +109,8 @@ protected:
         ClassDB::bind_method(D_METHOD("graph_faulted"),&NeonMotionKernel::graph_faulted);
         ClassDB::bind_method(D_METHOD("graph_verify"),&NeonMotionKernel::graph_verify);
         ClassDB::bind_method(D_METHOD("graph_verify_roots","roots"),&NeonMotionKernel::graph_verify_roots);
+        ClassDB::bind_method(D_METHOD("graph_read","domain"),&NeonMotionKernel::graph_read);
+        ClassDB::bind_method(D_METHOD("vent_initialize_commit","opening","enable","biome"),&NeonMotionKernel::vent_initialize_commit);
         ClassDB::bind_method(D_METHOD("bed_commit","projection","candidate"),&NeonMotionKernel::bed_commit);
         ClassDB::bind_method(D_METHOD("vent_recharge_commit","opening","dt"),&NeonMotionKernel::vent_recharge_commit);
         ClassDB::bind_method(D_METHOD("vent_react_commit","id","opening","phys","ledger","request"),&NeonMotionKernel::vent_react_commit);
@@ -715,11 +718,21 @@ public:
         if(opening.size()!=23)return false;
         Array keys=opening.keys();
         for(int i=0;i<keys.size();++i){String key=keys[i];if(!aux_valid(key,opening[key]))return false;}
+        if(graph_ready&&graph_roots.has("bed")){
+            // Live auxiliary synchronization cannot silently replace a vent epoch.
+            if(auxiliary_ready)return auxiliary==opening;
+            Dictionary vent;
+            vent["enabled"]=opening["vent_enabled"];vent["fuel"]=opening["vent_fuel"];
+            vent["used"]=opening["vent_fuel_used"];vent["imported"]=opening["vent_fuel_imported"];
+            vent["production"]=opening["vent_production"];vent["reagents"]=graph_roots["ventReagents"];
+            if(!vent_state_valid(vent))return false;
+        }
         auxiliary=opening.duplicate(true);auxiliary_ready=true;
         state_owner.journal.mark(neon::WorldJournal::Graph,1u<<14);return true;
     }
     bool aux_commit(const String &key,const Variant &expected,const Variant &value){
         if(!auxiliary_ready||!auxiliary.has(key)||auxiliary[key]!=expected||!aux_valid(key,value))return false;
+        if(graph_ready&&graph_roots.has("bed")&&key.begins_with("vent_"))return false;
         if(auxiliary[key]!=value){auxiliary[key]=value;state_owner.journal.mark(neon::WorldJournal::Graph,1u<<14);}
         return true;
     }
@@ -761,13 +774,13 @@ public:
         if(world_random.is_null()||life_random.is_null()||!graph_roots_valid(roots))return false;
         // Native-private authoritative graph. The existing script containers
         // are detached compatibility projections, not authoritative aliases.
-        graph_roots=roots.duplicate(true);graph_views=roots.duplicate(false);
+        graph_roots=roots.duplicate(true);graph_views=roots.duplicate(false);graph_read_cache.clear();auxiliary_ready=false;
         world_rng=world_random;life_rng=life_random;graph_ready=true;graph_fault=false;
         state_owner.journal.mark(neon::WorldJournal::Graph,0xffff);return true;
     }
     void graph_clear(){
         if(graph_ready)state_owner.journal.mark(neon::WorldJournal::Graph,0xffff);
-        graph_ready=false;graph_fault=false;graph_roots.clear();graph_views.clear();auxiliary_ready=false;world_rng.unref();life_rng.unref();
+        graph_ready=false;graph_fault=false;graph_roots.clear();graph_views.clear();graph_read_cache.clear();auxiliary_ready=false;world_rng.unref();life_rng.unref();
     }
     // Internal rule-layer commands address the bound graph or one of its
     // nested rows. The rule layer chooses values; this gateway writes them.
@@ -801,23 +814,28 @@ public:
     }
     bool graph_mutate(const String &domain,const Variant &container,int operation,const Variant &key,const Variant &value){
         const int slot=graph_domain(domain);Variant canonical;
+        // A public immutable snapshot is never an authorized writer handle.
+        // Reject without faulting the owner: a read-only caller cannot poison it.
+        if(container.get_type()==Variant::DICTIONARY&&Dictionary(container).is_read_only())return false;
+        if(container.get_type()==Variant::ARRAY&&Array(container).is_read_only())return false;
+        if(graph_ready&&graph_roots.has("bed")&&domain=="ventReagents")return false;
         if(!graph_ready||graph_fault||slot<0||!graph_roots.has(domain)||!graph_target(graph_views[domain],graph_roots[domain],container,canonical)){if(graph_ready)graph_fault=true;return false;}
         if(container.get_type()==Variant::DICTIONARY&&canonical.get_type()==Variant::DICTIONARY){
             Dictionary v=container,o=canonical;
             if(operation==0||operation==1){
                 if(v.has(key)!=o.has(key)||(v.has(key)&&v[key]!=o[key])){graph_fault=true;return false;}
-                if(operation==0){if(o.has(key)&&o[key]==value)return true;o[key]=detached(value);v[key]=value;}
+                if(operation==0){if(o.has(key)&&o[key]==value)return true;o[key]=detached(value);v[key]=detached(value);}
                 else {if(!o.has(key))return true;o.erase(key);v.erase(key);}
             }else if(operation==6){
                 if(value.get_type()!=Variant::DICTIONARY||v!=o){graph_fault=true;return false;}
-                Dictionary changes=value,owned=changes.duplicate(true);o.merge(owned,true);v.merge(changes,true);
+                Dictionary changes=value,owned=changes.duplicate(true);o.merge(owned,true);v.merge(changes.duplicate(true),true);
             }else if(operation==7){
                 if(v!=o){graph_fault=true;return false;}if(o.is_empty())return true;o.clear();v.clear();
             }else {graph_fault=true;return false;}
         }else if(container.get_type()==Variant::ARRAY&&canonical.get_type()==Variant::ARRAY){
             Array v=container,o=canonical;
             if(v!=o){graph_fault=true;return false;}
-            if(operation==2){o.append(detached(value));v.append(value);}
+            if(operation==2){o.append(detached(value));v.append(detached(value));}
             else if(operation==3){o.erase(value);v.erase(value);}
             else if(operation==4){int64_t i=key;if(i<0||i>=o.size()){graph_fault=true;return false;}o.remove_at(i);v.remove_at(i);}
             else if(operation==7){if(o.is_empty())return true;o.clear();v.clear();}
@@ -825,6 +843,11 @@ public:
                 if(value.get_type()!=Variant::ARRAY){graph_fault=true;return false;}
                 Array source=value;if(o==source)return true;
                 Array projected=source.duplicate(false),owned=source.duplicate(true);
+                for(int i=0;i<projected.size();++i){
+                    Variant item=projected[i];bool internal=false;
+                    for(int j=0;j<v.size();++j)if(UtilityFunctions::is_same(item,v[j])){internal=true;break;}
+                    if(!internal)projected[i]=detached(item);
+                }
                 o.clear();o.append_array(owned);v.clear();v.append_array(projected);
             }else {graph_fault=true;return false;}
         }else {graph_fault=true;return false;}
@@ -895,24 +918,50 @@ public:
         return std::abs(b+x-prod)<=eps&&std::abs(co+ci-x-c)<=eps&&std::abs(oo+oi-x-o)<=eps&&
                std::abs(s-4*x)<=eps&&std::abs(w-3*x)<=eps&&std::abs(org-x)<=eps;
     }
+    static bool vent_state_valid(const Dictionary &v){
+        if(v.size()!=6||v.get("enabled",Variant()).get_type()!=Variant::BOOL)return false;
+        if(bool(v["enabled"]))return vent_valid(v);
+        for(auto key:{"fuel","used","imported","production"}){
+            double n=0;if(!number_at(v,key,n)||n!=0)return false;
+        }
+        Variant r=v.get("reagents",Variant());
+        return r.get_type()==Variant::DICTIONARY&&Dictionary(r).is_empty();
+    }
     bool vent_matches(const Dictionary &v){
-        if(!graph_ready||graph_fault||!auxiliary_ready||!graph_roots.has("ventReagents")||
-           !bool(auxiliary.get("vent_enabled",false))||!vent_valid(v))return false;
-        if(auxiliary["vent_fuel"]!=v["fuel"]||auxiliary["vent_fuel_used"]!=v["used"]||
-           auxiliary["vent_fuel_imported"]!=v["imported"]||auxiliary["vent_production"]!=v["production"]||
+        if(!graph_ready||graph_fault||!auxiliary_ready||!graph_roots.has("ventReagents")||!vent_state_valid(v))return false;
+        if(auxiliary["vent_enabled"]!=v["enabled"]||auxiliary["vent_fuel"]!=v["fuel"]||
+           auxiliary["vent_fuel_used"]!=v["used"]||auxiliary["vent_fuel_imported"]!=v["imported"]||
+           auxiliary["vent_production"]!=v["production"]||
            graph_roots["ventReagents"]!=v["reagents"]||graph_views["ventReagents"]!=v["reagents"]){
             graph_fault=true;return false;
         }
         return true;
     }
     void publish_vent(const Dictionary &v){
-        auxiliary["vent_fuel"]=v["fuel"];auxiliary["vent_fuel_used"]=v["used"];
+        auxiliary["vent_enabled"]=v["enabled"];auxiliary["vent_fuel"]=v["fuel"];auxiliary["vent_fuel_used"]=v["used"];
         auxiliary["vent_fuel_imported"]=v["imported"];auxiliary["vent_production"]=v["production"];
         Dictionary owner=graph_roots["ventReagents"],view=graph_views["ventReagents"],r=v["reagents"];
-        owner.merge(r.duplicate(true),true);view.merge(r.duplicate(true),true);
+        owner.clear();view.clear();owner.merge(r.duplicate(true),true);view.merge(r.duplicate(true),true);
+    }
+    Dictionary vent_initialize_commit(const Dictionary &opening,bool enable,const String &biome){
+        if(!vent_matches(opening))return Dictionary();
+        if(enable&&(bool(opening["enabled"])||(biome!="pacific_deep"&&biome!="atlantic_deep"&&biome!="indian_deep")))return Dictionary();
+        if(!enable&&!biome.is_empty())return Dictionary();
+        Dictionary next,r;
+        next["enabled"]=enable;next["fuel"]=enable?24.0:0.0;
+        next["used"]=0.0;next["imported"]=0.0;next["production"]=0.0;
+        if(enable){
+            r["revision"]=1;r["baselineProduction"]=0.0;r["carbonOpening"]=6.0;r["oxygenOpening"]=6.0;
+            r["carbon"]=6.0;r["oxygen"]=6.0;r["carbonImported"]=0.0;r["oxygenImported"]=0.0;
+            r["extent"]=0.0;r["sulfurProduct"]=0.0;r["waterProduct"]=0.0;r["organicEquivalent"]=0.0;
+        }
+        next["reagents"]=r;
+        if(!vent_state_valid(next))return Dictionary();
+        if(next!=opening){publish_vent(next);state_owner.journal.mark(neon::WorldJournal::Graph,(1u<<12)|(1u<<14));}
+        return next;
     }
     Dictionary vent_recharge_commit(const Dictionary &opening,double dt){
-        if(!vent_matches(opening)||!std::isfinite(dt)||dt<=0)return Dictionary();
+        if(!vent_matches(opening)||!bool(opening["enabled"])||!std::isfinite(dt)||dt<=0)return Dictionary();
         Dictionary next=opening.duplicate(true),r=next["reagents"];
         const double fuel=next["fuel"],recharge=std::min(24-fuel,dt*0.002);
         next["fuel"]=fuel+recharge;next["imported"]=double(next["imported"])+recharge;
@@ -928,7 +977,7 @@ public:
     Dictionary vent_react_commit(const String &id,const Dictionary &opening,const PackedFloat64Array &phys,
                                   const PackedFloat64Array &ledger,const Dictionary &req){
         Dictionary out;
-        if(!vent_matches(opening)||!graph_roots.has("oxygenFlow")||!state_owner.environment.ready||
+        if(!vent_matches(opening)||!bool(opening["enabled"])||!graph_roots.has("oxygenFlow")||!state_owner.environment.ready||
            phys.size()!=6||ledger.size()!=17)return out;
         double desired=0,factor=0,efficiency=0,nutrients=0,oxygen=0,respiration=0,layer_n=0,overflow_n=0;
         if(!number_at(req,"desired",desired)||!number_at(req,"factor",factor)||factor<=0||
@@ -988,6 +1037,17 @@ public:
             Array a=value;for(int i=0;i<a.size();++i)freeze_projection(a[i]);
             a.make_read_only();
         }
+    }
+    Variant graph_read(const String &domain){
+        const int slot=domain=="bed"?15:graph_domain(domain);
+        if(!graph_ready||slot<0||!graph_roots.has(domain))return Variant();
+        const int64_t stamp=state_owner.journal.fields[neon::WorldJournal::Graph][slot];
+        if(!graph_read_cache.has(domain)||graph_read_stamps[slot]!=stamp){
+            Variant published=detached(graph_roots[domain]);
+            freeze_projection(published);
+            graph_read_cache[domain]=published;graph_read_stamps[slot]=stamp;
+        }
+        return graph_read_cache[domain];
     }
     Dictionary graph_checkpoint()const{
         if(!graph_ready||world_rng.is_null()||life_rng.is_null())return Dictionary();

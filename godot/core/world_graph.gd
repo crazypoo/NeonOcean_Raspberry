@@ -1,6 +1,14 @@
 extends RefCounted
 ## Native owner commits private records, then publishes detached read views.
 ## Reference writes are available only without an active native graph.
+static func read_isolated(kernel) -> bool:
+	return kernel!=null and kernel.has_method("graph_read") and kernel.graph_active()
+
+static func read(kernel,domain:String,reference:Variant) -> Variant:
+	if read_isolated(kernel):
+		return kernel.graph_read(domain)
+	return reference
+
 static func apply(kernel,domain:String,container:Variant,op:int,key:Variant=null,value:Variant=null) -> void:
 	if kernel!=null and kernel.has_method("graph_mutate"):
 		if kernel.graph_mutate(domain,container,op,key,value):

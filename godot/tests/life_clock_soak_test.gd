@@ -20,8 +20,8 @@ func clock_case(rate:int) -> void:
 	var whale:Dictionary=sim._spawn_individual(spec,Vector2(640,200),1.0)
 	whale.companion_name="Blue"
 	whale.favorite=true
-	sim.life.lineage[whale.uuid].companion_name="Blue"
-	sim.life.lineage[whale.uuid].favorite=true
+	sim.life.update_lineage_field(str(whale.uuid),"companion_name","Blue")
+	sim.life.update_lineage_field(str(whale.uuid),"favorite",true)
 	sim.life.time_scale=rate
 	sim.life.breeding_enabled=false
 	var uid:String=whale.uuid

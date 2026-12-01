@@ -15,7 +15,7 @@ func pair(sim,sid:String) -> Array:
 	a.sex="female"
 	b.sex="male"
 	for c in [a,b]:
-		sim.life.lineage[c.uuid].sex=c.sex
+		sim.life.update_lineage_field(str(c.uuid),"sex",c.sex)
 		c.age_seconds=float(Life.profile(c)[1])*1.25
 		c.stage="adult"
 		c.cooldown_until=0.0
@@ -52,7 +52,7 @@ func _initialize() -> void:
 	check(manta.life.broods.size()==1,"manta conception")
 	if manta.life.broods.size()==1:
 		check(manta.life.broods[0].kind=="live" and manta.life.broods[0].count==1,"manta live single pup")
-		manta.life.broods[0].remaining_biological=3.0
+		manta.life.update_brood_field(0,"remaining_biological",3.0)
 		manta.life.time_scale=2
 		manta.life.breeding_enabled=false
 		manta.life.tick(manta,1.0)

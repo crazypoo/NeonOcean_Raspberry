@@ -4,6 +4,7 @@ extends RefCounted
 ## is created by these transfers. All quantities are model units.
 ## Sources: https://oceanacidification.noaa.gov/oap_pubs/low-net-carbonate-accretion-characterizes-floridas-coral-reef/
 ## https://ocean.si.edu/ocean-life/plants-algae/seagrass-and-seagrass-beds
+const Graph=preload("res://core/world_graph.gd")
 const COLS:=16
 const ROWS:=3
 const OPENING:=24.0
@@ -14,6 +15,9 @@ var graph_kernel=null
 var _state:Dictionary=opening_state()
 var cells:Dictionary:
 	get:
+		if Graph.read_isolated(graph_kernel):
+			var published:Dictionary=Graph.read(graph_kernel,"bed",_state)
+			return published.cells
 		return _state.cells.duplicate(true)
 var carbonate:float:
 	get:
@@ -37,7 +41,7 @@ var resuspended:float:
 static func opening_state() -> Dictionary:
 	return {"revision":1,"carbonateOpening":OPENING,"sedimentOpening":OPENING,"carbonate":OPENING,"suspended":OPENING,"accreted":0.0,"dissolved":0.0,"deposited":0.0,"resuspended":0.0,"cells":{}}
 
-func graph_projection() -> Dictionary:
+func _graph_binding_root() -> Dictionary:
 	return _state
 
 func _publish(candidate:Dictionary) -> bool:

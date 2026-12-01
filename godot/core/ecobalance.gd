@@ -360,12 +360,21 @@ const BodyLedger=preload("res://core/body_shadow_ledger.gd")
 var body_shadow=BodyLedger.new()
 # Independent oxygen INDEX, not organic or nitrogen mass.
 const OXYGEN_KEYS=["opening","gasExchange","aeration","photosynthesis","respiration","decomposition","weather"]
-var oxygen_flow:Dictionary={}
+var _oxygen_flow: Dictionary = {}
+var oxygen_flow: Dictionary:
+	get:
+		return Graph.read(graph_kernel,"oxygenFlow",_oxygen_flow)
+	set(value):
+		if Graph.read_isolated(graph_kernel):
+			push_error("cannot replace native-owned oxygenFlow projection")
+			return
+		_oxygen_flow=value
+
 func reset_oxygen(opening:float) -> void:
-	Graph.clear(graph_kernel,"oxygenFlow",oxygen_flow)
+	Graph.clear(graph_kernel,"oxygenFlow",_oxygen_flow)
 	for key in OXYGEN_KEYS:
-		Graph.put(graph_kernel,"oxygenFlow",oxygen_flow,key,0.0)
-	Graph.put(graph_kernel,"oxygenFlow",oxygen_flow,"opening",opening)
+		Graph.put(graph_kernel,"oxygenFlow",_oxygen_flow,key,0.0)
+	Graph.put(graph_kernel,"oxygenFlow",_oxygen_flow,"opening",opening)
 func restore_oxygen(raw:Variant,current:float) -> bool:
 	if raw==null:
 		reset_oxygen(current)
@@ -376,20 +385,20 @@ func restore_oxygen(raw:Variant,current:float) -> bool:
 		var v:Variant=raw.get(key)
 		if not (v is int or v is float) or not is_finite(float(v)) or v<0.0:
 			return false
-	Graph.clear(graph_kernel,"oxygenFlow",oxygen_flow)
-	Graph.merge(graph_kernel,"oxygenFlow",oxygen_flow,raw.duplicate(true))
+	Graph.clear(graph_kernel,"oxygenFlow",_oxygen_flow)
+	Graph.merge(graph_kernel,"oxygenFlow",_oxygen_flow,raw.duplicate(true))
 	return true
 func oxygen_adjust(eco,delta:float,reason:String) -> void:
-	if not oxygen_flow.has(reason) or reason=="opening" or not is_finite(delta):
+	if not _oxygen_flow.has(reason) or reason=="opening" or not is_finite(delta):
 		return
 	var before:float=eco.oxygen
 	if graph_kernel!=null and graph_kernel==eco.environment_kernel and graph_kernel.has_method("oxygen_account_commit"):
-		var result:float=graph_kernel.oxygen_account_commit(before,delta,reason,float(oxygen_flow[reason]))
+		var result:float=graph_kernel.oxygen_account_commit(before,delta,reason,float(_oxygen_flow[reason]))
 		if is_finite(result):
 			eco.apply_native_oxygen(result)
 			return
 	eco.oxygen=clampf(before+delta,0.0,100.0)
-	Graph.put(graph_kernel,"oxygenFlow",oxygen_flow,reason,float(oxygen_flow[reason])+absf(float(eco.oxygen)-before))
+	Graph.put(graph_kernel,"oxygenFlow",_oxygen_flow,reason,float(_oxygen_flow[reason])+absf(float(eco.oxygen)-before))
 var parasite_eggs:=0.0
 var parasite_larvae:=0.0
 var parasite_attached:=0.0
@@ -538,7 +547,7 @@ func native_death_graph(sim,c:Dictionary,body:float,pet:bool,row:Dictionary,even
 			if column.native_kernel!=physiology_kernel:
 				return false
 			layer=column.index_at(eco.habitat.depth(float(c.pos.y)))
-	var graph:Dictionary={"lineage":sim.life.lineage,"events":sim.life.events,"row":row,"event":event,"sequence":sim.life.event_sequence,"detritus":eco.detritus,"pos":c.pos,"environment":environment,"nutrients":eco.nutrients,"layer":layer}
+	var graph:Dictionary={"lineage":sim.life._lineage,"events":sim.life._events,"row":row,"event":event,"sequence":sim.life.event_sequence,"detritus":eco._detritus,"pos":c.pos,"environment":environment,"nutrients":eco.nutrients,"layer":layer}
 	var receipt:Dictionary=physiology_kernel.death_graph_commit(str(c.uuid),native_physiology_opening(c),native_material_opening(),body,pet,graph)
 	if receipt.is_empty():
 		return false
@@ -594,7 +603,7 @@ func fund_birth(sim,parents:Array,mass:float,child:Dictionary={},birth_event:Dic
 			if not native_lifecycle_available(sim,"birth_register_commit"):
 				return false
 			if native_lifecycle_available(sim,"birth_graph_commit"):
-				var graph:Dictionary={"lineage":sim.life.lineage,"row":sim.life.registration_row(child),"events":sim.life.events,"event":birth_event,"sequence":sim.life.event_sequence,"reservation":reservation}
+				var graph:Dictionary={"lineage":sim.life._lineage,"row":sim.life.registration_row(child),"events":sim.life._events,"event":birth_event,"sequence":sim.life.event_sequence,"reservation":reservation}
 				receipt=physiology_kernel.birth_graph_commit(str(child.uuid),sim.native_vital_row(child,sim.resident_motion_enabled,true),ids,opening,native_material_opening(),mass,graph)
 			else:
 				receipt=physiology_kernel.birth_register_commit(str(child.uuid),sim.native_vital_row(child,sim.resident_motion_enabled,true),ids,opening,native_material_opening(),mass)
@@ -1308,7 +1317,7 @@ func step(sim,eco) -> void:
 					incoming.sex="male"
 				elif not sexes.has("female"):
 					incoming.sex="female"
-				sim.life.lineage[incoming.uuid].sex=incoming.sex
+				sim.life.update_lineage_field(str(incoming.uuid),"sex",incoming.sex)
 			immigrants+=1
 			if sim.population_revision<2147483646:
 				sim.population_revision+=1
@@ -1376,7 +1385,7 @@ func six_pool_gate(creatures:Array,nutrients:float,waste:float) -> Dictionary:
 		passed=passed and is_finite(float(error)) and absf(float(error))<=tolerance
 	return {"opening":shadow.opening,"input":input,"output":output,"current":shadow.current,"residual":residual,"tolerance":tolerance,"poolTolerance":pool_tolerance,"bodyTolerance":body_tolerance,"poolMaxResidual":pool_max,"stockResidual":stock_residual,"detritusResidual":waste_residual,"fiveResidual":five.residual,"bodyResidual":body.residual,"transferMismatch":shadow.transferMismatch,"unclassifiedGrowth":shadow.unclassifiedGrowth,"unclassifiedShrinkage":shadow.unclassifiedShrinkage,"unclassifiedDeath":unclassified_death,"explicitDeathExport":body.explicitDeathExport,"poolChecks":pool_checks,"passed":passed,"mode":"parallel_calibration"}
 func state() -> Dictionary:
-	return {"oxygenFlow":oxygen_flow.duplicate(true),"bodyShadow":body_shadow.snapshot(),"materialLedger":material.snapshot(),"parasiteStages":{"eggs":parasite_eggs,"larvae":parasite_larvae,"attached":parasite_attached,"cleaned":parasite_cleaned},"resourceLedger":ledger.snapshot(),"stocks":stocks.duplicate(true),"clock":clock,"production":production,"recycling":recycling,"consumed":consumed,"respiration":respiration,"stockImported":stock_imported,"importWindow":import_window,"importUsed":import_used,"fecalMass":fecal_mass,"excretions":excretions,"immigrants":immigrants,"lastMigration":last_migration,"lastSample":last_sample,"history":history.duplicate(true),"extinct":extinct.duplicate(true),"deathCauses":deaths.duplicate(true),"diseaseCases":disease_cases,"hazardKind":hazard_kind,"hazardUntil":hazard_until,"hazardCount":hazard_count}
+	return {"oxygenFlow":_oxygen_flow.duplicate(true),"bodyShadow":body_shadow.snapshot(),"materialLedger":material.snapshot(),"parasiteStages":{"eggs":parasite_eggs,"larvae":parasite_larvae,"attached":parasite_attached,"cleaned":parasite_cleaned},"resourceLedger":ledger.snapshot(),"stocks":stocks.duplicate(true),"clock":clock,"production":production,"recycling":recycling,"consumed":consumed,"respiration":respiration,"stockImported":stock_imported,"importWindow":import_window,"importUsed":import_used,"fecalMass":fecal_mass,"excretions":excretions,"immigrants":immigrants,"lastMigration":last_migration,"lastSample":last_sample,"history":history.duplicate(true),"extinct":extinct.duplicate(true),"deathCauses":deaths.duplicate(true),"diseaseCases":disease_cases,"hazardKind":hazard_kind,"hazardUntil":hazard_until,"hazardCount":hazard_count}
 func restore(d: Dictionary) -> bool:
 	if not d.get("stocks") is Dictionary or d.stocks.size() not in [4,6]:
 		return false

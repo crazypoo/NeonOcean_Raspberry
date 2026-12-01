@@ -187,8 +187,7 @@ func apply(scene: Dictionary) -> void:
 		if same:
 			wanted.erase(site.id)
 		else:
-			ter.contests.erase(site.id)
-			ter.sites.remove_at(i)
+			ter.remove_site_at(i)
 	for id in wanted:
 		var d: Dictionary=wanted[id]
 		ter.add_site(id,d.kind,Vector2(float(d.x)*1280,float(d.y)*720),float(d.radius))

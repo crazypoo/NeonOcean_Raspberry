@@ -28,11 +28,11 @@ func _initialize() -> void:
 	a.life.tick(a,0.5)
 	parent.sex="female"
 	mate.sex="male"
-	a.life.lineage[parent.uuid].sex="female"
-	a.life.lineage[mate.uuid].sex="male"
+	a.life.update_lineage_field(str(parent.uuid),"sex","female")
+	a.life.update_lineage_field(str(mate.uuid),"sex","male")
 	a.life.start_brood(a,parent,mate,2)
 	a.ecology.oxygen=61.5
-	a.ecology.territory.sites[0].owner=parent.uuid
+	a.ecology.territory.set_owner(a.ecology.territory._sites[0],str(parent.uuid))
 	a.ecology.social.observe(parent,mate,"rival",10.0,mate.uuid)
 	a.drop_food(500,3)
 	a.ecology.add_waste(Vector2(550,640),2.0)
@@ -204,8 +204,8 @@ func _initialize() -> void:
 	individual.companion_name="Blue"
 	individual.favorite=true
 	individual.companion_seconds=123.0
-	restored.life.lineage[individual.uuid].companion_name="Blue"
-	restored.life.lineage[individual.uuid].favorite=true
+	restored.life.update_lineage_field(str(individual.uuid),"companion_name","Blue")
+	restored.life.update_lineage_field(str(individual.uuid),"favorite",true)
 	var policy_save:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(restored,ps)))
 	var other=Sim.new()
 	other.setup(9)
