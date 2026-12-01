@@ -48,6 +48,15 @@ func _initialize() -> void:
 	scheduler.step(124*33334)
 	check(b.sim.elapsed>clock,"resume advances once")
 	check(scheduler.select("b") and scheduler.foreground=="b" and a.role=="background","role fence")
+	check(b.sim.background_steering_interval==0,"foreground restores reference cadence")
+	var sample:Dictionary={"uuid":"test","health":100.0,"satiety":100.0,"action":"cruise"}
+	var profile:Dictionary={"breather":false}
+	a.sim.configure_background_steering(4)
+	a.sim.life.set_mode("natural")
+	check(a.sim.background_decision_stride(sample,profile,false)==4,"noncritical cached steering")
+	sample.health=60.0
+	check(a.sim.background_decision_stride(sample,profile,false)==1,"urgent health full steering")
+	check(a.sim.background_decision_stride(sample,profile,true)==1,"predation full steering")
 	check(scheduler.release("a") and not scheduler.contexts.has("a"),"release")
 	print("BACKGROUND_CONTEXT "+JSON.stringify({"a":a.summary(),"b":b.summary(),"reference":reference.summary(),"passed":not failed,"productionCertified":false}))
 	if not failed: print("BACKGROUND context isolation: PASS")

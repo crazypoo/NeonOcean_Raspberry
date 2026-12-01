@@ -52,6 +52,10 @@ var eligible: Array[bool]=[]
 # Decision cadence only; motion, contacts and ecology retain fixed 30Hz ticks.
 var decision_interval:=clampi(int(OS.get_environment("NEONOCEAN_AI_INTERVAL")) if OS.has_environment("NEONOCEAN_AI_INTERVAL") else 3,1,4)
 var decision_tick:=0
+# Experimental background cached steering only; all motion/physiology ticks remain fixed.
+var background_steering_interval:int=0
+var background_steering_audit:Dictionary={}
+var background_clock_audit=ScaleLOD.new()
 var previous_signature: Array=[]
 var decision_ids: Array=[]
 var food_by_kind: Dictionary={}
@@ -1158,6 +1162,24 @@ func static_profile(spec: Dictionary) -> Dictionary:
 	static_profiles[sid]=cached
 	return cached
 
+func configure_background_steering(interval:int) -> void:
+	background_steering_interval=clampi(interval,2,4) if interval>0 else 0
+	# Do not stack two experimental regional decision models.
+	if background_steering_interval>0:
+		scale_lod_enabled=false
+		scale_region_budget_enabled=false
+	previous_signature.clear()
+	decision_ids.clear()
+	pursuit_cache.clear()
+	neighbor_solver.results.clear()
+	background_clock_audit.clear()
+	background_steering_audit.clear()
+
+func background_decision_stride(c:Dictionary,profile:Dictionary,hunting:bool) -> int:
+	if ScaleLOD.urgent(c,profile,hunting,life.mode) or (life.mode!="view" and (habitat_refuges.has(c.uuid) or (not foods.is_empty() and float(c.satiety)<95.0))):
+		return 1
+	return maxi(decision_interval,background_steering_interval)
+
 func tick(dt: float = STEP) -> void:
 	visitor_capacity.expire(Time.get_ticks_msec())
 	if lifecycle_fault:
@@ -1282,8 +1304,11 @@ func tick(dt: float = STEP) -> void:
 		var critical:bool=scale_lod_enabled and (ScaleLOD.urgent(c,profile,hunting,life.mode) or (life.mode!="view" and (habitat_refuges.has(c.uuid) or (not foods.is_empty() and float(c.satiety)<95.0))))
 		var lod:int=scale_lod.classify(c.uuid,c.pos,critical,profile.anchored) if scale_lod_enabled else ScaleLOD.FULL
 		lod_tiers.append(lod)
-		if scale_lod_enabled:
+		if background_steering_interval>0:
+			neighbor_solver.cadence.append(background_decision_stride(c,profile,hunting))
+		elif scale_lod_enabled:
 			neighbor_solver.cadence.append(ScaleLOD.interval_for(lod,decision_interval))
+		if scale_lod_enabled:
 			lod_regions.append(Regions.cell(c.pos))
 			lod_critical.append(critical)
 		var active: bool=(Behavior.visible(c.pos,250.0) or (scale_lod_enabled and (critical or lod!=ScaleLOD.SLEEP))) and not profile.anchored and (school or can_escape)
@@ -1335,6 +1360,8 @@ func tick(dt: float = STEP) -> void:
 	neighbor_solver.grid=grid
 	neighbor_solver.parallel=parallel_neighbors
 	var signature:Array=[hunting]
+	if background_steering_interval>0:
+		signature.append(neighbor_solver.cadence.duplicate())
 	if scale_lod_enabled:
 		signature.append(lod_tiers)
 		signature.append(lod_regions)
@@ -1725,6 +1752,12 @@ func tick(dt: float = STEP) -> void:
 	var ecological:=Time.get_ticks_usec()
 	if not lifecycle_fault:
 		life.tick(self,dt)
+	if background_steering_interval>0 and not lifecycle_fault:
+		var clock_ok:bool=background_clock_audit.audit_clock(life_before,eco_before,life.clock+life.accumulator,ecology.clock+ecology.accumulator,dt,living)
+		background_steering_audit={"interval":background_steering_interval,"decisionsEvaluated":neighbor_solver.evaluated,"residents":n,"clock":background_clock_audit.clock_audit.duplicate(true)}
+		if not clock_ok:
+			lifecycle_fault=true
+			push_error("background steering lost biological time")
 	if scale_lod_enabled and not lifecycle_fault and not scale_lod.audit_clock(life_before,eco_before,life.clock+life.accumulator,ecology.clock+ecology.accumulator,dt,living):
 		lifecycle_fault=true
 		push_error("regional LOD lost biological or ecological time")

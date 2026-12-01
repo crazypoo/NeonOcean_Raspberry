@@ -31,6 +31,9 @@ func select(id:String) -> bool:
 		return false
 	previous.role="background"
 	contexts[id].role="foreground"
+	contexts[id].sim.configure_background_steering(0)
+	if OS.get_environment("NEONOCEAN_BACKGROUND_STEERING_EXPERIMENT")=="1":
+		previous.sim.configure_background_steering(4)
 	foreground=id
 	return true
 

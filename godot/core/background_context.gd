@@ -40,6 +40,9 @@ func open(id:String,seed:int,roots:Dictionary={},restore:bool=false) -> bool:
 		catalog.revision=-1
 		catalog.refresh()
 	apply_ecology_policy()
+	# Applies only to a background context, never the foreground renderer.
+	if OS.get_environment("NEONOCEAN_BACKGROUND_STEERING_EXPERIMENT")=="1":
+		sim.configure_background_steering(4)
 	status="ready"
 	reason=""
 	return true
@@ -104,6 +107,16 @@ func apply_ecology_policy() -> void:
 	if int(d.get("activity",-1)) in [0,1,2] and int(d.get("breeding",-1)) in [0,1,2] and int(d.get("competition",-1)) in [0,1,2]:
 		sim.life.apply_policy(int(d.activity),int(d.breeding),int(d.competition))
 
+func retire_failed() -> bool:
+	# Failed state may have an in-flight detached snapshot. Join only when
+	# completed, never save uncertain live data or block the foreground.
+	if status!="unavailable":
+		return false
+	if store.worker!=null and store.worker.is_alive():
+		return false
+	store.reap()
+	return true
+
 func maintain(seconds:float,allow_write:bool=true) -> void:
 	if not store.enabled or status=="unavailable":
 		return
@@ -129,4 +142,4 @@ func maintain(seconds:float,allow_write:bool=true) -> void:
 			uncertain=true
 
 func summary() -> Dictionary:
-	return {"id":world_id,"role":role,"state":status,"reason":reason,"completedTicks":completed,"debtSeconds":debt,"pausedSeconds":paused_seconds,"cpuUs":cpu_us,"lifeClock":sim.life.clock,"elapsed":sim.elapsed,"population":sim.creatures.size(),"saveErrors":store.save_errors,"savedAt":store.last_saved,"durable":durable,"snapshotId":store.fenced_head,"backend":sim.native_backend}
+	return {"id":world_id,"role":role,"state":status,"reason":reason,"completedTicks":completed,"debtSeconds":debt,"pausedSeconds":paused_seconds,"cpuUs":cpu_us,"lifeClock":sim.life.clock,"elapsed":sim.elapsed,"population":sim.creatures.size(),"saveErrors":store.save_errors,"savedAt":store.last_saved,"durable":durable,"snapshotId":store.fenced_head,"steeringExperiment":sim.background_steering_interval>0,"steeringAudit":sim.background_steering_audit.duplicate(true),"backend":sim.native_backend}

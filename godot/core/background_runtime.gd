@@ -114,10 +114,18 @@ func tick(now:int,eligible:bool,remaining_us:int,io_idle:bool=true,ceiling_us:in
 				retired[id]=c.summary()
 				contexts.erase(id)
 				last_advance.erase(id)
-	for id in contexts:
+	for id in contexts.keys():
 		var c=contexts[id]
+		if c.status=="unavailable":
+			if c.retire_failed():
+				failure[id]=c.reason
+				retired[id]=c.summary()
+				contexts.erase(id)
+				last_advance.erase(id)
+			continue
 		var run:bool=eligible and not pressure and admitted.get(id)=="continue"
-		var can_tick:bool=run and (budget.permits(remaining_us) or budget.permit_probe(now,remaining_us,ceiling_us))
+		# Never charge an empty tick or consume the rare probe before debt is due.
+		var can_tick:bool=run and c.debt+seconds+0.00000001>=c.sim.STEP and (budget.permits(remaining_us) or budget.permit_probe(now,remaining_us,ceiling_us))
 		if c.status in ["ready","limited"]:
 			c.status="ready" if run else "limited"
 			c.reason="" if run else "device_budget"
