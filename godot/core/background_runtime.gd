@@ -129,10 +129,11 @@ func tick(now:int,eligible:bool,remaining_us:int,io_idle:bool=true,ceiling_us:in
 			var cost:=int(Time.get_ticks_usec()-started)
 			budget.charge(cost,remaining_us)
 			remaining_us-=cost
-			if io_idle and remaining_us>0:
-				var maintenance_start:=Time.get_ticks_usec()
-				c.maintain(seconds)
-				budget.charge_maintenance(int(Time.get_ticks_usec()-maintenance_start))
+		# Wall-time maintenance accrues even when a full ecological tick cannot run.
+		# Reap a completed worker independently; do not start IO under pressure.
+		var maintenance_start:=Time.get_ticks_usec()
+		c.maintain(seconds,run and io_idle and remaining_us>=1000)
+		budget.charge_maintenance(int(Time.get_ticks_usec()-maintenance_start))
 	if now>=next_save_status:
 		next_save_status=now+2000000
 		publish()
@@ -171,13 +172,13 @@ func close() -> bool:
 			var c=contexts[id]
 			var saved:bool=c.flush()
 			ok=saved and ok
-			rows.append({"id":id,"state":"saved" if saved else "failed","completedTicks":c.completed,"savedAt":c.store.last_saved})
+			rows.append({"id":id,"state":"saved" if saved else "failed","completedTicks":c.completed,"savedAt":c.store.last_saved,"snapshotId":c.store.fenced_head})
 		elif failure.has(id):
 			ok=false
 			rows.append({"id":id,"state":"failed"})
 		elif retired.has(id):
 			var row:Dictionary=retired[id]
-			rows.append({"id":id,"state":"saved","completedTicks":int(row.get("completedTicks",0)),"savedAt":row.get("savedAt",0.0)})
+			rows.append({"id":id,"state":"saved","completedTicks":int(row.get("completedTicks",0)),"savedAt":row.get("savedAt",0.0),"snapshotId":int(row.get("snapshotId",0))})
 		else:
 			rows.append({"id":id,"state":"untouched"})
 	var path:=runtime.path_join("background-close.tmp")

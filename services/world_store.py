@@ -218,11 +218,17 @@ class WorldStore:
             self.db.execute("PRAGMA user_version="+str(version))
     def close(self):
         self.db.close()
-    def save(self,data,now=None,archive_source=None,initial=False,recovery=None):
+    def save(self,data,now=None,archive_source=None,initial=False,recovery=None,expected_head=None):
         now=time.time() if now is None else now
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             data=dict(data)
+            if expected_head is not None:
+                if type(expected_head) is not int or expected_head<=0 or initial or recovery is not None or archive_source is not None:
+                    raise ValueError("invalid fenced save")
+                current=self.load()
+                if not current or current["snapshotId"]!=expected_head or current["headSnapshotId"]!=expected_head:
+                    raise ValueError("fenced snapshot head changed or invalid")
             if recovery is not None:
                 head,source=recovery
                 if self.db.execute("SELECT MAX(id) FROM snapshots").fetchone()[0]!=head:
@@ -404,6 +410,9 @@ def main():
         q.add_argument("file")
         if op=="load":
             q.add_argument("--before",type=int)
+        if op=="save":
+            q.add_argument("--expected-head",type=int)
+            q.add_argument("--receipt")
         if op=="promote-renderer":
             q.add_argument("--head",type=int,required=True)
             q.add_argument("--snapshot",type=int,required=True)
@@ -427,7 +436,14 @@ def main():
             path=Path(args.file)
             if path.stat().st_size>MAX_BYTES:
                 raise ValueError("snapshot too large")
-            print(store.save(strict_json(path.read_bytes()),initial=args.op=="initialize"))
+            expected=getattr(args,"expected_head",None)
+            receipt=getattr(args,"receipt",None)
+            if (expected is None)!=(receipt is None): raise ValueError("fenced save receipt required")
+            if receipt is not None and Path(receipt).resolve()!=store.root.resolve()/"pending-receipt.json":
+                raise ValueError("invalid fenced receipt path")
+            sid=store.save(strict_json(path.read_bytes()),initial=args.op=="initialize",expected_head=expected)
+            if receipt is not None: atomic_json(Path(receipt),{"version":1,"base":expected,"snapshotId":sid})
+            print(sid)
             try:
                 store.automatic_backup()
             except (OSError,sqlite3.Error,ValueError) as exc:

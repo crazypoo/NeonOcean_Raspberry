@@ -226,3 +226,19 @@ class WorldTests(unittest.TestCase):
         self.store.save(base)
         latest=self.store.load()
         self.assertIsNone(self.store.archived_lineage(dead,latest["data"],latest["snapshotId"]))
+
+class FencedBackgroundSaveTests(unittest.TestCase):
+    def test_fenced_head_compare_and_swap(self):
+        with tempfile.TemporaryDirectory() as root:
+            store=WorldStore(root)
+            try:
+                a=store.save(sample(90))
+                b=store.save(sample(85),expected_head=a)
+                self.assertGreater(b,a)
+                with self.assertRaisesRegex(ValueError,"fenced snapshot head"): store.save(sample(80),expected_head=a)
+                self.assertEqual(store.load()["snapshotId"],b)
+                self.assertEqual(store.load()["data"]["world"]["creatures"][0]["health"],85)
+                with store.db:
+                    store.db.execute("UPDATE snapshots SET digest='bad' WHERE id=?",(b,))
+                with self.assertRaisesRegex(ValueError,"fenced snapshot head"): store.save(sample(80),expected_head=b)
+            finally: store.close()

@@ -33,7 +33,7 @@ class BackgroundAdmissionTests(unittest.TestCase):
 class BackgroundCloseTests(unittest.TestCase):
     def test_close_receipt_fenced(self):
         from deployment.background_admission import valid_close
-        receipt={"version":1,"session":"s","active":"legacy","ok":True,"rows":[{"id":"a","state":"saved","completedTicks":12,"savedAt":123.0}]}
+        receipt={"version":1,"session":"s","active":"legacy","ok":True,"rows":[{"id":"a","state":"saved","completedTicks":12,"savedAt":123.0,"snapshotId":6}]}
         self.assertTrue(valid_close(receipt,"s","legacy",{"a"}))
         self.assertFalse(valid_close(receipt,"old","legacy",{"a"}))
         self.assertFalse(valid_close(receipt,"s","legacy",{"a","b"}))
@@ -50,7 +50,7 @@ class BackgroundCloseTests(unittest.TestCase):
             admission=BackgroundAdmission(Worlds(),"legacy",{},root)
             admission.roots={"a":{}}
             admission.opening={"a":5}
-            atomic_json(Path(root)/"background-close.json",{"version":1,"session":admission.session,"active":"legacy","ok":True,"rows":[{"id":"a","state":"saved","completedTicks":12,"savedAt":101.0}]})
+            atomic_json(Path(root)/"background-close.json",{"version":1,"session":admission.session,"active":"legacy","ok":True,"rows":[{"id":"a","state":"saved","completedTicks":12,"savedAt":101.0,"snapshotId":6}]})
             self.assertTrue(admission.verify_closed())
             admission.opening["a"]=6
             self.assertFalse(admission.verify_closed())

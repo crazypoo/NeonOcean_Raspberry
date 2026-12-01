@@ -32,7 +32,7 @@ func open(id:String,seed:int,roots:Dictionary={},restore:bool=false) -> bool:
 	catalog.start(sim,str(roots.get("ota","")))
 	if restore:
 		var root:=str(roots.get("world",""))
-		if root.is_empty() or not FileAccess.file_exists(root.path_join("world.sqlite3")) or not store.start(sim,scenes,root,false,false) or not store.restored or not sim.world_ready:
+		if root.is_empty() or not FileAccess.file_exists(root.path_join("world.sqlite3")) or not store.start(sim,scenes,root,false,false,true) or not store.restored or not sim.world_ready:
 			reason="snapshot_unavailable"
 			return false
 	if restore:
@@ -104,8 +104,8 @@ func apply_ecology_policy() -> void:
 	if int(d.get("activity",-1)) in [0,1,2] and int(d.get("breeding",-1)) in [0,1,2] and int(d.get("competition",-1)) in [0,1,2]:
 		sim.life.apply_policy(int(d.activity),int(d.breeding),int(d.competition))
 
-func maintain(seconds:float) -> void:
-	if not store.enabled or status!="ready":
+func maintain(seconds:float,allow_write:bool=true) -> void:
+	if not store.enabled or status=="unavailable":
 		return
 	var errors:int=store.save_errors
 	store.reap()
@@ -114,8 +114,8 @@ func maintain(seconds:float) -> void:
 		reason="save_failed"
 		uncertain=true
 		return
-	maintenance_seconds+=seconds
-	if maintenance_seconds>=1.0:
+	maintenance_seconds=minf(60.0,maintenance_seconds+seconds)
+	if maintenance_seconds>=1.0 and allow_write and status=="ready":
 		var elapsed:=maintenance_seconds
 		maintenance_seconds=0.0
 		durable=false # scene/policy refresh may change durable world data
@@ -129,4 +129,4 @@ func maintain(seconds:float) -> void:
 			uncertain=true
 
 func summary() -> Dictionary:
-	return {"id":world_id,"role":role,"state":status,"reason":reason,"completedTicks":completed,"debtSeconds":debt,"pausedSeconds":paused_seconds,"cpuUs":cpu_us,"lifeClock":sim.life.clock,"elapsed":sim.elapsed,"population":sim.creatures.size(),"saveErrors":store.save_errors,"savedAt":store.last_saved,"durable":durable,"backend":sim.native_backend}
+	return {"id":world_id,"role":role,"state":status,"reason":reason,"completedTicks":completed,"debtSeconds":debt,"pausedSeconds":paused_seconds,"cpuUs":cpu_us,"lifeClock":sim.life.clock,"elapsed":sim.elapsed,"population":sim.creatures.size(),"saveErrors":store.save_errors,"savedAt":store.last_saved,"durable":durable,"snapshotId":store.fenced_head,"backend":sim.native_backend}

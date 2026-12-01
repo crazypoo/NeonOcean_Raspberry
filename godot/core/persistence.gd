@@ -22,9 +22,12 @@ var last_json_write_ms:=0.0
 var last_store_invoke_ms:=0.0
 var durable_journal:Dictionary={}
 var pending_journal:Dictionary={}
-func start(simulation,scene_engine,world_root:Variant=null,allow_offline:bool=true,introduce_legacy:bool=true) -> bool:
+var fenced_head:int=0
+var strict_head:bool=false
+func start(simulation,scene_engine,world_root:Variant=null,allow_offline:bool=true,introduce_legacy:bool=true,require_head:bool=false) -> bool:
 	sim=simulation
 	scenes=scene_engine
+	strict_head=require_head
 	root=OS.get_environment("NEONOCEAN_WORLD_ROOT") if world_root==null else str(world_root)
 	if root.is_empty():
 		return true
@@ -43,6 +46,9 @@ func start(simulation,scene_engine,world_root:Variant=null,allow_offline:bool=tr
 		return true
 	var head:int=int(raw.get("headSnapshotId",raw.get("snapshotId",0)))
 	var candidate=Snapshot.prepare(sim,raw.data)
+	if strict_head and (candidate==null or int(raw.get("snapshotId",0))!=head):
+		failed=true
+		return false
 	for attempt in range(2):
 		if candidate!=null:
 			break
@@ -75,6 +81,7 @@ func start(simulation,scene_engine,world_root:Variant=null,allow_offline:bool=tr
 			failed=true
 			return false
 	Snapshot.adopt(sim,candidate)
+	fenced_head=int(raw.snapshotId) if strict_head else 0
 	prune_archived(raw.data.get("archiveCandidates",[]) if raw.data.has("archiveEpoch") else [])
 	if introduce_legacy:
 		sim.introduce_combat_species()
@@ -145,10 +152,27 @@ func write_snapshot(data: Dictionary,initial: bool=false) -> Dictionary:
 	file.store_string(JSON.stringify(data,"",true,true))
 	file.close()
 	var json_written:=Time.get_ticks_usec()
-	var ok:=invoke("initialize" if initial else "save",file_path)
+	var receipt_path:=root.path_join("pending-receipt.json")
+	var base:=fenced_head
+	var args:Array=[]
+	if strict_head:
+		DirAccess.remove_absolute(receipt_path)
+		if base<=0 or initial:
+			DirAccess.remove_absolute(file_path)
+			return {"ok":false,"ms":Time.get_ticks_msec()-started}
+		args=["--expected-head",str(base),"--receipt",receipt_path]
+	var ok:=invoke("initialize" if initial else "save",file_path,args)
+	var snapshot_id:=0
+	if strict_head and ok:
+		var receipt:Variant=JSON.parse_string(FileAccess.get_file_as_string(receipt_path))
+		if not receipt is Dictionary or receipt.get("version")!=1 or receipt.get("base")!=base or not (receipt.get("snapshotId") is float or receipt.get("snapshotId") is int) or receipt.snapshotId!=int(receipt.snapshotId) or int(receipt.snapshotId)<=base:
+			ok=false
+		else:
+			snapshot_id=int(receipt.snapshotId)
+		DirAccess.remove_absolute(receipt_path)
 	var invoked:=Time.get_ticks_usec()
 	DirAccess.remove_absolute(file_path)
-	return {"ok":ok,"ms":Time.get_ticks_msec()-started,"jsonWriteMs":float(json_written-write_started)/1000.0,"storeInvokeMs":float(invoked-json_written)/1000.0,"at":Time.get_unix_time_from_system(),"archived":data.get("archiveCandidates",[]) if ok else []}
+	return {"ok":ok,"snapshotId":snapshot_id,"ms":Time.get_ticks_msec()-started,"jsonWriteMs":float(json_written-write_started)/1000.0,"storeInvokeMs":float(invoked-json_written)/1000.0,"at":Time.get_unix_time_from_system(),"archived":data.get("archiveCandidates",[]) if ok else []}
 
 func prune_archived(ids: Array) -> void:
 	# Snapshot worker only returns candidates after successful SQLite COMMIT.
@@ -166,17 +190,20 @@ func reap(block: bool=false) -> void:
 	last_json_write_ms=float(result.get("jsonWriteMs",0.0))
 	last_store_invoke_ms=float(result.get("storeInvokeMs",0.0))
 	if result.ok:
+		if strict_head: fenced_head=int(result.snapshotId)
 		durable_journal=pending_journal
 		last_saved=float(result.at)
 		prune_archived(result.get("archived",[]))
 	else:
 		save_errors+=1
+		if strict_head: failed=true
 	pending_journal={}
 
 func save() -> bool:
 	if not enabled or failed or not sim.world_ready:
 		return false
 	reap()
+	if failed: return false
 	if worker!=null:
 		queued=true
 		return true
@@ -202,6 +229,7 @@ func flush() -> bool:
 	if not sim.world_ready:
 		return true
 	reap(true)
+	if failed: return false
 	queued=false
 	var data:=timed_capture(sim)
 	if data.is_empty():
@@ -215,11 +243,13 @@ func flush() -> bool:
 	last_json_write_ms=float(result.get("jsonWriteMs",0.0))
 	last_store_invoke_ms=float(result.get("storeInvokeMs",0.0))
 	if result.ok:
+		if strict_head: fenced_head=int(result.snapshotId)
 		durable_journal=journal
 		last_saved=float(result.at)
 		prune_archived(result.get("archived",[]))
 	else:
 		save_errors+=1
+		if strict_head: failed=true
 	return bool(result.ok)
 
 # Population command is executed on a detached candidate. The existing SQLite

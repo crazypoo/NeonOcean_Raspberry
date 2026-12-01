@@ -109,7 +109,7 @@ class BackgroundAdmission:
                 if row["state"]=="untouched" and snap["snapshotId"]!=self.opening[row["id"]]: return False
                 # Engine savedAt is recorded after the subprocess returns; SQLite
                 # savedAt is recorded before COMMIT. Do not compare these clocks.
-                if row["state"]=="saved" and snap["snapshotId"]<=self.opening[row["id"]]: return False
+                if row["state"]=="saved" and (snap["snapshotId"]<=self.opening[row["id"]] or snap["snapshotId"]!=row["snapshotId"]): return False
             return True
         except (OSError,ValueError,KeyError,TypeError,AttributeError,sqlite3.Error): return False
 
@@ -125,7 +125,7 @@ def valid_close(receipt,session,active,expected):
     for row in rows:
         if not isinstance(row,dict) or not isinstance(row.get("id"),str) or row["id"] in ids or row.get("state") not in ("saved","untouched"): return False
         ids.add(row["id"])
-        if row["state"]=="saved" and (type(row.get("completedTicks")) is not int or row["completedTicks"]<0 or type(row.get("savedAt")) not in (int,float) or not math.isfinite(row["savedAt"]) or row["savedAt"]<=0): return False
+        if row["state"]=="saved" and (type(row.get("snapshotId")) is not int or row["snapshotId"]<=0 or type(row.get("completedTicks")) is not int or row["completedTicks"]<0 or type(row.get("savedAt")) not in (int,float) or not math.isfinite(row["savedAt"]) or row["savedAt"]<=0): return False
     return ids==expected
 
 def locked_world(root):
