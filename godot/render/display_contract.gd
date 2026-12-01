@@ -22,6 +22,15 @@ static func canvas_to_output(point:Vector2,output:Vector2) -> Vector2:
 		return Vector2(-1.0,-1.0)
 	return fitted.position+point*fitted.size/WORLD_SIZE
 
+static func local_visible_rect(view:Rect2,transform:Transform2D) -> Rect2:
+	if not view.has_area() or absf(transform.determinant())<0.000001:
+		return Rect2(Vector2.ZERO,WORLD_SIZE)
+	var inv:=transform.affine_inverse()
+	var result:=Rect2(inv*view.position,Vector2.ZERO)
+	for corner in [Vector2(view.end.x,view.position.y),view.end,Vector2(view.position.x,view.end.y)]:
+		result=result.expand(inv*corner)
+	return result
+
 ## One shared geometry for drawing and hit testing; no world mutations.
 static func safe_canvas(output:Vector2,orientation:int=0) -> Rect2:
 	var oriented:=output if orientation==0 else Vector2(output.y,output.x)

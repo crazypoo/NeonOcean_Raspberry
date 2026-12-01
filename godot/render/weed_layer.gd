@@ -10,6 +10,7 @@ func _ready() -> void:
 	background.size=Vector2(1280,720)
 	background.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	background.z_index=-2
+	background.hide() # Shared WaterBackground owns the complete presentation area.
 	add_child(background)
 	weeds=MeshInstance2D.new()
 	weeds.z_index=-1

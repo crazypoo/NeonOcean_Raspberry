@@ -25,3 +25,5 @@ Session-reported active modes integrated at five-second intervals; safe numeric 
 
 ## Batch 5
 Opt-in same-process graphics suspension (NEONOCEAN_AUTO_RENDER_SUSPEND=1) supersedes saved process handover when active; excludes live-capture configuration and manually headless sessions. RenderingServer.render_loop_enabled is changed without stopping simulation, persistence, or radio. Wake on unknown/connected/SPI, stale marker, pairing, or pending settings. Does not guarantee recovery from compositor/GPU loss. Debug HUD uses bounded shared safe geometry with modal exclusion. Tests added, not executed in connector environment.
+
+Shared render-only water gradient drawn behind weed meshes; replaces overpainting parent background. Uses inverse presentation transform for visible extent and touch, explicit mouse emulation for touch. Not a screenshot or physical touch calibration.

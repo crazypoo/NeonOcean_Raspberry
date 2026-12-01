@@ -41,6 +41,8 @@ var sprite_batch=SpriteBatch.new()
 var batch_creatures:=false
 const WeedLayer=preload("res://render/weed_layer.gd")
 var weed_layer: Node2D
+const WaterBackground=preload("res://render/water_background.gd")
+var water_background: Node2D
 var internal_scale:=1.0
 var publish_us:=0
 var omitted_visual_events:=0
@@ -144,6 +146,9 @@ func _ready() -> void:
 		base_cache_stride=clampi(int(stride_setting),1,4)
 	creature_cache.frame_stride=base_cache_stride
 	requested_atlas=OS.get_environment("NEONOCEAN_ATLAS")=="1"
+	if DisplayServer.get_name()!="headless":
+		water_background=WaterBackground.new()
+		add_child(water_background)
 	if cached_renderer:
 		ambient_ready=ambient.prepare()
 		creature_cache.atlas_enabled=requested_atlas
@@ -287,6 +292,7 @@ func _process(delta: float) -> void:
 					break
 			sim_frame_us=Time.get_ticks_usec()-started
 	if render_suspended:
+		live_capture.reap_worker()
 		# Simulation, IPC and persistence above remain on the same owner.
 		heartbeat_timer+=wall_delta
 		if heartbeat_timer>=2.0 and not runtime_dir.is_empty():
@@ -302,6 +308,8 @@ func _process(delta: float) -> void:
 			visual_positions[c.uuid]=Observation.interpolated(prev,now,alpha)
 	else:
 		visual_positions.clear()
+	if water_background!=null:
+		water_background.update_water(DisplayContract.local_visible_rect(get_viewport().get_visible_rect(),get_global_transform()),scenes.background())
 	if ambient_ready:
 		ambient.update(ceili(float(scenes.visual.get("bubbles",24))*quality.density()),visual_time)
 	if weed_layer!=null:
@@ -589,7 +597,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if async_sim and ((event is InputEventMouseButton and event.pressed) or (event is InputEventKey and event.pressed and not event.echo)):
 		finish_async(true)
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and not pairing.is_empty():
-		var pos:=get_local_mouse_position()
+		var pos:=get_global_transform_with_canvas().affine_inverse()*event.position
 		var hud:=DisplayContract.hud_rects(Vector2(get_window().size),presentation_orientation)
 		if pairing.get("resetPending",false):
 			if hud.confirm.has_point(pos):
@@ -604,7 +612,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			pairing_action("pair-reset")
 			return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var local_pos:=get_local_mouse_position()
+		var local_pos:=get_global_transform_with_canvas().affine_inverse()*event.position
 		if sim.world_ready and Rect2(Vector2.ZERO,SIZE).has_point(local_pos):
 			sim.drop_food(observation.to_world(local_pos).x)
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -675,18 +683,9 @@ func _draw() -> void:
 	if not initialized or render_world==null or render_suspended:
 		return
 	var draw_started:=Time.get_ticks_usec()
-	# Render-only extension outside the logical ocean; no new ecological area.
-	draw_set_transform(Vector2.ZERO)
-	var viewport_rect:=get_viewport().get_visible_rect()
-	var inverse:=get_global_transform().affine_inverse()
-	var extended:=Rect2(inverse*viewport_rect.position,Vector2.ZERO)
-	for corner in [Vector2(viewport_rect.end.x,viewport_rect.position.y),viewport_rect.end,Vector2(viewport_rect.position.x,viewport_rect.end.y)]:
-		extended=extended.expand(inverse*corner)
-	draw_rect(extended,scenes.background())
 	world_draw_transform()
 	var t := visual_time
 	if weed_layer==null:
-		draw_rect(Rect2(Vector2.ZERO, SIZE), scenes.background())
 		for i in range(ceili(float(scenes.visual.get("seaweed",16))*quality.density())):
 			var x := 25.0+float(i)*1230.0/maxf(1.0,float(ceili(float(scenes.visual.get("seaweed",16))*quality.density())))
 			var h := float(45 + (i * 29) % 95)
