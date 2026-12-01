@@ -43,12 +43,20 @@ def parse_xrandr(text):
     for line in text.splitlines():
         m=re.match(r"^(\S+)\s+(connected|disconnected)\b(.*)$",line)
         if m:
-            current={"name":m[1],"connected":m[2]=="connected","activeMode":None}
+            suffix=m[3].split(" (",1)[0]
+            geometry=re.search(r"\b\d+x\d+\+\d+\+\d+(?:\s+(normal|left|right|inverted))?\s*$",suffix)
+            current={"name":m[1],"connected":m[2]=="connected","activeMode":None,"rotation":(geometry[1] or "normal") if geometry else None,"modes":[],"activeRate":None}
             records.append(current)
         elif current and current["connected"]:
             mode=re.match(r"^\s+(\d{1,5}x\d{1,5})\s+(.+)$",line)
-            if mode and "*" in mode[2]:
-                current["activeMode"]=mode[1]
+            if mode:
+                for token in mode[2].split():
+                    rate=re.fullmatch(r"(\d{1,3}(?:\.\d{1,6})?)([*+]*)",token)
+                    if not rate: continue
+                    current["modes"].append([mode[1],rate[1]])
+                    if "*" in rate[2]:
+                        current["activeMode"]=mode[1]
+                        current["activeRate"]=rate[1]
     return records
 
 def parse_wlr(text):
@@ -58,12 +66,19 @@ def parse_wlr(text):
     for output in data[:64]:
         if not isinstance(output,dict) or not isinstance(output.get("name"),str): continue
         mode=None
+        rate=None
+        advertised=[]
         modes=output.get("modes",[])
         for entry in modes if isinstance(modes,list) else []:
-            if not isinstance(entry,dict) or entry.get("current") is not True: continue
-            w,h=entry.get("width"),entry.get("height")
-            if type(w) is int and type(h) is int and 0<w<=16384 and 0<h<=16384: mode=f"{w}x{h}"
-        records.append({"name":output["name"],"connected":output.get("enabled") is True,"activeMode":mode})
+            if not isinstance(entry,dict): continue
+            w,h,hz=entry.get("width"),entry.get("height"),entry.get("refresh")
+            if type(w) is int and type(h) is int and 0<w<=16384 and 0<h<=16384 and type(hz) in (int,float) and 1<=hz<=1000:
+                pair=[f"{w}x{h}",str(hz)]
+                advertised.append(pair)
+                if entry.get("current") is True: mode,rate=pair
+            elif entry.get("current") is True and type(w) is int and type(h) is int and 0<w<=16384 and 0<h<=16384:
+                mode=f"{w}x{h}"
+        records.append({"name":output["name"],"connected":output.get("enabled") is True,"activeMode":mode,"activeRate":rate,"rotation":output.get("transform"),"modes":advertised})
     return records
 
 def session_outputs(env=None, runner=subprocess.run):

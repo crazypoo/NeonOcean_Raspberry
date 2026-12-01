@@ -29,3 +29,6 @@ Opt-in same-process graphics suspension (NEONOCEAN_AUTO_RENDER_SUSPEND=1) supers
 Shared render-only water gradient drawn behind weed meshes; replaces overpainting parent background. Uses inverse presentation transform for visible extent and touch, explicit mouse emulation for touch. Not a screenshot or physical touch calibration.
 
 Display V2 ACK now requires a matching draw key and a Godot frame_post_draw event, invalidated by geometry or render suspension. This establishes an engine render event, not physical panel visibility. Unrendered or timed-out requests must not be reported as applied. iOS polls boundedly for the final revision without retransmitting SET.
+
+## Batch 6: physical display transaction
+Local-only physical HDMI mode/rotation with explicit NEONOCEAN_PHYSICAL_DISPLAY_CONTROL=1, one active output, valid EDID, advertised resolution/rate, SPI exclusion, durable previous state, exact backend readback and independent local confirmation. CLI `python3 -m deployment.display_mode inspect|stage|confirm|rollback|restore`; supervisor watchdog retries expiry and optional confirmed restore with NEONOCEAN_RESTORE_PHYSICAL_DISPLAY=1. No remote OS mode changes, no SPI driver install. Backend and physical touch still require hardware testing.

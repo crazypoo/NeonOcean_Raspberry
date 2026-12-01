@@ -12,6 +12,7 @@ from services.neonpack import atomic_json
 from .thermal import Thermal
 from .display_monitor import DisplayMonitor, Handover, session_summary
 from .display_probe import inventory, session_outputs, spi_inventory
+from .display_mode import ModeTransaction
 from services.display_settings import DisplaySettings
 from .memory_pressure import MemoryPressure, read_meminfo
 
@@ -147,6 +148,8 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
             render_suspended=False
             auto_display=not suspend_display and env.get("NEONOCEAN_AUTO_DISPLAY_HANDOVER")=="1" and env.get("NEONOCEAN_MANUAL_HEADLESS")!="1"
             presentation=DisplaySettings(env["NEONOCEAN_GRAPHICS_ROOT"],runtime)
+            physical=ModeTransaction(env["NEONOCEAN_GRAPHICS_ROOT"],env) if env.get("NEONOCEAN_PHYSICAL_DISPLAY_CONTROL")=="1" else None
+            restore_physical=env.get("NEONOCEAN_RESTORE_PHYSICAL_DISPLAY")=="1"
             next_thermal=0.0
             next_migration=started+300.0
             while not stopping:
@@ -168,6 +171,13 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                         state_display=display.sample()
                         if time.monotonic()>=next_display:
                             next_display=time.monotonic()+5
+                            if physical is not None:
+                                try:
+                                    physical.recover()
+                                    if restore_physical and not physical.read().get("pending"):
+                                        physical.restore()
+                                        restore_physical=False
+                                except (OSError,ValueError,subprocess.SubprocessError): pass
                             report=session_outputs(env)
                             session_display=session_summary(report)
                             if suspend_display:
