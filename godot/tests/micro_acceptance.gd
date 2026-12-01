@@ -1,0 +1,118 @@
+extends SceneTree
+## Real regional full-tick acceptance; no live world directory or synthetic proxy cohort.
+const Sim=preload("res://core/ocean_simulation.gd")
+const Scenes=preload("res://core/scene_engine.gd")
+const Bootstrap=preload("res://core/world_bootstrap.gd")
+const Snapshot=preload("res://core/world_snapshot.gd")
+var failed:bool=false
+func check(ok:bool,label:String) -> void:
+	if not ok:
+		failed=true
+		push_error(label)
+func _initialize() -> void:
+	var ticks:int=3600
+	var days:int=0
+	var boundary:String="open"
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--ticks="):
+			ticks=int(arg.trim_prefix("--ticks="))
+		elif arg.begins_with("--days="):
+			days=int(arg.trim_prefix("--days="))
+		elif arg.begins_with("--boundary="):
+			boundary=arg.trim_prefix("--boundary=")
+	for key in ["WORLD_ROOT","SCENE_ROOT","ECOLOGY_ROOT","OTA_ROOT","WORLD_MASTER"]:
+		if not OS.get_environment("NEONOCEAN_"+key).is_empty():
+			push_error("MICRO acceptance requires isolated unset "+key)
+			quit(1)
+			return
+	if ticks<120 or ticks>108000 or days not in [0,1,7,30] or boundary not in ["open","semi_open","closed"]:
+		quit(1)
+		return
+	var original=Sim.new()
+	if not original.setup(731,false):
+		quit(1)
+		return
+	var first=Scenes.new()
+	first.start(original)
+	var request:Dictionary={"schemaVersion":1,"requestId":"00000000-0000-4000-8000-000000000731","modeRevision":0,"lifetimeRevision":0,"config":{"catalogVersion":1,"oceanId":"pacific","biomeId":"pacific_reef","mode":"natural","timeScale":30,"acceptProvisional":true,"initialCount":80}}
+	if not Bootstrap.generate(original,first,request):
+		push_error("regional generation failed")
+		quit(1)
+		return
+	var opening:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(original,first)))
+	var sim=Sim.new()
+	if not sim.setup(731,false) or not Snapshot.restore(sim,opening):
+		push_error("regional checkpoint restore failed")
+		quit(1)
+		return
+	var scenes=Scenes.new()
+	scenes.start(sim)
+	scenes.manual_id="coral_reef"
+	scenes.refresh()
+	sim.life.set_mode("natural")
+	sim.ecology.balance.set_flags(int({"open":5,"semi_open":20,"closed":4}[boundary]))
+	var expect_native:bool=OS.get_environment("NEONOCEAN_REQUIRE_NATIVE")=="1"
+	if expect_native and (not sim.native_motion.active() or not sim.native_motion.kernel.has_method("water_advect_2d") or not sim.resident_motion_enabled):
+		push_error("required MICRO Native owner unavailable")
+		quit(1)
+		return
+	check(sim.micro_runtime.enabled and sim.ecology.habitat.active() and sim.creatures.size()==80,"regional MICRO activation and opening cohort")
+	var samples:Array[int]=[]
+	var start_population:int=sim.creatures.size()
+	var b=sim.ecology.balance
+	var completed:int=0
+	var peak_memory:float=0.0
+	var maximum_residual:float=0.0
+	var received_2d:bool=false
+	for frame in range(ticks):
+		if failed:
+			break
+		sim.tick()
+		completed+=1
+		samples.append(sim.tick_us)
+		peak_memory=maxf(peak_memory,Performance.get_monitor(Performance.MEMORY_STATIC))
+		var stats:Dictionary=sim.micro_runtime.stats()
+		received_2d=received_2d or (bool(stats.transport.get("ok",false)) and stats.transport.get("axes","")=="logical_x_depth")
+		if frame%60==0 or frame==ticks-1:
+			var gate:Dictionary=b.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
+			maximum_residual=maxf(maximum_residual,absf(float(gate.residual)))
+			check(bool(gate.passed) and not sim.lifecycle_fault and sim.graph_consistent(),"full-tick conservation and ownership "+JSON.stringify(gate))
+			check(bool(stats.frameValid) and int(stats.fields)<=int(stats.fieldLimit) and int(stats.perception.used)<=int(stats.perception.limit),"MICRO runtime budgets")
+			for c in sim.creatures:
+				check(Vector2(c.pos).is_finite() and Vector2(c.vel).is_finite(),"finite resident")
+	if ticks>=360:
+		check(received_2d,"2D water transaction actually executed")
+	# Reduced-cadence biological time is reported separately from full motion.
+	var completed_days:int=0
+	for day in range(days):
+		if failed:
+			break
+		for step in range(8640):
+			sim.ecology.step(sim,10.0)
+			for second in range(10):
+				sim.life.step(sim)
+			if step%360==359:
+				var gate:Dictionary=b.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
+				maximum_residual=maxf(maximum_residual,absf(float(gate.residual)))
+				check(bool(gate.passed) and not sim.lifecycle_fault and sim.graph_consistent(),"hourly conservation")
+				if boundary=="open":
+					check(not sim.creatures.is_empty(),"open world retains living residents")
+				if failed:
+					break
+		if not failed:
+			completed_days+=1
+	if not failed:
+		var saved:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(sim,scenes)))
+		var restored=Sim.new()
+		check(restored.setup(731,false) and Snapshot.restore(restored,saved),"final checkpoint restoration")
+		if not failed:
+			var left:PackedFloat64Array=sim.ecology.habitat.column.packed_spatial()
+			var right:PackedFloat64Array=restored.ecology.habitat.column.packed_spatial()
+			check(left.size()==right.size(),"spatial checkpoint size")
+			for i in range(mini(left.size(),right.size())):
+				check(absf(left[i]-right[i])<0.00000001,"spatial checkpoint weight")
+	samples.sort()
+	var p95:int=samples[int((samples.size()-1)*0.95)] if not samples.is_empty() else -1
+	print("MICRO_ACCEPTANCE "+JSON.stringify({"kind":"headless_regional_full_tick_and_optional_reduced_cadence","backend":sim.native_backend,"boundary":boundary,"initialResidents":start_population,"finalResidents":sim.creatures.size(),"requestedTicks":ticks,"completedTicks":completed,"requestedReducedDays":days,"completedReducedDays":completed_days,"p95Us":p95,"peakGodotMemoryBytes":peak_memory,"maxResidual":maximum_residual,"transportExecuted":received_2d,"passed":not failed and completed==ticks and completed_days==days,"physicalRenderCertified":false}))
+	print("MICRO regional acceptance: ","FAIL" if failed else "PASS")
+	quit(1 if failed else 0)

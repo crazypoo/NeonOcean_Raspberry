@@ -81,6 +81,12 @@ jobs:
           NEONOCEAN_NATIVE=0 timeout 120s "$GODOT_BIN" --headless --path godot --script res://tests/native_motion_test.gd 2>&1 | tee /tmp/native-fallback.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/native-fallback.log; then exit 1; fi
           grep -q 'script fallback: PASS' /tmp/native-fallback.log
+      - name: MICRO regional Native acceptance smoke
+        run: |
+          set -euo pipefail
+          NEONOCEAN_NATIVE=1 NEONOCEAN_REQUIRE_NATIVE=1 NEONOCEAN_MICRO=1 "$GODOT_BIN" --headless --path godot --script res://tests/micro_acceptance.gd -- --ticks=360 2>&1 | tee /tmp/micro-native-acceptance.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/micro-native-acceptance.log; then exit 1; fi
+          grep -q 'MICRO regional acceptance: PASS' /tmp/micro-native-acceptance.log
       - name: BOOT native-enabled managed supervisor smoke
         run: |
           set -euo pipefail

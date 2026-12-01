@@ -3,6 +3,7 @@ const Micro = preload("res://core/microhabitat_v1.gd")
 const Sim = preload("res://core/ocean_simulation.gd")
 const Sense = preload("res://core/micro_perception.gd")
 const Decisions = preload("res://core/micro_decisions.gd")
+const Runtime = preload("res://core/micro_runtime.gd")
 var failures: int = 0
 
 func check(ok: bool, label: String) -> void:
@@ -83,6 +84,13 @@ func _initialize() -> void:
 	check(not authored_layout.is_empty() and authored_layout.substrates[19]=="sand","authored substrate metadata")
 	check(Micro.shelter_candidates(authored_layout,Vector2(200,576),10.0,100.0).is_empty(),"authored entrance")
 	check(Decisions.shelter(authored_layout,Vector2(200,576),3.0,100.0,{"cave":1})=="","authored shelter capacity")
+	var admission=Runtime.new()
+	admission.layout=authored_layout
+	check(admission.reserve_shelter("cave","resident_a",3.0),"first reservation")
+	check(not admission.reserve_shelter("cave","resident_b",3.0),"same capacity reserved atomically")
+	admission.release_reservation("resident_a")
+	check(admission.reserve_shelter("cave","resident_b",3.0),"release and reacquire")
+	check(not admission.reserve_shelter("cave","resident_c",8.0),"size rejected")
 	authored_scene.microhabitat.substrates.append({"region":19,"kind":"rock"})
 	check(Micro.geometry(authored_scene).is_empty(),"duplicate substrate rejected")
 	var sim = Sim.new()

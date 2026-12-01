@@ -20,6 +20,8 @@ var _tick: int = 0
 var _occupancy: Dictionary = {}
 var _occupants: Dictionary = {}
 var _reservations: Dictionary = {}
+var _reservation_deadline: Dictionary = {}
+var _routes: Dictionary = {}
 var _route_count: int = 0
 var _valid_frame: bool = false
 var _background: Color = Color("#02070c")
@@ -40,6 +42,8 @@ func clear() -> void:
 	_occupancy.clear()
 	_occupants.clear()
 	_reservations.clear()
+	_reservation_deadline.clear()
+	_routes.clear()
 	_valid_frame=false
 	transport_receipt.clear()
 	_sense=Sense.new()
@@ -83,7 +87,7 @@ func begin_tick(sim) -> void:
 	_bed_cells=sim.ecology.habitat.bed.cells
 	_occupancy.clear()
 	_occupants.clear()
-	_reservations.clear()
+	var living:Dictionary={}
 	var rows: Array[Dictionary] = []
 	for c in sim.creatures:
 		var p: Vector2 = c.pos
@@ -91,10 +95,17 @@ func begin_tick(sim) -> void:
 			continue
 		var color: Color = Life.color_for(c)
 		rows.append({"uuid":str(c.uuid),"pos":p,"vel":c.vel,"color":color})
+		living[str(c.uuid)]=true
 		var site: String = shelter_at(p)
 		if not site.is_empty():
 			_occupants[str(c.uuid)]=site
 			_occupancy[site]=int(_occupancy.get(site,0))+1
+	for uid in _reservations.keys():
+		if not living.has(uid) or int(_reservation_deadline.get(uid,-1))<_tick or _occupants.get(uid,"")==_reservations[uid]:
+			release_reservation(str(uid))
+	for uid in _routes.keys():
+		if not living.has(uid) or int(_routes[uid].expires)<_tick:
+			_routes.erase(uid)
 	var clock: float = sim.elapsed
 	_valid_frame=_sense.begin(_epoch,clock,rows,layout)
 	if not _valid_frame:
@@ -179,6 +190,20 @@ func shelter_available(site: String,uid: String,body: float) -> bool:
 		return body<=float(feature.entrance) and used<int(feature.slots)
 	return false
 
+func reserve_shelter(site:String,uid:String,body:float) -> bool:
+	if uid.is_empty() or site.is_empty() or not is_finite(body) or body<0.0 or not shelter_available(site,uid,body):
+		return false
+	if _occupants.get(uid,"")==site:
+		release_reservation(uid)
+		return true
+	_reservations[uid]=site
+	_reservation_deadline[uid]=_tick+180
+	return true
+
+func release_reservation(uid:String) -> void:
+	_reservations.erase(uid)
+	_reservation_deadline.erase(uid)
+
 func publish_motion(c: Dictionary,p: Vector2) -> void:
 	if not _valid_frame:
 		return
@@ -193,7 +218,7 @@ func publish_motion(c: Dictionary,p: Vector2) -> void:
 			_occupants[uid]=new_site
 			_occupancy[new_site]=int(_occupancy.get(new_site,0))+1
 	if new_site==str(_reservations.get(uid,"")):
-		_reservations.erase(uid)
+		release_reservation(uid)
 
 func allow_motion(a: Vector2,b: Vector2,c: Dictionary) -> bool:
 	if not enabled:
@@ -210,11 +235,22 @@ func allow_contact(predator: Dictionary,prey: Dictionary,reach: float) -> bool:
 	return not enabled or Decisions.contact_possible(layout,predator.pos,prey.pos,reach,0.0)
 
 func goal(sim,c: Dictionary,index: int,tick: int) -> Dictionary:
-	if not _valid_frame or (index+tick)%15!=0 or _goal_count>=16:
+	if not _valid_frame:
 		return {}
-	_goal_count+=1
 	var p: Vector2 = c.pos
 	var size: float = radius(c)
+	var uid_key:String=str(c.uuid)
+	if _routes.has(uid_key):
+		var record:Dictionary=_routes[uid_key]
+		var waypoints:Array=record.waypoints
+		while not waypoints.is_empty() and p.distance_to(Vector2(waypoints[0]))<=6.0:
+			waypoints.pop_front()
+		if not waypoints.is_empty() and not Micro.blocked(layout,p,waypoints[0],size):
+			return {"position":waypoints[0],"kind":"route"}
+		_routes.erase(uid_key)
+	if (index+tick)%15!=0 or _goal_count>=16:
+		return {}
+	_goal_count+=1
 	var shape: String = str(c.spec.shape)
 	if float(c.get("stress",0.0))>70.0 and Behavior.BENTHIC.has(shape):
 		var available_counts: Dictionary = _occupancy.duplicate()
@@ -224,9 +260,10 @@ func goal(sim,c: Dictionary,index: int,tick: int) -> Dictionary:
 				available_counts[reserved_site]=int(available_counts.get(reserved_site,0))+1
 		var id: String = Decisions.shelter(layout,p,size,120.0,available_counts)
 		for feature in layout.features:
-			if feature.id==id and shelter_available(id,str(c.uuid),size):
-				_reservations[str(c.uuid)]=id
-				return {"position":feature.center,"kind":"shelter"}
+			if feature.id==id:
+				var entry:Dictionary=Micro.shelter_point(layout,feature,p,size,120.0)
+				if not entry.is_empty() and reserve_shelter(id,uid_key,size):
+					return {"position":entry.position,"kind":"shelter"}
 	if not Behavior.BENTHIC.has(shape) and not Behavior.MIGRATORY.has(shape):
 		return {}
 	var options: Array[Dictionary] = []
@@ -263,7 +300,15 @@ func goal(sim,c: Dictionary,index: int,tick: int) -> Dictionary:
 	# One full-grid search per fixed tick, after cheaper direct/local choices.
 	if _route_count<1 and not options.is_empty():
 		_route_count+=1
-		return Micro.route(layout,p,options[0].position,size)
+		var full_route:Dictionary=Micro.route(layout,p,options[0].position,size)
+		if not full_route.is_empty() and _routes.size()<16:
+			var path:Array=full_route.waypoints.duplicate()
+			# Start at the first verified shortcut, then retain the remaining path.
+			var first_index:int=path.find(full_route.position)
+			if first_index>0:
+				path=path.slice(first_index)
+			_routes[uid_key]={"waypoints":path,"expires":tick+180}
+			return full_route
 	return {}
 
 func movement_current(sim,p: Vector2,canonical: Vector2) -> Vector2:
@@ -273,4 +318,4 @@ func movement_current(sim,p: Vector2,canonical: Vector2) -> Vector2:
 	return sample.current if not sample.is_empty() else canonical
 
 func stats() -> Dictionary:
-	return {"transport":transport_receipt.duplicate(true),"collisionBackend":collision_backend,"fieldSpacing":_field_spacing,"enabled":enabled,"frameValid":_valid_frame,"fields":_field.size(),"fieldLimit":MAX_FIELD_SAMPLES,"pairChecks":PAIR_BUDGET-_pair_remaining,"goals":_goal_count,"routeSearches":_route_count,"shelterOccupancy":_occupancy.duplicate(),"reservations":_reservations.size(),"perception":_sense.stats()}
+	return {"transport":transport_receipt.duplicate(true),"collisionBackend":collision_backend,"fieldSpacing":_field_spacing,"enabled":enabled,"frameValid":_valid_frame,"fields":_field.size(),"fieldLimit":MAX_FIELD_SAMPLES,"pairChecks":PAIR_BUDGET-_pair_remaining,"goals":_goal_count,"routeSearches":_route_count,"shelterOccupancy":_occupancy.duplicate(),"reservations":_reservations.size(),"routes":_routes.size(),"perception":_sense.stats()}

@@ -270,13 +270,33 @@ static func local_cover(layout: Dictionary,p: Vector2,bed_cover: float) -> float
 		uncovered *= 1.0-fraction*0.6
 	return 1.0-uncovered
 
+# Choose a genuinely open core point instead of the solid coral centre.
+static func shelter_point(layout:Dictionary,row:Dictionary,p:Vector2,body_radius:float,reach:float) -> Dictionary:
+	if not bool(row.shelter) or body_radius>float(row.entrance):
+		return {}
+	var center:Vector2=row.center
+	var core:float=float(row.radius)*0.5
+	var candidates:Array[Vector2]=[center]
+	for dx in [-0.4,-0.2,0.0,0.2,0.4]:
+		for dy in [-0.4,-0.2,0.0,0.2,0.4]:
+			candidates.append(center+Vector2(dx,dy)*float(row.radius))
+	var best:Dictionary={}
+	var distance:float=INF
+	for point in candidates:
+		var d:float=p.distance_to(point)
+		if point.distance_to(center)>core or d>reach or d>=distance or blocked(layout,p,point,body_radius):
+			continue
+		distance=d
+		best={"position":point,"distance":d}
+	return best
+
 static func shelter_candidates(layout: Dictionary, p: Vector2, body_radius: float, reach: float) -> Array[String]:
 	var result: Array[String] = []
 	if layout.is_empty() or not in_world(p) or not is_finite(body_radius) or body_radius < 0.0 or not is_finite(reach) or reach < 0.0:
 		return result
 	for row in layout.features:
-		var center: Vector2 = row.center
-		if bool(row.shelter) and body_radius <= float(row.entrance) and p.distance_to(center)<=reach and not blocked(layout,p,center,body_radius):
+		var center:Vector2=row.center
+		if p.distance_to(center)<=reach+float(row.radius)*0.5 and not shelter_point(layout,row,p,body_radius,reach).is_empty():
 			result.append(str(row.id))
 	return result
 

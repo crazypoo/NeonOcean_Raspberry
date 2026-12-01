@@ -16,11 +16,16 @@ int main(){
     in.stocks[0]=-1;assert(!restore_numeric_world(w,in));
     assert(w.stocks.values[0]==650&&w.ages.revision==old_age&&w.journal.revision==old_world);
     in.stocks[0]=500;in.environment[2]=25;
+    const double weights[]={.25,.25,.25,.25,0,0,0,0, .125,.125,.125,.125,.125,.125,.125,.125};
+    in.water_spatial=weights;
     assert(restore_numeric_world(w,in));
     assert(w.ages.revision>old_age&&w.vitals.mutation_revision>old_vital&&w.journal.revision>old_world);
-    assert(w.stocks.values[0]==500&&w.environment.values[2]==25&&w.water.total==12);
+    assert(w.stocks.values[0]==500&&w.environment.values[2]==25&&w.water.total==12&&w.water.spatial[0][0]==.25&&w.water.spatial[0][7]==0);
     WorldJournal::Masks changes{};assert(w.journal.since(old_world,changes)&&changes==WorldJournal::full);
     VitalState::DirtyDelta delta;bool reset=false;assert(w.vitals.changes_since(old_vital,delta,reset,14)&&reset&&delta.changed.size()==2);
+    double malformed[16]={};in.water_spatial=malformed;auto grid=w.water.spatial;auto grid_token=w.journal.revision;
+    assert(!restore_numeric_world(w,in)&&w.water.spatial==grid&&w.journal.revision==grid_token);
+    in.water_spatial=weights;
     int32_t bad[]={9,9};in.layout=bad;auto token=w.journal.revision;
     assert(!restore_numeric_world(w,in)&&w.journal.revision==token&&w.ages.order[1]==3);
 }

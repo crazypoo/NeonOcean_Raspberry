@@ -34,6 +34,15 @@ func _initialize() -> void:
 	for i in range(1000):
 		var receipt:Dictionary=column.reference_advect_2d(Vector2(20.0,5.0) if i%2==0 else Vector2(-20.0,-5.0),0.1)
 		check(bool(receipt.ok) and absf(column.total()-initial)<0.000001,"2D dissolved conservation")
+	var restored=Column.new()
+	var saved:Array[Dictionary]=column.rows.duplicate(true)
+	var bands:Array=[]
+	for row in saved:
+		bands.append({"id":row.id,"minDepth":row.minDepth,"maxDepth":row.maxDepth})
+	check(restored.restore(saved,bands,initial) and restored.packed_spatial()==column.packed_spatial(),"spatial save restore")
+	var invalid_saved:Array[Dictionary]=saved.duplicate(true)
+	invalid_saved[0].horizontalWeights=[1.0,1.0,0.0,0.0,0.0,0.0,0.0,0.0]
+	check(not restored.restore(invalid_saved,bands,initial),"invalid spatial save rejected")
 	var unchanged: Array[Dictionary] = column.rows.duplicate(true)
 	check(not bool(column.reference_advect(20.0,-1.0).ok) and column.rows==unchanged,"invalid flux leaves owner unchanged")
 	var bed = Bed.new()
