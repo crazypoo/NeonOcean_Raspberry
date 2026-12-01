@@ -871,13 +871,15 @@ func queue_waste(c: Dictionary,amount: float,external:bool=true,eco=null) -> voi
 static func excretion_interval(c:Dictionary) -> float:
 	return float(c.spec.get("metabolism",{}).get("excretionSeconds",60.0))+float(abs(int(str(c.uuid).hash()))%61)
 
-func release_waste(c: Dictionary,eco) -> void:
+# Receipt: 0=no event, -1=initialized schedule, positive=released mass.
+# Existing reference callers may ignore the return value.
+func release_waste(c: Dictionary,eco) -> float:
 	var amount: float=float(c.get("gut_waste",0.0))
 	if not eco.environment_enabled or amount<0.08 or eco.clock<float(c.get("next_excretion",0.0)):
-		return
+		return 0.0
 	if float(c.get("next_excretion",0.0))==0.0:
 		c.next_excretion=eco.clock+excretion_interval(c)
-		return
+		return -1.0
 	var released:=minf(amount,4.0)
 	Vitals.set_physiology(c,"gut_waste",amount-released,physiology_kernel)
 	material.add("gutOut",released)
@@ -885,6 +887,7 @@ func release_waste(c: Dictionary,eco) -> void:
 	eco.add_waste(c.pos+Vector2(-float(c.dir)*8.0,8.0),released,"feces",true)
 	fecal_mass+=released
 	excretions+=1
+	return released
 # Conserved already-assimilated reserve transfer, not actual milk volume.
 func nurse(mother:Dictionary,calf:Dictionary) -> float:
 	if mother.is_empty() or StageDiet.nursing_fraction(calf)<=0.0 or mother.uuid==calf.uuid or not calf.parents.has(mother.uuid) or mother.spec.id!=calf.spec.id or mother.sex!="female" or mother.health<=0.0 or mother.stage not in ["adult","elder"] or mother.pos.distance_squared_to(calf.pos)>StageDiet.NURSING_RADIUS_SQ:

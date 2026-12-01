@@ -12,9 +12,41 @@ const FAR_EDGE:=250.0
 const HYSTERESIS:=40.0
 var tiers:Dictionary={}
 var enabled:=false
+var clock_audit:Dictionary={}
 
 func clear() -> void:
 	tiers.clear()
+	clock_audit.clear()
+
+# Compare deltas, not absolute clocks: old saves and view-mode intervals
+# need not share a common absolute epoch. No second biological clock.
+func audit_clock(life_before:float,eco_before:float,life_after:float,eco_after:float,dt:float,living:bool) -> bool:
+	var expected:=dt if living else 0.0
+	var life_delta:=life_after-life_before
+	var eco_delta:=eco_after-eco_before
+	# Float subtraction precision at large persisted clock values.
+	var tolerance:=maxf(0.000001,maxf(absf(life_after),absf(eco_after))*0.000000000000002)
+	var life_error:=absf(life_delta-expected)
+	var eco_error:=absf(eco_delta-expected)
+	var ok:=is_finite(life_error) and is_finite(eco_error) and life_error<=tolerance and eco_error<=tolerance
+	clock_audit={"passed":ok,"expectedSeconds":expected,"lifeDelta":life_delta,"ecologyDelta":eco_delta,"tolerance":tolerance,"maxLifeError":maxf(float(clock_audit.get("maxLifeError",0.0)),life_error),"maxEcologyError":maxf(float(clock_audit.get("maxEcologyError",0.0)),eco_error),"checkedTicks":int(clock_audit.get("checkedTicks",0))+1}
+	return ok
+
+func regional_states(creatures:Array) -> Array[Dictionary]:
+	var rows:Array[Dictionary]=[]
+	for i in range(Regions.COLS*Regions.ROWS):
+		rows.append({"region":i,"full":0,"near":0,"far":0,"dormant":0,"state":"empty"})
+	for c in creatures:
+		var region:=Regions.cell(c.pos)
+		if region<0:
+			continue
+		var tier:int=int(tiers.get(c.uuid,FULL)) if enabled else FULL
+		var row:Dictionary=rows[region]
+		var key:String=["full","near","far","dormant"][clampi(tier,0,3)]
+		row[key]+=1
+	for row in rows:
+		row.state="active" if row.full>0 else "near" if row.near>0 else "far" if row.far>0 else "dormant" if row.dormant>0 else "empty"
+	return rows
 
 static func urgent(c:Dictionary,profile:Dictionary,hunting:bool,life_mode:String) -> bool:
 	if life_mode=="view":

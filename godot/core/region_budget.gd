@@ -111,6 +111,39 @@ static func build(sim,previous:Dictionary={}) -> Array[Dictionary]:
 	allocate(rows,sim.ecology.balance.stocks)
 	return rows
 
+static func slot_limit(world_limit:int) -> int:
+	return ceili(float(world_limit)/12.0)
+
+static func slot_room(row:Dictionary,world_limit:int) -> int:
+	return maxi(0,slot_limit(world_limit)-int(row.residentSlots)-int(row.reservedBirths))
+
+# Report both constraints even if admission enforcement is disabled.
+# Resource surplus is stock-specific; it is not a universal fish count.
+static func constraints(sim,rows:Array) -> Dictionary:
+	var out:Array[Dictionary]=[]
+	var reserved:=0
+	var totals:Dictionary={}
+	for key in STOCK_KEYS:
+		totals[key]={"demand":0.0,"allowance":0.0,"surplus":0.0}
+	for row in rows:
+		reserved+=int(row.reservedBirths)
+		var deficit:Dictionary={}
+		for key in STOCK_KEYS:
+			var d:float=row.demand[key]
+			var a:float=row.allowance[key]
+			deficit[key]=maxf(0.0,d-a)
+			totals[key].demand+=d
+			totals[key].allowance+=a
+			totals[key].surplus+=float(row.surplus[key])
+		out.append({"region":row.region,"residentSlots":row.residentSlots,"reservedBirths":row.reservedBirths,"slotLimit":slot_limit(sim.MAX_VISIBLE_CREATURES),"slotRoom":slot_room(row,sim.MAX_VISIBLE_CREATURES),"resourceSurplus":row.surplus.duplicate(),"resourceDeficit":deficit})
+	var valid:=reserved==sim.life.reserved_count()
+	for key in STOCK_KEYS:
+		var pool:Dictionary=totals[key]
+		var supply:=maxf(0.0,float(sim.ecology.balance.stocks.get(key,0.0))-STOCK_FLOOR)
+		pool["supply"]=supply
+		valid=valid and float(pool.allowance)<=supply+0.000001 and float(pool.surplus)<=maxf(0.0,supply-float(pool.demand))+0.000001
+	return {"version":1,"regions":out,"globalSlotRoom":sim.life.available(sim),"reservedBirths":reserved,"worldStockBudget":totals,"valid":valid,"units":"game_stock_index","physicalStockScope":"world","admissionEnabled":sim.scale_region_budget_enabled}
+
 static func room(sim,c:Dictionary,requested:int,previous:Dictionary={}) -> int:
 	if requested<=0:
 		return 0
@@ -122,8 +155,7 @@ static func room(sim,c:Dictionary,requested:int,previous:Dictionary={}) -> int:
 	# Provisional spatial density cap: half of the world contains the
 	# normal activity band; hidden cells remain eligible, with the
 	# global admission gate always authoritative.
-	var slot_limit:=ceili(float(sim.MAX_VISIBLE_CREATURES)/12.0)
-	var slots:=maxi(0,slot_limit-int(row.residentSlots)-int(row.reservedBirths))
+	var slots:=slot_room(row,sim.MAX_VISIBLE_CREATURES)
 	var habitat=sim.ecology.habitat
 	var y:float=c.pos.y
 	var oxygen:float=habitat.oxygen_at(y,sim.ecology.oxygen)

@@ -848,10 +848,14 @@ func region_status() -> Dictionary:
 	result["sharedResourcePools"]=ecology.balance.stocks.duplicate(true)
 	result["resourceScope"]="world"
 	result["regionalAdmissionEnabled"]=scale_region_budget_enabled
+	var recruitment:Array=RegionBudget.build(self)
+	result["regionalConstraints"]=RegionBudget.constraints(self,recruitment)
 	if scale_region_budget_enabled:
-		result["regionalRecruitment"]=RegionBudget.build(self)
+		result["regionalRecruitment"]=recruitment
+	result["regionLODStates"]=scale_lod.regional_states(creatures)
+	result["regionClockAudit"]=scale_lod.clock_audit.duplicate(true)
 	result["decisionScheduler"]=region_scheduler.last_stats.duplicate()
-	result["regionalEventLane"]=ecology.region_events.last_stats.duplicate(true)
+	result["regionalEventLane"]=ecology.region_events.summary()
 	return result
 
 func capacity_status() -> Dictionary:
@@ -1672,10 +1676,16 @@ func tick(dt: float = STEP) -> void:
 				ecology.add_waste(food.pos,1.0,"uneaten_food")
 	foods = foods.filter(func(f: Dictionary) -> bool: return not f.used and float(f.age) < 35.0)
 	var moved:=Time.get_ticks_usec()
+	var life_before:float=life.clock+life.accumulator
+	var eco_before:float=ecology.clock+ecology.accumulator
+	var living:bool=life.mode!="view"
 	ecology.tick(self,dt)
 	var ecological:=Time.get_ticks_usec()
 	if not lifecycle_fault:
 		life.tick(self,dt)
+	if scale_lod_enabled and not lifecycle_fault and not scale_lod.audit_clock(life_before,eco_before,life.clock+life.accumulator,ecology.clock+ecology.accumulator,dt,living):
+		lifecycle_fault=true
+		push_error("regional LOD lost biological or ecological time")
 	# Derived membership is published only after movement/lifecycle. No
 	# extra birth/death event, resource transfer or coordinate rewrite.
 	if not region_index.sync(creatures):

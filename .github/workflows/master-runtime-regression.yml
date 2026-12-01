@@ -56,6 +56,9 @@ jobs:
               NEONOCEAN_NATIVE="$backend" NEONOCEAN_REQUIRE_NATIVE="$backend" timeout 600s "$GODOT" --headless --path godot --script "res://tests/$test.gd" 2>&1 | tee "$log"
               if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "$log"; then exit 1; fi
               grep -q PASS "$log"
+              if [ "$test" = scale_region_test ]; then
+                python3 tools/scale_evidence.py "$log" "$backend" | tee "evidence/scale-verified-backend-${backend}.json"
+              fi
             done
           done
           NEONOCEAN_NATIVE=1 NEONOCEAN_REQUIRE_NATIVE=1 timeout 180s "$GODOT" --headless --path godot --script res://tests/native_motion_test.gd 2>&1 | tee evidence/native-motion.log

@@ -193,6 +193,24 @@ func regional_event_case() -> void:
 	var due:Array[int]=lane.due_excretion(creatures,10.0)
 	check(due.size()==50 and due[0]==0 and due[-1]==98,"excretion due order")
 	check(lane.last_stats.deadlineBatches==4,"bounded due batches")
+	# Duplicate UUIDs are rejected before mutation, even across batches.
+	for i in range(creatures.size()):
+		creatures[i].uuid=str(i)
+	check(lane.prepare_excretion(creatures,due),"unique deadline admission")
+	for i in due:
+		var uid:String=creatures[i].uuid
+		check(lane.claim("excretion",uid),"first claim")
+		check(lane.complete_excretion(uid,i,1.0),"receipt exactly once")
+	check(lane.deadline_complete(),"all due completed")
+	check(lane.finish(),"deadline finalized")
+	check(lane.totals.excretionReleased==50 and lane.totals.releasedMass==50.0,"receipt total")
+	check(not lane.finish() and not lane.claim("excretion","0") and not lane.complete_excretion("0",0,1.0),"duplicate finalize and receipt rejected")
+	check(lane.totals.excretionReleased==50,"no repeated aggregate receipt")
+	lane.begin()
+	creatures[2].uuid="0"
+	check(not lane.prepare_excretion(creatures,due),"duplicate identity refused before work")
+	lane.begin()
+	check(lane.claim("excretion","0"),"next deadline permits new claim")
 	var wake:Dictionary=LOD.wake_mask([0,23],[true,false])
 	check(wake.has(0) and wake.has(9) and not wake.has(23),"wake halo bounds")
 
@@ -242,6 +260,10 @@ func regional_settlement_case() -> void:
 		var gate:Dictionary=sim.ecology.balance.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
 		check(bool(gate.passed),"regional strict six-pool gate "+JSON.stringify(gate))
 	check(observed_scavenge and observed_excretion,"both real event paths exercised")
+	var receipts:Dictionary=b.ecology.region_events.totals
+	check(int(receipts.get("duplicateClaims",-1))==0 and int(receipts.get("excretionDue",-1))==int(receipts.get("excretionProcessed",-2)),"all due events executed once")
+	check(is_equal_approx(float(receipts.get("scavengedMass",-1.0)),float(b.ecology.scavenged)),"regional scavenge receipt matches authoritative ledger")
+	print("SCALE_EVIDENCE "+JSON.stringify({"case":"event_parity","passed":failures==0,"backend":str(int(b.native_motion.active())),"population":b.creatures.size(),"receipts":receipts,"gate":b.ecology.balance.six_pool_gate(b.creatures,b.ecology.nutrients,b.ecology.waste_total())}))
 
 func living_lod_case() -> void:
 	var sim=Sim.new()
@@ -255,28 +277,43 @@ func living_lod_case() -> void:
 	sim.ecology.territory_enabled=false
 	sim.ecology.balance.set_flags(4)
 	var whale:Dictionary=sim._spawn_individual(sim.bundled_region_specs["blue_whale"],Vector2(-550,200),1.0)
-	var weed:Dictionary=sim._spawn_individual(sim.bundled_region_specs["seaweed"],Vector2(1000,650),1.0)
-	if whale.is_empty() or weed.is_empty():
+	var weed:Dictionary=sim._spawn_individual(sim.bundled_region_specs["seaweed"],Vector2(1000,675),1.0)
+	var near:Dictionary=sim._spawn_individual(sim.bundled_region_specs["shark"],Vector2(1510,450),-1.0)
+	var far:Dictionary=sim._spawn_individual(sim.bundled_region_specs["shark"],Vector2(1850,450),-1.0)
+	if whale.is_empty() or weed.is_empty() or near.is_empty() or far.is_empty():
 		check(false,"living LOD resident fixtures")
 		return
-	var ages:Dictionary={whale.uuid:float(whale.age_seconds),weed.uuid:float(weed.age_seconds)}
-	var saw_sleep:=false
-	for tick in range(180):
+	var ages:Dictionary={}
+	var companions:Dictionary={}
+	for c in sim.creatures:
+		ages[c.uuid]=float(c.age_seconds)
+		companions[c.uuid]=float(c.get("companion_seconds",0.0))
+	var covered:Dictionary={}
+	for tick in range(360):
 		sim.tick()
 		if sim.lifecycle_fault:
 			check(false,"living LOD world fenced")
 			return
 		check(sim.scale_lod.tiers.get(whale.uuid)==LOD.FULL,"far breathing resident full cadence")
-		saw_sleep=saw_sleep or sim.scale_lod.tiers.get(weed.uuid)==LOD.SLEEP
-	check(saw_sleep,"dormant steering category exercised")
-	check(sim.creatures.size()==2,"both residents retained")
+		for tier in sim.scale_lod.tiers.values():
+			covered[str(tier)]=true
+	check(covered.size()==4,"all four decision categories exercised")
+	check(sim.scale_lod.clock_audit.get("passed",false) and int(sim.scale_lod.clock_audit.get("checkedTicks",0))==360,"runtime clock audit")
+	var report:Dictionary=sim.region_status()
+	check(report.regionalConstraints.valid and report.regionalConstraints.regions.size()==24,"capacity/resource constraints reported even with admission disabled")
+	var lod_rows:int=0
+	for row in report.regionLODStates:
+		lod_rows+=int(row.full)+int(row.near)+int(row.far)+int(row.dormant)
+	check(lod_rows==sim.creatures.size(),"regional tier identity count")
+	check(sim.creatures.size()==4,"all four residents retained")
 	check(absf(sim.life.clock+sim.life.accumulator-sim.elapsed)<0.00001,"life clock retains all fixed-step time")
 	check(absf(sim.ecology.clock+sim.ecology.accumulator-sim.elapsed)<0.00001,"ecology clock retains all fixed-step time")
 	for c in sim.creatures:
 		check(absf(float(c.age_seconds)-float(ages[c.uuid])-sim.life.clock)<0.001,"dormant/remote resident ages")
-		check(absf(float(c.get("companion_seconds",0.0))-sim.life.clock)<0.001,"companion clock continuous")
+		check(absf(float(c.get("companion_seconds",0.0))-float(companions[c.uuid])-sim.life.clock)<0.001,"companion clock continuous")
 	var gate:Dictionary=sim.ecology.balance.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
 	check(bool(gate.passed),"living LOD six-pool gate "+JSON.stringify(gate))
+	print("SCALE_EVIDENCE "+JSON.stringify({"case":"living_lod","passed":failures==0,"backend":str(int(sim.native_motion.active())),"population":sim.creatures.size(),"tiers":covered.keys(),"clock":sim.scale_lod.clock_audit,"constraintsValid":report.regionalConstraints.valid,"gate":gate}))
 
 func world_case() -> void:
 	var a=Sim.new()

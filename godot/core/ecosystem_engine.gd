@@ -234,6 +234,7 @@ func reset() -> void:
 	biome_id=""
 	habitat.clear()
 	balance.reset()
+	region_events.clear()
 	combat.reset()
 	social.reset()
 	territory.reset()
@@ -387,6 +388,8 @@ func tick(sim, dt: float) -> void:
 	while accumulator>=STEP:
 		accumulator-=STEP
 		step(sim,STEP)
+		if sim.lifecycle_fault:
+			return
 
 func step(sim, dt: float = STEP) -> void:
 	sync_region(sim)
@@ -444,10 +447,20 @@ func step(sim, dt: float = STEP) -> void:
 				if sim.scale_lod_enabled:
 					region_events.last_stats.scavengeChecks+=1
 				if float(item.amount)>0.0 and c.pos.distance_to(item.pos)<32.0:
+					if sim.scale_lod_enabled and not region_events.claim("scavenge",str(c.uuid)):
+						sim.lifecycle_fault=true
+						push_error("duplicate regional scavenging deadline")
+						return
+					var amount := minf(float(item.amount),dt*1.5)
+					var remaining:float=float(item.amount)-amount
+					Graph.put(graph_kernel,"detritus",item,"amount",remaining)
+					if not is_equal_approx(float(item.amount),remaining):
+						sim.lifecycle_fault=true
+						push_error("scavenging resource debit rejected")
+						return
 					if sim.scale_lod_enabled:
 						region_events.last_stats.scavengeCommits+=1
-					var amount := minf(float(item.amount),dt*1.5)
-					Graph.put(graph_kernel,"detritus",item,"amount",float(item.amount)-(amount))
+						region_events.last_stats.scavengedMass+=amount
 					scavenged+=amount
 					balance.ledger.add("detritusScavenged",amount)
 					if sim.life.mode=="natural":
@@ -476,10 +489,27 @@ func step(sim, dt: float = STEP) -> void:
 				# Snapshot due indices once. Each canonical resident is visited
 				# at most once, in reference order, before water settlement.
 				var due:Array[int]=region_events.due_excretion(sim.creatures,clock)
+				if not region_events.prepare_excretion(sim.creatures,due):
+					sim.lifecycle_fault=true
+					push_error("invalid regional excretion deadline")
+					return
 				for start in range(0,due.size(),RegionEvents.SOFT_BATCH):
 					for i in range(start,mini(start+RegionEvents.SOFT_BATCH,due.size())):
-						balance.release_waste(sim.creatures[due[i]],self)
-						region_events.last_stats.excretionProcessed+=1
+						var resident:Dictionary=sim.creatures[due[i]]
+						var uid:String=resident.uuid
+						if not region_events.claim("excretion",uid):
+							sim.lifecycle_fault=true
+							push_error("duplicate regional excretion deadline")
+							return
+						var receipt:float=balance.release_waste(resident,self)
+						if (graph_kernel!=null and graph_kernel.has_method("graph_faulted") and graph_kernel.graph_faulted()) or not region_events.complete_excretion(uid,due[i],receipt):
+							sim.lifecycle_fault=true
+							push_error("regional excretion receipt mismatch")
+							return
+				if not region_events.deadline_complete():
+					sim.lifecycle_fault=true
+					push_error("regional excretion deadline incomplete")
+					return
 			else:
 				for c in sim.creatures:
 					balance.release_waste(c,self)
@@ -489,6 +519,9 @@ func step(sim, dt: float = STEP) -> void:
 				balance.step(sim,self)
 				balance_step_us+=Time.get_ticks_usec()-balance_started
 				parasite_step(sim)
+	if sim.scale_lod_enabled and not region_events.finish():
+		sim.lifecycle_fault=true
+		push_error("regional ecology deadline did not finalize")
 
 func plan_guards(sim, live: Dictionary) -> void:
 	guard_targets.clear()
@@ -608,7 +641,7 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 		var members: Array[Dictionary] = [predator]
 		if pack_targets.has(uid):
 			for ally_id in pack_targets:
-				if ally_id!=uid and live.has(ally_id) and pack_targets[ally_id].leader==pack_targets[uid].leader and live[ally_id].spec.id==predator.spec.id and eats(live[ally_id],prey) and not hunt_cooldown.has(ally_id) and not combat.recovering(live[ally_id],clock) and hunt_targets.get(ally_id)==prey.uuid and eligible_encounter(live[ally_id],prey) and live[ally_id].pos.distance_to(prey.pos)<reach+30.0:
+				if ally_id!=uid and live.has(ally_id) and float(live[ally_id].health)>0.0 and pack_targets[ally_id].leader==pack_targets[uid].leader and live[ally_id].spec.id==predator.spec.id and eats(live[ally_id],prey) and not hunt_cooldown.has(ally_id) and not combat.recovering(live[ally_id],clock) and hunt_targets.get(ally_id)==prey.uuid and eligible_encounter(live[ally_id],prey) and live[ally_id].pos.distance_to(prey.pos)<reach+30.0:
 					members.append(live[ally_id])
 		if combat.is_large_encounter(predator,prey):
 			if combat.requires_pack(predator,prey) and members.size()<2:
