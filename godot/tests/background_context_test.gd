@@ -7,6 +7,14 @@ func check(ok:bool,label:String) -> void:
 		failed=true
 		push_error(label)
 func _initialize() -> void:
+	var catalog=preload("res://core/bundled_species_catalog.gd")
+	var shared:Dictionary=catalog.load_shared()
+	var again:Dictionary=catalog.load_shared()
+	check(not shared.is_empty() and shared.is_read_only() and is_same(shared,again),"shared immutable catalog")
+	for spec in shared.values():
+		check(spec.is_read_only() and spec.food.is_read_only(),"recursive catalog freeze")
+	var detached:Dictionary=catalog.detached()
+	check(not is_same(shared,detached) and not is_same(shared["neon_fish"],detached["neon_fish"]),"detached compatibility catalog")
 	var a=Context.new()
 	var b=Context.new()
 	var reference=Context.new()

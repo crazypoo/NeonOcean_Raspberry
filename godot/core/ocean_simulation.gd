@@ -1,5 +1,6 @@
 extends RefCounted
 const Graph=preload("res://core/world_graph.gd")
+const BundledCatalog=preload("res://core/bundled_species_catalog.gd")
 const Capacity=preload("res://core/capacity_contract.gd")
 const Visitors=preload("res://core/visitor_capacity.gd")
 # Transient projection only, never part of local creature, lineage or stock roots.
@@ -156,14 +157,14 @@ func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
 	consumed = 0
 	next_id = 1
 	current=Vector2.ZERO
-	var raw = JSON.parse_string(FileAccess.get_file_as_string("res://data/species.json"))
-	if not raw is Array:
+	# Share frozen nested definitions only in the opt-in multi-world path.
+	# Legacy callers retain mutable detached definitions for compatibility.
+	var shared:=BundledCatalog.load_shared()
+	if shared.is_empty():
 		return false
-	bundled_region_specs.clear()
-	for spec in raw:
-		bundled_region_specs[spec.id]=spec
+	bundled_region_specs=shared.duplicate() if OS.get_environment("NEONOCEAN_BACKGROUND_EXPERIMENT")=="1" else BundledCatalog.detached()
 	if spawn_defaults:
-		for spec in raw:
+		for spec in bundled_region_specs.values():
 			_spawn_species(spec)
 	return region_index.sync(creatures)
 
@@ -180,8 +181,7 @@ func introduce_combat_species() -> void:
 	var known: Dictionary={}
 	for record in life.lineage.values():
 		known[record.species_id]=true
-	var raw=JSON.parse_string(FileAccess.get_file_as_string("res://data/species.json"))
-	for spec in raw:
+	for spec in BundledCatalog.load_shared().values():
 		if spec.id in ["humpback_whale","pilot_whale","sperm_whale"] and not population_managed.has(spec.id) and not known.has(spec.id) and life.available(self)>=int(spec.count):
 			_spawn_species(spec)
 

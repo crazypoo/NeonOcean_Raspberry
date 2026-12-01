@@ -13,5 +13,11 @@ func _initialize() -> void:
 	ok=ok and b.credit_us==0 and not b.permits(12000)
 	b.refill(390000,true)
 	ok=ok and b.credit_us==0
+	b.estimate_us=15000.0
+	b.credit_us=b.max_credit_us
+	ok=ok and b.permit_probe(10000000,12000) and not b.permit_probe(10000001,12000)
+	var estimate:=b.estimate_us
+	b.charge_maintenance(2500)
+	ok=ok and b.maintenance_us==2500 and b.estimate_us==estimate
 	if ok: print("BACKGROUND budget: PASS")
 	quit(0 if ok else 1)

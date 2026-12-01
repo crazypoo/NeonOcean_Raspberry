@@ -117,7 +117,7 @@ func tick(now:int,eligible:bool,remaining_us:int,io_idle:bool=true) -> void:
 	for id in contexts:
 		var c=contexts[id]
 		var run:bool=eligible and not pressure and admitted.get(id)=="continue"
-		var can_tick:bool=run and budget.permits(remaining_us)
+		var can_tick:bool=run and (budget.permits(remaining_us) or budget.permit_probe(now,remaining_us))
 		if c.status in ["ready","limited"]:
 			c.status="ready" if run else "limited"
 			c.reason="" if run else "device_budget"
@@ -126,11 +126,13 @@ func tick(now:int,eligible:bool,remaining_us:int,io_idle:bool=true) -> void:
 			var started:=Time.get_ticks_usec()
 			if c.advance_one():
 				last_advance[id]=now
-			if io_idle:
-				c.maintain(seconds)
 			var cost:=int(Time.get_ticks_usec()-started)
 			budget.charge(cost,remaining_us)
 			remaining_us-=cost
+			if io_idle and remaining_us>0:
+				var maintenance_start:=Time.get_ticks_usec()
+				c.maintain(seconds)
+				budget.charge_maintenance(int(Time.get_ticks_usec()-maintenance_start))
 	if now>=next_save_status:
 		next_save_status=now+2000000
 		publish()
@@ -155,7 +157,7 @@ func publish() -> void:
 	var path:=runtime.path_join("background-health.tmp")
 	var file:=FileAccess.open(path,FileAccess.WRITE)
 	if file!=null:
-		file.store_string(JSON.stringify({"version":1,"session":session,"active":active,"revision":revision,"budget":{"measuredUs":budget.measured_us,"estimatedTickUs":budget.estimate_us,"overruns":budget.overrun_count},"rows":rows}))
+		file.store_string(JSON.stringify({"version":1,"session":session,"active":active,"revision":revision,"budget":{"measuredUs":budget.measured_us,"estimatedTickUs":budget.estimate_us,"overruns":budget.overrun_count,"maintenanceUs":budget.maintenance_us},"rows":rows}))
 		file.close()
 		DirAccess.rename_absolute(path,runtime.path_join("background-health.json"))
 

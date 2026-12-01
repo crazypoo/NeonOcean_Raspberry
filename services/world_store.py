@@ -257,12 +257,13 @@ class WorldStore:
             if "archiveCandidates" in data or archive_source is not None:
                 data["archiveEpoch"]=epoch
                 self.db.execute("INSERT OR REPLACE INTO metadata VALUES('archive_epoch',?)",(epoch,))
-            base=None if initial or recovery is not None or archive_source is not None else self.db.execute("SELECT id,payload,digest FROM snapshots ORDER BY id DESC LIMIT 1").fetchone()
+            base=None if os.getenv("NEONOCEAN_BACKGROUND_DELTA_AUDIT")!="1" or initial or recovery is not None or archive_source is not None else self.db.execute("SELECT id,payload,digest FROM snapshots ORDER BY id DESC LIMIT 1").fetchone()
             raw=validate(data)
             digest=hashlib.sha256(raw).hexdigest()
             cur=self.db.execute("INSERT INTO snapshots(saved_at,payload,digest) VALUES(?,?,?)",(now,raw,digest))
             sid=cur.lastrowid
-            snapshot_delta.append(self.db,base,sid,raw,digest)
+            if os.getenv("NEONOCEAN_BACKGROUND_DELTA_AUDIT")=="1":
+                snapshot_delta.append(self.db,base,sid,raw,digest)
             if archive_source is not None and archive_source[0] is not self.db:
                 background_events.restore_history(self.db,archive_source[0],archive_source[2],sid)
             branch_source=recovery[1] if recovery is not None else archive_source[2] if archive_source is not None and archive_source[0] is self.db else None

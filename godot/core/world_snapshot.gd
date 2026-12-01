@@ -314,7 +314,7 @@ static func prepare(sim,data:Dictionary,preserve_runtime:bool=false):
 	if not valid_tree(data):
 		return null
 	var candidate=sim.get_script().new()
-	candidate.bundled_region_specs=sim.bundled_region_specs.duplicate(true)
+	candidate.bundled_region_specs=sim.bundled_region_specs.duplicate() if OS.get_environment("NEONOCEAN_BACKGROUND_EXPERIMENT")=="1" else sim.bundled_region_specs.duplicate(true)
 	if not restore_in_place(candidate,data.duplicate(true)):
 		return null
 	# Runtime preferences are controlled by scene/ecology policy files, not the snapshot.
