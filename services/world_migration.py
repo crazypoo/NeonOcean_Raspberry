@@ -18,7 +18,7 @@ from pathlib import Path
 from copy import deepcopy
 from .worlds import Worlds
 from .world_store import validate, RETAIN
-from . import background_events
+from . import background_events, snapshot_delta
 from .neonpack import strict_json
 from .bootstrap import valid_request_id
 from .ocean_catalog import query
@@ -341,6 +341,7 @@ def _move_locked(root,source,target,uid,request_id,seasonal_window=None):
                 for k,v in (("last_snapshot",str(sid)),("migration_floor",str(sid)),(key,receipt)):
                     db.execute("INSERT OR REPLACE INTO "+schema+".metadata VALUES(?,?)",(k,v))
                 db.execute("DELETE FROM "+schema+".snapshots WHERE id NOT IN (SELECT id FROM "+schema+".snapshots ORDER BY id DESC LIMIT ?)",(RETAIN,))
+                snapshot_delta.prune(db,schema)
             if seasonal_window is not None:
                 db.execute("INSERT INTO main.metadata VALUES(?,?)",(season_key,receipt))
                 arrival_window=int(b.get("regionalEnvironment",{}).get("migrationWindows",0))

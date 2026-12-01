@@ -35,7 +35,7 @@ func clear() -> void:
 
 func expire(now_ms:int) -> void:
 	for peer in _leases.keys():
-		if int(_leases[peer].expires)<=now_ms:
+		if _leases.has(peer) and int(_leases[peer].expires)<=now_ms:
 			disconnect(peer)
 
 func disconnect(peer:String) -> void:
@@ -44,6 +44,8 @@ func disconnect(peer:String) -> void:
 		if _retired.size()>=MAX_SESSIONS:
 			# Fail closed rather than evict an anti-replay tombstone.
 			_enabled=false
+			_leases.clear()
+			_last_sequence.clear()
 	_leases.erase(peer)
 	_last_sequence.erase(peer)
 

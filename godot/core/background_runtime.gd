@@ -89,7 +89,7 @@ func update_plan(eligible:bool,io_idle:bool) -> void:
 		elif contexts.has(id) and contexts[id].status=="sleeping" and not pressure:
 			contexts[id].status="ready"
 
-func tick(now:int,eligible:bool,remaining_us:int,io_idle:bool=true) -> void:
+func tick(now:int,eligible:bool,remaining_us:int,io_idle:bool=true,ceiling_us:int=12000) -> void:
 	if session.is_empty():
 		return
 	var seconds:=0.0 if last_frame<0 else maxf(0.0,float(now-last_frame)/1000000.0)
@@ -117,7 +117,7 @@ func tick(now:int,eligible:bool,remaining_us:int,io_idle:bool=true) -> void:
 	for id in contexts:
 		var c=contexts[id]
 		var run:bool=eligible and not pressure and admitted.get(id)=="continue"
-		var can_tick:bool=run and (budget.permits(remaining_us) or budget.permit_probe(now,remaining_us))
+		var can_tick:bool=run and (budget.permits(remaining_us) or budget.permit_probe(now,remaining_us,ceiling_us))
 		if c.status in ["ready","limited"]:
 			c.status="ready" if run else "limited"
 			c.reason="" if run else "device_budget"

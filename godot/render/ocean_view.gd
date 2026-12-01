@@ -210,7 +210,6 @@ func _process(delta: float) -> void:
 		frame_stats.add(wall_delta*1000.0)
 	if not runtime_dir.is_empty() and FileAccess.file_exists(runtime_dir.path_join("stop")):
 		feeding_ipc.retire_scope()
-		sim.visitor_capacity.clear()
 		quitting=true
 		get_tree().quit()
 		return
@@ -305,7 +304,7 @@ func _process(delta: float) -> void:
 					break
 			sim_frame_us=Time.get_ticks_usec()-started
 	if not async_sim and sim.world_ready:
-		background_runtime.tick(frame_now,thermal_level==0 and memory_level==0 and accumulator<Simulation.STEP,maxi(0,mini(12000,sim_budget_us-sim_frame_us)),persistence.worker==null)
+		background_runtime.tick(frame_now,thermal_level==0 and memory_level==0 and accumulator<Simulation.STEP,maxi(0,mini(12000,sim_budget_us-sim_frame_us)),persistence.worker==null,mini(12000,sim_budget_us))
 	if render_suspended:
 		live_capture.reap_worker()
 		# Simulation, IPC and persistence above remain on the same owner.
@@ -548,6 +547,7 @@ func _exit_tree() -> void:
 		if async_sim:
 			finish_async(true)
 			pipeline.close()
+		sim.visitor_capacity.clear()
 		var background_saved:=background_runtime.close()
 		var foreground_saved:=persistence.flush()
 		if not foreground_saved or not background_saved:

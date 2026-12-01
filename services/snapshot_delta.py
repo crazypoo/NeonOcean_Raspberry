@@ -74,8 +74,12 @@ def append(db,base,target_id,target_raw,target_digest):
     db.execute("INSERT INTO snapshot_deltas VALUES(?,?,?,?,?,?)",(target_id,base_id,base_digest,target_digest,patch,digest(patch)))
     return True
 
-def prune(db):
-    db.execute("DELETE FROM snapshot_deltas WHERE target_id NOT IN (SELECT id FROM snapshots) OR base_id NOT IN (SELECT id FROM snapshots)")
+def prune(db,schema="main"):
+    if schema not in ("main","target"): raise ValueError("delta schema")
+    name=schema+".snapshot_deltas"
+    snapshots=schema+".snapshots"
+    if db.execute("SELECT 1 FROM "+schema+".sqlite_master WHERE type='table' AND name='snapshot_deltas'").fetchone():
+        db.execute("DELETE FROM "+name+" WHERE target_id NOT IN (SELECT id FROM "+snapshots+") OR base_id NOT IN (SELECT id FROM "+snapshots+")")
 
 def verify(db,target_id):
     row=db.execute("SELECT base_id,base_digest,target_digest,payload,payload_digest FROM snapshot_deltas WHERE target_id=?",(target_id,)).fetchone()

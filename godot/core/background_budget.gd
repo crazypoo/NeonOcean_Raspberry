@@ -28,10 +28,10 @@ func refill(now:int,allowed:bool) -> void:
 func permits(spare_us:int) -> bool:
 	return spare_us>=ceili(estimate_us) and credit_us>=estimate_us
 
-func permit_probe(now:int,spare_us:int) -> bool:
+func permit_probe(now:int,spare_us:int,ceiling_us:int=12000) -> bool:
 	# A single overshoot must not permanently starve the context. Re-probe
 	# at most once per 10 seconds, only with a full spare budget and credit.
-	if estimate_us<=12000.0 or spare_us<12000 or credit_us<max_credit_us or now-last_probe_us<10000000:
+	if estimate_us<=float(ceiling_us) or spare_us<maxi(4000,ceiling_us) or credit_us<max_credit_us or now-last_probe_us<10000000:
 		return false
 	last_probe_us=now
 	return true
