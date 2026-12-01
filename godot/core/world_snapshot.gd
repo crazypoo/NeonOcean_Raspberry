@@ -717,7 +717,7 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 	sim.ecology.hunt_targets.clear()
 	sim.ecology.pack_targets.clear()
 	sim.ecology.guard_targets.clear()
-	if not sim.cognition.restore(data.get("cognition"),sim.creatures,sim.elapsed):
+	if not sim.cognition.restore(data.get("cognition"),sim.creatures,sim.cognition.clock_for(sim),sim.decision_tick):
 		return false
 	sim.world_ready=true
 	return true

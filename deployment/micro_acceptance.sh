@@ -20,7 +20,7 @@ godot_bin="${GODOT_BIN:-godot}"
   if command -v vcgencmd >/dev/null; then vcgencmd measure_temp; vcgencmd get_throttled; else echo "Pi telemetry unavailable"; fi
 } | tee "$out/device-before.log"
 python3 -m deployment.boot_guard --godot "$godot_bin" | tee "$out/parse.log"
-for name in native_motion_test microhabitat_v1_test micro_runtime_test; do
+for name in native_motion_test microhabitat_v1_test micro_runtime_test cognition_runtime_test; do
   "$godot_bin" --headless --path godot --script "res://tests/$name.gd" 2>&1 | tee "$out/$name.log"
   if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "$out/$name.log"; then exit 1; fi
   grep -q PASS "$out/$name.log"

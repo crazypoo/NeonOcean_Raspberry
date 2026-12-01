@@ -4,6 +4,7 @@ extends RefCounted
 const Profiles=preload("res://core/cognition_profiles.gd")
 const Regions=preload("res://core/region_index.gd")
 const Micro=preload("res://core/microhabitat_v1.gd")
+const Planner=preload("res://core/cognition_planner.gd")
 const MAX_RESIDENTS:int=1000
 const MAX_RECORDS:int=8
 const MAX_DECISIONS:int=16
@@ -20,6 +21,7 @@ var _remaining:int=MAX_DECISIONS
 var _evaluated:int=0
 var _fallbacks:int=0
 var _social_remaining:int=MAX_SOCIAL_OBSERVATIONS
+var _planner_nodes:int=0
 var _record_count:int=0
 var _revision:int=0
 
@@ -34,14 +36,22 @@ func clear() -> void:
 	_revision=0
 	_record_count=0
 	_remaining=MAX_DECISIONS
+	_evaluated=0
+	_fallbacks=0
+	_social_remaining=MAX_SOCIAL_OBSERVATIONS
+	_planner_nodes=0
+
+static func clock_for(sim) -> float:
+	return maxf(float(sim.elapsed),float(sim.ecology.clock))
 
 func begin_tick(sim) -> void:
 	_tick=int(sim.decision_tick)
-	_clock=float(sim.elapsed)
+	_clock=clock_for(sim)
 	_remaining=MAX_DECISIONS
 	_evaluated=0
 	_fallbacks=0
 	_social_remaining=MAX_SOCIAL_OBSERVATIONS
+	_planner_nodes=0
 	if not enabled():
 		_plans.clear()
 		return
@@ -75,7 +85,7 @@ static func key_for(kind:String,region:int) -> String:
 
 # One committed receipt per kind/region/tick. No learning from speculative plans.
 func record(c:Dictionary,kind:String,p:Vector2,now:float,tick:int) -> bool:
-	if not enabled() or not KINDS.has(kind) or not number(now,0.0,1.0e12) or tick<0 or not Micro.in_world(p):
+	if not enabled() or not KINDS.has(kind) or not number(now,0.0,1.0e12) or tick<0 or tick>MAX_TICK or not Micro.in_world(p):
 		return false
 	var uid:String=str(c.get("uuid",""))
 	if uid.is_empty() or uid.length()>64 or Profiles.for_spec(c.spec).tier=="response_only":
@@ -124,25 +134,33 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 	if not enabled() or not sim.micro_runtime.enabled or not sim.ecology.environment_enabled or sim.life.mode=="view":
 		return {}
 	var uid:String=str(c.uuid)
-	if float(c.health)<75.0 or float(c.stress)>35.0 or float(c.energy)<55.0 or float(c.satiety)<65.0 or c.get("action","")!="cruise":
+	if float(c.health)<75.0 or float(c.stress)>35.0 or float(c.energy)<55.0 or float(c.satiety)<65.0 or bool(c.get("resting",false)) or bool(c.get("environment_risk",false)) or bool(c.get("air_risk",false)) or c.get("action","")!="cruise":
 		_plans.erase(uid)
 		return {}
 	var p:Vector2=c.pos
 	var band:Vector2=sim.ecology.habitat.activity_band(c.spec)
 	var radius:float=sim.micro_runtime.radius(c)
+	if _remaining<=0:
+		return {}
+	if not _plans.has(uid) and (index+tick)%30!=0:
+		return {}
+	_remaining-=1
+	_evaluated+=1
 	if _plans.has(uid):
 		var retained:Dictionary=_plans[uid]
 		var dest:Vector2=retained.position
-		if float(retained.until)>=_clock and p.distance_to(dest)>5.0 and dest.y>=band.x and dest.y<=band.y and Micro.reachable(sim.micro_runtime.layout,p,dest,radius):
+		if float(retained.until)>=_clock and dest.y>=band.x and dest.y<=band.y and Micro.reachable(sim.micro_runtime.layout,p,dest,radius):
+			if p.distance_to(dest)<=5.0:
+				record(c,"visit",p,_clock,tick)
+				_plans.erase(uid)
+				return {}
 			return {"position":dest,"kind":"explore","score":retained.score}
 		_plans.erase(uid)
-	if (index+tick)%30!=0 or _remaining<=0:
+	if (index+tick)%30!=0 or _plans.size()>=MAX_DECISIONS:
 		return {}
 	var profile:Dictionary=Profiles.for_spec(c.spec)
 	if not bool(profile.exploration):
 		return {}
-	_remaining-=1
-	_evaluated+=1
 	var best:Dictionary={}
 	var best_score:float=0.0
 	for offset in [Vector2(36,0),Vector2(-36,0),Vector2(0,24),Vector2(0,-24)]:
@@ -157,14 +175,18 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 		var risk:float=strength(uid,"danger",region,_clock)
 		var familiar_food:float=strength(uid,"food",region,_clock)
 		var learned:float=strength(uid,"observed",region,_clock)
-		var score:float=curiosity(c)*novelty-0.8*risk+0.1*familiar_food+0.08*learned-0.12
+		var path:Dictionary=Planner.inspect_plan(p.distance_to(point))
+		if path.is_empty():
+			continue
+		_planner_nodes+=int(path.expanded)
+		var score:float=curiosity(c)*novelty-0.8*risk+0.1*familiar_food+0.08*learned-0.10*float(path.cost)
 		if score>best_score:
 			best_score=score
-			best={"position":point,"kind":"explore","score":score}
+			best={"position":point,"kind":"explore","score":score,"steps":path.steps,"components":{"novelty":novelty,"risk":risk,"food":familiar_food,"observed":learned,"cost":path.cost}}
 	if best.is_empty():
 		_fallbacks+=1
 		return {}
-	_plans[uid]={"position":best.position,"score":best.score,"until":_clock+1.0}
+	_plans[uid]={"position":best.position,"score":best.score,"until":_clock+1.0,"steps":best.steps,"components":best.components}
 	return best
 
 func publish_motion(c:Dictionary,opening:Vector2,closing:Vector2,now:float,tick:int,index:int) -> void:
@@ -181,7 +203,9 @@ func snapshot(creatures:Array) -> Dictionary:
 
 # Strict detached validation, including resident ownership and legacy empty
 # state. Never manufacture experience or restore transient steering plans.
-func restore(raw:Variant,creatures:Array,now:float) -> bool:
+func restore(raw:Variant,creatures:Array,now:float,max_tick:int=MAX_TICK) -> bool:
+	if not number(now,0.0,1.0e12) or max_tick<0 or max_tick>MAX_TICK:
+		return false
 	if raw==null:
 		clear()
 		return true
@@ -202,7 +226,7 @@ func restore(raw:Variant,creatures:Array,now:float) -> bool:
 			var row:Variant=records[key]
 			if not row is Dictionary or row.size()!=6 or not row.get("kind") is String or not KINDS.has(row.kind) or not number(row.get("region"),0,23) or row.region!=int(row.region) or key!=key_for(row.kind,int(row.region)):
 				return false
-			if not number(row.get("at"),0.0,now) or not number(row.get("tick"),0,MAX_TICK) or row.tick!=int(row.tick) or not number(row.get("count"),1,255) or row.count!=int(row.count) or not number(row.get("strength"),0.0,1.0):
+			if not number(row.get("at"),0.0,now) or not number(row.get("tick"),0,max_tick) or row.tick!=int(row.tick) or not number(row.get("count"),1,255) or row.count!=int(row.count) or not number(row.get("strength"),0.0,1.0):
 				return false
 			count+=1
 		candidate[uid]=records.duplicate(true)
@@ -216,21 +240,28 @@ func restore(raw:Variant,creatures:Array,now:float) -> bool:
 # share its species, and be a child or already-familiar group member.
 # No replay, global cultural broadcast or target identity transfer.
 func observe_committed(sim,teacher:Dictionary,live:Dictionary) -> void:
-	if not enabled() or not sim.micro_runtime.enabled or not bool(Profiles.for_spec(teacher.spec).socialLearning) or teacher.get("stage","") not in ["adult","elder"]:
+	if not enabled() or not sim.micro_runtime.enabled or clock_for(sim)-_clock>1.0 or not bool(Profiles.for_spec(teacher.spec).socialLearning) or teacher.get("stage","") not in ["adult","elder"]:
 		return
-	for learner in live.values():
-		if _social_remaining<=0:
-			break
+	var keys:Array=live.keys()
+	if keys.is_empty():
+		return
+	var count:int=mini(keys.size(),_social_remaining)
+	var offset:int=posmod(_tick+hash(str(teacher.uuid)),keys.size())
+	for i in range(count):
+		_social_remaining-=1
+		var learner:Dictionary=live[keys[(offset+i)%keys.size()]]
 		if learner.uuid==teacher.uuid or learner.spec.id!=teacher.spec.id or float(learner.health)<=0.0 or learner.pos.distance_to(teacher.pos)>120.0:
 			continue
-		_social_remaining-=1
 		var related:bool=learner.get("stage","")=="juvenile" and learner.parents.has(teacher.uuid)
 		if not related:
 			var edge:Dictionary=sim.ecology.social.relationship(learner,teacher)
 			if float(edge.get("familiarity",0.0))<15.0:
 				continue
 		if sim.micro_runtime.can_detect(sim,learner,teacher):
-			record(learner,"observed",learner.pos,sim.elapsed,sim.decision_tick)
+			record(learner,"observed",learner.pos,clock_for(sim),sim.decision_tick)
+
+func supports_team(sim,c:Dictionary) -> bool:
+	return enabled() and sim.micro_runtime.enabled and bool(Profiles.for_spec(c.spec).cooperation)
 
 # Existing FoodWeb and combat owner decide whether a hunt is permitted.
 # These deterministic model roles are not a claim of a specific ecotype.
@@ -262,4 +293,4 @@ func summary(c:Dictionary) -> Dictionary:
 	return {"version":1,"tier":profile.tier,"evidence":"game_approximation","enabled":enabled(),"recordCount":int(_memory.get(str(c.uuid),{}).size())}
 
 func stats() -> Dictionary:
-	return {"enabled":enabled(),"residents":_memory.size(),"records":_record_count,"recordLimit":MAX_RESIDENTS*MAX_RECORDS,"decisions":_evaluated,"decisionLimit":MAX_DECISIONS,"fallbacks":_fallbacks,"plans":_plans.size(),"revision":_revision}
+	return {"enabled":enabled(),"residents":_memory.size(),"records":_record_count,"recordLimit":MAX_RESIDENTS*MAX_RECORDS,"decisions":_evaluated,"decisionLimit":MAX_DECISIONS,"fallbacks":_fallbacks,"plans":_plans.size(),"plannerNodes":_planner_nodes,"plannerNodeLimit":MAX_DECISIONS*MAX_CANDIDATES*Planner.MAX_NODES,"socialChecks":MAX_SOCIAL_OBSERVATIONS-_social_remaining,"socialCheckLimit":MAX_SOCIAL_OBSERVATIONS,"revision":_revision}

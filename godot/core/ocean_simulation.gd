@@ -1619,7 +1619,7 @@ func tick(dt: float = STEP) -> void:
 					if life.mode!="view":
 						ecology.balance.queue_waste(c,0.22,true,ecology)
 				if life.mode!="view" and not lifecycle_fault:
-					cognition.record(c,"food",p,elapsed,decision_tick)
+					cognition.record(c,"food",p,Cognition.clock_for(self),decision_tick)
 				if elapsed - float(c.last_expression) > 1.5:
 					c.last_expression = elapsed
 					ocean_event.emit({"type":"creature.feeding.success", "id":c.id, "position":p, "text":"gulp" if rng.randf() < 0.5 else "*chomp*"})
@@ -1819,7 +1819,7 @@ func tick(dt: float = STEP) -> void:
 		c.pos = p
 		micro_runtime.publish_motion(c,p)
 		if life.mode!="view":
-			cognition.publish_motion(c,opening_position,p,elapsed,decision_tick,index)
+			cognition.publish_motion(c,opening_position,p,Cognition.clock_for(self),decision_tick,index)
 		if life.mode!="view" and ecology.environment_enabled:
 			# Deferred view-mode movement credit is not respiratory time.
 			var physiology_dt:float=dt if scale_lod_enabled else local_dt

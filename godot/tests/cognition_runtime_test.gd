@@ -2,6 +2,7 @@ extends SceneTree
 const Cog=preload("res://core/cognition_runtime.gd")
 const Profiles=preload("res://core/cognition_profiles.gd")
 const Regions=preload("res://core/region_index.gd")
+const Planner=preload("res://core/cognition_planner.gd")
 const Sim=preload("res://core/ocean_simulation.gd")
 const Scenes=preload("res://core/scene_engine.gd")
 const Snapshot=preload("res://core/world_snapshot.gd")
@@ -18,6 +19,9 @@ func _initialize() -> void:
 	var point:Vector2=Vector2(500,300)
 	var region:int=Regions.cell(point)
 	check(cognition.enabled(),"default on")
+	var plan:Dictionary=Planner.inspect_plan(36.0)
+	check(not plan.is_empty() and plan.steps==["approach","inspect"] and int(plan.expanded)<=Planner.MAX_NODES,"bounded two-action GOAP")
+	check(Planner.inspect_plan(36.0,1).is_empty(),"node exhaustion safe fallback")
 	check(Profiles.for_spec(adult.spec).populationModel=="unspecified","no fabricated orca ecotype")
 	check(not Profiles.for_spec({"id":"octopus","shape":"octopus"}).cooperation,"independent octopus")
 	check(Profiles.for_spec(adult.spec).cognitionSources.has("orca"),"cognition source is distinct from sensory evidence")
@@ -38,8 +42,19 @@ func _initialize() -> void:
 	var malformed:Dictionary=state.duplicate(true)
 	malformed.rows["unknown"]={}
 	check(not restored.restore(malformed,[adult,young],30.0) and restored.snapshot([adult,young])==state,"atomic invalid restore")
+	check(not restored.restore(state,[adult,young],30.0,0),"future receipt tick rejected")
 	check(restored.restore(null,[adult,young],30.0) and restored.stats().records==0,"legacy empty")
 	check(cognition.strength("b","food",region,400.0)==0.0,"expired memory")
+	var pressure=Cog.new()
+	var cohort:Array[Dictionary]=[]
+	for i in range(200):
+		var resident:Dictionary={"uuid":"pressure_"+str(i),"stage":"adult","spec":{"id":"neon_fish","shape":"fish"}}
+		cohort.append(resident)
+		for j in range(24):
+			pressure.record(resident,"visit",Vector2(-620.0+float(j%8)*320.0,20.0+float(floori(float(j)/8.0))*240.0),float(j+1),j+1)
+	check(pressure.stats().records==1600 and pressure.stats().residents==200,"synthetic 200-identity bounded memory, not live residents")
+	var pressure_state:Dictionary=pressure.snapshot(cohort)
+	check(pressure.restore(pressure_state,cohort,25.0,24) and pressure.stats().records==1600,"pressure snapshot restore")
 	var sim=Sim.new()
 	check(sim.setup(42),"setup")
 	var scenes=Scenes.new()
