@@ -13,6 +13,7 @@ var pressure:bool=true
 var admitted:Dictionary={}
 var failure:Dictionary={}
 var next_save_status:int=0
+var last_advance:Dictionary={}
 
 func start(folder:String) -> void:
 	session=OS.get_environment("NEONOCEAN_BACKGROUND_SESSION")
@@ -75,14 +76,15 @@ func tick(now:int,eligible:bool,remaining_us:int) -> void:
 		update_plan()
 	for id in contexts:
 		var c=contexts[id]
-		var run:bool=eligible and not pressure and admitted.get(id)=="continue"
+		var run:bool=eligible and not pressure and admitted.get(id)=="continue" and remaining_us>=4000
 		if c.status in ["ready","limited"]:
 			c.status="ready" if run else "limited"
 			c.reason="" if run else "device_budget"
 		c.accrue(seconds,run)
 		if run and remaining_us>=4000 and c.status=="ready":
 			var started:=Time.get_ticks_usec()
-			c.advance_one()
+			if c.advance_one():
+				last_advance[id]=now
 			c.maintain(seconds)
 			remaining_us-=int(Time.get_ticks_usec()-started)
 	if now>=next_save_status:
@@ -97,7 +99,8 @@ func publish() -> void:
 		if contexts.has(id):
 			var c=contexts[id]
 			var row:Dictionary=c.summary()
-			row.state="background" if c.status=="ready" and c.completed>0 else "limited" if c.status=="ready" else c.status
+			var recent:bool=Time.get_ticks_usec()-int(last_advance.get(id,-10000000))<=3000000
+			row.state="background" if c.status=="ready" and recent else "limited" if c.status=="ready" else c.status
 			if row.state=="limited" and row.reason=="":
 				row.reason="device_budget"
 			rows.append(row)

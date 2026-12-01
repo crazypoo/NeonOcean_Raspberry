@@ -2,7 +2,11 @@
 import hashlib
 import math
 from .neonpack import canonical
-from .bootstrap import valid_request_id
+import uuid
+
+def valid_request_id(value):
+    try: return str(uuid.UUID(value))==value
+    except (ValueError,TypeError,AttributeError): return False
 
 LIMIT=4096
 TABLE="background_event_outbox"
@@ -19,7 +23,7 @@ def append(db,data,sid,recovery_source=None,reset_history=False):
         kind,uid,seq,at=(event.get(k) for k in ("type","uuid","sequence","life_time"))
         if not isinstance(kind,str) or not kind.startswith("creature.") or len(kind)>100 or not isinstance(uid,str) or not valid_request_id(uid.lower()) or type(seq) is not int or not 0<seq<2**63 or type(at) not in (int,float) or not math.isfinite(at) or at<0:
             continue # historical events without identity cannot become notifications
-        key=hashlib.sha256(canonical(event)).hexdigest()
+        key=hashlib.sha256(canonical({"type":kind,"uuid":uid.lower(),"sequence":seq,"life_time":at})).hexdigest()
         db.execute("INSERT OR IGNORE INTO background_event_outbox(event_key,snapshot_id,kind,creature,sequence,life_time) VALUES(?,?,?,?,?,?)",(key,sid,kind,uid,seq,at))
     db.execute("DELETE FROM background_event_outbox WHERE id NOT IN (SELECT id FROM background_event_outbox ORDER BY id DESC LIMIT ?)",(LIMIT,))
 

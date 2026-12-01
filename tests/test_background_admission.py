@@ -1,0 +1,31 @@
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from deployment.background_admission import background_enabled,effective_rows,locked_world
+from services.neonpack import atomic_json
+
+class BackgroundAdmissionTests(unittest.TestCase):
+    def test_opt_in_exclusions(self):
+        self.assertFalse(background_enabled({}))
+        env={"NEONOCEAN_BACKGROUND_EXPERIMENT":"1"}
+        self.assertTrue(background_enabled(env))
+        for key in ("NEONOCEAN_MANAGED_RELEASE","NEONOCEAN_AUTO_MIGRATION","NEONOCEAN_LIVE_MIGRATION","NEONOCEAN_ASYNC_SIM","NEONOCEAN_SHARED","NEONOCEAN_RELEASE_ROOT"):
+            self.assertFalse(background_enabled(dict(env,**{key:"1"})))
+    def test_session_epoch_fence_and_stale(self):
+        with tempfile.TemporaryDirectory() as root:
+            p=Path(root)/"background-health.json"
+            atomic_json(p,{"version":1,"session":"a","active":"legacy","revision":3,"rows":[{"id":"other","state":"background","completedTicks":10}]})
+            now=p.stat().st_mtime
+            self.assertEqual(effective_rows(root,"a","legacy",3,now)["other"]["completedTicks"],10)
+            for session,active,revision,stamp in (("b","legacy",3,now),("a","other",3,now),("a","legacy",4,now),("a","legacy",3,now+9)):
+                self.assertEqual(effective_rows(root,session,active,revision,stamp),{})
+    def test_world_lock_fence(self):
+        import fcntl
+        with tempfile.TemporaryDirectory() as root:
+            self.assertFalse(locked_world(root))
+            with (Path(root)/"engine.lock").open("a") as handle:
+                fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                self.assertTrue(locked_world(root))
+            self.assertFalse(locked_world(root))

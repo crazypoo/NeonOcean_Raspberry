@@ -76,6 +76,13 @@ func flush() -> bool:
 		return false
 	if not store.enabled:
 		return true # fixture only; not a durable acknowledgement
+	var errors:int=store.save_errors
+	store.reap(true)
+	if store.failed or store.save_errors>errors:
+		uncertain=true
+		status="unavailable"
+		reason="save_failed"
+		return false
 	durable=store.flush()
 	if not durable:
 		status="unavailable"
