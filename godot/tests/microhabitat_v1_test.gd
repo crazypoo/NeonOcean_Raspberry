@@ -1,6 +1,8 @@
 extends SceneTree
 const Micro = preload("res://core/microhabitat_v1.gd")
 const Sim = preload("res://core/ocean_simulation.gd")
+const Sense = preload("res://core/micro_perception.gd")
+const Decisions = preload("res://core/micro_decisions.gd")
 var failures: int = 0
 
 func check(ok: bool, label: String) -> void:
@@ -35,6 +37,29 @@ func _initialize() -> void:
 	check(not Micro.blocked(layout,Vector2(500,300),Vector2(780,300),1.0),"clear body path")
 	check(not Micro.reachable(layout,Vector2(500,360),Vector2(780,360),1.0),"blocked movement")
 	check(Micro.reachable(layout,Vector2(500,300),Vector2(550,300),1.0),"local route")
+	check(Decisions.shelter(layout,Vector2(200,576),10.0,100.0,{"cave":8})=="","occupied shelter")
+	check(Decisions.shelter(layout,Vector2(200,576),10.0,100.0,{})=="cave","available shelter")
+	check(not Decisions.contact_possible(layout,Vector2(600,360),Vector2(680,360),100.0,1.0),"rock blocks contact")
+	check(Decisions.contact_possible(layout,Vector2(500,300),Vector2(520,300),30.0,1.0),"clear physical contact")
+	var options: Array = [{"position":Vector2(510,300),"quality":0.4,"resource":0.1},{"position":Vector2(530,300),"quality":0.4,"resource":0.9}]
+	check(Decisions.choose(layout,Vector2(500,300),1.0,options,"forage").position==Vector2(530,300),"observed food preference")
+	var sense = Sense.new()
+	var rows: Array = [{"uuid":"a","pos":Vector2(500,300),"vel":Vector2.ZERO},{"uuid":"b","pos":Vector2(530,300),"vel":Vector2(20,0),"color":Color.WHITE}]
+	check(sense.begin(1,0.0,rows,layout),"sense opening")
+	check(sense.emit_signal("b","chemical",1.0),"bounded signal")
+	var observed: Dictionary = sense.query("a",{"id":"shark","shape":"shark"},Vector2.RIGHT,1.0,1.0,Color.BLACK,Vector2.ZERO,7)
+	check(not observed.observations.is_empty(),"visual and signal observations")
+	var used: int = sense.stats().used
+	check(sense.query("a",{"id":"shark","shape":"shark"},Vector2.RIGHT,1.0,1.0,Color.BLACK,Vector2.ZERO,7)==observed and sense.stats().used==used,"same frame cached")
+	check(sense.begin(1,6.0,[rows[0]],layout),"next frame")
+	check(sense.query("a",{"id":"shark","shape":"shark"},Vector2.RIGHT,1.0,1.0,Color.BLACK,Vector2.ZERO,7).observations.is_empty(),"expired or removed target")
+	var dense: Array = []
+	for i in range(200):
+		dense.append({"uuid":str(i),"pos":Vector2(500+float(i%10),300+float(i)/10.0)})
+	check(sense.begin(2,7.0,dense,layout),"200 row index")
+	for i in range(200):
+		sense.query(str(i),{"id":"fish","shape":"fish"},Vector2.RIGHT,1.0,1.0,Color.BLACK,Vector2.ZERO,7)
+	check(sense.stats().used<=6400,"global frame budget")
 	var sim = Sim.new()
 	check(sim.setup(42),"simulation setup")
 	check(sim.ecology.habitat.configure("pacific_reef"),"habitat setup")
