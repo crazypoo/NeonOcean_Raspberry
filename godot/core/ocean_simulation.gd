@@ -7,6 +7,8 @@ const Visitors=preload("res://core/visitor_capacity.gd")
 var visitor_capacity=Visitors.new()
 const MicroRuntime=preload("res://core/micro_runtime.gd")
 var micro_runtime=MicroRuntime.new()
+const Cognition=preload("res://core/cognition_runtime.gd")
+var cognition=Cognition.new()
 var graph_kernel=null
 var lifecycle_fault:=false
 var journal_session:String=""
@@ -130,6 +132,7 @@ func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
 	lifecycle_fault=false
 	visitor_capacity.clear()
 	micro_runtime.clear()
+	cognition.clear()
 	region_index.clear()
 	region_scheduler.clear()
 	scale_lod.clear()
@@ -975,7 +978,7 @@ func population_list(sid:String,after:String="") -> Dictionary:
 	candidates.sort_custom(func(a:Dictionary,b:Dictionary)->bool: return str(a.uuid)<str(b.uuid))
 	var rows:Array=[]
 	for c in candidates.slice(0,8):
-		rows.append({"uuid":c.uuid,"sex":c.sex,"stage":c.stage,"age":c.age_seconds,"health":c.health,"energy":c.energy,"satiety":c.satiety,"stress":c.stress,"action":c.action,"companionName":str(c.get("companion_name","")),"favorite":bool(c.get("favorite",false)),"protected":bool(c.protected)})
+		rows.append({"uuid":c.uuid,"sex":c.sex,"stage":c.stage,"age":c.age_seconds,"health":c.health,"energy":c.energy,"satiety":c.satiety,"stress":c.stress,"action":c.action,"companionName":str(c.get("companion_name","")),"favorite":bool(c.get("favorite",false)),"protected":bool(c.protected),"cognition":cognition.summary(c)})
 	var next:Variant=rows[-1].uuid if candidates.size()>8 else null
 	return {"ok":true,"revision":population_revision,"individuals":rows,"next":next}
 
@@ -1241,6 +1244,7 @@ func tick(dt: float = STEP) -> void:
 	# Default-on per-world snapshot; native writes still use their owner.
 	if micro_runtime.enabled:
 		micro_runtime.begin_tick(self)
+	cognition.begin_tick(self)
 	for food in foods:
 		food.age += dt
 		var fp: Vector2 = food.pos
@@ -1606,6 +1610,8 @@ func tick(dt: float = STEP) -> void:
 					Vitals.adjust(c,Vitals.SATIETY,7.0,vitals_kernel)
 					if life.mode!="view":
 						ecology.balance.queue_waste(c,0.22,true,ecology)
+				if life.mode!="view" and not lifecycle_fault:
+					cognition.record(c,"food",p,elapsed,decision_tick)
 				if elapsed - float(c.last_expression) > 1.5:
 					c.last_expression = elapsed
 					ocean_event.emit({"type":"creature.feeding.success", "id":c.id, "position":p, "text":"gulp" if rng.randf() < 0.5 else "*chomp*"})
@@ -1677,6 +1683,10 @@ func tick(dt: float = STEP) -> void:
 			var micro_goal: Dictionary = micro_runtime.goal(self,c,index,decision_tick)
 			if not micro_goal.is_empty():
 				desired=(Vector2(micro_goal.position)-p).limit_length(speed)
+			elif not habitat_refuges.has(c.uuid):
+				var cognitive_goal:Dictionary=cognition.goal(self,c,index,decision_tick)
+				if not cognitive_goal.is_empty():
+					desired=(Vector2(cognitive_goal.position)-p).limit_length(speed*0.6)
 		# Final priority fence, before shared script/native integration.
 		if air_due:
 			desired=ecology.habitat.air_velocity(c,speed,current)
@@ -1800,6 +1810,8 @@ func tick(dt: float = STEP) -> void:
 					v.y=maxf(0.0,v.y)
 		c.pos = p
 		micro_runtime.publish_motion(c,p)
+		if life.mode!="view":
+			cognition.publish_motion(c,opening_position,p,elapsed,decision_tick,index)
 		if life.mode!="view" and ecology.environment_enabled:
 			# Deferred view-mode movement credit is not respiratory time.
 			var physiology_dt:float=dt if scale_lod_enabled else local_dt

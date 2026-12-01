@@ -690,6 +690,15 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 				live.erase(prey.uuid)
 			else:
 				break
+		# Experience is emitted only after the existing capture/health path
+		# has completed. It never initiates resource or relationship writes.
+		if not sim.lifecycle_fault:
+			if float(prey.health)>0.0:
+				sim.cognition.record(prey,"danger",prey.pos,sim.elapsed,sim.decision_tick)
+			for member in members:
+				sim.cognition.record(member,"food",member.pos,sim.elapsed,sim.decision_tick)
+				if members.size()>1:
+					sim.cognition.record(member,"team",member.pos,sim.elapsed,sim.decision_tick)
 		# Others cannot attack this same target until next step.
 		for other_id in hunt_targets.keys():
 			if hunt_targets[other_id]==prey.uuid:

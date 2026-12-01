@@ -1,0 +1,216 @@
+extends RefCounted
+## Single per-world owner of bounded experience only. No resource, life,
+## relationship, target identity, RNG, or movement transaction is owned here.
+const Profiles=preload("res://core/cognition_profiles.gd")
+const Regions=preload("res://core/region_index.gd")
+const Micro=preload("res://core/microhabitat_v1.gd")
+const MAX_RESIDENTS:int=1000
+const MAX_RECORDS:int=8
+const MAX_DECISIONS:int=16
+const MAX_CANDIDATES:int=5
+const TTL:float=300.0
+const KINDS:Array[String]=["visit","food","danger","team"]
+var _memory:Dictionary={}
+var _plans:Dictionary={}
+var _tick:int=0
+var _clock:float=0.0
+var _remaining:int=MAX_DECISIONS
+var _evaluated:int=0
+var _fallbacks:int=0
+var _record_count:int=0
+var _revision:int=0
+
+func enabled() -> bool:
+	return OS.get_environment("NEONOCEAN_COGNITION")!="0"
+
+func clear() -> void:
+	_memory.clear()
+	_plans.clear()
+	_tick=0
+	_clock=0.0
+	_revision=0
+	_record_count=0
+	_remaining=MAX_DECISIONS
+
+func begin_tick(sim) -> void:
+	_tick=int(sim.decision_tick)
+	_clock=float(sim.elapsed)
+	_remaining=MAX_DECISIONS
+	_evaluated=0
+	_fallbacks=0
+	if not enabled():
+		_plans.clear()
+		return
+	if _tick%30==0:
+		var live:Dictionary={}
+		for c in sim.creatures:
+			live[str(c.uuid)]=true
+		for uid in _memory.keys():
+			if not live.has(uid):
+				_record_count-=int(_memory[uid].size())
+				_memory.erase(uid)
+				_revision+=1
+				continue
+			var records:Dictionary=_memory[uid]
+			for key in records.keys():
+				if _clock-float(records[key].at)>TTL:
+					records.erase(key)
+					_record_count-=1
+					_revision+=1
+			if records.is_empty():
+				_memory.erase(uid)
+		for uid in _plans.keys():
+			if not live.has(uid) or float(_plans[uid].until)<_clock:
+				_plans.erase(uid)
+
+static func number(v:Variant,lo:float,hi:float) -> bool:
+	return (v is int or v is float) and is_finite(float(v)) and float(v)>=lo and float(v)<=hi
+
+static func key_for(kind:String,region:int) -> String:
+	return kind+":"+str(region)
+
+# One committed receipt per kind/region/tick. No learning from speculative plans.
+func record(c:Dictionary,kind:String,p:Vector2,now:float,tick:int) -> bool:
+	if not enabled() or not KINDS.has(kind) or not number(now,0.0,1.0e12) or tick<0 or not Micro.in_world(p):
+		return false
+	var uid:String=str(c.get("uuid",""))
+	if uid.is_empty() or uid.length()>64 or Profiles.for_spec(c.spec).tier=="response_only":
+		return false
+	if not _memory.has(uid) and _memory.size()>=MAX_RESIDENTS:
+		return false
+	var region:int=Regions.cell(p)
+	var key:String=key_for(kind,region)
+	var records:Dictionary=_memory.get(uid,{})
+	var previous:Dictionary=records.get(key,{})
+	if not previous.is_empty() and (now<float(previous.at) or (tick<=int(previous.tick) and now<=float(previous.at))):
+		return false
+	if previous.is_empty() and records.size()>=MAX_RECORDS:
+		var oldest:String=""
+		var stamp:float=INF
+		for existing in records:
+			if float(records[existing].at)<stamp or (float(records[existing].at)==stamp and (oldest.is_empty() or str(existing)<oldest)):
+				oldest=str(existing)
+				stamp=float(records[existing].at)
+		records.erase(oldest)
+		_record_count-=1
+	var age_factor:float=0.5 if c.get("stage","")=="juvenile" else 1.0
+	var prior:float=0.0 if previous.is_empty() else float(previous.strength)*clampf(1.0-(now-float(previous.at))/TTL,0.0,1.0)
+	var count:int=mini(255,int(previous.get("count",0))+1)
+	records[key]={"kind":kind,"region":region,"at":now,"tick":tick,"count":count,"strength":clampf(prior+0.15*age_factor,0.0,1.0)}
+	if previous.is_empty():
+		_record_count+=1
+	_memory[uid]=records
+	_revision+=1
+	return true
+
+func strength(uid:String,kind:String,region:int,now:float) -> float:
+	var records:Dictionary=_memory.get(uid,{})
+	var row:Dictionary=records.get(key_for(kind,region),{})
+	if row.is_empty() or now<float(row.at) or now-float(row.at)>TTL:
+		return 0.0
+	return float(row.strength)*clampf(1.0-(now-float(row.at))/TTL,0.0,1.0)
+
+# Read-only stable individual difference, separate from inherited genome.
+static func curiosity(c:Dictionary) -> float:
+	return 0.25+float(posmod(hash(str(c.get("uuid",""))),501))/1000.0
+
+# Only offer safe discretionary cruise adjustments. The existing MICRO
+# planner, vital priorities, habitat bounds and native movement fence win.
+func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
+	if not enabled() or not sim.micro_runtime.enabled or not sim.ecology.environment_enabled or sim.life.mode=="view":
+		return {}
+	var uid:String=str(c.uuid)
+	if float(c.health)<75.0 or float(c.stress)>35.0 or float(c.energy)<55.0 or float(c.satiety)<65.0 or c.get("action","")!="cruise":
+		_plans.erase(uid)
+		return {}
+	var p:Vector2=c.pos
+	var band:Vector2=sim.ecology.habitat.activity_band(c.spec)
+	var radius:float=sim.micro_runtime.radius(c)
+	if _plans.has(uid):
+		var retained:Dictionary=_plans[uid]
+		var dest:Vector2=retained.position
+		if float(retained.until)>=_clock and p.distance_to(dest)>5.0 and dest.y>=band.x and dest.y<=band.y and Micro.reachable(sim.micro_runtime.layout,p,dest,radius):
+			return {"position":dest,"kind":"explore","score":retained.score}
+		_plans.erase(uid)
+	if (index+tick)%30!=0 or _remaining<=0:
+		return {}
+	var profile:Dictionary=Profiles.for_spec(c.spec)
+	if not bool(profile.exploration):
+		return {}
+	_remaining-=1
+	_evaluated+=1
+	var best:Dictionary={}
+	var best_score:float=0.0
+	for offset in [Vector2(36,0),Vector2(-36,0),Vector2(0,24),Vector2(0,-24)]:
+		var point:Vector2=p+offset
+		if point.y<band.x or point.y>band.y or not Micro.in_world(point) or not Micro.reachable(sim.micro_runtime.layout,p,point,radius):
+			continue
+		var field:Dictionary=sim.micro_runtime.field(sim,point)
+		if field.is_empty() or float(field.get("oxygenIndex",0.0))<65.0:
+			continue
+		var region:int=Regions.cell(point)
+		var novelty:float=1.0-strength(uid,"visit",region,_clock)
+		var risk:float=strength(uid,"danger",region,_clock)
+		var familiar_food:float=strength(uid,"food",region,_clock)
+		var score:float=curiosity(c)*novelty-0.8*risk+0.1*familiar_food-0.12
+		if score>best_score:
+			best_score=score
+			best={"position":point,"kind":"explore","score":score}
+	if best.is_empty():
+		_fallbacks+=1
+		return {}
+	_plans[uid]={"position":best.position,"score":best.score,"until":_clock+1.0}
+	return best
+
+func publish_motion(c:Dictionary,opening:Vector2,closing:Vector2,now:float,tick:int,index:int) -> void:
+	if (index+tick)%30==0 and opening.distance_to(closing)>0.01 and c.get("action","")=="cruise":
+		record(c,"visit",closing,now,tick)
+
+func snapshot(creatures:Array) -> Dictionary:
+	var rows:Dictionary={}
+	for c in creatures:
+		var uid:String=str(c.uuid)
+		if _memory.has(uid):
+			rows[uid]=_memory[uid].duplicate(true)
+	return {"version":1,"rows":rows}
+
+# Strict detached validation, including resident ownership and legacy empty
+# state. Never manufacture experience or restore transient steering plans.
+func restore(raw:Variant,creatures:Array,now:float) -> bool:
+	if raw==null:
+		clear()
+		return true
+	if not raw is Dictionary or raw.size()!=2 or raw.get("version")!=1 or not raw.get("rows") is Dictionary or raw.rows.size()>MAX_RESIDENTS:
+		return false
+	var live:Dictionary={}
+	for c in creatures:
+		live[str(c.uuid)]=c
+	var candidate:Dictionary={}
+	var count:int=0
+	for uid in raw.rows:
+		if not uid is String or not live.has(uid):
+			return false
+		var records:Variant=raw.rows[uid]
+		if not records is Dictionary or records.size()>MAX_RECORDS or Profiles.for_spec(live[uid].spec).tier=="response_only":
+			return false
+		for key in records:
+			var row:Variant=records[key]
+			if not row is Dictionary or row.size()!=6 or not row.get("kind") is String or not KINDS.has(row.kind) or not number(row.get("region"),0,23) or row.region!=int(row.region) or key!=key_for(row.kind,int(row.region)):
+				return false
+			if not number(row.get("at"),0.0,now) or not number(row.get("tick"),0,2147483647) or row.tick!=int(row.tick) or not number(row.get("count"),1,255) or row.count!=int(row.count) or not number(row.get("strength"),0.0,1.0):
+				return false
+			count+=1
+		candidate[uid]=records.duplicate(true)
+	clear()
+	_memory=candidate
+	_record_count=count
+	_clock=now
+	return true
+
+# Public projection contains no memory locations, other UUIDs or history.
+func summary(c:Dictionary) -> Dictionary:
+	var profile:Dictionary=Profiles.for_spec(c.spec)
+	return {"version":1,"tier":profile.tier,"evidence":"game_approximation","enabled":enabled(),"recordCount":int(_memory.get(str(c.uuid),{}).size())}
+
+func stats() -> Dictionary:
+	return {"enabled":enabled(),"residents":_memory.size(),"records":_record_count,"recordLimit":MAX_RESIDENTS*MAX_RECORDS,"decisions":_evaluated,"decisionLimit":MAX_DECISIONS,"fallbacks":_fallbacks,"plans":_plans.size(),"revision":_revision}

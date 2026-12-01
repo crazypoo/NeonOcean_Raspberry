@@ -259,7 +259,7 @@ static func capture(sim,scenes) -> Dictionary:
 				for x in range(8):
 					weights.append(float(checkpoint.waterSpatial[i*8+x]))
 				regional_state.waterColumn[i].horizontalWeights=weights
-	return {"regionalEnvironment":regional_state,"bootstrap":sim.bootstrap_config.duplicate(true),"schemaVersion":1,"lifeProfileVersion":Life.PROFILE_VERSION,"archiveCandidates":archive_candidates(sim),"balance":balance_state,"foodWeb":{},"foodWebRevision":sim.ecology.FoodWeb.REVISION,"world":world,"life":life,"ecology":ecology_state,"territory":territory_state,"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(graph.get("social",sim.ecology.social.relations))},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
+	return {"cognition":sim.cognition.snapshot(sim.creatures),"regionalEnvironment":regional_state,"bootstrap":sim.bootstrap_config.duplicate(true),"schemaVersion":1,"lifeProfileVersion":Life.PROFILE_VERSION,"archiveCandidates":archive_candidates(sim),"balance":balance_state,"foodWeb":{},"foodWebRevision":sim.ecology.FoodWeb.REVISION,"world":world,"life":life,"ecology":ecology_state,"territory":territory_state,"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(graph.get("social",sim.ecology.social.relations))},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
 
 static func has_fields(data: Dictionary,fields: Array) -> bool:
 	for field in fields:
@@ -342,6 +342,7 @@ static func adopt(sim,candidate) -> void:
 		sim.set(field,candidate.get(field))
 	sim.life=candidate.life
 	sim.ecology=candidate.ecology
+	sim.cognition=candidate.cognition
 	sim.rng.state=candidate.rng.state
 	sim.population_managed=candidate.population_managed
 	sim.population_revision=candidate.population_revision
@@ -716,6 +717,8 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 	sim.ecology.hunt_targets.clear()
 	sim.ecology.pack_targets.clear()
 	sim.ecology.guard_targets.clear()
+	if not sim.cognition.restore(data.get("cognition"),sim.creatures,sim.elapsed):
+		return false
 	sim.world_ready=true
 	return true
 
