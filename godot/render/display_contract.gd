@@ -23,13 +23,24 @@ static func canvas_to_output(point:Vector2,output:Vector2) -> Vector2:
 	return fitted.position+point*fitted.size/WORLD_SIZE
 
 ## One shared geometry for drawing and hit testing; no world mutations.
-static func hud_rects(output:Vector2) -> Dictionary:
-	var fitted:=fit_rect(output)
+static func safe_canvas(output:Vector2,orientation:int=0) -> Rect2:
+	var oriented:=output if orientation==0 else Vector2(output.y,output.x)
+	var ratio:=fit_rect(oriented).size.x/WORLD_SIZE.x
+	var inset:=clampf(8.0/maxf(0.1,ratio),12.0,64.0)
+	return Rect2(Vector2(inset,inset),WORLD_SIZE-Vector2.ONE*inset*2.0)
+
+static func hud_rects(output:Vector2,orientation:int=0) -> Dictionary:
+	var oriented:=output if orientation==0 else Vector2(output.y,output.x)
+	var fitted:=fit_rect(oriented)
 	var ratio:=fitted.size.x/WORLD_SIZE.x
 	var small:=ratio>0.0 and ratio<0.75
-	if small:
-		return {"pair":Rect2(830,12,438,112),"reset":Rect2(980,132,288,96),"confirm":Rect2(120,435,1040,120),"modal":Rect2(80,130,1120,470)}
-	return {"pair":Rect2(940,0,340,76),"reset":Rect2(1100,76,180,64),"confirm":Rect2(290,350,700,70),"modal":Rect2(260,165,760,360)}
+	var safe:=safe_canvas(output,orientation)
+	var pair_size:=Vector2(438,112) if small else Vector2(340,76)
+	var reset_size:=Vector2(288,96) if small else Vector2(180,64)
+	var modal_size:=Vector2(minf(1120,safe.size.x),470) if small else Vector2(760,360)
+	var modal:=Rect2(safe.get_center()-modal_size*0.5,modal_size)
+	var confirm_size:=Vector2(modal.size.x-60,120 if small else 70)
+	return {"pair":Rect2(Vector2(safe.end.x-pair_size.x,safe.position.y),pair_size),"reset":Rect2(Vector2(safe.end.x-reset_size.x,safe.position.y+pair_size.y+8),reset_size),"confirm":Rect2(Vector2(modal.get_center().x-confirm_size.x*0.5,modal.end.y-confirm_size.y-16),confirm_size),"modal":modal}
 
 static func snapshot(window:Window) -> Dictionary:
 	var backend:=DisplayServer.get_name()

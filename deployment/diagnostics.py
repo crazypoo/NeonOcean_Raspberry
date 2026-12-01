@@ -23,13 +23,16 @@ def safe_display(value):
         result["backend"]=value["backend"]
     if value.get("aspectPolicy")=="fit":
         result["aspectPolicy"]="fit"
-    for key in ("headless","connected","settled"):
+    for key in ("headless","connected","settled","sessionAvailable"):
         if type(value.get(key)) is bool:
             result[key]=value[key]
     for key in ("dpi","revision","connectorCount"):
         n=value.get(key)
         if type(n) is int and 0<=n<=2147483647:
             result[key]=n
+    modes=value.get("activeModes")
+    if isinstance(modes,list):
+        result["activeModes"]=[p for p in modes[:8] if isinstance(p,list) and len(p)==2 and all(type(n) is int and 0<n<=16384 for n in p)]
     return result
 
 def safe_health(path,now=None):

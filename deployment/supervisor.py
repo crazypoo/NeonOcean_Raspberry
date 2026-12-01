@@ -10,7 +10,8 @@ import time
 from pathlib import Path
 from services.neonpack import atomic_json
 from .thermal import Thermal
-from .display_monitor import DisplayMonitor
+from .display_monitor import DisplayMonitor, Handover, session_summary
+from .display_probe import inventory, session_outputs, spi_inventory
 from services.display_settings import DisplaySettings
 from .memory_pressure import MemoryPressure, read_meminfo
 
@@ -121,6 +122,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
     update_requested=False
     switch_requested=False
     migration_requested=False
+    display_restart=None
     with tempfile.TemporaryDirectory(prefix="neonocean-",dir=env.get("XDG_RUNTIME_DIR") or None) as runtime:
         env["NEONOCEAN_RUNTIME_DIR"]=runtime
         command=[env.get("GODOT_BIN","godot"),"--path",str(repo/"godot")]
@@ -137,6 +139,11 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
             thermal=Thermal()
             memory=MemoryPressure()
             display=DisplayMonitor()
+            handover=Handover()
+            next_display=0.0
+            session_display={}
+            # Explicit opt-in only. A manually requested headless session is never reversed.
+            auto_display=env.get("NEONOCEAN_AUTO_DISPLAY_HANDOVER")=="1" and env.get("NEONOCEAN_MANUAL_HEADLESS")!="1"
             presentation=DisplaySettings(env["NEONOCEAN_GRAPHICS_ROOT"],runtime)
             next_thermal=0.0
             next_migration=started+300.0
@@ -156,8 +163,22 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                     next_thermal=time.monotonic()+2
                     atomic_json(Path(runtime)/"memory.json",memory.sample())
                     try:
-                        atomic_json(Path(runtime)/"display.json",display.sample())
+                        state_display=display.sample()
+                        if time.monotonic()>=next_display:
+                            next_display=time.monotonic()+5
+                            report=session_outputs(env)
+                            session_display=session_summary(report)
+                            if auto_display and time.monotonic()-started>=30 and not presentation.read()["pending"]:
+                                release=env.get("NEONOCEAN_RELEASE_ROOT")
+                                ready=env.get("NEONOCEAN_LAUNCH_READY")
+                                if not (release and (Path(release)/"trial.json").exists()) and (not ready or Path(ready).exists()) and health.exists() and time.time()-health.stat().st_mtime<5:
+                                    sample=json.loads(health.read_text())
+                                    if sample.get("saveErrors")==0 and sample.get("worldInitialized") is True:
+                                        display_restart=handover.sample(headless,inventory(),report,spi_inventory())
+                        atomic_json(Path(runtime)/"display.json",{**state_display,**session_display})
                         presentation.settle()
+                        if display_restart is not None:
+                            break
                     except (OSError,ValueError):
                         pass  # Display observation cannot terminate the ecology session.
                     if env.get("NEONOCEAN_PI_PROFILE")=="1":
@@ -227,7 +248,9 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                 except subprocess.TimeoutExpired:
                     radio.kill()
                     radio.wait()
-        if switch_requested:
+        if display_restart is not None:
+            result=(78 if display_restart else 79) if not result and Path(runtime,"save-ok").exists() else 1
+        elif switch_requested:
             if not result and Path(runtime,"save-ok").exists(): result=76
             else: result=1
         elif migration_requested:
@@ -253,6 +276,7 @@ def run(ble=False,headless=False,extra=()):
     with (master/"supervisor.lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         migration_attempted=set()
+        env["NEONOCEAN_MANUAL_HEADLESS"]="1" if headless else "0"
         while True:
             # Default off. Live maintenance requires a separate explicit opt-in.
             if env.get("NEONOCEAN_AUTO_MIGRATION")=="1":
@@ -270,6 +294,9 @@ def run(ble=False,headless=False,extra=()):
                 child["NEONOCEAN_ECOLOGY_ROOT"]=str(root/"ecology")
                 child["NEONOCEAN_OFFLINE_LIFE"]="0"
             result=_run_session(ble,headless,extra,child,worlds,active,migration_attempted)
+            if result in (78,79):
+                headless=result==78
+                continue
             if result==77:
                 # The next pass revalidates both snapshots under the master
                 # lock; activation epoch fences the disconnected mobile session.

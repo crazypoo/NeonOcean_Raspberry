@@ -66,6 +66,8 @@ SOFTWARE_STATUS="8d7e0052-6b5a-4c99-a110-4e454f4e0001"
 GRAPHICS_SERVICE="8d7e0060-6b5a-4c99-a110-4e454f4e0001"
 GRAPHICS_CONTROL="8d7e0061-6b5a-4c99-a110-4e454f4e0001"
 GRAPHICS_STATUS="8d7e0062-6b5a-4c99-a110-4e454f4e0001"
+DISPLAY_CONTROL="8d7e0063-6b5a-4c99-a110-4e454f4e0001"
+DISPLAY_STATUS="8d7e0064-6b5a-4c99-a110-4e454f4e0001"
 ECO_SERVICE="8d7e0070-6b5a-4c99-a110-4e454f4e0001"
 ECO_CONTROL="8d7e0071-6b5a-4c99-a110-4e454f4e0001"
 ECO_STATUS="8d7e0072-6b5a-4c99-a110-4e454f4e0001"
@@ -192,7 +194,8 @@ class Characteristic(Object):
                 raise InvalidArgs("invalid offset")
             return byte_array(data[offset:])
         if self.role in ("software_status","graphics_status","ecology_status"):
-            data={"software_status":self.app.software,"graphics_status":self.app.graphics,"ecology_status":self.app.ecology_settings}[self.role].status()
+            target={"software_status":self.app.software,"graphics_status":self.app.graphics,"ecology_status":self.app.ecology_settings}[self.role]
+            data=(target.presentation if self.uuid==DISPLAY_STATUS else target).status()
             offset=int(options.get("offset",0))
             if offset>len(data):
                 raise InvalidArgs("invalid offset")
@@ -233,7 +236,13 @@ class Characteristic(Object):
             return
         if self.role in ("graphics_control","ecology_control"):
             try:
-                (self.app.graphics if self.role=="graphics_control" else self.app.ecology_settings).write(raw)
+                target=self.app.graphics if self.role=="graphics_control" else self.app.ecology_settings
+                if self.uuid==DISPLAY_CONTROL:
+                    self.app.feeding.expire()
+                    if self.app.feeding.active is not None or (self.app.ota and (self.app.ota.future is not None or self.app.ota.state.get("phase") in (1,2,3,4))) or (self.app.scenes and self.app.scenes.transfer and self.app.scenes.clock()-self.app.scenes.transfer["last"]<=60):
+                        raise ValueError("busy")
+                    target=target.presentation
+                target.write(raw)
             except (ValueError,OSError) as exc:
                 raise NotPermitted(str(exc)) from exc
             return
@@ -375,6 +384,8 @@ class Application(dbus.service.Object):
             self.chars.extend([
                 Characteristic(self,0,GRAPHICS_CONTROL,["write","encrypt-write"],"graphics_control",service),
                 Characteristic(self,1,GRAPHICS_STATUS,["read","encrypt-read"],"graphics_status",service),
+                Characteristic(self,2,DISPLAY_CONTROL,["write","encrypt-write"],"graphics_control",service),
+                Characteristic(self,3,DISPLAY_STATUS,["read","encrypt-read"],"graphics_status",service),
             ])
 
         if self.ecology_settings:

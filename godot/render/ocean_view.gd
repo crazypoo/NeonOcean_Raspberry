@@ -482,7 +482,7 @@ func display_snapshot() -> Dictionary:
 	var state:=DisplayContract.snapshot(get_window())
 	var monitor:=read_small_json(runtime_dir.path_join("display.json"))
 	if int(monitor.get("version",0))==1:
-		for key in ["revision","connected","settled","connectorCount"]:
+		for key in ["revision","connected","settled","connectorCount","sessionAvailable","activeModes"]:
 			if monitor.has(key):
 				state[key]=monitor[key]
 	return state
@@ -552,7 +552,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		finish_async(true)
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and not pairing.is_empty():
 		var pos:=get_local_mouse_position()
-		var hud:=DisplayContract.hud_rects(Vector2(get_window().size))
+		var hud:=DisplayContract.hud_rects(Vector2(get_window().size),presentation_orientation)
 		if pairing.get("resetPending",false):
 			if hud.confirm.has_point(pos):
 				pairing_action("pair-reset")
@@ -567,7 +567,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var local_pos:=get_local_mouse_position()
-		if Rect2(Vector2.ZERO,SIZE).has_point(local_pos):
+		if sim.world_ready and Rect2(Vector2.ZERO,SIZE).has_point(local_pos):
 			sim.drop_food(observation.to_world(local_pos).x)
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
@@ -850,7 +850,10 @@ func _draw() -> void:
 	if not sim.world_ready and not pairing.get("open",false) and not pairing.get("resetPending",false):
 		var setup_font:=ThemeDB.fallback_font
 		var hint: String="Pair your phone to configure your ocean" if int(pairing.get("count",0))==0 else "Choose your ocean and confirm in NeonOcean App"
-		draw_string(setup_font,Vector2(100,340),hint,HORIZONTAL_ALIGNMENT_CENTER,1080,32,Color("#b5e8f5"))
+		var safe:=DisplayContract.safe_canvas(Vector2(get_window().size),presentation_orientation)
+		var panel:=Rect2(safe.position+Vector2(0,safe.size.y*0.32),Vector2(safe.size.x,safe.size.y*0.32))
+		draw_rect(panel,Color("#102331"))
+		hud_text(setup_font,hint,panel,40,Color("#b5e8f5"))
 	draw_pairing()
 	if debug_visible and get_window().size.x>800 and get_window().size.y>480:
 		draw_string(ThemeDB.fallback_font,Vector2(16,105),"Tick %.1f ms | Sim %.1f ms | Draw CPU %.1f ms | Lost %.1fs" % [float(render_world.tick_us)/1000.0,float(sim_frame_us)/1000.0,float(draw_us)/1000.0,dropped_sim_seconds],HORIZONTAL_ALIGNMENT_LEFT,-1,22,Color.WHITE)
@@ -866,7 +869,7 @@ func draw_pairing() -> void:
 	if pairing.is_empty():
 		return
 	var font:=ThemeDB.fallback_font
-	var hud:=DisplayContract.hud_rects(Vector2(get_window().size))
+	var hud:=DisplayContract.hud_rects(Vector2(get_window().size),presentation_orientation)
 	var pair_rect:Rect2=hud.pair
 	var reset_rect:Rect2=hud.reset
 	var modal:Rect2=hud.modal
