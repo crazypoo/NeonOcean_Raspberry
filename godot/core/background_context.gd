@@ -190,4 +190,4 @@ func maintain(seconds:float,allow_write:bool=true) -> void:
 			uncertain=true
 
 func summary() -> Dictionary:
-	return {"id":world_id,"role":role,"state":status,"reason":reason,"completedTicks":completed,"debtSeconds":debt,"pausedSeconds":paused_seconds,"cpuUs":cpu_us,"lifeClock":sim.life.clock,"elapsed":sim.elapsed,"population":sim.creatures.size(),"saveErrors":store.save_errors,"savedAt":store.last_saved,"durable":durable,"snapshotId":store.fenced_head,"steeringExperiment":sim.background_steering_interval>0,"steeringAudit":sim.background_steering_audit.duplicate(true),"backend":sim.native_backend}
+	return {"id":world_id,"role":role,"state":status,"reason":reason,"completedTicks":completed,"debtSeconds":debt,"pausedSeconds":paused_seconds,"cpuUs":cpu_us,"lifeClock":sim.life.clock,"elapsed":sim.elapsed,"population":sim.creatures.size(),"saveErrors":store.save_errors,"savedAt":store.last_saved,"durable":durable,"snapshotId":store.fenced_head,"retiring":retirement_pending and not durable and status!="unavailable","steeringExperiment":sim.background_steering_interval>0,"steeringAudit":sim.background_steering_audit.duplicate(true),"backend":sim.native_backend}

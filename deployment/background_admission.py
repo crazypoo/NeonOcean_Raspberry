@@ -159,5 +159,10 @@ def effective_rows(runtime,session,active,revision,now=None):
         if d.get("version")!=1 or d.get("session")!=session or d.get("active")!=active or d.get("revision")!=revision: return {}
         rows=d.get("rows")
         if not isinstance(rows,list) or len(rows)>1: return {}
-        return {r["id"]:r for r in rows if isinstance(r,dict) and isinstance(r.get("id"),str) and r.get("state") in ("background","sleeping","limited","unavailable")}
+        valid={}
+        for r in rows:
+            if not isinstance(r,dict) or not isinstance(r.get("id"),str) or r["id"]==active or r.get("state") not in ("background","sleeping","limited","unavailable"): return {}
+            if r.get("reason") not in (None,"","device_budget","ecology_fault","save_failed","snapshot_unavailable","status_stale","validation_required"): return {}
+            valid[r["id"]]=r
+        return valid
     except (OSError,ValueError,TypeError,AttributeError,KeyError): return {}

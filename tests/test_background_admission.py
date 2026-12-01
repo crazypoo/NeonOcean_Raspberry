@@ -89,3 +89,13 @@ class BackgroundCloseTests(unittest.TestCase):
                 worlds.state["worlds"]["b"]["backgroundPolicy"]="continue"
                 admission.publish()
                 self.assertEqual(set(admission.roots),{"a"})
+
+    def test_reject_active_and_unknown_status_in_background_health(self):
+        with tempfile.TemporaryDirectory() as root:
+            p=Path(root)/"background-health.json"
+            base={"version":1,"session":"a","active":"legacy","revision":3}
+            for row in ({"id":"legacy","state":"background"},{"id":"other","state":"limited","reason":"unknown"}):
+                atomic_json(p,dict(base,rows=[row]))
+                self.assertEqual(effective_rows(root,"a","legacy",3,p.stat().st_mtime),{})
+            atomic_json(p,dict(base,rows=[{"id":"other","state":"limited","reason":"device_budget","retiring":True}]))
+            self.assertTrue(effective_rows(root,"a","legacy",3,p.stat().st_mtime)["other"]["retiring"])

@@ -110,6 +110,8 @@ class Worlds:
         for key,row in d["worlds"].items():
             try:
                 snap=self.snapshot(key)
+                if key!=d["active"] and snap and snap.get("snapshotId")!=snap.get("headSnapshotId"):
+                    raise ValueError("inactive world head invalid")
                 cfg=snap.get("data",{}).get("bootstrap",{}).get("config") or row.get("config")
                 life=snap.get("data",{}).get("life",{})
                 rows.append({"id":key,"config":cfg,"population":len(snap["data"]["world"]["creatures"]) if snap else 0,"savedAt":snap.get("savedAt"),"mode":life.get("mode"),"timeScale":life.get("time_scale"),"state":"active" if key==d["active"] and snap else "paused" if snap else "creating"})
@@ -128,8 +130,14 @@ class Worlds:
                     row["backgroundV1"].update(state="limited",reason="device_budget")
             if row["state"]=="paused" and live:
                 state=live["state"]
-                if policy=="sleep" and state!="sleeping": state="limited"
+                if policy=="sleep" and state not in ("sleeping","unavailable"): state="limited"
                 row["backgroundV1"].update(state=state,reason=live.get("reason") or ("device_budget" if state=="limited" else None))
+                if state=="limited" and live.get("retiring") is True:
+                    row["backgroundV1"]["retiring"]=True
+                for field in ("population","snapshotId"):
+                    n=live.get(field)
+                    if type(n) is int and 0<=n<2**53:
+                        row["backgroundV1"]["livePopulation" if field=="population" else "snapshotId"]=n
                 for field in ("completedTicks","debtSeconds","pausedSeconds","cpuUs","lifeClock","elapsed","saveErrors"):
                     import math
                     n=live.get(field)
