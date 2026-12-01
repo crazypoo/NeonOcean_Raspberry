@@ -1,0 +1,24 @@
+extends SceneTree
+const Contract=preload("res://render/display_contract.gd")
+const Observation=preload("res://render/observation_window.gd")
+var failures:=0
+func check(condition:bool,label:String) -> void:
+	if not condition:
+		failures+=1
+		push_error(label)
+func _initialize() -> void:
+	var ocean=Observation.new()
+	check(ocean.configure(Vector2(800,400),2.0),"camera configuration")
+	var before:Rect2=ocean.bounds()
+	for size in [Vector2(480,320),Vector2(800,480),Vector2(1024,600),Vector2(1280,720),Vector2(1920,1080),Vector2(2560,1080),Vector2(1080,1920),Vector2(3840,2160)]:
+		var fit:Rect2=Contract.fit_rect(size)
+		check(is_equal_approx(fit.size.x/fit.size.y,1280.0/720.0),"aspect "+str(size))
+		check(Rect2(Vector2.ZERO,size).encloses(fit),"bounds "+str(size))
+		for p in [Vector2(0,0),Vector2(640,360),Vector2(1279,719)]:
+			var roundtrip:Vector2=Contract.output_to_canvas(Contract.canvas_to_output(p,size),size)
+			check(roundtrip.distance_to(p)<0.01,"roundtrip "+str(size))
+		check(Contract.output_to_canvas(Vector2(-1,-1),size)==Vector2(-1,-1),"outside rejection")
+		check(ocean.bounds()==before,"observation unchanged")
+	check(not Contract.fit_rect(Vector2.ZERO).has_area(),"invalid size")
+	print("DISPLAY geometry failures: ",failures)
+	quit(0 if failures==0 else 1)

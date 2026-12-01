@@ -1,0 +1,13 @@
+# NEON-DISPLAY-001–040 implementation ledger
+
+Base: 808dea9b276e207ac2f14a04561fad69d6acc074. First implementation batch; not hardware acceptance.
+
+- 001–002: engine display backend/session, reported screen/window pixels and DPI in displayV1 heartbeat. DRM connector/EDID and real Wayland/X11 validation still required.
+- 003–006: fixed logical world, existing independent observation window and internal render target; uniform fit geometry with eight-resolution fixture. Actual framebuffer/UI regression pending.
+- 007–009: DPI reported; safe areas, responsive fonts and physical touch remain open. Reject feeding clicks outside the logical ocean. Geometry conversion fixture is not a hardware touch test.
+- 010: additive versioned local health projection, not yet negotiated over BLE/Wi-Fi.
+- 011–020: existing fixed-aspect presentation and low internal render scale preserved; adaptive background/UI/rotation/4K screenshot tests still required.
+- 021–030: hotplug/headless transitions, rollback, persistent orientation, graphics V2 and iOS/SPI validation remain open. Graphics V1 is unchanged.
+- 031–040: eight synthetic size fixtures supplied. No real-device evidence or performance claims.
+
+Run: `godot --headless --path godot --script res://tests/display_contract_test.gd`. Real evidence must include connector and output mode, actual internal target, screenshots, touch, FPS and hotplug. Never infer physical pixels from a logical compositor window. No world, capacity, save or release-gate changes.
