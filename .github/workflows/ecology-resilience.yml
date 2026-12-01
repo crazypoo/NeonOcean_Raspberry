@@ -40,13 +40,17 @@ jobs:
           /tmp/godot/Godot_v4.3-stable_linux.x86_64 --headless --path godot --script res://tests/ecology_resilience_soak.gd -- --days=7 --scenario="$SCENARIO" --seed="$SEED" 2>&1 | tee resilience.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' resilience.log; then exit 1; fi
           grep -q 'ecology resilience invariants: PASS' resilience.log
+      - name: Record source SHA beside original logs
+        if: always() && steps.checkout.outcome == 'success'
+        run: |
+          cp "$RUNNER_TEMP/neon-ci-source-sha.txt" neon-ci-source-sha.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: resilience-${{ matrix.scenario }}-${{ matrix.seed }}
           path: |
             resilience.log
-            ${{ runner.temp }}/neon-ci-source-sha.txt
+            neon-ci-source-sha.txt
       - name: Summarize execution evidence
         if: always() && steps.checkout.outcome == 'success'
         uses: ./.github/actions/ci-evidence

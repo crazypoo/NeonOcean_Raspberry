@@ -43,6 +43,11 @@ jobs:
           LIFE_RATE: ${{ matrix.rate }}
         run: |
           python3 -m tools.life_soak --godot /tmp/neon-life-godot/Godot_v4.3-stable_linux.x86_64 --output /tmp/neon-life-smoke --hours 0.05 --restart-hours 0.025 --interval 5 --mode "$LIFE_MODE" --rate "$LIFE_RATE"
+      - name: Record source SHA beside original logs
+        if: always() && steps.checkout.outcome == 'success'
+        run: |
+          mkdir -p /tmp/neon-life-smoke
+          cp "$RUNNER_TEMP/neon-ci-source-sha.txt" /tmp/neon-life-smoke/neon-ci-source-sha.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -51,7 +56,7 @@ jobs:
             /tmp/neon-life-smoke/report.json
             /tmp/neon-life-smoke/samples.jsonl
             /tmp/neon-life-smoke/engine.log
-            ${{ runner.temp }}/neon-ci-source-sha.txt
+            /tmp/neon-life-smoke/neon-ci-source-sha.txt
           if-no-files-found: warn
       - name: Summarize execution evidence
         if: always() && steps.checkout.outcome == 'success'

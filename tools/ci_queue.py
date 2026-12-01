@@ -1,7 +1,6 @@
 """Read-only by default; explicit, guarded cancellation of superseded ordinary CI."""
 import argparse
 import json
-import os
 import subprocess
 import urllib.parse
 from pathlib import Path
@@ -9,6 +8,9 @@ from pathlib import Path
 ROUTINE = ("python-tests.yml", "godot-tests.yml", "native-motion.yml",
            "food-web-regression.yml", "ci-config.yml")
 REPO = "crazypoo/NeonOcean_Raspberry"
+PROTECTED = ("master-runtime-regression.yml", "ecobalance-soak.yml",
+             "ecology-resilience.yml", "life-soak.yml", "shared-poses-export.yml",
+             "software-release.yml", "software-test-release.yml")
 
 
 def api(path, method="GET"):
@@ -75,6 +77,9 @@ def main():
     counts = {}
     for status in ("queued", "in_progress"):
         counts[status] = api(f"repos/{repo}/actions/runs?status={status}&per_page=1")["total_count"]
+    protected_queue = {}
+    for workflow in PROTECTED:
+        protected_queue[workflow] = api(f"repos/{repo}/actions/workflows/{workflow}/runs?status=queued&per_page=1")["total_count"]
     candidates = []
     for workflow in ROUTINE:
         newest = next(list_runs(repo, workflow, limit=1), None)
@@ -84,6 +89,7 @@ def main():
             if eligible(run, head=head, keep=keep, newest_id=newest["id"], workflow=workflow):
                 candidates.append((workflow, newest["id"], run["id"]))
     print(json.dumps({"head": head, "counts": counts, "protected_ids": sorted(keep),
+                      "protected_workflow_queue": protected_queue,
                       "eligible": len(candidates), "apply": args.apply}, indent=2))
     for workflow, newest, run_id in candidates:
         print(f"{workflow}: {run_id}")
