@@ -200,6 +200,10 @@ func native_graph_checkpoint() -> Dictionary:
 	var roots:=graph_roots()
 	for key in roots:
 		if checkpoint.get(key)!=roots[key]:
+			if graph_kernel.has_method("graph_verify"):
+				graph_kernel.graph_verify()
+				push_error("native graph projection diverged")
+				return checkpoint
 			graph_kernel.graph_clear()
 			return {}
 	return checkpoint
@@ -989,6 +993,8 @@ func static_profile(spec: Dictionary) -> Dictionary:
 	return cached
 
 func tick(dt: float = STEP) -> void:
+	if graph_kernel!=null and graph_kernel.has_method("graph_faulted") and graph_kernel.graph_faulted():
+		return # do not advance a world with rejected graph writes
 	if not world_ready:
 		return
 	var started:=Time.get_ticks_usec()

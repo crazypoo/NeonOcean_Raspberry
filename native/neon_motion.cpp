@@ -33,7 +33,8 @@ class NeonMotionKernel : public RefCounted {
     GDCLASS(NeonMotionKernel,RefCounted)
     neon::Snapshot world;
     neon::NativeWorldState state_owner;
-    Dictionary graph_roots;
+    Dictionary graph_roots,graph_views;
+    bool graph_fault=false;
     Ref<RandomNumberGenerator> world_rng,life_rng;
     bool graph_ready=false;
     Dictionary auxiliary;
@@ -104,6 +105,8 @@ protected:
         ClassDB::bind_method(D_METHOD("graph_mutate","domain","container","operation","key","value"),&NeonMotionKernel::graph_mutate);
         ClassDB::bind_method(D_METHOD("graph_checkpoint"),&NeonMotionKernel::graph_checkpoint);
         ClassDB::bind_method(D_METHOD("graph_active"),&NeonMotionKernel::graph_active);
+        ClassDB::bind_method(D_METHOD("graph_faulted"),&NeonMotionKernel::graph_faulted);
+        ClassDB::bind_method(D_METHOD("graph_verify"),&NeonMotionKernel::graph_verify);
         ClassDB::bind_method(D_METHOD("aux_sync","opening"),&NeonMotionKernel::aux_sync);
         ClassDB::bind_method(D_METHOD("aux_commit","key","expected","value"),&NeonMotionKernel::aux_commit);
         ClassDB::bind_method(D_METHOD("aux_checkpoint"),&NeonMotionKernel::aux_checkpoint);
@@ -426,19 +429,23 @@ public:
         Dictionary row=graph.get("row",Dictionary());
         Array events=graph.get("events",Array());
         Dictionary event=graph.get("event",Dictionary());
-        if(graph_ready&&(!UtilityFunctions::is_same(graph_roots["lineage"],lineage)||!UtilityFunctions::is_same(graph_roots["events"],events)))return PackedFloat64Array();
+        Dictionary lineage_view=lineage;Array events_view=events;
+        if(graph_ready){
+            if(graph_fault||!UtilityFunctions::is_same(graph_views["lineage"],lineage)||!UtilityFunctions::is_same(graph_views["events"],events)||!graph_verify())return PackedFloat64Array();
+            lineage=graph_roots["lineage"];events=graph_roots["events"];
+        }
         if(!graph.has("lineage")||!graph.has("events")||lineage.size()>=4096||lineage.has(child)||String(row.get("uuid",String()))!=child||!row.has("parents")||!row.has("children")||!graph_event_valid(events,event,child,int64_t(graph.get("sequence",-1)),true))return PackedFloat64Array();
         Array parents=row["parents"];
         Array children=row["children"];
         if(parents.is_empty()||!children.is_empty()||parents.size()>2)return PackedFloat64Array();
         if(!event.is_empty()&&String(event.get("type",String()))!="creature.life.birth")return PackedFloat64Array();
-        Dictionary reservation=graph.get("reservation",Dictionary());
+        Dictionary reservation=graph.get("reservation",Dictionary()),reservation_view=reservation;
         int64_t count=0;
         if(!reservation.is_empty()){
             if(!graph_ready||!graph_roots.has("broods"))return PackedFloat64Array();
-            Array broods=graph_roots["broods"];
+            Array broods=graph_views["broods"],owned=graph_roots["broods"];
             bool found=false;
-            for(int i=0;i<broods.size();++i)if(UtilityFunctions::is_same(broods[i],reservation)){found=true;break;}
+            for(int i=0;i<broods.size();++i)if(UtilityFunctions::is_same(broods[i],reservation)){reservation=owned[i];found=true;break;}
             Variant raw=reservation.get("count",Variant());
             if(!found||(raw.get_type()!=Variant::INT&&raw.get_type()!=Variant::FLOAT))return PackedFloat64Array();
             const double amount=raw;
@@ -467,6 +474,12 @@ public:
         lineage[child]=new_row;
         if(count>0)reservation["count"]=count-1;
         graph_append(events,event);
+        if(graph_ready){
+            for(int i=0;i<keys.size();++i){Variant key=keys[i];lineage_view[key]=detached(staged[key]);}
+            lineage_view[child]=new_row.duplicate(true);
+            if(count>0)reservation_view["count"]=count-1;
+            graph_append(events_view,event);
+        }
         if(graph_ready)state_owner.journal.mark(neon::WorldJournal::Graph,(event.is_empty()?1:3)|(count>0?8:0));
         return out;
     }
@@ -476,7 +489,11 @@ public:
         if(opening.size()!=6||ledger.size()!=17||!graph.has("lineage")||!graph.has("events")||!graph.has("detritus"))return out;
         Dictionary lineage=graph["lineage"],patch=graph.get("row",Dictionary()),event=graph.get("event",Dictionary());
         Array events=graph["events"],detritus=graph["detritus"];
-        if(graph_ready&&(!UtilityFunctions::is_same(graph_roots["lineage"],lineage)||!UtilityFunctions::is_same(graph_roots["events"],events)||!UtilityFunctions::is_same(graph_roots["detritus"],detritus)))return out;
+        Dictionary lineage_view=lineage;Array events_view=events,detritus_view=detritus;
+        if(graph_ready){
+            if(graph_fault||!UtilityFunctions::is_same(graph_views["lineage"],lineage)||!UtilityFunctions::is_same(graph_views["events"],events)||!UtilityFunctions::is_same(graph_views["detritus"],detritus)||!graph_verify())return out;
+            lineage=graph_roots["lineage"];events=graph_roots["events"];detritus=graph_roots["detritus"];
+        }
         if(!lineage.has(id)||!graph_event_valid(events,event,id,int64_t(graph.get("sequence",-1)),false)||String(event.get("type",String()))!="creature.life.death")return out;
         Dictionary previous=lineage[id];
         if(previous.get("death_at",Variant()).get_type()!=Variant::NIL||patch.get("death_at",Variant()).get_type()==Variant::NIL||String(patch.get("uuid",String()))!=id)return out;
@@ -490,8 +507,10 @@ public:
         if(receipt.retained>0){
             Dictionary carcass;carcass["pos"]=Vector2(std::clamp(double(pos.x),12.0,1268.0),std::clamp(double(pos.y),35.0,690.0));
             carcass["amount"]=receipt.retained;carcass["kind"]="carcass";detritus.append(carcass);
+            if(graph_ready)detritus_view.append(carcass.duplicate(true));
         }
         lineage[id]=closed;graph_append(events,event);
+        if(graph_ready){lineage_view[id]=closed.duplicate(true);graph_append(events_view,event);}
         if(graph_ready)state_owner.journal.mark(neon::WorldJournal::Graph,3|(receipt.retained>0?512:0));
         PackedFloat64Array counters,water_rows;
         counters.resize(17);std::copy(material.values.begin(),material.values.end(),counters.ptrw());
@@ -648,6 +667,13 @@ public:
         return out;
     }
     bool graph_active()const{return graph_ready;}
+    bool graph_faulted()const{return graph_fault;}
+    bool graph_verify(){
+        if(!graph_ready)return true;
+        Array keys=graph_roots.keys();
+        for(int i=0;i<keys.size();++i){Variant k=keys[i];if(!graph_views.has(k)||graph_roots[k]!=graph_views[k]){graph_fault=true;return false;}}
+        return !graph_fault;
+    }
     static bool aux_valid(const String &key,const Variant &value){
         if(key=="event"||key=="recovery_kind"){
             if(value.get_type()!=Variant::STRING)return false;
@@ -685,12 +711,12 @@ public:
     Dictionary aux_checkpoint()const{return auxiliary_ready?auxiliary.duplicate(true):Dictionary();}
     double oxygen_account_commit(double expected,double delta,const String &reason,double opening){
         if(!graph_ready||!graph_roots.has("oxygenFlow")||!state_owner.environment.ready||state_owner.environment.values[0]!=expected||!std::isfinite(delta)||!std::isfinite(opening)||opening<0||reason=="opening")return std::numeric_limits<double>::quiet_NaN();
-        Dictionary flow=graph_roots["oxygenFlow"];
-        if(!flow.has(reason)||double(flow[reason])!=opening)return std::numeric_limits<double>::quiet_NaN();
+        Dictionary flow=graph_roots["oxygenFlow"],view=graph_views["oxygenFlow"];
+        if(graph_fault||!flow.has(reason)||!view.has(reason)||double(view[reason])!=opening||double(flow[reason])!=opening)return std::numeric_limits<double>::quiet_NaN();
         const double after=std::clamp(expected+delta,0.0,100.0),closing=opening+std::abs(after-expected);
         if(!std::isfinite(closing))return std::numeric_limits<double>::quiet_NaN();
         if(after!=expected){
-            state_owner.environment.values[0]=after;flow[reason]=closing;
+            state_owner.environment.values[0]=after;flow[reason]=closing;view[reason]=closing;
             neon::WorldJournal::Masks m{};m[neon::WorldJournal::Environment]=1;m[neon::WorldJournal::Graph]=1u<<13;state_owner.journal.mark(m);
         }
         return after;
@@ -714,55 +740,75 @@ public:
     }
     bool graph_bind(const Dictionary &roots,const Ref<RandomNumberGenerator> &world_random,const Ref<RandomNumberGenerator> &life_random){
         if(world_random.is_null()||life_random.is_null()||!graph_roots_valid(roots))return false;
-        // Shallow root map owns the same live container handles. No second graph.
-        graph_roots=roots.duplicate(false);world_rng=world_random;life_rng=life_random;graph_ready=true;
+        // Native-private authoritative graph. The existing script containers
+        // are detached compatibility projections, not authoritative aliases.
+        graph_roots=roots.duplicate(true);graph_views=roots.duplicate(false);
+        world_rng=world_random;life_rng=life_random;graph_ready=true;graph_fault=false;
         state_owner.journal.mark(neon::WorldJournal::Graph,0x7fff);return true;
     }
     void graph_clear(){
         if(graph_ready)state_owner.journal.mark(neon::WorldJournal::Graph,0x7fff);
-        graph_ready=false;graph_roots.clear();world_rng.unref();life_rng.unref();
+        graph_ready=false;graph_fault=false;graph_roots.clear();graph_views.clear();auxiliary_ready=false;world_rng.unref();life_rng.unref();
     }
     // Internal rule-layer commands address the bound graph or one of its
     // nested rows. The rule layer chooses values; this gateway writes them.
-    static bool graph_contains(const Variant &root,const Variant &target,int depth=0){
-        if(UtilityFunctions::is_same(root,target))return true;
+    static Variant detached(const Variant &value){
+        if(value.get_type()==Variant::DICTIONARY){Dictionary d=value;return d.duplicate(true);}
+        if(value.get_type()==Variant::ARRAY){Array a=value;return a.duplicate(true);}
+        return value;
+    }
+    // Resolve the existing projection handle to the corresponding private
+    // container. No periodic deep comparison of the entire graph.
+    static bool graph_target(const Variant &view,const Variant &owner,const Variant &target,Variant &result,int depth=0){
+        if(view.get_type()!=owner.get_type())return false;
+        if(UtilityFunctions::is_same(view,target)){result=owner;return true;}
         if(depth>=3)return false;
-        if(root.get_type()==Variant::DICTIONARY){
-            Dictionary d=root;
+        if(view.get_type()==Variant::DICTIONARY){
+            Dictionary v=view,o=owner;
             if(target.get_type()==Variant::DICTIONARY){
                 Dictionary row=target;
-                if(row.has("uuid")&&d.has(row["uuid"])&&UtilityFunctions::is_same(d[row["uuid"]],target))return true;
+                if(row.has("uuid")&&v.has(row["uuid"])&&o.has(row["uuid"])&&UtilityFunctions::is_same(v[row["uuid"]],target)){result=o[row["uuid"]];return true;}
             }
-            Array keys=d.keys();
-            for(int i=0;i<keys.size();++i){Variant child=d[keys[i]];if((child.get_type()==Variant::DICTIONARY||child.get_type()==Variant::ARRAY)&&graph_contains(child,target,depth+1))return true;}
-        }else if(root.get_type()==Variant::ARRAY){
-            Array a=root;
-            for(int i=0;i<a.size();++i){Variant child=a[i];if((child.get_type()==Variant::DICTIONARY||child.get_type()==Variant::ARRAY)&&graph_contains(child,target,depth+1))return true;}
+            Array keys=v.keys();
+            for(int i=0;i<keys.size();++i){
+                Variant k=keys[i],child=v[k];
+                if(o.has(k)&&(child.get_type()==Variant::DICTIONARY||child.get_type()==Variant::ARRAY)&&graph_target(child,o[k],target,result,depth+1))return true;
+            }
+        }else if(view.get_type()==Variant::ARRAY){
+            Array v=view,o=owner;if(v.size()!=o.size())return false;
+            for(int i=0;i<v.size();++i){Variant child=v[i];if((child.get_type()==Variant::DICTIONARY||child.get_type()==Variant::ARRAY)&&graph_target(child,o[i],target,result,depth+1))return true;}
         }
         return false;
     }
     bool graph_mutate(const String &domain,const Variant &container,int operation,const Variant &key,const Variant &value){
-        const int slot=graph_domain(domain);
-        if(!graph_ready||slot<0||!graph_roots.has(domain)||!graph_contains(graph_roots[domain],container))return false;
-        if(container.get_type()==Variant::DICTIONARY){
-            Dictionary target=container;
-            if(operation==0){if(target.has(key)&&target[key]==value)return true;target[key]=value;}
-            else if(operation==1){if(!target.has(key))return true;target.erase(key);}
-            else if(operation==6){if(value.get_type()!=Variant::DICTIONARY)return false;Dictionary changes=value;target.merge(changes,true);}
-            else if(operation==7){if(target.is_empty())return true;target.clear();}
-            else return false;
-        }else if(container.get_type()==Variant::ARRAY){
-            Array target=container;
-            if(operation==2){target.append(value);}
-            else if(operation==3){target.erase(value);}
-            else if(operation==4){int64_t index=key;if(index<0||index>=target.size())return false;target.remove_at(index);}
-            else if(operation==7){if(target.is_empty())return true;target.clear();}
+        const int slot=graph_domain(domain);Variant canonical;
+        if(!graph_ready||graph_fault||slot<0||!graph_roots.has(domain)||!graph_target(graph_views[domain],graph_roots[domain],container,canonical)){if(graph_ready)graph_fault=true;return false;}
+        if(container.get_type()==Variant::DICTIONARY&&canonical.get_type()==Variant::DICTIONARY){
+            Dictionary v=container,o=canonical;
+            if(operation==0||operation==1){
+                if(v.has(key)!=o.has(key)||(v.has(key)&&v[key]!=o[key])){graph_fault=true;return false;}
+                if(operation==0){if(o.has(key)&&o[key]==value)return true;o[key]=detached(value);v[key]=value;}
+                else {if(!o.has(key))return true;o.erase(key);v.erase(key);}
+            }else if(operation==6){
+                if(value.get_type()!=Variant::DICTIONARY||v!=o){graph_fault=true;return false;}
+                Dictionary changes=value,owned=changes.duplicate(true);o.merge(owned,true);v.merge(changes,true);
+            }else if(operation==7){
+                if(v!=o){graph_fault=true;return false;}if(o.is_empty())return true;o.clear();v.clear();
+            }else {graph_fault=true;return false;}
+        }else if(container.get_type()==Variant::ARRAY&&canonical.get_type()==Variant::ARRAY){
+            Array v=container,o=canonical;
+            if(v!=o){graph_fault=true;return false;}
+            if(operation==2){o.append(detached(value));v.append(value);}
+            else if(operation==3){o.erase(value);v.erase(value);}
+            else if(operation==4){int64_t i=key;if(i<0||i>=o.size()){graph_fault=true;return false;}o.remove_at(i);v.remove_at(i);}
+            else if(operation==7){if(o.is_empty())return true;o.clear();v.clear();}
             else if(operation==5){
-                if(value.get_type()!=Variant::ARRAY)return false;
-                Array source=value;if(target==source)return true;Array copied=source.duplicate(false);
-                target.clear();target.append_array(copied);
-            }else return false;
-        }else return false;
+                if(value.get_type()!=Variant::ARRAY){graph_fault=true;return false;}
+                Array source=value;if(o==source)return true;
+                Array projected=source.duplicate(false),owned=source.duplicate(true);
+                o.clear();o.append_array(owned);v.clear();v.append_array(projected);
+            }else {graph_fault=true;return false;}
+        }else {graph_fault=true;return false;}
         state_owner.journal.mark(neon::WorldJournal::Graph,uint32_t(1)<<slot);return true;
     }
     Dictionary graph_checkpoint()const{

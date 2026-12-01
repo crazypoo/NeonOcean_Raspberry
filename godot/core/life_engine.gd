@@ -831,6 +831,9 @@ func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0) -> 
 	var event:=prepare_event("creature.life.death",c,"RIP",{"cause":cause})
 	var body:=maxf(0.0,Balance.structural_mass(c)-clampf(captured_mass,0.0,Balance.structural_mass(c))) if mode=="natural" else 0.0
 	var full:bool=sim.ecology.balance.native_death_graph(sim,c,body,mode!="natural",row,event)
+	if not full and graph_kernel!=null and graph_kernel.has_method("graph_faulted") and graph_kernel.graph_faulted():
+		push_error("native death graph transaction rejected")
+		return
 	deaths+=1
 	sim.ecology.balance.body_shadow.add("deaths",Balance.structural_mass(c))
 	if full:

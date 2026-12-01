@@ -1,9 +1,12 @@
 extends RefCounted
-## Existing graph containers are the canonical handles. Native writes mutate
-## those handles in place. Reference fallback keeps the same semantics.
+## Native owner commits private records, then publishes detached read views.
+## Reference writes are available only without an active native graph.
 static func apply(kernel,domain:String,container:Variant,op:int,key:Variant=null,value:Variant=null) -> void:
 	if kernel!=null and kernel.has_method("graph_mutate"):
 		if kernel.graph_mutate(domain,container,op,key,value):
+			return
+		if kernel.has_method("graph_active") and kernel.graph_active():
+			push_error("native graph write rejected: "+domain)
 			return
 		kernel.graph_clear()
 	match op:
