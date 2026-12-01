@@ -54,3 +54,38 @@ class BackgroundCloseTests(unittest.TestCase):
             self.assertTrue(admission.verify_closed())
             admission.opening["a"]=6
             self.assertFalse(admission.verify_closed())
+
+    def test_late_admission_holds_single_lock(self):
+        from contextlib import nullcontext
+        from unittest.mock import patch
+        from deployment.background_admission import BackgroundAdmission
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            class Worlds:
+                def __init__(self):
+                    self.root=root
+                    self.state={"active":"legacy","revision":1,"pending":None,"worlds":{"legacy":{},"a":{"backgroundPolicy":"sleep"},"b":{"backgroundPolicy":"sleep"}}}
+                def locked(self): return nullcontext()
+                def read(self): return self.state
+                def world_root(self,key): return root/key
+                def snapshot(self,key): return {"snapshotId":5,"headSnapshotId":5}
+            worlds=Worlds()
+            for key in ("a","b"):
+                (root/key).mkdir()
+                (root/key/"world.sqlite3").touch()
+            env={"NEONOCEAN_BACKGROUND_EXPERIMENT":"1","NEONOCEAN_OTA_ROOT":str(root/"ota")}
+            admission=BackgroundAdmission(worlds,"legacy",env,root)
+            self.addCleanup(admission.close)
+            with patch("deployment.background_admission.read_meminfo",return_value={"MemAvailable":1024*1024}),patch("deployment.background_admission.shutil.disk_usage") as disk:
+                disk.return_value.free=1024*1024*1024
+                admission.acquire()
+                self.assertEqual(env["NEONOCEAN_BACKGROUND_SESSION"],admission.session)
+                self.assertEqual(admission.roots,{})
+                worlds.state["worlds"]["a"]["backgroundPolicy"]="continue"
+                worlds.state["revision"]+=1
+                admission.publish()
+                self.assertEqual(set(admission.roots),{"a"})
+                self.assertTrue(locked_world(root/"a"))
+                worlds.state["worlds"]["b"]["backgroundPolicy"]="continue"
+                admission.publish()
+                self.assertEqual(set(admission.roots),{"a"})

@@ -19,6 +19,36 @@ var failure:Dictionary={}
 var next_save_status:int=0
 var last_advance:Dictionary={}
 var expected_ids:PackedStringArray=[]
+var bound_roots:Dictionary={}
+
+func accept_plan(raw:Dictionary) -> bool:
+	if raw.is_empty() or not raw.get("rows") is Array or raw.rows.size()>1:
+		return false
+	var rev:Variant=raw.get("revision")
+	if not (rev is int or rev is float) or not is_finite(float(rev)) or rev!=int(rev) or rev<maxi(0,revision) or rev>=2147483647:
+		return false
+	var ids:PackedStringArray=[]
+	var roots:Dictionary={}
+	for row in raw.rows:
+		if not row is Dictionary or not row.get("id") is String or row.id==active or ids.has(row.id) or not row.get("roots") is Dictionary or row.get("policy") not in ["continue","sleep"]:
+			return false
+		if row.id!="legacy" and (row.id.length()!=36 or row.id.contains("/") or row.id.contains("..")):
+			return false
+		for key in ["world","scene","ecology","ota"]:
+			if not row.roots.get(key) is String or not row.roots[key].is_absolute_path():
+				return false
+		if bound_roots.has(row.id) and bound_roots[row.id]!=row.roots:
+			return false
+		ids.append(row.id)
+		roots[row.id]=row.roots.duplicate(true)
+	# Admission is monotonic within a single supervisor session. No lock
+	# release/reuse or second background world until a full session close.
+	for id in expected_ids:
+		if not ids.has(id): return false
+	expected_ids=ids
+	bound_roots=roots
+	revision=int(rev)
+	return true
 
 func start(folder:String) -> void:
 	session=OS.get_environment("NEONOCEAN_BACKGROUND_SESSION") if OS.get_environment("NEONOCEAN_BACKGROUND_EXPERIMENT")=="1" else ""
@@ -46,16 +76,9 @@ func update_plan(eligible:bool,io_idle:bool) -> void:
 	pressure=raw.is_empty() or raw.get("pressure",true)!=false
 	if raw.is_empty():
 		return
-	var ids:Dictionary={}
-	for row in raw.rows:
-		if not row is Dictionary or not row.get("id") is String or not expected_ids.has(row.id) or ids.has(row.id) or not row.get("roots") is Dictionary or row.get("policy") not in ["continue","sleep"]:
-			pressure=true
-			return
-		ids[row.id]=true
-	if ids.size()!=expected_ids.size() or int(raw.get("revision",-1))<revision:
+	if not accept_plan(raw):
 		pressure=true
 		return
-	revision=int(raw.get("revision",-1))
 	for row in raw.rows:
 		if not row is Dictionary or not row.get("id") is String or row.id==active or not expected_ids.has(row.id) or not row.get("roots") is Dictionary:
 			continue
@@ -173,6 +196,11 @@ func publish() -> void:
 func close() -> bool:
 	if session.is_empty():
 		return true
+	# The supervisor may have admitted a new untouched world just before stop.
+	# Never open it during close; include it in the exact receipt instead.
+	var final_plan:=plan()
+	if not final_plan.is_empty() and not accept_plan(final_plan):
+		return false
 	var ok:=true
 	var rows:Array=[]
 	for id in expected_ids:

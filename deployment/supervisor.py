@@ -137,6 +137,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
             except (OSError,ValueError,sqlite3.Error):
                 background.close()
                 background.roots.clear()
+                background.enabled=False
                 env.pop("NEONOCEAN_BACKGROUND_SESSION",None)
                 env.pop("NEONOCEAN_BACKGROUND_IDS",None)
             engine=subprocess.Popen(command,cwd=repo,env=env)

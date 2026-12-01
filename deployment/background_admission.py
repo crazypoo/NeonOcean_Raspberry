@@ -35,12 +35,21 @@ class BackgroundAdmission:
         self.enabled=worlds is not None and background_enabled(env)
         self.pressure=False
         self.recovery=0
+        self.next_admit=0.0
 
     def acquire(self):
         if not self.enabled: return
+        # Advertise the same session to both children, even with zero admitted worlds.
+        self.env["NEONOCEAN_BACKGROUND_SESSION"]=self.session
+        self._reserve()
+        self.env["NEONOCEAN_BACKGROUND_IDS"]=",".join(sorted(self.roots))
+        self.publish(allow_admit=False)
+
+    def _reserve(self):
+        if not self.enabled or self.roots or self.pressure: return
         with self.worlds.locked():
             state=self.worlds.read()
-            if state["active"]!=self.active or state.get("pending"): return
+            if state["active"]!=self.active or state.get("pending") or (state.get("last") or {}).get("state")=="activating": return
             mem=read_meminfo()
             if mem.get("MemAvailable",0)<512*1024 or shutil.disk_usage(self.worlds.root).free<256*1024*1024: return
             # Conservative development cap: one additional context, even on larger boards.
@@ -68,13 +77,9 @@ class BackgroundAdmission:
                     break
                 except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
                     if handle: handle.close()
-        if self.roots:
-            self.env["NEONOCEAN_BACKGROUND_IDS"]=",".join(sorted(self.roots))
-            self.env["NEONOCEAN_BACKGROUND_SESSION"]=self.session
-            self.publish()
 
-    def publish(self):
-        if not self.roots: return
+    def publish(self,allow_admit=True):
+        if not self.enabled: return
         state=self.worlds.read()
         mem=read_meminfo()
         allowed=(state["active"]==self.active and not state.get("pending")
@@ -92,6 +97,11 @@ class BackgroundAdmission:
         else:
             self.recovery=0
         pressure=self.pressure
+        if allow_admit and allowed and not pressure and not self.roots and time.monotonic()>=self.next_admit:
+            self.next_admit=time.monotonic()+5
+            self._reserve()
+            state=self.worlds.read()
+            allowed=(state["active"]==self.active and not state.get("pending") and (state.get("last") or {}).get("state")!="activating")
         rows=[{"id":key,"roots":roots,"policy":state["worlds"].get(key,{}).get("backgroundPolicy","sleep") if allowed and key in state["worlds"] else "sleep"} for key,roots in self.roots.items()]
         atomic_json(self.runtime/"background-plan.json",{"version":1,"session":self.session,"active":self.active,"revision":state["revision"],"pressure":pressure,"rows":rows})
 
