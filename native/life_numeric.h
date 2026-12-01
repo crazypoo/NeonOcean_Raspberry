@@ -1,4 +1,5 @@
 #pragma once
+#include "capacity_limits.h"
 #include <algorithm>
 #include <cmath>
 namespace neon {
@@ -43,7 +44,7 @@ inline TerritoryResult territory_duel(double score_a,double score_b,double energ
     return {winner,std::max(0.0,energy_a-8.0),std::max(0.0,energy_b-8.0),std::min(100.0,stress_a+8.0),std::min(100.0,stress_b+8.0),std::max(std::min(1.0,health),health-5.0)};
 }
 inline bool birth_funding(const double *rows,int n,double mass,double *debits){
-    if(n<0||n>100||!std::isfinite(mass)||mass<=0)return false;
+    if(n<0||n>capacity||!std::isfinite(mass)||mass<=0)return false;
     double available=0.0;
     for(int i=0;i<n;++i){
         const double reserve=rows[i*2],tissue=rows[i*2+1];

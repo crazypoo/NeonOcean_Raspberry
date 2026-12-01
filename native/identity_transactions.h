@@ -1,4 +1,5 @@
 #pragma once
+#include "capacity_limits.h"
 #include <map>
 #include <set>
 #include <string>
@@ -11,14 +12,14 @@ struct IdentityTransactions {
     bool members_ready=false,owners_ready=false;
     static bool valid_id(const std::string &id){return !id.empty()&&id.size()<=128;}
     bool sync_members(const std::string *ids,int n){
-        if(n<0||n>100)return false;
+        if(n<0||n>capacity)return false;
         std::set<std::string> next;
         for(int i=0;i<n;++i)if(!valid_id(ids[i])||!next.insert(ids[i]).second)return false;
         members.swap(next);members_ready=true;return true;
     }
     bool member_commit(const std::string &id,bool add){
         if(!members_ready||!valid_id(id))return false;
-        if(add){if(members.size()>=100)return false;return members.insert(id).second;}
+        if(add){if(members.size()>=capacity)return false;return members.insert(id).second;}
         return members.erase(id)==1;
     }
     bool sync_owners(const std::string *sites,const std::string *opening,int n){

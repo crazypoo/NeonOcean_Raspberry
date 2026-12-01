@@ -1,6 +1,7 @@
 extends RefCounted
 ## JSON-safe explicit snapshot. Vector2 encoded as tagged arrays; RNG state as decimal string.
 const Life=preload("res://core/life_engine.gd")
+const Capacity=preload("res://core/capacity_contract.gd")
 const Vitals=preload("res://core/vital_state.gd")
 const Health=preload("res://core/health_history.gd")
 const Geometry=preload("res://render/creature_geometry.gd")
@@ -389,7 +390,7 @@ static func validate_life_extensions(row:Dictionary) -> bool:
 	return true
 
 static func validate_runtime_fields(w:Dictionary,l:Dictionary,e:Dictionary) -> bool:
-	if not l.mode in ["view","pet","natural"] or not w.foods is Array or w.foods.size()>180:
+	if not l.mode in ["view","pet","natural"] or not w.foods is Array or w.foods.size()>Capacity.RELEASE_FOOD:
 		return false
 	for name in ["oxygen","quality","nutrients"]:
 		if not finite_range(e.get(name),0.0,100.0):
@@ -400,7 +401,7 @@ static func validate_runtime_fields(w:Dictionary,l:Dictionary,e:Dictionary) -> b
 	var favorite_count:=0
 	for row in l.lineage.values():
 		favorite_count+=int(bool(row.get("favorite",false)))
-	if favorite_count>100:
+	if favorite_count>Capacity.FAVORITES:
 		return false
 	var ids:Dictionary={}
 	for c in w.creatures:
@@ -431,11 +432,11 @@ static func validate_runtime_fields(w:Dictionary,l:Dictionary,e:Dictionary) -> b
 			return false
 	var reserved:int=0
 	for pair in l.pairs:
-		if not pair is Dictionary or not pair.get("a") is String or not pair.get("b") is String or pair.a==pair.b or not l.lineage.has(pair.a) or not l.lineage.has(pair.b) or not finite_range(pair.get("count"),1.0,100.0) or pair.count!=int(pair.count):
+		if not pair is Dictionary or not pair.get("a") is String or not pair.get("b") is String or pair.a==pair.b or not l.lineage.has(pair.a) or not l.lineage.has(pair.b) or not finite_range(pair.get("count"),1.0,Capacity.RELEASE_RESIDENTS) or pair.count!=int(pair.count):
 			return false
 		reserved+=int(pair.count)
 	for brood in l.broods:
-		if not brood is Dictionary or not brood.get("parents") is Array or brood.parents.is_empty() or not brood.get("spec") is Dictionary or not decode(brood.get("pos")) is Vector2 or not finite_range(brood.get("count"),1.0,100.0) or brood.count!=int(brood.count):
+		if not brood is Dictionary or not brood.get("parents") is Array or brood.parents.is_empty() or not brood.get("spec") is Dictionary or not decode(brood.get("pos")) is Vector2 or not finite_range(brood.get("count"),1.0,Capacity.RELEASE_RESIDENTS) or brood.count!=int(brood.count):
 			return false
 		if brood.has("incubator"):
 			var builtin_handoff:bool=brood.spec.get("id")=="emperor_penguin" and brood.get("nursery")=="ice"
@@ -449,7 +450,7 @@ static func validate_runtime_fields(w:Dictionary,l:Dictionary,e:Dictionary) -> b
 			if not uid is String or not l.lineage.has(uid):
 				return false
 		reserved+=int(brood.count)
-	return w.creatures.size()+reserved<=100 and l.lineage.size()+reserved<=4096
+	return w.creatures.size()+reserved<=Capacity.RELEASE_RESIDENTS and l.lineage.size()+reserved<=Capacity.LINEAGE
 
 static func restore_in_place(sim,data: Dictionary) -> bool:
 	if data.get("schemaVersion")!=1:
@@ -471,7 +472,7 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 	var t: Dictionary=data.territory
 	if not has_fields(w,WORLD_FIELDS+["rng"]) or not has_fields(l,LIFE_FIELDS+["rng"]) or not has_fields(e,ECO_FIELDS) or not has_fields(t,TERRITORY_FIELDS) or not data.social.get("relations") is Dictionary:
 		return false
-	if not w.creatures is Array or w.creatures.size()>100 or not l.lineage is Dictionary or l.lineage.size()>4096:
+	if not w.creatures is Array or w.creatures.size()>Capacity.RELEASE_RESIDENTS or not l.lineage is Dictionary or l.lineage.size()>Capacity.LINEAGE:
 		return false
 	if not w.rng is String or not l.rng is String or not w.rng.is_valid_int() or not l.rng.is_valid_int() or str(int(w.rng))!=w.rng or str(int(l.rng))!=l.rng:
 		return false

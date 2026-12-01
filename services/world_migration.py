@@ -4,6 +4,7 @@ Both engines and supervisor must be stopped. SQLite rollback-journal super-journ
 commits both world databases atomically on one filesystem. Optional seasonal
 scheduling uses the same quiescent transaction and a durable arrival fence.
 """
+from . import capacity_contract as capacity
 import argparse
 import fcntl
 import hashlib
@@ -89,7 +90,7 @@ def eligible(a,b,uid,source_id=None,target_id=None):
     if sid in a["world"].get("installed_specs",{}) or sid in b["world"].get("installed_specs",{}):
         raise ValueError("custom resource overrides unsupported")
     reserved=sum(p["count"] for p in b["life"]["pairs"]+b["life"]["broods"])
-    if len(b["world"]["creatures"])+reserved>=100 or len(b["life"]["lineage"])+reserved+(0 if returning else 1)>4096:
+    if len(b["world"]["creatures"])+reserved>=capacity.RELEASE_RESIDENTS or len(b["life"]["lineage"])+reserved+(0 if returning else 1)>capacity.LINEAGE:
         raise ValueError("destination capacity")
     if int(b["world"]["next_id"])>=2147483646:
         raise ValueError("destination id exhausted")

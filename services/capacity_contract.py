@@ -1,0 +1,13 @@
+"""Release capacity bounds, intentionally independent of numerical kernel ceiling."""
+REVISION = 1
+RELEASE_RESIDENTS = 100
+RELEASE_FOOD = 180
+LINEAGE = 4096
+FAVORITES = 100
+SUGGESTED_INITIAL = 200
+NATIVE_EXPLORATION_MAX = 1000
+
+def available(residents, reserved, lineage):
+    if any(type(x) is not int or x < 0 for x in (residents, reserved, lineage)):
+        return 0
+    return max(0, min(RELEASE_RESIDENTS-residents-reserved, LINEAGE-lineage-reserved))

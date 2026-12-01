@@ -1,4 +1,5 @@
 #pragma once
+#include "capacity_limits.h"
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -25,7 +26,7 @@ struct EntityPublication {
         state.clear();return ++revision;
     }
     bool commit(int64_t expected,const std::string *ids,const double *rows,int n,Delta &out){
-        if(expected!=revision||revision==std::numeric_limits<int64_t>::max()||n<0||n>100)return false;
+        if(expected!=revision||revision==std::numeric_limits<int64_t>::max()||n<0||n>capacity)return false;
         Table next;
         Delta delta;delta.base=expected;
         for(int i=0;i<n;++i){

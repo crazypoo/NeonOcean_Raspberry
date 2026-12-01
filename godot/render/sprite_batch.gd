@@ -1,4 +1,5 @@
 extends RefCounted
+const Capacity=preload("res://core/capacity_contract.gd")
 ## Group sprites within four depth bands. Keep GPU buffers reusable and bounded.
 var groups: Dictionary={}
 var buffers: Dictionary={}
@@ -31,6 +32,13 @@ func flush(canvas: CanvasItem,band: int) -> void:
 			if int(group.band)!=band or bool(group.stripe)!=stripe:
 				continue
 			var n: int=group.transforms.size()
+			# Never write past a bounded GPU buffer or silently drop sprites.
+			# Oversized groups use the reference draw path until render admission is certified.
+			if n>Capacity.NATIVE_EXPLORATION_MAX:
+				for i in range(n):
+					canvas.draw_set_transform_matrix(group.transforms[i])
+					canvas.draw_texture(group.texture,Vector2(-104,-104),group.colors[i])
+				continue
 			if n==1:
 				canvas.draw_set_transform_matrix(group.transforms[0])
 				canvas.draw_texture(group.texture,Vector2(-104,-104),group.colors[0])
@@ -46,7 +54,7 @@ func flush(canvas: CanvasItem,band: int) -> void:
 				mesh=buffers[key].mesh
 			buffers[key].seen=serial
 			if mesh.instance_count<n:
-				mesh.instance_count=mini(100,maxi(n,mesh.instance_count*2))
+				mesh.instance_count=mini(Capacity.NATIVE_EXPLORATION_MAX,maxi(n,mesh.instance_count*2))
 			mesh.visible_instance_count=n
 			var data: PackedFloat32Array=buffers[key].data
 			data.resize(mesh.instance_count*12)

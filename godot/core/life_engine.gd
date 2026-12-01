@@ -10,7 +10,8 @@ const SOURCE_CONTEXT_AGES=["blue_whale","humpback_whale","orca","sperm_whale"]
 const Health=preload("res://core/health_history.gd")
 const Balance=preload("res://core/ecobalance.gd")
 const MODES := ["view", "pet", "natural"]
-const MAX_LINEAGE := 4096
+const Capacity=preload("res://core/capacity_contract.gd")
+const MAX_LINEAGE := Capacity.LINEAGE
 const PROFILE_VERSION := 4
 const YEAR_SECONDS := 31557600.0
 # Male/female maturity and reference lifespan (years), gestation (months),
@@ -667,7 +668,7 @@ func reserved_count() -> int:
 	return n
 
 func available(sim) -> int:
-	return maxi(0, mini(sim.MAX_VISIBLE_CREATURES - sim.creatures.size() - reserved_count(), MAX_LINEAGE - _lineage.size() - reserved_count()))
+	return Capacity.available(sim.creatures.size(),reserved_count(),_lineage.size(),sim.MAX_VISIBLE_CREATURES)
 
 func prepare_event(kind:String,c:Dictionary,label:String,extra:Dictionary={}) -> Dictionary:
 	var event := {"type":kind, "id":c.id, "uuid":c.uuid, "position":c.pos, "text":label, "life_time":clock}

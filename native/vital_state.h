@@ -1,4 +1,5 @@
 #pragma once
+#include "capacity_limits.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -58,7 +59,7 @@ struct VitalState {
         return r[0]<=600.0&&r[2]<=100.00000001&&r[4]<=25.00000001&&r[5]<=10000.00000001;
     }
     bool sync(const std::string *ids,const double *values,int n,int width=4){
-        if(n<0||n>100||(width!=4&&width!=8&&width!=10&&width!=14))return false;
+        if(n<0||n>capacity||(width!=4&&width!=8&&width!=10&&width!=14))return false;
         std::map<std::string,Resident> next;
         for(int i=0;i<n;++i){
             Resident r{};std::copy_n(values+i*width,4,r.vital.begin());
@@ -70,7 +71,7 @@ struct VitalState {
     }
     void clear(){rows.clear();ready=false;dirty_reset();reset_readers();}
     bool add(const std::string &id,const Row &row,const Row *motion=nullptr,const Physiology *phys=nullptr){
-        if(!ready||rows.size()>=100||id.empty()||id.size()>128||!valid(row)||(motion&&!valid_motion(*motion))||(phys&&!valid_phys(*phys)))return false;
+        if(!ready||rows.size()>=capacity||id.empty()||id.size()>128||!valid(row)||(motion&&!valid_motion(*motion))||(phys&&!valid_phys(*phys)))return false;
         Resident r{};r.vital=row;if(motion){r.motion=*motion;r.has_motion=true;}if(phys){r.physiology=*phys;r.has_physiology=true;}
         if(!rows.emplace(id,r).second)return false;
         if(removed.erase(id))rows.at(id).added=false;

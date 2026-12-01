@@ -1,5 +1,6 @@
 extends RefCounted
 const Graph=preload("res://core/world_graph.gd")
+const Capacity=preload("res://core/capacity_contract.gd")
 var graph_kernel=null
 var journal_session:String=""
 const Vitals=preload("res://core/vital_state.gd")
@@ -82,7 +83,7 @@ var previous_flags:=PackedInt32Array()
 var current_flags:=PackedInt32Array()
 const SIZE := Vector2(1280, 720)
 const STEP := 1.0 / 30.0
-const MAX_FOOD := 180
+const MAX_FOOD := Capacity.RELEASE_FOOD
 const FOOD_TYPES := ["flake", "meat", "krill", "shrimp", "plankton"]
 var creatures: Array[Dictionary] = []
 var foods: Array[Dictionary] = []
@@ -146,7 +147,7 @@ func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
 			_spawn_species(spec)
 	return true
 
-const MAX_VISIBLE_CREATURES := 100
+const MAX_VISIBLE_CREATURES := Capacity.RELEASE_RESIDENTS
 var installed_specs: Dictionary = {}
 # Explicitly managed species are not replenished by scene/OTA defaults.
 var population_managed: Dictionary = {}
@@ -783,6 +784,15 @@ func population_habitat_diagnostic(spec:Dictionary,reason:String) -> Dictionary:
 	var risk: String="high" if reason!="ok" or not a.hard.is_empty() else "warning" if not reasons.is_empty() else "none"
 	return {"reasons":reasons,"risk":risk,"current":a.current,"ranges":{"temperatureC":p.temperatureC,"preferredTemperatureC":p.preferredTemperatureC,"salinityPSU":p.salinityPSU,"depthMeters":p.depthMeters,"oxygenIndex":[40.0,100.0],"lightIndex":[0.0,1.0]}}
 
+func capacity_status() -> Dictionary:
+	var native_ceiling:int=MAX_VISIBLE_CREATURES
+	if native_motion.active() and native_motion.kernel.has_method("scale_kernel_capacity"):
+		native_ceiling=int(native_motion.kernel.scale_kernel_capacity())
+	var initial_count:int=0
+	# Legacy bootstrap seedSpecies only identifies species, not exact founder count.
+	# Zero means initial count not recorded, rather than estimating from survivors.
+	return Capacity.describe(creatures.size(),life.reserved_count(),life.lineage.size(),native_ceiling,visible_count(),initial_count)
+
 func population_catalog(after:String="",exact:String="",filters:Dictionary={}) -> Dictionary:
 	var definitions:=population_definitions()
 	var counts:Dictionary={}
@@ -838,7 +848,7 @@ func population_catalog(after:String="",exact:String="",filters:Dictionary={}) -
 		if name is String and not name.is_empty():
 			row.displayName=name
 		rows.append(row)
-	return {"ok":true,"revision":population_revision,"capacity":life.available(self),"species":rows,"next":next,"habitatPolicy":habitat_policy,"habitatBiome":ecology.biome_id if not ecology.biome_id.is_empty() else "legacy","habitatTemperature":ecology.temperature,"policyImpact":population_policy_impact()}
+	return {"ok":true,"revision":population_revision,"capacity":life.available(self),"capacityV1":capacity_status(),"species":rows,"next":next,"habitatPolicy":habitat_policy,"habitatBiome":ecology.biome_id if not ecology.biome_id.is_empty() else "legacy","habitatTemperature":ecology.temperature,"policyImpact":population_policy_impact()}
 
 func population_list(sid:String,after:String="") -> Dictionary:
 	var candidates:Array[Dictionary]=[]
@@ -934,7 +944,7 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 			var count:=0
 			for row in life.lineage.values():
 				count+=int(bool(row.get("favorite",false)))
-			if count>=100:
+			if count>=Capacity.FAVORITES:
 				return {"ok":false,"error":"favorite_capacity"}
 		selected.companion_name=name
 		selected.favorite=cmd.favorite

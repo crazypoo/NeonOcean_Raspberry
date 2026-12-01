@@ -33,3 +33,23 @@ func region(low: Vector2i,high: Vector2i) -> Array[int]:
 			if buckets.has(key):
 				result.append_array(buckets[key])
 	return result
+
+# Render/observation query over the same immutable position snapshot. Each
+# resident belongs to exactly one bucket; a ghost halo never creates a row.
+# It returns stable dense indices, not biological admission or update rights.
+func observation_indices(positions:Array[Vector2],window:Rect2,halo:float=0.0) -> Array[int]:
+	var result:Array[int]=[]
+	if not window.position.is_finite() or not window.size.is_finite() or window.size.x<=0.0 or window.size.y<=0.0 or not is_finite(halo) or halo<0.0:
+		return result
+	var expanded:=window.grow(halo)
+	# Avoid iterating billions of empty cells for large observation windows.
+	var low:=cell(expanded.position)
+	var high:=cell(expanded.end)
+	for key in buckets:
+		if key.x<low.x or key.x>high.x or key.y<low.y or key.y>high.y:
+			continue
+		for index in buckets[key]:
+			if index>=0 and index<positions.size() and expanded.has_point(positions[index]):
+				result.append(index)
+	result.sort()
+	return result

@@ -1,0 +1,17 @@
+# NEON-SCALE-001–060 implementation ledger
+
+Baseline: 826a2d12b245f59835571f7320d8d13133f7e783. Original task numbering from NEXT_GENERATION_MASTER_PLAN_V3. User authorized starting SCALE before PERF runtime acceptance; release gate is unchanged.
+
+## Batch 1 — capacity foundation and bounded numerical exploration
+- 001–003: separate production resident/food/lineage/favorite limits from native computational bounds. Audit targets: Godot ocean_simulation, life_engine, world_snapshot, scene/OTA admission; native motion/resident/vital/identity/publication/transaction buffers; Python world_store/world_migration; catalog/bootstrap seed limits (80/20 per species), resource/scene limits, summary pagination, snapshot 16 MiB. These latter limits are not relaxed. Full cross-repository and transport audit remains open.
+- 005–009: introduce additive capacityV1 in existing population catalog response. Counts are real persisted residents plus reserved births (separate, never double-counted); visitor budget remains zero. Legacy capacity field retained. 1280×720 logical coordinates unchanged. InitialCount 0 denotes unavailable on legacy worlds. iOS decoding and explicit capability negotiation pending.
+- 010–016: bounded grow-on-demand motion SoA, food index, neighbor index, resident slot vectors; internal generational handles invalidate on reuse and restore. Native exploration ceiling 1000, food 1800; numerical batch and transaction bounds aligned; old production resident cap remains 100. Native fixtures exercise 100/200/300/500/1000 and stale handles. Existing fixed scratch buffers still bounded by ceiling, full memory budget/ARM64 sanitizers pending.
+- 017–020: central available calculation preserves existing birth and lineage reservations. Existing migration admission uses same release limits. Visitor isolation/new concurrent reservation and exact-once death recovery still need integration; no silent population truncation introduced.
+- 021–030: regional index, ghost boundaries, migration queues, independent camera, region serialization pending; depends DISPLAY-001–010.
+- 031–040: simulation/render LOD, event priority, aggregate rendering and conservation pending; depends PERF-231–250. No ecological cadence reduction in this batch.
+- 041–050: initial 200 recommendation exposed but not enabled; composition, habitat, age/sex, resource estimate, transactional bootstrap, iOS configuration and non-destructive expansion remain open.
+- 051–060: native numerical boundary fixtures are not live aquarium scale tests. Need integrated 100/200/300/500/1000 tests, birth/death peaks, memory, 72h/7d hardware and 7/30-day scientific evidence; release matrix remains closed above 100.
+
+No Godot/GDExtension compilation, sanitizer, ARM64 runtime or physical evidence is asserted. No OTA or six-pool promotion.
+
+Follow-up: resident sync/reconcile now indexes UUIDs with bounded hash maps and reuses free slots deterministically, eliminating repeated full scans. Donor funding scratch storage is sized by validated input. Render groups grow safely up to the exploration bound, then draw individually (no out-of-range write). Added exact observation-window/halo query over the immutable spatial grid; camera, regional ownership and simulation LOD remain unintegrated. CapacityV1 reports actual visible count separately. Added cross-language constants and reservation fixtures; no test execution claimed.

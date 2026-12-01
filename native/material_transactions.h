@@ -1,4 +1,5 @@
 #pragma once
+#include "capacity_limits.h"
 #include "material_state.h"
 #include "life_numeric.h"
 namespace neon {
@@ -52,9 +53,9 @@ inline bool drain_transaction(VitalState &v,MaterialState &m,const std::string &
 // Child identity, lineage and birth event are still outside this boundary.
 inline bool fund_birth_transaction(VitalState &v,MaterialState &m,const std::string *ids,int n,
  const double *opening,const std::array<double,17> &expected,double mass,double *receipt){
-    if(n<=0||n>100||!m.ready||m.values!=expected)return false;
-    std::array<VitalState::Physiology,100> before{},after{};
-    std::array<double,200> input{},debits{};
+    if(n<=0||n>capacity||!m.ready||m.values!=expected)return false;
+    std::vector<VitalState::Physiology> before(n),after(n);
+    std::vector<double> input(size_t(n)*2),debits(size_t(n)*2);
     for(int i=0;i<n;++i){
         for(int j=0;j<i;++j)if(ids[i]==ids[j])return false;
         if(!v.phys_read(ids[i],before[i]))return false;

@@ -3,11 +3,12 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <vector>
+#include "capacity_limits.h"
 #if defined(__aarch64__) && defined(__ARM_NEON)
 #include <arm_neon.h>
 #endif
 namespace neon {
-constexpr int capacity=100;
 struct V { float x=0,y=0; V operator+(V b)const{return {x+b.x,y+b.y};} V operator-(V b)const{return {x-b.x,y-b.y};} V operator*(float k)const{return {x*k,y*k};} };
 enum Shape { fish,shark,orca,whale,dolphin,seal,squid,shrimp,jelly,clownfish,seahorse,octopus,krill,crab,hermit,turtle,coral,anemone,starfish,snail,seaweed,phyto,zoo,humpback,pilot,sperm };
 inline V desired(int shape,double speed,double phase,double dir,double now) {
@@ -31,8 +32,16 @@ inline V desired(int shape,double speed,double phase,double dir,double now) {
 }
 struct Snapshot {
     int n=0;
-    std::array<float,capacity> x{},y{},vx{},vy{};
-    std::array<int32_t,capacity> shape{},species{},diet{},flags{};
+    std::vector<float> x,y,vx,vy;
+    std::vector<int32_t> shape,species,diet,flags;
+    Snapshot(){ensure(initial_capacity);}
+    bool ensure(int count){
+        if(count<0||count>capacity)return false;
+        if(size_t(count)<=x.size())return true;
+        x.resize(count);y.resize(count);vx.resize(count);vy.resize(count);
+        shape.resize(count);species.resize(count);diet.resize(count);flags.resize(count);
+        return true;
+    }
 };
 // flags: predator=1 hungry=2 schooling=4 escape=8 eligible=16 selected=32
 struct Steering { V v; bool flee=false; };
@@ -106,12 +115,21 @@ inline AgeStep advance_age(double age,double companion,double maturity,double li
 // A single resource claim is authoritative only in the script transaction;
 // the native pool mirrors sequential consumption and never creates food.
 struct FoodIndex {
-    static constexpr int capacity_food=180;
+    static constexpr int capacity_food=food_capacity_ceiling;
     int n=0;
-    std::array<V,capacity_food> pos{};
-    std::array<int,capacity_food> kind{},order{};
-    std::array<bool,capacity_food> used{};
+    std::vector<V> pos;
+    std::vector<int> kind,order;
+    std::vector<uint8_t> used;
+    FoodIndex(){ensure(initial_food_capacity);}
+    bool ensure(int count){
+        if(count<0||count>capacity_food)return false;
+        if(size_t(count)<=pos.size())return true;
+        pos.resize(count);kind.resize(count);order.resize(count);used.resize(count);
+        return true;
+    }
     void rebuild(int count){
+        n=0;
+        if(!ensure(count))return;
         n=count;
         for(int i=0;i<n;++i)order[i]=i;
         std::sort(order.begin(),order.begin()+n,[&](int a,int b){
@@ -138,8 +156,9 @@ struct FoodIndex {
 // Immutable per-batch broad phase. Keep original slot order for floating-point
 // accumulation; dense neighborhoods retain the existing SIMD full scan.
 struct NeighborIndex {
-    std::array<int,capacity> order{};
+    std::vector<int> order;
     void rebuild(const Snapshot &s){
+        order.resize(s.n);
         for(int i=0;i<s.n;++i)order[i]=i;
         std::sort(order.begin(),order.begin()+s.n,[&](int a,int b){
             return s.x[a]<s.x[b]||(s.x[a]==s.x[b]&&a<b);

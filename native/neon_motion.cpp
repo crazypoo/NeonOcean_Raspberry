@@ -144,6 +144,7 @@ protected:
         ClassDB::bind_method(D_METHOD("resident_delta","base","revision"),&NeonMotionKernel::resident_delta);
         ClassDB::bind_method(D_METHOD("resident_restore","schema","ids","rows","slots"),&NeonMotionKernel::resident_restore);
         ClassDB::bind_method(D_METHOD("resident_clear"),&NeonMotionKernel::resident_clear);
+        ClassDB::bind_method(D_METHOD("scale_kernel_capacity"),&NeonMotionKernel::scale_kernel_capacity);
         ClassDB::bind_method(D_METHOD("age_batch","rows","biological_seconds"),&NeonMotionKernel::age_batch);
         ClassDB::bind_method(D_METHOD("desired_batch","shapes","speeds","phases","dirs","now"),&NeonMotionKernel::desired_batch);
         ClassDB::bind_method(D_METHOD("neighbor_exact_batch","positions","velocities","shapes","species","flags","previous","offsets","entries"),&NeonMotionKernel::neighbor_exact_batch);
@@ -151,9 +152,10 @@ protected:
     }
 public:
     int api_version()const{return 3;}
+    int scale_kernel_capacity()const{return neon::capacity;}
     void set_indexed_neighbors(bool enabled){indexed_neighbors=enabled;}
     bool prepare_food(const PackedVector2Array &positions,const PackedInt32Array &kinds,const PackedInt32Array &used){
-        food.n=0;int n=positions.size();if(n>neon::FoodIndex::capacity_food||kinds.size()!=n||used.size()!=n)return false;
+        food.n=0;int n=positions.size();if(n>neon::FoodIndex::capacity_food||kinds.size()!=n||used.size()!=n||!food.ensure(n))return false;
         for(int i=0;i<n;++i){if(kinds[i]<0||kinds[i]>4||!positions[i].is_finite())return false;food.pos[i]={positions[i].x,positions[i].y};food.kind[i]=kinds[i];food.used[i]=used[i]!=0;}
         food.rebuild(n);return true;
     }
@@ -1241,6 +1243,7 @@ public:
         const int n=positions.size();
         if(n<0||n>neon::capacity||velocities.size()!=n||shapes.size()!=n||species.size()!=n||flags.size()!=n||previous.size()!=n||offsets.size()!=n+1||entries.size()>n*n||offsets[0]!=0||offsets[n]!=entries.size())return out;
         auto &s=world;
+        if(!s.ensure(n))return out;
         for(int i=0;i<n;++i){
             if(shapes[i]<0||shapes[i]>25||!positions[i].is_finite()||!velocities[i].is_finite()||!previous[i].is_finite()||offsets[i]<0||offsets[i+1]<offsets[i]||offsets[i+1]>entries.size())return out;
             s.x[i]=positions[i].x;s.y[i]=positions[i].y;s.vx[i]=velocities[i].x;s.vy[i]=velocities[i].y;
@@ -1269,6 +1272,7 @@ public:
         int n=positions.size();
         if(n<0||n>neon::capacity||velocities.size()!=n||shapes.size()!=n||species.size()!=n||diets.size()!=n||flags.size()!=n||previous.size()!=n)return out;
         auto &s=world;
+        if(!s.ensure(n))return out;
         for(int i=0;i<n;++i){
             if(shapes[i]<0||shapes[i]>25||!positions[i].is_finite()||!velocities[i].is_finite()||!previous[i].is_finite())return out;
             s.x[i]=positions[i].x;s.y[i]=positions[i].y;s.vx[i]=velocities[i].x;s.vy[i]=velocities[i].y;

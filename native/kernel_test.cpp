@@ -14,6 +14,32 @@
 #include <cstdio>
 int main(){
   using namespace neon;
+  // SCALE-010/011/012/014/016: independent numerical ceilings; no device support claim.
+  for(int count:{100,200,300,500,1000}){
+    Snapshot large;assert(large.ensure(count));large.n=count;
+    for(int i=0;i<count;++i){large.x[i]=float(i*17%1280);large.y[i]=float(i*29%720);large.shape[i]=fish;large.species[i]=i%5;large.flags[i]=63;}
+    NeighborIndex idx;idx.rebuild(large);
+    for(int i=0;i<count;++i){
+      auto full=neighbors(large,i,false),indexed=idx.solve(large,i);
+      assert(full.flee==indexed.flee&&std::abs(full.v.x-indexed.v.x)<.001f&&std::abs(full.v.y-indexed.v.y)<.001f);
+    }
+    std::vector<std::string> names(count);std::vector<double> ages(count*4);
+    for(int i=0;i<count;++i){names[i]="scale-"+std::to_string(i);ages[i*4]=1;ages[i*4+2]=100;ages[i*4+3]=1000;}
+    ResidentState store;assert(store.sync(names.data(),ages.data(),count)>0);
+    auto stable=store.handle(0),removed=store.handle(count-1);
+    names.back()="new-member";assert(store.sync(names.data(),ages.data(),count)>0);
+    assert(store.valid_handle(stable)&&!store.valid_handle(removed)&&store.valid_handle(store.handle(count-1)));
+    assert(!large.ensure(capacity+1));
+    std::vector<double> vital_rows(size_t(count)*4,50),published(size_t(count)*EntityPublication::width,0);
+    VitalState vital_large;IdentityTransactions members;EntityPublication publication;EntityPublication::Delta delta;
+    assert(vital_large.sync(names.data(),vital_rows.data(),count));
+    assert(members.sync_members(names.data(),count)&&int(members.members.size())==count);
+    assert(publication.commit(0,names.data(),published.data(),count,delta)&&int(delta.added.size())==count);
+    std::vector<double> donors(size_t(count)*2,1),debits(size_t(count)*2);
+    assert(birth_funding(donors.data(),count,count,debits.data()));
+    double funded=0;for(double debit:debits)funded+=debit;
+    assert(funded==count);
+  }
   Snapshot s;s.n=100;
   for(int i=0;i<s.n;++i){s.x[i]=float(i*17%190);s.y[i]=float(i*29%230);s.vx[i]=float(i%13);s.vy[i]=float(i%7);s.shape[i]=i%26;s.species[i]=i%5;s.diet[i]=0x3ffffff;s.flags[i]=63;}
   for(int i=0;i<s.n;++i){
@@ -62,6 +88,7 @@ int main(){
   f.consume(1);
   assert(f.nearest({0,0},1,true)==-1&&f.nearest({0,0},1,false)==-1);
   assert(f.nearest({0,0},2,true)==2);
+  assert(f.ensure(FoodIndex::capacity_food));
   for(int i=0;i<FoodIndex::capacity_food;++i){
       f.pos[i]={float(i*73%1280),float(i*97%720)};f.kind[i]=i%5;f.used[i]=i%7==0;
   }

@@ -4,6 +4,8 @@
 #include <limits>
 #include <vector>
 #include <cstdint>
+#include <unordered_map>
+#include <unordered_set>
 namespace neon {
 // Stable runtime slots for the age domain only. Dense caller rows are ordered
 // separately. The script still owns durable world transactions and the ledger.
@@ -12,13 +14,22 @@ struct ResidentState {
         std::string uuid;
         double age=0,companion=0,maturity=0,lifespan=0;
         std::array<int64_t,4> stamps{};
+        int64_t generation=0;
     };
-    std::array<Slot,capacity> slots{};
-    std::array<int,capacity> order{};
+    struct Handle {int slot=-1;int64_t generation=0;};
+    std::vector<Slot> slots=std::vector<Slot>(initial_capacity);
+    std::vector<int> order=std::vector<int>(initial_capacity);
+    Handle handle(int dense)const{
+        if(!ready||dense<0||dense>=count)return {};
+        const int slot=order[dense];return {slot,slots[slot].generation};
+    }
+    bool valid_handle(Handle h)const{
+        return ready&&h.slot>=0&&size_t(h.slot)<slots.size()&&!slots[h.slot].uuid.empty()&&slots[h.slot].generation==h.generation;
+    }
     int count=0;
     int64_t revision=0,baseline_revision=0;
     bool ready=false;
-    std::array<int,capacity> dirty_slots{};
+    std::vector<int> dirty_slots=std::vector<int>(initial_capacity);
     int dirty_count=0;
     int64_t dirty_base=-1;
     void invalidate(){
@@ -33,27 +44,34 @@ struct ResidentState {
     int64_t sync(const std::string *ids,const double *rows,int n){
         invalidate();
         if(revision==std::numeric_limits<int64_t>::max()||n<0||n>capacity)return -1;
+        std::unordered_set<std::string> incoming;incoming.reserve(n);
         for(int i=0;i<n;++i){
-            if(ids[i].empty()||ids[i].size()>128)return -1;
-            for(int j=0;j<i;++j)if(ids[j]==ids[i])return -1;
+            if(ids[i].empty()||ids[i].size()>128||!incoming.insert(ids[i]).second)return -1;
             for(int j=0;j<4;++j)if(!std::isfinite(rows[i*4+j])||rows[i*4+j]<0)return -1;
             if(rows[i*4+2]<=0||rows[i*4+3]<=0)return -1;
         }
-        std::array<int,capacity> next_order{};
-        next_order.fill(-1);
-        std::array<bool,capacity> keep{};
-        for(int i=0;i<n;++i)for(int j=0;j<capacity;++j)if(slots[j].uuid==ids[i]){
-            next_order[i]=j;keep[j]=true;break;
+        const int allocated=std::max(int(slots.size()),n);
+        slots.resize(allocated);dirty_slots.resize(allocated);
+        std::vector<int> next_order(allocated,-1);
+        std::vector<uint8_t> keep(allocated,0);
+        std::unordered_map<std::string,int> previous;previous.reserve(count);
+        for(int j=0;j<allocated;++j)if(!slots[j].uuid.empty())previous.emplace(slots[j].uuid,j);
+        for(int i=0;i<n;++i){
+            auto it=previous.find(ids[i]);
+            if(it!=previous.end()){next_order[i]=it->second;keep[it->second]=true;}
         }
+        int free_slot=0;
         for(int i=0;i<n;++i)if(next_order[i]<0){
-            for(int j=0;j<capacity;++j)if(!keep[j]){
-                keep[j]=true;next_order[i]=j;break;
-            }
+            while(free_slot<allocated&&keep[free_slot])++free_slot;
+            if(free_slot>=allocated)return -1;
+            keep[free_slot]=true;next_order[i]=free_slot++;
         }
         // All inputs validated and all slots assigned before publication.
-        for(int j=0;j<capacity;++j)if(!keep[j])slots[j]=Slot{};
+        for(int j=0;j<allocated;++j)if(!keep[j])slots[j]=Slot{};
         for(int i=0;i<n;++i){
-            slots[next_order[i]]=Slot{ids[i],rows[i*4],rows[i*4+1],rows[i*4+2],rows[i*4+3]};
+            auto &s=slots[next_order[i]];
+            const int64_t generation=s.uuid==ids[i]?s.generation:revision;
+            s=Slot{ids[i],rows[i*4],rows[i*4+1],rows[i*4+2],rows[i*4+3],{},generation};
         }
         order=next_order;count=n;ready=true;baseline_revision=revision;
         for(int i=0;i<count;++i)slots[order[i]].stamps.fill(revision);
@@ -65,8 +83,13 @@ struct ResidentState {
         if(n<0||n>capacity)return -1;
         ResidentState next;
         if(next.sync(ids,rows,n)<0)return -1;
-        std::array<bool,capacity> seen{};
-        std::array<Slot,capacity> restored{};
+        int allocated=std::max(initial_capacity,n);
+        for(int i=0;i<n;++i){
+            if(layout[i]<0||layout[i]>=capacity)return -1;
+            allocated=std::max(allocated,int(layout[i])+1);
+        }
+        std::vector<uint8_t> seen(allocated,0);
+        std::vector<Slot> restored(allocated);
         for(int i=0;i<n;++i){
             const int slot=layout[i];
             if(slot<0||slot>=capacity||seen[slot])return -1;
@@ -74,8 +97,9 @@ struct ResidentState {
         }
         if(revision>=std::numeric_limits<int64_t>::max()-1)return -1;
         invalidate();
-        slots=restored;count=n;
-        for(int i=0;i<n;++i)order[i]=layout[i];
+        slots=std::move(restored);count=n;
+        order.resize(allocated);dirty_slots.resize(allocated);
+        for(int i=0;i<n;++i){order[i]=layout[i];slots[layout[i]].generation=revision;}
         ready=true;baseline_revision=revision;
         for(int i=0;i<count;++i)slots[order[i]].stamps.fill(revision);
         return revision;
@@ -98,12 +122,15 @@ struct ResidentState {
     // Reorder/membership/profile edits only. Unchanged resident rows stay native.
     int64_t reconcile(int64_t expected,const std::string *ids,int n,const std::string *edited,const double *values,int changes){
         if(!matches(expected)||n<0||n>capacity||changes<0||changes>n)return -1;
-        std::array<double,capacity*4> next{};
-        std::array<bool,capacity> consumed{};
+        std::vector<double> next(size_t(n)*4);
+        std::vector<uint8_t> consumed(changes,0);
+        std::unordered_map<std::string,int> edits,previous;
+        edits.reserve(changes);previous.reserve(count);
+        for(int j=0;j<changes;++j)if(!edits.emplace(edited[j],j).second)return -1;
+        for(int j=0;j<count;++j)previous.emplace(slots[order[j]].uuid,order[j]);
         for(int i=0;i<n;++i){
-            int edit=-1,old=-1;
-            for(int j=0;j<changes;++j)if(edited[j]==ids[i]){if(edit>=0)return -1;edit=j;}
-            for(int j=0;j<count;++j)if(slots[order[j]].uuid==ids[i]){old=order[j];break;}
+            auto e=edits.find(ids[i]),o=previous.find(ids[i]);
+            int edit=e==edits.end()?-1:e->second,old=o==previous.end()?-1:o->second;
             if(edit>=0){if(consumed[edit])return -1;consumed[edit]=true;std::copy_n(values+edit*4,4,next.begin()+i*4);}
             else if(old>=0){const auto &s=slots[old];next[i*4]=s.age;next[i*4+1]=s.companion;next[i*4+2]=s.maturity;next[i*4+3]=s.lifespan;}
             else return -1;

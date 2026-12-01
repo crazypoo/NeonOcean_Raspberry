@@ -1,4 +1,5 @@
 #pragma once
+#include "capacity_limits.h"
 #include "material_transactions.h"
 #include "identity_transactions.h"
 namespace neon {
@@ -8,7 +9,7 @@ inline bool birth_register_transaction(VitalState &v,MaterialState &m,IdentityTr
  const std::string &child,const VitalState::Row &condition,const VitalState::Row *motion,
  const VitalState::Physiology &phys,const std::string *donors,int n,const double *opening,
  const std::array<double,17> &expected,double mass,double *receipt){
-    if(!identity.members_ready||!v.ready||!m.ready||m.values!=expected||n<0||n>100||
+    if(!identity.members_ready||!v.ready||!m.ready||m.values!=expected||n<0||n>capacity||
         !std::isfinite(mass)||mass<0||v.rows.size()!=identity.members.size())return false;
     for(const auto &entry:v.rows)if(!identity.members.count(entry.first))return false;
     auto next_v=v;auto next_m=m;auto next_i=identity;
