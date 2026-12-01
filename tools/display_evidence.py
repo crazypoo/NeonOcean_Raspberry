@@ -5,6 +5,7 @@ import json
 import math
 import re
 import struct
+import zlib
 from pathlib import Path
 
 MATRIX={31:(480,320),32:(800,480),33:(1024,600),34:(1280,720),35:(1920,1080),36:(2560,1080),37:(1080,1920),38:(3840,2160)}
@@ -17,9 +18,31 @@ def positive(n):
     return type(n) in (int,float) and math.isfinite(n) and n>0
 
 def png_info(path):
-    with path.open("rb") as f: data=f.read(24)
-    require(len(data)==24 and data[:8]==b"\x89PNG\r\n\x1a\n" and data[12:16]==b"IHDR","PNG header")
-    return list(struct.unpack(">II",data[16:24]))
+    with path.open("rb") as f: data=f.read(64*1024*1024+1)
+    require(45<=len(data)<=64*1024*1024 and data[:8]==b"\x89PNG\r\n\x1a\n","PNG signature/size")
+    offset=8
+    dimensions=None
+    has_idat=False
+    while offset+12<=len(data):
+        size=struct.unpack_from(">I",data,offset)[0]
+        end=offset+12+size
+        require(end<=len(data),"truncated PNG chunk")
+        kind=data[offset+4:offset+8]
+        payload=data[offset+8:end-4]
+        require(zlib.crc32(kind+payload)==struct.unpack_from(">I",data,end-4)[0],"PNG CRC")
+        if offset==8:
+            require(kind==b"IHDR" and size==13,"PNG IHDR")
+            dimensions=list(struct.unpack_from(">II",payload))
+            require(all(0<n<=16384 for n in dimensions),"PNG dimensions")
+        elif kind==b"IHDR":
+            raise ValueError("duplicate PNG IHDR")
+        elif kind==b"IDAT":
+            has_idat=has_idat or size>0
+        elif kind==b"IEND":
+            require(size==0 and end==len(data) and has_idat,"invalid PNG end")
+            return dimensions
+        offset=end
+    raise ValueError("incomplete PNG")
 
 def digest(path):
     with path.open("rb") as f: return hashlib.file_digest(f,"sha256").hexdigest()
