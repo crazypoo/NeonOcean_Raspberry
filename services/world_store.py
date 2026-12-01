@@ -398,6 +398,7 @@ class WorldStore:
             self.db.execute("DELETE FROM snapshots")
             self.db.execute("DELETE FROM lineage_archive")
             self.db.execute("DELETE FROM background_event_outbox")
+            background_events.rotate(self.db)
             self.db.execute("DELETE FROM snapshot_deltas")
             self.db.execute("DELETE FROM metadata")
 

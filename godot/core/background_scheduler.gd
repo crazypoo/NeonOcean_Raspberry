@@ -17,6 +17,7 @@ func register(context) -> bool:
 	if foreground.is_empty():
 		foreground=context.world_id
 		context.role="foreground"
+		context.sim.configure_background_steering(0)
 	else:
 		context.role="background"
 	return true

@@ -20,13 +20,28 @@ def create(db,schema="main"):
     db.execute("CREATE TABLE IF NOT EXISTS "+table(schema)+"(id INTEGER PRIMARY KEY AUTOINCREMENT,event_key TEXT UNIQUE NOT NULL,snapshot_id INTEGER NOT NULL,kind TEXT NOT NULL,creature TEXT NOT NULL,sequence INTEGER NOT NULL,life_time REAL NOT NULL)")
     db.execute("CREATE INDEX IF NOT EXISTS "+schema+".background_event_identity ON "+TABLE+"(kind,lower(creature),sequence,life_time)")
 
+    db.execute("CREATE TABLE IF NOT EXISTS "+schema+".background_event_cursor(singleton INTEGER PRIMARY KEY CHECK(singleton=1),epoch TEXT NOT NULL,floor INTEGER NOT NULL)")
+    db.execute("INSERT OR IGNORE INTO "+schema+".background_event_cursor VALUES(1,?,?)",(uuid.uuid4().hex,0))
+
+def high_water(db,schema="main"):
+    table(schema)
+    row=db.execute("SELECT seq FROM "+schema+".sqlite_sequence WHERE name=?",(TABLE,)).fetchone()
+    return int(row[0]) if row else 0
+
+def rotate(db,schema="main"):
+    table(schema)
+    db.execute("UPDATE "+schema+".background_event_cursor SET epoch=?,floor=? WHERE singleton=1",(uuid.uuid4().hex,high_water(db,schema)))
+
 def identity(kind,uid,seq,at):
     if not isinstance(kind,str) or not kind.startswith("creature.") or len(kind)>100 or not isinstance(uid,str) or not valid_request_id(uid.lower()) or type(seq) is not int or not 0<seq<2**63 or type(at) not in (int,float) or not math.isfinite(at) or at<0: return None
     return hashlib.sha256(canonical({"type":kind,"uuid":uid.lower(),"sequence":seq,"life_time":at})).hexdigest()
 
 def trim(db,schema="main"):
     name=table(schema)
-    db.execute("DELETE FROM "+name+" WHERE id NOT IN (SELECT id FROM "+name+" ORDER BY id DESC LIMIT ?)",(LIMIT,))
+    removed=db.execute("SELECT MAX(id) FROM "+name+" WHERE id NOT IN (SELECT id FROM "+name+" ORDER BY id DESC LIMIT ?)",(LIMIT,)).fetchone()[0]
+    if removed is not None:
+        db.execute("UPDATE "+schema+".background_event_cursor SET floor=MAX(floor,?) WHERE singleton=1",(removed,))
+        db.execute("DELETE FROM "+name+" WHERE id<=?",(removed,))
 
 def restore_history(db,source,source_sid,new_sid):
     # Foreign backup branch: copy retained committed rows, never later events.
@@ -47,12 +62,16 @@ def restore_history(db,source,source_sid,new_sid):
             raise ValueError("backup outbox digest")
         db.execute("INSERT INTO "+TABLE+"(event_key,snapshot_id,kind,creature,sequence,life_time) VALUES(?,?,?,?,?,?)",(key,new_sid,kind,uid,seq,at))
     trim(db)
+    rotate(db)
 
 def append(db,data,sid,recovery_source=None,reset_history=False,schema="main"):
     name=table(schema)
-    if reset_history: db.execute("DELETE FROM "+name)
+    if reset_history:
+        db.execute("DELETE FROM "+name)
+        rotate(db,schema)
     elif recovery_source is not None:
         db.execute("DELETE FROM "+name+" WHERE snapshot_id>?",(recovery_source,))
+        rotate(db,schema)
     for event in data.get("life",{}).get("events",[]):
         if not isinstance(event,dict): continue
         kind,uid,seq,at=(event.get(k) for k in ("type","uuid","sequence","life_time"))
@@ -68,3 +87,26 @@ def page(db,world,snapshot,offset,limit):
     total=db.execute("SELECT COUNT(*) FROM background_event_outbox WHERE snapshot_id<=?",(snapshot,)).fetchone()[0]
     rows=db.execute("SELECT event_key,snapshot_id,kind,creature,sequence,life_time FROM background_event_outbox WHERE snapshot_id<=? ORDER BY id DESC LIMIT ? OFFSET ?",(snapshot,limit,offset)).fetchall()
     return [{"eventId":world+":"+key,"snapshotId":sid,"kind":kind,"creatureId":uid,"sequence":seq,"lifeTime":at} for key,sid,kind,uid,seq,at in rows],total
+
+def stream(db,world,snapshot,cursor,limit):
+    """New subscribers baseline at current high water. Cursor gaps require explicit reset."""
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='background_event_cursor'").fetchone():
+        return {"available":False,"version":1,"error":"unavailable"}
+    epoch,floor=db.execute("SELECT epoch,floor FROM background_event_cursor WHERE singleton=1").fetchone()
+    high=high_water(db)
+    if not isinstance(epoch,str) or not re.fullmatch(r"[0-9a-f]{32}",epoch) or type(floor) is not int or not 0<=floor<=high<2**53:
+        raise ValueError("invalid event cursor state")
+    if cursor is None:
+        return {"available":True,"version":1,"cursor":{"epoch":epoch,"position":high},"events":[],"hasMore":False,"baseline":True}
+    pos=cursor["position"]
+    if cursor["epoch"]!=epoch:
+        return {"available":False,"version":1,"error":"history_changed"}
+    if pos<floor or pos>high or (pos!=floor and pos!=high and not db.execute("SELECT 1 FROM "+TABLE+" WHERE id=?",(pos,)).fetchone()):
+        return {"available":False,"version":1,"error":"history_gap"}
+    rows=db.execute("SELECT id,event_key,snapshot_id,kind,creature,sequence,life_time FROM "+TABLE+" WHERE id>? AND snapshot_id<=? ORDER BY id LIMIT ?",(pos,snapshot,limit+1)).fetchall()
+    more=len(rows)>limit
+    rows=rows[:limit]
+    events=[{"position":i,"eventId":world+":"+key,"snapshotId":sid,"kind":kind,"creatureId":uid,"sequence":seq,"lifeTime":at} for i,key,sid,kind,uid,seq,at in rows]
+    # When no more rows remain, advance across benign AUTOINCREMENT gaps.
+    closing=rows[-1][0] if more else high
+    return {"available":True,"version":1,"cursor":{"epoch":epoch,"position":closing},"events":events,"hasMore":more,"baseline":False}

@@ -56,3 +56,33 @@ class BackgroundOutboxTests(unittest.TestCase):
         append(db,{"life":{"events":[event]}},1,schema="target")
         self.assertEqual(page(db,"legacy",1,0,20)[1],0)
         self.assertEqual(db.execute("SELECT count(*) FROM target.background_event_outbox").fetchone()[0],1)
+
+    def test_event_feed_baseline_continuation_and_recovery(self):
+        from services.background_events import stream
+        db=sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        create(db)
+        base=stream(db,"legacy",1,None,1)
+        self.assertTrue(base["baseline"])
+        event={"type":"creature.life.birth","uuid":"00000000-0000-4000-8000-000000000001","sequence":1,"life_time":5}
+        append(db,{"life":{"events":[event,dict(event,sequence=2,life_time=6)]}},2)
+        first=stream(db,"legacy",2,base["cursor"],1)
+        self.assertTrue(first["hasMore"])
+        self.assertEqual(first["events"][0]["sequence"],1)
+        last=stream(db,"legacy",2,first["cursor"],1)
+        self.assertFalse(last["hasMore"])
+        self.assertEqual(last["events"][0]["sequence"],2)
+        self.assertEqual(stream(db,"legacy",2,last["cursor"],1)["events"],[])
+        append(db,{"life":{"events":[event]}},3,recovery_source=1)
+        self.assertEqual(stream(db,"legacy",3,last["cursor"],1)["error"],"history_changed")
+    def test_retention_gap(self):
+        from unittest.mock import patch
+        from services.background_events import stream
+        db=sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        create(db)
+        cursor=stream(db,"legacy",1,None,1)["cursor"]
+        event={"type":"creature.life.birth","uuid":"00000000-0000-4000-8000-000000000001","sequence":1,"life_time":5}
+        with patch("services.background_events.LIMIT",2):
+            append(db,{"life":{"events":[dict(event,sequence=i,life_time=i) for i in range(1,5)]}},2)
+        self.assertEqual(stream(db,"legacy",2,cursor,1)["error"],"history_gap")
