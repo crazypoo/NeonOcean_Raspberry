@@ -40,3 +40,17 @@ class BackgroundCloseTests(unittest.TestCase):
         self.assertFalse(valid_close(dict(receipt,ok=False),"s","legacy",{"a"}))
         self.assertFalse(valid_close(dict(receipt,rows=[dict(receipt["rows"][0],savedAt=float("nan"))]),"s","legacy",{"a"}))
         self.assertTrue(valid_close(dict(receipt,rows=[{"id":"a","state":"untouched"}]),"s","legacy",{"a"}))
+
+    def test_durable_head_not_post_commit_clock(self):
+        from deployment.background_admission import BackgroundAdmission
+        class Worlds:
+            def snapshot(self,key):
+                return {"snapshotId":6,"headSnapshotId":6,"savedAt":100.0}
+        with tempfile.TemporaryDirectory() as root:
+            admission=BackgroundAdmission(Worlds(),"legacy",{},root)
+            admission.roots={"a":{}}
+            admission.opening={"a":5}
+            atomic_json(Path(root)/"background-close.json",{"version":1,"session":admission.session,"active":"legacy","ok":True,"rows":[{"id":"a","state":"saved","completedTicks":12,"savedAt":101.0}]})
+            self.assertTrue(admission.verify_closed())
+            admission.opening["a"]=6
+            self.assertFalse(admission.verify_closed())

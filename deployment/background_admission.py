@@ -107,7 +107,9 @@ class BackgroundAdmission:
                 snap=self.worlds.snapshot(row["id"])
                 if not snap or snap["snapshotId"]!=snap["headSnapshotId"] or snap["snapshotId"]<self.opening[row["id"]]: return False
                 if row["state"]=="untouched" and snap["snapshotId"]!=self.opening[row["id"]]: return False
-                if row["state"]=="saved" and (snap["savedAt"]+0.01<row["savedAt"] or (row["completedTicks"]>0 and snap["snapshotId"]<=self.opening[row["id"]])): return False
+                # Engine savedAt is recorded after the subprocess returns; SQLite
+                # savedAt is recorded before COMMIT. Do not compare these clocks.
+                if row["state"]=="saved" and snap["snapshotId"]<=self.opening[row["id"]]: return False
             return True
         except (OSError,ValueError,KeyError,TypeError,AttributeError,sqlite3.Error): return False
 
