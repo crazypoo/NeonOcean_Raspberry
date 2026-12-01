@@ -49,6 +49,10 @@ jobs:
           /tmp/neon-kernel-test
           g++ -std=c++17 -O3 -ffp-contract=off native/world_state_test.cpp -o /tmp/neon-world-state-test
           /tmp/neon-world-state-test
+          g++ -std=c++17 -O3 -ffp-contract=off -pthread native/world_read_scope_test.cpp -o /tmp/neon-world-read-scope-test
+          /tmp/neon-world-read-scope-test
+          g++ -std=c++17 -O3 -ffp-contract=off -pthread native/shared_motion_profile_test.cpp -o /tmp/neon-shared-motion-profile-test
+          /tmp/neon-shared-motion-profile-test
           g++ -std=c++17 -O3 -ffp-contract=off native/lifecycle_world_test.cpp -o /tmp/neon-lifecycle-world-test
           /tmp/neon-lifecycle-world-test
           g++ -std=c++17 -O3 -ffp-contract=off native/multi_reader_test.cpp -o /tmp/neon-multi-reader-test

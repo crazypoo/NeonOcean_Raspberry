@@ -4,6 +4,7 @@
 #include <limits>
 #include <type_traits>
 #include <vector>
+#include <thread>
 int main() {
     using P=neon::SharedMotionProfiles;
     auto a=P::acquire(neon::fish,42),b=P::acquire(neon::fish,42),c=P::acquire(neon::fish,43);
@@ -25,4 +26,7 @@ int main() {
     held.clear();
     assert(P::acquire(2,9999));
     assert(a==P::acquire(neon::fish,42));
+    std::vector<std::thread> workers;
+    for(int i=0;i<8;++i)workers.emplace_back([&]{for(int j=0;j<10000;++j)assert(P::acquire(neon::fish,42)==a);});
+    for(auto &t:workers)t.join();
 }

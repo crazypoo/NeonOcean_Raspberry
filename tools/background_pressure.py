@@ -18,8 +18,14 @@ def main():
     p.add_argument("--no-predation",action="store_true")
     p.add_argument("--backend",choices=("reference","native"),default="reference")
     p.add_argument("--output",type=Path,required=True)
+    p.add_argument("--acceptance-plan",type=Path)
     a=p.parse_args()
     if not 120<=a.ticks<=108000: p.error("tick range")
+    if a.science_days and a.acceptance_plan: p.error("acceptance plan requires fixed-step run")
+    plan_hash=None
+    if a.acceptance_plan:
+        from tools.background_steering_gate import read_plan
+        _,plan_hash=read_plan(a.acceptance_plan)
     if a.science_days and (a.steering or a.no_predation): p.error("steering experiment requires full fixed-step run")
     godot=a.godot.resolve(strict=True)
     repo=Path(__file__).resolve().parents[1]
@@ -34,7 +40,7 @@ def main():
         shutil.rmtree(root/"godot/native",ignore_errors=True)
         env={k:v for k,v in os.environ.items() if not k.startswith("NEONOCEAN_")}
         env.update({"NEONOCEAN_NATIVE":"1" if a.backend=="native" else "0","NEONOCEAN_REQUIRE_NATIVE":"1" if a.backend=="native" else "0","XDG_DATA_HOME":str(Path(d)/"data"),"XDG_CONFIG_HOME":str(Path(d)/"config"),"XDG_CACHE_HOME":str(Path(d)/"cache")})
-        log.write(json.dumps({"sourceCommit":sha,"population":a.population,"worlds":a.worlds,"limit":limit,"backend":a.backend,"steering":a.steering,"predation":not a.no_predation,"productionCertified":False})+"\n");log.flush()
+        log.write(json.dumps({"sourceCommit":sha,"population":a.population,"worlds":a.worlds,"limit":limit,"backend":a.backend,"steering":a.steering,"predation":not a.no_predation,"ticks":a.ticks,"acceptancePlanSha256":plan_hash,"productionCertified":False})+"\n");log.flush()
         if a.backend=="native": subprocess.run(["bash","deployment/build_native.sh"],cwd=root,env=env,stdout=log,stderr=subprocess.STDOUT,check=True)
         cmd=[str(godot),"--headless","--path",str(root/"godot"),"--script","res://tests/background_pressure.gd","--",f"--population={a.population}",f"--worlds={a.worlds}",f"--ticks={a.ticks}"]
         if a.science_days: cmd.append(f"--science-days={a.science_days}")
