@@ -116,12 +116,13 @@ class Worlds:
         archived=[{"id":key,"config":row["config"],"name":row.get("name"),"population":0,"state":"archived"} for key,row in d.get("archived",{}).items()]
         return {"schemaVersion":1,"revision":d["revision"],"activeWorldId":d["active"],"worlds":rows,"pending":d["pending"],"last":d["last"],"limit":LIMIT,"archivedWorlds":archived,"archiveLimit":ARCHIVE_LIMIT,"lastMaintenance":d.get("lastMaintenance")}
     def command(self,cmd):
+        from . import scale_founders
         op=cmd.get("op")
         if op=="world_list" and set(cmd)=={"op"}: return self.summary()
         if op=="world_preview" and set(cmd)=={"op","config"}:
             b=config_valid(cmd["config"])
             d=self.read()
-            return {"schemaVersion":1,"revision":d["revision"],"config":cmd["config"],"previewToken":token(cmd["config"]),"population":b["seedPopulation"],"count":b["seedCapacity"],"ready":b["id"] in STARTERS and b.get("runtime",{}).get("ready") is True and b["seedCapacity"]>0 and len(d["worlds"])<LIMIT and not d["pending"] and not (d["last"] and d["last"]["state"]=="activating")}
+            return {"schemaVersion":1,"revision":d["revision"],"config":cmd["config"],"previewToken":token(cmd["config"]),"population":b["seedPopulation"],"count":b["seedCapacity"],"ready":b["id"] in STARTERS and b.get("runtime",{}).get("ready") is True and b["seedCapacity"]>0 and len(d["worlds"])<LIMIT and not d["pending"] and not (d["last"] and d["last"]["state"]=="activating"),**scale_founders.preview_fields(b)}
         if op in ("world_rename","world_archive","world_restore"):
             return self.maintain(cmd)
         if op not in ("world_create","world_switch"): raise ValueError("world operation")

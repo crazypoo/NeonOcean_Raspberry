@@ -607,6 +607,12 @@ func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, gener
 	c.sex = sex
 	p=profile(c)
 	c.age_seconds = 0.0 if child else float(p[1])*1.25
+	if bool(c.get("founder_age_variant",false)) and not child:
+		# Keep founder adulthood; vary age without changing parentage, sex
+		# progression or species-specific lower bound applied below.
+		if not is_protandrous(c) and not is_protogynous(c) and c.spec.id!="northern_shrimp":
+			c.age_seconds=float(p[1])*(1.05+float(int(c.id)%5)*0.05)
+	c.erase("founder_age_variant")
 	if c.spec.id=="northern_shrimp" and not child and sex=="female":
 		c.age_seconds=maxf(float(c.age_seconds),4.5*YEAR_SECONDS)
 	c.stage = "juvenile" if child else "adult"

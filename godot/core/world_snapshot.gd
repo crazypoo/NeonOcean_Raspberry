@@ -674,6 +674,10 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 	var material:Variant=data.get("balance",{}).get("materialLedger")
 	if not sim.ecology.balance.material.restore(material,sim.creatures,float(sim.ecology.nutrients),sim.ecology.balance.stock_total(),sim.ecology.waste_total()):
 		return false
+	if bootstrap.has("initialCount"):
+		var initial:Variant=bootstrap.initialCount
+		if not finite_range(initial,1.0,100.0) or initial!=floor(float(initial)) or (bootstrap.get("config",{}).has("initialCount") and initial!=bootstrap.config.initialCount):
+			return false
 	sim.bootstrap_config=bootstrap.duplicate(true)
 	if not sim.ecology.habitat.restore(data.get("regionalEnvironment"),str(bootstrap.get("config",{}).get("biomeId",""))):
 		return false

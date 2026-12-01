@@ -21,6 +21,15 @@ func _initialize() -> void:
 	var bad: Dictionary=r.duplicate(true)
 	bad.config.biomeId="unknown_biome"
 	check(not Bootstrap.generate(sim,scenes,bad) and sim.creatures.is_empty(),"unsupported biome rejected")
+	var over:Dictionary=r.duplicate(true)
+	over.config.initialCount=200
+	check(not Bootstrap.generate(sim,scenes,over) and sim.creatures.is_empty(),"uncertified initial count refused")
+	var expanded=Sim.new()
+	check(expanded.setup(42,false),"expanded setup")
+	var request:Dictionary=r.duplicate(true)
+	request.config.initialCount=80
+	check(Bootstrap.generate(expanded,Scenes.new(),request),"explicit bounded 80-slot plan")
+	check(expanded.creatures.size()==80 and expanded.life.available(expanded)==20 and expanded.bootstrap_config.initialCount==80,"birth reserve and exact count")
 	check(Bootstrap.generate(sim,scenes,r),"explicit regional starter")
 	check(not sim.world_ready and sim.creatures.size()==58 and sim.life.time_scale==30,"generation remains fenced until durable save")
 	check(not Bootstrap.generate(sim,scenes,r),"duplicate generation denied")

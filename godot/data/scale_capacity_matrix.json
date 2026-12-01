@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "currentReleaseSlots": 100,
+  "recommendedInitialIndividuals": 200,
+  "entries": [
+    {
+      "population": 100,
+      "scope": "resident_slots",
+      "state": "existing_release",
+      "newCertification": false
+    },
+    {
+      "population": 200,
+      "scope": "real_individuals",
+      "state": "blocked",
+      "required": [
+        "real_population_with_reserve",
+        "pi4b_2gb_quality_profile",
+        "physical_72h",
+        "physical_7d",
+        "science_7d",
+        "science_30d",
+        "strict_six_pool",
+        "no_silent_loss"
+      ]
+    },
+    {
+      "population": 300,
+      "scope": "native_rows",
+      "state": "exploration_only"
+    },
+    {
+      "population": 500,
+      "scope": "native_rows",
+      "state": "exploration_only"
+    },
+    {
+      "population": 1000,
+      "scope": "native_rows",
+      "state": "exploration_only"
+    }
+  ],
+  "autoEnable": false
+}

@@ -217,13 +217,14 @@ class WorldStore:
                     raise ValueError("initial world already exists")
                 # Compare the immutable owner-confirmed request and population
                 # inside the same transaction as the first snapshot.
-                from .bootstrap import Bootstrap
+                from .bootstrap import Bootstrap, config_valid
                 pending=Bootstrap(self.root).pending()
                 record=data.get("bootstrap")
-                if not pending or not isinstance(record,dict) or {k:v for k,v in record.items() if k!="seedSpecies"}!=pending:
+                if not pending or not isinstance(record,dict) or {k:v for k,v in record.items() if k not in ("seedSpecies","initialCount")}!=pending:
                     raise ValueError("initial world does not match request")
-                from .ocean_catalog import query
-                seed=query({"op":"ocean_biome","biomeId":pending["config"]["biomeId"]})["biome"]["seedPopulation"]
+                seed=config_valid(pending["config"])["seedPopulation"]
+                if not seed or ("initialCount" in record and (type(record["initialCount"]) is not int or record["initialCount"]!=sum(seed.values()))) or ("initialCount" in pending["config"] and record.get("initialCount")!=pending["config"]["initialCount"]):
+                    raise ValueError("initial count mismatch")
                 from collections import Counter
                 if Counter(c["spec"]["id"] for c in data["world"]["creatures"])!=Counter(seed) or sorted(record.get("seedSpecies",[]))!=sorted(seed):
                     raise ValueError("initial population mismatch")

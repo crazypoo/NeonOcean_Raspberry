@@ -460,6 +460,9 @@ func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[]
 		return {}
 	var old_world_rng:int=rng.state
 	var c := {"id": next_id, "spec": spec, "pos": pos, "vel": Vector2.ZERO if Behavior.ANCHORED.has(spec.shape) else Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 82.0, "last_expression": -10.0, "offscreen_dt": 0.0, "last_action": -100.0, "action": "cruise"}
+	if not world_ready and bootstrap_config.get("config",{}).has("initialCount") and parents.is_empty():
+		# Deterministic bounded variation before native registration.
+		c["founder_age_variant"]=true
 	var native_registered:=false
 	var graph_committed:=false
 	var birth_event:Dictionary={}
@@ -862,9 +865,8 @@ func capacity_status() -> Dictionary:
 	var native_ceiling:int=MAX_VISIBLE_CREATURES
 	if native_motion.active() and native_motion.kernel.has_method("scale_kernel_capacity"):
 		native_ceiling=int(native_motion.kernel.scale_kernel_capacity())
-	var initial_count:int=0
-	# Legacy bootstrap seedSpecies only identifies species, not exact founder count.
-	# Zero means initial count not recorded, rather than estimating from survivors.
+	var initial_count:int=int(bootstrap_config.get("initialCount",0))
+	# Zero means historical founder count unknown, not the survivor count.
 	var result:=Capacity.describe(creatures.size(),life.reserved_count(),life.lineage.size(),native_ceiling,visible_count(),initial_count)
 	result.merge(Capacity.population_counts(creatures,Ecology.Balance.PROXY_STOCKS))
 	result.visitorPool=visitor_capacity.status()
