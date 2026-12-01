@@ -1,0 +1,31 @@
+name: DISPLAY virtual graphical acceptance
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: display-acceptance-${{ github.run_id }}
+  cancel-in-progress: false
+jobs:
+  matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-godot
+        with:
+          arch: x86_64
+          destination: /tmp/neonocean-godot
+      - name: Install virtual graphical display
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri
+      - name: Execute real Godot scene across eight virtual window sizes
+        run: GODOT_BIN=/tmp/neonocean-godot/Godot_v4.3-stable_linux.x86_64 bash deployment/display_matrix.sh "$RUNNER_TEMP/display-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: display-virtual-evidence
+          path: |
+            ${{ runner.temp }}/display-evidence/*/run.log
+            ${{ runner.temp }}/display-evidence/*/rotation-*.png
+            ${{ runner.temp }}/display-evidence/report.json
+          if-no-files-found: error

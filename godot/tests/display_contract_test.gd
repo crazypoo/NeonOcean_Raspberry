@@ -35,4 +35,6 @@ func _initialize() -> void:
 		check(ocean.bounds()==before,"observation unchanged")
 	check(not Contract.fit_rect(Vector2.ZERO).has_area(),"invalid size")
 	print("DISPLAY geometry failures: ",failures)
+	if failures==0:
+		print("DISPLAY geometry: PASS")
 	quit(0 if failures==0 else 1)
