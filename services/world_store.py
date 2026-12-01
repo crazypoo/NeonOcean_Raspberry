@@ -17,6 +17,7 @@ from .neonpack import canonical, strict_json, atomic_json
 from .life_contract import validate_life_extensions, validate_life_summary
 
 from . import capacity_contract as capacity
+from . import background_events
 
 SCHEMA=2
 MAX_BYTES=16*1024*1024
@@ -204,6 +205,7 @@ class WorldStore:
                 self.db.execute("CREATE TABLE IF NOT EXISTS metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL)")
                 version=2
             self.db.execute("CREATE TABLE IF NOT EXISTS lineage_archive(epoch TEXT NOT NULL, uuid TEXT NOT NULL, snapshot_id INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(epoch,uuid))")
+            background_events.create(self.db)
             self.db.execute("PRAGMA user_version="+str(version))
     def close(self):
         self.db.close()
@@ -250,6 +252,7 @@ class WorldStore:
             digest=hashlib.sha256(raw).hexdigest()
             cur=self.db.execute("INSERT INTO snapshots(saved_at,payload,digest) VALUES(?,?,?)",(now,raw,digest))
             sid=cur.lastrowid
+            background_events.append(self.db,data,sid,recovery_source=recovery[1] if recovery is not None else None,reset_history=archive_source is not None and recovery is None)
             if archive_source is not None:
                 source,old_epoch,old_sid=archive_source
                 if old_epoch and source.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='lineage_archive'").fetchone():
@@ -372,6 +375,7 @@ class WorldStore:
         with self.db:
             self.db.execute("DELETE FROM snapshots")
             self.db.execute("DELETE FROM lineage_archive")
+            self.db.execute("DELETE FROM background_event_outbox")
             self.db.execute("DELETE FROM metadata")
 
 def main():

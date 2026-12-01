@@ -5,6 +5,7 @@ import math
 import os
 import secrets
 import shutil
+import sqlite3
 import time
 from pathlib import Path
 from .memory_pressure import read_meminfo
@@ -57,7 +58,7 @@ class BackgroundAdmission:
                     self.locks[key]=handle
                     self.roots[key]={"world":str(root.resolve()),"scene":scene,"ecology":ecology,"ota":self.env["NEONOCEAN_OTA_ROOT"]}
                     break
-                except (OSError,ValueError,KeyError,TypeError):
+                except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
                     if handle: handle.close()
         if self.roots:
             self.env["NEONOCEAN_BACKGROUND_SESSION"]=self.session

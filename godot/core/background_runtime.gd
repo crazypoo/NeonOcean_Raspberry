@@ -52,6 +52,8 @@ func update_plan() -> void:
 				if c.status!="sleeping" and c.status!="unavailable":
 					if c.flush():
 						c.status="sleeping"
+						c.paused_seconds+=c.debt
+						c.debt=0.0
 						c.reason=""
 			continue
 		if not contexts.has(id) and not failure.has(id) and not pressure and contexts.is_empty():
@@ -80,8 +82,8 @@ func tick(now:int,eligible:bool,remaining_us:int) -> void:
 		c.accrue(seconds,run)
 		if run and remaining_us>=4000 and c.status=="ready":
 			var started:=Time.get_ticks_usec()
-			if c.advance_one():
-				c.maintain(seconds)
+			c.advance_one()
+			c.maintain(seconds)
 			remaining_us-=int(Time.get_ticks_usec()-started)
 	if now>=next_save_status:
 		next_save_status=now+2000000

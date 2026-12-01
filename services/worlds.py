@@ -112,12 +112,14 @@ class Worlds:
                 rows.append({"id":key,"config":cfg,"population":len(snap["data"]["world"]["creatures"]) if snap else 0,"savedAt":snap.get("savedAt"),"mode":life.get("mode"),"timeScale":life.get("time_scale"),"state":"active" if key==d["active"] and snap else "paused" if snap else "creating"})
             except (OSError,sqlite3.Error,ValueError,KeyError,TypeError):
                 rows.append({"id":key,"config":row.get("config"),"population":0,"state":"error"})
-        from deployment.background_admission import effective_rows
+        from deployment.background_admission import effective_rows, locked_world as locked_context
         effective=effective_rows(os.getenv("NEONOCEAN_RUNTIME_DIR"),os.getenv("NEONOCEAN_BACKGROUND_SESSION"),d["active"],d["revision"])
         for row in rows:
             policy=d["worlds"][row["id"]].get("backgroundPolicy","sleep")
             row["backgroundV1"]={"version":1,"policy":policy,"state":"foreground" if row["state"]=="active" else "unavailable" if row["state"]=="error" else "creating" if row["state"]=="creating" else "sleeping" if policy=="sleep" else "limited","reason":"validation_required" if row["state"]=="paused" and policy=="continue" else None}
             live=effective.get(row["id"],{})
+            if row["state"]=="paused" and not live and os.getenv("NEONOCEAN_BACKGROUND_SESSION") and locked_context(self.world_root(row["id"])):
+                row["backgroundV1"].update(state="limited",reason="status_stale")
             if row["state"]=="paused" and live:
                 state=live["state"]
                 if policy=="sleep" and state!="sleeping": state="limited"
