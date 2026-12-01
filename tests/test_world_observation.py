@@ -17,6 +17,8 @@ class ObservationScopeTests(unittest.TestCase):
             self.assertTrue(read()["frameReady"])
             self.assertFalse(read(dict(health,frameWorldScope={"worldId":"old","worldEpoch":9}))["frameReady"])
             self.assertFalse(read(dict(health,displayV1={"headless":True}))["frameReady"])
+            self.assertFalse(read(dict(health,displayV1={"headless":False,"renderSuspended":True}))["frameReady"])
+            self.assertIsNone(read(dict(health,displayV1={})))
             self.assertIsNone(read(state=dict(manifest,activationEpoch=10)))
             self.assertIsNone(read(state=dict(manifest,pending={"op":"world_switch"})))
             self.assertIsNone(read(state=dict(manifest,last={"state":"activating"})))

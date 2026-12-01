@@ -24,8 +24,10 @@ def read_observation(manifest,runtime=None,now=None):
         if type(rev) is not int or not 0<=rev<2147483647: return None
         if any(type(obs.get(k)) not in (int,float) or not math.isfinite(obs[k]) for k in ("centerX","centerY","zoom")): return None
         if not 0<=obs["centerX"]<=1280 or not 0<=obs["centerY"]<=720 or not 1<=obs["zoom"]<=4: return None
-        headless=health.get("displayV1",{}).get("headless") is True
-        ready=not headless and health.get("frameWorldScope")==scope
+        display=health.get("displayV1",{})
+        if not isinstance(display,dict) or type(display.get("headless")) is not bool: return None
+        headless=display["headless"]
+        ready=not headless and display.get("renderSuspended") is not True and health.get("frameWorldScope")==scope
         return {"version":1,**scope,"revision":rev,"frameReady":ready,"headless":headless,"centerX":obs["centerX"],"centerY":obs["centerY"],"zoom":obs["zoom"]}
     except (OSError,ValueError,TypeError,KeyError,AttributeError):
         return None

@@ -1,3 +1,6 @@
+import json
+import threading
+import time
 import tempfile
 import unittest
 from pathlib import Path
@@ -52,3 +55,29 @@ class LiveWorldSwitchTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"first target frame"): switch.release(require_frame=True)
             switch.phase=lambda name,fields: {"worldId":"b","worldEpoch":11,"frameWorldScope":{"worldId":"b","worldEpoch":11}}
             switch.release(require_frame=True)
+
+    def test_file_handshake_ignores_stale_nonce(self):
+        from services.neonpack import atomic_json
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            env={"NEONOCEAN_"+k+"_ROOT":str(root/k) for k in ("WORLD","SCENE","ECOLOGY","OTA")}
+            bg=SimpleNamespace(session="s",roots={"b":{}})
+            state={"active":"a","pending":{"op":"world_switch","worldId":"b","requestId":"r"},"revision":7}
+            switch=LiveSwitch(root,SimpleNamespace(poll=lambda:None),bg,None,env,state)
+            def respond():
+                path=root/"live-switch.json"
+                end=time.monotonic()+2
+                while not path.exists() and time.monotonic()<end: time.sleep(.005)
+                if not path.exists(): return
+                req=json.loads(path.read_text())
+                ack=root/"live-switch-ack.json"
+                atomic_json(ack,dict(req,nonce="old",ok=True))
+                time.sleep(.12)
+                atomic_json(ack,dict(req,ok=True))
+            thread=threading.Thread(target=respond)
+            thread.start()
+            try:
+                result=switch.phase("prepare",{},timeout=2)
+                self.assertIsNotNone(result)
+                self.assertEqual(result["nonce"],switch.request["nonce"])
+            finally: thread.join()
