@@ -70,13 +70,17 @@ class LiveSwitch:
                 and self.heads[self.target]>=self.before[self.target]
                 and ack.get("targetHead")==self.heads[self.target])
 
-    def activate_and_bind(self):
+    def activate_and_bind(self,require_frame=False):
         state=self.worlds.activate_live(self.source,self.command,self.revision,self.heads)
         ack=self.phase("bind",{"revision":state["revision"],"epoch":state["activationEpoch"],
                               "sourceHead":self.heads[self.source],"targetHead":self.heads[self.target],
                               "sourceRoots":self.source_roots,"targetRoots":self.target_roots,"token":self.token})
         if not ack or ack.get("worldId")!=self.target or ack.get("worldEpoch")!=state["activationEpoch"]:
             raise ValueError("live renderer binding failed")
+        if require_frame:
+            ack=self.phase("verify",{"revision":state["revision"],"epoch":state["activationEpoch"]})
+            if not ack or ack.get("frameWorldScope")!={"worldId":self.target,"worldEpoch":state["activationEpoch"]}:
+                raise ValueError("provisional target frame failed")
         if any(self.head(k)!=v for k,v in self.heads.items()): raise ValueError("live heads changed while frozen")
         self.worlds.finish(self.target,True)
 

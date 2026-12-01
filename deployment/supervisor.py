@@ -189,7 +189,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                                         radio=None
                                     (Path(runtime)/"radio-ready").unlink(missing_ok=True)
                                     (Path(runtime)/"pairing.json").unlink(missing_ok=True)
-                                    handover_switch.activate_and_bind()
+                                    handover_switch.activate_and_bind(require_frame=not headless)
                                     target=handover_switch.target
                                     old=active_id
                                     # Both existing descriptors remain locked; exchange roles.

@@ -144,7 +144,13 @@ class Worlds:
                     if type(n) in (int,float) and math.isfinite(n) and n>=0: row["backgroundV1"][field]=n
             if "name" in d["worlds"][row["id"]]: row["name"]=d["worlds"][row["id"]]["name"]
         archived=[{"id":key,"config":row["config"],"name":row.get("name"),"population":0,"state":"archived"} for key,row in d.get("archived",{}).items()]
-        return {"schemaVersion":1,"revision":d["revision"],"activeWorldId":d["active"],"worlds":rows,"pending":d["pending"],"last":d["last"],"limit":LIMIT,"archivedWorlds":archived,"archiveLimit":ARCHIVE_LIMIT,"lastMaintenance":d.get("lastMaintenance")}
+        from .world_observation import read_observation
+        result={"schemaVersion":1,"revision":d["revision"],"activationEpoch":d.get("activationEpoch",d["revision"]),"activeWorldId":d["active"],"worlds":rows,"pending":d["pending"],"last":d["last"],"limit":LIMIT,"archivedWorlds":archived,"archiveLimit":ARCHIVE_LIMIT,"lastMaintenance":d.get("lastMaintenance")}
+        observation=read_observation(d)
+        latest=self.read()
+        if observation and latest["revision"]==d["revision"] and latest.get("activationEpoch",latest["revision"])==result["activationEpoch"] and latest["active"]==d["active"]:
+            result["observationV1"]=observation
+        return result
     def command(self,cmd):
         from . import scale_founders
         op=cmd.get("op")

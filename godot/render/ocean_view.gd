@@ -221,7 +221,7 @@ func _process(delta: float) -> void:
 		quitting=true
 		get_tree().quit()
 		return
-	if frame_now>=scope_refresh_at:
+	if switch_phase.is_empty() and frame_now>=scope_refresh_at:
 		scope_refresh_at=frame_now+500000
 		scope_cache=foreground_scope()
 	if poll_live_switch():
@@ -492,7 +492,23 @@ func poll_live_switch() -> bool:
 		switch_phase="bind"
 		switch_ack(raw,feeding_ipc.server.is_listening(),{"worldId":raw.target,"worldEpoch":int(raw.epoch)})
 		return true
-	if raw.phase=="release" and switch_phase=="bind":
+	if raw.phase=="verify" and switch_phase=="bind":
+		var last:Variant=manifest.get("last")
+		if manifest.get("active")!=raw.target or manifest.get("revision")!=raw.get("revision") or manifest.get("activationEpoch")!=raw.get("epoch") or not last is Dictionary or last.get("state")!="activating" or last.get("command",{}).get("requestId")!=raw.requestId or DisplayServer.get_name()=="headless":
+			switch_ack(raw,false)
+			return true
+		scope_cache={"worldId":raw.target,"worldEpoch":int(raw.epoch)}
+		frame_world.clear()
+		draw_world.clear()
+		update_switch_layers()
+		switch_phase="verify_frame"
+		return true
+	if raw.phase=="verify" and switch_phase=="verify_frame":
+		if manifest.get("active")==raw.target and manifest.get("activationEpoch")==raw.get("epoch") and frame_world=={"worldId":raw.target,"worldEpoch":int(raw.epoch)}:
+			switch_phase="verified"
+			switch_ack(raw,true,{"frameWorldScope":frame_world.duplicate(true)})
+		return true
+	if raw.phase=="release" and switch_phase in ["bind","verified"]:
 		var last:Variant=manifest.get("last")
 		if manifest.get("active")!=raw.target or manifest.get("revision")!=raw.get("revision") or manifest.get("activationEpoch")!=raw.get("epoch") or not last is Dictionary or last.get("state")!="completed" or last.get("command",{}).get("requestId")!=raw.requestId:
 			switch_ack(raw,false)
@@ -506,15 +522,11 @@ func poll_live_switch() -> bool:
 		if scope_cache!={"worldId":raw.target,"worldEpoch":int(raw.epoch)}:
 			switch_ack(raw,false)
 			return true
-		if water_background!=null:
-			water_background.update_water(DisplayContract.local_visible_rect(get_viewport().get_visible_rect(),get_global_transform()),scenes.background())
-			water_background.show()
-		if weed_layer!=null:
-			weed_layer.transform=observation.matrix()
-			weed_layer.update_scene(scenes.background(),ceili(float(scenes.visual.get("seaweed",16))*quality.density()),quality.tier,visual_time)
-			weed_layer.show()
+		frame_world.clear()
+		draw_world.clear()
+		update_switch_layers()
 		if raw.get("requireFrame")==true:
-			if DisplayServer.get_name()=="headless":
+			if DisplayServer.get_name()=="headless" or switch_phase!="verified":
 				switch_ack(raw,false)
 				return true
 			switch_phase="frame"
@@ -526,6 +538,15 @@ func poll_live_switch() -> bool:
 			finish_live_release(raw)
 		return true
 	return true
+
+func update_switch_layers() -> void:
+	if water_background!=null:
+		water_background.update_water(DisplayContract.local_visible_rect(get_viewport().get_visible_rect(),get_global_transform()),scenes.background())
+		water_background.show()
+	if weed_layer!=null:
+		weed_layer.transform=observation.matrix()
+		weed_layer.update_scene(scenes.background(),ceili(float(scenes.visual.get("seaweed",16))*quality.density()),quality.tier,visual_time)
+		weed_layer.show()
 
 func finish_live_release(raw:Dictionary) -> void:
 	switch_phase=""
@@ -696,7 +717,7 @@ func refresh_presentation_transform() -> void:
 	presentation_applied=presentation_renderable and presentation_frame_key==presentation_geometry_key
 
 func _presentation_frame_drawn() -> void:
-	if (switch_phase.is_empty() or switch_phase=="frame") and not draw_world.is_empty() and draw_world==scope_cache:
+	if (switch_phase.is_empty() or switch_phase in ["frame","verify_frame","verified"]) and not draw_world.is_empty() and draw_world==scope_cache:
 		frame_world=draw_world.duplicate(true)
 	if presentation_renderable and not render_suspended and presentation_draw_key==presentation_geometry_key:
 		presentation_frame_key=presentation_draw_key
@@ -913,7 +934,7 @@ func ring(pos: Vector2, radius: float, color: Color, width: float = 1.6) -> void
 	draw_arc(pos, radius, 0, TAU, quality.arc_segments(), color, width, quality.tier>0)
 
 func _draw() -> void:
-	if not switch_phase.is_empty() and switch_phase!="frame":
+	if not switch_phase.is_empty() and switch_phase not in ["frame","verify_frame","verified"]:
 		draw_rect(Rect2(Vector2.ZERO,SIZE),BG)
 		return
 	if not initialized or render_world==null or render_suspended:

@@ -44,10 +44,11 @@ class LiveWorldSwitchTests(unittest.TestCase):
                     worlds.heads={"a":3,"b":5}
                     return {"targetHead":5}
                 if name=="bind": return {"worldId":"b","worldEpoch":10}
+                if name=="verify": return {"frameWorldScope":{"worldId":"b","worldEpoch":10}}
                 return {"worldId":"b","worldEpoch":11,"frameWorldScope":{"worldId":"a","worldEpoch":11}}
             switch.phase=phase
             self.assertTrue(switch.prepare())
-            switch.activate_and_bind()
+            switch.activate_and_bind(require_frame=True)
             with self.assertRaisesRegex(ValueError,"first target frame"): switch.release(require_frame=True)
             switch.phase=lambda name,fields: {"worldId":"b","worldEpoch":11,"frameWorldScope":{"worldId":"b","worldEpoch":11}}
             switch.release(require_frame=True)
