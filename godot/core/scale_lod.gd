@@ -5,7 +5,7 @@ extends RefCounted
 const FULL:=0
 const NEAR:=1
 const FAR:=2
-const SLEEP:=3 # anchored presentation only, not a biological sleep state
+const SLEEP:=3 # anchored/dormant steering only; not biological sleep
 const NEAR_EDGE:=180.0
 const FAR_EDGE:=250.0
 const HYSTERESIS:=40.0
@@ -48,7 +48,7 @@ func retain(ids:Array) -> void:
 static func interval_for(tier:int,baseline:int) -> int:
 	match tier:
 		FULL: return 1
-		NEAR: return clampi(baseline,1,4)
+		NEAR: return clampi(baseline,2,3)
 		FAR,SLEEP: return 4
 	return 1
 

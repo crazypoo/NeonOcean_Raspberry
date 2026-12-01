@@ -21,3 +21,12 @@ def membership(rows):
             raise ValueError("region identity")
         result[uid]=cell(*item["pos"]["$vec2"])
     return result
+
+MAX_TICK=9007199254740990
+
+def valid_runtime(raw):
+    if not isinstance(raw,dict) or set(raw)!={"version","tick","lastServiced"} or type(raw["version"]) is not int or raw["version"]!=1:
+        return False
+    tick=raw["tick"]
+    return (type(tick) is int and 0<=tick<=MAX_TICK and isinstance(raw["lastServiced"],list)
+            and len(raw["lastServiced"])==24 and all(type(v) is int and -1<=v<tick for v in raw["lastServiced"]))

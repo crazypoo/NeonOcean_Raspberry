@@ -326,6 +326,10 @@ func snapshot(reuse: Dictionary={}) -> Dictionary:
 		d.companion_seconds=row[9] if row.size()==10 else c.get("companion_seconds",0.0)
 		d.action=c.action
 		d.brooding=c.brooding
+		d.protected=bool(c.get("protected",false))
+		d.favorite=bool(c.get("favorite",false))
+		d.companion_name=str(c.get("companion_name",""))
+		d.partner_uuid=str(c.get("partner_uuid",""))
 		d.spec.shape=c.spec.shape
 		d.spec.id=c.spec.id
 		d.spec.visualShape=c.spec.get("visualShape","")

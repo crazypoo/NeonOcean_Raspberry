@@ -3,6 +3,7 @@ extends RefCounted
 const Life=preload("res://core/life_engine.gd")
 const Capacity=preload("res://core/capacity_contract.gd")
 const Regions=preload("res://core/region_index.gd")
+const RegionScheduler=preload("res://core/region_scheduler.gd")
 const Vitals=preload("res://core/vital_state.gd")
 const Health=preload("res://core/health_history.gd")
 const Geometry=preload("res://render/creature_geometry.gd")
@@ -163,6 +164,7 @@ static func capture(sim,scenes) -> Dictionary:
 	# Layout is durable; membership is derived from canonical positions.
 	# No duplicated UUID table, stale region map, or migration replay after restore.
 	world["regionLayout"]=Regions.layout()
+	world["regionRuntime"]=sim.region_scheduler.state(sim.decision_tick)
 	capture_native_numeric(sim,world,checkpoint)
 	# Presentation metadata is derived at capture, never restored into simulation.
 	var visuals:Dictionary={}
@@ -346,6 +348,8 @@ static func adopt(sim,candidate) -> void:
 	sim.visitor_capacity.clear()
 	sim.region_index.clear()
 	sim.region_index.sync(sim.creatures)
+	sim.region_scheduler=candidate.region_scheduler
+	sim.decision_tick=candidate.decision_tick
 	sim.scale_lod.clear()
 	sim.scale_lod.enabled=sim.scale_lod_enabled
 	# Force decision/cache rebuild after a state replacement.
@@ -538,6 +542,12 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 	sim.region_index.clear()
 	if not sim.region_index.sync(sim.creatures):
 		return false
+	sim.region_scheduler.clear()
+	sim.decision_tick=0
+	if w.has("regionRuntime"):
+		if not RegionScheduler.valid_state(w.regionRuntime) or not sim.region_scheduler.restore(w.regionRuntime):
+			return false
+		sim.decision_tick=int(w.regionRuntime.tick)
 	# Optional additions retain compatibility with existing schema-1 saves.
 	var managed:Variant=w.get("population_managed",{})
 	var receipts:Variant=w.get("population_receipts",{})

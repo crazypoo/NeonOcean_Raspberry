@@ -679,8 +679,13 @@ func _draw() -> void:
 	world_draw_transform()
 	for group in render_plan.schools:
 		var tint:Color=Simulation.Life.color_for(group.sample)
-		draw_circle(group.position,clampf(3.0+sqrt(float(group.count)),4.0,12.0),Color(tint,0.65))
-		draw_string(ThemeDB.fallback_font,group.position+Vector2(6,-6),str(group.count),HORIZONTAL_ALIGNMENT_LEFT,-1,11,tint)
+		# Draw a bounded cluster glyph instead of one mark per member.
+		var radius:=clampf(3.0+sqrt(float(group.count)),4.0,12.0)
+		for i in range(mini(5,int(group.count))):
+			var offset:=Vector2.from_angle(float(i)*TAU/5.0)*radius*0.65
+			var p:Vector2=group.position+offset
+			draw_colored_polygon(PackedVector2Array([p+Vector2(-3,-2),p+Vector2(4,0),p+Vector2(-3,2)]),Color(tint,0.8))
+		draw_string(ThemeDB.fallback_font,group.position+Vector2(radius,-radius),str(group.count),HORIZONTAL_ALIGNMENT_LEFT,-1,11,tint)
 	for d in decoration_cache:
 		if int(d.z)>0:
 			_draw_decoration(d)

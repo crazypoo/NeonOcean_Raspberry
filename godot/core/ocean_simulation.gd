@@ -24,6 +24,10 @@ var region_index=Regions.new()
 var scale_lod=ScaleLOD.new()
 # Experimental only: reference/production cadence stays unchanged until soak.
 var scale_lod_enabled:=OS.get_environment("NEONOCEAN_SCALE_SIM_LOD")=="1"
+var scale_region_budget_enabled:=OS.get_environment("NEONOCEAN_SCALE_REGION_BUDGET")=="1"
+const RegionScheduler=preload("res://core/region_scheduler.gd")
+const RegionBudget=preload("res://core/region_budget.gd")
+var region_scheduler=RegionScheduler.new()
 var food_grid=Grid.new()
 var tick_us: int=0
 var movement_us: int=0
@@ -114,6 +118,7 @@ func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
 	lifecycle_fault=false
 	visitor_capacity.clear()
 	region_index.clear()
+	region_scheduler.clear()
 	scale_lod.clear()
 	scale_lod.enabled=scale_lod_enabled
 	world_ready=spawn_defaults
@@ -809,8 +814,8 @@ func population_habitat_diagnostic(spec:Dictionary,reason:String) -> Dictionary:
 	return {"reasons":reasons,"risk":risk,"current":a.current,"ranges":{"temperatureC":p.temperatureC,"preferredTemperatureC":p.preferredTemperatureC,"salinityPSU":p.salinityPSU,"depthMeters":p.depthMeters,"oxygenIndex":[40.0,100.0],"lightIndex":[0.0,1.0]}}
 
 func region_status() -> Dictionary:
-	# Detached diagnostics; resource carrying capacity is global in V1, not
-	# a per-cell share of the same stock. Do not sum resource stock per region.
+	# Detached diagnostic allowances are bounded shares, never physical
+	# per-cell stock balances. Do not sum repeated global resource pools.
 	var index=region_index
 	if not region_index.matches_rows(creatures):
 		# Command-side updates may precede the next tick; read them without
@@ -842,6 +847,10 @@ func region_status() -> Dictionary:
 	result["globalCapacity"]={"residentLimit":MAX_VISIBLE_CREATURES,"available":life.available(self),"reservedBirths":life.reserved_count()}
 	result["sharedResourcePools"]=ecology.balance.stocks.duplicate(true)
 	result["resourceScope"]="world"
+	result["regionalAdmissionEnabled"]=scale_region_budget_enabled
+	if scale_region_budget_enabled:
+		result["regionalRecruitment"]=RegionBudget.build(self)
+	result["decisionScheduler"]=region_scheduler.last_stats.duplicate()
 	return result
 
 func capacity_status() -> Dictionary:
@@ -1106,6 +1115,8 @@ func tick(dt: float = STEP) -> void:
 	visitor_capacity.expire(Time.get_ticks_msec())
 	if lifecycle_fault:
 		return
+	if not is_finite(dt) or dt<=0.0 or decision_tick>=RegionScheduler.MAX_TICK:
+		return
 	if graph_kernel!=null and graph_kernel.has_method("graph_faulted") and graph_kernel.graph_faulted():
 		return # do not advance a world with rejected graph writes
 	if not world_ready:
@@ -1196,7 +1207,9 @@ func tick(dt: float = STEP) -> void:
 	current_flags.resize(n)
 	var profiles: Array[Dictionary]=[]
 	var lod_tiers:Array[int]=[]
+	var lod_regions:Array[int]=[]
 	neighbor_solver.cadence.clear()
+	neighbor_solver.selection_override.clear()
 	var hunt_threshold: float=ecology.hunt_threshold(self)
 	for i in range(n):
 		var c: Dictionary=creatures[i]
@@ -1222,6 +1235,7 @@ func tick(dt: float = STEP) -> void:
 		lod_tiers.append(lod)
 		if scale_lod_enabled:
 			neighbor_solver.cadence.append(ScaleLOD.interval_for(lod,decision_interval))
+			lod_regions.append(Regions.cell(c.pos))
 		var active: bool=(Behavior.visible(c.pos,250.0) or (scale_lod_enabled and (critical or lod!=ScaleLOD.SLEEP))) and not profile.anchored and (school or can_escape)
 		eligible.append(active)
 		ids.append(c.uuid)
@@ -1264,11 +1278,17 @@ func tick(dt: float = STEP) -> void:
 	neighbor_solver.eligible=eligible
 	neighbor_solver.grid=grid
 	neighbor_solver.parallel=parallel_neighbors
-	var invalidated: bool=ids!=decision_ids or current_flags!=previous_flags or previous_signature!=[hunting]
+	var signature:Array=[hunting]
+	if scale_lod_enabled:
+		signature.append(lod_tiers)
+		signature.append(lod_regions)
+	var invalidated: bool=ids!=decision_ids or current_flags!=previous_flags or previous_signature!=signature
+	if scale_lod_enabled:
+		neighbor_solver.selection_override=region_scheduler.plan(decision_tick,lod_regions,neighbor_solver.cadence,invalidated)
 	if invalidated:
 		pursuit_cache.clear()
 	decision_ids=ids
-	previous_signature=[hunting]
+	previous_signature=signature
 	var old_flags:=previous_flags
 	previous_flags=current_flags
 	current_flags=old_flags
@@ -1377,7 +1397,7 @@ func tick(dt: float = STEP) -> void:
 				var pursuit_started:=Time.get_ticks_usec()
 				var target_uuid: String=str(pursuit_cache.get(c.uuid,""))
 				var target_index: int=int(uuid_rows.get(target_uuid,-1))
-				if invalidated or (decision_tick+index)%decision_interval==0 or (target_index>=0 and (target_index>=positions.size() or p.distance_squared_to(positions[target_index])>=32400.0)):
+				if neighbor_solver.chooses(decision_tick,index,decision_interval,invalidated) or (target_index>=0 and (target_index>=positions.size() or p.distance_squared_to(positions[target_index])>=32400.0)):
 					var closest:=32400.0
 					target_index=-1
 					if extended_backend and not hunting:

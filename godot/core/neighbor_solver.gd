@@ -21,8 +21,11 @@ var parallel:=false
 var selected: Array[bool]=[]
 # Optional per-resident cached-steering cadence, shared by all backends.
 var cadence:Array[int]=[]
+var selection_override:Array[bool]=[]
 
 func chooses(tick:int,index:int,interval:int,force:bool) -> bool:
+	if selection_override.size()==positions.size():
+		return force or selection_override[index]
 	var stride:int=cadence[index] if cadence.size()==positions.size() else interval
 	return force or (tick+index)%maxi(1,stride)==0
 var evaluated:=0

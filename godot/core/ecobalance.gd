@@ -1548,10 +1548,14 @@ func resource_birth_room(sim,c:Dictionary,room:int) -> int:
 	var per_child:=maxf(4.0,sqrt(biomass(c))*4.0)
 	return mini(room,int(floor(surplus/per_child)))
 
-func regional_birth_room(sim,c:Dictionary,room:int,reservation_credit:int=0) -> int:
+const RegionBudget=preload("res://core/region_budget.gd")
+
+func regional_birth_room(sim,c:Dictionary,room:int,reservation_credit:int=0,previous:Dictionary={}) -> int:
 	if sim.life.mode!="natural":
 		return room
 	room=resource_birth_room(sim,c,room)
+	if sim.scale_region_budget_enabled and room>0:
+		room=RegionBudget.room(sim,c,room,previous)
 	if room<=0:
 		return 0
 	var policy:String=sim.habitat_policy

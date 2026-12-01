@@ -1438,6 +1438,10 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 					best = b
 			if not best.is_empty():
 				var count: int = mini(room,rng.randi_range(int(p[5]),int(p[6])))
+				if sim.scale_region_budget_enabled:
+					count=sim.ecology.balance.regional_birth_room(sim,best,count)
+				if count<=0:
+					continue
 				if not _reserve(sim,"pairs",{"a":a.uuid,"b":best.uuid,"ready":clock+5.0,"expires":clock+90.0,"count":count}):
 					continue
 				a.partner_uuid = best.uuid
@@ -1497,9 +1501,9 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int,previous:Dictiona
 	# Transfer the exact courtship's reserved capacity, not another pair's.
 	var credit:int=int(previous.get("count",0))
 	count=mini(count,mini(int(p[6]),available(sim)+credit))
-	count=sim.ecology.balance.regional_birth_room(sim,a,count,credit)
+	count=sim.ecology.balance.regional_birth_room(sim,a,count,credit,previous)
 	if not b.is_empty():
-		count=sim.ecology.balance.regional_birth_room(sim,b,count,credit)
+		count=sim.ecology.balance.regional_birth_room(sim,b,count,credit,previous)
 	if count<=0:
 		return false
 	var carrier: Dictionary = b if kind=="male_brood" else a
