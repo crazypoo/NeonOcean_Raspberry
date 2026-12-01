@@ -133,6 +133,36 @@ static func reachable(layout: Dictionary, start: Vector2, finish: Vector2, radiu
 	var b: int = Regions.cell(finish)
 	return a==b or adjacent(a,b)
 
+# Bounded two-segment detour for one obstruction. Validate the entire route.
+static func detour(layout: Dictionary,start: Vector2,finish: Vector2,radius: float) -> Dictionary:
+	if not in_world(start) or not in_world(finish) or not is_finite(radius) or radius<0.0:
+		return {}
+	if not blocked(layout,start,finish,radius):
+		return {"position":finish,"length":start.distance_to(finish)}
+	var best: Dictionary = {}
+	var distance: float = INF
+	var checked: int = 0
+	for row in layout.get("features",[]):
+		if not bool(row.opaque):
+			continue
+		var center: Vector2 = row.center
+		var near: Vector2 = Geometry2D.get_closest_point_to_segment(center,start,finish) if start!=finish else start
+		if near.distance_to(center)>float(row.footprint)+radius:
+			continue
+		var extent: float = float(row.footprint)+radius+8.0
+		for direction in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT,Vector2(-1,-1).normalized(),Vector2(1,-1).normalized(),Vector2(-1,1).normalized(),Vector2(1,1).normalized()]:
+			if checked>=16:
+				return best
+			checked+=1
+			var waypoint: Vector2 = center+Vector2(direction)*extent
+			if blocked(layout,start,waypoint,radius) or blocked(layout,waypoint,finish,radius):
+				continue
+			var length: float = start.distance_to(waypoint)+waypoint.distance_to(finish)
+			if length<distance:
+				distance=length
+				best={"position":waypoint,"length":length}
+	return best
+
 static func local_cover(layout: Dictionary,p: Vector2,bed_cover: float) -> float:
 	var uncovered: float = 1.0-clampf(bed_cover,0.0,1.0)
 	for row in layout.features:

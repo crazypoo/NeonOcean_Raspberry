@@ -36,6 +36,8 @@ func _initialize() -> void:
 		check(not Micro.geometry(signed_scene).is_empty(),"legacy signed scene radius zero: "+str(signed_scene.id))
 	check(not Micro.blocked(layout,Vector2(500,300),Vector2(780,300),1.0),"clear body path")
 	check(not Micro.reachable(layout,Vector2(500,360),Vector2(780,360),1.0),"blocked movement")
+	var detour: Dictionary = Micro.detour(layout,Vector2(500,360),Vector2(780,360),1.0)
+	check(not detour.is_empty() and not Micro.blocked(layout,Vector2(500,360),detour.position,1.0) and not Micro.blocked(layout,detour.position,Vector2(780,360),1.0),"verified obstacle detour")
 	check(Micro.reachable(layout,Vector2(500,300),Vector2(550,300),1.0),"local route")
 	check(Decisions.shelter(layout,Vector2(200,576),10.0,100.0,{"cave":8})=="","occupied shelter")
 	check(Decisions.shelter(layout,Vector2(200,576),10.0,100.0,{})=="cave","available shelter")

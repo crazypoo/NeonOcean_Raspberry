@@ -242,6 +242,12 @@ func _initialize() -> void:
 				push_error("resident ice commit mismatch")
 				quit(1)
 				return
+			if native.kernel.has_method("resident_integrate_checked"):
+				var stopped: Vector4 = native.kernel.resident_integrate_checked("motion",corrected,Vector2(10,0),Vector2.ZERO,10.0,0.1,Vector2(12,1268),Vector2(10,600),0,true)
+				if stopped!=Vector4(corrected.x,corrected.y,0,0) or native.kernel.resident_integrate_checked("motion",corrected,Vector2(10,0),Vector2.ZERO,10.0,0.1,Vector2(12,1268),Vector2(10,600),0,true).is_finite():
+					push_error("native micro collision atomicity mismatch")
+					quit(1)
+					return
 			native.kernel.vitals_clear()
 	if native.kernel.has_method("member_sync"):
 		if not native.kernel.member_sync(PackedStringArray(["first","second"])) or not native.kernel.member_commit("child",true) or not native.kernel.member_commit("first",false) or native.kernel.member_commit("first",false):

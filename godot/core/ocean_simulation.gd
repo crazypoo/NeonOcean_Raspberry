@@ -1719,14 +1719,14 @@ func tick(dt: float = STEP) -> void:
 				else:
 					# Old native binaries retain ownership; no mirror-only correction.
 					# Preview can stop a blocked movement with the existing owner call.
-					var old_flags: int = motion_flags
+					var resident_flags: int = motion_flags
 					if micro_collision:
 						var proposed: Vector4 = native_motion.kernel.integrate_compact(p,v,desired,effective_current,speed,local_dt,bounds,Vector2(low,high),motion_flags)
 						var endpoint: Vector2 = Vector2(proposed.x,proposed.y)
 						if proposed.is_finite() and absf(endpoint.x-p.x)<SIZE.x and not micro_runtime.allow_motion(p,endpoint,c):
-							old_flags|=1
+							resident_flags|=1
 						micro_runtime.collision_backend="native_legacy_stop"
-					committed=vitals_kernel.resident_integrate(str(c.uuid),Vector4(p.x,p.y,v.x,v.y),desired,effective_current,speed,local_dt,bounds,Vector2(low,high),old_flags)
+					committed=vitals_kernel.resident_integrate(str(c.uuid),Vector4(p.x,p.y,v.x,v.y),desired,effective_current,speed,local_dt,bounds,Vector2(low,high),resident_flags)
 				if committed.is_finite():
 					p=Vector2(committed.x,committed.y)
 					v=Vector2(committed.z,committed.w)

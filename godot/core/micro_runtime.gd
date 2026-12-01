@@ -22,6 +22,7 @@ var _valid_frame: bool = false
 var _background: Color = Color("#02070c")
 var _seed: int = 0
 var _goal_count: int = 0
+var _detour_count: int = 0
 var collision_backend: String = "inactive"
 var _field_spacing: float = 80.0
 var transport_receipt: Dictionary = {}
@@ -68,6 +69,7 @@ func begin_tick(sim) -> void:
 	_seed=int(sim.rng.seed)
 	_pair_remaining=PAIR_BUDGET
 	_goal_count=0
+	_detour_count=0
 	# Previous fixed-step CPU cost determines read resolution only.
 	_field_spacing=160.0 if int(sim.tick_us)>28000 else 80.0
 	collision_backend="native" if sim.native_motion.active() else "reference"
@@ -200,7 +202,15 @@ func goal(sim,c: Dictionary,index: int,tick: int) -> Dictionary:
 		var selected: Dictionary = Decisions.choose(layout,p,size,food_options,"forage")
 		if not selected.is_empty():
 			return selected
-	return Decisions.choose(layout,p,size,options,"benthic" if Behavior.BENTHIC.has(shape) else "migration","sediment")
+	var selected_goal: Dictionary = Decisions.choose(layout,p,size,options,"benthic" if Behavior.BENTHIC.has(shape) else "migration","sediment")
+	if not selected_goal.is_empty() or _detour_count>=4:
+		return selected_goal
+	_detour_count+=1
+	for option in options:
+		var route: Dictionary = Micro.detour(layout,p,option.position,size)
+		if not route.is_empty():
+			return route
+	return {}
 
 func movement_current(sim,p: Vector2,canonical: Vector2) -> Vector2:
 	if not enabled:

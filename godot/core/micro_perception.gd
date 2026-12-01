@@ -7,6 +7,7 @@ const FRAME_BUDGET: int = 6400
 const SIGNAL_LIMIT: int = 64
 const MAX_AGE: float = 5.0
 var _epoch: int = -1
+var _frame: int = 0
 var _clock: float = -1.0
 var _rows: Dictionary = {}
 var _cells: Dictionary = {}
@@ -45,6 +46,7 @@ func begin(epoch: int, clock: float, rows: Array, layout: Dictionary) -> bool:
 	if epoch!=_epoch or clock<_clock or layout!=_layout:
 		_signals.clear()
 	_epoch=epoch
+	_frame+=1
 	_clock=clock
 	_rows=next_rows
 	_cells=cells
@@ -92,7 +94,10 @@ func query(uid: String, spec: Dictionary, heading: Vector2, light: float, turbid
 	var saturated: bool = false
 	for y in range(floori(float(lo)/float(Regions.COLS)),floori(float(hi)/float(Regions.COLS))+1):
 		for x in range(lo%Regions.COLS,hi%Regions.COLS+1):
-			for target in _cells.get(y*Regions.COLS+x,[]):
+			var bucket: Array = _cells.get(y*Regions.COLS+x,[])
+			# Rotate dense buckets across frames; no permanent first-row bias.
+			for slot in range(bucket.size()):
+				var target: String = str(bucket[(slot+_frame)%bucket.size()])
 				if target==uid:
 					continue
 				if checked>=limit:
