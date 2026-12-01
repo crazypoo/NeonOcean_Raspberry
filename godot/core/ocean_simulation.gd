@@ -54,6 +54,8 @@ var decision_interval:=clampi(int(OS.get_environment("NEONOCEAN_AI_INTERVAL")) i
 var decision_tick:=0
 # Experimental background cached steering only; all motion/physiology ticks remain fixed.
 var background_steering_interval:int=0
+var background_previous_lod:bool=false
+var background_previous_region_budget:bool=false
 var background_steering_audit:Dictionary={}
 var background_clock_audit=ScaleLOD.new()
 var previous_signature: Array=[]
@@ -1163,9 +1165,18 @@ func static_profile(spec: Dictionary) -> Dictionary:
 	return cached
 
 func configure_background_steering(interval:int) -> void:
-	background_steering_interval=clampi(interval,2,4) if interval>0 else 0
+	var next:=clampi(interval,2,4) if interval>0 else 0
+	if next==background_steering_interval:
+		return
+	if next>0 and background_steering_interval==0:
+		background_previous_lod=scale_lod_enabled
+		background_previous_region_budget=scale_region_budget_enabled
+	elif next==0:
+		scale_lod_enabled=background_previous_lod
+		scale_region_budget_enabled=background_previous_region_budget
+	background_steering_interval=next
 	# Do not stack two experimental regional decision models.
-	if background_steering_interval>0:
+	if next>0:
 		scale_lod_enabled=false
 		scale_region_budget_enabled=false
 	previous_signature.clear()

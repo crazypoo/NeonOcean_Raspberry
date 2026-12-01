@@ -101,6 +101,9 @@ class Worlds:
         store=WorldStore(root,readonly=True)
         try: return store.load()
         finally: store.close()
+    def durable_head(self,key):
+        snap=self.snapshot(key)
+        return bool(snap and snap.get("snapshotId")==snap.get("headSnapshotId"))
     def summary(self):
         d=self.read()
         rows=[]
@@ -156,13 +159,13 @@ class Worlds:
                     return self.summary()
                 if d["pending"]: raise ValueError("world transition busy")
             if d.get("last") and d["last"]["state"]=="activating": raise ValueError("world activation pending")
-            if cmd["revision"]!=d["revision"] or not self.snapshot(d["active"]): raise ValueError("world revision or initial setup")
+            if cmd["revision"]!=d["revision"] or not self.durable_head(d["active"]): raise ValueError("world revision or initial setup")
             if op=="world_create":
                 b=config_valid(cmd["config"])
                 if b["id"] not in STARTERS or b.get("runtime",{}).get("ready") is not True or b["seedCapacity"]<=0 or cmd["previewToken"]!=token(cmd["config"]) or len(d["worlds"])>=LIMIT or cmd["requestId"] in d["worlds"] or cmd["requestId"] in d.get("archived",{}):
                     raise ValueError("world create blocked")
                 if shutil.disk_usage(self.root).free<128*1024*1024: raise ValueError("world disk capacity")
-            elif not isinstance(cmd["worldId"],str) or cmd["worldId"] not in d["worlds"] or cmd["worldId"]==d["active"] or not self.snapshot(cmd["worldId"]):
+            elif not isinstance(cmd["worldId"],str) or cmd["worldId"] not in d["worlds"] or cmd["worldId"]==d["active"] or not self.durable_head(cmd["worldId"]):
                 raise ValueError("world switch blocked")
             d["pending"]=deepcopy(cmd)
             self.commit(d)
@@ -218,7 +221,7 @@ class Worlds:
         with self.locked():
             d=self.read(); cmd=d["pending"]
             if not cmd or d["active"]!=expected_active: raise ValueError("world transition changed")
-            if not self.snapshot(expected_active): raise ValueError("source not durable")
+            if not self.durable_head(expected_active): raise ValueError("source head not durable")
             if cmd["op"]=="world_create":
                 key=cmd["requestId"]
                 root=self.world_root(key)
@@ -229,7 +232,7 @@ class Worlds:
                 d["worlds"][key]={"id":key,"config":cmd["config"],"backgroundPolicy":"continue"}
             else:
                 key=cmd["worldId"]
-                if not self.snapshot(key): raise ValueError("destination unavailable")
+                if not self.durable_head(key): raise ValueError("destination head unavailable")
             d["active"]=key
             d["pending"]=None
             d["last"]={"command":cmd,"from":expected_active,"to":key,"state":"activating"}
@@ -240,11 +243,11 @@ class Worlds:
             d=self.read(); last=d["last"]
             if not last or last["state"]!="activating" or last["to"]!=key or d["active"]!=key: return
             if success:
-                if not self.snapshot(key): raise ValueError("destination not durable")
+                if not self.durable_head(key): raise ValueError("destination head not durable")
                 last["state"]="completed"
             else:
                 # Retain target files and registry row, even on failure. No deletion.
-                if not self.snapshot(last["from"]): raise ValueError("rollback source unavailable")
+                if not self.durable_head(last["from"]): raise ValueError("rollback source head unavailable")
                 d["active"]=last["from"]
                 last["state"]="failed"
             self.commit(d)

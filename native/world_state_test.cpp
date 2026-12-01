@@ -1,5 +1,9 @@
 #include "native_world_state.h"
 #include <cassert>
+#include <type_traits>
+static_assert(!std::is_copy_constructible_v<neon::NativeWorldState>);
+static_assert(!std::is_copy_assignable_v<neon::NativeWorldState>);
+static_assert(std::is_move_assignable_v<neon::NativeWorldState>);
 int main(){
   neon::NativeWorldState world;
   using J=neon::WorldJournal;

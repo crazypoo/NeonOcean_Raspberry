@@ -121,3 +121,20 @@ class MultiWorldTests(unittest.TestCase):
         self.assertEqual(Worlds(self.root).summary()["lastMaintenance"]["policy"],"continue")
         with self.assertRaises(ValueError): self.w.command(dict(cmd,policy="sleep"))
         with self.assertRaises(ValueError): self.w.command(dict(cmd,requestId=str(uuid.uuid4()),worldId=rid,revision=listing["revision"]))
+
+    def test_switch_rejects_recovered_destination_before_activation(self):
+        rid=self.create()
+        target=WorldStore(self.w.world_root(rid))
+        try: target.save(sample(42))
+        finally: target.close()
+        self.w.finish(rid,True)
+        head=self.store.save(sample(85))
+        cmd={"op":"world_switch","requestId":str(uuid.uuid4()),"revision":self.w.read()["revision"],"worldId":"legacy"}
+        self.w.command(cmd)
+        with self.store.db:
+            self.store.db.execute("UPDATE snapshots SET digest='bad' WHERE id=?",(head,))
+        with self.assertRaisesRegex(ValueError,"destination head"): self.w.activate(rid)
+        self.assertEqual(self.w.read()["active"],rid)
+        self.w.fail_pending(rid)
+        self.assertEqual(self.w.read()["last"]["state"],"failed")
+        with self.assertRaisesRegex(ValueError,"world switch blocked"): self.w.command(dict(cmd,requestId=str(uuid.uuid4()),revision=self.w.read()["revision"]))

@@ -86,3 +86,18 @@ class BackgroundOutboxTests(unittest.TestCase):
         with patch("services.background_events.LIMIT",2):
             append(db,{"life":{"events":[dict(event,sequence=i,life_time=i) for i in range(1,5)]}},2)
         self.assertEqual(stream(db,"legacy",2,cursor,1)["error"],"history_gap")
+
+    def test_cursor_across_autoincrement_gap(self):
+        from services.background_events import stream
+        db=sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        create(db)
+        event={"type":"creature.life.birth","uuid":"00000000-0000-4000-8000-000000000001","sequence":1,"life_time":5}
+        append(db,{"life":{"events":[event]}},1)
+        db.execute("INSERT OR IGNORE INTO background_event_outbox(event_key,snapshot_id,kind,creature,sequence,life_time) SELECT event_key,snapshot_id,kind,creature,sequence,life_time FROM background_event_outbox")
+        cursor=stream(db,"legacy",1,None,1)["cursor"]
+        append(db,{"life":{"events":[dict(event,sequence=2,life_time=6)]}},2)
+        result=stream(db,"legacy",2,cursor,1)
+        self.assertTrue(result["available"])
+        self.assertEqual([row["sequence"] for row in result["events"]],[2])
+        self.assertEqual(stream(db,"legacy",1,cursor,1)["error"],"unavailable")

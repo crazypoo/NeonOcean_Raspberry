@@ -96,12 +96,14 @@ def stream(db,world,snapshot,cursor,limit):
     high=high_water(db)
     if not isinstance(epoch,str) or not re.fullmatch(r"[0-9a-f]{32}",epoch) or type(floor) is not int or not 0<=floor<=high<2**53:
         raise ValueError("invalid event cursor state")
+    if db.execute("SELECT 1 FROM "+TABLE+" WHERE snapshot_id>? LIMIT 1",(snapshot,)).fetchone():
+        return {"available":False,"version":1,"error":"unavailable"}
     if cursor is None:
         return {"available":True,"version":1,"cursor":{"epoch":epoch,"position":high},"events":[],"hasMore":False,"baseline":True}
     pos=cursor["position"]
     if cursor["epoch"]!=epoch:
         return {"available":False,"version":1,"error":"history_changed"}
-    if pos<floor or pos>high or (pos!=floor and pos!=high and not db.execute("SELECT 1 FROM "+TABLE+" WHERE id=?",(pos,)).fetchone()):
+    if pos<floor or pos>high:
         return {"available":False,"version":1,"error":"history_gap"}
     rows=db.execute("SELECT id,event_key,snapshot_id,kind,creature,sequence,life_time FROM "+TABLE+" WHERE id>? AND snapshot_id<=? ORDER BY id LIMIT ?",(pos,snapshot,limit+1)).fetchall()
     more=len(rows)>limit

@@ -49,6 +49,13 @@ struct WorldJournal {
     }
 };
 struct NativeWorldState {
+    // A mutable world owner must not be copied between contexts. Detached
+    // validated restore candidates transfer ownership explicitly by move.
+    NativeWorldState()=default;
+    NativeWorldState(const NativeWorldState&)=delete;
+    NativeWorldState& operator=(const NativeWorldState&)=delete;
+    NativeWorldState(NativeWorldState&&)=default;
+    NativeWorldState& operator=(NativeWorldState&&)=default;
     ResidentState ages;
     StockState stocks;
     IdentityTransactions identities;
