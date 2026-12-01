@@ -43,3 +43,7 @@ User explicitly changed development policy: executable new development features 
 ## Batch 4B: bounded detours and default development launch policy
 
 Obstacle detours check both segments against the full geometry with a 16-candidate cap per route and at most four fallback route searches per tick. This is local detour search, not full multi-obstacle graph routing. Dense perception buckets rotate by frame. Native motion fixture tests blocked atomic commit and stale opening. Supervisor defaults compatible MICRO, SCALE, atlas/dynamic resolution, background admission/steering and live world switch flags on; explicit overrides and existing ownership/admission requirements still apply. Incompatible automatic migration, physical display policy, and fault-injection/benchmark flags are not globally forced. Existing managed release and background admission restrictions remain; full feature coverage is not asserted. No tests executed here.
+
+## Godot 4.3 parser hotfix
+
+Raspberry Pi boot_guard reported 66/111 scripts passing and 45 failing from a single inherited Object.emit_signal signature collision in MicroPerception. Renamed the custom method to emit_perception_signal in its declaration, both runtime emissions, and the fixture. Native Godot signal APIs remain unchanged. No changes to default-on policy, simulation state, or native binary. Full device parse and runtime acceptance remain to be rerun.

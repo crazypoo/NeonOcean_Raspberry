@@ -60,7 +60,7 @@ func begin(epoch: int, clock: float, rows: Array, layout: Dictionary) -> bool:
 	_signals=retained
 	return true
 
-func emit_signal(uid: String, kind: String, strength: float) -> bool:
+func emit_perception_signal(uid: String, kind: String, strength: float) -> bool:
 	if not _rows.has(uid) or kind not in ["acoustic","chemical"] or not is_finite(strength) or strength<=0.0 or strength>1.0 or _signals.size()>=SIGNAL_LIMIT:
 		return false
 	var row: Dictionary = _rows[uid]

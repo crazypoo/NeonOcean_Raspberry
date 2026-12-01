@@ -48,7 +48,7 @@ func _initialize() -> void:
 	var sense = Sense.new()
 	var rows: Array = [{"uuid":"a","pos":Vector2(500,300),"vel":Vector2.ZERO},{"uuid":"b","pos":Vector2(530,300),"vel":Vector2(20,0),"color":Color.WHITE}]
 	check(sense.begin(1,0.0,rows,layout),"sense opening")
-	check(sense.emit_signal("b","chemical",1.0),"bounded signal")
+	check(sense.emit_perception_signal("b","chemical",1.0),"bounded signal")
 	var observed: Dictionary = sense.query("a",{"id":"shark","shape":"shark"},Vector2.RIGHT,1.0,1.0,Color.BLACK,Vector2.ZERO,7)
 	check(not observed.observations.is_empty(),"visual and signal observations")
 	var used: int = sense.stats().used

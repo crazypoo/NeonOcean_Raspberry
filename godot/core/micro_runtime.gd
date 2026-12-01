@@ -101,8 +101,8 @@ func begin_tick(sim) -> void:
 			var row: Dictionary = rows[(floori(float(_tick)/30.0)+i)%rows.size()]
 			var velocity: Vector2 = row.vel
 			if velocity.length()>4.0:
-				_sense.emit_signal(str(row.uuid),"acoustic",clampf(velocity.length()/40.0,0.1,1.0))
-				_sense.emit_signal(str(row.uuid),"chemical",0.25)
+				_sense.emit_perception_signal(str(row.uuid),"acoustic",clampf(velocity.length()/40.0,0.1,1.0))
+				_sense.emit_perception_signal(str(row.uuid),"chemical",0.25)
 
 func field(sim,p: Vector2) -> Dictionary:
 	if not Micro.in_world(p):
