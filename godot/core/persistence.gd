@@ -22,7 +22,7 @@ var last_json_write_ms:=0.0
 var last_store_invoke_ms:=0.0
 var durable_journal:Dictionary={}
 var pending_journal:Dictionary={}
-func start(simulation,scene_engine,world_root:Variant=null,allow_offline:bool=true) -> bool:
+func start(simulation,scene_engine,world_root:Variant=null,allow_offline:bool=true,introduce_legacy:bool=true) -> bool:
 	sim=simulation
 	scenes=scene_engine
 	root=OS.get_environment("NEONOCEAN_WORLD_ROOT") if world_root==null else str(world_root)
@@ -76,7 +76,8 @@ func start(simulation,scene_engine,world_root:Variant=null,allow_offline:bool=tr
 			return false
 	Snapshot.adopt(sim,candidate)
 	prune_archived(raw.data.get("archiveCandidates",[]) if raw.data.has("archiveEpoch") else [])
-	sim.introduce_combat_species()
+	if introduce_legacy:
+		sim.introduce_combat_species()
 	restored=true
 	recovered=bool(raw.recovered)
 	last_saved=float(raw.savedAt)

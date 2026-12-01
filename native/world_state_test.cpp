@@ -27,4 +27,15 @@ int main(){
   assert(world.journal.since(graph_base,masks)&&masks[J::Graph]==3);
   assert(world.journal.since(graph_base,masks)&&masks[J::Graph]==3);
   assert(!world.journal.since(world.journal.revision+1,masks));
+  // A second native numeric owner must not alter the first owner's revision or pools.
+  neon::NativeWorldState background;
+  const auto front_revision=world.journal.revision;
+  const auto front_environment=world.environment.values;
+  const auto front_stocks=world.stocks.values;
+  const auto front_water=world.water.total;
+  const auto front_material=world.material.values;
+  {neon::NativeWorldState::NumericFence f(background);assert(background.environment.sync(env,6)&&background.stocks.sync(stocks,6)&&background.material.sync(ledger,17)&&background.water.sync(12,layers,2));}
+  {neon::NativeWorldState::NumericFence f(background);assert(background.environment.commit(0,90,80)==80);double out[2]{};assert(background.stocks.commit(0,650,11,false,out));}
+  assert(world.journal.revision==front_revision&&world.environment.values==front_environment&&world.stocks.values==front_stocks&&world.water.total==front_water&&world.material.values==front_material);
+  assert(background.environment.values[0]==80&&background.journal.revision==2);
 }

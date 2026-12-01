@@ -29,6 +29,7 @@ class BackgroundAdmission:
         self.session=secrets.token_hex(16)
         self.locks={}
         self.roots={}
+        self.env.pop("NEONOCEAN_BACKGROUND_SESSION",None)
         self.enabled=worlds is not None and background_enabled(env)
 
     def acquire(self):

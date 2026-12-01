@@ -31,7 +31,7 @@ func open(id:String,seed:int,roots:Dictionary={},restore:bool=false) -> bool:
 	catalog.start(sim,str(roots.get("ota","")))
 	if restore:
 		var root:=str(roots.get("world",""))
-		if root.is_empty() or not FileAccess.file_exists(root.path_join("world.sqlite3")) or not store.start(sim,scenes,root,false) or not store.restored or not sim.world_ready:
+		if root.is_empty() or not FileAccess.file_exists(root.path_join("world.sqlite3")) or not store.start(sim,scenes,root,false,false) or not store.restored or not sim.world_ready:
 			reason="snapshot_unavailable"
 			return false
 	if restore:

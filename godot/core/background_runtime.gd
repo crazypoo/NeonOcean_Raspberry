@@ -16,7 +16,7 @@ var next_save_status:int=0
 var last_advance:Dictionary={}
 
 func start(folder:String) -> void:
-	session=OS.get_environment("NEONOCEAN_BACKGROUND_SESSION")
+	session=OS.get_environment("NEONOCEAN_BACKGROUND_SESSION") if OS.get_environment("NEONOCEAN_BACKGROUND_EXPERIMENT")=="1" else ""
 	active=OS.get_environment("NEONOCEAN_WORLD_ID")
 	runtime=folder
 
@@ -35,7 +35,7 @@ func plan() -> Dictionary:
 		return {}
 	return raw
 
-func update_plan() -> void:
+func update_plan(eligible:bool) -> void:
 	var raw:=plan()
 	pressure=raw.is_empty() or raw.get("pressure",true)!=false
 	if raw.is_empty():
@@ -57,7 +57,7 @@ func update_plan() -> void:
 						c.debt=0.0
 						c.reason=""
 			continue
-		if not contexts.has(id) and not failure.has(id) and not pressure and contexts.is_empty():
+		if not contexts.has(id) and not failure.has(id) and not pressure and eligible and contexts.is_empty():
 			var c=Context.new()
 			if c.open(id,0,row.roots,true):
 				contexts[id]=c
@@ -73,7 +73,7 @@ func tick(now:int,eligible:bool,remaining_us:int) -> void:
 	last_frame=now
 	if last_poll<0 or now-last_poll>=1000000:
 		last_poll=now
-		update_plan()
+		update_plan(eligible and remaining_us>=4000)
 	for id in contexts:
 		var c=contexts[id]
 		var run:bool=eligible and not pressure and admitted.get(id)=="continue" and remaining_us>=4000

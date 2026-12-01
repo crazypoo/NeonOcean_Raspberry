@@ -133,7 +133,11 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
         command.extend(extra)
         background=BackgroundAdmission(worlds,active_id,env,runtime)
         try:
-            background.acquire()
+            try: background.acquire()
+            except (OSError,ValueError,sqlite3.Error):
+                background.close()
+                background.roots.clear()
+                env.pop("NEONOCEAN_BACKGROUND_SESSION",None)
             engine=subprocess.Popen(command,cwd=repo,env=env)
             if ble:
                 radio=subprocess.Popen([env.get("NEONOCEAN_PYTHON","python3"),"-m","services.bluez_server","--port",env["NEONOCEAN_IPC_PORT"]],cwd=repo,env=env)
