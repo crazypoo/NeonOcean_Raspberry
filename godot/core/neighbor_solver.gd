@@ -19,6 +19,12 @@ var candidates: Array=[]
 var worker_us:=0
 var parallel:=false
 var selected: Array[bool]=[]
+# Optional per-resident cached-steering cadence, shared by all backends.
+var cadence:Array[int]=[]
+
+func chooses(tick:int,index:int,interval:int,force:bool) -> bool:
+	var stride:int=cadence[index] if cadence.size()==positions.size() else interval
+	return force or (tick+index)%maxi(1,stride)==0
 var evaluated:=0
 var native_flags:=PackedInt32Array()
 var exact_offsets:=PackedInt32Array()
@@ -32,7 +38,7 @@ func solve(tick: int=0,interval: int=1,force: bool=true) -> void:
 	var started:=Time.get_ticks_usec()
 	candidates.resize(positions.size())
 	for index in range(positions.size()):
-		selected[index]=force or (tick+index)%interval==0
+		selected[index]=chooses(tick,index,interval,force)
 		if selected[index]:
 			evaluated+=1
 			candidates[index]=grid.cached_nearby(positions[index],165.0) if eligible[index] else []
@@ -95,7 +101,7 @@ func solve_native(kernel,p: PackedVector2Array,v: PackedVector2Array,codes: Pack
 	native_flags.resize(p.size())
 	evaluated=0
 	for i in range(p.size()):
-		var choose: bool=force or (tick+i)%interval==0
+		var choose: bool=chooses(tick,i,interval,force)
 		if choose:
 			evaluated+=1
 		native_flags[i]=int(predators[i])|int(hungry[i])<<1|int(schooling[i])<<2|int(escape[i])<<3|int(eligible[i])<<4|int(choose)<<5
@@ -121,7 +127,7 @@ func solve_native_exact(kernel,p: PackedVector2Array,v: PackedVector2Array,codes
 	exact_entries.clear()
 	evaluated=0
 	for i in range(p.size()):
-		var choose: bool=force or (tick+i)%interval==0
+		var choose: bool=chooses(tick,i,interval,force)
 		native_flags[i]=int(predators[i])|int(hungry[i])<<1|int(schooling[i])<<2|int(escape[i])<<3|int(eligible[i])<<4|int(choose)<<5
 		exact_offsets[i]=exact_entries.size()
 		if choose:

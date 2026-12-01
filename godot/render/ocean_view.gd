@@ -70,6 +70,10 @@ var last_tick_positions: Dictionary={}
 var current_tick_positions: Dictionary={}
 var visual_positions: Dictionary={}
 var interpolate_motion:=true
+const Observation=preload("res://render/observation_window.gd")
+const RenderLOD=preload("res://render/scale_render_lod.gd")
+var observation=Observation.new()
+var render_lod=RenderLOD.new()
 var runtime_dir: String=""
 const LiveCapture = preload("res://render/liveview_capture.gd")
 var live_capture = LiveCapture.new()
@@ -151,6 +155,7 @@ func _ready() -> void:
 	dynamic_scale.maximum=internal_scale
 	apply_internal_scale(internal_scale)
 	interpolate_motion=OS.get_environment("NEONOCEAN_INTERPOLATE")!="0"
+	render_lod.enabled=OS.get_environment("NEONOCEAN_SCALE_RENDER_LOD")=="1"
 	runtime_dir=OS.get_environment("NEONOCEAN_RUNTIME_DIR")
 	if OS.get_environment("NEONOCEAN_QUALITY") in Quality.NAMES:
 		quality.automatic=false
@@ -276,10 +281,13 @@ func _process(delta: float) -> void:
 		for c in render_world.creatures:
 			var now: Vector2=c.pos
 			var prev: Vector2=last_tick_positions.get(c.uuid,now)
-			visual_positions[c.uuid]=now if now.distance_squared_to(prev)>10000.0 else prev.lerp(now,alpha)
+			visual_positions[c.uuid]=Observation.interpolated(prev,now,alpha)
+	else:
+		visual_positions.clear()
 	if ambient_ready:
 		ambient.update(ceili(float(scenes.visual.get("bubbles",24))*quality.density()),visual_time)
 	if weed_layer!=null:
+		weed_layer.transform=observation.matrix()
 		weed_layer.update_scene(scenes.background(),ceili(float(scenes.visual.get("seaweed",16))*quality.density()),quality.tier,visual_time)
 	for event in expressions:
 		event.age += delta
@@ -430,7 +438,7 @@ func write_health() -> void:
 	var file:=FileAccess.open(runtime_dir.path_join("health.tmp"),FileAccess.WRITE)
 	if file==null:
 		return
-	file.store_string(JSON.stringify({"enginePid":OS.get_process_id(),"combatRevision":combat_revision,"combatEnabled":render_world.life.mode!="view" and (render_world.ecology.get("predation_enabled",true) if async_sim else sim.ecology.predation_enabled) and render_world.ecology.combat.intensity>0,"combatIntensity":render_world.ecology.combat.intensity,"combatStrikes":render_world.ecology.combat.strikes,"combatDefenses":render_world.ecology.combat.defenses,"combatInterventions":render_world.ecology.combat.interventions,"ecologyRevision":ecology_revision,"lifeMode":render_world.life.mode,"modeRevision":scenes.mode_revision,"lifetimeRevision":scenes.lifetime_revision,"lifeTimeScale":render_world.life.time_scale,"balancePolicyRevision":scenes.balance_revision,"balanceFlags":(render_world.ecology.balance_flags if async_sim else sim.ecology.balance.flags()),"worldInitialized":sim.world_ready,"lifeClock":render_world.life.clock,"breedingEnabled":render_world.life.breeding_enabled,"territoryEnabled":render_world.ecology.territory_enabled,"courtshipPairs":render_world.life.pairs.size(),"broods":render_world.life.broods.size(),"births":render_world.life.births,"clashes":render_world.ecology.territory.clashes,"graphicsRevision":graphics_revision,"atlasEnabled":creature_cache.atlas_enabled,"thermalLevel":thermal_level,"temperatureTenths":temperature_tenths,"throttled":throttled_flags,"nativeExtended":render_world.extended_backend,"nativeBackend":render_world.native_backend,"snapshotMs":float(render_world.snapshot_us)/1000.0,"foodIndexMs":float(render_world.food_index_us)/1000.0,"behaviorMs":float(render_world.behavior_us)/1000.0,"integrationMs":float(render_world.integration_us)/1000.0,"nativeMs":float(render_world.native_us)/1000.0,"nativeBatchCalls":render_world.native_batch_calls,"nativeScalarCalls":render_world.native_scalar_calls,"indexedNeighborsUsed":render_world.indexed_neighbors_used,"exactNeighborsUsed":render_world.exact_neighbors_used,"indexedNeighborsEnabled":(render_world.indexed_neighbors_enabled if async_sim else sim.native_motion.indexed_enabled),"frameStats":frame_stats.summary(),"fps":quality.fps,"asyncSimulation":async_sim,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":render_world.creatures.size(),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"saveCaptureMs":persistence.last_capture_ms,"saveJsonWriteMs":persistence.last_json_write_ms,"saveStoreInvokeMs":persistence.last_store_invoke_ms,"omittedVisualEvents":omitted_visual_events,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(render_world.tick_us)/1000.0,"movementMs":float(render_world.movement_us)/1000.0,"ecologyMs":float(render_world.ecology_us)/1000.0,"lifeMs":float(render_world.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"droppedFrameSeconds":dropped_frame_seconds,"droppedWorkerSeconds":dropped_worker_seconds,"uninitializedSeconds":uninitialized_seconds,"completedSimSteps":completed_sim_steps,"simDebtSeconds":accumulator,"parallelNeighbors":render_world.parallel_neighbors,"neighborMs":float(render_world.neighbor_solver.worker_us)/1000.0,"decisionInterval":render_world.decision_interval,"decisionEvaluated":render_world.neighbor_solver.evaluated,"foodQueryMs":float(render_world.food_query_us)/1000.0,"pursuitMs":float(render_world.pursuit_us)/1000.0,"internalScale":internal_scale,"dynamicScale":dynamic_scale_enabled,"memoryLevel":memory_level,"memoryAvailableKiB":memory_available_kib,"memoryTotalKiB":memory_total_kib,"memorySwapUsedKiB":memory_swap_kib,"lowMemory":creature_cache.frame_stride>1,"cacheFrameStride":creature_cache.frame_stride,"atlasPages":creature_cache.atlas_pages.size(),"snapshotPublishMs":float(publish_us)/1000.0,"creatureBatches":sprite_batch.batches,"spriteInstances":sprite_batch.instances,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
+	file.store_string(JSON.stringify({"enginePid":OS.get_process_id(),"combatRevision":combat_revision,"combatEnabled":render_world.life.mode!="view" and (render_world.ecology.get("predation_enabled",true) if async_sim else sim.ecology.predation_enabled) and render_world.ecology.combat.intensity>0,"combatIntensity":render_world.ecology.combat.intensity,"combatStrikes":render_world.ecology.combat.strikes,"combatDefenses":render_world.ecology.combat.defenses,"combatInterventions":render_world.ecology.combat.interventions,"ecologyRevision":ecology_revision,"lifeMode":render_world.life.mode,"modeRevision":scenes.mode_revision,"lifetimeRevision":scenes.lifetime_revision,"lifeTimeScale":render_world.life.time_scale,"balancePolicyRevision":scenes.balance_revision,"balanceFlags":(render_world.ecology.balance_flags if async_sim else sim.ecology.balance.flags()),"worldInitialized":sim.world_ready,"lifeClock":render_world.life.clock,"breedingEnabled":render_world.life.breeding_enabled,"territoryEnabled":render_world.ecology.territory_enabled,"courtshipPairs":render_world.life.pairs.size(),"broods":render_world.life.broods.size(),"births":render_world.life.births,"clashes":render_world.ecology.territory.clashes,"graphicsRevision":graphics_revision,"atlasEnabled":creature_cache.atlas_enabled,"thermalLevel":thermal_level,"temperatureTenths":temperature_tenths,"throttled":throttled_flags,"nativeExtended":render_world.extended_backend,"nativeBackend":render_world.native_backend,"snapshotMs":float(render_world.snapshot_us)/1000.0,"foodIndexMs":float(render_world.food_index_us)/1000.0,"behaviorMs":float(render_world.behavior_us)/1000.0,"integrationMs":float(render_world.integration_us)/1000.0,"nativeMs":float(render_world.native_us)/1000.0,"nativeBatchCalls":render_world.native_batch_calls,"nativeScalarCalls":render_world.native_scalar_calls,"indexedNeighborsUsed":render_world.indexed_neighbors_used,"exactNeighborsUsed":render_world.exact_neighbors_used,"indexedNeighborsEnabled":(render_world.indexed_neighbors_enabled if async_sim else sim.native_motion.indexed_enabled),"frameStats":frame_stats.summary(),"fps":quality.fps,"asyncSimulation":async_sim,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":render_world.creatures.size(),"observation": {"zoom":observation.zoom,"centerX":observation.center.x,"centerY":observation.center.y,"revision":observation.revision},"renderLOD":render_lod.summary,"regionStatus":(render_world.get("regionStatus",{}) if async_sim else sim.region_status()),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"saveCaptureMs":persistence.last_capture_ms,"saveJsonWriteMs":persistence.last_json_write_ms,"saveStoreInvokeMs":persistence.last_store_invoke_ms,"omittedVisualEvents":omitted_visual_events,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(render_world.tick_us)/1000.0,"movementMs":float(render_world.movement_us)/1000.0,"ecologyMs":float(render_world.ecology_us)/1000.0,"lifeMs":float(render_world.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"droppedFrameSeconds":dropped_frame_seconds,"droppedWorkerSeconds":dropped_worker_seconds,"uninitializedSeconds":uninitialized_seconds,"completedSimSteps":completed_sim_steps,"simDebtSeconds":accumulator,"parallelNeighbors":render_world.parallel_neighbors,"neighborMs":float(render_world.neighbor_solver.worker_us)/1000.0,"decisionInterval":render_world.decision_interval,"decisionEvaluated":render_world.neighbor_solver.evaluated,"foodQueryMs":float(render_world.food_query_us)/1000.0,"pursuitMs":float(render_world.pursuit_us)/1000.0,"internalScale":internal_scale,"dynamicScale":dynamic_scale_enabled,"memoryLevel":memory_level,"memoryAvailableKiB":memory_available_kib,"memoryTotalKiB":memory_total_kib,"memorySwapUsedKiB":memory_swap_kib,"lowMemory":creature_cache.frame_stride>1,"cacheFrameStride":creature_cache.frame_stride,"atlasPages":creature_cache.atlas_pages.size(),"snapshotPublishMs":float(publish_us)/1000.0,"creatureBatches":sprite_batch.batches,"spriteInstances":sprite_batch.instances,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
 	file.close()
 	DirAccess.rename_absolute(runtime_dir.path_join("health.tmp"),runtime_dir.path_join("health.json"))
 
@@ -461,7 +469,32 @@ func pairing_action(name: String) -> void:
 	if file!=null:
 		file.close()
 
+func set_observation(center:Vector2,zoom:float) -> bool:
+	if not observation.configure(center,zoom):
+		return false
+	if weed_layer!=null:
+		weed_layer.transform=observation.matrix()
+	queue_redraw()
+	return true
+
+# Compose presentation transforms without touching Node2D/simulation/world coordinates.
+func world_draw_transform(pos:Vector2=Vector2.ZERO,rotation:float=0.0,scale_value:Vector2=Vector2.ONE) -> void:
+	draw_set_transform_matrix(observation.matrix()*Transform2D(rotation,scale_value,0.0,pos))
+
 func _unhandled_input(event: InputEvent) -> void:
+	# Local inspection keys must not wait for or mutate the simulation.
+	if event is InputEventKey and event.pressed and not event.echo and not pairing.get("open",false) and not pairing.get("resetPending",false):
+		match event.keycode:
+			KEY_F12:
+				set_observation(observation.center,1.0 if observation.zoom>=4.0 else observation.zoom*2.0)
+				return
+			KEY_HOME:
+				set_observation(SIZE*0.5,1.0)
+				return
+			KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN:
+				var direction:=Vector2(float(int(event.keycode==KEY_RIGHT)-int(event.keycode==KEY_LEFT)),float(int(event.keycode==KEY_DOWN)-int(event.keycode==KEY_UP)))
+				set_observation(observation.center+direction*80.0/observation.zoom,observation.zoom)
+				return
 	if async_sim and ((event is InputEventMouseButton and event.pressed) or (event is InputEventKey and event.pressed and not event.echo)):
 		finish_async(true)
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and not pairing.is_empty():
@@ -476,7 +509,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			pairing_action("pair-reset")
 			return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		sim.drop_food(get_local_mouse_position().x)
+		sim.drop_food(observation.to_world(get_local_mouse_position()).x)
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_F2:
@@ -484,7 +517,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F1:
 				pairing_action("pair-reset")
 			KEY_SPACE:
-				sim.drop_food(SIZE.x * 0.5)
+				sim.drop_food(observation.center.x)
 			KEY_F11:
 				var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -542,7 +575,7 @@ func _draw() -> void:
 	if not initialized or render_world==null:
 		return
 	var draw_started:=Time.get_ticks_usec()
-	draw_set_transform(Vector2.ZERO)
+	world_draw_transform()
 	var t := visual_time
 	if weed_layer==null:
 		draw_rect(Rect2(Vector2.ZERO, SIZE), scenes.background())
@@ -623,11 +656,13 @@ func _draw() -> void:
 		if brood.kind not in ["egg","bud"]:
 			continue
 		var p: Vector2 = brood.pos
-		if not Simulation.Behavior.visible(p, 30.0):
+		if not observation.visible(p,30.0):
 			continue
 		for i in range(int(brood.count)):
 			ring(p+Vector2((i-(float(brood.count)-1.0)/2.0)*10.0,8.0+sin(i*2.0)*3.0),3.5,Color("#F4BB75"),1.3)
-	var ordered: Array = render_world.creatures.duplicate()
+	var projected_scale:=maxf(0.01,minf(float(get_window().size.x)/SIZE.x,float(get_window().size.y)/SIZE.y))
+	var render_plan:Dictionary=render_lod.plan(render_world.creatures,visual_positions,observation,projected_scale)
+	var ordered: Array = render_plan.individual
 	ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.pos.y < b.pos.y)
 	if batch_creatures:
 		sprite_batch.begin()
@@ -635,14 +670,17 @@ func _draw() -> void:
 			for creature in ordered:
 				if clampi(floori(float(creature.pos.y)/180.0),0,3)!=band:
 					continue
-				if Simulation.Behavior.visible(creature.pos,minf(400.0,104.0*float(creature.spec.scale)*1.85)):
-					_draw_creature(creature,band)
+				_draw_creature(creature,band)
 			sprite_batch.flush(self,band)
+			world_draw_transform()
 	else:
 		for creature in ordered:
-			if Simulation.Behavior.visible(creature.pos,minf(400.0,104.0*float(creature.spec.scale)*1.85)):
-				_draw_creature(creature)
-	draw_set_transform(Vector2.ZERO)
+			_draw_creature(creature)
+	world_draw_transform()
+	for group in render_plan.schools:
+		var tint:Color=Simulation.Life.color_for(group.sample)
+		draw_circle(group.position,clampf(3.0+sqrt(float(group.count)),4.0,12.0),Color(tint,0.65))
+		draw_string(ThemeDB.fallback_font,group.position+Vector2(6,-6),str(group.count),HORIZONTAL_ALIGNMENT_LEFT,-1,11,tint)
 	for d in decoration_cache:
 		if int(d.z)>0:
 			_draw_decoration(d)
@@ -654,7 +692,7 @@ func _draw() -> void:
 		var pos: Vector2=visual_positions.get(c.uuid,c.pos)
 		if c.action not in ["courtship","challenge","defend","intervene","combat_retreat"] and not c.brooding:
 			continue
-		if not Simulation.Behavior.visible(pos,30.0):
+		if not observation.visible(pos,30.0):
 			continue
 		if scenes.shows_event("creature.life.courtship") and c.action=="courtship":
 			var center: Vector2=pos+Vector2(0,-34.0+sin(visual_time*3.0)*3.0)
@@ -672,7 +710,7 @@ func _draw() -> void:
 		var label: String = event.text
 		if not scenes.shows_event(str(event.type)):
 			continue
-		if not Simulation.Behavior.visible(pos, 50.0):
+		if not observation.visible(pos,50.0):
 			continue
 		var tint := Color("#FFDA73")
 		if str(event.type).begins_with("creature.life."):
@@ -724,11 +762,13 @@ func _draw() -> void:
 		var size:=clampi(ceili(11.0/screen_scale),16,34)
 		pos += Vector2(-font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x * 0.5, -35.0 - float(event.age) * 16.0)
 		draw_string(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(tint, maxf(0.0,1.0 - float(event.age) / float(event.duration))))
+	# HUD and pairing always use unzoomed coordinates.
+	draw_set_transform(Vector2.ZERO)
 	if debug_visible and (get_window().size.x<=800 or get_window().size.y<=480):
 		draw_string(font,Vector2(16,34),"FPS %d | %s | pop %d" % [Engine.get_frames_per_second(),Quality.NAMES[quality.tier],render_world.creatures.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,30,Color.WHITE)
 		draw_string(font,Vector2(16,70),"Birth %d | brood %d | clash %d" % [render_world.life.births,render_world.life.broods.size(),render_world.ecology.territory.clashes],HORIZONTAL_ALIGNMENT_LEFT,-1,30,Color.WHITE)
 	elif debug_visible:
-		draw_string(font, Vector2(16, 26), "FPS %d | visible %d / world %d | food %d | eaten %d | scale %s" % [Engine.get_frames_per_second(), (int(render_world.visible) if async_sim else sim.visible_count()), render_world.creatures.size(), render_world.foods.size(), render_world.consumed, SCALE_NAMES[scale_mode]], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
+		draw_string(font, Vector2(16, 26), "FPS %d | visible %d / world %d | food %d | eaten %d | scale %s" % [Engine.get_frames_per_second(), int(render_lod.summary.get("visibleSlots",0)), render_world.creatures.size(), render_world.foods.size(), render_world.consumed, SCALE_NAMES[scale_mode]], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
 		draw_string(font, Vector2(16, 50), "Life %s x%d | births %d | broods %d | deaths %d | rare %d" % [render_world.life.mode, render_world.life.time_scale, render_world.life.births, render_world.life.broods.size(), render_world.life.deaths, render_world.life.mutations], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)
 		draw_string(font,Vector2(16,73),"Water O2 %.0f | quality %.0f | nutrients %.0f | captures %d | clashes %d | relations %d" % [render_world.ecology.oxygen,render_world.ecology.quality,render_world.ecology.nutrients,render_world.ecology.captures,render_world.ecology.territory.clashes,(int(render_world.ecology.relation_count) if async_sim else sim.ecology.social.relations.size())],HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color.WHITE)
 
@@ -768,7 +808,7 @@ func draw_pairing() -> void:
 func _draw_decoration(d: Dictionary) -> void:
 	var p := Vector2(float(d.x)*1280.0,float(d.y)*720.0)
 	var c := Color(str(d.color))
-	draw_set_transform(p,deg_to_rad(float(d.rotation)),Vector2.ONE*float(d.scale))
+	world_draw_transform(p,deg_to_rad(float(d.rotation)),Vector2.ONE*float(d.scale))
 	var kind: String=d.kind
 	var tex: Texture2D=null
 	if cached_renderer:
@@ -778,7 +818,7 @@ func _draw_decoration(d: Dictionary) -> void:
 	else:
 		for stroke in decor_geometry.generate_decor(kind,visual_time,c):
 			glow(stroke.points,stroke.color,float(stroke.width))
-	draw_set_transform(Vector2.ZERO)
+	world_draw_transform()
 
 func _draw_creature(c: Dictionary,band: int=-1) -> void:
 	var spec: Dictionary = c.spec
@@ -809,7 +849,11 @@ func _draw_creature(c: Dictionary,band: int=-1) -> void:
 	if shape in ["jelly", "anemone", "octopus"]:
 		pulse += sin(visual_time * 2.5 + float(c.phase)) * 0.09
 	var render_pos: Vector2=visual_positions.get(c.uuid,c.pos) if interpolate_motion else c.pos
-	draw_set_transform(render_pos, 0.0, Vector2(s * direction * pulse, s / pulse))
+	if render_lod.simplified.get(c.uuid,false):
+		world_draw_transform()
+		draw_circle(render_pos,maxf(1.5,s*15.0),color)
+		return
+	world_draw_transform(render_pos,0.0,Vector2(s * direction * pulse,s / pulse))
 	var visual_shape: String=Geometry.visual_key(spec)
 	var frame: int=creature_cache.frame_for(visual_shape,visual_time,float(c.phase))
 	var tier: int=quality.tier if float(scenes.visual.get("glow",1.0))>0.0 else 0
@@ -818,7 +862,7 @@ func _draw_creature(c: Dictionary,band: int=-1) -> void:
 	if cached_renderer and appearance.is_empty():
 		tex=creature_cache.request(visual_shape,frame,tier)
 	if tex!=null:
-		var transform_2d:=Transform2D(0.0,Vector2(s*direction*pulse,s/pulse),0.0,render_pos)
+		var transform_2d:=observation.matrix()*Transform2D(0.0,Vector2(s*direction*pulse,s/pulse),0.0,render_pos)
 		if creature_cache.atlas_enabled:
 			draw_texture_rect_region(tex,Rect2(-104,-104,208,208),creature_cache.region(false),color,false,true)
 		elif band>=0:
@@ -846,7 +890,7 @@ func _draw_creature(c: Dictionary,band: int=-1) -> void:
 				glow(stroke.points,stroke.color,float(stroke.width))
 			if not appearance.is_empty():
 				_draw_custom_marks(shape,appearance,wave)
-	draw_set_transform(Vector2.ZERO)
+	world_draw_transform()
 
 
 # Small render-only overlay; no extra textures or per-species cache keys.

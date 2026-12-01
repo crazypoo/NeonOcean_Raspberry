@@ -18,6 +18,12 @@ var ecology = Ecology.new()
 const Grid = preload("res://core/spatial_grid.gd")
 const Behavior = preload("res://core/ocean_behavior.gd")
 var grid = Grid.new()
+const Regions=preload("res://core/region_index.gd")
+const ScaleLOD=preload("res://core/scale_lod.gd")
+var region_index=Regions.new()
+var scale_lod=ScaleLOD.new()
+# Experimental only: reference/production cadence stays unchanged until soak.
+var scale_lod_enabled:=OS.get_environment("NEONOCEAN_SCALE_SIM_LOD")=="1"
 var food_grid=Grid.new()
 var tick_us: int=0
 var movement_us: int=0
@@ -107,6 +113,9 @@ func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
 	graph_kernel=null
 	lifecycle_fault=false
 	visitor_capacity.clear()
+	region_index.clear()
+	scale_lod.clear()
+	scale_lod.enabled=scale_lod_enabled
 	world_ready=spawn_defaults
 	bootstrap_config.clear()
 	native_motion.start()
@@ -151,7 +160,7 @@ func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
 	if spawn_defaults:
 		for spec in raw:
 			_spawn_species(spec)
-	return true
+	return region_index.sync(creatures)
 
 const MAX_VISIBLE_CREATURES := Capacity.RELEASE_RESIDENTS
 var installed_specs: Dictionary = {}
@@ -799,6 +808,42 @@ func population_habitat_diagnostic(spec:Dictionary,reason:String) -> Dictionary:
 	var risk: String="high" if reason!="ok" or not a.hard.is_empty() else "warning" if not reasons.is_empty() else "none"
 	return {"reasons":reasons,"risk":risk,"current":a.current,"ranges":{"temperatureC":p.temperatureC,"preferredTemperatureC":p.preferredTemperatureC,"salinityPSU":p.salinityPSU,"depthMeters":p.depthMeters,"oxygenIndex":[40.0,100.0],"lightIndex":[0.0,1.0]}}
 
+func region_status() -> Dictionary:
+	# Detached diagnostics; resource carrying capacity is global in V1, not
+	# a per-cell share of the same stock. Do not sum resource stock per region.
+	var index=region_index
+	if not region_index.matches_rows(creatures):
+		# Command-side updates may precede the next tick; read them without
+		# publishing a new movement revision from a diagnostics call.
+		index=Regions.new()
+		if not index.sync(creatures):
+			return {}
+	var result:Dictionary=index.summary()
+	result.erase("revision")
+	var counts:Dictionary=scale_lod.summary() if scale_lod_enabled else {"experimental":false,"full":creatures.size(),"near":0,"far":0,"anchored":0,"biologyCadence":1}
+	result["simulationLOD"]=counts
+	var demand:Array=result.regions
+	for row in demand:
+		row["bodyMass"]=0.0
+		row["foodItems"]=0
+		row["detritusMass"]=0.0
+	for c in creatures:
+		var cell:int=Regions.cell(c.pos)
+		if cell>=0:
+			demand[cell].bodyMass+=Ecology.Balance.structural_mass(c)
+	for food in foods:
+		var cell:int=Regions.cell(food.pos)
+		if cell>=0 and not bool(food.used):
+			demand[cell].foodItems+=1
+	for item in ecology.detritus:
+		var cell:int=Regions.cell(item.pos)
+		if cell>=0:
+			demand[cell].detritusMass+=float(item.amount)
+	result["globalCapacity"]={"residentLimit":MAX_VISIBLE_CREATURES,"available":life.available(self),"reservedBirths":life.reserved_count()}
+	result["sharedResourcePools"]=ecology.balance.stocks.duplicate(true)
+	result["resourceScope"]="world"
+	return result
+
 func capacity_status() -> Dictionary:
 	var native_ceiling:int=MAX_VISIBLE_CREATURES
 	if native_motion.active() and native_motion.kernel.has_method("scale_kernel_capacity"):
@@ -1065,6 +1110,10 @@ func tick(dt: float = STEP) -> void:
 		return # do not advance a world with rejected graph writes
 	if not world_ready:
 		return
+	# Include command-side births/removals before detecting tick crossings.
+	if not region_index.matches_rows(creatures) and not region_index.sync(creatures):
+		lifecycle_fault=true
+		return
 	var started:=Time.get_ticks_usec()
 	native_batch_calls=0
 	native_scalar_calls=0
@@ -1146,6 +1195,8 @@ func tick(dt: float = STEP) -> void:
 		native_velocities.resize(n)
 	current_flags.resize(n)
 	var profiles: Array[Dictionary]=[]
+	var lod_tiers:Array[int]=[]
+	neighbor_solver.cadence.clear()
 	var hunt_threshold: float=ecology.hunt_threshold(self)
 	for i in range(n):
 		var c: Dictionary=creatures[i]
@@ -1166,7 +1217,12 @@ func tick(dt: float = STEP) -> void:
 		var can_escape: bool=hunting and not profile.producer
 		schooling.append(school)
 		escape.append(can_escape)
-		var active: bool=Behavior.visible(c.pos,250.0) and not profile.anchored and (school or can_escape)
+		var critical:bool=scale_lod_enabled and ScaleLOD.urgent(c,profile,hunting,life.mode)
+		var lod:int=scale_lod.classify(c.uuid,c.pos,critical,profile.anchored) if scale_lod_enabled else ScaleLOD.FULL
+		lod_tiers.append(lod)
+		if scale_lod_enabled:
+			neighbor_solver.cadence.append(ScaleLOD.interval_for(lod,decision_interval))
+		var active: bool=(Behavior.visible(c.pos,250.0) or (scale_lod_enabled and (critical or lod!=ScaleLOD.SLEEP))) and not profile.anchored and (school or can_escape)
 		eligible.append(active)
 		ids.append(c.uuid)
 		var flags: int=int(profile.predator)|int(is_hungry)<<1|int(school)<<2|int(can_escape)<<3|int(active)<<4
@@ -1182,6 +1238,8 @@ func tick(dt: float = STEP) -> void:
 			native_positions[i]=c.pos
 			native_velocities[i]=c.vel
 		
+	if scale_lod_enabled:
+		scale_lod.retain(ids)
 	if not extended_backend:
 		grid.rebuild(positions)
 	neighbor_solver.positions=positions
@@ -1273,7 +1331,15 @@ func tick(dt: float = STEP) -> void:
 		var local_dt: float = dt
 		var air_model:bool=profile.breather and life.mode!="view" and ecology.environment_enabled and ecology.habitat.air_enabled(spec)
 		var air_due:bool=air_model and ecology.habitat.has_surface() and ecology.habitat.needs_air(c)
+		# Camera is never an input. Experimental tiers may defer only the
+		# old hidden-margin movement path; urgent individuals are full cadence.
 		var offscreen: bool = not Behavior.visible(p, 250.0)
+		if scale_lod_enabled:
+			offscreen=lod_tiers[index]==ScaleLOD.FAR and not ScaleLOD.urgent(c,profile,hunting,life.mode)
+			# Keep reference motion/air/contact paths in living worlds. Only
+			# view-mode noncritical motion can accumulate movement credit.
+			if life.mode!="view":
+				offscreen=false
 		if offscreen:
 			c.offscreen_dt += dt
 			if float(c.offscreen_dt) < 0.19:
@@ -1578,6 +1644,11 @@ func tick(dt: float = STEP) -> void:
 	var ecological:=Time.get_ticks_usec()
 	if not lifecycle_fault:
 		life.tick(self,dt)
+	# Derived membership is published only after movement/lifecycle. No
+	# extra birth/death event, resource transfer or coordinate rewrite.
+	if not region_index.sync(creatures):
+		lifecycle_fault=true
+		push_error("spatial membership rejected; world fenced")
 	var finished:=Time.get_ticks_usec()
 	movement_us=moved-started
 	ecology_us=ecological-moved

@@ -2,6 +2,7 @@ extends RefCounted
 ## JSON-safe explicit snapshot. Vector2 encoded as tagged arrays; RNG state as decimal string.
 const Life=preload("res://core/life_engine.gd")
 const Capacity=preload("res://core/capacity_contract.gd")
+const Regions=preload("res://core/region_index.gd")
 const Vitals=preload("res://core/vital_state.gd")
 const Health=preload("res://core/health_history.gd")
 const Geometry=preload("res://render/creature_geometry.gd")
@@ -159,6 +160,9 @@ static func capture(sim,scenes) -> Dictionary:
 	var checkpoint:Dictionary=sim.native_world_checkpoint()
 	var graph:Dictionary=checkpoint.graph if not checkpoint.is_empty() else sim.native_graph_checkpoint()
 	var world:=capture_fields(sim,WORLD_FIELDS)
+	# Layout is durable; membership is derived from canonical positions.
+	# No duplicated UUID table, stale region map, or migration replay after restore.
+	world["regionLayout"]=Regions.layout()
 	capture_native_numeric(sim,world,checkpoint)
 	# Presentation metadata is derived at capture, never restored into simulation.
 	var visuals:Dictionary={}
@@ -340,6 +344,10 @@ static func adopt(sim,candidate) -> void:
 	sim.world_ready=candidate.world_ready
 	sim.lifecycle_fault=false
 	sim.visitor_capacity.clear()
+	sim.region_index.clear()
+	sim.region_index.sync(sim.creatures)
+	sim.scale_lod.clear()
+	sim.scale_lod.enabled=sim.scale_lod_enabled
 	# Force decision/cache rebuild after a state replacement.
 	sim.previous_signature.clear()
 	sim.decision_ids.clear()
@@ -469,6 +477,8 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 	if not bootstrap.is_empty() and (not bootstrap.get("config") is Dictionary or not bootstrap.get("requestId") is String or not bootstrap.has("modeRevision") or not bootstrap.has("lifetimeRevision")):
 		return false
 	var w: Dictionary=data.world
+	if w.has("regionLayout") and not Regions.valid_layout(w.regionLayout):
+		return false
 	var l: Dictionary=data.life
 	var e: Dictionary=data.ecology
 	var t: Dictionary=data.territory
@@ -525,6 +535,9 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 			return false
 		seen[c.uuid]=true
 	apply_fields(sim,w,WORLD_FIELDS)
+	sim.region_index.clear()
+	if not sim.region_index.sync(sim.creatures):
+		return false
 	# Optional additions retain compatibility with existing schema-1 saves.
 	var managed:Variant=w.get("population_managed",{})
 	var receipts:Variant=w.get("population_receipts",{})

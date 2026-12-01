@@ -104,6 +104,10 @@ def validate(data):
         if not isinstance(value,kind) or len(value)>limit:
             raise ValueError("invalid "+key)
     validate_full_world(w,l,e,t)
+    if "regionLayout" in w:
+        from .region_contract import valid_layout
+        if not valid_layout(w["regionLayout"]):
+            raise ValueError("region layout")
     for obj in (w,l):
         if "rng" in obj and (not isinstance(obj["rng"],str) or not obj["rng"].lstrip("-").isdigit() or len(obj["rng"])>20 or not -(2**63)<=int(obj["rng"])<2**63):
             raise ValueError("invalid rng")

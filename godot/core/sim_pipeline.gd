@@ -24,6 +24,17 @@ var entity_ages:=PackedFloat64Array()
 var entity_changes:Dictionary={}
 var journal_kernel=null
 var journal_generation:int=0
+var region_cursor:int=-1
+var region_epoch:int=-1
+var region_sample_tick:int=-1
+var region_sample_epoch:int=-1
+var region_status_cache:Dictionary={}
+var omitted_priority_events:=0
+const VISUAL_LIMIT:=128
+
+static func priority_event(event:Dictionary) -> bool:
+	var kind:String=str(event.get("type",""))
+	return kind.begins_with("creature.life.") or kind in ["creature.eco.capture","creature.eco.injury","creature.eco.strike","creature.eco.defense","creature.surface","creature.territory.clash","creature.territory.takeover"]
 
 func start(simulation) -> void:
 	sim=simulation
@@ -35,12 +46,24 @@ func capture_event(event: Dictionary) -> void:
 	visual_sequence+=1
 	if events.is_empty() and omitted_visual_events==0:
 		batch_first_sequence=visual_sequence
-	if events.size()<128:
-		var detached:=event.duplicate(true)
-		detached.visualSequence=visual_sequence
-		events.append(detached)
-	else:
+	if events.size()>=VISUAL_LIMIT:
 		omitted_visual_events+=1
+		if not priority_event(event):
+			return
+		var replace_index:=-1
+		for i in range(events.size()):
+			if not priority_event(events[i]):
+				replace_index=i
+				break
+		if replace_index<0:
+			# This is presentation overflow ONLY; life history was already
+			# committed by the simulation. Never defer a biological event.
+			omitted_priority_events+=1
+			return
+		events.remove_at(replace_index)
+	var detached:=event.duplicate(true)
+	detached.visualSequence=visual_sequence
+	events.append(detached)
 
 # Caller may recycle only a snapshot no longer referenced by rendering.
 func recycle(old: Dictionary) -> void:
@@ -266,6 +289,20 @@ func snapshot(reuse: Dictionary={}) -> Dictionary:
 	reuse["worldRevision"]=journal[0] if journal.size()>=6 else -1
 	reuse["worldJournalGeneration"]=journal_generation
 	reuse["worldFieldMasks"]=Array(journal.slice(1)) if journal.size()>=6 else []
+	# Consume the derived crossing history with its own cursor, not the
+	# recycled render buffer's revision (buffers alternate).
+	var migration:Dictionary=sim.region_index.migration_batch(region_cursor,region_epoch)
+	region_cursor=int(migration.revision)
+	region_epoch=int(migration.epoch)
+	reuse["regionMigration"]=migration
+	# Diagnostics do not need to re-scan resource mass every render publish.
+	# Refresh once per 30 fixed ticks or on region epoch replacement.
+	if region_status_cache.is_empty() or region_sample_epoch!=region_epoch or sim.decision_tick<region_sample_tick or sim.decision_tick-region_sample_tick>=30:
+		region_status_cache=sim.region_status()
+		region_sample_epoch=region_epoch
+		region_sample_tick=sim.decision_tick
+	reuse["regionStatus"]=region_status_cache.duplicate(true)
+	reuse["regionStatus"]["sampleTick"]=region_sample_tick
 	var creatures: Array[Dictionary]=[]
 	if reuse.has("creatures"):
 		creatures=reuse.creatures
@@ -299,6 +336,7 @@ func snapshot(reuse: Dictionary={}) -> Dictionary:
 		d.sex=c.sex
 		d.spec.color=c.spec.color
 		d.spec.scale=c.spec.scale
+		d.spec.school=bool(c.spec.get("school",false))
 		d.genome.hue=c.genome.hue
 		d.genome.size=c.genome.size
 		creatures[i]=d
@@ -334,10 +372,11 @@ func take(block: bool=false) -> Dictionary:
 		return {}
 	WorkerThreadPool.wait_for_task_completion(task_id)
 	task_id=-1
-	var result: Dictionary={"snapshot":published,"steps":completed_steps,"elapsed_us":elapsed_us,"events":events,"omittedVisualEvents":omitted_visual_events,"firstVisualSequence":batch_first_sequence,"lastVisualSequence":visual_sequence,"publish_us":publish_us}
+	var result: Dictionary={"snapshot":published,"steps":completed_steps,"elapsed_us":elapsed_us,"events":events,"omittedVisualEvents":omitted_visual_events,"omittedPriorityEvents":omitted_priority_events,"firstVisualSequence":batch_first_sequence,"lastVisualSequence":visual_sequence,"publish_us":publish_us}
 	published={}
 	events=[]
 	omitted_visual_events=0
+	omitted_priority_events=0
 	batch_first_sequence=0
 	return result
 
