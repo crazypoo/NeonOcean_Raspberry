@@ -1,0 +1,185 @@
+extends RefCounted
+## Experimental reference-only integration. No native state or persistent writes.
+const Micro = preload("res://core/microhabitat_v1.gd")
+const Sense = preload("res://core/micro_perception.gd")
+const Decisions = preload("res://core/micro_decisions.gd")
+const Regions = preload("res://core/region_index.gd")
+const Behavior = preload("res://core/ocean_behavior.gd")
+const Life = preload("res://core/life_engine.gd")
+const MAX_FIELD_SAMPLES: int = 96
+const PAIR_BUDGET: int = 6400
+var enabled: bool = false
+var layout: Dictionary = {}
+var _scene_key: String = ""
+var _epoch: int = 0
+var _field: Dictionary = {}
+var _bed_cells: Dictionary = {}
+var _sense = Sense.new()
+var _pair_remaining: int = PAIR_BUDGET
+var _tick: int = 0
+var _occupancy: Dictionary = {}
+var _valid_frame: bool = false
+var _background: Color = Color("#02070c")
+var _seed: int = 0
+var _goal_count: int = 0
+
+func clear() -> void:
+	enabled=false
+	layout={}
+	_scene_key=""
+	_epoch+=1
+	_field.clear()
+	_bed_cells.clear()
+	_occupancy.clear()
+	_valid_frame=false
+	_sense=Sense.new()
+
+func configure(scenes) -> void:
+	var sim = scenes.sim
+	# This opt-in only operates on a disposable script-reference session.
+	# Refuse native, parallel/background and asynchronous execution.
+	if OS.get_environment("NEONOCEAN_MICRO_REFERENCE")!="1" or OS.get_environment("NEONOCEAN_NATIVE")!="0" or OS.get_environment("NEONOCEAN_ASYNC_SIM")=="1" or OS.get_environment("NEONOCEAN_BACKGROUND_EXPERIMENT")=="1" or sim.native_motion.active() or sim.parallel_neighbors:
+		if enabled:
+			clear()
+		return
+	var key: String = JSON.stringify(scenes.active)
+	if key==_scene_key and enabled:
+		return
+	var next_layout: Dictionary = Micro.geometry(scenes.active)
+	clear()
+	if next_layout.is_empty():
+		return
+	layout=next_layout
+	_scene_key=key
+	_background=Color(str(scenes.active.get("visual",{}).get("background","#02070c")))
+	enabled=true
+
+static func radius(c: Dictionary) -> float:
+	return clampf(float(c.spec.get("scale",1.0))*8.0,1.0,48.0)
+
+func begin_tick(sim) -> void:
+	_valid_frame=false
+	if not enabled or sim.native_motion.active() or sim.parallel_neighbors:
+		return
+	_tick=int(sim.decision_tick)
+	_seed=int(sim.rng.seed)
+	_pair_remaining=PAIR_BUDGET
+	_goal_count=0
+	_field.clear()
+	_bed_cells=sim.ecology.habitat.bed.cells
+	_occupancy.clear()
+	var rows: Array[Dictionary] = []
+	for c in sim.creatures:
+		var p: Vector2 = c.pos
+		if not Micro.in_world(p) or float(c.health)<=0.0:
+			continue
+		var color: Color = Life.color_for(c)
+		rows.append({"uuid":str(c.uuid),"pos":p,"vel":c.vel,"color":color})
+		# Derive observed occupancy from actual positions, never duplicate residents.
+		for feature in layout.features:
+			var center: Vector2 = feature.center
+			if bool(feature.shelter) and radius(c)<=float(feature.entrance) and p.distance_to(center)<=float(feature.radius):
+				var key: String = str(feature.id)
+				_occupancy[key]=int(_occupancy.get(key,0))+1
+				break
+	var clock: float = sim.elapsed
+	_valid_frame=_sense.begin(_epoch,clock,rows,layout)
+	if not _valid_frame:
+		return
+	# Deterministic bounded signal production on the existing fixed-step clock.
+	# Movement disturbance is observed separately; chemical/acoustic are proxies.
+	if _tick%30==0 and not rows.is_empty():
+		for i in range(mini(16,rows.size())):
+			var row: Dictionary = rows[(floori(float(_tick)/30.0)+i)%rows.size()]
+			var velocity: Vector2 = row.vel
+			if velocity.length()>4.0:
+				_sense.emit_signal(str(row.uuid),"acoustic",clampf(velocity.length()/40.0,0.1,1.0))
+				_sense.emit_signal(str(row.uuid),"chemical",0.25)
+
+func field(sim,p: Vector2) -> Dictionary:
+	if not Micro.in_world(p):
+		return {}
+	# Spatial LOD affects read sampling only. Never steps or redistributes mass.
+	# Fine samples near the visible aquarium, coarse samples in hidden margins.
+	var spacing: float = 80.0 if p.x>=0.0 and p.x<=1280.0 else 160.0
+	var key: Vector3i = Vector3i(floori(p.x/spacing),floori(p.y/spacing),int(spacing))
+	if _field.has(key):
+		return _field[key]
+	if _field.size()>=MAX_FIELD_SAMPLES:
+		return {}
+	var center: Vector2 = Vector2((float(key.x)+0.5)*spacing,(float(key.y)+0.5)*spacing)
+	center.x=clampf(center.x,-639.0,1919.0)
+	center.y=clampf(center.y,1.0,719.0)
+	var value: Dictionary = Micro.sample(sim,layout,center,_bed_cells)
+	if not value.is_empty():
+		value["sampleSpacing"]=spacing
+		_field[key]=value
+	return value
+
+func can_detect(sim,observer: Dictionary,target: Dictionary) -> bool:
+	if not enabled:
+		return true
+	if not _valid_frame or _pair_remaining<=0:
+		return false
+	_pair_remaining-=1
+	var p: Vector2 = observer.pos
+	var sample: Dictionary = field(sim,p)
+	if sample.is_empty():
+		return false
+	var heading: Vector2 = observer.vel
+	if heading.length_squared()<0.01:
+		heading=Vector2(float(observer.get("dir",1.0)),0.0)
+	if heading.length_squared()<0.01:
+		heading=Vector2.RIGHT
+	var result: Dictionary = _sense.query(str(observer.uuid),observer.spec,heading,float(sample.lightIndex),float(sample.turbidityProxy),_background,sample.current,_seed)
+	for observation in result.get("observations",[]):
+		if observation.uuid==target.uuid and observation.kind=="visual":
+			# Recheck current geometry, not stale cached visibility.
+			return not Micro.blocked(layout,p,target.pos) and p.distance_to(target.pos)<=float(Sense.profile(observer.spec).visualRange)
+	return false
+
+func allow_pursuit(sim,c: Dictionary,live: Dictionary) -> bool:
+	if not enabled:
+		return true
+	var target: Dictionary = live.get(sim.ecology.hunt_targets.get(c.uuid,""),{})
+	return not target.is_empty() and can_detect(sim,c,target)
+
+func allow_motion(a: Vector2,b: Vector2,c: Dictionary) -> bool:
+	if not enabled:
+		return true
+	var size: float = radius(c)
+	if not Micro.blocked(layout,a,b,size):
+		return true
+	# Legacy creatures may start inside decorative geometry; permit exit only.
+	return Micro.blocked(layout,a,a,size) and not Micro.blocked(layout,b,b,size)
+
+func allow_contact(predator: Dictionary,prey: Dictionary,reach: float) -> bool:
+	return not enabled or Decisions.contact_possible(layout,predator.pos,prey.pos,reach,0.0)
+
+func goal(sim,c: Dictionary,index: int,tick: int) -> Dictionary:
+	if not _valid_frame or (index+tick)%15!=0 or _goal_count>=16:
+		return {}
+	_goal_count+=1
+	var p: Vector2 = c.pos
+	var size: float = radius(c)
+	var shape: String = str(c.spec.shape)
+	if float(c.get("stress",0.0))>70.0 and Behavior.BENTHIC.has(shape):
+		var id: String = Decisions.shelter(layout,p,size,120.0,_occupancy)
+		for feature in layout.features:
+			if feature.id==id:
+				_occupancy[id]=int(_occupancy.get(id,0))+1
+				return {"position":feature.center,"kind":"shelter"}
+	if not Behavior.BENTHIC.has(shape) and not Behavior.MIGRATORY.has(shape):
+		return {}
+	var options: Array[Dictionary] = []
+	for offset in [Vector2(-50,0),Vector2(50,0),Vector2(0,40),Vector2(0,-40)]:
+		var target: Vector2 = p+offset
+		var sample: Dictionary = field(sim,target)
+		if sample.is_empty():
+			continue
+		var quality: float = clampf(float(sample.oxygenIndex)/100.0,0.0,1.0)
+		options.append({"position":target,"quality":quality,"resource":0.0,"substrate":sample.substrate})
+	return Decisions.choose(layout,p,size,options,"benthic" if Behavior.BENTHIC.has(shape) else "migration","sediment")
+
+func stats() -> Dictionary:
+	return {"enabled":enabled,"frameValid":_valid_frame,"fields":_field.size(),"fieldLimit":MAX_FIELD_SAMPLES,"pairChecks":PAIR_BUDGET-_pair_remaining,"goals":_goal_count,"perception":_sense.stats()}

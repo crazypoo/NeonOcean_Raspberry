@@ -554,7 +554,7 @@ func plan_hunts(sim, live: Dictionary) -> void:
 		var diet: Array=diet_for(c.spec)
 		for j in grid.nearby(c.pos,180.0):
 			var other: Dictionary=sim.creatures[j]
-			if not diet.has(other.spec.id) or float(other.health)<=0.0 or not combat.can_target(c,other,live) or not eligible_encounter(c,other):
+			if not diet.has(other.spec.id) or float(other.health)<=0.0 or not combat.can_target(c,other,live) or not eligible_encounter(c,other) or not sim.micro_runtime.can_detect(sim,c,other):
 				continue
 			var d: float=c.pos.distance_squared_to(other.pos)
 			if d<best:
@@ -574,7 +574,7 @@ func plan_hunts(sim, live: Dictionary) -> void:
 		for ally in orcas:
 			if ally.uuid==leader.uuid or assigned.has(ally.uuid) or ally.spec.id!=leader.spec.id or not diet_for(ally.spec).has(target.spec.id):
 				continue
-			if ally.pos.distance_to(leader.pos)<210.0 and ally.pos.distance_to(target.pos)<220.0 and eligible_encounter(ally,target):
+			if ally.pos.distance_to(leader.pos)<210.0 and ally.pos.distance_to(target.pos)<220.0 and eligible_encounter(ally,target) and sim.micro_runtime.can_detect(sim,ally,target):
 				team.append(ally)
 		if team.size()<2:
 			continue
@@ -629,7 +629,7 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 		if prey.is_empty() or float(prey.health)<=0.0 or float(predator.health)<=0.0 or not eats(predator,prey) or combat.recovering(predator,clock) or not combat.can_target(predator,prey,live) or not eligible_encounter(predator,prey):
 			continue
 		var reach := 22.0+minf(35.0,float(predator.spec.scale)*12.0)
-		if predator.pos.distance_to(prey.pos)>reach:
+		if predator.pos.distance_to(prey.pos)>reach or not sim.micro_runtime.allow_contact(predator,prey,reach):
 			continue
 		# At most one capture per prey per ecology step, including cooperative hunts.
 		var grazing:bool=FoodWeb.edge_kind(predator.spec,prey.spec)=="grazing"
@@ -641,7 +641,7 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 		var members: Array[Dictionary] = [predator]
 		if pack_targets.has(uid):
 			for ally_id in pack_targets:
-				if ally_id!=uid and live.has(ally_id) and float(live[ally_id].health)>0.0 and pack_targets[ally_id].leader==pack_targets[uid].leader and live[ally_id].spec.id==predator.spec.id and eats(live[ally_id],prey) and not hunt_cooldown.has(ally_id) and not combat.recovering(live[ally_id],clock) and hunt_targets.get(ally_id)==prey.uuid and eligible_encounter(live[ally_id],prey) and live[ally_id].pos.distance_to(prey.pos)<reach+30.0:
+				if ally_id!=uid and live.has(ally_id) and float(live[ally_id].health)>0.0 and pack_targets[ally_id].leader==pack_targets[uid].leader and live[ally_id].spec.id==predator.spec.id and eats(live[ally_id],prey) and not hunt_cooldown.has(ally_id) and not combat.recovering(live[ally_id],clock) and hunt_targets.get(ally_id)==prey.uuid and eligible_encounter(live[ally_id],prey) and live[ally_id].pos.distance_to(prey.pos)<reach+30.0 and sim.micro_runtime.allow_contact(live[ally_id],prey,reach+30.0):
 					members.append(live[ally_id])
 		if combat.is_large_encounter(predator,prey):
 			if combat.requires_pack(predator,prey) and members.size()<2:

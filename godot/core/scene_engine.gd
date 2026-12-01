@@ -125,6 +125,7 @@ func refresh() -> void:
 		visual=active.visual
 	# Actual activated scene only; preview must never change ecology.
 	sim.ecology.habitat.set_scene_ecology(active.get("ecology",{}))
+	sim.micro_runtime.configure(self)
 	var p: Dictionary=state.get("preview",{})
 	var next_preview: Dictionary={}
 	if float(p.get("until",0))>Time.get_unix_time_from_system() and valid(p.get("scene")) and manual_id.is_empty():
@@ -158,6 +159,7 @@ func apply(scene: Dictionary) -> void:
 	transition=0.0
 	active=scene.duplicate(true)
 	visual=active.visual
+	sim.micro_runtime.configure(self)
 	var e: Dictionary=active.environment
 	var r: Dictionary=active.rules
 	sim.ecology.habitat.set_scene_ecology(active.get("ecology",{}))

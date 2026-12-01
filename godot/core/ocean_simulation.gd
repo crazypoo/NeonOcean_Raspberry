@@ -5,6 +5,8 @@ const Capacity=preload("res://core/capacity_contract.gd")
 const Visitors=preload("res://core/visitor_capacity.gd")
 # Transient projection only, never part of local creature, lineage or stock roots.
 var visitor_capacity=Visitors.new()
+const MicroRuntime=preload("res://core/micro_runtime.gd")
+var micro_runtime=MicroRuntime.new()
 var graph_kernel=null
 var lifecycle_fault:=false
 var journal_session:String=""
@@ -127,6 +129,7 @@ func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
 	graph_kernel=null
 	lifecycle_fault=false
 	visitor_capacity.clear()
+	micro_runtime.clear()
 	region_index.clear()
 	region_scheduler.clear()
 	scale_lod.clear()
@@ -1231,6 +1234,9 @@ func tick(dt: float = STEP) -> void:
 	exact_neighbors_used=false
 	elapsed += dt
 	ecology.sync_region(self)
+	# Explicit reference-only experiment; native/async/background ownership stays unchanged.
+	if micro_runtime.enabled:
+		micro_runtime.begin_tick(self)
 	for food in foods:
 		food.age += dt
 		var fp: Vector2 = food.pos
@@ -1502,7 +1508,7 @@ func tick(dt: float = STEP) -> void:
 			cached_goal=ecology.steering(c,live)
 			goal_checked=true
 			var goal: Dictionary=cached_goal
-			if goal.get("action","")=="pursuit":
+			if goal.get("action","")=="pursuit" and micro_runtime.allow_pursuit(self,c,live):
 				desired=(Vector2(goal.pos)-p).normalized()*speed*1.3
 				c.action="pursuit"
 			elif shape!="orca":
@@ -1524,7 +1530,7 @@ func tick(dt: float = STEP) -> void:
 								closest=dist
 								target_index=j
 					pursuit_cache[c.uuid]=str(creatures[target_index].uuid) if target_index>=0 else ""
-				if target_index>=0 and target_index<creatures.size() and float(creatures[target_index].health)>0.0 and ecology.eligible_encounter(c,creatures[target_index]) and ecology.combat.can_target(c,creatures[target_index],live):
+				if target_index>=0 and target_index<creatures.size() and float(creatures[target_index].health)>0.0 and ecology.eligible_encounter(c,creatures[target_index]) and ecology.combat.can_target(c,creatures[target_index],live) and micro_runtime.can_detect(self,c,creatures[target_index]):
 					desired=(positions[target_index]-p).normalized()*speed*1.3
 					c.action="pursuit"
 				pursuit_us+=Time.get_ticks_usec()-pursuit_started
@@ -1662,6 +1668,11 @@ func tick(dt: float = STEP) -> void:
 			var target_y:float=float(habitat_refuges[c.uuid])
 			desired.y=clampf((target_y-p.y)*0.6-current.y,-speed,speed)
 			c.action="cruise"
+		# Experimental local choices never supersede immediate escape, air or nursery.
+		if micro_runtime.enabled and not anchored and not offscreen and not fleeing and not air_due and not resting_on_ice and c.action=="cruise" and life.mode!="view" and ecology.environment_enabled:
+			var micro_goal: Dictionary = micro_runtime.goal(self,c,index,decision_tick)
+			if not micro_goal.is_empty():
+				desired=(Vector2(micro_goal.position)-p).limit_length(speed)
 		# Final priority fence, before shared script/native integration.
 		if air_due:
 			desired=ecology.habitat.air_velocity(c,speed,current)
@@ -1743,6 +1754,12 @@ func tick(dt: float = STEP) -> void:
 			else:
 				p.x = clampf(p.x, bounds.x, bounds.y)
 			p.y = clampf(p.y, low, high)
+		# Only the script reference integrator may apply this experimental correction.
+		if micro_runtime.enabled and not resident_committed and not integrated_ok and not anchored and not air_due and c.action!="nursery" and ecology.environment_enabled and life.mode!="view":
+			var previous_position: Vector2 = positions[index]
+			if absf(p.x-previous_position.x)<SIZE.x and not micro_runtime.allow_motion(previous_position,p,c):
+				p=previous_position
+				v=Vector2.ZERO
 		if ecology.habitat.active() and ecology.environment_enabled and life.mode!="view":
 			var ice_limit:float=ecology.habitat.ice_collision_y(c,p)
 			if p.y<ice_limit:

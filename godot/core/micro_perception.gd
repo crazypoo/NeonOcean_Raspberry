@@ -114,8 +114,10 @@ func query(uid: String, spec: Dictionary, heading: Vector2, light: float, turbid
 					found.append({"uuid":target,"kind":"visual" if visible else "disturbance","position":pos,"confidence":confidence})
 	_remaining-=checked
 	var signal_checks: int = 0
+	# Snapshot the remaining quota; subtract it once after traversal.
+	var signal_budget: int = mini(SIGNAL_LIMIT,_remaining)
 	for s in _signals:
-		if signal_checks>=mini(SIGNAL_LIMIT,_remaining):
+		if signal_checks>=signal_budget:
 			saturated=true
 			break
 		signal_checks+=1

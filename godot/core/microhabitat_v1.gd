@@ -120,7 +120,7 @@ static func shelter_candidates(layout: Dictionary, p: Vector2, body_radius: floa
 			result.append(str(row.id))
 	return result
 
-static func sample(sim, layout: Dictionary, p: Vector2) -> Dictionary:
+static func sample(sim, layout: Dictionary, p: Vector2, bed_cells: Variant=null) -> Dictionary:
 	if sim == null or layout.is_empty() or not in_world(p):
 		return {}
 	var eco = sim.ecology
@@ -141,7 +141,8 @@ static func sample(sim, layout: Dictionary, p: Vector2) -> Dictionary:
 			return {}
 	var cover: float = local_cover(layout,p,bed_cover)
 	var cell_key: String = str(habitat.bed.index_at(p))
-	var bed_row: Dictionary = habitat.bed.cells.get(cell_key,{}) if p.y>=500.0 else {}
+	var cells: Dictionary = habitat.bed.cells if bed_cells==null else bed_cells
+	var bed_row: Dictionary = cells.get(cell_key,{}) if p.y>=500.0 else {}
 	var substrate: String = "water"
 	if p.y>=habitat.BOTTOM_Y-40.0:
 		substrate = "seabed_unspecified"
