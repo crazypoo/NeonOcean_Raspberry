@@ -19,7 +19,7 @@ var _layout: Dictionary = {}
 # Species-specific qualitative source evidence. All ranges below remain
 # logical-pixel gameplay parameters, not physical detection measurements.
 const SCIENCE: Dictionary = {
-	"orca":{"acousticMode":"echolocation","source":"https://www.fisheries.noaa.gov/pacific-islands/science-data/whale-and-dolphin-surveys-pacific-islands","acousticRange":420.0},
+	"orca":{"acousticMode":"echolocation","source":"https://www.fisheries.noaa.gov/feature-story/why-cant-killer-whales-find-and-capture-food-ocean-too-noisy","acousticRange":420.0},
 	"blue_whale":{"acousticMode":"low_frequency_calls","source":"https://www.fisheries.noaa.gov/new-england-mid-atlantic/science-data/marine-mammal-acoustics","acousticRange":420.0},
 	"humpback_whale":{"acousticMode":"low_frequency_calls","source":"https://www.fisheries.noaa.gov/new-england-mid-atlantic/science-data/marine-mammal-acoustics","acousticRange":420.0},
 	"north_atlantic_right_whale":{"acousticMode":"low_frequency_calls","source":"https://www.fisheries.noaa.gov/new-england-mid-atlantic/science-data/marine-mammal-acoustics","acousticRange":420.0},

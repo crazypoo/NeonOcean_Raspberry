@@ -1,0 +1,2086 @@
+{
+  "schemaVersion": 1,
+  "scope": "Built-in catalogue; taxonomy source is not sensory evidence; no empirical distance calibration",
+  "entries": [
+    {
+      "speciesId": "neon_fish",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "shark",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_qualitative",
+      "modalityEvidence": {
+        "source": "https://ocean.si.edu/ocean-life/sharks-rays/sharks",
+        "acousticMode": null,
+        "chemicalMode": "olfaction",
+        "disturbanceMode": "lateral_line"
+      },
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 180,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "orca",
+      "scientificName": "Orcinus orca",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/killer-whale",
+      "identityKind": "species",
+      "status": "species_qualitative",
+      "modalityEvidence": {
+        "source": "https://www.fisheries.noaa.gov/feature-story/why-cant-killer-whales-find-and-capture-food-ocean-too-noisy",
+        "acousticMode": "echolocation",
+        "chemicalMode": null,
+        "disturbanceMode": null
+      },
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 420,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "blue_whale",
+      "scientificName": "Balaenoptera musculus",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/blue-whale",
+      "identityKind": "species",
+      "status": "group_qualitative",
+      "modalityEvidence": {
+        "source": "https://www.fisheries.noaa.gov/new-england-mid-atlantic/science-data/marine-mammal-acoustics",
+        "acousticMode": "low_frequency_calls",
+        "chemicalMode": null,
+        "disturbanceMode": null
+      },
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 420,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "dolphin",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 420,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "seal",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "squid",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "shrimp",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 180,
+        "halfAngleRadians": 2.0420352248333655,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "jellyfish",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "clownfish",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "seahorse",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "octopus",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 180,
+        "halfAngleRadians": 2.0420352248333655,
+        "acousticRange": 120,
+        "chemicalRange": 180,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "krill",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "crab",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 180,
+        "halfAngleRadians": 2.0420352248333655,
+        "acousticRange": 120,
+        "chemicalRange": 180,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "hermit_crab",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 180,
+        "halfAngleRadians": 2.0420352248333655,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "sea_turtle",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "coral",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "sea_anemone",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "starfish",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 180,
+        "halfAngleRadians": 2.0420352248333655,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "sea_snail",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 180,
+        "halfAngleRadians": 2.0420352248333655,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "seaweed",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "phytoplankton",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "zooplankton",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "humpback_whale",
+      "scientificName": "Megaptera novaeangliae",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/humpback-whale",
+      "identityKind": "species",
+      "status": "group_qualitative",
+      "modalityEvidence": {
+        "source": "https://www.fisheries.noaa.gov/new-england-mid-atlantic/science-data/marine-mammal-acoustics",
+        "acousticMode": "low_frequency_calls",
+        "chemicalMode": null,
+        "disturbanceMode": null
+      },
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 420,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "pilot_whale",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 420,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "sperm_whale",
+      "scientificName": "Physeter macrocephalus",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/sperm-whale",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 420,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "giant_pacific_octopus",
+      "scientificName": "Enteroctopus dofleini",
+      "taxonomySource": "https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/giant-pacific-octopus",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 180,
+        "halfAngleRadians": 2.0420352248333655,
+        "acousticRange": 120,
+        "chemicalRange": 180,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "hawaiian_monk_seal",
+      "scientificName": "Neomonachus schauinslandi",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/hawaiian-monk-seal",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "pacific_bluefin_tuna",
+      "scientificName": "Thunnus orientalis",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/pacific-bluefin-tuna",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "japanese_spider_crab",
+      "scientificName": "Macrocheira kaempferi",
+      "taxonomySource": "https://www.nhm.at/presse/top10/japanese_giant_spider_crab",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 180,
+        "halfAngleRadians": 2.0420352248333655,
+        "acousticRange": 120,
+        "chemicalRange": 180,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "atlantic_cod",
+      "scientificName": "Gadus morhua",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/atlantic-cod",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "atlantic_herring",
+      "scientificName": "Clupea harengus",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/atlantic-herring",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "north_atlantic_right_whale",
+      "scientificName": "Eubalaena glacialis",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/north-atlantic-right-whale",
+      "identityKind": "species",
+      "status": "group_qualitative",
+      "modalityEvidence": {
+        "source": "https://www.fisheries.noaa.gov/new-england-mid-atlantic/science-data/marine-mammal-acoustics",
+        "acousticMode": "low_frequency_calls",
+        "chemicalMode": null,
+        "disturbanceMode": null
+      },
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 420,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "atlantic_goliath_grouper",
+      "scientificName": "Epinephelus itajara",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/atlantic-goliath-grouper",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "queen_conch",
+      "scientificName": "Aliger gigas",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/queen-conch",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 180,
+        "halfAngleRadians": 2.0420352248333655,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "indian_ocean_humpback_dolphin",
+      "scientificName": "Sousa plumbea",
+      "taxonomySource": "https://www.marinemammals.in/mmi/identification-guide/character-matrix-2/indian-ocean-humpback-dolphin/",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 420,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "seychelles_anemonefish",
+      "scientificName": "Amphiprion fuscocaudatus",
+      "taxonomySource": "https://www.fws.gov/species/seychelles-anemonefish-amphiprion-fuscocaudatus",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "seagrass",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "beluga",
+      "scientificName": "Delphinapterus leucas",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/beluga-whale",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 420,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "bowhead_whale",
+      "scientificName": "Balaena mysticetus",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/bowhead-whale",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 420,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "greenland_shark",
+      "scientificName": "Somniosus microcephalus",
+      "taxonomySource": "https://oceanservice.noaa.gov/facts/greenland-shark.html",
+      "identityKind": "species",
+      "status": "group_qualitative",
+      "modalityEvidence": {
+        "source": "https://ocean.si.edu/ocean-life/sharks-rays/sharks",
+        "acousticMode": null,
+        "chemicalMode": "olfaction_group_inference",
+        "disturbanceMode": "lateral_line_group_inference"
+      },
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 180,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "arctic_cod",
+      "scientificName": "Boreogadus saida",
+      "taxonomySource": "https://www.gov.nt.ca/species-search/boreogadus-saida",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "ringed_seal",
+      "scientificName": "Pusa hispida",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/ringed-seal",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "ice_algae",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "leopard_seal",
+      "scientificName": "Hydrurga leptonyx",
+      "taxonomySource": "https://www.antarctica.gov.au/about-antarctica/animals/seals/leopard-seal/",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "antarctic_silverfish",
+      "scientificName": "Pleuragramma antarcticum",
+      "taxonomySource": "https://bie.ala.org.au/species/https%3A/biodiversity.org.au/afd/taxa/7cedaf9b-a0b7-48b2-9c84-e07f6d9c857b",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "antarctic_krill",
+      "scientificName": "Euphausia superba",
+      "taxonomySource": "https://www.antarctica.gov.au/about-antarctica/animals/krill/",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "giant_squid",
+      "scientificName": "Architeuthis dux",
+      "taxonomySource": "https://ocean.si.edu/ocean-life/invertebrates/giant-squid",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "cold_water_coral",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "kelp",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "sea_otter",
+      "scientificName": "Enhydra lutris",
+      "taxonomySource": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/cosewic-assessments-status-reports/sea-otter-2022.html",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "wolf_eel",
+      "scientificName": "Anarrhichthys ocellatus",
+      "taxonomySource": "https://wdfw.wa.gov/species-habitats/species/anarrhichthys-ocellatus",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "american_lobster",
+      "scientificName": "Homarus americanus",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/american-lobster",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 180,
+        "halfAngleRadians": 2.0420352248333655,
+        "acousticRange": 120,
+        "chemicalRange": 180,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "dugong",
+      "scientificName": "Dugong dugon",
+      "taxonomySource": "https://dugong.cms.int/species/dugong-facts",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "west_indian_ocean_coelacanth",
+      "scientificName": "Latimeria chalumnae",
+      "taxonomySource": "https://ocean.si.edu/ocean-life/fish/coelacanth",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "reef_manta_ray",
+      "scientificName": "Mobula alfredi",
+      "taxonomySource": "https://www.cms.int/species/manta-alfredi",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "whale_shark",
+      "scientificName": "Rhincodon typus",
+      "taxonomySource": "https://www.cms.int/species/rhincodon-typus",
+      "identityKind": "species",
+      "status": "group_qualitative",
+      "modalityEvidence": {
+        "source": "https://ocean.si.edu/ocean-life/sharks-rays/sharks",
+        "acousticMode": null,
+        "chemicalMode": "olfaction_group_inference",
+        "disturbanceMode": "lateral_line_group_inference"
+      },
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 180,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "narwhal",
+      "scientificName": "Monodon monoceros",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/narwhal",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 420,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "walrus",
+      "scientificName": "Odobenus rosmarus",
+      "taxonomySource": "https://www.adfg.alaska.gov/index.cfm?adfg=walrus.printerfriendly",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "emperor_penguin",
+      "scientificName": "Aptenodytes forsteri",
+      "taxonomySource": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/emperor-penguin/",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "adelie_penguin",
+      "scientificName": "Pygoscelis adeliae",
+      "taxonomySource": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/adelie-penguin/",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "crabeater_seal",
+      "scientificName": "Lobodon carcinophaga",
+      "taxonomySource": "https://www.antarctica.gov.au/about-antarctica/animals/seals/crabeater-seal/",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "deep_sea_anglerfish",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "deep_sea_brittle_star",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 180,
+        "halfAngleRadians": 2.0420352248333655,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "sea_cucumber",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 180,
+        "halfAngleRadians": 2.0420352248333655,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "sea_urchin",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 180,
+        "halfAngleRadians": 2.0420352248333655,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "garibaldi",
+      "scientificName": "Hypsypops rubicundus",
+      "taxonomySource": "https://www.aquariumofpacific.org/onlinelearningcenter/species/garabaldi/",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "california_sheephead",
+      "scientificName": "Semicossyphus pulcher",
+      "taxonomySource": "https://www.aquariumofpacific.org/onlinelearningcenter/species/california_sheephead",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "pacific_halibut",
+      "scientificName": "Hippoglossus stenolepis",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/pacific-halibut",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "chum_salmon",
+      "scientificName": "Oncorhynchus keta",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/chum-salmon",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "pacific_sardine",
+      "scientificName": "Sardinops sagax",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/pacific-sardine",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "black_rockfish",
+      "scientificName": "Sebastes melanops",
+      "taxonomySource": "https://wdfw.wa.gov/species-habitats/species/sebastes-melanops",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "california_sea_lion",
+      "scientificName": "Zalophus californianus",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/california-sea-lion",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "pacific_white_sided_dolphin",
+      "scientificName": "Lagenorhynchus obliquidens",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/pacific-white-sided-dolphin",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 420,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "crown_of_thorns",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 180,
+        "halfAngleRadians": 2.0420352248333655,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "giant_clam",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "atlantic_mackerel",
+      "scientificName": "Scomber scombrus",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/atlantic-mackerel",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "haddock",
+      "scientificName": "Melanogrammus aeglefinus",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/haddock",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "european_hake",
+      "scientificName": "Merluccius merluccius",
+      "taxonomySource": "https://fishery-aquaculture-market-observatory.ec.europa.eu/en/country-and-species-profiles/species-profiles/european-hake",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "atlantic_bluefin_tuna",
+      "scientificName": "Thunnus thynnus",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/western-atlantic-bluefin-tuna",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "harbor_porpoise",
+      "scientificName": "Phocoena phocoena",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/harbor-porpoise",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 420,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "gray_seal",
+      "scientificName": "Halichoerus grypus",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/gray-seal",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "queen_angelfish",
+      "scientificName": "Holacanthus ciliaris",
+      "taxonomySource": "https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/queen-angelfish/",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "stoplight_parrotfish",
+      "scientificName": "Sparisoma viride",
+      "taxonomySource": "https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/stoplight-parrotfish/",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "caribbean_spiny_lobster",
+      "scientificName": "Panulirus argus",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/caribbean-spiny-lobster",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 180,
+        "halfAngleRadians": 2.0420352248333655,
+        "acousticRange": 120,
+        "chemicalRange": 180,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "atlantic_sea_scallop",
+      "scientificName": "Placopecten magellanicus",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/atlantic-sea-scallop",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "powder_blue_tang",
+      "scientificName": "Acanthurus leucosternon",
+      "taxonomySource": "https://www.aquariumofpacific.org/onlinelearningcenter/species/powder_blue_tang",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "regal_angelfish",
+      "scientificName": "Pygoplites diacanthus",
+      "taxonomySource": "https://australian.museum/learn/animals/fishes/regal-angelfish-pygoplites-diacanthus-boddaert-1772/",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "moorish_idol",
+      "scientificName": "Zanclus cornutus",
+      "taxonomySource": "https://nas.er.usgs.gov/queries/factsheet.aspx?SpeciesID=2303",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "humphead_wrasse",
+      "scientificName": "Cheilinus undulatus",
+      "taxonomySource": "https://researcharchive.calacademy.org/research/ichthyology/catalog/fishcatget.asp?spid=19907",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "giant_trevally",
+      "scientificName": "Caranx ignobilis",
+      "taxonomySource": "https://australian.museum/learn/animals/fishes/giant-trevally-caranx-ignobilis-forsskal-1775/",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "indian_mackerel",
+      "scientificName": "Rastrelliger kanagurta",
+      "taxonomySource": "https://www.fao.org/4/ad468e/AD468eKQ.pdf",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "longnose_butterflyfish",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "indian_ocean_bottlenose",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 420,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "tiger_shark",
+      "scientificName": "Galeocerdo cuvier",
+      "taxonomySource": "https://australian.museum/learn/animals/fishes/tiger-shark-galeocerdo-cuvier-pron-lesueur-1822/",
+      "identityKind": "species",
+      "status": "group_qualitative",
+      "modalityEvidence": {
+        "source": "https://ocean.si.edu/ocean-life/sharks-rays/sharks",
+        "acousticMode": null,
+        "chemicalMode": "olfaction_group_inference",
+        "disturbanceMode": "lateral_line_group_inference"
+      },
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 180,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "giant_tiger_prawn",
+      "scientificName": "Penaeus monodon",
+      "taxonomySource": "https://www.fao.org/fishery/docs/DOCUMENT/aquaculture/CulturedSpecies/file/en/en_gianttigerprawn.htm",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 180,
+        "halfAngleRadians": 2.0420352248333655,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "shorthorn_sculpin",
+      "scientificName": "Myoxocephalus scorpius",
+      "taxonomySource": "https://helcom.fi/wp-content/uploads/2025/12/HELCOM-Red-List-Myoxocephalus-scorpius_II.pdf",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "arctic_char",
+      "scientificName": "Salvelinus alpinus",
+      "taxonomySource": "https://www.dfo-mpo.gc.ca/species-especes/profiles-profils/arctic-char-omble-chevalier-eng.html",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "capelin",
+      "scientificName": "Mallotus villosus",
+      "taxonomySource": "https://www.dfo-mpo.gc.ca/species-especes/profiles-profils/capelin-capelan-eng.html",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "northern_shrimp",
+      "scientificName": "Pandalus borealis",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/atlantic-northern-shrimp",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 180,
+        "halfAngleRadians": 2.0420352248333655,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "bearded_seal",
+      "scientificName": "Erignathus barbatus",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/bearded-seal",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "harp_seal",
+      "scientificName": "Pagophilus groenlandicus",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/harp-seal",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "hooded_seal",
+      "scientificName": "Cystophora cristata",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/hooded-seal",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "arctic_copepod",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "weddell_seal",
+      "scientificName": "Leptonychotes weddellii",
+      "taxonomySource": "https://www.antarctica.gov.au/about-antarctica/animals/seals/weddell-seal/",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "southern_elephant_seal",
+      "scientificName": "Mirounga leonina",
+      "taxonomySource": "https://www.antarctica.gov.au/about-antarctica/animals/seals/elephant-seal/",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "chinstrap_penguin",
+      "scientificName": "Pygoscelis antarctica",
+      "taxonomySource": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/chinstrap-penguin/",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "gentoo_penguin",
+      "scientificName": "Pygoscelis papua",
+      "taxonomySource": "https://www.antarctica.gov.au/about-antarctica/animals/penguins/gentoo-penguin/",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "antarctic_toothfish",
+      "scientificName": "Dissostichus mawsoni",
+      "taxonomySource": "https://www.antarctica.gov.au/about-antarctica/animals/fish/",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "mackerel_icefish",
+      "scientificName": "Champsocephalus gunnari",
+      "taxonomySource": "https://www.antarctica.gov.au/about-antarctica/animals/fish/",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "crystal_krill",
+      "scientificName": "Euphausia crystallorophias",
+      "taxonomySource": "https://www.ccamlr.org/en/system/files/e-CCAMLR%20Bycatch%20Guide%20Low%20Res_2019%20Update.pdf",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "antarctic_squid",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "green_sea_turtle",
+      "scientificName": "Chelonia mydas",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/green-turtle",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "hawksbill_turtle",
+      "scientificName": "Eretmochelys imbricata",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/hawksbill-turtle",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "oceanic_manta",
+      "scientificName": "Mobula birostris",
+      "taxonomySource": "https://www.fisheries.noaa.gov/species/giant-manta-ray",
+      "identityKind": "species",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "moon_jelly",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "common_octopus",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 180,
+        "halfAngleRadians": 2.0420352248333655,
+        "acousticRange": 120,
+        "chemicalRange": 180,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "tube_worm",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "marine_diatoms",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    },
+    {
+      "speciesId": "marine_dinoflagellates",
+      "scientificName": null,
+      "taxonomySource": null,
+      "identityKind": "group",
+      "status": "group_proxy_unreviewed",
+      "modalityEvidence": null,
+      "gameplay": {
+        "unit": "logicalPixel",
+        "visualRange": 300,
+        "halfAngleRadians": 1.413716694115407,
+        "acousticRange": 120,
+        "chemicalRange": 80,
+        "disturbanceRange": 100
+      },
+      "measuredRangeMeters": null
+    }
+  ]
+}
