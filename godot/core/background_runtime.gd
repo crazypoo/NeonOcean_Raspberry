@@ -18,11 +18,13 @@ var admitted:Dictionary={}
 var failure:Dictionary={}
 var next_save_status:int=0
 var last_advance:Dictionary={}
+var expected_ids:PackedStringArray=[]
 
 func start(folder:String) -> void:
 	session=OS.get_environment("NEONOCEAN_BACKGROUND_SESSION") if OS.get_environment("NEONOCEAN_BACKGROUND_EXPERIMENT")=="1" else ""
 	active=OS.get_environment("NEONOCEAN_WORLD_ID")
 	runtime=folder
+	expected_ids=OS.get_environment("NEONOCEAN_BACKGROUND_IDS").split(",",false)
 
 func plan() -> Dictionary:
 	if session.is_empty() or runtime.is_empty():
@@ -46,7 +48,7 @@ func update_plan(eligible:bool,io_idle:bool) -> void:
 		return
 	revision=int(raw.get("revision",-1))
 	for row in raw.rows:
-		if not row is Dictionary or not row.get("id") is String or row.id==active or not row.get("roots") is Dictionary:
+		if not row is Dictionary or not row.get("id") is String or row.id==active or not expected_ids.has(row.id) or not row.get("roots") is Dictionary:
 			continue
 		var id:String=row.id
 		var policy:String=str(row.get("policy","sleep"))
@@ -143,9 +145,28 @@ func publish() -> void:
 		DirAccess.rename_absolute(path,runtime.path_join("background-health.json"))
 
 func close() -> bool:
+	if session.is_empty():
+		return true
 	var ok:=true
-	for c in contexts.values():
-		if c.status=="sleeping" and c.durable:
-			continue
-		ok=c.flush() and ok
-	return ok
+	var rows:Array=[]
+	for id in expected_ids:
+		if contexts.has(id):
+			var c=contexts[id]
+			var saved:bool=c.flush()
+			ok=saved and ok
+			rows.append({"id":id,"state":"saved" if saved else "failed","completedTicks":c.completed,"savedAt":c.store.last_saved})
+		elif retired.has(id):
+			var row:Dictionary=retired[id]
+			rows.append({"id":id,"state":"saved","completedTicks":int(row.get("completedTicks",0)),"savedAt":row.get("savedAt",0.0)})
+		elif failure.has(id):
+			ok=false
+			rows.append({"id":id,"state":"failed"})
+		else:
+			rows.append({"id":id,"state":"untouched"})
+	var path:=runtime.path_join("background-close.tmp")
+	var file:=FileAccess.open(path,FileAccess.WRITE)
+	if file==null:
+		return false
+	file.store_string(JSON.stringify({"version":1,"session":session,"active":active,"ok":ok,"rows":rows}))
+	file.close()
+	return DirAccess.rename_absolute(path,runtime.path_join("background-close.json"))==OK and ok

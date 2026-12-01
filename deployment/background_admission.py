@@ -29,7 +29,9 @@ class BackgroundAdmission:
         self.session=secrets.token_hex(16)
         self.locks={}
         self.roots={}
+        self.opening={}
         self.env.pop("NEONOCEAN_BACKGROUND_SESSION",None)
+        self.env.pop("NEONOCEAN_BACKGROUND_IDS",None)
         self.enabled=worlds is not None and background_enabled(env)
         self.pressure=False
         self.recovery=0
@@ -38,7 +40,7 @@ class BackgroundAdmission:
         if not self.enabled: return
         with self.worlds.locked():
             state=self.worlds.read()
-            if state["active"]!=self.active or state.get("pending") or (state.get("last") or {}).get("state")=="activating": return
+            if state["active"]!=self.active or state.get("pending"): return
             mem=read_meminfo()
             if mem.get("MemAvailable",0)<512*1024 or shutil.disk_usage(self.worlds.root).free<256*1024*1024: return
             # Conservative development cap: one additional context, even on larger boards.
@@ -50,7 +52,8 @@ class BackgroundAdmission:
                 try:
                     handle=(root/"engine.lock").open("a")
                     fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
-                    if not self.worlds.snapshot(key): raise ValueError("missing snapshot")
+                    snapshot=self.worlds.snapshot(key)
+                    if not snapshot or snapshot["snapshotId"]!=snapshot["headSnapshotId"]: raise ValueError("missing or recovering snapshot")
                     if key=="legacy":
                         base=Path(self.env.get("XDG_DATA_HOME",Path.home()/".local/share"))/"neonocean"
                         scene=str(self.env.get("NEONOCEAN_LEGACY_SCENE_ROOT",base/"scenes"))
@@ -61,10 +64,12 @@ class BackgroundAdmission:
                     roots={"world":str(root.resolve()),"scene":scene,"ecology":ecology,"ota":self.env["NEONOCEAN_OTA_ROOT"]}
                     self.locks[key]=handle
                     self.roots[key]=roots
+                    self.opening[key]=snapshot["snapshotId"]
                     break
                 except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
                     if handle: handle.close()
         if self.roots:
+            self.env["NEONOCEAN_BACKGROUND_IDS"]=",".join(sorted(self.roots))
             self.env["NEONOCEAN_BACKGROUND_SESSION"]=self.session
             self.publish()
 
@@ -90,9 +95,36 @@ class BackgroundAdmission:
         rows=[{"id":key,"roots":roots,"policy":state["worlds"].get(key,{}).get("backgroundPolicy","sleep") if allowed and key in state["worlds"] else "sleep"} for key,roots in self.roots.items()]
         atomic_json(self.runtime/"background-plan.json",{"version":1,"session":self.session,"active":self.active,"revision":state["revision"],"pressure":pressure,"rows":rows})
 
+    def verify_closed(self):
+        if not self.roots: return True
+        try:
+            path=self.runtime/"background-close.json"
+            with path.open("rb") as stream: raw=stream.read(16385)
+            if len(raw)>16384: return False
+            receipt=json.loads(raw)
+            if not valid_close(receipt,self.session,self.active,set(self.roots)): return False
+            for row in receipt["rows"]:
+                snap=self.worlds.snapshot(row["id"])
+                if not snap or snap["snapshotId"]!=snap["headSnapshotId"] or snap["snapshotId"]<self.opening[row["id"]]: return False
+                if row["state"]=="untouched" and snap["snapshotId"]!=self.opening[row["id"]]: return False
+                if row["state"]=="saved" and (snap["savedAt"]+0.01<row["savedAt"] or (row["completedTicks"]>0 and snap["snapshotId"]<=self.opening[row["id"]])): return False
+            return True
+        except (OSError,ValueError,KeyError,TypeError,AttributeError,sqlite3.Error): return False
+
     def close(self):
         for handle in self.locks.values(): handle.close()
         self.locks.clear()
+
+def valid_close(receipt,session,active,expected):
+    if not isinstance(receipt,dict) or receipt.get("version")!=1 or receipt.get("session")!=session or receipt.get("active")!=active or receipt.get("ok") is not True: return False
+    rows=receipt.get("rows")
+    if not isinstance(rows,list) or len(rows)!=len(expected): return False
+    ids=set()
+    for row in rows:
+        if not isinstance(row,dict) or not isinstance(row.get("id"),str) or row["id"] in ids or row.get("state") not in ("saved","untouched"): return False
+        ids.add(row["id"])
+        if row["state"]=="saved" and (type(row.get("completedTicks")) is not int or row["completedTicks"]<0 or type(row.get("savedAt")) not in (int,float) or not math.isfinite(row["savedAt"]) or row["savedAt"]<=0): return False
+    return ids==expected
 
 def locked_world(root):
     """An inactive world's engine lock is owned by a live context; reject archive."""

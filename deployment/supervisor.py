@@ -138,6 +138,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                 background.close()
                 background.roots.clear()
                 env.pop("NEONOCEAN_BACKGROUND_SESSION",None)
+                env.pop("NEONOCEAN_BACKGROUND_IDS",None)
             engine=subprocess.Popen(command,cwd=repo,env=env)
             if ble:
                 radio=subprocess.Popen([env.get("NEONOCEAN_PYTHON","python3"),"-m","services.bluez_server","--port",env["NEONOCEAN_IPC_PORT"]],cwd=repo,env=env)
@@ -282,6 +283,10 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                 except subprocess.TimeoutExpired:
                     radio.kill()
                     radio.wait()
+            if not result and engine is not None and background.roots:
+                if not Path(runtime,"save-ok").exists() or not background.verify_closed():
+                    result=1
+                    print("NeonOcean background save barrier incomplete",flush=True)
             background.close()
         if display_restart is not None:
             result=(78 if display_restart else 79) if not result and Path(runtime,"save-ok").exists() else 1

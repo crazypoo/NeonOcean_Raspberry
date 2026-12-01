@@ -29,3 +29,14 @@ class BackgroundAdmissionTests(unittest.TestCase):
                 fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
                 self.assertTrue(locked_world(root))
             self.assertFalse(locked_world(root))
+
+class BackgroundCloseTests(unittest.TestCase):
+    def test_close_receipt_fenced(self):
+        from deployment.background_admission import valid_close
+        receipt={"version":1,"session":"s","active":"legacy","ok":True,"rows":[{"id":"a","state":"saved","completedTicks":12,"savedAt":123.0}]}
+        self.assertTrue(valid_close(receipt,"s","legacy",{"a"}))
+        self.assertFalse(valid_close(receipt,"old","legacy",{"a"}))
+        self.assertFalse(valid_close(receipt,"s","legacy",{"a","b"}))
+        self.assertFalse(valid_close(dict(receipt,ok=False),"s","legacy",{"a"}))
+        self.assertFalse(valid_close(dict(receipt,rows=[dict(receipt["rows"][0],savedAt=float("nan"))]),"s","legacy",{"a"}))
+        self.assertTrue(valid_close(dict(receipt,rows=[{"id":"a","state":"untouched"}]),"s","legacy",{"a"}))
