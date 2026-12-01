@@ -33,12 +33,12 @@ func _initialize() -> void:
 	scheduler.step(122*33334)
 	check(b.completed==before+1,"resume from limit")
 	check(scheduler.sleep_world("b"),"fixture sleep")
-	var clock:float=b.sim.life.clock
+	var clock:float=b.sim.elapsed
 	scheduler.step(123*33334)
-	check(b.sim.life.clock==clock,"sleep freezes life")
+	check(b.sim.elapsed==clock,"sleep freezes life")
 	check(scheduler.resume_world("b"),"resume")
 	scheduler.step(124*33334)
-	check(b.sim.life.clock>clock,"resume advances once")
+	check(b.sim.elapsed>clock,"resume advances once")
 	check(scheduler.select("b") and scheduler.foreground=="b" and a.role=="background","role fence")
 	check(scheduler.release("a") and not scheduler.contexts.has("a"),"release")
 	print("BACKGROUND_CONTEXT "+JSON.stringify({"a":a.summary(),"b":b.summary(),"reference":reference.summary(),"passed":not failed,"productionCertified":false}))

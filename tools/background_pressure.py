@@ -1,0 +1,41 @@
+"""Disposable source archive, never patches the production capacity contract."""
+import argparse
+import json
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+from tools.scale_isolated_world import patch_limits
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--godot",type=Path,required=True)
+    p.add_argument("--population",type=int,choices=(100,200),default=200)
+    p.add_argument("--worlds",type=int,choices=(2,3),default=2)
+    p.add_argument("--ticks",type=int,default=3600)
+    p.add_argument("--backend",choices=("reference","native"),default="reference")
+    p.add_argument("--output",type=Path,required=True)
+    a=p.parse_args()
+    if not 120<=a.ticks<=108000: p.error("tick range")
+    godot=a.godot.resolve(strict=True)
+    repo=Path(__file__).resolve().parents[1]
+    sha=subprocess.check_output(["git","-C",str(repo),"rev-parse","HEAD"],text=True).strip()
+    with a.output.open("x") as log,tempfile.TemporaryDirectory(prefix="neon-background-") as d:
+        root=Path(d)/"source";root.mkdir()
+        archive=Path(d)/"source.tar"
+        with archive.open("wb") as stream: subprocess.run(["git","-C",str(repo),"archive",sha],stdout=stream,check=True)
+        subprocess.run(["tar","-xf",str(archive),"-C",str(root)],check=True)
+        limit=patch_limits(root,a.population)
+        import shutil
+        shutil.rmtree(root/"godot/native",ignore_errors=True)
+        env={k:v for k,v in os.environ.items() if not k.startswith("NEONOCEAN_")}
+        env.update({"NEONOCEAN_NATIVE":"1" if a.backend=="native" else "0","NEONOCEAN_REQUIRE_NATIVE":"1" if a.backend=="native" else "0","XDG_DATA_HOME":str(Path(d)/"data"),"XDG_CONFIG_HOME":str(Path(d)/"config"),"XDG_CACHE_HOME":str(Path(d)/"cache")})
+        log.write(json.dumps({"sourceCommit":sha,"population":a.population,"worlds":a.worlds,"limit":limit,"backend":a.backend,"productionCertified":False})+"\n");log.flush()
+        if a.backend=="native": subprocess.run(["bash","deployment/build_native.sh"],cwd=root,env=env,stdout=log,stderr=subprocess.STDOUT,check=True)
+        subprocess.run([str(godot),"--headless","--path",str(root/"godot"),"--script","res://tests/background_pressure.gd","--",f"--population={a.population}",f"--worlds={a.worlds}",f"--ticks={a.ticks}"],cwd=root,env=env,stdout=log,stderr=subprocess.STDOUT,check=True)
+    text=a.output.read_text()
+    rows=[json.loads(x.removeprefix("BACKGROUND_PRESSURE ")) for x in text.splitlines() if x.startswith("BACKGROUND_PRESSURE ")]
+    if len(rows)!=1 or rows[0].get("passed") is not True or rows[0].get("completedBatches")!=a.ticks or rows[0].get("openingPopulationPerWorld")!=a.population or len(rows[0].get("worlds",[]))!=a.worlds or any(w.get("completedTicks")!=a.ticks or (w.get("backend")=="gdscript")!=(a.backend=="reference") for w in rows[0]["worlds"]) or any(x in text for x in ("SCRIPT ERROR","Parse Error","\nERROR:")):
+        raise SystemExit("incomplete background evidence")
+    print(json.dumps(rows[0],sort_keys=True))
+if __name__=="__main__": main()

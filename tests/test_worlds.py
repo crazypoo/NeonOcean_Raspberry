@@ -102,3 +102,22 @@ class MultiWorldTests(unittest.TestCase):
         self.assertTrue(self.w.command({"op":"world_preview","config":c})["ready"])
         with self.assertRaises(ValueError): self.w.command({"op":"world_create","requestId":str(uuid.uuid4()),"revision":999,"config":c,"previewToken":token(c)})
         self.assertEqual(self.w.read()["active"],"legacy")
+
+    def test_background_policy_does_not_claim_execution(self):
+        rid=self.create()
+        target=WorldStore(self.w.world_root(rid))
+        try: target.save(sample(42))
+        finally: target.close()
+        self.w.finish(rid,True)
+        legacy=next(r for r in self.w.summary()["worlds"] if r["id"]=="legacy")
+        self.assertEqual(legacy["backgroundV1"]["state"],"sleeping")
+        before=self.w.snapshot("legacy")["snapshotId"]
+        cmd={"op":"world_background","worldId":"legacy","policy":"continue","revision":self.w.read()["revision"],"requestId":str(uuid.uuid4())}
+        listing=self.w.command(cmd)
+        row=next(r for r in listing["worlds"] if r["id"]=="legacy")
+        self.assertEqual(row["backgroundV1"],{"version":1,"policy":"continue","state":"limited","reason":"validation_required"})
+        self.assertEqual(self.w.command(cmd)["revision"],listing["revision"])
+        self.assertEqual(self.w.snapshot("legacy")["snapshotId"],before)
+        self.assertEqual(Worlds(self.root).summary()["lastMaintenance"]["policy"],"continue")
+        with self.assertRaises(ValueError): self.w.command(dict(cmd,policy="sleep"))
+        with self.assertRaises(ValueError): self.w.command(dict(cmd,requestId=str(uuid.uuid4()),worldId=rid,revision=listing["revision"]))

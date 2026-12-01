@@ -27,7 +27,7 @@ func select(id:String) -> bool:
 	if id==foreground:
 		return true
 	var previous=contexts[foreground]
-	if not previous.flush():
+	if not previous.flush() or not contexts[id].flush():
 		return false
 	previous.role="background"
 	contexts[id].role="foreground"
