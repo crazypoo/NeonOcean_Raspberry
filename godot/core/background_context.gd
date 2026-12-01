@@ -21,6 +21,8 @@ var maintenance_seconds:float=0.0
 var ecology_root:String=""
 var uncertain:bool=false
 var saved_tick:int=-1
+var retirement_pending:bool=false
+var retirement_head:int=0
 
 func open(id:String,seed:int,roots:Dictionary={},restore:bool=false) -> bool:
 	world_id=id
@@ -106,6 +108,50 @@ func apply_ecology_policy() -> void:
 	var d:=scenes.read_json(ecology_root.path_join("ecology.json"),2048)
 	if int(d.get("activity",-1)) in [0,1,2] and int(d.get("breeding",-1)) in [0,1,2] and int(d.get("competition",-1)) in [0,1,2]:
 		sim.life.apply_policy(int(d.activity),int(d.breeding),int(d.competition))
+
+# Only the owner thread captures state. SQLite writes run in the existing
+# detached worker; never join a live worker on the render frame.
+func request_retirement() -> void:
+	if status=="unavailable":
+		return
+	if not retirement_pending:
+		paused_seconds+=debt
+		debt=0.0
+	retirement_pending=true
+	status="limited"
+	reason="saving"
+
+func poll_retirement(allow_capture:bool) -> bool:
+	if not retirement_pending or status=="unavailable":
+		return false
+	var errors:int=store.save_errors
+	store.reap()
+	if store.failed or store.save_errors>errors:
+		status="unavailable"
+		reason="save_failed"
+		uncertain=true
+		return false
+	if store.worker!=null:
+		return false
+	if retirement_head>0:
+		if store.fenced_head<=retirement_head:
+			status="unavailable"
+			reason="save_failed"
+			uncertain=true
+			return false
+		durable=true
+		saved_tick=completed
+		return true
+	if not store.enabled:
+		return true # isolated fixture only
+	if not allow_capture:
+		return false
+	retirement_head=store.fenced_head
+	if retirement_head<=0 or not store.save() or store.worker==null:
+		status="unavailable"
+		reason="save_failed"
+		uncertain=true
+	return false
 
 func retire_failed() -> bool:
 	# Failed state may have an in-flight detached snapshot. Join only when

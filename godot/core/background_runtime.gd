@@ -87,16 +87,7 @@ func update_plan(eligible:bool,io_idle:bool) -> void:
 		admitted[id]=policy
 		if policy=="sleep":
 			if contexts.has(id):
-				var c=contexts[id]
-				if c.status!="unavailable" and io_idle:
-					if c.flush():
-						c.paused_seconds+=c.debt
-						c.debt=0.0
-						retired[id]=c.summary()
-						contexts.erase(id)
-						last_advance.erase(id)
-					else:
-						failure[id]="save_failed"
+				contexts[id].request_retirement()
 			continue
 		if not contexts.has(id) and not failure.has(id) and not pressure and eligible and contexts.is_empty():
 			var c=Context.new()
@@ -127,16 +118,10 @@ func tick(now:int,eligible:bool,remaining_us:int,io_idle:bool=true,ceiling_us:in
 		if pressure_since<0: pressure_since=now
 	else:
 		pressure_since=-1
-	# Sustained pressure releases only a durably saved context, never uncertain data.
-	if pressure_since>=0 and now-pressure_since>=10000000 and io_idle:
-		for id in contexts.keys():
-			var c=contexts[id]
-			if c.status!="unavailable" and c.flush():
-				c.paused_seconds+=c.debt
-				c.debt=0.0
-				retired[id]=c.summary()
-				contexts.erase(id)
-				last_advance.erase(id)
+	# Retire without blocking on SQLite, including when pressure prevents ticks.
+	if pressure_since>=0 and now-pressure_since>=10000000:
+		for c in contexts.values():
+			c.request_retirement()
 	for id in contexts.keys():
 		var c=contexts[id]
 		if c.status=="unavailable":
@@ -145,6 +130,15 @@ func tick(now:int,eligible:bool,remaining_us:int,io_idle:bool=true,ceiling_us:in
 				retired[id]=c.summary()
 				contexts.erase(id)
 				last_advance.erase(id)
+			continue
+		if c.retirement_pending:
+			c.accrue(seconds,false)
+			var retirement_start:=Time.get_ticks_usec()
+			if c.poll_retirement(io_idle and remaining_us>=1000):
+				retired[id]=c.summary()
+				contexts.erase(id)
+				last_advance.erase(id)
+			budget.charge_maintenance(int(Time.get_ticks_usec()-retirement_start))
 			continue
 		var run:bool=eligible and not pressure and admitted.get(id)=="continue"
 		# Never charge an empty tick or consume the rare probe before debt is due.
@@ -179,7 +173,7 @@ func publish() -> void:
 			var row:Dictionary=c.summary()
 			var recent:bool=Time.get_ticks_usec()-int(last_advance.get(id,-10000000))<=3000000
 			row.state="background" if c.status=="ready" and recent else "limited" if c.status=="ready" else c.status
-			if row.state=="limited" and row.reason=="":
+			if row.state=="limited" and row.reason in ["","saving"]:
 				row.reason="device_budget"
 			rows.append(row)
 		else:
