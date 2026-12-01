@@ -54,6 +54,16 @@ func _initialize() -> void:
 	var reef: Dictionary = Micro.geometry({"id":"reef","decorations":[{"id":"coral","kind":"coral","x":0.5,"y":0.5,"radius":0.0}]})
 	check(reef.features[0].obstacles.size()==5,"reef stems and interior gaps")
 	check(Sense.profile({"id":"blue_whale","shape":"whale"}).rangeUnit=="logicalPixel","scientific unit distinction")
+	var all_specs: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/species.json"))
+	for spec in all_specs:
+		var cfg: Dictionary = Sense.profile(spec)
+		check(cfg.speciesEvidence in ["species_qualitative","group_qualitative"] and not cfg.sourceIds.is_empty() and cfg.rangeEvidence=="game_approximation","catalog qualitative evidence "+str(spec.id))
+	check(Sense.profile({"id":"emperor_penguin","shape":"seal"}).classification=="penguin","taxonomy not rendering shape")
+	check(Sense.profile({"id":"sea_otter","shape":"seal"}).classification=="other_mammal","otter distinct from pinniped")
+	check(Sense.profile({"id":"oceanic_manta","shape":"fish"}).classification=="filter_fish","ray not teleost")
+	check(Sense.profile({"id":"marine_diatoms","shape":"phyto"}).visualRange==0.0,"algae no target vision")
+	check(Sense.profile({"id":"tube_worm","shape":"coral"}).targetObservationPolicy=="local_response_only","tube worm local evidence only")
+	check(Sense.profile({"id":"custom_shark","shape":"shark"}).speciesEvidence=="unreviewed_custom","custom no invented evidence")
 	check(Decisions.shelter(layout,Vector2(200,576),10.0,100.0,{"cave":8})=="","occupied shelter")
 	check(Decisions.shelter(layout,Vector2(200,576),10.0,100.0,{})=="cave","available shelter")
 	check(not Decisions.contact_possible(layout,Vector2(600,360),Vector2(680,360),100.0,1.0),"rock blocks contact")
@@ -64,6 +74,7 @@ func _initialize() -> void:
 	var rows: Array = [{"uuid":"a","pos":Vector2(500,300),"vel":Vector2.ZERO},{"uuid":"b","pos":Vector2(530,300),"vel":Vector2(20,0),"color":Color.WHITE}]
 	check(sense.begin(1,0.0,rows,layout),"sense opening")
 	check(sense.emit_perception_signal("b","chemical",1.0),"bounded signal")
+	check(sense.query("a",{"id":"marine_diatoms","shape":"phyto"},Vector2.RIGHT,1.0,1.0,Color.BLACK,Vector2.ZERO,7).observations.is_empty(),"non-animal target queries disabled")
 	var observed: Dictionary = sense.query("a",{"id":"shark","shape":"shark"},Vector2.RIGHT,1.0,1.0,Color.BLACK,Vector2.ZERO,7)
 	check(not observed.observations.is_empty(),"visual and signal observations")
 	var used: int = sense.stats().used

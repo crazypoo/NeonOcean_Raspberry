@@ -16,31 +16,23 @@ var _signals: Array[Dictionary] = []
 var _cache: Dictionary = {}
 var _layout: Dictionary = {}
 
-# Species-specific qualitative source evidence. All ranges below remain
-# logical-pixel gameplay parameters, not physical detection measurements.
-const SCIENCE: Dictionary = {
-	"orca":{"acousticMode":"echolocation","source":"https://www.fisheries.noaa.gov/feature-story/why-cant-killer-whales-find-and-capture-food-ocean-too-noisy","acousticRange":420.0},
-	"blue_whale":{"acousticMode":"low_frequency_calls","source":"https://www.fisheries.noaa.gov/new-england-mid-atlantic/science-data/marine-mammal-acoustics","acousticRange":420.0},
-	"humpback_whale":{"acousticMode":"low_frequency_calls","source":"https://www.fisheries.noaa.gov/new-england-mid-atlantic/science-data/marine-mammal-acoustics","acousticRange":420.0},
-	"north_atlantic_right_whale":{"acousticMode":"low_frequency_calls","source":"https://www.fisheries.noaa.gov/new-england-mid-atlantic/science-data/marine-mammal-acoustics","acousticRange":420.0},
-	"shark":{"chemicalMode":"olfaction","disturbanceMode":"lateral_line","source":"https://ocean.si.edu/ocean-life/sharks-rays/sharks","chemicalRange":180.0},
-	"tiger_shark":{"chemicalMode":"olfaction_group_inference","disturbanceMode":"lateral_line_group_inference","source":"https://ocean.si.edu/ocean-life/sharks-rays/sharks","chemicalRange":180.0},
-	"greenland_shark":{"chemicalMode":"olfaction_group_inference","disturbanceMode":"lateral_line_group_inference","source":"https://ocean.si.edu/ocean-life/sharks-rays/sharks","chemicalRange":180.0},
-	"whale_shark":{"chemicalMode":"olfaction_group_inference","disturbanceMode":"lateral_line_group_inference","source":"https://ocean.si.edu/ocean-life/sharks-rays/sharks","chemicalRange":180.0}
-}
+# Immutable generated projection avoids per-query filesystem IO, global mutable
+# caches, and render-shape classification errors in asynchronous worlds.
+const Evidence = preload("res://core/micro_perception_profiles.gd")
 
 static func profile(spec: Dictionary) -> Dictionary:
+	var sid: String = str(spec.get("id","unknown"))
+	var reviewed: Dictionary = Evidence.ROWS.get(sid,{})
+	if not reviewed.is_empty():
+		var game: Dictionary = reviewed.gameplay
+		return {"speciesId":sid,"classification":reviewed.classification,"visualRange":float(game.visualRange),"halfAngle":float(game.halfAngleRadians),"acousticRange":float(game.acousticRange),"chemicalRange":float(game.chemicalRange),"disturbanceRange":float(game.disturbanceRange),"evidence":"game_approximation","rangeUnit":"logicalPixel","rangeEvidence":"game_approximation","speciesEvidence":reviewed.status,"targetObservationPolicy":reviewed.targetObservationPolicy,"source":reviewed.source,"sourceIds":reviewed.sourceIds.duplicate(),"channelEvidence":reviewed.channelEvidence.duplicate()}
+	# Unknown signed/custom species are not granted scientific evidence by
+	# matching their rendering shape. Retain explicit gameplay fallback only.
 	var shape: String = str(spec.get("shape",""))
+	var local_only: bool = shape in ["coral","anemone","jelly","seaweed","phyto"]
 	var benthic: bool = shape in ["octopus","crab","hermit","starfish","snail","shrimp"]
 	var cetacean: bool = shape in ["orca","dolphin","whale","humpback","pilot","sperm"]
-	var result: Dictionary = {"speciesId":str(spec.get("id","unknown")),"visualRange":180.0 if benthic else 300.0,"halfAngle":PI*0.65 if benthic else PI*0.45,"acousticRange":420.0 if cetacean else 120.0,"chemicalRange":180.0 if shape in ["shark","crab","octopus"] else 80.0,"disturbanceRange":100.0,"evidence":"game_approximation","source":"existing ocean_behavior shape groups; gameplay coefficients, not measured species ranges"}
-	var reviewed: Dictionary = SCIENCE.get(str(spec.get("id","")),{})
-	result["rangeUnit"]="logicalPixel"
-	result["rangeEvidence"]="game_approximation"
-	result["speciesEvidence"]="group_proxy_unreviewed" if reviewed.is_empty() else "qualitative_source_not_measured_range"
-	if not reviewed.is_empty():
-		result.merge(reviewed,true)
-	return result
+	return {"speciesId":sid,"classification":"unreviewed_custom","visualRange":0.0 if local_only else (180.0 if benthic else 300.0),"halfAngle":PI*0.65 if benthic else PI*0.45,"acousticRange":0.0 if local_only else (420.0 if cetacean else 120.0),"chemicalRange":0.0 if local_only else (180.0 if shape in ["shark","crab","octopus"] else 80.0),"disturbanceRange":0.0 if local_only else 100.0,"evidence":"game_approximation","rangeUnit":"logicalPixel","rangeEvidence":"game_approximation","speciesEvidence":"unreviewed_custom","targetObservationPolicy":"local_response_only" if local_only else "bounded_game_proxy","source":"","sourceIds":[],"channelEvidence":{}}
 
 func begin(epoch: int, clock: float, rows: Array, layout: Dictionary) -> bool:
 	if epoch<0 or not is_finite(clock) or clock<0.0 or rows.size()>MAX_ROWS or layout.is_empty():
@@ -99,6 +91,8 @@ func query(uid: String, spec: Dictionary, heading: Vector2, light: float, turbid
 	if not _rows.has(uid) or not heading.is_finite() or heading.length_squared()<0.000001 or not is_finite(light) or not is_finite(turbidity) or turbidity<1.0 or not flow.is_finite() or not is_finite(background.r) or not is_finite(background.g) or not is_finite(background.b):
 		return {}
 	var cfg: Dictionary = profile(spec)
+	if cfg.targetObservationPolicy!="bounded_game_proxy":
+		return {"observations":[],"checked":0,"saturated":false,"evidence":"local_or_environmental_response_only"}
 	var key: String = str([uid,cfg,heading,light,turbidity,background,flow,seed])
 	if _cache.has(key):
 		return _cache[key].duplicate(true)
