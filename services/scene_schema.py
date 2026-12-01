@@ -17,10 +17,36 @@ def obj(v,keys):
     check(isinstance(v,dict) and set(v)==set(keys),"invalid fields")
 def number(v,lo,hi,integer=False):
     check(type(v) in (int,float) and math.isfinite(v) and lo<=v<=hi and (not integer or type(v) is int),"number out of range")
+def validate_microhabitat(value, decorations):
+    """Bounded metadata only; cannot authorize resources or behavior."""
+    obj(value, ("version","substrates","shelters"))
+    check(type(value["version"]) is int and value["version"]==1, "microhabitat version")
+    substrates=value["substrates"]
+    check(isinstance(substrates,list) and len(substrates)<=24, "microhabitat substrates")
+    seen=set()
+    for row in substrates:
+        obj(row, ("region","kind"))
+        number(row["region"],0,23,True)
+        check(row["region"] not in seen and row["kind"] in ("sand","sediment","reef","rock"), "microhabitat substrate")
+        seen.add(row["region"])
+    shelters=value["shelters"]
+    check(isinstance(shelters,list) and len(shelters)<=32, "microhabitat shelters")
+    by_id={d["id"]:d for d in decorations if d["kind"] in ("cave","shell","weed","anemone","coral")}
+    seen.clear()
+    for row in shelters:
+        obj(row, ("id","entrance","slots"))
+        check(isinstance(row["id"],str) and row["id"] in by_id and row["id"] not in seen, "microhabitat shelter")
+        number(row["entrance"],1,45)
+        number(row["slots"],1,8,True)
+        seen.add(row["id"])
+
 def validate_scene(s):
     check(isinstance(s,dict) and type(s.get("schemaVersion")) is int and s["schemaVersion"] in (1,2),"scene schema")
     fields=("schemaVersion","id","name","visual","environment","rules","population","decorations")
-    obj(s,fields+("ecology",) if s["schemaVersion"]==2 else fields)
+    allowed=fields+("ecology",) if s["schemaVersion"]==2 else fields
+    if s["schemaVersion"]==2 and "microhabitat" in s:
+        allowed+=("microhabitat",)
+    obj(s,allowed)
     check(ident(s["id"]),"scene identity")
     if s["schemaVersion"]==2:
         e=s["ecology"]
@@ -63,9 +89,11 @@ def validate_scene(s):
             number(item[k],lo,hi,k=="z")
         check((20<=item["radius"]<=180) if item["kind"] in ("cave","shell","weed","anemone") else item["radius"]==0,"shelter radius")
         check(not item["id"].startswith("anemone_"),"reserved dynamic site prefix")
+    if "microhabitat" in s:
+        validate_microhabitat(s["microhabitat"],d)
     return deepcopy(s)
 def patch_scene(scene,patch):
-    check(isinstance(patch,dict) and set(patch)<={"name","visual","environment","rules","population","decorations","schemaVersion","ecology"},"patch fields")
+    check(isinstance(patch,dict) and set(patch)<={"name","visual","environment","rules","population","decorations","schemaVersion","ecology","microhabitat"},"patch fields")
     s=deepcopy(scene)
     for k,v in patch.items():
         if k in ("visual","environment","rules"):
@@ -75,4 +103,5 @@ def patch_scene(scene,patch):
             s[k]=v
     if s.get("schemaVersion")==1 and "schemaVersion" in patch and "ecology" not in patch:
         s.pop("ecology",None)
+        s.pop("microhabitat",None)
     return validate_scene(s)

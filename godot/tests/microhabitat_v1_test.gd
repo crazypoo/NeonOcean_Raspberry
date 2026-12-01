@@ -60,6 +60,15 @@ func _initialize() -> void:
 	for i in range(200):
 		sense.query(str(i),{"id":"fish","shape":"fish"},Vector2.RIGHT,1.0,1.0,Color.BLACK,Vector2.ZERO,7)
 	check(sense.stats().used<=6400,"global frame budget")
+	var authored_scene: Dictionary = scene.duplicate(true)
+	authored_scene["schemaVersion"]=2
+	authored_scene["microhabitat"]={"version":1,"substrates":[{"region":19,"kind":"sand"}],"shelters":[{"id":"cave","entrance":5,"slots":1}]}
+	var authored_layout: Dictionary = Micro.geometry(authored_scene)
+	check(not authored_layout.is_empty() and authored_layout.substrates[19]=="sand","authored substrate metadata")
+	check(Micro.shelter_candidates(authored_layout,Vector2(200,576),10.0,100.0).is_empty(),"authored entrance")
+	check(Decisions.shelter(authored_layout,Vector2(200,576),3.0,100.0,{"cave":1})=="","authored shelter capacity")
+	authored_scene.microhabitat.substrates.append({"region":19,"kind":"rock"})
+	check(Micro.geometry(authored_scene).is_empty(),"duplicate substrate rejected")
 	var sim = Sim.new()
 	check(sim.setup(42),"simulation setup")
 	check(sim.ecology.habitat.configure("pacific_reef"),"habitat setup")

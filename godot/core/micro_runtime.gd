@@ -179,6 +179,21 @@ func goal(sim,c: Dictionary,index: int,tick: int) -> Dictionary:
 			continue
 		var quality: float = clampf(float(sample.oxygenIndex)/100.0,0.0,1.0)
 		options.append({"position":target,"quality":quality,"resource":0.0,"substrate":sample.substrate})
+	# Compatible uneaten pellets only; no nutrient/mineral indices as food.
+	if float(c.get("satiety",100.0))<55.0 and not sim.foods.is_empty():
+		var diet: Array = c.spec.get("food",[])
+		var food_options: Array[Dictionary] = []
+		for i in range(mini(32,sim.foods.size())):
+			var food: Dictionary = sim.foods[(i+tick)%sim.foods.size()]
+			if bool(food.get("used",false)) or not diet.has(food.kind):
+				continue
+			var fp: Vector2 = food.pos
+			if p.distance_to(fp)>120.0 or Micro.blocked(layout,p,fp,size):
+				continue
+			food_options.append({"position":fp,"quality":0.5,"resource":1.0})
+		var selected: Dictionary = Decisions.choose(layout,p,size,food_options,"forage")
+		if not selected.is_empty():
+			return selected
 	return Decisions.choose(layout,p,size,options,"benthic" if Behavior.BENTHIC.has(shape) else "migration","sediment")
 
 func stats() -> Dictionary:

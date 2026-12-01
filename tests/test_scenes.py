@@ -112,6 +112,21 @@ class SceneTests(unittest.TestCase):
             self.assertTrue(self.scenes.command(read.copy(),owner=owner)["ok"])
             self.assertEqual(self.scenes.command(read.copy(),owner="other")["error"],"receipt_unknown")
             self.assertEqual(len(self.scenes.engine.calls),1)
+    def test_microhabitat_metadata(self):
+        from copy import deepcopy
+        from services.scene_schema import patch_scene
+        scene=deepcopy(self.scenes.presets["mixed_ocean"])
+        scene["schemaVersion"]=2
+        scene["ecology"]={k:1 for k in ("lightFactor","currentFactor","reefGrowthFactor","sedimentTrapFactor","vegetationGrowthFactor","erosionFactor")}
+        scene["microhabitat"]={"version":1,"substrates":[{"region":19,"kind":"sand"}],"shelters":[{"id":"cave_1","entrance":5,"slots":1}]}
+        self.assertEqual(validate_scene(scene),scene)
+        self.assertNotIn("microhabitat",patch_scene(scene,{"schemaVersion":1}))
+        for key, invalid in (("version",2),("substrates",[{"region":24,"kind":"sand"}]),("substrates",[{"region":1,"kind":"sand"},{"region":1,"kind":"rock"}]),("shelters",[{"id":"missing","entrance":5,"slots":1}]),("shelters",[{"id":"cave_1","entrance":5,"slots":True}])):
+            bad=deepcopy(scene)
+            bad["microhabitat"][key]=invalid
+            with self.assertRaises(ValueError):
+                validate_scene(bad)
+
     def test_presets_and_validation(self):
         self.assertEqual(len(self.scenes.catalog()),7)
         bad=self.scenes.presets["classic"].copy()

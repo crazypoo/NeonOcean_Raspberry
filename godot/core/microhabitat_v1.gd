@@ -24,9 +24,41 @@ static func outline(kind: String, center: Vector2, scale_value: float, rotation:
 static func number(value: Variant) -> bool:
 	return (value is int or value is float) and is_finite(float(value))
 
+static func authored(scene: Dictionary) -> Dictionary:
+	if not scene.has("microhabitat"):
+		return {"substrates":{},"shelters":{}}
+	var raw: Variant = scene.microhabitat
+	if scene.get("schemaVersion")!=2 or not raw is Dictionary or raw.size()!=3 or not number(raw.get("version")) or raw.get("version")!=1 or not raw.get("substrates") is Array or not raw.get("shelters") is Array or raw.substrates.size()>24 or raw.shelters.size()>32:
+		return {}
+	var substrates: Dictionary = {}
+	var shelters: Dictionary = {}
+	var candidates: Dictionary = {}
+	for d in scene.get("decorations",[]):
+		if d is Dictionary and d.get("kind") in ["cave","shell","weed","anemone","coral"]:
+			candidates[str(d.get("id",""))]=true
+	for row in raw.substrates:
+		if not row is Dictionary or row.size()!=2 or not number(row.get("region")) or not row.get("kind") in ["sand","sediment","reef","rock"]:
+			return {}
+		var region: float = float(row.region)
+		if region!=floorf(region) or region<0.0 or region>=24.0 or substrates.has(int(region)):
+			return {}
+		substrates[int(region)]=row.kind
+	for row in raw.shelters:
+		if not row is Dictionary or row.size()!=3 or not row.get("id") is String or not candidates.has(row.id) or shelters.has(row.id) or not number(row.get("entrance")) or not number(row.get("slots")):
+			return {}
+		var entrance: float = float(row.entrance)
+		var slots: float = float(row.slots)
+		if entrance<1.0 or entrance>45.0 or slots!=floorf(slots) or slots<1.0 or slots>8.0:
+			return {}
+		shelters[row.id]={"entrance":entrance,"slots":int(slots)}
+	return {"substrates":substrates,"shelters":shelters}
+
 static func geometry(scene: Dictionary) -> Dictionary:
 	var raw: Variant = scene.get("decorations", [])
 	if not raw is Array or raw.size() > MAX_FEATURES or not scene.get("id") is String:
+		return {}
+	var metadata: Dictionary = authored(scene)
+	if metadata.is_empty():
 		return {}
 	var rows: Array[Dictionary] = []
 	var seen: Dictionary = {}
@@ -55,9 +87,10 @@ static func geometry(scene: Dictionary) -> Dictionary:
 		var rotation: float = deg_to_rad(float(rotation_raw))
 		var footprint: float = float(FOOTPRINT[kind])*scale_value
 		var shelter_radius: float = radius if radius>0.0 else footprint
+		var custom: Dictionary = metadata.shelters.get(id,{})
 		seen[id] = true
-		rows.append({"id":id,"kind":kind,"material":MATERIALS[kind],"center":center,"radius":shelter_radius,"footprint":footprint,"outline":outline(kind,center,scale_value,rotation),"region":Regions.cell(center),"opaque":OUTLINES.has(kind),"shelter":kind in ["cave","shell","weed","anemone","coral"],"entrance":shelter_radius*0.25,"slots":clampi(floori(shelter_radius/20.0),1,8)})
-	return {"version":1,"sceneId":scene.id,"evidence":MODEL,"features":rows}
+		rows.append({"id":id,"kind":kind,"material":MATERIALS[kind],"center":center,"radius":shelter_radius,"footprint":footprint,"outline":outline(kind,center,scale_value,rotation),"region":Regions.cell(center),"opaque":OUTLINES.has(kind),"shelter":kind in ["cave","shell","weed","anemone","coral"],"entrance":minf(shelter_radius*0.25,float(custom.get("entrance",shelter_radius*0.25))),"slots":mini(clampi(floori(shelter_radius/20.0),1,8),int(custom.get("slots",8)))})
+	return {"version":1,"sceneId":scene.id,"evidence":MODEL,"features":rows,"substrates":metadata.substrates}
 
 static func adjacent(from_cell: int, to_cell: int) -> bool:
 	if from_cell < 0 or to_cell < 0 or from_cell >= Regions.COLS*Regions.ROWS or to_cell >= Regions.COLS*Regions.ROWS:
@@ -145,7 +178,7 @@ static func sample(sim, layout: Dictionary, p: Vector2, bed_cells: Variant=null)
 	var bed_row: Dictionary = cells.get(cell_key,{}) if p.y>=500.0 else {}
 	var substrate: String = "water"
 	if p.y>=habitat.BOTTOM_Y-40.0:
-		substrate = "seabed_unspecified"
+		substrate = str(layout.get("substrates",{}).get(Regions.cell(p),"seabed_unspecified"))
 		if float(bed_row.get("sediment",0.0))>0.0:
 			substrate = "sediment"
 		if float(bed_row.get("reef",0.0))>float(bed_row.get("sediment",0.0)):

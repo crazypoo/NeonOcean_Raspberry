@@ -1,5 +1,6 @@
 extends RefCounted
 const Habitat=preload("res://core/regional_environment.gd")
+const Micro=preload("res://core/microhabitat_v1.gd")
 ## One living world; scene activation never deletes existing individuals.
 var presets: Dictionary = {}
 var catalog: Dictionary = {}
@@ -72,7 +73,7 @@ func valid(scene: Variant) -> bool:
 	for k in ["visual","environment","rules","population"]:
 		if not scene.get(k) is Dictionary:
 			return false
-	return scene.get("id") is String and scene.get("decorations") is Array and (scene.get("schemaVersion")==1 or (scene.get("schemaVersion")==2 and Habitat.valid_scene_ecology(scene.get("ecology"))))
+	return scene.get("id") is String and scene.get("decorations") is Array and (scene.get("schemaVersion")==1 or (scene.get("schemaVersion")==2 and Habitat.valid_scene_ecology(scene.get("ecology")))) and (not scene.has("microhabitat") or not Micro.geometry(scene).is_empty())
 
 func refresh() -> void:
 	catalog=presets.duplicate(true)
