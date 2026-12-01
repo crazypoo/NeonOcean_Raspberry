@@ -68,6 +68,8 @@ GRAPHICS_CONTROL="8d7e0061-6b5a-4c99-a110-4e454f4e0001"
 GRAPHICS_STATUS="8d7e0062-6b5a-4c99-a110-4e454f4e0001"
 DISPLAY_CONTROL="8d7e0063-6b5a-4c99-a110-4e454f4e0001"
 DISPLAY_STATUS="8d7e0064-6b5a-4c99-a110-4e454f4e0001"
+RENDER_CONTROL="8d7e0065-6b5a-4c99-a110-4e454f4e0001"
+RENDER_STATUS="8d7e0066-6b5a-4c99-a110-4e454f4e0001"
 ECO_SERVICE="8d7e0070-6b5a-4c99-a110-4e454f4e0001"
 ECO_CONTROL="8d7e0071-6b5a-4c99-a110-4e454f4e0001"
 ECO_STATUS="8d7e0072-6b5a-4c99-a110-4e454f4e0001"
@@ -195,7 +197,7 @@ class Characteristic(Object):
             return byte_array(data[offset:])
         if self.role in ("software_status","graphics_status","ecology_status"):
             target={"software_status":self.app.software,"graphics_status":self.app.graphics,"ecology_status":self.app.ecology_settings}[self.role]
-            data=(target.presentation if self.uuid==DISPLAY_STATUS else target).status()
+            data=(target.presentation if self.uuid==DISPLAY_STATUS else target.ceiling if self.uuid==RENDER_STATUS else target).status()
             offset=int(options.get("offset",0))
             if offset>len(data):
                 raise InvalidArgs("invalid offset")
@@ -237,11 +239,11 @@ class Characteristic(Object):
         if self.role in ("graphics_control","ecology_control"):
             try:
                 target=self.app.graphics if self.role=="graphics_control" else self.app.ecology_settings
-                if self.uuid==DISPLAY_CONTROL:
+                if self.uuid in (DISPLAY_CONTROL,RENDER_CONTROL):
                     self.app.feeding.expire()
                     if self.app.feeding.active is not None or (self.app.ota and (self.app.ota.future is not None or self.app.ota.state.get("phase") in (1,2,3,4))) or (self.app.scenes and self.app.scenes.transfer and self.app.scenes.clock()-self.app.scenes.transfer["last"]<=60):
                         raise ValueError("busy")
-                    target=target.presentation
+                    target=target.presentation if self.uuid==DISPLAY_CONTROL else target.ceiling
                 target.write(raw)
             except (ValueError,OSError) as exc:
                 raise NotPermitted(str(exc)) from exc
@@ -386,6 +388,8 @@ class Application(dbus.service.Object):
                 Characteristic(self,1,GRAPHICS_STATUS,["read","encrypt-read"],"graphics_status",service),
                 Characteristic(self,2,DISPLAY_CONTROL,["write","encrypt-write"],"graphics_control",service),
                 Characteristic(self,3,DISPLAY_STATUS,["read","encrypt-read"],"graphics_status",service),
+                Characteristic(self,4,RENDER_CONTROL,["write","encrypt-write"],"graphics_control",service),
+                Characteristic(self,5,RENDER_STATUS,["read","encrypt-read"],"graphics_status",service),
             ])
 
         if self.ecology_settings:
@@ -478,7 +482,7 @@ class Application(dbus.service.Object):
                     return False
                 role={"device":"device_control","events":"device_control","live":"device_control","resource-data":"ota_data"}.get(endpoint,"scene_control")
                 if endpoint=="settings":
-                    role={"graphics":"graphics_control","display-v2":"graphics_control","ecology":"ecology_control","combat":"ecology_combat","mode":"ecology_mode","balance":"ecology_balance","lifetime":"ecology_lifetime","software-status":"software_status"}[command["kind"]]
+                    role={"graphics":"graphics_control","display-v2":"graphics_control","render-v2":"graphics_control","ecology":"ecology_control","combat":"ecology_combat","mode":"ecology_mode","balance":"ecology_balance","lifetime":"ecology_lifetime","software-status":"software_status"}[command["kind"]]
                 if self.lan.tickets.independent(path):
                     self.authorize_lan(path,key,role,passive=endpoint=="events")
                 else:
@@ -500,7 +504,7 @@ class Application(dbus.service.Object):
                     raise ValueError("world transition pending")
                 if endpoint=="settings":
                     kind=command["kind"]
-                    target={"graphics":self.graphics,"display-v2":self.graphics.presentation if self.graphics else None,"ecology":self.ecology_settings,"combat":self.ecology_settings,"mode":self.ecology_settings,"balance":self.ecology_settings,"lifetime":self.ecology_settings,"software-status":self.software}[kind]
+                    target={"graphics":self.graphics,"display-v2":self.graphics.presentation if self.graphics else None,"render-v2":self.graphics.ceiling if self.graphics else None,"ecology":self.ecology_settings,"combat":self.ecology_settings,"mode":self.ecology_settings,"balance":self.ecology_settings,"lifetime":self.ecology_settings,"software-status":self.software}[kind]
                     if target is None:
                         raise ValueError("setting unavailable")
                     if "frame" in command:

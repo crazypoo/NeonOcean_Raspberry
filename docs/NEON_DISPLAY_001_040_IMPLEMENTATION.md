@@ -32,3 +32,5 @@ Display V2 ACK now requires a matching draw key and a Godot frame_post_draw even
 
 ## Batch 6: physical display transaction
 Local-only physical HDMI mode/rotation with explicit NEONOCEAN_PHYSICAL_DISPLAY_CONTROL=1, one active output, valid EDID, advertised resolution/rate, SPI exclusion, durable previous state, exact backend readback and independent local confirmation. CLI `python3 -m deployment.display_mode inspect|stage|confirm|rollback|restore`; supervisor watchdog retries expiry and optional confirmed restore with NEONOCEAN_RESTORE_PHYSICAL_DISPLAY=1. No remote OS mode changes, no SPI driver install. Backend and physical touch still require hardware testing.
+
+Custom ceiling V2: additive render-v2 LAN / GATT 0065/0066, 8-byte SET and 10-byte status, independent revision. 0 removes override; 480–1280 width in 32px increments (16:9), cannot raise V1 preset or thermal/memory cap. Status confirms exact renderer width only after matching render frame; non-eighth effective V1 scale is unknown rather than rounded. V1 SET shape unchanged.

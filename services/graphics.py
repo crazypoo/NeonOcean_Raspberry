@@ -35,6 +35,8 @@ class Graphics:
         self.default=defaults(env)
         from .display_settings import DisplaySettings
         self.presentation=DisplaySettings(root,runtime)
+        from .render_ceiling import RenderCeiling
+        self.ceiling=RenderCeiling(root,runtime)
     def read(self):
         try:
             if self.path.stat().st_size<=2048:
@@ -66,5 +68,5 @@ class Graphics:
         applied=1 if h.get("graphicsRevision")==d["revision"] else 0
         return STATUS.pack(1,d["quality"],int(d["atlas"])|int(d["dynamic"])<<1,d["resolution"],d["revision"],
           QUALITY.index(q) if q in QUALITY else 255,int(bool(h.get("atlasEnabled")))|int(bool(h.get("dynamicScale")))<<1,
-          max(3,min(8,round(scale*8))) if isinstance(scale,(float,int)) and math.isfinite(scale) else 255,
+          max(3,min(8,round(scale*8))) if isinstance(scale,(float,int)) and math.isfinite(scale) and abs(scale*8-round(scale*8))<1e-6 else 255,
           int(h.get("thermalLevel",0)),applied,int(h.get("temperatureTenths",-32768)),max(0,min(65535,round(float(h.get("fps",0))*10))),0)
