@@ -17,6 +17,7 @@ static func apply(kernel,domain:String,container:Variant,op:int,key:Variant=null
 			container.clear()
 			container.append_array(copy)
 		6: container.merge(value,true)
+		7: container.clear()
 
 static func put(kernel,domain:String,container:Dictionary,key:Variant,value:Variant) -> void:
 	apply(kernel,domain,container,0,key,value)
@@ -32,3 +33,6 @@ static func replace(kernel,domain:String,container:Array,values:Array) -> void:
 	apply(kernel,domain,container,5,null,values)
 static func merge(kernel,domain:String,container:Dictionary,values:Dictionary) -> void:
 	apply(kernel,domain,container,6,null,values)
+
+static func clear(kernel,domain:String,container:Variant) -> void:
+	apply(kernel,domain,container,7)

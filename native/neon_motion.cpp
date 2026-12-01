@@ -36,6 +36,8 @@ class NeonMotionKernel : public RefCounted {
     Dictionary graph_roots;
     Ref<RandomNumberGenerator> world_rng,life_rng;
     bool graph_ready=false;
+    Dictionary auxiliary;
+    bool auxiliary_ready=false;
     neon::ResidentState &residents=state_owner.ages;
     neon::StockState &stocks=state_owner.stocks;
     neon::EntityPublication publication;
@@ -101,6 +103,11 @@ protected:
         ClassDB::bind_method(D_METHOD("graph_clear"),&NeonMotionKernel::graph_clear);
         ClassDB::bind_method(D_METHOD("graph_mutate","domain","container","operation","key","value"),&NeonMotionKernel::graph_mutate);
         ClassDB::bind_method(D_METHOD("graph_checkpoint"),&NeonMotionKernel::graph_checkpoint);
+        ClassDB::bind_method(D_METHOD("graph_active"),&NeonMotionKernel::graph_active);
+        ClassDB::bind_method(D_METHOD("aux_sync","opening"),&NeonMotionKernel::aux_sync);
+        ClassDB::bind_method(D_METHOD("aux_commit","key","expected","value"),&NeonMotionKernel::aux_commit);
+        ClassDB::bind_method(D_METHOD("aux_checkpoint"),&NeonMotionKernel::aux_checkpoint);
+        ClassDB::bind_method(D_METHOD("oxygen_account_commit","expected","delta","reason","opening"),&NeonMotionKernel::oxygen_account_commit);
         ClassDB::bind_method(D_METHOD("world_restore","input","world_rng","life_rng"),&NeonMotionKernel::world_restore);
         ClassDB::bind_method(D_METHOD("world_checkpoint","ids"),&NeonMotionKernel::world_checkpoint);
         ClassDB::bind_method(D_METHOD("water_sync","total","rows"),&NeonMotionKernel::water_sync);
@@ -419,6 +426,7 @@ public:
         Dictionary row=graph.get("row",Dictionary());
         Array events=graph.get("events",Array());
         Dictionary event=graph.get("event",Dictionary());
+        if(graph_ready&&(!UtilityFunctions::is_same(graph_roots["lineage"],lineage)||!UtilityFunctions::is_same(graph_roots["events"],events)))return PackedFloat64Array();
         if(!graph.has("lineage")||!graph.has("events")||lineage.size()>=4096||lineage.has(child)||String(row.get("uuid",String()))!=child||!row.has("parents")||!row.has("children")||!graph_event_valid(events,event,child,int64_t(graph.get("sequence",-1)),true))return PackedFloat64Array();
         Array parents=row["parents"];
         Array children=row["children"];
@@ -468,6 +476,7 @@ public:
         if(opening.size()!=6||ledger.size()!=17||!graph.has("lineage")||!graph.has("events")||!graph.has("detritus"))return out;
         Dictionary lineage=graph["lineage"],patch=graph.get("row",Dictionary()),event=graph.get("event",Dictionary());
         Array events=graph["events"],detritus=graph["detritus"];
+        if(graph_ready&&(!UtilityFunctions::is_same(graph_roots["lineage"],lineage)||!UtilityFunctions::is_same(graph_roots["events"],events)||!UtilityFunctions::is_same(graph_roots["detritus"],detritus)))return out;
         if(!lineage.has(id)||!graph_event_valid(events,event,id,int64_t(graph.get("sequence",-1)),false)||String(event.get("type",String()))!="creature.life.death")return out;
         Dictionary previous=lineage[id];
         if(previous.get("death_at",Variant()).get_type()!=Variant::NIL||patch.get("death_at",Variant()).get_type()==Variant::NIL||String(patch.get("uuid",String()))!=id)return out;
@@ -638,45 +647,116 @@ public:
         out["cursor"]=next;out["fields"]=fields;out["vitals"]=vital;out["ages"]=age;
         return out;
     }
+    bool graph_active()const{return graph_ready;}
+    static bool aux_valid(const String &key,const Variant &value){
+        if(key=="event"||key=="recovery_kind"){
+            if(value.get_type()!=Variant::STRING)return false;
+            String s=value;
+            return s==""||s=="heatwave"||s=="cold_snap"||s=="storm"||s=="low_oxygen"||s=="algal_bloom"||s=="snow_pulse";
+        }
+        if(key=="hazard_kind"){
+            if(value.get_type()!=Variant::STRING)return false;
+            String s=value;return s==""||s=="algal_bloom"||s=="low_oxygen";
+        }
+        if(key=="migration_window"||key=="vent_enabled")return value.get_type()==Variant::BOOL;
+        if(value.get_type()!=Variant::INT&&value.get_type()!=Variant::FLOAT)return false;
+        const double x=value;if(!std::isfinite(x))return false;
+        if(key=="seasonal")return x>=-1&&x<=1;
+        if(key=="sea_ice")return x>=0&&x<=0.92;
+        if(key=="daylight"||key=="route_phase")return x>=0&&x<=1;
+        if(key=="vent_fuel")return x>=0&&x<=24.00000001;
+        if(key=="event_count"||key=="migration_windows"||key=="hazard_count")return x>=0&&x<=1e15&&std::floor(x)==x;
+        static const char *positive[]={"clock","event_until","recovery_until","next_event","snow_imported","snow_recycled","vent_fuel_used","vent_fuel_imported","vent_production","hazard_until"};
+        for(auto k:positive)if(key==k)return x>=0&&x<=1e15;
+        return false;
+    }
+    bool aux_sync(const Dictionary &opening){
+        if(opening.size()!=23)return false;
+        Array keys=opening.keys();
+        for(int i=0;i<keys.size();++i){String key=keys[i];if(!aux_valid(key,opening[key]))return false;}
+        auxiliary=opening.duplicate(true);auxiliary_ready=true;
+        state_owner.journal.mark(neon::WorldJournal::Graph,1u<<14);return true;
+    }
+    bool aux_commit(const String &key,const Variant &expected,const Variant &value){
+        if(!auxiliary_ready||!auxiliary.has(key)||auxiliary[key]!=expected||!aux_valid(key,value))return false;
+        if(auxiliary[key]!=value){auxiliary[key]=value;state_owner.journal.mark(neon::WorldJournal::Graph,1u<<14);}
+        return true;
+    }
+    Dictionary aux_checkpoint()const{return auxiliary_ready?auxiliary.duplicate(true):Dictionary();}
+    double oxygen_account_commit(double expected,double delta,const String &reason,double opening){
+        if(!graph_ready||!graph_roots.has("oxygenFlow")||!state_owner.environment.ready||state_owner.environment.values[0]!=expected||!std::isfinite(delta)||!std::isfinite(opening)||opening<0||reason=="opening")return std::numeric_limits<double>::quiet_NaN();
+        Dictionary flow=graph_roots["oxygenFlow"];
+        if(!flow.has(reason)||double(flow[reason])!=opening)return std::numeric_limits<double>::quiet_NaN();
+        const double after=std::clamp(expected+delta,0.0,100.0),closing=opening+std::abs(after-expected);
+        if(!std::isfinite(closing))return std::numeric_limits<double>::quiet_NaN();
+        if(after!=expected){
+            state_owner.environment.values[0]=after;flow[reason]=closing;
+            neon::WorldJournal::Masks m{};m[neon::WorldJournal::Environment]=1;m[neon::WorldJournal::Graph]=1u<<13;state_owner.journal.mark(m);
+        }
+        return after;
+    }
     static int graph_domain(const String &domain){
-        static const char *names[]={"lineage","events","pairs","broods","social","sites","contests","cooldowns","retreats","detritus"};
-        for(int i=0;i<10;++i)if(domain==names[i])return i;
+        static const char *names[]={"lineage","events","pairs","broods","social","sites","contests","cooldowns","retreats","detritus","environmentHistory","environmentPhases","ventReagents","oxygenFlow"};
+        for(int i=0;i<14;++i)if(domain==names[i])return i;
         return -1;
     }
     static bool graph_roots_valid(const Dictionary &roots){
-        if(roots.size()!=10)return false;
+        if(roots.size()!=10&&roots.size()!=14)return false;
         const char *dicts[]={"lineage","social","contests","cooldowns","retreats"};
         const char *arrays[]={"events","pairs","broods","sites","detritus"};
         for(auto k:dicts)if(roots.get(k,Variant()).get_type()!=Variant::DICTIONARY)return false;
         for(auto k:arrays)if(roots.get(k,Variant()).get_type()!=Variant::ARRAY)return false;
+        if(roots.size()==14){
+            for(auto k:{"environmentPhases","ventReagents","oxygenFlow"})if(roots.get(k,Variant()).get_type()!=Variant::DICTIONARY)return false;
+            if(roots.get("environmentHistory",Variant()).get_type()!=Variant::ARRAY)return false;
+        }
         return true;
     }
     bool graph_bind(const Dictionary &roots,const Ref<RandomNumberGenerator> &world_random,const Ref<RandomNumberGenerator> &life_random){
         if(world_random.is_null()||life_random.is_null()||!graph_roots_valid(roots))return false;
         // Shallow root map owns the same live container handles. No second graph.
         graph_roots=roots.duplicate(false);world_rng=world_random;life_rng=life_random;graph_ready=true;
-        state_owner.journal.mark(neon::WorldJournal::Graph,0x3ff);return true;
+        state_owner.journal.mark(neon::WorldJournal::Graph,0x7fff);return true;
     }
     void graph_clear(){
-        if(graph_ready)state_owner.journal.mark(neon::WorldJournal::Graph,0x3ff);
+        if(graph_ready)state_owner.journal.mark(neon::WorldJournal::Graph,0x7fff);
         graph_ready=false;graph_roots.clear();world_rng.unref();life_rng.unref();
     }
     // Internal rule-layer commands address the bound graph or one of its
     // nested rows. The rule layer chooses values; this gateway writes them.
+    static bool graph_contains(const Variant &root,const Variant &target,int depth=0){
+        if(UtilityFunctions::is_same(root,target))return true;
+        if(depth>=3)return false;
+        if(root.get_type()==Variant::DICTIONARY){
+            Dictionary d=root;
+            if(target.get_type()==Variant::DICTIONARY){
+                Dictionary row=target;
+                if(row.has("uuid")&&d.has(row["uuid"])&&UtilityFunctions::is_same(d[row["uuid"]],target))return true;
+            }
+            Array keys=d.keys();
+            for(int i=0;i<keys.size();++i){Variant child=d[keys[i]];if((child.get_type()==Variant::DICTIONARY||child.get_type()==Variant::ARRAY)&&graph_contains(child,target,depth+1))return true;}
+        }else if(root.get_type()==Variant::ARRAY){
+            Array a=root;
+            for(int i=0;i<a.size();++i){Variant child=a[i];if((child.get_type()==Variant::DICTIONARY||child.get_type()==Variant::ARRAY)&&graph_contains(child,target,depth+1))return true;}
+        }
+        return false;
+    }
     bool graph_mutate(const String &domain,const Variant &container,int operation,const Variant &key,const Variant &value){
         const int slot=graph_domain(domain);
-        if(!graph_ready||slot<0||!graph_roots.has(domain))return false;
+        if(!graph_ready||slot<0||!graph_roots.has(domain)||!graph_contains(graph_roots[domain],container))return false;
         if(container.get_type()==Variant::DICTIONARY){
             Dictionary target=container;
             if(operation==0){if(target.has(key)&&target[key]==value)return true;target[key]=value;}
             else if(operation==1){if(!target.has(key))return true;target.erase(key);}
             else if(operation==6){if(value.get_type()!=Variant::DICTIONARY)return false;Dictionary changes=value;target.merge(changes,true);}
+            else if(operation==7){if(target.is_empty())return true;target.clear();}
             else return false;
         }else if(container.get_type()==Variant::ARRAY){
             Array target=container;
             if(operation==2){target.append(value);}
             else if(operation==3){target.erase(value);}
             else if(operation==4){int64_t index=key;if(index<0||index>=target.size())return false;target.remove_at(index);}
+            else if(operation==7){if(target.is_empty())return true;target.clear();}
             else if(operation==5){
                 if(value.get_type()!=Variant::ARRAY)return false;
                 Array source=value;if(target==source)return true;Array copied=source.duplicate(false);
@@ -690,6 +770,7 @@ public:
         Dictionary out=graph_roots.duplicate(true);
         out["worldRng"]=String::num_int64(static_cast<int64_t>(world_rng->get_state()));
         out["lifeRng"]=String::num_int64(static_cast<int64_t>(life_rng->get_state()));
+        out["auxiliary"]=aux_checkpoint();
         return out;
     }
     int64_t world_restore(const Dictionary &input,const Ref<RandomNumberGenerator> &world_random,const Ref<RandomNumberGenerator> &life_random){

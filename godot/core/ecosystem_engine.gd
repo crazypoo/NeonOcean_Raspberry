@@ -200,6 +200,12 @@ func commit_environment(field:int,before:float,value:float) -> float:
 		environment_kernel=null
 	return value
 
+func apply_native_oxygen(value:float) -> void:
+	var kernel=environment_kernel
+	environment_kernel=null
+	oxygen=value
+	environment_kernel=kernel
+
 func environment_checkpoint() -> PackedFloat64Array:
 	if environment_kernel!=null:
 		var rows:PackedFloat64Array=environment_kernel.environment_checkpoint()

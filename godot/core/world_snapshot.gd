@@ -224,6 +224,22 @@ static func capture(sim,scenes) -> Dictionary:
 	for i in range(environment_keys.size()):
 		ecology_state[environment_keys[i]]=environment[i]
 	var regional_state:Dictionary=sim.ecology.habitat.state()
+	if not graph.is_empty() and graph.has("environmentHistory"):
+		regional_state.environmentHistory=encode(graph.environmentHistory)
+		regional_state.environmentPhases=encode(graph.environmentPhases)
+		regional_state.vent.reagents=encode(graph.ventReagents)
+		balance_state.oxygenFlow=encode(graph.oxygenFlow)
+		var aux:Dictionary=graph.get("auxiliary",{})
+		if not aux.is_empty() and sim.ecology.habitat.aux_kernel!=null and sim.ecology.balance.aux_kernel!=null:
+			var mapping:Dictionary={"clock":"clock","event":"event","event_until":"eventUntil","event_count":"eventCount","next_event":"nextEvent","sea_ice":"seaIce","daylight":"daylight","seasonal":"seasonal","snow_imported":"snowImported","snow_recycled":"snowRecycled","migration_windows":"migrationWindows","migration_window":"migrationWindow","route_phase":"routePhase","recovery_kind":"recoveryKind","recovery_until":"recoveryUntil"}
+			for key in mapping:
+				regional_state[mapping[key]]=aux[key]
+			var vent_mapping:Dictionary={"vent_enabled":"enabled","vent_fuel":"fuel","vent_fuel_used":"used","vent_fuel_imported":"imported","vent_production":"production"}
+			for key in vent_mapping:
+				regional_state.vent[vent_mapping[key]]=aux[key]
+			balance_state.hazardKind=aux.hazard_kind
+			balance_state.hazardUntil=aux.hazard_until
+			balance_state.hazardCount=aux.hazard_count
 	if not checkpoint.is_empty():
 		ecology_state.nutrients=checkpoint.nutrients
 		for i in range(regional_state.waterColumn.size()):

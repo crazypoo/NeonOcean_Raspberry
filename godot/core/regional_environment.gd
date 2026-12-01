@@ -1,4 +1,7 @@
 extends RefCounted
+const Graph=preload("res://core/world_graph.gd")
+var graph_kernel=null
+var aux_kernel=null
 const Vitals=preload("res://core/vital_state.gd")
 const Health=preload("res://core/health_history.gd")
 ## Provisional 2-D habitat model. Depth and oxygen are game approximations.
@@ -13,42 +16,90 @@ const BOTTOM_Y:=690.0
 var scene_ecology:Dictionary={}
 var biome:String=""
 var profile:Dictionary={}
-var clock:float=0.0
-var event:String=""
-var event_until:float=0.0
-var event_count:int=0
+var clock:float=0.0:
+	set(value):
+		clock=commit_aux("clock",clock,value)
+var event:String="":
+	set(value):
+		event=commit_aux("event",event,value)
+var event_until:float=0.0:
+	set(value):
+		event_until=commit_aux("event_until",event_until,value)
+var event_count:int=0:
+	set(value):
+		event_count=commit_aux("event_count",event_count,value)
 var event_history:Array[Dictionary]=[]
-var recovery_kind:String=""
-var recovery_until:float=0.0
+var recovery_kind:String="":
+	set(value):
+		recovery_kind=commit_aux("recovery_kind",recovery_kind,value)
+var recovery_until:float=0.0:
+	set(value):
+		recovery_until=commit_aux("recovery_until",recovery_until,value)
 var phases:Dictionary={}
 const HISTORY_LIMIT:=24
-var next_event:float=21600.0
-var sea_ice:float=0.0
-var daylight:float=1.0
-var seasonal:float=0.0
-var snow_imported:float=0.0
-var snow_recycled:float=0.0
-var migration_windows:int=0
-var migration_window:bool=false
+var next_event:float=21600.0:
+	set(value):
+		next_event=commit_aux("next_event",next_event,value)
+var sea_ice:float=0.0:
+	set(value):
+		sea_ice=commit_aux("sea_ice",sea_ice,value)
+var daylight:float=1.0:
+	set(value):
+		daylight=commit_aux("daylight",daylight,value)
+var seasonal:float=0.0:
+	set(value):
+		seasonal=commit_aux("seasonal",seasonal,value)
+var snow_imported:float=0.0:
+	set(value):
+		snow_imported=commit_aux("snow_imported",snow_imported,value)
+var snow_recycled:float=0.0:
+	set(value):
+		snow_recycled=commit_aux("snow_recycled",snow_recycled,value)
+var migration_windows:int=0:
+	set(value):
+		migration_windows=commit_aux("migration_windows",migration_windows,value)
+var migration_window:bool=false:
+	set(value):
+		migration_window=commit_aux("migration_window",migration_window,value)
 const Column=preload("res://core/water_column.gd")
 var column=Column.new()
 const Bed=preload("res://core/biogenic_bed.gd")
 var bed=Bed.new()
-var route_phase:float=0.0
+var route_phase:float=0.0:
+	set(value):
+		route_phase=commit_aux("route_phase",route_phase,value)
 # Experimental, explicit vent field; ordinary deep presets remain non-vent.
 # Chemical energy units are separate from the five-pool material units.
 const VENT_BIOMES=["pacific_deep","atlantic_deep","indian_deep"]
 const VENT_FUEL_MAX:=24.0
-var vent_enabled:=false
-var vent_fuel:=0.0
-var vent_fuel_used:=0.0
-var vent_fuel_imported:=0.0
-var vent_production:=0.0
+var vent_enabled:bool=false:
+	set(value):
+		vent_enabled=commit_aux("vent_enabled",vent_enabled,value)
+var vent_fuel:float=0.0:
+	set(value):
+		vent_fuel=commit_aux("vent_fuel",vent_fuel,value)
+var vent_fuel_used:float=0.0:
+	set(value):
+		vent_fuel_used=commit_aux("vent_fuel_used",vent_fuel_used,value)
+var vent_fuel_imported:float=0.0:
+	set(value):
+		vent_fuel_imported=commit_aux("vent_fuel_imported",vent_fuel_imported,value)
+var vent_production:float=0.0:
+	set(value):
+		vent_production=commit_aux("vent_production",vent_production,value)
 # Normalized reaction-equivalent units, not measured mol/L or actual tank pH.
 # 4 H2S + CO2 + O2 -> CH2O + 4 S + 3 H2O (idealized net sulfur pathway).
 const VENT_REAGENT_MAX:=6.0
 var vent_reagents:Dictionary={}
 const ICE_REST=["ringed_seal","bearded_seal","harp_seal","hooded_seal","weddell_seal","crabeater_seal","leopard_seal","emperor_penguin","walrus"]
+func auxiliary_opening() -> Dictionary:
+	return {"clock":clock,"event":event,"event_until":event_until,"event_count":event_count,"recovery_kind":recovery_kind,"recovery_until":recovery_until,"next_event":next_event,"sea_ice":sea_ice,"daylight":daylight,"seasonal":seasonal,"snow_imported":snow_imported,"snow_recycled":snow_recycled,"migration_windows":migration_windows,"migration_window":migration_window,"route_phase":route_phase,"vent_enabled":vent_enabled,"vent_fuel":vent_fuel,"vent_fuel_used":vent_fuel_used,"vent_fuel_imported":vent_fuel_imported,"vent_production":vent_production}
+
+func commit_aux(key:String,before:Variant,value:Variant) -> Variant:
+	if aux_kernel!=null and not aux_kernel.aux_commit(key,before,value):
+		aux_kernel=null
+	return value
+
 func clear() -> void:
 	biome=""
 	profile={}
@@ -60,15 +111,15 @@ func clear() -> void:
 	vent_fuel_used=0.0
 	vent_fuel_imported=0.0
 	vent_production=0.0
-	vent_reagents.clear()
+	Graph.clear(graph_kernel,"ventReagents",vent_reagents)
 	clock=0.0
 	event=""
 	event_until=0.0
 	event_count=0
-	event_history.clear()
+	Graph.clear(graph_kernel,"environmentHistory",event_history)
 	recovery_kind=""
 	recovery_until=0.0
-	phases.clear()
+	Graph.clear(graph_kernel,"environmentPhases",phases)
 	next_event=21600.0
 	sea_ice=0.0
 	daylight=1.0
@@ -525,9 +576,9 @@ func seasonal_goal(c:Dictionary) -> float:
 	var delta:=target-float(c.pos.x)
 	return 0.0 if absf(delta)<70.0 else clampf(delta/180.0,-1.0,1.0)
 func history(kind:String,state_name:String) -> void:
-	event_history.append({"kind":kind,"state":state_name,"clock":clock})
+	Graph.append(graph_kernel,"environmentHistory",event_history,{"kind":kind,"state":state_name,"clock":clock})
 	while event_history.size()>HISTORY_LIMIT:
-		event_history.pop_front()
+		Graph.remove_at(graph_kernel,"environmentHistory",event_history,0)
 
 func phase_transition(axis:String,value:String) -> void:
 	var old:String=str(phases.get(axis,""))
@@ -535,7 +586,7 @@ func phase_transition(axis:String,value:String) -> void:
 		return
 	if old!="":
 		history(old,"end")
-	phases[axis]=value
+	Graph.put(graph_kernel,"environmentPhases",phases,axis,value)
 	history(value,"start")
 
 func step(sim,eco,dt:float) -> void:
@@ -621,7 +672,8 @@ func configure_vent() -> bool:
 		return false
 	vent_enabled=true
 	vent_fuel=VENT_FUEL_MAX
-	vent_reagents=opening_reagents(0.0)
+	Graph.clear(graph_kernel,"ventReagents",vent_reagents)
+	Graph.merge(graph_kernel,"ventReagents",vent_reagents,opening_reagents(0.0))
 	return true
 
 # A mixing interface rather than a uniformly productive deep tank.
@@ -668,8 +720,8 @@ func vent_step(sim,eco,dt:float) -> void:
 		for key in ["carbon","oxygen"]:
 			var rate:=0.0005 if key=="carbon" else 0.0003
 			var incoming:=minf(VENT_REAGENT_MAX-float(vent_reagents[key]),dt*rate)
-			vent_reagents[key]=float(vent_reagents[key])+incoming
-			vent_reagents[key+"Imported"]=float(vent_reagents[key+"Imported"])+incoming
+			Graph.put(graph_kernel,"ventReagents",vent_reagents,key,float(vent_reagents[key])+incoming)
+			Graph.put(graph_kernel,"ventReagents",vent_reagents,key+"Imported",float(vent_reagents[key+"Imported"])+incoming)
 	var oxygen:float=eco.oxygen
 	if oxygen<=20.0 or vent_fuel<=0.0:
 		return
@@ -698,12 +750,12 @@ func vent_step(sim,eco,dt:float) -> void:
 		vent_fuel=maxf(0.0,vent_fuel-substrate*4.0)
 		vent_fuel_used+=substrate*4.0
 		vent_production+=substrate
-		vent_reagents.carbon=maxf(0.0,float(vent_reagents.carbon)-substrate)
-		vent_reagents.oxygen=maxf(0.0,float(vent_reagents.oxygen)-substrate)
-		vent_reagents.extent=float(vent_reagents.extent)+substrate
-		vent_reagents.sulfurProduct=float(vent_reagents.sulfurProduct)+substrate*4.0
-		vent_reagents.waterProduct=float(vent_reagents.waterProduct)+substrate*3.0
-		vent_reagents.organicEquivalent=float(vent_reagents.organicEquivalent)+substrate
+		Graph.put(graph_kernel,"ventReagents",vent_reagents,"carbon",maxf(0.0,float(vent_reagents.carbon)-substrate))
+		Graph.put(graph_kernel,"ventReagents",vent_reagents,"oxygen",maxf(0.0,float(vent_reagents.oxygen)-substrate))
+		Graph.put(graph_kernel,"ventReagents",vent_reagents,"extent",float(vent_reagents.extent)+substrate)
+		Graph.put(graph_kernel,"ventReagents",vent_reagents,"sulfurProduct",float(vent_reagents.sulfurProduct)+substrate*4.0)
+		Graph.put(graph_kernel,"ventReagents",vent_reagents,"waterProduct",float(vent_reagents.waterProduct)+substrate*3.0)
+		Graph.put(graph_kernel,"ventReagents",vent_reagents,"organicEquivalent",float(vent_reagents.organicEquivalent)+substrate)
 		# Existing substrate transfer is the only nutritional mass credit.
 		bal.oxygen_adjust(eco,-substrate*0.5,"respiration")
 		bal.feed(c,substrate,false,eco)
@@ -751,7 +803,8 @@ func restore(raw:Variant,id:String) -> bool:
 			return false
 	elif not reagents is Dictionary or not reagents.is_empty():
 		return false
-	vent_reagents=reagents.duplicate(true)
+	Graph.clear(graph_kernel,"ventReagents",vent_reagents)
+	Graph.merge(graph_kernel,"ventReagents",vent_reagents,reagents.duplicate(true))
 	if not bed.restore(raw.get("bed")) or (not active() and not bed.cells.is_empty()):
 		return false
 	clock=float(raw.clock)
@@ -785,7 +838,7 @@ func restore(raw:Variant,id:String) -> bool:
 		if not (timestamp is int or timestamp is float) or not is_finite(float(timestamp)) or timestamp<previous or timestamp>clock:
 			return false
 		previous=float(timestamp)
-		event_history.append({"kind":row.kind,"state":row.state,"clock":previous})
+		Graph.append(graph_kernel,"environmentHistory",event_history,{"kind":row.kind,"state":row.state,"clock":previous})
 	var recover:Variant=raw.get("recoveryKind","")
 	var until:Variant=raw.get("recoveryUntil",0.0)
 	if not recover is String or not EVENTS.has(recover) or not (until is int or until is float) or not is_finite(float(until)) or until<0.0 or until>clock+600.0 or (recover=="" and until!=0.0):
@@ -799,7 +852,8 @@ func restore(raw:Variant,id:String) -> bool:
 	for axis in saved_phases:
 		if not phase_values.has(axis) or not phase_values[axis].has(saved_phases[axis]):
 			return false
-	phases=saved_phases.duplicate(true)
+	Graph.clear(graph_kernel,"environmentPhases",phases)
+	Graph.merge(graph_kernel,"environmentPhases",phases,saved_phases.duplicate(true))
 	return true
 func summary() -> Dictionary:
 	var out:=state()

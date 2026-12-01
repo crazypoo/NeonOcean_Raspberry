@@ -1,4 +1,7 @@
 extends RefCounted
+const Graph=preload("res://core/world_graph.gd")
+var graph_kernel=null
+var aux_kernel=null
 const Vitals=preload("res://core/vital_state.gd")
 ## Game-scale resource stocks. Visible plankton represent, rather than enumerate, stocks.
 const StageDiet=preload("res://core/life_stage_diet.gd")
@@ -359,10 +362,10 @@ var body_shadow=BodyLedger.new()
 const OXYGEN_KEYS=["opening","gasExchange","aeration","photosynthesis","respiration","decomposition","weather"]
 var oxygen_flow:Dictionary={}
 func reset_oxygen(opening:float) -> void:
-	oxygen_flow={}
+	Graph.clear(graph_kernel,"oxygenFlow",oxygen_flow)
 	for key in OXYGEN_KEYS:
-		oxygen_flow[key]=0.0
-	oxygen_flow.opening=opening
+		Graph.put(graph_kernel,"oxygenFlow",oxygen_flow,key,0.0)
+	Graph.put(graph_kernel,"oxygenFlow",oxygen_flow,"opening",opening)
 func restore_oxygen(raw:Variant,current:float) -> bool:
 	if raw==null:
 		reset_oxygen(current)
@@ -373,14 +376,20 @@ func restore_oxygen(raw:Variant,current:float) -> bool:
 		var v:Variant=raw.get(key)
 		if not (v is int or v is float) or not is_finite(float(v)) or v<0.0:
 			return false
-	oxygen_flow=raw.duplicate(true)
+	Graph.clear(graph_kernel,"oxygenFlow",oxygen_flow)
+	Graph.merge(graph_kernel,"oxygenFlow",oxygen_flow,raw.duplicate(true))
 	return true
 func oxygen_adjust(eco,delta:float,reason:String) -> void:
 	if not oxygen_flow.has(reason) or reason=="opening" or not is_finite(delta):
 		return
 	var before:float=eco.oxygen
+	if graph_kernel!=null and graph_kernel==eco.environment_kernel and graph_kernel.has_method("oxygen_account_commit"):
+		var result:float=graph_kernel.oxygen_account_commit(before,delta,reason,float(oxygen_flow[reason]))
+		if is_finite(result):
+			eco.apply_native_oxygen(result)
+			return
 	eco.oxygen=clampf(before+delta,0.0,100.0)
-	oxygen_flow[reason]=float(oxygen_flow[reason])+absf(float(eco.oxygen)-before)
+	Graph.put(graph_kernel,"oxygenFlow",oxygen_flow,reason,float(oxygen_flow[reason])+absf(float(eco.oxygen)-before))
 var parasite_eggs:=0.0
 var parasite_larvae:=0.0
 var parasite_attached:=0.0
@@ -425,9 +434,21 @@ var semi_open_enabled:=false
 var disease_enabled:=false
 var cycle_enabled:=true
 var events_enabled:=false
-var hazard_until:=0.0
-var hazard_kind: String=""
-var hazard_count:=0
+var hazard_until:float=0.0:
+	set(value):
+		if aux_kernel!=null and not aux_kernel.aux_commit("hazard_until",hazard_until,value):
+			aux_kernel=null
+		hazard_until=value
+var hazard_kind:String="":
+	set(value):
+		if aux_kernel!=null and not aux_kernel.aux_commit("hazard_kind",hazard_kind,value):
+			aux_kernel=null
+		hazard_kind=value
+var hazard_count:int=0:
+	set(value):
+		if aux_kernel!=null and not aux_kernel.aux_commit("hazard_count",hazard_count,value):
+			aux_kernel=null
+		hazard_count=value
 
 func flags() -> int:
 	return int(migration_enabled)|int(disease_enabled)<<1|int(cycle_enabled)<<2|int(events_enabled)<<3|int(semi_open_enabled)<<4
@@ -498,6 +519,8 @@ func reduce_body(c:Dictionary,eco) -> void:
 # Birth preflight uses existing parental digestive reserve and tissue above
 # a modeled safety floor. No partial payment on failure.
 func native_lifecycle_available(sim,method:String) -> bool:
+	if method in ["birth_graph_commit","death_graph_commit"] and physiology_kernel!=null and physiology_kernel.has_method("graph_active") and not physiology_kernel.graph_active():
+		return false
 	return physiology_kernel!=null and material.native_kernel==physiology_kernel and sim.vitals_kernel==physiology_kernel and sim.membership_kernel==physiology_kernel and physiology_kernel.has_method(method)
 
 func native_death_graph(sim,c:Dictionary,body:float,pet:bool,row:Dictionary,event:Dictionary) -> bool:

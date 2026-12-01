@@ -161,7 +161,20 @@ func introduce_combat_species() -> void:
 			_spawn_species(spec)
 
 func graph_roots() -> Dictionary:
-	return {"lineage":life.lineage,"events":life.events,"pairs":life.pairs,"broods":life.broods,"social":ecology.social.relations,"sites":ecology.territory.sites,"contests":ecology.territory.contests,"cooldowns":ecology.territory.cooldowns,"retreats":ecology.territory.retreats,"detritus":ecology.detritus}
+	return {"lineage":life.lineage,"events":life.events,"pairs":life.pairs,"broods":life.broods,"social":ecology.social.relations,"sites":ecology.territory.sites,"contests":ecology.territory.contests,"cooldowns":ecology.territory.cooldowns,"retreats":ecology.territory.retreats,"detritus":ecology.detritus,"environmentHistory":ecology.habitat.event_history,"environmentPhases":ecology.habitat.phases,"ventReagents":ecology.habitat.vent_reagents,"oxygenFlow":ecology.balance.oxygen_flow}
+
+func bind_auxiliary() -> void:
+	var kernel=graph_kernel
+	ecology.habitat.graph_kernel=kernel
+	ecology.balance.graph_kernel=kernel
+	ecology.habitat.aux_kernel=null
+	ecology.balance.aux_kernel=null
+	if kernel!=null and kernel.has_method("aux_sync"):
+		var opening:Dictionary=ecology.habitat.auxiliary_opening()
+		opening.merge({"hazard_kind":ecology.balance.hazard_kind,"hazard_until":ecology.balance.hazard_until,"hazard_count":ecology.balance.hazard_count})
+		if kernel.aux_sync(opening):
+			ecology.habitat.aux_kernel=kernel
+			ecology.balance.aux_kernel=kernel
 
 func bind_native_graph() -> void:
 	graph_kernel=null
@@ -174,6 +187,7 @@ func bind_native_graph() -> void:
 	ecology.graph_kernel=graph_kernel
 	ecology.social.graph_kernel=graph_kernel
 	ecology.territory.graph_kernel=graph_kernel
+	bind_auxiliary()
 
 func native_graph_checkpoint() -> Dictionary:
 	if graph_kernel==null:

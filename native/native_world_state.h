@@ -31,7 +31,7 @@ struct EnvironmentState {
 struct WorldJournal {
     enum Domain { Environment, Stock, Water, Material, Age, Graph, Domains };
     using Masks=std::array<uint32_t,Domains>;
-    static constexpr Masks full{0x3f,0x3f,0x3ffff,0x1ffff,0x1f,0x3ff};
+    static constexpr Masks full{0x3f,0x3f,0x3ffff,0x1ffff,0x1f,0x7fff};
     int64_t revision=0;
     std::array<std::array<int64_t,32>,Domains> fields{};
     void mark(const Masks &masks){
