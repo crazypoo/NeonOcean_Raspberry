@@ -532,7 +532,7 @@ func native_lifecycle_available(sim,method:String) -> bool:
 		return false
 	return physiology_kernel!=null and material.native_kernel==physiology_kernel and sim.vitals_kernel==physiology_kernel and sim.membership_kernel==physiology_kernel and physiology_kernel.has_method(method)
 
-func native_death_graph(sim,c:Dictionary,body:float,pet:bool,row:Dictionary,event:Dictionary) -> bool:
+func native_death_graph(sim,c:Dictionary,body:float,pet:bool,row:Dictionary,event:Dictionary,capture_members:Array=[]) -> bool:
 	if not native_lifecycle_available(sim,"death_graph_commit"):
 		return false
 	var eco=sim.ecology
@@ -548,9 +548,34 @@ func native_death_graph(sim,c:Dictionary,body:float,pet:bool,row:Dictionary,even
 				return false
 			layer=column.index_at(eco.habitat.depth(float(c.pos.y)))
 	var graph:Dictionary={"lineage":sim.life._lineage,"events":sim.life._events,"row":row,"event":event,"sequence":sim.life.event_sequence,"detritus":eco._detritus,"pos":c.pos,"environment":environment,"nutrients":eco.nutrients,"layer":layer}
+	var proxy:String=proxy_stock(c.spec)
+	if not capture_members.is_empty():
+		if pet or not physiology_kernel.has_method("scale_atomic_predation") or (not proxy.is_empty() and stock_kernel!=physiology_kernel):
+			return false
+		var donors:Array=[]
+		for predator in capture_members:
+			donors.append({"id":predator.uuid,"opening":native_physiology_opening(predator),"factor":8.0/maxf(0.5,sqrt(biomass(predator))),"efficiency":float(predator.spec.get("metabolism",{}).get("assimilation",0.75))})
+		graph.capture=donors
+		graph.stockSlot=STOCK_KEYS.find(proxy)
+		graph.stockOpening=float(stocks.get(proxy,0.0))
+		graph.requested=(biomass(c) if not proxy.is_empty() else structural_mass(c))*0.65
+		graph.mineralLayer=column.index_at(eco.habitat.depth(690.0)) if environment and eco.habitat.active() else -1
 	var receipt:Dictionary=physiology_kernel.death_graph_commit(str(c.uuid),native_physiology_opening(c),native_material_opening(),body,pet,graph)
 	if receipt.is_empty():
 		return false
+	if not capture_members.is_empty():
+		var rows:PackedFloat64Array=receipt.predators
+		for i in range(capture_members.size()):
+			var predator:Dictionary=capture_members[i]
+			predator.digest=rows[i*6+2]
+			predator.digest_mass=rows[i*6+3]
+			predator.gut_waste=rows[i*6+4]
+		if not proxy.is_empty():
+			stocks[proxy]=float(receipt.stockClosing)
+			ledger.add("stockRemoved",float(receipt.stockRemoved))
+		body_shadow.add("predationTransfer",float(receipt.captured))
+		ledger.add("gutOverflow",float(receipt.gutOverflow))
+		consumed+=float(receipt.consumed)
 	c.digest=0.0
 	c.digest_mass=0.0
 	c.gut_waste=0.0

@@ -40,6 +40,24 @@ int main(){
     double funded=0;for(double debit:debits)funded+=debit;
     assert(funded==count);
   }
+  // Capacity boundaries including invalid direct calls and high-water reuse.
+  for(int n:{0,1,99,100,101,200,500,999,1000}){
+    Snapshot grown;assert(grown.ensure(n));grown.n=n;
+    const auto bytes=grown.allocated_bytes();
+    assert(grown.valid_size()&&!grown.ensure(-1)&&!grown.ensure(capacity+1));
+    assert(grown.ensure(0)&&grown.allocated_bytes()==bytes);
+    assert(!neighbors(grown,-1).flee&&!neighbors(grown,n).flee);
+    std::array<int,capacity> ix{};std::array<uint8_t,capacity> th{};
+    assert(!decode_exact_row(grown,nullptr,1,ix,th));
+    assert(!decode_exact_row(grown,nullptr,-1,ix,th));
+    grown.n=capacity+1;assert(!grown.valid_size()&&!neighbors(grown,0).flee);
+    NeighborIndex index;index.rebuild(grown);assert(index.order.empty());
+  }
+  FoodIndex boundary;assert(boundary.ensure(FoodIndex::capacity_food));
+  boundary.rebuild(FoodIndex::capacity_food);assert(boundary.n==FoodIndex::capacity_food);
+  boundary.consume(-1);boundary.consume(FoodIndex::capacity_food);
+  boundary.rebuild(FoodIndex::capacity_food+1);assert(boundary.n==0);
+  boundary.kind[0]=-1;boundary.rebuild(1);assert(boundary.n==0);
   Snapshot s;s.n=100;
   for(int i=0;i<s.n;++i){s.x[i]=float(i*17%190);s.y[i]=float(i*29%230);s.vx[i]=float(i%13);s.vy[i]=float(i%7);s.shape[i]=i%26;s.species[i]=i%5;s.diet[i]=0x3ffffff;s.flags[i]=63;}
   for(int i=0;i<s.n;++i){

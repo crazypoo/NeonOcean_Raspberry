@@ -145,6 +145,9 @@ protected:
         ClassDB::bind_method(D_METHOD("resident_restore","schema","ids","rows","slots"),&NeonMotionKernel::resident_restore);
         ClassDB::bind_method(D_METHOD("resident_clear"),&NeonMotionKernel::resident_clear);
         ClassDB::bind_method(D_METHOD("scale_kernel_capacity"),&NeonMotionKernel::scale_kernel_capacity);
+        ClassDB::bind_method(D_METHOD("scale_memory_profile"),&NeonMotionKernel::scale_memory_profile);
+        ClassDB::bind_method(D_METHOD("scale_preallocate","residents","food"),&NeonMotionKernel::scale_preallocate);
+        ClassDB::bind_method(D_METHOD("scale_atomic_predation"),&NeonMotionKernel::scale_atomic_predation);
         ClassDB::bind_method(D_METHOD("scale_reserve","domain","row","previous"),&NeonMotionKernel::scale_reserve);
         ClassDB::bind_method(D_METHOD("age_batch","rows","biological_seconds"),&NeonMotionKernel::age_batch);
         ClassDB::bind_method(D_METHOD("desired_batch","shapes","speeds","phases","dirs","now"),&NeonMotionKernel::desired_batch);
@@ -154,6 +157,32 @@ protected:
 public:
     int api_version()const{return 3;}
     int scale_kernel_capacity()const{return neon::capacity;}
+    bool scale_atomic_predation()const{return true;}
+    bool scale_preallocate(int count,int food_count){
+        if(count<0||count>neon::capacity||food_count<0||food_count>neon::food_capacity_ceiling)return false;
+        neighbor_index.order.reserve(neon::scale_bucket(count,neon::initial_capacity,neon::capacity));
+        return world.ensure(count)&&food.ensure(food_count)&&residents.preallocate(count);
+    }
+    Dictionary scale_memory_profile()const{
+        Dictionary out;
+        out["motionBytes"]=int64_t(world.allocated_bytes());
+        out["foodBytes"]=int64_t(food.allocated_bytes());
+        out["ageSlotBytes"]=int64_t(residents.allocated_bytes());
+        out["neighborBytes"]=int64_t(neighbor_index.order.capacity()*sizeof(int));
+        out["fixedScratchBytes"]=int64_t(neon::capacity*(sizeof(int)+sizeof(uint8_t)+sizeof(bool)));
+        // Payload only; excludes allocator/map/string/Godot/render allocations.
+        out["trackedPayloadBytes"]=int64_t(world.allocated_bytes()+food.allocated_bytes()+residents.allocated_bytes()+neighbor_index.order.capacity()*sizeof(int));
+        const size_t raw_budget=neon::capacity*(4*sizeof(float)+4*sizeof(int32_t)+sizeof(neon::ResidentState::Slot)+3*sizeof(int))+
+            neon::food_capacity_ceiling*(sizeof(neon::V)+2*sizeof(int)+sizeof(uint8_t));
+        out["rawPayloadTargetBytes"]=int64_t(raw_budget);
+        // Old and replacement raw buffers can coexist during reallocation.
+        // Not a claim about map/string allocator, frame copies, or whole process RSS.
+        out["rawGrowthBudgetBytes"]=int64_t(raw_budget*3);
+        out["residentSlots"]=int64_t(residents.slots.size());
+        out["motionSlots"]=int64_t(world.x.size());
+        out["foodSlots"]=int64_t(food.pos.size());
+        return out;
+    }
     void set_indexed_neighbors(bool enabled){indexed_neighbors=enabled;}
     bool prepare_food(const PackedVector2Array &positions,const PackedInt32Array &kinds,const PackedInt32Array &used){
         food.n=0;int n=positions.size();if(n>neon::FoodIndex::capacity_food||kinds.size()!=n||used.size()!=n||!food.ensure(n))return false;
@@ -264,7 +293,7 @@ public:
         if(ids.size()>neon::capacity)return false;
         const int width=ids.is_empty()?4:rows.size()/ids.size();
         if(rows.size()!=ids.size()*width||(width!=4&&width!=8&&width!=10&&width!=14))return false;
-        std::array<std::string,neon::capacity> names{};
+        std::vector<std::string> names(ids.size());
         for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
         return vitals.sync(names.data(),rows.ptr(),ids.size(),width);
     }
@@ -318,7 +347,7 @@ public:
     void vitals_clear(){vitals.clear();}
     bool member_sync(const PackedStringArray &ids){
         if(ids.size()>neon::capacity)return false;
-        std::array<std::string,neon::capacity> names{};
+        std::vector<std::string> names(ids.size());
         for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
         return identities.sync_members(names.data(),ids.size());
     }
@@ -351,7 +380,7 @@ public:
     PackedFloat64Array resident_numeric_checkpoint(const PackedStringArray &ids)const{
         PackedFloat64Array out;
         if(ids.size()>neon::capacity)return out;
-        std::array<std::string,neon::capacity> names{};
+        std::vector<std::string> names(ids.size());
         for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
         out.resize(ids.size()*14);
         if(!vitals.export_rows(names.data(),ids.size(),out.ptrw(),14))return PackedFloat64Array();
@@ -359,8 +388,8 @@ public:
     }
     Dictionary entity_publish_residents(int64_t revision,const PackedStringArray &ids,const PackedFloat64Array &ages){
         if(ids.size()>neon::capacity||ages.size()!=ids.size()*2)return Dictionary();
-        std::array<std::string,neon::capacity> names{};
-        std::array<double,neon::capacity*8> committed{};
+        std::vector<std::string> names(ids.size());
+        std::vector<double> committed(size_t(ids.size())*8);
         for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
         if(!vitals.export_rows(names.data(),ids.size(),committed.data(),8))return Dictionary();
         PackedFloat64Array values;values.resize(ids.size()*10);
@@ -374,7 +403,7 @@ public:
     Dictionary entity_publish(int64_t revision,const PackedStringArray &ids,const PackedFloat64Array &rows){
         Dictionary out;
         if(ids.size()>neon::capacity||rows.size()!=ids.size()*neon::EntityPublication::width)return out;
-        std::array<std::string,neon::capacity> names{};
+        std::vector<std::string> names(ids.size());
         for(int i=0;i<ids.size();++i){auto utf8=ids[i].utf8();names[i]=std::string(utf8.get_data(),utf8.length());}
         neon::EntityPublication::Delta delta;
         if(!publication.commit(revision,names.data(),rows.ptr(),ids.size(),delta))return out;
@@ -517,7 +546,33 @@ public:
         neon::VitalState::Physiology before{};std::array<double,17> expected{};
         std::copy_n(opening.ptr(),6,before.begin());std::copy_n(ledger.ptr(),17,expected.begin());
         neon::DeathWorldReceipt receipt;
-        if(!neon::death_world_transaction(vitals,material,identities,water,native_id(id),before,expected,body,pet,environment,detritus.size(),double(graph.get("nutrients",0.0)),int(graph.get("layer",-1)),receipt))return out;
+        neon::CaptureReceipt capture;
+        if(graph.has("capture")){
+            if(pet||!graph_ready||Variant(graph["capture"]).get_type()!=Variant::ARRAY)return out;
+            Array rows=graph["capture"];
+            if(rows.is_empty()||rows.size()>neon::release_residents)return out;
+            std::vector<neon::CaptureDonor> donors;
+            for(int i=0;i<rows.size();++i){
+                if(Variant(rows[i]).get_type()!=Variant::DICTIONARY)return out;
+                Dictionary row=rows[i];PackedFloat64Array opening=row.get("opening",PackedFloat64Array());
+                if(opening.size()!=6||Variant(row.get("id",Variant())).get_type()!=Variant::STRING)return out;
+                neon::CaptureDonor donor;donor.id=native_id(String(row["id"]));
+                std::copy_n(opening.ptr(),6,donor.opening.begin());
+                donor.factor=double(row.get("factor",0.0));donor.efficiency=double(row.get("efficiency",-1.0));
+                donors.push_back(donor);
+            }
+            if(!neon::capture_death_transaction(vitals,material,identities,water,stocks,native_id(id),before,expected,donors,
+                int(graph.get("stockSlot",-2)),double(graph.get("stockOpening",0.0)),double(graph.get("requested",-1.0)),
+                environment,detritus.size(),double(graph.get("nutrients",0.0)),int(graph.get("layer",-1)),
+                int(graph.get("mineralLayer",-1)),capture))return out;
+            receipt=capture.death;
+            PackedFloat64Array predator_rows;predator_rows.resize(donors.size()*6);
+            for(size_t i=0;i<donors.size();++i)std::copy(capture.predators[i].begin(),capture.predators[i].end(),predator_rows.ptrw()+i*6);
+            out["predators"]=predator_rows;out["captured"]=capture.captured;out["consumed"]=capture.consumed;
+            out["stockRemoved"]=capture.stock_removed;out["gutOverflow"]=capture.gut_overflow;
+            const int slot=graph.get("stockSlot",-1);
+            if(slot>=0)out["stockClosing"]=stocks.values[slot];
+        }else if(!neon::death_world_transaction(vitals,material,identities,water,native_id(id),before,expected,body,pet,environment,detritus.size(),double(graph.get("nutrients",0.0)),int(graph.get("layer",-1)),receipt))return out;
         if(receipt.retained>0){
             Dictionary carcass;carcass["pos"]=Vector2(std::clamp(double(pos.x),12.0,1268.0),std::clamp(double(pos.y),35.0,690.0));
             carcass["amount"]=receipt.retained;carcass["kind"]="carcass";detritus.append(carcass);
@@ -537,7 +592,7 @@ public:
         neon::NativeWorldState::NumericFence mutation(state_owner);
         
         PackedFloat64Array out;if((child_row.size()!=10&&child_row.size()!=14)||ids.size()>neon::capacity||opening.size()!=ids.size()*4||ledger.size()!=17)return out;
-        std::array<std::string,neon::capacity> names{};std::array<double,17> expected{};
+        std::vector<std::string> names(ids.size());std::array<double,17> expected{};
         neon::VitalState::Row condition{},motion{};neon::VitalState::Physiology phys{};
         for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
         std::copy_n(ledger.ptr(),17,expected.begin());
@@ -562,7 +617,7 @@ public:
         neon::NativeWorldState::NumericFence mutation(state_owner);
         
         PackedFloat64Array out;if(ids.is_empty()||ids.size()>neon::capacity||opening.size()!=ids.size()*4||ledger.size()!=17)return out;
-        std::array<std::string,neon::capacity> names{};std::array<double,17> expected{};
+        std::vector<std::string> names(ids.size());std::array<double,17> expected{};
         for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
         std::copy_n(ledger.ptr(),17,expected.begin());
         out.resize(ids.size()*5+17);
@@ -1162,7 +1217,7 @@ public:
         const int width=int(input.get("width",0));
         if(ids.size()>neon::capacity||(width!=10&&width!=14)||vital.size()!=ids.size()*width||age.size()!=ids.size()*4||
            (!layout.is_empty()&&layout.size()!=ids.size())||stocks_in.size()!=6||env.size()!=6||ledger.size()!=17||water_in.size()%2||water_in.size()>16)return -1;
-        std::array<std::string,neon::capacity> names{};
+        std::vector<std::string> names(ids.size());
         for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
         neon::WorldRestoreInput in;
         in.ids=names.data();in.vital=vital.ptr();in.age=age.ptr();in.layout=layout.is_empty()?nullptr:layout.ptr();in.count=ids.size();in.width=width;
@@ -1175,7 +1230,7 @@ public:
     Dictionary world_checkpoint(const PackedStringArray &ids)const{
         Dictionary out;
         if(ids.size()>neon::capacity||!residents.ready||residents.count!=ids.size()||!stocks.ready||!water.ready||!material.ready||!state_owner.environment.ready||!graph_ready)return out;
-        std::array<std::string,neon::capacity> names{};
+        std::vector<std::string> names(ids.size());
         PackedFloat64Array vital,ages,stock_rows,ledger,environment,water_rows;
         PackedInt32Array layout;
         vital.resize(ids.size()*14);ages.resize(ids.size()*4);layout.resize(ids.size());
@@ -1229,7 +1284,7 @@ public:
     }
     int64_t resident_reconcile(int64_t revision,const PackedStringArray &ids,const PackedStringArray &edited,const PackedFloat64Array &rows){
         if(ids.size()>neon::capacity||edited.size()>ids.size()||rows.size()!=edited.size()*4)return -1;
-        std::array<std::string,neon::capacity> names{},changes{};
+        std::vector<std::string> names(ids.size()),changes(edited.size());
         for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
         for(int i=0;i<edited.size();++i)changes[i]=native_id(edited[i]);
         const int64_t updated=residents.reconcile(revision,names.data(),ids.size(),changes.data(),rows.ptr(),edited.size());
@@ -1238,7 +1293,7 @@ public:
     }
     int64_t resident_sync(const PackedStringArray &ids,const PackedFloat64Array &rows){
         if(ids.size()>neon::capacity||rows.size()!=ids.size()*4){residents.invalidate();return -1;}
-        std::array<std::string,neon::capacity> names{};
+        std::vector<std::string> names(ids.size());
         for(int i=0;i<ids.size();++i){
             auto utf8=ids[i].utf8();
             names[i]=std::string(utf8.get_data(),utf8.length());
@@ -1292,7 +1347,7 @@ public:
     }
     int64_t resident_restore(int schema,const PackedStringArray &ids,const PackedFloat64Array &rows,const PackedInt32Array &slots){
         if(schema!=1||ids.size()>neon::capacity||rows.size()!=ids.size()*4||slots.size()!=ids.size())return -1;
-        std::array<std::string,neon::capacity> names{};
+        std::vector<std::string> names(ids.size());
         for(int i=0;i<ids.size();++i){auto utf8=ids[i].utf8();names[i]=std::string(utf8.get_data(),utf8.length());}
         const int64_t updated=residents.restore(names.data(),rows.ptr(),slots.ptr(),ids.size());
         if(updated>=0)state_owner.journal.mark(neon::WorldJournal::Age,neon::WorldJournal::full[neon::WorldJournal::Age]);

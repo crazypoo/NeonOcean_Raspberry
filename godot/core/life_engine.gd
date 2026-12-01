@@ -902,7 +902,7 @@ func tick(sim, dt: float) -> void:
 		else:
 			break
 
-func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0) -> bool:
+func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0,capture_members:Array=[]) -> bool:
 	if not _lineage.has(c.uuid):
 		return false
 	if _lineage[c.uuid].death_at!=null:
@@ -916,7 +916,11 @@ func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0) -> 
 		row.health_history=c.health_history.duplicate(true)
 	var event:=prepare_event("creature.life.death",c,"RIP",{"cause":cause})
 	var body:=maxf(0.0,Balance.structural_mass(c)-clampf(captured_mass,0.0,Balance.structural_mass(c))) if mode=="natural" else 0.0
-	var full:bool=sim.ecology.balance.native_death_graph(sim,c,body,mode!="natural",row,event)
+	var full:bool=sim.ecology.balance.native_death_graph(sim,c,body,mode!="natural",row,event,capture_members)
+	if not full and not capture_members.is_empty():
+		sim.lifecycle_fault=true
+		push_error("atomic predation settlement rejected; world fenced")
+		return false
 	if not full and graph_kernel!=null and graph_kernel.has_method("scale_reserve") and graph_kernel.graph_active():
 		# Do not fall through to a second settlement after a native refusal.
 		# A predation debit may already exist; fence further ticks and saves.

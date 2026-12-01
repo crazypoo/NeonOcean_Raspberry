@@ -20,3 +20,6 @@ def available(residents, reserved, lineage):
     if any(type(x) is not int or x < 0 for x in (residents, reserved, lineage)):
         return 0
     return max(0, min(RELEASE_RESIDENTS-residents-reserved, LINEAGE-lineage-reserved))
+
+# Same species identifiers as Balance.PROXY_STOCKS; test enforces parity.
+PROXY_STOCKS = {"phytoplankton":"phyto","ice_algae":"phyto","marine_diatoms":"phyto","marine_dinoflagellates":"phyto","seaweed":"seaweed","kelp":"seaweed","seagrass":"seaweed","zooplankton":"zoo","arctic_copepod":"zoo","krill":"krill","antarctic_krill":"krill","crystal_krill":"krill"}

@@ -1,0 +1,35 @@
+#include "lifecycle_world.h"
+#include <cassert>
+#include <cmath>
+int main(){
+    using namespace neon;
+    for(bool proxy:{false,true})for(bool environment:{false,true}){
+        VitalState v;MaterialState m;IdentityTransactions identity;WaterState w;StockState stocks;
+        std::string ids[]={"prey","p1","p2"};
+        double rows[30]{};
+        // Health/energy/stress/satiety then six physiology values.
+        for(int i=0;i<3;++i){rows[10*i]=i?100:0;rows[10*i+1]=50;rows[10*i+3]=50;}
+        rows[9]=proxy?0:20;rows[8]=1;rows[7]=2;rows[6]=4;
+        rows[18]=24;rows[19]=10;rows[29]=10;
+        double opening[17]{},stock_open[]={30,30,30,30,30,30};
+        assert(v.sync(ids,rows,3,10)&&identity.sync_members(ids,3)&&m.sync(opening,17)&&stocks.sync(stock_open,6)&&w.sync(12,nullptr,0));
+        VitalState::Physiology prey{},p1{},p2{};assert(v.phys_read("prey",prey)&&v.phys_read("p1",p1)&&v.phys_read("p2",p2));
+        std::vector<CaptureDonor> donors={{"p1",p1,2,0.75},{"p2",p2,2,0.75}};
+        CaptureReceipt receipt;const auto old=m.values;
+        // Refuse an alive prey, stale donor, and duplicate donor without mutation.
+        assert(v.commit("prey",0,0,3,1,0)==1);
+        assert(!capture_death_transaction(v,m,identity,w,stocks,"prey",prey,old,donors,proxy?2:-1,30,13,environment,0,12,-1,-1,receipt));
+        assert(v.commit("prey",0,1,3,0,0)==0);
+        auto invalid=donors;invalid[1].id="p1";
+        assert(!capture_death_transaction(v,m,identity,w,stocks,"prey",prey,old,invalid,proxy?2:-1,30,13,environment,0,12,-1,-1,receipt));
+        assert(v.rows.size()==3&&identity.members.size()==3&&m.values==old&&stocks.values[2]==30&&w.total==12);
+        assert(capture_death_transaction(v,m,identity,w,stocks,"prey",prey,old,donors,proxy?2:-1,30,13,environment,0,12,-1,-1,receipt));
+        assert(v.rows.size()==2&&!identity.members.count("prey")&&receipt.predators.size()==2);
+        assert(std::abs(receipt.consumed-13)<1e-9&&std::abs(receipt.captured-(proxy?0:13))<1e-9);
+        assert(std::abs(receipt.death.amount-((proxy?0:7)+3))<1e-9);
+        assert(stocks.values[2]==(proxy?17:30));
+        const auto closed=m.values;const auto stock_closed=stocks.values;const auto water_closed=w.total;
+        assert(!capture_death_transaction(v,m,identity,w,stocks,"prey",prey,closed,donors,proxy?2:-1,stocks.values[2],13,environment,0,w.total,-1,-1,receipt));
+        assert(m.values==closed&&stocks.values==stock_closed&&w.total==water_closed);
+    }
+}

@@ -38,16 +38,29 @@ struct Snapshot {
     bool ensure(int count){
         if(count<0||count>capacity)return false;
         if(size_t(count)<=x.size())return true;
-        x.resize(count);y.resize(count);vx.resize(count);vy.resize(count);
-        shape.resize(count);species.resize(count);diet.resize(count);flags.resize(count);
+        const int target=scale_bucket(count,initial_capacity,capacity);
+        x.reserve(target);y.reserve(target);vx.reserve(target);vy.reserve(target);
+        shape.reserve(target);species.reserve(target);diet.reserve(target);flags.reserve(target);
+        x.resize(target);y.resize(target);vx.resize(target);vy.resize(target);
+        shape.resize(target);species.resize(target);diet.resize(target);flags.resize(target);
         return true;
+    }
+    bool valid_size()const{
+        return n>=0&&n<=capacity&&size_t(n)<=x.size()&&size_t(n)<=y.size()&&
+            size_t(n)<=vx.size()&&size_t(n)<=vy.size()&&size_t(n)<=shape.size()&&
+            size_t(n)<=species.size()&&size_t(n)<=diet.size()&&size_t(n)<=flags.size();
+    }
+    size_t allocated_bytes()const{
+        return (x.capacity()+y.capacity()+vx.capacity()+vy.capacity())*sizeof(float)+
+            (shape.capacity()+species.capacity()+diet.capacity()+flags.capacity())*sizeof(int32_t);
     }
 };
 // flags: predator=1 hungry=2 schooling=4 escape=8 eligible=16 selected=32
 struct Steering { V v; bool flee=false; };
 inline Steering neighbors(const Snapshot &s,int i,bool simd=true,const int *indices=nullptr,int count_indices=0,const uint8_t *exact_threats=nullptr) {
     Steering out{};
-    if(!(s.flags[i]&16))return out;
+    if(!s.valid_size()||i<0||i>=s.n||s.shape[i]<0||s.shape[i]>=32||
+       count_indices<0||count_indices>s.n||(count_indices>0&&!indices)||!(s.flags[i]&16))return out;
     V center{},alignment{},repel{};
     int count=0;
     auto visit=[&](int j,float d2){
@@ -64,7 +77,7 @@ inline Steering neighbors(const Snapshot &s,int i,bool simd=true,const int *indi
         if(d2<1444.f&&d2>.0001f){float dist=std::sqrt(d2);repel=repel-d*((38.f-dist)/dist);}
     };
     if(indices){
-        for(int k=0;k<count_indices;++k){int j=indices[k];float dx=s.x[j]-s.x[i],dy=s.y[j]-s.y[i];visit(j,dx*dx+dy*dy);}
+        for(int k=0;k<count_indices;++k){int j=indices[k];if(j<0||j>=s.n)return {};float dx=s.x[j]-s.x[i],dy=s.y[j]-s.y[i];visit(j,dx*dx+dy*dy);}
     }
     int j=indices?s.n:0;
 #if defined(__aarch64__) && defined(__ARM_NEON)
@@ -89,7 +102,7 @@ inline Steering neighbors(const Snapshot &s,int i,bool simd=true,const int *indi
 // This is a read-only computation; the authoritative ecology decides threats.
 inline bool decode_exact_row(const Snapshot &s,const int32_t *entries,int count,
                              std::array<int,capacity> &indices,std::array<uint8_t,capacity> &threats){
-    if(count<0||count>s.n)return false;
+    if(!s.valid_size()||count<0||count>s.n||(count>0&&!entries))return false;
     std::array<bool,capacity> seen{};
     threats.fill(0);
     for(int k=0;k<count;++k){
@@ -124,12 +137,15 @@ struct FoodIndex {
     bool ensure(int count){
         if(count<0||count>capacity_food)return false;
         if(size_t(count)<=pos.size())return true;
-        pos.resize(count);kind.resize(count);order.resize(count);used.resize(count);
+        const int target=scale_bucket(count,initial_food_capacity,capacity_food);
+        pos.reserve(target);kind.reserve(target);order.reserve(target);used.reserve(target);
+        pos.resize(target);kind.resize(target);order.resize(target);used.resize(target);
         return true;
     }
     void rebuild(int count){
         n=0;
         if(!ensure(count))return;
+        for(int i=0;i<count;++i)if(!std::isfinite(pos[i].x)||!std::isfinite(pos[i].y)||kind[i]<0||kind[i]>=5)return;
         n=count;
         for(int i=0;i<n;++i)order[i]=i;
         std::sort(order.begin(),order.begin()+n,[&](int a,int b){
@@ -137,9 +153,10 @@ struct FoodIndex {
         });
     }
     int nearest(V p,int mask,bool indexed)const{
+        if(n<0||n>capacity_food||size_t(n)>pos.size()||size_t(n)>kind.size()||size_t(n)>used.size()||size_t(n)>order.size()||!std::isfinite(p.x)||!std::isfinite(p.y))return -1;
         float best=67600.f;int chosen=-1;
         auto visit=[&](int i){
-            if(used[i]||!(mask&(1<<kind[i])))return;
+            if(i<0||i>=n||kind[i]<0||kind[i]>=5||used[i]||!(mask&(1<<kind[i])))return;
             float dx=pos[i].x-p.x,dy=pos[i].y-p.y,d=dx*dx+dy*dy;
             if(d<best||(chosen>=0&&d==best&&i<chosen)){best=d;chosen=i;}
         };
@@ -151,13 +168,19 @@ struct FoodIndex {
         }else for(int i=0;i<n;++i)visit(i);
         return chosen;
     }
-    void consume(int i){if(i>=0&&i<n)used[i]=true;}
+    void consume(int i){if(i>=0&&i<n&&size_t(i)<used.size())used[i]=true;}
+    size_t allocated_bytes()const{
+        return pos.capacity()*sizeof(V)+(kind.capacity()+order.capacity())*sizeof(int)+used.capacity()*sizeof(uint8_t);
+    }
 };
 // Immutable per-batch broad phase. Keep original slot order for floating-point
 // accumulation; dense neighborhoods retain the existing SIMD full scan.
 struct NeighborIndex {
     std::vector<int> order;
     void rebuild(const Snapshot &s){
+        order.clear();
+        if(!s.valid_size())return;
+        order.reserve(scale_bucket(s.n,initial_capacity,capacity));
         order.resize(s.n);
         for(int i=0;i<s.n;++i)order[i]=i;
         std::sort(order.begin(),order.begin()+s.n,[&](int a,int b){
@@ -165,7 +188,7 @@ struct NeighborIndex {
         });
     }
     Steering solve(const Snapshot &s,int i)const{
-        if(!(s.flags[i]&16))return {};
+        if(!s.valid_size()||i<0||i>=s.n||order.size()!=size_t(s.n)||!(s.flags[i]&16))return {};
         // Widen the broad phase by one unit to avoid float-rounding edge exclusions.
         const double lo=double(s.x[i])-166.0,hi=double(s.x[i])+166.0;
         auto begin=std::lower_bound(order.begin(),order.begin()+s.n,lo,[&](int j,double x){return double(s.x[j])<x;});

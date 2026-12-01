@@ -1,6 +1,7 @@
 #pragma once
 #include "lifecycle_transactions.h"
 #include "water_state.h"
+#include "stock_state.h"
 namespace neon {
 struct DeathWorldReceipt { double amount=0,retained=0,overflow=0; };
 // The caller has authorized the death. Stage all numerical destinations,
@@ -27,5 +28,68 @@ inline bool death_world_transaction(VitalState &v,MaterialState &m,IdentityTrans
     }
     for(double x:nm.values)if(!std::isfinite(x)||x<0)return false;
     v=std::move(nv);m=nm;identity=std::move(ni);water=nw;receipt=r;return true;
+}
+
+// The prey remains an opening row until all transfers and its removal succeed.
+// Caller authorizes encounters and provides the existing diet/mass coefficients.
+struct CaptureDonor {
+    std::string id;
+    VitalState::Physiology opening{};
+    double factor=0,efficiency=0;
+};
+struct CaptureReceipt {
+    std::vector<VitalState::Physiology> predators;
+    double captured=0,stock_removed=0,consumed=0,gut_overflow=0;
+    DeathWorldReceipt death;
+};
+inline bool capture_death_transaction(VitalState &v,MaterialState &m,IdentityTransactions &identity,
+    WaterState &water,StockState &stocks,const std::string &id,const VitalState::Physiology &before,
+    const std::array<double,17> &expected,const std::vector<CaptureDonor> &donors,
+    int stock_slot,double stock_opening,double requested,bool environment,int detritus_count,
+    double nutrients,int carcass_layer,int mineral_layer,CaptureReceipt &receipt){
+    if(donors.empty()||donors.size()>size_t(release_residents)||!m.ready||m.values!=expected||
+       !identity.members_ready||!identity.members.count(id)||!std::isfinite(requested)||requested<0||
+       stock_slot< -1||stock_slot>=StockState::size||!VitalState::valid_phys(before)||
+       (environment&&(!water.ready||water.total!=nutrients)))return false;
+    VitalState::Physiology prey{};
+    if(!v.phys_read(id,prey)||prey!=before||v.rows.at(id).vital[0]!=0.0)return false;
+    if(stock_slot<0&&std::abs(requested-before[5]*0.65)>1e-8*std::max(1.0,before[5]))return false;
+    if(stock_slot>=0&&(!stocks.ready||stocks.values[stock_slot]!=stock_opening||before[5]!=0))return false;
+    auto nv=v;auto nm=m;auto ni=identity;auto nw=water;auto ns=stocks;
+    CaptureReceipt next;next.predators.reserve(donors.size());
+    std::set<std::string> seen;
+    for(const auto &donor:donors){
+        if(donor.id==id||!identity.members.count(donor.id)||!seen.insert(donor.id).second||
+           !std::isfinite(donor.factor)||donor.factor<=0||!std::isfinite(donor.efficiency)||
+           donor.efficiency<0||donor.efficiency>1)return false;
+        VitalState::Physiology old{};
+        if(!nv.phys_read(donor.id,old)||old!=donor.opening||nv.rows.at(donor.id).vital[0]<=0.0)return false;
+        double mass=requested/double(donors.size());
+        if(stock_slot>=0){
+            double transfer[2]{};
+            if(!ns.commit(stock_slot,ns.values[stock_slot],mass,false,transfer))return false;
+            mass=transfer[0];next.stock_removed+=mass;
+        }else{
+            next.captured+=mass;nm.values[13]+=mass;nm.values[15]+=mass;
+        }
+        const double assimilated=std::min(mass*donor.efficiency,std::max(0.0,100-old[2])/donor.factor);
+        const double waste=std::max(0.0,mass-assimilated);
+        const double accepted=std::min(waste,std::max(0.0,25-old[4]));
+        const double overflow=waste-accepted;
+        auto after=old;
+        after[2]+=assimilated*donor.factor;after[3]+=assimilated;after[4]+=accepted;
+        if(!nv.phys_commit(donor.id,old,after))return false;
+        nm.values[1]+=assimilated;nm.values[4]+=accepted;
+        if(environment&&overflow>0){
+            double credited=0;
+            if(!nw.transfer(nm,nw.total,mineral_layer,overflow,true,false,nm.values.data(),credited))return false;
+        }else if(!environment){nm.values[10]+=overflow;nm.values[16]+=overflow;}
+        next.consumed+=mass;next.gut_overflow+=overflow;next.predators.push_back(after);
+    }
+    const double body=std::max(0.0,before[5]-next.captured);
+    if(!death_world_transaction(nv,nm,ni,nw,id,before,nm.values,body,false,environment,
+        detritus_count,nw.total,carcass_layer,next.death))return false;
+    v=std::move(nv);m=nm;identity=std::move(ni);water=nw;stocks=ns;receipt=std::move(next);
+    return true;
 }
 }

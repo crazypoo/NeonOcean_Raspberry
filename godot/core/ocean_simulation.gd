@@ -1,6 +1,9 @@
 extends RefCounted
 const Graph=preload("res://core/world_graph.gd")
 const Capacity=preload("res://core/capacity_contract.gd")
+const Visitors=preload("res://core/visitor_capacity.gd")
+# Transient projection only, never part of local creature, lineage or stock roots.
+var visitor_capacity=Visitors.new()
 var graph_kernel=null
 var lifecycle_fault:=false
 var journal_session:String=""
@@ -103,6 +106,7 @@ func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
 		graph_kernel.graph_clear()
 	graph_kernel=null
 	lifecycle_fault=false
+	visitor_capacity.clear()
 	world_ready=spawn_defaults
 	bootstrap_config.clear()
 	native_motion.start()
@@ -802,7 +806,12 @@ func capacity_status() -> Dictionary:
 	var initial_count:int=0
 	# Legacy bootstrap seedSpecies only identifies species, not exact founder count.
 	# Zero means initial count not recorded, rather than estimating from survivors.
-	return Capacity.describe(creatures.size(),life.reserved_count(),life.lineage.size(),native_ceiling,visible_count(),initial_count)
+	var result:=Capacity.describe(creatures.size(),life.reserved_count(),life.lineage.size(),native_ceiling,visible_count(),initial_count)
+	result.merge(Capacity.population_counts(creatures,Ecology.Balance.PROXY_STOCKS))
+	result.visitorPool=visitor_capacity.status()
+	if native_motion.active() and native_motion.kernel.has_method("scale_memory_profile"):
+		result.nativeMemory=native_motion.kernel.scale_memory_profile()
+	return result
 
 func population_catalog(after:String="",exact:String="",filters:Dictionary={}) -> Dictionary:
 	var definitions:=population_definitions()
@@ -1049,6 +1058,7 @@ func static_profile(spec: Dictionary) -> Dictionary:
 	return cached
 
 func tick(dt: float = STEP) -> void:
+	visitor_capacity.expire(Time.get_ticks_msec())
 	if lifecycle_fault:
 		return
 	if graph_kernel!=null and graph_kernel.has_method("graph_faulted") and graph_kernel.graph_faulted():

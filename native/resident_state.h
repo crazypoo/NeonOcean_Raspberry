@@ -26,6 +26,15 @@ struct ResidentState {
     bool valid_handle(Handle h)const{
         return ready&&h.slot>=0&&size_t(h.slot)<slots.size()&&!slots[h.slot].uuid.empty()&&slots[h.slot].generation==h.generation;
     }
+    bool preallocate(int requested){
+        const int target=scale_bucket(requested,initial_capacity,capacity);
+        if(target<0)return false;
+        slots.reserve(target);order.reserve(target);dirty_slots.reserve(target);
+        return true;
+    }
+    size_t allocated_bytes()const{
+        return slots.capacity()*sizeof(Slot)+(order.capacity()+dirty_slots.capacity())*sizeof(int);
+    }
     int count=0;
     int64_t revision=0,baseline_revision=0;
     bool ready=false;
@@ -50,7 +59,8 @@ struct ResidentState {
             for(int j=0;j<4;++j)if(!std::isfinite(rows[i*4+j])||rows[i*4+j]<0)return -1;
             if(rows[i*4+2]<=0||rows[i*4+3]<=0)return -1;
         }
-        const int allocated=std::max(int(slots.size()),n);
+        const int allocated=std::max(int(slots.size()),scale_bucket(n,initial_capacity,capacity));
+        if(!preallocate(allocated))return -1;
         slots.resize(allocated);dirty_slots.resize(allocated);
         std::vector<int> next_order(allocated,-1);
         std::vector<uint8_t> keep(allocated,0);
@@ -88,6 +98,7 @@ struct ResidentState {
             if(layout[i]<0||layout[i]>=capacity)return -1;
             allocated=std::max(allocated,int(layout[i])+1);
         }
+        allocated=scale_bucket(allocated,initial_capacity,capacity);
         std::vector<uint8_t> seen(allocated,0);
         std::vector<Slot> restored(allocated);
         for(int i=0;i<n;++i){
