@@ -46,6 +46,15 @@ func update_plan(eligible:bool,io_idle:bool) -> void:
 	pressure=raw.is_empty() or raw.get("pressure",true)!=false
 	if raw.is_empty():
 		return
+	var ids:Dictionary={}
+	for row in raw.rows:
+		if not row is Dictionary or not row.get("id") is String or not expected_ids.has(row.id) or ids.has(row.id) or not row.get("roots") is Dictionary or row.get("policy") not in ["continue","sleep"]:
+			pressure=true
+			return
+		ids[row.id]=true
+	if ids.size()!=expected_ids.size() or int(raw.get("revision",-1))<revision:
+		pressure=true
+		return
 	revision=int(raw.get("revision",-1))
 	for row in raw.rows:
 		if not row is Dictionary or not row.get("id") is String or row.id==active or not expected_ids.has(row.id) or not row.get("roots") is Dictionary:
@@ -161,12 +170,12 @@ func close() -> bool:
 			var saved:bool=c.flush()
 			ok=saved and ok
 			rows.append({"id":id,"state":"saved" if saved else "failed","completedTicks":c.completed,"savedAt":c.store.last_saved})
-		elif retired.has(id):
-			var row:Dictionary=retired[id]
-			rows.append({"id":id,"state":"saved","completedTicks":int(row.get("completedTicks",0)),"savedAt":row.get("savedAt",0.0)})
 		elif failure.has(id):
 			ok=false
 			rows.append({"id":id,"state":"failed"})
+		elif retired.has(id):
+			var row:Dictionary=retired[id]
+			rows.append({"id":id,"state":"saved","completedTicks":int(row.get("completedTicks",0)),"savedAt":row.get("savedAt",0.0)})
 		else:
 			rows.append({"id":id,"state":"untouched"})
 	var path:=runtime.path_join("background-close.tmp")

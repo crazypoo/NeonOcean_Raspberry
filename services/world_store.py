@@ -17,7 +17,7 @@ from .neonpack import canonical, strict_json, atomic_json
 from .life_contract import validate_life_extensions, validate_life_summary
 
 from . import capacity_contract as capacity
-from . import background_events
+from . import background_events, snapshot_delta
 
 SCHEMA=2
 MAX_BYTES=16*1024*1024
@@ -214,6 +214,7 @@ class WorldStore:
                 version=2
             self.db.execute("CREATE TABLE IF NOT EXISTS lineage_archive(epoch TEXT NOT NULL, uuid TEXT NOT NULL, snapshot_id INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(epoch,uuid))")
             background_events.create(self.db)
+            snapshot_delta.create(self.db)
             self.db.execute("PRAGMA user_version="+str(version))
     def close(self):
         self.db.close()
@@ -256,10 +257,12 @@ class WorldStore:
             if "archiveCandidates" in data or archive_source is not None:
                 data["archiveEpoch"]=epoch
                 self.db.execute("INSERT OR REPLACE INTO metadata VALUES('archive_epoch',?)",(epoch,))
+            base=None if initial or recovery is not None or archive_source is not None else self.db.execute("SELECT id,payload,digest FROM snapshots ORDER BY id DESC LIMIT 1").fetchone()
             raw=validate(data)
             digest=hashlib.sha256(raw).hexdigest()
             cur=self.db.execute("INSERT INTO snapshots(saved_at,payload,digest) VALUES(?,?,?)",(now,raw,digest))
             sid=cur.lastrowid
+            snapshot_delta.append(self.db,base,sid,raw,digest)
             if archive_source is not None and archive_source[0] is not self.db:
                 background_events.restore_history(self.db,archive_source[0],archive_source[2],sid)
             branch_source=recovery[1] if recovery is not None else archive_source[2] if archive_source is not None and archive_source[0] is self.db else None
@@ -275,6 +278,7 @@ class WorldStore:
                 payload=canonical(data["life"]["lineage"][uid])
                 self.db.execute("INSERT INTO lineage_archive VALUES(?,?,?,?,?) ON CONFLICT(epoch,uuid) DO UPDATE SET payload=excluded.payload,digest=excluded.digest,snapshot_id=MIN(lineage_archive.snapshot_id,excluded.snapshot_id)",(epoch,uid,sid,payload,hashlib.sha256(payload).hexdigest()))
             self.db.execute("DELETE FROM snapshots WHERE id NOT IN (SELECT id FROM snapshots ORDER BY id DESC LIMIT ?)",(RETAIN,))
+            snapshot_delta.prune(self.db)
             self.db.execute("INSERT OR REPLACE INTO metadata VALUES('last_snapshot',?)",(str(sid),))
             if recovery is not None:
                 self.db.execute("INSERT OR REPLACE INTO metadata VALUES('recovery_floor',?)",(str(sid),))
@@ -387,6 +391,7 @@ class WorldStore:
             self.db.execute("DELETE FROM snapshots")
             self.db.execute("DELETE FROM lineage_archive")
             self.db.execute("DELETE FROM background_event_outbox")
+            self.db.execute("DELETE FROM snapshot_deltas")
             self.db.execute("DELETE FROM metadata")
 
 def main():
