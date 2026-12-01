@@ -67,6 +67,12 @@ func _initialize() -> void:
 	check(not a.advance_one() and a.completed==opening_ticks,"retiring owner cannot tick")
 	check(a.poll_retirement(true),"fixture retirement")
 	check(scheduler.release("a") and not scheduler.contexts.has("a"),"release")
+	b.debt=0.25
+	var paused:float=b.paused_seconds
+	b.request_retirement(100)
+	b.request_retirement(200)
+	check(b.retirement_started_us==100 and b.debt==0.0 and is_equal_approx(b.paused_seconds-paused,0.25),"retirement idempotent debt fence")
+	check(not b.advance_one() and b.poll_retirement(false),"retirement freezes fixture")
 	print("BACKGROUND_CONTEXT "+JSON.stringify({"a":a.summary(),"b":b.summary(),"reference":reference.summary(),"passed":not failed,"productionCertified":false}))
 	if not failed: print("BACKGROUND context isolation: PASS")
 	quit(1 if failed else 0)

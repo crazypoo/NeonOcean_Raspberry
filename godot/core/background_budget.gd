@@ -10,6 +10,8 @@ var overrun_count:int=0
 var measured_us:int=0
 var last_probe_us:int=-10000000
 var maintenance_us:int=0
+var last_retirement_capture:int=-10000000
+var forced_retirement_captures:int=0
 
 func refill(now:int,allowed:bool) -> void:
 	if last_us<0:
@@ -34,6 +36,19 @@ func permit_probe(now:int,spare_us:int,ceiling_us:int=12000) -> bool:
 	if estimate_us<=float(ceiling_us) or spare_us<maxi(4000,ceiling_us) or credit_us<max_credit_us or now-last_probe_us<10000000:
 		return false
 	last_probe_us=now
+	return true
+
+# Final save gets a rare capture opportunity even when no spare simulation
+# budget remains. This bounds admission frequency, not capture latency.
+func permit_retirement_capture(now:int,spare_us:int,io_idle:bool,disk_safe:bool,waiting_us:int) -> bool:
+	if not io_idle or not disk_safe:
+		return false
+	if spare_us>=1000:
+		return true
+	if waiting_us<10000000 or now-last_retirement_capture<10000000:
+		return false
+	last_retirement_capture=now
+	forced_retirement_captures+=1
 	return true
 
 func charge_maintenance(cost_us:int) -> void:

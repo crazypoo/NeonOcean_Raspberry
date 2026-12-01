@@ -14,6 +14,7 @@ var revision:int=-1
 var last_poll:int=-1
 var last_frame:int=-1
 var pressure:bool=true
+var disk_safe:bool=false
 var admitted:Dictionary={}
 var failure:Dictionary={}
 var next_save_status:int=0
@@ -74,11 +75,13 @@ func plan() -> Dictionary:
 func update_plan(eligible:bool,io_idle:bool) -> void:
 	var raw:=plan()
 	pressure=raw.is_empty() or raw.get("pressure",true)!=false
+	disk_safe=false
 	if raw.is_empty():
 		return
 	if not accept_plan(raw):
 		pressure=true
 		return
+	disk_safe=raw.get("diskSafe",false)==true
 	for row in raw.rows:
 		if not row is Dictionary or not row.get("id") is String or row.id==active or not expected_ids.has(row.id) or not row.get("roots") is Dictionary:
 			continue
@@ -121,7 +124,7 @@ func tick(now:int,eligible:bool,remaining_us:int,io_idle:bool=true,ceiling_us:in
 	# Retire without blocking on SQLite, including when pressure prevents ticks.
 	if pressure_since>=0 and now-pressure_since>=10000000:
 		for c in contexts.values():
-			c.request_retirement()
+			c.request_retirement(now)
 	for id in contexts.keys():
 		var c=contexts[id]
 		if c.status=="unavailable":
@@ -134,7 +137,11 @@ func tick(now:int,eligible:bool,remaining_us:int,io_idle:bool=true,ceiling_us:in
 		if c.retirement_pending:
 			c.accrue(seconds,false)
 			var retirement_start:=Time.get_ticks_usec()
-			if c.poll_retirement(io_idle and remaining_us>=1000):
+			# Do not consume a permit while an existing detached write is running.
+			var capture:bool=false
+			if c.store.worker==null and c.retirement_head==0:
+				capture=budget.permit_retirement_capture(now,remaining_us,io_idle,disk_safe,maxi(0,now-c.retirement_started_us))
+			if c.poll_retirement(capture):
 				retired[id]=c.summary()
 				contexts.erase(id)
 				last_advance.erase(id)
@@ -183,7 +190,7 @@ func publish() -> void:
 	var path:=runtime.path_join("background-health.tmp")
 	var file:=FileAccess.open(path,FileAccess.WRITE)
 	if file!=null:
-		file.store_string(JSON.stringify({"version":1,"session":session,"active":active,"revision":revision,"budget":{"measuredUs":budget.measured_us,"estimatedTickUs":budget.estimate_us,"overruns":budget.overrun_count,"maintenanceUs":budget.maintenance_us},"rows":rows}))
+		file.store_string(JSON.stringify({"version":1,"session":session,"active":active,"revision":revision,"budget":{"measuredUs":budget.measured_us,"estimatedTickUs":budget.estimate_us,"overruns":budget.overrun_count,"maintenanceUs":budget.maintenance_us,"forcedRetirementCaptures":budget.forced_retirement_captures},"rows":rows}))
 		file.close()
 		DirAccess.rename_absolute(path,runtime.path_join("background-health.json"))
 

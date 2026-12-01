@@ -19,5 +19,11 @@ func _initialize() -> void:
 	var estimate:=b.estimate_us
 	b.charge_maintenance(2500)
 	ok=ok and b.maintenance_us==2500 and b.estimate_us==estimate
+	ok=ok and not b.permit_retirement_capture(20000000,0,true,true,9999999)
+	ok=ok and not b.permit_retirement_capture(20000000,0,true,false,10000000)
+	ok=ok and not b.permit_retirement_capture(20000000,0,false,true,10000000)
+	ok=ok and b.permit_retirement_capture(20000000,0,true,true,10000000)
+	ok=ok and not b.permit_retirement_capture(20000001,0,true,true,10000000)
+	ok=ok and b.forced_retirement_captures==1
 	if ok: print("BACKGROUND budget: PASS")
 	quit(0 if ok else 1)

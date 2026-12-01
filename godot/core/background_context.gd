@@ -23,6 +23,7 @@ var uncertain:bool=false
 var saved_tick:int=-1
 var retirement_pending:bool=false
 var retirement_head:int=0
+var retirement_started_us:int=-1
 
 func open(id:String,seed:int,roots:Dictionary={},restore:bool=false) -> bool:
 	world_id=id
@@ -111,10 +112,11 @@ func apply_ecology_policy() -> void:
 
 # Only the owner thread captures state. SQLite writes run in the existing
 # detached worker; never join a live worker on the render frame.
-func request_retirement() -> void:
+func request_retirement(now:int=-1) -> void:
 	if status=="unavailable":
 		return
 	if not retirement_pending:
+		retirement_started_us=Time.get_ticks_usec() if now<0 else now
 		paused_seconds+=debt
 		debt=0.0
 	retirement_pending=true

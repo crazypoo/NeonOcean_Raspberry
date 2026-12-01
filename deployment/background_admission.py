@@ -103,7 +103,7 @@ class BackgroundAdmission:
             state=self.worlds.read()
             allowed=(state["active"]==self.active and not state.get("pending") and (state.get("last") or {}).get("state")!="activating")
         rows=[{"id":key,"roots":roots,"policy":state["worlds"].get(key,{}).get("backgroundPolicy","sleep") if allowed and key in state["worlds"] else "sleep"} for key,roots in self.roots.items()]
-        atomic_json(self.runtime/"background-plan.json",{"version":1,"session":self.session,"active":self.active,"revision":state["revision"],"pressure":pressure,"rows":rows})
+        atomic_json(self.runtime/"background-plan.json",{"version":1,"session":self.session,"active":self.active,"revision":state["revision"],"pressure":pressure,"diskSafe":free>=256*1024*1024,"rows":rows})
 
     def verify_closed(self):
         if not self.roots: return True
