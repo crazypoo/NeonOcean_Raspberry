@@ -485,6 +485,8 @@ func step(sim, dt: float = STEP) -> void:
 			habitat.step(sim,self,10.0)
 			habitat.vent_step(sim,self,10.0)
 			habitat.bed.step(sim,self,habitat,10.0)
+			if sim.micro_runtime.enabled and sim.life.mode=="natural" and habitat.active():
+				sim.micro_runtime.transport_receipt["bed"]=habitat.bed.advect_sediment(sim.current,10.0)
 			if sim.scale_lod_enabled:
 				# Snapshot due indices once. Each canonical resident is visited
 				# at most once, in reference order, before water settlement.

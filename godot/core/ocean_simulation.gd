@@ -1795,6 +1795,7 @@ func tick(dt: float = STEP) -> void:
 					p.y=ice_limit
 					v.y=maxf(0.0,v.y)
 		c.pos = p
+		micro_runtime.publish_motion(c,p)
 		if life.mode!="view" and ecology.environment_enabled:
 			# Deferred view-mode movement credit is not respiratory time.
 			var physiology_dt:float=dt if scale_lod_enabled else local_dt

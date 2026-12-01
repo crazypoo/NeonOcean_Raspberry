@@ -39,6 +39,20 @@ func _initialize() -> void:
 	var detour: Dictionary = Micro.detour(layout,Vector2(500,360),Vector2(780,360),1.0)
 	check(not detour.is_empty() and not Micro.blocked(layout,Vector2(500,360),detour.position,1.0) and not Micro.blocked(layout,detour.position,Vector2(780,360),1.0),"verified obstacle detour")
 	check(Micro.reachable(layout,Vector2(500,300),Vector2(550,300),1.0),"local route")
+	var two: Dictionary = scene.duplicate(true)
+	two.decorations.append({"id":"rock2","kind":"rock","x":0.65,"y":0.5,"radius":0.0})
+	var two_layout: Dictionary = Micro.geometry(two)
+	var full_route: Dictionary = Micro.route(two_layout,Vector2(500,360),Vector2(950,360),3.0)
+	check(not full_route.is_empty(),"multi-obstacle A*")
+	if not full_route.is_empty():
+		var prior: Vector2 = Vector2(500,360)
+		for waypoint in full_route.waypoints:
+			check(not Micro.blocked(two_layout,prior,waypoint,3.0),"all route edges validated")
+			prior=waypoint
+		check(prior==Vector2(950,360),"route reaches target")
+	var reef: Dictionary = Micro.geometry({"id":"reef","decorations":[{"id":"coral","kind":"coral","x":0.5,"y":0.5,"radius":0.0}]})
+	check(reef.features[0].obstacles.size()==5,"reef stems and interior gaps")
+	check(Sense.profile({"id":"blue_whale","shape":"whale"}).rangeUnit=="logicalPixel","scientific unit distinction")
 	check(Decisions.shelter(layout,Vector2(200,576),10.0,100.0,{"cave":8})=="","occupied shelter")
 	check(Decisions.shelter(layout,Vector2(200,576),10.0,100.0,{})=="cave","available shelter")
 	check(not Decisions.contact_possible(layout,Vector2(600,360),Vector2(680,360),100.0,1.0),"rock blocks contact")

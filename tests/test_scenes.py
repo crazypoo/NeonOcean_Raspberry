@@ -218,11 +218,15 @@ class SceneTests(unittest.TestCase):
         newer=self.root/"newer.json"
         spec=json.loads(source.read_text())
         spec["visual"]["glow"]=1.7
+        spec["schemaVersion"]=2
+        spec["ecology"]={"lightFactor":1.0,"currentFactor":1.0,"reefGrowthFactor":1.0,"sedimentTrapFactor":1.0,"vegetationGrowthFactor":1.0,"erosionFactor":1.0}
+        spec["microhabitat"]={"version":1,"substrates":[{"region":19,"kind":"sand"}],"shelters":[]}
         newer.write_text(json.dumps(spec))
         second=self.root/"second.neonpack"
         newer_record=build(newer,second,key,pub,"1.1.0",package_type="scene")
         ota.registry.install(newer_record)
         self.assertEqual(self.scenes.catalog()["violet_trench"]["visual"]["glow"],1.7)
+        self.assertEqual(self.scenes.catalog()["violet_trench"]["microhabitat"],spec["microhabitat"])
         rollback=SELECT_CATALOG_FRAME.pack(1,SELECT_CATALOG,8,species_key("violet_trench","scene"),1,0,0)
         self.assertEqual(ACK_FRAME.unpack(ota.handle("P",rollback))[3],0)
         self.assertEqual(self.scenes.catalog()["violet_trench"]["visual"]["glow"],1.3)

@@ -16,11 +16,31 @@ var _signals: Array[Dictionary] = []
 var _cache: Dictionary = {}
 var _layout: Dictionary = {}
 
+# Species-specific qualitative source evidence. All ranges below remain
+# logical-pixel gameplay parameters, not physical detection measurements.
+const SCIENCE: Dictionary = {
+	"orca":{"acousticMode":"echolocation","source":"https://www.fisheries.noaa.gov/pacific-islands/science-data/whale-and-dolphin-surveys-pacific-islands","acousticRange":420.0},
+	"blue_whale":{"acousticMode":"low_frequency_calls","source":"https://www.fisheries.noaa.gov/new-england-mid-atlantic/science-data/marine-mammal-acoustics","acousticRange":420.0},
+	"humpback_whale":{"acousticMode":"low_frequency_calls","source":"https://www.fisheries.noaa.gov/new-england-mid-atlantic/science-data/marine-mammal-acoustics","acousticRange":420.0},
+	"north_atlantic_right_whale":{"acousticMode":"low_frequency_calls","source":"https://www.fisheries.noaa.gov/new-england-mid-atlantic/science-data/marine-mammal-acoustics","acousticRange":420.0},
+	"shark":{"chemicalMode":"olfaction","disturbanceMode":"lateral_line","source":"https://ocean.si.edu/ocean-life/sharks-rays/sharks","chemicalRange":180.0},
+	"tiger_shark":{"chemicalMode":"olfaction_group_inference","disturbanceMode":"lateral_line_group_inference","source":"https://ocean.si.edu/ocean-life/sharks-rays/sharks","chemicalRange":180.0},
+	"greenland_shark":{"chemicalMode":"olfaction_group_inference","disturbanceMode":"lateral_line_group_inference","source":"https://ocean.si.edu/ocean-life/sharks-rays/sharks","chemicalRange":180.0},
+	"whale_shark":{"chemicalMode":"olfaction_group_inference","disturbanceMode":"lateral_line_group_inference","source":"https://ocean.si.edu/ocean-life/sharks-rays/sharks","chemicalRange":180.0}
+}
+
 static func profile(spec: Dictionary) -> Dictionary:
 	var shape: String = str(spec.get("shape",""))
 	var benthic: bool = shape in ["octopus","crab","hermit","starfish","snail","shrimp"]
 	var cetacean: bool = shape in ["orca","dolphin","whale","humpback","pilot","sperm"]
-	return {"speciesId":str(spec.get("id","unknown")),"visualRange":180.0 if benthic else 300.0,"halfAngle":PI*0.65 if benthic else PI*0.45,"acousticRange":420.0 if cetacean else 120.0,"chemicalRange":180.0 if shape in ["shark","crab","octopus"] else 80.0,"disturbanceRange":100.0,"evidence":"game_approximation","source":"existing ocean_behavior shape groups; gameplay coefficients, not measured species ranges"}
+	var result: Dictionary = {"speciesId":str(spec.get("id","unknown")),"visualRange":180.0 if benthic else 300.0,"halfAngle":PI*0.65 if benthic else PI*0.45,"acousticRange":420.0 if cetacean else 120.0,"chemicalRange":180.0 if shape in ["shark","crab","octopus"] else 80.0,"disturbanceRange":100.0,"evidence":"game_approximation","source":"existing ocean_behavior shape groups; gameplay coefficients, not measured species ranges"}
+	var reviewed: Dictionary = SCIENCE.get(str(spec.get("id","")),{})
+	result["rangeUnit"]="logicalPixel"
+	result["rangeEvidence"]="game_approximation"
+	result["speciesEvidence"]="group_proxy_unreviewed" if reviewed.is_empty() else "qualitative_source_not_measured_range"
+	if not reviewed.is_empty():
+		result.merge(reviewed,true)
+	return result
 
 func begin(epoch: int, clock: float, rows: Array, layout: Dictionary) -> bool:
 	if epoch<0 or not is_finite(clock) or clock<0.0 or rows.size()>MAX_ROWS or layout.is_empty():

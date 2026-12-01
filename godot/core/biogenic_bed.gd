@@ -132,6 +132,52 @@ func step(sim,eco,habitat,dt:float) -> void:
 			work.cells.erase(key)
 	_publish(work)
 
+# Advect the canonical deposited mineral sediment in two projected bed axes.
+# The pool is not food or dissolved nutrients. Closed edges, cap-aware
+# simultaneous flux per axis, and a single validated owner publish.
+func advect_sediment(flow:Vector2,dt:float) -> Dictionary:
+	if not flow.is_finite() or not is_finite(dt) or dt<0.0:
+		return {"ok":false}
+	var work:Dictionary=_state.duplicate(true)
+	var values: Array[float] = []
+	var total_before:float=0.0
+	for i in range(COLS*ROWS):
+		var amount:float=float(work.cells.get(str(i),blank()).sediment)
+		values.append(amount)
+		total_before+=amount
+	for axis in range(2):
+		var velocity:float=flow.x if axis==0 else flow.y
+		var factor:float=clampf(absf(velocity)*dt/(80.0 if axis==0 else 60.0)*0.05,0.0,0.1)
+		var next_values:Array[float]=values.duplicate()
+		for i in range(COLS*ROWS):
+			var x:int=i%COLS
+			var y:int=floori(float(i)/COLS)
+			var offset:int=1 if velocity>=0.0 else -1
+			var nx:int=x+offset if axis==0 else x
+			var ny:int=y+offset if axis==1 else y
+			if nx<0 or nx>=COLS or ny<0 or ny>=ROWS:
+				continue
+			var j:int=ny*COLS+nx
+			var flux:float=minf(values[i]*factor,maxf(0.0,CELL_LIMIT-values[j]))
+			next_values[i]-=flux
+			next_values[j]+=flux
+		values=next_values
+	var total_after:float=0.0
+	for i in range(values.size()):
+		if not valid_number(values[i],CELL_LIMIT):
+			return {"ok":false}
+		total_after+=values[i]
+		var key:String=str(i)
+		var row:Dictionary=work.cells.get(key,blank())
+		row.sediment=values[i]
+		if float(row.reef)+float(row.sediment)+float(row.grass)+float(row.algae)>0.0:
+			work.cells[key]=row
+		else:
+			work.cells.erase(key)
+	if absf(total_before-total_after)>0.0000001 or not restore(work):
+		return {"ok":false}
+	return {"ok":true,"before":total_before,"after":total_after,"closedBoundary":true,"pool":"depositedMineralSediment","axes":"projected_bed_xy"}
+
 func cover(pos:Vector2) -> float:
 	var uncovered:=1.0
 	for key in _state.cells:

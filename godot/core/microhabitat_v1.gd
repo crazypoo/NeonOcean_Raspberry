@@ -21,6 +21,20 @@ static func outline(kind: String, center: Vector2, scale_value: float, rotation:
 		points.append(center+Vector2(local).rotated(rotation)*scale_value)
 	return points
 
+# Static collision envelopes of the five rendered coral stems. The render
+# animation is cosmetic; open water between stems is traversable.
+static func coral_obstacles(center: Vector2,scale_value: float,rotation: float) -> Array[PackedVector2Array]:
+	var result: Array[PackedVector2Array] = []
+	for i in range(5):
+		var a: Vector2 = Vector2(float(i-2)*10.0,12.0)
+		var b: Vector2 = Vector2(float(i-2)*16.0,-35.0-float(i%3)*9.0)
+		var side: Vector2 = (b-a).orthogonal().normalized()*2.5
+		var poly: PackedVector2Array = PackedVector2Array()
+		for corner in [a+side,b+side,b-side,a-side]:
+			poly.append(center+Vector2(corner).rotated(rotation)*scale_value)
+		result.append(poly)
+	return result
+
 static func number(value: Variant) -> bool:
 	return (value is int or value is float) and is_finite(float(value))
 
@@ -88,8 +102,13 @@ static func geometry(scene: Dictionary) -> Dictionary:
 		var footprint: float = float(FOOTPRINT[kind])*scale_value
 		var shelter_radius: float = radius if radius>0.0 else footprint
 		var custom: Dictionary = metadata.shelters.get(id,{})
+		var obstacles: Array[PackedVector2Array] = []
+		if kind=="coral":
+			obstacles=coral_obstacles(center,scale_value,rotation)
+		elif OUTLINES.has(kind):
+			obstacles.append(outline(kind,center,scale_value,rotation))
 		seen[id] = true
-		rows.append({"id":id,"kind":kind,"material":MATERIALS[kind],"center":center,"radius":shelter_radius,"footprint":footprint,"outline":outline(kind,center,scale_value,rotation),"region":Regions.cell(center),"opaque":OUTLINES.has(kind),"shelter":kind in ["cave","shell","weed","anemone","coral"],"entrance":minf(shelter_radius*0.25,float(custom.get("entrance",shelter_radius*0.25))),"slots":mini(clampi(floori(shelter_radius/20.0),1,8),int(custom.get("slots",8)))})
+		rows.append({"id":id,"kind":kind,"material":MATERIALS[kind],"center":center,"radius":shelter_radius,"footprint":footprint,"outline":outline(kind,center,scale_value,rotation),"region":Regions.cell(center),"opaque":not obstacles.is_empty(),"obstacles":obstacles,"shelter":kind in ["cave","shell","weed","anemone","coral"],"entrance":minf(shelter_radius*0.25,float(custom.get("entrance",shelter_radius*0.25))),"slots":mini(clampi(floori(shelter_radius/20.0),1,8),int(custom.get("slots",8)))})
 	return {"version":1,"sceneId":scene.id,"evidence":MODEL,"features":rows,"substrates":metadata.substrates}
 
 static func adjacent(from_cell: int, to_cell: int) -> bool:
@@ -111,19 +130,25 @@ static func blocked(layout: Dictionary, start: Vector2, finish: Vector2, body_ra
 	for row in layout.features:
 		if not bool(row.opaque):
 			continue
-		var poly: PackedVector2Array = row.outline
-		if Geometry2D.is_point_in_polygon(start,poly) or Geometry2D.is_point_in_polygon(finish,poly):
-			return true
-		for i in range(poly.size()):
-			var a: Vector2 = poly[i]
-			var b: Vector2 = poly[(i+1)%poly.size()]
-			if start!=finish and Geometry2D.segment_intersects_segment(start,finish,a,b)!=null:
+		# Broad phase uses conservative outline bounds, then exact segment tests.
+		var center: Vector2 = row.center
+		var near: Vector2 = Geometry2D.get_closest_point_to_segment(center,start,finish) if start!=finish else start
+		if near.distance_to(center)>float(row.footprint)+body_radius+8.0:
+			continue
+		for polygon in row.get("obstacles",[row.outline]):
+			var poly: PackedVector2Array = polygon
+			if Geometry2D.is_point_in_polygon(start,poly) or Geometry2D.is_point_in_polygon(finish,poly):
 				return true
-			# Minimum distance between two disjoint 2D segments occurs at an endpoint.
-			if start.distance_to(Geometry2D.get_closest_point_to_segment(start,a,b))<=body_radius or finish.distance_to(Geometry2D.get_closest_point_to_segment(finish,a,b))<=body_radius:
-				return true
-			if start!=finish and (a.distance_to(Geometry2D.get_closest_point_to_segment(a,start,finish))<=body_radius or b.distance_to(Geometry2D.get_closest_point_to_segment(b,start,finish))<=body_radius):
-				return true
+			for i in range(poly.size()):
+				var a: Vector2 = poly[i]
+				var b: Vector2 = poly[(i+1)%poly.size()]
+				if start!=finish and Geometry2D.segment_intersects_segment(start,finish,a,b)!=null:
+					return true
+				# Minimum distance between two disjoint 2D segments occurs at an endpoint.
+				if start.distance_to(Geometry2D.get_closest_point_to_segment(start,a,b))<=body_radius or finish.distance_to(Geometry2D.get_closest_point_to_segment(finish,a,b))<=body_radius:
+					return true
+				if start!=finish and (a.distance_to(Geometry2D.get_closest_point_to_segment(a,start,finish))<=body_radius or b.distance_to(Geometry2D.get_closest_point_to_segment(b,start,finish))<=body_radius):
+					return true
 	return false
 
 static func reachable(layout: Dictionary, start: Vector2, finish: Vector2, radius: float) -> bool:
@@ -162,6 +187,78 @@ static func detour(layout: Dictionary,start: Vector2,finish: Vector2,radius: flo
 				distance=length
 				best={"position":waypoint,"length":length}
 	return best
+
+# A* over the entire finite logical world, with exact segment validation.
+# Resolution is a model approximation: narrow passages below grid spacing
+# may be conservatively rejected. No unchecked diagonal or wrap crossing.
+static func route(layout: Dictionary,start: Vector2,finish: Vector2,radius: float) -> Dictionary:
+	if blocked(layout,start,start,radius) or blocked(layout,finish,finish,radius):
+		return {}
+	if not blocked(layout,start,finish,radius):
+		return {"position":finish,"waypoints":[finish],"length":start.distance_to(finish)}
+	const STEP: float = 32.0
+	const WIDTH: int = 80
+	const HEIGHT: int = 22
+	const LIMIT: int = WIDTH*HEIGHT
+	var origin: Vector2 = Regions.ORIGIN+Vector2(16,16)
+	var opening: Vector2i = Vector2i((start-origin)/STEP)
+	var goal_cell: Vector2i = Vector2i((finish-origin)/STEP)
+	var frontier: Array[Vector2i] = []
+	var cost: Dictionary = {}
+	var parent: Dictionary = {}
+	var closed: Dictionary = {}
+	for dy in range(-1,2):
+		for dx in range(-1,2):
+			var cell: Vector2i = opening+Vector2i(dx,dy)
+			if cell.x<0 or cell.x>=WIDTH or cell.y<0 or cell.y>=HEIGHT:
+				continue
+			var p: Vector2 = origin+Vector2(cell)*STEP
+			if blocked(layout,start,p,radius):
+				continue
+			frontier.append(cell)
+			cost[cell]=start.distance_to(p)
+			parent[cell]=Vector2i(-1,-1)
+	var expanded: int = 0
+	while not frontier.is_empty() and expanded<LIMIT:
+		var best_index: int = 0
+		var best_score: float = INF
+		for i in range(frontier.size()):
+			var candidate: Vector2i = frontier[i]
+			var score: float = float(cost[candidate])+(origin+Vector2(candidate)*STEP).distance_to(finish)
+			if score<best_score:
+				best_score=score
+				best_index=i
+		var cell: Vector2i = frontier[best_index]
+		frontier.remove_at(best_index)
+		closed[cell]=true
+		expanded+=1
+		var p: Vector2 = origin+Vector2(cell)*STEP
+		if absi(cell.x-goal_cell.x)<=1 and absi(cell.y-goal_cell.y)<=1 and not blocked(layout,p,finish,radius):
+			var points: Array[Vector2] = [finish]
+			var cursor: Vector2i = cell
+			while cursor!=Vector2i(-1,-1):
+				points.push_front(origin+Vector2(cursor)*STEP)
+				cursor=parent[cursor]
+			# String-pull the first reachable waypoint; every shortcut is checked.
+			var first: Vector2 = points[0]
+			for waypoint in points:
+				if blocked(layout,start,waypoint,radius):
+					break
+				first=waypoint
+			return {"position":first,"waypoints":points,"length":float(cost[cell])+p.distance_to(finish),"expanded":expanded}
+		for direction in [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]:
+			var neighbor: Vector2i = cell+Vector2i(direction)
+			if neighbor.x<0 or neighbor.x>=WIDTH or neighbor.y<0 or neighbor.y>=HEIGHT or closed.has(neighbor):
+				continue
+			var target: Vector2 = origin+Vector2(neighbor)*STEP
+			var next_cost: float = float(cost[cell])+STEP
+			if next_cost>=float(cost.get(neighbor,INF)) or blocked(layout,p,target,radius):
+				continue
+			cost[neighbor]=next_cost
+			parent[neighbor]=cell
+			if not frontier.has(neighbor):
+				frontier.append(neighbor)
+	return {}
 
 static func local_cover(layout: Dictionary,p: Vector2,bed_cover: float) -> float:
 	var uncovered: float = 1.0-clampf(bed_cover,0.0,1.0)

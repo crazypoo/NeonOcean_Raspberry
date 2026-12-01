@@ -2,6 +2,7 @@ extends SceneTree
 const Sim = preload("res://core/ocean_simulation.gd")
 const Scene = preload("res://core/scene_engine.gd")
 const Column = preload("res://core/water_column.gd")
+const Bed = preload("res://core/biogenic_bed.gd")
 var failures: int = 0
 
 func check(ok: bool,label: String) -> void:
@@ -28,6 +29,18 @@ func _initialize() -> void:
 	check(absf(column.total()-initial)<0.000001,"1000 flux conservation")
 	var unchanged: Array[Dictionary] = column.rows.duplicate(true)
 	check(not bool(column.reference_advect(20.0,-1.0).ok) and column.rows==unchanged,"invalid flux leaves owner unchanged")
+	var bed = Bed.new()
+	var seed_bed: Dictionary = bed.state()
+	seed_bed.cells["17"]={"reef":0.0,"sediment":4.0,"grass":0.0,"algae":0.0}
+	seed_bed.suspended=20.0
+	seed_bed.deposited=4.0
+	check(bed.restore(seed_bed),"canonical bed fixture")
+	for i in range(1000):
+		var receipt: Dictionary = bed.advect_sediment(Vector2(12.0,-5.0) if i%2==0 else Vector2(-12.0,5.0),1.0)
+		check(bool(receipt.ok) and absf(float(receipt.before)-float(receipt.after))<0.000001,"2D closed bed conservation")
+	var end_bed: Dictionary = bed.state()
+	check(end_bed.suspended==20.0 and end_bed.deposited==4.0 and end_bed.resuspended==0.0,"no ledger creation")
+	check(not bool(bed.advect_sediment(Vector2.ZERO,-1.0).ok) and bed.state()==end_bed,"invalid bed transport atomic")
 	var sim = Sim.new()
 	check(sim.setup(42),"reference setup")
 	var scenes = Scene.new()
