@@ -205,7 +205,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                                     env["NEONOCEAN_IPC_TOKEN"]=handover_switch.token
                                     world=Path(env["NEONOCEAN_WORLD_ROOT"])
                                     background.publish(allow_admit=False)
-                                    handover_switch.release()
+                                    handover_switch.release(require_frame=not headless)
                                     if ble:
                                         radio=subprocess.Popen([env.get("NEONOCEAN_PYTHON","python3"),"-m","services.bluez_server","--port",env["NEONOCEAN_IPC_PORT"]],cwd=repo,env=env)
                                     started=time.monotonic()
@@ -214,7 +214,10 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                                 except (OSError,ValueError,KeyError,TypeError,sqlite3.Error,subprocess.SubprocessError):
                                     # Do not let an uncertain binding write another snapshot.
                                     if engine.poll() is None: engine.kill();engine.wait()
-                                    if radio is not None and radio.poll() is None: radio.terminate();radio.wait(timeout=5)
+                                    if radio is not None and radio.poll() is None:
+                                        radio.terminate()
+                                        try: radio.wait(timeout=5)
+                                        except subprocess.TimeoutExpired: radio.kill();radio.wait()
                                     state=worlds.read()
                                     if (state.get("last") or {}).get("state")=="activating":
                                         worlds.finish(state["active"],False)
@@ -402,9 +405,10 @@ def run(ble=False,headless=False,extra=()):
                 # lock; activation epoch fences the disconnected mobile session.
                 continue
             if result==76:
-                try: worlds.activate(active)
+                source=worlds.read()["active"]
+                try: worlds.activate(source)
                 except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
-                    worlds.fail_pending(active)
+                    worlds.fail_pending(source)
                 continue
             state=worlds.read()
             if result not in (0,75) and state.get("last") and state["last"]["state"]=="activating":

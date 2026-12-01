@@ -80,12 +80,14 @@ class LiveSwitch:
         if any(self.head(k)!=v for k,v in self.heads.items()): raise ValueError("live heads changed while frozen")
         self.worlds.finish(self.target,True)
 
-    def release(self):
+    def release(self,require_frame=False):
         state=self.worlds.read()
         last=state.get("last") or {}
         if state["active"]!=self.target or last.get("state")!="completed" or last.get("command")!=self.command:
             raise ValueError("live activation not completed")
-        ack=self.phase("release",{"revision":state["revision"],"epoch":state["activationEpoch"]})
+        ack=self.phase("release",{"revision":state["revision"],"epoch":state["activationEpoch"],"requireFrame":require_frame})
         if not ack or ack.get("worldId")!=self.target or ack.get("worldEpoch")!=state["activationEpoch"]:
             raise ValueError("live release failed")
+        if require_frame and ack.get("frameWorldScope")!={"worldId":self.target,"worldEpoch":state["activationEpoch"]}:
+            raise ValueError("first target frame not confirmed")
         (self.runtime/"live-switch.json").unlink(missing_ok=True)

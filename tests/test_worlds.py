@@ -138,3 +138,29 @@ class MultiWorldTests(unittest.TestCase):
         self.w.fail_pending(rid)
         self.assertEqual(self.w.read()["last"]["state"],"failed")
         with self.assertRaisesRegex(ValueError,"world switch blocked"): self.w.command(dict(cmd,requestId=str(uuid.uuid4()),revision=self.w.read()["revision"]))
+
+    def test_live_activation_pins_two_heads_and_rolls_back(self):
+        rid=self.create()
+        target=WorldStore(self.w.world_root(rid))
+        try:
+            target.save(sample(42))
+            self.w.finish(rid,True)
+            cmd={"op":"world_switch","requestId":str(uuid.uuid4()),"revision":self.w.read()["revision"],"worldId":"legacy"}
+            self.w.command(cmd)
+            state=self.w.read()
+            heads={key:self.w.snapshot(key)["snapshotId"] for key in (rid,"legacy")}
+            stale=dict(heads,legacy=heads["legacy"]+1)
+            with self.assertRaises(ValueError): self.w.activate_live(rid,cmd,state["revision"],stale)
+            self.assertEqual(self.w.read()["active"],rid)
+            with self.assertRaises(ValueError): self.w.activate_live(rid,cmd,state["revision"]-1,heads)
+            before=self.w.context()
+            activated=self.w.activate_live(rid,cmd,state["revision"],heads)
+            self.assertEqual(activated["active"],"legacy")
+            self.assertEqual(activated["last"]["state"],"activating")
+            with self.assertRaises(ValueError): self.w.require_context(self.w.context())
+            self.w.finish("legacy",False)
+            self.assertEqual(self.w.read()["active"],rid)
+            self.assertEqual(self.w.read()["last"]["state"],"failed")
+            self.assertGreater(self.w.context()["worldEpoch"],before["worldEpoch"])
+            self.assertEqual({key:self.w.snapshot(key)["snapshotId"] for key in heads},heads)
+        finally: target.close()
