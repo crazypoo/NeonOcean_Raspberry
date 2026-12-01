@@ -17,9 +17,13 @@ var cpu_us:int=0
 var status:String="unavailable"
 var reason:String="not_started"
 var durable:bool=false
+var maintenance_seconds:float=0.0
+var ecology_root:String=""
+var uncertain:bool=false
 
 func open(id:String,seed:int,roots:Dictionary={},restore:bool=false) -> bool:
 	world_id=id
+	ecology_root=str(roots.get("ecology",""))
 	if not sim.setup(seed,not restore):
 		reason="catalog_invalid"
 		return false
@@ -30,6 +34,11 @@ func open(id:String,seed:int,roots:Dictionary={},restore:bool=false) -> bool:
 		if root.is_empty() or not FileAccess.file_exists(root.path_join("world.sqlite3")) or not store.start(sim,scenes,root,false) or not store.restored or not sim.world_ready:
 			reason="snapshot_unavailable"
 			return false
+	if restore:
+		sim.apply_installed_species({})
+		catalog.revision=-1
+		catalog.refresh()
+	apply_ecology_policy()
 	status="ready"
 	reason=""
 	return true
@@ -40,7 +49,9 @@ func accrue(seconds:float,eligible:bool) -> void:
 	if status!="ready" or not eligible:
 		paused_seconds+=seconds
 	else:
-		debt+=seconds
+		var next:=debt+seconds
+		debt=minf(next,2.0)
+		paused_seconds+=maxf(0.0,next-debt)
 
 func advance_one() -> bool:
 	if status!="ready" or debt+0.00000001<Sim.STEP:
@@ -51,14 +62,17 @@ func advance_one() -> bool:
 	cpu_us+=Time.get_ticks_usec()-started
 	if sim.lifecycle_fault or sim.elapsed<=before or not sim.graph_consistent():
 		status="unavailable"
+		uncertain=true
 		reason="ecology_fault"
 		return false
 	completed+=1
+	durable=false
 	debt=maxf(0.0,debt-Sim.STEP)
 	return true
 
 func flush() -> bool:
-	if status=="unavailable":
+	if status=="unavailable" or uncertain:
+		store.reap(true)
 		return false
 	if not store.enabled:
 		return true # fixture only; not a durable acknowledgement
@@ -67,6 +81,39 @@ func flush() -> bool:
 		status="unavailable"
 		reason="save_failed"
 	return durable
+
+func apply_ecology_policy() -> void:
+	if ecology_root.is_empty():
+		return
+	var combat:=scenes.read_json(ecology_root.path_join("combat.json"),2048)
+	if int(combat.get("intensity",-1)) in [0,1,2,3]:
+		sim.ecology.combat.intensity=int(combat.intensity)
+	var d:=scenes.read_json(ecology_root.path_join("ecology.json"),2048)
+	if int(d.get("activity",-1)) in [0,1,2] and int(d.get("breeding",-1)) in [0,1,2] and int(d.get("competition",-1)) in [0,1,2]:
+		sim.life.apply_policy(int(d.activity),int(d.breeding),int(d.competition))
+
+func maintain(seconds:float) -> void:
+	if not store.enabled or status!="ready":
+		return
+	var errors:int=store.save_errors
+	store.reap()
+	if store.failed or store.save_errors>errors:
+		status="unavailable"
+		reason="save_failed"
+		uncertain=true
+		return
+	maintenance_seconds+=seconds
+	if maintenance_seconds>=1.0:
+		var elapsed:=maintenance_seconds
+		maintenance_seconds=0.0
+		apply_ecology_policy()
+		catalog.poll(elapsed)
+		scenes.poll(elapsed)
+		store.poll(elapsed)
+		if store.failed or store.save_errors>errors:
+			status="unavailable"
+			reason="save_failed"
+			uncertain=true
 
 func summary() -> Dictionary:
 	return {"id":world_id,"role":role,"state":status,"reason":reason,"completedTicks":completed,"debtSeconds":debt,"pausedSeconds":paused_seconds,"cpuUs":cpu_us,"lifeClock":sim.life.clock,"elapsed":sim.elapsed,"population":sim.creatures.size(),"saveErrors":store.save_errors,"savedAt":store.last_saved,"durable":durable,"backend":sim.native_backend}

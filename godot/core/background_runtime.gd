@@ -1,0 +1,117 @@
+extends RefCounted
+## Experimental attachment. Foreground remains the sole render/IPC owner.
+## Supervisor owns every additional engine.lock until this process exits.
+const Context=preload("res://core/background_context.gd")
+var contexts:Dictionary={}
+var session:String=""
+var active:String=""
+var runtime:String=""
+var revision:int=-1
+var last_poll:int=-1
+var last_frame:int=-1
+var pressure:bool=true
+var admitted:Dictionary={}
+var failure:Dictionary={}
+var next_save_status:int=0
+
+func start(folder:String) -> void:
+	session=OS.get_environment("NEONOCEAN_BACKGROUND_SESSION")
+	active=OS.get_environment("NEONOCEAN_WORLD_ID")
+	runtime=folder
+
+func plan() -> Dictionary:
+	if session.is_empty() or runtime.is_empty():
+		return {}
+	var path:=runtime.path_join("background-plan.json")
+	var age:=Time.get_unix_time_from_system()-float(FileAccess.get_modified_time(path))
+	if age<0 or age>8:
+		return {}
+	var file:=FileAccess.open(path,FileAccess.READ)
+	if file==null or file.get_length()>16384:
+		return {}
+	var raw:Variant=JSON.parse_string(file.get_as_text())
+	if not raw is Dictionary or raw.get("version")!=1 or raw.get("session")!=session or raw.get("active")!=active or not raw.get("rows") is Array or raw.rows.size()>1:
+		return {}
+	return raw
+
+func update_plan() -> void:
+	var raw:=plan()
+	pressure=raw.is_empty() or raw.get("pressure",true)!=false
+	if raw.is_empty():
+		return
+	revision=int(raw.get("revision",-1))
+	for row in raw.rows:
+		if not row is Dictionary or not row.get("id") is String or row.id==active or not row.get("roots") is Dictionary:
+			continue
+		var id:String=row.id
+		var policy:String=str(row.get("policy","sleep"))
+		admitted[id]=policy
+		if policy=="sleep":
+			if contexts.has(id):
+				var c=contexts[id]
+				if c.status!="sleeping" and c.status!="unavailable":
+					if c.flush():
+						c.status="sleeping"
+						c.reason=""
+			continue
+		if not contexts.has(id) and not failure.has(id) and not pressure and contexts.is_empty():
+			var c=Context.new()
+			if c.open(id,0,row.roots,true):
+				contexts[id]=c
+			else:
+				failure[id]="snapshot_unavailable"
+		elif contexts.has(id) and contexts[id].status=="sleeping" and not pressure:
+			contexts[id].status="ready"
+
+func tick(now:int,eligible:bool,remaining_us:int) -> void:
+	if session.is_empty():
+		return
+	var seconds:=0.0 if last_frame<0 else maxf(0.0,float(now-last_frame)/1000000.0)
+	last_frame=now
+	if last_poll<0 or now-last_poll>=1000000:
+		last_poll=now
+		update_plan()
+	for id in contexts:
+		var c=contexts[id]
+		var run:bool=eligible and not pressure and admitted.get(id)=="continue"
+		if c.status in ["ready","limited"]:
+			c.status="ready" if run else "limited"
+			c.reason="" if run else "device_budget"
+		c.accrue(seconds,run)
+		if run and remaining_us>=4000 and c.status=="ready":
+			var started:=Time.get_ticks_usec()
+			if c.advance_one():
+				c.maintain(seconds)
+			remaining_us-=int(Time.get_ticks_usec()-started)
+	if now>=next_save_status:
+		next_save_status=now+2000000
+		publish()
+
+func publish() -> void:
+	if session.is_empty():
+		return
+	var rows:Array=[]
+	for id in admitted:
+		if contexts.has(id):
+			var c=contexts[id]
+			var row:Dictionary=c.summary()
+			row.state="background" if c.status=="ready" and c.completed>0 else "limited" if c.status=="ready" else c.status
+			if row.state=="limited" and row.reason=="":
+				row.reason="device_budget"
+			rows.append(row)
+		else:
+			rows.append({"id":id,"state":"unavailable" if failure.has(id) else "sleeping" if admitted[id]=="sleep" else "limited","reason":failure.get(id,"device_budget")})
+	var path:=runtime.path_join("background-health.tmp")
+	var file:=FileAccess.open(path,FileAccess.WRITE)
+	if file!=null:
+		file.store_string(JSON.stringify({"version":1,"session":session,"active":active,"revision":revision,"rows":rows}))
+		file.close()
+		DirAccess.rename_absolute(path,runtime.path_join("background-health.json"))
+
+func close() -> bool:
+	var ok:=true
+	for c in contexts.values():
+		if c.status=="sleeping" and c.durable:
+			continue
+		ok=c.flush() and ok
+	return ok

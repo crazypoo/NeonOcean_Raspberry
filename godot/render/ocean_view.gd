@@ -54,6 +54,8 @@ var ecology_revision: int=0
 var combat_revision: int=0
 var ecology_poll_timer:=0.0
 var graphics_timer:=0.0
+const BackgroundRuntime=preload("res://core/background_runtime.gd")
+var background_runtime=BackgroundRuntime.new()
 var presentation_revision:=0
 var presentation_aspect:=0
 var presentation_orientation:=0
@@ -177,6 +179,7 @@ func _ready() -> void:
 	interpolate_motion=OS.get_environment("NEONOCEAN_INTERPOLATE")!="0"
 	render_lod.enabled=OS.get_environment("NEONOCEAN_SCALE_RENDER_LOD")=="1"
 	runtime_dir=OS.get_environment("NEONOCEAN_RUNTIME_DIR")
+	background_runtime.start(runtime_dir)
 	if OS.get_environment("NEONOCEAN_QUALITY") in Quality.NAMES:
 		quality.automatic=false
 		quality.tier=Quality.NAMES.find(OS.get_environment("NEONOCEAN_QUALITY"))
@@ -299,6 +302,8 @@ func _process(delta: float) -> void:
 				if Time.get_ticks_usec()-started>=sim_budget_us:
 					break
 			sim_frame_us=Time.get_ticks_usec()-started
+	if not async_sim and sim.world_ready:
+		background_runtime.tick(frame_now,thermal_level==0 and memory_level==0 and accumulator<Simulation.STEP,mini(4000,maxi(0,sim_budget_us-sim_frame_us)))
 	if render_suspended:
 		live_capture.reap_worker()
 		# Simulation, IPC and persistence above remain on the same owner.
@@ -541,7 +546,9 @@ func _exit_tree() -> void:
 		if async_sim:
 			finish_async(true)
 			pipeline.close()
-		if not persistence.flush():
+		var background_saved:=background_runtime.close()
+		var foreground_saved:=persistence.flush()
+		if not foreground_saved or not background_saved:
 			push_warning("Final world save failed")
 			get_tree().quit(1)
 		elif not runtime_dir.is_empty():

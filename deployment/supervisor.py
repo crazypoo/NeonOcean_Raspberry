@@ -13,6 +13,7 @@ from .thermal import Thermal
 from .display_monitor import DisplayMonitor, Handover, session_summary
 from .display_probe import inventory, session_outputs, spi_inventory
 from .display_mode import ModeTransaction
+from .background_admission import BackgroundAdmission
 from services.display_settings import DisplaySettings
 from .memory_pressure import MemoryPressure, read_meminfo
 
@@ -130,7 +131,9 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
         if headless:
             command.append("--headless")
         command.extend(extra)
+        background=BackgroundAdmission(worlds,active_id,env,runtime)
         try:
+            background.acquire()
             engine=subprocess.Popen(command,cwd=repo,env=env)
             if ble:
                 radio=subprocess.Popen([env.get("NEONOCEAN_PYTHON","python3"),"-m","services.bluez_server","--port",env["NEONOCEAN_IPC_PORT"]],cwd=repo,env=env)
@@ -167,6 +170,8 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                 if time.monotonic()>=next_thermal:
                     next_thermal=time.monotonic()+2
                     atomic_json(Path(runtime)/"memory.json",memory.sample())
+                    try: background.publish()
+                    except (OSError,ValueError,sqlite3.Error): pass
                     try:
                         state_display=display.sample()
                         if time.monotonic()>=next_display:
@@ -273,6 +278,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                 except subprocess.TimeoutExpired:
                     radio.kill()
                     radio.wait()
+            background.close()
         if display_restart is not None:
             result=(78 if display_restart else 79) if not result and Path(runtime,"save-ok").exists() else 1
         elif switch_requested:
@@ -300,6 +306,8 @@ def run(ble=False,headless=False,extra=()):
     # One supervisor across all world roots; each engine also holds its old lock.
     with (master/"supervisor.lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        env["NEONOCEAN_LEGACY_SCENE_ROOT"]=env.get("NEONOCEAN_SCENE_ROOT",str(base/"scenes"))
+        env["NEONOCEAN_LEGACY_ECOLOGY_ROOT"]=env.get("NEONOCEAN_ECOLOGY_ROOT",str(base/"ecology"))
         migration_attempted=set()
         env["NEONOCEAN_MANUAL_HEADLESS"]="1" if headless else "0"
         while True:

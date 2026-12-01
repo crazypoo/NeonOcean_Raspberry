@@ -112,9 +112,20 @@ class Worlds:
                 rows.append({"id":key,"config":cfg,"population":len(snap["data"]["world"]["creatures"]) if snap else 0,"savedAt":snap.get("savedAt"),"mode":life.get("mode"),"timeScale":life.get("time_scale"),"state":"active" if key==d["active"] and snap else "paused" if snap else "creating"})
             except (OSError,sqlite3.Error,ValueError,KeyError,TypeError):
                 rows.append({"id":key,"config":row.get("config"),"population":0,"state":"error"})
+        from deployment.background_admission import effective_rows
+        effective=effective_rows(os.getenv("NEONOCEAN_RUNTIME_DIR"),os.getenv("NEONOCEAN_BACKGROUND_SESSION"),d["active"],d["revision"])
         for row in rows:
             policy=d["worlds"][row["id"]].get("backgroundPolicy","sleep")
             row["backgroundV1"]={"version":1,"policy":policy,"state":"foreground" if row["state"]=="active" else "unavailable" if row["state"]=="error" else "creating" if row["state"]=="creating" else "sleeping" if policy=="sleep" else "limited","reason":"validation_required" if row["state"]=="paused" and policy=="continue" else None}
+            live=effective.get(row["id"],{})
+            if row["state"]=="paused" and live:
+                state=live["state"]
+                if policy=="sleep" and state!="sleeping": state="limited"
+                row["backgroundV1"].update(state=state,reason=live.get("reason") or ("device_budget" if state=="limited" else None))
+                for field in ("completedTicks","debtSeconds","pausedSeconds","cpuUs","lifeClock","elapsed","saveErrors"):
+                    import math
+                    n=live.get(field)
+                    if type(n) in (int,float) and math.isfinite(n) and n>=0: row["backgroundV1"][field]=n
             if "name" in d["worlds"][row["id"]]: row["name"]=d["worlds"][row["id"]]["name"]
         archived=[{"id":key,"config":row["config"],"name":row.get("name"),"population":0,"state":"archived"} for key,row in d.get("archived",{}).items()]
         return {"schemaVersion":1,"revision":d["revision"],"activeWorldId":d["active"],"worlds":rows,"pending":d["pending"],"last":d["last"],"limit":LIMIT,"archivedWorlds":archived,"archiveLimit":ARCHIVE_LIMIT,"lastMaintenance":d.get("lastMaintenance")}
@@ -184,6 +195,8 @@ class Worlds:
             elif op=="world_archive":
                 if key in ("legacy",d["active"]) or key not in d["worlds"] or len(archived)>=ARCHIVE_LIMIT:
                     raise ValueError("world archive blocked")
+                from deployment.background_admission import locked_world
+                if locked_world(self.world_root(key)): raise ValueError("world context still owned; stop experimental session first")
                 # Only change manifest membership. No recursive deletion, no DB mutation.
                 row=d["worlds"].pop(key)
                 if not self.snapshot(key): row["archiveIncomplete"]=True
