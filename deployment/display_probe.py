@@ -4,6 +4,8 @@ import hashlib
 import json
 import os
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 def read_bounded(path, limit):
@@ -35,8 +37,73 @@ def inventory(root=Path("/sys/class/drm")):
     return {"version": 1, "source": "linux-drm-sysfs", "session": os.environ.get("XDG_SESSION_TYPE", ""),
             "connectors": records}
 
+def parse_xrandr(text):
+    records=[]
+    current=None
+    for line in text.splitlines():
+        m=re.match(r"^(\S+)\s+(connected|disconnected)\b(.*)$",line)
+        if m:
+            current={"name":m[1],"connected":m[2]=="connected","activeMode":None}
+            records.append(current)
+        elif current and current["connected"]:
+            mode=re.match(r"^\s+(\d{1,5}x\d{1,5})\s+(.+)$",line)
+            if mode and "*" in mode[2]:
+                current["activeMode"]=mode[1]
+    return records
+
+def parse_wlr(text):
+    data=json.loads(text)
+    if not isinstance(data,list): return []
+    records=[]
+    for output in data[:64]:
+        if not isinstance(output,dict) or not isinstance(output.get("name"),str): continue
+        mode=None
+        modes=output.get("modes",[])
+        for entry in modes if isinstance(modes,list) else []:
+            if not isinstance(entry,dict) or entry.get("current") is not True: continue
+            w,h=entry.get("width"),entry.get("height")
+            if type(w) is int and type(h) is int and 0<w<=16384 and 0<h<=16384: mode=f"{w}x{h}"
+        records.append({"name":output["name"],"connected":output.get("enabled") is True,"activeMode":mode})
+    return records
+
+def session_outputs(env=None, runner=subprocess.run):
+    env=dict(os.environ if env is None else env)
+    kind=env.get("XDG_SESSION_TYPE","").lower()
+    if kind=="wayland" and env.get("WAYLAND_DISPLAY"):
+        binary,args,parse="wlr-randr",["--json"],parse_wlr
+    elif kind=="x11" and env.get("DISPLAY"):
+        binary,args,parse="xrandr",["--query"],parse_xrandr
+    else: return {"backend":"unknown","outputs":[],"available":False}
+    if not shutil.which(binary,path=env.get("PATH")):
+        return {"backend":kind,"outputs":[],"available":False}
+    try:
+        result=runner([binary,*args],env=env,capture_output=True,text=True,timeout=1.5,check=True)
+        if len(result.stdout)>262144: raise ValueError("oversized mode inventory")
+        return {"backend":kind,"outputs":parse(result.stdout),"available":True}
+    except (OSError,ValueError,subprocess.SubprocessError):
+        return {"backend":kind,"outputs":[],"available":False}
+
+def spi_inventory(root=Path("/sys/bus/spi/devices"), graphics=Path("/sys/class/graphics")):
+    # Read-only evidence. Generic SPI devices are not assumed to be displays.
+    devices=[]
+    for p in sorted(Path(root).glob("spi*"))[:64]:
+        try:
+            driver=(p/"driver").resolve(strict=True).name
+        except OSError:
+            driver=None
+        devices.append({"device":p.name,"driver":driver})
+    frames=[]
+    for p in sorted(Path(graphics).glob("fb[0-9]*"))[:16]:
+        name=read_bounded(p/"name",128).decode("utf-8","replace").strip()
+        size=read_bounded(p/"virtual_size",64).decode("ascii","replace").strip()
+        frames.append({"device":p.name,"name":name,"virtualSize":size if re.fullmatch(r"\d{1,5},\d{1,5}",size) else None})
+    return {"spiDevices":devices,"framebuffers":frames,"driverChanges":False}
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sysfs", type=Path, default=Path("/sys/class/drm"))
     args = parser.parse_args()
-    print(json.dumps(inventory(args.sysfs), sort_keys=True))
+    result=inventory(args.sysfs)
+    result["sessionOutputs"]=session_outputs()
+    result["spi"]=spi_inventory()
+    print(json.dumps(result, sort_keys=True))

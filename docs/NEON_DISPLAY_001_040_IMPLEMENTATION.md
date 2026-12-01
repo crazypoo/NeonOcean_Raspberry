@@ -17,3 +17,5 @@ Passive connector debounce sampled by supervisor; missing DRM inventory means un
 
 ## Batch 3: presentation V2
 Owner-only LAN settings `display-v2` (8-byte SET, 10-byte status), independent revision and durable pending/previous configuration. Supervisor rolls back after 20 seconds without matching renderer heartbeat. Applies only aquarium presentation: fit/expand (bounded area), clockwise/counterclockwise rotation, not OS HDMI mode. Renderer uses centered uniform transform and fills extension with scene color; touch follows Node2D inverse transform. V1 settings unchanged. No physical mode, DRM master, SPI driver or actual headless process handover implemented. Hardware and compiled integration gates remain open.
+
+Read-only local CLI now includes X11 xrandr / Wayland wlr-randr active mode parsing and SPI/framebuffer inventory. No compositor configuration or SPI installation attempted; unavailable tools return unavailable. Session probes are operator-invoked, not a renderer/CI hotplug guarantee.
