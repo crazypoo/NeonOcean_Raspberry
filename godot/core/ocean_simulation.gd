@@ -1234,7 +1234,7 @@ func tick(dt: float = STEP) -> void:
 	exact_neighbors_used=false
 	elapsed += dt
 	ecology.sync_region(self)
-	# Explicit reference-only experiment; native/async/background ownership stays unchanged.
+	# Default-on per-world snapshot; native writes still use their owner.
 	if micro_runtime.enabled:
 		micro_runtime.begin_tick(self)
 	for food in foods:
@@ -1704,10 +1704,29 @@ func tick(dt: float = STEP) -> void:
 		var motion_flags: int=int(anchored)|int(migratory)<<1|int(fleeing)<<2
 		var integrated_ok:=false
 		var resident_committed:=false
+		var micro_collision: bool = micro_runtime.enabled and not anchored and not air_due and c.action!="nursery" and ecology.environment_enabled and life.mode!="view"
+		var effective_current: Vector2 = micro_runtime.movement_current(self,p,current) if micro_collision else current
+		var opening_position: Vector2 = p
 		if resident_motion_enabled and vitals_kernel!=null:
 			if compact_integration:
 				native_scalar_calls+=1
-				var committed:Vector4=vitals_kernel.resident_integrate(str(c.uuid),Vector4(p.x,p.y,v.x,v.y),desired,current,speed,local_dt,bounds,Vector2(low,high),motion_flags)
+				var committed: Vector4
+				if micro_collision and vitals_kernel.has_method("resident_integrate_checked"):
+					var proposed: Vector4 = native_motion.kernel.integrate_compact(p,v,desired,effective_current,speed,local_dt,bounds,Vector2(low,high),motion_flags)
+					var endpoint: Vector2 = Vector2(proposed.x,proposed.y)
+					var blocked: bool = proposed.is_finite() and absf(endpoint.x-p.x)<SIZE.x and not micro_runtime.allow_motion(p,endpoint,c)
+					committed=vitals_kernel.resident_integrate_checked(str(c.uuid),Vector4(p.x,p.y,v.x,v.y),desired,effective_current,speed,local_dt,bounds,Vector2(low,high),motion_flags,blocked)
+				else:
+					# Old native binaries retain ownership; no mirror-only correction.
+					# Preview can stop a blocked movement with the existing owner call.
+					var old_flags: int = motion_flags
+					if micro_collision:
+						var proposed: Vector4 = native_motion.kernel.integrate_compact(p,v,desired,effective_current,speed,local_dt,bounds,Vector2(low,high),motion_flags)
+						var endpoint: Vector2 = Vector2(proposed.x,proposed.y)
+						if proposed.is_finite() and absf(endpoint.x-p.x)<SIZE.x and not micro_runtime.allow_motion(p,endpoint,c):
+							old_flags|=1
+						micro_runtime.collision_backend="native_legacy_stop"
+					committed=vitals_kernel.resident_integrate(str(c.uuid),Vector4(p.x,p.y,v.x,v.y),desired,effective_current,speed,local_dt,bounds,Vector2(low,high),old_flags)
 				if committed.is_finite():
 					p=Vector2(committed.x,committed.y)
 					v=Vector2(committed.z,committed.w)
@@ -1719,7 +1738,7 @@ func tick(dt: float = STEP) -> void:
 				resident_motion_enabled=false
 		if not integrated_ok and compact_integration:
 			native_scalar_calls+=1
-			var result: Vector4=native_motion.kernel.integrate_compact(p,v,desired,current,speed,local_dt,bounds,Vector2(low,high),motion_flags)
+			var result: Vector4=native_motion.kernel.integrate_compact(p,v,desired,effective_current,speed,local_dt,bounds,Vector2(low,high),motion_flags)
 			if result.is_finite():
 				p=Vector2(result.x,result.y)
 				v=Vector2(result.z,result.w)
@@ -1727,7 +1746,7 @@ func tick(dt: float = STEP) -> void:
 		elif not integrated_ok and extended_backend and (migratory or bounds==Vector2(12,1268)):
 			# Legacy API 3 uses hard-coded horizontal bounds.
 			native_scalar_calls+=1
-			var integrated: PackedVector2Array=native_motion.kernel.integrate(p,v,desired,current,speed,local_dt,low,high,motion_flags)
+			var integrated: PackedVector2Array=native_motion.kernel.integrate(p,v,desired,effective_current,speed,local_dt,low,high,motion_flags)
 			if integrated.size()==2 and integrated[0].is_finite() and integrated[1].is_finite():
 				p=integrated[0]
 				v=integrated[1]
@@ -1743,7 +1762,7 @@ func tick(dt: float = STEP) -> void:
 			elif p.y > high:
 				desired.y -= (p.y - high) * 2.0
 			if not anchored:
-				desired += micro_runtime.movement_current(self,p,current) if micro_runtime.enabled and not air_due and c.action!="nursery" else current
+				desired += effective_current
 			if anchored:
 				desired = Vector2.ZERO
 				v = Vector2.ZERO
@@ -1754,11 +1773,11 @@ func tick(dt: float = STEP) -> void:
 			else:
 				p.x = clampf(p.x, bounds.x, bounds.y)
 			p.y = clampf(p.y, low, high)
-		# Only the script reference integrator may apply this experimental correction.
-		if micro_runtime.enabled and not resident_committed and not integrated_ok and not anchored and not air_due and c.action!="nursery" and ecology.environment_enabled and life.mode!="view":
-			var previous_position: Vector2 = positions[index]
-			if absf(p.x-previous_position.x)<SIZE.x and not micro_runtime.allow_motion(previous_position,p,c):
-				p=previous_position
+		# Nonresident compact/legacy/reference integrators are pure calculations.
+		# Native resident transactions are fenced before their single commit above.
+		if micro_collision and not resident_committed:
+			if absf(p.x-opening_position.x)<SIZE.x and not micro_runtime.allow_motion(opening_position,p,c):
+				p=opening_position
 				v=Vector2.ZERO
 		if ecology.habitat.active() and ecology.environment_enabled and life.mode!="view":
 			var ice_limit:float=ecology.habitat.ice_collision_y(c,p)

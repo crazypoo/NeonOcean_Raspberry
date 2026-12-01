@@ -11,7 +11,8 @@ func check(ok: bool,label: String) -> void:
 
 func _initialize() -> void:
 	OS.set_environment("NEONOCEAN_NATIVE","0")
-	OS.set_environment("NEONOCEAN_MICRO_REFERENCE","1")
+	OS.unset_environment("NEONOCEAN_MICRO_REFERENCE")
+	OS.unset_environment("NEONOCEAN_MICRO")
 	OS.set_environment("NEONOCEAN_ASYNC_SIM","0")
 	OS.set_environment("NEONOCEAN_BACKGROUND_EXPERIMENT","0")
 	var column = Column.new()
@@ -31,14 +32,14 @@ func _initialize() -> void:
 	check(sim.setup(42),"reference setup")
 	var scenes = Scene.new()
 	scenes.start(sim)
-	check(sim.micro_runtime.enabled,"explicit reference activation")
+	check(sim.micro_runtime.enabled,"default reference activation")
 	sim.tick()
 	var stats: Dictionary = sim.micro_runtime.stats()
 	check(bool(stats.frameValid) and int(stats.fields)<=int(stats.fieldLimit),"bounded live tick field")
 	check(int(stats.perception.used)<=int(stats.perception.limit),"bounded live tick perception")
-	OS.set_environment("NEONOCEAN_MICRO_REFERENCE","0")
+	OS.set_environment("NEONOCEAN_MICRO","0")
 	sim.micro_runtime.configure(scenes)
-	check(not sim.micro_runtime.enabled,"default closed")
+	check(not sim.micro_runtime.enabled,"explicit diagnostic opt-out")
 	if failures==0:
 		print("MICRO reference integration: PASS")
 	quit(0 if failures==0 else 1)

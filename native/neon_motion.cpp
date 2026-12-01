@@ -74,6 +74,7 @@ protected:
         ClassDB::bind_method(D_METHOD("recycling_batch","stocks","factor"),&NeonMotionKernel::recycling_batch);
         ClassDB::bind_method(D_METHOD("remaining_batch","rows","seconds"),&NeonMotionKernel::remaining_batch);
         ClassDB::bind_method(D_METHOD("resident_integrate","id","expected","desired","current","speed","dt","x_bounds","y_bounds","flags"),&NeonMotionKernel::resident_integrate);
+        ClassDB::bind_method(D_METHOD("resident_integrate_checked","id","expected","desired","current","speed","dt","x_bounds","y_bounds","flags","blocked"),&NeonMotionKernel::resident_integrate_checked);
         ClassDB::bind_method(D_METHOD("resident_ice","id","expected","limit"),&NeonMotionKernel::resident_ice);
         ClassDB::bind_method(D_METHOD("phys_set","id","field","expected","next"),&NeonMotionKernel::phys_set);
         ClassDB::bind_method(D_METHOD("phys_clear"),&NeonMotionKernel::phys_clear);
@@ -129,6 +130,7 @@ protected:
         ClassDB::bind_method(D_METHOD("world_checkpoint","ids"),&NeonMotionKernel::world_checkpoint);
         ClassDB::bind_method(D_METHOD("water_sync","total","rows"),&NeonMotionKernel::water_sync);
         ClassDB::bind_method(D_METHOD("water_mix","rate"),&NeonMotionKernel::water_mix);
+        ClassDB::bind_method(D_METHOD("water_advect","velocity","dt"),&NeonMotionKernel::water_advect);
         ClassDB::bind_method(D_METHOD("water_transfer","expected","layer","amount","deposit","external","ledger"),&NeonMotionKernel::water_transfer);
         ClassDB::bind_method(D_METHOD("material_sync","rows"),&NeonMotionKernel::material_sync);
         ClassDB::bind_method(D_METHOD("digest_water_commit","id","opening","ledger","target","nutrients","layer"),&NeonMotionKernel::digest_water_commit);
@@ -324,6 +326,16 @@ public:
         if(!vitals.motion_read(uid,opening,actual))return invalid_motion();
         auto result=integrate_compact(Vector2(actual[0],actual[1]),Vector2(actual[2],actual[3]),desired,current,speed,dt,xb,yb,flags);
         if(!result.is_finite()||!vitals.motion_commit(uid,opening,motion_row(result)))return invalid_motion();
+        return result;
+    }
+    Vector4 resident_integrate_checked(const String &id,Vector4 expected,Vector2 desired,Vector2 current,double speed,double dt,Vector2 xb,Vector2 yb,int flags,bool blocked){
+        auto uid=native_id(id);auto opening=motion_row(expected);
+        neon::VitalState::Row actual{};
+        if(!vitals.motion_read(uid,opening,actual))return invalid_motion();
+        auto result=integrate_compact(Vector2(actual[0],actual[1]),Vector2(actual[2],actual[3]),desired,current,speed,dt,xb,yb,flags);
+        if(!result.is_finite())return invalid_motion();
+        if(blocked)result=Vector4(actual[0],actual[1],0,0);
+        if(!vitals.motion_commit(uid,opening,motion_row(result)))return invalid_motion();
         return result;
     }
     Vector4 resident_ice(const String &id,Vector4 expected,double limit){
@@ -1270,6 +1282,11 @@ public:
         neon::NativeWorldState::NumericFence mutation(state_owner);
         
         PackedFloat64Array out;if(!water.mix(rate))return out;
+        out.resize(water.count);std::copy_n(water.mass.begin(),water.count,out.ptrw());return out;
+    }
+    PackedFloat64Array water_advect(double velocity,double dt){
+        neon::NativeWorldState::NumericFence mutation(state_owner);
+        PackedFloat64Array out;if(!water.advect(velocity,dt))return out;
         out.resize(water.count);std::copy_n(water.mass.begin(),water.count,out.ptrw());return out;
     }
     PackedFloat64Array water_transfer(double expected,int layer,double amount,bool deposit,bool external,const PackedFloat64Array &ledger){

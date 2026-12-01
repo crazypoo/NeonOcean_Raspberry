@@ -32,6 +32,23 @@ struct WaterState {
         }
         mass=next;return true;
     }
+    // Adjacent simultaneous advection of the canonical pool, closed boundaries.
+    bool advect(double velocity,double dt){
+        if(!ready||!std::isfinite(velocity)||!std::isfinite(dt)||dt<0)return false;
+        const double f=std::clamp(std::abs(velocity)*dt/240.0,0.0,0.1);
+        if(!std::isfinite(f))return false;
+        auto next=mass;
+        double before=0,after=0;
+        for(int i=0;i<count;++i){if(!std::isfinite(mass[i])||mass[i]<0)return false;before+=mass[i];}
+        for(int i=0;i+1<count;++i){
+            const int from=velocity>=0?i:i+1,to=velocity>=0?i+1:i;
+            const double flux=mass[from]*f;
+            next[from]-=flux;next[to]+=flux;
+        }
+        for(int i=0;i<count;++i){if(!std::isfinite(next[i])||next[i]<0)return false;after+=next[i];}
+        if(std::abs(after-before)>1e-7*std::max(1.0,before))return false;
+        mass=next;return true;
+    }
     bool transfer(MaterialState &ledger,double expected,int index,double requested,bool deposit,bool external,const double *opening,double &applied){
         if(!ready||!ledger.ready||total!=expected||!std::isfinite(requested)||requested<0||index< -1||index>=count||(count>0&&index<0))return false;
         for(int i=0;i<17;++i)if(ledger.values[i]!=opening[i])return false;

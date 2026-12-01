@@ -93,6 +93,21 @@ func mix(rate:float=0.025) -> void:
 # Experimental vertical advection of the existing canonical dissolved index.
 # Simultaneous adjacent fluxes; no new pool, no open-boundary import/export.
 # Native-owned columns must use their existing kernel; never mutate the mirror.
+func advect(vertical_flow: float, dt: float) -> Dictionary:
+	if native_kernel==null:
+		return reference_advect(vertical_flow,dt)
+	if not native_kernel.has_method("water_advect"):
+		return {"ok":false,"reason":"native_upgrade_required"}
+	if not is_finite(vertical_flow) or not is_finite(dt) or dt<0.0:
+		return {"ok":false,"reason":"invalid_input"}
+	var before: float = total()
+	var result: PackedFloat64Array = native_kernel.water_advect(vertical_flow,dt)
+	if result.size()!=rows.size():
+		return {"ok":false,"reason":"native_rejected"}
+	for i in range(rows.size()):
+		rows[i].nutrients=result[i]
+	return {"ok":true,"backend":"native","before":before,"after":total(),"closedBoundary":true}
+
 func reference_advect(vertical_flow: float, dt: float) -> Dictionary:
 	if native_kernel!=null or not is_finite(vertical_flow) or not is_finite(dt) or dt<0.0 or rows.size()>3:
 		return {"ok":false}

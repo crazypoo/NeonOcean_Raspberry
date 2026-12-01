@@ -1,5 +1,5 @@
 extends RefCounted
-## Experimental reference-only integration. No native state or persistent writes.
+## Development default-on microhabitat decisions; native transactions remain authoritative.
 const Micro = preload("res://core/microhabitat_v1.gd")
 const Sense = preload("res://core/micro_perception.gd")
 const Decisions = preload("res://core/micro_decisions.gd")
@@ -22,6 +22,8 @@ var _valid_frame: bool = false
 var _background: Color = Color("#02070c")
 var _seed: int = 0
 var _goal_count: int = 0
+var collision_backend: String = "inactive"
+var _field_spacing: float = 80.0
 var transport_receipt: Dictionary = {}
 
 func clear() -> void:
@@ -37,10 +39,9 @@ func clear() -> void:
 	_sense=Sense.new()
 
 func configure(scenes) -> void:
-	var sim = scenes.sim
-	# This opt-in only operates on a disposable script-reference session.
-	# Refuse native, parallel/background and asynchronous execution.
-	if OS.get_environment("NEONOCEAN_MICRO_REFERENCE")!="1" or OS.get_environment("NEONOCEAN_NATIVE")!="0" or OS.get_environment("NEONOCEAN_ASYNC_SIM")=="1" or OS.get_environment("NEONOCEAN_BACKGROUND_EXPERIMENT")=="1" or sim.native_motion.active() or sim.parallel_neighbors:
+	# Scene refresh runs at the existing simulation ownership boundary.
+	# Default on for development; explicit 0 remains a diagnostic control.
+	if OS.get_environment("NEONOCEAN_MICRO")=="0" or OS.get_environment("NEONOCEAN_MICRO_REFERENCE")=="0":
 		if enabled:
 			clear()
 		return
@@ -61,12 +62,15 @@ static func radius(c: Dictionary) -> float:
 
 func begin_tick(sim) -> void:
 	_valid_frame=false
-	if not enabled or sim.native_motion.active() or sim.parallel_neighbors:
+	if not enabled:
 		return
 	_tick=int(sim.decision_tick)
 	_seed=int(sim.rng.seed)
 	_pair_remaining=PAIR_BUDGET
 	_goal_count=0
+	# Previous fixed-step CPU cost determines read resolution only.
+	_field_spacing=160.0 if int(sim.tick_us)>28000 else 80.0
+	collision_backend="native" if sim.native_motion.active() else "reference"
 	_field.clear()
 	_bed_cells=sim.ecology.habitat.bed.cells
 	_occupancy.clear()
@@ -103,7 +107,7 @@ func field(sim,p: Vector2) -> Dictionary:
 		return {}
 	# Spatial LOD affects read sampling only. Never steps or redistributes mass.
 	# Fine samples near the visible aquarium, coarse samples in hidden margins.
-	var spacing: float = 80.0 if p.x>=0.0 and p.x<=1280.0 else 160.0
+	var spacing: float = _field_spacing if p.x>=0.0 and p.x<=1280.0 else 160.0
 	var key: Vector3i = Vector3i(floori(p.x/spacing),floori(p.y/spacing),int(spacing))
 	if _field.has(key):
 		return _field[key]
@@ -205,4 +209,4 @@ func movement_current(sim,p: Vector2,canonical: Vector2) -> Vector2:
 	return sample.current if not sample.is_empty() else canonical
 
 func stats() -> Dictionary:
-	return {"transport":transport_receipt.duplicate(true),"enabled":enabled,"frameValid":_valid_frame,"fields":_field.size(),"fieldLimit":MAX_FIELD_SAMPLES,"pairChecks":PAIR_BUDGET-_pair_remaining,"goals":_goal_count,"perception":_sense.stats()}
+	return {"transport":transport_receipt.duplicate(true),"collisionBackend":collision_backend,"fieldSpacing":_field_spacing,"enabled":enabled,"frameValid":_valid_frame,"fields":_field.size(),"fieldLimit":MAX_FIELD_SAMPLES,"pairChecks":PAIR_BUDGET-_pair_remaining,"goals":_goal_count,"perception":_sense.stats()}

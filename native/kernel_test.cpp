@@ -323,6 +323,14 @@ int main(){
   assert(water_native.transfer(water_ledger,12,0,100,true,false,water_open.data(),transferred));
   assert(transferred==100&&std::abs(water_native.total-13.4)<1e-12&&std::abs(water_native.mass[0]-5.4)<1e-12&&water_ledger.values[7]==100);
   assert(!water_native.transfer(water_ledger,12,0,100,true,false,water_open.data(),transferred));
+  const auto advect_open=water_native.mass;
+  const double advect_total=water_native.total;
+  assert(water_native.advect(20,1)&&water_native.mass[0]<advect_open[0]);
+  assert(water_native.advect(-20,1));
+  for(int i=0;i<1000;++i)assert(water_native.advect(i%2?20:-20,0.1));
+  assert(std::abs(water_native.mass[0]+water_native.mass[1]-advect_total)<1e-10&&water_native.total==advect_total);
+  const auto advect_before_invalid=water_native.mass;
+  assert(!water_native.advect(20,-1)&&water_native.mass==advect_before_invalid);
   const double total_before_mix=water_native.total;
   assert(water_native.mix(0.05)&&std::abs(water_native.mass[0]+water_native.mass[1]-total_before_mix)<1e-12);
   assert(water_native.transfer(water_ledger,total_before_mix,0,1e6,false,true,water_ledger.values.data(),transferred));
