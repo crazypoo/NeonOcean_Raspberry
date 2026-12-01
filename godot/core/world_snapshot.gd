@@ -338,6 +338,7 @@ static func adopt(sim,candidate) -> void:
 	sim.habitat_policy=candidate.habitat_policy
 	sim.bootstrap_config=candidate.bootstrap_config
 	sim.world_ready=candidate.world_ready
+	sim.lifecycle_fault=false
 	# Force decision/cache rebuild after a state replacement.
 	sim.previous_signature.clear()
 	sim.decision_ids.clear()

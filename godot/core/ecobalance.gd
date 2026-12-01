@@ -1523,7 +1523,7 @@ func resource_birth_room(sim,c:Dictionary,room:int) -> int:
 	var per_child:=maxf(4.0,sqrt(biomass(c))*4.0)
 	return mini(room,int(floor(surplus/per_child)))
 
-func regional_birth_room(sim,c:Dictionary,room:int) -> int:
+func regional_birth_room(sim,c:Dictionary,room:int,reservation_credit:int=0) -> int:
 	if sim.life.mode!="natural":
 		return room
 	room=resource_birth_room(sim,c,room)
@@ -1541,7 +1541,7 @@ func regional_birth_room(sim,c:Dictionary,room:int) -> int:
 		var members:Array=FoodWeb.REGIONS.get(config.get("biomeId",""),[])
 		if not members.has(c.spec.id) and (FoodWeb.DIET.has(c.spec.id) or not c.spec.has("trophic") or not FoodWeb.region_spec(str(config.get("biomeId","")),c.spec)):
 			return 0
-		var strict_occupied:int=sim.creatures.size()+sim.life.reserved_count()
+		var strict_occupied:int=sim.creatures.size()+sim.life.reserved_count()-reservation_credit
 		return 0 if strict_occupied>=95 and int(profile(c)[2])<=2 else room
 	# Fantasy admission is not permission to breed outside a viable habitat.
 	if not sim.ecology.runtime_region_spec(c.spec) or not sim.ecology.habitat.can_reside(c.spec):
@@ -1554,7 +1554,7 @@ func regional_birth_room(sim,c:Dictionary,room:int) -> int:
 		return 0
 	# Preserve original strict capacity policy; mixed worlds share existing
 	# bounded stock pools and count reservations, without creating extra food.
-	var occupied:int=sim.creatures.size()+sim.life.reserved_count()
+	var occupied:int=sim.creatures.size()+sim.life.reserved_count()-reservation_credit
 	if occupied>=95 and int(profile(c)[2])<=2:
 		return 0
 	return room

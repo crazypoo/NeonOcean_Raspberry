@@ -411,6 +411,8 @@ func step(sim, dt: float = STEP) -> void:
 		plan_guards(sim,live)
 		combat.resolve(sim,live,self)
 		resolve_hunts(sim,live)
+		if sim.lifecycle_fault:
+			return
 	else:
 		guard_targets.clear()
 	combat_step_us+=Time.get_ticks_usec()-combat_started
@@ -617,10 +619,12 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 		sim.life.emit(sim,"creature.eco.capture",predator,"Team!" if members.size()>1 else "Chomp!",{"target":prey.uuid,"cooperative":members.size()>1,"predatorSpecies":predator.spec.id,"preySpecies":prey.spec.id,"edgeKind":FoodWeb.edge_kind(predator.spec,prey.spec)})
 		sim.life.emit(sim,"creature.eco.injury",prey,"Ouch!")
 		if lethal and float(prey.health)<=0.0:
-			sim.life.record_death(sim,prey,"predation",captured_mass)
-			dead.append(prey.uuid)
-			abundance[prey.spec.id]=maxi(0,int(abundance.get(prey.spec.id,1))-1)
-			live.erase(prey.uuid)
+			if sim.life.record_death(sim,prey,"predation",captured_mass):
+				dead.append(prey.uuid)
+				abundance[prey.spec.id]=maxi(0,int(abundance.get(prey.spec.id,1))-1)
+				live.erase(prey.uuid)
+			else:
+				break
 		# Others cannot attack this same target until next step.
 		for other_id in hunt_targets.keys():
 			if hunt_targets[other_id]==prey.uuid:

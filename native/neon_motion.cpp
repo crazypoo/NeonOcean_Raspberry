@@ -145,6 +145,7 @@ protected:
         ClassDB::bind_method(D_METHOD("resident_restore","schema","ids","rows","slots"),&NeonMotionKernel::resident_restore);
         ClassDB::bind_method(D_METHOD("resident_clear"),&NeonMotionKernel::resident_clear);
         ClassDB::bind_method(D_METHOD("scale_kernel_capacity"),&NeonMotionKernel::scale_kernel_capacity);
+        ClassDB::bind_method(D_METHOD("scale_reserve","domain","row","previous"),&NeonMotionKernel::scale_reserve);
         ClassDB::bind_method(D_METHOD("age_batch","rows","biological_seconds"),&NeonMotionKernel::age_batch);
         ClassDB::bind_method(D_METHOD("desired_batch","shapes","speeds","phases","dirs","now"),&NeonMotionKernel::desired_batch);
         ClassDB::bind_method(D_METHOD("neighbor_exact_batch","positions","velocities","shapes","species","flags","previous","offsets","entries"),&NeonMotionKernel::neighbor_exact_batch);
@@ -443,7 +444,7 @@ public:
             if(graph_fault||!UtilityFunctions::is_same(graph_views["lineage"],lineage)||!UtilityFunctions::is_same(graph_views["events"],events)||!graph_verify())return PackedFloat64Array();
             lineage=graph_roots["lineage"];events=graph_roots["events"];
         }
-        if(!graph.has("lineage")||!graph.has("events")||lineage.size()>=4096||lineage.has(child)||String(row.get("uuid",String()))!=child||!row.has("parents")||!row.has("children")||!graph_event_valid(events,event,child,int64_t(graph.get("sequence",-1)),true))return PackedFloat64Array();
+        if(!graph.has("lineage")||!graph.has("events")||lineage.size()>=neon::lineage_capacity||lineage.has(child)||String(row.get("uuid",String()))!=child||!row.has("parents")||!row.has("children")||!graph_event_valid(events,event,child,int64_t(graph.get("sequence",-1)),true))return PackedFloat64Array();
         Array parents=row["parents"];
         Array children=row["children"];
         if(parents.is_empty()||!children.is_empty()||parents.size()>2)return PackedFloat64Array();
@@ -458,8 +459,12 @@ public:
             Variant raw=reservation.get("count",Variant());
             if(!found||(raw.get_type()!=Variant::INT&&raw.get_type()!=Variant::FLOAT))return PackedFloat64Array();
             const double amount=raw;
-            if(!std::isfinite(amount)||amount<1||amount>100||std::floor(amount)!=amount||reservation.get("parents",Variant())!=Variant(parents)||reservation.get("generation",Variant())!=row.get("generation",Variant()))return PackedFloat64Array();
+            if(!std::isfinite(amount)||amount<1||amount>neon::release_residents||std::floor(amount)!=amount||reservation.get("parents",Variant())!=Variant(parents)||reservation.get("generation",Variant())!=row.get("generation",Variant()))return PackedFloat64Array();
             count=int64_t(amount);
+        }
+        if(graph_ready){
+            const auto total=reservation_total(Array(graph_roots["pairs"]),Array(graph_roots["broods"]));
+            if(total<0||!reservation_fits(total-(count>0?1:0),1))return PackedFloat64Array();
         }
         Dictionary staged;
         for(int i=0;i<parents.size();++i){
@@ -814,6 +819,70 @@ public:
         }
         return false;
     }
+    static int64_t reservation_count(const Variant &value){
+        if(value.get_type()!=Variant::DICTIONARY)return -1;
+        Dictionary row=value;Variant raw=row.get("count",Variant());
+        if(raw.get_type()!=Variant::INT&&raw.get_type()!=Variant::FLOAT)return -1;
+        const double n=raw;
+        if(!std::isfinite(n)||n<0||n>neon::release_residents||std::floor(n)!=n)return -1;
+        return int64_t(n);
+    }
+    static int64_t reservation_total(const Array &pairs,const Array &broods){
+        int64_t n=0;
+        for(const Array *rows:{&pairs,&broods})for(int i=0;i<rows->size();++i){
+            const auto count=reservation_count((*rows)[i]);
+            if(count<0)return -1;
+            n+=count;
+            if(n>neon::release_residents)return -1;
+        }
+        return n;
+    }
+    bool reservation_fits(int64_t total,int new_members=0)const{
+        if(!identities.members_ready||total<0)return false;
+        Dictionary lineage=graph_roots["lineage"];
+        return neon::scale_admits(int64_t(identities.members.size()),total,int64_t(lineage.size()),new_members);
+    }
+    bool scale_reserve(const String &domain,const Dictionary &row,const Dictionary &previous){
+        if(!graph_ready||graph_fault||(domain!="pairs"&&domain!="broods")||!graph_verify())return false;
+        Array pairs=graph_roots["pairs"],broods=graph_roots["broods"];
+        Array pv=graph_views["pairs"],bv=graph_views["broods"];
+        const auto total=reservation_total(pairs,broods),count=reservation_count(row);
+        if(total<0||count<=0||!identities.members_ready)return false;
+        if(domain=="pairs"){
+            const auto a=native_id(String(row.get("a",String()))),b=native_id(String(row.get("b",String())));
+            if(a==b||!identities.members.count(a)||!identities.members.count(b))return false;
+        }else{
+            Variant raw=row.get("parents",Variant());
+            if(raw.get_type()!=Variant::ARRAY)return false;
+            Array parents=raw;
+            if(parents.size()<1||parents.size()>2)return false;
+            std::set<std::string> seen;
+            for(int i=0;i<parents.size();++i){
+                if(Variant(parents[i]).get_type()!=Variant::STRING)return false;
+                auto id=native_id(String(parents[i]));
+                if(!identities.members.count(id)||!seen.insert(id).second)return false;
+            }
+        }
+        int index=-1;int64_t credit=0;
+        if(!previous.is_empty()){
+            if(domain!="broods")return false;
+            for(int i=0;i<pv.size();++i)if(UtilityFunctions::is_same(pv[i],previous)){index=i;break;}
+            if(index<0)return false;
+            credit=reservation_count(pairs[index]);
+            Dictionary pair=pairs[index];
+            Variant raw=row.get("parents",Variant());
+            if(raw.get_type()!=Variant::ARRAY)return false;
+            Array parents=raw;
+            if(parents.size()!=2||parents[0]!=pair.get("a",Variant())||parents[1]!=pair.get("b",Variant())||credit<count)return false;
+        }
+        if(!reservation_fits(total-credit+count))return false;
+        Dictionary owner=row.duplicate(true),view=row.duplicate(true);
+        if(index>=0){pairs.remove_at(index);pv.remove_at(index);}
+        if(domain=="pairs"){pairs.append(owner);pv.append(view);}
+        else{broods.append(owner);bv.append(view);}
+        state_owner.journal.mark(neon::WorldJournal::Graph,domain=="pairs"?4u:(index>=0?12u:8u));
+        return true;
+    }
     bool graph_mutate(const String &domain,const Variant &container,int operation,const Variant &key,const Variant &value){
         const int slot=graph_domain(domain);Variant canonical;
         // A public immutable snapshot is never an authorized writer handle.
@@ -822,6 +891,28 @@ public:
         if(container.get_type()==Variant::ARRAY&&Array(container).is_read_only())return false;
         if(graph_ready&&graph_roots.has("bed")&&domain=="ventReagents")return false;
         if(!graph_ready||graph_fault||slot<0||!graph_roots.has(domain)||!graph_target(graph_views[domain],graph_roots[domain],container,canonical)){if(graph_ready)graph_fault=true;return false;}
+        if(domain=="pairs"||domain=="broods"){
+            Array pairs=graph_roots["pairs"],broods=graph_roots["broods"];
+            const auto total=reservation_total(pairs,broods);
+            if(total<0)return false;
+            if(operation==2||operation==5){
+                int64_t next=total;
+                if(operation==2){
+                    const auto count=reservation_count(value);if(count<=0)return false;next+=count;
+                }else{
+                    if(value.get_type()!=Variant::ARRAY)return false;
+                    Array proposed=value;
+                    next=domain=="pairs"?reservation_total(proposed,broods):reservation_total(pairs,proposed);
+                }
+                if(next<0||(next>total&&!reservation_fits(next)))return false;
+            }
+            if(operation==0&&key==String("count")){
+                Dictionary row=canonical;
+                Dictionary proposed=row.duplicate(true);proposed["count"]=value;
+                const auto before=reservation_count(row),after=reservation_count(proposed);
+                if(before<0||after<0||(after>before&&!reservation_fits(total-before+after)))return false;
+            }
+        }
         if(container.get_type()==Variant::DICTIONARY&&canonical.get_type()==Variant::DICTIONARY){
             Dictionary v=container,o=canonical;
             if(operation==0||operation==1){

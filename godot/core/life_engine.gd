@@ -659,6 +659,44 @@ func commit_registration(c:Dictionary,graph_committed:bool=false) -> void:
 		if c.genome.mutated:
 			mutations += 1
 
+func owns_reservation(row:Dictionary) -> bool:
+	for brood in _broods:
+		if is_same(brood,row):
+			return true
+	return false
+
+# A courtship reservation is credited only during its own synchronous transfer.
+func _reserve(sim,domain:String,row:Dictionary,previous:Dictionary={}) -> bool:
+	var count:int=int(row.get("count",0))
+	var credit:int=0
+	if not previous.is_empty():
+		if domain!="broods":
+			return false
+		var found:=false
+		for pair in _pairs:
+			if is_same(pair,previous):
+				found=true
+				break
+		if not found:
+			return false
+		credit=int(previous.count)
+		if count>credit:
+			return false
+	if count<=0 or count>available(sim)+credit:
+		return false
+	if not previous.is_empty() and row.get("parents",[])!=[previous.a,previous.b]:
+		return false
+	if graph_kernel!=null and graph_kernel.has_method("scale_reserve") and graph_kernel.graph_active():
+		return graph_kernel.scale_reserve(domain,row,previous)
+	# Compatibility backend: same sole simulation writer; no callbacks between
+	# releasing the exact old reservation and publishing the new one.
+	if not previous.is_empty():
+		Graph.remove(graph_kernel,"pairs",_pairs,previous)
+	var target:Array=_pairs if domain=="pairs" else _broods
+	var before:=target.size()
+	Graph.append(graph_kernel,domain,target,row)
+	return target.size()==before+1
+
 func reserved_count() -> int:
 	var n := 0
 	for brood in _broods:
@@ -864,9 +902,11 @@ func tick(sim, dt: float) -> void:
 		else:
 			break
 
-func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0) -> void:
-	if _lineage.has(c.uuid) and _lineage[c.uuid].death_at!=null:
-		return
+func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0) -> bool:
+	if not _lineage.has(c.uuid):
+		return false
+	if _lineage[c.uuid].death_at!=null:
+		return true
 	var row:Dictionary=_lineage[c.uuid].duplicate(true)
 	row.death_at=clock
 	row.death_cause=cause
@@ -877,9 +917,14 @@ func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0) -> 
 	var event:=prepare_event("creature.life.death",c,"RIP",{"cause":cause})
 	var body:=maxf(0.0,Balance.structural_mass(c)-clampf(captured_mass,0.0,Balance.structural_mass(c))) if mode=="natural" else 0.0
 	var full:bool=sim.ecology.balance.native_death_graph(sim,c,body,mode!="natural",row,event)
+	if not full and graph_kernel!=null and graph_kernel.has_method("scale_reserve") and graph_kernel.graph_active():
+		# Do not fall through to a second settlement after a native refusal.
+		# A predation debit may already exist; fence further ticks and saves.
+		sim.lifecycle_fault=true
+		push_error("native death transaction rejected; world fenced")
+		return false
 	if not full and graph_kernel!=null and graph_kernel.has_method("graph_faulted") and graph_kernel.graph_faulted():
-		push_error("native death graph transaction rejected")
-		return
+		return false
 	deaths+=1
 	sim.ecology.balance.body_shadow.add("deaths",Balance.structural_mass(c))
 	if full:
@@ -889,7 +934,7 @@ func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0) -> 
 		else:
 			sim.ecology.balance.body_shadow.add("explicitDeathExport",Balance.structural_mass(c))
 		publish_event(sim,event,true)
-		return
+		return true
 	Graph.put(graph_kernel,"lineage",_lineage,c.uuid,row)
 	var native_reserves:float=sim.ecology.balance.native_death_remove(sim,c,body,mode!="natural")
 	if native_reserves<0.0:
@@ -912,6 +957,7 @@ func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0) -> 
 		sim.remove_native_vitals(str(c.uuid))
 	# No death notification before the resource/identity commit and carcass.
 	publish_event(sim,event)
+	return true
 
 func death_reason(c: Dictionary,old: bool,eco) -> String:
 	if float(c.health)<=0.0 and bool(c.get("fatal_air_deprivation",false)):
@@ -1132,6 +1178,9 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			record_death(sim,c,death_reason(c,age>=lifespan,sim.ecology))
 			if _lineage.get(c.uuid,{}).get("death_at")!=null:
 				dead.append(c.uuid)
+			elif sim.lifecycle_fault:
+				sim.creatures=sim.creatures.filter(func(resident:Dictionary)->bool: return not dead.has(resident.uuid))
+				return
 			continue
 		# Freeze legacy mass before a stage change; actual tissue is resource-funded.
 		if not c.has("structural_mass"):
@@ -1177,6 +1226,9 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			record_death(sim,c,death_reason(c,age>=lifespan,sim.ecology))
 			if _lineage.get(c.uuid,{}).get("death_at")!=null:
 				dead.append(c.uuid)
+			elif sim.lifecycle_fault:
+				sim.creatures=sim.creatures.filter(func(resident:Dictionary)->bool: return not dead.has(resident.uuid))
+				return
 			continue
 		if not natural_death or c.protected:
 			Vitals.minimum(c,Vitals.HEALTH,1.0,sim.vitals_kernel)
@@ -1343,10 +1395,10 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 					c.cooldown_until = clock+25.0
 			continue
 		if clock>=float(pair.ready) and a.action not in ["escape","retreat","surface","challenge"] and b.action not in ["escape","retreat","surface","challenge"] and a.pos.distance_to(b.pos)<=65.0:
-			Graph.remove(graph_kernel,"pairs",_pairs,pair)
+			if not start_brood(sim,a,b,int(pair.count),pair):
+				Graph.remove(graph_kernel,"pairs",_pairs,pair)
 			a.partner_uuid = ""
 			b.partner_uuid = ""
-			start_brood(sim,a,b,int(pair.count))
 	if not breeding_enabled:
 		return
 	# Rotate species order per second, and reserve space for rarer sexual species.
@@ -1382,9 +1434,10 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 					best = b
 			if not best.is_empty():
 				var count: int = mini(room,rng.randi_range(int(p[5]),int(p[6])))
+				if not _reserve(sim,"pairs",{"a":a.uuid,"b":best.uuid,"ready":clock+5.0,"expires":clock+90.0,"count":count}):
+					continue
 				a.partner_uuid = best.uuid
 				best.partner_uuid = a.uuid
-				Graph.append(graph_kernel,"pairs",_pairs,{"a":a.uuid,"b":best.uuid,"ready":clock+5.0,"expires":clock+90.0,"count":count})
 				emit(sim,"creature.life.courtship",a,"<3 <3",{"partner_uuid":best.uuid})
 
 func species_room(sim,c: Dictionary,population: int) -> int:
@@ -1420,33 +1473,51 @@ func species_room(sim,c: Dictionary,population: int) -> int:
 func conception_condition(c:Dictionary) -> bool:
 	return float(c.health)>=(55.0 if mode=="pet" else 75.0) and float(c.satiety)>=(45.0 if mode=="pet" else 70.0) and float(c.energy)>=40.0 and float(c.stress)<70.0
 
-func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
+func start_brood(sim, a: Dictionary, b: Dictionary, count: int,previous:Dictionary={}) -> bool:
 	if not conception_condition(a) or (not b.is_empty() and not conception_condition(b)):
-		return
+		return false
 	if count<=0 or not breeding_enabled or mode=="view" or not breeding_habitat(a,sim.ecology) or not seasonal_conception(a,sim.ecology,mode):
-		return
+		return false
 	var p := profile(a)
 	var kind: String = p[0]
 	if (kind=="bud" and not b.is_empty()) or (kind!="bud" and (b.is_empty() or a.uuid==b.uuid or not compatible_mates(a,b) or a.sex!="female" or b.sex!="male" or not unrelated(a,b) or not breeding_habitat(b,sim.ecology) or not seasonal_conception(b,sim.ecology,mode))):
-		return
+		return false
 	if a.stage!="adult" or bool(a.brooding) or clock<float(a.get("reproductive_ready_at",0.0)) or float(a.age_seconds)<float(a.get("breeding_age_until",0.0)):
-		return
+		return false
 	if not b.is_empty() and (b.stage!="adult" or bool(b.brooding) or clock<float(b.get("reproductive_ready_at",0.0)) or float(b.age_seconds)<float(b.get("breeding_age_until",0.0))):
-		return
+		return false
 	if single_episode(a) and bool(a.get("reproduction_completed",false)):
-		return
+		return false
 	if not b.is_empty() and single_episode(b) and bool(b.get("reproduction_completed",false)):
-		return
-	# Courtship reservations are released by the caller before conversion.
-	count=mini(count,mini(int(p[6]),available(sim)))
-	count=sim.ecology.balance.regional_birth_room(sim,a,count)
+		return false
+	# Transfer the exact courtship's reserved capacity, not another pair's.
+	var credit:int=int(previous.get("count",0))
+	count=mini(count,mini(int(p[6]),available(sim)+credit))
+	count=sim.ecology.balance.regional_birth_room(sim,a,count,credit)
 	if not b.is_empty():
-		count=sim.ecology.balance.regional_birth_room(sim,b,count)
+		count=sim.ecology.balance.regional_birth_room(sim,b,count,credit)
 	if count<=0:
-		return
+		return false
 	var carrier: Dictionary = b if kind=="male_brood" else a
 	var parents: Array = [a.uuid] if b.is_empty() else [a.uuid,b.uuid]
 	var generation: int = int(a.generation)+1 if b.is_empty() else maxi(int(a.generation),int(b.generation))+1
+	var row:Dictionary={"kind":kind,"carrier":carrier.uuid,"parents":parents,"generation":generation,"count":count,"due":clock+float(p[3])*breeding_multiplier(),"pos":carrier.pos,"spec":a.spec.duplicate(true),"genome_a":a.genome.duplicate(true),"genome_b":a.genome.duplicate(true) if b.is_empty() else b.genome.duplicate(true)}
+	var nursery:String=reproductive_policy(a)[1]
+	if nursery in ["shore","ice","deep","freshwater"]:
+		row.nursery=nursery
+		row.laid=false
+		if not b.is_empty() and ((mode=="natural" and a.spec.id=="emperor_penguin") or a.spec.get("reproduction",{}).get("eggIncubation")=="father"):
+			row.incubator=b.uuid
+	var real:=real_profile(a)
+	var duration:float=0.0
+	if not real.is_empty():
+		duration=float(real[4])*YEAR_SECONDS/12.0
+		row.remaining_biological=duration
+		row.due=clock+duration/minf(float(time_scale),MAX_REPRODUCTION_SCALE)
+	# Reservation publication precedes parent side effects. Native transfer
+	# replaces both graph roots in one command and one journal revision.
+	if not _reserve(sim,"broods",row,previous):
+		return false
 	for c in [a,b]:
 		if not c.is_empty():
 			c.cooldown_until = clock+float(p[4])*breeding_multiplier()
@@ -1454,29 +1525,17 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int) -> void:
 			Vitals.adjust(c,Vitals.SATIETY,-8.0,sim.vitals_kernel)
 			if single_episode(c):
 				c.reproduction_completed=true
-	carrier.brooding = kind in ["live","male_brood"]
-	Graph.append(graph_kernel,"broods",_broods,{"kind":kind,"carrier":carrier.uuid,"parents":parents,"generation":generation,"count":count,"due":clock+float(p[3])*breeding_multiplier(),"pos":carrier.pos,"spec":a.spec.duplicate(true),"genome_a":a.genome.duplicate(true),"genome_b":a.genome.duplicate(true) if b.is_empty() else b.genome.duplicate(true)})
-	var nursery:String=reproductive_policy(a)[1]
-	if nursery in ["shore","ice","deep","freshwater"]:
-		Graph.put(graph_kernel,"broods",_broods[-1],"nursery",nursery)
-		Graph.put(graph_kernel,"broods",_broods[-1],"laid",false)
-		carrier.brooding=true
-		if not b.is_empty() and ((mode=="natural" and a.spec.id=="emperor_penguin") or a.spec.get("reproduction",{}).get("eggIncubation")=="father"):
-			Graph.put(graph_kernel,"broods",_broods[-1],"incubator",b.uuid)
-			b.brooding=true
-	var real:=real_profile(a)
+	carrier.brooding=kind in ["live","male_brood"] or row.has("nursery")
+	if row.has("incubator"):
+		b.brooding=true
 	if not real.is_empty():
-		var duration:=float(real[4])*YEAR_SECONDS/12.0
-		Graph.put(graph_kernel,"broods",_broods[-1],"remaining_biological",duration)
-		Graph.put(graph_kernel,"broods",_broods[-1],"due",clock+duration/minf(float(time_scale),MAX_REPRODUCTION_SCALE))
-		# Apply inter-birth spacing to the egg-producing parent even when the
-		# male carries the brood. The carrier is also reserved until term.
 		a.breeding_age_until=maxf(float(a.get("breeding_age_until",0.0)),float(a.age_seconds)+maxf(float(real[5])*YEAR_SECONDS,duration))
 		carrier.breeding_age_until=maxf(float(carrier.get("breeding_age_until",0.0)),float(carrier.age_seconds)+duration)
 		a.reproductive_ready_at=maxf(float(a.get("reproductive_ready_at",0.0)),clock+maxf(float(real[5])*YEAR_SECONDS,duration)/MAX_REPRODUCTION_SCALE)
 		carrier.reproductive_ready_at=maxf(float(carrier.get("reproductive_ready_at",0.0)),clock+duration/MAX_REPRODUCTION_SCALE)
 	var label := "Eggs!" if kind=="egg" else ("Bud!" if kind=="bud" else ("Brooding" if kind=="male_brood" else "Expecting"))
 	emit(sim,"creature.life.brood",carrier,label,{"parents":parents,"count":count,"kind":kind})
+	return true
 
 # Movement priority is below urgent escape/breathing; no teleported parents.
 func nursery_goal(c:Dictionary,eco) -> Dictionary:

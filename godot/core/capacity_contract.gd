@@ -13,5 +13,11 @@ static func available(residents:int,reserved:int,lineage:int,limit:int=RELEASE_R
 		return 0
 	return maxi(0,mini(limit-residents-reserved,LINEAGE-lineage-reserved))
 
+# Existing local reservations are never spent by an unreserved founder or arrival.
+static func admits(residents:int,reserved:int,lineage:int,amount:int=1,credit:int=0) -> bool:
+	if residents<0 or reserved<0 or lineage<0 or amount<=0 or credit<0 or credit>reserved or credit>amount:
+		return false
+	return residents+reserved+amount-credit<=RELEASE_RESIDENTS and lineage+reserved+amount-credit<=LINEAGE
+
 static func describe(residents:int,reserved:int,lineage:int,native_ceiling:int,visible_count:int,initial_count:int=0) -> Dictionary:
-	return {"revision":REVISION,"recommendedInitial":SUGGESTED_INITIAL,"initialCount":initial_count,"runtimeLimit":RELEASE_RESIDENTS,"renderLimit":RELEASE_RESIDENTS,"residentCount":residents,"visibleCount":clampi(visible_count,0,residents),"reservedBirths":reserved,"visitorLimit":0,"available":available(residents,reserved,lineage),"nativeExplorationMax":clampi(native_ceiling,0,NATIVE_EXPLORATION_MAX),"expandedCapacityEnabled":false,"worldCoordinates":{"width":1280,"height":720,"unit":"logicalPixel"}}
+	return {"revision":REVISION,"recommendedInitial":SUGGESTED_INITIAL,"initialCount":initial_count,"runtimeLimit":RELEASE_RESIDENTS,"renderLimit":RELEASE_RESIDENTS,"residentCount":residents,"visibleCount":clampi(visible_count,0,residents),"reservedBirths":reserved,"visitorLimit":0,"visitorCount":0,"lineageCount":lineage,"lineageLimit":LINEAGE,"foodLimit":RELEASE_FOOD,"available":available(residents,reserved,lineage),"nativeExplorationMax":clampi(native_ceiling,0,NATIVE_EXPLORATION_MAX),"expandedCapacityEnabled":false,"worldCoordinates":{"width":1280,"height":720,"unit":"logicalPixel"}}

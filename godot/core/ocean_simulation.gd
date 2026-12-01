@@ -2,6 +2,7 @@ extends RefCounted
 const Graph=preload("res://core/world_graph.gd")
 const Capacity=preload("res://core/capacity_contract.gd")
 var graph_kernel=null
+var lifecycle_fault:=false
 var journal_session:String=""
 const Vitals=preload("res://core/vital_state.gd")
 ## Fixed-step state, independent of rendering. All coordinates are logical pixels.
@@ -101,6 +102,7 @@ func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
 	if graph_kernel!=null and graph_kernel.has_method("graph_clear"):
 		graph_kernel.graph_clear()
 	graph_kernel=null
+	lifecycle_fault=false
 	world_ready=spawn_defaults
 	bootstrap_config.clear()
 	native_motion.start()
@@ -200,6 +202,8 @@ func bind_native_graph() -> void:
 	bind_auxiliary()
 
 func graph_consistent() -> bool:
+	if lifecycle_fault:
+		return false
 	if graph_kernel==null or not graph_kernel.has_method("graph_verify"):
 		return true
 	if graph_kernel.has_method("graph_verify_roots"):
@@ -427,7 +431,14 @@ func _spawn_individual(spec: Dictionary, pos: Vector2, dir: float, parents: Arra
 # Register only after a placement is validated; population_add preflights
 # the entire batch before this synchronous commit phase.
 func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[],genome:Dictionary={},generation:int=0,immigrant:bool=false,birth_label:String="",reservation:Dictionary={}) -> Dictionary:
-	if immigrant and not parents.is_empty():
+	if lifecycle_fault or (immigrant and not parents.is_empty()):
+		return {}
+	var credit:=0
+	if not reservation.is_empty():
+		if parents.is_empty() or not life.owns_reservation(reservation):
+			return {}
+		credit=1
+	if not Capacity.admits(creatures.size(),life.reserved_count(),life._lineage.size(),1,credit):
 		return {}
 	var old_world_rng:int=rng.state
 	var c := {"id": next_id, "spec": spec, "pos": pos, "vel": Vector2.ZERO if Behavior.ANCHORED.has(spec.shape) else Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 82.0, "last_expression": -10.0, "offscreen_dt": 0.0, "last_action": -100.0, "action": "cruise"}
@@ -863,6 +874,8 @@ func population_list(sid:String,after:String="") -> Dictionary:
 	return {"ok":true,"revision":population_revision,"individuals":rows,"next":next}
 
 func population_mutate(cmd:Dictionary) -> Dictionary:
+	if lifecycle_fault:
+		return {"ok":false,"error":"engine_uncertain"}
 	if not world_ready:
 		return {"ok":false,"error":"initialize_world_first"}
 	var request:Variant=cmd.get("request")
@@ -1004,7 +1017,7 @@ func visible_count() -> int:
 	return result
 
 func drop_food(x: float, count: int = 8, kind: String = "flake") -> int:
-	if not world_ready:
+	if lifecycle_fault or not world_ready:
 		return 0
 	if not FOOD_TYPES.has(kind) or not is_finite(x):
 		return 0
@@ -1036,6 +1049,8 @@ func static_profile(spec: Dictionary) -> Dictionary:
 	return cached
 
 func tick(dt: float = STEP) -> void:
+	if lifecycle_fault:
+		return
 	if graph_kernel!=null and graph_kernel.has_method("graph_faulted") and graph_kernel.graph_faulted():
 		return # do not advance a world with rejected graph writes
 	if not world_ready:
@@ -1551,7 +1566,8 @@ func tick(dt: float = STEP) -> void:
 	var moved:=Time.get_ticks_usec()
 	ecology.tick(self,dt)
 	var ecological:=Time.get_ticks_usec()
-	life.tick(self,dt)
+	if not lifecycle_fault:
+		life.tick(self,dt)
 	var finished:=Time.get_ticks_usec()
 	movement_us=moved-started
 	ecology_us=ecological-moved

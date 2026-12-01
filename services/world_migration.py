@@ -90,7 +90,7 @@ def eligible(a,b,uid,source_id=None,target_id=None):
     if sid in a["world"].get("installed_specs",{}) or sid in b["world"].get("installed_specs",{}):
         raise ValueError("custom resource overrides unsupported")
     reserved=sum(p["count"] for p in b["life"]["pairs"]+b["life"]["broods"])
-    if len(b["world"]["creatures"])+reserved>=capacity.RELEASE_RESIDENTS or len(b["life"]["lineage"])+reserved+(0 if returning else 1)>capacity.LINEAGE:
+    if not capacity.admits(len(b["world"]["creatures"]),int(reserved),len(b["life"]["lineage"]),lineage_increment=0 if returning else 1):
         raise ValueError("destination capacity")
     if int(b["world"]["next_id"])>=2147483646:
         raise ValueError("destination id exhausted")

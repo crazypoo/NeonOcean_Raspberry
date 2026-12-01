@@ -3,6 +3,9 @@ const Capacity=preload("res://core/capacity_contract.gd")
 const Grid=preload("res://core/spatial_grid.gd")
 func _initialize() -> void:
 	var ok:bool=Capacity.available(99,1,99)==0 and Capacity.available(50,5,4090)==1
+	ok=ok and not Capacity.admits(99,1,99) and Capacity.admits(99,1,99,1,1)
+	ok=ok and not Capacity.admits(100,0,100) and not Capacity.admits(90,0,4096)
+	ok=ok and not Capacity.admits(99,1,99,1,2)
 	for n in [100,200,300,500,1000]:
 		var positions:Array[Vector2]=[]
 		for i in range(n):

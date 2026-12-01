@@ -334,6 +334,10 @@ func _initialize() -> void:
 			quit(1)
 			return
 	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")!="0" and native.kernel.has_method("birth_register_commit") and native.kernel.has_method("resource_cycle_commit"):
+		if native.kernel.has_method("scale_reserve") and not scale_reservation_case():
+			push_error("native capacity reservation regression")
+			quit(1)
+			return
 		if not lifecycle_resource_case():
 			push_error("production lifecycle/resource parity failed")
 			quit(1)
@@ -440,6 +444,38 @@ func material_conserved(sim) -> bool:
 
 # Exercise production birth/death and compare the actual reference script
 # cycle against the native transaction, not a second C++ implementation.
+func scale_reservation_case() -> bool:
+	var sim=Sim.new()
+	if not sim.setup(23,false) or sim.graph_kernel==null:
+		return false
+	var spec:Dictionary=sim.bundled_region_specs["neon_fish"]
+	var a:Dictionary=sim._register_individual(spec,Vector2(500,300),1.0)
+	var b:Dictionary=sim._register_individual(spec,Vector2(520,300),-1.0)
+	if a.is_empty() or b.is_empty():
+		return false
+	var pair:Dictionary={"a":a.uuid,"b":b.uuid,"count":98}
+	if not sim.life._reserve(sim,"pairs",pair) or sim.life.available(sim)!=0:
+		return false
+	var before:Dictionary=sim.graph_kernel.graph_checkpoint()
+	var rng_before:int=sim.rng.state
+	if not sim._register_individual(spec,Vector2(550,300),1.0).is_empty() or sim.rng.state!=rng_before:
+		return false
+	if sim.life._reserve(sim,"pairs",{"a":a.uuid,"b":b.uuid,"count":1}):
+		return false
+	var brood:Dictionary={"parents":[a.uuid,b.uuid],"generation":1,"count":97}
+	if sim.life._reserve(sim,"broods",brood,pair) or sim.graph_kernel.graph_checkpoint()!=before:
+		return false # caller payload is detached, not a valid reservation handle
+	var stored:Dictionary=sim.life._pairs[0]
+	if not sim.life._reserve(sim,"broods",brood,stored):
+		return false
+	if not sim.life.pairs.is_empty() or sim.life.reserved_count()!=97 or sim.life.available(sim)!=1:
+		return false
+	if sim._register_individual(spec,Vector2(560,300),1.0).is_empty() or sim.life.available(sim)!=0:
+		return false
+	if not sim._register_individual(spec,Vector2(580,300),1.0).is_empty():
+		return false
+	return sim.creatures.size()==3 and sim.graph_consistent() and sim.life.reserved_count()==97
+
 func lifecycle_resource_case() -> bool:
 	var sim=Sim.new()
 	if not sim.setup(19,false):

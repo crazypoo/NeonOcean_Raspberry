@@ -18,6 +18,15 @@ class CapacityContractTests(unittest.TestCase):
         for field,value in (("initial_capacity",capacity.RELEASE_RESIDENTS),("capacity",capacity.NATIVE_EXPLORATION_MAX),("initial_food_capacity",capacity.RELEASE_FOOD),("lineage_capacity",capacity.LINEAGE)):
             self.assertEqual(int(re.search(r"constexpr int "+field+r"=(\d+);",native).group(1)),value)
 
+    def test_atomic_admission_budget(self):
+        self.assertFalse(capacity.admits(99,1,99))
+        self.assertTrue(capacity.admits(99,1,99,credit=1))
+        self.assertFalse(capacity.admits(100,0,100))
+        self.assertFalse(capacity.admits(90,0,4096))
+        self.assertTrue(capacity.admits(90,0,4096,lineage_increment=0))
+        self.assertFalse(capacity.admits(90,1,4096,lineage_increment=0))
+        self.assertFalse(capacity.admits(99,1,99,credit=2))
+
     def test_wire_counts_without_grant(self):
         for n in (100,200,300,500,1000):
             self.assertEqual(json.loads(json.dumps({"nativeExplorationMax":n}))["nativeExplorationMax"],n)
