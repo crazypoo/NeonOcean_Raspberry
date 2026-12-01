@@ -2,6 +2,10 @@ extends RefCounted
 ## Experimental attachment. Foreground remains the sole render/IPC owner.
 ## Supervisor owns every additional engine.lock until this process exits.
 const Context=preload("res://core/background_context.gd")
+const Budget=preload("res://core/background_budget.gd")
+var budget=Budget.new()
+var retired:Dictionary={}
+var pressure_since:int=-1
 var contexts:Dictionary={}
 var session:String=""
 var active:String=""
@@ -35,7 +39,7 @@ func plan() -> Dictionary:
 		return {}
 	return raw
 
-func update_plan(eligible:bool) -> void:
+func update_plan(eligible:bool,io_idle:bool) -> void:
 	var raw:=plan()
 	pressure=raw.is_empty() or raw.get("pressure",true)!=false
 	if raw.is_empty():
@@ -50,43 +54,66 @@ func update_plan(eligible:bool) -> void:
 		if policy=="sleep":
 			if contexts.has(id):
 				var c=contexts[id]
-				if c.status!="sleeping" and c.status!="unavailable":
+				if c.status!="unavailable" and io_idle:
 					if c.flush():
-						c.status="sleeping"
-						c.paused_seconds+=c.debt
-						c.debt=0.0
-						c.reason=""
+						retired[id]=c.summary()
+						contexts.erase(id)
+						last_advance.erase(id)
+					else:
+						failure[id]="save_failed"
 			continue
 		if not contexts.has(id) and not failure.has(id) and not pressure and eligible and contexts.is_empty():
 			var c=Context.new()
 			if c.open(id,0,row.roots,true):
+				if retired.has(id):
+					c.completed=int(retired[id].get("completedTicks",0))
+					c.cpu_us=int(retired[id].get("cpuUs",0))
+					c.paused_seconds=float(retired[id].get("pausedSeconds",0.0))
+					retired.erase(id)
 				contexts[id]=c
 			else:
 				failure[id]="snapshot_unavailable"
 		elif contexts.has(id) and contexts[id].status=="sleeping" and not pressure:
 			contexts[id].status="ready"
 
-func tick(now:int,eligible:bool,remaining_us:int) -> void:
+func tick(now:int,eligible:bool,remaining_us:int,io_idle:bool=true) -> void:
 	if session.is_empty():
 		return
 	var seconds:=0.0 if last_frame<0 else maxf(0.0,float(now-last_frame)/1000000.0)
 	last_frame=now
 	if last_poll<0 or now-last_poll>=1000000:
 		last_poll=now
-		update_plan(eligible and remaining_us>=4000)
+		update_plan(eligible and io_idle and remaining_us>=4000,io_idle)
+	budget.refill(now,eligible and not pressure)
+	if pressure:
+		if pressure_since<0: pressure_since=now
+	else:
+		pressure_since=-1
+	# Sustained pressure releases only a durably saved context, never uncertain data.
+	if pressure_since>=0 and now-pressure_since>=10000000 and io_idle:
+		for id in contexts.keys():
+			var c=contexts[id]
+			if c.status!="unavailable" and c.flush():
+				retired[id]=c.summary()
+				contexts.erase(id)
+				last_advance.erase(id)
 	for id in contexts:
 		var c=contexts[id]
-		var run:bool=eligible and not pressure and admitted.get(id)=="continue" and remaining_us>=4000
+		var run:bool=eligible and not pressure and admitted.get(id)=="continue"
+		var can_tick:bool=run and budget.permits(remaining_us)
 		if c.status in ["ready","limited"]:
 			c.status="ready" if run else "limited"
 			c.reason="" if run else "device_budget"
 		c.accrue(seconds,run)
-		if run and remaining_us>=4000 and c.status=="ready":
+		if can_tick and c.status=="ready":
 			var started:=Time.get_ticks_usec()
 			if c.advance_one():
 				last_advance[id]=now
-			c.maintain(seconds)
-			remaining_us-=int(Time.get_ticks_usec()-started)
+			if io_idle:
+				c.maintain(seconds)
+			var cost:=int(Time.get_ticks_usec()-started)
+			budget.charge(cost,remaining_us)
+			remaining_us-=cost
 	if now>=next_save_status:
 		next_save_status=now+2000000
 		publish()
@@ -105,11 +132,13 @@ func publish() -> void:
 				row.reason="device_budget"
 			rows.append(row)
 		else:
-			rows.append({"id":id,"state":"unavailable" if failure.has(id) else "sleeping" if admitted[id]=="sleep" else "limited","reason":failure.get(id,"device_budget")})
+			var row:Dictionary=retired.get(id,{}).duplicate(true)
+			row.merge({"id":id,"state":"unavailable" if failure.has(id) else "sleeping" if admitted[id]=="sleep" else "limited","reason":failure.get(id,"" if admitted[id]=="sleep" else "device_budget")},true)
+			rows.append(row)
 	var path:=runtime.path_join("background-health.tmp")
 	var file:=FileAccess.open(path,FileAccess.WRITE)
 	if file!=null:
-		file.store_string(JSON.stringify({"version":1,"session":session,"active":active,"revision":revision,"rows":rows}))
+		file.store_string(JSON.stringify({"version":1,"session":session,"active":active,"revision":revision,"budget":{"measuredUs":budget.measured_us,"estimatedTickUs":budget.estimate_us,"overruns":budget.overrun_count},"rows":rows}))
 		file.close()
 		DirAccess.rename_absolute(path,runtime.path_join("background-health.json"))
 

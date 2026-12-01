@@ -20,6 +20,7 @@ var durable:bool=false
 var maintenance_seconds:float=0.0
 var ecology_root:String=""
 var uncertain:bool=false
+var saved_tick:int=-1
 
 func open(id:String,seed:int,roots:Dictionary={},restore:bool=false) -> bool:
 	world_id=id
@@ -83,7 +84,11 @@ func flush() -> bool:
 		status="unavailable"
 		reason="save_failed"
 		return false
+	if durable and saved_tick==completed:
+		return true
 	durable=store.flush()
+	if durable:
+		saved_tick=completed
 	if not durable:
 		status="unavailable"
 		reason="save_failed"
@@ -113,6 +118,7 @@ func maintain(seconds:float) -> void:
 	if maintenance_seconds>=1.0:
 		var elapsed:=maintenance_seconds
 		maintenance_seconds=0.0
+		durable=false # scene/policy refresh may change durable world data
 		apply_ecology_policy()
 		catalog.poll(elapsed)
 		scenes.poll(elapsed)

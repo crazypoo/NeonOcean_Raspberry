@@ -303,7 +303,7 @@ func _process(delta: float) -> void:
 					break
 			sim_frame_us=Time.get_ticks_usec()-started
 	if not async_sim and sim.world_ready:
-		background_runtime.tick(frame_now,thermal_level==0 and memory_level==0 and accumulator<Simulation.STEP,mini(4000,maxi(0,sim_budget_us-sim_frame_us)))
+		background_runtime.tick(frame_now,thermal_level==0 and memory_level==0 and accumulator<Simulation.STEP,maxi(0,mini(12000,sim_budget_us-sim_frame_us)),persistence.worker==null)
 	if render_suspended:
 		live_capture.reap_worker()
 		# Simulation, IPC and persistence above remain on the same owner.

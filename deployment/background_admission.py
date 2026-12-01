@@ -31,6 +31,8 @@ class BackgroundAdmission:
         self.roots={}
         self.env.pop("NEONOCEAN_BACKGROUND_SESSION",None)
         self.enabled=worlds is not None and background_enabled(env)
+        self.pressure=False
+        self.recovery=0
 
     def acquire(self):
         if not self.enabled: return
@@ -56,8 +58,9 @@ class BackgroundAdmission:
                     else:
                         scene=str(root.parent/"scenes")
                         ecology=str(root.parent/"ecology")
+                    roots={"world":str(root.resolve()),"scene":scene,"ecology":ecology,"ota":self.env["NEONOCEAN_OTA_ROOT"]}
                     self.locks[key]=handle
-                    self.roots[key]={"world":str(root.resolve()),"scene":scene,"ecology":ecology,"ota":self.env["NEONOCEAN_OTA_ROOT"]}
+                    self.roots[key]=roots
                     break
                 except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
                     if handle: handle.close()
@@ -71,7 +74,19 @@ class BackgroundAdmission:
         mem=read_meminfo()
         allowed=(state["active"]==self.active and not state.get("pending")
                  and (state.get("last") or {}).get("state")!="activating")
-        pressure=mem.get("MemAvailable",0)<256*1024 or shutil.disk_usage(self.worlds.root).free<256*1024*1024
+        available=mem.get("MemAvailable",0)
+        free=shutil.disk_usage(self.worlds.root).free
+        if available<256*1024 or free<256*1024*1024:
+            self.pressure=True
+            self.recovery=0
+        elif self.pressure and available>=512*1024 and free>=384*1024*1024:
+            self.recovery+=1
+            if self.recovery>=15:
+                self.pressure=False
+                self.recovery=0
+        else:
+            self.recovery=0
+        pressure=self.pressure
         rows=[{"id":key,"roots":roots,"policy":state["worlds"].get(key,{}).get("backgroundPolicy","sleep") if allowed and key in state["worlds"] else "sleep"} for key,roots in self.roots.items()]
         atomic_json(self.runtime/"background-plan.json",{"version":1,"session":self.session,"active":self.active,"revision":state["revision"],"pressure":pressure,"rows":rows})
 
