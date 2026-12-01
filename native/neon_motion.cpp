@@ -1139,7 +1139,7 @@ public:
         const double fuel=next["fuel"],recharge=std::min(24-fuel,dt*0.002);
         next["fuel"]=fuel+recharge;next["imported"]=double(next["imported"])+recharge;
         for(auto key:{"carbon","oxygen"}){
-            const String k=key,import_key=k+"Imported";const double prev=r[k];
+            const String k=key,import_key=k+String("Imported");const double prev=r[k];
             const double amount=std::min(6-prev,dt*(k=="carbon"?0.0005:0.0003));
             r[k]=prev+amount;r[import_key]=double(r[import_key])+amount;
         }
