@@ -29,6 +29,12 @@ func _initialize() -> void:
 		many.append({"uuid":str(i),"pos":Vector2(600,300)})
 	var budget: Dictionary = Micro.visual_observations(layout,Vector2(500,360),Vector2.RIGHT,300.0,PI/3.0,1.0,many)
 	check(budget.checked==32 and budget.saturated,"explicit candidate saturation")
+	var signed_scenes: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/scenes.json"))
+	for signed_scene in signed_scenes:
+		check(not Micro.geometry(signed_scene).is_empty(),"legacy signed scene radius zero: "+str(signed_scene.id))
+	check(not Micro.blocked(layout,Vector2(500,300),Vector2(780,300),1.0),"clear body path")
+	check(not Micro.reachable(layout,Vector2(500,360),Vector2(780,360),1.0),"blocked movement")
+	check(Micro.reachable(layout,Vector2(500,300),Vector2(550,300),1.0),"local route")
 	var sim = Sim.new()
 	check(sim.setup(42),"simulation setup")
 	check(sim.ecology.habitat.configure("pacific_reef"),"habitat setup")

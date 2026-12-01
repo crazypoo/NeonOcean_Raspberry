@@ -6,6 +6,20 @@ const MAX_FEATURES: int = 64
 const MAX_CANDIDATES: int = 32
 const MATERIALS: Dictionary = {"rock":"rock","cave":"rock","coral":"reef","weed":"vegetation","anemone":"reef","shell":"shell","wreck":"structure","chest":"structure"}
 const MODEL: String = "game_approximation"
+# Conservative projected footprints from the existing renderer.
+# Legacy scene radius denotes shelter, not an opaque footprint.
+const FOOTPRINT: Dictionary = {"rock":48.0,"wreck":68.0,"chest":38.0,"coral":55.0,"weed":55.0,"anemone":55.0,"shell":24.0,"cave":56.0}
+const OUTLINES: Dictionary = {
+	"rock":[Vector2(-42,20),Vector2(-30,-8),Vector2(-8,-30),Vector2(23,-21),Vector2(40,20)],
+	"wreck":[Vector2(-60,4),Vector2(50,4),Vector2(34,28),Vector2(-40,28)],
+	"chest":[Vector2(-28,20),Vector2(-28,-12),Vector2(-20,-24),Vector2(20,-24),Vector2(28,-12),Vector2(28,20)]
+}
+
+static func outline(kind: String, center: Vector2, scale_value: float, rotation: float) -> PackedVector2Array:
+	var points: PackedVector2Array = PackedVector2Array()
+	for local in OUTLINES.get(kind,[]):
+		points.append(center+Vector2(local).rotated(rotation)*scale_value)
+	return points
 
 static func number(value: Variant) -> bool:
 	return (value is int or value is float) and is_finite(float(value))
@@ -30,11 +44,19 @@ static func geometry(scene: Dictionary) -> Dictionary:
 		var x: float = float(d.x)
 		var y: float = float(d.y)
 		var radius: float = float(d.radius)
-		if x < 0.0 or x > 1.0 or y < 0.0 or y > 1.0 or radius <= 0.0 or radius > 1280.0:
+		if x < 0.0 or x > 1.0 or y < 0.0 or y > 1.0 or radius < 0.0 or radius > 180.0:
 			return {}
 		var center: Vector2 = Vector2(x * 1280.0, y * 720.0)
+		var scale_raw: Variant = d.get("scale",1.0)
+		var rotation_raw: Variant = d.get("rotation",0.0)
+		if not number(scale_raw) or not number(rotation_raw) or float(scale_raw)<0.2 or float(scale_raw)>3.0 or absf(float(rotation_raw))>180.0:
+			return {}
+		var scale_value: float = float(scale_raw)
+		var rotation: float = deg_to_rad(float(rotation_raw))
+		var footprint: float = float(FOOTPRINT[kind])*scale_value
+		var shelter_radius: float = radius if radius>0.0 else footprint
 		seen[id] = true
-		rows.append({"id":id,"kind":kind,"material":MATERIALS[kind],"center":center,"radius":radius,"region":Regions.cell(center),"opaque":kind in ["rock","wreck","chest"],"shelter":kind in ["cave","shell","weed","anemone","coral"]})
+		rows.append({"id":id,"kind":kind,"material":MATERIALS[kind],"center":center,"radius":shelter_radius,"footprint":footprint,"outline":outline(kind,center,scale_value,rotation),"region":Regions.cell(center),"opaque":OUTLINES.has(kind),"shelter":kind in ["cave","shell","weed","anemone","coral"],"entrance":shelter_radius*0.25,"slots":clampi(floori(shelter_radius/20.0),1,8)})
 	return {"version":1,"sceneId":scene.id,"evidence":MODEL,"features":rows}
 
 static func adjacent(from_cell: int, to_cell: int) -> bool:
@@ -50,17 +72,43 @@ static func in_world(p: Vector2) -> bool:
 	var bounds: Rect2 = Rect2(Regions.ORIGIN, Regions.CELL * Vector2(Regions.COLS,Regions.ROWS))
 	return p.is_finite() and bounds.has_point(p)
 
-static func blocked(layout: Dictionary, start: Vector2, finish: Vector2) -> bool:
-	if layout.is_empty() or not in_world(start) or not in_world(finish):
+static func blocked(layout: Dictionary, start: Vector2, finish: Vector2, body_radius: float=0.0) -> bool:
+	if layout.is_empty() or not in_world(start) or not in_world(finish) or not is_finite(body_radius) or body_radius<0.0:
 		return true
 	for row in layout.features:
 		if not bool(row.opaque):
 			continue
-		var center: Vector2 = row.center
-		var nearest: Vector2 = Geometry2D.get_closest_point_to_segment(center,start,finish) if start != finish else start
-		if nearest.distance_squared_to(center) <= float(row.radius)*float(row.radius):
+		var poly: PackedVector2Array = row.outline
+		if Geometry2D.is_point_in_polygon(start,poly) or Geometry2D.is_point_in_polygon(finish,poly):
 			return true
+		for i in range(poly.size()):
+			var a: Vector2 = poly[i]
+			var b: Vector2 = poly[(i+1)%poly.size()]
+			if start!=finish and Geometry2D.segment_intersects_segment(start,finish,a,b)!=null:
+				return true
+			# Minimum distance between two disjoint 2D segments occurs at an endpoint.
+			if start.distance_to(Geometry2D.get_closest_point_to_segment(start,a,b))<=body_radius or finish.distance_to(Geometry2D.get_closest_point_to_segment(finish,a,b))<=body_radius:
+				return true
+			if start!=finish and (a.distance_to(Geometry2D.get_closest_point_to_segment(a,start,finish))<=body_radius or b.distance_to(Geometry2D.get_closest_point_to_segment(b,start,finish))<=body_radius):
+				return true
 	return false
+
+static func reachable(layout: Dictionary, start: Vector2, finish: Vector2, radius: float) -> bool:
+	if blocked(layout,start,finish,radius):
+		return false
+	var a: int = Regions.cell(start)
+	var b: int = Regions.cell(finish)
+	return a==b or adjacent(a,b)
+
+static func local_cover(layout: Dictionary,p: Vector2,bed_cover: float) -> float:
+	var uncovered: float = 1.0-clampf(bed_cover,0.0,1.0)
+	for row in layout.features:
+		if row.kind not in ["weed","coral","anemone"]:
+			continue
+		var center: Vector2 = row.center
+		var fraction: float = clampf(1.0-center.distance_to(p)/maxf(1.0,float(row.footprint)),0.0,1.0)
+		uncovered *= 1.0-fraction*0.6
+	return 1.0-uncovered
 
 static func shelter_candidates(layout: Dictionary, p: Vector2, body_radius: float, reach: float) -> Array[String]:
 	var result: Array[String] = []
@@ -68,7 +116,7 @@ static func shelter_candidates(layout: Dictionary, p: Vector2, body_radius: floa
 		return result
 	for row in layout.features:
 		var center: Vector2 = row.center
-		if bool(row.shelter) and body_radius <= float(row.radius)*0.25 and p.distance_to(center)<=reach and not blocked(layout,p,center):
+		if bool(row.shelter) and body_radius <= float(row.entrance) and p.distance_to(center)<=reach and not blocked(layout,p,center,body_radius):
 			result.append(str(row.id))
 	return result
 
@@ -91,14 +139,31 @@ static func sample(sim, layout: Dictionary, p: Vector2) -> Dictionary:
 	for v in [depth,light,oxygen,temperature,salinity,nutrients,bed_cover]:
 		if not number(v):
 			return {}
-	var cover: float = clampf(bed_cover,0.0,1.0)
+	var cover: float = local_cover(layout,p,bed_cover)
+	var cell_key: String = str(habitat.bed.index_at(p))
+	var bed_row: Dictionary = habitat.bed.cells.get(cell_key,{}) if p.y>=500.0 else {}
+	var substrate: String = "water"
+	if p.y>=habitat.BOTTOM_Y-40.0:
+		substrate = "seabed_unspecified"
+		if float(bed_row.get("sediment",0.0))>0.0:
+			substrate = "sediment"
+		if float(bed_row.get("reef",0.0))>float(bed_row.get("sediment",0.0)):
+			substrate = "reef"
+	# Bounded local flow proxy; canonical movement current remains authoritative.
+	var local_flow: Vector2 = flow
 	for row in layout.features:
+		if not bool(row.opaque):
+			continue
 		var center: Vector2 = row.center
-		if center.distance_to(p) <= float(row.radius) and row.kind in ["weed","coral","anemone"]:
-			cover = maxf(cover,0.5)
+		var offset: Vector2 = p-center
+		var influence: float = clampf(1.0-offset.length()/maxf(1.0,float(row.footprint)*2.0),0.0,1.0)
+		if influence>0.0 and offset.length_squared()>0.000001:
+			var normal: Vector2 = offset.normalized()
+			local_flow -= normal*local_flow.dot(normal)*influence
+	var turbidity: float = clampf(1.0+maxf(0.0,nutrients-12.0)*0.005+float(bed_row.get("sediment",0.0))*0.02,1.0,2.0)
 	# Canonical regional light already includes daylight/event effects.
 	# This sample never applies another ecology multiplier or transfers mass.
-	return {"version":1,"evidence":MODEL,"region":Regions.cell(p),"depthMeters":depth,"layer":habitat.layer_at(p.y),"temperatureC":temperature,"salinityPSU":salinity,"oxygenIndex":oxygen,"lightIndex":light,"nutrientIndex":nutrients,"turbidityProxy":1.0+maxf(0.0,nutrients-12.0)*0.005,"current":flow,"coverIndex":cover,"clock":clock,"event":str(habitat.event),"substrate":"seabed_unspecified" if p.y>=habitat.BOTTOM_Y-40.0 else "water","resourceOwner":"existing_world"}
+	return {"version":1,"evidence":MODEL,"region":Regions.cell(p),"depthMeters":depth,"layer":habitat.layer_at(p.y),"temperatureC":temperature,"salinityPSU":salinity,"oxygenIndex":oxygen,"lightIndex":light,"nutrientIndex":nutrients,"turbidityProxy":turbidity,"current":local_flow,"canonicalCurrent":flow,"coverIndex":cover,"clock":clock,"event":str(habitat.event),"substrate":substrate,"sedimentIndex":float(bed_row.get("sediment",0.0)),"resourceOwner":"existing_world"}
 
 # Caller supplies an already bounded spatial candidate set. No global scan,
 # no memory of stale targets, no biological writes; saturation is explicit.
