@@ -121,8 +121,11 @@ class Worlds:
             policy=d["worlds"][row["id"]].get("backgroundPolicy","sleep")
             row["backgroundV1"]={"version":1,"policy":policy,"state":"foreground" if row["state"]=="active" else "unavailable" if row["state"]=="error" else "creating" if row["state"]=="creating" else "sleeping" if policy=="sleep" else "limited","reason":"validation_required" if row["state"]=="paused" and policy=="continue" else None}
             live=effective.get(row["id"],{})
-            if row["state"]=="paused" and not live and os.getenv("NEONOCEAN_BACKGROUND_SESSION") and locked_context(self.world_root(row["id"])):
-                row["backgroundV1"].update(state="limited",reason="status_stale")
+            if row["state"]=="paused" and not live and os.getenv("NEONOCEAN_BACKGROUND_SESSION"):
+                if locked_context(self.world_root(row["id"])):
+                    row["backgroundV1"].update(state="limited",reason="status_stale")
+                elif policy=="continue":
+                    row["backgroundV1"].update(state="limited",reason="device_budget")
             if row["state"]=="paused" and live:
                 state=live["state"]
                 if policy=="sleep" and state!="sleeping": state="limited"

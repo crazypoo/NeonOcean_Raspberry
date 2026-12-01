@@ -21,17 +21,23 @@ def process_metrics(pid):
     if type(pid) is not int or pid<=0: return {}
     result={}
     try:
+        # Kernel process start time guards against PID reuse during long soaks.
+        stat=Path(f"/proc/{pid}/stat").read_text().rsplit(")",1)[1].split()
+        result["startTicks"]=int(stat[19])
+        result["pid"]=pid
         for line in Path(f"/proc/{pid}/status").read_text().splitlines():
             if line.startswith("VmRSS:"): result["rssKiB"]=int(line.split()[1])
         for line in Path(f"/proc/{pid}/io").read_text().splitlines():
             key,value=line.split(":")
             if key in ("read_bytes","write_bytes"): result[key]=int(value)
-    except (OSError,ValueError): pass
+    except (OSError,ValueError,IndexError): return {}
     return result
 
 def sample(runtime):
     runtime=Path(runtime)
-    plan=read_json(runtime/"background-plan.json")
+    plan_path=runtime/"background-plan.json"
+    if not 0<=time.time()-plan_path.stat().st_mtime<=8: raise ValueError("stale admission plan")
+    plan=read_json(plan_path)
     health=safe_health(runtime/"health.json")
     raw=read_json(runtime/"health.json")
     rows=effective_rows(runtime,plan.get("session"),plan.get("active"),plan.get("revision"))
@@ -44,14 +50,23 @@ def evaluate(samples,seconds):
     if samples[-1]["monotonic"]-base["monotonic"]<seconds: return False
     keys=set(base["background"])
     prior=None
+    previous_time=None
+    process_identity=(base["process"].get("pid"),base["process"].get("startTicks"))
+    if any(type(x) is not int or x<=0 for x in process_identity): return False
     for row in samples:
         if row["session"]!=base["session"] or row["active"]!=base["active"] or row["revision"]!=base["revision"] or set(row["background"])!=keys: return False
+        if previous_time is not None and not 0<row["monotonic"]-previous_time<=45: return False
+        previous_time=row["monotonic"]
+        if (row["process"].get("pid"),row["process"].get("startTicks"))!=process_identity: return False
         front=row["foreground"]
         if front.get("stale") is not False or front.get("saveErrors")!=0 or front.get("displayV1",{}).get("headless") is not False or not row["process"].get("rssKiB"): return False
         if any(b.get("state")!="background" or b.get("saveErrors")!=0 for b in row["background"].values()): return False
+        if any(type(front.get(k)) not in (int,float) or not math.isfinite(front[k]) or front[k]<0 for k in ("fps","frameP95Ms","temperatureTenths","population")): return False
+        if front["fps"]<=0 or front["population"]<=0 or any(type(b.get("population")) is not int or b["population"]<=0 for b in row["background"].values()): return False
         counters=[front.get("completedSimSteps")]+[row["background"][key].get("completedTicks") for key in sorted(keys)]
         if any(type(n) not in (int,float) or not math.isfinite(n) or n<0 for n in counters): return False
-        if prior is not None and any(a<b for a,b in zip(counters,prior)): return False
+        # A continuously active context must progress every observation interval.
+        if prior is not None and any(a<=b for a,b in zip(counters,prior)): return False
         prior=counters
     return all(a>b for a,b in zip(prior,[base["foreground"]["completedSimSteps"]]+[base["background"][key]["completedTicks"] for key in sorted(keys)]))
 
