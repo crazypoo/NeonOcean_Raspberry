@@ -14,6 +14,8 @@ const Grid = preload("res://core/spatial_grid.gd")
 const Balance = preload("res://core/ecobalance.gd")
 const FoodWeb = preload("res://core/food_web.gd")
 var balance=Balance.new()
+const RegionEvents=preload("res://core/region_events.gd")
+var region_events=RegionEvents.new()
 var biome_id:String=""
 const Habitat=preload("res://core/regional_environment.gd")
 var habitat=Habitat.new()
@@ -388,6 +390,7 @@ func tick(sim, dt: float) -> void:
 
 func step(sim, dt: float = STEP) -> void:
 	sync_region(sim)
+	region_events.begin()
 	if sim.life.mode=="view":
 		return
 	clock+=dt
@@ -428,11 +431,21 @@ func step(sim, dt: float = STEP) -> void:
 			if habitat.active():
 				p.x=clampf(p.x+sim.current.x*dt,12.0,1268.0)
 			Graph.put(graph_kernel,"detritus",item,"pos",p)
+		if sim.scale_lod_enabled:
+			region_events.rebuild_detritus(_detritus)
 		for c in live.values():
 			if not Balance.proxy_stock(c.spec).is_empty() or StageDiet.milk_dependent(c) or not scavenger(c.spec) or not runtime_region_spec(c.spec) or float(c.satiety)>=85.0:
 				continue
-			for item in _detritus:
+			# Broad-phase candidates are sorted by original dense order.
+			# Exact distance and amount checks remain on canonical rows.
+			var candidates:Array=region_events.candidates(_detritus,c.pos) if sim.scale_lod_enabled else range(_detritus.size())
+			for index in candidates:
+				var item:Dictionary=_detritus[index]
+				if sim.scale_lod_enabled:
+					region_events.last_stats.scavengeChecks+=1
 				if float(item.amount)>0.0 and c.pos.distance_to(item.pos)<32.0:
+					if sim.scale_lod_enabled:
+						region_events.last_stats.scavengeCommits+=1
 					var amount := minf(float(item.amount),dt*1.5)
 					Graph.put(graph_kernel,"detritus",item,"amount",float(item.amount)-(amount))
 					scavenged+=amount
@@ -459,8 +472,17 @@ func step(sim, dt: float = STEP) -> void:
 			habitat.step(sim,self,10.0)
 			habitat.vent_step(sim,self,10.0)
 			habitat.bed.step(sim,self,habitat,10.0)
-			for c in sim.creatures:
-				balance.release_waste(c,self)
+			if sim.scale_lod_enabled:
+				# Snapshot due indices once. Each canonical resident is visited
+				# at most once, in reference order, before water settlement.
+				var due:Array[int]=region_events.due_excretion(sim.creatures,clock)
+				for start in range(0,due.size(),RegionEvents.SOFT_BATCH):
+					for i in range(start,mini(start+RegionEvents.SOFT_BATCH,due.size())):
+						balance.release_waste(sim.creatures[due[i]],self)
+						region_events.last_stats.excretionProcessed+=1
+			else:
+				for c in sim.creatures:
+					balance.release_waste(c,self)
 			update_water(sim)
 			if sim.life.mode=="natural":
 				var balance_started:=Time.get_ticks_usec()

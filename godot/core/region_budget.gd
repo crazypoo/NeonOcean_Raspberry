@@ -26,27 +26,57 @@ static func add_demand(row:Dictionary,options:Array,amount:float) -> void:
 	for key in valid:
 		row.demand[key]+=maxf(0.0,amount)/float(valid.size())
 
-# The last cell receives the remainder, so no duplicated resource allowance.
+# First cover existing world demand. During a stock shortage no region
+# can acquire recruitment surplus by transferring a deficit elsewhere.
+# Remaining allowances are weighted by the projected water-layer suitability.
+# All units remain gameplay resource indices, not measured biomass/area.
 static func allocate(rows:Array,stocks:Dictionary) -> void:
 	for key in STOCK_KEYS:
 		var supply:=maxf(0.0,float(stocks.get(key,0.0))-STOCK_FLOOR)
+		var total_demand:=0.0
 		var total_weight:=0.0
 		for row in rows:
-			# Resident/reservation demand weights reflect shared access, while
-			# a nonzero base makes an empty cell eligible for future settlement.
-			total_weight+=1.0+float(row.demand[key])
-		var remaining:=supply
+			total_demand+=float(row.demand[key])
+			total_weight+=maxf(0.0,float(row.get("weights",{}).get(key,1.0)))
+		var covered:=minf(supply,total_demand)
+		var surplus:=maxf(0.0,supply-covered)
+		var remaining:=covered
+		var remaining_surplus:=surplus
 		for i in range(rows.size()):
 			var row:Dictionary=rows[i]
-			var share:=remaining if i==rows.size()-1 else minf(remaining,supply*(1.0+float(row.demand[key]))/total_weight)
-			remaining=maxf(0.0,remaining-share)
-			row.allowance[key]=share
-			row.surplus[key]=maxf(0.0,share-float(row.demand[key]))
+			var demand:=float(row.demand[key])
+			var weight:=maxf(0.0,float(row.get("weights",{}).get(key,1.0)))
+			var existing:=minf(remaining,covered*demand/total_demand) if total_demand>0.0 else 0.0
+			var extra:=minf(remaining_surplus,surplus*weight/total_weight) if total_weight>0.0 else 0.0
+			remaining=maxf(0.0,remaining-existing)
+			remaining_surplus=maxf(0.0,remaining_surplus-extra)
+			row.allowance[key]=existing+extra
+			row.surplus[key]=extra
+		# Rounding remainder stays unallocated; no arbitrary last-cell grant.
+		# An entirely unsuitable water column has no recruitment allowance.
+
+static func layer_weights(oxygen:float,light:float,nutrients:float,depth_fraction:float) -> Dictionary:
+	var o:=clampf((oxygen-40.0)/50.0,0.0,1.0)
+	var l:=clampf(light,0.0,1.0)
+	var n:=clampf(nutrients/12.0,0.0,1.0)
+	var z:=clampf(depth_fraction,0.0,1.0)
+	# Explicit conservative gameplay coefficients: photosynthetic stocks
+	# require light; bottom-associated stock favors the lower water column.
+	return {"phyto":o*l*n,"seaweed":o*l*n*(0.5+0.5*z),"zoo":o*(0.25+0.75*l),"krill":o*(0.5+0.5*l),"forage":o,"benthos":o*(0.25+0.75*z)}
 
 static func build(sim,previous:Dictionary={}) -> Array[Dictionary]:
 	var rows:=blank()
 	var live:Dictionary={}
 	var credited:=false
+	var verified:bool=not previous.is_empty() and sim.life.owns_pair_reservation(previous)
+	for row in rows:
+		var y:float=Regions.bounds(int(row.region)).get_center().y
+		var habitat=sim.ecology.habitat
+		var o:float=habitat.oxygen_at(y,sim.ecology.oxygen)
+		var l:float=habitat.light_at(y,sim.ecology.light)
+		var n:float=habitat.column.concentration_at(habitat.depth(y),sim.ecology.nutrients) if habitat.active() else float(sim.ecology.nutrients)
+		row["water"]={"oxygenIndex":o,"lightIndex":l,"nutrientIndex":n,"depthMeters":habitat.depth(y)}
+		row["weights"]=layer_weights(o,l,n,y/720.0)
 	for c in sim.creatures:
 		live[c.uuid]=c
 		var region:=Regions.cell(c.pos)
@@ -61,7 +91,7 @@ static func build(sim,previous:Dictionary={}) -> Array[Dictionary]:
 	for pair in sim.life.pairs:
 		# Credit only the identical converting reservation, never a count
 		# borrowed from an unrelated region or another pair.
-		if not credited and not previous.is_empty() and pair.a==previous.get("a") and pair.b==previous.get("b") and pair.get("ready")==previous.get("ready") and pair.count==previous.get("count"):
+		if not credited and verified and pair.a==previous.get("a") and pair.b==previous.get("b") and pair.get("ready")==previous.get("ready") and pair.count==previous.get("count"):
 			credited=true
 			continue
 		var parent:Dictionary=live.get(pair.a,{})
@@ -94,8 +124,15 @@ static func room(sim,c:Dictionary,requested:int,previous:Dictionary={}) -> int:
 	# global admission gate always authoritative.
 	var slot_limit:=ceili(float(sim.MAX_VISIBLE_CREATURES)/12.0)
 	var slots:=maxi(0,slot_limit-int(row.residentSlots)-int(row.reservedBirths))
+	var habitat=sim.ecology.habitat
+	var y:float=c.pos.y
+	var oxygen:float=habitat.oxygen_at(y,sim.ecology.oxygen)
+	var light:float=habitat.light_at(y,sim.ecology.light)
+	var nutrients:float=habitat.column.concentration_at(habitat.depth(y),sim.ecology.nutrients) if habitat.active() else float(sim.ecology.nutrients)
+	if oxygen<40.0 or float(sim.ecology.quality)<45.0:
+		return 0
 	if sim.ecology.Balance.FoodWeb.producer(c.spec):
-		return mini(requested,slots)
+		return mini(requested,slots) if light>=0.15 and nutrients>=2.0 else 0
 	var options:Array=sim.ecology.Balance.individual_stock_options(c)
 	var supply:=0.0
 	for key in STOCK_KEYS:

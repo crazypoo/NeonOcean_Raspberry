@@ -666,6 +666,12 @@ func owns_reservation(row:Dictionary) -> bool:
 	return false
 
 # A courtship reservation is credited only during its own synchronous transfer.
+func owns_pair_reservation(previous:Dictionary) -> bool:
+	for pair in _pairs:
+		if is_same(pair,previous):
+			return true
+	return false
+
 func _reserve(sim,domain:String,row:Dictionary,previous:Dictionary={}) -> bool:
 	var count:int=int(row.get("count",0))
 	var credit:int=0

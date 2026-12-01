@@ -5,6 +5,7 @@ const RenderLOD=preload("res://render/scale_render_lod.gd")
 const LOD=preload("res://core/scale_lod.gd")
 const Scheduler=preload("res://core/region_scheduler.gd")
 const Budget=preload("res://core/region_budget.gd")
+const RegionEvents=preload("res://core/region_events.gd")
 const Sim=preload("res://core/ocean_simulation.gd")
 const Pipeline=preload("res://core/sim_pipeline.gd")
 const Scenes=preload("res://core/scene_engine.gd")
@@ -141,7 +142,141 @@ func budget_case() -> void:
 		check(absf(total-65.0)<0.000001 and surplus<=total+0.000001,"shared stock allowance not duplicated")
 	check(rows[0].demand.krill==10.0 and rows[0].demand.zoo==10.0,"distinct diet stock options")
 	check(rows[23].surplus.krill==0.0,"overloaded region denies recruitment surplus")
+	for row in rows:
+		check(row.surplus.krill==0.0,"global shortage cannot create local surplus")
 	check(stocks.krill==100.0,"budget never debits stock")
+	var dark:Dictionary=Budget.layer_weights(90.0,0.0,12.0,1.0)
+	check(dark.phyto==0.0 and dark.seaweed==0.0 and dark.benthos>0.0,"dark layer producer limitation")
+	var no_oxygen:Dictionary=Budget.layer_weights(35.0,1.0,12.0,0.0)
+	for key in Budget.STOCK_KEYS:
+		check(no_oxygen[key]==0.0,"hypoxic layer no new stock allowance")
+
+func policy_fixture_case() -> void:
+	var fixture:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/scale_region_policy_fixture.json"))
+	check(fixture.version==1,"regional policy fixture version")
+	for example in fixture.cases:
+		var rows:Array=[{"demand":{},"weights":{},"allowance":{},"surplus":{}},{"demand":{},"weights":{},"allowance":{},"surplus":{}}]
+		for i in range(2):
+			for key in Budget.STOCK_KEYS:
+				rows[i].demand[key]=float(example.demand[i])
+				rows[i].weights[key]=float(example.weights[i])
+		var stocks:Dictionary={}
+		for key in Budget.STOCK_KEYS:
+			stocks[key]=float(example.stock)
+		Budget.allocate(rows,stocks)
+		for i in range(2):
+			for key in Budget.STOCK_KEYS:
+				check(absf(float(rows[i].allowance[key])-float(example.allowance[i]))<0.0000001,"golden allowance "+str(example.id))
+				check(absf(float(rows[i].surplus[key])-float(example.surplus[i]))<0.0000001,"golden surplus "+str(example.id))
+
+func regional_event_case() -> void:
+	var lane=RegionEvents.new()
+	lane.begin()
+	var rows:Array=[]
+	for i in range(96):
+		rows.append({"pos":Vector2(12+i*71%1256,35+i*53%655),"amount":1.0})
+	check(lane.rebuild_detritus(rows),"detritus index")
+	for x in range(-640,1921,17):
+		var p:=Vector2(x,240.0)
+		var expected:Array[int]=[]
+		var actual:Array[int]=[]
+		for i in range(rows.size()):
+			if p.distance_to(rows[i].pos)<32.0:
+				expected.append(i)
+		for i in lane.candidates(rows,p):
+			if p.distance_to(rows[i].pos)<32.0:
+				actual.append(i)
+		check(actual==expected,"same ordered scavenge candidates")
+	var creatures:Array=[]
+	for i in range(100):
+		creatures.append({"gut_waste":1.0,"next_excretion":10.0 if i%2==0 else 20.0})
+	var due:Array[int]=lane.due_excretion(creatures,10.0)
+	check(due.size()==50 and due[0]==0 and due[-1]==98,"excretion due order")
+	check(lane.last_stats.deadlineBatches==4,"bounded due batches")
+	var wake:Dictionary=LOD.wake_mask([0,23],[true,false])
+	check(wake.has(0) and wake.has(9) and not wake.has(23),"wake halo bounds")
+
+# Actual resource mutations, not a synthetic event counter test.
+# Compare identical durable state through the existing ecology writer.
+func regional_settlement_case() -> void:
+	var a=Sim.new()
+	check(a.setup(731,false),"event parity setup")
+	a.world_ready=true
+	a.life.set_mode("natural")
+	a.ecology.predation_enabled=false
+	a.ecology.territory_enabled=false
+	a.ecology.balance.set_flags(4)
+	var c:Dictionary=a._spawn_individual(a.bundled_region_specs["crab"],Vector2(319,650),1.0)
+	if c.is_empty():
+		check(false,"scavenger fixture")
+		return
+	a.ecology.add_waste(Vector2(321,650),3.0)
+	a.ecology.balance.queue_waste(c,4.0,true,a.ecology)
+	c.next_excretion=0.1
+	# No scene population injection in this controlled fixture.
+	var scenes=Scenes.new()
+	var data:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(a,scenes),"",true,true))
+	var b=Sim.new()
+	check(b.setup(731,false),"event parity clone setup")
+	if not Snapshot.restore(a,data) or not Snapshot.restore(b,data):
+		check(false,"event parity baseline restore")
+		return
+	a.scale_lod_enabled=false
+	b.scale_lod_enabled=true
+	a.scale_region_budget_enabled=false
+	b.scale_region_budget_enabled=false
+	var observed_scavenge:=false
+	var observed_excretion:=false
+	for tick in range(100):
+		a.ecology.step(a,0.2)
+		b.ecology.step(b,0.2)
+		observed_scavenge=observed_scavenge or int(b.ecology.region_events.last_stats.get("scavengeCommits",0))>0
+		observed_excretion=observed_excretion or int(b.ecology.region_events.last_stats.get("excretionProcessed",0))>0
+		check(not a.lifecycle_fault and not b.lifecycle_fault,"regional event transaction fault fence")
+		check(a.ecology.region_events.last_stats.get("overflow",0)==0 and b.ecology.region_events.last_stats.get("overflow",0)==0,"regional fixture no fallback")
+	var left:Dictionary=Snapshot.capture(a,scenes)
+	var right:Dictionary=Snapshot.capture(b,scenes)
+	for key in ["world","life","balance","ecology","territory","social","regionalEnvironment"]:
+		check(left[key]==right[key],"regional event reference parity "+key)
+	for sim in [a,b]:
+		var gate:Dictionary=sim.ecology.balance.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
+		check(bool(gate.passed),"regional strict six-pool gate "+JSON.stringify(gate))
+	check(observed_scavenge and observed_excretion,"both real event paths exercised")
+
+func living_lod_case() -> void:
+	var sim=Sim.new()
+	check(sim.setup(731,false),"living LOD setup")
+	sim.world_ready=true
+	sim.scale_lod_enabled=true
+	sim.life.set_mode("natural")
+	sim.life.time_scale=1
+	sim.life.breeding_enabled=false
+	sim.ecology.predation_enabled=false
+	sim.ecology.territory_enabled=false
+	sim.ecology.balance.set_flags(4)
+	var whale:Dictionary=sim._spawn_individual(sim.bundled_region_specs["blue_whale"],Vector2(-550,200),1.0)
+	var weed:Dictionary=sim._spawn_individual(sim.bundled_region_specs["seaweed"],Vector2(1000,650),1.0)
+	if whale.is_empty() or weed.is_empty():
+		check(false,"living LOD resident fixtures")
+		return
+	var ages:Dictionary={whale.uuid:float(whale.age_seconds),weed.uuid:float(weed.age_seconds)}
+	var saw_sleep:=false
+	for tick in range(180):
+		sim.tick()
+		if sim.lifecycle_fault:
+			check(false,"living LOD world fenced")
+			return
+		check(sim.scale_lod.tiers.get(whale.uuid)==LOD.FULL,"far breathing resident full cadence")
+		saw_sleep=saw_sleep or sim.scale_lod.tiers.get(weed.uuid)==LOD.SLEEP
+	check(saw_sleep,"dormant steering category exercised")
+	check(sim.creatures.size()==2,"both residents retained")
+	check(absf(sim.life.clock+sim.life.accumulator-sim.elapsed)<0.00001,"life clock retains all fixed-step time")
+	check(absf(sim.ecology.clock+sim.ecology.accumulator-sim.elapsed)<0.00001,"ecology clock retains all fixed-step time")
+	for c in sim.creatures:
+		check(absf(float(c.age_seconds)-float(ages[c.uuid])-sim.life.clock)<0.001,"dormant/remote resident ages")
+		check(absf(float(c.get("companion_seconds",0.0))-sim.life.clock)<0.001,"companion clock continuous")
+	var gate:Dictionary=sim.ecology.balance.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
+	check(bool(gate.passed),"living LOD six-pool gate "+JSON.stringify(gate))
 
 func world_case() -> void:
 	var a=Sim.new()
@@ -193,6 +328,10 @@ func event_case() -> void:
 		check(pipeline.events[i-1].visualSequence<pipeline.events[i].visualSequence,"ordered visual sequence")
 
 func _initialize() -> void:
+	policy_fixture_case()
+	regional_event_case()
+	regional_settlement_case()
+	living_lod_case()
 	scheduler_case()
 	budget_case()
 	spatial_case()

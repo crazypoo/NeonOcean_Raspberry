@@ -851,6 +851,7 @@ func region_status() -> Dictionary:
 	if scale_region_budget_enabled:
 		result["regionalRecruitment"]=RegionBudget.build(self)
 	result["decisionScheduler"]=region_scheduler.last_stats.duplicate()
+	result["regionalEventLane"]=ecology.region_events.last_stats.duplicate(true)
 	return result
 
 func capacity_status() -> Dictionary:
@@ -1121,6 +1122,7 @@ func tick(dt: float = STEP) -> void:
 		return # do not advance a world with rejected graph writes
 	if not world_ready:
 		return
+	scale_lod.enabled=scale_lod_enabled
 	# Include command-side births/removals before detecting tick crossings.
 	if not region_index.matches_rows(creatures) and not region_index.sync(creatures):
 		lifecycle_fault=true
@@ -1208,6 +1210,7 @@ func tick(dt: float = STEP) -> void:
 	var profiles: Array[Dictionary]=[]
 	var lod_tiers:Array[int]=[]
 	var lod_regions:Array[int]=[]
+	var lod_critical:Array[bool]=[]
 	neighbor_solver.cadence.clear()
 	neighbor_solver.selection_override.clear()
 	var hunt_threshold: float=ecology.hunt_threshold(self)
@@ -1230,12 +1233,13 @@ func tick(dt: float = STEP) -> void:
 		var can_escape: bool=hunting and not profile.producer
 		schooling.append(school)
 		escape.append(can_escape)
-		var critical:bool=scale_lod_enabled and ScaleLOD.urgent(c,profile,hunting,life.mode)
+		var critical:bool=scale_lod_enabled and (ScaleLOD.urgent(c,profile,hunting,life.mode) or (life.mode!="view" and (habitat_refuges.has(c.uuid) or (not foods.is_empty() and float(c.satiety)<95.0))))
 		var lod:int=scale_lod.classify(c.uuid,c.pos,critical,profile.anchored) if scale_lod_enabled else ScaleLOD.FULL
 		lod_tiers.append(lod)
 		if scale_lod_enabled:
 			neighbor_solver.cadence.append(ScaleLOD.interval_for(lod,decision_interval))
 			lod_regions.append(Regions.cell(c.pos))
+			lod_critical.append(critical)
 		var active: bool=(Behavior.visible(c.pos,250.0) or (scale_lod_enabled and (critical or lod!=ScaleLOD.SLEEP))) and not profile.anchored and (school or can_escape)
 		eligible.append(active)
 		ids.append(c.uuid)
@@ -1253,6 +1257,12 @@ func tick(dt: float = STEP) -> void:
 			native_velocities[i]=c.vel
 		
 	if scale_lod_enabled:
+		var wake:Dictionary=ScaleLOD.wake_mask(lod_regions,lod_critical)
+		for i in range(n):
+			if wake.has(lod_regions[i]):
+				lod_tiers[i]=ScaleLOD.FULL
+				scale_lod.tiers[ids[i]]=ScaleLOD.FULL
+				neighbor_solver.cadence[i]=1
 		scale_lod.retain(ids)
 	if not extended_backend:
 		grid.rebuild(positions)
@@ -1543,7 +1553,7 @@ func tick(dt: float = STEP) -> void:
 				resting_on_ice=true
 				desired=(ecology.habitat.ice_rest_target(c)-p).limit_length(speed*0.6)
 				if p.distance_to(ecology.habitat.ice_rest_target(c))<30.0:
-					Vitals.adjust(c,Vitals.ENERGY,local_dt*0.5,vitals_kernel)
+					Vitals.adjust(c,Vitals.ENERGY,(dt if scale_lod_enabled else local_dt)*0.5,vitals_kernel)
 		# Risk steering persists between ecology samples, not a one-frame pulse.
 		# Air, immediate escape, nursery and protective actions retain priority.
 		if life.mode!="view" and ecology.environment_enabled and not anchored and not offscreen and not fleeing and not resting_on_ice and c.action in ["cruise","pursuit","courtship","territory","scavenge","combat_rest","follow"] and habitat_refuges.has(c.uuid):
@@ -1648,7 +1658,9 @@ func tick(dt: float = STEP) -> void:
 					v.y=maxf(0.0,v.y)
 		c.pos = p
 		if life.mode!="view" and ecology.environment_enabled:
-			ecology.habitat.air_step(c,p,local_dt,life.mode=="natural",life.natural_death,air_kernel,vitals_kernel)
+			# Deferred view-mode movement credit is not respiratory time.
+			var physiology_dt:float=dt if scale_lod_enabled else local_dt
+			ecology.habitat.air_step(c,p,physiology_dt,life.mode=="natural",life.natural_death,air_kernel,vitals_kernel)
 		c.vel = v
 		if absf(v.x) > 3.0:
 			c.dir = signf(v.x)

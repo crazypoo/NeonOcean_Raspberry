@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "surplus",
+      "stock": 135,
+      "demand": [
+        30,
+        20
+      ],
+      "weights": [
+        1,
+        3
+      ],
+      "allowance": [
+        42.5,
+        57.5
+      ],
+      "surplus": [
+        12.5,
+        37.5
+      ]
+    },
+    {
+      "id": "shortage",
+      "stock": 75,
+      "demand": [
+        30,
+        20
+      ],
+      "weights": [
+        1,
+        3
+      ],
+      "allowance": [
+        24,
+        16
+      ],
+      "surplus": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "no_habitat",
+      "stock": 135,
+      "demand": [
+        30,
+        20
+      ],
+      "weights": [
+        0,
+        0
+      ],
+      "allowance": [
+        30,
+        20
+      ],
+      "surplus": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "empty_stock",
+      "stock": 0,
+      "demand": [
+        30,
+        20
+      ],
+      "weights": [
+        1,
+        3
+      ],
+      "allowance": [
+        0,
+        0
+      ],
+      "surplus": [
+        0,
+        0
+      ]
+    }
+  ]
+}
