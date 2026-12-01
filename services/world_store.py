@@ -105,6 +105,14 @@ def validate(data):
         if not isinstance(value,kind) or len(value)>limit:
             raise ValueError("invalid "+key)
     validate_full_world(w,l,e,t)
+    if "commitJournal" in data:
+        journal=data["commitJournal"]
+        if not isinstance(journal,dict) or not isinstance(journal.get("session"),str) or not 1<=len(journal["session"])<=128 or type(journal.get("revision")) is not int or not 0<=journal["revision"]<2**63:
+            raise ValueError("commit journal identity")
+        if not isinstance(journal.get("fields"),list) or not 1<=len(journal["fields"])<=64 or any(type(n) is not int or not 0<=n<2**63 for n in journal["fields"]):
+            raise ValueError("commit journal fields")
+        if "cursor" in journal and (not isinstance(journal["cursor"],list) or len(journal["cursor"])!=3 or any(type(n) is not int or not -1<=n<2**63 for n in journal["cursor"])):
+            raise ValueError("commit journal cursor")
     if "regionLayout" in w:
         from .region_contract import valid_layout
         if not valid_layout(w["regionLayout"]):
@@ -252,7 +260,10 @@ class WorldStore:
             digest=hashlib.sha256(raw).hexdigest()
             cur=self.db.execute("INSERT INTO snapshots(saved_at,payload,digest) VALUES(?,?,?)",(now,raw,digest))
             sid=cur.lastrowid
-            background_events.append(self.db,data,sid,recovery_source=recovery[1] if recovery is not None else None,reset_history=archive_source is not None and recovery is None)
+            if archive_source is not None and archive_source[0] is not self.db:
+                background_events.restore_history(self.db,archive_source[0],archive_source[2],sid)
+            branch_source=recovery[1] if recovery is not None else archive_source[2] if archive_source is not None and archive_source[0] is self.db else None
+            background_events.append(self.db,data,sid,recovery_source=branch_source)
             if archive_source is not None:
                 source,old_epoch,old_sid=archive_source
                 if old_epoch and source.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='lineage_archive'").fetchone():

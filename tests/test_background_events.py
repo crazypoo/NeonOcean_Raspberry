@@ -30,3 +30,29 @@ class BackgroundOutboxTests(unittest.TestCase):
         append(db,{"life":{"events":[{"type":"creature.life.birth","uuid":"00000000-0000-4000-8000-000000000001","sequence":1,"life_time":5}]}},2)
         db.rollback()
         self.assertEqual(page(db,"legacy",2,0,20)[1],0)
+
+    def test_foreign_backup_history_and_numeric_dedupe(self):
+        from services.background_events import restore_history
+        source=sqlite3.connect(":memory:")
+        dest=sqlite3.connect(":memory:")
+        self.addCleanup(source.close); self.addCleanup(dest.close)
+        create(source); create(dest)
+        event={"type":"creature.life.birth","uuid":"00000000-0000-4000-8000-000000000001","sequence":1,"life_time":5}
+        append(source,{"life":{"events":[event]}},1)
+        append(source,{"life":{"events":[dict(event,sequence=2,life_time=6)]}},2)
+        append(dest,{"life":{"events":[dict(event,sequence=3,life_time=7)]}},3)
+        restore_history(dest,source,1,4)
+        append(dest,{"life":{"events":[dict(event,life_time=5.0)]}},4)
+        rows,total=page(dest,"legacy",4,0,20)
+        self.assertEqual(total,1)
+        self.assertEqual(rows[0]["eventId"],page(source,"legacy",1,0,20)[0][0]["eventId"])
+        self.assertEqual(rows[0]["snapshotId"],4)
+    def test_attached_schema_isolation(self):
+        db=sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.execute("ATTACH DATABASE ':memory:' AS target")
+        create(db);create(db,"target")
+        event={"type":"creature.life.birth","uuid":"00000000-0000-4000-8000-000000000001","sequence":1,"life_time":5}
+        append(db,{"life":{"events":[event]}},1,schema="target")
+        self.assertEqual(page(db,"legacy",1,0,20)[1],0)
+        self.assertEqual(db.execute("SELECT count(*) FROM target.background_event_outbox").fetchone()[0],1)

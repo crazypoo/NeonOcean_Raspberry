@@ -186,6 +186,8 @@ func save() -> bool:
 		save_errors+=1
 		return false
 	pending_journal=capture_journal()
+	if not pending_journal.is_empty():
+		data["commitJournal"]=pending_journal.duplicate(true)
 	worker=Thread.new()
 	if worker.start(write_snapshot.bind(data))!=OK:
 		worker=null
@@ -206,6 +208,8 @@ func flush() -> bool:
 		save_errors+=1
 		return false
 	var journal:=capture_journal()
+	if not journal.is_empty():
+		data["commitJournal"]=journal.duplicate(true)
 	var result:=write_snapshot(data)
 	last_duration_ms=int(result.ms)
 	last_json_write_ms=float(result.get("jsonWriteMs",0.0))

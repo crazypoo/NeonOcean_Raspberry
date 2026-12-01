@@ -1,6 +1,7 @@
 """Bounded committed life-event outbox. No delivery, push or speculative events."""
 import hashlib
 import math
+import re
 from .neonpack import canonical
 import uuid
 
@@ -11,21 +12,55 @@ def valid_request_id(value):
 LIMIT=4096
 TABLE="background_event_outbox"
 
-def create(db):
-    db.execute("CREATE TABLE IF NOT EXISTS background_event_outbox(id INTEGER PRIMARY KEY AUTOINCREMENT,event_key TEXT UNIQUE NOT NULL,snapshot_id INTEGER NOT NULL,kind TEXT NOT NULL,creature TEXT NOT NULL,sequence INTEGER NOT NULL,life_time REAL NOT NULL)")
+def table(schema):
+    if schema not in ("main","target"): raise ValueError("outbox schema")
+    return schema+"."+TABLE
 
-def append(db,data,sid,recovery_source=None,reset_history=False):
-    if reset_history: db.execute("DELETE FROM background_event_outbox")
+def create(db,schema="main"):
+    db.execute("CREATE TABLE IF NOT EXISTS "+table(schema)+"(id INTEGER PRIMARY KEY AUTOINCREMENT,event_key TEXT UNIQUE NOT NULL,snapshot_id INTEGER NOT NULL,kind TEXT NOT NULL,creature TEXT NOT NULL,sequence INTEGER NOT NULL,life_time REAL NOT NULL)")
+
+def identity(kind,uid,seq,at):
+    if not isinstance(kind,str) or not kind.startswith("creature.") or len(kind)>100 or not isinstance(uid,str) or not valid_request_id(uid.lower()) or type(seq) is not int or not 0<seq<2**63 or type(at) not in (int,float) or not math.isfinite(at) or at<0: return None
+    return hashlib.sha256(canonical({"type":kind,"uuid":uid.lower(),"sequence":seq,"life_time":at})).hexdigest()
+
+def trim(db,schema="main"):
+    name=table(schema)
+    db.execute("DELETE FROM "+name+" WHERE id NOT IN (SELECT id FROM "+name+" ORDER BY id DESC LIMIT ?)",(LIMIT,))
+
+def restore_history(db,source,source_sid,new_sid):
+    # Foreign backup branch: copy retained committed rows, never later events.
+    # Snapshot IDs in the new database are local; bind imported rows to the
+    # restored snapshot but preserve stable event keys for client deduplication.
+    if db is source: raise ValueError("foreign outbox source required")
+    rows=[]
+    if source.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(TABLE,)).fetchone():
+        rows=source.execute("SELECT event_key,kind,creature,sequence,life_time FROM "+TABLE+" WHERE snapshot_id<=? ORDER BY id DESC LIMIT ?",(source_sid,LIMIT)).fetchall()
+    db.execute("DELETE FROM "+TABLE)
+    for key,kind,uid,seq,at in reversed(rows):
+        if not isinstance(key,str) or not re.fullmatch(r"[0-9a-f]{64}",key) or identity(kind,uid,seq,at) is None:
+            raise ValueError("invalid backup outbox row")
+        # SQLite REAL round-trips integer clock as float. Accept old canonical
+        # integer digest only when the numeric value really is integral.
+        expected=identity(kind,uid,seq,at)
+        if key!=expected and not (float(at).is_integer() and key==identity(kind,uid,seq,int(at))):
+            raise ValueError("backup outbox digest")
+        db.execute("INSERT INTO "+TABLE+"(event_key,snapshot_id,kind,creature,sequence,life_time) VALUES(?,?,?,?,?,?)",(key,new_sid,kind,uid,seq,at))
+    trim(db)
+
+def append(db,data,sid,recovery_source=None,reset_history=False,schema="main"):
+    name=table(schema)
+    if reset_history: db.execute("DELETE FROM "+name)
     elif recovery_source is not None:
-        db.execute("DELETE FROM background_event_outbox WHERE snapshot_id>?",(recovery_source,))
+        db.execute("DELETE FROM "+name+" WHERE snapshot_id>?",(recovery_source,))
     for event in data.get("life",{}).get("events",[]):
         if not isinstance(event,dict): continue
         kind,uid,seq,at=(event.get(k) for k in ("type","uuid","sequence","life_time"))
-        if not isinstance(kind,str) or not kind.startswith("creature.") or len(kind)>100 or not isinstance(uid,str) or not valid_request_id(uid.lower()) or type(seq) is not int or not 0<seq<2**63 or type(at) not in (int,float) or not math.isfinite(at) or at<0:
-            continue # historical events without identity cannot become notifications
-        key=hashlib.sha256(canonical({"type":kind,"uuid":uid.lower(),"sequence":seq,"life_time":at})).hexdigest()
-        db.execute("INSERT OR IGNORE INTO background_event_outbox(event_key,snapshot_id,kind,creature,sequence,life_time) VALUES(?,?,?,?,?,?)",(key,sid,kind,uid,seq,at))
-    db.execute("DELETE FROM background_event_outbox WHERE id NOT IN (SELECT id FROM background_event_outbox ORDER BY id DESC LIMIT ?)",(LIMIT,))
+        key=identity(kind,uid,seq,at)
+        if key is None: continue
+        # Avoid integer/float JSON representation duplicates across restore.
+        if db.execute("SELECT 1 FROM "+name+" WHERE kind=? AND lower(creature)=? AND sequence=? AND life_time=?",(kind,uid.lower(),seq,at)).fetchone(): continue
+        db.execute("INSERT OR IGNORE INTO "+name+"(event_key,snapshot_id,kind,creature,sequence,life_time) VALUES(?,?,?,?,?,?)",(key,sid,kind,uid.lower(),seq,at))
+    trim(db)
 
 def page(db,world,snapshot,offset,limit):
     if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(TABLE,)).fetchone(): return [],0

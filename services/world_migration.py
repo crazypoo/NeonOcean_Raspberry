@@ -18,6 +18,7 @@ from pathlib import Path
 from copy import deepcopy
 from .worlds import Worlds
 from .world_store import validate, RETAIN
+from . import background_events
 from .neonpack import strict_json
 from .bootstrap import valid_request_id
 from .ocean_catalog import query
@@ -331,9 +332,12 @@ def _move_locked(root,source,target,uid,request_id,seasonal_window=None):
                 raise ValueError("destination archived identity already known")
             a,b=transform(*latest,uid,source,target)
             for schema,data in (("main",a),("target",b)):
+                data.pop("commitJournal",None) # old engine checkpoint is not a migration delta
                 payload=validate(data)
                 cur=db.execute("INSERT INTO "+schema+".snapshots(saved_at,payload,digest) VALUES(?,?,?)",(time.time(),payload,hashlib.sha256(payload).hexdigest()))
                 sid=cur.lastrowid
+                background_events.create(db,schema)
+                background_events.append(db,data,sid,schema=schema)
                 for k,v in (("last_snapshot",str(sid)),("migration_floor",str(sid)),(key,receipt)):
                     db.execute("INSERT OR REPLACE INTO "+schema+".metadata VALUES(?,?)",(k,v))
                 db.execute("DELETE FROM "+schema+".snapshots WHERE id NOT IN (SELECT id FROM "+schema+".snapshots ORDER BY id DESC LIMIT ?)",(RETAIN,))
