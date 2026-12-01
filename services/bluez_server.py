@@ -738,7 +738,7 @@ def main():
     scene_root=os.getenv("NEONOCEAN_SCENE_ROOT","")
     scenes=Scenes(scene_root,args.ota_root or None,engine=client) if scene_root else None
     world_root=os.getenv("NEONOCEAN_WORLD_ROOT","")
-    device=Device(world_root) if world_root else None
+    device=Device(world_root,engine=client) if world_root else None
     adapter = bus.get_object(BLUEZ, "/org/bluez/" + args.adapter)
     adapter_api=dbus.Interface(adapter,"org.bluez.Adapter1")
     adapter_props=dbus.Interface(adapter,PROPS)

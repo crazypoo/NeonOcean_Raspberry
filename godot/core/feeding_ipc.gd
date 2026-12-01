@@ -119,7 +119,18 @@ func handle(raw: Variant) -> Dictionary:
 			var next:Array=[]
 			for revision in full.cursor:
 				next.append(str(revision))
-			# Local invalidation metadata, not a public BLE population payload.
+			if raw.get("values",false)==true:
+				var payload:=delta_payload(rid,full)
+				# A bounded complete baseline is always preferable to a
+				# truncated change set or prematurely acknowledged cursor.
+				if JSON.stringify(payload).to_utf8_buffer().size()>32000:
+					full=sim.native_world_delta(PackedInt64Array([-1,-1,-1]),8)
+					if full.is_empty():
+						return {"ok":false,"id":rid}
+					payload=delta_payload(rid,full)
+				if JSON.stringify(payload).to_utf8_buffer().size()>32000:
+					return {"ok":false,"id":rid,"error":"delta_size"}
+				return payload
 			return {"ok":true,"id":rid,"session":sim.journal_session,"revision":next[0],"vector":next,"fields":Array(full.fields),"reset":bool(full.vitals.reset),"changed":Array(full.vitals.changed),"removed":Array(full.vitals.removed),"masks":Array(full.vitals.masks),"ageChanged":Array(full.ages.ids),"ageMasks":Array(full.ages.masks)}
 		var cursor:int=int(cursor_text) if same else -1
 		var changes:PackedInt64Array=sim.native_world_changes(cursor)
@@ -170,3 +181,19 @@ func handle(raw: Variant) -> Dictionary:
 	if receipt_order.size() > CACHE_LIMIT:
 		receipts.erase(receipt_order.pop_front())
 	return reply
+
+
+# Compact public projection: positions and condition values are presentation
+# numbers (milliprecision), never inputs to the authoritative simulation.
+func delta_payload(rid:String,full:Dictionary) -> Dictionary:
+	var vector:Array=[]
+	for revision in full.cursor:
+		vector.append(str(revision))
+	var rows:Array=[]
+	for value in full.vitals.rows:
+		rows.append(snappedf(float(value),0.001))
+	var age_rows:Array=[]
+	for value in full.ages.rows:
+		age_rows.append(float(value))
+	var environment:PackedFloat64Array=sim.ecology.environment_checkpoint()
+	return {"ok":true,"id":rid,"session":sim.journal_session,"revision":vector[0],"vector":vector,"fields":Array(full.fields),"environment":Array(environment),"nutrients":sim.ecology.nutrients,"stocks":sim.ecology.balance.stocks.duplicate(true),"vitals":{"reset":full.vitals.reset,"ids":Array(full.vitals.changed),"removed":Array(full.vitals.removed),"masks":Array(full.vitals.masks),"width":8,"rows":rows},"ages":{"reset":full.ages.reset,"ready":full.ages.ready,"ids":Array(full.ages.ids),"masks":Array(full.ages.masks),"width":4,"rows":age_rows}}

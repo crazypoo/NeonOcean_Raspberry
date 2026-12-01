@@ -26,7 +26,7 @@ class EngineClient:
                 raise ValueError("engine rejected request")
             return reply.get("accepted")
 
-    def world_changes(self, cursor=None):
+    def world_changes(self, cursor=None, values=False):
         """Independent coalesced native change cursor, authenticated loopback."""
         command = {"op": "world_changes", "cursor": "-1", "session": ""}
         if cursor is not None:
@@ -34,6 +34,8 @@ class EngineClient:
             command["session"] = cursor["session"]
             if "vector" in cursor:
                 command["vector"] = [str(value) for value in cursor["vector"]]
+        if values:
+            command["values"] = True
         result = self.population(command)
         if result.get("ok") is not True:
             return None
