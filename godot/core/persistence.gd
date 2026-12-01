@@ -114,6 +114,8 @@ func invoke(op: String,file_path: String,extra:Array=[]) -> bool:
 # Snapshot capture is main-thread only; immutable detached data goes to one worker.
 func timed_capture(simulation) -> Dictionary:
 	var started:=Time.get_ticks_usec()
+	if not simulation.graph_consistent():
+		return {}
 	var result:=Snapshot.capture(simulation,scenes)
 	last_capture_ms=float(Time.get_ticks_usec()-started)/1000.0
 	return result
@@ -179,6 +181,9 @@ func save() -> bool:
 		return true
 	queued=false
 	var data:=timed_capture(sim)
+	if data.is_empty():
+		save_errors+=1
+		return false
 	pending_journal=capture_journal()
 	worker=Thread.new()
 	if worker.start(write_snapshot.bind(data))!=OK:
@@ -196,6 +201,9 @@ func flush() -> bool:
 	reap(true)
 	queued=false
 	var data:=timed_capture(sim)
+	if data.is_empty():
+		save_errors+=1
+		return false
 	var journal:=capture_journal()
 	var result:=write_snapshot(data)
 	last_duration_ms=int(result.ms)
@@ -216,7 +224,10 @@ func mutate_population(raw:Dictionary) -> Dictionary:
 		return {"ok":false,"error":"persistence_disabled"}
 	reap(true)
 	queued=false
-	var candidate=Snapshot.prepare(sim,timed_capture(sim),true)
+	var opening:=timed_capture(sim)
+	if opening.is_empty():
+		return {"ok":false,"error":"native_graph_diverged"}
+	var candidate=Snapshot.prepare(sim,opening,true)
 	if candidate==null:
 		return {"ok":false,"error":"candidate_invalid"}
 	var already_seen:bool=candidate.population_receipts.has(str(raw.get("request","")))
@@ -224,6 +235,8 @@ func mutate_population(raw:Dictionary) -> Dictionary:
 	if not reply.get("ok",false) or already_seen:
 		return reply
 	var data:=timed_capture(candidate)
+	if data.is_empty():
+		return {"ok":false,"error":"native_graph_diverged"}
 	var result:=write_snapshot(data)
 	last_duration_ms=int(result.ms)
 	last_json_write_ms=float(result.get("jsonWriteMs",0.0))
@@ -266,6 +279,9 @@ func initialize_world(record: Dictionary) -> bool:
 		failed=true
 		return false
 	var data:=timed_capture(sim)
+	if data.is_empty():
+		failed=true
+		return false
 	var journal:=capture_journal()
 	var result:=write_snapshot(data,true)
 	last_duration_ms=int(result.ms)

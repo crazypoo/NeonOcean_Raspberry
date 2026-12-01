@@ -480,6 +480,15 @@ func lifecycle_resource_case() -> bool:
 	sim.creatures.erase(child)
 	if sim.life.deaths!=1 or sim.life.lineage[child.uuid].death_at==null or sim.life.events[-1].type!="creature.life.death" or sim.vitals_kernel.vitals_commit(str(child.uuid),0,float(child.health),0,0.0,0.0)>=0.0 or not material_conserved(sim):
 		return false
+	# A detached view edit must never modify the native-private owner.
+	if sim.graph_kernel!=null and sim.graph_kernel.has_method("graph_verify"):
+		var original:Dictionary=sim.graph_kernel.graph_checkpoint()
+		sim.life.lineage[a.uuid]["sex"]="invalid_projection"
+		var after_edit:Dictionary=sim.graph_kernel.graph_checkpoint()
+		if after_edit.lineage!=original.lineage or sim.graph_kernel.graph_verify() or not sim.graph_kernel.graph_faulted():
+			return false
+		if sim.graph_consistent():
+			return false
 	var native_sim=Sim.new()
 	if not native_sim.setup(21,false):
 		return false

@@ -1083,8 +1083,9 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			next_stage="juvenile" if float(c.age_seconds)<float(p[1]) else ("elder" if float(c.age_seconds)>=lifespan*0.8 else "adult")
 		var age: float = c.age_seconds
 		if natural_death and not c.protected and (age>=lifespan or float(c.health)<=0.0):
-			dead.append(c.uuid)
 			record_death(sim,c,death_reason(c,age>=lifespan,sim.ecology))
+			if lineage.get(c.uuid,{}).get("death_at")!=null:
+				dead.append(c.uuid)
 			continue
 		# Freeze legacy mass before a stage change; actual tissue is resource-funded.
 		if not c.has("structural_mass"):
@@ -1127,8 +1128,9 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			c.last_life_event = clock
 			emit(sim,"creature.life.hungry",c,"Hungry!")
 		if natural_death and not c.protected and (age>=lifespan or float(c.health)<=0.0):
-			dead.append(c.uuid)
 			record_death(sim,c,death_reason(c,age>=lifespan,sim.ecology))
+			if lineage.get(c.uuid,{}).get("death_at")!=null:
+				dead.append(c.uuid)
 			continue
 		if not natural_death or c.protected:
 			Vitals.minimum(c,Vitals.HEALTH,1.0,sim.vitals_kernel)

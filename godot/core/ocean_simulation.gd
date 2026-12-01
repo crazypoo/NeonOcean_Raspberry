@@ -189,6 +189,20 @@ func bind_native_graph() -> void:
 	ecology.territory.graph_kernel=graph_kernel
 	bind_auxiliary()
 
+func graph_consistent() -> bool:
+	if graph_kernel==null or not graph_kernel.has_method("graph_verify"):
+		return true
+	if not graph_kernel.graph_verify():
+		return false
+	var checkpoint:Dictionary=graph_kernel.graph_checkpoint()
+	if checkpoint.is_empty():
+		return true
+	var roots:=graph_roots()
+	for key in roots:
+		if checkpoint.get(key)!=roots[key]:
+			return false
+	return true
+
 func native_graph_checkpoint() -> Dictionary:
 	if graph_kernel==null:
 		return {}
