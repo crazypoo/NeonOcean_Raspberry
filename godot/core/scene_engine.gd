@@ -25,19 +25,19 @@ var missing: Array[String] = []
 var transition: float = 1.0
 var previous_background := Color("#02070c")
 
-func start(simulation) -> void:
+func start(simulation,roots:Dictionary={}) -> void:
 	sim=simulation
 	var raw = JSON.parse_string(FileAccess.get_file_as_string("res://data/scenes.json"))
 	for scene in raw:
 		presets[scene.id]=scene
 	catalog=presets.duplicate(true)
-	var root := OS.get_environment("NEONOCEAN_SCENE_ROOT")
+	var root := str(roots.get("scene",OS.get_environment("NEONOCEAN_SCENE_ROOT")))
 	if not root.is_empty():
 		path=root.path_join("scenes.json")
-	var ota_root := OS.get_environment("NEONOCEAN_OTA_ROOT")
+	var ota_root := str(roots.get("ota",OS.get_environment("NEONOCEAN_OTA_ROOT")))
 	if not ota_root.is_empty():
 		ota_path=ota_root.path_join("registry.json")
-	var ecology_root:=OS.get_environment("NEONOCEAN_ECOLOGY_ROOT")
+	var ecology_root:=str(roots.get("ecology",OS.get_environment("NEONOCEAN_ECOLOGY_ROOT")))
 	if not ecology_root.is_empty():
 		mode_path=ecology_root.path_join("mode.json")
 		balance_path=ecology_root.path_join("balance-policy.json")

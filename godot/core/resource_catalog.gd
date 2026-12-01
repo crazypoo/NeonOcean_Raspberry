@@ -8,9 +8,9 @@ var path: String = ""
 var timer: float = 0.0
 var revision: int = -1
 
-func start(simulation: RefCounted) -> void:
+func start(simulation: RefCounted,ota_root:Variant=null) -> void:
 	sim = simulation
-	var root := OS.get_environment("NEONOCEAN_OTA_ROOT")
+	var root:=OS.get_environment("NEONOCEAN_OTA_ROOT") if ota_root==null else str(ota_root)
 	if not root.is_empty():
 		path = root.path_join("registry.json")
 		refresh()

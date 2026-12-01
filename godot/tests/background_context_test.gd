@@ -1,0 +1,46 @@
+extends SceneTree
+const Context=preload("res://core/background_context.gd")
+const Scheduler=preload("res://core/background_scheduler.gd")
+var failed:=false
+func check(ok:bool,label:String) -> void:
+	if not ok:
+		failed=true
+		push_error(label)
+func _initialize() -> void:
+	var a=Context.new()
+	var b=Context.new()
+	var reference=Context.new()
+	if not a.open("a",731) or not b.open("b",913) or not reference.open("reference",731):
+		quit(1)
+		return
+	var scheduler=Scheduler.new()
+	scheduler.cpu_budget_us=10000000
+	check(scheduler.register(a) and scheduler.register(b) and not scheduler.register(a),"registration")
+	check(a.sim!=b.sim and a.sim.life!=b.sim.life and a.sim.ecology!=b.sim.ecology and a.sim.rng!=b.sim.rng,"mutable context isolation")
+	if a.sim.native_motion.active():
+		check(a.sim.native_motion.kernel!=b.sim.native_motion.kernel,"native kernel ownership")
+	scheduler.step(0)
+	for i in range(1,121):
+		scheduler.step(i*33334)
+		reference.accrue(0.033334,true)
+		reference.advance_one()
+	check(a.completed==120 and b.completed==120,"fixed tick fairness")
+	check(a.sim.rng.state==reference.sim.rng.state and a.sim.life.rng.state==reference.sim.life.rng.state,"interleaved RNG parity")
+	check(a.sim.life.clock==reference.sim.life.clock and a.sim.creatures.size()==reference.sim.creatures.size(),"life parity")
+	var before:int=b.completed
+	scheduler.step(121*33334,true)
+	check(b.completed==before and b.status=="limited" and b.paused_seconds>0,"pressure isolation")
+	scheduler.step(122*33334)
+	check(b.completed==before+1,"resume from limit")
+	check(scheduler.sleep_world("b"),"fixture sleep")
+	var clock:float=b.sim.life.clock
+	scheduler.step(123*33334)
+	check(b.sim.life.clock==clock,"sleep freezes life")
+	check(scheduler.resume_world("b"),"resume")
+	scheduler.step(124*33334)
+	check(b.sim.life.clock>clock,"resume advances once")
+	check(scheduler.select("b") and scheduler.foreground=="b" and a.role=="background","role fence")
+	check(scheduler.release("a") and not scheduler.contexts.has("a"),"release")
+	print("BACKGROUND_CONTEXT "+JSON.stringify({"a":a.summary(),"b":b.summary(),"reference":reference.summary(),"passed":not failed,"productionCertified":false}))
+	if not failed: print("BACKGROUND context isolation: PASS")
+	quit(1 if failed else 0)

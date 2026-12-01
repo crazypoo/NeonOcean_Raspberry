@@ -22,10 +22,10 @@ var last_json_write_ms:=0.0
 var last_store_invoke_ms:=0.0
 var durable_journal:Dictionary={}
 var pending_journal:Dictionary={}
-func start(simulation,scene_engine) -> bool:
+func start(simulation,scene_engine,world_root:Variant=null,allow_offline:bool=true) -> bool:
 	sim=simulation
 	scenes=scene_engine
-	root=OS.get_environment("NEONOCEAN_WORLD_ROOT")
+	root=OS.get_environment("NEONOCEAN_WORLD_ROOT") if world_root==null else str(world_root)
 	if root.is_empty():
 		return true
 	root=ProjectSettings.globalize_path(root)
@@ -85,7 +85,7 @@ func start(simulation,scene_engine) -> bool:
 	scenes.refresh()
 	scenes.poll_mode(true)
 	scenes.poll_lifetime()
-	offline_steps=Snapshot.compensate(sim,Time.get_unix_time_from_system()-last_saved,OS.get_environment("NEONOCEAN_OFFLINE_LIFE")=="1" and not OS.has_environment("NEONOCEAN_WORLD_MASTER"))
+	offline_steps=Snapshot.compensate(sim,Time.get_unix_time_from_system()-last_saved,allow_offline and OS.get_environment("NEONOCEAN_OFFLINE_LIFE")=="1" and not OS.has_environment("NEONOCEAN_WORLD_MASTER"))
 	return true
 func read_candidate(before:int=0) -> Dictionary:
 	var file_path:=root.path_join("load.json")

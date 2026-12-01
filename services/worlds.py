@@ -49,6 +49,7 @@ class Worlds:
                 raise ValueError("world row")
             if key!="legacy": config_valid(row["config"])
             if "name" in row: self.validate_name(row["name"])
+            if "backgroundPolicy" in row and row["backgroundPolicy"] not in ("continue","sleep"): raise ValueError("background policy")
         return d
     @staticmethod
     def validate_name(value):
@@ -112,6 +113,8 @@ class Worlds:
             except (OSError,sqlite3.Error,ValueError,KeyError,TypeError):
                 rows.append({"id":key,"config":row.get("config"),"population":0,"state":"error"})
         for row in rows:
+            policy=d["worlds"][row["id"]].get("backgroundPolicy","sleep")
+            row["backgroundV1"]={"version":1,"policy":policy,"state":"foreground" if row["state"]=="active" else "unavailable" if row["state"]=="error" else "creating" if row["state"]=="creating" else "sleeping" if policy=="sleep" else "limited","reason":"validation_required" if row["state"]=="paused" and policy=="continue" else None}
             if "name" in d["worlds"][row["id"]]: row["name"]=d["worlds"][row["id"]]["name"]
         archived=[{"id":key,"config":row["config"],"name":row.get("name"),"population":0,"state":"archived"} for key,row in d.get("archived",{}).items()]
         return {"schemaVersion":1,"revision":d["revision"],"activeWorldId":d["active"],"worlds":rows,"pending":d["pending"],"last":d["last"],"limit":LIMIT,"archivedWorlds":archived,"archiveLimit":ARCHIVE_LIMIT,"lastMaintenance":d.get("lastMaintenance")}
@@ -123,7 +126,7 @@ class Worlds:
             b=config_valid(cmd["config"])
             d=self.read()
             return {"schemaVersion":1,"revision":d["revision"],"config":cmd["config"],"previewToken":token(cmd["config"]),"population":b["seedPopulation"],"count":b["seedCapacity"],"ready":b["id"] in STARTERS and b.get("runtime",{}).get("ready") is True and b["seedCapacity"]>0 and len(d["worlds"])<LIMIT and not d["pending"] and not (d["last"] and d["last"]["state"]=="activating"),**scale_founders.preview_fields(b)}
-        if op in ("world_rename","world_archive","world_restore"):
+        if op in ("world_rename","world_archive","world_restore","world_background"):
             return self.maintain(cmd)
         if op not in ("world_create","world_switch"): raise ValueError("world operation")
         expected={"op","requestId","revision","config","previewToken"} if op=="world_create" else {"op","requestId","revision","worldId"}
@@ -153,7 +156,7 @@ class Worlds:
         return self.summary()
     def maintain(self,cmd):
         op=cmd["op"]
-        expected={"op","requestId","revision","worldId"}|({"name"} if op=="world_rename" else set())
+        expected={"op","requestId","revision","worldId"}|({"name"} if op=="world_rename" else {"policy"} if op=="world_background" else set())
         if set(cmd)!=expected or not valid_request_id(cmd["requestId"]) or type(cmd["revision"]) is not int:
             raise ValueError("world maintenance command")
         key=cmd["worldId"]
@@ -174,6 +177,10 @@ class Worlds:
                 row=d["worlds"].get(key) or archived.get(key)
                 if row is None: raise ValueError("unknown world")
                 row["name"]=self.validate_name(cmd["name"])
+            elif op=="world_background":
+                if key==d["active"] or key not in d["worlds"] or cmd["policy"] not in ("continue","sleep") or not self.snapshot(key):
+                    raise ValueError("background policy unavailable")
+                d["worlds"][key]["backgroundPolicy"]=cmd["policy"]
             elif op=="world_archive":
                 if key in ("legacy",d["active"]) or key not in d["worlds"] or len(archived)>=ARCHIVE_LIMIT:
                     raise ValueError("world archive blocked")
@@ -204,7 +211,7 @@ class Worlds:
                 if self.snapshot(key): raise ValueError("unexpected existing world")
                 record={"schemaVersion":1,"requestId":key,"config":cmd["config"],"modeRevision":0,"lifetimeRevision":0}
                 atomic_json(root/"bootstrap-request.json",record)
-                d["worlds"][key]={"id":key,"config":cmd["config"]}
+                d["worlds"][key]={"id":key,"config":cmd["config"],"backgroundPolicy":"continue"}
             else:
                 key=cmd["worldId"]
                 if not self.snapshot(key): raise ValueError("destination unavailable")
