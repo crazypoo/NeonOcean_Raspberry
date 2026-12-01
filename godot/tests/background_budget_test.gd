@@ -16,7 +16,7 @@ func _initialize() -> void:
 	b.estimate_us=15000.0
 	b.credit_us=b.max_credit_us
 	ok=ok and b.permit_probe(10000000,12000) and not b.permit_probe(10000001,12000)
-	var estimate:=b.estimate_us
+	var estimate: float = b.estimate_us
 	b.charge_maintenance(2500)
 	ok=ok and b.maintenance_us==2500 and b.estimate_us==estimate
 	ok=ok and not b.permit_retirement_capture(20000000,0,true,true,9999999)

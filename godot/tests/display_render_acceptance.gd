@@ -65,7 +65,7 @@ func run() -> void:
 		var ticks:int=ocean.completed_sim_steps-start_steps
 		var render:Vector2i=root.content_scale_size
 		var expected:=Vector2i(640,360) if orientation==0 else Vector2i(360,640)
-		var ok:=actual==Vector2i(width,height) and render==expected and ocean.presentation_applied and hit_ok and ticks>0 and samples.size()==80
+		var ok: bool = actual==Vector2i(width,height) and render==expected and ocean.presentation_applied and hit_ok and ticks>0 and samples.size()==80
 		if not ok: fail("DISPLAY geometry, render ACK or simulation progress mismatch")
 		var row:Dictionary={"orientation":orientation,"window":[actual.x,actual.y],"render":[render.x,render.y],"image":[image.get_width(),image.get_height()],"screenshot":screenshot,"backend":DisplayServer.get_name(),"renderer":RenderingServer.get_video_adapter_name(),"samples":samples.size(),"p50Ms":samples[40],"p95Ms":samples[75],"maxMs":samples[79],"steps":ticks,"touchTransform":hit_ok,"frameAcknowledged":ocean.presentation_applied,"passed":ok}
 		print("DISPLAY_EVIDENCE "+JSON.stringify(row))

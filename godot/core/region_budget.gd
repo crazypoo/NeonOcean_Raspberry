@@ -136,7 +136,7 @@ static func constraints(sim,rows:Array) -> Dictionary:
 			totals[key].allowance+=a
 			totals[key].surplus+=float(row.surplus[key])
 		out.append({"region":row.region,"residentSlots":row.residentSlots,"reservedBirths":row.reservedBirths,"slotLimit":slot_limit(sim.MAX_VISIBLE_CREATURES),"slotRoom":slot_room(row,sim.MAX_VISIBLE_CREATURES),"resourceSurplus":row.surplus.duplicate(),"resourceDeficit":deficit})
-	var valid:=reserved==sim.life.reserved_count()
+	var valid: bool = reserved==sim.life.reserved_count()
 	for key in STOCK_KEYS:
 		var pool:Dictionary=totals[key]
 		var supply:=maxf(0.0,float(sim.ecology.balance.stocks.get(key,0.0))-STOCK_FLOOR)

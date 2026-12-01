@@ -36,9 +36,9 @@ func clear() -> void:
 func expire(now_ms:int) -> void:
 	for peer in _leases.keys():
 		if _leases.has(peer) and int(_leases[peer].expires)<=now_ms:
-			disconnect(peer)
+			disconnect_peer(peer)
 
-func disconnect(peer:String) -> void:
+func disconnect_peer(peer:String) -> void:
 	if _leases.has(peer) and not _world_scope.is_empty():
 		_retired[peer+":"+str(_leases[peer].session)]=true
 		if _retired.size()>=MAX_SESSIONS:
@@ -95,7 +95,7 @@ func _admit(peer:String,session:String,sequence:int,rows:Array,now_ms:int,lease_
 		return false
 	# Empty frames release projections; authenticated transport must retire the session.
 	if safe.is_empty():
-		disconnect(peer)
+		disconnect_peer(peer)
 		return true
 	_leases[peer]={"session":session,"expires":now_ms+lease_ms,"rows":safe}
 	_last_sequence[peer]=sequence

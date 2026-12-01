@@ -51,8 +51,8 @@ func _initialize() -> void:
 		var rebuilt: Dictionary=Snapshot.capture(b,scenes)
 		check(rebuilt.life.get("nativeAgeLayout",{})==raw.life.nativeAgeLayout,"native UUID slot layout JSON round trip")
 		var broken_layout: Dictionary=raw.duplicate(true)
-		for uid in broken_layout.life.nativeAgeLayout:
-			broken_layout.life.nativeAgeLayout[uid]=-1
+		for layout_uid in broken_layout.life.nativeAgeLayout:
+			broken_layout.life.nativeAgeLayout[layout_uid]=-1
 		var fresh_native=Sim.new()
 		fresh_native.setup(111)
 		check(Snapshot.restore(fresh_native,broken_layout),"invalid optional native layout falls back to canonical state")
