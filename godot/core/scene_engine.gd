@@ -268,6 +268,15 @@ func daylight() -> float:
 	var hour := float(now.hour)+float(now.minute)/60.0
 	return 0.45+0.55*maxf(0.0,sin((hour-6.0)*PI/12.0))
 
+# Explicit inspection only; no default runtime or preview behavior change.
+func microhabitat_layout() -> Dictionary:
+	var micro = load("res://core/microhabitat_v1.gd")
+	return micro.geometry(active)
+
+func microhabitat_sample(p: Vector2) -> Dictionary:
+	var micro = load("res://core/microhabitat_v1.gd")
+	return micro.sample(sim,microhabitat_layout(),p)
+
 func decorations() -> Array:
 	var source: Dictionary=preview if not preview.is_empty() else active
 	var result: Array=source.get("decorations",[]).duplicate(true)
