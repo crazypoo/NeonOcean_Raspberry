@@ -14,12 +14,16 @@ func _initialize() -> void:
 	var count:=2
 	var ticks:=3600
 	var science_days:=0
+	var steering:=0
+	var predation:=true
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--population="): n=int(arg.trim_prefix("--population="))
 		if arg.begins_with("--worlds="): count=int(arg.trim_prefix("--worlds="))
 		if arg.begins_with("--ticks="): ticks=int(arg.trim_prefix("--ticks="))
 		if arg.begins_with("--science-days="): science_days=int(arg.trim_prefix("--science-days="))
-	if science_days not in [0,7,30] or n not in [100,200] or count not in [2,3] or ticks<120 or ticks>108000 or Capacity.RELEASE_RESIDENTS!=n+20 or not OS.get_environment("NEONOCEAN_WORLD_ROOT").is_empty():
+		if arg.begins_with("--steering="): steering=int(arg.trim_prefix("--steering="))
+		if arg=="--no-predation": predation=false
+	if steering not in [0,4] or (science_days>0 and (steering!=0 or not predation)) or science_days not in [0,7,30] or n not in [100,200] or count not in [2,3] or ticks<120 or ticks>108000 or Capacity.RELEASE_RESIDENTS!=n+20 or not OS.get_environment("NEONOCEAN_WORLD_ROOT").is_empty():
 		quit(1)
 		return
 	var scheduler=Scheduler.new()
@@ -45,10 +49,17 @@ func _initialize() -> void:
 				return
 		check(c.sim.capacity_status().individualCount==n and c.sim.capacity_status().proxyCount==0,"opening real residents")
 		check(scheduler.register(c),"register")
+		c.sim.ecology.predation_enabled=predation
+		c.sim.configure_background_steering(steering if j>0 else 0)
 	if science_days>0:
 		run_science(scheduler,n,science_days)
 		return
 	var samples:Array[int]=[]
+	var decisions:Dictionary={}
+	var observations:Dictionary={}
+	for id in scheduler.contexts:
+		decisions[id]=0
+		observations[id]=[]
 	var peak_memory:=0.0
 	scheduler.step(0)
 	var started:=Time.get_ticks_usec()
@@ -58,6 +69,8 @@ func _initialize() -> void:
 		var stamp:=Time.get_ticks_usec()
 		scheduler.step(tick*33334)
 		samples.append(Time.get_ticks_usec()-stamp)
+		for c in scheduler.contexts.values():
+			decisions[c.world_id]+=int(c.sim.neighbor_solver.evaluated)
 		peak_memory=maxf(peak_memory,Performance.get_monitor(Performance.MEMORY_STATIC))
 		if tick%60==0 or tick==ticks:
 			for c in scheduler.contexts.values():
@@ -66,12 +79,25 @@ func _initialize() -> void:
 				check(c.sim.creatures.size()==n+c.sim.life.births-c.sim.life.deaths,"population conservation")
 				check(c.completed==tick,"independent progress")
 				check(c.sim.creatures.size()+c.sim.life.reserved_count()<=Capacity.RELEASE_RESIDENTS,"capacity")
+				if steering>0 and c.role=="background":
+					var audit:Dictionary=c.sim.background_steering_audit.get("clock",{})
+					check(audit.get("passed",false) and int(audit.get("checkedTicks",0))==tick,"candidate biological and ecology clocks")
+				var health:=0.0
+				var satiety:=0.0
+				for resident in c.sim.creatures:
+					health+=float(resident.health)
+					satiety+=float(resident.satiety)
+				var population:int=c.sim.creatures.size()
+				observations[c.world_id].append({"tick":tick,"population":population,"births":c.sim.life.births,"deaths":c.sim.life.deaths,"lifeClock":c.sim.life.clock+c.sim.life.accumulator,"ecologyClock":c.sim.ecology.clock+c.sim.ecology.accumulator,"oxygen":c.sim.ecology.oxygen,"quality":c.sim.ecology.quality,"meanHealth":health/maxi(1,population),"meanSatiety":satiety/maxi(1,population),"sixResidual":gate.residual,"decisions":decisions[c.world_id]})
 		if failed: break
 	samples.sort()
 	var results:Array=[]
 	for c in scheduler.contexts.values():
-		results.append(c.summary())
-	print("BACKGROUND_PRESSURE "+JSON.stringify({"kind":"isolated_headless_full_ecology","worlds":results,"openingPopulationPerWorld":n,"requestedTicks":ticks,"completedBatches":samples.size(),"elapsedUs":Time.get_ticks_usec()-started,"p95BatchUs":samples[int((samples.size()-1)*0.95)],"peakGodotMemoryBytes":peak_memory,"passed":not failed and samples.size()==ticks,"productionCertified":false,"physicalFPS":null}))
+		var result:Dictionary=c.summary()
+		result["decisionsTotal"]=decisions[c.world_id]
+		result["observations"]=observations[c.world_id]
+		results.append(result)
+	print("BACKGROUND_PRESSURE "+JSON.stringify({"kind":"isolated_headless_full_ecology","steeringInterval":steering,"predation":predation,"worlds":results,"openingPopulationPerWorld":n,"requestedTicks":ticks,"completedBatches":samples.size(),"elapsedUs":Time.get_ticks_usec()-started,"p95BatchUs":samples[int((samples.size()-1)*0.95)],"peakGodotMemoryBytes":peak_memory,"passed":not failed and samples.size()==ticks,"productionCertified":false,"physicalFPS":null}))
 	quit(1 if failed else 0)
 
 # Same reduced-cadence stress contract as ecology_resilience_soak.gd. NOT full

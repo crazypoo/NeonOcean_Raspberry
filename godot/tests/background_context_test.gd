@@ -57,6 +57,15 @@ func _initialize() -> void:
 	sample.health=60.0
 	check(a.sim.background_decision_stride(sample,profile,false)==1,"urgent health full steering")
 	check(a.sim.background_decision_stride(sample,profile,true)==1,"predation full steering")
+	# Retirement stops mutations immediately; test-only context needs no disk.
+	a.debt=0.5
+	var opening_paused:float=a.paused_seconds
+	var opening_ticks:int=a.completed
+	a.request_retirement()
+	a.request_retirement()
+	check(a.retirement_pending and a.debt==0.0 and is_equal_approx(a.paused_seconds-opening_paused,0.5),"retirement debt settled once")
+	check(not a.advance_one() and a.completed==opening_ticks,"retiring owner cannot tick")
+	check(a.poll_retirement(true),"fixture retirement")
 	check(scheduler.release("a") and not scheduler.contexts.has("a"),"release")
 	print("BACKGROUND_CONTEXT "+JSON.stringify({"a":a.summary(),"b":b.summary(),"reference":reference.summary(),"passed":not failed,"productionCertified":false}))
 	if not failed: print("BACKGROUND context isolation: PASS")

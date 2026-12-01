@@ -14,10 +14,13 @@ def main():
     p.add_argument("--worlds",type=int,choices=(2,3),default=2)
     p.add_argument("--ticks",type=int,default=3600)
     p.add_argument("--science-days",type=int,choices=(7,30))
+    p.add_argument("--steering",type=int,choices=(0,4),default=0)
+    p.add_argument("--no-predation",action="store_true")
     p.add_argument("--backend",choices=("reference","native"),default="reference")
     p.add_argument("--output",type=Path,required=True)
     a=p.parse_args()
     if not 120<=a.ticks<=108000: p.error("tick range")
+    if a.science_days and (a.steering or a.no_predation): p.error("steering experiment requires full fixed-step run")
     godot=a.godot.resolve(strict=True)
     repo=Path(__file__).resolve().parents[1]
     sha=subprocess.check_output(["git","-C",str(repo),"rev-parse","HEAD"],text=True).strip()
@@ -31,10 +34,12 @@ def main():
         shutil.rmtree(root/"godot/native",ignore_errors=True)
         env={k:v for k,v in os.environ.items() if not k.startswith("NEONOCEAN_")}
         env.update({"NEONOCEAN_NATIVE":"1" if a.backend=="native" else "0","NEONOCEAN_REQUIRE_NATIVE":"1" if a.backend=="native" else "0","XDG_DATA_HOME":str(Path(d)/"data"),"XDG_CONFIG_HOME":str(Path(d)/"config"),"XDG_CACHE_HOME":str(Path(d)/"cache")})
-        log.write(json.dumps({"sourceCommit":sha,"population":a.population,"worlds":a.worlds,"limit":limit,"backend":a.backend,"productionCertified":False})+"\n");log.flush()
+        log.write(json.dumps({"sourceCommit":sha,"population":a.population,"worlds":a.worlds,"limit":limit,"backend":a.backend,"steering":a.steering,"predation":not a.no_predation,"productionCertified":False})+"\n");log.flush()
         if a.backend=="native": subprocess.run(["bash","deployment/build_native.sh"],cwd=root,env=env,stdout=log,stderr=subprocess.STDOUT,check=True)
         cmd=[str(godot),"--headless","--path",str(root/"godot"),"--script","res://tests/background_pressure.gd","--",f"--population={a.population}",f"--worlds={a.worlds}",f"--ticks={a.ticks}"]
         if a.science_days: cmd.append(f"--science-days={a.science_days}")
+        cmd.append(f"--steering={a.steering}")
+        if a.no_predation: cmd.append("--no-predation")
         subprocess.run(cmd,cwd=root,env=env,stdout=log,stderr=subprocess.STDOUT,check=True)
     text=a.output.read_text()
     if a.science_days:
@@ -47,5 +52,11 @@ def main():
     rows=[json.loads(x.removeprefix("BACKGROUND_PRESSURE ")) for x in text.splitlines() if x.startswith("BACKGROUND_PRESSURE ")]
     if len(rows)!=1 or rows[0].get("passed") is not True or rows[0].get("completedBatches")!=a.ticks or rows[0].get("openingPopulationPerWorld")!=a.population or len(rows[0].get("worlds",[]))!=a.worlds or any(w.get("completedTicks")!=a.ticks or (w.get("backend")=="gdscript")!=(a.backend=="reference") for w in rows[0]["worlds"]) or any(x in text for x in ("SCRIPT ERROR","Parse Error","\nERROR:")):
         raise SystemExit("incomplete background evidence")
+    if rows[0].get("steeringInterval")!=a.steering or rows[0].get("predation") is not (not a.no_predation): raise SystemExit("steering configuration mismatch")
+    expected=list(range(60,a.ticks+1,60))
+    if expected[-1]!=a.ticks: expected.append(a.ticks)
+    for w in rows[0]["worlds"]:
+        if [r.get("tick") for r in w.get("observations",[])]!=expected or w.get("decisionsTotal")!=w["observations"][-1].get("decisions") or w.get("steeringExperiment") is not (a.steering>0 and w.get("role")=="background"):
+            raise SystemExit("incomplete fixed-step steering evidence")
     print(json.dumps(rows[0],sort_keys=True))
 if __name__=="__main__": main()
