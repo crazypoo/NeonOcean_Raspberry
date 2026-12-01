@@ -2,6 +2,6 @@ import os
 env = SConscript("godot-cpp/SConstruct")
 env.Append(CPPPATH=["."])
 env.Append(CCFLAGS=["-O3", "-ffp-contract=off"])
-env.Append(LINKFLAGS=["-static-libstdc++", "-static-libgcc"])
+env.Append(LINKFLAGS=["-static-libstdc++", "-static-libgcc", "-Wl,--no-undefined"])
 library=env.SharedLibrary("../godot/native/libneon_motion"+env["suffix"]+env["SHLIBSUFFIX"],source=["neon_motion.cpp"])
 Default(library)

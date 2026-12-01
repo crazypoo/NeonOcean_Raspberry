@@ -41,5 +41,9 @@ runs:
           NEONOCEAN_BUILD_JOBS=4 bash deployment/build_native.sh 2>&1 | tee "$LOG_PATH"
         fi
         test -s "$lib"
+        report="$(ldd -r "$lib" 2>&1)"
+        if grep -Ei 'undefined symbol|not found|symbol lookup error' <<<"$report"; then
+          exit 1
+        fi
         cmp native/neon_motion.gdextension.in godot/native/neon_motion.gdextension
         echo "Native cache hit: ${CACHE_HIT:-false}; architecture: $arch" >> "$GITHUB_STEP_SUMMARY"

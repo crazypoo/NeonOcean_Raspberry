@@ -47,3 +47,7 @@ Obstacle detours check both segments against the full geometry with a 16-candida
 ## Godot 4.3 parser hotfix
 
 Raspberry Pi boot_guard reported 66/111 scripts passing and 45 failing from a single inherited Object.emit_signal signature collision in MicroPerception. Renamed the custom method to emit_perception_signal in its declaration, both runtime emissions, and the fixture. Native Godot signal APIs remain unchanged. No changes to default-on policy, simulation state, or native binary. Full device parse and runtime acceptance remain to be rerun.
+
+## Native link hotfix
+
+Physical Pi reported missing godot::RandomNumberGenerator::get_state() const despite passing MICRO script fixtures. The reduced Godot C++ build profile included only RefCounted although graph checkpoint code uses RandomNumberGenerator. Added its generated binding, strict undefined-symbol link enforcement, and relocation checks for local builds and CI cache reuse. Native loading and actual ARM64 execution must be reverified after rebuilding; no simulation or default activation change.

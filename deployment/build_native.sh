@@ -16,6 +16,17 @@ fi
 mkdir -p godot/native
 # Bounded default on Pi to avoid exhausting memory. Override with NEONOCEAN_BUILD_JOBS.
 scons -C native platform=linux target=template_release arch="$arch" build_profile="$(pwd)/native/build_profile.json" -j "${NEONOCEAN_BUILD_JOBS:-2}"
-test -s "godot/native/libneon_motion.linux.template_release.$arch.so"
+lib="godot/native/libneon_motion.linux.template_release.$arch.so"
+test -s "$lib"
+# ELF shared-library builds can otherwise succeed with unresolved bindings.
+# Fail before announcing/installing the extension if relocation cannot resolve.
+if ! report="$(ldd -r "$lib" 2>&1)"; then
+  printf '%s\n' "$report" >&2
+  exit 1
+fi
+if grep -Ei 'undefined symbol|not found|symbol lookup error' <<<"$report"; then
+  printf '%s\n' "Native module has unresolved dynamic dependencies" >&2
+  exit 1
+fi
 cp native/neon_motion.gdextension.in godot/native/neon_motion.gdextension
 echo "Native module ready: $arch"
