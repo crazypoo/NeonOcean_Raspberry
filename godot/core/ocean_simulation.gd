@@ -8,6 +8,9 @@ var visitor_capacity=Visitors.new()
 var graph_kernel=null
 var lifecycle_fault:=false
 var journal_session:String=""
+var journal_generation:int=0
+static var journal_lock=Mutex.new()
+static var journal_serial:int=0
 const Vitals=preload("res://core/vital_state.gd")
 ## Fixed-step state, independent of rendering. All coordinates are logical pixels.
 signal ocean_event(event: Dictionary)
@@ -212,9 +215,20 @@ func bind_auxiliary() -> void:
 			ecology.habitat.aux_kernel=kernel
 			ecology.balance.aux_kernel=kernel
 
+func renew_journal_scope() -> void:
+	# Keep the V1 decimal:decimal wire format, but allocate monotonically
+	# across contexts rather than assuming microsecond timestamps are unique.
+	journal_lock.lock()
+	journal_serial=maxi(journal_serial+1,Time.get_ticks_usec())
+	journal_session=str(OS.get_process_id())+":"+str(journal_serial)
+	journal_lock.unlock()
+	journal_generation=0
+	if native_motion.active() and native_motion.kernel.has_method("renew_read_scope"):
+		journal_generation=int(native_motion.kernel.renew_read_scope())
+
 func bind_native_graph() -> void:
 	graph_kernel=null
-	journal_session=str(OS.get_process_id())+":"+str(Time.get_ticks_usec())
+	renew_journal_scope()
 	if OS.get_environment("NEONOCEAN_NATIVE_LIFE")!="0" and native_motion.active():
 		var kernel=native_motion.kernel
 		if kernel.has_method("graph_bind") and kernel.has_method("graph_mutate") and kernel.has_method("graph_checkpoint") and kernel.graph_bind(_graph_binding_roots(),rng,life.rng):
@@ -331,7 +345,7 @@ func restore_native_world() -> bool:
 	ecology.social.graph_kernel=kernel
 	ecology.territory.graph_kernel=kernel
 	bind_auxiliary()
-	journal_session=str(OS.get_process_id())+":"+str(Time.get_ticks_usec())
+	renew_journal_scope()
 	return true
 
 func native_world_checkpoint() -> Dictionary:
@@ -370,6 +384,10 @@ func native_world_checkpoint() -> Dictionary:
 func native_world_delta(cursor:PackedInt64Array,width:int=8) -> Dictionary:
 	if vitals_kernel==null or not resident_motion_enabled or not vitals_kernel.has_method("world_delta"):
 		return {}
+	if vitals_kernel.has_method("world_delta_scoped"):
+		if journal_generation<=0:
+			return {}
+		return vitals_kernel.world_delta_scoped(journal_generation,cursor,width)
 	return vitals_kernel.world_delta(cursor,width)
 
 func bind_native_vitals() -> void:

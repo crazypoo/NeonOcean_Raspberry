@@ -14,6 +14,7 @@
 #include "water_state.h"
 #include "resource_cycle.h"
 #include "native_world_state.h"
+#include "world_read_scope.h"
 #include "world_restore.h"
 #include <godot_cpp/variant/packed_int64_array.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
@@ -33,6 +34,7 @@ class NeonMotionKernel : public RefCounted {
     GDCLASS(NeonMotionKernel,RefCounted)
     neon::Snapshot world;
     neon::NativeWorldState state_owner;
+    neon::WorldReadScope read_scope;
     Dictionary graph_roots,graph_views,graph_read_cache;
     std::array<int64_t,16> graph_read_stamps{};
     bool graph_fault=false;
@@ -101,6 +103,8 @@ protected:
         ClassDB::bind_method(D_METHOD("world_changes","cursor"),&NeonMotionKernel::world_changes);
         ClassDB::bind_method(D_METHOD("world_changes_full","cursor"),&NeonMotionKernel::world_changes_full);
         ClassDB::bind_method(D_METHOD("world_delta","cursor","width"),&NeonMotionKernel::world_delta);
+        ClassDB::bind_method(D_METHOD("renew_read_scope"),&NeonMotionKernel::renew_read_scope);
+        ClassDB::bind_method(D_METHOD("world_delta_scoped","generation","cursor","width"),&NeonMotionKernel::world_delta_scoped);
         ClassDB::bind_method(D_METHOD("graph_bind","roots","world_rng","life_rng"),&NeonMotionKernel::graph_bind);
         ClassDB::bind_method(D_METHOD("graph_clear"),&NeonMotionKernel::graph_clear);
         ClassDB::bind_method(D_METHOD("graph_mutate","domain","container","operation","key","value"),&NeonMotionKernel::graph_mutate);
@@ -707,6 +711,11 @@ public:
         out.set(0,state_owner.journal.revision);
         for(int i=0;i<neon::WorldJournal::Domains;++i)out.set(i+1,masks[i]);
         return out;
+    }
+    int64_t renew_read_scope(){return read_scope.renew();}
+    Dictionary world_delta_scoped(int64_t generation,const PackedInt64Array &cursor,int width)const{
+        if(!read_scope.accepts(generation))return {};
+        return world_delta(cursor,width);
     }
     Dictionary world_delta(const PackedInt64Array &cursor,int width)const{
         Dictionary out;

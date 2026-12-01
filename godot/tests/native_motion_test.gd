@@ -17,6 +17,21 @@ func _initialize() -> void:
 		print("native absent; script fallback: PASS")
 		quit()
 		return
+	if native.kernel.has_method("renew_read_scope"):
+		var another=Native.new()
+		another.start()
+		var a:int=native.kernel.renew_read_scope()
+		var b:int=another.kernel.renew_read_scope()
+		var cursor:=PackedInt64Array([-1,-1,-1])
+		if a<=0 or b<=0 or a==b or not another.kernel.world_delta_scoped(a,cursor,8).is_empty():
+			push_error("native read scope isolation")
+			quit(1)
+			return
+		var next:int=native.kernel.renew_read_scope()
+		if next==a or not native.kernel.world_delta_scoped(a,cursor,8).is_empty():
+			push_error("stale native read scope")
+			quit(1)
+			return
 	var shapes:=PackedInt32Array()
 	var speeds:=PackedFloat64Array()
 	var phases:=PackedFloat64Array()
