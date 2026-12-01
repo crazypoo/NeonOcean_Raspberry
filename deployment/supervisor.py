@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 from services.neonpack import atomic_json
 from .thermal import Thermal
+from .boot_guard import check_script
 from .display_monitor import DisplayMonitor, Handover, session_summary
 from .display_probe import inventory, session_outputs, spi_inventory
 from .display_mode import ModeTransaction
@@ -310,14 +311,16 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                         pass
                 if engine.poll() is not None:
                     result=engine.returncode or 0
+                    print(f"NeonOcean engine exited code={engine.returncode} elapsed={time.monotonic()-started:.1f}s heartbeat={health.exists()}",flush=True)
                     break
                 if radio is not None and radio.poll() is not None:
+                    print(f"NeonOcean radio exited code={radio.returncode} elapsed={time.monotonic()-started:.1f}s heartbeat={health.exists()}",flush=True)
                     result=1
                     break
                 # A missing or stale heartbeat signals a wedged engine, not low FPS.
                 if time.monotonic()-started>45 and (not health.exists() or time.time()-health.stat().st_mtime>30):
                     result=1
-                    print("NeonOcean heartbeat stale",flush=True)
+                    print(f"NeonOcean heartbeat stale elapsed={time.monotonic()-started:.1f}s exists={health.exists()} enginePid={engine.pid}",flush=True)
                     break
                 time.sleep(.25)
         finally:
@@ -367,6 +370,12 @@ def run(ble=False,headless=False,extra=()):
     from services.worlds import Worlds
     import fcntl
     env=os.environ.copy()
+    # Check the entry script before touching the durable world or starting radios.
+    repo=Path(__file__).resolve().parents[1]
+    result=check_script(env.get("GODOT_BIN","godot"),repo/"godot","res://render/ocean_view.gd",env=env)
+    if result != 0:
+        print(f"NeonOcean boot preflight failed code={result}; world and radio not started",flush=True)
+        return result
     base=Path(env.get("XDG_DATA_HOME",Path.home()/".local/share"))/"neonocean"
     master=Path(env.get("NEONOCEAN_WORLD_ROOT",str(base/"world")))
     master.mkdir(parents=True,exist_ok=True,mode=0o700)

@@ -17,7 +17,7 @@ concurrency:
 jobs:
   godot:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         id: checkout
@@ -31,6 +31,8 @@ jobs:
           destination: /tmp/neonocean-godot
       - name: Add Godot to PATH
         run: echo "/tmp/neonocean-godot" >> "$GITHUB_PATH"
+      - name: BOOT Godot 4.3 all-script parse gate
+        run: python3 -m deployment.boot_guard --godot Godot_v4.3-stable_linux.x86_64
       - name: Run Godot headless tests and scene startup
         run: |
           set -euo pipefail
@@ -45,6 +47,12 @@ jobs:
           "$GODOT" --headless --path godot --quit-after 30 2>&1 | tee /tmp/neonocean-start.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/neonocean-start.log; then exit 1; fi
 
+      - name: BOOT managed startup and protocol regression
+        run: |
+          set -euo pipefail
+          python3 -m deployment.boot_smoke --godot Godot_v4.3-stable_linux.x86_64
+          python3 -m unittest discover -s tests -p 'test_liveview*.py'
+          python3 -m unittest discover -s tests -p 'test_lan.py'
       - name: Validate headless performance evidence
         run: python3 -m deployment.perf_report /tmp/performance_test.log --output /tmp/neon-perf-report.json
       - uses: actions/upload-artifact@v4

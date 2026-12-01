@@ -674,7 +674,7 @@ func poll_render_suspend() -> void:
 	var path:=runtime_dir.path_join("display.json")
 	var age:=Time.get_unix_time_from_system()-float(FileAccess.get_modified_time(path))
 	var monitor:=read_small_json(path)
-	var next:=age>=0.0 and age<10.0 and monitor.get("suspendRender",false)==true and not pairing.get("open",false) and not pairing.get("resetPending",false)
+	var next: bool = age>=0.0 and age<10.0 and monitor.get("suspendRender",false)==true and not pairing.get("open",false) and not pairing.get("resetPending",false)
 	if next==render_suspended:
 		return
 	render_suspended=next
@@ -763,7 +763,7 @@ func _exit_tree() -> void:
 			pipeline.close()
 		sim.visitor_capacity.clear()
 		var background_saved:=background_runtime.close()
-		var foreground_saved:=persistence.flush()
+		var foreground_saved: bool = persistence.flush()
 		if not foreground_saved or not background_saved:
 			push_warning("Final world save failed")
 			get_tree().quit(1)
@@ -851,7 +851,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if async_sim and ((event is InputEventMouseButton and event.pressed) or (event is InputEventKey and event.pressed and not event.echo)):
 		finish_async(true)
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and not pairing.is_empty():
-		var pos:=get_global_transform_with_canvas().affine_inverse()*event.position
+		var pos: Vector2 = get_global_transform_with_canvas().affine_inverse()*event.position
 		var hud:=DisplayContract.hud_rects(Vector2(get_window().size),presentation_orientation)
 		if pairing.get("resetPending",false):
 			if hud.confirm.has_point(pos):
@@ -866,7 +866,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			pairing_action("pair-reset")
 			return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var local_pos:=get_global_transform_with_canvas().affine_inverse()*event.position
+		var local_pos: Vector2 = get_global_transform_with_canvas().affine_inverse()*event.position
 		if sim.world_ready and Rect2(Vector2.ZERO,SIZE).has_point(local_pos):
 			sim.drop_food(observation.to_world(local_pos).x)
 	if event is InputEventKey and event.pressed and not event.echo:

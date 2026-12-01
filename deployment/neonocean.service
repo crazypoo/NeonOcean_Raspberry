@@ -2,7 +2,7 @@
 Description=NeonOcean aquarium (graphical user session)
 After=graphical-session.target
 PartOf=graphical-session.target
-StartLimitIntervalSec=120
+StartLimitIntervalSec=300
 StartLimitBurst=4
 
 [Service]
@@ -12,6 +12,7 @@ EnvironmentFile=-%h/.config/neonocean/engine.env
 Environment=NEONOCEAN_FULLSCREEN=1
 ExecStart=/usr/bin/python3 %h/.local/share/neonocean-release/bootstrap.py --root %h/.local/share/neonocean-release
 Restart=on-failure
+RestartPreventExitStatus=65
 RestartSec=5
 TimeoutStopSec=45
 KillMode=mixed
