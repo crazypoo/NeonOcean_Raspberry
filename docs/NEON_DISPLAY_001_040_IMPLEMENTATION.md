@@ -41,3 +41,5 @@ CLI stage additionally refuses changes without a fresh local supervisor guardian
 
 ## DISPLAY-031–040 virtual graphical acceptance
 `bash deployment/display_matrix.sh <new-output-directory>` runs real GL Compatibility aquarium scenes in isolated Xvfb processes at all eight output window sizes, three rotations each, 80 measured frames per orientation after warm-up, simulation progress and inverse transform checks. PNGs are internal viewport readbacks, not physical screen photographs. The manual-only DISPLAY workflow uploads logs, images and strict validated commit-bound report; normal headless regression now includes display geometry. Virtual performance is not Pi performance, touch geometry is not real hardware input, and physical acceptance remains pending. No release or capacity gate changed.
+
+Physical evidence collector and operator runbook added. Collects read-only fresh health, compositor output/DRM/SPI and optional operator photos; reports candidate evidence only. Tests check rejection of incomplete virtual matrix and prevent physical promotion from telemetry alone.
