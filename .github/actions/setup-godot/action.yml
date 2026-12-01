@@ -1,0 +1,52 @@
+name: Setup verified Godot 4.3
+description: Cache the pinned upstream archive, verify SHA512 and extract for this job
+inputs:
+  arch:
+    description: Upstream Linux architecture
+    required: true
+  destination:
+    description: Empty extraction directory
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs and prepare cache
+      shell: bash
+      env:
+        ARCH: ${{ inputs.arch }}
+      run: |
+        set -euo pipefail
+        case "$ARCH" in x86_64|arm64) ;; *) exit 2;; esac
+        mkdir -p "$RUNNER_TEMP/neon-godot-cache"
+    - name: Restore upstream Godot archive
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/neon-godot-cache/Godot_v4.3-stable_linux.${{ inputs.arch }}.zip
+        key: neon-godot-archive-v1-4.3-stable-linux-${{ inputs.arch }}
+    - name: Verify and extract Godot
+      shell: bash
+      env:
+        ARCH: ${{ inputs.arch }}
+        DESTINATION: ${{ inputs.destination }}
+      run: |
+        set -euo pipefail
+        file="Godot_v4.3-stable_linux.$ARCH.zip"
+        root="$RUNNER_TEMP/neon-godot-cache"
+        url="https://github.com/godotengine/godot-builds/releases/download/4.3-stable"
+        sums="$(mktemp)"
+        trap 'rm -f "$sums"' EXIT
+        curl -fsSL --retry 3 -o "$sums" "$url/SHA512-SUMS.txt"
+        expected="$(awk -v file="$file" '$2 == file || $2 == "*"file {print $1}' "$sums")"
+        [[ "$expected" =~ ^[[:xdigit:]]{128}$ ]]
+        valid() { [[ -f "$root/$file" ]] && printf '%s  %s\n' "$expected" "$root/$file" | sha512sum -c --status; }
+        if ! valid; then
+          rm -f "$root/$file" "$root/$file.part"
+          curl -fL --retry 3 -o "$root/$file.part" "$url/$file"
+          mv "$root/$file.part" "$root/$file"
+          valid || { rm -f "$root/$file"; exit 1; }
+        fi
+        mkdir -p "$DESTINATION"
+        unzip -oq "$root/$file" -d "$DESTINATION"
+        chmod +x "$DESTINATION/${file%.zip}"
+        "$DESTINATION/${file%.zip}" --version | grep -E '^4\.3\.stable'
+        echo "Godot 4.3 $ARCH archive SHA512 verified" >> "$GITHUB_STEP_SUMMARY"

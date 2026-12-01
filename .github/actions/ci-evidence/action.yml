@@ -1,0 +1,35 @@
+name: CI execution evidence
+description: Record checked-out source and elapsed execution time without changing test outcomes
+inputs:
+  phase:
+    description: start or finish
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PHASE: ${{ inputs.phase }}
+      run: |
+        set -euo pipefail
+        stamp="$RUNNER_TEMP/neon-ci-start"
+        case "$PHASE" in
+          start)
+            date +%s > "$stamp"
+            git rev-parse HEAD > "$RUNNER_TEMP/neon-ci-source-sha.txt"
+            ;;
+          finish)
+            if [[ ! -s "$stamp" || ! -s "$RUNNER_TEMP/neon-ci-source-sha.txt" ]]; then
+              echo "CI timing unavailable (checkout or initialization failed)" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            elapsed=$(( $(date +%s) - $(cat "$stamp") ))
+            {
+              echo '### NeonOcean CI evidence'
+              printf -- '- Source SHA: `%s`\n' "$(cat "$RUNNER_TEMP/neon-ci-source-sha.txt")"
+              printf -- '- Runner: %s / %s\n' "$RUNNER_OS" "$RUNNER_ARCH"
+              printf -- '- Elapsed after checkout: %s seconds\n' "$elapsed"
+            } >> "$GITHUB_STEP_SUMMARY"
+            ;;
+          *) exit 2;;
+        esac

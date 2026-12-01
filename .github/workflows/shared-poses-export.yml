@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'godot/tests/export_shared_poses.gd'
+      - '.github/actions/setup-godot/**'
       - '.github/workflows/shared-poses-export.yml'
 permissions:
   contents: read
@@ -17,15 +18,23 @@ jobs:
   export:
     runs-on: ubuntu-latest
     strategy:
+      max-parallel: 2
       matrix:
         group: [0, 1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
+        id: checkout
+      - uses: ./.github/actions/ci-evidence
+        with:
+          phase: start
+      - name: Install pinned Godot
+        uses: ./.github/actions/setup-godot
+        with:
+          arch: x86_64
+          destination: /tmp/godot
       - name: Export exact Godot vector poses
         run: |
           set -euo pipefail
-          curl -fL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
-          unzip -q /tmp/godot.zip -d /tmp/godot
           /tmp/godot/Godot_v4.3-stable_linux.x86_64 --headless --path godot --script res://tests/export_shared_poses.gd -- ${{ matrix.group }} /tmp/poses.json
           python3 - <<'PY'
           import json
@@ -36,3 +45,8 @@ jobs:
               for i in range(0,len(raw),1800):
                   print('POSE_EXPORT '+name+' '+str(i)+' '+raw[i:i+1800])
           PY
+      - name: Summarize execution evidence
+        if: always() && steps.checkout.outcome == 'success'
+        uses: ./.github/actions/ci-evidence
+        with:
+          phase: finish

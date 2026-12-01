@@ -3,6 +3,9 @@ on:
   pull_request:
   push:
     branches: [main, feature/pi-foundation]
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,6 +20,10 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        id: checkout
+      - uses: ./.github/actions/ci-evidence
+        with:
+          phase: start
       - name: Check Python and OpenSSL
         run: |
           python3 --version
@@ -25,3 +32,8 @@ jobs:
         run: python3 -m compileall -q services tools tests
       - name: Run feeding and OTA regression tests
         run: python3 -m unittest discover -s tests -v
+      - name: Summarize execution evidence
+        if: always() && steps.checkout.outcome == 'success'
+        uses: ./.github/actions/ci-evidence
+        with:
+          phase: finish

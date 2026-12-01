@@ -1,0 +1,52 @@
+name: CI queue maintenance
+on:
+  schedule:
+    - cron: '29 10 * * *'
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Cancel eligible superseded ordinary queued runs (false = preview)
+        type: boolean
+        default: false
+      keep_run_ids:
+        description: Additional protected run IDs (comma separated)
+        type: string
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: ci-queue-maintenance
+  cancel-in-progress: false
+jobs:
+  preview:
+    if: github.event_name == 'schedule' || !inputs.apply
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Audit queue without writes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP: ${{ inputs.keep_run_ids }}
+        run: |
+          set -o pipefail
+          python3 -m tools.ci_queue --keep-run "$KEEP" | tee "$GITHUB_STEP_SUMMARY"
+  cleanup:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.apply
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply guarded ordinary queue cancellation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP: ${{ inputs.keep_run_ids }}
+        run: |
+          set -o pipefail
+          python3 -m tools.ci_queue --apply --expected-head "$GITHUB_SHA" --keep-run "$KEEP" | tee "$GITHUB_STEP_SUMMARY"

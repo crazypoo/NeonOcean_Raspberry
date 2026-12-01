@@ -1,0 +1,29 @@
+name: CI configuration audit
+on:
+  pull_request:
+    paths:
+      - '.github/**'
+      - 'tools/ci_queue.py'
+      - 'tests/test_ci_queue.py'
+  push:
+    branches: [main, feature/pi-foundation]
+    paths:
+      - '.github/**'
+      - 'tools/ci_queue.py'
+      - 'tests/test_ci_queue.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate workflow schema and expressions
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 -shellcheck= -pyflakes=
+      - name: Queue policy regression
+        run: python3 -m unittest discover -s tests -p test_ci_queue.py -v

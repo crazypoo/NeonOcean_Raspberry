@@ -16,6 +16,10 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        id: checkout
+      - uses: ./.github/actions/ci-evidence
+        with:
+          phase: start
       - name: Record evidence inputs
         run: |
           mkdir -p evidence
@@ -33,10 +37,15 @@ jobs:
           sudo apt-get install -y -qq g++ scons unzip
           g++ -std=c++17 -O3 -ffp-contract=off native/kernel_test.cpp -o /tmp/neon-kernel-test
           /tmp/neon-kernel-test 2>&1 | tee evidence/native-kernel.log
-          NEONOCEAN_BUILD_JOBS=4 bash deployment/build_native.sh 2>&1 | tee evidence/native-build.log
-          curl -fL --retry 3 -o /tmp/neon-godot.zip https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_linux.arm64.zip
-          unzip -q /tmp/neon-godot.zip -d /tmp/neon-godot
-          chmod +x /tmp/neon-godot/Godot_v4.3-stable_linux.arm64
+      - name: Compile or restore exact ARM64 native module
+        uses: ./.github/actions/build-native-ci
+        with:
+          log_path: evidence/native-build.log
+      - name: Install pinned Godot
+        uses: ./.github/actions/setup-godot
+        with:
+          arch: arm64
+          destination: /tmp/neon-godot
       - name: Full-motion and regional regression
         run: |
           set -euxo pipefail
@@ -59,3 +68,8 @@ jobs:
           name: master-runtime-evidence
           path: evidence/
           if-no-files-found: error
+      - name: Summarize execution evidence
+        if: always() && steps.checkout.outcome == 'success'
+        uses: ./.github/actions/ci-evidence
+        with:
+          phase: finish

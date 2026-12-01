@@ -1,0 +1,45 @@
+name: Build or restore native CI module
+description: Reuse a validated module only for an exact source and hosted toolchain; never used by release workflows
+inputs:
+  log_path:
+    description: Build evidence log
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Calculate strict build identity
+      id: identity
+      shell: bash
+      run: |
+        set -euo pipefail
+        sha="$(git rev-parse HEAD)"
+        fingerprint="$( { uname -m; printf '%s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}"; g++ -dumpfullversion -dumpversion; scons --version; sha256sum "$(command -v g++)"; } | sha256sum | cut -d' ' -f1)"
+        echo "key=neon-native-v1-$sha-$fingerprint" >> "$GITHUB_OUTPUT"
+    - name: Restore exact hosted native artifact
+      id: cache
+      if: runner.environment == 'github-hosted'
+      uses: actions/cache@v4
+      with:
+        path: godot/native/
+        key: ${{ steps.identity.outputs.key }}
+    - name: Build or verify module
+      shell: bash
+      env:
+        LOG_PATH: ${{ inputs.log_path }}
+        CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+      run: |
+        set -euo pipefail
+        mkdir -p "$(dirname "$LOG_PATH")"
+        case "$(uname -m)" in aarch64|arm64) arch=arm64;; x86_64) arch=x86_64;; *) exit 2;; esac
+        lib="godot/native/libneon_motion.linux.template_release.$arch.so"
+        if [[ "$CACHE_HIT" == true ]]; then
+          test -s "$lib"
+          cmp native/neon_motion.gdextension.in godot/native/neon_motion.gdextension
+          if [[ "$arch" == arm64 ]]; then file "$lib" | grep -E 'ARM aarch64|ARM64'; else file "$lib" | grep -E 'x86-64|x86_64'; fi
+          printf 'Exact source/toolchain cache hit: %s\n' "$(git rev-parse HEAD)" | tee "$LOG_PATH"
+        else
+          NEONOCEAN_BUILD_JOBS=4 bash deployment/build_native.sh 2>&1 | tee "$LOG_PATH"
+        fi
+        test -s "$lib"
+        cmp native/neon_motion.gdextension.in godot/native/neon_motion.gdextension
+        echo "Native cache hit: ${CACHE_HIT:-false}; architecture: $arch" >> "$GITHUB_STEP_SUMMARY"

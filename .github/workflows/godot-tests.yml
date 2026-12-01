@@ -3,6 +3,9 @@ on:
   pull_request:
   push:
     branches: [main, feature/pi-foundation]
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,14 +20,17 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
-      - name: Install pinned Godot 4.3 stable Linux
-        run: |
-          set -euo pipefail
-          curl --fail --location --retry 3 --output /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
-          unzip -q /tmp/godot.zip -d /tmp/neonocean-godot
-          chmod +x /tmp/neonocean-godot/Godot_v4.3-stable_linux.x86_64
-          /tmp/neonocean-godot/Godot_v4.3-stable_linux.x86_64 --version
-          echo "/tmp/neonocean-godot" >> "$GITHUB_PATH"
+        id: checkout
+      - uses: ./.github/actions/ci-evidence
+        with:
+          phase: start
+      - name: Install pinned Godot
+        uses: ./.github/actions/setup-godot
+        with:
+          arch: x86_64
+          destination: /tmp/neonocean-godot
+      - name: Add Godot to PATH
+        run: echo "/tmp/neonocean-godot" >> "$GITHUB_PATH"
       - name: Run Godot headless tests and scene startup
         run: |
           set -euo pipefail
@@ -109,3 +115,8 @@ jobs:
           export NEONOCEAN_ATLAS=1 NEONOCEAN_QUALITY=low NEONOCEAN_INTERNAL_SCALE=0.5 NEONOCEAN_DYNAMIC_SCALE=1 NEONOCEAN_ASYNC_SIM=1
           timeout 90s xvfb-run -a -s '-screen 0 1024x768x24' Godot_v4.3-stable_linux.x86_64 --path godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 640x360 --quit-after 180 2>&1 | tee /tmp/atlas-gl.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:|Shader compilation failed' /tmp/atlas-gl.log; then exit 1; fi
+      - name: Summarize execution evidence
+        if: always() && steps.checkout.outcome == 'success'
+        uses: ./.github/actions/ci-evidence
+        with:
+          phase: finish

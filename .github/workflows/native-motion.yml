@@ -3,7 +3,15 @@ on:
   pull_request:
   push:
     branches: [main, feature/pi-foundation]
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
   workflow_dispatch:
+    inputs:
+      self_hosted_arm64:
+        description: Use a dedicated trusted ARM64 CI runner for this main-branch run
+        type: boolean
+        default: false
 permissions:
   contents: read
 # Supersede ordinary runs only; explicit acceptance runs keep their own identity.
@@ -23,10 +31,14 @@ jobs:
           - runner: ubuntu-24.04-arm
             arch: arm64
             godot_arch: arm64
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.arch == 'arm64' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.self_hosted_arm64 && fromJSON('["self-hosted","linux","ARM64","neonocean-ci"]') || matrix.runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        id: checkout
+      - uses: ./.github/actions/ci-evidence
+        with:
+          phase: start
       - name: Install native build dependencies
         run: |
           sudo apt-get update -qq
@@ -43,17 +55,17 @@ jobs:
           /tmp/neon-multi-reader-test
           g++ -std=c++17 -O3 -ffp-contract=off native/world_restore_test.cpp -o /tmp/neon-world-restore-test
           /tmp/neon-world-restore-test
-      - name: Compile Godot 4.3 extension
-        run: NEONOCEAN_BUILD_JOBS=4 bash deployment/build_native.sh
-      - name: Install matching Godot
-        env:
-          GODOT_ARCH: ${{ matrix.godot_arch }}
-        run: |
-          set -euo pipefail
-          curl -fL --retry 3 -o /tmp/godot-native.zip "https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_linux.$GODOT_ARCH.zip"
-          unzip -q /tmp/godot-native.zip -d /tmp/neonocean-native
-          chmod +x "/tmp/neonocean-native/Godot_v4.3-stable_linux.$GODOT_ARCH"
-          echo "GODOT_BIN=/tmp/neonocean-native/Godot_v4.3-stable_linux.$GODOT_ARCH" >> "$GITHUB_ENV"
+      - name: Compile or restore exact Godot 4.3 extension
+        uses: ./.github/actions/build-native-ci
+        with:
+          log_path: /tmp/neon-native-build.log
+      - name: Install pinned Godot
+        uses: ./.github/actions/setup-godot
+        with:
+          arch: ${{ matrix.godot_arch }}
+          destination: /tmp/neonocean-native
+      - name: Export matching Godot path
+        run: echo "GODOT_BIN=/tmp/neonocean-native/Godot_v4.3-stable_linux.${{ matrix.godot_arch }}" >> "$GITHUB_ENV"
       - name: Native parity, full stress and script fallback
         run: |
           set -euo pipefail
@@ -70,3 +82,8 @@ jobs:
           name: neon-motion-${{ matrix.arch }}
           path: godot/native/
           if-no-files-found: error
+      - name: Summarize execution evidence
+        if: always() && steps.checkout.outcome == 'success'
+        uses: ./.github/actions/ci-evidence
+        with:
+          phase: finish
