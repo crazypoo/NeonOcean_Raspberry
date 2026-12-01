@@ -32,3 +32,16 @@ class SnapshotDeltaTests(unittest.TestCase):
         b=self.put(1,{"clock":1})
         self.assertFalse(append(self.db,None,*b))
         self.assertIsNone(verify(self.db,1))
+
+    def test_reconstruct_two_links_and_floor(self):
+        from services.snapshot_delta import reconstruct
+        a=self.put(1,{"large":"x"*4000,"clock":1})
+        b=self.put(2,{"large":"x"*4000,"clock":2})
+        c=self.put(3,{"large":"x"*4000,"clock":3})
+        self.assertTrue(append(self.db,a,*b))
+        self.assertTrue(append(self.db,b,*c))
+        self.db.execute("UPDATE snapshots SET payload=? WHERE id IN (2,3)",(b"broken",))
+        self.assertEqual(reconstruct(self.db,3),c[1])
+        with self.assertRaises(ValueError): reconstruct(self.db,3,floor=2)
+        self.db.execute("UPDATE snapshots SET digest='bad' WHERE id=3")
+        with self.assertRaises(ValueError): reconstruct(self.db,3)

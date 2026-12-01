@@ -339,6 +339,35 @@ class WorldStore:
                 continue
         raise ValueError("no valid retained snapshot; refusing to overwrite")
 
+    def repair_head_payload(self,expected_head):
+        """Explicit offline repair. Preserve snapshot ID, receipts, time and history.
+        Never invent a target digest or promote an older snapshot.
+        """
+        if type(expected_head) is not int or expected_head<=0:
+            raise ValueError("invalid repair head")
+        release=os.getenv("NEONOCEAN_RELEASE_ROOT")
+        if release and (Path(release)/"trial.json").exists():
+            raise ValueError("repair forbidden during software trial")
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            head=self.db.execute("SELECT MAX(id) FROM snapshots").fetchone()[0]
+            if head!=expected_head: raise ValueError("repair head changed")
+            floors=self.db.execute("SELECT value FROM metadata WHERE key IN ('migration_floor','recovery_floor')").fetchall()
+            floor=max((int(r[0]) for r in floors),default=0)
+            original,digest=self.db.execute("SELECT payload,digest FROM snapshots WHERE id=?",(head,)).fetchone()
+            if hashlib.sha256(original).hexdigest()==digest:
+                raise ValueError("head payload already intact")
+            raw=snapshot_delta.reconstruct(self.db,head,floor)
+            data=strict_json(raw)
+            if validate(data)!=raw:
+                raise ValueError("reconstructed snapshot is not canonical")
+            if data.get("archiveCandidates") and any(self.archived_lineage(uid,data,head)!=data["life"]["lineage"][uid] for uid in data["archiveCandidates"]):
+                raise ValueError("reconstructed archive mismatch")
+            if hashlib.sha256(raw).hexdigest()!=digest: raise ValueError("repair digest mismatch")
+            self.db.execute("UPDATE snapshots SET payload=? WHERE id=? AND digest=?",(raw,head,digest))
+            if self.load()["snapshotId"]!=head: raise ValueError("repair validation failed")
+        return head
+
     def promote_renderer_candidate(self,head,source,approved=False):
         if type(head) is not int or type(source) is not int or not 0<source<head:
             raise ValueError("invalid recovery identity")
@@ -419,12 +448,15 @@ def main():
             q.add_argument("--snapshot",type=int,required=True)
         if op=="restore":
             q.add_argument("--confirm-stopped",action="store_true",required=True)
+    q=sub.add_parser("repair-head")
+    q.add_argument("--head",type=int,required=True)
+    q.add_argument("--confirm-stopped",action="store_true",required=True)
     q=sub.add_parser("reset")
     q.add_argument("--confirm-stopped",action="store_true",required=True)
     q.add_argument("--confirm",choices=["DELETE_WORLD"],required=True)
     args=p.parse_args()
     lock=None
-    if args.op in ("restore","reset"):
+    if args.op in ("restore","reset","repair-head"):
         root=Path(args.root).resolve()
         if (root/"worlds-v1.json").exists() or (root.name=="world" and root.parent.parent.name=="instances" and (root.parent.parent.parent/"worlds-v1.json").exists()):
             raise ValueError("managed world requires coordinated recovery into a new master root")
@@ -459,6 +491,13 @@ def main():
             result=store.promote_renderer_candidate(args.head,args.snapshot,approved)
             if approved: approval.unlink()
             atomic_json(Path(args.file),result)
+        elif args.op=="repair-head":
+            backup=Path(store.backup(store.root/"backups"/("before-delta-repair-"+str(time.time_ns())+".sqlite3")))
+            with backup.open("rb") as stream: os.fsync(stream.fileno())
+            from .neonpack import sync_dir
+            sync_dir(backup.parent)
+            sync_dir(store.root)
+            print(store.repair_head_payload(args.head))
         elif args.op=="backup":
             print(store.backup(args.file))
         elif args.op=="restore":

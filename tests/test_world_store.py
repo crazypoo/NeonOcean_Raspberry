@@ -242,3 +242,21 @@ class FencedBackgroundSaveTests(unittest.TestCase):
                     store.db.execute("UPDATE snapshots SET digest='bad' WHERE id=?",(b,))
                 with self.assertRaisesRegex(ValueError,"fenced snapshot head"): store.save(sample(80),expected_head=b)
             finally: store.close()
+
+    def test_exact_head_delta_repair_preserves_identity(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as root:
+            store=WorldStore(root)
+            try:
+                with patch.dict("os.environ",{"NEONOCEAN_BACKGROUND_DELTA_AUDIT":"1"}):
+                    a=store.save(sample(90),now=100)
+                    b=store.save(sample(85),now=101)
+                self.assertEqual(store.db.execute("SELECT COUNT(*) FROM snapshot_deltas WHERE target_id=?",(b,)).fetchone()[0],1)
+                with store.db: store.db.execute("UPDATE snapshots SET payload=? WHERE id=?",(b"broken",b))
+                self.assertEqual(store.load()["snapshotId"],a)
+                self.assertEqual(store.repair_head_payload(b),b)
+                self.assertEqual(store.load()["snapshotId"],b)
+                self.assertEqual(store.load()["savedAt"],101)
+                self.assertEqual(store.load()["data"]["world"]["creatures"][0]["health"],85)
+                with self.assertRaises(ValueError): store.repair_head_payload(b)
+            finally: store.close()

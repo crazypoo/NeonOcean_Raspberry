@@ -92,3 +92,26 @@ def verify(db,target_id):
     raw=replay(base[0],patch,base_hash,target_hash)
     if raw!=target[0]: raise ValueError("delta differs from snapshot")
     return raw
+
+def reconstruct(db,target_id,floor=0,max_links=2):
+    """Read-only exact reconstruction of the target payload, not rollback.
+
+    Require the original target digest from snapshots, intact delta hashes,
+    and a strictly descending retained chain above the recovery floor.
+    """
+    if type(target_id) is not int or target_id<=0 or type(floor) is not int or not 0<=floor<=target_id or not 0<=max_links<=2:
+        raise ValueError("delta recovery bounds")
+    def walk(sid,remaining):
+        row=db.execute("SELECT payload,digest FROM snapshots WHERE id=?",(sid,)).fetchone()
+        if row is None: raise ValueError("delta snapshot missing")
+        raw,expected=row
+        if isinstance(raw,bytes) and len(raw)<=MAX_BYTES and digest(raw)==expected:
+            return raw
+        if remaining<=0: raise ValueError("no intact delta anchor")
+        edge=db.execute("SELECT base_id,base_digest,target_digest,payload,payload_digest FROM snapshot_deltas WHERE target_id=?",(sid,)).fetchone()
+        if edge is None: raise ValueError("delta missing")
+        base_id,base_hash,target_hash,patch,patch_hash=edge
+        if type(base_id) is not int or not max(1,floor)<=base_id<sid or target_hash!=expected or not isinstance(patch,bytes) or len(patch)>MAX_BYTES or digest(patch)!=patch_hash:
+            raise ValueError("delta recovery identity")
+        return replay(walk(base_id,remaining-1),patch,base_hash,target_hash)
+    return walk(target_id,max_links)
