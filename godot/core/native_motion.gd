@@ -20,6 +20,8 @@ func start() -> void:
 		if candidate!=null and candidate.api_version() == 3:
 			kernel=candidate
 			backend=kernel.backend()
+			if kernel.has_method("set_shared_motion_profiles"):
+				kernel.set_shared_motion_profiles(OS.get_environment("NEONOCEAN_BACKGROUND_EXPERIMENT")=="1")
 			# Default-on, with explicit opt-out and compatibility for older API 3 binaries.
 			if kernel.has_method("set_indexed_neighbors"):
 				kernel.set_indexed_neighbors(indexed_requested)

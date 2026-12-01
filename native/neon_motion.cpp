@@ -15,6 +15,7 @@
 #include "resource_cycle.h"
 #include "native_world_state.h"
 #include "world_read_scope.h"
+#include "shared_motion_profile.h"
 #include "world_restore.h"
 #include <godot_cpp/variant/packed_int64_array.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
@@ -35,6 +36,8 @@ class NeonMotionKernel : public RefCounted {
     neon::Snapshot world;
     neon::NativeWorldState state_owner;
     neon::WorldReadScope read_scope;
+    bool shared_motion_enabled=false;
+    std::vector<std::shared_ptr<const neon::MotionProfile>> motion_profiles;
     Dictionary graph_roots,graph_views,graph_read_cache;
     std::array<int64_t,16> graph_read_stamps{};
     bool graph_fault=false;
@@ -155,6 +158,7 @@ protected:
         ClassDB::bind_method(D_METHOD("scale_reserve","domain","row","previous"),&NeonMotionKernel::scale_reserve);
         ClassDB::bind_method(D_METHOD("age_batch","rows","biological_seconds"),&NeonMotionKernel::age_batch);
         ClassDB::bind_method(D_METHOD("desired_batch","shapes","speeds","phases","dirs","now"),&NeonMotionKernel::desired_batch);
+        ClassDB::bind_method(D_METHOD("set_shared_motion_profiles","enabled"),&NeonMotionKernel::set_shared_motion_profiles);
         ClassDB::bind_method(D_METHOD("neighbor_exact_batch","positions","velocities","shapes","species","flags","previous","offsets","entries"),&NeonMotionKernel::neighbor_exact_batch);
         ClassDB::bind_method(D_METHOD("neighbor_batch","positions","velocities","shapes","species","diets","flags","previous"),&NeonMotionKernel::neighbor_batch);
     }
@@ -1382,6 +1386,7 @@ public:
         }
         return out;
     }
+    void set_shared_motion_profiles(bool enabled){shared_motion_enabled=enabled;if(!enabled)motion_profiles.clear();}
     PackedVector2Array desired_batch(const PackedInt32Array &shapes,const PackedFloat64Array &speeds,const PackedFloat64Array &phases,const PackedFloat64Array &dirs,double now){
         PackedVector2Array out;
         int n=shapes.size();
@@ -1389,7 +1394,17 @@ public:
         for(int i=0;i<n;++i)if(shapes[i]<0||shapes[i]>25||!std::isfinite(speeds[i])||!std::isfinite(phases[i])||!std::isfinite(dirs[i]))return out;
         out.resize(n);
         auto *p=out.ptrw();
-        for(int i=0;i<n;++i){auto v=neon::desired(shapes[i],speeds[i],phases[i],dirs[i],now);p[i]=Vector2(v.x,v.y);}
+        if(shared_motion_enabled)motion_profiles.resize(n);
+        for(int i=0;i<n;++i){
+            int shape=shapes[i];double speed=speeds[i];
+            if(shared_motion_enabled){
+                auto &profile=motion_profiles[i];
+                if(!profile||!neon::SharedMotionProfiles::matches(*profile,shape,speed))
+                    profile=neon::SharedMotionProfiles::acquire(shape,speed);
+                if(profile){shape=profile->shape;speed=profile->speed;}
+            }
+            auto v=neon::desired(shape,speed,phases[i],dirs[i],now);p[i]=Vector2(v.x,v.y);
+        }
         return out;
     }
     PackedVector3Array neighbor_exact_batch(const PackedVector2Array &positions,const PackedVector2Array &velocities,const PackedInt32Array &shapes,const PackedInt32Array &species,const PackedInt32Array &flags,const PackedVector3Array &previous,const PackedInt32Array &offsets,const PackedInt32Array &entries){
