@@ -8,8 +8,10 @@ const MAX_RESIDENTS:int=1000
 const MAX_RECORDS:int=8
 const MAX_DECISIONS:int=16
 const MAX_CANDIDATES:int=5
+const MAX_SOCIAL_OBSERVATIONS:int=16
+const MAX_TICK:int=9007199254740990
 const TTL:float=300.0
-const KINDS:Array[String]=["visit","food","danger","team"]
+const KINDS:Array[String]=["visit","food","danger","team","observed"]
 var _memory:Dictionary={}
 var _plans:Dictionary={}
 var _tick:int=0
@@ -17,6 +19,7 @@ var _clock:float=0.0
 var _remaining:int=MAX_DECISIONS
 var _evaluated:int=0
 var _fallbacks:int=0
+var _social_remaining:int=MAX_SOCIAL_OBSERVATIONS
 var _record_count:int=0
 var _revision:int=0
 
@@ -38,6 +41,7 @@ func begin_tick(sim) -> void:
 	_remaining=MAX_DECISIONS
 	_evaluated=0
 	_fallbacks=0
+	_social_remaining=MAX_SOCIAL_OBSERVATIONS
 	if not enabled():
 		_plans.clear()
 		return
@@ -152,7 +156,8 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 		var novelty:float=1.0-strength(uid,"visit",region,_clock)
 		var risk:float=strength(uid,"danger",region,_clock)
 		var familiar_food:float=strength(uid,"food",region,_clock)
-		var score:float=curiosity(c)*novelty-0.8*risk+0.1*familiar_food-0.12
+		var learned:float=strength(uid,"observed",region,_clock)
+		var score:float=curiosity(c)*novelty-0.8*risk+0.1*familiar_food+0.08*learned-0.12
 		if score>best_score:
 			best_score=score
 			best={"position":point,"kind":"explore","score":score}
@@ -197,7 +202,7 @@ func restore(raw:Variant,creatures:Array,now:float) -> bool:
 			var row:Variant=records[key]
 			if not row is Dictionary or row.size()!=6 or not row.get("kind") is String or not KINDS.has(row.kind) or not number(row.get("region"),0,23) or row.region!=int(row.region) or key!=key_for(row.kind,int(row.region)):
 				return false
-			if not number(row.get("at"),0.0,now) or not number(row.get("tick"),0,2147483647) or row.tick!=int(row.tick) or not number(row.get("count"),1,255) or row.count!=int(row.count) or not number(row.get("strength"),0.0,1.0):
+			if not number(row.get("at"),0.0,now) or not number(row.get("tick"),0,MAX_TICK) or row.tick!=int(row.tick) or not number(row.get("count"),1,255) or row.count!=int(row.count) or not number(row.get("strength"),0.0,1.0):
 				return false
 			count+=1
 		candidate[uid]=records.duplicate(true)
@@ -206,6 +211,50 @@ func restore(raw:Variant,creatures:Array,now:float) -> bool:
 	_record_count=count
 	_clock=now
 	return true
+
+# Local event observation: the learner must see an actual demonstrator,
+# share its species, and be a child or already-familiar group member.
+# No replay, global cultural broadcast or target identity transfer.
+func observe_committed(sim,teacher:Dictionary,live:Dictionary) -> void:
+	if not enabled() or not sim.micro_runtime.enabled or not bool(Profiles.for_spec(teacher.spec).socialLearning) or teacher.get("stage","") not in ["adult","elder"]:
+		return
+	for learner in live.values():
+		if _social_remaining<=0:
+			break
+		if learner.uuid==teacher.uuid or learner.spec.id!=teacher.spec.id or float(learner.health)<=0.0 or learner.pos.distance_to(teacher.pos)>120.0:
+			continue
+		_social_remaining-=1
+		var related:bool=learner.get("stage","")=="juvenile" and learner.parents.has(teacher.uuid)
+		if not related:
+			var edge:Dictionary=sim.ecology.social.relationship(learner,teacher)
+			if float(edge.get("familiarity",0.0))<15.0:
+				continue
+		if sim.micro_runtime.can_detect(sim,learner,teacher):
+			record(learner,"observed",learner.pos,sim.elapsed,sim.decision_tick)
+
+# Existing FoodWeb and combat owner decide whether a hunt is permitted.
+# These deterministic model roles are not a claim of a specific ecotype.
+static func role(index:int,target:Dictionary) -> String:
+	if index==0:
+		return "attack"
+	var group:String=str(Profiles.for_spec(target.spec).classification)
+	if group in ["pinniped","polar_seal","baleen","toothed","other_mammal","penguin"]:
+		return "intercept" if index%2==1 else "drive"
+	return "drive" if index%2==1 else "intercept"
+
+static func role_position(member:Dictionary,target:Dictionary,role_name:String,side:float) -> Vector2:
+	var p:Vector2=target.pos
+	var direction:Vector2=target.vel
+	if direction.length_squared()<1.0:
+		direction=Vector2(float(target.get("dir",1.0)),0.0)
+	if direction.length_squared()<1.0:
+		direction=Vector2.RIGHT
+	direction=direction.normalized()
+	if role_name=="intercept":
+		return p+direction*24.0+direction.orthogonal()*side*0.4
+	if role_name=="drive":
+		return p-direction*12.0+direction.orthogonal()*side
+	return p
 
 # Public projection contains no memory locations, other UUIDs or history.
 func summary(c:Dictionary) -> Dictionary:

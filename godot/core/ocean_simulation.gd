@@ -1517,7 +1517,15 @@ func tick(dt: float = STEP) -> void:
 			goal_checked=true
 			var goal: Dictionary=cached_goal
 			if goal.get("action","")=="pursuit" and micro_runtime.allow_pursuit(self,c,live):
-				desired=(Vector2(goal.pos)-p).normalized()*speed*1.3
+				var pursuit_position:Vector2=goal.pos
+				if cognition.enabled() and micro_runtime.enabled and ecology.pack_targets.has(c.uuid):
+					var assignment:Dictionary=ecology.pack_targets[c.uuid]
+					var observed_target:Dictionary=live.get(ecology.hunt_targets.get(c.uuid,""),{})
+					if not observed_target.is_empty() and assignment.has("role"):
+						var role_target:Vector2=cognition.role_position(c,observed_target,str(assignment.role),float(assignment.flank))
+						if micro_runtime.allow_motion(p,role_target,c):
+							pursuit_position=role_target
+				desired=(pursuit_position-p).normalized()*speed*1.3
 				c.action="pursuit"
 			elif shape!="orca":
 				var pursuit_started:=Time.get_ticks_usec()

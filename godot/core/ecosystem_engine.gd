@@ -577,15 +577,30 @@ func plan_hunts(sim, live: Dictionary) -> void:
 			if ally.uuid==leader.uuid or assigned.has(ally.uuid) or ally.spec.id!=leader.spec.id or not diet_for(ally.spec).has(target.spec.id):
 				continue
 			if ally.pos.distance_to(leader.pos)<210.0 and ally.pos.distance_to(target.pos)<220.0 and eligible_encounter(ally,target) and sim.micro_runtime.can_detect(sim,ally,target):
+				if sim.cognition.enabled() and (float(ally.energy)<35.0 or float(ally.stress)>70.0 or not sim.micro_runtime.can_detect(sim,ally,leader)):
+					continue
 				team.append(ally)
 		if team.size()<2:
 			continue
+		if sim.cognition.enabled() and team.size()>2:
+			var allies:Array=team.slice(1)
+			allies.sort_custom(func(a:Dictionary,b:Dictionary)->bool:
+				var ea:Dictionary=social.relationship(leader,a)
+				var eb:Dictionary=social.relationship(leader,b)
+				var sa:float=float(ea.get("affinity",0.0))+float(a.energy)*0.25
+				var sb:float=float(eb.get("affinity",0.0))+float(b.energy)*0.25
+				return sa>sb or (sa==sb and str(a.uuid)<str(b.uuid)))
+			team.resize(1)
+			for ally in allies.slice(0,3):
+				team.append(ally)
 		for i in range(team.size()):
 			var member: Dictionary = team[i]
 			assigned[member.uuid]=true
 			hunt_targets[member.uuid]=target.uuid
 			pack_targets[member.uuid]={"leader":leader.uuid,"flank":0.0 if i==0 else (22.0 if i%2==1 else -22.0)}
-			if i>0:
+			if sim.cognition.enabled():
+				pack_targets[member.uuid]["role"]=sim.cognition.role(i,target)
+			elif i>0:
 				social.observe(leader,member,"cooperate",clock)
 
 # Deterministic scarcity modifier, not an extinction immunity rule.
@@ -696,9 +711,13 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 			if float(prey.health)>0.0:
 				sim.cognition.record(prey,"danger",prey.pos,sim.elapsed,sim.decision_tick)
 			for member in members:
-				sim.cognition.record(member,"food",member.pos,sim.elapsed,sim.decision_tick)
+				if sim.life.mode!="natural" or (lethal and float(prey.health)<=0.0) or (grazing and FoodWeb.producer(prey.spec)):
+					sim.cognition.record(member,"food",member.pos,sim.elapsed,sim.decision_tick)
+					sim.cognition.observe_committed(sim,member,live)
 				if members.size()>1:
 					sim.cognition.record(member,"team",member.pos,sim.elapsed,sim.decision_tick)
+					if sim.cognition.enabled() and member.uuid!=predator.uuid:
+						social.observe(predator,member,"cooperate",clock)
 		# Others cannot attack this same target until next step.
 		for other_id in hunt_targets.keys():
 			if hunt_targets[other_id]==prey.uuid:
