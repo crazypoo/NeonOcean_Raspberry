@@ -173,6 +173,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                             next_display=time.monotonic()+5
                             if physical is not None:
                                 try:
+                                    atomic_json(physical.root/"physical-guardian.json",{"version":1,"pid":os.getpid()})
                                     physical.recover()
                                     if restore_physical and not physical.read().get("pending"):
                                         physical.restore()
@@ -251,6 +252,9 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                     break
                 time.sleep(.25)
         finally:
+            if env.get("NEONOCEAN_PHYSICAL_DISPLAY_CONTROL")=="1":
+                try: (Path(env["NEONOCEAN_GRAPHICS_ROOT"])/"physical-guardian.json").unlink(missing_ok=True)
+                except OSError: pass
             if radio is not None and radio.poll() is None:
                 radio.terminate()
             if engine is not None and engine.poll() is None:

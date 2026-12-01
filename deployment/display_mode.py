@@ -55,6 +55,17 @@ class ModeTransaction:
             raise ValueError("invalid physical display journal")
         return d
 
+    def guardian_ready(self):
+        try:
+            p=self.root/"physical-guardian.json"
+            with p.open("rb") as stream: raw=stream.read(1025)
+            if len(raw)>1024: return False
+            d=json.loads(raw)
+            if not isinstance(d,dict) or d.get("version")!=1 or type(d.get("pid")) is not int or d["pid"]<=0 or not 0<=self.clock()-p.stat().st_mtime<15: return False
+            os.kill(d["pid"],0)
+            return True
+        except (OSError,ValueError,TypeError): return False
+
     def inspect(self):
         if self.env.get("NEONOCEAN_PHYSICAL_DISPLAY_CONTROL")!="1": raise ValueError("physical control disabled")
         panels=self.spi()
@@ -155,7 +166,7 @@ def main():
     elif args.action=="stage":
         # A separate guardian must already be enabled: do not stage from an
         # unattended shell unless the supervisor watchdog is available.
-        if os.environ.get("NEONOCEAN_PHYSICAL_DISPLAY_CONTROL")!="1": raise SystemExit("disabled")
+        if os.environ.get("NEONOCEAN_PHYSICAL_DISPLAY_CONTROL")!="1" or not tx.guardian_ready(): raise SystemExit("physical-display supervisor watchdog is not ready")
         if tx.stage(args.mode,args.rate,args.rotation):
             print("Confirm from another local terminal within 20 seconds; otherwise reverting.",flush=True)
             try:
