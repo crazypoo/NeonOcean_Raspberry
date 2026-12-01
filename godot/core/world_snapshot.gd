@@ -254,6 +254,11 @@ static func capture(sim,scenes) -> Dictionary:
 		for i in range(regional_state.waterColumn.size()):
 			regional_state.waterColumn[i].nutrients=checkpoint.water[i*2]
 			regional_state.waterColumn[i].fraction=checkpoint.water[i*2+1]
+			if checkpoint.has("waterSpatial"):
+				var weights:Array[float]=[]
+				for x in range(8):
+					weights.append(float(checkpoint.waterSpatial[i*8+x]))
+				regional_state.waterColumn[i].horizontalWeights=weights
 	return {"regionalEnvironment":regional_state,"bootstrap":sim.bootstrap_config.duplicate(true),"schemaVersion":1,"lifeProfileVersion":Life.PROFILE_VERSION,"archiveCandidates":archive_candidates(sim),"balance":balance_state,"foodWeb":{},"foodWebRevision":sim.ecology.FoodWeb.REVISION,"world":world,"life":life,"ecology":ecology_state,"territory":territory_state,"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(graph.get("social",sim.ecology.social.relations))},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
 
 static func has_fields(data: Dictionary,fields: Array) -> bool:

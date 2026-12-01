@@ -331,6 +331,15 @@ int main(){
   assert(std::abs(water_native.mass[0]+water_native.mass[1]-advect_total)<1e-10&&water_native.total==advect_total);
   const auto advect_before_invalid=water_native.mass;
   assert(!water_native.advect(20,-1)&&water_native.mass==advect_before_invalid);
+  const auto grid_before=water_native.spatial;
+  const auto depth_before=water_native.mass;
+  assert(water_native.advect_2d(20,0,1)&&water_native.spatial!=grid_before&&water_native.mass==depth_before);
+  for(int i=0;i<1000;++i)assert(water_native.advect_2d(i%2?20:-20,i%2?5:-5,0.1));
+  double grid_sum=0;
+  for(int i=0;i<water_native.count;++i){double sum=0;for(double f:water_native.spatial[i]){assert(f>=0&&f<=1);sum+=f;}assert(std::abs(sum-1)<1e-8);grid_sum+=water_native.mass[i]*sum;}
+  assert(std::abs(grid_sum-water_native.total)<1e-8);
+  auto invalid_grid=water_native.spatial;double invalid_weights[16]={};
+  assert(!water_native.restore_spatial(invalid_weights,16)&&water_native.spatial==invalid_grid);
   const double total_before_mix=water_native.total;
   assert(water_native.mix(0.05)&&std::abs(water_native.mass[0]+water_native.mass[1]-total_before_mix)<1e-12);
   assert(water_native.transfer(water_ledger,total_before_mix,0,1e6,false,true,water_ledger.values.data(),transferred));

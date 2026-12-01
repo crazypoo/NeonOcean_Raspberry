@@ -1,8 +1,47 @@
 extends RefCounted
 ## Partition the existing dissolved nutrient index; no additional mass pool.
+const HORIZONTAL_COLUMNS: int = 8
 var rows:Array[Dictionary]=[]
 var native_kernel=null
 var native_total:float=0.0
+static func uniform_weights() -> Array[float]:
+	var weights: Array[float] = []
+	for x in range(HORIZONTAL_COLUMNS):
+		weights.append(1.0/HORIZONTAL_COLUMNS)
+	return weights
+
+func packed_spatial() -> PackedFloat64Array:
+	var result: PackedFloat64Array = PackedFloat64Array()
+	for row in rows:
+		for value in row.get("horizontalWeights",uniform_weights()):
+			result.append(float(value))
+	return result
+
+func valid_weights(values:Variant) -> bool:
+	if not values is Array or values.size()!=HORIZONTAL_COLUMNS:
+		return false
+	var sum:float=0.0
+	for value in values:
+		if not (value is int or value is float) or not is_finite(float(value)) or float(value)<0.0 or float(value)>1.0:
+			return false
+		sum+=float(value)
+	return absf(sum-1.0)<=0.00000001
+
+func apply_spatial(values:PackedFloat64Array) -> bool:
+	if values.size()!=rows.size()*HORIZONTAL_COLUMNS:
+		return false
+	var staged:Array[Dictionary]=rows.duplicate(true)
+	for i in range(staged.size()):
+		var weights:Array[float]=[]
+		for x in range(HORIZONTAL_COLUMNS):
+			weights.append(values[i*HORIZONTAL_COLUMNS+x])
+		if not valid_weights(weights):
+			return false
+		staged[i].horizontalWeights=weights
+	for i in range(rows.size()):
+		rows[i].horizontalWeights=staged[i].horizontalWeights
+	return true
+
 func clear() -> void:
 	rows.clear()
 	if native_kernel!=null:
@@ -27,7 +66,8 @@ func sync_native(nutrients:float) -> void:
 	for row in rows:
 		packed.append(float(row.nutrients))
 		packed.append(float(row.fraction))
-	if not native_kernel.water_sync(nutrients,packed):
+	var accepted:bool = native_kernel.water_sync_spatial(nutrients,packed,packed_spatial()) if native_kernel.has_method("water_sync_spatial") else native_kernel.water_sync(nutrients,packed)
+	if not accepted:
 		native_kernel=null
 
 func apply_native_transfer(receipt:PackedFloat64Array) -> void:
@@ -41,7 +81,7 @@ func configure(bands:Array,nutrients:float) -> void:
 		span+=float(band.maxDepth)-float(band.minDepth)
 	for band in bands:
 		var fraction:float=(float(band.maxDepth)-float(band.minDepth))/maxf(1.0,span)
-		rows.append({"id":band.id,"minDepth":band.minDepth,"maxDepth":band.maxDepth,"fraction":fraction,"nutrients":nutrients*fraction})
+		rows.append({"id":band.id,"minDepth":band.minDepth,"maxDepth":band.maxDepth,"fraction":fraction,"nutrients":nutrients*fraction,"horizontalWeights":uniform_weights()})
 	sync_native(nutrients)
 func total() -> float:
 	var n:=0.0
@@ -75,12 +115,23 @@ func concentration_at(depth:float,fallback:float) -> float:
 	if i<0:
 		return fallback
 	return clampf(float(rows[i].nutrients)/maxf(0.000001,float(rows[i].fraction)),0.0,100.0)
+func concentration_at_position(depth:float,x:float,fallback:float) -> float:
+	var layer:int=index_at(depth)
+	if layer<0 or not is_finite(x):
+		return fallback
+	var row:Dictionary=rows[layer]
+	var weights:Array=row.get("horizontalWeights",uniform_weights())
+	var cell:int=clampi(floori((x+640.0)/320.0),0,HORIZONTAL_COLUMNS-1)
+	return clampf(float(row.nutrients)/maxf(0.000001,float(row.fraction))*float(weights[cell])*HORIZONTAL_COLUMNS,0.0,100.0)
+
 func mix(rate:float=0.025) -> void:
 	if native_kernel!=null:
 		var result:PackedFloat64Array=native_kernel.water_mix(rate)
 		if result.size()==rows.size():
 			for i in range(rows.size()):
 				rows[i].nutrients=result[i]
+			if native_kernel.has_method("water_spatial") and not apply_spatial(native_kernel.water_spatial()):
+				push_error("native water spatial projection rejected")
 			return
 		native_kernel=null
 	for i in range(rows.size()-1):
@@ -88,56 +139,106 @@ func mix(rate:float=0.025) -> void:
 		var b:Dictionary=rows[i+1]
 		var flux:float=(float(a.nutrients)/float(a.fraction)-float(b.nutrients)/float(b.fraction))*minf(float(a.fraction),float(b.fraction))*clampf(rate,0.0,0.1)
 		flux=clampf(flux,-float(b.nutrients),float(a.nutrients))
+		var donor:Dictionary=a if flux>=0.0 else b
+		var receiver:Dictionary=b if flux>=0.0 else a
+		var moved:float=absf(flux)
+		if moved>0.0:
+			var weights:Array[float]=[]
+			for x in range(HORIZONTAL_COLUMNS):
+				weights.append((float(receiver.horizontalWeights[x])*float(receiver.nutrients)+float(donor.horizontalWeights[x])*moved)/(float(receiver.nutrients)+moved))
+			receiver.horizontalWeights=weights
 		a.nutrients=float(a.nutrients)-flux
 		b.nutrients=float(b.nutrients)+flux
 # Experimental vertical advection of the existing canonical dissolved index.
 # Simultaneous adjacent fluxes; no new pool, no open-boundary import/export.
 # Native-owned columns must use their existing kernel; never mutate the mirror.
-func advect(vertical_flow: float, dt: float) -> Dictionary:
+func advect(vertical_flow:float,dt:float) -> Dictionary:
+	return advect_2d(Vector2(0.0,vertical_flow),dt)
+
+func advect_2d(flow:Vector2,dt:float) -> Dictionary:
 	if native_kernel==null:
-		return reference_advect(vertical_flow,dt)
-	if not native_kernel.has_method("water_advect"):
+		return reference_advect_2d(flow,dt)
+	if not native_kernel.has_method("water_advect_2d") or not native_kernel.has_method("water_spatial"):
 		return {"ok":false,"reason":"native_upgrade_required"}
-	if not is_finite(vertical_flow) or not is_finite(dt) or dt<0.0:
+	if not flow.is_finite() or not is_finite(dt) or dt<0.0:
 		return {"ok":false,"reason":"invalid_input"}
-	var before: float = total()
-	var result: PackedFloat64Array = native_kernel.water_advect(vertical_flow,dt)
-	if result.size()!=rows.size():
+	var before:float=total()
+	var result:PackedFloat64Array=native_kernel.water_advect_2d(flow.x,flow.y,dt)
+	if result.size()!=rows.size() or not apply_spatial(native_kernel.water_spatial()):
 		return {"ok":false,"reason":"native_rejected"}
 	for i in range(rows.size()):
 		rows[i].nutrients=result[i]
-	return {"ok":true,"backend":"native","before":before,"after":total(),"closedBoundary":true}
+	return {"ok":true,"backend":"native","before":before,"after":total(),"closedBoundary":true,"axes":"logical_x_depth","columns":HORIZONTAL_COLUMNS}
 
-func reference_advect(vertical_flow: float, dt: float) -> Dictionary:
-	if native_kernel!=null or not is_finite(vertical_flow) or not is_finite(dt) or dt<0.0 or rows.size()>3:
+func reference_advect(vertical_flow:float,dt:float) -> Dictionary:
+	return reference_advect_2d(Vector2(0.0,vertical_flow),dt)
+
+func reference_advect_2d(flow:Vector2,dt:float) -> Dictionary:
+	if native_kernel!=null or not flow.is_finite() or not is_finite(dt) or dt<0.0 or rows.size()>8:
 		return {"ok":false}
-	var amounts: Array[float] = []
+	var amounts:Array[float]=[]
+	var xweights:Array=[]
+	var cell_mass:Array=[]
+	var fx:float=clampf(absf(flow.x)*dt/320.0,0.0,0.1)
+	var fy:float=clampf(absf(flow.y)*dt/240.0,0.0,0.1)
 	for row in rows:
-		var amount: float = float(row.nutrients)
-		if not is_finite(amount) or amount<0.0:
+		var amount:float=float(row.nutrients)
+		var original:Array=row.horizontalWeights
+		if not is_finite(amount) or amount<0.0 or not valid_weights(original):
 			return {"ok":false}
 		amounts.append(amount)
-	var before: float = total()
-	var result: Array[float] = amounts.duplicate()
-	var fluxes: Array[float] = []
-	var fraction: float = clampf(absf(vertical_flow)*dt/240.0,0.0,0.1)
+		var weights:Array=original.duplicate()
+		for x in range(HORIZONTAL_COLUMNS-1):
+			var source:int=x if flow.x>=0.0 else x+1
+			var destination:int=x+1 if flow.x>=0.0 else x
+			var flux:float=float(original[source])*fx
+			weights[source]-=flux
+			weights[destination]+=flux
+		xweights.append(weights)
+		var cells:Array[float]=[]
+		for weight in weights:
+			cells.append(float(weight)*amount)
+		cell_mass.append(cells)
+	var next:Array[float]=amounts.duplicate()
+	var fluxes:Array[float]=[]
+	var before:float=total()
 	for i in range(maxi(0,rows.size()-1)):
-		var from_index: int = i if vertical_flow>=0.0 else i+1
-		var to_index: int = i+1 if vertical_flow>=0.0 else i
-		var flux: float = amounts[from_index]*fraction
-		result[from_index]-=flux
-		result[to_index]+=flux
-		fluxes.append(flux if vertical_flow>=0.0 else -flux)
-	var after: float = 0.0
-	for amount in result:
-		if not is_finite(amount) or amount<0.0:
+		var source:int=i if flow.y>=0.0 else i+1
+		var destination:int=i+1 if flow.y>=0.0 else i
+		var flux:float=amounts[source]*fy
+		next[source]-=flux
+		next[destination]+=flux
+		for x in range(HORIZONTAL_COLUMNS):
+			var portion:float=flux*float(xweights[source][x])
+			cell_mass[source][x]-=portion
+			cell_mass[destination][x]+=portion
+		fluxes.append(flux if flow.y>=0.0 else -flux)
+	var after:float=0.0
+	var next_weights:Array=[]
+	for i in range(next.size()):
+		if not is_finite(next[i]) or next[i]<0.0:
 			return {"ok":false}
-		after+=amount
+		var sum:float=0.0
+		for x in range(HORIZONTAL_COLUMNS):
+			var part:float=float(cell_mass[i][x])
+			if not is_finite(part) or part < -0.0000000001:
+				return {"ok":false}
+			cell_mass[i][x]=maxf(0.0,part)
+			sum+=float(cell_mass[i][x])
+		if absf(sum-next[i])>0.00000001*maxf(1.0,next[i]):
+			return {"ok":false}
+		var weights:Array[float]=uniform_weights()
+		if sum>0.0:
+			for x in range(HORIZONTAL_COLUMNS):
+				weights[x]=float(cell_mass[i][x])/sum
+		next_weights.append(weights)
+		after+=next[i]
 	if absf(after-before)>0.0000001*maxf(1.0,before):
 		return {"ok":false}
 	for i in range(rows.size()):
-		rows[i].nutrients=result[i]
-	return {"ok":true,"before":before,"after":after,"fluxes":fluxes,"closedBoundary":true}
+		rows[i].nutrients=next[i]
+		rows[i].horizontalWeights=next_weights[i]
+	return {"ok":true,"before":before,"after":after,"fluxes":fluxes,"closedBoundary":true,"axes":"logical_x_depth","columns":HORIZONTAL_COLUMNS}
 
 func restore(raw:Variant,bands:Array,nutrients:float) -> bool:
 	configure(bands,nutrients)
@@ -152,5 +253,9 @@ func restore(raw:Variant,bands:Array,nutrients:float) -> bool:
 		var v:Variant=row.get("nutrients")
 		if not (v is int or v is float) or not is_finite(float(v)) or v<0.0 or v>100.0:
 			return false
+		var weights:Variant=row.get("horizontalWeights",uniform_weights())
+		if not valid_weights(weights):
+			return false
 		rows[i].nutrients=float(v)
+		rows[i].horizontalWeights=weights.duplicate()
 	return absf(total()-nutrients)<0.0001

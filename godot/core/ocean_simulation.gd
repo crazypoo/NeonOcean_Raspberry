@@ -326,6 +326,8 @@ func restore_native_world() -> bool:
 		water_rows.append(float(row.nutrients))
 		water_rows.append(float(row.fraction))
 	var input:Dictionary={"ids":life.native_age_ids,"vitals":rows,"width":14 if with_motion else 10,"ages":life.native_age_rows,"slots":layout,"stocks":opening,"material":ecology.balance.native_material_opening(),"environment":PackedFloat64Array([ecology.oxygen,ecology.quality,ecology.temperature,ecology.salinity,ecology.aeration,ecology.light]),"water":water_rows,"nutrients":ecology.nutrients,"graph":_graph_binding_roots()}
+	if kernel.has_method("water_spatial"):
+		input["waterSpatial"]=column.packed_spatial()
 	var revision:int=kernel.world_restore(input,rng,life.rng)
 	if revision<0:
 		return false
@@ -382,6 +384,8 @@ func native_world_checkpoint() -> Dictionary:
 	for i in range(column.rows.size()):
 		if checkpoint.water[i*2]!=float(column.rows[i].nutrients) or checkpoint.water[i*2+1]!=float(column.rows[i].fraction):
 			return {}
+	if checkpoint.has("waterSpatial") and checkpoint.waterSpatial!=column.packed_spatial():
+		return {}
 	return checkpoint
 
 func native_world_delta(cursor:PackedInt64Array,width:int=8) -> Dictionary:

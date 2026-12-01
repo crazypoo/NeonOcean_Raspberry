@@ -131,6 +131,9 @@ protected:
         ClassDB::bind_method(D_METHOD("water_sync","total","rows"),&NeonMotionKernel::water_sync);
         ClassDB::bind_method(D_METHOD("water_mix","rate"),&NeonMotionKernel::water_mix);
         ClassDB::bind_method(D_METHOD("water_advect","velocity","dt"),&NeonMotionKernel::water_advect);
+        ClassDB::bind_method(D_METHOD("water_advect_2d","vx","vy","dt"),&NeonMotionKernel::water_advect_2d);
+        ClassDB::bind_method(D_METHOD("water_spatial"),&NeonMotionKernel::water_spatial);
+        ClassDB::bind_method(D_METHOD("water_sync_spatial","total","rows","weights"),&NeonMotionKernel::water_sync_spatial);
         ClassDB::bind_method(D_METHOD("water_transfer","expected","layer","amount","deposit","external","ledger"),&NeonMotionKernel::water_transfer);
         ClassDB::bind_method(D_METHOD("material_sync","rows"),&NeonMotionKernel::material_sync);
         ClassDB::bind_method(D_METHOD("digest_water_commit","id","opening","ledger","target","nutrients","layer"),&NeonMotionKernel::digest_water_commit);
@@ -1238,6 +1241,8 @@ public:
         PackedFloat64Array vital=input.get("vitals",PackedFloat64Array()),age=input.get("ages",PackedFloat64Array()),
             stocks_in=input.get("stocks",PackedFloat64Array()),env=input.get("environment",PackedFloat64Array()),
             ledger=input.get("material",PackedFloat64Array()),water_in=input.get("water",PackedFloat64Array());
+        PackedFloat64Array spatial_in=input.get("waterSpatial",PackedFloat64Array());
+        if(!spatial_in.is_empty()&&spatial_in.size()!=water_in.size()/2*neon::WaterState::columns)return -1;
         PackedInt32Array layout=input.get("slots",PackedInt32Array());
         const int width=int(input.get("width",0));
         if(ids.size()>neon::capacity||(width!=10&&width!=14)||vital.size()!=ids.size()*width||age.size()!=ids.size()*4||
@@ -1247,7 +1252,7 @@ public:
         neon::WorldRestoreInput in;
         in.ids=names.data();in.vital=vital.ptr();in.age=age.ptr();in.layout=layout.is_empty()?nullptr:layout.ptr();in.count=ids.size();in.width=width;
         std::copy_n(stocks_in.ptr(),6,in.stocks.begin());std::copy_n(env.ptr(),6,in.environment.begin());std::copy_n(ledger.ptr(),17,in.material.begin());
-        in.nutrients=double(input.get("nutrients",-1.0));in.water=water_in.ptr();in.layers=water_in.size()/2;
+        in.nutrients=double(input.get("nutrients",-1.0));in.water=water_in.ptr();in.layers=water_in.size()/2;in.water_spatial=spatial_in.is_empty()?nullptr:spatial_in.ptr();
         if(!neon::restore_numeric_world(state_owner,in))return -1;
         graph_bind(roots,world_random,life_random);
         return residents.revision;
@@ -1270,13 +1275,30 @@ public:
         environment.resize(6);std::copy(state_owner.environment.values.begin(),state_owner.environment.values.end(),environment.ptrw());
         water_rows.resize(water.count*2);for(int i=0;i<water.count;++i){water_rows.set(i*2,water.mass[i]);water_rows.set(i*2+1,water.fraction[i]);}
         out["ids"]=ids;out["vitals"]=vital;out["ages"]=ages;out["slots"]=layout;out["stocks"]=stock_rows;out["material"]=ledger;
-        out["environment"]=environment;out["water"]=water_rows;out["nutrients"]=water.total;out["graph"]=graph_checkpoint();
+        out["environment"]=environment;out["water"]=water_rows;out["waterSpatial"]=water_spatial();out["nutrients"]=water.total;out["graph"]=graph_checkpoint();
         return out;
     }
     bool water_sync(double total,const PackedFloat64Array &rows){
         neon::NativeWorldState::NumericFence mutation(state_owner);
         
         return rows.size()%2==0&&water.sync(total,rows.ptr(),rows.size()/2);
+    }
+    PackedFloat64Array water_spatial()const{
+        PackedFloat64Array out;if(!water.ready)return out;
+        out.resize(water.count*neon::WaterState::columns);
+        for(int i=0;i<water.count;++i)std::copy(water.spatial[i].begin(),water.spatial[i].end(),out.ptrw()+i*neon::WaterState::columns);
+        return out;
+    }
+    bool water_sync_spatial(double total,const PackedFloat64Array &rows,const PackedFloat64Array &weights){
+        neon::NativeWorldState::NumericFence mutation(state_owner);
+        auto candidate=water;
+        if(rows.size()%2||!candidate.sync(total,rows.ptr(),rows.size()/2)||!candidate.restore_spatial(weights.ptr(),weights.size()))return false;
+        water=candidate;return true;
+    }
+    PackedFloat64Array water_advect_2d(double vx,double vy,double dt){
+        neon::NativeWorldState::NumericFence mutation(state_owner);
+        PackedFloat64Array out;if(!water.advect_2d(vx,vy,dt))return out;
+        out.resize(water.count);std::copy_n(water.mass.begin(),water.count,out.ptrw());return out;
     }
     PackedFloat64Array water_mix(double rate){
         neon::NativeWorldState::NumericFence mutation(state_owner);

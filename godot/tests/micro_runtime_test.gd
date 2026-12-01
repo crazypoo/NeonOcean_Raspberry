@@ -27,6 +27,13 @@ func _initialize() -> void:
 	for i in range(1000):
 		column.reference_advect(20.0 if i%2==0 else -20.0,0.1)
 	check(absf(column.total()-initial)<0.000001,"1000 flux conservation")
+	var horizontal_before:PackedFloat64Array=column.packed_spatial()
+	var layer_total:float=float(column.rows[0].nutrients)
+	var horizontal:Dictionary=column.reference_advect_2d(Vector2(20.0,0.0),1.0)
+	check(bool(horizontal.ok) and column.packed_spatial()!=horizontal_before and float(column.rows[0].nutrients)==layer_total,"horizontal mass partition")
+	for i in range(1000):
+		var receipt:Dictionary=column.reference_advect_2d(Vector2(20.0,5.0) if i%2==0 else Vector2(-20.0,-5.0),0.1)
+		check(bool(receipt.ok) and absf(column.total()-initial)<0.000001,"2D dissolved conservation")
 	var unchanged: Array[Dictionary] = column.rows.duplicate(true)
 	check(not bool(column.reference_advect(20.0,-1.0).ok) and column.rows==unchanged,"invalid flux leaves owner unchanged")
 	var bed = Bed.new()

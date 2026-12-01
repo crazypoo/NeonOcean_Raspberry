@@ -11,7 +11,7 @@ struct WorldRestoreInput {
     std::array<double,6> stocks{},environment{};
     std::array<double,17> material{};
     double nutrients=0;
-    const double *water=nullptr;
+    const double *water=nullptr,*water_spatial=nullptr;
     int layers=0;
 };
 inline bool restore_numeric_world(NativeWorldState &world,const WorldRestoreInput &in){
@@ -27,6 +27,7 @@ inline bool restore_numeric_world(NativeWorldState &world,const WorldRestoreInpu
     if(age_revision<0||!next.vitals.sync(in.ids,in.vital,in.count,in.width)||!next.identities.sync_members(in.ids,in.count)||
        !next.stocks.sync(in.stocks.data(),6)||!next.environment.sync(in.environment.data(),6)||
        !next.material.sync(in.material.data(),17)||!next.water.sync(in.nutrients,in.water,in.layers))return false;
+    if(in.water_spatial&&!next.water.restore_spatial(in.water_spatial,in.layers*WaterState::columns))return false;
     next.journal.mark(WorldJournal::full);
     world=std::move(next);return true;
 }

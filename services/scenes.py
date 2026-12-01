@@ -201,7 +201,7 @@ class Scenes:
         if context and os.getenv("NEONOCEAN_WORLD_ID",context["worldId"])!=context["worldId"]:
             raise Conflict("world session changed")
         if op=="list":
-            return {**context,"revision":self.state["revision"],"active":self.state["active"],"scenes":[{"id":k,"name":v["name"]} for k,v in sorted(catalog.items())],"schedule":self.state["schedule"]}
+            return {**context,"revision":self.state["revision"],"active":self.state["active"],"microhabitatVersion":1,"scenes":[{"id":k,"name":v["name"]} for k,v in sorted(catalog.items())],"schedule":self.state["schedule"]}
         if op in ("get","export"):
             if sid not in catalog:
                 raise ValueError("unknown scene")

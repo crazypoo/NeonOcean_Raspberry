@@ -9,6 +9,21 @@ struct WaterState {
     int count=0;
     bool ready=false;
     std::array<double,limit> mass{},fraction{};
+    static constexpr int columns=8;
+    using Horizontal=std::array<double,columns>;
+    std::array<Horizontal,limit> spatial{};
+    static Horizontal uniform(){Horizontal out{};out.fill(1.0/columns);return out;}
+    // Fractions partition the existing layer mass; not an additional pool.
+    bool restore_spatial(const double *values,int n){
+        if(n!=count*columns||(n&&!values))return false;
+        auto candidate=spatial;
+        for(int i=0;i<count;++i){
+            double sum=0;
+            for(int x=0;x<columns;++x){double v=values[i*columns+x];if(!std::isfinite(v)||v<0||v>1)return false;candidate[i][x]=v;sum+=v;}
+            if(std::abs(sum-1.0)>1e-8)return false;
+        }
+        spatial=candidate;return true;
+    }
     bool sync(double opening,const double *rows,int n){
         if(!std::isfinite(opening)||opening<0||opening>100||n<0||n>limit)return false;
         std::array<double,limit> values{},parts{};
@@ -19,35 +34,60 @@ struct WaterState {
             values[i]=a;parts[i]=f;sum+=a;
         }
         if(n&&std::abs(sum-opening)>0.0001)return false;
-        total=opening;count=n;mass=values;fraction=parts;ready=true;return true;
+        total=opening;count=n;mass=values;fraction=parts;ready=true;
+        for(auto &row:spatial)row=uniform();
+        return true;
     }
     bool mix(double rate){
         if(!ready||!std::isfinite(rate))return false;
-        auto next=mass;
+        auto next=mass;auto weights=spatial;
         for(int i=0;i+1<count;++i){
             double flux=(next[i]/fraction[i]-next[i+1]/fraction[i+1])*std::min(fraction[i],fraction[i+1])*std::clamp(rate,0.0,0.1);
             if(!std::isfinite(flux))return false;
             flux=std::clamp(flux,-next[i+1],next[i]);
+            const int from=flux>=0?i:i+1,to=flux>=0?i+1:i;
+            const double moved=std::abs(flux);
+            if(moved>0){const double closing=next[to]+moved;
+                for(int x=0;x<columns;++x)weights[to][x]=(weights[to][x]*next[to]+weights[from][x]*moved)/closing;}
             next[i]-=flux;next[i+1]+=flux;
         }
-        mass=next;return true;
+        spatial=weights;mass=next;return true;
     }
     // Adjacent simultaneous advection of the canonical pool, closed boundaries.
-    bool advect(double velocity,double dt){
-        if(!ready||!std::isfinite(velocity)||!std::isfinite(dt)||dt<0)return false;
-        const double f=std::clamp(std::abs(velocity)*dt/240.0,0.0,0.1);
-        if(!std::isfinite(f))return false;
-        auto next=mass;
+    bool advect(double velocity,double dt){return advect_2d(0,velocity,dt);}
+    bool advect_2d(double vx,double vy,double dt){
+        if(!ready||!std::isfinite(vx)||!std::isfinite(vy)||!std::isfinite(dt)||dt<0)return false;
+        const double fx=std::clamp(std::abs(vx)*dt/320.0,0.0,0.1);
+        const double fy=std::clamp(std::abs(vy)*dt/240.0,0.0,0.1);
+        if(!std::isfinite(fx)||!std::isfinite(fy))return false;
+        auto xweights=spatial;
+        for(int i=0;i<count;++i)for(int x=0;x+1<columns;++x){
+            const int from=vx>=0?x:x+1,to=vx>=0?x+1:x;
+            const double flux=spatial[i][from]*fx;
+            xweights[i][from]-=flux;xweights[i][to]+=flux;
+        }
+        auto next=mass;std::array<Horizontal,limit> cell_mass{};
+        for(int i=0;i<count;++i)for(int x=0;x<columns;++x)cell_mass[i][x]=mass[i]*xweights[i][x];
         double before=0,after=0;
         for(int i=0;i<count;++i){if(!std::isfinite(mass[i])||mass[i]<0)return false;before+=mass[i];}
         for(int i=0;i+1<count;++i){
-            const int from=velocity>=0?i:i+1,to=velocity>=0?i+1:i;
-            const double flux=mass[from]*f;
+            const int from=vy>=0?i:i+1,to=vy>=0?i+1:i;
+            const double flux=mass[from]*fy;
             next[from]-=flux;next[to]+=flux;
+            for(int x=0;x<columns;++x){double part=flux*xweights[from][x];cell_mass[from][x]-=part;cell_mass[to][x]+=part;}
         }
-        for(int i=0;i<count;++i){if(!std::isfinite(next[i])||next[i]<0)return false;after+=next[i];}
+        auto weights=xweights;
+        for(int i=0;i<count;++i){
+            if(!std::isfinite(next[i])||next[i]<0)return false;
+            double sum=0;
+            for(double &v:cell_mass[i]){if(!std::isfinite(v)||v< -1e-10)return false;v=std::max(0.0,v);sum+=v;}
+            if(std::abs(sum-next[i])>1e-8*std::max(1.0,next[i]))return false;
+            if(sum>0)for(int x=0;x<columns;++x)weights[i][x]=cell_mass[i][x]/sum;
+            else weights[i]=uniform();
+            after+=next[i];
+        }
         if(std::abs(after-before)>1e-7*std::max(1.0,before))return false;
-        mass=next;return true;
+        spatial=weights;mass=next;return true;
     }
     bool transfer(MaterialState &ledger,double expected,int index,double requested,bool deposit,bool external,const double *opening,double &applied){
         if(!ready||!ledger.ready||total!=expected||!std::isfinite(requested)||requested<0||index< -1||index>=count||(count>0&&index<0))return false;
