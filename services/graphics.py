@@ -33,6 +33,8 @@ class Graphics:
         self.path=self.root/"graphics.json"
         self.runtime=Path(runtime)
         self.default=defaults(env)
+        from .display_settings import DisplaySettings
+        self.presentation=DisplaySettings(root,runtime)
     def read(self):
         try:
             if self.path.stat().st_size<=2048:

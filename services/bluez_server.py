@@ -467,7 +467,7 @@ class Application(dbus.service.Object):
                     return False
                 role={"device":"device_control","events":"device_control","live":"device_control","resource-data":"ota_data"}.get(endpoint,"scene_control")
                 if endpoint=="settings":
-                    role={"graphics":"graphics_control","ecology":"ecology_control","combat":"ecology_combat","mode":"ecology_mode","balance":"ecology_balance","lifetime":"ecology_lifetime","software-status":"software_status"}[command["kind"]]
+                    role={"graphics":"graphics_control","display-v2":"graphics_control","ecology":"ecology_control","combat":"ecology_combat","mode":"ecology_mode","balance":"ecology_balance","lifetime":"ecology_lifetime","software-status":"software_status"}[command["kind"]]
                 if self.lan.tickets.independent(path):
                     self.authorize_lan(path,key,role,passive=endpoint=="events")
                 else:
@@ -489,7 +489,7 @@ class Application(dbus.service.Object):
                     raise ValueError("world transition pending")
                 if endpoint=="settings":
                     kind=command["kind"]
-                    target={"graphics":self.graphics,"ecology":self.ecology_settings,"combat":self.ecology_settings,"mode":self.ecology_settings,"balance":self.ecology_settings,"lifetime":self.ecology_settings,"software-status":self.software}[kind]
+                    target={"graphics":self.graphics,"display-v2":self.graphics.presentation if self.graphics else None,"ecology":self.ecology_settings,"combat":self.ecology_settings,"mode":self.ecology_settings,"balance":self.ecology_settings,"lifetime":self.ecology_settings,"software-status":self.software}[kind]
                     if target is None:
                         raise ValueError("setting unavailable")
                     if "frame" in command:
