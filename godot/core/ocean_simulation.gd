@@ -161,11 +161,16 @@ func introduce_combat_species() -> void:
 			_spawn_species(spec)
 
 func graph_roots() -> Dictionary:
-	return {"lineage":life.lineage,"events":life.events,"pairs":life.pairs,"broods":life.broods,"social":ecology.social.relations,"sites":ecology.territory.sites,"contests":ecology.territory.contests,"cooldowns":ecology.territory.cooldowns,"retreats":ecology.territory.retreats,"detritus":ecology.detritus,"environmentHistory":ecology.habitat.event_history,"environmentPhases":ecology.habitat.phases,"ventReagents":ecology.habitat.vent_reagents,"oxygenFlow":ecology.balance.oxygen_flow}
+	var roots:Dictionary={"lineage":life.lineage,"events":life.events,"pairs":life.pairs,"broods":life.broods,"social":ecology.social.relations,"sites":ecology.territory.sites,"contests":ecology.territory.contests,"cooldowns":ecology.territory.cooldowns,"retreats":ecology.territory.retreats,"detritus":ecology.detritus,"environmentHistory":ecology.habitat.event_history,"environmentPhases":ecology.habitat.phases,"ventReagents":ecology.habitat.vent_reagents,"oxygenFlow":ecology.balance.oxygen_flow}
+	# Keep 14-root ABI compatibility when running a previous extension.
+	if native_motion.active() and native_motion.kernel.has_method("bed_commit"):
+		roots["bed"]=ecology.habitat.bed.graph_projection()
+	return roots
 
 func bind_auxiliary() -> void:
 	var kernel=graph_kernel
 	ecology.habitat.graph_kernel=kernel
+	ecology.habitat.bed.graph_kernel=kernel if kernel!=null and kernel.has_method("bed_commit") else null
 	ecology.balance.graph_kernel=kernel
 	ecology.habitat.aux_kernel=null
 	ecology.balance.aux_kernel=null
@@ -192,6 +197,15 @@ func bind_native_graph() -> void:
 func graph_consistent() -> bool:
 	if graph_kernel==null or not graph_kernel.has_method("graph_verify"):
 		return true
+	if graph_kernel.has_method("graph_verify_roots"):
+		if not graph_kernel.graph_verify_roots(graph_roots()):
+			return false
+		# Detect detached auxiliary owners as well as replaced graph handles.
+		if ecology.habitat.aux_kernel!=graph_kernel or ecology.balance.aux_kernel!=graph_kernel:
+			return false
+		var opening:Dictionary=ecology.habitat.auxiliary_opening()
+		opening.merge({"hazard_kind":ecology.balance.hazard_kind,"hazard_until":ecology.balance.hazard_until,"hazard_count":ecology.balance.hazard_count})
+		return graph_kernel.aux_checkpoint()==opening
 	if not graph_kernel.graph_verify():
 		return false
 	var checkpoint:Dictionary=graph_kernel.graph_checkpoint()
@@ -283,6 +297,7 @@ func restore_native_world() -> bool:
 	ecology.graph_kernel=kernel
 	ecology.social.graph_kernel=kernel
 	ecology.territory.graph_kernel=kernel
+	bind_auxiliary()
 	journal_session=str(OS.get_process_id())+":"+str(Time.get_ticks_usec())
 	return true
 

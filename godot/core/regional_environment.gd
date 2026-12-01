@@ -662,7 +662,7 @@ func step(sim,eco,dt:float) -> void:
 			if item.pos.y<500.0 or float(item.amount)<=0.0:
 				continue
 			var transfer:float=bal.grow("benthos",minf(float(item.amount),0.2),false)
-			item.amount=float(item.amount)-transfer
+			Graph.put(graph_kernel,"detritus",item,"amount",float(item.amount)-transfer)
 			bal.ledger.add("detritusScavenged",transfer)
 			snow_recycled+=transfer
 # Must be explicitly enabled for a newly initialized experimental vent.
@@ -706,22 +706,46 @@ static func valid_reagents(raw:Variant,production:float) -> bool:
 			return false
 	return true
 
+func vent_opening() -> Dictionary:
+	return {"fuel":vent_fuel,"used":vent_fuel_used,"imported":vent_fuel_imported,"production":vent_production,"reagents":vent_reagents.duplicate(true)}
+
+func apply_vent_receipt(receipt:Dictionary) -> void:
+	# Native has already committed auxiliary counters and reagent projection.
+	# As with apply_native_oxygen, publish the synchronous scalar view only.
+	var kernel=aux_kernel
+	aux_kernel=null
+	vent_fuel=float(receipt.fuel)
+	vent_fuel_used=float(receipt.used)
+	vent_fuel_imported=float(receipt.imported)
+	vent_production=float(receipt.production)
+	aux_kernel=kernel
+
 func vent_step(sim,eco,dt:float) -> void:
 	if not vent_enabled or has_surface() or sim.life.mode!="natural" or not eco.environment_enabled or not is_finite(dt) or dt<=0.0:
 		return
 	var bal=eco.balance
+	var native_path:bool=graph_kernel!=null and graph_kernel.has_method("vent_react_commit") and graph_kernel.graph_active()
+	if native_path and aux_kernel!=graph_kernel:
+		push_error("native vent auxiliary owner unavailable")
+		return
 	# Only nonclosed worlds can import chemical energy across the boundary.
 	if bal.boundary_mode(eco)!="closed":
-		var recharge:=minf(VENT_FUEL_MAX-vent_fuel,dt*0.002)
-		vent_fuel+=recharge
-		vent_fuel_imported+=recharge
-		# Separate finite reagent boundary inputs. These are not additions to
-		# the existing mineral, digest or oxygen-index accounts.
-		for key in ["carbon","oxygen"]:
-			var rate:=0.0005 if key=="carbon" else 0.0003
-			var incoming:=minf(VENT_REAGENT_MAX-float(vent_reagents[key]),dt*rate)
-			Graph.put(graph_kernel,"ventReagents",vent_reagents,key,float(vent_reagents[key])+incoming)
-			Graph.put(graph_kernel,"ventReagents",vent_reagents,key+"Imported",float(vent_reagents[key+"Imported"])+incoming)
+		if native_path:
+			var recharge_receipt:Dictionary=graph_kernel.vent_recharge_commit(vent_opening(),dt)
+			if recharge_receipt.is_empty():
+				push_error("native vent recharge rejected")
+				return
+			apply_vent_receipt(recharge_receipt)
+		else:
+			var recharge:=minf(VENT_FUEL_MAX-vent_fuel,dt*0.002)
+			vent_fuel+=recharge
+			vent_fuel_imported+=recharge
+			# Separate finite reagent boundary inputs.
+			for key in ["carbon","oxygen"]:
+				var rate:=0.0005 if key=="carbon" else 0.0003
+				var incoming:=minf(VENT_REAGENT_MAX-float(vent_reagents[key]),dt*rate)
+				Graph.put(graph_kernel,"ventReagents",vent_reagents,key,float(vent_reagents[key])+incoming)
+				Graph.put(graph_kernel,"ventReagents",vent_reagents,key+"Imported",float(vent_reagents[key+"Imported"])+incoming)
 	var oxygen:float=eco.oxygen
 	if oxygen<=20.0 or vent_fuel<=0.0:
 		return
@@ -744,6 +768,31 @@ func vent_step(sim,eco,dt:float) -> void:
 		var mixing:=vent_mixing_factor(c.pos)
 		var local_oxygen:=oxygen_at(float(c.pos.y),float(eco.oxygen))
 		var desired:=minf(shared_mass_limit,minf(dt*0.004*mixing,minf(vent_fuel*0.25,maxf(0.0,minf(local_oxygen,float(eco.oxygen))-20.0)*0.01)))
+		if desired<=0.0:
+			continue
+		if native_path:
+			sync_column(eco)
+			if column.native_kernel!=graph_kernel or bal.material.native_kernel!=graph_kernel or bal.physiology_kernel!=graph_kernel or eco.environment_kernel!=graph_kernel:
+				push_error("native vent transaction owner unavailable")
+				return
+			var request:Dictionary={"desired":desired,"factor":8.0/maxf(0.5,sqrt(bal.biomass(c))),"efficiency":float(c.spec.get("metabolism",{}).get("assimilation",0.75)),"nutrients":float(eco.nutrients),"oxygen":float(eco.oxygen),"respiration":float(bal.oxygen_flow.get("respiration",0.0)),"layer":column.index_at(depth(float(c.pos.y))),"overflowLayer":column.index_at(depth(690.0))}
+			var receipt:Dictionary=graph_kernel.vent_react_commit(str(c.uuid),vent_opening(),bal.native_physiology_opening(c),bal.native_material_opening(),request)
+			if receipt.is_empty():
+				push_error("native vent reaction rejected")
+				return
+			if float(receipt.mass)>0.0:
+				var water_receipt:PackedFloat64Array=receipt.water
+				column.apply_native_transfer(water_receipt)
+				eco.nutrients=water_receipt[1]
+				bal.apply_material_receipt(water_receipt,2+column.rows.size())
+				eco.apply_native_oxygen(float(receipt.oxygen))
+				c.digest=float(receipt.digest)
+				c.digest_mass=float(receipt.reserve)
+				c.gut_waste=float(receipt.gut)
+				apply_vent_receipt(receipt.vent)
+				bal.ledger.add("gutOverflow",float(receipt.overflow))
+				bal.consumed+=float(receipt.mass)
+			continue
 		var substrate:float=bal.withdraw_minerals(eco,desired,false,float(c.pos.y))
 		if substrate<=0.0:
 			continue

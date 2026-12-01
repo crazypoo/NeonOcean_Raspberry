@@ -216,6 +216,15 @@ func vent_energy_case() -> void:
 	check(absf(h.vent_fuel+h.vent_fuel_used-24.0)<0.00001,"closed chemical energy budget")
 	check(h.valid_reagents(h.vent_reagents,h.vent_production),"balanced reaction equivalents")
 	check(h.vent_reagents.carbonImported==0.0 and h.vent_reagents.oxygenImported==0.0,"closed vent no reagent imports")
+	if sim.graph_kernel!=null and sim.graph_kernel.has_method("vent_react_commit"):
+		var g:Dictionary=sim.graph_kernel.graph_checkpoint()
+		check(g.ventReagents==h.vent_reagents and g.auxiliary.vent_fuel==h.vent_fuel and g.auxiliary.vent_production==h.vent_production,"vent native checkpoint matches published inventory")
+		var opening:Dictionary=h.vent_opening()
+		var water_before:float=eco.nutrients
+		var ledger_before:PackedFloat64Array=eco.balance.native_material_opening()
+		var physi_before:PackedFloat64Array=eco.balance.native_physiology_opening(c)
+		check(sim.graph_kernel.vent_react_commit(str(c.uuid),opening,physi_before,ledger_before,{}).is_empty(),"invalid vent request rejected")
+		check(sim.graph_kernel.graph_checkpoint()==g and eco.nutrients==water_before and eco.balance.native_material_opening()==ledger_before and eco.balance.native_physiology_opening(c)==physi_before,"rejected vent leaves every tested domain unchanged")
 	var production:float=h.vent_production
 	c.pos=Vector2(100.0,600.0)
 	h.vent_step(sim,eco,10.0)
@@ -280,6 +289,16 @@ func biogenic_bed_case() -> void:
 		h.bed.step(sim,eco,h,3600.0)
 		check(h.bed.cells.has(key) and float(h.bed.cells[key].reef)>0.0 and float(h.bed.cells[key].reef)<before,"dead colony leaves gradually eroding framework")
 	var saved:Dictionary=h.bed.state()
+	var detached:Dictionary=h.bed.cells
+	detached.clear()
+	check(h.bed.state()==saved,"bed read projection cannot alter inventory")
+	if sim.graph_kernel!=null and sim.graph_kernel.has_method("bed_commit"):
+		var graph_before:Dictionary=sim.graph_kernel.graph_checkpoint()
+		check(graph_before.bed==saved and graph_before.is_read_only() and graph_before.bed.cells.is_read_only(),"native bed checkpoint is recursively immutable")
+		var malformed:Dictionary=saved.duplicate(true)
+		malformed.carbonate+=1.0
+		check(not sim.graph_kernel.bed_commit(h.bed.graph_projection(),malformed),"native bed rejects unbalanced candidate")
+		check(sim.graph_kernel.graph_checkpoint()==graph_before and h.bed.state()==saved,"rejected native bed leaves both states unchanged")
 	var copy=h.bed.get_script().new()
 	check(copy.restore(saved),"substrate inventory round trip")
 	var corrupt:Dictionary=saved.duplicate(true)

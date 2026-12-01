@@ -102,7 +102,7 @@ func handle(raw: Variant) -> Dictionary:
 	if raw.get("op")=="world_changes":
 		# Authenticated local reader only; a process/world change forces baseline.
 		var cursor_text:String=str(raw.get("cursor","-1"))
-		if not cursor_text.is_valid_int() or not sim.world_ready or (sim.graph_kernel!=null and sim.graph_kernel.has_method("graph_faulted") and sim.graph_kernel.graph_faulted()):
+		if not cursor_text.is_valid_int() or not sim.world_ready or not sim.graph_consistent():
 			return {"ok":false,"id":rid}
 		var same:bool=raw.get("session")==sim.journal_session
 		var vector:=PackedInt64Array([-1,-1,-1])

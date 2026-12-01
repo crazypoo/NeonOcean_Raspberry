@@ -483,6 +483,14 @@ func lifecycle_resource_case() -> bool:
 	# A detached view edit must never modify the native-private owner.
 	if sim.graph_kernel!=null and sim.graph_kernel.has_method("graph_verify"):
 		var original:Dictionary=sim.graph_kernel.graph_checkpoint()
+		if sim.graph_kernel.has_method("bed_commit"):
+			if not original.has("bed") or not original.is_read_only() or not original.lineage.is_read_only() or not original.lineage[a.uuid].is_read_only() or not original.bed.cells.is_read_only():
+				return false
+			var bed_before:Dictionary=sim.ecology.habitat.bed.state()
+			var invalid_bed:Dictionary=bed_before.duplicate(true)
+			invalid_bed.suspended+=1.0
+			if sim.graph_kernel.bed_commit(sim.ecology.habitat.bed.graph_projection(),invalid_bed) or sim.graph_kernel.graph_checkpoint()!=original or sim.ecology.habitat.bed.state()!=bed_before:
+				return false
 		sim.life.lineage[a.uuid]["sex"]="invalid_projection"
 		var after_edit:Dictionary=sim.graph_kernel.graph_checkpoint()
 		if after_edit.lineage!=original.lineage or sim.graph_kernel.graph_verify() or not sim.graph_kernel.graph_faulted():

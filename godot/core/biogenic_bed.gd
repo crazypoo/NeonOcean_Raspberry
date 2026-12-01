@@ -8,22 +8,49 @@ const COLS:=16
 const ROWS:=3
 const OPENING:=24.0
 const CELL_LIMIT:=6.0
-var cells:Dictionary={}
-var carbonate:=OPENING
-var suspended:=OPENING
-var accreted:=0.0
-var dissolved:=0.0
-var deposited:=0.0
-var resuspended:=0.0
+var graph_kernel=null
+# A single stable projection handle for the internal native writer.
+# Ordinary readers receive a detached nested dictionary.
+var _state:Dictionary=opening_state()
+var cells:Dictionary:
+	get:
+		return _state.cells.duplicate(true)
+var carbonate:float:
+	get:
+		return float(_state.carbonate)
+var suspended:float:
+	get:
+		return float(_state.suspended)
+var accreted:float:
+	get:
+		return float(_state.accreted)
+var dissolved:float:
+	get:
+		return float(_state.dissolved)
+var deposited:float:
+	get:
+		return float(_state.deposited)
+var resuspended:float:
+	get:
+		return float(_state.resuspended)
+
+static func opening_state() -> Dictionary:
+	return {"revision":1,"carbonateOpening":OPENING,"sedimentOpening":OPENING,"carbonate":OPENING,"suspended":OPENING,"accreted":0.0,"dissolved":0.0,"deposited":0.0,"resuspended":0.0,"cells":{}}
+
+func graph_projection() -> Dictionary:
+	return _state
+
+func _publish(candidate:Dictionary) -> bool:
+	if graph_kernel!=null and graph_kernel.has_method("bed_commit") and graph_kernel.graph_active():
+		if not graph_kernel.bed_commit(_state,candidate):
+			push_error("native benthic bed transaction rejected")
+			return false
+		return true
+	_state.merge(candidate.duplicate(true),true)
+	return true
 
 func clear() -> void:
-	cells.clear()
-	carbonate=OPENING
-	suspended=OPENING
-	accreted=0.0
-	dissolved=0.0
-	deposited=0.0
-	resuspended=0.0
+	_publish(opening_state())
 
 static func index_at(pos:Vector2) -> int:
 	return clampi(int(floor(pos.x/80.0)),0,COLS-1)+COLS*clampi(roundi((pos.y-550.0)/60.0),0,ROWS-1)
@@ -64,60 +91,61 @@ func step(sim,eco,habitat,dt:float) -> void:
 			var kind:String="grass" if sid=="seagrass" else "algae"
 			row[kind]=float(row[kind])+condition*local_light
 		input[key]=row
-	var keys:Array=cells.keys()
+	var work:Dictionary=_state.duplicate(true)
+	var keys:Array=work.cells.keys()
 	for key in input:
 		if not keys.has(key):
 			keys.append(key)
 	keys.sort()
 	for key in keys:
-		var row:Dictionary=cells.get(key,blank())
+		var row:Dictionary=work.cells.get(key,blank())
 		var living:Dictionary=input.get(key,{"reef":0.0,"grass":0.0,"algae":0.0})
-		# Accretion and erosion move finite carbonate between compartments.
+		# Accretion and erosion move finite work.carbonate between compartments.
 		# Skeleton persists after death; erosion and dissolution are gradual.
 		var erosion:=minf(float(row.reef),dt*0.000004*habitat.scene_factor("erosionFactor")*(3.0 if storm else 1.0)*(1.0+(1.0-quality)*4.0))
 		row.reef=float(row.reef)-erosion
-		carbonate+=erosion
-		dissolved+=erosion
-		var growth:=minf(carbonate,minf(CELL_LIMIT-float(row.reef),dt*0.000025*habitat.scene_factor("reefGrowthFactor")*minf(2.0,float(living.reef))))
+		work.carbonate+=erosion
+		work.dissolved+=erosion
+		var growth:=minf(work.carbonate,minf(CELL_LIMIT-float(row.reef),dt*0.000025*habitat.scene_factor("reefGrowthFactor")*minf(2.0,float(living.reef))))
 		row.reef=float(row.reef)+growth
-		carbonate-=growth
-		accreted+=growth
+		work.carbonate-=growth
+		work.accreted+=growth
 		# Shoot and canopy coverage are dimensionless geometric indices.
 		# Only rooted seagrass stabilizes sediment; kelp/seaweed are not roots.
 		row.grass=move_toward(float(row.grass),clampf(float(living.grass)*0.5,0.0,1.0),dt*(0.00001*habitat.scene_factor("vegetationGrowthFactor") if float(living.grass)>0.0 else 0.00004*habitat.scene_factor("erosionFactor")))
 		row.algae=move_toward(float(row.algae),clampf(float(living.algae)*0.5,0.0,1.0),dt*(0.00002*habitat.scene_factor("vegetationGrowthFactor") if float(living.algae)>0.0 else 0.00006*habitat.scene_factor("erosionFactor")))
 		var erosion_sed:=minf(float(row.sediment),dt*0.00002*habitat.scene_factor("erosionFactor")*(4.0 if storm else 1.0)*(1.0-0.85*float(row.grass)))
 		row.sediment=float(row.sediment)-erosion_sed
-		suspended+=erosion_sed
-		resuspended+=erosion_sed
-		var trap:=minf(suspended,minf(CELL_LIMIT-float(row.sediment),dt*0.00005*habitat.scene_factor("sedimentTrapFactor")*float(row.grass)))
+		work.suspended+=erosion_sed
+		work.resuspended+=erosion_sed
+		var trap:=minf(work.suspended,minf(CELL_LIMIT-float(row.sediment),dt*0.00005*habitat.scene_factor("sedimentTrapFactor")*float(row.grass)))
 		row.sediment=float(row.sediment)+trap
-		suspended-=trap
-		deposited+=trap
+		work.suspended-=trap
+		work.deposited+=trap
 		if float(row.reef)+float(row.sediment)+float(row.grass)+float(row.algae)>0.0:
-			cells[key]=row
+			work.cells[key]=row
 		else:
-			cells.erase(key)
+			work.cells.erase(key)
+	_publish(work)
 
 func cover(pos:Vector2) -> float:
 	var uncovered:=1.0
-	for key in cells:
-		var row:Dictionary=cells[key]
+	for key in _state.cells:
+		var row:Dictionary=_state.cells[key]
 		var weight:=clampf(1.0-pos.distance_to(center(int(key)))/100.0,0.0,1.0)
 		var structure:=clampf(float(row.reef)/CELL_LIMIT*0.6+float(row.grass)*0.3+float(row.algae)*0.3,0.0,0.8)
 		uncovered*=1.0-weight*structure
 	return clampf(1.0-uncovered,0.0,0.8)
 
 func state() -> Dictionary:
-	return {"revision":1,"carbonateOpening":OPENING,"sedimentOpening":OPENING,"carbonate":carbonate,"suspended":suspended,"accreted":accreted,"dissolved":dissolved,"deposited":deposited,"resuspended":resuspended,"cells":cells.duplicate(true)}
+	return _state.duplicate(true)
 
 static func valid_number(v:Variant,limit:float=INF) -> bool:
 	return (v is int or v is float) and is_finite(float(v)) and float(v)>=0.0 and float(v)<=limit
 
 func restore(raw:Variant) -> bool:
 	if raw==null:
-		clear()
-		return true
+		return _publish(opening_state())
 	if not raw is Dictionary or raw.get("revision")!=1 or raw.size()!=10 or raw.get("carbonateOpening")!=OPENING or raw.get("sedimentOpening")!=OPENING:
 		return false
 	for key in ["carbonate","suspended","accreted","dissolved","deposited","resuspended"]:
@@ -142,11 +170,4 @@ func restore(raw:Variant) -> bool:
 	for delta in [float(raw.carbonate)+reef-OPENING,float(raw.suspended)+sediment-OPENING,float(raw.accreted)-float(raw.dissolved)-reef,float(raw.deposited)-float(raw.resuspended)-sediment]:
 		if not is_finite(float(delta)) or absf(float(delta))>tolerance:
 			return false
-	cells=raw.cells.duplicate(true)
-	carbonate=float(raw.carbonate)
-	suspended=float(raw.suspended)
-	accreted=float(raw.accreted)
-	dissolved=float(raw.dissolved)
-	deposited=float(raw.deposited)
-	resuspended=float(raw.resuspended)
-	return true
+	return _publish(raw)

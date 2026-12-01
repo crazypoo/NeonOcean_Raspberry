@@ -107,6 +107,10 @@ protected:
         ClassDB::bind_method(D_METHOD("graph_active"),&NeonMotionKernel::graph_active);
         ClassDB::bind_method(D_METHOD("graph_faulted"),&NeonMotionKernel::graph_faulted);
         ClassDB::bind_method(D_METHOD("graph_verify"),&NeonMotionKernel::graph_verify);
+        ClassDB::bind_method(D_METHOD("graph_verify_roots","roots"),&NeonMotionKernel::graph_verify_roots);
+        ClassDB::bind_method(D_METHOD("bed_commit","projection","candidate"),&NeonMotionKernel::bed_commit);
+        ClassDB::bind_method(D_METHOD("vent_recharge_commit","opening","dt"),&NeonMotionKernel::vent_recharge_commit);
+        ClassDB::bind_method(D_METHOD("vent_react_commit","id","opening","phys","ledger","request"),&NeonMotionKernel::vent_react_commit);
         ClassDB::bind_method(D_METHOD("aux_sync","opening"),&NeonMotionKernel::aux_sync);
         ClassDB::bind_method(D_METHOD("aux_commit","key","expected","value"),&NeonMotionKernel::aux_commit);
         ClassDB::bind_method(D_METHOD("aux_checkpoint"),&NeonMotionKernel::aux_checkpoint);
@@ -674,6 +678,17 @@ public:
         for(int i=0;i<keys.size();++i){Variant k=keys[i];if(!graph_views.has(k)||graph_roots[k]!=graph_views[k]){graph_fault=true;return false;}}
         return !graph_fault;
     }
+    bool graph_verify_roots(const Dictionary &roots){
+        if(!graph_ready||graph_fault||roots.size()!=graph_views.size())return false;
+        Array keys=graph_views.keys();
+        for(int i=0;i<keys.size();++i){
+            Variant k=keys[i];
+            if(!roots.has(k)||!UtilityFunctions::is_same(roots[k],graph_views[k])){
+                graph_fault=true;return false;
+            }
+        }
+        return graph_verify();
+    }
     static bool aux_valid(const String &key,const Variant &value){
         if(key=="event"||key=="recovery_kind"){
             if(value.get_type()!=Variant::STRING)return false;
@@ -727,14 +742,18 @@ public:
         return -1;
     }
     static bool graph_roots_valid(const Dictionary &roots){
-        if(roots.size()!=10&&roots.size()!=14)return false;
+        if(roots.size()!=10&&roots.size()!=14&&roots.size()!=15)return false;
         const char *dicts[]={"lineage","social","contests","cooldowns","retreats"};
         const char *arrays[]={"events","pairs","broods","sites","detritus"};
         for(auto k:dicts)if(roots.get(k,Variant()).get_type()!=Variant::DICTIONARY)return false;
         for(auto k:arrays)if(roots.get(k,Variant()).get_type()!=Variant::ARRAY)return false;
-        if(roots.size()==14){
+        if(roots.size()>=14){
             for(auto k:{"environmentPhases","ventReagents","oxygenFlow"})if(roots.get(k,Variant()).get_type()!=Variant::DICTIONARY)return false;
             if(roots.get("environmentHistory",Variant()).get_type()!=Variant::ARRAY)return false;
+        }
+        if(roots.size()==15){
+            Variant b=roots.get("bed",Variant());
+            if(b.get_type()!=Variant::DICTIONARY||!bed_valid(Dictionary(b)))return false;
         }
         return true;
     }
@@ -744,10 +763,10 @@ public:
         // are detached compatibility projections, not authoritative aliases.
         graph_roots=roots.duplicate(true);graph_views=roots.duplicate(false);
         world_rng=world_random;life_rng=life_random;graph_ready=true;graph_fault=false;
-        state_owner.journal.mark(neon::WorldJournal::Graph,0x7fff);return true;
+        state_owner.journal.mark(neon::WorldJournal::Graph,0xffff);return true;
     }
     void graph_clear(){
-        if(graph_ready)state_owner.journal.mark(neon::WorldJournal::Graph,0x7fff);
+        if(graph_ready)state_owner.journal.mark(neon::WorldJournal::Graph,0xffff);
         graph_ready=false;graph_fault=false;graph_roots.clear();graph_views.clear();auxiliary_ready=false;world_rng.unref();life_rng.unref();
     }
     // Internal rule-layer commands address the bound graph or one of its
@@ -811,12 +830,172 @@ public:
         }else {graph_fault=true;return false;}
         state_owner.journal.mark(neon::WorldJournal::Graph,uint32_t(1)<<slot);return true;
     }
+    // Validate every substrate compartment and both independent conservation
+    // equations before committing the bounded bed candidate.
+    static bool number(const Variant &v,double &out){
+        if(v.get_type()!=Variant::INT&&v.get_type()!=Variant::FLOAT)return false;
+        out=double(v);return std::isfinite(out)&&out>=0.0;
+    }
+    static bool number_at(const Dictionary &d,const char *key,double &out){
+        return number(d.get(key,Variant()),out);
+    }
+    static bool bed_valid(const Dictionary &d){
+        if(d.size()!=10)return false;
+        double rev=0,co=0,so=0,c=0,s=0,a=0,x=0,p=0,r=0;
+        if(!number_at(d,"revision",rev)||rev!=1||!number_at(d,"carbonateOpening",co)||co!=24||
+           !number_at(d,"sedimentOpening",so)||so!=24||!number_at(d,"carbonate",c)||
+           !number_at(d,"suspended",s)||!number_at(d,"accreted",a)||!number_at(d,"dissolved",x)||
+           !number_at(d,"deposited",p)||!number_at(d,"resuspended",r))return false;
+        Variant raw=d.get("cells",Variant());
+        if(raw.get_type()!=Variant::DICTIONARY)return false;
+        Dictionary cells=raw;
+        if(cells.size()>48)return false;
+        double reef=0,sed=0;
+        Array keys=cells.keys();
+        for(int i=0;i<keys.size();++i){
+            Variant k=keys[i];if(k.get_type()!=Variant::STRING)return false;
+            String key=k;
+            if(!key.is_valid_int()||key.to_int()<0||key.to_int()>=48||String::num_int64(key.to_int())!=key)return false;
+            Variant cell=cells[k];if(cell.get_type()!=Variant::DICTIONARY)return false;
+            Dictionary row=cell;double re=0,se=0,g=0,al=0;
+            if(row.size()!=4||!number_at(row,"reef",re)||re>6||!number_at(row,"sediment",se)||se>6||
+               !number_at(row,"grass",g)||g>1||!number_at(row,"algae",al)||al>1)return false;
+            reef+=re;sed+=se;
+        }
+        const double eps=0.00001;
+        return std::abs(c+reef-24)<=eps&&std::abs(s+sed-24)<=eps&&
+               std::abs(a-x-reef)<=eps&&std::abs(p-r-sed)<=eps;
+    }
+    bool bed_commit(const Dictionary &projection,const Dictionary &candidate){
+        if(!graph_ready||graph_fault||!graph_roots.has("bed"))return false;
+        Dictionary owner=graph_roots["bed"],view=graph_views["bed"];
+        if(!UtilityFunctions::is_same(view,projection)||owner!=view){graph_fault=true;return false;}
+        if(!bed_valid(candidate))return false;
+        if(owner==candidate)return true;
+        owner.merge(candidate.duplicate(true),true);
+        view.merge(candidate.duplicate(true),true);
+        state_owner.journal.mark(neon::WorldJournal::Graph,1u<<15);return true;
+    }
+    static bool vent_valid(const Dictionary &v){
+        double fuel=0,used=0,imported=0,prod=0;
+        if(!number_at(v,"fuel",fuel)||fuel>24.00000001||!number_at(v,"used",used)||
+           !number_at(v,"imported",imported)||!number_at(v,"production",prod))return false;
+        const double e=std::max(0.00001,used*1e-10);
+        if(std::abs(fuel+used-24-imported)>e||std::abs(used-prod*4)>e)return false;
+        Variant raw=v.get("reagents",Variant());if(raw.get_type()!=Variant::DICTIONARY)return false;
+        Dictionary r=raw;if(r.size()!=12)return false;
+        double rev=0,b=0,co=0,oo=0,c=0,o=0,ci=0,oi=0,x=0,s=0,w=0,org=0;
+        if(!number_at(r,"revision",rev)||rev!=1||!number_at(r,"baselineProduction",b)||
+           !number_at(r,"carbonOpening",co)||co!=6||!number_at(r,"oxygenOpening",oo)||oo!=6||
+           !number_at(r,"carbon",c)||c>6||!number_at(r,"oxygen",o)||o>6||
+           !number_at(r,"carbonImported",ci)||!number_at(r,"oxygenImported",oi)||
+           !number_at(r,"extent",x)||!number_at(r,"sulfurProduct",s)||
+           !number_at(r,"waterProduct",w)||!number_at(r,"organicEquivalent",org))return false;
+        const double eps=std::max(0.00001,x*1e-10);
+        return std::abs(b+x-prod)<=eps&&std::abs(co+ci-x-c)<=eps&&std::abs(oo+oi-x-o)<=eps&&
+               std::abs(s-4*x)<=eps&&std::abs(w-3*x)<=eps&&std::abs(org-x)<=eps;
+    }
+    bool vent_matches(const Dictionary &v){
+        if(!graph_ready||graph_fault||!auxiliary_ready||!graph_roots.has("ventReagents")||
+           !bool(auxiliary.get("vent_enabled",false))||!vent_valid(v))return false;
+        if(auxiliary["vent_fuel"]!=v["fuel"]||auxiliary["vent_fuel_used"]!=v["used"]||
+           auxiliary["vent_fuel_imported"]!=v["imported"]||auxiliary["vent_production"]!=v["production"]||
+           graph_roots["ventReagents"]!=v["reagents"]||graph_views["ventReagents"]!=v["reagents"]){
+            graph_fault=true;return false;
+        }
+        return true;
+    }
+    void publish_vent(const Dictionary &v){
+        auxiliary["vent_fuel"]=v["fuel"];auxiliary["vent_fuel_used"]=v["used"];
+        auxiliary["vent_fuel_imported"]=v["imported"];auxiliary["vent_production"]=v["production"];
+        Dictionary owner=graph_roots["ventReagents"],view=graph_views["ventReagents"],r=v["reagents"];
+        owner.merge(r.duplicate(true),true);view.merge(r.duplicate(true),true);
+    }
+    Dictionary vent_recharge_commit(const Dictionary &opening,double dt){
+        if(!vent_matches(opening)||!std::isfinite(dt)||dt<=0)return Dictionary();
+        Dictionary next=opening.duplicate(true),r=next["reagents"];
+        const double fuel=next["fuel"],recharge=std::min(24-fuel,dt*0.002);
+        next["fuel"]=fuel+recharge;next["imported"]=double(next["imported"])+recharge;
+        for(auto key:{"carbon","oxygen"}){
+            const String k=key,import_key=k+"Imported";const double prev=r[k];
+            const double amount=std::min(6-prev,dt*(k=="carbon"?0.0005:0.0003));
+            r[k]=prev+amount;r[import_key]=double(r[import_key])+amount;
+        }
+        if(!vent_valid(next))return Dictionary();
+        if(next!=opening){publish_vent(next);state_owner.journal.mark(neon::WorldJournal::Graph,(1u<<12)|(1u<<14));}
+        return next;
+    }
+    Dictionary vent_react_commit(const String &id,const Dictionary &opening,const PackedFloat64Array &phys,
+                                  const PackedFloat64Array &ledger,const Dictionary &req){
+        Dictionary out;
+        if(!vent_matches(opening)||!graph_roots.has("oxygenFlow")||!state_owner.environment.ready||
+           phys.size()!=6||ledger.size()!=17)return out;
+        double desired=0,factor=0,efficiency=0,nutrients=0,oxygen=0,respiration=0,layer_n=0,overflow_n=0;
+        if(!number_at(req,"desired",desired)||!number_at(req,"factor",factor)||factor<=0||
+           !number_at(req,"efficiency",efficiency)||efficiency>1||!number_at(req,"nutrients",nutrients)||
+           !number_at(req,"oxygen",oxygen)||oxygen<=20||oxygen>100||
+           !number_at(req,"respiration",respiration)||!number_at(req,"layer",layer_n)||
+           !number_at(req,"overflowLayer",overflow_n)||layer_n>=water.count||overflow_n>=water.count||
+           std::floor(layer_n)!=layer_n||std::floor(overflow_n)!=overflow_n)return out;
+        Dictionary flow=graph_roots["oxygenFlow"],flow_view=graph_views["oxygenFlow"];
+        if(!flow.has("respiration")||flow!=flow_view||double(flow["respiration"])!=respiration||
+           state_owner.environment.values[0]!=oxygen){graph_fault=true;return out;}
+        auto uid=native_id(id);
+        neon::VitalState::Physiology before{},after{};
+        if(!vitals.phys_read(uid,before)||!std::equal(before.begin(),before.end(),phys.ptr()))return out;
+        auto next_m=material;auto next_w=water;
+        Dictionary next=opening.duplicate(true),r=next["reagents"];
+        desired=std::min({desired,double(next["fuel"])*0.25,double(r["carbon"]),double(r["oxygen"])});
+        double mass=0;
+        if(!next_w.transfer(next_m,nutrients,int(layer_n),desired,false,false,ledger.ptr(),mass))return out;
+        if(mass<=0){out["mass"]=0.0;return out;}
+        after=before;
+        const double assimilation=std::min(mass*efficiency,std::max(0.0,100-before[2])/factor);
+        after[2]+=assimilation*factor;after[3]+=assimilation;
+        const double waste=std::max(0.0,mass-assimilation);
+        const double retained=std::min(waste,std::max(0.0,25-before[4])),overflow=waste-retained;
+        after[4]+=retained;next_m.values[1]+=assimilation;next_m.values[4]+=retained;
+        double accepted=0;
+        if(overflow>0&&!next_w.transfer(next_m,next_w.total,int(overflow_n),overflow,true,false,next_m.values.data(),accepted))return out;
+        for(double x:next_m.values)if(!std::isfinite(x)||x<0)return out;
+        next["fuel"]=std::max(0.0,double(next["fuel"])-mass*4);next["used"]=double(next["used"])+mass*4;
+        next["production"]=double(next["production"])+mass;
+        r["carbon"]=std::max(0.0,double(r["carbon"])-mass);r["oxygen"]=std::max(0.0,double(r["oxygen"])-mass);
+        r["extent"]=double(r["extent"])+mass;r["sulfurProduct"]=double(r["sulfurProduct"])+mass*4;
+        r["waterProduct"]=double(r["waterProduct"])+mass*3;r["organicEquivalent"]=double(r["organicEquivalent"])+mass;
+        const double oxygen_after=std::clamp(oxygen-mass*0.5,0.0,100.0),respiration_after=respiration+std::abs(oxygen_after-oxygen);
+        if(!vent_valid(next)||!neon::VitalState::valid_phys(after)||!std::isfinite(respiration_after))return out;
+        PackedFloat64Array rows;
+        rows.resize(2+next_w.count+17);auto *p=rows.ptrw();p[0]=mass;p[1]=next_w.total;
+        std::copy_n(next_w.mass.begin(),next_w.count,p+2);
+        std::copy(next_m.values.begin(),next_m.values.end(),p+2+next_w.count);
+        // No validation or callbacks after the first authoritative mutation.
+        neon::NativeWorldState::NumericFence fence(state_owner);
+        if(!vitals.phys_commit(uid,before,after))return Dictionary();
+        material=next_m;water=next_w;state_owner.environment.values[0]=oxygen_after;
+        flow["respiration"]=respiration_after;flow_view["respiration"]=respiration_after;publish_vent(next);
+        state_owner.journal.mark(neon::WorldJournal::Graph,(1u<<12)|(1u<<13)|(1u<<14));
+        out["mass"]=mass;out["overflow"]=overflow;out["oxygen"]=oxygen_after;out["digest"]=after[2];
+        out["reserve"]=after[3];out["gut"]=after[4];out["water"]=rows;out["vent"]=next;
+        return out;
+    }
+    static void freeze_projection(Variant value){
+        if(value.get_type()==Variant::DICTIONARY){
+            Dictionary d=value;Array keys=d.keys();
+            for(int i=0;i<keys.size();++i)freeze_projection(d[keys[i]]);
+            d.make_read_only();
+        }else if(value.get_type()==Variant::ARRAY){
+            Array a=value;for(int i=0;i<a.size();++i)freeze_projection(a[i]);
+            a.make_read_only();
+        }
+    }
     Dictionary graph_checkpoint()const{
         if(!graph_ready||world_rng.is_null()||life_rng.is_null())return Dictionary();
         Dictionary out=graph_roots.duplicate(true);
         out["worldRng"]=String::num_int64(static_cast<int64_t>(world_rng->get_state()));
         out["lifeRng"]=String::num_int64(static_cast<int64_t>(life_rng->get_state()));
         out["auxiliary"]=aux_checkpoint();
+        freeze_projection(out);
         return out;
     }
     int64_t world_restore(const Dictionary &input,const Ref<RandomNumberGenerator> &world_random,const Ref<RandomNumberGenerator> &life_random){

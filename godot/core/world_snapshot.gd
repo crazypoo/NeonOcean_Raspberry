@@ -224,6 +224,8 @@ static func capture(sim,scenes) -> Dictionary:
 	for i in range(environment_keys.size()):
 		ecology_state[environment_keys[i]]=environment[i]
 	var regional_state:Dictionary=sim.ecology.habitat.state()
+	if graph.has("bed"):
+		regional_state.bed=encode(graph.bed)
 	if not graph.is_empty() and graph.has("environmentHistory"):
 		regional_state.environmentHistory=encode(graph.environmentHistory)
 		regional_state.environmentPhases=encode(graph.environmentPhases)
