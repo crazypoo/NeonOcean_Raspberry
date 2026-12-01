@@ -27,3 +27,13 @@ class WorldDeltaTest(unittest.TestCase):
             validate({"op":"world_delta","write":True})
     def test_unavailable(self):
         self.assertFalse(query(None,{"op":"world_delta"})["available"])
+
+    def test_managed_read_carries_world_epoch(self):
+        class ScopedEngine(FakeEngine):
+            def world_changes(self,cursor,values=False,context=None):
+                self.context=context
+                return super().world_changes(cursor,values)
+        engine=ScopedEngine()
+        context={"worldId":"legacy","worldEpoch":9}
+        self.assertTrue(query(engine,{"op":"world_delta"},context)["available"])
+        self.assertEqual(engine.context,context)

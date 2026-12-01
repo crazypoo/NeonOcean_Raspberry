@@ -11,9 +11,12 @@ var receipts: Dictionary = {}
 var receipt_order: Array[String] = []
 var sim
 var persistence
+var bound_world:String=""
+var bound_epoch:int=-1
 
 func start(simulation: RefCounted) -> void:
 	sim = simulation
+	bound_world=OS.get_environment("NEONOCEAN_WORLD_ID")
 	token = OS.get_environment("NEONOCEAN_IPC_TOKEN")
 	if token.length() < 32:
 		return
@@ -65,7 +68,7 @@ func poll() -> void:
 
 # The radio process also checks this fence. IPC independently rejects an
 # old session or queued transition so a delayed local request cannot commit.
-func world_write_allowed(raw:Dictionary) -> bool:
+func world_scope_allowed(raw:Dictionary,require_epoch:bool=false) -> bool:
 	var master:=OS.get_environment("NEONOCEAN_WORLD_MASTER")
 	if master.is_empty():
 		return true
@@ -80,18 +83,32 @@ func world_write_allowed(raw:Dictionary) -> bool:
 		if not data is Dictionary:
 			return false
 		manifest=data
-	if manifest.get("active")!=OS.get_environment("NEONOCEAN_WORLD_ID") or manifest.get("pending")!=null:
+	if manifest.get("active")!=bound_world or manifest.get("pending")!=null:
 		return false
 	var last:Variant=manifest.get("last")
 	if last is Dictionary and last.get("state")=="activating":
 		return false
-	if str(raw.get("op","")).begins_with("population_") or raw.get("op")=="drop":
+	if require_epoch:
 		var epoch:Variant=raw.get("worldEpoch")
 		if raw.get("worldId")!=manifest.get("active") or not (epoch is int or epoch is float) or epoch!=manifest.get("activationEpoch",manifest.get("revision")):
 			return false
-		if raw.get("op")!="drop" and (not raw.get("ownerHash") is String or raw.ownerHash.length()!=64):
-			return false
+		bound_epoch=int(epoch)
 	return true
+
+func world_write_allowed(raw:Dictionary) -> bool:
+	if not world_scope_allowed(raw,true):
+		return false
+	if not OS.get_environment("NEONOCEAN_WORLD_MASTER").is_empty() and raw.get("op")!="drop" and (not raw.get("ownerHash") is String or raw.ownerHash.length()!=64):
+		return false
+	return true
+
+func retire_scope() -> void:
+	close_peer()
+	server.stop()
+	receipts.clear()
+	receipt_order.clear()
+	bound_epoch=-1
+	bound_world=""
 
 func handle(raw: Variant) -> Dictionary:
 	if not raw is Dictionary or raw.get("token", "") != token or token.length() < 32:
@@ -100,6 +117,8 @@ func handle(raw: Variant) -> Dictionary:
 	if rid.length() < 1 or rid.length() > 80:
 		return {"ok":false,"id":rid}
 	if raw.get("op")=="world_changes":
+		if not world_scope_allowed(raw,true):
+			return {"ok":false,"id":rid,"error":"world_context_changed"}
 		# Authenticated local reader only; a process/world change forces baseline.
 		var cursor_text:String=str(raw.get("cursor","-1"))
 		if not cursor_text.is_valid_int() or not sim.world_ready or not sim.graph_consistent():
@@ -141,6 +160,8 @@ func handle(raw: Variant) -> Dictionary:
 		return {"ok":true,"id":rid,"session":sim.journal_session,"revision":str(changes[0]),"fields":Array(changes.slice(1))}
 	if str(raw.get("op","")).begins_with("population_"):
 		var result:Dictionary
+		if not world_scope_allowed(raw):
+			return {"ok":false,"id":rid,"error":"world_context_changed"}
 		match raw.op:
 			"population_catalog": result=sim.population_catalog(str(raw.get("after","")),str(raw.get("speciesId","")),raw.get("filters",{}))
 			"population_list": result=sim.population_list(str(raw.get("speciesId","")),str(raw.get("after","")))

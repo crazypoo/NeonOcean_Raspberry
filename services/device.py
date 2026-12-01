@@ -38,7 +38,7 @@ class Device(Scenes):
             context=self.worlds.context() if self.worlds is not None else {}
             if self.worlds is not None and (self.worlds.transitioning() or os.getenv("NEONOCEAN_WORLD_ID",context["worldId"])!=context["worldId"]):
                 return {"available":False,"version":1}
-            result=world_delta.query(self.engine,cmd)
+            result=world_delta.query(self.engine,cmd,context or None)
             if self.worlds is not None and (self.worlds.transitioning() or self.worlds.context()!=context):
                 return {"available":False,"version":1}
             return {**result,**context}

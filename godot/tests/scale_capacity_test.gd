@@ -40,5 +40,14 @@ func _initialize() -> void:
 	ok=ok and pool.count()==0 and pool.admit_frame("peerB","s2",1,[remote[0]],15003)
 	pool.disconnect("peerB")
 	ok=ok and pool.count()==0
+	ok=ok and pool.configure_scoped("legacy",3)
+	ok=ok and not pool.admit_frame("peerA","s3",1,[remote[0]],1)
+	ok=ok and not pool.admit_scoped("legacy",2,"peerA","s3",1,[remote[0]],1)
+	ok=ok and pool.admit_scoped("legacy",3,"peerA","s3",1,[remote[0]],1)
+	pool.disconnect("peerA")
+	ok=ok and not pool.admit_scoped("legacy",3,"peerA","s3",2,[remote[0]],2)
+	ok=ok and pool.admit_scoped("legacy",3,"peerA","s4",1,[remote[0]],2)
+	ok=ok and pool.configure_scoped("another",4) and pool.count()==0
+	ok=ok and not pool.admit_scoped("legacy",3,"peerA","s4",2,[remote[0]],3)
 	print("SCALE capacity and observation fixture: ",ok)
 	quit(0 if ok else 1)

@@ -209,6 +209,8 @@ func _process(delta: float) -> void:
 	if sim.world_ready and DisplayServer.get_name()!="headless" and not render_suspended:
 		frame_stats.add(wall_delta*1000.0)
 	if not runtime_dir.is_empty() and FileAccess.file_exists(runtime_dir.path_join("stop")):
+		feeding_ipc.retire_scope()
+		sim.visitor_capacity.clear()
 		quitting=true
 		get_tree().quit()
 		return

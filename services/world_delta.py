@@ -28,12 +28,12 @@ def validate(command):
     return {"session": session, "vector": vector, "revision": vector[0]}
 
 
-def query(engine, command):
+def query(engine, command, context=None):
     cursor = validate(command)
     if engine is None:
         return {"available": False, "version": 1}
     try:
-        result = engine.world_changes(cursor, values=True)
+        result = engine.world_changes(cursor, values=True, context=context) if context else engine.world_changes(cursor, values=True)
     except (OSError, ValueError):
         return {"available": False, "version": 1}
     if not result or "vitals" not in result:
