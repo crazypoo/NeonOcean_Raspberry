@@ -111,8 +111,14 @@ def spi_inventory(root=Path("/sys/bus/spi/devices"), graphics=Path("/sys/class/g
     for p in sorted(Path(graphics).glob("fb[0-9]*"))[:16]:
         name=read_bounded(p/"name",128).decode("utf-8","replace").strip()
         size=read_bounded(p/"virtual_size",64).decode("ascii","replace").strip()
-        frames.append({"device":p.name,"name":name,"virtualSize":size if re.fullmatch(r"\d{1,5},\d{1,5}",size) else None})
-    return {"spiDevices":devices,"framebuffers":frames,"driverChanges":False}
+        def number(field,allowed):
+            value=read_bounded(p/field,64).decode("ascii","replace").strip()
+            return int(value) if value.isdecimal() and int(value) in allowed else None
+        frames.append({"device":p.name,"name":name,"virtualSize":size if re.fullmatch(r"\d{1,5},\d{1,5}",size) else None,
+                       "bitsPerPixel":number("bits_per_pixel",{8,16,18,24,32}),"rotation":number("rotate",{0,1,2,3})})
+    # Unknown or legacy framebuffer drivers are not assumed safe to rotate or suspend.
+    risk=bool(devices) or any(not re.search(r"vc4|drm|simple|efi",r["name"],re.I) for r in frames)
+    return {"spiDevices":devices,"framebuffers":frames,"panelRisk":risk,"driverChanges":False}
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)

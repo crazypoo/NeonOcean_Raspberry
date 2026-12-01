@@ -25,7 +25,7 @@ def valid_rate(rate):
     return isinstance(rate,str) and re.fullmatch(r"\d{1,3}(?:\.\d{1,6})?",rate) and 20<=float(rate)<=240
 
 def valid_config(d):
-    return isinstance(d,dict) and set(d)=={"backend","output","mode","rate","rotation","edid"} and d["backend"] in ROTATIONS and isinstance(d["output"],str) and re.fullmatch(r"HDMI(?:-A)?-\d+",d["output"]) and valid_mode(d["mode"]) and valid_rate(d["rate"]) and d["rotation"] in ROTATIONS[d["backend"]].values() and isinstance(d["edid"],str) and re.fullmatch(r"[0-9a-f]{64}",d["edid"])
+    return isinstance(d,dict) and set(d)=={"backend","output","mode","rate","rotation","edid"} and isinstance(d["backend"],str) and d["backend"] in ROTATIONS and isinstance(d["output"],str) and re.fullmatch(r"HDMI(?:-A)?-\d+",d["output"]) and valid_mode(d["mode"]) and valid_rate(d["rate"]) and d["rotation"] in ROTATIONS[d["backend"]].values() and isinstance(d["edid"],str) and re.fullmatch(r"[0-9a-f]{64}",d["edid"])
 
 class ModeTransaction:
     def __init__(self,root,env=None,clock=time.time,probe=None,drm=inventory,spi=spi_inventory,runner=subprocess.run):
@@ -57,7 +57,8 @@ class ModeTransaction:
 
     def inspect(self):
         if self.env.get("NEONOCEAN_PHYSICAL_DISPLAY_CONTROL")!="1": raise ValueError("physical control disabled")
-        if self.spi().get("spiDevices"): raise ValueError("SPI inventory present; refusing physical changes")
+        panels=self.spi()
+        if panels.get("spiDevices") or panels.get("panelRisk"): raise ValueError("SPI or legacy framebuffer inventory present; refusing physical changes")
         report=self.probe()
         connected=[r for r in report.get("outputs",[]) if r.get("connected") is True]
         drm=[r for r in self.drm().get("connectors",[]) if r.get("status")=="connected"]
@@ -123,7 +124,23 @@ class ModeTransaction:
     def restore(self):
         with self.lock():
             d=self.read()
-            if d and d["pending"] is None: self.apply(d["confirmed"])
+            if not d or d["pending"] is not None: return False
+            current,_=self.inspect()
+            target=d["confirmed"]
+            if current==target: return False
+            if any(current[k]!=target[k] for k in ("backend","output","edid")):
+                raise ValueError("confirmed display identity changed")
+            atomic_json(self.path,{"confirmed":current,"pending":target,"deadline":int(self.clock())+20})
+            try:
+                self.apply(target)
+                atomic_json(self.path,{"confirmed":target,"pending":None,"deadline":0})
+            except (OSError,ValueError,subprocess.SubprocessError):
+                try:
+                    self.apply(current)
+                    atomic_json(self.path,{"confirmed":current,"pending":None,"deadline":0})
+                except (OSError,ValueError,subprocess.SubprocessError): pass
+                raise
+            return True
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)

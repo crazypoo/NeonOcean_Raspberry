@@ -48,7 +48,7 @@ class Handover:
 
     def sample(self, headless, drm, session, spi):
         connectors=drm.get("connectors",[])
-        if not connectors or any("-HDMI-" not in r.get("connector","") for r in connectors) or spi.get("spiDevices"):
+        if not connectors or any("-HDMI-" not in r.get("connector","") for r in connectors) or spi.get("spiDevices") or spi.get("panelRisk"):
             self.candidate=None; self.samples=0
             return None
         statuses=[r.get("status") for r in connectors]

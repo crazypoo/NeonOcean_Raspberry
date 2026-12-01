@@ -184,7 +184,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                                 drm=inventory()
                                 spi=spi_inventory()
                                 # Unknown output state or a newly detected SPI device must wake rendering.
-                                if not report.get("available") or not drm.get("connectors") or spi.get("spiDevices") or any(r.get("status")!="disconnected" or "-HDMI-" not in r.get("connector","") for r in drm["connectors"]) or any(r.get("activeMode") or r.get("connected") is not False for r in report.get("outputs",[])):
+                                if not report.get("available") or not drm.get("connectors") or spi.get("spiDevices") or spi.get("panelRisk") or any(r.get("status")!="disconnected" or "-HDMI-" not in r.get("connector","") for r in drm["connectors"]) or any(r.get("activeMode") or r.get("connected") is not False for r in report.get("outputs",[])):
                                     render_suspended=False
                                     handover.sample(False,drm,report,spi)
                                 elif handover.sample(render_suspended,drm,report,spi) is True and not presentation.read()["pending"]:
