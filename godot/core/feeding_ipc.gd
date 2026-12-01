@@ -14,10 +14,10 @@ var persistence
 var bound_world:String=""
 var bound_epoch:int=-1
 
-func start(simulation: RefCounted) -> void:
+func start(simulation: RefCounted,world_id:String="",session_token:String="") -> void:
 	sim = simulation
-	bound_world=OS.get_environment("NEONOCEAN_WORLD_ID")
-	token = OS.get_environment("NEONOCEAN_IPC_TOKEN")
+	bound_world=OS.get_environment("NEONOCEAN_WORLD_ID") if world_id.is_empty() else world_id
+	token = OS.get_environment("NEONOCEAN_IPC_TOKEN") if session_token.is_empty() else session_token
 	if token.length() < 32:
 		return
 	var port := 47831

@@ -249,6 +249,23 @@ class Worlds:
             d["last"]={"command":cmd,"from":expected_active,"to":key,"state":"activating"}
             self.commit(d)
             return key
+    def activate_live(self,source,command,revision,heads):
+        """Both live owners are frozen, both engine locks held by supervisor."""
+        with self.locked():
+            d=self.read()
+            target=command.get("worldId")
+            if command.get("op")!="world_switch" or d["pending"]!=command or d["revision"]!=revision or d["active"]!=source or source==target or target not in d["worlds"] or set(heads)!={source,target}:
+                raise ValueError("live transition changed")
+            for key,head in heads.items():
+                snap=self.snapshot(key)
+                if type(head) is not int or head<=0 or not snap or snap["snapshotId"]!=head or snap["headSnapshotId"]!=head:
+                    raise ValueError("live transition head changed")
+            d["active"]=target
+            d["pending"]=None
+            d["last"]={"command":deepcopy(command),"from":source,"to":target,"state":"activating"}
+            self.commit(d)
+            return self.read()
+
     def finish(self,key,success):
         with self.locked():
             d=self.read(); last=d["last"]

@@ -14,6 +14,7 @@ from .display_monitor import DisplayMonitor, Handover, session_summary
 from .display_probe import inventory, session_outputs, spi_inventory
 from .display_mode import ModeTransaction
 from .background_admission import BackgroundAdmission
+from .live_world_switch import LiveSwitch, eligible as live_switch_eligible
 from services.display_settings import DisplaySettings
 from .memory_pressure import MemoryPressure, read_meminfo
 
@@ -170,9 +171,63 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                             if sample.get("worldInitialized") is True and not sample.get("saveErrors",1) and worlds.snapshot(active_id):
                                 worlds.finish(active_id,True)
                         except (OSError,ValueError,sqlite3.Error): pass
-                    if state.get("pending") and time.monotonic()-started>=5 and time.time()-worlds.path.stat().st_mtime>=5:
-                        switch_requested=True
-                        break
+                    if state.get("pending") and time.monotonic()-started>=5:
+                        if live_switch_eligible(env,background,state["pending"]):
+                            handover_switch=LiveSwitch(runtime,engine,background,worlds,env,state)
+                            prepared=False
+                            try:
+                                prepared=handover_switch.prepare()
+                            except (OSError,ValueError,KeyError,TypeError,sqlite3.Error): pass
+                            if prepared:
+                                try:
+                                    # Stop old environment-bound BLE/LAN owner before activation.
+                                    if radio is not None:
+                                        radio.terminate()
+                                        try: radio.wait(timeout=5)
+                                        except subprocess.TimeoutExpired:
+                                            radio.kill();radio.wait()
+                                        radio=None
+                                    (Path(runtime)/"radio-ready").unlink(missing_ok=True)
+                                    (Path(runtime)/"pairing.json").unlink(missing_ok=True)
+                                    handover_switch.activate_and_bind()
+                                    target=handover_switch.target
+                                    old=active_id
+                                    # Both existing descriptors remain locked; exchange roles.
+                                    target_lock=background.locks.pop(target)
+                                    background.locks[old]=lock
+                                    lock=target_lock
+                                    background.roots={old:handover_switch.source_roots}
+                                    background.opening={old:handover_switch.before[old]}
+                                    background.active=target
+                                    active_id=target
+                                    env.update({"NEONOCEAN_"+k.upper()+"_ROOT":value for k,value in handover_switch.target_roots.items()})
+                                    env["NEONOCEAN_WORLD_ID"]=target
+                                    env["NEONOCEAN_IPC_TOKEN"]=handover_switch.token
+                                    world=Path(env["NEONOCEAN_WORLD_ROOT"])
+                                    background.publish(allow_admit=False)
+                                    handover_switch.release()
+                                    if ble:
+                                        radio=subprocess.Popen([env.get("NEONOCEAN_PYTHON","python3"),"-m","services.bluez_server","--port",env["NEONOCEAN_IPC_PORT"]],cwd=repo,env=env)
+                                    started=time.monotonic()
+                                    started_wall=time.time()
+                                    continue
+                                except (OSError,ValueError,KeyError,TypeError,sqlite3.Error,subprocess.SubprocessError):
+                                    # Do not let an uncertain binding write another snapshot.
+                                    if engine.poll() is None: engine.kill();engine.wait()
+                                    if radio is not None and radio.poll() is None: radio.terminate();radio.wait(timeout=5)
+                                    state=worlds.read()
+                                    if (state.get("last") or {}).get("state")=="activating":
+                                        worlds.finish(state["active"],False)
+                                    elif state.get("pending"):
+                                        worlds.fail_pending(state["active"])
+                                    result=80 # restart the durable manifest's chosen world
+                                    break
+                            # Pre-activation failure: old process still owns both worlds.
+                            switch_requested=True
+                            break
+                        if time.time()-worlds.path.stat().st_mtime>=5:
+                            switch_requested=True
+                            break
                 if time.monotonic()>=next_thermal:
                     next_thermal=time.monotonic()+2
                     atomic_json(Path(runtime)/"memory.json",memory.sample())
@@ -337,6 +392,8 @@ def run(ble=False,headless=False,extra=()):
                 child["NEONOCEAN_ECOLOGY_ROOT"]=str(root/"ecology")
                 child["NEONOCEAN_OFFLINE_LIFE"]="0"
             result=_run_session(ble,headless,extra,child,worlds,active,migration_attempted)
+            if result==80:
+                continue
             if result in (78,79):
                 headless=result==78
                 continue
@@ -350,10 +407,10 @@ def run(ble=False,headless=False,extra=()):
                     worlds.fail_pending(active)
                 continue
             state=worlds.read()
-            if result not in (0,75) and state.get("last") and state["last"]["state"]=="activating" and state["active"]==active:
-                worlds.finish(active,False)
+            if result not in (0,75) and state.get("last") and state["last"]["state"]=="activating":
+                worlds.finish(state["active"],False)
                 continue
-            if result not in (0,75): worlds.fail_pending(active)
+            if result not in (0,75): worlds.fail_pending(state["active"])
             return result
 
 def main():

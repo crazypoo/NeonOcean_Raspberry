@@ -56,6 +56,12 @@ var ecology_poll_timer:=0.0
 var graphics_timer:=0.0
 const BackgroundRuntime=preload("res://core/background_runtime.gd")
 var background_runtime=BackgroundRuntime.new()
+var live_switch:Dictionary={}
+var switch_target
+var switch_phase:String=""
+var frame_world:Dictionary={}
+var draw_world:Dictionary={}
+var ecology_root_override:String=""
 var presentation_revision:=0
 var presentation_aspect:=0
 var presentation_orientation:=0
@@ -213,6 +219,9 @@ func _process(delta: float) -> void:
 		quitting=true
 		get_tree().quit()
 		return
+	if poll_live_switch():
+		queue_redraw()
+		return
 	pairing_timer+=delta
 	if pairing_timer>=0.25 and not runtime_dir.is_empty():
 		pairing_timer=0.0
@@ -344,9 +353,158 @@ func _process(delta: float) -> void:
 	if OS.get_environment("NEONOCEAN_LIVE_CAPTURE") == "1":
 		live_capture.poll(runtime_dir, get_viewport(), live_capture_safe(), live_capture_safe)
 
+func switch_manifest() -> Dictionary:
+	var master:=OS.get_environment("NEONOCEAN_WORLD_MASTER")
+	if master.is_empty():
+		return {}
+	var file:=FileAccess.open(master.path_join("worlds-v1.json"),FileAccess.READ)
+	if file==null or file.get_length()>32768:
+		return {}
+	var raw:Variant=JSON.parse_string(file.get_as_text())
+	file.close()
+	return raw if raw is Dictionary else {}
+
+func foreground_scope() -> Dictionary:
+	var manifest:=switch_manifest()
+	if manifest.get("active")!=feeding_ipc.bound_world or manifest.get("pending")!=null or (manifest.get("last") is Dictionary and manifest.last.get("state")=="activating"):
+		return {}
+	return {"worldId":feeding_ipc.bound_world,"worldEpoch":int(manifest.get("activationEpoch",manifest.get("revision",0)))}
+
+func switch_ack(cmd:Dictionary,ok:bool,extra:Dictionary={}) -> void:
+	var receipt:Dictionary={"version":1,"session":cmd.session,"nonce":cmd.nonce,"requestId":cmd.requestId,"source":cmd.source,"target":cmd.target,"phase":cmd.phase,"ok":ok}
+	receipt.merge(extra,true)
+	var path:=runtime_dir.path_join("live-switch-ack.tmp")
+	var file:=FileAccess.open(path,FileAccess.WRITE)
+	if file!=null:
+		file.store_string(JSON.stringify(receipt))
+		file.close()
+		DirAccess.rename_absolute(path,runtime_dir.path_join("live-switch-ack.json"))
+
+func poll_live_switch() -> bool:
+	if OS.get_environment("NEONOCEAN_LIVE_WORLD_SWITCH")!="1" or background_runtime.session.is_empty() or async_sim:
+		return false
+	var file:=FileAccess.open(runtime_dir.path_join("live-switch.json"),FileAccess.READ)
+	if file==null or file.get_length()>8192:
+		return not switch_phase.is_empty()
+	var raw:Variant=JSON.parse_string(file.get_as_text())
+	file.close()
+	if not raw is Dictionary or raw.get("version")!=1 or raw.get("session")!=background_runtime.session:
+		return not switch_phase.is_empty()
+	for key in ["nonce","requestId","source","target","phase"]:
+		if not raw.get(key) is String or raw[key].is_empty():
+			return not switch_phase.is_empty()
+	var manifest:=switch_manifest()
+	if raw.phase=="prepare" and switch_phase.is_empty():
+		var pending:Variant=manifest.get("pending")
+		if raw.source!=background_runtime.active or not pending is Dictionary or pending.get("op")!="world_switch" or pending.get("requestId")!=raw.requestId or pending.get("worldId")!=raw.target or manifest.get("revision")!=raw.get("revision") or not background_runtime.contexts.has(raw.target) or render_suspended or pairing.get("open",false) or pairing.get("resetPending",false) or OS.get_environment("NEONOCEAN_LIVE_CAPTURE")=="1":
+			switch_ack(raw,false)
+			return false
+		var target=background_runtime.contexts[raw.target]
+		if target.uncertain or target.status=="unavailable" or target.retirement_pending or target.store.root!=str(raw.get("targetRoots",{}).get("world","")) or persistence.root!=str(raw.get("sourceRoots",{}).get("world","")):
+			switch_ack(raw,false)
+			return false
+		live_switch=raw.duplicate(true)
+		switch_target=target
+		switch_phase="prepare"
+		feeding_ipc.retire_scope()
+		sim.visitor_capacity.clear()
+		frame_world.clear()
+		draw_world.clear()
+		var ok:bool=persistence.flush() and target.flush()
+		switch_ack(raw,ok,{"targetHead":target.store.fenced_head})
+		return true
+	if switch_phase.is_empty():
+		return false
+	for key in ["nonce","requestId","source","target"]:
+		if raw[key]!=live_switch[key]:
+			return true
+	if raw.phase=="bind" and switch_phase=="prepare":
+		var last:Variant=manifest.get("last")
+		if manifest.get("active")!=raw.target or manifest.get("revision")!=raw.get("revision") or manifest.get("activationEpoch")!=raw.get("epoch") or not last is Dictionary or last.get("state")!="activating" or last.get("command",{}).get("requestId")!=raw.requestId or not raw.get("token") is String or raw.token.length()!=64 or raw.get("targetHead")!=switch_target.store.fenced_head or int(raw.get("sourceHead",0))<=0 or raw.get("sourceRoots")!=live_switch.get("sourceRoots") or raw.get("targetRoots")!=live_switch.get("targetRoots"):
+			switch_ack(raw,false)
+			return true
+		var source=background_runtime.Context.new()
+		source.world_id=raw.source
+		source.sim=sim
+		source.scenes=scenes
+		source.store=persistence
+		source.catalog=resource_catalog
+		source.ecology_root=raw.sourceRoots.ecology
+		source.status="ready"
+		source.reason=""
+		source.durable=true
+		source.saved_tick=0
+		source.store.strict_head=true
+		source.store.fenced_head=int(raw.sourceHead)
+		source.store.queued=false
+		if not background_runtime.exchange(raw.target,source,raw.sourceRoots):
+			switch_ack(raw,false)
+			return true
+		sim.ocean_event.disconnect(_on_event)
+		if OS.get_environment("NEONOCEAN_BACKGROUND_STEERING_EXPERIMENT")=="1":
+			source.sim.configure_background_steering(4)
+		sim=switch_target.sim
+		scenes=switch_target.scenes
+		persistence=switch_target.store
+		resource_catalog=switch_target.catalog
+		persistence.strict_head=false
+		persistence.queued=false
+		sim.configure_background_steering(0)
+		sim.renew_journal_scope()
+		sim.ocean_event.connect(_on_event)
+		for key in ["world","scene","ecology","ota"]:
+			OS.set_environment("NEONOCEAN_"+key.to_upper()+"_ROOT",raw.targetRoots[key])
+		OS.set_environment("NEONOCEAN_WORLD_ID",raw.target)
+		OS.set_environment("NEONOCEAN_IPC_TOKEN",raw.token)
+		ecology_root_override=raw.targetRoots.ecology
+		feeding_ipc.start(sim,raw.target,raw.token)
+		feeding_ipc.persistence=persistence
+		render_world=sim
+		expressions.clear()
+		last_tick_positions.clear()
+		current_tick_positions.clear()
+		visual_positions.clear()
+		observation=Observation.new()
+		var lod_enabled:bool=render_lod.enabled
+		render_lod=RenderLOD.new()
+		render_lod.enabled=lod_enabled
+		creature_cache.clear_cache()
+		decoration_key=""
+		decoration_cache=scenes.decorations()
+		pairing.clear()
+		scale_mode=int(scenes.visual.scale)
+		ecology_revision=-1
+		combat_revision=0
+		accumulator=0.0
+		maintenance_debt=0.0
+		completed_sim_steps=0
+		previous_frame_us=Time.get_ticks_usec()
+		frame_stats=FrameStats.new()
+		switch_phase="bind"
+		switch_ack(raw,feeding_ipc.server.is_listening(),{"worldId":raw.target,"worldEpoch":int(raw.epoch)})
+		return true
+	if raw.phase=="release" and switch_phase=="bind":
+		var last:Variant=manifest.get("last")
+		if manifest.get("active")!=raw.target or manifest.get("revision")!=raw.get("revision") or manifest.get("activationEpoch")!=raw.get("epoch") or not last is Dictionary or last.get("state")!="completed" or last.get("command",{}).get("requestId")!=raw.requestId:
+			switch_ack(raw,false)
+			return true
+		var plan:Dictionary=background_runtime.plan()
+		if not background_runtime.accept_plan(plan):
+			switch_ack(raw,false)
+			return true
+		background_runtime.update_plan(false,false)
+		switch_phase=""
+		switch_target=null
+		live_switch={}
+		previous_frame_us=Time.get_ticks_usec()
+		write_health()
+		switch_ack(raw,true,{"worldId":raw.target,"worldEpoch":int(raw.epoch)})
+		return true
+	return true
+
 func live_capture_safe() -> bool:
 	# Never stream the local pairing/passkey or reset screen.
-	return initialized and sim.world_ready and not quitting and not render_suspended and thermal_level == 0 and memory_level == 0 and not pairing.get("open", false) and not pairing.get("resetPending", false)
+	return initialized and switch_phase.is_empty() and sim.world_ready and not quitting and not render_suspended and thermal_level == 0 and memory_level == 0 and not pairing.get("open", false) and not pairing.get("resetPending", false)
 
 func read_small_json(path: String) -> Dictionary:
 	if path.is_empty() or not FileAccess.file_exists(path):
@@ -360,7 +518,7 @@ func read_small_json(path: String) -> Dictionary:
 
 func poll_ecology() -> void:
 	# Only called while the simulation worker is idle.
-	var root:=OS.get_environment("NEONOCEAN_ECOLOGY_ROOT")
+	var root:=ecology_root_override if not ecology_root_override.is_empty() else OS.get_environment("NEONOCEAN_ECOLOGY_ROOT")
 	if root.is_empty():
 		return
 	var combat:=read_small_json(root.path_join("combat.json"))
@@ -505,6 +663,8 @@ func refresh_presentation_transform() -> void:
 	presentation_applied=presentation_renderable and presentation_frame_key==presentation_geometry_key
 
 func _presentation_frame_drawn() -> void:
+	if switch_phase.is_empty() and not draw_world.is_empty() and draw_world==foreground_scope():
+		frame_world=draw_world.duplicate(true)
 	if presentation_renderable and not render_suspended and presentation_draw_key==presentation_geometry_key:
 		presentation_frame_key=presentation_draw_key
 		presentation_applied=true
@@ -572,7 +732,7 @@ func write_health() -> void:
 	var file:=FileAccess.open(runtime_dir.path_join("health.tmp"),FileAccess.WRITE)
 	if file==null:
 		return
-	file.store_string(JSON.stringify({"renderCeilingV2":{"revision":ceiling_revision,"width":ceiling_width,"actualWidth":roundi(1280.0*internal_scale),"applied":presentation_applied},"displayV2":{"version":2,"revision":presentation_revision,"aspect":presentation_aspect if presentation_applied else 255,"orientation":presentation_orientation if presentation_applied else 255},"displayV1":display_snapshot(),"enginePid":OS.get_process_id(),"combatRevision":combat_revision,"combatEnabled":render_world.life.mode!="view" and (render_world.ecology.get("predation_enabled",true) if async_sim else sim.ecology.predation_enabled) and render_world.ecology.combat.intensity>0,"combatIntensity":render_world.ecology.combat.intensity,"combatStrikes":render_world.ecology.combat.strikes,"combatDefenses":render_world.ecology.combat.defenses,"combatInterventions":render_world.ecology.combat.interventions,"ecologyRevision":ecology_revision,"lifeMode":render_world.life.mode,"modeRevision":scenes.mode_revision,"lifetimeRevision":scenes.lifetime_revision,"lifeTimeScale":render_world.life.time_scale,"balancePolicyRevision":scenes.balance_revision,"balanceFlags":(render_world.ecology.balance_flags if async_sim else sim.ecology.balance.flags()),"worldInitialized":sim.world_ready,"lifeClock":render_world.life.clock,"breedingEnabled":render_world.life.breeding_enabled,"territoryEnabled":render_world.ecology.territory_enabled,"courtshipPairs":render_world.life.pairs.size(),"broods":render_world.life.broods.size(),"births":render_world.life.births,"clashes":render_world.ecology.territory.clashes,"graphicsRevision":graphics_revision,"atlasEnabled":creature_cache.atlas_enabled,"thermalLevel":thermal_level,"temperatureTenths":temperature_tenths,"throttled":throttled_flags,"nativeExtended":render_world.extended_backend,"nativeBackend":render_world.native_backend,"snapshotMs":float(render_world.snapshot_us)/1000.0,"foodIndexMs":float(render_world.food_index_us)/1000.0,"behaviorMs":float(render_world.behavior_us)/1000.0,"integrationMs":float(render_world.integration_us)/1000.0,"nativeMs":float(render_world.native_us)/1000.0,"nativeBatchCalls":render_world.native_batch_calls,"nativeScalarCalls":render_world.native_scalar_calls,"indexedNeighborsUsed":render_world.indexed_neighbors_used,"exactNeighborsUsed":render_world.exact_neighbors_used,"indexedNeighborsEnabled":(render_world.indexed_neighbors_enabled if async_sim else sim.native_motion.indexed_enabled),"frameStats":frame_stats.summary(),"fps":quality.fps,"asyncSimulation":async_sim,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":render_world.creatures.size(),"populationCounts":(render_world.get("populationCounts",{}) if async_sim else sim.Capacity.population_counts(sim.creatures,sim.Ecology.Balance.PROXY_STOCKS)),"observation": {"zoom":observation.zoom,"centerX":observation.center.x,"centerY":observation.center.y,"revision":observation.revision},"renderLOD":render_lod.summary,"regionStatus":(render_world.get("regionStatus",{}) if async_sim else sim.region_status()),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"saveCaptureMs":persistence.last_capture_ms,"saveJsonWriteMs":persistence.last_json_write_ms,"saveStoreInvokeMs":persistence.last_store_invoke_ms,"omittedVisualEvents":omitted_visual_events,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(render_world.tick_us)/1000.0,"movementMs":float(render_world.movement_us)/1000.0,"ecologyMs":float(render_world.ecology_us)/1000.0,"lifeMs":float(render_world.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"droppedFrameSeconds":dropped_frame_seconds,"droppedWorkerSeconds":dropped_worker_seconds,"uninitializedSeconds":uninitialized_seconds,"completedSimSteps":completed_sim_steps,"simDebtSeconds":accumulator,"parallelNeighbors":render_world.parallel_neighbors,"neighborMs":float(render_world.neighbor_solver.worker_us)/1000.0,"decisionInterval":render_world.decision_interval,"decisionEvaluated":render_world.neighbor_solver.evaluated,"foodQueryMs":float(render_world.food_query_us)/1000.0,"pursuitMs":float(render_world.pursuit_us)/1000.0,"internalScale":internal_scale,"dynamicScale":dynamic_scale_enabled,"memoryLevel":memory_level,"memoryAvailableKiB":memory_available_kib,"memoryTotalKiB":memory_total_kib,"memorySwapUsedKiB":memory_swap_kib,"lowMemory":creature_cache.frame_stride>1,"cacheFrameStride":creature_cache.frame_stride,"atlasPages":creature_cache.atlas_pages.size(),"snapshotPublishMs":float(publish_us)/1000.0,"creatureBatches":sprite_batch.batches,"spriteInstances":sprite_batch.instances,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
+	file.store_string(JSON.stringify({"worldScope":foreground_scope(),"frameWorldScope":frame_world if frame_world==foreground_scope() else {},"renderCeilingV2":{"revision":ceiling_revision,"width":ceiling_width,"actualWidth":roundi(1280.0*internal_scale),"applied":presentation_applied},"displayV2":{"version":2,"revision":presentation_revision,"aspect":presentation_aspect if presentation_applied else 255,"orientation":presentation_orientation if presentation_applied else 255},"displayV1":display_snapshot(),"enginePid":OS.get_process_id(),"combatRevision":combat_revision,"combatEnabled":render_world.life.mode!="view" and (render_world.ecology.get("predation_enabled",true) if async_sim else sim.ecology.predation_enabled) and render_world.ecology.combat.intensity>0,"combatIntensity":render_world.ecology.combat.intensity,"combatStrikes":render_world.ecology.combat.strikes,"combatDefenses":render_world.ecology.combat.defenses,"combatInterventions":render_world.ecology.combat.interventions,"ecologyRevision":ecology_revision,"lifeMode":render_world.life.mode,"modeRevision":scenes.mode_revision,"lifetimeRevision":scenes.lifetime_revision,"lifeTimeScale":render_world.life.time_scale,"balancePolicyRevision":scenes.balance_revision,"balanceFlags":(render_world.ecology.balance_flags if async_sim else sim.ecology.balance.flags()),"worldInitialized":sim.world_ready,"lifeClock":render_world.life.clock,"breedingEnabled":render_world.life.breeding_enabled,"territoryEnabled":render_world.ecology.territory_enabled,"courtshipPairs":render_world.life.pairs.size(),"broods":render_world.life.broods.size(),"births":render_world.life.births,"clashes":render_world.ecology.territory.clashes,"graphicsRevision":graphics_revision,"atlasEnabled":creature_cache.atlas_enabled,"thermalLevel":thermal_level,"temperatureTenths":temperature_tenths,"throttled":throttled_flags,"nativeExtended":render_world.extended_backend,"nativeBackend":render_world.native_backend,"snapshotMs":float(render_world.snapshot_us)/1000.0,"foodIndexMs":float(render_world.food_index_us)/1000.0,"behaviorMs":float(render_world.behavior_us)/1000.0,"integrationMs":float(render_world.integration_us)/1000.0,"nativeMs":float(render_world.native_us)/1000.0,"nativeBatchCalls":render_world.native_batch_calls,"nativeScalarCalls":render_world.native_scalar_calls,"indexedNeighborsUsed":render_world.indexed_neighbors_used,"exactNeighborsUsed":render_world.exact_neighbors_used,"indexedNeighborsEnabled":(render_world.indexed_neighbors_enabled if async_sim else sim.native_motion.indexed_enabled),"frameStats":frame_stats.summary(),"fps":quality.fps,"asyncSimulation":async_sim,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":render_world.creatures.size(),"populationCounts":(render_world.get("populationCounts",{}) if async_sim else sim.Capacity.population_counts(sim.creatures,sim.Ecology.Balance.PROXY_STOCKS)),"observation": {"zoom":observation.zoom,"centerX":observation.center.x,"centerY":observation.center.y,"revision":observation.revision},"renderLOD":render_lod.summary,"regionStatus":(render_world.get("regionStatus",{}) if async_sim else sim.region_status()),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"saveCaptureMs":persistence.last_capture_ms,"saveJsonWriteMs":persistence.last_json_write_ms,"saveStoreInvokeMs":persistence.last_store_invoke_ms,"omittedVisualEvents":omitted_visual_events,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(render_world.tick_us)/1000.0,"movementMs":float(render_world.movement_us)/1000.0,"ecologyMs":float(render_world.ecology_us)/1000.0,"lifeMs":float(render_world.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"droppedFrameSeconds":dropped_frame_seconds,"droppedWorkerSeconds":dropped_worker_seconds,"uninitializedSeconds":uninitialized_seconds,"completedSimSteps":completed_sim_steps,"simDebtSeconds":accumulator,"parallelNeighbors":render_world.parallel_neighbors,"neighborMs":float(render_world.neighbor_solver.worker_us)/1000.0,"decisionInterval":render_world.decision_interval,"decisionEvaluated":render_world.neighbor_solver.evaluated,"foodQueryMs":float(render_world.food_query_us)/1000.0,"pursuitMs":float(render_world.pursuit_us)/1000.0,"internalScale":internal_scale,"dynamicScale":dynamic_scale_enabled,"memoryLevel":memory_level,"memoryAvailableKiB":memory_available_kib,"memoryTotalKiB":memory_total_kib,"memorySwapUsedKiB":memory_swap_kib,"lowMemory":creature_cache.frame_stride>1,"cacheFrameStride":creature_cache.frame_stride,"atlasPages":creature_cache.atlas_pages.size(),"snapshotPublishMs":float(publish_us)/1000.0,"creatureBatches":sprite_batch.batches,"spriteInstances":sprite_batch.instances,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
 	file.close()
 	DirAccess.rename_absolute(runtime_dir.path_join("health.tmp"),runtime_dir.path_join("health.json"))
 
@@ -618,7 +778,7 @@ func world_draw_transform(pos:Vector2=Vector2.ZERO,rotation:float=0.0,scale_valu
 	draw_set_transform_matrix(observation.matrix()*Transform2D(rotation,scale_value,0.0,pos))
 
 func _unhandled_input(event: InputEvent) -> void:
-	if render_suspended:
+	if render_suspended or not switch_phase.is_empty():
 		return
 	# Local inspection keys must not wait for or mutate the simulation.
 	if event is InputEventKey and event.pressed and not event.echo and not pairing.get("open",false) and not pairing.get("resetPending",false):
@@ -719,8 +879,12 @@ func ring(pos: Vector2, radius: float, color: Color, width: float = 1.6) -> void
 	draw_arc(pos, radius, 0, TAU, quality.arc_segments(), color, width, quality.tier>0)
 
 func _draw() -> void:
+	if not switch_phase.is_empty():
+		draw_rect(Rect2(Vector2.ZERO,SIZE),BG)
+		return
 	if not initialized or render_world==null or render_suspended:
 		return
+	draw_world=foreground_scope()
 	var draw_started:=Time.get_ticks_usec()
 	presentation_draw_key=presentation_geometry_key
 	world_draw_transform()

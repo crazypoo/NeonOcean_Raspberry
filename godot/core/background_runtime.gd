@@ -194,6 +194,25 @@ func publish() -> void:
 		file.close()
 		DirAccess.rename_absolute(path,runtime.path_join("background-health.json"))
 
+# Called only while the owner thread is frozen and both SQLite heads committed.
+func exchange(target:String,source_context,source_roots:Dictionary) -> bool:
+	if not contexts.has(target) or contexts.size()!=1 or not failure.is_empty() or source_context.world_id!=active or source_context.store.worker!=null:
+		return false
+	var old:String=active
+	contexts.clear()
+	contexts[old]=source_context
+	active=target
+	expected_ids=PackedStringArray([old])
+	bound_roots={old:source_roots.duplicate(true)}
+	admitted={old:"sleep"}
+	retired.clear()
+	last_advance.clear()
+	last_frame=-1
+	last_poll=-1
+	pressure=true
+	disk_safe=false
+	return true
+
 func close() -> bool:
 	if session.is_empty():
 		return true
