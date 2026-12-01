@@ -11,3 +11,6 @@ Base: 808dea9b276e207ac2f14a04561fad69d6acc074. First implementation batch; not 
 - 031–040: eight synthetic size fixtures supplied. No real-device evidence or performance claims.
 
 Run: `godot --headless --path godot --script res://tests/display_contract_test.gd`. Real evidence must include connector and output mode, actual internal target, screenshots, touch, FPS and hotplug. Never infer physical pixels from a logical compositor window. No world, capacity, save or release-gate changes.
+
+## Batch 2
+Passive connector debounce sampled by supervisor; missing DRM inventory means unknown, not headless. Additive safe displayV1 diagnostic fields (reported screen/window are compositor values, not verified active HDMI mode). Shared responsive pairing geometry and hit testing, modal feeding guard, headless fullscreen guard. No compositor mode change, orientation persistence, display restart, V2 write or SPI driver mutation enabled. All real-screen and Godot execution evidence remains pending.

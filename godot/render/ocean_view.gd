@@ -435,11 +435,20 @@ func _exit_tree() -> void:
 			if marker!=null:
 				marker.close()
 
+func display_snapshot() -> Dictionary:
+	var state:=DisplayContract.snapshot(get_window())
+	var monitor:=read_small_json(runtime_dir.path_join("display.json"))
+	if int(monitor.get("version",0))==1:
+		for key in ["revision","connected","settled","connectorCount"]:
+			if monitor.has(key):
+				state[key]=monitor[key]
+	return state
+
 func write_health() -> void:
 	var file:=FileAccess.open(runtime_dir.path_join("health.tmp"),FileAccess.WRITE)
 	if file==null:
 		return
-	file.store_string(JSON.stringify({"displayV1":DisplayContract.snapshot(get_window()),"enginePid":OS.get_process_id(),"combatRevision":combat_revision,"combatEnabled":render_world.life.mode!="view" and (render_world.ecology.get("predation_enabled",true) if async_sim else sim.ecology.predation_enabled) and render_world.ecology.combat.intensity>0,"combatIntensity":render_world.ecology.combat.intensity,"combatStrikes":render_world.ecology.combat.strikes,"combatDefenses":render_world.ecology.combat.defenses,"combatInterventions":render_world.ecology.combat.interventions,"ecologyRevision":ecology_revision,"lifeMode":render_world.life.mode,"modeRevision":scenes.mode_revision,"lifetimeRevision":scenes.lifetime_revision,"lifeTimeScale":render_world.life.time_scale,"balancePolicyRevision":scenes.balance_revision,"balanceFlags":(render_world.ecology.balance_flags if async_sim else sim.ecology.balance.flags()),"worldInitialized":sim.world_ready,"lifeClock":render_world.life.clock,"breedingEnabled":render_world.life.breeding_enabled,"territoryEnabled":render_world.ecology.territory_enabled,"courtshipPairs":render_world.life.pairs.size(),"broods":render_world.life.broods.size(),"births":render_world.life.births,"clashes":render_world.ecology.territory.clashes,"graphicsRevision":graphics_revision,"atlasEnabled":creature_cache.atlas_enabled,"thermalLevel":thermal_level,"temperatureTenths":temperature_tenths,"throttled":throttled_flags,"nativeExtended":render_world.extended_backend,"nativeBackend":render_world.native_backend,"snapshotMs":float(render_world.snapshot_us)/1000.0,"foodIndexMs":float(render_world.food_index_us)/1000.0,"behaviorMs":float(render_world.behavior_us)/1000.0,"integrationMs":float(render_world.integration_us)/1000.0,"nativeMs":float(render_world.native_us)/1000.0,"nativeBatchCalls":render_world.native_batch_calls,"nativeScalarCalls":render_world.native_scalar_calls,"indexedNeighborsUsed":render_world.indexed_neighbors_used,"exactNeighborsUsed":render_world.exact_neighbors_used,"indexedNeighborsEnabled":(render_world.indexed_neighbors_enabled if async_sim else sim.native_motion.indexed_enabled),"frameStats":frame_stats.summary(),"fps":quality.fps,"asyncSimulation":async_sim,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":render_world.creatures.size(),"populationCounts":(render_world.get("populationCounts",{}) if async_sim else sim.Capacity.population_counts(sim.creatures,sim.Ecology.Balance.PROXY_STOCKS)),"observation": {"zoom":observation.zoom,"centerX":observation.center.x,"centerY":observation.center.y,"revision":observation.revision},"renderLOD":render_lod.summary,"regionStatus":(render_world.get("regionStatus",{}) if async_sim else sim.region_status()),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"saveCaptureMs":persistence.last_capture_ms,"saveJsonWriteMs":persistence.last_json_write_ms,"saveStoreInvokeMs":persistence.last_store_invoke_ms,"omittedVisualEvents":omitted_visual_events,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(render_world.tick_us)/1000.0,"movementMs":float(render_world.movement_us)/1000.0,"ecologyMs":float(render_world.ecology_us)/1000.0,"lifeMs":float(render_world.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"droppedFrameSeconds":dropped_frame_seconds,"droppedWorkerSeconds":dropped_worker_seconds,"uninitializedSeconds":uninitialized_seconds,"completedSimSteps":completed_sim_steps,"simDebtSeconds":accumulator,"parallelNeighbors":render_world.parallel_neighbors,"neighborMs":float(render_world.neighbor_solver.worker_us)/1000.0,"decisionInterval":render_world.decision_interval,"decisionEvaluated":render_world.neighbor_solver.evaluated,"foodQueryMs":float(render_world.food_query_us)/1000.0,"pursuitMs":float(render_world.pursuit_us)/1000.0,"internalScale":internal_scale,"dynamicScale":dynamic_scale_enabled,"memoryLevel":memory_level,"memoryAvailableKiB":memory_available_kib,"memoryTotalKiB":memory_total_kib,"memorySwapUsedKiB":memory_swap_kib,"lowMemory":creature_cache.frame_stride>1,"cacheFrameStride":creature_cache.frame_stride,"atlasPages":creature_cache.atlas_pages.size(),"snapshotPublishMs":float(publish_us)/1000.0,"creatureBatches":sprite_batch.batches,"spriteInstances":sprite_batch.instances,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
+	file.store_string(JSON.stringify({"displayV1":display_snapshot(),"enginePid":OS.get_process_id(),"combatRevision":combat_revision,"combatEnabled":render_world.life.mode!="view" and (render_world.ecology.get("predation_enabled",true) if async_sim else sim.ecology.predation_enabled) and render_world.ecology.combat.intensity>0,"combatIntensity":render_world.ecology.combat.intensity,"combatStrikes":render_world.ecology.combat.strikes,"combatDefenses":render_world.ecology.combat.defenses,"combatInterventions":render_world.ecology.combat.interventions,"ecologyRevision":ecology_revision,"lifeMode":render_world.life.mode,"modeRevision":scenes.mode_revision,"lifetimeRevision":scenes.lifetime_revision,"lifeTimeScale":render_world.life.time_scale,"balancePolicyRevision":scenes.balance_revision,"balanceFlags":(render_world.ecology.balance_flags if async_sim else sim.ecology.balance.flags()),"worldInitialized":sim.world_ready,"lifeClock":render_world.life.clock,"breedingEnabled":render_world.life.breeding_enabled,"territoryEnabled":render_world.ecology.territory_enabled,"courtshipPairs":render_world.life.pairs.size(),"broods":render_world.life.broods.size(),"births":render_world.life.births,"clashes":render_world.ecology.territory.clashes,"graphicsRevision":graphics_revision,"atlasEnabled":creature_cache.atlas_enabled,"thermalLevel":thermal_level,"temperatureTenths":temperature_tenths,"throttled":throttled_flags,"nativeExtended":render_world.extended_backend,"nativeBackend":render_world.native_backend,"snapshotMs":float(render_world.snapshot_us)/1000.0,"foodIndexMs":float(render_world.food_index_us)/1000.0,"behaviorMs":float(render_world.behavior_us)/1000.0,"integrationMs":float(render_world.integration_us)/1000.0,"nativeMs":float(render_world.native_us)/1000.0,"nativeBatchCalls":render_world.native_batch_calls,"nativeScalarCalls":render_world.native_scalar_calls,"indexedNeighborsUsed":render_world.indexed_neighbors_used,"exactNeighborsUsed":render_world.exact_neighbors_used,"indexedNeighborsEnabled":(render_world.indexed_neighbors_enabled if async_sim else sim.native_motion.indexed_enabled),"frameStats":frame_stats.summary(),"fps":quality.fps,"asyncSimulation":async_sim,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":render_world.creatures.size(),"populationCounts":(render_world.get("populationCounts",{}) if async_sim else sim.Capacity.population_counts(sim.creatures,sim.Ecology.Balance.PROXY_STOCKS)),"observation": {"zoom":observation.zoom,"centerX":observation.center.x,"centerY":observation.center.y,"revision":observation.revision},"renderLOD":render_lod.summary,"regionStatus":(render_world.get("regionStatus",{}) if async_sim else sim.region_status()),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"saveCaptureMs":persistence.last_capture_ms,"saveJsonWriteMs":persistence.last_json_write_ms,"saveStoreInvokeMs":persistence.last_store_invoke_ms,"omittedVisualEvents":omitted_visual_events,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(render_world.tick_us)/1000.0,"movementMs":float(render_world.movement_us)/1000.0,"ecologyMs":float(render_world.ecology_us)/1000.0,"lifeMs":float(render_world.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"droppedFrameSeconds":dropped_frame_seconds,"droppedWorkerSeconds":dropped_worker_seconds,"uninitializedSeconds":uninitialized_seconds,"completedSimSteps":completed_sim_steps,"simDebtSeconds":accumulator,"parallelNeighbors":render_world.parallel_neighbors,"neighborMs":float(render_world.neighbor_solver.worker_us)/1000.0,"decisionInterval":render_world.decision_interval,"decisionEvaluated":render_world.neighbor_solver.evaluated,"foodQueryMs":float(render_world.food_query_us)/1000.0,"pursuitMs":float(render_world.pursuit_us)/1000.0,"internalScale":internal_scale,"dynamicScale":dynamic_scale_enabled,"memoryLevel":memory_level,"memoryAvailableKiB":memory_available_kib,"memoryTotalKiB":memory_total_kib,"memorySwapUsedKiB":memory_swap_kib,"lowMemory":creature_cache.frame_stride>1,"cacheFrameStride":creature_cache.frame_stride,"atlasPages":creature_cache.atlas_pages.size(),"snapshotPublishMs":float(publish_us)/1000.0,"creatureBatches":sprite_batch.batches,"spriteInstances":sprite_batch.instances,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
 	file.close()
 	DirAccess.rename_absolute(runtime_dir.path_join("health.tmp"),runtime_dir.path_join("health.json"))
 
@@ -500,13 +509,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		finish_async(true)
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and not pairing.is_empty():
 		var pos:=get_local_mouse_position()
-		if Rect2(940,0,340,76).has_point(pos):
+		var hud:=DisplayContract.hud_rects(Vector2(get_window().size))
+		if pairing.get("resetPending",false):
+			if hud.confirm.has_point(pos):
+				pairing_action("pair-reset")
+			return
+		if pairing.get("open",false):
+			return
+		if hud.pair.has_point(pos):
 			pairing_action("pair-open")
 			return
-		if Rect2(1100,76,180,64).has_point(pos) and int(pairing.get("count",0))>0 and not pairing.get("resetPending",false):
-			pairing_action("pair-reset")
-			return
-		if pairing.get("resetPending",false) and Rect2(290,350,700,70).has_point(pos):
+		if hud.reset.has_point(pos) and int(pairing.get("count",0))>0:
 			pairing_action("pair-reset")
 			return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -520,8 +533,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F1:
 				pairing_action("pair-reset")
 			KEY_SPACE:
-				sim.drop_food(observation.center.x)
+				if sim.world_ready and not pairing.get("open",false) and not pairing.get("resetPending",false):
+					sim.drop_food(observation.center.x)
 			KEY_F11:
+				if DisplayServer.get_name()=="headless":
+					return
 				var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 			KEY_F3:
@@ -789,29 +805,42 @@ func _draw() -> void:
 		draw_string(ThemeDB.fallback_font,Vector2(16,105),"Tick %.1f ms | Sim %.1f ms | Draw CPU %.1f ms | Lost %.1fs" % [float(render_world.tick_us)/1000.0,float(sim_frame_us)/1000.0,float(draw_us)/1000.0,dropped_sim_seconds],HORIZONTAL_ALIGNMENT_LEFT,-1,22,Color.WHITE)
 	draw_us=Time.get_ticks_usec()-draw_started
 
+func hud_text(font:Font,value:String,rect:Rect2,wanted:int,tint:Color) -> void:
+	var font_size:=wanted
+	while font_size>16 and font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x>rect.size.x-20.0:
+		font_size-=1
+	draw_string(font,rect.position+Vector2(10.0,(rect.size.y+font.get_ascent(font_size)-font.get_descent(font_size))*0.5),value,HORIZONTAL_ALIGNMENT_CENTER,rect.size.x-20.0,font_size,tint)
+
 func draw_pairing() -> void:
 	if pairing.is_empty():
 		return
 	var font:=ThemeDB.fallback_font
-	draw_rect(Rect2(940,0,340,76),Color("#102b3e"))
-	draw_string(font,Vector2(956,29),str(pairing.get("name","NeonOcean")),HORIZONTAL_ALIGNMENT_LEFT,-1,25,Color("#6be4ff"))
-	draw_string(font,Vector2(956,58),"Add phone  |  F2",HORIZONTAL_ALIGNMENT_LEFT,-1,23,Color.WHITE)
+	var hud:=DisplayContract.hud_rects(Vector2(get_window().size))
+	var pair_rect:Rect2=hud.pair
+	var reset_rect:Rect2=hud.reset
+	var modal:Rect2=hud.modal
+	var confirm:Rect2=hud.confirm
+	var small:=pair_rect.size.y>80.0
+	draw_rect(pair_rect,Color("#102b3e"))
+	hud_text(font,str(pairing.get("name","NeonOcean")),Rect2(pair_rect.position,Vector2(pair_rect.size.x,pair_rect.size.y*0.5)),34 if small else 25,Color("#6be4ff"))
+	hud_text(font,"Add phone | F2",Rect2(pair_rect.position+Vector2(0,pair_rect.size.y*0.5),Vector2(pair_rect.size.x,pair_rect.size.y*0.5)),34 if small else 23,Color.WHITE)
 	if int(pairing.get("count",0))>0:
-		draw_rect(Rect2(1100,76,180,64),Color("#102b3e"))
-		draw_string(font,Vector2(1115,116),"Unbind all",HORIZONTAL_ALIGNMENT_LEFT,-1,25,Color("#ffcb80"))
+		draw_rect(reset_rect,Color("#102b3e"))
+		hud_text(font,"Unbind all",reset_rect,32 if small else 25,Color("#ffcb80"))
 	if pairing.get("resetPending",false):
-		draw_rect(Rect2(260,180,760,260),Color("#132431"))
-		draw_string(font,Vector2(290,270),"Remove all phone permissions?",HORIZONTAL_ALIGNMENT_LEFT,-1,38,Color.WHITE)
-		draw_string(font,Vector2(290,340),"Tap Confirm or press F1 again.",HORIZONTAL_ALIGNMENT_LEFT,-1,30,Color("#ffcb80"))
-		draw_rect(Rect2(290,350,700,70),Color("#65442f"))
-		draw_string(font,Vector2(320,397),"Confirm unbind all phones",HORIZONTAL_ALIGNMENT_LEFT,-1,33,Color.WHITE)
+		draw_rect(modal,Color("#132431"))
+		hud_text(font,"Remove all phone permissions?",Rect2(modal.position+Vector2(12,20),Vector2(modal.size.x-24,90)),44 if small else 38,Color.WHITE)
+		hud_text(font,"Tap Confirm or press F1 again.",Rect2(modal.position+Vector2(12,110),Vector2(modal.size.x-24,64)),36 if small else 30,Color("#ffcb80"))
+		draw_rect(confirm,Color("#65442f"))
+		hud_text(font,"Confirm unbind all phones",confirm,40 if small else 33,Color.WHITE)
 	elif pairing.get("open",false):
-		draw_rect(Rect2(260,165,760,360),Color("#102331"))
-		draw_string(font,Vector2(300,230),"PAIR YOUR OCEAN",HORIZONTAL_ALIGNMENT_LEFT,-1,42,Color("#6be4ff"))
+		draw_rect(modal,Color("#102331"))
+		var row_h:=modal.size.y/4.0
+		hud_text(font,"PAIR YOUR OCEAN",Rect2(modal.position,Vector2(modal.size.x,row_h)),48 if small else 42,Color("#6be4ff"))
 		var code=pairing.get("code")
-		draw_string(font,Vector2(300,345),str(code) if code!=null else "Connect in NeonOcean App",HORIZONTAL_ALIGNMENT_LEFT,-1,76 if code!=null else 40,Color.WHITE)
-		draw_string(font,Vector2(300,410),"Enter code in system Bluetooth prompt",HORIZONTAL_ALIGNMENT_LEFT,-1,28,Color("#9bbdca"))
-		draw_string(font,Vector2(300,468),"%d seconds remaining" % int(pairing.get("remaining",0)),HORIZONTAL_ALIGNMENT_LEFT,-1,28,Color.WHITE)
+		hud_text(font,str(code) if code!=null else "Connect in NeonOcean App",Rect2(modal.position+Vector2(0,row_h),Vector2(modal.size.x,row_h)),76 if code!=null else 40,Color.WHITE)
+		hud_text(font,"Enter code in system Bluetooth prompt",Rect2(modal.position+Vector2(0,row_h*2),Vector2(modal.size.x,row_h)),36 if small else 28,Color("#9bbdca"))
+		hud_text(font,"%d seconds remaining" % int(pairing.get("remaining",0)),Rect2(modal.position+Vector2(0,row_h*3),Vector2(modal.size.x,row_h)),36 if small else 28,Color.WHITE)
 
 func _draw_decoration(d: Dictionary) -> void:
 	var p := Vector2(float(d.x)*1280.0,float(d.y)*720.0)

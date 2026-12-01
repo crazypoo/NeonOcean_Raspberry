@@ -11,6 +11,27 @@ from pathlib import Path
 # Only scalar telemetry is exported, never raw health, identifiers, paths,
 # credentials, user names or arbitrary strings.
 HEALTH_NUMERIC=("fps","population","memoryBytes","memoryAvailableKiB","memoryTotalKiB","memorySwapUsedKiB","temperatureTenths","thermalLevel","memoryLevel","throttled","lifeClock","tickMs","ecologyMs","lifeMs","drawCpuMs","simFrameMs","saveDurationMs","saveErrors","droppedSimSeconds","droppedFrameSeconds","droppedWorkerSeconds","uninitializedSeconds","completedSimSteps","simDebtSeconds","internalScale","atlasPages","spriteCache","drawCalls","savedAt","nativeBatchCalls","nativeScalarCalls","saveCaptureMs","saveJsonWriteMs","saveStoreInvokeMs","omittedVisualEvents","snapshotPublishMs","cacheBuildMs")
+def safe_display(value):
+    if not isinstance(value,dict) or value.get("version")!=1:
+        return {}
+    result={"version":1}
+    for key in ("world","render","reportedScreen","window"):
+        pair=value.get(key)
+        if isinstance(pair,list) and len(pair)==2 and all(type(n) is int and 0<n<=16384 for n in pair):
+            result[key]=pair
+    if value.get("backend") in ("headless","X11","Wayland","x11","wayland"):
+        result["backend"]=value["backend"]
+    if value.get("aspectPolicy")=="fit":
+        result["aspectPolicy"]="fit"
+    for key in ("headless","connected","settled"):
+        if type(value.get(key)) is bool:
+            result[key]=value[key]
+    for key in ("dpi","revision","connectorCount"):
+        n=value.get(key)
+        if type(n) is int and 0<=n<=2147483647:
+            result[key]=n
+    return result
+
 def safe_health(path,now=None):
     try:
         with Path(path).open("rb") as f:
@@ -37,6 +58,9 @@ def safe_health(path,now=None):
         if type(flags) is int and flags>=0:
             result["currentThrottleFlags"]=flags&15
             result["historicalThrottleFlags"]=(flags>>16)&15
+        display=safe_display(value.get("displayV1"))
+        if display:
+            result["displayV1"]=display
         result["stale"]=False
         result["timestamp"]=stamp
         if value.get("quality") in ("low","medium","high"):

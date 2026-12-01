@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 from services.neonpack import atomic_json
 from .thermal import Thermal
+from .display_monitor import DisplayMonitor
 from .memory_pressure import MemoryPressure, read_meminfo
 
 def trial_snapshot_ready(world, release_root, sample, started_wall, active_id):
@@ -134,6 +135,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
             health=Path(runtime)/"health.json"
             thermal=Thermal()
             memory=MemoryPressure()
+            display=DisplayMonitor()
             next_thermal=0.0
             next_migration=started+300.0
             while not stopping:
@@ -151,6 +153,10 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                 if time.monotonic()>=next_thermal:
                     next_thermal=time.monotonic()+2
                     atomic_json(Path(runtime)/"memory.json",memory.sample())
+                    try:
+                        atomic_json(Path(runtime)/"display.json",display.sample())
+                    except (OSError,ValueError):
+                        pass  # Display observation cannot terminate the ecology session.
                     if env.get("NEONOCEAN_PI_PROFILE")=="1":
                         atomic_json(Path(runtime)/"thermal.json",thermal.read())
                 marker=Path(runtime)/"software-restart"
