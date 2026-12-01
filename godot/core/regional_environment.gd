@@ -646,6 +646,9 @@ func step(sim,eco,dt:float) -> void:
 	clock+=dt
 	sync_column(eco)
 	column.mix(clampf((0.05 if event=="storm" else 0.025)*(1.0-sea_ice*0.6)*dt/10.0,0.0,0.1))
+	if sim.micro_runtime.enabled:
+		# Uses the same previous-step regional current as reference movement.
+		sim.micro_runtime.transport_receipt=column.reference_advect(float(sim.current.y),dt)
 	var bal=eco.balance
 	var polar:bool=profile.oceanId in ["arctic","southern"]
 	var southern:bool=profile.oceanId=="southern" or profile.oceanId=="indian"

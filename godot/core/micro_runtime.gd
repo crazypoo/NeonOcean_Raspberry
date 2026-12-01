@@ -22,6 +22,7 @@ var _valid_frame: bool = false
 var _background: Color = Color("#02070c")
 var _seed: int = 0
 var _goal_count: int = 0
+var transport_receipt: Dictionary = {}
 
 func clear() -> void:
 	enabled=false
@@ -32,6 +33,7 @@ func clear() -> void:
 	_bed_cells.clear()
 	_occupancy.clear()
 	_valid_frame=false
+	transport_receipt.clear()
 	_sense=Sense.new()
 
 func configure(scenes) -> void:
@@ -196,5 +198,11 @@ func goal(sim,c: Dictionary,index: int,tick: int) -> Dictionary:
 			return selected
 	return Decisions.choose(layout,p,size,options,"benthic" if Behavior.BENTHIC.has(shape) else "migration","sediment")
 
+func movement_current(sim,p: Vector2,canonical: Vector2) -> Vector2:
+	if not enabled:
+		return canonical
+	var sample: Dictionary = field(sim,p)
+	return sample.current if not sample.is_empty() else canonical
+
 func stats() -> Dictionary:
-	return {"enabled":enabled,"frameValid":_valid_frame,"fields":_field.size(),"fieldLimit":MAX_FIELD_SAMPLES,"pairChecks":PAIR_BUDGET-_pair_remaining,"goals":_goal_count,"perception":_sense.stats()}
+	return {"transport":transport_receipt.duplicate(true),"enabled":enabled,"frameValid":_valid_frame,"fields":_field.size(),"fieldLimit":MAX_FIELD_SAMPLES,"pairChecks":PAIR_BUDGET-_pair_remaining,"goals":_goal_count,"perception":_sense.stats()}

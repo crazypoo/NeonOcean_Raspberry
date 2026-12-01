@@ -90,6 +90,40 @@ func mix(rate:float=0.025) -> void:
 		flux=clampf(flux,-float(b.nutrients),float(a.nutrients))
 		a.nutrients=float(a.nutrients)-flux
 		b.nutrients=float(b.nutrients)+flux
+# Experimental vertical advection of the existing canonical dissolved index.
+# Simultaneous adjacent fluxes; no new pool, no open-boundary import/export.
+# Native-owned columns must use their existing kernel; never mutate the mirror.
+func reference_advect(vertical_flow: float, dt: float) -> Dictionary:
+	if native_kernel!=null or not is_finite(vertical_flow) or not is_finite(dt) or dt<0.0 or rows.size()>3:
+		return {"ok":false}
+	var amounts: Array[float] = []
+	for row in rows:
+		var amount: float = float(row.nutrients)
+		if not is_finite(amount) or amount<0.0:
+			return {"ok":false}
+		amounts.append(amount)
+	var before: float = total()
+	var result: Array[float] = amounts.duplicate()
+	var fluxes: Array[float] = []
+	var fraction: float = clampf(absf(vertical_flow)*dt/240.0,0.0,0.1)
+	for i in range(maxi(0,rows.size()-1)):
+		var from_index: int = i if vertical_flow>=0.0 else i+1
+		var to_index: int = i+1 if vertical_flow>=0.0 else i
+		var flux: float = amounts[from_index]*fraction
+		result[from_index]-=flux
+		result[to_index]+=flux
+		fluxes.append(flux if vertical_flow>=0.0 else -flux)
+	var after: float = 0.0
+	for amount in result:
+		if not is_finite(amount) or amount<0.0:
+			return {"ok":false}
+		after+=amount
+	if absf(after-before)>0.0000001*maxf(1.0,before):
+		return {"ok":false}
+	for i in range(rows.size()):
+		rows[i].nutrients=result[i]
+	return {"ok":true,"before":before,"after":after,"fluxes":fluxes,"closedBoundary":true}
+
 func restore(raw:Variant,bands:Array,nutrients:float) -> bool:
 	configure(bands,nutrients)
 	if raw==null:

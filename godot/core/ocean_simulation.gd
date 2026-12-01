@@ -1743,7 +1743,7 @@ func tick(dt: float = STEP) -> void:
 			elif p.y > high:
 				desired.y -= (p.y - high) * 2.0
 			if not anchored:
-				desired += current
+				desired += micro_runtime.movement_current(self,p,current) if micro_runtime.enabled and not air_due and c.action!="nursery" else current
 			if anchored:
 				desired = Vector2.ZERO
 				v = Vector2.ZERO
