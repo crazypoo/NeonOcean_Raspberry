@@ -40,3 +40,28 @@ Additional source checks for foundation scope and units:
 - Overall disposition (approve / request changes / reject), date and signature: pending.
 
 This is an internal literature and implementation audit. Independent expert review remains unperformed. A source being peer reviewed does not imply that the authors have reviewed this simulator. Do not change ADAPTATION-010 to verified without the recorded external review and resolution of objections.
+
+## Batch 21: verified bibliography and taxonomic applicability (2026-12-02)
+
+Repository checked at d5136447bd9e5d56541beb443bddbdcdc10d481b. `godot/data/species.json` contains the three game IDs without species-level scientific names; `godot/data/species_education_v1.json` maps each to an educational entry with kind=group. The exact mappings are:
+
+| Pilot ID | Education group | Consequence for review |
+|---|---|---|
+| clownfish | clown | Cannot assume a particular Amphiprion species, strain or measured thermal/salinity tolerance. |
+| neon_fish | bony_fish | Broad fictional/educational fish entry; do not identify as a particular freshwater or marine neon fish from its common name. |
+| seahorse | seahorse | Group-level seahorse entry; do not assign a particular Hippocampus species or calibrated physiology. |
+
+These are simulator identity keys, not taxonomic determinations. Group-based qualitative evidence can justify an explicitly fictional educational proxy; species-specific calibration requires species identification and relevant measurements. No cited publication is a direct independent review of NeonOcean.
+
+| Verified source | Reviewable qualitative claim | Applicability to game coefficients |
+|---|---|---|
+| [PMID 26085667](https://pubmed.ncbi.nlm.nih.gov/26085667/) | Fish sense the direction and magnitude of osmotic disturbance and respond physiologically. | General mechanism, not pilot-specific numeric limits. |
+| [PMID 36548973](https://pubmed.ncbi.nlm.nih.gov/36548973/) | Plastic responses to heat and hypoxia vary by species, exposure and timing. | No universal compensation factor or duration. |
+| [PMC4849809](https://pmc.ncbi.nlm.nih.gov/articles/PMC4849809/) | Critical oxygen measurements vary across taxa and biological conditions; Pcrit is not the sole measure of tolerance. | Game index has no physical conversion. |
+| [PMID 38941355](https://pubmed.ncbi.nlm.nih.gov/38941355/) | Environmental stressors may alter grouping/social behavior. | No measured graph-affinity multiplier. |
+| [PMID 39778711](https://pubmed.ncbi.nlm.nih.gov/39778711/) | Epigenetic variation and hypoxia tolerance are an active research topic. | No support for inheriting game scores. |
+| [PMC3894899](https://pmc.ncbi.nlm.nih.gov/articles/PMC3894899/) | Phenotypic plasticity and genetic variation can both influence fish responses. | Distinguish individual response from population evolution. |
+| [PMID 33331134](https://pubmed.ncbi.nlm.nih.gov/33331134/) | Zebrafish activity rhythms vary with cues and development. | Other taxon; not calibration for a pilot or universal activity phase. |
+| [PMID 40605717](https://pubmed.ncbi.nlm.nih.gov/40605717/) | Gut plasticity is relevant to warming/hypoxia and has research gaps. | No numeric assimilation or reserve coefficient validation. |
+
+Bibliographic check used the public PubMed/PMC records and available abstracts/text, not a new meta-analysis. For review, record applicability and approve/qualify/reject each mechanism, numerical proxy and educational statement. Reviewer must explicitly address whether group-level representations are acceptable for the intended educational use, and whether identification or further calibration is required. Actual reviewer identity, signature, decision and objection resolution: absent. ADAPTATION-010 remains open. Engineering tests and published literature do not constitute independent expert sign-off.
