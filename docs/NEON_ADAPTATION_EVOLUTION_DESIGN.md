@@ -65,3 +65,7 @@ The new checkpoint comparison failed focused CI; raw logs were not available at 
 ## Batch 36
 
 Retrieved prior full logs: reference replay had exact inherited values, RNG and time but independently generated UUID mismatch, while Native failed to deliver after restore. The shared-checkpoint reference focused run now passes; Native ARM64 still fails. Native birth graph admission now compares JSON FLOAT and runtime INT generation as strictly validated finite integral numeric values within the hereditary generation range, rather than raw Variant equality. Retain reservation handle and parent identity fences. Native lifecycle fixture tests a JSON FLOAT reservation generation, and failed full gestation now reports blocking reason and funding/authority diagnostics. Pending CI; do not certify the fix before execution.
+
+## Batch 37
+
+Restored full gestation now passed all three focused backends after the Native generation fix. Add observed reproductive contribution weighting from actual retained child-parent links, separate from the distinct parent sample and not a lifetime fitness estimate. Extend the uninterrupted full-gestation world into a second full gestation, with controlled maturation and independent newcomer, periodic conservation checks and actual age-triggered death/retained ancestry. Tests authored, not executed. This does not establish autonomous natural selection or scientific causal attribution; preserve production semantics and no release promotion.

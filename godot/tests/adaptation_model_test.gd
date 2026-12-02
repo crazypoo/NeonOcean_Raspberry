@@ -1618,6 +1618,87 @@ func evolution_migration_case(full_gestation:bool=false,resume_checkpoint:bool=f
 		check(outcome==baseline,"midgestation resume exact hereditary outcome and RNG: "+JSON.stringify({"baseline":baseline,"resumed":outcome}) if outcome!=baseline else "midgestation resume exact hereditary outcome and RNG")
 	check(str(child.uuid).length()==36 and not child.parents.has(child.uuid) and sim.life.lineage.has(child.uuid),"new cryptographic UUID is unique in committed lineage")
 	print("ADAPTATION_EVOLUTION_MIGRATION "+JSON.stringify({"scheduledArrivals":balance.immigrants,"descendants":sim.life.births,"residual":gate.residual,"passed":gate.passed,"terminalGestation":not full_gestation,"fullGestationTicks":gestation_ticks,"authoredDuration":original_duration,"checkpointRestored":resume_checkpoint,"checkpointRemaining":checkpoint_remaining}))
+	if full_gestation and not resume_checkpoint:
+		evolution_second_full_generation(sim,child,spec)
+
+# Continue the first full gestation into a second complete gestation.
+# Maturation and the independent founder are controlled openings; all
+# gestation time, feeding, birth/death settlement and lineage are real
+# lifecycle/resource transactions. Never call this an autonomous lifetime.
+func evolution_second_full_generation(sim,first_child:Dictionary,spec:Dictionary) -> void:
+	var eco=sim.ecology
+	var balance=eco.balance
+	var genetics=sim.life.Genetics
+	var first_id:String=str(first_child.uuid)
+	var first_genome:Dictionary=first_child.genome.duplicate(true)
+	var newcomer:Dictionary=sim._spawn_individual(spec,Vector2(550,300),1.0,[],{},0,true,true)
+	if newcomer.is_empty():
+		check(false,"second full generation independent immigrant")
+		return
+	var newcomer_genome:Dictionary=newcomer.genome.duplicate(true)
+	var mother:Dictionary=first_child if first_child.sex=="female" else newcomer
+	var father:Dictionary=newcomer if first_child.sex=="female" else first_child
+	mother.sex="female"
+	father.sex="male"
+	for resident in [mother,father]:
+		sim.life.update_lineage_field(str(resident.uuid),"sex",str(resident.sex))
+		resident.age_seconds=float(sim.life.profile(resident)[1])*1.2
+		resident.stage="adult"
+		resident.cooldown_until=0.0
+		resident.action="cruise"
+		Balance.Vitals.set_value(resident,Balance.Vitals.HEALTH,95.0,sim.vitals_kernel)
+		Balance.Vitals.set_value(resident,Balance.Vitals.SATIETY,95.0,sim.vitals_kernel)
+		Balance.Vitals.set_value(resident,Balance.Vitals.ENERGY,95.0,sim.vitals_kernel)
+		Balance.Vitals.set_value(resident,Balance.Vitals.STRESS,0.0,sim.vitals_kernel)
+		balance.feed(resident,0.5,true,eco)
+	balance.grow("zoo",300.0,true)
+	check(sim.region_index.sync(sim.creatures) and sim.graph_consistent() and sim.life.unrelated(mother,father),"second full generation opening")
+	sim.life.breeding_enabled=true
+	if not sim.life.start_brood(sim,mother,father,1):
+		check(false,"second full generation natural conception")
+		return
+	sim.life.breeding_enabled=false
+	var duration:float=float(sim.life.broods[0].get("remaining_biological",0.0))
+	var scale:float=sim.life.MAX_REPRODUCTION_SCALE
+	var steps:int=ceili(duration/scale)
+	if steps<=1 or steps>10000:
+		check(false,"second full generation authored duration")
+		return
+	var maximum_residual:float=0.0
+	for i in range(steps):
+		if i%10==0:
+			balance.step(sim,eco)
+		if i%60==0:
+			for resident in sim.creatures:
+				if float(resident.get("digest",0.0))<20.0:
+					balance.feed(resident,0.5,true,eco)
+		sim.life.step(sim,scale,scale)
+		if i<steps-1 and (sim.life.births!=1 or sim.life.reserved_count()!=1):
+			check(false,"second generation early delivery or lost reservation")
+			return
+		if i%300==0 or i==steps-1:
+			var periodic:Dictionary=balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
+			maximum_residual=maxf(maximum_residual,absf(float(periodic.residual)))
+			if not periodic.passed or not sim.graph_consistent() or sim.lifecycle_fault:
+				check(false,"second full generation periodic conservation "+str(i))
+				return
+	if sim.life.births!=2 or sim.life.reserved_count()!=0 or sim.creatures.size()!=5:
+		check(false,"second full generation delivered")
+		return
+	var grandchild:Dictionary=sim.creatures[-1]
+	check(grandchild.generation==2 and grandchild.parents.has(first_id) and grandchild.parents.has(newcomer.uuid),"second complete generation registered")
+	check(genetics.equal_genome(first_child.genome,first_genome) and genetics.equal_genome(newcomer.genome,newcomer_genome),"second generation parent genomes unchanged")
+	# Exercise actual age-related natural death, not a manual lineage
+	# edit, in the same two-generation world. Age opening is controlled.
+	first_child.age_seconds=Balance.lifespan(first_child,float(sim.life.profile(first_child)[2]))
+	sim.life.step(sim,1.0,0.0)
+	var report:Dictionary=sim.life.evolution_report(sim)
+	var selection:Dictionary=sim.life.selection_report(sim)
+	var final_gate:Dictionary=balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
+	check(sim.life.deaths==1 and sim.life.lineage[first_id].get("death_at")!=null and report.cohorts["neon_fish:1"].deaths==1 and report.cohorts["neon_fish:2"].birthsWithParents==1,"second generation natural age death and retained ancestry")
+	check(selection.groups["neon_fish:1"].samples.offspringWeightedParents.count==1 and selection.groups["neon_fish:0"].samples.offspringWeightedParents.count==3,"actual two-generation reproductive contribution accounting")
+	check(final_gate.passed and sim.graph_consistent() and not sim.lifecycle_fault,"second generation post-death conservation")
+	print("ADAPTATION_EVOLUTION_TWO_FULL_GENERATIONS "+JSON.stringify({"births":sim.life.births,"deaths":sim.life.deaths,"secondGestationTicks":steps,"maximumPeriodicResidual":maximum_residual,"finalResidual":final_gate.residual,"passed":final_gate.passed,"controlledMaturation":true,"controlledAgeOpening":true,"causalEcologicalSelectionMeasured":false}))
 
 func evolution_distribution_case() -> void:
 	var g=Sim.Life.Genetics
@@ -1683,6 +1764,13 @@ func evolution_distribution_case() -> void:
 	var invalid_lineage:Dictionary=lineage.duplicate(true)
 	invalid_lineage["fractional"]={"species_id":"fixture","generation":0.5,"parents":[],"genome":a}
 	check(g.selection_observation([],invalid_lineage)==observed,"selection excludes invalid generation rather than coercing it")
+	var unequal:Dictionary=lineage.duplicate(true)
+	unequal["child2"]={"species_id":"fixture","generation":1,"parents":["a","b"],"genome":a}
+	var weighted:Dictionary=g.selection_observation([],unequal)
+	var group:Dictionary=weighted.groups["fixture:0"]
+	check(group.samples.recordedParents.count==2 and group.samples.offspringWeightedParents.count==3,"distinct parents and retained contribution denominators")
+	check(is_equal_approx(float(group.samples.offspringWeightedParents.traits.speed.mean),(0.8*2.0+1.2)/3.0) and float(group.differences.speed.offspringWeightedParentsMinusCohort)<0.0,"weighted observed reproductive differential")
+	check(not weighted.completeLifetimeFitnessMeasured and not weighted.causalSelectionMeasured,"retained contributions never claim lifetime fitness")
 
 func _initialize() -> void:
 	default_activation_case()

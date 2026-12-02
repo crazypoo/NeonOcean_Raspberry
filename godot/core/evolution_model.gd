@@ -284,7 +284,7 @@ static func selection_observation(creatures:Array,lineage:Dictionary) -> Diction
 			continue
 		members[uid]=key
 		if not groups.has(key):
-			groups[key]={"living":[],"deaths":[],"recordedParents":[],"other":[]}
+			groups[key]={"living":[],"deaths":[],"recordedParents":[],"offspringWeightedParents":[],"other":[]}
 		if live.has(uid):
 			var resident:Dictionary=live[uid]
 			if row.get("death_at")!=null or row.get("removed_at")!=null or not equal_genome(row.genome,resident.get("genome")) or str(resident.get("spec",{}).get("id",""))!=str(row.species_id):
@@ -312,10 +312,17 @@ static func selection_observation(creatures:Array,lineage:Dictionary) -> Diction
 			var parent_row:Dictionary=lineage[parent]
 			if parent_row.species_id!=row.species_id or int(parent_row.generation)>=int(row.generation):
 				continue
-			productive[parent]=true
+			productive[parent]=int(productive.get(parent,0))+1
 	for uid in ids:
 		if productive.has(uid):
-			groups[members[uid]].recordedParents.append(lineage[uid].genome)
+			var group:Dictionary=groups[members[uid]]
+			group.recordedParents.append(lineage[uid].genome)
+			# One entry per retained, valid child-parent link, bounded by
+			# twice the lineage size. Use sorted parent order for stable
+			# aggregation. Distinct-parent and contribution-weighted
+			# means deliberately measure different descriptive outcomes.
+			for i in range(int(productive[uid])):
+				group.offspringWeightedParents.append(lineage[uid].genome)
 	var result:Dictionary={}
 	for key in groups:
 		var sample:Dictionary={}
@@ -327,9 +334,10 @@ static func selection_observation(creatures:Array,lineage:Dictionary) -> Diction
 			var dead:Variant=sample.deaths.traits[trait_key].mean
 			var parent:Variant=sample.recordedParents.traits[trait_key].mean
 			var total:Variant=report.cohorts[key].distribution.traits[trait_key].mean
-			delta[trait_key]={"livingMinusDead":float(alive)-float(dead) if alive!=null and dead!=null else null,"recordedParentsMinusCohort":float(parent)-float(total) if parent!=null and total!=null else null}
+			var weighted:Variant=sample.offspringWeightedParents.traits[trait_key].mean
+			delta[trait_key]={"livingMinusDead":float(alive)-float(dead) if alive!=null and dead!=null else null,"recordedParentsMinusCohort":float(parent)-float(total) if parent!=null and total!=null else null,"offspringWeightedParentsMinusCohort":float(weighted)-float(total) if weighted!=null and total!=null else null}
 		result[key]={"samples":sample,"differences":delta}
-	return {"version":VERSION,"evidence":EVIDENCE,"scope":"retained_observational_cohorts","groups":result,"causalSelectionMeasured":false,"neutralDriftMeasured":false}
+	return {"version":VERSION,"evidence":EVIDENCE,"scope":"retained_observational_cohorts","groups":result,"offspringWeighting":"one_retained_valid_parent_link","completeLifetimeFitnessMeasured":false,"causalSelectionMeasured":false,"neutralDriftMeasured":false}
 
 
 # Detached finite-population null experiment. Uniform parental sampling with
