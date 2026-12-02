@@ -18,7 +18,7 @@ from pathlib import Path
 from copy import deepcopy
 from .worlds import Worlds
 from .world_store import validate, RETAIN
-from . import background_events, snapshot_delta, cognition_contract, adaptation_contract
+from . import background_events, snapshot_delta, cognition_contract, adaptation_contract, observe_migration
 from .neonpack import strict_json
 from .bootstrap import valid_request_id
 from .ocean_catalog import query
@@ -166,6 +166,8 @@ def transform(a,b,uid,source_id,target_id):
     moving["pos"]={"$vec2":[640.0,(float(moving["spec"]["min_y"])+float(moving["spec"]["max_y"]))/2]}
     moving["vel"]={"$vec2":[0.0,0.0]}
     moving["action"]="cruise"
+    for data in (a,b):
+        data["world"].get("observeDecisions",{}).pop(uid,None)
     moving["offscreen_dt"]=0.0
     # Cognition regions/ticks are world-local; never leave an orphan or import old receipts.
     cognition_contract.detach_migrant_memory(a,b,uid)
@@ -334,12 +336,15 @@ def _move_locked(root,source,target,uid,request_id,seasonal_window=None):
             if db.execute("SELECT 1 FROM target.lineage_archive WHERE uuid=? LIMIT 1",(uid,)).fetchone():
                 raise ValueError("destination archived identity already known")
             a,b=transform(*latest,uid,source,target)
+            route_sids={}
+            transfer_at=time.time()
             for schema,data in (("main",a),("target",b)):
                 data.pop("commitJournal",None) # old engine checkpoint is not a migration delta
                 payload=validate(data)
-                recorded_at=time.time()
+                recorded_at=transfer_at
                 cur=db.execute("INSERT INTO "+schema+".snapshots(saved_at,payload,digest) VALUES(?,?,?)",(recorded_at,payload,hashlib.sha256(payload).hexdigest()))
                 sid=cur.lastrowid
+                route_sids[schema]=sid
                 background_events.create(db,schema)
                 background_events.append(db,data,sid,schema=schema)
                 # A separate derived ownership receipt is atomic with BOTH
@@ -352,6 +357,7 @@ def _move_locked(root,source,target,uid,request_id,seasonal_window=None):
                     db.execute("INSERT OR REPLACE INTO "+schema+".metadata VALUES(?,?)",(k,v))
                 db.execute("DELETE FROM "+schema+".snapshots WHERE id NOT IN (SELECT id FROM "+schema+".snapshots ORDER BY id DESC LIMIT ?)",(RETAIN,))
                 snapshot_delta.prune(db,schema)
+            observe_migration.transfer(db,uid,route_sids["main"],route_sids["target"],config(a)["biomeId"],config(b)["biomeId"],transfer_at,"seasonal" if automatic else "manual")
             if seasonal_window is not None:
                 db.execute("INSERT INTO main.metadata VALUES(?,?)",(season_key,receipt))
                 arrival_window=int(b.get("regionalEnvironment",{}).get("migrationWindows",0))
