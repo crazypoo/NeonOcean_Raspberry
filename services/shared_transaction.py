@@ -41,11 +41,11 @@ def digest(value):
     return hashlib.sha256(canonical(intent(value))).hexdigest()
 
 def transcript(value,phase):
-    if phase not in ("prepare","prepared",*DECISIONS): raise ValueError("shared transaction phase")
+    if phase not in ("prepare","prepared","exported","imported",*DECISIONS): raise ValueError("shared transaction phase")
     return b"NeonOcean-SHARED-TX-V1\n"+phase.encode("ascii")+b"\n"+digest(value).encode("ascii")
 
 def verify(value,phase,signature,pins):
-    owner=value["target"] if phase=="prepared" else value["source"]
+    owner=value["target"] if phase in ("prepared","imported") else value["source"]
     if not isinstance(signature,str) or not HEX128.fullmatch(signature) or not isinstance(pins,dict):
         raise ValueError("shared transaction signature")
     pub=pins.get(owner)
