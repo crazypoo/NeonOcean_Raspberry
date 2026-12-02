@@ -96,6 +96,8 @@ class BackgroundAdmission:
                 try:
                     handle=(root/"engine.lock").open("a")
                     fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                    from services.shared_world_fence import require_startable
+                    require_startable(root)
                     try: snapshot=self.worlds.snapshot(key)
                     except (ValueError,sqlite3.Error): snapshot={}
                     if not snapshot or snapshot["snapshotId"]!=snapshot["headSnapshotId"]:
