@@ -2,7 +2,7 @@
 
 Baseline 37ab5df: COGNITION runtime PASS on Godot, Native x86_64 and ARM64; Python protocol/OTA PASS. User reported physical Pi cognition fixture PASS at b4377e9. New code after 37ab5df is pending CI. Individual labels are conservative engineering assessment against V3, not CI's per-task certification. V = focused behavior/contract evidence at baseline (not whole group gate); I = implementation present, dedicated acceptance incomplete; P = partial; O = outstanding. No group release gates certified. Progress indicator = (V + I + 0.5 P)/80, equal task weighting and half credit for partial; not a measured time estimate or formal closure rate. Strict release acceptance cannot be inferred from this index.
 
-Totals: 25 V, 37 I, 17 P, 1 O; weighted implementation index 88.125% (70.5/80).
+Totals: 25 V, 38 I, 16 P, 1 O; weighted implementation index 88.75% (71/80).
 
 | Task | Status | Evidence / remaining gap |
 |---|---|---|
@@ -35,7 +35,7 @@ Totals: 25 V, 37 I, 17 P, 1 O; weighted implementation index 88.125% (70.5/80).
 | COGNITION-027 | I | Current-frame visual confidence now drives prey ranking and peer-play bonus without a second perception query (eeb0a0f, 0cf4406, e005726); invalid evidence is excluded. Full action graph calibration and runtime execution pending. |
 | COGNITION-028 | I | Reserve- and distance-sensitive discretionary utility cost, zero incremental-cost fallback and focused regression (97251d5, f0d9d4c); full action-graph calibration pending. |
 | COGNITION-029 | V | Bounded history influences hunt scoring. |
-| COGNITION-030 | P | Exact additive utility terms and detached retained-plan trace implemented; controlled local trace fixture authored (855bf71, f374689). Complete action graph and deterministic multi-tick replay remain pending. |
+| COGNITION-030 | I | Exact additive utility terms and detached retained-plan trace; matched logical-clock planner, memory reinforcement and utility component replay fixture authored (855bf71, f374689, 812155f). Full-world multi-tick/action graph determinism and actual execution pending. |
 | COGNITION-031 | I | Local leader invitation and independent ally acceptance/refusal based on readiness, rivalry, competing prey cost and current perception; ally combat eligibility preserved. Runtime scenario and explicit emitted invitation signal pending. |
 | COGNITION-032 | I | Current observer and prey perception gates. |
 | COGNITION-033 | V | Drive movement and receipt fixture. |
@@ -68,14 +68,14 @@ Totals: 25 V, 37 I, 17 P, 1 O; weighted implementation index 88.125% (70.5/80).
 | COGNITION-060 | I | Controlled two-resident current-frame local goal fixture compares identical vital conditions with different danger histories and checks selected/retained utility trace (f374689); actual execution and sustained natural individual behavior pending. |
 | COGNITION-061 | V | V1/V2/legacy and unknown-version reader tests. |
 | COGNITION-062 | V | UUID-bound exact owner restoration. |
-| COGNITION-063 | P | Existing per-resident SQLite deltas; cognition-specific IO budget unmeasured. |
+| COGNITION-063 | P | Opt-in detached cognition envelope bytes, record count and diagnostic serialization time at existing persistence write boundary (c44eee9); actual sustained IO budget and SQLite write amplification remain unmeasured. |
 | COGNITION-064 | V | Duplicate/older receipt rejection tested. |
 | COGNITION-065 | V | Legacy empty history tested. |
-| COGNITION-066 | P | Exact JSON restoration Pi PASS; physical power-loss not tested. |
+| COGNITION-066 | P | Exact JSON restoration Pi PASS; authored SQLite cognition delta reconstruction and corrupted patch rejection fixture (19193ab); execution and physical power-loss remain unverified. |
 | COGNITION-067 | P | Added two simulation-owner fixture with overlapping UUIDs, foreign roster rejection, detached snapshot and independent teardown (e8969b7); full multi-world authority/transfer scenario and execution pending. |
 | COGNITION-068 | I | Public projection redacts record details; visitor-specific regression pending. |
 | COGNITION-069 | I | iOS optional summary implementation and fixture; latest Xcode result not inspected. |
-| COGNITION-070 | P | Unknown versions rejected; pre-rollback negotiation absent. |
+| COGNITION-070 | P | Explicit local release switch preflights exact durable head with trusted destination Python cognition validator, rejects missing/invalid destination reader (8cf431a, 20b5ee7). Signed OTA trial remains on existing backup/restore path; target renderer and multi-world compatibility acceptance pending. |
 | COGNITION-071 | I | Per-boundary shared immutable opening snapshot, SHA-256 and matching run settings, committed behavior counters in comparison reports (54990d0, 47fd983, 5d17833, bc80347). Actual paired runs and statistical interpretation pending; not deterministic replay. |
 | COGNITION-072 | P | Role-level fixtures; actual orca capture scenario missing. |
 | COGNITION-073 | P | Controlled actual perception and accepted food receipt fixture authored (ae07522); naturally occurring feeding and offspring learning over live ticks remain unverified. |
@@ -104,3 +104,5 @@ Batch 13: advanced parental guard admission now requires current local perceptio
 Batch 14: current MICRO visual confidence returns a bounded value or unavailable sentinel; legacy disabled mode retains permissive perception. Advanced prey scoring penalizes low confidence, and voluntary peer-play bonus scales with current evidence. Advanced group defense correlates the actual threatened resident, verifies readiness and perception during planning and resolution, and requires current contact. Controlled group defense and confidence regression authored; coefficients are gameplay parameters, not biological measurements. No new runtime PASS or release gate claimed. Individual-difference live scenario remains pending. Capacity blocker unchanged.
 
 Batch 15: baseline and advanced regional diagnostics use the exact same opening snapshot bytes per boundary, refuse stale evidence directories, compare snapshot SHA-256 and run settings, and report actual committed cognition counters. This removes opening UUID differences but not later UUID creation or wall-clock search timing differences. Exact additive discretionary utility terms are now exposed in selected and retained plans; retained trace is detached from caller mutation. A controlled two-resident real goal-path fixture is authored for different danger experience under identical vital conditions. No full deterministic replay, paired run result, Godot/Native PASS, or hardware release gate claimed. Current 80-founder/100-runtime limits unchanged; diagnostic trace allocation and performance still require profiling.
+
+Batch 16: matched logical-clock planner and exact memory/utility trace fixture extends deterministic local replay without disabling the production deadline. Opt-in persistence metrics measure a detached wire envelope, not actual SQLite IO amplification, and do not change the authoritative format. Local release switch rejects a non-exact head or an absent/rejecting destination cognition validator before switching; this is Python wire validation only, not an actual target renderer or signed OTA rollback certificate. Added exact SQLite delta reconstruction/corrupted patch regression, not a physical power-loss experiment. No new executed tests or hardware acceptance. All capacity and previous release blockers remain.
