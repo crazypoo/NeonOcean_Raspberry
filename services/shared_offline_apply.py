@@ -107,6 +107,11 @@ def record(store,id,key,pins,scope):
         raise ValueError("official stage evidence mismatch")
     return value,m,data,role,row
 
+def require_floor(store,head):
+    row=store.db.execute("SELECT value FROM metadata WHERE key='migration_floor'").fetchone()
+    if type(head) is not int or head<=0 or row!=(str(head),):
+        raise ValueError("official migration floor mismatch")
+
 def apply(master,id,key,pins,peer_receipt,*,confirm):
     require_confirmation(confirm)
     def run(store,scope):
@@ -119,6 +124,7 @@ def apply(master,id,key,pins,peer_receipt,*,confirm):
             if row[4]==phase:
                 verify(value,phase,row[5],pins)
                 if row[7]!=peer_receipt: raise ValueError("official peer receipt conflict")
+                require_floor(store,row[6])
                 if current["snapshotId"]!=row[6] or current["headSnapshotId"]!=row[6] or planner.hash_snapshot(current["data"])!=m[role+"After"]:
                     raise ValueError("official applied head mismatch")
                 return {"phase":phase,"receipt":row[5],"head":row[6],"quarantined":True}
@@ -141,7 +147,9 @@ def apply(master,id,key,pins,peer_receipt,*,confirm):
             snapshot_delta.prune(store.db)
             receipt=sign(value,phase,key,pins)
             store.db.execute("UPDATE "+TABLE+" SET phase=?,receipt=?,applied_head=?,peer_receipt=? WHERE id=?",(phase,receipt,sid,peer_receipt,id))
-            if store.load()["snapshotId"]!=sid: raise ValueError("official post-commit candidate invalid")
+            candidate=store.load()
+            if candidate["snapshotId"]!=sid or candidate["headSnapshotId"]!=sid or candidate["recovered"] or planner.hash_snapshot(candidate["data"])!=digest:
+                raise ValueError("official post-commit candidate invalid")
         return {"phase":phase,"receipt":receipt,"head":sid,"quarantined":True}
     return fence.with_stopped_active(master,run)
 
@@ -159,6 +167,7 @@ def inspect(master,id,key,pins,*,confirm):
             if row[5] is not None or row[6] is not None or row[7] is not None: raise ValueError("official staged receipt conflict")
         elif phase==("exported" if role=="source" else "imported"):
             expected=row[6];digest=m[role+"After"]
+            require_floor(store,expected)
             verify(value,phase,row[5],pins)
             verify(value,"prepared" if role=="source" else "exported",row[7],pins)
         else: raise ValueError("official phase conflict")
