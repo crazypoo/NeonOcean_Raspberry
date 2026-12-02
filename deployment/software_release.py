@@ -576,6 +576,7 @@ def launch(root,ble):
     # Capability from the installed stable launcher, not the replaceable app.
     env["NEONOCEAN_LAUNCHER_WORLDSET"]="2"
     env["NEONOCEAN_LAUNCHER_TRIAL_CONFIG"]="1"
+    env["NEONOCEAN_LAUNCHER_COGNITION_RESTORE"]="1"
     env["NEONOCEAN_WORLD_ROOT"]=str(world)
     stopping=False
     child=None
