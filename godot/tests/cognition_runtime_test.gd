@@ -92,6 +92,45 @@ func refuge_priority_case() -> void:
 	check(not world.cognition._plans.has(uid) and world.cognition.stats().interruptedPlans==1,"refuge cancels retained cognition plan")
 	check(world.cognition.stats().completedPlans==0 and world.cognition.stats().records==0,"refuge is not discretionary arrival or visit evidence")
 
+# The real neighbor solver detects a viable predator; an existing combat
+# goal must not replace the escape vector or generate cognition receipts.
+func predator_escape_priority_case() -> void:
+	var world=Sim.new()
+	check(world.setup(93,false),"escape fixture setup")
+	world.world_ready=true
+	world.life.set_mode("pet")
+	world.scale_lod_enabled=false
+	world.ecology.environment_enabled=true
+	world.ecology.predation_enabled=true
+	world.ecology.combat.intensity=2
+	var defs:Dictionary=world.population_definitions()
+	var shark:Dictionary=world._spawn_individual(defs["shark"],Vector2(500,300),1.0)
+	var orca:Dictionary=world._spawn_individual(defs["orca"],Vector2(550,300),-1.0)
+	check(not shark.is_empty() and not orca.is_empty(),"escape founders")
+	if shark.is_empty() or orca.is_empty():
+		return
+	for c in [shark,orca]:
+		c.stage="adult"
+		c.health=95.0
+		c.energy=95.0
+		c.vel=Vector2.ZERO
+		c.protected=true
+	shark.satiety=100.0
+	orca.satiety=20.0
+	check(world.ecology.eligible_encounter(orca,shark),"viable orca threat")
+	world.micro_runtime.enabled=true
+	world.micro_runtime.layout=Habitat.geometry({"id":"escape_fixture","decorations":[]})
+	var uid:String=str(shark.uuid)
+	var opening:Vector2=shark.pos
+	world.ecology.combat.goals[uid]={"target":orca.uuid,"action":"defend"}
+	world.cognition._scene_epoch=world.micro_runtime.scene_epoch()
+	world.cognition._plans[uid]={"position":opening+Vector2(30,0),"until":5.0}
+	world.tick()
+	check(not world.lifecycle_fault and shark.action=="escape","detected predator escape outranks old combat goal")
+	check(float(shark.pos.x)<opening.x,"escape moves away from actual predator")
+	check(not world.cognition._plans.has(uid) and world.cognition.stats().interruptedPlans==1,"predator escape cancels retained cognition plan")
+	check(world.cognition.stats().completedPlans==0,"escape cannot complete discretionary plan")
+
 # Two actual simulation owner instances, with overlapping resident IDs to
 # ensure an accidental shared dictionary cannot hide behind UUID uniqueness.
 func world_memory_isolation_case() -> void:
@@ -919,6 +958,7 @@ func _initialize() -> void:
 		check(Snapshot.restore(copy,old,diagnostic) and copy.cognition.stats().records==0,"legacy snapshot does not inherit memory")
 	hidden_air_case()
 	refuge_priority_case()
+	predator_escape_priority_case()
 	world_memory_isolation_case()
 	social_repair_and_rejoin_case()
 	defeated_hunt_case()
