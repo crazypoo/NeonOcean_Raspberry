@@ -134,6 +134,9 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
             command.append("--headless")
         command.extend(extra)
         background=BackgroundAdmission(worlds,active_id,env,runtime)
+        from deployment.shared_lifecycle import SharedLifecycle
+        shared=SharedLifecycle(env,repo,runtime,base)
+        next_shared=0.0
         try:
             try: background.acquire()
             except (OSError,ValueError,sqlite3.Error):
@@ -164,6 +167,17 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
             next_thermal=0.0
             next_migration=started+300.0
             while not stopping:
+                if time.monotonic()>=next_shared:
+                    next_shared=time.monotonic()+2
+                    # Readiness, pressure and transitions fence the optional worker.
+                    allowed=False
+                    if shared.enabled and worlds is not None and not headless and not worlds.transitioning():
+                        try:
+                            if health.stat().st_size<=262144:
+                                sample=json.loads(health.read_text())
+                                allowed=(sample.get("worldInitialized") is True and sample.get("enginePid")==engine.pid and sample.get("worldScope")==worlds.context() and 0<=time.time()-float(sample["timestamp"])<=6 and sample.get("thermalLevel")==0 and sample.get("memoryLevel")==0 and sample.get("displayV1",{}).get("renderSuspended") is False)
+                        except (OSError,ValueError,KeyError,TypeError,AttributeError): pass
+                    shared.tick(allowed)
                 if worlds is not None:
                     state=worlds.read()
                     if state.get("last") and state["last"]["state"]=="activating" and health.exists():
@@ -181,6 +195,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                             except (OSError,ValueError,KeyError,TypeError,sqlite3.Error): pass
                             if prepared:
                                 try:
+                                    shared.stop()
                                     # Stop old environment-bound BLE/LAN owner before activation.
                                     if radio is not None:
                                         radio.terminate()
@@ -324,6 +339,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                     break
                 time.sleep(.25)
         finally:
+            shared.stop()
             if env.get("NEONOCEAN_PHYSICAL_DISPLAY_CONTROL")=="1":
                 try: (Path(env["NEONOCEAN_GRAPHICS_ROOT"])/"physical-guardian.json").unlink(missing_ok=True)
                 except OSError: pass
