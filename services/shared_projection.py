@@ -11,7 +11,7 @@ MIN_FRAME_BYTES=4096
 def number(v,lo,hi):
     return type(v) in (int,float) and math.isfinite(v) and lo<=v<=hi
 
-def project(data,sid,activation,owner):
+def sample(data):
     rows=[]
     for c in data["world"]["creatures"]:
         uid,species=c["uuid"],c["spec"]["id"]
@@ -22,8 +22,11 @@ def project(data,sid,activation,owner):
         if len(pos)!=2 or not number(pos[0],0,topo.WIDTH) or not number(pos[1],0,topo.HEIGHT): continue
         rows.append({"uuid":uid,"species":species,"position":list(pos)})
     rows.sort(key=lambda v:v["uuid"])
+    return rows[:PER_PEER]
+
+def project(data,sid,activation,owner):
     return validate({"owner":owner,"activation":activation,"revision":sid,
-                     "capacity":RELEASE_RESIDENTS,"rows":rows[:PER_PEER]},owner,PER_PEER)
+                     "capacity":RELEASE_RESIDENTS,"rows":sample(data)},owner,PER_PEER)
 
 def validate(frame,owner,limit):
     if not isinstance(frame,dict) or set(frame)!={"owner","activation","revision","capacity","rows"} or frame["owner"]!=owner or not w.hex64(owner) or not w.hex64(frame["activation"]):
