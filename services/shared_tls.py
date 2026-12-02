@@ -103,8 +103,8 @@ def send(sock,value,limit=w.MAX_FRAME_BYTES):
     sock.settimeout(3)
     sock.sendall(struct.pack("!I",len(data))+data)
 
-def hello(peer,nonce):
-    return {"kind":"hello","peer":peer,"nonce":nonce,"offer":w.offer()}
+def hello(peer,nonce,local_offer):
+    return {"kind":"hello","peer":peer,"nonce":nonce,"offer":local_offer}
 
 def check_hello(value,peer):
     if set(value)!={"kind","peer","nonce","offer"} or value["kind"]!="hello" or value["peer"]!=peer or not w.hex64(value["nonce"]):
@@ -118,18 +118,19 @@ def proof(value):
     if len(raw)!=64: raise ValueError("shared signature")
     return raw
 
-def handshake(sock,local,trust,gate,*,initiator,enabled):
+def handshake(sock,local,trust,gate,*,initiator,enabled,local_offer=None):
     if enabled is not True: raise ValueError("shared disabled")
     peer,pub=trust.identify(sock.getpeercert(binary_form=True))
     key,local_id,_=local
     if peer==local_id: raise ValueError("self connection")
+    local_offer=w.offer() if local_offer is None else w.validate_offer(local_offer)
     nonce=gate.issue(peer)
     if initiator:
-        send(sock,hello(local_id,nonce));remote=receive(sock)
+        send(sock,hello(local_id,nonce,local_offer));remote=receive(sock)
     else:
-        remote=receive(sock);check_hello(remote,peer);send(sock,hello(local_id,nonce))
+        remote=receive(sock);check_hello(remote,peer);send(sock,hello(local_id,nonce,local_offer))
     check_hello(remote,peer)
-    agreed=w.negotiate(w.offer(),remote["offer"])
+    agreed=w.negotiate(local_offer,remote["offer"])
     a,b=(local_id,peer) if initiator else (peer,local_id)
     na,nb=(nonce,remote["nonce"]) if initiator else (remote["nonce"],nonce)
     sig=c.sign(key,w.transcript(a,b,na,nb,local_id,agreed))
@@ -137,7 +138,7 @@ def handshake(sock,local,trust,gate,*,initiator,enabled):
         send(sock,{"kind":"proof","signature":sig.hex()});remote_proof=proof(receive(sock))
     else:
         remote_proof=proof(receive(sock))
-    result=h.authenticate(gate,enabled=enabled,pins=trust.pins,peer=peer,public_key=pub,local_id=local_id,local_nonce=nonce,peer_nonce=remote["nonce"],peer_offer=remote["offer"],signature=remote_proof,initiator=initiator)
+    result=h.authenticate(gate,enabled=enabled,pins=trust.pins,peer=peer,public_key=pub,local_id=local_id,local_nonce=nonce,peer_nonce=remote["nonce"],peer_offer=remote["offer"],signature=remote_proof,initiator=initiator,local_offer=local_offer)
     if result is None: raise ValueError("shared proof rejected")
     if not initiator: send(sock,{"kind":"proof","signature":sig.hex()})
     return result
