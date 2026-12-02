@@ -30,12 +30,22 @@ class WorldTests(unittest.TestCase):
             if edit=="orphan": bad["adaptation"]["rows"]["other"]=bad["adaptation"]["rows"].pop(UID)
             elif edit=="bad_score": bad["adaptation"]["rows"][UID]["pressureLoad"]="ffffffffffffffff"
             elif edit=="missing": del bad["adaptation"]["rows"][UID]["pressureLoad"]
-            elif edit=="unsupported": bad["adaptation"]["version"]=2
+            elif edit=="unsupported": bad["adaptation"]["version"]=3
             else: bad["world"]["creatures"][0]["spec"]["id"]="orca"
             with self.subTest(edit=edit):
                 with self.assertRaises(ValueError): self.store.save(bad)
                 self.assertEqual(self.store.load()["headSnapshotId"],head)
-        source=copy.deepcopy(data)
+        version2=copy.deepcopy(data)
+        version2["adaptation"]["version"]=2
+        version2["adaptation"]["rows"][UID]["saltDirection"]=struct.pack("<d",-1.0).hex()
+        head=self.store.save(version2)
+        self.assertEqual(self.store.load()["data"]["adaptation"],version2["adaptation"])
+        for direction in (0.0,0.5,2.0):
+            bad=copy.deepcopy(version2)
+            bad["adaptation"]["rows"][UID]["saltDirection"]=struct.pack("<d",direction).hex()
+            with self.assertRaisesRegex(ValueError,"adaptation salt direction"): self.store.save(bad)
+            self.assertEqual(self.store.load()["headSnapshotId"],head)
+        source=copy.deepcopy(version2)
         destination=sample()
         detach_migrant(source,destination,UID)
         self.assertEqual(source["adaptation"]["rows"],{})

@@ -7,7 +7,8 @@ const Regions=preload("res://core/region_index.gd")
 const Cog=preload("res://core/cognition_runtime.gd")
 const Vitals=preload("res://core/vital_state.gd")
 const SCORE_KEYS:Array[String]=["saltCandidate","oxygenCandidate","pressureLoad","nutritionLoad","avoidanceCandidate","foragingCandidate","localDanger","localFood"]
-const VERSION:int=1
+const VERSION:int=2
+const DIRECTION_KEY:String="saltDirection"
 const MAX_ROWS:int=1000
 const PILOT_IDS:Array[String]=["clownfish","neon_fish","seahorse"]
 var _rows:Dictionary={}
@@ -36,7 +37,7 @@ func size() -> int:
 static func toward(current:float,target:float,seconds:float,dt:float) -> float:
 	return move_toward(clampf(current,0.0,1.0),clampf(target,0.0,1.0),clampf(dt,0.0,10.0)/seconds)
 
-func observe(c:Dictionary,canonical:bool,policy:String,mode:String,temperature:float,salinity:float,oxygen:float,quality:float,thermal:Array,salt_range:Array,oxygen_min:float,danger:float,food:float,dt:float,kernel=null) -> void:
+func observe(c:Dictionary,canonical:bool,policy:String,mode:String,temperature:float,salinity:float,oxygen:float,quality:float,thermal:Array,salt_range:Array,oxygen_min:float,danger:float,food:float,dt:float,kernel=null,supply:float=-1.0) -> void:
 	var uid:String=str(c.get("uuid",""))
 	if not enabled() or not canonical or c.get("spec",{}).get("id","") not in PILOT_IDS or mode!="natural" or policy not in ["strict","free","fantasy"] or uid.is_empty() or uid.length()>128 or _next.has(uid) or _next.size()>=MAX_ROWS:
 		return
@@ -59,7 +60,15 @@ func observe(c:Dictionary,canonical:bool,policy:String,mode:String,temperature:f
 		salt_target=capacity*float(exposure.salinityGap)/2.0
 	if viable and exposure.salinityGap==0.0 and exposure.oxygenIndexGap>0.0 and exposure.oxygenIndexGap<=5.0 and oxygen>=25.0:
 		oxygen_target=capacity*float(exposure.oxygenIndexGap)/5.0
-	var salt_candidate:float=toward(float(previous.get("saltCandidate",0.0)),salt_target,86400.0,dt)
+	var old_direction:float=float(previous.get(DIRECTION_KEY,0.0))
+	var direction:float=-1.0 if salinity<float(salt_range[0]) else 1.0 if salinity>float(salt_range[1]) else 0.0
+	var old_salt:float=float(previous.get("saltCandidate",0.0))
+	# Opposite exposure first removes the old acclimation; it must not
+	# reuse the opposite direction or gain relief in the new direction.
+	if old_salt>0.0 and direction!=old_direction:
+		salt_target=0.0
+	var salt_candidate:float=toward(old_salt,salt_target,86400.0,dt)
+	var salt_direction:float=old_direction if old_salt>0.0 else direction
 	var oxygen_candidate:float=toward(float(previous.get("oxygenCandidate",0.0)),oxygen_target,86400.0,dt)
 	# Only positive new physiological candidate growth incurs the optional
 	# cost. Loading or decaying a candidate never charges it again.
@@ -72,14 +81,17 @@ func observe(c:Dictionary,canonical:bool,policy:String,mode:String,temperature:f
 		else:
 			Vitals.adjust(c,Vitals.ENERGY,-float(cost.energy),kernel)
 			Vitals.adjust(c,Vitals.SATIETY,-float(cost.satiety),kernel)
+	if salt_candidate<=0.0:
+		salt_direction=0.0
 	var pressure:float=clampf((float(exposure.coldGap)+float(exposure.heatGap))/5.0+float(exposure.salinityGap)/5.0+float(exposure.oxygenIndexGap)/20.0+float(exposure.qualityGap)/30.0,0.0,1.0)
 	var hunger:float=clampf((70.0-float(c.satiety))/70.0,0.0,1.0)
 	var load:float=toward(float(previous.get("pressureLoad",0.0)),pressure,3600.0 if pressure>float(previous.get("pressureLoad",0.0)) else 21600.0,dt)
-	var hunger_load:float=toward(float(previous.get("nutritionLoad",0.0)),hunger,21600.0,dt)
+	var shortage:float=1.0-clampf(supply,0.0,1.0) if is_finite(supply) and supply>=0.0 else 0.0
+	var hunger_load:float=toward(float(previous.get("nutritionLoad",0.0)),maxf(hunger,shortage*0.5),21600.0,dt)
 	var risk:float=clampf(danger,0.0,1.0)
 	var avoidance:float=toward(float(previous.get("avoidanceCandidate",0.0)),risk,3600.0,dt)
 	var foraging:float=toward(float(previous.get("foragingCandidate",0.0)),clampf(food,0.0,1.0)*hunger,3600.0,dt)
-	_next[uid]={"version":VERSION,"saltCandidate":salt_candidate,"oxygenCandidate":oxygen_candidate,"pressureLoad":load,"nutritionLoad":hunger_load,"avoidanceCandidate":avoidance,"foragingCandidate":foraging,"localDanger":risk,"localFood":clampf(food,0.0,1.0),"effectApplied":false,"persistent":true,"evidence":"game_approximation"}
+	_next[uid]={"version":VERSION,"saltCandidate":salt_candidate,"saltDirection":salt_direction,"oxygenCandidate":oxygen_candidate,"pressureLoad":load,"nutritionLoad":hunger_load,"avoidanceCandidate":avoidance,"foragingCandidate":foraging,"localDanger":risk,"localFood":clampf(food,0.0,1.0),"effectApplied":false,"persistent":true,"evidence":"game_approximation"}
 
 func forget_resident(uid:String) -> void:
 	_rows.erase(uid)
@@ -96,14 +108,16 @@ func wire_snapshot(creatures:Array,canonical:Dictionary) -> Dictionary:
 		var wire:Dictionary={}
 		for key in SCORE_KEYS:
 			wire[key]=Cog.encode_f64(float(_rows[uid][key]))
+		wire[DIRECTION_KEY]=Cog.encode_f64(float(_rows[uid][DIRECTION_KEY]))
 		rows[uid]=wire
 	return {"version":VERSION,"rows":rows}
 
 func restore(raw:Variant,creatures:Array,canonical:Dictionary) -> bool:
 	var decoded:Dictionary={}
 	if raw!=null:
-		if not raw is Dictionary or raw.size()!=2 or not Model.finite_number(raw.get("version")) or raw.version!=VERSION or not raw.get("rows") is Dictionary or raw.rows.size()>MAX_ROWS:
+		if not raw is Dictionary or raw.size()!=2 or not Model.finite_number(raw.get("version")) or float(raw.version) not in [1.0,float(VERSION)] or not raw.get("rows") is Dictionary or raw.rows.size()>MAX_ROWS:
 			return false
+		var legacy:bool=float(raw.version)==1.0
 		var live:Dictionary={}
 		for c in creatures:
 			if c.spec.id in PILOT_IDS and canonical.get(c.spec.id,{})==c.spec and float(c.health)>0.0:
@@ -112,7 +126,7 @@ func restore(raw:Variant,creatures:Array,canonical:Dictionary) -> bool:
 			if not uid is String or uid.is_empty() or uid.length()>128 or not live.has(uid):
 				return false
 			var wire:Variant=raw.rows[uid]
-			if not wire is Dictionary or wire.size()!=SCORE_KEYS.size():
+			if not wire is Dictionary or wire.size()!=SCORE_KEYS.size()+(0 if legacy else 1):
 				return false
 			var row:Dictionary={"version":VERSION,"effectApplied":false,"persistent":true,"evidence":"game_approximation"}
 			for key in SCORE_KEYS:
@@ -120,6 +134,15 @@ func restore(raw:Variant,creatures:Array,canonical:Dictionary) -> bool:
 				if not Model.finite_number(score) or float(score)<0.0 or float(score)>1.0:
 					return false
 				row[key]=float(score)
+			# V1 has no directional evidence: discard only the ambiguous salt score.
+			if legacy:
+				row.saltCandidate=0.0
+				row[DIRECTION_KEY]=0.0
+			else:
+				var direction:Variant=Cog.decode_f64(wire.get(DIRECTION_KEY))
+				if not Model.finite_number(direction) or float(direction) not in [-1.0,0.0,1.0] or (float(row.saltCandidate)==0.0)!=(float(direction)==0.0):
+					return false
+				row[DIRECTION_KEY]=float(direction)
 			decoded[uid]=row
 	clear()
 	# A disabled process validates all input but does not activate it.
@@ -167,14 +190,19 @@ static func wire_equal(left:Variant,right:Variant) -> bool:
 			return false
 		var l:Variant=left.rows[uid]
 		var r:Variant=right.rows[uid]
-		if not l is Dictionary or not r is Dictionary or l.size()!=SCORE_KEYS.size() or r.size()!=SCORE_KEYS.size():
+		if not l is Dictionary or not r is Dictionary or l.size()!=SCORE_KEYS.size()+1 or r.size()!=SCORE_KEYS.size()+1:
 			return false
-		for key in SCORE_KEYS:
+		for key in SCORE_KEYS+[DIRECTION_KEY]:
 			var value:Variant=l.get(key)
 			if not value is String or not r.get(key) is String or value!=r[key]:
 				return false
 			var decoded:Variant=Cog.decode_f64(value)
-			if not Model.finite_number(decoded) or float(decoded)<0.0 or float(decoded)>1.0:
+			if not Model.finite_number(decoded):
+				return false
+			if key==DIRECTION_KEY:
+				if float(decoded) not in [-1.0,0.0,1.0] or (float(Cog.decode_f64(l.saltCandidate))==0.0)!=(float(decoded)==0.0):
+					return false
+			elif float(decoded)<0.0 or float(decoded)>1.0:
 				return false
 	return true
 
@@ -217,3 +245,53 @@ func hypoxia_injury_factor(c:Dictionary,canonical:bool,policy:String,mode:String
 func mark_hypoxia_effect(uid:String,applied:bool) -> void:
 	if _next.has(uid):
 		_next[uid]["effectApplied"]=applied
+
+# Read-only exposure to existing stage-authorized stocks. Empty or invalid
+# stock options are unknown, not evidence of starvation or new diet rights.
+static func stock_supply(options:Array,stocks:Dictionary) -> float:
+	if options.is_empty():
+		return -1.0
+	var total:float=0.0
+	var seen:Dictionary={}
+	for key in options:
+		if not key is String or seen.has(key) or not Model.finite_number(stocks.get(key)) or float(stocks[key])<0.0:
+			return -1.0
+		seen[key]=true
+		total+=clampf(float(stocks[key])/35.0,0.0,1.0)
+	return total/float(options.size())
+
+# Direction-specific mild osmotic injury buffering. Do not widen actual
+# habitat limits or remove canonical risk/refuge, and never transfer a
+# high-salinity score to low salinity. Uses the same paid physiology gate.
+func salinity_injury_factor(c:Dictionary,canonical:bool,policy:String,mode:String,salinity:float,salt_range:Array,oxygen:float,oxygen_min:float,quality:float,components:Dictionary,kernel=null) -> float:
+	if not physiology_enabled() or not canonical or mode!="natural" or policy not in ["free","fantasy"] or c.get("spec",{}).get("id","") not in PILOT_IDS or bool(c.get("air_risk",false)) or salt_range.size()!=2:
+		return 1.0
+	for v in [salinity,salt_range[0],salt_range[1],oxygen,oxygen_min,quality,c.get("health"),c.get("satiety"),c.get("energy")]:
+		if not Model.finite_number(v):
+			return 1.0
+	var lo:float=float(salt_range[0])
+	var hi:float=float(salt_range[1])
+	if lo>hi or oxygen<maxf(45.0,oxygen_min) or quality<50.0 or float(c.health)<65.0 or float(c.energy)<50.0 or float(c.satiety)<55.0:
+		return 1.0
+	var direction:float=-1.0 if salinity<lo else 1.0 if salinity>hi else 0.0
+	var gap:float=maxf(lo-salinity,salinity-hi)
+	if direction==0.0 or gap>2.0:
+		return 1.0
+	for key in components:
+		if not Model.finite_number(components[key]) or float(components[key])<0.0 or (key!="salinity" and float(components[key])>0.000001):
+			return 1.0
+	if float(components.get("salinity",0.0))<=0.0:
+		return 1.0
+	var row:Dictionary=_rows.get(str(c.get("uuid","")),{})
+	if row.is_empty() or float(row.get(DIRECTION_KEY,0.0))!=direction:
+		return 1.0
+	var strength:float=minf(float(row.saltCandidate),Model.capacity(str(c.get("stage","adult")),str(c.spec.shape)))
+	if strength<=0.0:
+		return 1.0
+	var energy_cost:float=0.001*strength
+	var satiety_cost:float=0.0005*strength
+	if float(c.energy)-energy_cost<50.0 or float(c.satiety)-satiety_cost<55.0:
+		return 1.0
+	Vitals.adjust(c,Vitals.ENERGY,-energy_cost,kernel)
+	Vitals.adjust(c,Vitals.SATIETY,-satiety_cost,kernel)
+	return 1.0-0.1*strength

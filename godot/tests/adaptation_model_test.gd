@@ -181,7 +181,63 @@ func hypoxia_effect_case() -> void:
 	OS.set_environment("NEONOCEAN_ADAPTATION_COST",old_cost)
 	OS.set_environment("NEONOCEAN_ADAPTATION_PHYSIOLOGY",old_physiology)
 
+func directional_salinity_case() -> void:
+	var old:String=OS.get_environment("NEONOCEAN_ADAPTATION_EXPERIMENT")
+	var old_cost:String=OS.get_environment("NEONOCEAN_ADAPTATION_COST")
+	var old_physiology:String=OS.get_environment("NEONOCEAN_ADAPTATION_PHYSIOLOGY")
+	OS.set_environment("NEONOCEAN_ADAPTATION_EXPERIMENT","1")
+	OS.set_environment("NEONOCEAN_ADAPTATION_COST","1")
+	OS.set_environment("NEONOCEAN_ADAPTATION_PHYSIOLOGY","1")
+	var spec:Dictionary={"id":"clownfish","shape":"fish"}
+	var c:Dictionary={"uuid":"salt","spec":spec,"stage":"adult","health":90.0,"satiety":80.0,"energy":80.0}
+	var owner=Experiment.new()
+	var components:Dictionary={"salinity":0.1,"hypoxia":0.0}
+	for i in range(4320):
+		owner.begin()
+		owner.observe(c,true,"free","natural",26,41,80,90,[22,31],[30,40],40,0,0,10)
+		owner.finish()
+	check(is_equal_approx(float(owner.summary("salt").saltCandidate),0.5) and owner.summary("salt").saltDirection==1.0,"high salt direction formation")
+	var before:Dictionary=c.duplicate(true)
+	check(owner.salinity_injury_factor(c,true,"free","natural",29,[30,40],80,40,90,components)==1.0 and c==before,"high salt cannot relieve low salt")
+	check(is_equal_approx(owner.salinity_injury_factor(c,true,"free","natural",41,[30,40],80,40,90,components),0.95),"paid high salt relief")
+	for i in range(4321):
+		owner.begin()
+		owner.observe(c,true,"free","natural",26,29,80,90,[22,31],[30,40],40,0,0,10)
+		owner.finish()
+	check(float(owner.summary("salt").saltCandidate)<0.001,"opposite salt first removes old score")
+	for i in range(4321):
+		owner.begin()
+		owner.observe(c,true,"free","natural",26,29,80,90,[22,31],[30,40],40,0,0,10)
+		owner.finish()
+	check(is_equal_approx(float(owner.summary("salt").saltCandidate),0.5) and owner.summary("salt").saltDirection==-1.0,"low salt direction formation")
+	check(is_equal_approx(owner.salinity_injury_factor(c,true,"free","natural",29,[30,40],80,40,90,components),0.95),"paid low salt relief")
+	var wire:Dictionary=owner.wire_snapshot([c],{"clownfish":spec})
+	var restored=Experiment.new()
+	check(restored.restore(JSON.parse_string(JSON.stringify(wire)),[c],{"clownfish":spec}),"directional V2 restore")
+	check(Experiment.wire_equal(wire,restored.wire_snapshot([c],{"clownfish":spec})),"exact directional payload")
+	var legacy:Dictionary=wire.duplicate(true)
+	legacy.version=1
+	legacy.rows.salt.erase("saltDirection")
+	check(restored.restore(legacy,[c],{"clownfish":spec}),"legacy V1 migration")
+	check(restored.summary("salt").saltCandidate==0.0 and restored.summary("salt").saltDirection==0.0,"ambiguous legacy salt cleared")
+	for key in Experiment.SCORE_KEYS:
+		if key!="saltCandidate":
+			check(restored.summary("salt")[key]==owner.summary("salt")[key],"legacy preserves "+key)
+	var invalid:Dictionary=wire.duplicate(true)
+	invalid.rows.salt.saltDirection=Experiment.Cog.encode_f64(0.0)
+	check(not restored.restore(invalid,[c],{"clownfish":spec}),"direction mismatch rejected")
+	check(Experiment.stock_supply(["zoo","krill"],{"zoo":35.0,"krill":0.0,"forage":999.0})==0.5,"only permitted food supply")
+	check(Experiment.stock_supply([],{"forage":999.0})==-1.0 and Experiment.stock_supply(["zoo"],{})==-1.0,"unknown diet cannot invent food")
+	owner.begin()
+	owner.observe(c,true,"free","natural",26,35,80,90,[22,31],[30,40],40,0,0,10,null,0.0)
+	owner.finish()
+	check(float(owner.summary("salt").nutritionLoad)>0.0,"actual shortage raises nutrition load even while satiated")
+	OS.set_environment("NEONOCEAN_ADAPTATION_EXPERIMENT",old)
+	OS.set_environment("NEONOCEAN_ADAPTATION_COST",old_cost)
+	OS.set_environment("NEONOCEAN_ADAPTATION_PHYSIOLOGY",old_physiology)
+
 func _initialize() -> void:
+	directional_salinity_case()
 	hypoxia_effect_case()
 	formation_cost_case()
 	shadow_case()

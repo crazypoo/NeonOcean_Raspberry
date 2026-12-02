@@ -942,8 +942,12 @@ func update_water(sim) -> void:
 		if sim.life.mode=="natural" and habitat.active() and c.spec.id in ["coral","cold_water_coral","giant_clam"]:
 			components["acidification"]=maxf(0.0,7.8-habitat.ph_proxy(habitat.column.concentration_at(habitat.depth(c.pos.y),nutrients),quality))*0.2
 		var hypoxia_factor:float=1.0
+		var salinity_factor:float=1.0
 		if adaptation_on and AdaptationExperiment.physiology_enabled():
 			hypoxia_factor=adaptation_experiment.hypoxia_injury_factor(c,sim.bundled_region_specs.get(c.spec.id,{})==c.spec,mixing_policy,sim.life.mode,local_oxygen,habitat.water_oxygen_min(c.spec),quality,components,sim.vitals_kernel)
+			if c.spec.id in AdaptationExperiment.PILOT_IDS:
+				var limits:Dictionary=habitat.habitat_profile(c.spec,Balance.thermal_bounds(c,"strict"))
+				salinity_factor=adaptation_experiment.salinity_injury_factor(c,sim.bundled_region_specs.get(c.spec.id,{})==c.spec,mixing_policy,sim.life.mode,habitat.salinity_at(c.pos.y,salinity),limits.salinityPSU,local_oxygen,habitat.water_oxygen_min(c.spec),quality,components,sim.vitals_kernel)
 		var impact:=0.0
 		for value in components.values():
 			impact+=float(value)
@@ -952,7 +956,7 @@ func update_water(sim) -> void:
 			Vitals.adjust(c,Vitals.STRESS,impact,sim.vitals_kernel)
 			var floor_health := 0.0 if sim.life.mode=="natural" and sim.life.natural_death and not c.protected else minf(1.0,float(c.health))
 			for reason in components:
-				var injury_factor:float=hypoxia_factor if reason=="hypoxia" else 1.0
+				var injury_factor:float=hypoxia_factor if reason=="hypoxia" else salinity_factor if reason=="salinity" else 1.0
 				Health.injury(c,reason,float(components[reason])*0.3*injury_factor,floor_health,sim.vitals_kernel)
 		if adaptation_on:
 			var sid:String=str(c.spec.id)
@@ -964,8 +968,8 @@ func update_water(sim) -> void:
 				var now:float=sim.cognition.clock_for(sim)
 				var danger:float=sim.cognition.strength(str(c.uuid),"danger",region,now) if sim.cognition.enabled() else 0.0
 				var food:float=sim.cognition.strength(str(c.uuid),"food",region,now) if sim.cognition.enabled() else 0.0
-				adaptation_experiment.observe(c,sim.bundled_region_specs.get(sid,{})==c.spec,mixing_policy,sim.life.mode,local_temp,local_salt,local_oxygen,quality,thermal,habitat_data.salinityPSU,habitat.water_oxygen_min(c.spec),danger,food,10.0,sim.vitals_kernel)
-				adaptation_experiment.mark_hypoxia_effect(str(c.uuid),hypoxia_factor<1.0)
+				adaptation_experiment.observe(c,sim.bundled_region_specs.get(sid,{})==c.spec,mixing_policy,sim.life.mode,local_temp,local_salt,local_oxygen,quality,thermal,habitat_data.salinityPSU,habitat.water_oxygen_min(c.spec),danger,food,10.0,sim.vitals_kernel,AdaptationExperiment.stock_supply(Balance.individual_stock_options(c),balance.stocks))
+				adaptation_experiment.mark_hypoxia_effect(str(c.uuid),hypoxia_factor<1.0 or salinity_factor<1.0)
 	if adaptation_on:
 		adaptation_experiment.finish()
 
