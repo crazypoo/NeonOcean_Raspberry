@@ -1230,6 +1230,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			elif sim.lifecycle_fault:
 				for uid in dead:
 					sim.cognition.forget_resident(uid)
+					sim.micro_runtime.objects.release(str(uid),sim.decision_tick)
 				sim.creatures=sim.creatures.filter(func(resident:Dictionary)->bool: return not dead.has(resident.uuid))
 				return
 			continue
@@ -1280,6 +1281,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			elif sim.lifecycle_fault:
 				for uid in dead:
 					sim.cognition.forget_resident(uid)
+					sim.micro_runtime.objects.release(str(uid),sim.decision_tick)
 				sim.creatures=sim.creatures.filter(func(resident:Dictionary)->bool: return not dead.has(resident.uuid))
 				return
 			continue
@@ -1292,6 +1294,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 	for uid in dead:
 		by_id.erase(uid)
 		sim.cognition.forget_resident(uid)
+		sim.micro_runtime.objects.release(str(uid),sim.decision_tick)
 	if not dead.is_empty():
 		sim.creatures = sim.creatures.filter(func(c: Dictionary) -> bool: return not dead.has(c.uuid))
 	# After survival checks; dead or removed mothers cannot feed.
