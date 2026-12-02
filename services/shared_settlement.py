@@ -46,7 +46,6 @@ def put_once(root,name,value):
     return value
 
 def statement(value,exported,imported):
-    from .shared_offline_apply import verify
     # Proofs are verified separately against pins at both endpoints.
     value=tx.intent(value)
     if not all(isinstance(v,str) and tx.HEX128.fullmatch(v) for v in (exported,imported)):
@@ -74,39 +73,61 @@ def external_root(root,master):
         raise ValueError("shared settlement root must be separate from world master")
     return keys.private_dir(root)
 
-def append(root,owner,body,proof,pins,head,head_digest):
+def local_transcript(row):
+    return b"NeonOcean-SHARED-LOCAL-LEDGER-V1\n"+hashlib.sha256(tx.canonical(row)).hexdigest().encode("ascii")
+
+def read_chain(root,owner,pins):
+    owner_record=private_read(root/"owner.json")
+    if owner_record!={"version":1,"owner":owner}: raise ValueError("shared settlement owner mismatch")
+    pub=pins.get(owner)
+    if not isinstance(pub,bytes) or wire.identity(pub)!=owner: raise ValueError("shared settlement local pin")
+    files=sorted(root.glob("record-*.json"))
+    if len(files)>MAX_RECORDS: raise ValueError("shared settlement ledger capacity")
+    previous="0"*64;rows=[];ids=set();subjects=set()
+    for index,path in enumerate(files,1):
+        if path.name!=f"record-{index:08d}.json": raise ValueError("shared settlement sequence gap")
+        envelope=private_read(path)
+        if not isinstance(envelope,dict) or set(envelope)!={"record","localProof"}: raise ValueError("shared settlement record envelope")
+        row=envelope["record"];local_proof=envelope["localProof"]
+        if not isinstance(row,dict) or set(row)!={"version","sequence","previous","owner","head","headDigest","body","proof"} or type(row["version"]) is not int or row["version"]!=1 or type(row["sequence"]) is not int or row["sequence"]!=index or row["previous"]!=previous or row["owner"]!=owner or type(row["head"]) is not int or row["head"]<=0 or not wire.hex64(row["headDigest"]):
+            raise ValueError("shared settlement chain mismatch")
+        if not isinstance(local_proof,str) or not tx.HEX128.fullmatch(local_proof) or not keys.verify(pub,local_transcript(row),bytes.fromhex(local_proof)):
+            raise ValueError("shared settlement local signature")
+        old=validate_evidence(row["body"],row["proof"],pins)
+        if owner not in (old["source"],old["target"]) or old["id"] in ids or old["subject"] in subjects:
+            raise ValueError("shared settlement duplicate or foreign subject")
+        ids.add(old["id"]);subjects.add(old["subject"])
+        previous=hashlib.sha256(tx.canonical(envelope)).hexdigest()
+        rows.append(row)
+    return rows,previous
+
+def append(root,key,body,proof,pins,head,head_digest):
     value=validate_evidence(body,proof,pins)
+    owner=wire.identity(keys.public_key(key))
     if owner not in (value["source"],value["target"]) or type(head) is not int or head<=0 or not wire.hex64(head_digest):
         raise ValueError("shared settlement local identity")
     root=keys.private_dir(root)
-    # Root belongs to one owner. No mixing identities after a reboot.
-    lockfd=os.open(root/"ledger.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+    lockfd=os.open(root/"ledger.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW|os.O_NONBLOCK,0o600)
     try:
         st=os.fstat(lockfd)
         if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077 or st.st_nlink!=1:
             raise ValueError("shared settlement lock")
         fcntl.flock(lockfd,fcntl.LOCK_EX)
         put_once(root,"owner.json",{"version":1,"owner":owner})
-        files=sorted(root.glob("record-*.json"))
-        if len(files)>MAX_RECORDS: raise ValueError("shared settlement ledger capacity")
-        previous="0"*64;existing=None
-        for index,path in enumerate(files,1):
-            if path.name!=f"record-{index:08d}.json": raise ValueError("shared settlement sequence gap")
-            row=private_read(path)
-            if not isinstance(row,dict) or set(row)!={"version","sequence","previous","owner","head","headDigest","body","proof"} or row["version"]!=1 or row["sequence"]!=index or row["previous"]!=previous or row["owner"]!=owner or type(row["head"]) is not int or row["head"]<=0 or not wire.hex64(row["headDigest"]):
-                raise ValueError("shared settlement chain mismatch")
-            old=validate_evidence(row["body"],row["proof"],pins)
-            if owner not in (old["source"],old["target"]): raise ValueError("shared settlement foreign owner")
-            if old["id"]==value["id"]:
-                if existing is not None: raise ValueError("shared settlement duplicate record")
-                existing=row
-            previous=hashlib.sha256(tx.canonical(row)).hexdigest()
-        record={"version":1,"sequence":len(files)+1,"previous":previous,"owner":owner,"head":head,
+        rows,previous=read_chain(root,owner,pins)
+        record={"version":1,"sequence":len(rows)+1,"previous":previous,"owner":owner,"head":head,
                 "headDigest":head_digest,"body":body,"proof":proof}
-        if existing is not None:
-            for k in ("owner","head","headDigest","body","proof"):
-                if existing[k]!=record[k]: raise ValueError("shared settlement replay conflict")
-            return existing
-        if len(files)>=MAX_RECORDS: raise ValueError("shared settlement ledger full")
-        return put_once(root,f"record-{len(files)+1:08d}.json",record)
-    finally: os.close(lockfd)
+        for existing in rows:
+            old=existing["body"]["intent"]
+            if old["id"]==value["id"]:
+                for k in ("owner","head","headDigest","body","proof"):
+                    if existing[k]!=record[k]: raise ValueError("shared settlement replay conflict")
+                return existing
+            if old["subject"]==value["subject"]:
+                # Return migration is not modeled by this prototype.
+                raise ValueError("shared settlement subject already recorded")
+        if len(rows)>=MAX_RECORDS: raise ValueError("shared settlement ledger full")
+        signature=keys.sign(key,local_transcript(record)).hex()
+        envelope={"record":record,"localProof":signature}
+        put_once(root,f"record-{len(rows)+1:08d}.json",envelope)
+        return record
