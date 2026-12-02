@@ -12,6 +12,38 @@ func check(ok:bool,label:String) -> void:
 	if not ok:
 		failed=true
 		push_error(label)
+# Use the normal simulation path, not a fabricated action or cognition receipt.
+func hidden_air_case() -> void:
+	var world=Sim.new()
+	check(world.setup(92,false),"hidden respiratory fixture setup")
+	world.bootstrap_config={"config":{"biomeId":"arctic_ice"}}
+	world.ecology.sync_region(world)
+	world.world_ready=true
+	world.life.set_mode("natural")
+	world.life.time_scale=1
+	world.scale_lod_enabled=false
+	world.ecology.balance.migration_enabled=false
+	world.ecology.predation_enabled=false
+	var h=world.ecology.habitat
+	var env:Dictionary=h.profile.environment
+	world.ecology.temperature=(float(env.temperatureC[0])+float(env.temperatureC[1]))*0.5
+	world.ecology.salinity=(float(env.salinityPSU[0])+float(env.salinityPSU[1]))*0.5
+	world.ecology.oxygen=90.0
+	var seal:Dictionary=world._spawn_individual(world.population_definitions()["ringed_seal"],Vector2(-400.0,300.0),1.0)
+	check(not seal.is_empty(),"hidden respiratory founder")
+	if seal.is_empty():
+		return
+	seal.air_seconds=h.breath_limit(seal.spec)*0.75
+	seal.protected=true
+	var opening:Vector2=seal.pos
+	check(opening.x< -250.0 and h.needs_air(seal),"hidden and urgent before tick")
+	world.cognition._plans[str(seal.uuid)]={"position":opening+Vector2(36.0,0.0),"until":5.0}
+	world.tick()
+	check(not world.lifecycle_fault and seal.action=="surface","hidden urgent animal surfaces on first tick")
+	check(float(seal.offscreen_dt)==0.0,"hidden urgent animal does not defer movement")
+	check(not world.cognition._plans.has(str(seal.uuid)),"respiratory priority cancels pending discretionary plan")
+	check(world.cognition.stats().completedPlans==0,"no speculative arrival credit")
+
 func _initialize() -> void:
 	OS.unset_environment("NEONOCEAN_COGNITION")
 	var cognition=Cog.new()
@@ -241,6 +273,7 @@ func _initialize() -> void:
 		var old:Dictionary=raw.duplicate(true)
 		old.erase("cognition")
 		check(Snapshot.restore(copy,old,diagnostic) and copy.cognition.stats().records==0,"legacy snapshot does not inherit memory")
+	hidden_air_case()
 	OS.set_environment("NEONOCEAN_COGNITION","0")
 	check(not cognition.enabled() and not cognition.record(adult,"food",point,50.0,50),"explicit diagnostic opt-out")
 	OS.unset_environment("NEONOCEAN_COGNITION")
