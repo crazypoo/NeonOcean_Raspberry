@@ -982,7 +982,6 @@ func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0,capt
 			sim.ecology.balance.body_shadow.add("carcassTransfer",body)
 		else:
 			sim.ecology.balance.body_shadow.add("explicitDeathExport",Balance.structural_mass(c))
-		sim.cognition.forget_resident(str(c.uuid))
 		publish_event(sim,event,true)
 		return true
 	Graph.put(graph_kernel,"lineage",_lineage,c.uuid,row)
@@ -1006,8 +1005,6 @@ func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0,capt
 	if native_reserves<0.0:
 		sim.remove_native_vitals(str(c.uuid))
 	# No death notification before the resource/identity commit and carcass.
-	if not sim.lifecycle_fault:
-		sim.cognition.forget_resident(str(c.uuid))
 	publish_event(sim,event)
 	return true
 
@@ -1231,6 +1228,8 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			if _lineage.get(c.uuid,{}).get("death_at")!=null:
 				dead.append(c.uuid)
 			elif sim.lifecycle_fault:
+				for uid in dead:
+					sim.cognition.forget_resident(uid)
 				sim.creatures=sim.creatures.filter(func(resident:Dictionary)->bool: return not dead.has(resident.uuid))
 				return
 			continue
@@ -1279,6 +1278,8 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			if _lineage.get(c.uuid,{}).get("death_at")!=null:
 				dead.append(c.uuid)
 			elif sim.lifecycle_fault:
+				for uid in dead:
+					sim.cognition.forget_resident(uid)
 				sim.creatures=sim.creatures.filter(func(resident:Dictionary)->bool: return not dead.has(resident.uuid))
 				return
 			continue
@@ -1290,6 +1291,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 		groups[c.spec.id].append(c)
 	for uid in dead:
 		by_id.erase(uid)
+		sim.cognition.forget_resident(uid)
 	if not dead.is_empty():
 		sim.creatures = sim.creatures.filter(func(c: Dictionary) -> bool: return not dead.has(c.uuid))
 	# After survival checks; dead or removed mothers cannot feed.
