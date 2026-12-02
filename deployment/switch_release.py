@@ -7,13 +7,14 @@ import json
 import sys
 from pathlib import Path
 from services.world_store import WorldStore
+from deployment.software_release import cognition_renderer_preflight
 import time
 
-def cognition_preflight(dest, head):
+def cognition_preflight(dest, head, godot="godot"):
     """Fail closed on an unverified cognition reader before pointer change.
 
-    The destination is an explicitly trusted checkout. This is a wire
-    contract check, not a renderer/world-schema compatibility certificate.
+    The destination is an explicitly trusted checkout. Check the full
+    candidate headless restore as well as its wire contract.
     """
     if not head:
         return
@@ -21,7 +22,7 @@ def cognition_preflight(dest, head):
         raise ValueError("release switch requires an exact valid head")
     data=head["data"]
     section=data.get("cognition")
-    if section is None:
+    if section is None and not any("orca_population_model" in c for c in data.get("world",{}).get("creatures",[]) if isinstance(c,dict)):
         return
     if not (dest/"services/cognition_contract.py").is_file():
         raise ValueError("destination lacks cognition wire validator")
@@ -34,6 +35,7 @@ def cognition_preflight(dest, head):
                        check=True,timeout=30,capture_output=True,text=True)
     except (subprocess.SubprocessError,OSError) as exc:
         raise ValueError("destination rejects cognition wire schema") from exc
+    cognition_renderer_preflight(dest,json.dumps(data,allow_nan=False).encode("utf-8"),{**os.environ,"GODOT_BIN":godot})
 
 def switch(root,world,target=None,rollback=False,godot="godot"):
     root=Path(root)
@@ -56,7 +58,7 @@ def switch(root,world,target=None,rollback=False,godot="godot"):
         if (world/"world.sqlite3").exists():
             store=WorldStore(world)
             try:
-                cognition_preflight(dest,store.load())
+                cognition_preflight(dest,store.load(),godot)
                 store.backup(world/("before-release-"+str(time.time_ns())+".sqlite3"))
             finally:
                 store.close()
