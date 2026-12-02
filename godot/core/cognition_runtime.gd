@@ -467,8 +467,11 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 	if not enabled() or not sim.micro_runtime.enabled or not sim.micro_runtime.frame_current(sim) or not sim.ecology.environment_enabled or sim.life.mode=="view":
 		return {}
 	var uid:String=str(c.uuid)
+	if sim.habitat_refuges.has(uid):
+		interrupt(uid)
+		return {}
 	if float(c.health)<75.0 or float(c.stress)>35.0 or float(c.energy)<55.0 or float(c.satiety)<65.0 or bool(c.get("resting",false)) or bool(c.get("environment_risk",false)) or bool(c.get("air_risk",false)) or c.get("action","")!="cruise":
-		_plans.erase(uid)
+		interrupt(uid)
 		return {}
 	var p:Vector2=c.pos
 	var band:Vector2=sim.ecology.habitat.activity_band(c.spec)
