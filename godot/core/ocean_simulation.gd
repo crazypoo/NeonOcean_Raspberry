@@ -1486,6 +1486,12 @@ func tick(dt: float = STEP) -> void:
 			# view-mode noncritical motion can accumulate movement credit.
 			if life.mode!="view":
 				offscreen=false
+		# A pending respiratory emergency cannot wait for hidden-margin motion cadence.
+		# Likewise keep an already selected environmental refuge on the full path.
+		# View mode retains its presentation-only cadence; no cognition switch
+		# can disable the authoritative physiology or refuge owner.
+		if life.mode!="view" and (air_due or (ecology.environment_enabled and habitat_refuges.has(c.uuid))):
+			offscreen=false
 		if offscreen:
 			c.offscreen_dt += dt
 			if float(c.offscreen_dt) < 0.19:
