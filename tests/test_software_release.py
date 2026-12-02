@@ -209,6 +209,14 @@ class ReleaseTests(unittest.TestCase):
         with patch.object(r.subprocess,"run",side_effect=subprocess.TimeoutExpired("godot",60)):
             with self.assertRaisesRegex(ValueError,"renderer restore failed"):
                 r.cognition_renderer_preflight(dest,raw,env)
+        failure=subprocess.CalledProcessError(1,["godot"],output="engine startup",stderr="ERROR: COGNITION OTA restore: exact v2 field differs: strength")
+        with patch.object(r.subprocess,"run",side_effect=failure):
+            with self.assertRaisesRegex(ValueError,"renderer restore failed") as normal:
+                r.cognition_renderer_preflight(dest,raw,env)
+            self.assertFalse(getattr(normal.exception,"__notes__",[]))
+            with self.assertRaisesRegex(ValueError,"renderer restore failed") as diagnostic:
+                r.cognition_renderer_preflight(dest,raw,{**env,"NEONOCEAN_COGNITION_RESTORE_DIAGNOSTICS":"1"})
+            self.assertIn("exact v2 field differs: strength"," ".join(diagnostic.exception.__notes__))
 
     def test_cognition_trial_preflight_and_all_world_rollback(self):
         import uuid, json
