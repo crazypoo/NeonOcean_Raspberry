@@ -107,6 +107,10 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
     import fcntl
     lock=(world/"engine.lock").open("a")
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    from services.shared_world_fence import require_startable
+    try: require_startable(world)
+    except BaseException:
+        lock.close();raise
     try:
         if b"Raspberry Pi" in Path("/proc/device-tree/model").read_bytes():
             env.setdefault("NEONOCEAN_PI_PROFILE","1")
