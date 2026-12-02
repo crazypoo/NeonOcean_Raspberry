@@ -618,6 +618,15 @@ func poll_observation_control() -> void:
 func observe_controls_visible() -> bool:
 	return sim.world_ready and not render_suspended and switch_phase.is_empty() and not pairing.get("open",false) and not pairing.get("resetPending",false)
 
+func toggle_observe_child_filter() -> void:
+	observe_local_at=Time.get_unix_time_from_system()
+	observation.set_child_filter(not observation.child_filter)
+	for i in range(expressions.size()-1,-1,-1):
+		if not observation.allows_decoration(str(expressions[i].get("type",""))):
+			expressions.remove_at(i)
+	observation_album.cancel()
+	queue_redraw()
+
 func observe_touch(point:Vector2) -> bool:
 	if not observe_controls_visible():
 		return false
@@ -634,6 +643,7 @@ func observe_touch(point:Vector2) -> bool:
 				if not uid.is_empty():
 					observation.follow(uid)
 			"zoom": set_observation(observation.center,1.0 if observation.zoom>=4.0 else observation.zoom*2.0)
+			"child": toggle_observe_child_filter()
 			"map":
 				observe_map_open=not observe_map_open
 				observe_map_data=observation.distribution(render_world.creatures) if observe_map_open else {}
@@ -659,12 +669,12 @@ func draw_observe_controls(font:Font) -> void:
 	if not observe_controls_visible():
 		return
 	var controls:Dictionary=DisplayContract.observe_controls(Vector2(get_window().size),presentation_orientation)
-	var labels:Dictionary={"manual":"Manual","auto":"Auto","follow":"Follow","zoom":"Zoom","map":"Map"}
+	var labels:Dictionary={"manual":"Manual","auto":"Auto","follow":"Follow","zoom":"Zoom","map":"Map","child":"Kids: ON" if observation.child_filter else "Kids: OFF"}
 	if observe_map_open:
 		draw_observe_map(font)
 	for key in controls:
 		var rect:Rect2=controls[key]
-		draw_rect(rect,Color("#18465aee") if observation.mode==key or (key=="map" and observe_map_open) else Color("#102331e8"))
+		draw_rect(rect,Color("#18465aee") if observation.mode==key or (key=="map" and observe_map_open) or (key=="child" and observation.child_filter) else Color("#102331e8"))
 		hud_text(font,str(labels[key]),rect,40,Color.WHITE)
 
 func draw_observe_map(font:Font) -> void:
@@ -944,7 +954,7 @@ func _on_event(event: Dictionary) -> void:
 	# Death is a factual target exit even when the event decoration is hidden.
 	if str(event.type)=="creature.life.death" or scenes.shows_event(str(event.type)):
 		observation.offer_event(event)
-	if not scenes.shows_event(str(event.type)):
+	if not scenes.shows_event(str(event.type)) or not observation.allows_decoration(str(event.type)):
 		return
 	# Birth/brood/courtship/death get priority over routine feeding labels.
 	var important: bool = str(event.type) in ["creature.territory.claim","creature.territory.warning","creature.territory.retreat","creature.life.arrival","creature.life.birth","creature.life.brood","creature.life.courtship","creature.life.mutation","creature.life.death","creature.territory.clash","creature.territory.takeover","creature.eco.capture","creature.eco.defense","creature.eco.strike","creature.eco.combat_retreat"]
@@ -992,6 +1002,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Keep existing debug shortcuts: modified keys are presentation only.
 		if event.shift_pressed:
 			match event.keycode:
+				KEY_F9:
+					if observe_controls_visible():
+						toggle_observe_child_filter()
+					return
 				KEY_F10:
 					if album_safe() and observation_album.request(scope_cache):
 						album_draw_meta.clear()
