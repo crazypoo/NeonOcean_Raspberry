@@ -42,6 +42,28 @@ class WorldTests(unittest.TestCase):
         self.store.save(old)
         self.assertEqual(self.store.load()["data"]["cognition"],old["cognition"])
 
+    def test_durable_orca_population_label(self):
+        import copy
+        data=sample()
+        data["world"]["creatures"][0]["spec"]["id"]="orca"
+        data["world"]["creatures"][0]["orca_population_model"]="north_pacific_resident"
+        head=self.store.save(data)
+        self.assertEqual(self.store.load()["data"]["world"]["creatures"][0]["orca_population_model"],"north_pacific_resident")
+        for value in ("unknown",None,12,[]):
+            bad=copy.deepcopy(data)
+            bad["world"]["creatures"][0]["orca_population_model"]=value
+            with self.assertRaisesRegex(ValueError,"invalid resident orca population model"):
+                self.store.save(bad,expected_head=head)
+        bad=copy.deepcopy(data)
+        bad["world"]["creatures"][0]["spec"]["id"]="dolphin"
+        with self.assertRaisesRegex(ValueError,"invalid resident orca population model"):
+            self.store.save(bad,expected_head=head)
+        self.assertEqual(self.store.load()["snapshotId"],head)
+        legacy=copy.deepcopy(data)
+        del legacy["world"]["creatures"][0]["orca_population_model"]
+        self.store.save(legacy,expected_head=head)
+        self.assertNotIn("orca_population_model",self.store.load()["data"]["world"]["creatures"][0])
+
     def test_cognition_paired_io_audit(self):
         import copy, struct
         from deployment.cognition_io_audit import paired_audit
