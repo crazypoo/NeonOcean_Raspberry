@@ -275,6 +275,8 @@ def _move_locked(root,source,target,uid,request_id,seasonal_window=None):
         for path in sorted(roots):
             lock=stack.enter_context((path/"engine.lock").open("a"))
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            from .shared_world_fence import require_unsealed
+            require_unsealed(path)
         paths=[p/"world.sqlite3" for p in roots]
         if not all(p.is_file() for p in paths) or paths[0].stat().st_dev!=paths[1].stat().st_dev:
             raise ValueError("same filesystem durable worlds required")
