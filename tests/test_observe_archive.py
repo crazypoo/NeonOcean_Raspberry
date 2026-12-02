@@ -132,6 +132,34 @@ class ObserveArchiveTests(unittest.TestCase):
         self.assertFalse(out["complete"])
         self.assertEqual(out["items"],[{"snapshotId":1,"direction":"arrival","recordedAt":1000,"lifeTime":20,"reason":"manual"}])
 
+    def test_selected_steering_receipt_requires_current_tick_and_exact_action(self):
+        self.c.update(action="feed",energy=50,stress=10,satiety=45)
+        self.data["world"]["regionRuntime"]={"tick":42}
+        self.data["world"]["observeDecisions"]={UID:{"action":"feed","reason":"compatible_food","tick":41}}
+        self.assertEqual(self.read()["decisionEvidence"],{"scope":"selected_steering_branch","action":"feed","reason":"compatible_food","tick":41})
+        receipt=self.data["world"]["observeDecisions"][UID]
+        receipt["tick"]=40
+        self.assertNotIn("decisionEvidence",self.read())
+        receipt.update(tick=41,reason="air_due")
+        self.assertNotIn("decisionEvidence",self.read())
+
+    def test_runtime_occurrence_calendar_never_backfills_legacy(self):
+        event={"type":"creature.life.birth","uuid":UID,"sequence":1,"life_time":5}
+        receipt={"uuid":UID,"kind":event["type"],"lifeTime":5,"occurredAt":100}
+        append(self.db,{"world":{"observeEventTimes":{"1":receipt}},"life":{"events":[event]}},1,recorded_at=200)
+        append(self.db,{"life":{"events":[dict(event,sequence=2)]}},1,recorded_at=250)
+        append(self.db,{"world":{"observeEventTimes":{"3":dict(receipt,uuid=OTHER)}},"life":{"events":[dict(event,sequence=3)]}},1,recorded_at=260)
+        cmd={"uuid":UID,"offset":0,"limit":12,"kind":"all"}
+        page=history_page(self.db,self.data,1,cmd,300)
+        by_seq={x["sequence"]:x for x in page["events"]}
+        self.assertEqual(by_seq[1]["occurredAt"],100)
+        self.assertEqual(by_seq[1]["recordedAt"],200)
+        self.assertNotIn("occurredAt",by_seq[2])
+        self.assertNotIn("occurredAt",by_seq[3])
+        self.assertEqual(page["occurrenceCalendar"]["known"],1)
+        self.assertEqual(page["occurrenceCalendar"]["unknown"],2)
+        self.assertEqual(page["recordedCalendar"]["known"],3)
+
     def test_history_fences_and_bounds(self):
         scope={"worldId":"legacy","worldEpoch":2}
         cmd={"op":"observe_history_v1","uuid":UID,"offset":0,"limit":12,"kind":"all",**scope}
