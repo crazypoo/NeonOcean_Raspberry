@@ -97,7 +97,7 @@ def behavior_evidence(resident):
     # from current vitals or claim a historical decision was recorded.
     if not isinstance(resident,dict): return None
     action=resident.get("action")
-    allowed=("cruise","anchored","escape","pursuit","surface","retreat","feed","courtship","territory","challenge","follow","guard","scavenge","rest","combat_retreat","combat_rest","defend","intervene")
+    allowed=("cruise","anchored","escape","pursuit","surface","retreat","feed","courtship","territory","challenge","follow","guard","scavenge","rest","combat_retreat","combat_rest","defend","intervene","nursery")
     if action not in allowed: return None
     fields={k:number(resident.get(k),0,100) for k in ("energy","stress","satiety")}
     if any(v is None for v in fields.values()): return None
@@ -113,8 +113,8 @@ def decision_evidence(data,uid,action):
     if not isinstance(receipt,dict) or set(receipt)!={"action","reason","tick"}: return None
     tick=receipt["tick"]
     runtime=world.get("regionRuntime",{})
-    if type(tick) is not int or not 0<=tick<2**53 or runtime.get("tick")!=tick+1: return None
-    if receipt["action"]!=action or action not in DECISION_REASONS.get(receipt["reason"],()): return None
+    if type(tick) is not int or not 0<=tick<2**53 or not isinstance(runtime,dict) or runtime.get("tick")!=tick+1: return None
+    if not isinstance(receipt["reason"],str) or receipt["action"]!=action or action not in DECISION_REASONS.get(receipt["reason"],()): return None
     return {"scope":"selected_steering_branch","action":action,"reason":receipt["reason"],"tick":tick}
 
 def learning_summary(data,uid):
