@@ -287,12 +287,23 @@ def restore_trial_configs(root,paths,records):
         finally:
             Path(tmp).unlink(missing_ok=True)
 
+def require_no_shared_reservation(path):
+    """Stable launcher is standalone; recognize fence presence without
+    importing replaceable application code. Unknown/corrupt markers block."""
+    path=Path(path)
+    if not path.exists(): return
+    with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=2)) as db:
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='metadata'").fetchone():
+            require(not db.execute("SELECT 1 FROM metadata WHERE key='shared_maintenance_v1'").fetchone(),
+                    "shared maintenance reservation active; cancel offline before software trial or recovery")
+
 def backup_world_set(root,roots):
     # Stage the entire set before the trial journal is published. A crash
     # before publication cannot change the active release pointer or any DB.
     root=Path(root)
     destination=root/"trial-worlds"
     require(not (root/"trial.json").exists(),"unresolved trial")
+    for world in roots.values(): require_no_shared_reservation(Path(world)/"world.sqlite3")
     if destination.exists():
         require(destination.is_dir() and not destination.is_symlink(),"backup directory invalid")
         shutil.rmtree(destination)
@@ -415,11 +426,14 @@ def restore_world_set(root,roots,records):
     # repeats the entire set before the old supervisor is started.
     require(isinstance(records,dict) and set(roots)==set(records),"trial world set changed")
     directory=Path(root)/"trial-worlds"
+    # All current worlds must pass before any rollback replacement.
+    for world in roots.values(): require_no_shared_reservation(Path(world)/"world.sqlite3")
     for uid,row in records.items():
         require(isinstance(row,dict) and type(row.get("existed")) is bool,"invalid backup record")
         backup=directory/(uid+".sqlite3")
         if row["existed"]:
             require(backup.is_file() and not backup.is_symlink() and file_digest(backup)==row.get("sha256"),"rollback backup digest mismatch")
+            require_no_shared_reservation(backup)
             with closing(sqlite3.connect(backup.resolve().as_uri()+"?mode=ro",uri=True)) as db:
                 require(db.execute("PRAGMA quick_check").fetchone()==("ok",),"rollback backup integrity")
         else:
@@ -442,8 +456,10 @@ def restore_world(world,backup,existed):
     world=Path(world)
     world.mkdir(parents=True,exist_ok=True)
     dest=world/"world.sqlite3"
+    require_no_shared_reservation(dest)
     if existed:
         require(Path(backup).is_file(),"rollback backup missing")
+        require_no_shared_reservation(backup)
         tmp=world/".release-restore.sqlite3"
         shutil.copyfile(backup,tmp)
         with tmp.open("rb") as f: os.fsync(f.fileno())
