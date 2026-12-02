@@ -463,7 +463,7 @@ func publish_guide_motion(c:Dictionary,selected:Dictionary,opening:Vector2,closi
 static func decision_due(c:Dictionary,index:int,tick:int) -> bool:
 	# Ordinary benthic MICRO decisions use (index+tick)%15==0.
 	# Give independent octopus exploration a separate admission slot.
-	if bool(Profiles.for_spec(c.spec).objectInspection):
+	if c.spec.get("shape","")=="octopus" and bool(Profiles.for_spec(c.spec).objectInspection):
 		return (index+tick)%30==1
 	return (index+tick)%30==0 or (tick%30==0 and play_ready(c))
 
@@ -1001,12 +1001,12 @@ func memory_audit(creatures:Array,now:float) -> Dictionary:
 			orphans+=records.size()
 		for key in records:
 			var row:Dictionary=records[key]
-			if not number(row.get("at"),0.0,now) or not number(row.get("strength"),0.0,1.0):
+			if row.size()!=6 or not KINDS.has(str(row.get("kind",""))) or not number(row.get("region"),0,Regions.COLS*Regions.ROWS-1) or float(row.region)!=floorf(float(row.region)) or key!=key_for(str(row.kind),int(row.region)) or not number(row.get("tick"),0,MAX_TICK) or float(row.tick)!=floorf(float(row.tick)) or not number(row.get("count"),1,255) or float(row.count)!=floorf(float(row.count)) or not number(row.get("at"),0.0,now) or not number(row.get("strength"),0.0,1.0):
 				valid=false
 				continue
 			if now-float(row.at)>retention(row):
 				expired+=1
-	valid=valid and counted==_record_count and max_per_resident<=MAX_RECORDS and _plans.size()<=MAX_DECISIONS and _role_motion.size()<=MAX_RESIDENTS
+	valid=valid and counted==_record_count and counted<=MAX_RESIDENTS*MAX_RECORDS and max_per_resident<=MAX_RECORDS and _plans.size()<=MAX_DECISIONS and _role_motion.size()<=MAX_RESIDENTS and _guide_previous.size()<=MAX_DECISIONS and _guide_motion.size()<=MAX_DECISIONS and _guide_follow_receipts.size()<=MAX_DECISIONS and _play_motion.size()<=MAX_DECISIONS
 	return {"valid":valid,"countedRecords":counted,"orphanRecords":orphans,"expiredRecords":expired,"maxPerResident":max_per_resident}
 
 func summary(c:Dictionary) -> Dictionary:
