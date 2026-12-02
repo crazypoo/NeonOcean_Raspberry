@@ -107,6 +107,40 @@ func social_repair_and_rejoin_case() -> void:
 	check(social.relationship(a,b)==repaired,"split and rejoin preserve relationship")
 	check(world.cognition.group_knowledge(world,b.uuid,"visit",region).membersSampled==2,"rejoin restores derived projection")
 
+# Exercise the real defensive-strike owner; not a fabricated danger receipt.
+func defeated_hunt_case() -> void:
+	var world=Sim.new()
+	check(world.setup(42,false),"defeated hunt fixture setup")
+	world.life.set_mode("pet")
+	world.world_ready=true
+	var defs:Dictionary=world.population_definitions()
+	var attacker:Dictionary=world._spawn_individual(defs["orca"],Vector2(500,300),1.0)
+	var defender:Dictionary=world._spawn_individual(defs["humpback_whale"],Vector2(510,300),-1.0)
+	check(not attacker.is_empty() and not defender.is_empty(),"defeated hunt founders")
+	if attacker.is_empty() or defender.is_empty():
+		return
+	world.micro_runtime.enabled=true
+	world.elapsed=3.0
+	world.ecology.clock=3.0
+	var live:Dictionary={}
+	live[attacker.uuid]=attacker
+	live[defender.uuid]=defender
+	world.ecology.hunt_targets[attacker.uuid]=defender.uuid
+	world.ecology.combat.goals[defender.uuid]={"target":attacker.uuid,"action":"defend"}
+	var before:float=float(attacker.health)
+	var point:Vector2=attacker.pos
+	var initial_cost:float=world.cognition.hunt_cost(attacker,defender,100.0,3.0)
+	world.ecology.combat.resolve(world,live,world.ecology)
+	check(not world.lifecycle_fault and float(attacker.health)<before and not world.ecology.hunt_targets.has(attacker.uuid),"real defensive strike terminates hunt")
+	check(world.ecology.combat.recovering(attacker,3.0),"actual retreat committed")
+	check(world.cognition.stats().defeatedHunts==1,"defeated hunt learned exactly once")
+	check(world.cognition.strength(attacker.uuid,"danger",Regions.cell(point),3.0)>0.0,"defeated hunt creates regional risk")
+	var risk_target:Dictionary={"pos":point}
+	check(world.cognition.hunt_cost(attacker,risk_target,100.0,3.0)>initial_cost,"actual failure increases later hunt cost")
+	check(not world.cognition.record_defeated_hunt(attacker,defender.uuid,before,3.0,world.decision_tick),"duplicate defeat cannot reinforce")
+	check(not world.cognition.record_defeated_hunt(attacker,"",before,6.0,world.decision_tick+1),"no active hunt no failure receipt")
+	check(not world.cognition.record_defeated_hunt(attacker,defender.uuid,float(attacker.health),6.0,world.decision_tick+1),"no damage no danger credit")
+
 func _initialize() -> void:
 	OS.unset_environment("NEONOCEAN_COGNITION")
 	var cognition=Cog.new()
@@ -359,6 +393,7 @@ func _initialize() -> void:
 	hidden_air_case()
 	world_memory_isolation_case()
 	social_repair_and_rejoin_case()
+	defeated_hunt_case()
 	OS.set_environment("NEONOCEAN_COGNITION","0")
 	check(not cognition.enabled() and not cognition.record(adult,"food",point,50.0,50),"explicit diagnostic opt-out")
 	OS.unset_environment("NEONOCEAN_COGNITION")
