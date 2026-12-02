@@ -678,6 +678,41 @@ func committed_roles(members:Array,pack:Dictionary,target:String,now:float) -> D
 static func partner_score(edge:Dictionary,energy:float) -> float:
 	return clampf(float(edge.get("affinity",0.0)),-100.0,100.0)*0.5+clampf(float(edge.get("familiarity",0.0)),0.0,100.0)*0.1-clampf(float(edge.get("rivalry",0.0)),0.0,100.0)*0.3+clampf(energy,0.0,100.0)*0.25
 
+# Local invitation response: never changes an existing target until the
+# caller has checked both perception paths and trophic eligibility.
+# A familiar partner can be preferred, but a competing opportunity or
+# severe rivalry can cause an independent refusal.
+static func accepts_invitation(ally:Dictionary,edge:Dictionary,invited_cost:float,own_cost:float) -> bool:
+	if not hunt_ready(ally) or not is_finite(invited_cost) or invited_cost<0.0 or is_nan(own_cost) or own_cost<0.0:
+		return false
+	if float(edge.get("rivalry",0.0))>=60.0:
+		return false
+	var preference:float=partner_score(edge,float(ally.energy))
+	if preference<0.0:
+		return false
+	# Cost is squared distance with existing experience weighting.
+	# A positive utility margin permits a limited cooperative detour.
+	return invited_cost<=own_cost*(1.0+clampf(preference/100.0,0.0,0.5))+900.0
+
+# Rotate the active role, not the authoritative leader or the target.
+# Stable UUID ordering and a slow shared window avoid per-step thrashing.
+# The caller supplies only admitted, currently ready team members.
+static func rotating_roles(team:Array[Dictionary],target:Dictionary,clock:float) -> Dictionary:
+	if team.size()<2 or team.size()>4 or not is_finite(clock) or clock<0.0:
+		return {}
+	var ids:Array[String]=[]
+	for member in team:
+		var uid:String=str(member.get("uuid",""))
+		if uid.is_empty() or ids.has(uid) or not hunt_ready(member):
+			return {}
+		ids.append(uid)
+	ids.sort()
+	var offset:int=posmod(floori(clock/8.0),ids.size())
+	var result:Dictionary={}
+	for i in range(ids.size()):
+		result[ids[(i+offset)%ids.size()]]=role(i,target)
+	return result
+
 static func hunt_ready(c:Dictionary) -> bool:
 	return float(c.get("energy",0.0))>=35.0 and float(c.get("health",0.0))>=55.0 and float(c.get("stress",100.0))<=70.0 and not bool(c.get("resting",false)) and not bool(c.get("environment_risk",false)) and not bool(c.get("air_risk",false)) and not c.get("action","") in ["escape","surface","retreat","combat_retreat","combat_rest","defend","intervene","nursery"]
 
