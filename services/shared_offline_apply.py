@@ -81,9 +81,29 @@ def stage(master,source,target,value,prepare,pins,key,repo,*,confirm,now=None):
             current=store.load()
             if not current or current["snapshotId"]!=expected["head"] or current["headSnapshotId"]!=expected["head"] or current["recovered"] or planner.hash_snapshot(current["data"])!=expected["digest"]:
                 raise ValueError("official stage head changed")
-            fence.require_unsealed(store.root)
-            # Seal first. A crash before the following SQLite commit blocks
-            # startup; recovery of that window requires an offline operator.
+            seal_path=Path(store.root)/fence.SEAL
+            if seal_path.exists() or seal_path.is_symlink():
+                if seal_read(store.root)!=seal:
+                    raise ValueError("official stage seal conflict")
+                # Retry only an already committed stage. A seal without its
+                # row is indistinguishable from rollback of an applied world.
+                # Keep it quarantined; never recreate the missing evidence.
+                if not store.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(TABLE,)).fetchone():
+                    raise ValueError("official sealed stage missing; offline recovery required")
+                if not store.db.execute("SELECT 1 FROM "+TABLE+" WHERE id=?",(value["id"],)).fetchone():
+                    raise ValueError("official sealed stage missing; offline recovery required")
+                saved_value,saved_manifest,saved_data,saved_role,row=record(store,value["id"],key,pins,scope)
+                if saved_value!=value or saved_manifest!=m or validate(saved_data)!=raw or saved_role!=role or row[3]!=prepare or row[4]!="staged" or any(v is not None for v in row[5:8]):
+                    raise ValueError("official stage replay conflict")
+                if role=="target":
+                    verify(value,"prepared",row[8],pins)
+                elif row[8] is not None:
+                    raise ValueError("official source prepared receipt conflict")
+                return {"role":role,"state":"staged","prepared":row[8],"quarantined":True}
+            # Seal first. A crash before SQLite commit blocks startup.
+            # Never create another stage if orphaned database evidence exists.
+            if store.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(TABLE,)).fetchone() and store.db.execute("SELECT 1 FROM "+TABLE+" LIMIT 1").fetchone():
+                raise ValueError("official stage evidence without seal")
             seal_create(store.root,seal)
             store.db.execute("CREATE TABLE IF NOT EXISTS "+TABLE+"(id TEXT PRIMARY KEY,intent BLOB NOT NULL,manifest BLOB NOT NULL,after_body BLOB NOT NULL,prepare TEXT NOT NULL,phase TEXT NOT NULL,receipt TEXT,applied_head INTEGER,peer_receipt TEXT,prepared_receipt TEXT)")
             receipt=sign(value,"prepared",key,pins) if role=="target" else None
@@ -125,7 +145,7 @@ def apply(master,id,key,pins,peer_receipt,*,confirm):
                 verify(value,phase,row[5],pins)
                 if row[7]!=peer_receipt: raise ValueError("official peer receipt conflict")
                 require_floor(store,row[6])
-                if current["snapshotId"]!=row[6] or current["headSnapshotId"]!=row[6] or planner.hash_snapshot(current["data"])!=m[role+"After"]:
+                if not current or current["recovered"] or current["snapshotId"]!=row[6] or current["headSnapshotId"]!=row[6] or planner.hash_snapshot(current["data"])!=m[role+"After"]:
                     raise ValueError("official applied head mismatch")
                 return {"phase":phase,"receipt":row[5],"head":row[6],"quarantined":True}
             if row[4]!="staged" or not current or current["recovered"] or current["snapshotId"]!=value[role+"Revision"] or current["headSnapshotId"]!=current["snapshotId"] or planner.hash_snapshot(current["data"])!=m[role+"Before"]:
@@ -171,7 +191,7 @@ def inspect(master,id,key,pins,*,confirm):
             verify(value,phase,row[5],pins)
             verify(value,"prepared" if role=="source" else "exported",row[7],pins)
         else: raise ValueError("official phase conflict")
-        if not current or current["snapshotId"]!=expected or current["headSnapshotId"]!=expected or planner.hash_snapshot(current["data"])!=digest:
+        if not current or current["recovered"] or current["snapshotId"]!=expected or current["headSnapshotId"]!=expected or planner.hash_snapshot(current["data"])!=digest:
             raise ValueError("official audit head mismatch")
         return {"id":id,"role":role,"phase":phase,"head":expected,"prepared":row[8],
                 "receipt":row[5],"peerReceipt":row[7],"quarantined":True}
