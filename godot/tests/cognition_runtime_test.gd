@@ -493,7 +493,9 @@ func parent_guidance_case() -> void:
 	check(not selected.is_empty(),"parent perceives child before guiding")
 	if selected.is_empty():
 		return
+	var before_checks:int=world.cognition.stats().socialChecks
 	check(world.cognition.guide_follow_goal(world,child).is_empty(),"selection alone cannot request follower motion")
+	check(world.cognition.stats().socialChecks==before_checks,"no prior receipt preserves shared social quota")
 	var opening:Vector2=parent.pos
 	parent.pos=opening+(Vector2(selected.position)-opening).normalized()*2.0
 	world.cognition.publish_guide_motion(parent,selected,opening,parent.pos)
@@ -546,7 +548,7 @@ func orca_ecotype_case() -> void:
 	else:
 		OS.unset_environment("NEONOCEAN_ORCA_ECOTYPE")
 
-# Exercise the actual capture resolver with controlled role motion receipts.
+# Exercise the actual hunt planner and capture resolver with controlled role motion receipts.
 # Pet-mode encounter is deliberately nonlethal; no claim of a natural kill.
 func cooperative_capture_case() -> void:
 	var world=Sim.new()
