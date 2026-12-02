@@ -309,6 +309,30 @@ def backup_world_set(root,roots):
     sync_dir(root)
     return records
 
+def has_hereditary_wire(data):
+    if data.get("adaptation") is not None:
+        return True
+    world,life=data.get("world",{}),data.get("life",{})
+    return (any(isinstance(row,dict) and "genomeF64" in row for row in world.get("creatures",[]))
+            or any(isinstance(row,dict) and "genomeF64" in row for row in life.get("lineage",{}).values())
+            or any(isinstance(row,dict) and any(k in row for k in ("geneticsVersion","genome_aF64","genome_bF64"))
+                   for row in life.get("broods",[])))
+
+def hereditary_wire_preflight(dest,data):
+    """Use the candidate's own validators, never the installed revision."""
+    for name in ("adaptation_contract.py","evolution_contract.py"):
+        require((Path(dest)/"services"/name).is_file(),"candidate lacks hereditary wire validator "+name)
+    code=("import json,sys;sys.path.insert(0,sys.argv[1]);"
+          "from services import adaptation_contract,evolution_contract;"
+          "d=json.load(sys.stdin);"
+          "adaptation_contract.validate(d.get('adaptation'),d['world']);"
+          "evolution_contract.validate(d['world'],d['life'])")
+    try:
+        subprocess.run([sys.executable,"-I","-c",code,str(Path(dest).resolve())],
+                       input=json.dumps(data,allow_nan=False),text=True,capture_output=True,check=True,timeout=30)
+    except (OSError,subprocess.SubprocessError) as exc:
+        raise ValueError("candidate rejects hereditary wire schema") from exc
+
 def cognition_renderer_preflight(dest,raw,env):
     """Restore the detached exact head with the candidate Godot reader.
     A successful headless restore is not a graphical/hardware certificate.
@@ -337,7 +361,11 @@ def cognition_renderer_preflight(dest,raw,env):
                         error.add_note("Godot "+channel+": "+detail[-4096:])
             raise error from exc
         output=result.stdout+"\n"+result.stderr
-        if "COGNITION OTA restore: PASS" not in result.stdout.splitlines() or any(marker in output for marker in ("SCRIPT ERROR","Parse Error","ERROR:")):
+        markers=result.stdout.splitlines()
+        hereditary=has_hereditary_wire(json.loads(raw))
+        if ("COGNITION OTA restore: PASS" not in markers
+                or (hereditary and "ADAPTATION OTA restore: PASS" not in markers)
+                or any(marker in output for marker in ("SCRIPT ERROR","Parse Error","ERROR:"))):
             error=ValueError("candidate cognition renderer restore failed")
             if env.get("NEONOCEAN_COGNITION_RESTORE_DIAGNOSTICS")=="1":
                 error.add_note("Godot output: "+output[-8192:])
@@ -362,7 +390,12 @@ def cognition_trial_preflight(root,dest,records,env=None):
         raw,digest=head
         require(isinstance(raw,bytes) and len(raw)<=16*1024*1024 and hashlib.sha256(raw).hexdigest()==digest,"trial snapshot head invalid")
         data=json.loads(raw)
+        hereditary=has_hereditary_wire(data)
+        if hereditary:
+            hereditary_wire_preflight(dest,data)
         if data.get("cognition") is None and not any("orca_population_model" in c for c in data.get("world",{}).get("creatures",[]) if isinstance(c,dict)):
+            if hereditary:
+                cognition_renderer_preflight(dest,raw,env)
             continue
         require((Path(dest)/"services/cognition_contract.py").is_file(),"candidate lacks cognition wire validator")
         payload=json.dumps({"cognition":data.get("cognition"),"world":data["world"],"ecology":data["ecology"]},allow_nan=False)

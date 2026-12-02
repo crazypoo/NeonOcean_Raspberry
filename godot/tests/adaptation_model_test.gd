@@ -1538,6 +1538,18 @@ func evolution_migration_case(full_gestation:bool=false,resume_checkpoint:bool=f
 				saved_clock=sim.life.clock
 				checkpoint_wire=JSON.parse_string(JSON.stringify(Snapshot.capture(sim,Scenes.new()),"",true,true))
 				check(checkpoint_wire.life.broods.size()==1 and checkpoint_wire.life.broods[0].has("genome_aF64") and checkpoint_wire.life.broods[0].has("genome_bF64"),"midgestation exact parent wire")
+				# Explicit CI-only output: export the actual generated wire,
+				# never a fabricated fixture or a user's active save.
+				var fixture_path:String=OS.get_environment("NEONOCEAN_ADAPTATION_FIXTURE")
+				if not fixture_path.is_empty():
+					var fixture:=FileAccess.open(fixture_path,FileAccess.WRITE)
+					if fixture==null:
+						check(false,"OTA fixture output unavailable")
+						return
+					fixture.store_string(JSON.stringify(checkpoint_wire,"",true,true))
+					var write_error:int=fixture.get_error()
+					fixture.close()
+					check(write_error==OK,"OTA fixture write completed")
 		if resume_checkpoint:
 			if sim.life.births!=1 or sim.creatures.size()!=3 or checkpoint_wire.is_empty():
 				check(false,"uninterrupted branch and shared checkpoint")

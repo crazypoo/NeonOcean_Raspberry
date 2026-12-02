@@ -42,7 +42,9 @@ jobs:
           LIFE_MODE: ${{ matrix.mode }}
           LIFE_RATE: ${{ matrix.rate }}
         run: |
-          python3 -m tools.life_soak --godot /tmp/neon-life-godot/Godot_v4.3-stable_linux.x86_64 --output /tmp/neon-life-smoke --hours 0.05 --restart-hours 0.025 --interval 5 --mode "$LIFE_MODE" --rate "$LIFE_RATE"
+          args=()
+          if [[ "$LIFE_MODE" == "natural" ]]; then args+=(--adaptation); fi
+          python3 -m tools.life_soak --godot /tmp/neon-life-godot/Godot_v4.3-stable_linux.x86_64 --output /tmp/neon-life-smoke --hours 0.05 --restart-hours 0.025 --interval 5 --mode "$LIFE_MODE" --rate "$LIFE_RATE" "${args[@]}"
       - name: Record source SHA beside original logs
         if: always() && steps.checkout.outcome == 'success'
         run: |
