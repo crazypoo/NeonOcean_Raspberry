@@ -509,6 +509,59 @@ func reciprocal_play_case() -> void:
 	world.cognition.finish_play(world)
 	check(world.cognition.snapshot(world.creatures)==before,"mismatched final canonical position rejects both receipts")
 
+# Controlled familiar juvenile cohort, but no play intent or motion is
+# injected. The normal tick independently chooses and commits both actions.
+func autonomous_play_tick_case() -> void:
+	var world=Sim.new()
+	check(world.setup(95,false),"autonomous play setup")
+	world.life.set_mode("pet")
+	world.life.breeding_enabled=false
+	world.world_ready=true
+	world.scale_lod_enabled=false
+	world.ecology.environment_enabled=true
+	world.ecology.predation_enabled=false
+	world.ecology.territory_enabled=false
+	world.ecology.oxygen=100.0
+	world.ecology.light=1.0
+	var spec:Dictionary=world.population_definitions()["dolphin"]
+	var a:Dictionary=world._spawn_individual(spec,Vector2(500,240),1.0)
+	var b:Dictionary=world._spawn_individual(spec,Vector2(540,240),-1.0)
+	check(not a.is_empty() and not b.is_empty(),"autonomous play founders")
+	if a.is_empty() or b.is_empty():
+		return
+	for c in [a,b]:
+		c.stage="juvenile"
+		c.health=100.0
+		c.energy=100.0
+		c.satiety=100.0
+		c.stress=0.0
+		c.resting=false
+		c.environment_risk=false
+		c.air_risk=false
+		c.air_seconds=0.0
+		c.action="cruise"
+		c.phase=3.0
+		c.protected=true
+	a.vel=Vector2(15,0)
+	b.vel=Vector2(-15,0)
+	world.micro_runtime.enabled=true
+	world.micro_runtime.layout=Habitat.geometry({"id":"autonomous_play_fixture","decorations":[]})
+	world.micro_runtime._background=Color.BLACK
+	world.elapsed=3.0
+	for i in range(8):
+		world.ecology.social.observe(a,b,"school",0.0)
+	check(float(world.ecology.social.relationship(a,b).familiarity)>=10.0,"familiarity established through social owner")
+	world.cognition._scene_epoch=world.micro_runtime.scene_epoch()
+	for c in [a,b]:
+		world.cognition._plans[c.uuid]={"position":c.pos+Vector2(0,30),"kind":"explore","until":8.0,"score":0.1,"components":{}}
+	check(world.cognition.social_migration_window(a,0,0) and world.cognition.social_migration_window(b,1,0),"shared migration/play window")
+	world.tick()
+	check(not world.lifecycle_fault and world.cognition.stats().peerPlayPairs==1,"actual tick independently selects and commits reciprocal play")
+	for c in [a,b]:
+		check(world.cognition.strength(c.uuid,"team",Regions.cell(c.pos),world.cognition.clock_for(world))>0.0,"actual reciprocal motion reinforces each resident")
+	check(world.cognition.stats().interruptedPlans>=2,"common play window reopens both ordinary retained exploration plans")
+	check(world.cognition.memory_audit(world.creatures,world.cognition.clock_for(world)).valid,"canonical play memory invariant")
+
 # Explicit guidance is optional; it must not fabricate a food observation.
 func parent_guidance_case() -> void:
 	var world=Sim.new()
@@ -775,6 +828,8 @@ func octopus_inspection_tick_case() -> void:
 		if Cog.decision_due(animal,0,tick):
 			check(tick%15!=0,"inspection admission does not coincide with ordinary MICRO cadence")
 	var uid:String=str(animal.uuid)
+	# The actual tick uses the current decision_tick before incrementing it.
+	world.tick()
 	world.tick()
 	check(world.cognition.retains_inspection(uid) or world.cognition.stats().objectInspections>0,"formal goal path selects visible nearby inspection")
 	for frame in range(89):
@@ -1062,6 +1117,7 @@ func _initialize() -> void:
 	individual_decision_case()
 	matched_utility_replay_case()
 	reciprocal_play_case()
+	autonomous_play_tick_case()
 	parent_guidance_case()
 	orca_ecotype_case()
 	cooperative_capture_case()
