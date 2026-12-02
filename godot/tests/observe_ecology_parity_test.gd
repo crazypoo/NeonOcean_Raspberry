@@ -45,6 +45,10 @@ func _initialize() -> void:
 			camera.automatic()
 		elif i%100==50:
 			camera.map_jump(Vector2(150,70),Rect2(0,0,200,100))
+		if i%100==30:
+			camera.set_child_filter(true)
+		elif i%100==80:
+			camera.set_child_filter(false)
 		a.tick()
 		b.tick()
 		camera.sample(b.creatures,0.1)
