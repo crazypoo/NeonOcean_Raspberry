@@ -302,7 +302,7 @@ func peer_candidate(sim,c:Dictionary,band:Vector2,body:float,index:int,tick:int)
 			break
 		_social_remaining-=1
 		var peer:Dictionary=sim.creatures[(offset+i)%sim.creatures.size()]
-		if peer.uuid==c.uuid or peer.spec.id!=c.spec.id or not play_ready(peer):
+		if peer.uuid==c.uuid or peer.spec.id!=c.spec.id or not play_ready(peer) or sim.habitat_refuges.has(peer.uuid):
 			continue
 		var delta:Vector2=Vector2(peer.pos)-p
 		var distance:float=delta.length()
@@ -489,6 +489,14 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 		return {}
 	_remaining-=1
 	_evaluated+=1
+	# A generic retained exploration can otherwise occupy every common play
+	# window. Only reopen it when this individual independently observes an
+	# eligible peer; no invitation forces the other resident to accept.
+	var peer_option:Dictionary={}
+	if tick%30==0 and play_ready(c) and (not _plans.has(uid) or _plans[uid].get("kind","explore")=="explore"):
+		peer_option=peer_candidate(sim,c,band,radius,index,tick)
+		if not peer_option.is_empty():
+			interrupt(uid)
 	if _plans.has(uid):
 		var retained:Dictionary=_plans[uid]
 		var dest:Vector2=retained.position
@@ -535,10 +543,8 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 			if not object.is_empty():
 				candidates.append(object)
 	# One extra candidate total, preserving the existing five-candidate budget.
-	if candidates.size()<MAX_CANDIDATES and bool(profile.peerPlay):
-		var peer:Dictionary=peer_candidate(sim,c,band,radius,index,tick)
-		if not peer.is_empty():
-			candidates.append(peer)
+	if candidates.size()<MAX_CANDIDATES and not peer_option.is_empty():
+		candidates.append(peer_option)
 	if candidates.size()<MAX_CANDIDATES and bool(profile.parentDemonstration):
 		var guide:Dictionary=guidance_candidate(sim,c,band,radius,index,tick)
 		if not guide.is_empty():
