@@ -109,6 +109,13 @@ var observe_drawn_request:Dictionary={}
 const ObservationAlbum=preload("res://render/observation_album.gd")
 var observation_album=ObservationAlbum.new()
 var album_draw_meta:Dictionary={}
+var album_browser_open:bool=false
+var album_browser_scope:Dictionary={}
+var album_browser_worker:Thread
+var album_browser_page:Dictionary={}
+var album_browser_texture:ImageTexture
+var album_private_frame:bool=false
+var album_draw_private:bool=false
 var render_lod=RenderLOD.new()
 var runtime_dir: String=""
 const LiveCapture = preload("res://render/liveview_capture.gd")
@@ -223,6 +230,7 @@ func _process(delta: float) -> void:
 	if not initialized:
 		return
 	observation_album.reap()
+	poll_album_browser()
 	var frame_now:=Time.get_ticks_usec()
 	var wall_delta:=float(frame_now-previous_frame_us)/1000000.0
 	previous_frame_us=frame_now
@@ -497,6 +505,7 @@ func poll_live_switch() -> bool:
 		observe_map_data.clear()
 		observe_pending_frame.clear()
 		observe_drawn_request.clear()
+		close_album_browser()
 		observation_album.cancel()
 		album_draw_meta.clear()
 		var lod_enabled:bool=render_lod.enabled
@@ -584,7 +593,7 @@ func finish_live_release(raw:Dictionary) -> void:
 
 func live_capture_safe() -> bool:
 	# Never stream the local pairing/passkey or reset screen.
-	return initialized and switch_phase.is_empty() and sim.world_ready and not quitting and not render_suspended and thermal_level == 0 and memory_level == 0 and not pairing.get("open", false) and not pairing.get("resetPending", false)
+	return initialized and not album_browser_open and not album_private_frame and switch_phase.is_empty() and sim.world_ready and not quitting and not render_suspended and thermal_level == 0 and memory_level == 0 and not pairing.get("open", false) and not pairing.get("resetPending", false)
 
 func read_small_json(path: String) -> Dictionary:
 	if path.is_empty() or not FileAccess.file_exists(path):
@@ -627,10 +636,112 @@ func toggle_observe_child_filter() -> void:
 	observation_album.cancel()
 	queue_redraw()
 
+func close_album_browser() -> void:
+	if not album_browser_open:
+		return
+	album_browser_open=false
+	album_browser_scope.clear()
+	album_browser_page.clear()
+	album_browser_texture=null
+	queue_redraw()
+
+func request_album_page(offset:int) -> void:
+	if not album_browser_open or album_browser_worker!=null or offset<0 or offset>=ObservationAlbum.MAX_ENTRIES:
+		return
+	album_browser_texture=null
+	album_browser_page={"status":"loading"}
+	album_browser_worker=Thread.new()
+	var err:Error=album_browser_worker.start(ObservationAlbum.read_page.bind(ProjectSettings.globalize_path(ObservationAlbum.ROOT),album_browser_scope.duplicate(true),offset))
+	if err!=OK:
+		album_browser_worker=null
+		album_browser_page={"status":"unavailable"}
+	queue_redraw()
+
+func toggle_album_browser() -> void:
+	if album_browser_open:
+		close_album_browser()
+		return
+	if album_browser_worker!=null or not album_safe() or observation_album.worker!=null or observation_album.pending or observation.child_filter:
+		return
+	album_browser_scope=scope_cache.duplicate(true)
+	album_browser_open=true
+	album_private_frame=true
+	observe_map_open=false
+	observe_map_data.clear()
+	request_album_page(0)
+
+func poll_album_browser() -> void:
+	if album_browser_open and (not observe_controls_visible() or observation.child_filter or foreground_scope()!=album_browser_scope or thermal_level!=0 or memory_level!=0 or not live_capture.lease_id.is_empty()):
+		close_album_browser()
+	if album_browser_worker==null or album_browser_worker.is_alive():
+		return
+	var result:Variant=album_browser_worker.wait_to_finish()
+	album_browser_worker=null
+	if not album_browser_open or not result is Dictionary:
+		return
+	var image:Variant=result.get("image")
+	result.erase("image")
+	album_browser_page=result
+	if image is Image and not image.is_empty():
+		album_browser_texture=ImageTexture.create_from_image(image)
+	queue_redraw()
+
+func album_panel() -> Rect2:
+	return DisplayContract.observe_map(Vector2(get_window().size),presentation_orientation)
+
+func album_step(direction:int) -> void:
+	var offset:int=int(album_browser_page.get("offset",0))+direction
+	if offset>=0 and offset<int(album_browser_page.get("total",0)):
+		request_album_page(offset)
+
+func draw_album_browser(font:Font) -> void:
+	var rect:Rect2=album_panel()
+	if not rect.has_area():
+		return
+	draw_rect(rect,Color("#081d2b"))
+	var h:float=rect.size.y/6.0
+	var title:=Rect2(rect.position,Vector2(rect.size.x,h))
+	hud_text(font,"Local album • "+str(album_browser_page.get("status","loading")),title,32,Color.WHITE)
+	var photo:=Rect2(rect.position+Vector2(0,h),Vector2(rect.size.x,rect.size.y-h*3.0))
+	if album_browser_texture!=null:
+		var ratio:float=minf(photo.size.x/float(album_browser_texture.get_width()),photo.size.y/float(album_browser_texture.get_height()))
+		var extent:=Vector2(album_browser_texture.get_size())*ratio
+		draw_texture_rect(album_browser_texture,Rect2(photo.get_center()-extent*0.5,extent),false)
+	var item:Dictionary=album_browser_page.get("item",{})
+	if not item.is_empty():
+		var date:String=Time.get_datetime_string_from_unix_time(int(item.capturedAt)).replace("T"," ")
+		var info:String=date+" UTC | sim "+str(int(item.lifeClock))+"s | "+str(item.mode)
+		var event:String=str(item.eventKind).trim_prefix("creature.")
+		hud_text(font,info,Rect2(rect.position+Vector2(0,rect.size.y-h*2.0),Vector2(rect.size.x,h*0.5)),24,Color.WHITE)
+		hud_text(font,"Camera context: "+(event if not event.is_empty() else "none"),Rect2(rect.position+Vector2(0,rect.size.y-h*1.5),Vector2(rect.size.x,h*0.5)),24,Color.WHITE)
+	var footer:=Rect2(rect.position+Vector2(0,rect.size.y-h),Vector2(rect.size.x,h))
+	var width:float=footer.size.x/3.0
+	var titles:Array[String]=["Previous",str(int(album_browser_page.get("offset",0))+1 if int(album_browser_page.get("total",0))>0 else 0)+"/"+str(album_browser_page.get("total",0))+" Close","Next"]
+	for i in range(3):
+		var cell:=Rect2(footer.position+Vector2(i*width,0),Vector2(width,h))
+		draw_rect(cell.grow(-1.0),Color("#18465a"))
+		hud_text(font,titles[i],cell,30,Color.WHITE)
+
 func observe_touch(point:Vector2) -> bool:
 	if not observe_controls_visible():
 		return false
 	var controls:Dictionary=DisplayContract.observe_controls(Vector2(get_window().size),presentation_orientation)
+	if album_browser_open:
+		var hud:Dictionary=DisplayContract.hud_rects(Vector2(get_window().size),presentation_orientation)
+		if hud.pair.has_point(point) or hud.reset.has_point(point):
+			close_album_browser()
+			return false
+		if controls.has("album") and controls.album.has_point(point):
+			close_album_browser()
+			return true
+		var rect:Rect2=album_panel()
+		if rect.has_point(point) and point.y>=rect.end.y-rect.size.y/6.0:
+			var col:int=clampi(floori((point.x-rect.position.x)/rect.size.x*3.0),0,2)
+			if col==1:
+				close_album_browser()
+			else:
+				album_step(-1 if col==0 else 1)
+		return true
 	for key in controls:
 		if not controls[key].has_point(point):
 			continue
@@ -643,6 +754,7 @@ func observe_touch(point:Vector2) -> bool:
 				if not uid.is_empty():
 					observation.follow(uid)
 			"zoom": set_observation(observation.center,1.0 if observation.zoom>=4.0 else observation.zoom*2.0)
+			"album": toggle_album_browser()
 			"child": toggle_observe_child_filter()
 			"map":
 				observe_map_open=not observe_map_open
@@ -669,12 +781,15 @@ func draw_observe_controls(font:Font) -> void:
 	if not observe_controls_visible():
 		return
 	var controls:Dictionary=DisplayContract.observe_controls(Vector2(get_window().size),presentation_orientation)
-	var labels:Dictionary={"manual":"Manual","auto":"Auto","follow":"Follow","zoom":"Zoom","map":"Map","child":"Kids: ON" if observation.child_filter else "Kids: OFF"}
-	if observe_map_open:
+	var labels:Dictionary={"manual":"Manual","auto":"Auto","follow":"Follow","zoom":"Zoom","map":"Map","child":"Kids: ON" if observation.child_filter else "Kids: OFF","album":"Album"}
+	if album_browser_open:
+		draw_album_browser(font)
+		album_draw_private=true
+	elif observe_map_open:
 		draw_observe_map(font)
 	for key in controls:
 		var rect:Rect2=controls[key]
-		draw_rect(rect,Color("#18465aee") if observation.mode==key or (key=="map" and observe_map_open) or (key=="child" and observation.child_filter) else Color("#102331e8"))
+		draw_rect(rect,Color("#18465aee") if observation.mode==key or (key=="map" and observe_map_open) or (key=="child" and observation.child_filter) or (key=="album" and album_browser_open) else Color("#102331e8"))
 		hud_text(font,str(labels[key]),rect,40,Color.WHITE)
 
 func draw_observe_map(font:Font) -> void:
@@ -824,6 +939,7 @@ func poll_render_suspend() -> void:
 		return
 	render_suspended=next
 	if next:
+		close_album_browser()
 		observation_album.cancel()
 		album_draw_meta.clear()
 		presentation_applied=false
@@ -869,6 +985,8 @@ func album_safe() -> bool:
 	return DisplayServer.get_name()!="headless" and live_capture_safe() and not debug_visible and not territory_visible and not scope_cache.is_empty() and foreground_scope()==scope_cache and live_capture.lease_id.is_empty() and not live_capture.pending and live_capture.worker==null
 
 func _presentation_frame_drawn() -> void:
+	if not album_browser_open and not album_draw_private:
+		album_private_frame=false
 	confirm_observe_frame()
 	if observation_album.pending:
 		observation_album.capture(get_viewport(),album_draw_meta,album_safe() and draw_world==scope_cache)
@@ -914,6 +1032,9 @@ func _exit_tree() -> void:
 		RenderingServer.render_loop_enabled=previous_render_loop
 	live_capture.dispose()
 	observation_album.dispose()
+	if album_browser_worker!=null:
+		album_browser_worker.wait_to_finish()
+		album_browser_worker=null
 	if initialized:
 		if async_sim:
 			finish_async(true)
@@ -997,11 +1118,24 @@ func world_draw_transform(pos:Vector2=Vector2.ZERO,rotation:float=0.0,scale_valu
 func _unhandled_input(event: InputEvent) -> void:
 	if render_suspended or not switch_phase.is_empty():
 		return
+	if album_browser_open and event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode==KEY_ESCAPE or (event.shift_pressed and event.keycode==KEY_F8):
+			close_album_browser()
+		elif event.keycode==KEY_LEFT:
+			album_step(-1)
+		elif event.keycode==KEY_RIGHT:
+			album_step(1)
+		get_viewport().set_input_as_handled()
+		return
 	# Local inspection keys must not wait for or mutate the simulation.
 	if event is InputEventKey and event.pressed and not event.echo and not pairing.get("open",false) and not pairing.get("resetPending",false):
 		# Keep existing debug shortcuts: modified keys are presentation only.
 		if event.shift_pressed:
 			match event.keycode:
+				KEY_F8:
+					if observe_controls_visible():
+						toggle_album_browser()
+					return
 				KEY_F9:
 					if observe_controls_visible():
 						toggle_observe_child_filter()
@@ -1133,6 +1267,7 @@ func _draw() -> void:
 		return
 	if not initialized or render_world==null or render_suspended:
 		return
+	album_draw_private=false
 	draw_world=scope_cache.duplicate(true)
 	observe_drawn_request.clear()
 	if not observe_pending_frame.is_empty():
