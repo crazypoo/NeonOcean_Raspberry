@@ -46,6 +46,7 @@ func start(simulation,scene_engine,world_root:Variant=null,allow_offline:bool=tr
 		failed=true
 		return false
 	if raw.is_empty():
+		sim.life.observe_wall_time=true
 		return true
 	var head:int=int(raw.get("headSnapshotId",raw.get("snapshotId",0)))
 	var candidate=Snapshot.prepare(sim,raw.data)
@@ -97,6 +98,7 @@ func start(simulation,scene_engine,world_root:Variant=null,allow_offline:bool=tr
 	scenes.poll_mode(true)
 	scenes.poll_lifetime()
 	offline_steps=Snapshot.compensate(sim,Time.get_unix_time_from_system()-last_saved,allow_offline and OS.get_environment("NEONOCEAN_OFFLINE_LIFE")=="1" and not OS.has_environment("NEONOCEAN_WORLD_MASTER"))
+	sim.life.observe_wall_time=true
 	return true
 func read_candidate(before:int=0) -> Dictionary:
 	var file_path:=root.path_join("load.json")
