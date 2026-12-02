@@ -1619,7 +1619,8 @@ func tick(dt: float = STEP) -> void:
 					if life.mode!="view":
 						ecology.balance.queue_waste(c,0.22,true,ecology)
 				if life.mode!="view" and not lifecycle_fault:
-					cognition.record(c,"food",p,Cognition.clock_for(self),decision_tick)
+					if cognition.record(c,"food",p,Cognition.clock_for(self),decision_tick):
+						cognition.observe_committed(self,c,live)
 				if elapsed - float(c.last_expression) > 1.5:
 					c.last_expression = elapsed
 					ocean_event.emit({"type":"creature.feeding.success", "id":c.id, "position":p, "text":"gulp" if rng.randf() < 0.5 else "*chomp*"})

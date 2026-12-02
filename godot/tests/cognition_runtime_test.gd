@@ -45,6 +45,18 @@ func _initialize() -> void:
 	check(not restored.restore(state,[adult,young],30.0,0),"future receipt tick rejected")
 	check(restored.restore(null,[adult,young],30.0) and restored.stats().records==0,"legacy empty")
 	check(cognition.strength("b","food",region,400.0)==0.0,"expired memory")
+	var learning=Cog.new()
+	for kind in ["visit","food","danger","team","observed"]:
+		for i in range(3):
+			check(learning.record(adult,kind,point,10.0+float(i)*3.0,i+10),"consolidation "+kind)
+	check(learning.strength("a","food",region,500.0)==0.0,"food does not become stale long-term target")
+	check(learning.strength("a","danger",region,3600.0)>0.0,"repeated danger persists")
+	check(learning.strength("a","observed",region,90000.0)==0.0,"consolidated experience still expires")
+	check(not learning.record(adult,"danger",point,17.0,13),"rapid duplicate reinforcement rejected")
+	check(not learning.record(adult,"danger",point,30.0,11),"older tick rejected")
+	check(learning.record(adult,"danger",point,90000.0,14),"expired memory restarts")
+	check(int(learning.snapshot([adult]).rows.a["danger:"+str(region)].count)==1,"no reinforcement after expiry")
+	check(not Profiles.for_spec({"id":"narwhal","shape":"whale"}).cooperation,"no uniform odontocete tactics")
 	var pressure=Cog.new()
 	var cohort:Array[Dictionary]=[]
 	for i in range(200):

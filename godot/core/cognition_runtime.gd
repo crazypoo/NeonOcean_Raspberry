@@ -12,6 +12,9 @@ const MAX_CANDIDATES:int=5
 const MAX_SOCIAL_OBSERVATIONS:int=16
 const MAX_TICK:int=9007199254740990
 const TTL:float=300.0
+const LONG_TTL:float=86400.0
+const REINFORCEMENT_THRESHOLD:int=3
+const MIN_REINFORCEMENT_GAP:float=2.0
 const KINDS:Array[String]=["visit","food","danger","team","observed"]
 var _memory:Dictionary={}
 var _plans:Dictionary={}
@@ -67,7 +70,7 @@ func begin_tick(sim) -> void:
 				continue
 			var records:Dictionary=_memory[uid]
 			for key in records.keys():
-				if _clock-float(records[key].at)>TTL:
+				if _clock-float(records[key].at)>retention(records[key]):
 					records.erase(key)
 					_record_count-=1
 					_revision+=1
@@ -79,6 +82,19 @@ func begin_tick(sim) -> void:
 
 static func number(v:Variant,lo:float,hi:float) -> bool:
 	return (v is int or v is float) and is_finite(float(v)) and float(v)>=lo and float(v)<=hi
+
+# Consolidated summary remains in the original eight-record budget and
+# schema. Food location is always short-lived; repeated experiences in
+# other categories can persist for up to a simulated day.
+static func retention(row:Dictionary) -> float:
+	if str(row.get("kind",""))!="food" and int(row.get("count",0))>=REINFORCEMENT_THRESHOLD:
+		return LONG_TTL
+	return TTL
+
+static func effective_strength(row:Dictionary,now:float) -> float:
+	if row.is_empty() or now<float(row.at):
+		return 0.0
+	return float(row.strength)*clampf(1.0-(now-float(row.at))/retention(row),0.0,1.0)
 
 static func key_for(kind:String,region:int) -> String:
 	return kind+":"+str(region)
@@ -96,20 +112,22 @@ func record(c:Dictionary,kind:String,p:Vector2,now:float,tick:int) -> bool:
 	var key:String=key_for(kind,region)
 	var records:Dictionary=_memory.get(uid,{})
 	var previous:Dictionary=records.get(key,{})
-	if not previous.is_empty() and (now<float(previous.at) or (tick<=int(previous.tick) and now<=float(previous.at))):
+	if not previous.is_empty() and (tick<int(previous.tick) or now-float(previous.at)<MIN_REINFORCEMENT_GAP):
 		return false
 	if previous.is_empty() and records.size()>=MAX_RECORDS:
 		var oldest:String=""
 		var stamp:float=INF
 		for existing in records:
-			if float(records[existing].at)<stamp or (float(records[existing].at)==stamp and (oldest.is_empty() or str(existing)<oldest)):
+			# Prefer expired/weak short memories over consolidated experience.
+			var priority:float=effective_strength(records[existing],now)*1000.0+minf(1.0,float(records[existing].count)/255.0)
+			if priority<stamp or (priority==stamp and (oldest.is_empty() or str(existing)<oldest)):
 				oldest=str(existing)
-				stamp=float(records[existing].at)
+				stamp=priority
 		records.erase(oldest)
 		_record_count-=1
 	var age_factor:float=0.5 if c.get("stage","")=="juvenile" else 1.0
-	var prior:float=0.0 if previous.is_empty() else float(previous.strength)*clampf(1.0-(now-float(previous.at))/TTL,0.0,1.0)
-	var count:int=mini(255,int(previous.get("count",0))+1)
+	var prior:float=effective_strength(previous,now)
+	var count:int=1 if prior<=0.0 else mini(255,int(previous.get("count",0))+1)
 	records[key]={"kind":kind,"region":region,"at":now,"tick":tick,"count":count,"strength":clampf(prior+0.15*age_factor,0.0,1.0)}
 	if previous.is_empty():
 		_record_count+=1
@@ -120,9 +138,7 @@ func record(c:Dictionary,kind:String,p:Vector2,now:float,tick:int) -> bool:
 func strength(uid:String,kind:String,region:int,now:float) -> float:
 	var records:Dictionary=_memory.get(uid,{})
 	var row:Dictionary=records.get(key_for(kind,region),{})
-	if row.is_empty() or now<float(row.at) or now-float(row.at)>TTL:
-		return 0.0
-	return float(row.strength)*clampf(1.0-(now-float(row.at))/TTL,0.0,1.0)
+	return effective_strength(row,now)
 
 # Read-only stable individual difference, separate from inherited genome.
 static func curiosity(c:Dictionary) -> float:
@@ -131,7 +147,7 @@ static func curiosity(c:Dictionary) -> float:
 # Only offer safe discretionary cruise adjustments. The existing MICRO
 # planner, vital priorities, habitat bounds and native movement fence win.
 func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
-	if not enabled() or not sim.micro_runtime.enabled or not sim.ecology.environment_enabled or sim.life.mode=="view":
+	if not enabled() or not sim.micro_runtime.enabled or not sim.micro_runtime.frame_current(sim) or not sim.ecology.environment_enabled or sim.life.mode=="view":
 		return {}
 	var uid:String=str(c.uuid)
 	if float(c.health)<75.0 or float(c.stress)>35.0 or float(c.energy)<55.0 or float(c.satiety)<65.0 or bool(c.get("resting",false)) or bool(c.get("environment_risk",false)) or bool(c.get("air_risk",false)) or c.get("action","")!="cruise":
@@ -150,6 +166,10 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 		var retained:Dictionary=_plans[uid]
 		var dest:Vector2=retained.position
 		if float(retained.until)>=_clock and dest.y>=band.x and dest.y<=band.y and Micro.reachable(sim.micro_runtime.layout,p,dest,radius):
+			var retained_field:Dictionary=sim.micro_runtime.field(sim,dest)
+			if retained_field.is_empty() or float(retained_field.get("oxygenIndex",0.0))<65.0:
+				_plans.erase(uid)
+				return {}
 			if p.distance_to(dest)<=5.0:
 				record(c,"visit",p,_clock,tick)
 				_plans.erase(uid)
@@ -175,6 +195,7 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 		var risk:float=strength(uid,"danger",region,_clock)
 		var familiar_food:float=strength(uid,"food",region,_clock)
 		var learned:float=strength(uid,"observed",region,_clock)
+		# Prior actual danger/food and individual experience, not group omniscience.
 		var path:Dictionary=Planner.inspect_plan(p.distance_to(point))
 		if path.is_empty():
 			continue
@@ -240,7 +261,7 @@ func restore(raw:Variant,creatures:Array,now:float,max_tick:int=MAX_TICK) -> boo
 # share its species, and be a child or already-familiar group member.
 # No replay, global cultural broadcast or target identity transfer.
 func observe_committed(sim,teacher:Dictionary,live:Dictionary) -> void:
-	if not enabled() or not sim.micro_runtime.enabled or clock_for(sim)-_clock>1.0 or not bool(Profiles.for_spec(teacher.spec).socialLearning) or teacher.get("stage","") not in ["adult","elder"]:
+	if not enabled() or not sim.micro_runtime.enabled or not sim.micro_runtime.frame_current(sim) or clock_for(sim)-_clock>1.0 or not bool(Profiles.for_spec(teacher.spec).socialLearning) or teacher.get("stage","") not in ["adult","elder"]:
 		return
 	var keys:Array=live.keys()
 	if keys.is_empty():
@@ -262,6 +283,22 @@ func observe_committed(sim,teacher:Dictionary,live:Dictionary) -> void:
 
 func supports_team(sim,c:Dictionary) -> bool:
 	return enabled() and sim.micro_runtime.enabled and bool(Profiles.for_spec(c.spec).cooperation)
+
+# Derived group knowledge from existing group membership. No second
+# group graph, no propagation of memories to unobserving individuals.
+func group_knowledge(sim,uid:String,kind:String,region:int) -> Dictionary:
+	var leader:String=str(sim.ecology.social.group_targets.get(uid,uid))
+	var count:int=0
+	var sum:float=0.0
+	for c in sim.creatures:
+		if count>=8:
+			break
+		var member:String=str(c.uuid)
+		if member!=leader and str(sim.ecology.social.group_targets.get(member,""))!=leader:
+			continue
+		count+=1
+		sum+=strength(member,kind,region,clock_for(sim))
+	return {"membersSampled":count,"meanStrength":sum/maxf(1.0,float(count)),"derived":true}
 
 # Existing FoodWeb and combat owner decide whether a hunt is permitted.
 # These deterministic model roles are not a claim of a specific ecotype.

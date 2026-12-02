@@ -140,6 +140,9 @@ func field(sim,p: Vector2) -> Dictionary:
 		_field[key]=value
 	return value
 
+func frame_current(sim) -> bool:
+	return enabled and _valid_frame and _tick==int(sim.decision_tick)
+
 func can_detect(sim,observer: Dictionary,target: Dictionary) -> bool:
 	if not enabled:
 		return true

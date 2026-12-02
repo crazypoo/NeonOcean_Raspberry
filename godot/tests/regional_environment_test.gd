@@ -381,7 +381,7 @@ func _initialize() -> void:
 				check(sim.population_set_policy({"policy":"strict","request":"00000000-0000-4000-8000-000000000005","revision":sim.population_revision}).ok and sim.creatures.size()==count,"strict never removes creatures")
 			if biome.id=="atlantic_reef":
 				sim.ecology.temperature=27.0
-				var candidate:Dictionary={"spec":sim.population_definitions()["clownfish"],"pos":Vector2(640,350),"health":100.0,"satiety":90.0}
+				var candidate:Dictionary={"spec":sim.population_definitions()["clownfish"],"pos":Vector2(640,350),"health":100.0,"satiety":90.0,"stage":"adult","genome":{"size":1.0}}
 				sim.ecology.oxygen=90.0
 				sim.ecology.quality=90.0
 				check(sim.ecology.balance.regional_birth_room(sim,candidate,1)==0,"strict breeding region fence")
@@ -391,6 +391,7 @@ func _initialize() -> void:
 				sim.ecology.balance.stocks.zoo=300.0
 				check(sim.ecology.balance.regional_birth_room(sim,candidate,1)==1,"mixed viable breeding with resources")
 				sim.ecology.balance.stocks.zoo=0.0
+				check(sim.ecology.balance.resource_conflict(candidate.spec,candidate.spec),"shared depleted stock competition")
 				check(sim.ecology.balance.regional_birth_room(sim,candidate,1)==0,"mixed breeding stock scarcity")
 				sim.ecology.balance.stocks.zoo=old_stock
 				sim.habitat_policy="strict"

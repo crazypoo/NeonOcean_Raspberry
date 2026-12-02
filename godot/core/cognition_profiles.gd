@@ -40,13 +40,15 @@ static func for_spec(spec:Dictionary) -> Dictionary:
 	var social_learning:bool=false
 	if mobile and group=="toothed":
 		tier="advanced"
-		cooperation=true
-		social_learning=true
+		# Explicit simulator capability only; echolocation alone is not
+		# evidence of cooperative hunting or teaching in every odontocete.
+		cooperation=sid in ["orca","dolphin","pacific_white_sided_dolphin","indian_ocean_bottlenose","indian_ocean_humpback_dolphin"]
+		social_learning=sid in ["orca","dolphin","pacific_white_sided_dolphin","indian_ocean_bottlenose","indian_ocean_humpback_dolphin","sperm_whale","pilot_whale"]
 	elif mobile and group=="cephalopod" and str(spec.get("shape",""))=="octopus":
 		tier="independent"
 	elif mobile and group=="baleen":
 		tier="social"
-		social_learning=true
+		social_learning=sid=="humpback_whale"
 	elif mobile and (group=="shark" or sid in ["whale_shark","reef_manta_ray","oceanic_manta"]):
 		tier="experience"
 	if group in ["jelly","coral","anemone","worm","bivalve","macroalgae","seagrass","phyto"]:

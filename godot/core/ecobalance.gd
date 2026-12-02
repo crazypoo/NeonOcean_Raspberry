@@ -1507,6 +1507,16 @@ static func stock_options(spec:Dictionary) -> Array:
 			stocks_out.append(key)
 	return stocks_out
 
+# Read-only stock overlap/shortage predicate shared by live competition
+# and snapshot diagnostics. Same 35-unit shortage scale as recruitment.
+func resource_conflict(a:Dictionary,b:Dictionary) -> bool:
+	var left:Array=stock_options(a)
+	var right:Array=stock_options(b)
+	for key in left:
+		if right.has(key) and float(stocks.get(key,0.0))<35.0:
+			return true
+	return false
+
 func supports_recruitment(spec:Dictionary,eco) -> bool:
 	if float(eco.oxygen)<45.0 or float(eco.quality)<50.0:
 		return false
