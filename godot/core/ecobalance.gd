@@ -1332,7 +1332,7 @@ func step(sim,eco) -> void:
 			extinct[sid]=true
 		else:
 			extinct.erase(sid)
-	if boundary_mode(eco)=="open" and (not eco.habitat.active() or eco.habitat.migration_window) and clock-last_migration>=120.0 and sim.life.available(sim)>5 and float(eco.oxygen)>=45.0 and float(eco.quality)>=50.0:
+	if sim.life.mode=="natural" and not sim.lifecycle_fault and boundary_mode(eco)=="open" and (not eco.habitat.active() or eco.habitat.migration_window) and clock-last_migration>=120.0 and sim.life.available(sim)>5 and float(eco.oxygen)>=45.0 and float(eco.quality)>=50.0:
 		last_migration=clock
 		# Build once per migration pass; preserve original candidate order and RNG calls.
 		var sexes_by_species:Dictionary={}

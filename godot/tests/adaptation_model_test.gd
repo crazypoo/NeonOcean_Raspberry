@@ -1390,6 +1390,99 @@ func evolution_capacity_case() -> void:
 	check(gate.passed and sim.graph_consistent() and not sim.lifecycle_fault,"capacity rejection six-pool conservation")
 	print("ADAPTATION_EVOLUTION_CAPACITY "+JSON.stringify({"population":sim.creatures.size(),"quota":quota,"reservations":sim.life.reserved_count(),"residual":gate.residual,"passed":gate.passed}))
 
+# Drive the existing ten-second resource scheduler, not the direct
+# immigration registration API. Follow the actual migrant into a funded
+# descendant using the canonical conception and birth transactions.
+func evolution_migration_case() -> void:
+	var sim=Sim.new()
+	if not sim.setup(941,false):
+		check(false,"migration evolution setup")
+		return
+	sim.world_ready=true
+	sim.life.set_mode("natural")
+	sim.habitat_policy="free"
+	var eco=sim.ecology
+	eco.sync_region(sim)
+	eco.predation_enabled=false
+	eco.temperature=26.0
+	eco.salinity=35.0
+	eco.oxygen=90.0
+	eco.quality=95.0
+	var balance=eco.balance
+	balance.set_flags(4)
+	var spec:Dictionary=sim.bundled_region_specs["neon_fish"]
+	var founder:Dictionary=sim._register_individual(spec,Vector2(500,300),1.0)
+	if founder.is_empty():
+		check(false,"migration founder registration")
+		return
+	var original:Dictionary=founder.genome.duplicate(true)
+	var genetics=sim.life.Genetics
+	check(sim.region_index.sync(sim.creatures) and sim.graph_consistent(),"migration opening graph")
+	for key in balance.individual_stock_options(founder):
+		balance.grow(key,300.0,true)
+	check(sim.regional_available(spec.id) and balance.supports_recruitment(spec,eco),"migration canonical habitat and stock preconditions")
+	var revision:int=sim.population_revision
+	# Twelve genuine resource passes in a closed boundary: no arrivals.
+	for i in range(12):
+		balance.step(sim,eco)
+	check(balance.immigrants==0 and sim.creatures.size()==1 and sim.population_revision==revision,"closed boundary rejects scheduled migration")
+	# Opening the existing boundary permits the already due scheduler pass.
+	balance.set_flags(5)
+	balance.step(sim,eco)
+	check(balance.immigrants==1 and sim.creatures.size()==2 and sim.population_revision==revision+1,"actual scheduled migration commits one arrival")
+	if sim.creatures.size()!=2:
+		return
+	var migrant:Dictionary={}
+	for resident in sim.creatures:
+		if resident.uuid!=founder.uuid:
+			migrant=resident
+	if migrant.is_empty():
+		check(false,"migration identity")
+		return
+	check(migrant.birth_origin=="immigration" and migrant.parents.is_empty() and migrant.generation==0 and genetics.valid_genome(migrant.genome),"actual immigrant inherited-source identity")
+	check(migrant.sex!=founder.sex and sim.life.lineage[migrant.uuid].origin=="immigration","actual immigrant opposite sex and lineage origin")
+	check(genetics.equal_genome(founder.genome,original) and not genetics.equal_genome(migrant.genome,original),"new game trait variation without rewriting founder")
+	var migrant_genome:Dictionary=migrant.genome.duplicate(true)
+	var a:Dictionary=founder if founder.sex=="female" else migrant
+	var b:Dictionary=migrant if founder.sex=="female" else founder
+	for resident in [a,b]:
+		resident.age_seconds=float(sim.life.profile(resident)[1])*1.2
+		resident.stage="adult"
+		resident.cooldown_until=0.0
+		resident.action="cruise"
+		Balance.Vitals.set_value(resident,Balance.Vitals.HEALTH,95.0,sim.vitals_kernel)
+		Balance.Vitals.set_value(resident,Balance.Vitals.SATIETY,95.0,sim.vitals_kernel)
+		Balance.Vitals.set_value(resident,Balance.Vitals.ENERGY,95.0,sim.vitals_kernel)
+		Balance.Vitals.set_value(resident,Balance.Vitals.STRESS,0.0,sim.vitals_kernel)
+		balance.feed(resident,0.5,true,eco)
+	balance.grow("zoo",300.0,true)
+	check(sim.region_index.sync(sim.creatures) and sim.graph_consistent(),"migration parent graph")
+	sim.life.mutation_rate=0.0
+	if not sim.life.start_brood(sim,a,b,1):
+		check(false,"actual migrant parent conception")
+		return
+	var brood:Dictionary=sim.life.broods[0]
+	check(genetics.valid_parent_sources(brood,sim.life.lineage),"migrant parent exact source")
+	if brood.has("remaining_biological"):
+		sim.life.update_brood_field(0,"remaining_biological",1.0)
+	else:
+		sim.life.update_brood_field(0,"due",sim.life.clock)
+	sim.life.step(sim,1.0,1.0)
+	check(sim.life.births==1 and sim.creatures.size()==3 and sim.life.reserved_count()==0,"funded descendant of scheduled migrant")
+	if sim.creatures.size()!=3:
+		return
+	var child:Dictionary=sim.creatures[2]
+	check(child.parents.has(migrant.uuid) and child.parents.has(founder.uuid) and child.generation==1,"committed gene flow through parent link")
+	check(genetics.equal_genome(migrant.genome,migrant_genome) and genetics.equal_genome(founder.genome,original),"gene flow preserves parents")
+	if not child.genome.mutated:
+		for key in genetics.KEYS:
+			check(float(child.genome[key])>=minf(float(original[key]),float(migrant_genome[key])) and float(child.genome[key])<=maxf(float(original[key]),float(migrant_genome[key])),"migrant descendant inherited interval "+key)
+	var report:Dictionary=sim.life.evolution_report(sim)
+	check(report.cohorts["neon_fish:0"].origins.immigration==1 and report.cohorts["neon_fish:1"].birthsWithParents==1,"actual gene-flow cohort accounting")
+	var gate:Dictionary=balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
+	check(gate.passed and sim.graph_consistent() and not sim.lifecycle_fault,"scheduled migration and descendant six-pool conservation")
+	print("ADAPTATION_EVOLUTION_MIGRATION "+JSON.stringify({"scheduledArrivals":balance.immigrants,"descendants":sim.life.births,"residual":gate.residual,"passed":gate.passed,"terminalGestation":true}))
+
 func evolution_distribution_case() -> void:
 	var g=Sim.Life.Genetics
 	var a:Dictionary={"hue":0.0,"size":0.8,"speed":0.8,"boldness":0.2,"mutated":false}
@@ -1439,6 +1532,7 @@ func _initialize() -> void:
 	evolution_distribution_case()
 	evolution_foundation_case()
 	evolution_capacity_case()
+	evolution_migration_case()
 	foundation_contract_case()
 	thermal_owner_audit_case()
 	check(is_equal_approx(Experiment.rhythm_load(0.0,0.0),0.5) and is_zero_approx(Experiment.rhythm_load(43200.0,0.0)),"day and night rhythm")
