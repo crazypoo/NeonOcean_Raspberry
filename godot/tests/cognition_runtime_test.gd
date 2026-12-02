@@ -614,7 +614,7 @@ func parent_guidance_case() -> void:
 	child.parents=[parent.uuid]
 	world.micro_runtime.enabled=true
 	world.micro_runtime.layout=Habitat.geometry({"id":"guide_fixture","decorations":[]})
-	world.micro_runtime._background=Color.WHITE
+	world.micro_runtime._background=Color.BLACK
 	world.ecology.light=1.0
 	world.elapsed=3.0
 	world.decision_tick=30
@@ -642,7 +642,7 @@ func parent_guidance_case() -> void:
 	parent.pos=Vector2(600,300)
 	parent.vel=Vector2.LEFT
 	parent.action="cruise"
-	child.pos=Vector2(520,300)
+	child.pos=Vector2(550,300)
 	child.vel=Vector2.RIGHT
 	child.parents=[parent.uuid]
 	child.stress=5.0
@@ -656,7 +656,7 @@ func parent_guidance_case() -> void:
 	world.micro_runtime.begin_tick(world)
 	world.cognition.begin_tick(world)
 	var selected:Dictionary=world.cognition.guidance_candidate(world,parent,Vector2(0,720),world.micro_runtime.radius(parent),0,31)
-	check(not selected.is_empty(),"parent perceives child before guiding")
+	check(not selected.is_empty(),"parent perceives child before guiding; ready=%s field=%s parent=%s child=%s" % [Cog.guidance_ready(parent,child),world.micro_runtime.field(world,parent.pos),parent.pos,child.pos])
 	if selected.is_empty():
 		return
 	var before_checks:int=world.cognition.stats().socialChecks
@@ -1100,8 +1100,13 @@ func autonomous_parent_teaching_case() -> void:
 	world.ecology.oxygen=100.0
 	world.ecology.light=1.0
 	var spec:Dictionary=world.population_definitions()["orca"]
-	var parent:Dictionary=world._spawn_individual(spec,Vector2(620,300),-1.0)
-	var child:Dictionary=world._spawn_individual(spec,Vector2(565,300),1.0)
+	var parent:Dictionary=world._spawn_individual(spec,Vector2(620,180),-1.0)
+	if parent.is_empty():
+		check(false,"autonomous teaching parent registration")
+		return
+	# Register a real juvenile with lineage and physiological age, rather
+	# than editing the stage of an adult founder (life tick reverses that).
+	var child:Dictionary=world._spawn_individual(spec,Vector2(570,180),1.0,[parent.uuid],{},1)
 	check(not parent.is_empty() and not child.is_empty(),"teaching founders")
 	if parent.is_empty() or child.is_empty():
 		return
@@ -1120,8 +1125,7 @@ func autonomous_parent_teaching_case() -> void:
 	parent.satiety=85.0
 	parent.personality.parental_care=1.0
 	parent.vel=Vector2(-0.1,0)
-	child.stage="juvenile"
-	child.parents=[parent.uuid]
+	check(child.stage=="juvenile" and child.parents.has(parent.uuid),"canonical juvenile registration")
 	child.satiety=100.0
 	child.vel=Vector2(1,0)
 	world.elapsed=3.0
@@ -1135,12 +1139,16 @@ func autonomous_parent_teaching_case() -> void:
 	check(region!=Regions.cell(parent.pos),"remembered region differs from opening")
 	check(world.cognition.record(parent,"food",food_point,0.0,0),"controlled prior experience")
 	var consumed_before:int=world.consumed
+	var max_guides:int=0
+	var max_follow:int=0
 	var supplied:bool=false
 	for frame in range(300):
 		world.tick()
 		if world.lifecycle_fault:
 			break
 		var stats:Dictionary=world.cognition.stats()
+		max_guides=maxi(max_guides,int(stats.parentGuides))
+		max_follow=maxi(max_follow,int(stats.parentFollowSteps))
 		if not supplied and stats.parentGuides>0 and stats.parentFollowSteps>0 and Regions.cell(parent.pos)==region:
 			check(stats.guidedObservations==0 and stats.parentObservations==0,"following did not fabricate learning")
 			# Environmental stimulus only; do not teleport either animal.
@@ -1148,6 +1156,8 @@ func autonomous_parent_teaching_case() -> void:
 			supplied=true
 		if stats.guidedObservations>0:
 			break
+	if not supplied or world.cognition.stats().guidedObservations!=1:
+		print("COGNITION guide diagnostic: ",JSON.stringify({"tick":world.decision_tick,"guides":max_guides,"follows":max_follow,"supplied":supplied,"parentPos":str(parent.pos),"childPos":str(child.pos),"parentStage":parent.stage,"childStage":child.stage,"parentAction":parent.action,"childAction":child.action,"parentEnergy":parent.energy,"parentSatiety":parent.satiety,"parentStress":parent.stress,"childStress":child.stress,"parentAir":parent.air_risk,"childAir":child.air_risk,"parentRisk":parent.environment_risk,"childRisk":child.environment_risk,"plan":world.cognition._plans.get(parent.uuid,{}),"stats":world.cognition.stats()}))
 	check(not world.lifecycle_fault and supplied,"autonomous parent reached remembered region with actual follower")
 	check(parent.pos.distance_to(parent_open)>5.0 and child.pos.distance_to(child_open)>0.01,"both moved through canonical ticks")
 	check(world.consumed==consumed_before+1 and world.cognition.stats().guidedObservations==1,"real food settlement completes one guided observation")
