@@ -131,7 +131,7 @@ func record(c:Dictionary,kind:String,p:Vector2,now:float,tick:int) -> bool:
 	var key:String=key_for(kind,region)
 	var records:Dictionary=_memory.get(uid,{})
 	var previous:Dictionary=records.get(key,{})
-	if not previous.is_empty() and (tick<int(previous.tick) or now-float(previous.at)<MIN_REINFORCEMENT_GAP):
+	if not previous.is_empty() and (tick<=int(previous.tick) or now-float(previous.at)<MIN_REINFORCEMENT_GAP):
 		return false
 	if previous.is_empty() and records.size()>=MAX_RECORDS:
 		var oldest:String=""
@@ -165,6 +165,14 @@ static func curiosity(c:Dictionary) -> float:
 
 # Only offer safe discretionary cruise adjustments. The existing MICRO
 # planner, vital priorities, habitat bounds and native movement fence win.
+# Lightweight models use a direct local candidate, never a general search.
+static func inspection_policy(profile:Dictionary,distance:float) -> Dictionary:
+	if not is_finite(distance) or distance<0.0 or not bool(profile.get("exploration",false)):
+		return {}
+	if profile.get("tier") in ["advanced","independent","social"]:
+		return Planner.inspect_plan(distance)
+	return {"steps":["approach","inspect"],"cost":distance/36.0+0.1,"expanded":0}
+
 func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 	if not enabled() or not sim.micro_runtime.enabled or not sim.micro_runtime.frame_current(sim) or not sim.ecology.environment_enabled or sim.life.mode=="view":
 		return {}
@@ -215,7 +223,7 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 		var familiar_food:float=strength(uid,"food",region,_clock)
 		var learned:float=strength(uid,"observed",region,_clock)
 		# Prior actual danger/food and individual experience, not group omniscience.
-		var path:Dictionary=Planner.inspect_plan(p.distance_to(point))
+		var path:Dictionary=inspection_policy(profile,p.distance_to(point))
 		if path.is_empty():
 			continue
 		_planner_nodes+=int(path.expanded)
@@ -383,6 +391,33 @@ func committed_roles(members:Array,pack:Dictionary,target:String,now:float) -> D
 		_role_motion.erase(uid)
 		_role_commits+=1
 	return counts
+
+# Use the existing UUID relationship graph as individual social memory.
+# A bounded preference, never a new relationship or permission to hunt.
+static func partner_score(edge:Dictionary,energy:float) -> float:
+	return clampf(float(edge.get("affinity",0.0)),-100.0,100.0)*0.5+clampf(float(edge.get("familiarity",0.0)),0.0,100.0)*0.1-clampf(float(edge.get("rivalry",0.0)),0.0,100.0)*0.3+clampf(energy,0.0,100.0)*0.25
+
+static func hunt_ready(c:Dictionary) -> bool:
+	return float(c.get("energy",0.0))>=35.0 and float(c.get("health",0.0))>=55.0 and float(c.get("stress",100.0))<=70.0 and not bool(c.get("resting",false)) and not bool(c.get("environment_risk",false)) and not bool(c.get("air_risk",false)) and not c.get("action","") in ["escape","surface","retreat","combat_retreat","combat_rest","defend","intervene","nursery"]
+
+func hunt_cost(c:Dictionary,target:Dictionary,distance_sq:float,now:float) -> float:
+	if not enabled() or not is_finite(distance_sq) or distance_sq<0.0:
+		return distance_sq
+	var point:Vector2=target.pos
+	if not Micro.in_world(point):
+		return distance_sq
+	var risk:float=strength(str(c.uuid),"danger",Regions.cell(point),now)
+	var reward:float=strength(str(c.uuid),"food",Regions.cell(point),now)
+	# Preference only after current perception and trophic eligibility.
+	return distance_sq*clampf(1.0+0.5*risk-0.15*reward,0.85,1.5)
+
+func invalidate_role(c:Dictionary,assignment:Dictionary) -> void:
+	var uid:String=str(c.uuid)
+	var previous:Dictionary=_role_motion.get(uid,{})
+	if previous.is_empty():
+		return
+	if c.get("action","")!="pursuit" or assignment.is_empty() or assignment.get("role")!=previous.role or assignment.get("target")!=previous.target or assignment.get("leader")!=previous.leader or not hunt_ready(c):
+		_role_motion.erase(uid)
 
 # Existing FoodWeb and combat owner decide whether a hunt is permitted.
 # These deterministic model roles are not a claim of a specific ecotype.

@@ -24,6 +24,16 @@ func _initialize() -> void:
 	check(Planner.inspect_plan(36.0,1).is_empty(),"node exhaustion safe fallback")
 	check(Profiles.for_spec(adult.spec).populationModel=="unspecified","no fabricated orca ecotype")
 	check(not Profiles.for_spec({"id":"octopus","shape":"octopus"}).cooperation,"independent octopus")
+	var light_plan:Dictionary=Cog.inspection_policy(Profiles.for_spec({"id":"neon_fish","shape":"fish"}),36.0)
+	check(not light_plan.is_empty() and light_plan.expanded==0,"ordinary fish bypass GOAP")
+	check(Cog.partner_score({"affinity":50,"familiarity":50,"rivalry":0},70.0)>Cog.partner_score({"affinity":0,"familiarity":0,"rivalry":60},70.0),"UUID relationship preference")
+	var fit:Dictionary={"health":80.0,"energy":70.0,"stress":10.0,"action":"pursuit"}
+	check(Cog.hunt_ready(fit),"eligible team role")
+	fit.energy=20.0
+	check(not Cog.hunt_ready(fit),"fatigue withdraws")
+	fit.energy=70.0
+	fit.action="nursery"
+	check(not Cog.hunt_ready(fit),"nursery outranks hunt")
 	check(Profiles.for_spec(adult.spec).cognitionSources.has("orca"),"cognition source is distinct from sensory evidence")
 	var target:Dictionary={"spec":{"id":"seal","shape":"seal"},"pos":Vector2(550,300),"vel":Vector2.RIGHT}
 	check(Cog.role(0,target)=="attack" and Cog.role(1,target)=="intercept" and Cog.role(2,target)=="drive","distinct role model")
@@ -58,6 +68,7 @@ func _initialize() -> void:
 	check(Profiles.for_spec({"id":"marine_diatoms","shape":"phyto"}).tier=="response_only","non-neural response")
 	check(cognition.record(adult,"food",point,1.0,1),"actual receipt")
 	check(not cognition.record(adult,"food",point,1.0,1),"duplicate receipt")
+	check(not cognition.record(adult,"food",point,4.0,1),"same tick cannot reinforce later")
 	check(cognition.record(young,"food",point,1.0,1),"juvenile receipt")
 	check(cognition.strength("a","food",region,1.0)>cognition.strength("b","food",region,1.0),"age learning factor")
 	for i in range(20):
@@ -78,6 +89,7 @@ func _initialize() -> void:
 			check(learning.record(adult,kind,point,10.0+float(i)*3.0,i+10),"consolidation "+kind)
 	check(learning.strength("a","food",region,500.0)==0.0,"food does not become stale long-term target")
 	check(learning.strength("a","danger",region,3600.0)>0.0,"repeated danger persists")
+	check(learning.hunt_cost(adult,{"pos":point},100.0,3600.0)>100.0,"danger experience raises perceived hunt cost")
 	check(learning.strength("a","observed",region,90000.0)==0.0,"consolidated experience still expires")
 	check(not learning.record(adult,"danger",point,17.0,13),"rapid duplicate reinforcement rejected")
 	check(not learning.record(adult,"danger",point,30.0,11),"older tick rejected")

@@ -559,6 +559,8 @@ func plan_hunts(sim, live: Dictionary) -> void:
 			if not diet.has(other.spec.id) or float(other.health)<=0.0 or not combat.can_target(c,other,live) or not eligible_encounter(c,other) or not sim.micro_runtime.can_detect(sim,c,other):
 				continue
 			var d: float=c.pos.distance_squared_to(other.pos)
+			if sim.micro_runtime.enabled and sim.cognition.enabled():
+				d=sim.cognition.hunt_cost(c,other,d,sim.cognition.clock_for(sim))
 			if d<best:
 				best=d
 				prey=other
@@ -572,12 +574,14 @@ func plan_hunts(sim, live: Dictionary) -> void:
 		if assigned.has(leader.uuid) or not hunt_targets.has(leader.uuid):
 			continue
 		var target: Dictionary = live[hunt_targets[leader.uuid]]
+		if sim.cognition.supports_team(sim,leader) and not sim.cognition.hunt_ready(leader):
+			continue
 		var team: Array[Dictionary] = [leader]
 		for ally in orcas:
 			if ally.uuid==leader.uuid or assigned.has(ally.uuid) or ally.spec.id!=leader.spec.id or not diet_for(ally.spec).has(target.spec.id):
 				continue
 			if ally.pos.distance_to(leader.pos)<210.0 and ally.pos.distance_to(target.pos)<220.0 and eligible_encounter(ally,target) and sim.micro_runtime.can_detect(sim,ally,target):
-				if sim.cognition.supports_team(sim,leader) and (float(ally.energy)<35.0 or float(ally.stress)>70.0 or not sim.micro_runtime.can_detect(sim,ally,leader)):
+				if sim.cognition.supports_team(sim,leader) and (not sim.cognition.hunt_ready(ally) or not sim.micro_runtime.can_detect(sim,ally,leader)):
 					continue
 				team.append(ally)
 		if team.size()<2:
@@ -587,8 +591,8 @@ func plan_hunts(sim, live: Dictionary) -> void:
 			allies.sort_custom(func(a:Dictionary,b:Dictionary)->bool:
 				var ea:Dictionary=social.relationship(leader,a)
 				var eb:Dictionary=social.relationship(leader,b)
-				var sa:float=float(ea.get("affinity",0.0))+float(a.energy)*0.25
-				var sb:float=float(eb.get("affinity",0.0))+float(b.energy)*0.25
+				var sa:float=sim.cognition.partner_score(ea,float(a.energy))
+				var sb:float=sim.cognition.partner_score(eb,float(b.energy))
 				return sa>sb or (sa==sb and str(a.uuid)<str(b.uuid)))
 			team.resize(1)
 			for ally in allies.slice(0,3):
@@ -645,6 +649,8 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 		var prey: Dictionary = live.get(hunt_targets[uid],{})
 		if prey.is_empty() or float(prey.health)<=0.0 or float(predator.health)<=0.0 or not eats(predator,prey) or combat.recovering(predator,clock) or not combat.can_target(predator,prey,live) or not eligible_encounter(predator,prey):
 			continue
+		if pack_targets.get(uid,{}).has("role") and sim.cognition.supports_team(sim,predator) and not sim.cognition.hunt_ready(predator):
+			continue
 		var reach := 22.0+minf(35.0,float(predator.spec.scale)*12.0)
 		if predator.pos.distance_to(prey.pos)>reach or not sim.micro_runtime.allow_contact(predator,prey,reach):
 			continue
@@ -659,6 +665,8 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 		if pack_targets.has(uid):
 			for ally_id in pack_targets:
 				if ally_id!=uid and live.has(ally_id) and float(live[ally_id].health)>0.0 and pack_targets[ally_id].leader==pack_targets[uid].leader and live[ally_id].spec.id==predator.spec.id and eats(live[ally_id],prey) and not hunt_cooldown.has(ally_id) and not combat.recovering(live[ally_id],clock) and hunt_targets.get(ally_id)==prey.uuid and eligible_encounter(live[ally_id],prey) and live[ally_id].pos.distance_to(prey.pos)<reach+30.0 and sim.micro_runtime.allow_contact(live[ally_id],prey,reach+30.0):
+					if pack_targets[ally_id].has("role") and sim.cognition.supports_team(sim,predator) and not sim.cognition.hunt_ready(live[ally_id]):
+						continue
 					members.append(live[ally_id])
 		if combat.is_large_encounter(predator,prey):
 			if combat.requires_pack(predator,prey) and members.size()<2:
@@ -716,8 +724,8 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 				sim.cognition.record(prey,"danger",prey.pos,sim.cognition.clock_for(sim),sim.decision_tick)
 			for member in members:
 				if sim.life.mode!="natural" or (lethal and float(prey.health)<=0.0) or (grazing and FoodWeb.producer(prey.spec)):
-					sim.cognition.record(member,"food",member.pos,sim.cognition.clock_for(sim),sim.decision_tick)
-					sim.cognition.observe_committed(sim,member,live)
+					if sim.cognition.record(member,"food",member.pos,sim.cognition.clock_for(sim),sim.decision_tick):
+						sim.cognition.observe_committed(sim,member,live)
 				if members.size()>1:
 					sim.cognition.record(member,"team",member.pos,sim.cognition.clock_for(sim),sim.decision_tick)
 					if sim.cognition.supports_team(sim,predator) and member.uuid!=predator.uuid:

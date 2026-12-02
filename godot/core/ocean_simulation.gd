@@ -1826,7 +1826,8 @@ func tick(dt: float = STEP) -> void:
 			if not lifecycle_fault:
 				cognition.publish_intent(c,cognitive_goal,opening_position,p,Cognition.clock_for(self),decision_tick)
 				cognition.publish_motion(c,opening_position,p,Cognition.clock_for(self),decision_tick,index)
-			if not lifecycle_fault and not cognitive_role.is_empty():
+			cognition.invalidate_role(c,cognitive_role)
+			if not lifecycle_fault and not cognitive_role.is_empty() and Cognition.hunt_ready(c):
 				cognition.publish_role_motion(c,cognitive_role,opening_position,p,Cognition.clock_for(self))
 		if life.mode!="view" and ecology.environment_enabled:
 			# Deferred view-mode movement credit is not respiratory time.
