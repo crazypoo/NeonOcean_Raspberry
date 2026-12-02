@@ -12,6 +12,50 @@ func check(ok:bool,message:String) -> void:
 	if not ok:
 		failures+=1
 		push_error(message)
+# Regression for the 30 Hz physical Pi failure. Exercise a fractional
+# rate change and JSON restart before the boundary, then continue normally.
+func fractional_clock_case() -> void:
+	var sim=Sim.new()
+	check(sim.setup(43,false),"fractional clock setup")
+	sim.world_ready=true
+	var spec:Dictionary=sim.population_definitions()["blue_whale"]
+	var whale:Dictionary=sim._spawn_individual(spec,Vector2(640,200),1.0)
+	if whale.is_empty():
+		check(false,"fractional clock resident")
+		return
+	sim.life.breeding_enabled=false
+	sim.life.time_scale=1
+	var opening_age:float=float(whale.age_seconds)
+	var opening_companion:float=float(whale.get("companion_seconds",0.0))
+	for i in range(15):
+		sim.life.tick(sim,1.0/30.0)
+	check(sim.life.clock==0.0 and absf(sim.life.accumulator-0.5)<1.0e-12,"half second retained")
+	check(absf(sim.life.age_credit-0.5)<1.0e-12,"opening rate credit")
+	sim.life.time_scale=365
+	for i in range(14):
+		sim.life.tick(sim,1.0/30.0)
+	check(sim.life.clock==0.0 and sim.life.accumulator<1.0,"29 ticks not prematurely settled")
+	var raw:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(sim,Scenes.new()),"",true,true))
+	var resumed=Sim.new()
+	var diagnostic:Dictionary={}
+	if not resumed.setup(43,false) or not Snapshot.restore(resumed,raw,diagnostic):
+		check(false,"29 tick restart "+str(diagnostic.get("reason","")))
+		return
+	resumed.life.tick(resumed,1.0/30.0)
+	check(resumed.life.clock==1.0 and resumed.life.accumulator==0.0 and resumed.life.age_credit==0.0 and resumed.life.reproduction_credit==0.0,"30th tick settles once after restore")
+	check(absf(float(resumed.creatures[0].age_seconds)-opening_age-183.0)<0.001,"fractional rate change preserves age credit")
+	check(absf(float(resumed.creatures[0].companion_seconds)-opening_companion-1.0)<0.000001,"one companion second")
+	var boundary:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(resumed,Scenes.new()),"",true,true))
+	var next=Sim.new()
+	if not next.setup(43,false) or not Snapshot.restore(next,boundary,diagnostic):
+		check(false,"settled clock restart "+str(diagnostic.get("reason","")))
+		return
+	for i in range(90):
+		next.life.tick(next,1.0/30.0)
+	check(next.life.clock==4.0 and next.life.accumulator==0.0,"120 ticks equal four life steps")
+	check(absf(float(next.creatures[0].age_seconds)-opening_age-1278.0)<0.001,"restart preserves accumulated age")
+	check(absf(float(next.creatures[0].companion_seconds)-opening_companion-4.0)<0.000001,"four companion seconds")
+
 func clock_case(rate:int) -> void:
 	var sim=Sim.new()
 	sim.setup(42,false)
@@ -172,6 +216,7 @@ func milk_case() -> void:
 	mom.health=0.0
 	check(balance.nurse(mom,calf)==0.0 and Diet.mother(calf,{"mom":mom}).is_empty(),"dead mother cannot transfer")
 func _initialize() -> void:
+	fractional_clock_case()
 	diet_case()
 	milk_case()
 	audit_diet_case()

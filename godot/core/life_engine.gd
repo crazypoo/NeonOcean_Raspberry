@@ -328,6 +328,11 @@ static func migrate_legacy_age(c: Dictionary) -> void:
 var rng := RandomNumberGenerator.new()
 var clock: float = 0.0
 var accumulator: float = 0.0
+# At 30 Hz a nominal second may sum to 0.9999999999999999.
+# Settle that boundary now, rather than persisting a fraction which Godot's
+# JSON formatter/parser can round to 1.0 even in full-precision mode.
+# This tolerance is only for the live time integrator; restore stays strict.
+const CLOCK_BOUNDARY_EPSILON:float=1.0e-12
 var mode: String = "pet"
 # Ecology/behavior clock stays unscaled; biological age uses this multiplier.
 const MAX_TIME_SCALE := 365
@@ -923,7 +928,9 @@ func tick(sim, dt: float) -> void:
 		age_credit+=portion*float(time_scale)
 		reproduction_credit+=portion*minf(float(time_scale),MAX_REPRODUCTION_SCALE)
 		remaining-=portion
-		if accumulator>=1.0:
+		if accumulator>=1.0-CLOCK_BOUNDARY_EPSILON:
+			# Use only the time actually credited at each rate. Do not mint
+			# an extra biological/reproductive interval to fill rounding error.
 			var biological_seconds:=age_credit
 			var reproductive_seconds:=reproduction_credit
 			accumulator=0.0

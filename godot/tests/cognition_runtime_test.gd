@@ -110,14 +110,18 @@ func _initialize() -> void:
 	check(sim.setup(42),"setup")
 	var scenes=Scenes.new()
 	scenes.start(sim)
+	var opening_clock:float=sim.life.clock
 	for i in range(120):
 		sim.tick()
+		if (i+1)%30==0:
+			check(sim.life.accumulator==0.0 and sim.life.age_credit==0.0 and sim.life.reproduction_credit==0.0,"settled 30Hz boundary "+str(i+1))
+			check(sim.life.clock==opening_clock+float(floori(float(i+1)/30.0)),"exact life step count "+str(i+1))
 	check(sim.cognition.stats().records<=sim.creatures.size()*8 and sim.cognition.stats().decisions<=16,"live budget")
 	# Use the same full-precision serializer as persistence.gd. A value
 	# immediately below 1.0 must not round into an invalid partial clock.
 	var captured:Dictionary=Snapshot.capture(sim,scenes)
 	var raw:Dictionary=JSON.parse_string(JSON.stringify(captured,"",true,true))
-	check(float(raw.life.accumulator)==float(captured.life.accumulator),"production serializer preserves fractional clock")
+	check(raw.life.accumulator==0.0 and captured.life.accumulator==0.0,"production serializer preserves settled clock")
 	var copy=Sim.new()
 	var diagnostic:Dictionary={}
 	check(copy.setup(42,false),"restore target setup")
@@ -126,6 +130,10 @@ func _initialize() -> void:
 	if restored_live:
 		check(copy.cognition.snapshot(copy.creatures)==sim.cognition.snapshot(sim.creatures),"persisted owner")
 		var before:Dictionary=copy.cognition.snapshot(copy.creatures)
+		var invalid_clock:Dictionary=raw.duplicate(true)
+		invalid_clock.life.accumulator=1.0
+		check(not Snapshot.restore(copy,invalid_clock,diagnostic) and diagnostic.get("reason")=="life_clock_12","strict restore rejects uncommitted whole second")
+		check(copy.cognition.snapshot(copy.creatures)==before,"invalid clock cannot overwrite live world")
 		var bad:Dictionary=raw.duplicate(true)
 		bad.cognition.rows["unknown"]={}
 		check(not Snapshot.restore(copy,bad,diagnostic) and str(diagnostic.get("reason","")).begins_with("cognition_"),"precise rejection at cognition boundary")
