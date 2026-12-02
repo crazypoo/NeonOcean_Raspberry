@@ -18,6 +18,9 @@ const MIN_REINFORCEMENT_GAP:float=2.0
 const KINDS:Array[String]=["visit","food","danger","team","observed"]
 var _memory:Dictionary={}
 var _plans:Dictionary={}
+var _role_motion:Dictionary={}
+var _scene_epoch:int=-1
+var _role_commits:int=0
 var _tick:int=0
 var _clock:float=0.0
 var _remaining:int=MAX_DECISIONS
@@ -34,6 +37,9 @@ func enabled() -> bool:
 func clear() -> void:
 	_memory.clear()
 	_plans.clear()
+	_role_motion.clear()
+	_scene_epoch=-1
+	_role_commits=0
 	_tick=0
 	_clock=0.0
 	_revision=0
@@ -55,8 +61,14 @@ func begin_tick(sim) -> void:
 	_fallbacks=0
 	_social_remaining=MAX_SOCIAL_OBSERVATIONS
 	_planner_nodes=0
+	var epoch:int=sim.micro_runtime.scene_epoch()
+	if epoch!=_scene_epoch:
+		_plans.clear()
+		_role_motion.clear()
+		_scene_epoch=epoch
 	if not enabled():
 		_plans.clear()
+		_role_motion.clear()
 		return
 	if _tick%30==0:
 		var live:Dictionary={}
@@ -79,6 +91,9 @@ func begin_tick(sim) -> void:
 		for uid in _plans.keys():
 			if not live.has(uid) or float(_plans[uid].until)<_clock:
 				_plans.erase(uid)
+		for uid in _role_motion.keys():
+			if not live.has(uid) or _clock-float(_role_motion[uid].at)>1.0:
+				_role_motion.erase(uid)
 
 static func number(v:Variant,lo:float,hi:float) -> bool:
 	return (v is int or v is float) and is_finite(float(v)) and float(v)>=lo and float(v)<=hi
@@ -300,6 +315,36 @@ func group_knowledge(sim,uid:String,kind:String,region:int) -> Dictionary:
 		sum+=strength(member,kind,region,clock_for(sim))
 	return {"membersSampled":count,"meanStrength":sum/maxf(1.0,float(count)),"derived":true}
 
+# Evidence of committed movement, not of an unexecuted assignment.
+func publish_role_motion(c:Dictionary,assignment:Dictionary,opening:Vector2,closing:Vector2,now:float) -> bool:
+	if not enabled() or assignment.is_empty() or c.get("action","")!="pursuit":
+		return false
+	var uid:String=str(c.uuid)
+	var target:Variant=assignment.get("position")
+	if uid.is_empty() or not target is Vector2 or not target.is_finite() or not opening.is_finite() or not closing.is_finite() or not number(now,0.0,1.0e12):
+		return false
+	if str(assignment.get("role","")) not in ["attack","drive","intercept"] or str(assignment.get("target","")).is_empty() or str(assignment.get("leader","")).is_empty():
+		return false
+	if opening.distance_to(target)-closing.distance_to(target)<=0.01:
+		return false
+	if not _role_motion.has(uid) and _role_motion.size()>=MAX_RESIDENTS:
+		return false
+	_role_motion[uid]={"role":assignment.role,"target":assignment.target,"leader":assignment.leader,"at":now}
+	return true
+
+func committed_roles(members:Array,pack:Dictionary,target:String,now:float) -> Dictionary:
+	var counts:Dictionary={"attack":0,"drive":0,"intercept":0}
+	for member in members:
+		var uid:String=str(member.uuid)
+		var observed:Dictionary=_role_motion.get(uid,{})
+		var planned:Dictionary=pack.get(uid,{})
+		if observed.is_empty() or planned.is_empty() or observed.target!=target or observed.leader!=planned.get("leader","") or observed.role!=planned.get("role","") or now<float(observed.at) or now-float(observed.at)>1.0:
+			continue
+		counts[observed.role]=int(counts[observed.role])+1
+		_role_motion.erase(uid)
+		_role_commits+=1
+	return counts
+
 # Existing FoodWeb and combat owner decide whether a hunt is permitted.
 # These deterministic model roles are not a claim of a specific ecotype.
 static func role(index:int,target:Dictionary) -> String:
@@ -330,4 +375,4 @@ func summary(c:Dictionary) -> Dictionary:
 	return {"version":1,"tier":profile.tier,"evidence":"game_approximation","enabled":enabled(),"recordCount":int(_memory.get(str(c.uuid),{}).size())}
 
 func stats() -> Dictionary:
-	return {"enabled":enabled(),"residents":_memory.size(),"records":_record_count,"recordLimit":MAX_RESIDENTS*MAX_RECORDS,"decisions":_evaluated,"decisionLimit":MAX_DECISIONS,"fallbacks":_fallbacks,"plans":_plans.size(),"plannerNodes":_planner_nodes,"plannerNodeLimit":MAX_DECISIONS*MAX_CANDIDATES*Planner.MAX_NODES,"socialChecks":MAX_SOCIAL_OBSERVATIONS-_social_remaining,"socialCheckLimit":MAX_SOCIAL_OBSERVATIONS,"revision":_revision}
+	return {"enabled":enabled(),"residents":_memory.size(),"records":_record_count,"recordLimit":MAX_RESIDENTS*MAX_RECORDS,"decisions":_evaluated,"decisionLimit":MAX_DECISIONS,"fallbacks":_fallbacks,"plans":_plans.size(),"plannerNodes":_planner_nodes,"plannerNodeLimit":MAX_DECISIONS*MAX_CANDIDATES*Planner.MAX_NODES,"socialChecks":MAX_SOCIAL_OBSERVATIONS-_social_remaining,"socialCheckLimit":MAX_SOCIAL_OBSERVATIONS,"roleMotionReceipts":_role_motion.size(),"committedRoleReceipts":_role_commits,"revision":_revision}

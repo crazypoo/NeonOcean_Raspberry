@@ -140,6 +140,9 @@ func field(sim,p: Vector2) -> Dictionary:
 		_field[key]=value
 	return value
 
+func scene_epoch() -> int:
+	return _epoch
+
 func frame_current(sim) -> bool:
 	return enabled and _valid_frame and _tick==int(sim.decision_tick)
 

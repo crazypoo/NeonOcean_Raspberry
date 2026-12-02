@@ -28,6 +28,19 @@ func _initialize() -> void:
 	var target:Dictionary={"spec":{"id":"seal","shape":"seal"},"pos":Vector2(550,300),"vel":Vector2.RIGHT}
 	check(Cog.role(0,target)=="attack" and Cog.role(1,target)=="intercept" and Cog.role(2,target)=="drive","distinct role model")
 	check(Cog.role_position(adult,target,"drive",22.0)!=Cog.role_position(adult,target,"intercept",22.0),"role-specific steering")
+	var mover:Dictionary=adult.duplicate(true)
+	mover.action="pursuit"
+	var assignment:Dictionary={"role":"drive","leader":"b","target":"prey","position":Vector2(550,300)}
+	var pack:Dictionary={"a":{"role":"drive","leader":"b"}}
+	check(not cognition.publish_role_motion(mover,assignment,point,point,1.0),"blocked motion not a role receipt")
+	check(cognition.publish_role_motion(mover,assignment,point,point+Vector2(5,0),1.0),"committed role movement")
+	check(cognition.committed_roles([mover],pack,"other",1.0).drive==0,"different prey cannot reuse role")
+	check(cognition.committed_roles([mover],pack,"prey",1.0).drive==1,"matched actual role contribution")
+	check(cognition.committed_roles([mover],pack,"prey",1.0).drive==0,"role receipt consumed once")
+	var all_specs:Array=JSON.parse_string(FileAccess.get_file_as_string("res://data/species.json"))
+	for spec in all_specs:
+		var cfg:Dictionary=Profiles.for_spec(spec)
+		check(cfg.version==1 and cfg.evidence=="game_approximation" and cfg.speciesId==spec.id,"versioned catalogue cognitive policy "+str(spec.id))
 	check(Profiles.for_spec({"id":"marine_diatoms","shape":"phyto"}).tier=="response_only","non-neural response")
 	check(cognition.record(adult,"food",point,1.0,1),"actual receipt")
 	check(not cognition.record(adult,"food",point,1.0,1),"duplicate receipt")

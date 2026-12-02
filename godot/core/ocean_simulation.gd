@@ -1498,6 +1498,7 @@ func tick(dt: float = STEP) -> void:
 		var behavior_started:=Time.get_ticks_usec()
 		var desired: Vector2=native_desired[index] if native_desired.size()==n and not Behavior.special_motion(spec) else Behavior.desired(c,elapsed)
 		var cached_goal: Dictionary={}
+		var cognitive_role:Dictionary={}
 		var goal_checked:=false
 		c.action = "cruise"
 		if anchored:
@@ -1525,6 +1526,7 @@ func tick(dt: float = STEP) -> void:
 						var role_target:Vector2=cognition.role_position(c,observed_target,str(assignment.role),float(assignment.flank))
 						if micro_runtime.allow_motion(p,role_target,c):
 							pursuit_position=role_target
+							cognitive_role={"role":assignment.role,"leader":assignment.leader,"target":observed_target.uuid,"position":role_target}
 				desired=(pursuit_position-p).normalized()*speed*1.3
 				c.action="pursuit"
 			elif shape!="orca":
@@ -1821,6 +1823,8 @@ func tick(dt: float = STEP) -> void:
 		micro_runtime.publish_motion(c,p)
 		if life.mode!="view":
 			cognition.publish_motion(c,opening_position,p,Cognition.clock_for(self),decision_tick,index)
+			if not lifecycle_fault and not cognitive_role.is_empty():
+				cognition.publish_role_motion(c,cognitive_role,opening_position,p,Cognition.clock_for(self))
 		if life.mode!="view" and ecology.environment_enabled:
 			# Deferred view-mode movement credit is not respiratory time.
 			var physiology_dt:float=dt if scale_lod_enabled else local_dt

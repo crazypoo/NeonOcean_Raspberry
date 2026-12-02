@@ -696,7 +696,7 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 		captures+=1
 		if combat.is_large_encounter(predator,prey):
 			combat.record_strike(sim,predator,prey,members.size(),clock)
-		sim.life.emit(sim,"creature.eco.capture",predator,"Team!" if members.size()>1 else "Chomp!",{"target":prey.uuid,"cooperative":members.size()>1,"predatorSpecies":predator.spec.id,"preySpecies":prey.spec.id,"edgeKind":FoodWeb.edge_kind(predator.spec,prey.spec)})
+
 		sim.life.emit(sim,"creature.eco.injury",prey,"Ouch!")
 		if lethal and float(prey.health)<=0.0:
 			if atomic_capture or sim.life.record_death(sim,prey,"predation",captured_mass):
@@ -708,6 +708,10 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 		# Experience is emitted only after the existing capture/health path
 		# has completed. It never initiates resource or relationship writes.
 		if not sim.lifecycle_fault:
+			var extra:Dictionary={"target":prey.uuid,"cooperative":members.size()>1,"predatorSpecies":predator.spec.id,"preySpecies":prey.spec.id,"edgeKind":FoodWeb.edge_kind(predator.spec,prey.spec)}
+			if sim.cognition.supports_team(sim,predator) and members.size()>1:
+				extra["cognitionRoles"]=sim.cognition.committed_roles(members,pack_targets,str(prey.uuid),sim.cognition.clock_for(sim))
+			sim.life.emit(sim,"creature.eco.capture",predator,"Team!" if members.size()>1 else "Chomp!",extra)
 			if float(prey.health)>0.0:
 				sim.cognition.record(prey,"danger",prey.pos,sim.cognition.clock_for(sim),sim.decision_tick)
 			for member in members:
