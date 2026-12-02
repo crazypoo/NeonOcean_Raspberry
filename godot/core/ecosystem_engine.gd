@@ -582,7 +582,7 @@ func plan_hunts(sim, live: Dictionary) -> void:
 				continue
 			if ally.pos.distance_to(leader.pos)<210.0 and ally.pos.distance_to(target.pos)<220.0 and eligible_encounter(ally,target) and sim.micro_runtime.can_detect(sim,ally,target):
 				if sim.cognition.supports_team(sim,leader):
-					if not sim.micro_runtime.can_detect(sim,ally,leader):
+					if not combat.can_target(ally,target,live) or not sim.micro_runtime.can_detect(sim,ally,leader):
 						continue
 					var now:float=sim.cognition.clock_for(sim)
 					var invitation_cost:float=sim.cognition.hunt_cost(ally,target,ally.pos.distance_squared_to(target.pos),now)
