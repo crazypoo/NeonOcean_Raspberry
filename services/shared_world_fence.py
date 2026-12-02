@@ -77,3 +77,47 @@ def cancel(store,txid):
             raise ValueError("shared maintenance digest changed; retain fence")
         store.db.execute("DELETE FROM metadata WHERE key=?",(KEY,))
     return True
+
+
+def maintenance_epoch(scope,owner):
+    """Separate offline maintenance epoch; never reuse a render-session nonce."""
+    from .shared_contract import hex64
+    from .shared_transaction import canonical
+    if not hex64(owner) or not isinstance(scope,dict) or set(scope)!={"worldId","worldEpoch"} or not isinstance(scope["worldId"],str) or type(scope["worldEpoch"]) is not int or scope["worldEpoch"]<0:
+        raise ValueError("shared maintenance scope")
+    return hashlib.sha256(b"NeonOcean-Maintenance-V1\n"+canonical({"scope":scope,"owner":owner})).hexdigest()
+
+def with_stopped_active(master,operation):
+    """Offline local owner API. Both existing locks are held during operation.
+    Never use this callback from the network or an active engine.
+    """
+    import fcntl
+    import os
+    from pathlib import Path
+    from .worlds import Worlds
+    from .world_store import WorldStore
+    root=Path(master)
+    release=os.getenv("NEONOCEAN_RELEASE_ROOT")
+    if release and (Path(release)/"trial.json").exists(): raise ValueError("shared maintenance forbidden during software trial")
+    if not (root/"world.sqlite3").exists() and not (root/"worlds-v1.json").exists():
+        raise ValueError("shared maintenance requires existing world master")
+    with (root/"supervisor.lock").open("a") as master_lock:
+        fcntl.flock(master_lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        worlds=Worlds(root)
+        with worlds.locked():
+            if worlds.transitioning(): raise ValueError("shared world transitioning")
+            scope=worlds.context()
+            world=worlds.world_root(scope["worldId"])
+            if not (world/"world.sqlite3").is_file(): raise ValueError("shared world missing")
+            with (world/"engine.lock").open("a") as engine_lock:
+                fcntl.flock(engine_lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                store=WorldStore(world)
+                try: return operation(store,scope)
+                finally: store.close()
+
+def reserve_active(master,intent,manifest,prepare,pins,local_owner):
+    return with_stopped_active(master,lambda store,scope:reserve(
+        store,intent,manifest,prepare,pins,local_owner,maintenance_epoch(scope,local_owner)))
+
+def cancel_active(master,txid):
+    return with_stopped_active(master,lambda store,scope:cancel(store,txid))
