@@ -32,6 +32,12 @@ func _initialize() -> void:
 	var stored:Variant=JSON.parse_string(FileAccess.get_file_as_string(path.path_join("metadata.json")))
 	check(stored is Dictionary and stored.get("entryId")==id and stored.get("cameraTargetUUID")=="fixture" and stored.get("scope",{}).get("worldEpoch")==2 and stored.get("lifeClock")==20.0,"frame association")
 	var scope:Dictionary=meta.scope
+	# JSON numbers decode as floats in Godot 4.3. Retain exact world identity
+	# without rejecting equivalent integral epoch values or accepting coercion.
+	check(Album.scope_matches(JSON.parse_string(JSON.stringify(scope)),scope),"JSON round-trip world scope")
+	check(Album.scope_matches({"worldId":"legacy","worldEpoch":2.0},scope),"integral float epoch matches")
+	for invalid_scope in [{"worldId":"legacy","worldEpoch":2.5},{"worldId":"legacy","worldEpoch":"2"},{"worldId":"legacy","worldEpoch":true},{"worldId":"legacy","worldEpoch":3},{"worldId":"other","worldEpoch":2},{"worldId":"legacy","worldEpoch":2,"extra":1},{"worldId":"legacy"},{"worldId":"legacy","worldEpoch":INF}]:
+		check(not Album.scope_matches(invalid_scope,scope),"reject invalid or foreign scope")
 	var later:Dictionary=meta.duplicate(true)
 	later.capturedAt=200.0
 	later.directorEventKind="creature.life.birth"
