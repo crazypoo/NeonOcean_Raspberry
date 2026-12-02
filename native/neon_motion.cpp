@@ -622,6 +622,7 @@ public:
         }
         if(!lineage.has(id)||!graph_event_valid(events,event,id,int64_t(graph.get("sequence",-1)),false)||String(event.get("type",String()))!="creature.life.death")return out;
         Dictionary previous=lineage[id];
+        if(!preserved_genome(previous,patch))return out;
         if(previous.get("death_at",Variant()).get_type()!=Variant::NIL||patch.get("death_at",Variant()).get_type()==Variant::NIL||String(patch.get("uuid",String()))!=id)return out;
         Dictionary closed=patch.duplicate(true);
         Vector2 pos=graph.get("pos",Vector2());
@@ -1027,6 +1028,93 @@ public:
         state_owner.journal.mark(neon::WorldJournal::Graph,domain=="pairs"?4u:(index>=0?12u:8u));
         return true;
     }
+    // A previously registered valid genotype is immutable even through
+    // the generic graph writer. Normal lineage metadata, death settlement,
+    // child-link append and archive removal retain their existing routes.
+    static bool preserved_genome(const Dictionary &old_row,const Variant &replacement){
+        if(!hereditary_genome(old_row.get("genome",Variant())))return true;
+        if(replacement.get_type()!=Variant::DICTIONARY)return false;
+        Dictionary next=replacement;
+        return hereditary_equal(old_row["genome"],next.get("genome",Variant()));
+    }
+    bool hereditary_graph_write(const String &domain,const Variant &canonical,int op,const Variant &key,const Variant &value){
+        if(domain=="lineage"&&canonical.get_type()==Variant::DICTIONARY){
+            Dictionary row=canonical;
+            Dictionary lineage=graph_roots["lineage"];
+            if(UtilityFunctions::is_same(row,lineage)){
+                if(op==0&&lineage.has(key)&&Variant(lineage[key]).get_type()==Variant::DICTIONARY)
+                    return preserved_genome(Dictionary(lineage[key]),value);
+                if(op==6&&value.get_type()==Variant::DICTIONARY){
+                    Dictionary changes=value;Array keys=changes.keys();
+                    for(int i=0;i<keys.size();++i){
+                        Variant k=keys[i];
+                        if(lineage.has(k)&&Variant(lineage[k]).get_type()==Variant::DICTIONARY&&!preserved_genome(Dictionary(lineage[k]),changes[k]))return false;
+                    }
+                }
+                return true;
+            }
+            if(hereditary_genome(canonical))return false;
+            if(hereditary_genome(row.get("genome",Variant()))){
+                if(op==7)return false;
+                if((op==0||op==1)&&key==String("genome"))
+                    return op==0&&hereditary_equal(row["genome"],value);
+                if(op==6&&value.get_type()==Variant::DICTIONARY){
+                    Dictionary changes=value;
+                    if(changes.has("genome")&&!hereditary_equal(row["genome"],changes["genome"]))return false;
+                }
+            }
+        }
+        if(domain=="broods"){
+            Dictionary lineage=graph_roots["lineage"];
+            if(canonical.get_type()==Variant::ARRAY){
+                Array root=graph_roots["broods"];
+                if(UtilityFunctions::is_same(canonical,root)){
+                    if(op==2&&value.get_type()==Variant::DICTIONARY&&!hereditary_sources(Dictionary(value),lineage))return false;
+                    if(op==5&&value.get_type()==Variant::ARRAY){
+                        Array proposed=value;
+                        // Existing pending reservations may be carried forward.
+                        // New versioned payloads must prove their sources.
+                        Array views=graph_views["broods"];
+                        for(int i=0;i<proposed.size();++i){
+                            Variant item=proposed[i];
+                            bool existing=false;
+                            for(int j=0;j<views.size();++j)if(UtilityFunctions::is_same(views[j],item)){existing=true;break;}
+                            if(!existing&&item.get_type()==Variant::DICTIONARY&&!hereditary_sources(Dictionary(item),lineage))return false;
+                        }
+                    }
+                    return true;
+                }
+            }
+            // No direct edit of a conception-time genome, generation,
+            // parents or species payload. Countdown/position/carrier and
+            // reservation accounting still use the existing graph writer.
+            if(canonical.get_type()==Variant::DICTIONARY){
+                Dictionary row=canonical;
+                if(row.has("geneticsVersion")){
+                    if(op==7)return false;
+                    for(auto k:{"geneticsVersion","genome_a","genome_b","generation","parents","spec"}){
+                        if((op==0||op==1)&&key==String(k))return false;
+                        if(op==6&&value.get_type()==Variant::DICTIONARY&&Dictionary(value).has(k))return false;
+                    }
+                    return true;
+                }
+                if(hereditary_genome(canonical))return false;
+            }
+            // Refuse nested writes into a versioned source payload, even
+            // through a retained writable compatibility handle.
+            Array broods=graph_roots["broods"];
+            for(int i=0;i<broods.size();++i){
+                if(Variant(broods[i]).get_type()!=Variant::DICTIONARY)continue;
+                Dictionary row=broods[i];
+                if(!row.has("geneticsVersion"))continue;
+                for(auto k:{"genome_a","genome_b","parents","spec"}){
+                    Variant source=row.get(k,Variant()),found;
+                    if(graph_target(source,source,canonical,found))return false;
+                }
+            }
+        }
+        return true;
+    }
     bool graph_mutate(const String &domain,const Variant &container,int operation,const Variant &key,const Variant &value){
         const int slot=graph_domain(domain);Variant canonical;
         // A public immutable snapshot is never an authorized writer handle.
@@ -1035,6 +1123,7 @@ public:
         if(container.get_type()==Variant::ARRAY&&Array(container).is_read_only())return false;
         if(graph_ready&&graph_roots.has("bed")&&domain=="ventReagents")return false;
         if(!graph_ready||graph_fault||slot<0||!graph_roots.has(domain)||!graph_target(graph_views[domain],graph_roots[domain],container,canonical)){if(graph_ready)graph_fault=true;return false;}
+        if(!hereditary_graph_write(domain,canonical,operation,key,value))return false;
         if(domain=="pairs"||domain=="broods"){
             Array pairs=graph_roots["pairs"],broods=graph_roots["broods"];
             const auto total=reservation_total(pairs,broods);

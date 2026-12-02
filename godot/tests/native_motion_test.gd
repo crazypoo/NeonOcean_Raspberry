@@ -555,6 +555,10 @@ func lifecycle_resource_case() -> bool:
 	if sim.graph_kernel.scale_reserve("broods",forged,{}) or sim.graph_kernel.graph_checkpoint()!=native_before or balance.state()!=material_before or sim.life.reserved_count()!=0 or not sim.graph_consistent():
 		push_error("native hereditary reservation accepted conflicting parent")
 		return false
+	# Generic graph writers must not bypass the dedicated reservation gate.
+	if sim.graph_kernel.graph_mutate("broods",sim.life._broods,2,null,forged) or sim.graph_kernel.graph_checkpoint()!=native_before:
+		push_error("generic graph append accepted forged parent genome")
+		return false
 	if not sim.graph_kernel.scale_reserve("broods",reservation,{}):
 		push_error("native hereditary reservation refused valid sources")
 		return false
@@ -564,6 +568,20 @@ func lifecycle_resource_case() -> bool:
 		if int(sim.life.broods[-1].count)!=1 or not sim.graph_consistent():
 			return false
 		reservation=sim.life._broods[-1]
+	var private_before:Dictionary=sim.graph_kernel.graph_checkpoint()
+	var forged_genome:Dictionary=forged.genome_a
+	var actual_row:Dictionary=sim.life._lineage[a.uuid]
+	var forged_row:Dictionary=actual_row.duplicate(true)
+	forged_row.genome=forged_genome
+	if sim.graph_kernel.graph_mutate("lineage",actual_row,0,"genome",forged_genome) or sim.graph_kernel.graph_mutate("lineage",actual_row.genome,0,"speed",forged_genome.speed) or sim.graph_kernel.graph_mutate("lineage",sim.life._lineage,0,a.uuid,forged_row):
+		push_error("generic lineage writer accepted genetic overwrite")
+		return false
+	if sim.graph_kernel.graph_mutate("broods",reservation,0,"genome_a",forged_genome) or sim.graph_kernel.graph_mutate("broods",reservation,1,"geneticsVersion",null) or sim.graph_kernel.graph_mutate("broods",reservation.parents,7,null,null):
+		push_error("generic brood writer accepted hereditary source edit")
+		return false
+	if sim.graph_kernel.graph_checkpoint()!=private_before or not sim.graph_consistent() or balance.state()!=material_before:
+		push_error("refused genetic overwrite altered owner or material")
+		return false
 	var inherited:Dictionary=sim.life.inherit(reservation.genome_a,reservation.genome_b,spec)
 	var child:Dictionary=sim.spawn_child(spec,a.pos,parents,inherited,1,"Hello!",reservation)
 	if child.is_empty() or int(reservation.count)!=0:

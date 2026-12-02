@@ -73,3 +73,7 @@ Restored full gestation now passed all three focused backends after the Native g
 ## Batch 38
 
 The second complete gestation and resource/age-death fixtures passed focused tests on all three backends. Move versioned brood provenance validation into Native-private reservation and birth transaction gates, validating finite bounded trait values and exact parent sources against authoritative lineage, integral generation/version and child species/genome before any numeric settlement. Keep legacy unversioned admission; this does not yet migrate all resident numerical ownership or every generic graph writer. A direct forged-source regression awaits execution. The science dossier now extends to selection and inheritance; independent review remains open.
+
+## Batch 39
+
+Raw dual-architecture evidence confirms the two complete gestations and age-death settlement, final material residual 9.84982762020081e-10 in each run. Extend Native genetic admission beyond dedicated reservation and birth to generic graph writes: existing valid lineage genome cannot be overwritten through direct field, nested genome, whole-row or merge commands; native death patch must preserve it. Versioned conception sources reject generic direct/nested mutations and forged new reservations, while operational countdown and carrier metadata retain the existing routes. Direct negative tests await execution. This is a targeted hereditary ownership fence, not a complete Native resident numerical rewrite or a guarantee of all internal graph paths. No independent approval.
