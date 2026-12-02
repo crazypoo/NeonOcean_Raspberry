@@ -89,7 +89,7 @@ func group_goal(c:Dictionary,live:Dictionary) -> Dictionary:
 static func key(a: String, b: String) -> String:
 	return a+"|"+b if a<b else b+"|"+a
 
-func observe(a: Dictionary, b: Dictionary, kind: String, now: float, winner: String = "") -> void:
+func observe(a: Dictionary, b: Dictionary, kind: String, now: float, winner: String = "", committed_repair:bool=false) -> void:
 	if a.uuid == b.uuid:
 		return
 	var k := key(a.uuid,b.uuid)
@@ -104,19 +104,32 @@ func observe(a: Dictionary, b: Dictionary, kind: String, now: float, winner: Str
 			Graph.erase(graph_kernel,"social",_relations,oldest)
 		Graph.put(graph_kernel,"social",_relations,k,{"a":a.uuid,"b":b.uuid,"familiarity":0.0,"affinity":0.0,"rivalry":0.0,"dominant":"","last_seen":now,"interactions":0,"kind":kind})
 	var edge: Dictionary = _relations[k].duplicate()
+	# Only a committed cooperative interaction can accelerate recovery from
+	# previous conflict. Ordinary proximity/schooling keeps its original rate.
+	var repair:bool=committed_repair and kind=="cooperate" and a.spec.id==b.spec.id and float(edge.rivalry)>0.0 and now>float(edge.last_seen)
 	edge.last_seen = now
 	edge.kind = kind
 	edge.interactions += 1
 	edge.familiarity = minf(100.0,float(edge.familiarity)+1.5)
 	if kind in ["cooperate","symbiosis","family","partner","school"]:
 		edge.affinity = minf(100.0,float(edge.affinity)+2.0)
-		edge.rivalry = maxf(0.0,float(edge.rivalry)-0.5)
+		edge.rivalry = maxf(0.0,float(edge.rivalry)-(2.0 if repair else 0.5))
 	elif kind in ["rival","predator"]:
 		edge.affinity = maxf(-100.0,float(edge.affinity)-8.0)
 		edge.rivalry = minf(100.0,float(edge.rivalry)+10.0)
 	if not winner.is_empty():
 		edge.dominant = winner
 	Graph.put(graph_kernel,"social",_relations,k,edge)
+
+# The caller must hold evidence of a completed reciprocal interaction.
+# Keep the existing persisted edge shape and canonical graph writer.
+func observe_committed_cooperation(a:Dictionary,b:Dictionary,now:float) -> void:
+	if not is_finite(now) or now<0.0 or a.uuid==b.uuid or a.spec.id!=b.spec.id or float(a.health)<=0.0 or float(b.health)<=0.0:
+		return
+	var existing:Dictionary=_relations.get(key(a.uuid,b.uuid),{})
+	if not existing.is_empty() and (now<float(existing.last_seen) or (now==float(existing.last_seen) and existing.kind=="cooperate")):
+		return
+	observe(a,b,"cooperate",now,"",true)
 
 func relationship(a: Dictionary, b: Dictionary) -> Dictionary:
 	var edge: Dictionary = _relations.get(key(a.uuid,b.uuid),{}).duplicate(true)
