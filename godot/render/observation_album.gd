@@ -256,7 +256,11 @@ static func read_page(root:String,scope:Dictionary,offset:int,events:Array=[]) -
 			continue
 		if at!=null and (not (at is int or at is float) or not is_finite(float(at)) or float(at)<0.0 or float(at)>253402300799.0):
 			continue
-		records.append({"source":"committed_event","id":id,"recordedAt":at,"sortAt":float(at) if at!=null else -1.0,"lifeClock":float(clock),"eventKind":kind})
+		var actual:Variant=event.get("occurredAt")
+		if actual!=null and (not (actual is int or actual is float) or not is_finite(float(actual)) or float(actual)<0.0 or float(actual)>253402300799.0 or (at!=null and float(actual)>float(at))):
+			actual=null
+		var sort_time:float=float(actual) if actual!=null else (float(at) if at!=null else -1.0)
+		records.append({"source":"committed_event","id":id,"recordedAt":at,"occurredAt":actual,"sortAt":sort_time,"lifeClock":float(clock),"eventKind":kind})
 	records.sort_custom(func(a:Dictionary,b:Dictionary)->bool:
 		if a.sortAt!=b.sortAt:
 			return a.sortAt>b.sortAt
