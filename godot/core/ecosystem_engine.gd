@@ -960,7 +960,7 @@ func update_water(sim) -> void:
 				var now:float=sim.cognition.clock_for(sim)
 				var danger:float=sim.cognition.strength(str(c.uuid),"danger",region,now) if sim.cognition.enabled() else 0.0
 				var food:float=sim.cognition.strength(str(c.uuid),"food",region,now) if sim.cognition.enabled() else 0.0
-				adaptation_experiment.observe(c,sim.bundled_region_specs.get(sid,{})==c.spec,mixing_policy,sim.life.mode,local_temp,local_salt,local_oxygen,quality,thermal,habitat_data.salinityPSU,habitat.water_oxygen_min(c.spec),danger,food,10.0)
+				adaptation_experiment.observe(c,sim.bundled_region_specs.get(sid,{})==c.spec,mixing_policy,sim.life.mode,local_temp,local_salt,local_oxygen,quality,thermal,habitat_data.salinityPSU,habitat.water_oxygen_min(c.spec),danger,food,10.0,sim.vitals_kernel)
 	if adaptation_on:
 		adaptation_experiment.finish()
 

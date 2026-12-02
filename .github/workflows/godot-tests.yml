@@ -42,6 +42,7 @@ jobs:
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/adaptation-model.log; then exit 1; fi
           grep -q 'ADAPTATION foundation and thermal model: PASS' /tmp/adaptation-model.log
       - name: COGNITION actual candidate restore regression
+        if: ${{ !cancelled() && steps.parse_gate.outcome == 'success' }}
         env:
           NEONOCEAN_RUN_COGNITION_OTA: '1'
           GODOT_BIN: Godot_v4.3-stable_linux.x86_64

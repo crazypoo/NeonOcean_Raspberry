@@ -5,6 +5,7 @@ extends RefCounted
 const Model=preload("res://core/adaptation_model.gd")
 const Regions=preload("res://core/region_index.gd")
 const Cog=preload("res://core/cognition_runtime.gd")
+const Vitals=preload("res://core/vital_state.gd")
 const SCORE_KEYS:Array[String]=["saltCandidate","oxygenCandidate","pressureLoad","nutritionLoad","avoidanceCandidate","foragingCandidate","localDanger","localFood"]
 const VERSION:int=1
 const MAX_ROWS:int=1000
@@ -35,7 +36,7 @@ func size() -> int:
 static func toward(current:float,target:float,seconds:float,dt:float) -> float:
 	return move_toward(clampf(current,0.0,1.0),clampf(target,0.0,1.0),clampf(dt,0.0,10.0)/seconds)
 
-func observe(c:Dictionary,canonical:bool,policy:String,mode:String,temperature:float,salinity:float,oxygen:float,quality:float,thermal:Array,salt_range:Array,oxygen_min:float,danger:float,food:float,dt:float) -> void:
+func observe(c:Dictionary,canonical:bool,policy:String,mode:String,temperature:float,salinity:float,oxygen:float,quality:float,thermal:Array,salt_range:Array,oxygen_min:float,danger:float,food:float,dt:float,kernel=null) -> void:
 	var uid:String=str(c.get("uuid",""))
 	if not enabled() or not canonical or c.get("spec",{}).get("id","") not in PILOT_IDS or mode!="natural" or policy not in ["strict","free","fantasy"] or uid.is_empty() or uid.length()>128 or _next.has(uid) or _next.size()>=MAX_ROWS:
 		return
@@ -60,6 +61,17 @@ func observe(c:Dictionary,canonical:bool,policy:String,mode:String,temperature:f
 		oxygen_target=capacity*float(exposure.oxygenIndexGap)/5.0
 	var salt_candidate:float=toward(float(previous.get("saltCandidate",0.0)),salt_target,86400.0,dt)
 	var oxygen_candidate:float=toward(float(previous.get("oxygenCandidate",0.0)),oxygen_target,86400.0,dt)
+	# Only positive new physiological candidate growth incurs the optional
+	# cost. Loading or decaying a candidate never charges it again.
+	var growth:float=maxf(0.0,salt_candidate-float(previous.get("saltCandidate",0.0)))+maxf(0.0,oxygen_candidate-float(previous.get("oxygenCandidate",0.0)))
+	if cost_enabled() and growth>0.0:
+		var cost:Dictionary=formation_cost(growth)
+		if float(c.energy)-float(cost.energy)<50.0 or float(c.satiety)-float(cost.satiety)<55.0:
+			salt_candidate=minf(salt_candidate,float(previous.get("saltCandidate",0.0)))
+			oxygen_candidate=minf(oxygen_candidate,float(previous.get("oxygenCandidate",0.0)))
+		else:
+			Vitals.adjust(c,Vitals.ENERGY,-float(cost.energy),kernel)
+			Vitals.adjust(c,Vitals.SATIETY,-float(cost.satiety),kernel)
 	var pressure:float=clampf((float(exposure.coldGap)+float(exposure.heatGap))/5.0+float(exposure.salinityGap)/5.0+float(exposure.oxygenIndexGap)/20.0+float(exposure.qualityGap)/30.0,0.0,1.0)
 	var hunger:float=clampf((70.0-float(c.satiety))/70.0,0.0,1.0)
 	var load:float=toward(float(previous.get("pressureLoad",0.0)),pressure,3600.0 if pressure>float(previous.get("pressureLoad",0.0)) else 21600.0,dt)
@@ -132,3 +144,12 @@ func cruise_factor(c:Dictionary) -> float:
 	if row.is_empty() or float(row.localDanger)>0.1:
 		return 1.0
 	return 1.0-0.08*clampf(float(row.pressureLoad),0.0,1.0)
+
+static func cost_enabled() -> bool:
+	return enabled() and OS.get_environment("NEONOCEAN_ADAPTATION_COST")=="1"
+
+# Game vital indices only; not a physical energy/mass unit. No direct
+# edits to digest, material, tissue, food stocks or health.
+static func formation_cost(growth:float) -> Dictionary:
+	var bounded:float=clampf(growth,0.0,2.0) if is_finite(growth) else 0.0
+	return {"energy":bounded*2.0,"satiety":bounded}

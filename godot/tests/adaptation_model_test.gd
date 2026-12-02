@@ -64,19 +64,34 @@ func snapshot_case() -> void:
 	if c.is_empty():
 		check(false,"real pilot registration")
 		return
+	check(sim.region_index.sync(sim.creatures),"pilot region membership")
+	var diagnostic:Dictionary={}
+	var baseline:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(sim,scenes),"",true,true))
+	baseline.erase("adaptation")
+	var baseline_candidate=Snapshot.prepare(sim,baseline,false,diagnostic)
+	check(baseline_candidate!=null,"ordinary snapshot baseline: "+str(diagnostic.get("reason","ok")))
+	if baseline_candidate==null:
+		OS.set_environment("NEONOCEAN_ADAPTATION_EXPERIMENT",old)
+		OS.set_environment("NEONOCEAN_ADAPTATION_MOTION",old_motion)
+		return
+	sim.ecology.sync_region(sim)
 	sim.ecology.update_water(sim)
 	var owner=sim.ecology.adaptation_experiment
 	check(owner.size()==1,"actual water update created owner")
 	var opening:Dictionary=owner.wire_snapshot(sim.creatures,sim.bundled_region_specs)
 	var data:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(sim,scenes),"",true,true))
 	check(data.get("adaptation")==opening and not opening.rows.is_empty(),"actual snapshot carries exact scores")
+	if not opening.rows.has(c.uuid) or not data.get("adaptation") is Dictionary:
+		OS.set_environment("NEONOCEAN_ADAPTATION_EXPERIMENT",old)
+		OS.set_environment("NEONOCEAN_ADAPTATION_MOTION",old_motion)
+		return
 	var restored=Sim.new()
 	check(restored.setup(42,false),"restore setup")
-	check(Snapshot.restore(restored,data),"actual candidate restores adaptation")
+	check(Snapshot.restore(restored,data,diagnostic),"actual candidate restores adaptation: "+str(diagnostic.get("reason","ok")))
 	check(restored.ecology.adaptation_experiment.wire_snapshot(restored.creatures,restored.bundled_region_specs)==opening,"exact binary64 restore")
 	var bad:Dictionary=data.duplicate(true)
 	bad.adaptation.rows["orphan"]=bad.adaptation.rows[c.uuid].duplicate(true)
-	check(not Snapshot.restore(restored,bad),"orphan owner rejected")
+	check(not Snapshot.restore(restored,bad,diagnostic) and diagnostic.get("reason")=="adaptation_owner_or_schema","orphan owner rejected at adaptation fence: "+str(diagnostic.get("reason","ok")))
 	check(restored.ecology.adaptation_experiment.wire_snapshot(restored.creatures,restored.bundled_region_specs)==opening,"invalid candidate never overwrites active owner")
 	var legacy:Dictionary=data.duplicate(true)
 	legacy.erase("adaptation")
@@ -100,7 +115,36 @@ func snapshot_case() -> void:
 	OS.set_environment("NEONOCEAN_ADAPTATION_EXPERIMENT",old)
 	OS.set_environment("NEONOCEAN_ADAPTATION_MOTION",old_motion)
 
+func formation_cost_case() -> void:
+	var old:String=OS.get_environment("NEONOCEAN_ADAPTATION_EXPERIMENT")
+	var old_cost:String=OS.get_environment("NEONOCEAN_ADAPTATION_COST")
+	OS.set_environment("NEONOCEAN_ADAPTATION_EXPERIMENT","1")
+	OS.set_environment("NEONOCEAN_ADAPTATION_COST","1")
+	var c:Dictionary={"uuid":"paid","spec":{"id":"clownfish","shape":"fish"},"stage":"adult","health":90.0,"satiety":80.0,"energy":80.0,"genome":{"speed":1.0},"digest_mass":3.0,"structural_mass":2.0}
+	var owner=Experiment.new()
+	for i in range(8640):
+		owner.begin()
+		owner.observe(c,true,"free","natural",26,41,80,90,[22,31],[30,40],40,0,0,10)
+		owner.finish()
+	check(is_equal_approx(float(owner.summary("paid").saltCandidate),0.5),"paid candidate forms")
+	check(is_equal_approx(float(c.energy),79.0) and is_equal_approx(float(c.satiety),79.5),"formation debits exactly once")
+	check(c.health==90.0 and c.digest_mass==3.0 and c.structural_mass==2.0 and c.genome=={"speed":1.0},"no hidden material or genome mutation")
+	var paid:Dictionary=c.duplicate(true)
+	for i in range(8640):
+		owner.begin()
+		owner.observe(c,true,"free","natural",26,35,80,90,[22,31],[30,40],40,0,0,10)
+		owner.finish()
+	check(c==paid and is_zero_approx(float(owner.summary("paid").saltCandidate)),"decay cannot charge again")
+	c.energy=50.0
+	owner.begin()
+	owner.observe(c,true,"free","natural",26,41,80,90,[22,31],[30,40],40,0,0,10)
+	owner.finish()
+	check(owner.summary("paid").saltCandidate==0.0 and c.energy==50.0,"cannot charge through survival floor")
+	OS.set_environment("NEONOCEAN_ADAPTATION_EXPERIMENT",old)
+	OS.set_environment("NEONOCEAN_ADAPTATION_COST",old_cost)
+
 func _initialize() -> void:
+	formation_cost_case()
 	shadow_case()
 	snapshot_case()
 	var adult:float=Model.capacity("adult","fish")
