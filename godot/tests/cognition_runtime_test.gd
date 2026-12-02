@@ -701,6 +701,91 @@ func cooperative_capture_case() -> void:
 	eco.resolve_hunts(world,live)
 	check(eco.captures==before_captures+1 and world.cognition.snapshot(world.creatures)==memory,"consumed hunt cannot double settle or reinforce")
 
+# Isolated cognition owner saturation, NOT a 1000-resident simulation.
+func memory_saturation_case() -> void:
+	var world=Sim.new()
+	var spec:Dictionary={"id":"neon_fish","shape":"fish"}
+	var all_accepted:bool=true
+	for i in range(Cog.MAX_RESIDENTS):
+		var resident:Dictionary={"uuid":"saturation_"+str(i),"stage":"adult","spec":spec}
+		world.creatures.append(resident)
+		for j in range(Cog.MAX_RECORDS+1):
+			all_accepted=world.cognition.record(resident,"visit",Regions.bounds(j).get_center(),float(j+1),j+1) and all_accepted
+	check(all_accepted,"owner accepts bounded per-resident replacement")
+	var audit:Dictionary=world.cognition.memory_audit(world.creatures,10.0)
+	check(audit.valid and audit.countedRecords==Cog.MAX_RESIDENTS*Cog.MAX_RECORDS and audit.maxPerResident==Cog.MAX_RECORDS,"synthetic owner saturation respects both caps")
+	var extra:Dictionary={"uuid":"overflow_owner","stage":"adult","spec":spec}
+	check(not world.cognition.record(extra,"visit",Regions.bounds(0).get_center(),10.0,10),"resident capacity rejects new owner without eviction of other residents")
+	var original:Dictionary=world.cognition.snapshot(world.creatures)
+	var row:Dictionary=world.cognition._memory["saturation_0"].values()[0]
+	var old_count:int=int(row.count)
+	row.count=256
+	check(not world.cognition.memory_audit(world.creatures,10.0).valid,"audit detects invalid count")
+	row.count=old_count
+	check(world.cognition.snapshot(world.creatures)==original,"audit does not mutate memory")
+	world.elapsed=400.0
+	world.decision_tick=30
+	world.cognition.begin_tick(world)
+	audit=world.cognition.memory_audit(world.creatures,400.0)
+	check(audit.valid and audit.countedRecords==0 and world.cognition.stats().residents==0,"scheduled expiration releases all synthetic owner slots")
+	world.creatures.clear()
+	world.creatures.append(extra)
+	check(world.cognition.record(extra,"visit",Regions.bounds(0).get_center(),401.0,31),"new resident admitted after cleanup")
+	check(world.cognition.memory_audit(world.creatures,401.0).valid,"post-cleanup owner invariant")
+
+# The real tick path runs inspection under ordinary bottom-drift competition.
+# The opening plan is controlled, not evidence of spontaneous object play.
+func octopus_inspection_tick_case() -> void:
+	var world=Sim.new()
+	check(world.setup(94,false),"octopus inspection setup")
+	world.world_ready=true
+	world.life.set_mode("pet")
+	world.life.breeding_enabled=false
+	world.scale_lod_enabled=false
+	world.ecology.environment_enabled=true
+	world.ecology.predation_enabled=false
+	world.ecology.territory_enabled=false
+	world.ecology.oxygen=100.0
+	world.ecology.light=1.0
+	var spec:Dictionary=world.population_definitions()["common_octopus"]
+	var animal:Dictionary=world._spawn_individual(spec,Vector2(500,590),1.0)
+	check(not animal.is_empty(),"octopus inspection founder")
+	if animal.is_empty():
+		return
+	animal.stage="adult"
+	animal.health=100.0
+	animal.energy=100.0
+	animal.satiety=100.0
+	animal.stress=0.0
+	animal.resting=false
+	animal.air_risk=false
+	animal.environment_risk=false
+	animal.vel=Vector2(8,0)
+	animal.protected=true
+	var opening:Vector2=animal.pos
+	var body:float=world.micro_runtime.radius(animal)
+	var center:Vector2=opening+Vector2(24.0+body+4.0+12.0,0)
+	world.micro_runtime.enabled=true
+	world.micro_runtime.layout=Habitat.geometry({"id":"octopus_tick","decorations":[{"id":"shell","kind":"shell","x":center.x/1280.0,"y":center.y/720.0,"radius":0.0}]})
+	var candidate:Dictionary=Cog.object_candidate(world.micro_runtime.layout,opening,Vector2.RIGHT,body,world.ecology.habitat.activity_band(spec),0)
+	check(candidate.get("kind")=="object_inspect","real scene geometry admits inspection")
+	if candidate.is_empty():
+		return
+	for tick in range(1,61):
+		if Cog.decision_due(animal,0,tick):
+			check(tick%15!=0,"inspection admission does not coincide with ordinary MICRO cadence")
+	var uid:String=str(animal.uuid)
+	world.cognition._scene_epoch=world.micro_runtime.scene_epoch()
+	world.cognition._plans[uid]={"position":candidate.position,"kind":"object_inspect","featureId":candidate.featureId,"score":1.0,"until":5.0,"steps":["approach","inspect"],"components":{}}
+	# Starting at 14 ensures the first tick is a competing local MICRO slot.
+	world.decision_tick=14
+	for frame in range(90):
+		world.tick()
+		if world.cognition.stats().objectInspections>0 or world.lifecycle_fault:
+			break
+	check(not world.lifecycle_fault and world.cognition.stats().objectInspections>0,"controlled inspection arrives through actual motion despite ordinary benthic cadence")
+	check(world.micro_runtime.layout.features[0].center.is_equal_approx(center),"inspection never changes immutable scene object")
+
 func _initialize() -> void:
 	OS.unset_environment("NEONOCEAN_COGNITION")
 	var cognition=Cog.new()
@@ -964,6 +1049,8 @@ func _initialize() -> void:
 	defeated_hunt_case()
 	witnessed_food_case()
 	memory_cleanup_case()
+	memory_saturation_case()
+	octopus_inspection_tick_case()
 	guard_priority_case()
 	group_defense_case()
 	individual_decision_case()
