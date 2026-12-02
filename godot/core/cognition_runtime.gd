@@ -928,7 +928,12 @@ func hunt_cost(c:Dictionary,target:Dictionary,distance_sq:float,now:float) -> fl
 	var risk:float=strength(str(c.uuid),"danger",Regions.cell(point),now)
 	var reward:float=strength(str(c.uuid),"food",Regions.cell(point),now)
 	# Preference only after current perception and trophic eligibility.
-	return distance_sq*clampf(1.0+0.5*risk-0.15*reward,0.85,1.5)
+	# Explicit diagnostic model does not grant new prey or change biomass.
+	var model:String=Profiles.orca_population_model(c.spec)
+	var population_factor:float=1.0
+	if model!="unspecified" and model!="not_configured" and target.has("spec"):
+		population_factor=Profiles.orca_preference_factor(model,target.spec)
+	return distance_sq*clampf(1.0+0.5*risk-0.15*reward,0.85,1.5)*population_factor
 
 func invalidate_role(c:Dictionary,assignment:Dictionary) -> void:
 	var uid:String=str(c.uuid)
