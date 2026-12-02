@@ -1505,6 +1505,27 @@ func evolution_distribution_case() -> void:
 		check(is_zero_approx(float(generation.traits.speed.variance)) and is_equal_approx(float(generation.traits.speed.mean),0.8),"identical founders stay identical without mutation")
 	check(not g.neutral_drift_control([a],2,1).accepted and not g.neutral_drift_control([a,b],33,1).accepted and not g.neutral_drift_control([a,{"speed":NAN}],2,1).accepted,"neutral control rejects invalid and excessive input")
 	print("ADAPTATION_NEUTRAL_CONTROL "+JSON.stringify({"population":neutral.populationSize,"generations":neutral.generations,"scope":neutral.scope,"causalSelectionMeasured":false}))
+	# Equal opening cohort and shared random draws. Selection is the
+	# only changed reproductive sampling policy; no live ecology mutation.
+	var diverse:Array=[]
+	for i in range(64):
+		diverse.append(a.duplicate(true) if i%2==0 else b.duplicate(true))
+	var diverse_open:Array=diverse.duplicate(true)
+	var zero:Dictionary=g.matched_selection_control(diverse,8,417,"speed",0.0)
+	var positive:Dictionary=g.matched_selection_control(diverse,8,417,"speed",0.9)
+	var negative:Dictionary=g.matched_selection_control(diverse,8,417,"speed",-0.9)
+	check(zero.accepted and positive.accepted and negative.accepted,"matched selection inputs")
+	check(zero.neutral==zero.selected and zero.meanDifferences==[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"zero pressure exact common-random control")
+	check(positive.neutral==negative.neutral and positive.neutral==zero.neutral,"same neutral arm across pressure signs")
+	check(positive==g.matched_selection_control(diverse,8,417,"speed",0.9) and diverse==diverse_open,"matched selection exact replay and detached founders")
+	check(float(positive.selected[0].expectedSelectionDifferential)>0.0 and float(negative.selected[0].expectedSelectionDifferential)<0.0,"opposite selection pressures change expected parent opportunity")
+	check(float(positive.selected[7].offspring.traits.speed.mean)>float(negative.selected[7].offspring.traits.speed.mean),"opposite modeled reproductive pressures diverge over generations")
+	for arm in [positive.neutral,positive.selected,negative.selected]:
+		for generation in arm:
+			check(generation.eligibleParents==64 and generation.parentDraws==128 and generation.representedParents<=64 and generation.offspring.count==64 and generation.offspring.excluded==0,"bounded generation opportunity and inheritance accounting")
+	check(not positive.causalEcologicalSelectionMeasured and not positive.mortalityEnabled and not positive.effectivePopulationSizeMeasured,"matched model does not claim ecological selection or mortality")
+	check(not g.matched_selection_control(diverse,8,417,"bad",0.1).accepted and not g.matched_selection_control(diverse,8,417,"speed",NAN).accepted and not g.matched_selection_control(diverse,33,417,"speed",0.1).accepted and not g.matched_selection_control(diverse,8,417,"speed",1.0).accepted,"selection rejects invalid policy")
+	print("ADAPTATION_MATCHED_SELECTION "+JSON.stringify({"generations":positive.generations,"population":positive.populationSize,"positive":positive.selected[7].offspring.traits.speed.mean,"negative":negative.selected[7].offspring.traits.speed.mean,"neutral":positive.neutral[7].offspring.traits.speed.mean,"causalEcologicalSelectionMeasured":false}))
 
 	var row:Dictionary={"genome":a.duplicate(true)}
 	g.capture_exact(row,"genome")

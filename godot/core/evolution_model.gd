@@ -357,3 +357,76 @@ static func neutral_drift_control(founders:Array,generations:int,seed:int) -> Di
 		current=offspring
 		history.append(distribution(current))
 	return {"accepted":true,"version":VERSION,"evidence":EVIDENCE,"scope":"detached_uniform_parent_game_null","populationSize":n,"generations":generations,"history":history,"mutationEnabled":false,"selectionEnabled":false,"migrationEnabled":false,"effectivePopulationSizeMeasured":false,"causalSelectionMeasured":false}
+
+# Matched directional selection experiment on the quantitative game traits.
+# A normalized signed pressure changes *only* reproductive opportunity.
+# No deaths, ecological units, empirical fitness, migration, or actual
+# resident edits are inferred. Uniform and weighted arms consume identical
+# RNG draw patterns; at zero pressure the two histories must be identical.
+# Each generation receives exactly 2*N population-level parent draws,
+# with each eligible individual's expected share represented by the weight.
+static func selection_trial_arm(founders:Array,generations:int,seed:int,trait_key:String,pressure:float) -> Array:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=seed
+	var current:Array=founders.duplicate(true)
+	var n:int=current.size()
+	var limits:Array=TRAIT_BOUNDS[trait_key]
+	var history:Array=[]
+	for generation in range(generations):
+		var cumulative:PackedFloat64Array=PackedFloat64Array()
+		var total:float=0.0
+		var expected_sum:float=0.0
+		var observed_sum:float=0.0
+		var contributions:PackedInt32Array=PackedInt32Array()
+		contributions.resize(n)
+		for genome in current:
+			var v:float=float(genome[trait_key])
+			var normalized:float=2.0*(v-float(limits[0]))/(float(limits[1])-float(limits[0]))-1.0
+			var weight:float=1.0+pressure*normalized
+			total+=weight
+			expected_sum+=weight*v
+			cumulative.append(total)
+		var offspring:Array=[]
+		for i in range(n):
+			var ia:int=selection_parent_index(cumulative,rng.randf()*total)
+			var ib:int=selection_parent_index(cumulative,rng.randf()*total)
+			contributions[ia]+=1
+			contributions[ib]+=1
+			observed_sum+=float(current[ia][trait_key])+float(current[ib][trait_key])
+			offspring.append(inherit(current[ia],current[ib],{},rng,true,0.0))
+		var opening:Dictionary=distribution(current)
+		var closing:Dictionary=distribution(offspring)
+		var mean:float=float(opening.traits[trait_key].mean)
+		var draws:int=0
+		var represented:int=0
+		for count in contributions:
+			draws+=count
+			represented+=int(count>0)
+		history.append({"generation":generation+1,"opening":opening,"offspring":closing,"eligibleParents":n,"parentDraws":draws,"representedParents":represented,"expectedSelectionDifferential":expected_sum/total-mean,"realizedSelectionDifferential":observed_sum/float(2*n)-mean,"response":float(closing.traits[trait_key].mean)-mean})
+		current=offspring
+	return history
+
+static func selection_parent_index(cumulative:PackedFloat64Array,draw:float) -> int:
+	# Binary search, with a final endpoint guard for randf()==1.
+	var low:int=0
+	var high:int=cumulative.size()-1
+	while low<high:
+		var middle:int=low+((high-low)>>1)
+		if draw<cumulative[middle]:
+			high=middle
+		else:
+			low=middle+1
+	return low
+
+static func matched_selection_control(founders:Array,generations:int,seed:int,trait_key:String,pressure:float) -> Dictionary:
+	if not KEYS.has(trait_key) or not is_finite(pressure) or absf(pressure)>0.9 or founders.size()<2 or founders.size()>256 or generations<1 or generations>32:
+		return {"accepted":false,"reason":"bounds"}
+	for genome in founders:
+		if not valid_genome(genome):
+			return {"accepted":false,"reason":"invalid_genome"}
+	var neutral:Array=selection_trial_arm(founders,generations,seed,trait_key,0.0)
+	var selected:Array=selection_trial_arm(founders,generations,seed,trait_key,pressure)
+	var differences:Array=[]
+	for i in range(generations):
+		differences.append(float(selected[i].offspring.traits[trait_key].mean)-float(neutral[i].offspring.traits[trait_key].mean))
+	return {"accepted":true,"version":VERSION,"evidence":EVIDENCE,"scope":"detached_matched_game_reproductive_selection","trait":trait_key,"pressure":pressure,"populationSize":founders.size(),"generations":generations,"neutral":neutral,"selected":selected,"meanDifferences":differences,"mutationEnabled":false,"migrationEnabled":false,"mortalityEnabled":false,"modelInterventionMeasured":true,"causalEcologicalSelectionMeasured":false,"effectivePopulationSizeMeasured":false}

@@ -37,3 +37,7 @@ The exact genome SQLite and backup/restore regression passed. Direct natural con
 ## Batch 29
 
 The actual saturated-population conception gate passed focused verification on all three backends. The existing open migration scheduler is explicitly fenced to a healthy natural-mode lifecycle. A new controlled fixture drives its real ten-second resource passes across closed/open boundaries, checks actual committed migration, then follows the newcomer into a resource-funded descendant and checks lineage and conservation. Terminal gestation remains controlled; this is not a full-life or inter-world migration certification. New execution pending.
+
+## Batch 30
+
+Actual scheduler migration and a funded descendant passed all three focused backends. Add a detached matched directional reproductive opportunity model using normalized quantitative game traits, bounded signed pressure, identical seeded random draws per arm, fixed cohort size and exact parent-draw denominators. Report expected and realized selection differentials and offspring response, separately from neutral history. This is a causal intervention only within the artificial sampling model, not an ecological causal finding. No mortality, mutation, migration, actual feeding, material settlement or live resident writes; no production activation. Eight-generation fixtures await execution, and actual ecological multi-generation tests remain open.
