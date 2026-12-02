@@ -730,9 +730,12 @@ func draw_album_browser(font:Font) -> void:
 	if not item.is_empty():
 
 		var is_event:bool=item.get("source")=="committed_event"
-		var stamp:Variant=item.get("recordedAt") if is_event else item.get("capturedAt")
+		var stamp:Variant=item.get("occurredAt") if is_event else item.get("capturedAt")
+		var basis:String="Created" if is_event and stamp!=null else ("Recorded" if is_event else "Captured")
+		if is_event and stamp==null:
+			stamp=item.get("recordedAt")
 		var date:String=Time.get_datetime_string_from_unix_time(int(stamp)).replace("T"," ")+" UTC" if stamp!=null else "Date unknown"
-		var info:String=date+" | sim "+str(int(item.lifeClock))+"s"
+		var info:String=basis+": "+date+" | sim "+str(int(item.lifeClock))+"s"
 		var event:String=str(item.eventKind).trim_prefix("creature.")
 		var context:String=("Committed event (no photo): "+event) if is_event else ("Still | camera context: "+(event if not event.is_empty() else "none"))
 		if is_event:
