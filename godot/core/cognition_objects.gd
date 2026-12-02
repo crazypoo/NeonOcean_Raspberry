@@ -127,6 +127,9 @@ func commit(layout:Dictionary,c:Dictionary,selected:Dictionary,opening:Vector2,c
 		var row:Dictionary=_rows[id]
 		var delta:Vector2=closing-opening
 		var next:Vector2=closing+Vector2(row.offset)
+		if not Vector2(row.position).is_equal_approx(opening+Vector2(row.offset)):
+			release(uid,tick)
+			return
 		var distance:float=delta.length()
 		if tick>=int(row.deadline) or distance<=0.001 or distance>8.0 or float(row.distance)+distance>MAX_CARRY+0.001 or opening.distance_to(selected.position)<=closing.distance_to(selected.position) or not valid_position(layout,next) or Micro.blocked(layout,row.position,next,RADIUS) or not separated(next,id):
 			release(uid,tick)
@@ -137,7 +140,7 @@ func commit(layout:Dictionary,c:Dictionary,selected:Dictionary,opening:Vector2,c
 		if float(row.distance)>=MAX_CARRY-0.5:
 			release(uid,tick)
 		return
-	if not arrived or selected.get("kind")!="object_grab" or not valid_target(id,selected.position,body,tick):
+	if not arrived or selected.get("kind")!="object_grab" or not valid_target(id,selected.position,body,tick) or closing.distance_to(selected.position)>5.0 or opening.distance_to(selected.position)<=closing.distance_to(selected.position)+0.001:
 		return
 	var row:Dictionary=_rows[id]
 	var offset:Vector2=Vector2(row.position)-closing
