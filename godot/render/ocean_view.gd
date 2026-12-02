@@ -98,6 +98,7 @@ const Observation=preload("res://render/observation_window.gd")
 const SharedObservation=preload("res://render/shared_observation.gd")
 var shared_observation=SharedObservation.new()
 var shared_panel_enabled:bool=false
+var shared_atlas_enabled:bool=false
 var shared_panel_rect:=Rect2()
 const DisplayContract=preload("res://render/display_contract.gd")
 const RenderLOD=preload("res://render/scale_render_lod.gd")
@@ -626,7 +627,7 @@ func read_small_json(path: String) -> Dictionary:
 	return data if data is Dictionary else {}
 
 func shared_panel_safe() -> bool:
-	return shared_panel_enabled and live_capture_safe() and not observation.child_filter and not observe_map_open and not debug_visible and not observation_album.pending and observation_album.worker==null and live_capture.lease_id.is_empty() and not live_capture.pending and live_capture.worker==null and not scope_cache.is_empty()
+	return (shared_panel_enabled or shared_atlas_enabled) and live_capture_safe() and not observation.child_filter and not observe_map_open and not debug_visible and not observation_album.pending and observation_album.worker==null and live_capture.lease_id.is_empty() and not live_capture.pending and live_capture.worker==null and not scope_cache.is_empty()
 
 func poll_shared_observation() -> void:
 	if not shared_panel_safe() or runtime_dir.is_empty():
@@ -643,8 +644,11 @@ func draw_shared_observation(font:Font) -> void:
 	shared_panel_rect=Rect2()
 	if not shared_panel_safe() or not ObservationAlbum.scope_matches(shared_observation.scope,scope_cache):
 		return
-	var rows:Array[Dictionary]=shared_observation.projections(Time.get_ticks_msec())
-	if rows.is_empty():
+	var now:int=Time.get_ticks_msec()
+	var rows:Array[Dictionary]=shared_observation.projections(now)
+	if shared_atlas_enabled and draw_shared_atlas(font,now,rows):
+		return
+	if not shared_panel_enabled or rows.is_empty():
 		return
 	var peers:Array[String]=[]
 	for row in rows:
@@ -688,6 +692,44 @@ func draw_shared_observation(font:Font) -> void:
 			draw_circle(p,5.0,Color("#a2e8ff"))
 			draw_line(p-Vector2(10,4),p-Vector2(4,0),Color("#a2e8ff"),2.0)
 			draw_line(p-Vector2(10,-4),p-Vector2(4,0),Color("#a2e8ff"),2.0)
+
+# Local opt-in full-screen symbolic atlas. It is never an ecological
+# interaction surface; no input is routed to remote or local residents here.
+func draw_shared_atlas(font:Font,now:int,rows:Array[Dictionary]) -> bool:
+	var safe:Rect2=DisplayContract.safe_canvas(Vector2(get_window().size),presentation_orientation)
+	var content:=Rect2(safe.position+Vector2(12,52),safe.size-Vector2(24,88))
+	var atlas:Dictionary=shared_observation.atlas(now,content)
+	if atlas.is_empty():
+		return false
+	shared_panel_rect=Rect2(Vector2.ZERO,SIZE)
+	draw_rect(shared_panel_rect,Color("#071f30"))
+	hud_text(font,"Shared ocean | calibrated observation",Rect2(safe.position,Vector2(safe.size.x,48)),32,Color.WHITE)
+	var regions:Dictionary=atlas.regions
+	for owner in regions:
+		var region:Rect2=regions[owner]
+		draw_rect(region,Color("#30515b") if owner==atlas.localPeer else Color("#164c64"))
+		draw_rect(region,Color("#719dad"),false,1.0)
+	# Bounded symbolic samples; never export or mutate local render state.
+	var local_region:Rect2=regions[atlas.localPeer]
+	var count:int=mini(render_world.creatures.size(),32)
+	for i in range(count):
+		var resident:Dictionary=render_world.creatures[i]
+		var p:Vector2=visual_positions.get(resident.uuid,resident.pos)
+		if p.is_finite():
+			draw_atlas_sample(local_region,p,Color("#c2edc0"))
+	for row in rows:
+		if regions.has(row.peer):
+			draw_atlas_sample(regions[row.peer],row.position,Color("#a2e8ff"))
+	hud_text(font,"Local sample: "+str(count)+" | Remote sample: "+str(rows.size())+" | Shift+F7: exit",Rect2(safe.position+Vector2(0,safe.size.y-34),Vector2(safe.size.x,34)),22,Color("#b5e8f5"))
+	return true
+
+func draw_atlas_sample(region:Rect2,p:Vector2,tint:Color) -> void:
+	var radius:float=minf(4.0,minf(region.size.x,region.size.y)*0.12)
+	if radius<0.5:
+		return
+	# Keep the symbol fully inside its source region, including edge samples.
+	var pos:Vector2=SharedObservation.atlas_point(region.grow(-radius),p)
+	draw_circle(pos,radius,tint)
 
 func poll_observation_control() -> void:
 	var root:String=OS.get_environment("NEONOCEAN_GRAPHICS_ROOT")
@@ -1354,9 +1396,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			match event.keycode:
 				KEY_F6:
 					shared_panel_enabled=not shared_panel_enabled
-					if not shared_panel_enabled:
+					if not shared_panel_enabled and not shared_atlas_enabled:
 						shared_observation.hide()
 						shared_panel_rect=Rect2()
+					queue_redraw()
+					return
+				KEY_F7:
+					shared_atlas_enabled=not shared_atlas_enabled
+					if not shared_atlas_enabled and not shared_panel_enabled:
+						shared_observation.hide()
+					shared_panel_rect=Rect2()
 					queue_redraw()
 					return
 				KEY_F8:
