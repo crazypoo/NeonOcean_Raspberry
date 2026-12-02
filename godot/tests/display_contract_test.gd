@@ -42,6 +42,11 @@ func _initialize() -> void:
 	camera.sample(residents,0.1)
 	check(camera.mode=="follow" and camera.target_uuid=="b" and camera.zoom==2.0,"UUID follow")
 	check(camera.bounds().position.x>=0 and camera.bounds().end.x<=1280,"follow clamped")
+	var expected_visible:int=0
+	for row in residents:
+		if camera.visible(row.pos):
+			expected_visible+=1
+	check(camera.overview().visibleCount==expected_visible,"readback counts match published camera")
 	camera.offer_event({"type":"creature.life.death","uuid":"b"})
 	check(camera.mode=="manual" and camera.status=="dead","explicit death stops following")
 	camera.follow("missing")

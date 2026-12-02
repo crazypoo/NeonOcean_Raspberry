@@ -21,18 +21,18 @@ Original scope: creature observation, life archives and nature education. Exactl
 | 016 | Local screenshot opt-in and disk budget | O | Pending |
 | 017 | Screenshot/time/UUID association | O | Pending |
 | 018 | Album thumbnails off render thread | O | Pending |
-| 019 | Review recorded event sequences | O | Dedicated review UI pending |
-| 020 | No recording fallback | O | Pending |
-| 021 | Real age/size/state growth timeline | P | Existing life data; new longitudinal timeline pending |
-| 022 | Learning experience committed summaries | O | Pending |
-| 023 | Migration history separate position/ownership | O | Pending |
+| 019 | Review recorded event sequences | P | Retained actual subject event review, no recorded picture sequence yet |
+| 020 | No recording fallback | I | Event-only fallback via retained archive, no image dependency |
+| 021 | Real age/size/state growth timeline | P | Current committed age/health/stage/growth and milestone events; no repeated numeric samples |
+| 022 | Learning experience committed summaries | P | Committed rest/courtship/milestone event summaries; actual cognition learning history pending |
+| 023 | Migration history separate position/ownership | P | Migration endpoint flags and committed removal time; no full route history |
 | 024 | Incremental family view reuse lineage | P | Existing lineage APIs; incremental history UI pending |
-| 025 | Traceable behavior explanations | O | Pending |
-| 026 | Science links distinguish model | P | Existing scientific pages; observation integration pending |
+| 025 | Traceable behavior explanations | P | Fixed event kinds and simulation labels; no unrecorded causal claims |
+| 026 | Science links distinguish model | P | Reuse existing independent science pages alongside explicitly labeled simulated archive |
 | 027 | Day/week/month with timezone/sim clock | O | Pending |
-| 028 | End of life archival | P | Existing retained lineage; end archive UI pending |
-| 029 | History pagination/search | P | Existing bounded event API; integrated history search pending |
-| 030 | iOS child-readable privacy-safe content | P | Observation status readback candidate; child archive pending |
+| 028 | End of life archival | I | Death and removal distinct, retained age at death and event-only archive |
+| 029 | History pagination/search | P | Bounded latest 12 subject events and retained count; pagination/search pending |
+| 030 | iOS child-readable privacy-safe content | P | Child-safe event codes and localized iOS presentation candidate |
 | 031 | Night brightness independent ecology clock | O | Pending |
 | 032 | Screen suspend/resume ecology continues | P | Existing display suspend path; OBSERVE regression pending |
 | 033 | Accessibility labels | P | iOS status labels candidate; full observation accessibility pending |
@@ -40,8 +40,11 @@ Original scope: creature observation, life archives and nature education. Exactl
 | 035 | Local history quota/cleanup | O | Pending |
 | 036 | Optional export no automatic upload | O | Pending |
 | 037 | Delete album not ecology facts | O | Pending |
-| 038 | Multiuser presentation privacy | P | Scoped readback redacts UUID and raw data; role-controlled actions pending |
-| 039 | Long-run observation budget | P | 10Hz bounded read-only sampling; actual performance evidence pending |
+| 038 | Multiuser presentation privacy | P | No partner identity or raw event text in archive; authenticated existing individual query |
+| 039 | Long-run observation budget | P | Bounded outbox query and no extra ecology tick; actual long-run budget pending |
 | 040 | Physical education iOS 17+ small/large screen | O | Pending actual devices |
 
-Totals: 8 I, 15 P, 17 O, 0 V; weighted implementation index 38.75% (15.5/40), verified 0/40. Recheck counts mechanically when changing this table. Scope: local Shift+F12 follow nearest camera center, Shift+F11 automatic, Shift+Home manual; existing F12/Home/arrows manual override. No direct ecology writes, new permissions or raw private target data. No screenshot, history archive, night schedule, remote follow or real-device claim. Existing ADAPTATION statuses unchanged.
+Totals: 10 I, 18 P, 12 O, 0 V; weighted implementation index 47.5% (19/40), verified 0/40. Recheck counts mechanically when changing this table. Scope: local Shift+F12 follow nearest camera center, Shift+F11 automatic, Shift+Home manual; existing F12/Home/arrows manual override. No direct ecology writes, new permissions or raw private target data. No screenshot, history archive, night schedule, remote follow or real-device claim. Existing ADAPTATION statuses unchanged.
+
+
+Batch 02: Batch 01 Raspberry Python 46887536660 PASS; Reference broad in progress at review; iOS hybrid Swift policy 46887642207 PASS, cross-platform 46887641993 FAIL (Raspberry catalogue validation and Xcode evidence script assertion; protocol/renderer step PASS). Add optional observeV1 to existing authenticated individual and lineage record, pin committed SQLite head before reading existing bounded outbox, subject filter and 12 safe kinds-only rows, current age/stage/health/growth projection, explicit living/deceased/migrated/removed/unknown and missing history disclosure. No fabricated longitudinal numeric samples, no raw event payload or partner ID. Tests actual SQLite outbox insert/read, cutoff/privacy/death/migration/censoring; fix camera count after zoom. New code pending execution and matching iOS main. No screenshot or remote action yet. Original 40 items retained. Totals {"I":10,"P":18,"O":12}; 47.5% weighted, 0 verified.

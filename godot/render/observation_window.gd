@@ -157,6 +157,12 @@ func sample(rows:Array,dt:float) -> void:
 	var factor:float=maxf(2.0,zoom)
 	var alpha:float=1.0-exp(-4.0*minf(dt,0.25))
 	configure(center.lerp(target,alpha),factor)
+	# Counts correspond to the published camera transform, not the
+	# previous frame's rectangle after a follow zoom or pan.
+	visible_count=0
+	for c in rows:
+		if c is Dictionary and c.get("pos") is Vector2 and visible(c.pos):
+			visible_count+=1
 
 func overview() -> Dictionary:
 	# No private target UUID, event text or raw health crosses the wire.

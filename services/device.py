@@ -212,6 +212,23 @@ class Device(Scenes):
                 scope=food_web.individual_scope(data,record["spec"]["id"])
                 if scope is not None:
                     record["relationshipScope"]=scope
+            if record is not None and not result.get("recovered") and result["snapshotId"]==result["headSnapshotId"]:
+                # Existing authenticated query and world epoch fence; no
+                # extra command or role. Do not mix cached data with a newer
+                # outbox branch, especially after restore/rollback.
+                from .observe_archive import project
+                store=WorldStore(self.root,readonly=True)
+                try:
+                    store.db.execute("BEGIN")
+                    pinned=store.load()
+                    if pinned and pinned["snapshotId"]==pinned["headSnapshotId"]==result["snapshotId"] and not pinned.get("recovered"):
+                        archive=project(store.db,data,result["snapshotId"],uid,record)
+                        if archive is not None:
+                            record=dict(record,observeV1=archive)
+                finally:
+                    store.close()
+                if self.worlds is not None and (self.worlds.transitioning() or self.worlds.context()!=context):
+                    return {"available":False}
             return dict(common,record=record)
         if op=="companions":
             offset,limit=cmd.get("offset",0),cmd.get("limit",10)
