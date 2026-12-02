@@ -42,6 +42,8 @@ class Auto:
         self.root=Path(root);self.policy=Path(policy);self.master=Path(master);self.repo=Path(repo)
         self.server=None;self.listener=None;self.outbound={};self.context=None
         self.fence=None;self.next_scan=0;self.cooldown={};self.cursor=0
+        # Only one browse thread, including across policy/world changes.
+        self.scan=None
     def close(self):
         server=self.server
         self.server=None;self.fence=None;self.cooldown.clear()
@@ -124,22 +126,50 @@ class Auto:
                 self.server.update_projection(committed["snapshotId"],committed["projectionRows"])
             now=time.monotonic()
             self.outbound={k:v for k,v in self.outbound.items() if v.is_alive()}
-            if now<self.next_scan or len(self.outbound)>=w.MAX_PEERS: return
-            self.next_scan=now+5
-            server=self.server
-            candidates=dns.browse(net)
-            self.cooldown={k:v for k,v in self.cooldown.items() if v>now}
-            if len(self.cooldown)>=32: return
-            # One outbound attempt per scan; rotate candidates rather than
-            # repeatedly picking the lexically first untrusted endpoint.
-            for row in candidates[self.cursor%len(candidates):]+candidates[:self.cursor%len(candidates)] if candidates else []:
-                endpoint=(row["address"],row["port"])
-                if endpoint==(address,server.port) or endpoint in self.cooldown or endpoint in self.outbound: continue
-                self.cooldown[endpoint]=now+20;self.cursor+=1
-                worker=threading.Thread(target=self.connect,args=(server,self.context,self.identity,*endpoint),daemon=True)
-                self.outbound[endpoint]=worker;worker.start();break
+            self.scan_tick(address,net,now)
         except (ValueError,OSError,sqlite3.Error,TypeError,KeyError,AttributeError,OverflowError,RecursionError,subprocess.SubprocessError):
             self.close()
+    def scan_tick(self,address,net,now):
+        # DNS discovery must not delay the local projection/mailbox cadence.
+        # The worker only writes its private result list. All connection and
+        # session decisions remain on this manager thread.
+        server=self.server
+        if server is None or server.stop.is_set(): return
+        if self.scan is not None:
+            worker,origin,started,result=self.scan
+            if worker.is_alive(): return
+            worker.join(timeout=0)
+            self.scan=None
+            # Never use a previous world/policy's scan or an old result.
+            if origin is server and 0<=now-started<=8 and len(self.outbound)<w.MAX_PEERS:
+                self.connect_candidate(server,address,result,now)
+        if now<self.next_scan or len(self.outbound)>=w.MAX_PEERS: return
+        self.next_scan=now+5
+        result=[]
+        def browse():
+            try: result.extend(dns.browse(net))
+            except (ValueError,OSError,TypeError,subprocess.SubprocessError):
+                pass # Discovery failure must not tear down healthy sessions.
+        worker=threading.Thread(target=browse,daemon=True)
+        self.scan=(worker,server,now,result)
+        try: worker.start()
+        except RuntimeError:
+            self.scan=None # Preserve existing sessions; retry after cooldown.
+    def connect_candidate(self,server,address,candidates,now):
+        if server is not self.server or server.stop.is_set(): return
+        self.cooldown={k:v for k,v in self.cooldown.items() if v>now}
+        if len(self.cooldown)>=32 or not candidates: return
+        start=self.cursor%len(candidates)
+        # At most one outbound attempt per completed browse.
+        for row in candidates[start:]+candidates[:start]:
+            endpoint=(row["address"],row["port"])
+            if endpoint==(address,server.port) or endpoint in self.cooldown or endpoint in self.outbound: continue
+            self.cooldown[endpoint]=now+20;self.cursor+=1
+            worker=threading.Thread(target=self.connect,args=(server,self.context,self.identity,*endpoint),daemon=True)
+            self.outbound[endpoint]=worker
+            try: worker.start()
+            except RuntimeError: self.outbound.pop(endpoint,None)
+            break
     def status(self):
         if self.server is None: return {"state":"independent","members":0,"ecologyWrites":False}
         with self.server.lock:
@@ -158,6 +188,7 @@ def main():
     events=shared_events.Events()
     try:
         while True:
+            cycle_started=time.monotonic()
             owner.tick()
             current=owner.status()
             if args.layout is not None and owner.server is not None and "topology" in current:
@@ -173,7 +204,9 @@ def main():
                 if owner.fence is None: status_ipc.remove(args.runtime)
                 else: status_ipc.publish(args.runtime,owner.fence[1],current)
             print(json.dumps(status_ipc.summary(current),separators=(",",":")),flush=True)
-            time.sleep(2)
+            # Local cadence only: never wait for another renderer or catch up
+            # with a burst after a slow cycle.
+            time.sleep(max(0.1,2-(time.monotonic()-cycle_started)))
     except KeyboardInterrupt: pass
     finally:
         owner.close()
