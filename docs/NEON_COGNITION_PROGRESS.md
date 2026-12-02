@@ -2,7 +2,7 @@
 
 Baseline 37ab5df: COGNITION runtime PASS on Godot, Native x86_64 and ARM64; Python protocol/OTA PASS. User reported physical Pi cognition fixture PASS at b4377e9. New code after 37ab5df is pending CI. Individual labels are conservative engineering assessment against V3, not CI's per-task certification. V = focused behavior/contract evidence at baseline (not whole group gate); I = implementation present, dedicated acceptance incomplete; P = partial; O = outstanding. No group release gates certified. Progress indicator = (V + I + 0.5 P)/80, equal task weighting and half credit for partial; not a measured time estimate or formal closure rate. Strict release acceptance cannot be inferred from this index.
 
-Totals: 25 V, 30 I, 24 P, 1 O; weighted implementation index 83.75% (67/80).
+Totals: 25 V, 32 I, 22 P, 1 O; weighted implementation index 85% (68/80).
 
 | Task | Status | Evidence / remaining gap |
 |---|---|---|
@@ -45,12 +45,12 @@ Totals: 25 V, 30 I, 24 P, 1 O; weighted implementation index 83.75% (67/80).
 | COGNITION-037 | I | Risk weighting and readiness rechecks. |
 | COGNITION-038 | P | Existing nursery/guard policies; independent cognition scenario missing. |
 | COGNITION-039 | P | Existing guard/intervene and species policy; group defense scenario missing. |
-| COGNITION-040 | P | Risk preference fixture; actual failed hunt event regression missing. |
+| COGNITION-040 | I | Actual defensive injury ending an active hunt records bounded regional danger after retreat; real combat resolver fixture and duplicate/no-damage rejection authored (df09a01, fce953b, 1d9e62c). Other non-injury failure modes and execution pending. |
 | COGNITION-041 | I | Existing sparse relationship graph repeated interactions. |
 | COGNITION-042 | V | Affinity/familiarity/rivalry preference fixture. |
 | COGNITION-043 | I | Existing parents/lineage and family relationships reused. |
-| COGNITION-044 | P | Actual offspring observation diagnostics; intentional teaching absent. |
-| COGNITION-045 | P | Accepted visible events feed local learning; witnessed live scenario missing. |
+| COGNITION-044 | P | Parent observation now requires fresh accepted demonstrator food receipt; visible offspring fixture authored. Intentional teaching absent. |
+| COGNITION-045 | I | Current perception and exact same-tick demonstrator food receipt required; controlled visible/unseen offspring, duplicate and stale demonstration fixture authored (d61378b, ae07522). Actual feeding integration and execution pending. |
 | COGNITION-046 | I | Derived bounded group summary, no new graph. |
 | COGNITION-047 | I | Local bounded propagation; no instant broadcast. |
 | COGNITION-048 | I | Existing group owner plus authored split/range/rejoin fixture verifying stable UUID, preserved relationship and no copied individual memories (e845248); execution and live cohort pending. |
@@ -78,7 +78,7 @@ Totals: 25 V, 30 I, 24 P, 1 O; weighted implementation index 83.75% (67/80).
 | COGNITION-070 | P | Unknown versions rejected; pre-rollback negotiation absent. |
 | COGNITION-071 | P | Baseline/advanced runner; matched cohort and real comparative results missing. |
 | COGNITION-072 | P | Role-level fixtures; actual orca capture scenario missing. |
-| COGNITION-073 | P | Age and parent receipt logic; live offspring learning unverified. |
+| COGNITION-073 | P | Controlled actual perception and accepted food receipt fixture authored (ae07522); naturally occurring feeding and offspring learning over live ticks remain unverified. |
 | COGNITION-074 | P | Independent profile and inspection fixture; sustained behavior scenario missing. |
 | COGNITION-075 | P | 200-identity bounded synthetic fixture; live pressure and memory stability unverified. |
 | COGNITION-076 | I | Node exhaustion fixture plus injected advancing-clock timeout and zero-budget regression (59f507f); new Godot/Native execution pending. |
@@ -96,3 +96,5 @@ Batch 9: preserve the existing authoritative air/refuge steering by bypassing hi
 Batch 10: explicit synchronous local invitation-response decision is invoked only after target and leader perception and existing combat/food-web eligibility; no separate social graph, signal broadcast or target ownership. Allies may decline based on rivalry, condition or cheaper own prey. Role allocation rotates the active attacker every eight ecology seconds for an unchanged eligible roster, without replacing the authoritative leader, target, capture or resource owner. Coefficients and interval are gameplay approximations; no actual live team or Pi timing result. New focused fixtures cover refusal, readiness, stable/rotating roles and independent cognition owner isolation, not full multi-world authorization. No new PASS claimed.
 
 Batch 11: committed same-species cooperation can reduce existing rivalry by a bounded two points rather than the ordinary half point; it cannot add a second graph, force reconciliation, or establish intentional reconciliation ethology. The actual cooperation receipt paths are reciprocal play and completed cooperative capture. The focused test exercises the canonical social owner, duplicate/stale cooperation rejection, range-based group split and rejoin, and individual memory non-propagation. Multi-day reduced-ecology acceptance now records hourly bounds and daily social snapshots; it does not advance full movement or certify cultural learning. Parameters are gameplay approximations. No new Godot, Native or physical hardware PASS claimed.
+
+Batch 12: actual defensive injury and retreat ending an active hunt publishes regional danger through the existing memory owner; target loss, no damage, and duplicate receipts do not qualify. This is a limited injury-based failure model, not generic failed-hunt inference. Observation now requires a current-tick, current-clock accepted food receipt belonging to a living present teacher in the same region, plus the existing bounded visual gate. Added a real combat resolver fixture and controlled visible/unseen offspring observation fixture. These do not claim intentional teaching, natural live feeding, or long-duration acceptance. No new runtime PASS; previous release blockers remain.
