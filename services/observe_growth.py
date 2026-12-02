@@ -35,6 +35,7 @@ def append(db,data,sid,saved_at):
     if not isinstance(visuals,dict): visuals={}
     lineage=data["life"]["lineage"]
     pending=[]
+    candidates=[]
     for creature in data["world"]["creatures"]:
         uid=creature.get("uuid")
         row=lineage.get(uid)
@@ -46,15 +47,31 @@ def append(db,data,sid,saved_at):
         if age is None or health is None or stage not in STAGES: continue
         visual=visuals.get(uid,{})
         growth=number(visual.get("growth"),0,10) if isinstance(visual,dict) else None
-        previous=db.execute("SELECT life_clock,age,stage FROM "+TABLE+" WHERE uid=? AND epoch=? AND identity=? AND snapshot_id>=? ORDER BY snapshot_id DESC LIMIT 1",(uid,epoch,token,minimum)).fetchone()
-        if previous:
-            if clock<previous[0] or age<previous[1]: continue
-            if clock-previous[0]<INTERVAL and stage==previous[2]: continue
-        pending.append((sid,uid,token,epoch,saved,clock,age,stage,health,growth))
+        candidates.append((sid,uid,token,epoch,saved,clock,age,stage,health,growth))
+    # Batch latest-sample lookup, keeping the same indexed subject and
+    # identity fences. Stay under the old SQLite 999-variable limit.
+    for start in range(0,len(candidates),200):
+        chunk=candidates[start:start+200]
+        values=",".join("(?,?)" for _ in chunk)
+        params=[v for c in chunk for v in c[1:3]]
+        query=("WITH requested(uid,identity) AS (VALUES "+values+") "
+               "SELECT g.uid,g.identity,g.life_clock,g.age,g.stage FROM requested r JOIN "+TABLE+" g "
+               "ON g.uid=r.uid AND g.identity=r.identity AND g.epoch=? "
+               "AND g.snapshot_id=(SELECT MAX(p.snapshot_id) FROM "+TABLE+" p WHERE p.uid=r.uid AND p.identity=r.identity AND p.epoch=? AND p.snapshot_id>=?)")
+        prior={(uid,token):(at,age,stage) for uid,token,at,age,stage in db.execute(query,(*params,epoch,epoch,minimum))}
+        for candidate in chunk:
+            _,uid,token,_,_,at,age,stage,_,_=candidate
+            previous=prior.get((uid,token))
+            if previous:
+                if at<previous[0] or age<previous[1]: continue
+                if at-previous[0]<INTERVAL and stage==previous[2]: continue
+            pending.append(candidate)
     if not pending: return
     db.executemany("INSERT INTO "+TABLE+" VALUES(?,?,?,?,?,?,?,?,?,?)",pending)
     # Global cap, deterministic eviction of oldest derived samples only.
-    db.execute("DELETE FROM "+TABLE+" WHERE rowid IN (SELECT rowid FROM "+TABLE+" ORDER BY snapshot_id DESC,uid DESC LIMIT -1 OFFSET ?)",(LIMIT,))
+    overflow=db.execute("SELECT COUNT(*) FROM "+TABLE).fetchone()[0]-LIMIT
+    if overflow>0:
+        db.execute("DELETE FROM "+TABLE+" WHERE rowid IN (SELECT rowid FROM "+TABLE+" ORDER BY snapshot_id,uid LIMIT ?)",(overflow,))
 
 def read(store,pinned,uid):
     db=store.db
