@@ -106,6 +106,32 @@ class ObserveArchiveTests(unittest.TestCase):
         self.assertEqual(by_seq[4]["recordedAt"],stamp("2026-12-02T09:00:00"))
         self.assertEqual(page["simulationWindows"],{"1":5,"7":5,"30":5})
 
+    def test_zone_calendar_dst_and_noncausal_evidence(self):
+        from datetime import datetime,timezone
+        from services.observe_archive import calendar_zone
+        def stamp(value): return datetime.fromisoformat(value).replace(tzinfo=timezone.utc).timestamp()
+        for seq,when in enumerate(("2026-03-08T04:30:00","2026-03-08T05:30:00","2026-03-08T13:00:00"),1):
+            append(self.db,{"life":{"events":[{"type":"creature.life.milestone","uuid":UID,"sequence":seq,"life_time":seq}]}},1,recorded_at=stamp(when))
+        cmd={"uuid":UID,"offset":0,"limit":12,"kind":"all","timezone":"America/New_York"}
+        page=history_page(self.db,self.data,1,cmd,stamp("2026-03-08T16:00:00"))
+        self.assertEqual(page["recordedCalendar"]["counts"]["day"],2)
+        self.assertEqual(page["recordedCalendar"]["timezone"],"America/New_York")
+        self.assertEqual(page["simulationWindows"]["1"],3)
+        for invalid in ("../UTC","/etc/passwd","not/a/zone",None):
+            with self.assertRaises(ValueError): calendar_zone(invalid)
+        self.c.update(action="feed",energy=50,stress=10,satiety=45)
+        evidence=self.read()["behaviorEvidence"]
+        self.assertEqual(evidence,{"scope":"committed_action_context","action":"feed","causal":False,"energy":50,"stress":10,"satiety":45})
+        self.c["action"]="private free text"
+        self.assertNotIn("behaviorEvidence",self.read())
+
+    def test_migration_receipts_are_subject_and_snapshot_scoped(self):
+        self.db.execute("CREATE TABLE observe_migration_history(snapshot_id INTEGER,uid TEXT,direction TEXT,recorded_at REAL,life_clock REAL,reason TEXT)")
+        self.db.executemany("INSERT INTO observe_migration_history VALUES(?,?,?,?,?,?)",[(1,UID,"arrival",1000,20,"manual"),(2,UID,"departure",2000,40,"seasonal"),(1,OTHER,"departure",1000,30,"manual")])
+        out=self.read()["migrationHistory"]
+        self.assertFalse(out["complete"])
+        self.assertEqual(out["items"],[{"snapshotId":1,"direction":"arrival","recordedAt":1000,"lifeTime":20,"reason":"manual"}])
+
     def test_history_fences_and_bounds(self):
         scope={"worldId":"legacy","worldEpoch":2}
         cmd={"op":"observe_history_v1","uuid":UID,"offset":0,"limit":12,"kind":"all",**scope}
