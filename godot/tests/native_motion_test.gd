@@ -520,8 +520,25 @@ func lifecycle_resource_case() -> bool:
 	balance.feed(a,8.0,true,sim.ecology)
 	balance.feed(b,8.0,true,sim.ecology)
 	var parents:Array=[a.uuid,b.uuid]
-	var reservation:Dictionary={"parents":parents,"generation":1,"count":1}
+	# The natural-mode delivery gate now requires the immutable parent
+	# sources captured at conception. Keep this low-level graph transaction
+	# fixture, but first prove a legacy malformed reservation cannot deliver.
 	const Graph=preload("res://core/world_graph.gd")
+	var invalid:Dictionary={"parents":parents,"generation":1,"count":1}
+	Graph.append(sim.life.graph_kernel,"broods",sim.life._broods,invalid)
+	var invalid_handle:Dictionary=sim.life._broods[-1]
+	var world_rng:int=sim.rng.state
+	var life_rng:int=sim.life.rng.state
+	var next_id:int=sim.next_id
+	var opening:Dictionary=balance.state()
+	if not sim.spawn_child(spec,a.pos,parents,a.genome,1,"Hello!",invalid_handle).is_empty() or sim.next_id!=next_id or sim.rng.state!=world_rng or sim.life.rng.state!=life_rng or int(invalid_handle.count)!=1 or balance.state()!=opening:
+		push_error("invalid legacy reservation changed lifecycle state")
+		return false
+	Graph.remove(sim.life.graph_kernel,"broods",sim.life._broods,invalid_handle)
+	var reservation:Dictionary={"parents":parents,"generation":1,"count":1,"spec":spec.duplicate(true),"genome_a":a.genome.duplicate(true),"genome_b":b.genome.duplicate(true),"geneticsVersion":sim.life.Genetics.VERSION}
+	if not sim.life.Genetics.valid_parent_sources(reservation,sim.life.lineage):
+		push_error("production fixture missing canonical genetic provenance")
+		return false
 	Graph.append(sim.life.graph_kernel,"broods",sim.life._broods,reservation)
 	if sim.graph_kernel!=null and sim.graph_kernel.has_method("graph_read"):
 		# Command payload must not alias the internal reservation.
@@ -529,11 +546,14 @@ func lifecycle_resource_case() -> bool:
 		if int(sim.life.broods[-1].count)!=1 or not sim.graph_consistent():
 			return false
 		reservation=sim.life._broods[-1]
-	var child:Dictionary=sim.spawn_child(spec,a.pos,parents,a.genome,1,"Hello!",reservation)
-	if int(reservation.count)!=0:
+	var inherited:Dictionary=sim.life.inherit(reservation.genome_a,reservation.genome_b,spec)
+	var child:Dictionary=sim.spawn_child(spec,a.pos,parents,inherited,1,"Hello!",reservation)
+	if child.is_empty() or int(reservation.count)!=0:
+		push_error("valid genetic reservation failed atomic delivery")
 		return false
 	Graph.remove(sim.life.graph_kernel,"broods",sim.life._broods,reservation)
-	if child.is_empty() or sim.life.births!=1 or not sim.life.lineage[a.uuid].children.has(child.uuid) or not sim.life.lineage[b.uuid].children.has(child.uuid):
+	if child.is_empty() or sim.life.births!=1 or not sim.life.lineage[a.uuid].children.has(child.uuid) or not sim.life.lineage[b.uuid].children.has(child.uuid) or not sim.life.Genetics.equal_genome(child.genome,inherited) or not sim.life.Genetics.equal_genome(sim.life.lineage[child.uuid].genome,inherited):
+		push_error("production birth lineage or inherited genome mismatch")
 		return false
 	if sim.life.events.is_empty() or sim.life.events[-1].type!="creature.life.birth" or sim.life.events[-1].uuid!=child.uuid:
 		return false

@@ -1174,6 +1174,13 @@ func evolution_foundation_case() -> void:
 	check(not projection.is_empty() and genetics.equal_genome(projection.genotype,opening_a) and not projection.acquired.is_empty(),"actual detached phenotype and acquired state")
 	projection.genotype.speed=9.0
 	check(genetics.equal_genome(a.genome,opening_a),"projection cannot modify genome")
+	var altered:Dictionary=a.duplicate(true)
+	altered.genome.speed=1.3 if float(a.genome.speed)!=1.3 else 0.7
+	check(sim.life.phenotype_snapshot(sim,altered).is_empty(),"phenotype rejects conflicting detached genome against registered authority")
+	altered=a.duplicate(true)
+	altered.uuid="unregistered"
+	check(sim.life.phenotype_snapshot(sim,altered).is_empty(),"phenotype rejects unregistered projection")
+	check(genetics.equal_genome(a.genome,opening_a) and sim.graph_consistent(),"rejected projection leaves graph and genome intact")
 	# Same inherited inputs and RNG state give exact results without mutating
 	# either parent; the controlled fixture restores the test RNG afterwards.
 	var rng_open:int=sim.life.rng.state

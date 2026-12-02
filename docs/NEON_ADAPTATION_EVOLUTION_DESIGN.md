@@ -41,3 +41,7 @@ The actual saturated-population conception gate passed focused verification on a
 ## Batch 30
 
 Actual scheduler migration and a funded descendant passed all three focused backends. Add a detached matched directional reproductive opportunity model using normalized quantitative game traits, bounded signed pressure, identical seeded random draws per arm, fixed cohort size and exact parent-draw denominators. Report expected and realized selection differentials and offspring response, separately from neutral history. This is a causal intervention only within the artificial sampling model, not an ecological causal finding. No mortality, mutation, migration, actual feeding, material settlement or live resident writes; no production activation. Eight-generation fixtures await execution, and actual ecological multi-generation tests remain open.
+
+## Batch 31
+
+Matched selection control passed focused verification on all three backends. The full native regression fixture still supplied an old incomplete natural reservation; it now asserts atomic refusal of that legacy payload and executes valid genetic provenance with the actual inherited genome while retaining the previous native graph and material checks. The on-demand phenotype read also refuses unregistered, dead/removed or mismatching genome/species projections against the registered graph owner. This does not transfer numerical ownership into Native and does not certify full lifecycle parity; tests await execution. Keep the frozen regional matrix threshold until all changed admissions are reviewed.

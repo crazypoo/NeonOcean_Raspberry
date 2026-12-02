@@ -835,7 +835,19 @@ func inherit(a:Dictionary,b:Dictionary,spec:Dictionary={}) -> Dictionary:
 # Actual existing render/movement projections plus acquired state, never
 # a new writable genotype or a claim that every motion proposal is committed.
 func phenotype_snapshot(sim,c:Dictionary) -> Dictionary:
-	if not Genetics.valid_genome(c.get("genome")):
+	if not Genetics.valid_genome(c.get("genome")) or not c.get("uuid") is String or not sim.graph_consistent():
+		return {}
+	# A phenotype is a detached projection, not authority to override the
+	# registered genome. Check the current graph owner before reporting.
+	# This is an on-demand diagnostic only, never a per-tick graph scan.
+	var source:Dictionary=lineage
+	if graph_kernel!=null and graph_kernel.has_method("graph_active") and graph_kernel.graph_active():
+		var checkpoint:Dictionary=sim.native_graph_checkpoint()
+		if not checkpoint.get("lineage") is Dictionary:
+			return {}
+		source=checkpoint.lineage
+	var registered:Variant=source.get(c.uuid)
+	if not registered is Dictionary or registered.get("death_at")!=null or registered.get("removed_at")!=null or registered.get("species_id")!=c.get("spec",{}).get("id") or not Genetics.equal_genome(registered.get("genome"),c.genome):
 		return {}
 	var growth:float=size_factor(c)
 	var movement:float=motion_factor(c)
