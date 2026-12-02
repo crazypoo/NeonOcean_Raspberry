@@ -34,26 +34,26 @@ Original V3 plan, 100 unchanged task IDs. I=implementation candidate; P=partial;
 | 028 | 区域加入和删除 | P | 保留成员已有历史 | B04 fresh accepted peer frames add regions; expired/disconnected frames remove them without any world write; reconnect and durable migration acceptance pending |
 | 029 | 跨区可见范围查询 | P | 只发送相关状态 | B04 bounded committed sample exchange; viewport function exists but wire viewport filtering pending |
 | 030 | 拓扑变更回归 | P | 添加第三台不重置世界 | Permutation and third-region stability test fixtures; live two-/three-device regression not executed |
-| 031 | 所有权与位置分离模型 | P | UUID 在跨区时不变 | B04 owner fingerprint, activation and unchanged source UUID separate remote observation identity from position; no migration ownership transfer |
-| 032 | 权威状态修订号 | P | 拒绝旧快照写入 | B04 monotonic committed revision, reject regressing and conflicting same-revision remote sample; authoritative write revision pending |
+| 031 | 所有权与位置分离模型 | P | UUID 在跨区时不变 | B05 render-owned independent visitor pool and stable peer/session/UUID interpolation keys; actual resident ownership transfer remains open |
+| 032 | 权威状态修订号 | P | 拒绝旧快照写入 | B05 render IPC per-session sequence and committed revision fences; journal intent binds source/target activation and revisions, no authoritative mutation |
 | 033 | 迁徙资格检查 | O | 生境、模式、负载及资源兼容 | Not implemented in this shared-ocean scope |
-| 034 | 迁徙开始/结束协议 | O | 幂等事件只提交一次 | Not implemented in this shared-ocean scope |
+| 034 | 迁徙开始/结束协议 | P | 幂等事件只提交一次 | B05 signed offline migration intent prepare/prepared/commit/abort evidence state machine; no transport or world apply |
 | 035 | 初始状态快照 | P | 版本、资源及生物状态完整 | B04 optional authenticated bounded full committed visitor samples (UUID/species/position) on heartbeat; full ecological state not transferred |
 | 036 | 增量同步及序列号 | P | 乱序重复可处理 | B04 sequenced heartbeat full replacement sample, stale/conflicting snapshot rejection; delta protocol pending |
-| 037 | 远端副本插值 | O | 低频同步平滑显示 | Not implemented in this shared-ocean scope |
+| 037 | 远端副本插值 | I | 低频同步平滑显示 | B05 independent render-only bounded 750ms interpolation, no extrapolation and large displacement snap; Godot regression authored, execution pending |
 | 038 | 离开边界与进入动画 | O | 屏幕之间自然衔接 | Not implemented in this shared-ocean scope |
-| 039 | 迁徙撤销及超时 | O | 无重复实体及卡死 | Not implemented in this shared-ocean scope |
+| 039 | 迁徙撤销及超时 | P | 无重复实体及卡死 | B05 signed abort and unresolved intent retention, no automatic timeout deletion; real world reservation rollback pending |
 | 040 | 跨设备鱼群及追逐 | O | 保持权威状态和无伤害策略 | Not implemented in this shared-ocean scope |
-| 041 | 跨设备事件信封 | O | 事件 UUID、epoch、修订及签名 | Not implemented in this shared-ocean scope |
-| 042 | 持久化事务日志 | O | prepare/commit/abort 可重放 | Not implemented in this shared-ocean scope |
-| 043 | 幂等处理与冲突检查 | O | 相同事件不重复执行 | Not implemented in this shared-ocean scope |
+| 041 | 跨设备事件信封 | P | 事件 UUID、epoch、修订及签名 | B05 canonical hashed migration intent with source/target epoch/revision, subject and Ed25519 phase signatures; ecological event families and actual transport pending |
+| 042 | 持久化事务日志 | P | prepare/commit/abort 可重放 | B05 private SQLite FULL synchronous durable intent and decision journal; not atomically attached to ecological resource or population state |
+| 043 | 幂等处理与冲突检查 | P | 相同事件不重复执行 | B05 intent ID/digest conflicts, duplicate prepare/receipt/decision idempotence, subject reservation within journal only; actual ecological effect idempotence pending |
 | 044 | 跨区投喂事务 | O | 资源扣减和食用记录一致 | Not implemented in this shared-ocean scope |
 | 045 | 跨区觅食与鱼群交互 | O | 避免重复竞争同一食物 | Not implemented in this shared-ocean scope |
 | 046 | 跨区攻防资格 | O | 可信域和模式双重检查 | Not implemented in this shared-ocean scope |
 | 047 | 跨区捕食死亡事务 | O | 死亡唯一且不得复活 | Not implemented in this shared-ocean scope |
 | 048 | 领地与追逐交互 | O | 权限及区域规则正确 | Not implemented in this shared-ocean scope |
 | 049 | 跨区健康事件 | O | 状态影响有界且可审计 | Not implemented in this shared-ocean scope |
-| 050 | 事务故障注入 | O | 丢 ACK、断电、乱序均可恢复 | Not implemented in this shared-ocean scope |
+| 050 | 事务故障注入 | P | 丢 ACK、断电、乱序均可恢复 | B05 regression fixtures for lost decision ACK, reopen, duplicate, abort and SQLite rollback; tests not run, no actual fault-injected devices |
 | 051 | 繁殖兼容性检查 | O | 物种及策略匹配 | Not implemented in this shared-ocean scope |
 | 052 | 后代归属规则 | O | 稳定可重放且无重复出生 | Not implemented in this shared-ocean scope |
 | 053 | 亲代及血统引用 | O | 跨设备 UUID 保持 | Not implemented in this shared-ocean scope |
@@ -68,12 +68,12 @@ Original V3 plan, 100 unchanged task IDs. I=implementation candidate; P=partial;
 | 062 | 主动退出流程 | P | 结清或隔离在途事务 | Explicit leave and live disable triggers socket/session cleanup; in-flight ecology settlement and shutdown latency acceptance pending |
 | 063 | 异常分区拆分流程 | O | 恢复独立非受影响模拟 | Not implemented in this shared-ocean scope |
 | 064 | 原属生物回归策略 | O | 不生成复制实体 | Not implemented in this shared-ocean scope |
-| 065 | 远端副本清理 | P | 过期副本不能触发事件 | B04 independent 5-second projection expiry, session removal and private IPC freshness fence; Godot visitor pool and render cleanup pending |
-| 066 | 未决事务恢复 | O | 保留证据直到安全判定 | Not implemented in this shared-ocean scope |
-| 067 | 快照与日志对账 | O | 旧数据不覆盖新提交 | Not implemented in this shared-ocean scope |
-| 068 | 重连 epoch 及修订验证 | P | 拒绝过期权限 | B04 activation and snapshot revision fenced per session, source restart closes stale session; distributed authority recovery pending |
-| 069 | 进程崩溃与断电恢复 | O | 持久化边界经故障注入 | Not implemented in this shared-ocean scope |
-| 070 | 存档迁移与审计工具 | O | 分离后生命历史可追踪 | Not implemented in this shared-ocean scope |
+| 065 | 远端副本清理 | I | 过期副本不能触发事件 | B05 dedicated render owner VisitorCapacity pool, remaining authenticated TTL reduced by publication age, suppression and expired/absent frame removal, no ecological access; actual Godot/LAN validation pending |
+| 066 | 未决事务恢复 | P | 保留证据直到安全判定 | B05 retained signed unresolved intent and commit decisions survive reopen in design; no distributed transaction recovery executor |
+| 067 | 快照与日志对账 | P | 旧数据不覆盖新提交 | B05 read-only audit of canonical intent hashes and source/target proof chains; actual world snapshot reconciliation pending |
+| 068 | 重连 epoch 及修订验证 | P | 拒绝过期权限 | B05 renderer epoch/session/sequence/revision fences and transaction scope checks; distributed authority fencing pending |
+| 069 | 进程崩溃与断电恢复 | P | 持久化边界经故障注入 | B05 durable SQLite intent journal and reopen/rollback regression fixtures; actual crash/power loss and world DB atomicity pending |
+| 070 | 存档迁移与审计工具 | P | 分离后生命历史可追踪 | B05 local evidence audit method; migration history and cross-device audit CLI pending |
 | 071 | 屏幕物理拓扑模型 | O | 支持上下左右排列 | Not implemented in this shared-ocean scope |
 | 072 | 屏幕尺寸与边框参数 | O | 物理像素比例校正 | Not implemented in this shared-ocean scope |
 | 073 | 世界到屏幕映射 | O | 相邻边界对应一致 | Not implemented in this shared-ocean scope |
@@ -112,3 +112,5 @@ Batch 02: 5 I, 17 P, 78 O, 0 V; weighted 13.5%, groups 75/45/0/0/0/0/15/0/0/0. R
 Batch 03: 7 I, 23 P, 70 O, 0 V; weighted 18.5%, groups 75/60/35/0/0/0/15/0/0/0. Committed active-world compatibility adapter (6af201b), read-only region topology (f59b0c4), ordered peer transport/handshake shutdown (3969cb9), independent autonomous trusted discovery and connection manager (36bbc94, 838173a), regression fixtures (d4c2cfc), lab runbook (9eaa02f). Owner-only local explicit enable and pinned trust, private subnet, periodic checks, freshness 120s; no claim of instant revocation or actual LAN performance. Five-pool parallel six calibration is not authoritative six-pool ledger. Topology remains independent model, not distributed consensus/authority or renderer integration; all migration edges disabled. No new iOS changes this batch, no production supervisor integration, no tests executed in this session, no physical acceptance or OTA. Next: run real suites, bind authenticated topology/visitor frames and runtime status, supervisor lifecycle, cross-device authority/transaction design.
 
 Batch 04: 9 I, 31 P, 60 O, 0 V; weighted 24.5%, groups 75/60/40/20/0/0/20/0/30/0. Optional signed projection capability and downgrade (f4848ea, a765a8b, 5a3c116, b9276f1, 7e53338), committed projection frames and runtime sample (eada6b8, 6598e47, 004acc5), bidirectional authenticated heartbeat and direct-member topology (f6d2e3b, 1e41d54), private status mailbox and redacted paired query (9d36155, 2a7a703, 1577a54, 8dd0ef7), iOS typed read-only status and Marine Life status page (040b00d, 83d603e, fbf3299, 63529ad, af638c9, b2846c5), regression candidates (df9ece0, aa6899c), runbook (41e1e0b). Frames contain committed sampled UUID/species/position, maximum 8 per peer and 32 overall; expiry 5s, local IPC freshness 6s. No actual Godot renderer visitor-pool attachment, interpolation, delta packets, migration, distributed ecology, supervisor auto-start, or production default-on. No test execution in this session, physical evidence or OTA. Next: verified actual transport tests, Godot render-owner-only projection adapter, lifecycle and session shutdown integration, then distributed authority/transaction protocol.
+
+Batch 05: 11 I, 40 P, 49 O, 0 V; weighted 31%, groups 75/60/40/40/20/0/45/0/30/0. Authenticated remaining lease and sequence IPC (2b01878), render-owned independent visitor adapter (f91afa9), optional symbolic remote panel Shift+F6 (5cd8340), signed offline migration intent/decision SQLite journal (ce16584, 59e5840), regression candidates (7e9e7bb, 8df04ef), runbook (7032503). 750ms interpolation, 320 logical pixel snap, max32 projections, max5s authenticated projection lifetime; provisional display parameters, not measured performance. Journal bounded 32 unresolved and 4096 total, signed decisions are never actual applied ownership or world reservations; all entries applied=false, no production transaction endpoint, no ecology writes, no new iOS commits, no OTA. No successful test execution in session, Godot unavailable in local environment, physical and hosted verification pending. Next: actual regression execution, supervisor-managed observation lifecycle, authoritative cross-device migration transaction integration with world snapshots and resource reservations; do not equate signed commit intent with applied migration.
