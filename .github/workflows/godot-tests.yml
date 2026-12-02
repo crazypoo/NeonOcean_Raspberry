@@ -44,6 +44,15 @@ jobs:
             if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "/tmp/observe-$test.log"; then exit 1; fi
             grep -q 'PASS' "/tmp/observe-$test.log"
           done
+      - name: SHARED transport, transaction and render regression
+        if: ${{ !cancelled() && steps.parse_gate.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -p 'test_shared*.py' -v
+          python3 -m unittest discover -s tests -p 'test_world_migration.py' -v
+          Godot_v4.3-stable_linux.x86_64 --headless --path godot --script res://tests/shared_observation_test.gd 2>&1 | tee /tmp/shared-observation.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/shared-observation.log; then exit 1; fi
+          grep -q 'SHARED render-only observation: PASS' /tmp/shared-observation.log
       - name: ADAPTATION foundation and thermal regression
         if: ${{ !cancelled() && steps.parse_gate.outcome == 'success' }}
         run: |
