@@ -32,9 +32,17 @@ for boundary in "${boundaries[@]}"; do
   if [[ -n "${NEONOCEAN_ACCEPTANCE_MATCH_DIR:-}" ]]; then
     opening="$NEONOCEAN_ACCEPTANCE_MATCH_DIR/$boundary.json"
   fi
-  NEONOCEAN_ACCEPTANCE_OPENING="$opening" "$godot_bin" --headless --path godot --script res://tests/micro_acceptance.gd -- --ticks="$ticks" --days="$days" --boundary="$boundary" 2>&1 | tee "$out/$boundary.log"
+  io_export=""
+  if [[ "${COGNITION_IO_AUDIT:-0}" == 1 && "$boundary" == open && "${NEONOCEAN_COGNITION:-1}" != 0 ]]; then
+    io_export="$out/cognition-io-input"
+    mkdir "$io_export"
+  fi
+  NEONOCEAN_COGNITION_IO_EXPORT="$io_export" NEONOCEAN_ACCEPTANCE_OPENING="$opening" "$godot_bin" --headless --path godot --script res://tests/micro_acceptance.gd -- --ticks="$ticks" --days="$days" --boundary="$boundary" 2>&1 | tee "$out/$boundary.log"
   if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "$out/$boundary.log"; then exit 1; fi
   grep -q 'MICRO regional acceptance: PASS' "$out/$boundary.log"
+  if [[ -n "$io_export" ]]; then
+    python3 -m deployment.cognition_io_audit "$io_export"/*.json | tee "$out/cognition-io.json"
+  fi
 done
 if command -v vcgencmd >/dev/null; then
   { vcgencmd measure_temp; vcgencmd get_throttled; } | tee "$out/device-after.log"
