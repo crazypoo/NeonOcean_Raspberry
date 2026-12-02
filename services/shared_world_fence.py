@@ -30,7 +30,8 @@ def require_startable(root):
     from pathlib import Path
     path=Path(root)/"world.sqlite3"
     if not path.exists(): return
-    with sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=1) as db:
+    from contextlib import closing
+    with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=1)) as db:
         require_unreserved(db)
 
 def reserve(store,intent,manifest,prepare,pins,local_owner,local_epoch):
