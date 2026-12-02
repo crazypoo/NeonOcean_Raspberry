@@ -2,7 +2,7 @@
 
 Baseline 37ab5df: COGNITION runtime PASS on Godot, Native x86_64 and ARM64; Python protocol/OTA PASS. User reported physical Pi cognition fixture PASS at b4377e9. New code after 37ab5df is pending CI. Individual labels are conservative engineering assessment against V3, not CI's per-task certification. V = focused behavior/contract evidence at baseline (not whole group gate); I = implementation present, dedicated acceptance incomplete; P = partial; O = outstanding. No group release gates certified. Progress indicator = (V + I + 0.5 P)/80, equal task weighting and half credit for partial; not a measured time estimate or formal closure rate. Strict release acceptance cannot be inferred from this index.
 
-Totals: 25 V, 28 I, 25 P, 2 O; weighted implementation index 81.875% (65.5/80).
+Totals: 25 V, 30 I, 24 P, 1 O; weighted implementation index 83.75% (67/80).
 
 | Task | Status | Evidence / remaining gap |
 |---|---|---|
@@ -53,8 +53,8 @@ Totals: 25 V, 28 I, 25 P, 2 O; weighted implementation index 81.875% (65.5/80).
 | COGNITION-045 | P | Accepted visible events feed local learning; witnessed live scenario missing. |
 | COGNITION-046 | I | Derived bounded group summary, no new graph. |
 | COGNITION-047 | I | Local bounded propagation; no instant broadcast. |
-| COGNITION-048 | P | Existing derived group changes preserve UUID; split/rejoin test missing. |
-| COGNITION-049 | P | Existing rivalry and cooperation; distinct reconciliation model absent. |
+| COGNITION-048 | I | Existing group owner plus authored split/range/rejoin fixture verifying stable UUID, preserved relationship and no copied individual memories (e845248); execution and live cohort pending. |
+| COGNITION-049 | I | Bounded repair of prior same-species rivalry after committed capture cooperation or reciprocal play, preserving existing graph schema; stale/same-time cooperative receipt regression authored (79f9c1a, d27a453, 0fc0b41, e845248). Runtime validation pending. |
 | COGNITION-050 | I | Existing 768-edge graph and expiry; long-run budget pending. |
 | COGNITION-051 | V | Stable UUID curiosity separate from genome; bounded learning fixture. |
 | COGNITION-052 | I | Safety-gated curiosity utility. |
@@ -83,7 +83,7 @@ Totals: 25 V, 28 I, 25 P, 2 O; weighted implementation index 81.875% (65.5/80).
 | COGNITION-075 | P | 200-identity bounded synthetic fixture; live pressure and memory stability unverified. |
 | COGNITION-076 | I | Node exhaustion fixture plus injected advancing-clock timeout and zero-budget regression (59f507f); new Godot/Native execution pending. |
 | COGNITION-077 | P | Hidden-margin air emergency and persistent refuge bypass motion deferral; actual first-tick respiratory cancellation regression authored (f1e53b6, 3153e2c); execution, predator/escape and refuge scenarios pending. |
-| COGNITION-078 | O | No multi-day social acceptance result. |
+| COGNITION-078 | P | Existing reduced-cadence multi-day runner now checks canonical social graph bounds hourly and reports daily social evidence (b0cbb0f); no multi-day run result or full-motion cognitive learning certification. |
 | COGNITION-079 | P | Scope-labeled references; full independent scientific review absent. |
 | COGNITION-080 | O | No real 200-resident hardware gate result. |
 
@@ -94,3 +94,5 @@ Batch 8: monotonic per-search deadline and injectable clock regression are imple
 Batch 9: preserve the existing authoritative air/refuge steering by bypassing hidden-margin deferral when a living resident needs air or has a current environmental refuge. No change to view mode or actual physiological debits. Add an isolated real simulation first-tick hidden seal fixture with matched scene epoch and cancellation evidence. Add bounded discretionary movement energy utility penalty (game tuning, not measured biology) against the zero incremental-cost fallback. No new runtime PASS; other emergency modes and all group release gates remain open.
 
 Batch 10: explicit synchronous local invitation-response decision is invoked only after target and leader perception and existing combat/food-web eligibility; no separate social graph, signal broadcast or target ownership. Allies may decline based on rivalry, condition or cheaper own prey. Role allocation rotates the active attacker every eight ecology seconds for an unchanged eligible roster, without replacing the authoritative leader, target, capture or resource owner. Coefficients and interval are gameplay approximations; no actual live team or Pi timing result. New focused fixtures cover refusal, readiness, stable/rotating roles and independent cognition owner isolation, not full multi-world authorization. No new PASS claimed.
+
+Batch 11: committed same-species cooperation can reduce existing rivalry by a bounded two points rather than the ordinary half point; it cannot add a second graph, force reconciliation, or establish intentional reconciliation ethology. The actual cooperation receipt paths are reciprocal play and completed cooperative capture. The focused test exercises the canonical social owner, duplicate/stale cooperation rejection, range-based group split and rejoin, and individual memory non-propagation. Multi-day reduced-ecology acceptance now records hourly bounds and daily social snapshots; it does not advance full movement or certify cultural learning. Parameters are gameplay approximations. No new Godot, Native or physical hardware PASS claimed.
