@@ -62,7 +62,10 @@ def active(master,repo,now=None):
     worlds=Worlds(master)
     before=worlds.context()
     if worlds.transitioning(): raise ValueError("shared world transitioning")
-    store=WorldStore(worlds.world_root(before["worldId"]),readonly=True)
+    from .shared_world_fence import require_unsealed
+    root=worlds.world_root(before["worldId"])
+    require_unsealed(root)
+    store=WorldStore(root,readonly=True)
     try:
         store.db.execute("BEGIN")
         from .shared_world_fence import require_unreserved
