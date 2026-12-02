@@ -12,7 +12,7 @@ from . import shared_contract as w, shared_identity as c, shared_handshake as h
 
 def certificate(root):
     key,peer,pub=c.device(root)
-    root=Path(root)
+    root=key.parent
     path=root/"device-cert.pem"
     if not path.exists():
         with tempfile.TemporaryDirectory(dir=root) as tmp:
@@ -23,6 +23,9 @@ def certificate(root):
             import os
             try: os.link(target,path)
             except FileExistsError: pass
+    import stat
+    st=path.lstat()
+    if not stat.S_ISREG(st.st_mode) or st.st_size>8192 or st.st_mode&0o022: raise ValueError("shared certificate permissions")
     pem=path.read_text()
     der=ssl.PEM_cert_to_DER_cert(pem)
     if cert_key(pem)!=pub: raise ValueError("certificate identity mismatch")
