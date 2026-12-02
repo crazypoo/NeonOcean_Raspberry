@@ -357,6 +357,74 @@ func matched_utility_replay_case() -> void:
 		check(original.record(resident,"visit",p,now,step)==restored.record(resident,"visit",p,now,step),"matched memory reinforcement")
 		check(original.snapshot([resident])==restored.snapshot([resident]),"matched memory state")
 
+# Controlled real owner pair receipt, not a spontaneous full-tick play run.
+func reciprocal_play_case() -> void:
+	var world=Sim.new()
+	check(world.setup(42,false),"reciprocal play setup")
+	var spec:Dictionary=world.population_definitions()["dolphin"]
+	var a:Dictionary=world._spawn_individual(spec,Vector2(500,300),1.0)
+	var b:Dictionary=world._spawn_individual(spec,Vector2(560,300),-1.0)
+	check(not a.is_empty() and not b.is_empty(),"reciprocal play founders")
+	if a.is_empty() or b.is_empty():
+		return
+	for c in [a,b]:
+		c.stage="juvenile"
+		c.health=95.0
+		c.energy=95.0
+		c.satiety=95.0
+		c.stress=5.0
+		c.action="cruise"
+		c.resting=false
+		c.environment_risk=false
+		c.air_risk=false
+	world.micro_runtime.enabled=true
+	world.micro_runtime.layout=Habitat.geometry({"id":"play_pair_fixture","decorations":[]})
+	world.live[a.uuid]=a
+	world.live[b.uuid]=b
+	var start_a:Vector2=a.pos
+	var start_b:Vector2=b.pos
+	var end_a:Vector2=start_a+Vector2(2,0)
+	var end_b:Vector2=start_b-Vector2(2,0)
+	var intent_a:Dictionary={"kind":"peer_play","position":start_a+Vector2(12,0),"peer":b.uuid}
+	var intent_b:Dictionary={"kind":"peer_play","position":start_b-Vector2(12,0),"peer":a.uuid}
+	world.elapsed=3.0
+	world.ecology.clock=3.0
+	world.decision_tick=1
+	world.cognition.begin_tick(world)
+	a.pos=end_a
+	world.cognition.publish_play_motion(a,intent_a,start_a,end_a)
+	world.cognition.finish_play(world)
+	check(world.cognition.stats().records==0,"one-sided motion cannot reinforce either member")
+	b.pos=end_b
+	world.cognition.publish_play_motion(a,intent_a,start_a,end_a)
+	world.cognition.publish_play_motion(b,intent_b,start_b,end_b)
+	world.cognition.finish_play(world)
+	check(world.cognition.stats().peerPlayPairs==1 and world.cognition.stats().records==2,"reciprocal current positions reinforce both participants")
+	var before:Dictionary=world.cognition.snapshot(world.creatures)
+	world.cognition.publish_play_motion(a,intent_a,start_a,end_a)
+	world.cognition.publish_play_motion(b,intent_b,start_b,end_b)
+	world.cognition.finish_play(world)
+	check(world.cognition.snapshot(world.creatures)==before,"same-tick pair replay is rejected")
+	world.elapsed=6.0
+	world.ecology.clock=6.0
+	world.decision_tick=2
+	world.cognition.begin_tick(world)
+	check(world.cognition.record(a,"team",end_a,6.0,2),"asymmetric duplicate fixture")
+	before=world.cognition.snapshot(world.creatures)
+	world.cognition.publish_play_motion(a,intent_a,start_a,end_a)
+	world.cognition.publish_play_motion(b,intent_b,start_b,end_b)
+	world.cognition.finish_play(world)
+	check(world.cognition.snapshot(world.creatures)==before and world.cognition.stats().peerPlayPairs==1,"one duplicate preflight prevents partial reinforcement")
+	world.elapsed=9.0
+	world.ecology.clock=9.0
+	world.decision_tick=3
+	world.cognition.begin_tick(world)
+	world.cognition.publish_play_motion(a,intent_a,start_a,end_a)
+	world.cognition.publish_play_motion(b,intent_b,start_b,end_b)
+	b.pos=end_b+Vector2(0,1)
+	world.cognition.finish_play(world)
+	check(world.cognition.snapshot(world.creatures)==before,"mismatched final canonical position rejects both receipts")
+
 func _initialize() -> void:
 	OS.unset_environment("NEONOCEAN_COGNITION")
 	var cognition=Cog.new()
@@ -618,6 +686,7 @@ func _initialize() -> void:
 	group_defense_case()
 	individual_decision_case()
 	matched_utility_replay_case()
+	reciprocal_play_case()
 	OS.set_environment("NEONOCEAN_COGNITION","0")
 	check(not cognition.enabled() and not cognition.record(adult,"food",point,50.0,50),"explicit diagnostic opt-out")
 	OS.unset_environment("NEONOCEAN_COGNITION")
