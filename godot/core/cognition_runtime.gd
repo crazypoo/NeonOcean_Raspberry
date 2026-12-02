@@ -532,7 +532,7 @@ static func decision_due(c:Dictionary,index:int,tick:int) -> bool:
 	return (index+tick)%30==0 or (tick%30==0 and play_ready(c))
 
 func retains_inspection(uid:String) -> bool:
-	return _plans.get(uid,{}).get("kind","")=="object_inspect"
+	return _plans.get(uid,{}).get("kind","") in ["object_inspect","object_grab"]
 
 # Routine migration and social choice share the normal motion owner.
 # Do not reopen arbitrary exploration when a MICRO migration route exists.
@@ -558,10 +558,20 @@ func goal(sim,c:Dictionary,index:int,tick:int,social_only:bool=false) -> Diction
 	var radius:float=sim.micro_runtime.radius(c)
 	if _remaining<=0:
 		return {}
-	if not _plans.has(uid) and not decision_due(c,index,tick):
+	if not _plans.has(uid) and not decision_due(c,index,tick) and not sim.micro_runtime.objects.holds(uid):
 		return {}
 	_remaining-=1
 	_evaluated+=1
+	if sim.micro_runtime.objects.holds(uid):
+		interrupt(uid)
+		if social_only:
+			return {}
+		var carry:Dictionary=sim.micro_runtime.objects.carry_goal(sim.micro_runtime.layout,c,radius,band,tick)
+		if not carry.is_empty():
+			var carry_field:Dictionary=sim.micro_runtime.field(sim,carry.position)
+			if not carry_field.is_empty() and float(carry_field.get("oxygenIndex",0.0))>=65.0:
+				return carry
+		return {}
 	# A generic retained exploration can otherwise occupy every common play
 	# window. Only reopen it when this individual independently observes an
 	# eligible peer; no invitation forces the other resident to accept.
@@ -581,6 +591,9 @@ func goal(sim,c:Dictionary,index:int,tick:int,social_only:bool=false) -> Diction
 				_plans.erase(uid)
 				return {}
 			if retained.get("kind")=="object_inspect" and (not inspection_visibility(sim.micro_runtime.field(sim,p)) or not inspection_target_valid(sim.micro_runtime.layout,str(retained.get("featureId","")),dest,radius)):
+				interrupt(uid)
+				return {}
+			if retained.get("kind")=="object_grab" and (not inspection_visibility(sim.micro_runtime.field(sim,p)) or not sim.micro_runtime.objects.valid_target(str(retained.get("featureId","")),dest,radius,tick)):
 				interrupt(uid)
 				return {}
 			if p.distance_to(dest)<=5.0:
@@ -614,7 +627,9 @@ func goal(sim,c:Dictionary,index:int,tick:int,social_only:bool=false) -> Diction
 			var heading:Vector2=c.vel
 			if heading.length_squared()<0.01:
 				heading=Vector2(float(c.get("dir",1.0)),0.0)
-			var object:Dictionary=object_candidate(sim.micro_runtime.layout,p,heading,radius,band,index+tick)
+			var object:Dictionary=sim.micro_runtime.objects.candidate(sim.micro_runtime.layout,c,heading,radius,band,tick)
+			if object.is_empty():
+				object=object_candidate(sim.micro_runtime.layout,p,heading,radius,band,index+tick)
 			if not object.is_empty():
 				candidates.append(object)
 	# One extra candidate total, preserving the existing five-candidate budget.
@@ -639,7 +654,7 @@ func goal(sim,c:Dictionary,index:int,tick:int,social_only:bool=false) -> Diction
 		_planner_nodes+=int(path.expanded)
 		var energy_cost:float=discretionary_energy_cost(float(c.energy),p.distance_to(point))
 		var confidence:float=float(candidate.get("confidence",1.0))
-		var bonus:float=0.12*confidence if candidate.kind in ["object_inspect","peer_play","parent_guide"] else 0.0
+		var bonus:float=0.12*confidence if candidate.kind in ["object_inspect","object_grab","peer_play","parent_guide"] else 0.0
 		var components:Dictionary=exploration_components(uid,c,region,_clock,float(path.cost),bonus)
 		var score:float=float(components.utility)-energy_cost
 		if score>best_score:
@@ -672,7 +687,7 @@ func publish_intent(c:Dictionary,selected:Dictionary,opening:Vector2,closing:Vec
 	if plan.is_empty() or selected.get("position")!=plan.position or selected.get("kind","explore")!=plan.get("kind","explore") or now>float(plan.until):
 		interrupt(uid)
 		return false
-	if plan.get("kind")=="object_inspect" and (str(plan.get("featureId","")).is_empty() or selected.get("featureId","")!=plan.get("featureId","")):
+	if plan.get("kind") in ["object_inspect","object_grab"] and (str(plan.get("featureId","")).is_empty() or selected.get("featureId","")!=plan.get("featureId","")):
 		interrupt(uid)
 		return false
 	if plan.get("kind")=="parent_guide" and (str(plan.get("peer","")).is_empty() or selected.get("peer","")!=plan.get("peer","") or selected.get("foodRegion",-1)!=plan.get("foodRegion",-1)):
@@ -690,7 +705,10 @@ func publish_intent(c:Dictionary,selected:Dictionary,opening:Vector2,closing:Vec
 		_object_inspections+=1
 	if plan.get("kind")=="parent_guide":
 		_parent_guides+=1
-	record(c,"visit",closing,now,tick)
+	# Grab success is decided by the distinct object owner after arrival.
+	# An approach alone cannot earn an object-manipulation receipt.
+	if plan.get("kind")!="object_grab":
+		record(c,"visit",closing,now,tick)
 	return true
 
 func publish_motion(c:Dictionary,opening:Vector2,closing:Vector2,now:float,tick:int,index:int) -> void:
