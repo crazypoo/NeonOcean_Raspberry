@@ -63,3 +63,39 @@ Run the focused regressions from the same checkout:
 Actual mDNS, TLS, disconnect, policy revocation, two-/three-device operation,
 and the real committed-snapshot adapter must be tested before production
 integration. No test results are implied by this runbook.
+
+
+## Batch 04 — authenticated observation projections and mobile status
+
+The autonomous manager now offers optional signed `projection_v1`. Older
+observe-only peers negotiate the previous capability; projection is also
+omitted if the negotiated frame limit is below 4096 bytes. New peers exchange
+bounded full committed samples on the existing sequenced heartbeat: up to
+8 individually represented residents per remote peer, 32 overall. Source
+owner fingerprint, activation token, snapshot revision and UUID fence
+each sample. The source remains authoritative; no creature, resource,
+health or genetics writes are accepted. These are low-frequency committed
+positions, not real-time motion or delta packets. Each projection expires
+after 5 seconds without a fresh accepted heartbeat. Repeated snapshot IDs
+must carry identical samples. Regional topology includes direct authenticated
+peers with unexpired projection frames only; not a consensus membership view.
+
+Optional `--runtime "$RUNTIME"` publishes a private atomic same-user
+mailbox to the actual supervisor runtime directory (must be owned 0700).
+The manager checks the scope; the paired device status query rejects files
+from another activation or older than six seconds. The diagnostic stdout
+and paired phone return only summary counts, compatibility and derived
+region IDs, not session tokens, peer keys or individual UUIDs.
+The iOS Marine Life page exposes a shared status snapshot and manual refresh
+when the device advertises `shared_status_v1`. It is not a live membership
+monitor and has no sharing write controls. Unavailable/stale status fails
+closed.
+
+The mailbox is not yet connected to the Godot renderer or existing visitor
+pool; no remote fish appear on the aquarium display from this change.
+No actual automatic production join, screen splicing, transfer of ecological
+authority or OTA release. Test the optional capability downgrade, actual
+two-/three-device frames, stale/duplicate revision rejection, disconnect
+expiry and mobile query on both BLE and LAN before production use.
+Regression candidates: tests/test_shared_projection.py and iOS
+NODeviceContractTests. Run the existing focused unittest command above.
