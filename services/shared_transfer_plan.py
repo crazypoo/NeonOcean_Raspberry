@@ -75,7 +75,9 @@ def plan(source,target,uid,repo,*,source_owner,target_owner,source_epoch,target_
     x,y=_transform_checked(x,y,uid,source_owner,target_owner,c,row)
     moved=check((a,b),(x,y),uid)
     manifest={"version":1,"sourceBefore":hash_snapshot(a),"targetBefore":hash_snapshot(b),
-              "sourceAfter":hash_snapshot(x),"targetAfter":hash_snapshot(y),"moved":moved}
+              "sourceAfter":hash_snapshot(x),"targetAfter":hash_snapshot(y),"moved":moved,
+              "beforeMass":{"source":totals(a),"target":totals(b)},
+              "afterMass":{"source":totals(x),"target":totals(y)}}
     payload=hashlib.sha256(tx.canonical(manifest)).hexdigest()
     intent=tx.intent({"version":1,"kind":"migration_intent","id":request_id,
         "source":source_owner,"target":target_owner,"sourceEpoch":source_epoch,"targetEpoch":target_epoch,
