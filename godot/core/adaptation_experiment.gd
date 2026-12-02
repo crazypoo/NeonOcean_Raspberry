@@ -1,6 +1,6 @@
 extends RefCounted
-## Per-world experimental shadow owner; never changes resident physiology,
-## canonical habitat admission, cognition memory, genome, RNG or resources.
+## Per-world experimental owner; optional costs use the existing vital gateway.
+## Never changes canonical habitat admission, cognition memory, genome, RNG or material pools.
 ## Reconstructed each water update from the actual local resident roster.
 const Model=preload("res://core/adaptation_model.gd")
 const Regions=preload("res://core/region_index.gd")
@@ -153,3 +153,67 @@ static func cost_enabled() -> bool:
 static func formation_cost(growth:float) -> Dictionary:
 	var bounded:float=clampf(growth,0.0,2.0) if is_finite(growth) else 0.0
 	return {"energy":bounded*2.0,"satiety":bounded}
+
+# JSON parses integral schema numbers as floats. Normalize only the schema
+# number; resident identity and every binary64 payload must match exactly.
+static func wire_equal(left:Variant,right:Variant) -> bool:
+	for envelope in [left,right]:
+		if not envelope is Dictionary or envelope.size()!=2 or not Model.finite_number(envelope.get("version")) or float(envelope.version)!=float(VERSION) or not envelope.get("rows") is Dictionary or envelope.rows.size()>MAX_ROWS:
+			return false
+	if left.rows.size()!=right.rows.size():
+		return false
+	for uid in left.rows:
+		if not uid is String or not right.rows.has(uid):
+			return false
+		var l:Variant=left.rows[uid]
+		var r:Variant=right.rows[uid]
+		if not l is Dictionary or not r is Dictionary or l.size()!=SCORE_KEYS.size() or r.size()!=SCORE_KEYS.size():
+			return false
+		for key in SCORE_KEYS:
+			var value:Variant=l.get(key)
+			if not value is String or not r.get(key) is String or value!=r[key]:
+				return false
+			var decoded:Variant=Cog.decode_f64(value)
+			if not Model.finite_number(decoded) or float(decoded)<0.0 or float(decoded)>1.0:
+				return false
+	return true
+
+static func physiology_enabled() -> bool:
+	return cost_enabled() and OS.get_environment("NEONOCEAN_ADAPTATION_PHYSIOLOGY")=="1"
+
+# Only reduce the injury amount, never the canonical stress, risk, habitat
+# threshold or oxygen index. The existing health owner settles the injury.
+# Prior candidate must be maintained at every actual application; no free
+# benefit from enabling physiology on a formerly cost-free checkpoint.
+func hypoxia_injury_factor(c:Dictionary,canonical:bool,policy:String,mode:String,oxygen:float,oxygen_min:float,quality:float,components:Dictionary,kernel=null) -> float:
+	if not physiology_enabled() or not canonical or mode!="natural" or policy not in ["free","fantasy"] or c.get("spec",{}).get("id","") not in PILOT_IDS or bool(c.get("air_risk",false)):
+		return 1.0
+	for v in [oxygen,oxygen_min,quality,c.get("health"),c.get("satiety"),c.get("energy")]:
+		if not Model.finite_number(v):
+			return 1.0
+	var gap:float=oxygen_min-oxygen
+	if gap<=0.0 or gap>5.0 or oxygen<25.0 or quality<50.0 or float(c.health)<65.0 or float(c.energy)<50.0 or float(c.satiety)<55.0:
+		return 1.0
+	for key in components:
+		if not Model.finite_number(components[key]) or float(components[key])<0.0 or (key!="hypoxia" and float(components[key])>0.000001):
+			return 1.0
+	if float(components.get("hypoxia",0.0))<=0.0:
+		return 1.0
+	var row:Dictionary=_rows.get(str(c.get("uuid","")),{})
+	if row.is_empty():
+		return 1.0
+	var strength:float=minf(float(row.oxygenCandidate),Model.capacity(str(c.get("stage","adult")),str(c.spec.shape)))
+	if strength<=0.0:
+		return 1.0
+	# Game indices per existing ten-second settlement, not physical joules.
+	var energy_cost:float=0.001*strength
+	var satiety_cost:float=0.0005*strength
+	if float(c.energy)-energy_cost<50.0 or float(c.satiety)-satiety_cost<55.0:
+		return 1.0
+	Vitals.adjust(c,Vitals.ENERGY,-energy_cost,kernel)
+	Vitals.adjust(c,Vitals.SATIETY,-satiety_cost,kernel)
+	return 1.0-0.1*strength
+
+func mark_hypoxia_effect(uid:String,applied:bool) -> void:
+	if _next.has(uid):
+		_next[uid]["effectApplied"]=applied

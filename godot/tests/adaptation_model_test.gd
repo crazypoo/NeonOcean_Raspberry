@@ -80,11 +80,14 @@ func snapshot_case() -> void:
 	check(owner.size()==1,"actual water update created owner")
 	var opening:Dictionary=owner.wire_snapshot(sim.creatures,sim.bundled_region_specs)
 	var data:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(sim,scenes),"",true,true))
-	check(data.get("adaptation")==opening and not opening.rows.is_empty(),"actual snapshot carries exact scores")
+	check(Experiment.wire_equal(data.get("adaptation"),opening) and not opening.rows.is_empty(),"actual snapshot carries exact scores")
 	if not opening.rows.has(c.uuid) or not data.get("adaptation") is Dictionary:
 		OS.set_environment("NEONOCEAN_ADAPTATION_EXPERIMENT",old)
 		OS.set_environment("NEONOCEAN_ADAPTATION_MOTION",old_motion)
 		return
+	var corrupted:Dictionary=data.adaptation.duplicate(true)
+	corrupted.rows[c.uuid]["pressureLoad"]=Experiment.Cog.encode_f64(0.9876543210123456)
+	check(not Experiment.wire_equal(corrupted,opening),"changed binary64 payload rejected")
 	var restored=Sim.new()
 	check(restored.setup(42,false),"restore setup")
 	check(Snapshot.restore(restored,data,diagnostic),"actual candidate restores adaptation: "+str(diagnostic.get("reason","ok")))
@@ -143,7 +146,43 @@ func formation_cost_case() -> void:
 	OS.set_environment("NEONOCEAN_ADAPTATION_EXPERIMENT",old)
 	OS.set_environment("NEONOCEAN_ADAPTATION_COST",old_cost)
 
+func hypoxia_effect_case() -> void:
+	var old:String=OS.get_environment("NEONOCEAN_ADAPTATION_EXPERIMENT")
+	var old_cost:String=OS.get_environment("NEONOCEAN_ADAPTATION_COST")
+	var old_physiology:String=OS.get_environment("NEONOCEAN_ADAPTATION_PHYSIOLOGY")
+	OS.set_environment("NEONOCEAN_ADAPTATION_EXPERIMENT","1")
+	OS.set_environment("NEONOCEAN_ADAPTATION_COST","0")
+	OS.set_environment("NEONOCEAN_ADAPTATION_PHYSIOLOGY","0")
+	var c:Dictionary={"uuid":"oxygen","spec":{"id":"clownfish","shape":"fish"},"stage":"adult","health":90.0,"satiety":80.0,"energy":80.0,"genome":{"speed":1.0}}
+	var owner=Experiment.new()
+	for i in range(8640):
+		owner.begin()
+		owner.observe(c,true,"free","natural",26,35,37.5,90,[22,31],[30,40],40,0,0,10)
+		owner.finish()
+	var components:Dictionary={"hypoxia":0.125,"heat":0.0,"cold":0.0,"salinity":0.0,"water_quality":0.0}
+	var before:Dictionary=c.duplicate(true)
+	check(owner.hypoxia_injury_factor(c,true,"free","natural",37.5,40,90,components)==1.0 and c==before,"disabled physiology has no cost or relief")
+	OS.set_environment("NEONOCEAN_ADAPTATION_COST","1")
+	OS.set_environment("NEONOCEAN_ADAPTATION_PHYSIOLOGY","1")
+	var factor:float=owner.hypoxia_injury_factor(c,true,"free","natural",37.5,40,90,components)
+	check(is_equal_approx(factor,0.95) and is_equal_approx(float(c.energy),79.9995) and is_equal_approx(float(c.satiety),79.99975),"paid bounded mild hypoxia injury relief")
+	check(c.health==90.0 and c.genome==before.genome and components.hypoxia==0.125,"factor never mutates health, genome or canonical stress")
+	var paid:Dictionary=c.duplicate(true)
+	check(owner.hypoxia_injury_factor(c,true,"strict","natural",37.5,40,90,components)==1.0,"strict physiology fence")
+	check(owner.hypoxia_injury_factor(c,true,"free","pet",37.5,40,90,components)==1.0,"pet physiology fence")
+	check(owner.hypoxia_injury_factor(c,false,"free","natural",37.5,40,90,components)==1.0,"custom physiology fence")
+	check(owner.hypoxia_injury_factor(c,true,"free","natural",30,40,90,components)==1.0,"acute hypoxia unaffected")
+	var compound:Dictionary=components.duplicate(true)
+	compound.salinity=0.1
+	check(owner.hypoxia_injury_factor(c,true,"free","natural",37.5,40,90,compound)==1.0 and c==paid,"compound stress no charge or relief")
+	c.energy=50.0
+	check(owner.hypoxia_injury_factor(c,true,"free","natural",37.5,40,90,components)==1.0 and c.energy==50.0,"maintenance survival floor")
+	OS.set_environment("NEONOCEAN_ADAPTATION_EXPERIMENT",old)
+	OS.set_environment("NEONOCEAN_ADAPTATION_COST",old_cost)
+	OS.set_environment("NEONOCEAN_ADAPTATION_PHYSIOLOGY",old_physiology)
+
 func _initialize() -> void:
+	hypoxia_effect_case()
 	formation_cost_case()
 	shadow_case()
 	snapshot_case()
