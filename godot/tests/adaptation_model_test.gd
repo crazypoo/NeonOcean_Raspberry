@@ -1333,6 +1333,63 @@ func evolution_foundation_case() -> void:
 	check(second_gate.passed and sim.graph_consistent() and not sim.lifecycle_fault,"two-generation resource gate")
 	print("ADAPTATION_EVOLUTION_GENERATIONS "+JSON.stringify({"births":sim.life.births,"generation2":second_report.cohorts.has("neon_fish:2"),"residual":second_gate.residual,"passed":second_gate.passed,"controlledMaturation":true}))
 
+# Actual registered population fills the same species quota used by
+# automatic courtship. Direct conception must not bypass it.
+func evolution_capacity_case() -> void:
+	var sim=Sim.new()
+	if not sim.setup(932,false):
+		check(false,"capacity evolution setup")
+		return
+	sim.world_ready=true
+	sim.life.set_mode("natural")
+	sim.habitat_policy="free"
+	var eco=sim.ecology
+	eco.sync_region(sim)
+	eco.balance.set_flags(4)
+	eco.predation_enabled=false
+	eco.temperature=26.0
+	eco.salinity=35.0
+	var spec:Dictionary=sim.bundled_region_specs["neon_fish"]
+	var founders:int=maxi(2,int(spec.get("count",2)))
+	var quota:int=founders+maxi(2,ceili(float(founders)*0.25))
+	var residents:Array=[]
+	for i in range(quota):
+		var c:Dictionary=sim._register_individual(spec,Vector2(500+i*5,300),1.0)
+		if c.is_empty():
+			check(false,"capacity register resident")
+			return
+		residents.append(c)
+	var a:Dictionary=residents[0]
+	var b:Dictionary=residents[1]
+	a.sex="female"
+	b.sex="male"
+	for c in [a,b]:
+		sim.life.update_lineage_field(str(c.uuid),"sex",str(c.sex))
+		c.age_seconds=float(sim.life.profile(c)[1])*1.2
+		c.stage="adult"
+		c.cooldown_until=0.0
+		c.action="cruise"
+		Balance.Vitals.set_value(c,Balance.Vitals.HEALTH,95.0,sim.vitals_kernel)
+		Balance.Vitals.set_value(c,Balance.Vitals.SATIETY,95.0,sim.vitals_kernel)
+		Balance.Vitals.set_value(c,Balance.Vitals.ENERGY,95.0,sim.vitals_kernel)
+		Balance.Vitals.set_value(c,Balance.Vitals.STRESS,0.0,sim.vitals_kernel)
+		eco.balance.feed(c,0.5,true,eco)
+	eco.balance.grow("zoo",300.0,true)
+	check(sim.region_index.sync(sim.creatures) and sim.graph_consistent(),"capacity opening graph")
+	check(sim.life.conception_condition(a) and sim.life.conception_condition(b) and sim.life.unrelated(a,b),"capacity eligible parents")
+	check(sim.life.breeding_habitat(a,eco) and sim.life.breeding_habitat(b,eco),"capacity viable habitat")
+	check(sim.life.species_quota_room(sim,a,quota)==0 and sim.life.species_quota_room(sim,a,quota-1)==1,"shared quota at and below limit")
+	var before:Dictionary=eco.balance.state()
+	var graph:Dictionary=sim.life.lineage.duplicate(true)
+	var energy:float=float(a.energy)
+	var rng_state:int=sim.life.rng.state
+	check(not sim.life.start_brood(sim,a,b,1),"direct natural conception cannot bypass species quota")
+	check(not sim.life.start_brood(sim,a,b,1,{"a":a.uuid,"b":b.uuid,"count":1}),"forged reservation cannot credit quota")
+	check(sim.life.reserved_count()==0 and sim.life.rng.state==rng_state and a.energy==energy and eco.balance.state()==before and sim.life.lineage==graph,"quota rejection has no genetic vital graph or material side effects")
+	var gate:Dictionary=eco.balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
+	check(gate.passed and sim.graph_consistent() and not sim.lifecycle_fault,"capacity rejection six-pool conservation")
+	print("ADAPTATION_EVOLUTION_CAPACITY "+JSON.stringify({"population":sim.creatures.size(),"quota":quota,"reservations":sim.life.reserved_count(),"residual":gate.residual,"passed":gate.passed}))
+
 func evolution_distribution_case() -> void:
 	var g=Sim.Life.Genetics
 	var a:Dictionary={"hue":0.0,"size":0.8,"speed":0.8,"boldness":0.2,"mutated":false}
@@ -1381,6 +1438,7 @@ func _initialize() -> void:
 	default_activation_case()
 	evolution_distribution_case()
 	evolution_foundation_case()
+	evolution_capacity_case()
 	foundation_contract_case()
 	thermal_owner_audit_case()
 	check(is_equal_approx(Experiment.rhythm_load(0.0,0.0),0.5) and is_zero_approx(Experiment.rhythm_load(43200.0,0.0)),"day and night rhythm")

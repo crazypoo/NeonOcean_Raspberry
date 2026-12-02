@@ -29,3 +29,7 @@ Expose derived canonical expression modifiers separately from genotype: growth r
 ## Batch 27
 
 Python WorldStore now validates the optional exact binary64 genome fields on residents, retained lineage and pending broods, and validates versioned brood provenance with decoded exact parent genomes. It preserves both original projections, accepts legacy absent wire fields, and does not rewrite genomes or activate capabilities. The new SQLite backup/restore and rejection tests have not yet executed; these are not real OTA or physical power-loss certification. Batch 26 focused canonical expression and selection consistency regression passed on all three backends.
+
+## Batch 28
+
+The exact genome SQLite and backup/restore regression passed. Direct natural conception now shares the existing automatic courtship species quota, counts actual residents and existing reservations, and credits only the exact owned pair for its own parent IDs. It cannot bypass canonical stock, regional and habitat checks. The new saturated population and rejection conservation fixture awaits execution. This is a gameplay admission constraint, not a measured ecological carrying capacity or causal selection model.

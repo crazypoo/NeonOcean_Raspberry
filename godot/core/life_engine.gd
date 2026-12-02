@@ -1536,8 +1536,13 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 				best.partner_uuid = a.uuid
 				emit(sim,"creature.life.courtship",a,"<3 <3",{"partner_uuid":best.uuid})
 
-func species_room(sim,c: Dictionary,population: int) -> int:
+# Shared quota for automatic courtship and direct natural conception.
+# Only the exact transferred pair can credit an existing reservation.
+func species_quota_room(sim,c:Dictionary,population:int,previous:Dictionary={}) -> int:
 	var sid: String=c.spec.id
+	var credit:int=0
+	if not previous.is_empty() and owns_pair_reservation(previous) and _lineage.get(previous.get("a",""),{}).get("species_id","")==sid:
+		credit=int(previous.count)
 	var reserved:=0
 	var asexual_reserved:=0
 	var asexual_young:=0
@@ -1552,8 +1557,7 @@ func species_room(sim,c: Dictionary,population: int) -> int:
 			reserved+=int(pair.count)
 	var founder_count:=maxi(2,int(c.spec.get("count",2)))
 	var quota:=founder_count+maxi(2,ceili(float(founder_count)*0.25))
-	var room:=mini(available(sim),maxi(0,quota-population-reserved))
-	room=sim.ecology.balance.regional_birth_room(sim,c,room)
+	var room:=mini(available(sim)+credit,maxi(0,quota-population-reserved+credit))
 	if profile(c)[0]=="bud":
 		for individual in sim.creatures:
 			if profile(individual)[0]=="bud" and int(individual.generation)>0:
@@ -1561,8 +1565,11 @@ func species_room(sim,c: Dictionary,population: int) -> int:
 		room=mini(room,maxi(0,8-asexual_young-asexual_reserved))
 		# Do not reserve the final few slots for buds in a mixed world.
 		if sim.creatures.size()>10:
-			room=mini(room,maxi(0,available(sim)-5))
+			room=mini(room,maxi(0,available(sim)+credit-5))
 	return room
+
+func species_room(sim,c:Dictionary,population:int) -> int:
+	return sim.ecology.balance.regional_birth_room(sim,c,species_quota_room(sim,c,population))
 
 # Revalidate actual conception even when invoked outside courtship.
 # Pet mode retains relaxed nutrition; natural mode requires healthy parents.
@@ -1587,8 +1594,15 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int,previous:Dictiona
 	if not b.is_empty() and single_episode(b) and bool(b.get("reproduction_completed",false)):
 		return false
 	# Transfer the exact courtship's reserved capacity, not another pair's.
+	if not previous.is_empty() and (not owns_pair_reservation(previous) or b.is_empty() or previous.get("a")!=a.uuid or previous.get("b")!=b.uuid):
+		return false
 	var credit:int=int(previous.get("count",0))
 	count=mini(count,mini(int(p[6]),available(sim)+credit))
+	if mode=="natural":
+		var population:int=0
+		for resident in sim.creatures:
+			population+=int(resident.spec.id==a.spec.id)
+		count=mini(count,species_quota_room(sim,a,population,previous))
 	count=sim.ecology.balance.regional_birth_room(sim,a,count,credit,previous)
 	if not b.is_empty():
 		count=sim.ecology.balance.regional_birth_room(sim,b,count,credit,previous)
