@@ -748,6 +748,58 @@ func orca_ecotype_case() -> void:
 	else:
 		OS.unset_environment("NEONOCEAN_ORCA_ECOTYPE")
 
+# A durable scenario label is distinct from a diagnostic process override.
+func durable_orca_population_case() -> void:
+	var had_founder:bool=OS.has_environment("NEONOCEAN_ORCA_FOUNDER_MODEL")
+	var old_founder:String=OS.get_environment("NEONOCEAN_ORCA_FOUNDER_MODEL")
+	var had_diagnostic:bool=OS.has_environment("NEONOCEAN_ORCA_ECOTYPE")
+	var old_diagnostic:String=OS.get_environment("NEONOCEAN_ORCA_ECOTYPE")
+	var world=Sim.new()
+	check(world.setup(42,false),"durable population setup")
+	world.world_ready=true
+	var spec:Dictionary=world.population_definitions()["orca"]
+	OS.set_environment("NEONOCEAN_ORCA_FOUNDER_MODEL","north_pacific_resident")
+	var a:Dictionary=world._spawn_individual(spec,Vector2(500,300),1.0)
+	OS.set_environment("NEONOCEAN_ORCA_FOUNDER_MODEL","north_pacific_transient")
+	var b:Dictionary=world._spawn_individual(spec,Vector2(550,300),-1.0)
+	OS.unset_environment("NEONOCEAN_ORCA_FOUNDER_MODEL")
+	OS.set_environment("NEONOCEAN_ORCA_ECOTYPE","north_pacific_offshore")
+	check(not a.is_empty() and not b.is_empty(),"durable population founders")
+	if not a.is_empty() and not b.is_empty():
+		check(Profiles.resident_population_model(a)=="north_pacific_resident" and Profiles.resident_population_model(b)=="north_pacific_transient","explicit labels override diagnostic environment")
+		check(Profiles.initial_population_model(spec,[a.uuid,b.uuid],world.creatures,"north_pacific_offshore")=="unspecified","conflicting parent labels stay unspecified")
+		check(Profiles.initial_population_model(spec,[a.uuid,"missing"],world.creatures,"north_pacific_offshore")=="unspecified","missing parent cannot invent strategy")
+		var second:Dictionary=a.duplicate(true)
+		second.uuid="same_model_parent"
+		check(Profiles.initial_population_model(spec,[a.uuid,second.uuid],[a,second],"north_pacific_offshore")=="north_pacific_resident","explicit parent consensus propagates scenario label")
+		var scenes=Scenes.new()
+		scenes.start(world)
+		var wire:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(world,scenes),"",true,true))
+		var restored=Sim.new()
+		check(restored.setup(42,false) and Snapshot.restore(restored,wire),"durable population snapshot restore")
+		var labels:Dictionary={}
+		for c in restored.creatures:
+			labels[c.uuid]=Profiles.resident_population_model(c)
+		check(labels.get(a.uuid)=="north_pacific_resident" and labels.get(b.uuid)=="north_pacific_transient","different labels survive restart")
+		var invalid:Dictionary=wire.duplicate(true)
+		invalid.world.creatures[0][Profiles.ORCA_FIELD]="unknown"
+		check(not Snapshot.restore(restored,invalid),"invalid population model rejected")
+		var legacy:Dictionary=wire.duplicate(true)
+		for c in legacy.world.creatures:
+			c.erase(Profiles.ORCA_FIELD)
+		OS.unset_environment("NEONOCEAN_ORCA_ECOTYPE")
+		check(Snapshot.restore(restored,legacy),"legacy population snapshot accepted")
+		for c in restored.creatures:
+			check(Profiles.resident_population_model(c)=="unspecified","legacy resident not assigned an invented identity")
+	if had_founder:
+		OS.set_environment("NEONOCEAN_ORCA_FOUNDER_MODEL",old_founder)
+	else:
+		OS.unset_environment("NEONOCEAN_ORCA_FOUNDER_MODEL")
+	if had_diagnostic:
+		OS.set_environment("NEONOCEAN_ORCA_ECOTYPE",old_diagnostic)
+	else:
+		OS.unset_environment("NEONOCEAN_ORCA_ECOTYPE")
+
 # Exercise the actual hunt planner and capture resolver with controlled role motion receipts.
 # Pet-mode encounter is deliberately nonlethal; no claim of a natural kill.
 func cooperative_capture_case() -> void:
@@ -1184,6 +1236,7 @@ func _initialize() -> void:
 	autonomous_play_tick_case()
 	parent_guidance_case()
 	orca_ecotype_case()
+	durable_orca_population_case()
 	cooperative_capture_case()
 	OS.set_environment("NEONOCEAN_COGNITION","0")
 	check(not cognition.enabled() and not cognition.record(adult,"food",point,50.0,50),"explicit diagnostic opt-out")
