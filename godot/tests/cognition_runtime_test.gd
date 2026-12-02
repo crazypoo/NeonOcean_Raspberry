@@ -23,6 +23,16 @@ func _initialize() -> void:
 	var plan:Dictionary=Planner.inspect_plan(36.0)
 	check(not plan.is_empty() and plan.steps==["approach","inspect"] and int(plan.expanded)<=Planner.MAX_NODES,"bounded two-action GOAP")
 	check(Planner.inspect_plan(36.0,1).is_empty(),"node exhaustion safe fallback")
+	var stable_clock:Callable=func() -> int:
+		return 100
+	check(Planner.inspect_plan(36.0,Planner.MAX_NODES,Planner.DEFAULT_BUDGET_USEC,stable_clock).steps==["approach","inspect"],"injected clock preserves bounded search")
+	var clock_step:Array[int]=[0]
+	var advancing_clock:Callable=func() -> int:
+		clock_step[0]+=100
+		return clock_step[0]
+	check(Planner.inspect_plan(36.0,Planner.MAX_NODES,450,advancing_clock).is_empty(),"wall-clock deadline during action expansion returns no intent")
+	check(clock_step[0]>=500,"deadline fixture advances after search admission")
+	check(Planner.inspect_plan(36.0,Planner.MAX_NODES,0,stable_clock).is_empty(),"zero wall-clock budget rejected")
 	check(Profiles.for_spec(adult.spec).populationModel=="unspecified","no fabricated orca ecotype")
 	check(not Profiles.for_spec({"id":"octopus","shape":"octopus"}).cooperation,"independent octopus")
 	check(Profiles.for_spec({"id":"common_octopus","shape":"octopus"}).objectInspection,"octopus object inspection allowed")
