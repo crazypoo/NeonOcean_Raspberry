@@ -546,6 +546,67 @@ func orca_ecotype_case() -> void:
 	else:
 		OS.unset_environment("NEONOCEAN_ORCA_ECOTYPE")
 
+# Exercise the actual capture resolver with controlled role motion receipts.
+# Pet-mode encounter is deliberately nonlethal; no claim of a natural kill.
+func cooperative_capture_case() -> void:
+	var world=Sim.new()
+	check(world.setup(42,false),"cooperative capture setup")
+	world.life.set_mode("pet")
+	world.world_ready=true
+	var defs:Dictionary=world.population_definitions()
+	var a:Dictionary=world._spawn_individual(defs["orca"],Vector2(490,300),1.0)
+	var b:Dictionary=world._spawn_individual(defs["orca"],Vector2(490,320),1.0)
+	var prey:Dictionary=world._spawn_individual(defs["seal"],Vector2(515,310),-1.0)
+	check(not a.is_empty() and not b.is_empty() and not prey.is_empty(),"cooperative capture founders")
+	if a.is_empty() or b.is_empty() or prey.is_empty():
+		return
+	for c in [a,b]:
+		c.stage="adult"
+		c.action="pursuit"
+		c.energy=90.0
+		c.health=95.0
+		c.satiety=50.0
+		c.stress=5.0
+		c.resting=false
+		c.air_risk=false
+		c.environment_risk=false
+	prey.health=95.0
+	world.micro_runtime.enabled=true
+	world.micro_runtime.layout=Habitat.geometry({"id":"capture_fixture","decorations":[]})
+	world.elapsed=3.0
+	world.ecology.clock=3.0
+	world.decision_tick=1
+	world.micro_runtime.begin_tick(world)
+	world.cognition.begin_tick(world)
+	var live:Dictionary={}
+	for c in world.creatures:
+		live[c.uuid]=c
+	var eco=world.ecology
+	eco.hunt_targets[a.uuid]=prey.uuid
+	eco.hunt_targets[b.uuid]=prey.uuid
+	eco.pack_targets[a.uuid]={"leader":a.uuid,"role":"attack","flank":0.0}
+	eco.pack_targets[b.uuid]={"leader":a.uuid,"role":"intercept","flank":22.0}
+	for c in [a,b]:
+		var assignment:Dictionary=eco.pack_targets[c.uuid].duplicate()
+		assignment.merge({"target":prey.uuid,"position":prey.pos})
+		var before:Vector2=c.pos
+		c.pos=before+(Vector2(prey.pos)-before).normalized()*2.0
+		check(world.cognition.publish_role_motion(c,assignment,before,c.pos,3.0),"committed role progress")
+	var before_health:float=float(prey.health)
+	var before_captures:int=eco.captures
+	var before_teams:int=eco.cooperative_captures
+	eco.resolve_hunts(world,live)
+	check(not world.lifecycle_fault and eco.captures==before_captures+1 and eco.cooperative_captures==before_teams+1,"one actual cooperative capture")
+	check(float(prey.health)<before_health and float(prey.health)>0.0,"nonlethal prey injury committed")
+	check(world.cognition.stats().committedRoleReceipts==2,"actual capture consumes both matching role receipts")
+	for c in [a,b]:
+		check(world.cognition.strength(c.uuid,"food",Regions.cell(c.pos),3.0)>0.0,"capture participant learns food")
+		check(world.cognition.strength(c.uuid,"team",Regions.cell(c.pos),3.0)>0.0,"capture participant learns cooperation")
+	check(world.cognition.strength(prey.uuid,"danger",Regions.cell(prey.pos),3.0)>0.0,"surviving prey learns danger")
+	var memory:Dictionary=world.cognition.snapshot(world.creatures)
+	eco.resolve_hunts(world,live)
+	check(eco.captures==before_captures+1 and world.cognition.snapshot(world.creatures)==memory,"consumed hunt cannot double settle or reinforce")
+
 func _initialize() -> void:
 	OS.unset_environment("NEONOCEAN_COGNITION")
 	var cognition=Cog.new()
@@ -814,6 +875,7 @@ func _initialize() -> void:
 	reciprocal_play_case()
 	parent_guidance_case()
 	orca_ecotype_case()
+	cooperative_capture_case()
 	OS.set_environment("NEONOCEAN_COGNITION","0")
 	check(not cognition.enabled() and not cognition.record(adult,"food",point,50.0,50),"explicit diagnostic opt-out")
 	OS.unset_environment("NEONOCEAN_COGNITION")
