@@ -70,6 +70,73 @@ class MigrationTests(unittest.TestCase):
             with self.assertRaises(ValueError): store.load()
             with self.assertRaises(ValueError): store.reset()
         finally: store.close()
+    def test_cognition_local_memory_migration_and_return(self):
+        import struct
+        from services.cognition_contract import validate
+        f64=lambda x: struct.pack("<d",x).hex()
+        for version in (1,2):
+            with self.subTest(version=version):
+                a=fixture("atlantic","atlantic_shelf",True)
+                b=fixture("southern","southern_open",False)
+                c=a["world"]["creatures"][0]
+                c["spec"]["id"]="orca"
+                c["orca_population_model"]="north_pacific_resident"
+                a["life"]["lineage"][UID]["species_id"]="orca"
+                other=str(uuid.uuid4())
+                survivor=deepcopy(c)
+                survivor["uuid"]=other
+                survivor["id"]=2
+                a["world"]["creatures"].append(survivor)
+                a["world"]["next_id"]=3
+                record={"kind":"food","region":4,"at":f64(100.25) if version==2 else 100.25,
+                        "tick":"0" if version==2 else 0,"count":1,
+                        "strength":f64(0.12345678901234567) if version==2 else 0.12345678901234567}
+                a["cognition"]={"version":version,"rows":{UID:{"food:4":deepcopy(record)},other:{"food:4":deepcopy(record)}}}
+                b["cognition"]={"version":version,"rows":{}}
+                if version==2:
+                    for d in (a,b):
+                        d["cognition"]["clock"]=f64(120.0)
+                before=deepcopy((a,b))
+                x,y=transform(a,b,UID,"legacy",self.target)
+                self.assertEqual((a,b),before)
+                self.assertEqual(x["cognition"]["rows"],{other:{"food:4":record}})
+                self.assertEqual(y["cognition"],b["cognition"])
+                self.assertEqual(y["world"]["creatures"][0]["orca_population_model"],"north_pacific_resident")
+                for d in (x,y):
+                    validate(d["cognition"],d["world"],d["ecology"])
+                y["cognition"]["rows"][UID]={"food:4":deepcopy(record)}
+                y2,x2=transform(y,x,UID,self.target,"legacy")
+                self.assertEqual(y2["cognition"]["rows"],{})
+                self.assertEqual(x2["cognition"]["rows"],{other:{"food:4":record}})
+                for d in (y2,x2):
+                    validate(d["cognition"],d["world"],d["ecology"])
+
+    def test_cognition_migration_real_store_and_rollback(self):
+        import struct
+        store=WorldStore(self.w.world_root("legacy"))
+        try:
+            a=store.load()["data"]
+            a["cognition"]={"version":2,"clock":struct.pack("<d",120.0).hex(),"rows":{
+                UID:{"food:4":{"kind":"food","region":4,"at":struct.pack("<d",100.25).hex(),
+                    "tick":"0","count":1,"strength":struct.pack("<d",0.5).hex()}}}}
+            store.save(a)
+        finally:
+            store.close()
+        before=[self.w.snapshot(k)["data"] for k in ("legacy",self.target)]
+        with sqlite3.connect(self.w.world_root(self.target)/"world.sqlite3") as db:
+            db.execute("CREATE TRIGGER fail_cognition_insert BEFORE INSERT ON snapshots BEGIN SELECT RAISE(ABORT,'injected'); END")
+        with self.assertRaises(sqlite3.Error):
+            self.transfer()
+        self.assertEqual([self.w.snapshot(k)["data"] for k in ("legacy",self.target)],before)
+        with sqlite3.connect(self.w.world_root(self.target)/"world.sqlite3") as db:
+            db.execute("DROP TRIGGER fail_cognition_insert")
+        self.assertEqual(self.transfer()["state"],"completed")
+        source,target=[self.w.snapshot(k)["data"] for k in ("legacy",self.target)]
+        self.assertEqual(source["cognition"]["rows"],{})
+        self.assertEqual(target.get("cognition"),before[1].get("cognition"))
+        self.assertEqual(target["world"]["creatures"][0]["uuid"],UID)
+        self.assertEqual(self.transfer()["state"],"completed")
+
     def test_structural_mass_transfer_and_reject_stale_index(self):
         a=fixture("atlantic","atlantic_shelf",True)
         b=fixture("southern","southern_open",False)

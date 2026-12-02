@@ -1172,6 +1172,39 @@ func autonomous_parent_teaching_case() -> void:
 	check(world.cognition.strength(child.uuid,"observed",Regions.cell(child.pos),world.cognition.clock_for(world))>0.0,"offspring acquired own observed memory")
 	check(world.cognition.memory_audit(world.creatures,world.cognition.clock_for(world)).valid,"autonomous teaching preserves memory limits")
 
+# Remote visual projections may share a UUID with a resident, but never
+# acquire its memory owner, publish foreign cognition fields, or enter saves.
+func visitor_cognition_isolation_case() -> void:
+	var world=Sim.new()
+	check(world.setup(42),"visitor cognition fixture setup")
+	if world.creatures.is_empty():
+		check(false,"visitor fixture requires resident")
+		return
+	var scenes=Scenes.new()
+	scenes.start(world)
+	var local:Dictionary=world.creatures[0]
+	var uid:String=str(local.uuid)
+	var now:float=world.cognition.clock_for(world)
+	check(world.cognition.record(local,"food",local.pos,now,world.decision_tick),"local visitor-collision memory")
+	var before:Dictionary=world.cognition.snapshot(world.creatures)
+	var saved:Dictionary=Snapshot.capture(world,scenes)
+	var remote:Dictionary={"uuid":uid,"species":str(local.spec.id),"position":Vector2(12,12),"cognition":before.duplicate(true),"memory":{"food:4":1},"orca_population_model":"north_pacific_offshore"}
+	check(world.visitor_capacity.configure_scoped("fixture",1),"visitor scope")
+	check(world.visitor_capacity.admit_scoped("fixture",1,"remote","session",1,[remote],0),"visitor matching local UUID admitted only as projection")
+	var projections:Array[Dictionary]=world.visitor_capacity.projections()
+	check(projections.size()==1,"one remote projection")
+	if projections.size()==1:
+		check(projections[0].size()==4 and not projections[0].has("cognition") and not projections[0].has("memory") and not projections[0].has("orca_population_model"),"visitor strips cognitive fields")
+		projections[0]["cognition"]=before
+		check(not world.visitor_capacity.projections()[0].has("cognition"),"visitor projection detached")
+	check(world.cognition.snapshot(world.creatures)==before,"visitor cannot modify local UUID memory")
+	var after:Dictionary=Snapshot.capture(world,scenes)
+	check(Cog.snapshot_difference(Cog.decode_wire_snapshot(saved.cognition),Cog.decode_wire_snapshot(after.cognition)).is_empty(),"visitor omitted from persisted cognition")
+	check(saved.world.creatures==after.world.creatures,"visitor not persisted as resident")
+	world.visitor_capacity.disconnect_peer("remote")
+	check(world.visitor_capacity.count()==0 and world.cognition.snapshot(world.creatures)==before,"visitor disconnect preserves local memory")
+	world.visitor_capacity.clear()
+
 func _initialize() -> void:
 	OS.unset_environment("NEONOCEAN_COGNITION")
 	var cognition=Cog.new()
@@ -1444,6 +1477,7 @@ func _initialize() -> void:
 	refuge_priority_case()
 	predator_escape_priority_case()
 	world_memory_isolation_case()
+	visitor_cognition_isolation_case()
 	social_repair_and_rejoin_case()
 	defeated_hunt_case()
 	witnessed_food_case()

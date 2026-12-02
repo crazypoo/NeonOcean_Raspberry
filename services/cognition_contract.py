@@ -75,3 +75,17 @@ def validate(section,world,ecology):
                 tick=int(tick)
             if not number(tick,0,max_tick) or int(tick)!=tick or not number(at,0,now) or not number(strength,0,1):
                 raise ValueError("cognition numeric bounds")
+
+def detach_migrant_memory(source,destination,uid):
+    """Discard only the emigrant's world-local experience on detached snapshots.
+
+    Region IDs, decision ticks and ecology clocks are local to a world.
+    Never import those receipts into another world or resurrect them on return.
+    Durable resident population labels remain on the transferred resident.
+    Validate both original owners before removing anything.
+    """
+    for data in (source,destination):
+        validate(data.get("cognition"),data["world"],data["ecology"])
+    section=source.get("cognition")
+    if section is not None:
+        section["rows"].pop(uid,None)

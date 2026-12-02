@@ -18,7 +18,7 @@ from pathlib import Path
 from copy import deepcopy
 from .worlds import Worlds
 from .world_store import validate, RETAIN
-from . import background_events, snapshot_delta
+from . import background_events, snapshot_delta, cognition_contract
 from .neonpack import strict_json
 from .bootstrap import valid_request_id
 from .ocean_catalog import query
@@ -167,6 +167,8 @@ def transform(a,b,uid,source_id,target_id):
     moving["vel"]={"$vec2":[0.0,0.0]}
     moving["action"]="cruise"
     moving["offscreen_dt"]=0.0
+    # Cognition regions/ticks are world-local; never leave an orphan or import old receipts.
+    cognition_contract.detach_migrant_memory(a,b,uid)
     a["world"]["creatures"]=[x for x in a["world"]["creatures"] if x["uuid"]!=uid]
     b["world"]["creatures"].append(moving)
     # Derived render metadata travels with this UUID; never retain stale source entries.
