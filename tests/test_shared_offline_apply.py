@@ -132,3 +132,46 @@ class SharedOfflineApplyTests(unittest.TestCase):
             self.assertIsNone(fence.read(store.db))
             with self.assertRaisesRegex(ValueError,"seal active"): store.save(data(True))
         finally: store.close()
+
+    def test_committed_stage_replays_same_receipt_without_world_write(self):
+        prepared=self.stage()
+        for path,key,role,receipt in ((self.source,self.ak,"source",None),(self.target,self.bk,"target",prepared)):
+            before=self.read(path)
+            seal=(path/fence.SEAL).read_bytes()
+            result=apply.stage(path,*self.snapshots,self.value,self.prepare,self.pins,key,REPO,confirm=self.confirm,now=1001)
+            self.assertEqual(result,{"role":role,"state":"staged","prepared":receipt,"quarantined":True})
+            self.assertEqual(self.read(path),before)
+            self.assertEqual((path/fence.SEAL).read_bytes(),seal)
+        out=self.run_apply(self.source,self.ak,prepared)
+        with self.assertRaises(ValueError):
+            apply.stage(self.source,*self.snapshots,self.value,self.prepare,self.pins,self.ak,REPO,confirm=self.confirm,now=1001)
+        self.assertEqual(self.inspect(self.source,self.ak)["receipt"],out["receipt"])
+
+    def test_seal_without_stage_fails_closed_even_with_exact_old_head(self):
+        from unittest.mock import patch
+        fence.reserve_active(self.source,self.value,self.plan["manifest"],self.prepare,self.pins,self.a)
+        # Inject failure after the durable seal, before the stage row commits.
+        original=apply.seal_create
+        def interrupt(root,marker):
+            original(root,marker)
+            raise RuntimeError("simulated interruption after seal")
+        with patch.object(apply,"seal_create",side_effect=interrupt):
+            with self.assertRaisesRegex(RuntimeError,"simulated interruption"):
+                apply.stage(self.source,*self.snapshots,self.value,self.prepare,self.pins,self.ak,REPO,confirm=self.confirm,now=1001)
+        seal=(self.source/fence.SEAL).read_bytes()
+        self.assertEqual(self.read(self.source),self.snapshots[0])
+        with self.assertRaisesRegex(ValueError,"sealed stage missing"):
+            apply.stage(self.source,*self.snapshots,self.value,self.prepare,self.pins,self.ak,REPO,confirm=self.confirm,now=1001)
+        self.assertEqual((self.source/fence.SEAL).read_bytes(),seal)
+        with self.assertRaisesRegex(ValueError,"seal active"):
+            fence.require_startable(self.source)
+
+    def test_stage_replay_rejects_lost_database_row_and_missing_seal(self):
+        self.stage()
+        with sqlite3.connect(self.source/"world.sqlite3") as db:
+            db.execute("DELETE FROM "+apply.TABLE+" WHERE id=?",(self.id,))
+        with self.assertRaisesRegex(ValueError,"sealed stage missing"):
+            apply.stage(self.source,*self.snapshots,self.value,self.prepare,self.pins,self.ak,REPO,confirm=self.confirm,now=1001)
+        (self.target/fence.SEAL).unlink()
+        with self.assertRaisesRegex(ValueError,"stage evidence without seal"):
+            apply.stage(self.target,*self.snapshots,self.value,self.prepare,self.pins,self.bk,REPO,confirm=self.confirm,now=1001)
