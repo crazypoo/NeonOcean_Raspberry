@@ -545,7 +545,19 @@ func lifecycle_resource_case() -> bool:
 	if not sim.life.Genetics.valid_parent_sources(reservation,sim.life.lineage):
 		push_error("production fixture missing canonical genetic provenance")
 		return false
-	Graph.append(sim.life.graph_kernel,"broods",sim.life._broods,reservation)
+	# Direct native reservation command cannot bypass the GDScript
+	# provenance gate. All individually valid but conflicting sources fail
+	# without changing the owner, material ledger or reservation count.
+	var forged:Dictionary=reservation.duplicate(true)
+	forged.genome_a.speed=1.3 if float(a.genome.speed)!=1.3 else 0.7
+	var native_before:Dictionary=sim.graph_kernel.graph_checkpoint()
+	var material_before:Dictionary=balance.state()
+	if sim.graph_kernel.scale_reserve("broods",forged,{}) or sim.graph_kernel.graph_checkpoint()!=native_before or balance.state()!=material_before or sim.life.reserved_count()!=0 or not sim.graph_consistent():
+		push_error("native hereditary reservation accepted conflicting parent")
+		return false
+	if not sim.graph_kernel.scale_reserve("broods",reservation,{}):
+		push_error("native hereditary reservation refused valid sources")
+		return false
 	if sim.graph_kernel!=null and sim.graph_kernel.has_method("graph_read"):
 		# Command payload must not alias the internal reservation.
 		reservation.count=9

@@ -486,6 +486,54 @@ public:
         events.append(event.duplicate(true));
         if(events.size()>512)events.pop_front();
     }
+    // Validate versioned hereditary sources against the private lineage,
+    // independent of the GDScript admission gate. Legacy unversioned
+    // reservations retain their previous compatibility semantics.
+    static bool hereditary_integer(const Variant &raw,double lo,double hi,double &out){
+        if(raw.get_type()!=Variant::INT&&raw.get_type()!=Variant::FLOAT)return false;
+        out=double(raw);
+        return std::isfinite(out)&&out>=lo&&out<=hi&&std::floor(out)==out;
+    }
+    static bool hereditary_genome(const Variant &raw){
+        if(raw.get_type()!=Variant::DICTIONARY)return false;
+        Dictionary g=raw;
+        if(g.size()!=5||g.get("mutated",Variant()).get_type()!=Variant::BOOL)return false;
+        const char *keys[]={"hue","size","speed","boldness"};
+        const double lo[]={-0.45,0.65,0.7,0.0},hi[]={0.45,1.4,1.3,1.0};
+        for(int i=0;i<4;++i){
+            Variant v=g.get(keys[i],Variant());
+            if(v.get_type()!=Variant::INT&&v.get_type()!=Variant::FLOAT)return false;
+            double x=v;if(!std::isfinite(x)||x<lo[i]||x>hi[i])return false;
+        }
+        return true;
+    }
+    static bool hereditary_equal(const Variant &a,const Variant &b){
+        if(!hereditary_genome(a)||!hereditary_genome(b))return false;
+        Dictionary x=a,y=b;
+        if(x["mutated"]!=y["mutated"])return false;
+        for(auto key:{"hue","size","speed","boldness"})if(double(x[key])!=double(y[key]))return false;
+        return true;
+    }
+    static bool hereditary_sources(const Dictionary &brood,const Dictionary &lineage){
+        if(!brood.has("geneticsVersion"))return true;
+        double version=0,generation=0;
+        if(!hereditary_integer(brood["geneticsVersion"],1,1,version)||!hereditary_integer(brood.get("generation",Variant()),1,1000000,generation))return false;
+        Variant raw=brood.get("parents",Variant()),raw_spec=brood.get("spec",Variant());
+        if(raw.get_type()!=Variant::ARRAY||raw_spec.get_type()!=Variant::DICTIONARY)return false;
+        Array parents=raw;Dictionary spec=raw_spec;
+        Variant species=spec.get("id",Variant());
+        if(species.get_type()!=Variant::STRING||parents.size()<1||parents.size()>2||!hereditary_genome(brood.get("genome_a",Variant()))||!hereditary_genome(brood.get("genome_b",Variant())))return false;
+        if(parents.size()==2&&parents[0]==parents[1])return false;
+        double maximum=-1;
+        for(int i=0;i<parents.size();++i){
+            Variant uid=parents[i];
+            if(uid.get_type()!=Variant::STRING||String(uid).is_empty()||!lineage.has(uid)||Variant(lineage[uid]).get_type()!=Variant::DICTIONARY)return false;
+            Dictionary row=lineage[uid];double previous=0;
+            if(row.get("species_id",Variant())!=species||!hereditary_integer(row.get("generation",Variant()),0,generation-1,previous)||!hereditary_equal(row.get("genome",Variant()),brood.get(i==0?"genome_a":"genome_b",Variant())))return false;
+            maximum=std::max(maximum,previous);
+        }
+        return generation==maximum+1&&(parents.size()==2||hereditary_equal(brood["genome_a"],brood["genome_b"]));
+    }
     PackedFloat64Array birth_graph_commit(const String &child,const PackedFloat64Array &child_row,const PackedStringArray &ids,const PackedFloat64Array &opening,const PackedFloat64Array &ledger,double mass,const Dictionary &graph){
         Dictionary lineage=graph.get("lineage",Dictionary());
         Dictionary row=graph.get("row",Dictionary());
@@ -519,6 +567,11 @@ public:
             const double rg=reserved_generation,cg=child_generation;
             if(!std::isfinite(rg)||!std::isfinite(cg)||rg<1||rg>1000000||std::floor(rg)!=rg||std::floor(cg)!=cg||rg!=cg)return PackedFloat64Array();
             if(!std::isfinite(amount)||amount<1||amount>neon::release_residents||std::floor(amount)!=amount||reservation.get("parents",Variant())!=Variant(parents))return PackedFloat64Array();
+            if(reservation.has("geneticsVersion")){
+                if(!hereditary_sources(reservation,lineage)||!hereditary_genome(row.get("genome",Variant())))return PackedFloat64Array();
+                Dictionary spec=reservation["spec"];
+                if(spec.get("id",Variant())!=row.get("species_id",Variant()))return PackedFloat64Array();
+            }
             count=int64_t(amount);
         }
         if(graph_ready){
@@ -946,6 +999,7 @@ public:
             if(raw.get_type()!=Variant::ARRAY)return false;
             Array parents=raw;
             if(parents.size()<1||parents.size()>2)return false;
+            if(!hereditary_sources(row,Dictionary(graph_roots["lineage"])))return false;
             std::set<std::string> seen;
             for(int i=0;i<parents.size();++i){
                 if(Variant(parents[i]).get_type()!=Variant::STRING)return false;

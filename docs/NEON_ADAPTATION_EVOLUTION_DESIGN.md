@@ -69,3 +69,7 @@ Retrieved prior full logs: reference replay had exact inherited values, RNG and 
 ## Batch 37
 
 Restored full gestation now passed all three focused backends after the Native generation fix. Add observed reproductive contribution weighting from actual retained child-parent links, separate from the distinct parent sample and not a lifetime fitness estimate. Extend the uninterrupted full-gestation world into a second full gestation, with controlled maturation and independent newcomer, periodic conservation checks and actual age-triggered death/retained ancestry. Tests authored, not executed. This does not establish autonomous natural selection or scientific causal attribution; preserve production semantics and no release promotion.
+
+## Batch 38
+
+The second complete gestation and resource/age-death fixtures passed focused tests on all three backends. Move versioned brood provenance validation into Native-private reservation and birth transaction gates, validating finite bounded trait values and exact parent sources against authoritative lineage, integral generation/version and child species/genome before any numeric settlement. Keep legacy unversioned admission; this does not yet migrate all resident numerical ownership or every generic graph writer. A direct forged-source regression awaits execution. The science dossier now extends to selection and inheritance; independent review remains open.

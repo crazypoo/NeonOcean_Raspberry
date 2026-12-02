@@ -65,3 +65,16 @@ These are simulator identity keys, not taxonomic determinations. Group-based qua
 | [PMID 40605717](https://pubmed.ncbi.nlm.nih.gov/40605717/) | Gut plasticity is relevant to warming/hypoxia and has research gaps. | No numeric assimilation or reserve coefficient validation. |
 
 Bibliographic check used the public PubMed/PMC records and available abstracts/text, not a new meta-analysis. For review, record applicability and approve/qualify/reject each mechanism, numerical proxy and educational statement. Reviewer must explicitly address whether group-level representations are acceptable for the intended educational use, and whether identification or further calibration is required. Actual reviewer identity, signature, decision and objection resolution: absent. ADAPTATION-010 remains open. Engineering tests and published literature do not constitute independent expert sign-off.
+
+## Batch 38: expanded evolutionary evidence (ADAPTATION-010, 074, 078, 079)
+
+The evidence dossier now covers the genetics/selection half of 001–080 as well as individual plasticity. Public literature consulted on 2026-12-02:
+
+| Source | Supported interpretation | Limit for NeonOcean |
+|---|---|---|
+| Lande & Arnold (1983), The Measurement of Selection on Correlated Characters, https://doi.org/10.1111/j.1558-5646.1983.tb00236.x | Trait distributions and reproductive success can be associated; correlated traits complicate direct attribution. | Retained child-parent links are incomplete observations, not full relative fitness or a multivariate selection gradient. |
+| Measuring Natural Selection on Genotypes and Phenotypes in the Wild, https://pmc.ncbi.nlm.nih.gov/articles/PMC3918505/ | Survival/reproduction comparisons and heritability are different components of evolutionary inference. | Four bounded game coefficients, blending inheritance and mutation are not measured alleles or heritability. No breeder-equation calibration. |
+| Phenotypic selection in natural populations: what have we learned in 40 years?, https://academic.oup.com/evolut/article/77/7/1493/7146186 | Within-generation selection and heritable transmission across generations must be distinguished. | Controlled maturation, feeding, initial age and detached sampling do not establish autonomous ecological causality. |
+| Plastic and evolutionary responses to climate change in fish, https://doi.org/10.1111/eva.12135 | Individual plasticity and genetic evolution can be difficult to distinguish; controlled designs and temporal evidence are important. | Do not treat reversible adaptation state as inherited or infer species-specific fitness coefficients from group IDs. |
+
+External reviewer must separately approve the educational description of genetics, mutation, drift, migration, retained parent weighting, censored deaths/removals, controlled maturation and age opening, resource units and actual selection claims. Record the exact reviewed revision, source applicability, independent qualifications, objections, dispositions and signed approval. No reviewer has been supplied or approval obtained. The scientific gate is open even when engineering regressions pass.
