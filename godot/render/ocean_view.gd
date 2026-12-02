@@ -657,14 +657,33 @@ func draw_shared_observation(font:Font) -> void:
 	draw_rect(panel,Color("#0d2d40ee"))
 	hud_text(font,"Remote observation | "+str(rows.size()),Rect2(panel.position,Vector2(panel.size.x,42)),28,Color.WHITE)
 	var content:=Rect2(panel.position+Vector2(8,46),panel.size-Vector2(16,54))
-	var w:float=content.size.x/float(peers.size())
+	var calibrated:Dictionary=shared_observation.current_layout(Time.get_ticks_msec())
+	var regions:Dictionary={}
+	if not calibrated.is_empty():
+		var extent:Vector2=calibrated.extent
+		var scale_mm:float=minf(content.size.x/extent.x,content.size.y/extent.y)
+		var origin:Vector2=content.position+(content.size-extent*scale_mm)*0.5
+		for peer in calibrated.rects:
+			var mm:Rect2=calibrated.rects[peer]
+			var screen:=Rect2(origin+mm.position*scale_mm,mm.size*scale_mm)
+			regions[peer]=screen
+			draw_rect(screen,Color("#30515b") if peer==calibrated.localPeer else Color("#164c64"))
+	else:
+		var w:float=content.size.x/float(peers.size())
+		for i in range(peers.size()):
+			var region:=Rect2(content.position+Vector2(w*i,0),Vector2(w,content.size.y))
+			regions[peers[i]]=region
+			draw_rect(region.grow(-2),Color("#164c64"))
 	for i in range(peers.size()):
-		var region:=Rect2(content.position+Vector2(w*i,0),Vector2(w,content.size.y))
-		draw_rect(region.grow(-2),Color("#164c64"))
+		if not regions.has(peers[i]):
+			continue
+		var region:Rect2=regions[peers[i]]
 		for row in rows:
 			if row.peer!=peers[i]:
 				continue
-			var p:Vector2=region.position+Vector2(5,5)+Vector2(row.position.x/1280.0,row.position.y/720.0)*(region.size-Vector2(10,10))
+			var inset:float=minf(5.0,minf(region.size.x,region.size.y)*0.2)
+			var padding:=Vector2(inset,inset)
+			var p:Vector2=region.position+padding+Vector2(row.position.x/1280.0,row.position.y/720.0)*(region.size-padding*2.0)
 			# Clearly symbolic remote visitor, never an ecological resident.
 			draw_circle(p,5.0,Color("#a2e8ff"))
 			draw_line(p-Vector2(10,4),p-Vector2(4,0),Color("#a2e8ff"),2.0)
