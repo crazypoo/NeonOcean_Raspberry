@@ -260,6 +260,15 @@ static func capture(sim,scenes) -> Dictionary:
 				for x in range(8):
 					weights.append(float(checkpoint.waterSpatial[i*8+x]))
 				regional_state.waterColumn[i].horizontalWeights=weights
+	# Encode the exact genetic values in the detached wire rows, including
+	# archived lineage and pending broods. No second live genotype owner.
+	for c in world.creatures:
+		Life.Genetics.capture_exact(c,"genome")
+	for row in life.lineage.values():
+		Life.Genetics.capture_exact(row,"genome")
+	for brood in life.broods:
+		Life.Genetics.capture_exact(brood,"genome_a")
+		Life.Genetics.capture_exact(brood,"genome_b")
 	var snapshot:Dictionary={"cognition":sim.cognition.wire_snapshot(sim.creatures,sim.cognition.clock_for(sim)),"regionalEnvironment":regional_state,"bootstrap":sim.bootstrap_config.duplicate(true),"schemaVersion":1,"lifeProfileVersion":Life.PROFILE_VERSION,"archiveCandidates":archive_candidates(sim),"balance":balance_state,"foodWeb":{},"foodWebRevision":sim.ecology.FoodWeb.REVISION,"world":world,"life":life,"ecology":ecology_state,"territory":territory_state,"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(graph.get("social",sim.ecology.social.relations))},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
 	if sim.ecology.AdaptationExperiment.enabled() and sim.life.mode=="natural" and sim.ecology.environment_enabled:
 		snapshot["adaptation"]=sim.ecology.adaptation_experiment.wire_snapshot(sim.creatures,sim.bundled_region_specs)
@@ -525,6 +534,23 @@ static func restore_in_place(sim,data: Dictionary,diagnostic:Dictionary={}) -> b
 	if not compatible(sim,w,WORLD_FIELDS) or not compatible(sim.life,l,LIFE_FIELDS) or not compatible(sim.ecology,e,ECO_FIELDS) or not compatible(sim.ecology.territory,t,TERRITORY_FIELDS):
 		diagnostic["reason"]="field_types_10"
 		return false
+	# Restore the exact numeric representation before checking the parent
+	# source contract and binding the native graph. Old snapshots are valid.
+	for c in w.creatures:
+		if not c is Dictionary or not Life.Genetics.restore_exact(c,"genome"):
+			diagnostic["reason"]="resident_genome_f64"
+			return false
+	for row in l.lineage.values():
+		if not row is Dictionary or not Life.Genetics.restore_exact(row,"genome"):
+			diagnostic["reason"]="lineage_genome_f64"
+			return false
+	if not l.broods is Array:
+		diagnostic["reason"]="brood_genome_f64"
+		return false
+	for brood in l.broods:
+		if not brood is Dictionary or not Life.Genetics.restore_exact(brood,"genome_a") or not Life.Genetics.restore_exact(brood,"genome_b"):
+			diagnostic["reason"]="brood_genome_f64"
+			return false
 	if not validate_runtime_fields(w,l,e):
 		diagnostic["reason"]="runtime_fields_11"
 		return false

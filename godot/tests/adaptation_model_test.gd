@@ -1241,9 +1241,23 @@ func evolution_foundation_case() -> void:
 	var arrived:Dictionary=sim.life.evolution_report(sim)
 	check(arrived.cohorts["neon_fish:0"].origins.immigration==1 and arrived.cohorts["neon_fish:0"].origins.founder==2 and arrived.cohorts["neon_fish:1"].origins.birth==1,"explicit registered origin classification")
 	var victim:String=str(a.uuid)
-	var bucket:int=genetics.trait_bucket("speed",float(a.genome.speed))
-	Balance.Health.injury(a,"salinity",100.0,0.0,sim.vitals_kernel)
+	# Reacquire the live resident from the canonical roster after the
+	# checkpoint and birth transaction. Explicitly check fatal opening.
+	var target:Dictionary={}
+	for resident in sim.creatures:
+		if resident.uuid==victim:
+			target=resident
+			break
+	if target.is_empty():
+		check(false,"death target still registered")
+		return
+	var bucket:int=genetics.trait_bucket("speed",float(target.genome.speed))
+	sim.life.set_mode("natural")
 	sim.life.breeding_enabled=false
+	check(sim.region_index.sync(sim.creatures),"death region sync")
+	Balance.Vitals.set_value(target,Balance.Vitals.HEALTH,0.1,sim.vitals_kernel)
+	Balance.Health.injury(target,"salinity",1.0,0.0,sim.vitals_kernel)
+	check(float(target.health)==0.0 and not bool(target.protected) and sim.life.natural_death,"actual fatal opening "+str({"health":target.health,"protected":target.protected,"mode":sim.life.mode,"naturalDeath":sim.life.natural_death}))
 	sim.life.step(sim,1.0,0.0)
 	var closed:Dictionary=sim.life.evolution_report(sim)
 	check(sim.life.deaths==1 and not sim.lifecycle_fault and sim.life.lineage[victim].get("death_cause","")=="salinity","real natural death for trait outcome")
@@ -1251,7 +1265,50 @@ func evolution_foundation_case() -> void:
 	check(closed.cohorts["neon_fish:0"].retainedOffspringLinks==2 and not closed.causalSelectionMeasured,"actual retained reproductive links not causal fitness")
 	var final_gate:Dictionary=eco.balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
 	check(final_gate.passed and sim.graph_consistent(),"birth arrival death conservation")
+	var selection:Dictionary=sim.life.selection_report(sim)
+	check(not selection.has("error") and selection.groups["neon_fish:0"].samples.deaths.count==1 and selection.groups["neon_fish:0"].samples.recordedParents.count==2,"actual selection outcome groups")
 	print("ADAPTATION_EVOLUTION_OUTCOMES "+JSON.stringify({"deaths":sim.life.deaths,"arrivals":closed.cohorts["neon_fish:0"].origins.immigration,"traitDeathBin":bucket,"residual":final_gate.residual,"passed":final_gate.passed,"causalSelectionMeasured":false}))
+	# Generation 2: unrelated immigrant and first-generation offspring.
+	# Deliberate fixture maturation and terminal gestation, not full lifespan.
+	var next_parents:Array=[]
+	for resident in sim.creatures:
+		if resident.uuid in [child.uuid,arrival.uuid]:
+			next_parents.append(resident)
+	if next_parents.size()!=2:
+		check(false,"second generation parents")
+		return
+	var mother:Dictionary=next_parents[0]
+	var father:Dictionary=next_parents[1]
+	mother.sex="female"
+	father.sex="male"
+	sim.life.breeding_enabled=true
+	for resident in next_parents:
+		sim.life.update_lineage_field(str(resident.uuid),"sex",str(resident.sex))
+		resident.age_seconds=float(sim.life.profile(resident)[1])*1.2
+		resident.stage="adult"
+		resident.cooldown_until=0.0
+		resident.action="cruise"
+		Balance.Vitals.set_value(resident,Balance.Vitals.HEALTH,95.0,sim.vitals_kernel)
+		Balance.Vitals.set_value(resident,Balance.Vitals.ENERGY,95.0,sim.vitals_kernel)
+		Balance.Vitals.set_value(resident,Balance.Vitals.SATIETY,95.0,sim.vitals_kernel)
+		Balance.Vitals.set_value(resident,Balance.Vitals.STRESS,0.0,sim.vitals_kernel)
+		eco.balance.feed(resident,1.0,true,eco)
+	eco.balance.grow("zoo",300.0,true)
+	check(sim.life.unrelated(mother,father),"second-generation unrelated parents")
+	if not sim.life.start_brood(sim,mother,father,1):
+		check(false,"second-generation natural reservation")
+		return
+	var second_brood:Dictionary=sim.life.broods[0]
+	if second_brood.has("remaining_biological"):
+		sim.life.update_brood_field(0,"remaining_biological",1.0)
+	else:
+		sim.life.update_brood_field(0,"due",sim.life.clock)
+	sim.life.step(sim,1.0,1.0)
+	var second_report:Dictionary=sim.life.evolution_report(sim)
+	check(sim.life.births==2 and sim.life.reserved_count()==0 and second_report.cohorts.has("neon_fish:2"),"actual second-generation funded birth")
+	var second_gate:Dictionary=eco.balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
+	check(second_gate.passed and sim.graph_consistent() and not sim.lifecycle_fault,"two-generation resource gate")
+	print("ADAPTATION_EVOLUTION_GENERATIONS "+JSON.stringify({"births":sim.life.births,"generation2":second_report.cohorts.has("neon_fish:2"),"residual":second_gate.residual,"passed":second_gate.passed,"controlledMaturation":true}))
 
 func evolution_distribution_case() -> void:
 	var g=Sim.Life.Genetics
@@ -1260,6 +1317,14 @@ func evolution_distribution_case() -> void:
 	var stats:Dictionary=g.distribution([a,b,{"speed":NAN}])
 	check(stats.count==2 and stats.excluded==1 and is_equal_approx(float(stats.traits.speed.mean),1.0) and is_equal_approx(float(stats.traits.speed.variance),0.04),"actual bounded trait distribution")
 	check(g.distribution([]).traits.speed.mean==null,"empty distribution not fabricated")
+	var row:Dictionary={"genome":a.duplicate(true)}
+	g.capture_exact(row,"genome")
+	var decoded:Dictionary=JSON.parse_string(JSON.stringify(row))
+	check(g.restore_exact(decoded,"genome") and g.equal_genome(decoded.genome,a) and not decoded.has("genomeF64"),"exact genome wire roundtrip")
+	var corrupt:Dictionary=row.duplicate(true)
+	corrupt.genome.speed=1.3
+	check(not g.restore_exact(corrupt,"genome"),"inconsistent exact genome rejected")
+	check(g.restore_exact({"genome":b},"genome"),"legacy decimal genome accepted")
 	var lineage:Dictionary={"a":{"species_id":"fixture","generation":0,"parents":[],"genome":a,"death_at":1.0,"death_cause":"age"},"b":{"species_id":"fixture","generation":0,"parents":[],"genome":b,"removed_at":2.0},"child":{"species_id":"fixture","generation":1,"parents":["a","archived"],"genome":a}}
 	var report:Dictionary=g.cohort_report([],lineage)
 	check(report.cohorts["fixture:0"].deaths==1 and report.cohorts["fixture:0"].removed==1 and report.cohorts["fixture:1"].unknown==1 and report.missingParentLinks==1,"censored and archived outcomes distinct")

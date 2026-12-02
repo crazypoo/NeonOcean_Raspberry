@@ -839,8 +839,30 @@ func phenotype_snapshot(sim,c:Dictionary) -> Dictionary:
 		return {}
 	return {"version":Genetics.VERSION,"evidence":Genetics.EVIDENCE,"genotype":c.genome.duplicate(true),"expressed":{"sizeFactor":size_factor(c),"color":"#"+color_for(c).to_html(false),"baseMotionFactor":motion_factor(c),"thermalOffset":Balance.thermal_offset(c),"stage":c.stage},"acquired":sim.ecology.adaptation_experiment.summary(str(c.uuid)),"inheritableFields":Genetics.KEYS.duplicate()}
 
+# On-demand reporting must not use stale detached GDScript graph views.
+# Native authority is checked at the existing graph fence. No extra scan
+# during normal ticks and no second writable native genome container.
 func evolution_report(sim) -> Dictionary:
-	return Genetics.cohort_report(sim.creatures,lineage)
+	if not sim.graph_consistent():
+		return {"error":"graph_owner_diverged","evidence":Genetics.EVIDENCE}
+	var source:Dictionary=lineage
+	if graph_kernel!=null and graph_kernel.has_method("graph_active") and graph_kernel.graph_active():
+		var checkpoint:Dictionary=sim.native_graph_checkpoint()
+		if not checkpoint.get("lineage") is Dictionary:
+			return {"error":"graph_checkpoint_unavailable","evidence":Genetics.EVIDENCE}
+		source=checkpoint.lineage
+	return Genetics.cohort_report(sim.creatures,source)
+
+func selection_report(sim) -> Dictionary:
+	if not sim.graph_consistent():
+		return {"error":"graph_owner_diverged","evidence":Genetics.EVIDENCE}
+	var source:Dictionary=lineage
+	if graph_kernel!=null and graph_kernel.has_method("graph_active") and graph_kernel.graph_active():
+		var checkpoint:Dictionary=sim.native_graph_checkpoint()
+		if not checkpoint.get("lineage") is Dictionary:
+			return {"error":"graph_checkpoint_unavailable","evidence":Genetics.EVIDENCE}
+		source=checkpoint.lineage
+	return Genetics.selection_observation(sim.creatures,source)
 
 static func compatible_mates(a:Dictionary,b:Dictionary) -> bool:
 	# Never combine incompatible signed resource versions or reinterpret a brood.

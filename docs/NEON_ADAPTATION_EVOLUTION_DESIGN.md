@@ -13,3 +13,7 @@ The first batch adds real integration and tests; it does not certify natural sel
 ## Batch 23
 
 Actual Batch 22 terminal funded birth passed individually on all three backends, but exact derived report restore failed. Sort lineage keys before aggregation, retain exact comparison (no rounding); log mismatch if it persists. Natural brood source version and provenance validation is fail-closed, using retained lineage rather than a new genome owner. New rows record origin; legacy parentless rows remain unknown rather than being falsely identified as immigrants or founders. Trait-bin outcome counts retain censoring and missing ancestry caveats. Tests for actual denied reservation, arrival registration, mortality and resource conservation are new and unexecuted at commit. No causal selection, complete multigenerational calibration or drift certification. Existing standalone scientific review requirement remains.
+
+## Batch 24
+
+Exact derived variance restore remains red on Batch 23; per-row optional binary64 snapshot projection is now added (no live owner duplication, legacy decimal supported). New report reads native graph checkpoint after authority fence, but actual native numerical genotype ownership remains incomplete. Selection differentials are explicitly observational and separated from causal selection and neutral drift. Second-generation controlled fixture uses real parent eligibility/reservation, funded birth and conservation, not full maturation/gestation. New execution pending. No physical hardware certification or independent scientific review.

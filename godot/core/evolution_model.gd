@@ -2,6 +2,7 @@ extends RefCounted
 ## Quantitative GAME traits, not actual alleles, fitness or genetic measurements.
 ## Pure helpers. The existing Life owner supplies its sole RNG and commits births.
 const VERSION:int=1
+const Cog=preload("res://core/cognition_runtime.gd")
 const EVIDENCE:String="game_approximation"
 const KEYS:Array[String]=["hue","size","speed","boldness"]
 
@@ -55,6 +56,38 @@ static func inherit(a:Dictionary,b:Dictionary,spec:Dictionary,rng:RandomNumberGe
 		genes[key]=bounded_trait(key,float(genes[key]))
 	return genes
 
+
+# Optional exact binary64 transport attached only to detached snapshot rows.
+# Decimal values remain available for legacy clients. Refuse inconsistent
+# projections; do not replace a materially different or invalid genome.
+static func capture_exact(row:Dictionary,key:String) -> void:
+	var genome:Variant=row.get(key)
+	if not valid_genome(genome):
+		return
+	var wire:Dictionary={}
+	for trait_key in KEYS:
+		wire[trait_key]=Cog.encode_f64(float(genome[trait_key]))
+	row[key+"F64"]=wire
+
+static func restore_exact(row:Dictionary,key:String) -> bool:
+	var field:String=key+"F64"
+	if not row.has(field):
+		return true # legacy decimal representation
+	var wire:Variant=row[field]
+	var genome:Variant=row.get(key)
+	if not wire is Dictionary or wire.size()!=KEYS.size() or not valid_genome(genome):
+		return false
+	var decoded:Dictionary=genome.duplicate(true)
+	for trait_key in KEYS:
+		var value:Variant=Cog.decode_f64(wire.get(trait_key))
+		if value==null or absf(float(value)-float(genome[trait_key]))>1e-12:
+			return false
+		decoded[trait_key]=float(value)
+	if not valid_genome(decoded):
+		return false
+	row[key]=decoded
+	row.erase(field)
+	return true
 
 # A brood contains the immutable parent genomes captured at conception.
 # Existing lineage remains authoritative; missing parents are not invented.
@@ -225,3 +258,59 @@ static func cohort_report(creatures:Array,lineage:Dictionary) -> Dictionary:
 		if not membership.has(uid):
 			missing_live+=1
 	return {"version":VERSION,"evidence":EVIDENCE,"scope":"retained_lineage_only","cohorts":cohorts,"excludedRows":excluded,"missingParentLinks":missing_parents,"missingLivingRows":missing_live,"inconsistentRows":inconsistent,"causalSelectionMeasured":false,"effectivePopulationSizeMeasured":false}
+
+
+# Matched descriptive selection differentials within a retained generation.
+# These are sample means for recorded outcomes, not causal fitness or
+# heritability estimates; missing and removed individuals are not deaths.
+static func selection_observation(creatures:Array,lineage:Dictionary) -> Dictionary:
+	var report:Dictionary=cohort_report(creatures,lineage)
+	var groups:Dictionary={}
+	var ids:Array=lineage.keys()
+	ids.sort()
+	for uid in ids:
+		var row:Variant=lineage[uid]
+		if not row is Dictionary or not valid_genome(row.get("genome")) or not row.get("parents") is Array:
+			continue
+		var key:String=str(row.get("species_id",""))+":"+str(int(row.get("generation",0)))
+		if not report.cohorts.has(key):
+			continue
+		if not groups.has(key):
+			groups[key]={"living":[],"deaths":[],"recordedParents":[],"other":[]}
+		var linked:bool=false
+		for child_uid in row.get("children",[]):
+			var child:Dictionary=lineage.get(child_uid,{})
+			if child.get("species_id")==row.get("species_id") and child.get("parents",[]).has(uid):
+				linked=true
+				break
+		if linked:
+			groups[key].recordedParents.append(row.genome)
+		if row.get("death_at")!=null and row.get("removed_at")==null:
+			groups[key].deaths.append(row.genome)
+		elif row.get("death_at")!=null or row.get("removed_at")!=null:
+			groups[key].other.append(row.genome)
+		else:
+			# Confirm present in living roster, with canonical genome.
+			var present:bool=false
+			for c in creatures:
+				if c.get("uuid")==uid and equal_genome(row.genome,c.get("genome")):
+					present=true
+					break
+			if present:
+				groups[key].living.append(row.genome)
+			else:
+				groups[key].other.append(row.genome)
+	var result:Dictionary={}
+	for key in groups:
+		var sample:Dictionary={}
+		for status in groups[key]:
+			sample[status]=distribution(groups[key][status])
+		var delta:Dictionary={}
+		for trait_key in KEYS:
+			var alive:Variant=sample.living.traits[trait_key].mean
+			var dead:Variant=sample.deaths.traits[trait_key].mean
+			var parent:Variant=sample.recordedParents.traits[trait_key].mean
+			var total:Variant=report.cohorts[key].distribution.traits[trait_key].mean
+			delta[trait_key]={"livingMinusDead":float(alive)-float(dead) if alive!=null and dead!=null else null,"recordedParentsMinusCohort":float(parent)-float(total) if parent!=null and total!=null else null}
+		result[key]={"samples":sample,"differences":delta}
+	return {"version":VERSION,"evidence":EVIDENCE,"scope":"retained_observational_cohorts","groups":result,"causalSelectionMeasured":false,"neutralDriftMeasured":false}
