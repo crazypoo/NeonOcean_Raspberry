@@ -1662,10 +1662,19 @@ func tick(dt: float = STEP) -> void:
 					break
 		if life.mode!="view" and not anchored and not offscreen and c.action=="cruise":
 			var local_goal: Dictionary=cached_goal if goal_checked else ecology.steering(c,live)
+			if local_goal.get("action","")=="guard" and cognition.enabled() and micro_runtime.enabled:
+				local_goal=ecology.active_guard(self,c,live)
 			if local_goal.get("action","") in ["territory","challenge","retreat","scavenge","guard","follow"]:
 				var offset: Vector2 = Vector2(local_goal.pos)-p
 				desired=offset.limit_length(speed)
 				c.action=local_goal.action
+		# A current parental guard outranks discretionary pursuit or courtship,
+		# but not feeding, retreat, respiratory or environmental emergencies.
+		if hunting and not anchored and not offscreen and not fleeing and not air_due and not habitat_refuges.has(c.uuid) and c.action in ["cruise","pursuit","courtship","follow","scavenge","territory","guard"]:
+			var guard:Dictionary=ecology.active_guard(self,c,live)
+			if not guard.is_empty():
+				desired=(Vector2(guard.pos)-p).limit_length(speed)
+				c.action="guard"
 		if hunting and not anchored and not offscreen and c.action!="surface" and shape in Ecology.Combat.LARGE:
 			var combat_goal:Dictionary=ecology.combat.goal(c,live,ecology.clock)
 			if not combat_goal.is_empty():
