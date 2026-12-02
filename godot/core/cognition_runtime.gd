@@ -30,6 +30,8 @@ var _social_remaining:int=MAX_SOCIAL_OBSERVATIONS
 var _planner_nodes:int=0
 var _plan_completed:int=0
 var _plan_interrupted:int=0
+var _object_inspections:int=0
+const MAX_OBJECT_CHECKS:int=8
 var _record_count:int=0
 var _revision:int=0
 
@@ -53,6 +55,7 @@ func clear() -> void:
 	_planner_nodes=0
 	_plan_completed=0
 	_plan_interrupted=0
+	_object_inspections=0
 
 static func clock_for(sim) -> float:
 	return maxf(float(sim.elapsed),float(sim.ecology.clock))
@@ -173,6 +176,43 @@ static func inspection_policy(profile:Dictionary,distance:float) -> Dictionary:
 		return Planner.inspect_plan(distance)
 	return {"steps":["approach","inspect"],"cost":distance/36.0+0.1,"expanded":0}
 
+# Select at most one currently visible, non-living surface for inspection.
+# This is a 2D approach-and-inspect proxy, not manipulation of an object.
+# Fixed rocks/shells remain authoritative immutable scene features.
+static func object_candidate(layout:Dictionary,p:Vector2,heading:Vector2,body:float,band:Vector2,rotation:int) -> Dictionary:
+	var features:Array=layout.get("features",[])
+	if features.is_empty() or not p.is_finite() or not heading.is_finite() or not is_finite(body) or body<0.0:
+		return {}
+	var direction:Vector2=heading.normalized() if heading.length_squared()>0.01 else Vector2.RIGHT
+	var start:int=posmod(rotation,features.size())
+	for i in range(mini(MAX_OBJECT_CHECKS,features.size())):
+		var feature:Dictionary=features[(start+i)%features.size()]
+		if feature.kind not in ["rock","shell"]:
+			continue
+		var center:Vector2=feature.center
+		var delta:Vector2=center-p
+		var distance:float=delta.length()
+		if distance<=0.01 or distance>96.0 or direction.dot(delta/distance)<0.0:
+			continue
+		var stand_off:float=float(feature.footprint)+body+4.0
+		var target:Vector2=center-delta/distance*stand_off
+		if distance<=stand_off+6.0 or p.distance_to(target)>60.0 or target.y<band.x or target.y>band.y or not Micro.in_world(target) or not Micro.reachable(layout,p,target,body):
+			continue
+		return {"position":target,"kind":"object_inspect","featureId":str(feature.id)}
+	return {}
+
+# Bounded habits favour familiar *safe* regions after consolidation, while
+# novelty declines with repeated visits. No habit can override risk fences.
+func exploration_score(uid:String,c:Dictionary,region:int,now:float,cost:float,object_bonus:float=0.0) -> float:
+	var familiarity:float=strength(uid,"visit",region,now)
+	var risk:float=strength(uid,"danger",region,now)
+	var food:float=strength(uid,"food",region,now)
+	var observed:float=strength(uid,"observed",region,now)
+	var memory:Dictionary=_memory.get(uid,{}).get(key_for("visit",region),{})
+	var habit:float=familiarity if int(memory.get("count",0))>=REINFORCEMENT_THRESHOLD else 0.0
+	var caution:float=1.0-curiosity(c)
+	return curiosity(c)*(1.0-familiarity)-0.8*risk+0.1*food+0.08*observed+0.2*caution*habit-0.10*cost+object_bonus*(1.0-familiarity)
+
 func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 	if not enabled() or not sim.micro_runtime.enabled or not sim.micro_runtime.frame_current(sim) or not sim.ecology.environment_enabled or sim.life.mode=="view":
 		return {}
@@ -201,7 +241,7 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 				# Already at destination; only the commit path may certify arrival.
 				interrupt(uid)
 				return {}
-			return {"position":dest,"kind":"explore","score":retained.score}
+			return {"position":dest,"kind":retained.get("kind","explore"),"score":retained.score}
 		_plans.erase(uid)
 	if (index+tick)%30!=0 or _plans.size()>=MAX_DECISIONS:
 		return {}
@@ -210,8 +250,20 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 		return {}
 	var best:Dictionary={}
 	var best_score:float=0.0
+	var candidates:Array[Dictionary]=[]
 	for offset in [Vector2(36,0),Vector2(-36,0),Vector2(0,24),Vector2(0,-24)]:
-		var point:Vector2=p+offset
+		candidates.append({"position":p+Vector2(offset),"kind":"explore"})
+	if bool(profile.objectInspection):
+		var sample:Dictionary=sim.micro_runtime.field(sim,p)
+		if not sample.is_empty() and float(sample.get("lightIndex",0.0))>=20.0 and float(sample.get("turbidityProxy",100.0))<=60.0:
+			var heading:Vector2=c.vel
+			if heading.length_squared()<0.01:
+				heading=Vector2(float(c.get("dir",1.0)),0.0)
+			var object:Dictionary=object_candidate(sim.micro_runtime.layout,p,heading,radius,band,index+tick)
+			if not object.is_empty():
+				candidates.append(object)
+	for candidate in candidates:
+		var point:Vector2=candidate.position
 		if point.y<band.x or point.y>band.y or not Micro.in_world(point) or not Micro.reachable(sim.micro_runtime.layout,p,point,radius):
 			continue
 		var field:Dictionary=sim.micro_runtime.field(sim,point)
@@ -227,14 +279,14 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 		if path.is_empty():
 			continue
 		_planner_nodes+=int(path.expanded)
-		var score:float=curiosity(c)*novelty-0.8*risk+0.1*familiar_food+0.08*learned-0.10*float(path.cost)
+		var score:float=exploration_score(uid,c,region,_clock,float(path.cost),0.12 if candidate.kind=="object_inspect" else 0.0)
 		if score>best_score:
 			best_score=score
-			best={"position":point,"kind":"explore","score":score,"steps":path.steps,"components":{"novelty":novelty,"risk":risk,"food":familiar_food,"observed":learned,"cost":path.cost}}
+			best={"position":point,"kind":candidate.kind,"score":score,"steps":path.steps,"components":{"novelty":novelty,"risk":risk,"food":familiar_food,"observed":learned,"cost":path.cost}}
 	if best.is_empty():
 		_fallbacks+=1
 		return {}
-	_plans[uid]={"position":best.position,"score":best.score,"until":_clock+1.0,"steps":best.steps,"components":best.components}
+	_plans[uid]={"position":best.position,"kind":best.kind,"score":best.score,"until":_clock+1.0,"steps":best.steps,"components":best.components}
 	return best
 
 func interrupt(uid:String) -> void:
@@ -250,7 +302,7 @@ func publish_intent(c:Dictionary,selected:Dictionary,opening:Vector2,closing:Vec
 		interrupt(uid)
 		return false
 	var plan:Dictionary=_plans.get(uid,{})
-	if plan.is_empty() or selected.get("position")!=plan.position or now>float(plan.until):
+	if plan.is_empty() or selected.get("position")!=plan.position or selected.get("kind","explore")!=plan.get("kind","explore") or now>float(plan.until):
 		interrupt(uid)
 		return false
 	var dest:Vector2=plan.position
@@ -261,6 +313,8 @@ func publish_intent(c:Dictionary,selected:Dictionary,opening:Vector2,closing:Vec
 		return false
 	_plans.erase(uid)
 	_plan_completed+=1
+	if plan.get("kind")=="object_inspect":
+		_object_inspections+=1
 	record(c,"visit",closing,now,tick)
 	return true
 
@@ -569,4 +623,4 @@ func summary(c:Dictionary) -> Dictionary:
 	return {"version":1,"tier":profile.tier,"evidence":"game_approximation","enabled":enabled(),"recordCount":int(_memory.get(str(c.uuid),{}).size())}
 
 func stats() -> Dictionary:
-	return {"enabled":enabled(),"residents":_memory.size(),"records":_record_count,"recordLimit":MAX_RESIDENTS*MAX_RECORDS,"decisions":_evaluated,"decisionLimit":MAX_DECISIONS,"fallbacks":_fallbacks,"plans":_plans.size(),"plannerNodes":_planner_nodes,"plannerNodeLimit":MAX_DECISIONS*MAX_CANDIDATES*Planner.MAX_NODES,"socialChecks":MAX_SOCIAL_OBSERVATIONS-_social_remaining,"socialCheckLimit":MAX_SOCIAL_OBSERVATIONS,"completedPlans":_plan_completed,"interruptedPlans":_plan_interrupted,"roleMotionReceipts":_role_motion.size(),"committedRoleReceipts":_role_commits,"revision":_revision}
+	return {"enabled":enabled(),"residents":_memory.size(),"records":_record_count,"recordLimit":MAX_RESIDENTS*MAX_RECORDS,"decisions":_evaluated,"decisionLimit":MAX_DECISIONS,"fallbacks":_fallbacks,"plans":_plans.size(),"plannerNodes":_planner_nodes,"plannerNodeLimit":MAX_DECISIONS*MAX_CANDIDATES*Planner.MAX_NODES,"socialChecks":MAX_SOCIAL_OBSERVATIONS-_social_remaining,"socialCheckLimit":MAX_SOCIAL_OBSERVATIONS,"completedPlans":_plan_completed,"objectInspections":_object_inspections,"interruptedPlans":_plan_interrupted,"roleMotionReceipts":_role_motion.size(),"committedRoleReceipts":_role_commits,"revision":_revision}

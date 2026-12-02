@@ -8,6 +8,7 @@ const SOURCES:Dictionary={
 	"orca":{"url":"https://www.fisheries.noaa.gov/species/killer-whale/science","scope":"Orcinus orca populations","claim":"population-dependent learned hunting tactics and diet"},
 	"dolphin":{"url":"https://pmc.ncbi.nlm.nih.gov/articles/PMC1157020/","scope":"Shark Bay bottlenose dolphin population","claim":"socially transmitted foraging technique"},
 	"humpback":{"url":"https://pubmed.ncbi.nlm.nih.gov/23620054/","scope":"one Megaptera novaeangliae population","claim":"social spread of lobtail feeding over years"},
+	"dolphin_play":{"url":"https://pubmed.ncbi.nlm.nih.gov/33890533/","scope":"two captive Tursiops truncatus calves","claim":"solitary and social locomotor, object and bubble play observed; not proof for all dolphins"},
 	"octopus":{"url":"https://pubmed.ncbi.nlm.nih.gov/16893255/","scope":"Octopus vulgaris experiments","claim":"exploration and play-like object interaction after habituation"},
 	"shark":{"url":"https://pmc.ncbi.nlm.nih.gov/articles/PMC9877065/","scope":"chondrichthyan cognition review","claim":"learning and spatial cognition reported in studied taxa"},
 	"fish":{"url":"https://pubmed.ncbi.nlm.nih.gov/33595750/","scope":"fish cognition review","claim":"learning and spatial and social cognition in studied fish"}
@@ -27,6 +28,8 @@ static func cognition_sources(sid:String,group:String,shape:String) -> Array[Str
 		result.append("shark")
 	elif group in ["bony_fish","antarctic_fish","seahorse","clown"]:
 		result.append("fish")
+	if sid=="dolphin":
+		result.append("dolphin_play")
 	return result
 
 static func for_spec(spec:Dictionary) -> Dictionary:
@@ -58,4 +61,4 @@ static func for_spec(spec:Dictionary) -> Dictionary:
 		social_learning=false
 	# The generic orca resource does not identify an ecotype. Do not
 	# invent resident/transient taxonomy or infer it from location.
-	return {"version":VERSION,"speciesId":sid,"classification":group,"tier":tier,"cooperation":cooperation,"socialLearning":social_learning,"exploration":exploration,"populationModel":"unspecified" if sid=="orca" else "not_configured","evidence":"game_approximation","sensorySources":sensory.get("sourceIds",[]).duplicate(),"cognitionSources":cognition_sources(sid,group,str(spec.get("shape",""))),"maxRecords":8 if tier!="response_only" else 0}
+	return {"version":VERSION,"speciesId":sid,"classification":group,"tier":tier,"cooperation":cooperation,"socialLearning":social_learning,"exploration":exploration,"objectInspection":mobile and sid in ["octopus","common_octopus"],"populationModel":"unspecified" if sid=="orca" else "not_configured","evidence":"game_approximation","sensorySources":sensory.get("sourceIds",[]).duplicate(),"cognitionSources":cognition_sources(sid,group,str(spec.get("shape",""))),"maxRecords":8 if tier!="response_only" else 0}
