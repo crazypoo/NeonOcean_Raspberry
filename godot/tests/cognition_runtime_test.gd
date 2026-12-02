@@ -26,6 +26,8 @@ func _initialize() -> void:
 	check(Profiles.for_spec(adult.spec).populationModel=="unspecified","no fabricated orca ecotype")
 	check(not Profiles.for_spec({"id":"octopus","shape":"octopus"}).cooperation,"independent octopus")
 	check(Profiles.for_spec({"id":"common_octopus","shape":"octopus"}).objectInspection,"octopus object inspection allowed")
+	check(Cog.inspection_visibility({"lightIndex":0.4,"turbidityProxy":1.3}),"normalized visibility")
+	check(not Cog.inspection_visibility({"lightIndex":0.1,"turbidityProxy":1.3}) and not Cog.inspection_visibility({"lightIndex":0.4,"turbidityProxy":1.9}),"dim or turbid object inspection denied")
 	check(not Profiles.for_spec({"id":"orca","shape":"orca"}).objectInspection,"no unsupported object interaction")
 	check(Profiles.for_spec({"id":"dolphin","shape":"dolphin"}).cognitionSources.has("dolphin_play"),"play evidence distinct from implementation")
 	var feature_layout:Dictionary=Habitat.geometry({"id":"object_fixture","decorations":[{"id":"shell","kind":"shell","x":0.5,"y":0.5,"radius":0.0}]})

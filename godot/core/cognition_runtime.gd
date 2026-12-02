@@ -213,6 +213,10 @@ func exploration_score(uid:String,c:Dictionary,region:int,now:float,cost:float,o
 	var caution:float=1.0-curiosity(c)
 	return curiosity(c)*(1.0-familiarity)-0.8*risk+0.1*food+0.08*observed+0.2*caution*habit-0.10*cost+object_bonus*(1.0-familiarity)
 
+static func inspection_visibility(sample:Dictionary) -> bool:
+	# MICRO light is normalized 0..1; turbidity is an index 1..2.
+	return not sample.is_empty() and float(sample.get("lightIndex",0.0))>=0.2 and float(sample.get("turbidityProxy",2.0))<=1.6
+
 func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 	if not enabled() or not sim.micro_runtime.enabled or not sim.micro_runtime.frame_current(sim) or not sim.ecology.environment_enabled or sim.life.mode=="view":
 		return {}
@@ -237,6 +241,9 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 			if retained_field.is_empty() or float(retained_field.get("oxygenIndex",0.0))<65.0:
 				_plans.erase(uid)
 				return {}
+			if retained.get("kind")=="object_inspect" and not inspection_visibility(sim.micro_runtime.field(sim,p)):
+				interrupt(uid)
+				return {}
 			if p.distance_to(dest)<=5.0:
 				# Already at destination; only the commit path may certify arrival.
 				interrupt(uid)
@@ -255,7 +262,7 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 		candidates.append({"position":p+Vector2(offset),"kind":"explore"})
 	if bool(profile.objectInspection):
 		var sample:Dictionary=sim.micro_runtime.field(sim,p)
-		if not sample.is_empty() and float(sample.get("lightIndex",0.0))>=20.0 and float(sample.get("turbidityProxy",100.0))<=60.0:
+		if inspection_visibility(sample):
 			var heading:Vector2=c.vel
 			if heading.length_squared()<0.01:
 				heading=Vector2(float(c.get("dir",1.0)),0.0)
@@ -286,7 +293,7 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 	if best.is_empty():
 		_fallbacks+=1
 		return {}
-	_plans[uid]={"position":best.position,"kind":best.kind,"score":best.score,"until":_clock+1.0,"steps":best.steps,"components":best.components}
+	_plans[uid]={"position":best.position,"kind":best.kind,"score":best.score,"until":_clock+clampf(p.distance_to(Vector2(best.position))/12.0,1.0,5.0),"steps":best.steps,"components":best.components}
 	return best
 
 func interrupt(uid:String) -> void:

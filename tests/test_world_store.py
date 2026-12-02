@@ -18,6 +18,30 @@ class WorldTests(unittest.TestCase):
         self.root=Path(self.tmp.name)
         self.store=WorldStore(self.root)
         self.addCleanup(self.store.close)
+    def test_cognition_wire_validation_and_atomic_rejection(self):
+        import copy, struct
+        def f64(value): return struct.pack("<d",value).hex()
+        data=sample()
+        data["cognition"]={"version":2,"clock":f64(0.0),"rows":{UID:{"visit:4":{"kind":"visit","region":4,"at":f64(0.0),"tick":"0","count":1,"strength":f64(0.15)}}}}
+        head=self.store.save(data)
+        self.assertEqual(self.store.load()["data"]["cognition"],data["cognition"])
+        for field,value in (("at","ffffffffffffffff"),("at",f64(1.0)),("tick","00"),("tick","1"),("strength",f64(1.1)),("count",2.5)):
+            bad=copy.deepcopy(data)
+            bad["cognition"]["rows"][UID]["visit:4"][field]=value
+            with self.subTest(field=field,value=value):
+                with self.assertRaises(ValueError): self.store.save(bad)
+                self.assertEqual(self.store.load()["headSnapshotId"],head)
+        bad=copy.deepcopy(data)
+        bad["cognition"]["version"]=3
+        with self.assertRaises(ValueError): self.store.save(bad)
+        bad=copy.deepcopy(data)
+        bad["cognition"]["rows"]["other-world-resident"]={}
+        with self.assertRaises(ValueError): self.store.save(bad)
+        old=sample()
+        old["cognition"]={"version":1,"rows":{UID:{"visit:4":{"kind":"visit","region":4,"at":0.0,"tick":0,"count":1,"strength":0.15}}}}
+        self.store.save(old)
+        self.assertEqual(self.store.load()["data"]["cognition"],old["cognition"])
+
     def test_renderer_candidate_promotes_only_after_verified_head(self):
         old=self.store.save(sample(80))
         head=self.store.save(sample(75))
