@@ -260,13 +260,16 @@ func peer_candidate(sim,c:Dictionary,band:Vector2,body:float,index:int,tick:int)
 		if distance<separation or distance>90.0:
 			continue
 		var edge:Dictionary=sim.ecology.social.relationship(c,peer)
-		if float(edge.get("familiarity",0.0))<10.0 or float(edge.get("rivalry",0.0))>20.0 or not sim.micro_runtime.can_detect(sim,c,peer):
+		if float(edge.get("familiarity",0.0))<10.0 or float(edge.get("rivalry",0.0))>20.0:
+			continue
+		var confidence:float=sim.micro_runtime.visual_confidence(sim,c,peer)
+		if confidence<0.0:
 			continue
 		var direction:Vector2=delta/distance
 		var target:Vector2=p+direction*minf(12.0,(distance-separation)*0.4)+direction.orthogonal()*12.0
 		if target.y<band.x or target.y>band.y or not Micro.reachable(sim.micro_runtime.layout,p,target,body) or target.distance_to(peer.pos)<separation:
 			continue
-		return {"position":target,"kind":"peer_play","peer":str(peer.uuid)}
+		return {"position":target,"kind":"peer_play","peer":str(peer.uuid),"confidence":confidence}
 	return {}
 
 # Called only after both canonical movements have been committed in one
@@ -385,10 +388,12 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 			continue
 		_planner_nodes+=int(path.expanded)
 		var energy_cost:float=discretionary_energy_cost(float(c.energy),p.distance_to(point))
-		var score:float=exploration_score(uid,c,region,_clock,float(path.cost),0.12 if candidate.kind in ["object_inspect","peer_play"] else 0.0)-energy_cost
+		var confidence:float=float(candidate.get("confidence",1.0))
+		var bonus:float=0.12*confidence if candidate.kind in ["object_inspect","peer_play"] else 0.0
+		var score:float=exploration_score(uid,c,region,_clock,float(path.cost),bonus)-energy_cost
 		if score>best_score:
 			best_score=score
-			best={"position":point,"kind":candidate.kind,"peer":candidate.get("peer",""),"score":score,"steps":path.steps,"components":{"novelty":novelty,"risk":risk,"food":familiar_food,"observed":learned,"cost":path.cost,"energyCost":energy_cost,"fallbackUtility":0.0}}
+			best={"position":point,"kind":candidate.kind,"peer":candidate.get("peer",""),"score":score,"steps":path.steps,"components":{"novelty":novelty,"risk":risk,"food":familiar_food,"observed":learned,"cost":path.cost,"energyCost":energy_cost,"confidence":confidence,"fallbackUtility":0.0}}
 	if best.is_empty():
 		_fallbacks+=1
 		return {}
@@ -741,6 +746,13 @@ func record_defeated_hunt(attacker:Dictionary,target_uid:String,health_before:fl
 		return false
 	_defeated_hunts+=1
 	return true
+
+# A weaker current visual observation reduces preference, never grants
+# permission or replaces the canonical food-web/contact checks.
+static func confidence_cost(confidence:float) -> float:
+	if not is_finite(confidence) or confidence<0.0 or confidence>1.0:
+		return INF
+	return 1.0+0.35*(1.0-confidence)
 
 func hunt_cost(c:Dictionary,target:Dictionary,distance_sq:float,now:float) -> float:
 	if not enabled() or not is_finite(distance_sq) or distance_sq<0.0:
