@@ -147,6 +147,13 @@ def validate_body_index(data):
 def transform(a,b,uid,source_id,target_id):
     a,b=deepcopy(a),deepcopy(b)
     c,row=eligible(a,b,uid,source_id,target_id)
+    return _transform_checked(a,b,uid,source_id,target_id,c,row)
+
+def _transform_checked(a,b,uid,source_id,target_id,c,row):
+    """Pure snapshot transformation after caller's eligibility gate.
+    Inputs are private copies; no storage or network effects. Offline
+    same-device move retains its existing eligibility and atomic commit path.
+    """
     source_index,target_index=validate_body_index(a),validate_body_index(b)
     if (source_index is None)!=(target_index is None):
         raise ValueError("shadow model mismatch; save both worlds with current engine")
