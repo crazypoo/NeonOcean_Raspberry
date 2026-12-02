@@ -182,3 +182,26 @@ def offspring_preview(source,target,source_uid,target_uid,repo,*,source_owner,ta
         reasons.append("maternal_revision_exhausted")
     return {**checked,"candidate":not reasons,"reasons":reasons,"birthAllowed":False,
             "proposal":None if reasons else planned}
+
+
+def reserve_offspring_preview(journal,source,target,source_uid,target_uid,repo,*,source_owner,target_owner,source_epoch,target_epoch,request_id,now=None):
+    """Offline bridge from validated snapshot pair to the signed local journal.
+
+    This does not fence the actual running engine or reserve native mass.
+    Callers must supply isolated committed snapshots and an offline journal.
+    """
+    from .shared_birth_reservation import Reservations
+    if not isinstance(journal,Reservations):
+        raise ValueError("shared birth offline journal required")
+    preview=offspring_preview(source,target,source_uid,target_uid,repo,source_owner=source_owner,
+        target_owner=target_owner,source_epoch=source_epoch,target_epoch=target_epoch,
+        request_id=request_id,now=now)
+    if not preview["candidate"]:
+        return {**preview,"reservationProof":None}
+    value=preview["proposal"]
+    local=next((value["body"][role] for role in ("mother","father")
+                if value["body"][role]["owner"]==journal.local),None)
+    if local is None:
+        raise ValueError("shared birth journal owner mismatch")
+    proof=journal.reserve(value,local_head=local)
+    return {**preview,"reservationProof":proof}
