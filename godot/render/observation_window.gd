@@ -167,3 +167,42 @@ func sample(rows:Array,dt:float) -> void:
 func overview() -> Dictionary:
 	# No private target UUID, event text or raw health crosses the wire.
 	return {"mode":mode,"targetStatus":status,"visibleCount":visible_count,"totalCount":total_count}
+
+
+# Presentation-only wall-clock dimming; independent of simulated sunlight.
+static func night_dim(policy:Dictionary,minute:int) -> float:
+	if policy.get("enabled")!=true or minute<0 or minute>=1440:
+		return 0.0
+	for key in ["startMinute","endMinute","percent"]:
+		var value:Variant=policy.get(key)
+		if not (value is int or value is float) or not is_finite(float(value)) or floorf(float(value))!=float(value):
+			return 0.0
+	var start:int=int(policy.startMinute)
+	var end:int=int(policy.endMinute)
+	var percent:int=int(policy.percent)
+	if start<0 or start>=1440 or end<0 or end>=1440 or start==end or percent<20 or percent>100:
+		return 0.0
+	var active:bool=(minute>=start and minute<end) if start<end else (minute>=start or minute<end)
+	return 1.0-float(percent)/100.0 if active else 0.0
+
+func remote_command(cmd:Dictionary,scope:Dictionary,pid:int,now:float,local_at:float,rows:Array) -> bool:
+	if cmd.get("version")!=1 or scope.is_empty() or cmd.get("worldId")!=scope.get("worldId") or cmd.get("worldEpoch")!=scope.get("worldEpoch") or cmd.get("enginePid")!=pid:
+		return false
+	var issued:Variant=cmd.get("issuedAt")
+	if not (issued is int or issued is float) or not is_finite(float(issued)) or float(issued)<=local_at or now-float(issued)<0.0 or now-float(issued)>3.0:
+		return false
+	match cmd.get("mode"):
+		"manual":
+			manual()
+			return true
+		"auto":
+			automatic()
+			return true
+		"follow":
+			var uid:Variant=cmd.get("uuid")
+			if not uid is String or uid.length()!=36 or rows.size()>1000:
+				return false
+			for row in rows:
+				if row is Dictionary and row.get("uuid")==uid:
+					return follow(uid)
+	return false

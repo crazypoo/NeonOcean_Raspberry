@@ -68,6 +68,19 @@ func _initialize() -> void:
 	check(camera.mode=="manual" and camera.pending.is_empty(),"manual priority")
 	check(residents==original,"observation never mutates input roster")
 	check(camera.overview().totalCount==2 and not camera.overview().has("uuid"),"bounded public readback")
+	var scope={"worldId":"legacy","worldEpoch":9}
+	var remote={"version":1,"worldId":"legacy","worldEpoch":9,"enginePid":7,"issuedAt":100.0,"mode":"auto"}
+	check(camera.remote_command(remote,scope,7,101.0,99.0,residents) and camera.mode=="auto","scoped remote presentation command")
+	check(not camera.remote_command(remote,scope,7,104.0,99.0,residents),"expired camera")
+	check(not camera.remote_command(remote,scope,8,101.0,99.0,residents),"wrong renderer")
+	check(not camera.remote_command(remote,scope,7,101.0,100.5,residents),"local input supersedes queued camera")
+	check(not camera.remote_command(remote,{"worldId":"legacy","worldEpoch":10},7,101.0,99.0,residents),"old world epoch")
+	var policy={"enabled":true,"startMinute":1320,"endMinute":420,"percent":35}
+	check(is_equal_approx(Observation.night_dim(policy,0),0.65) and is_equal_approx(Observation.night_dim(policy,1320),0.65),"midnight dim window")
+	check(Observation.night_dim(policy,420)==0.0 and Observation.night_dim(policy,720)==0.0,"daylight display clear")
+	policy.percent=0
+	check(Observation.night_dim(policy,0)==0.0,"invalid brightness fail open")
+	check(residents==original,"remote presentation never mutates roster")
 	print("DISPLAY geometry failures: ",failures)
 	if failures==0:
 		print("DISPLAY geometry: PASS")

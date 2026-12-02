@@ -99,6 +99,9 @@ const DisplayContract=preload("res://render/display_contract.gd")
 const RenderLOD=preload("res://render/scale_render_lod.gd")
 var observation=Observation.new()
 var observation_timer:=0.0
+var observe_last_remote:String=""
+var observe_local_at:float=0.0
+var observe_night_dim:float=0.0
 const ObservationAlbum=preload("res://render/observation_album.gd")
 var observation_album=ObservationAlbum.new()
 var album_draw_meta:Dictionary={}
@@ -247,6 +250,7 @@ func _process(delta: float) -> void:
 		poll_graphics()
 		poll_presentation()
 		poll_render_suspend()
+		poll_observation_control()
 	thermal_cache_counter=(thermal_cache_counter+1)%4
 	if not render_suspended and cached_renderer and not creature_cache.failed and (thermal_level<2 or thermal_cache_counter==0):
 		creature_cache.build_one()
@@ -582,6 +586,24 @@ func read_small_json(path: String) -> Dictionary:
 	file.close()
 	return data if data is Dictionary else {}
 
+func poll_observation_control() -> void:
+	var root:String=OS.get_environment("NEONOCEAN_GRAPHICS_ROOT")
+	var wall:Dictionary=Time.get_time_dict_from_system()
+	observe_night_dim=Observation.night_dim(read_small_json(root.path_join("observe-display.json")) if not root.is_empty() else {},int(wall.hour)*60+int(wall.minute))
+	if runtime_dir.is_empty():
+		return
+	var cmd:Dictionary=read_small_json(runtime_dir.path_join("observe-camera.json"))
+	var token:Variant=cmd.get("request")
+	if not token is String or token.length()!=32 or token==observe_last_remote:
+		return
+	# Consume even rejected commands. Never apply a command after a
+	# pairing modal, suspend, stale renderer, or world switch.
+	observe_last_remote=token
+	if not live_capture_safe() or DisplayServer.get_name()=="headless" or foreground_scope()!=scope_cache or render_world==null:
+		return
+	if observation.remote_command(cmd,scope_cache,OS.get_process_id(),Time.get_unix_time_from_system(),observe_local_at,render_world.creatures):
+		queue_redraw()
+
 func poll_ecology() -> void:
 	# Only called while the simulation worker is idle.
 	var root:=ecology_root_override if not ecology_root_override.is_empty() else OS.get_environment("NEONOCEAN_ECOLOGY_ROOT")
@@ -850,6 +872,7 @@ func set_observation(center:Vector2,zoom:float) -> bool:
 	if not observation.configure(center,zoom):
 		return false
 	observation.manual()
+	observe_local_at=Time.get_unix_time_from_system()
 	if weed_layer!=null:
 		weed_layer.transform=observation.matrix()
 	queue_redraw()
@@ -873,14 +896,17 @@ func _unhandled_input(event: InputEvent) -> void:
 						queue_redraw()
 					return
 				KEY_F12:
+					observe_local_at=Time.get_unix_time_from_system()
 					var uid:String=observation.nearest(render_world.creatures,observation.center)
 					if not uid.is_empty():
 						observation.follow(uid)
 					return
 				KEY_F11:
+					observe_local_at=Time.get_unix_time_from_system()
 					observation.automatic()
 					return
 				KEY_HOME:
+					observe_local_at=Time.get_unix_time_from_system()
 					observation.manual()
 					return
 		match event.keycode:
@@ -1191,8 +1217,11 @@ func _draw() -> void:
 		var size:=clampi(ceili(11.0/screen_scale),16,34)
 		pos += Vector2(-font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x * 0.5, -35.0 - float(event.age) * 16.0)
 		draw_string(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(tint, maxf(0.0,1.0 - float(event.age) / float(event.duration))))
-	# HUD and pairing always use unzoomed coordinates.
+	# HUD and pairing always use unzoomed coordinates. Night dimming
+	# changes pixels only and leaves pairing controls readable.
 	draw_set_transform(Vector2.ZERO)
+	if observe_night_dim>0.0 and sim.world_ready:
+		draw_rect(Rect2(Vector2.ZERO,SIZE),Color(0,0,0,observe_night_dim))
 	if debug_visible and not pairing.get("open",false) and not pairing.get("resetPending",false):
 		var debug_rect:Rect2=DisplayContract.hud_rects(Vector2(get_window().size),presentation_orientation).debug
 		draw_rect(debug_rect,Color("#102331c0"))

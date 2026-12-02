@@ -11,7 +11,7 @@ Original scope: creature observation, life archives and nature education. Exactl
 | 006 | Ocean overview visible/all | P | Counts only; map UI pending |
 | 007 | Location jump without teleporting creature | P | Existing render-only position movement; map jump UI pending |
 | 008 | Species filter only observation list | P | Existing iOS list-only search; explicit species filtering and full roster scope pending |
-| 009 | iOS follow command capability/role | O | Readback only, no remote control enabled |
+| 009 | iOS follow command capability/role | I | Owner scene write lane, short-lived foreground renderer command and iOS follow/manual/auto candidate; actual transport pending |
 | 010 | Same-seed ecology event parity | P | Input roster immutable unit test; full paired trajectory pending |
 | 011 | Director event allowlist | V | Director fixed allowlist focused fixture PASS |
 | 012 | Event score | V | Priority ordering focused fixture PASS |
@@ -33,18 +33,18 @@ Original scope: creature observation, life archives and nature education. Exactl
 | 028 | End of life archival | I | Death and removal distinct, retained age at death and event-only archive |
 | 029 | History pagination/search | I | New fixed-kind filtered, bounded snapshot-fenced history pages; iOS integration pending |
 | 030 | iOS child-readable privacy-safe content | P | Child-safe event codes and localized iOS presentation candidate |
-| 031 | Night brightness independent ecology clock | O | Pending |
+| 031 | Night brightness independent ecology clock | I | Local wall-clock night dim config, independent of ecology, midnight and invalid-policy tests pending |
 | 032 | Screen suspend/resume ecology continues | P | Existing display suspend path; OBSERVE regression pending |
 | 033 | Accessibility labels | P | iOS status labels candidate; full observation accessibility pending |
 | 034 | Font/touch small-screen | O | Pending |
 | 035 | Local history quota/cleanup | P | Quota and deletion tests PASS; abandoned staging cleanup pending |
 | 036 | Optional export no automatic upload | V | Local explicit export and no overwrite/traversal tests PASS, 46889623775 |
 | 037 | Delete album not ecology facts | V | Local exact album deletion and unrelated SQLite preservation PASS, 46889623775 |
-| 038 | Multiuser presentation privacy | P | No partner identity or raw event text in archive; authenticated existing individual query |
+| 038 | Multiuser presentation privacy | P | Owner scene lane denies member camera changes; redacted readback and actual multiuser acceptance pending |
 | 039 | Long-run observation budget | P | Single slot, 5s cooldown, readback guard and worker encoding; physical budget pending |
 | 040 | Physical education iOS 17+ small/large screen | O | Pending actual devices |
 
-Totals: 5 I, 21 P, 4 O, 10 V; weighted implementation index 63.74999999999999% (25.5/40), verified 10/40. Recheck counts mechanically when changing this table. Scope: local Shift+F12 follow nearest camera center, Shift+F11 automatic, Shift+Home manual; existing F12/Home/arrows manual override. No direct ecology writes, new permissions or raw private target data. No screenshot, history archive, night schedule, remote follow or real-device claim. Existing ADAPTATION statuses unchanged.
+Totals: 7 I, 21 P, 2 O, 10 V; weighted implementation index 68.75% (27.5/40), verified 10/40. Recheck counts mechanically when changing this table. Scope: local Shift+F12 follow nearest camera center, Shift+F11 automatic, Shift+Home manual; existing F12/Home/arrows manual override. No direct ecology writes, new permissions or raw private target data. No screenshot, history archive, night schedule, remote follow or real-device claim. Existing ADAPTATION statuses unchanged.
 
 
 Batch 02: Batch 01 Raspberry Python 46887536660 PASS; Reference broad in progress at review; iOS hybrid Swift policy 46887642207 PASS, cross-platform 46887641993 FAIL (Raspberry catalogue validation and Xcode evidence script assertion; protocol/renderer step PASS). Add optional observeV1 to existing authenticated individual and lineage record, pin committed SQLite head before reading existing bounded outbox, subject filter and 12 safe kinds-only rows, current age/stage/health/growth projection, explicit living/deceased/migrated/removed/unknown and missing history disclosure. No fabricated longitudinal numeric samples, no raw event payload or partner ID. Tests actual SQLite outbox insert/read, cutoff/privacy/death/migration/censoring; fix camera count after zoom. New code pending execution and matching iOS main. No screenshot or remote action yet. Original 40 items retained. Totals {"I":10,"P":18,"O":12}; 47.5% weighted, 0 verified.
@@ -53,3 +53,5 @@ Batch 03: Batch 02 Python 46888529940 PASS, raw 4 observe_archive tests OK, 358 
 
 
 Batch 04: 798ca75 focused camera + local album 46889623688 job 143489854690 PASS; Python 46889623775 job 143489855704 PASS (361 tests, three album tests OK); CI audit PASS, regional FAIL, complete reference FAIL; iOS 4b0da40 cross-platform FAIL despite protocol/renderer PASS. Mark ten scoped focused tasks V (not whole-module or physical acceptance). Add authenticated observe_history_v1 read-only LAN/BLE command with exact world context, UUID, fixed kind filter, 12-row limit, exact head snapshot fence and no recovered state; actual retained simulation-clock 1/7/30-day counts, not real calendar event occurrence. Existing outbox remains sole history owner. Archived lineage subjects supported, no private payload. New tests pending. iOS integration to be committed separately. Totals {"V":10,"P":21,"O":4,"I":5}, groups 65/85/60/45, weighted 63.74999999999999%, verified 10/40. Original 40 unchanged.
+
+Batch 05: 9c4ab5b Python 46890749681 PASS; regional 46890749667 FAIL; iOS 0a281e6 queued at review. Owner-only scene write observe_camera_v1 (existing scene lane role check), single short-lived runtime file, current foreground world/renderer PID and 3s expiry; local commands newer than request win; queue receipt not applied confirmation; no private target readback or ecology mutation. Manual, auto, follow UUID; add renderer pure tests and Python scope/expiry/queue validation. Night dim via optional NEONOCEAN_GRAPHICS_ROOT/observe-display.json {"enabled":true,"startMinute":1320,"endMinute":420,"percent":35}; default off, wall-clock local minute, midnight supported, no ecological sunlight or clock change; presentation overlay, not physical backlight power management. New tests unexecuted. iOS control integration separately. 034 remains O until small-screen evidence; 040 O. Totals {"V":10,"P":21,"I":7,"O":2}, groups 75/85/60/55, weighted 68.75%, verified 10/40.

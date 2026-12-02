@@ -175,6 +175,18 @@ class Scenes:
             except (OSError,ValueError):
                 # A dropped connection after mutation is ambiguous. Never resend automatically.
                 return {"ok":False,"error":"engine_uncertain"}
+        if op=="observe_camera_v1":
+            # Only the authenticated scene lane may invoke this operation;
+            # member bindings cannot use scene_control / scene_data.
+            if self.worlds is None or not isinstance(owner,str) or not owner:
+                raise ValueError("camera owner required")
+            context=self.worlds.context()
+            self.worlds.require_context(cmd,os.getenv("NEONOCEAN_WORLD_ID"))
+            from .observe_control import queue
+            result=queue(os.getenv("NEONOCEAN_RUNTIME_DIR"),self.worlds.read(),cmd)
+            if self.worlds.transitioning() or self.worlds.context()!=context:
+                raise Conflict("camera world changed")
+            return result
         if op=="world_setting":
             if self.worlds is None or self.settings is None:
                 raise ValueError("world settings unavailable")
