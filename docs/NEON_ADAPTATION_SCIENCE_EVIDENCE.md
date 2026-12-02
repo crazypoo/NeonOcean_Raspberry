@@ -82,3 +82,7 @@ External reviewer must separately approve the educational description of genetic
 ## Batch 44 evidence boundary for independent review
 
 Full newborn-to-authored-maturity and two complete gestations now have identical Reference/ARM64/x86_64 focused receipts. The age scale is a game policy and resource support is externally accounted. Age-at-death remains controlled. The next matched test varies spatial access to a mate, not its trait; any difference in inherited speed contributions is mediated by the existing nearest eligible partner rule. Do not infer that speed causes mating success, or present that difference as empirical natural selection. Review both treatment assignment and retained parent-link denominator independently before educational presentation. No independent sign-off has been obtained.
+
+## Batch 45 review scope
+
+The controlled size intervention explicitly changes which adult holds a small or large inherited game body-size coefficient while preserving opening trait distribution and stock demand. Existing biomass-based capacity, not a newly authored selection coefficient, mediates the proposed conception difference. Full gestation and actual child links are required by the new test; no empirical fitness, allele frequencies, complete lifetime fitness or independent review claim is authorized. A strict long-run receipt must additionally witness new cross-generation births and death within the actual run; missing lineage is censored, not evidence of no reproduction. Pending execution and external review.

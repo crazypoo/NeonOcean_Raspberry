@@ -1,7 +1,7 @@
 import copy
 import struct
 import unittest
-from tools.adaptation_soak import inspect
+from tools.adaptation_soak import inspect, multigeneration_receipt
 
 def exact(g):
     return {k:struct.pack("<d",v).hex() for k,v in g.items() if k!="mutated"}
@@ -45,3 +45,16 @@ class AdaptationSoakTests(unittest.TestCase):
         with self.assertRaises(ValueError): inspect(a,b)
         b["data"]["life"]["mode"]="pet"
         with self.assertRaises(ValueError): inspect(None,b)
+
+    def test_multigeneration_requires_actual_new_events(self):
+        a=fixture();b=copy.deepcopy(a)
+        with self.assertRaises(ValueError): multigeneration_receipt(a,b)
+        life=b["data"]["life"]
+        life.update(births=2,deaths=1)
+        life["lineage"]["b"]={"species_id":"neon_fish","generation":1,"parents":["a"],"born_at":1}
+        with self.assertRaises(ValueError): multigeneration_receipt(a,b)
+        life["lineage"]["c"]={"species_id":"neon_fish","generation":2,"parents":["b"],"born_at":2}
+        self.assertEqual(multigeneration_receipt(a,b)["newMultigenerationDescendants"],1)
+        prior=copy.deepcopy(a)
+        prior["data"]["life"]["lineage"]["b"]=life["lineage"]["b"]
+        with self.assertRaises(ValueError): multigeneration_receipt(prior,b)

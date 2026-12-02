@@ -1242,6 +1242,12 @@ func capture_native_age_layout(sim) -> Dictionary:
 func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) -> void:
 	if mode == "view" or not is_finite(biological_seconds) or biological_seconds<=0.0:
 		return
+	# The resident dictionaries are compatibility projections. Reject a
+	# replaced genome or ancestry before age, vital, resource or RNG writes.
+	# Legacy native ABI retains its prior script validation path.
+	if mode=="natural" and graph_kernel!=null and graph_kernel.has_method("hereditary_verify_roster") and graph_kernel.graph_active() and not graph_kernel.hereditary_verify_roster(sim.creatures):
+		sim.lifecycle_fault=true
+		return
 	clock += 1.0
 	var gestation_seconds:=minf(biological_seconds,MAX_REPRODUCTION_SCALE) if reproductive_seconds<0.0 else clampf(reproductive_seconds,0.0,MAX_REPRODUCTION_SCALE)
 	var by_id: Dictionary = {}

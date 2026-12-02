@@ -1861,6 +1861,123 @@ func evolution_courtship_case() -> void:
 	check(is_equal_approx(float(low.parentSpeedMean),0.9) and is_equal_approx(float(high.parentSpeedMean),1.1),"actual location-mediated contribution difference")
 	print("ADAPTATION_MATCHED_COURTSHIP "+JSON.stringify({"lowNear":low,"highNear":high,"intervention":"mate_spatial_opportunity","traitCausalSelectionMeasured":false,"controlledFood":true}))
 
+# Causal intervention on one inherited GAME trait using the actual
+# resource admission and birth engine. Counterbalance the other adult's
+# size so both arms start with the same population trait distribution and
+# stock demand. No new selection coefficient or empirical fitness claim.
+func evolution_resource_selection_arm(large_mother:bool) -> Dictionary:
+	var sim=Sim.new()
+	if not sim.setup(963,false):
+		check(false,"resource selection setup")
+		return {}
+	sim.world_ready=true
+	sim.life.set_mode("natural")
+	sim.habitat_policy="free"
+	var eco=sim.ecology
+	eco.sync_region(sim)
+	eco.predation_enabled=false
+	eco.temperature=26.0
+	eco.salinity=35.0
+	eco.oxygen=90.0
+	eco.quality=95.0
+	var balance=eco.balance
+	balance.set_flags(4)
+	var spec:Dictionary=sim.bundled_region_specs["neon_fish"]
+	var small:Dictionary={"hue":0.0,"size":0.65,"speed":1.0,"boldness":0.5,"mutated":false}
+	var large:Dictionary=small.duplicate(true)
+	large.size=1.4
+	var mother:Dictionary=sim._register_individual(spec,Vector2(500,300),1.0,[],large if large_mother else small)
+	var father:Dictionary=sim._register_individual(spec,Vector2(520,300),-1.0,[],small)
+	var bystander:Dictionary=sim._register_individual(spec,Vector2(900,300),-1.0,[],small if large_mother else large)
+	if mother.is_empty() or father.is_empty() or bystander.is_empty():
+		check(false,"resource selection register")
+		return {}
+	mother.sex="female"
+	father.sex="male"
+	bystander.sex="male"
+	for resident in sim.creatures:
+		sim.life.update_lineage_field(str(resident.uuid),"sex",str(resident.sex))
+		resident.cooldown_until=0.0
+		resident.action="cruise"
+		Balance.Vitals.set_value(resident,Balance.Vitals.HEALTH,95.0,sim.vitals_kernel)
+		Balance.Vitals.set_value(resident,Balance.Vitals.SATIETY,95.0,sim.vitals_kernel)
+		Balance.Vitals.set_value(resident,Balance.Vitals.ENERGY,95.0,sim.vitals_kernel)
+		Balance.Vitals.set_value(resident,Balance.Vitals.STRESS,0.0,sim.vitals_kernel)
+		balance.feed(resident,8.0,true,eco)
+	var demand:float=0.0
+	for resident in sim.creatures:
+		demand+=sqrt(Balance.biomass(resident))
+	var small_cost:float=maxf(4.0,4.0*sqrt(Balance.biomass(father)))
+	var large_cost:float=maxf(4.0,4.0*sqrt(Balance.biomass(mother if large_mother else bystander)))
+	if large_cost<=small_cost:
+		check(false,"resource selection distinct actual phenotype costs")
+		return {}
+	var target:float=35.0+demand+(small_cost+large_cost)*0.5
+	var opening_stock:float=float(balance.stocks["zoo"])
+	if opening_stock>target:
+		balance.take("zoo",opening_stock-target,true)
+	else:
+		balance.grow("zoo",target-opening_stock,true)
+	check(sim.region_index.sync(sim.creatures) and sim.graph_consistent(),"resource selection opening")
+	var room:int=balance.resource_birth_room(sim,mother,1)
+	var expected:int=0 if large_mother else 1
+	if room!=expected or balance.resource_birth_room(sim,father,1)!=1:
+		check(false,"inherited mass resource gate "+str({"room":room,"expected":expected,"stock":balance.stocks["zoo"],"target":target}))
+		return {}
+	var opening:Dictionary=balance.state()
+	var opening_rng:int=sim.life.rng.state
+	var admitted:bool=sim.life.start_brood(sim,mother,father,1)
+	if admitted!=not large_mother:
+		check(false,"actual genotype-dependent conception admission")
+		return {}
+	if not admitted:
+		check(balance.state()==opening and sim.life.rng.state==opening_rng and sim.life.reserved_count()==0,"resource rejection atomic")
+	sim.life.breeding_enabled=false
+	sim.life.mutation_rate=0.0
+	# Identical post-admission support in both arms; the blocked arm does
+	# not receive a compensating conception or any fabricated descendants.
+	var replenish:float=maxf(0.0,300.0-float(balance.stocks["zoo"]))
+	balance.grow("zoo",replenish,true)
+	var scale:float=sim.life.MAX_REPRODUCTION_SCALE
+	var duration:float=float(sim.life.real_profile(mother)[4])*sim.life.YEAR_SECONDS/12.0
+	var steps:int=ceili(duration/scale)
+	if steps<=1 or steps>10000:
+		check(false,"resource selection gestation bounds")
+		return {}
+	var peak:float=0.0
+	for i in range(steps):
+		if i%10==0:
+			balance.step(sim,eco)
+		if i%60==0:
+			for resident in sim.creatures:
+				if float(resident.get("digest",0.0))<20.0:
+					balance.feed(resident,0.5,true,eco)
+		sim.life.step(sim,scale,scale)
+		if i%300==0 or i==steps-1:
+			var gate:Dictionary=balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
+			peak=maxf(peak,absf(float(gate.residual)))
+			if not gate.passed or not sim.graph_consistent() or sim.lifecycle_fault:
+				check(false,"resource selection periodic conservation "+str(i))
+				return {}
+	if sim.life.births!=expected or sim.life.reserved_count()!=0:
+		check(false,"resource selection actual birth outcome")
+		return {}
+	var observation:Dictionary=sim.life.selection_report(sim)
+	var cohort:Dictionary=observation.groups["neon_fish:0"]
+	check(cohort.samples.offspringWeightedParents.count==expected*2,"resource selection retained link denominator")
+	if admitted:
+		var child:Dictionary=sim.creatures[-1]
+		check(child.parents==[mother.uuid,father.uuid] and is_equal_approx(float(child.genome.size),0.65),"resource selection inherited size in actual child")
+	return {"admitted":admitted,"births":sim.life.births,"openingStock":target,"openingDemand":demand,"motherSize":mother.genome.size,"maximumResidual":peak,"retainedLinks":cohort.samples.offspringWeightedParents.count}
+
+func evolution_resource_selection_case() -> void:
+	var small:Dictionary=evolution_resource_selection_arm(false)
+	var large:Dictionary=evolution_resource_selection_arm(true)
+	if small.is_empty() or large.is_empty():
+		return
+	check(is_equal_approx(float(small.openingStock),float(large.openingStock)) and is_equal_approx(float(small.openingDemand),float(large.openingDemand)) and small.births==1 and large.births==0,"matched resource-mediated game trait intervention")
+	print("ADAPTATION_RESOURCE_TRAIT_SELECTION "+JSON.stringify({"smallMother":small,"largeMother":large,"gameTraitInterventionMeasured":true,"scope":"controlled_resource_admission","empiricalFitnessMeasured":false,"autonomousLifetimeSelectionMeasured":false}))
+
 func evolution_distribution_case() -> void:
 	var g=Sim.Life.Genetics
 	var a:Dictionary={"hue":0.0,"size":0.8,"speed":0.8,"boldness":0.2,"mutated":false}
@@ -1942,6 +2059,7 @@ func _initialize() -> void:
 	evolution_migration_case(true)
 	evolution_migration_case(true,true)
 	evolution_courtship_case()
+	evolution_resource_selection_case()
 	foundation_contract_case()
 	thermal_owner_audit_case()
 	check(is_equal_approx(Experiment.rhythm_load(0.0,0.0),0.5) and is_zero_approx(Experiment.rhythm_load(43200.0,0.0)),"day and night rhythm")

@@ -119,6 +119,7 @@ protected:
         ClassDB::bind_method(D_METHOD("graph_verify_roots","roots"),&NeonMotionKernel::graph_verify_roots);
         ClassDB::bind_method(D_METHOD("graph_read","domain"),&NeonMotionKernel::graph_read);
         ClassDB::bind_method(D_METHOD("hereditary_resident","id","species"),&NeonMotionKernel::hereditary_resident);
+        ClassDB::bind_method(D_METHOD("hereditary_verify_roster","residents"),&NeonMotionKernel::hereditary_verify_roster);
         ClassDB::bind_method(D_METHOD("vent_initialize_commit","opening","enable","biome"),&NeonMotionKernel::vent_initialize_commit);
         ClassDB::bind_method(D_METHOD("bed_commit","projection","candidate"),&NeonMotionKernel::bed_commit);
         ClassDB::bind_method(D_METHOD("vent_recharge_commit","opening","dt"),&NeonMotionKernel::vent_recharge_commit);
@@ -1397,6 +1398,28 @@ public:
             Array a=value;for(int i=0;i<a.size();++i)freeze_projection(a[i]);
             a.make_read_only();
         }
+    }
+    // One bounded native call at the lifecycle boundary. No genome copy,
+    // per-frame traversal or new writable genotype store.
+    bool hereditary_verify_roster(const Array &residents)const{
+        if(!graph_ready||graph_fault||residents.size()>neon::release_residents)return false;
+        Dictionary lineage=graph_roots["lineage"];
+        for(int i=0;i<residents.size();++i){
+            Variant raw=residents[i];
+            if(raw.get_type()!=Variant::DICTIONARY)return false;
+            Dictionary c=raw;
+            Variant uid=c.get("uuid",Variant()),spec=c.get("spec",Variant());
+            if(uid.get_type()!=Variant::STRING||spec.get_type()!=Variant::DICTIONARY)return false;
+            Variant entry=lineage.get(uid,Variant());
+            if(entry.get_type()!=Variant::DICTIONARY)return false;
+            Dictionary row=entry;
+            Variant g=row.get("genome",Variant()),live=c.get("genome",Variant());
+            if(!hereditary_genome(g)&&!hereditary_genome(live))continue; // legacy unversioned invalid pair; no promotion
+            if(!hereditary_equal(g,live)||row.get("species_id",Variant())!=Dictionary(spec).get("id",Variant())||row.get("death_at",Variant()).get_type()!=Variant::NIL||row.get("removed_at",Variant()).get_type()!=Variant::NIL)return false;
+            double rg=0,cg=0;
+            if(!hereditary_integer(row.get("generation",Variant()),0,1000000,rg)||!hereditary_integer(c.get("generation",Variant()),0,1000000,cg)||rg!=cg||row.get("parents",Variant())!=c.get("parents",Variant()))return false;
+        }
+        return true;
     }
     Dictionary hereditary_resident(const String &id,const String &species)const{
         if(!graph_ready||graph_fault||id.is_empty()||species.is_empty())return Dictionary();

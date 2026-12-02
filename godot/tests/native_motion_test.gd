@@ -576,6 +576,11 @@ func lifecycle_resource_case() -> bool:
 	if sim.graph_kernel.graph_bind(root_candidate,sim.rng,sim.life.rng) or sim.graph_kernel.graph_checkpoint()!=private_before or not sim.graph_consistent() or balance.state()!=material_before:
 		push_error("native whole-root bind accepted forged hereditary source")
 		return false
+	var forged_roster:Array=sim.creatures.duplicate(true)
+	forged_roster[0].genome=forged.genome_a.duplicate(true)
+	if not sim.graph_kernel.hereditary_verify_roster(sim.creatures) or sim.graph_kernel.hereditary_verify_roster(forged_roster) or sim.graph_kernel.graph_checkpoint()!=private_before:
+		push_error("native roster genetic authority mismatch")
+		return false
 	var canonical:Dictionary=sim.graph_kernel.hereditary_resident(str(a.uuid),str(spec.id))
 	if not canonical.is_read_only() or not sim.life.Genetics.equal_genome(canonical,a.genome) or not sim.graph_kernel.hereditary_resident(str(a.uuid),"unknown_species").is_empty():
 		push_error("native direct hereditary projection mismatch")

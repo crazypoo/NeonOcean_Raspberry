@@ -142,8 +142,9 @@ def run(args):
             log.flush()
             with (output/"engine.log").open(errors="replace") as reader:
                 require(not any("SCRIPT ERROR" in line or "Parse Error" in line or line.startswith("ERROR:") for line in reader),"engine errors in log")
+            generation_receipt=adaptation_soak.multigeneration_receipt(initial,final) if args.adaptation_multigeneration else None
             report={"status":"PASS","wallSeconds":time.monotonic()-start,"mode":args.mode,"rate":args.rate,
-                    "biome":args.biome,"samples":records,"restarts":restarts,"last":last,"adaptationChecks":args.adaptation,
+                    "biome":args.biome,"samples":records,"restarts":restarts,"last":last,"adaptationChecks":args.adaptation,"multigenerationReceipt":generation_receipt,
                     "scope":"headless actual supervisor and SQLite; not display/BLE or physical power-loss test"}
     except BaseException as error:
         report["error"]=str(error)
@@ -165,7 +166,10 @@ def main():
     p.add_argument("--rate",type=int,choices=(1,30,365),default=1)
     p.add_argument("--biome",choices=sorted(BIOMES),default="pacific_reef")
     p.add_argument("--adaptation",action="store_true",help="require actual exact genetics and six-pool snapshot receipts in natural mode")
+    p.add_argument("--adaptation-multigeneration",action="store_true",help="require actual retained G2-or-later births and deaths within the isolated run")
     args=p.parse_args()
+    if args.adaptation_multigeneration:
+        args.adaptation=True
     if not 0.05<=args.hours<=168 or not 0<=args.restart_hours<=168 or not 1<=args.interval<=60:
         p.error("invalid duration or interval")
     if args.adaptation and args.mode!="natural":

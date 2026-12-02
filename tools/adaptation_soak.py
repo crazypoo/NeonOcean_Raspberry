@@ -62,3 +62,32 @@ def inspect(previous,current):
             "exactResidentGenomes":len(world["creatures"]),"pendingBroods":len(life["broods"]),
             "sixPoolResidual":gate["residual"],"sixPoolTolerance":gate["tolerance"],
             "sixPoolPassed":True,"scope":"persisted_snapshot_acceptance_not_empirical_or_physical_certification"}
+
+
+def multigeneration_receipt(initial,final):
+    """Strict end gate for an explicitly requested multigeneration soak.
+
+    A successful short runtime smoke or a nonempty lineage is insufficient.
+    This proves retained events in this run, not a complete uncensored
+    lifetime, independently calibrated selection or physical certification.
+    """
+    old=initial["data"]["life"];new=final["data"]["life"]
+    births=new["births"]-old["births"];deaths=new["deaths"]-old["deaths"]
+    require(type(births) in (int,float) and births>=2 and deaths>=1,"multigeneration birth/death evidence absent")
+    lineage=new["lineage"]
+    witnessed=[]
+    for uid,row in lineage.items():
+        if uid in old["lineage"] or not evolution_contract.generation(row.get("generation"),2):
+            continue
+        parents=row.get("parents",[])
+        if not isinstance(parents,list) or not 1<=len(parents)<=2:
+            continue
+        if any(p not in lineage for p in parents):
+            continue
+        if any(p not in old["lineage"] and evolution_contract.generation(lineage[p].get("generation"),1)
+               and lineage[p].get("species_id")==row.get("species_id") and lineage[p].get("born_at") is not None
+               for p in parents) and row.get("born_at") is not None:
+            witnessed.append(uid)
+    require(bool(witnessed),"no retained second-generation birth with newly born parent")
+    return {"birthDelta":births,"deathDelta":deaths,"newMultigenerationDescendants":len(witnessed),
+            "passed":True,"scope":"retained_actual_run_events"}
