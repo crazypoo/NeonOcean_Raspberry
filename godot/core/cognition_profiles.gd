@@ -3,6 +3,8 @@ extends RefCounted
 ## All strengths/cadences are gameplay approximations, not intelligence rankings.
 const Sense=preload("res://core/micro_perception.gd")
 const VERSION:int=1
+const ORCA_MODELS:Array[String]=["north_pacific_resident","north_pacific_transient","north_pacific_offshore"]
+const ORCA_FIELD:String="orca_population_model"
 # Reviewed qualitative references, not numerical tuning sources.
 const SOURCES:Dictionary={
 	"orca":{"url":"https://www.fisheries.noaa.gov/species/killer-whale/science","scope":"Orcinus orca populations","claim":"population-dependent learned hunting tactics and diet","ecotypeSource":"https://www.fisheries.noaa.gov/species/killer-whale"},
@@ -40,7 +42,42 @@ static func orca_population_model(spec:Dictionary) -> String:
 	if spec.get("id","")!="orca":
 		return "not_configured"
 	var selected:String=OS.get_environment("NEONOCEAN_ORCA_ECOTYPE")
-	return selected if selected in ["north_pacific_resident","north_pacific_transient","north_pacific_offshore"] else "unspecified"
+	return selected if selected in ORCA_MODELS else "unspecified"
+
+# A saved individual label takes precedence over the process-only comparison.
+# Absence is the legacy unspecified model, never inferred from geography.
+static func valid_resident_population(c:Dictionary) -> bool:
+	if not c.has(ORCA_FIELD):
+		return true
+	var value:Variant=c[ORCA_FIELD]
+	return c.get("spec",{}).get("id","")=="orca" and value is String and (value=="unspecified" or value in ORCA_MODELS)
+
+static func resident_population_model(c:Dictionary) -> String:
+	if c.get("spec",{}).get("id","")!="orca":
+		return "not_configured"
+	if c.has(ORCA_FIELD):
+		return str(c[ORCA_FIELD]) if valid_resident_population(c) else "unspecified"
+	return orca_population_model(c.spec)
+
+# Explicitly configured founders only. Descendants may use a consensus
+# of present, explicitly labeled parents in this game model; this is a
+# scenario label, not genetic inheritance or evidence of teaching.
+static func initial_population_model(spec:Dictionary,parents:Array,creatures:Array,founder_model:String) -> String:
+	if spec.get("id","")!="orca":
+		return "not_configured"
+	if parents.is_empty():
+		return founder_model if founder_model in ORCA_MODELS else "unspecified"
+	var known:Dictionary={}
+	for c in creatures:
+		if parents.has(c.get("uuid","")) and valid_resident_population(c) and c.get("spec",{}).get("id","")=="orca":
+			known[c.uuid]=c.get(ORCA_FIELD,"unspecified")
+	var consensus:String=""
+	for uid in parents:
+		var model:String=str(known.get(uid,"unspecified"))
+		if model not in ORCA_MODELS or (not consensus.is_empty() and model!=consensus):
+			return "unspecified"
+		consensus=model
+	return consensus if not consensus.is_empty() else "unspecified"
 
 # Qualitative prey preference proxy; coefficients are gameplay parameters.
 # The canonical food web, habitat and capture owners remain authoritative.
