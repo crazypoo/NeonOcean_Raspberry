@@ -2,6 +2,7 @@ extends RefCounted
 ## JSON-safe explicit snapshot. Vector2 encoded as tagged arrays; RNG state as decimal string.
 const Life=preload("res://core/life_engine.gd")
 const Capacity=preload("res://core/capacity_contract.gd")
+const CognitionProfiles=preload("res://core/cognition_profiles.gd")
 const Regions=preload("res://core/region_index.gd")
 const RegionScheduler=preload("res://core/region_scheduler.gd")
 const Vitals=preload("res://core/vital_state.gd")
@@ -440,6 +441,8 @@ static func validate_runtime_fields(w:Dictionary,l:Dictionary,e:Dictionary) -> b
 			return false
 		ids[int(c.id)]=true
 		if not c.spec.get("id") is String or not c.spec.get("shape") is String or not c.spec.get("food") is Array or not c.spec.get("school") is bool:
+			return false
+		if not CognitionProfiles.valid_resident_population(c):
 			return false
 		for key in ["hue","size","speed","boldness"]:
 			if not finite_range(c.genome.get(key),-1e12,1e12):
