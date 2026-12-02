@@ -36,14 +36,30 @@ func _initialize() -> void:
 	if section is Dictionary:
 		expected=Cog.decode_wire_snapshot(section) if section.get("version")==2 else section
 	var actual:Dictionary=sim.cognition.snapshot(sim.creatures)
-	if expected.is_empty() or not Cog.snapshot_difference(expected,actual).is_empty():
-		reject("restored memory differs")
+	if expected.is_empty():
+		reject("decoded memory schema")
+		return
+	var difference:String=Cog.snapshot_difference(expected,actual)
+	if not difference.is_empty():
+		reject("restored memory differs: "+difference)
 		return
 	if section is Dictionary and section.get("version")==2:
 		var wire:Dictionary=sim.cognition.wire_snapshot(sim.creatures,float(Cog.decode_f64(section.clock)))
-		if wire!=section:
-			reject("exact v2 wire differs")
+		# JSON parses numeric region/count/version as floats, while restore
+		# normalizes them to ints. Dictionary equality is not a wire
+		# contract. Identity, shape and numeric fields were checked above;
+		# compare the three exact encoded strings independently.
+		if wire.get("version")!=section.version or wire.clock!=section.clock:
+			reject("exact v2 envelope differs")
 			return
+		for uid in section.rows:
+			for key in section.rows[uid]:
+				var source:Dictionary=section.rows[uid][key]
+				var target:Dictionary=wire.rows[uid][key]
+				for field in ["at","strength","tick"]:
+					if not source[field] is String or not target[field] is String or source[field]!=target[field]:
+						reject("exact v2 field differs: "+field)
+						return
 	var labels:Dictionary={}
 	for row in data.world.creatures:
 		if row.has(Profiles.ORCA_FIELD):
