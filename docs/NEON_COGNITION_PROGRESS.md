@@ -2,7 +2,7 @@
 
 Baseline 37ab5df: COGNITION runtime PASS on Godot, Native x86_64 and ARM64; Python protocol/OTA PASS. User reported physical Pi cognition fixture PASS at b4377e9. New code after 37ab5df is pending CI. Individual labels are conservative engineering assessment against V3, not CI's per-task certification. V = focused behavior/contract evidence at baseline (not whole group gate); I = implementation present, dedicated acceptance incomplete; P = partial; O = outstanding. No group release gates certified. Progress indicator = (V + I + 0.5 P)/80, equal task weighting and half credit for partial; not a measured time estimate or formal closure rate. Strict release acceptance cannot be inferred from this index.
 
-Totals: 25 V, 33 I, 21 P, 1 O; weighted implementation index 85.625% (68.5/80).
+Totals: 25 V, 35 I, 19 P, 1 O; weighted implementation index 86.875% (69.5/80).
 
 | Task | Status | Evidence / remaining gap |
 |---|---|---|
@@ -32,7 +32,7 @@ Totals: 25 V, 33 I, 21 P, 1 O; weighted implementation index 85.625% (68.5/80).
 | COGNITION-024 | I | Node/action caps plus cooperative monotonic 2 ms per-search deadline (61969f4); target hardware timing and deterministic replay still pending. |
 | COGNITION-025 | I | Safety, depth, oxygen and symbolic requirements. |
 | COGNITION-026 | V | Blocked, interrupted and consumed intent receipts tested. |
-| COGNITION-027 | P | Current MICRO perception gates; confidence not integrated across action graph. |
+| COGNITION-027 | I | Current-frame visual confidence now drives prey ranking and peer-play bonus without a second perception query (eeb0a0f, 0cf4406, e005726); invalid evidence is excluded. Full action graph calibration and runtime execution pending. |
 | COGNITION-028 | I | Reserve- and distance-sensitive discretionary utility cost, zero incremental-cost fallback and focused regression (97251d5, f0d9d4c); full action-graph calibration pending. |
 | COGNITION-029 | V | Bounded history influences hunt scoring. |
 | COGNITION-030 | P | Selected component scores; matched deterministic trace not yet verified. |
@@ -44,7 +44,7 @@ Totals: 25 V, 33 I, 21 P, 1 O; weighted implementation index 85.625% (68.5/80).
 | COGNITION-036 | I | Stable UUID-based eight-second active role rotation, readiness and existing receipt correlation; live team role-switch and fatigue acceptance pending. |
 | COGNITION-037 | I | Risk weighting and readiness rechecks. |
 | COGNITION-038 | I | Current viable perceived threat required for advanced guard admission; guard target revalidated before movement, prioritized over discretionary actions and fenced by air/escape/refuge/condition. Focused active guard fixture authored (3e0127e, 6d84d98, 3365791, 50271ea, d41b727); actual movement and Native validation pending. |
-| COGNITION-039 | P | Existing guard/intervene and species policy; group defense scenario missing. |
+| COGNITION-039 | I | Current viable perceived threat, protected-resident correlation and contact fence integrated into canonical combat planning/resolution; controlled sperm-whale group-defense scenario authored (931c071, 905b314, 611658d). Actual full-tick movement, species coverage and native runtime acceptance pending. |
 | COGNITION-040 | I | Actual defensive injury ending an active hunt records bounded regional danger after retreat; real combat resolver fixture and duplicate/no-damage rejection authored (df09a01, fce953b, 1d9e62c). Other non-injury failure modes and execution pending. |
 | COGNITION-041 | I | Existing sparse relationship graph repeated interactions. |
 | COGNITION-042 | V | Affinity/familiarity/rivalry preference fixture. |
@@ -100,3 +100,5 @@ Batch 11: committed same-species cooperation can reduce existing rivalry by a bo
 Batch 12: actual defensive injury and retreat ending an active hunt publishes regional danger through the existing memory owner; target loss, no damage, and duplicate receipts do not qualify. This is a limited injury-based failure model, not generic failed-hunt inference. Observation now requires a current-tick, current-clock accepted food receipt belonging to a living present teacher in the same region, plus the existing bounded visual gate. Added a real combat resolver fixture and controlled visible/unseen offspring observation fixture. These do not claim intentional teaching, natural live feeding, or long-duration acceptance. No new runtime PASS; previous release blockers remain.
 
 Batch 13: advanced parental guard admission now requires current local perception of a viable threat and readiness; a still-active guard target is checked before discretionary steering, with survival/refuge fences. Existing capture and life owners unchanged. Added focused guard and actual owner memory cleanup fixtures; full-tick regional acceptance samples count consistency, per-resident limits and transient orphan/expired counts (cleanup grace remains). No capacity bypass, no 200-resident claim, no new runtime PASS. Actual guard movement, group defense, sustained memory pressure, and all previous release blockers remain pending.
+
+Batch 14: current MICRO visual confidence returns a bounded value or unavailable sentinel; legacy disabled mode retains permissive perception. Advanced prey scoring penalizes low confidence, and voluntary peer-play bonus scales with current evidence. Advanced group defense correlates the actual threatened resident, verifies readiness and perception during planning and resolution, and requires current contact. Controlled group defense and confidence regression authored; coefficients are gameplay parameters, not biological measurements. No new runtime PASS or release gate claimed. Individual-difference live scenario remains pending. Capacity blocker unchanged.
