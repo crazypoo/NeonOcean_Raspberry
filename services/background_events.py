@@ -88,7 +88,11 @@ def append(db,data,sid,recovery_source=None,reset_history=False,schema="main",re
         if key is None: continue
         # Avoid integer/float JSON representation duplicates across restore.
         if db.execute("SELECT 1 FROM "+name+" WHERE kind=? AND lower(creature)=? AND sequence=? AND life_time=?",(kind,uid.lower(),seq,at)).fetchone(): continue
-        occurred=valid_recorded_at(event.get("occurred_at"))
+        receipts=data.get("world",{}).get("observeEventTimes",{})
+        receipt=receipts.get(str(seq),{}) if isinstance(receipts,dict) and len(receipts)<=512 else {}
+        occurred=None
+        if isinstance(receipt,dict) and receipt.get("uuid")==uid and receipt.get("kind")==kind and receipt.get("lifeTime")==at:
+            occurred=valid_recorded_at(receipt.get("occurredAt"))
         committed=valid_recorded_at(recorded_at)
         if occurred is not None and committed is not None and occurred>committed: occurred=None
         db.execute("INSERT OR IGNORE INTO "+name+"(event_key,snapshot_id,kind,creature,sequence,life_time,recorded_at,occurred_at) VALUES(?,?,?,?,?,?,?,?)",(key,sid,kind,uid.lower(),seq,at,committed,occurred))
