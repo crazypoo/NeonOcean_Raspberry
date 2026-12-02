@@ -1,0 +1,36 @@
+extends SceneTree
+const Adapter=preload("res://render/shared_observation.gd")
+var failures:=0
+func check(ok:bool,label:String) -> void:
+	if not ok:
+		failures+=1
+		push_error(label)
+
+func packet(stamp:float,sequence:int,revision:int,x:float) -> Dictionary:
+	return {"version":1,"scope":{"worldId":"legacy","worldEpoch":2},"publishedAt":stamp,
+		"status":{"epoch":"a".repeat(64),"members":1,"ecologyWrites":false,
+			"projections":[{"peer":"b".repeat(64),"session":"c".repeat(64),"sequence":sequence,
+				"revision":revision,"remainingMs":5000,"rows":[{"uuid":"12345678-1234-4234-8234-123456789abc","species":"orca","position":[x,200]}]}]}}
+
+func _initialize() -> void:
+	var adapter=Adapter.new()
+	var scope:Dictionary={"worldId":"legacy","worldEpoch":2}
+	var first:Variant=JSON.parse_string(JSON.stringify(packet(100,1,4,100)))
+	check(adapter.ingest(first,scope,100.0,1000),"accept JSON world epoch and scoped frame")
+	check(adapter.projections(1000).size()==1,"render pool contains exactly one visitor")
+	check(adapter.ingest(packet(101,2,5,200),scope,101.0,2000),"new committed revision")
+	var halfway:Array[Dictionary]=adapter.projections(2375)
+	check(halfway.size()==1 and is_equal_approx(float(halfway[0].position.x),150.0),"bounded interpolation")
+	check(adapter.projections(2750).size()==1 and adapter.projections(2750)[0].position.x==200.0,"no extrapolation")
+	check(adapter.ingest(packet(101,2,5,200),scope,104.0,5000),"duplicate publication does not renew")
+	check(adapter.projections(7000).is_empty(),"absolute projection lease expiry")
+	check(not adapter.ingest(packet(102,1,4,100),scope,104.0,7000),"reject stale revision and sequence")
+	check(not adapter.ingest(packet(103,3,6,220),{"worldId":"other","worldEpoch":2},104.0,7000),"reject foreign world")
+	check(adapter.projections(7000).is_empty(),"clear on world switch")
+	check(adapter.ingest(packet(104,4,7,220),scope,105.0,8000),"new valid scope")
+	adapter.hide()
+	check(adapter.ingest(packet(104,4,7,220),scope,105.0,8000),"duplicate after modal does not revive")
+	check(adapter.projections(8000).is_empty(),"hidden visitor remains hidden")
+	check(not adapter.ingest(packet(104,4,7,220),scope,111.0,14000),"stale mailbox")
+	print("SHARED render-only observation: ", "PASS" if failures==0 else "FAIL")
+	quit(0 if failures==0 else 1)
