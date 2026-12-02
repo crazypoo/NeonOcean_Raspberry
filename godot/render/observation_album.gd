@@ -16,11 +16,14 @@ var requested_at:int=0
 var last_request:int=-COOLDOWN_US
 var worker:Thread
 var last_status:String="idle"
+var slow_readbacks:int=0
+var last_readback_us:int=0
+var next_readback_at:int=0
 
 func request(scope:Dictionary) -> bool:
 	reap()
 	var now:int=Time.get_ticks_usec()
-	if pending or worker!=null or scope.is_empty() or now-last_request<COOLDOWN_US:
+	if pending or worker!=null or scope.is_empty() or now-last_request<COOLDOWN_US or now<next_readback_at:
 		return false
 	pending=true
 	requested_scope=scope.duplicate(true)
@@ -62,7 +65,13 @@ func capture(viewport:Viewport,meta:Dictionary,safe:bool) -> void:
 		return
 	var started:int=Time.get_ticks_usec()
 	var image:Image=texture.get_image()
-	if image==null or image.is_empty() or Time.get_ticks_usec()-started>100000:
+	last_readback_us=Time.get_ticks_usec()-started
+	if last_readback_us>20000:
+		slow_readbacks=mini(3,slow_readbacks+1)
+	else:
+		slow_readbacks=maxi(0,slow_readbacks-1)
+	next_readback_at=Time.get_ticks_usec()+slow_readbacks*10000000
+	if image==null or image.is_empty() or last_readback_us>100000:
 		last_status="readback_unavailable"
 		return
 	worker=Thread.new()
