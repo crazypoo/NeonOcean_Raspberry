@@ -102,6 +102,8 @@ class Worlds:
         try: return store.load()
         finally: store.close()
     def durable_head(self,key):
+        from .shared_world_fence import require_startable
+        require_startable(self.world_root(key))
         snap=self.snapshot(key)
         return bool(snap and snap.get("snapshotId")==snap.get("headSnapshotId"))
     def summary(self):
@@ -263,6 +265,8 @@ class Worlds:
             if command.get("op")!="world_switch" or d["pending"]!=command or d["revision"]!=revision or d["active"]!=source or source==target or target not in d["worlds"] or set(heads)!={source,target}:
                 raise ValueError("live transition changed")
             for key,head in heads.items():
+                from .shared_world_fence import require_startable
+                require_startable(self.world_root(key))
                 snap=self.snapshot(key)
                 if type(head) is not int or head<=0 or not snap or snap["snapshotId"]!=head or snap["headSnapshotId"]!=head:
                     raise ValueError("live transition head changed")
