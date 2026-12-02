@@ -46,6 +46,8 @@ def validate_worlds(root):
     state=settled(worlds)
     live=set()
     for uid in {**state["worlds"],**state.get("archived",{})}:
+        from .shared_world_fence import require_unsealed
+        require_unsealed(worlds.world_root(uid))
         path=worlds.world_root(uid)/"world.sqlite3"
         if not path.exists():
             # An uninitialized legacy installation or an explicitly failed
