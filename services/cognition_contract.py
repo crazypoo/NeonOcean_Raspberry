@@ -5,6 +5,7 @@ import struct
 
 MAX_TICK=9007199254740990
 KINDS=frozenset(("visit","food","danger","team","observed"))
+ORCA_MODELS=frozenset(("unspecified","north_pacific_resident","north_pacific_transient","north_pacific_offshore"))
 HEX=re.compile(r"[0-9a-f]{16}\Z")
 TICK=re.compile(r"(?:0|[1-9][0-9]{0,15})\Z")
 
@@ -20,6 +21,14 @@ def f64(value):
     return result
 
 def validate(section,world,ecology):
+    # Optional durable scenario label lives with the resident, not the
+    # process environment, genome, or geographical world configuration.
+    for resident in world.get("creatures",[]):
+        if isinstance(resident,dict) and "orca_population_model" in resident:
+            model=resident["orca_population_model"]
+            spec=resident.get("spec")
+            if not isinstance(spec,dict) or spec.get("id")!="orca" or not isinstance(model,str) or model not in ORCA_MODELS:
+                raise ValueError("invalid resident orca population model")
     if section is None:
         return
     if not isinstance(section,dict) or type(section.get("version")) not in (int,float) or section["version"] not in (1,2):
