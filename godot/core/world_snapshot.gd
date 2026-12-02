@@ -201,6 +201,14 @@ static func capture(sim,scenes) -> Dictionary:
 		for key in ["lineage","events","pairs","broods"]:
 			life[key]=encode(graph[key])
 	life.rng=graph.get("lifeRng",str(sim.life.rng.state))
+	# Copy only receipts for events that actually survived the committed graph.
+	var event_times:Dictionary={}
+	for event in life.events:
+		var receipt:Dictionary=sim.life.observe_event_times.get(str(int(event.get("sequence",0))),{})
+		if not receipt.is_empty() and receipt.get("uuid")==event.get("uuid") and receipt.get("kind")==event.get("type") and receipt.get("lifeTime")==event.get("life_time"):
+			event_times[str(int(event.sequence))]=receipt.duplicate(true)
+	if not event_times.is_empty():
+		world["observeEventTimes"]=event_times
 	life.event_sequence=sim.life.event_sequence
 	if not native_layout.is_empty():
 		life.nativeAgeLayout=native_layout
