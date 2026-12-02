@@ -581,8 +581,17 @@ func plan_hunts(sim, live: Dictionary) -> void:
 			if ally.uuid==leader.uuid or assigned.has(ally.uuid) or ally.spec.id!=leader.spec.id or not diet_for(ally.spec).has(target.spec.id):
 				continue
 			if ally.pos.distance_to(leader.pos)<210.0 and ally.pos.distance_to(target.pos)<220.0 and eligible_encounter(ally,target) and sim.micro_runtime.can_detect(sim,ally,target):
-				if sim.cognition.supports_team(sim,leader) and (not sim.cognition.hunt_ready(ally) or not sim.micro_runtime.can_detect(sim,ally,leader)):
-					continue
+				if sim.cognition.supports_team(sim,leader):
+					if not sim.micro_runtime.can_detect(sim,ally,leader):
+						continue
+					var now:float=sim.cognition.clock_for(sim)
+					var invitation_cost:float=sim.cognition.hunt_cost(ally,target,ally.pos.distance_squared_to(target.pos),now)
+					var own_target:Dictionary=live.get(hunt_targets.get(ally.uuid,""),{})
+					var own_cost:float=INF
+					if not own_target.is_empty():
+						own_cost=sim.cognition.hunt_cost(ally,own_target,ally.pos.distance_squared_to(own_target.pos),now)
+					if not sim.cognition.accepts_invitation(ally,social.relationship(leader,ally),invitation_cost,own_cost):
+						continue
 				team.append(ally)
 		if team.size()<2:
 			continue
@@ -597,13 +606,19 @@ func plan_hunts(sim, live: Dictionary) -> void:
 			team.resize(1)
 			for ally in allies.slice(0,3):
 				team.append(ally)
+		var advanced:bool=sim.cognition.supports_team(sim,leader)
+		var roles:Dictionary={}
+		if advanced:
+			roles=sim.cognition.rotating_roles(team,target,clock)
+			if roles.size()!=team.size():
+				continue
 		for i in range(team.size()):
 			var member: Dictionary = team[i]
 			assigned[member.uuid]=true
 			hunt_targets[member.uuid]=target.uuid
 			pack_targets[member.uuid]={"leader":leader.uuid,"flank":0.0 if i==0 else (22.0 if i%2==1 else -22.0)}
-			if sim.cognition.supports_team(sim,leader):
-				pack_targets[member.uuid]["role"]=sim.cognition.role(i,target)
+			if advanced:
+				pack_targets[member.uuid]["role"]=roles[str(member.uuid)]
 			elif i>0:
 				social.observe(leader,member,"cooperate",clock)
 
