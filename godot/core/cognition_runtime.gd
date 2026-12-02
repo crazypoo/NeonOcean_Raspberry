@@ -406,16 +406,20 @@ func guidance_candidate(sim,parent:Dictionary,band:Vector2,body:float,index:int,
 # The child reacts only to a previous-tick actual guide movement, never
 # to the parent's private food memory or an uncommitted selected plan.
 func guide_follow_goal(sim,child:Dictionary) -> Dictionary:
+	# No prior-frame guide means no possible response. Preserve the shared
+	# social quota for actual observation/play candidates in ordinary ticks.
+	if _guide_previous.is_empty():
+		return {}
 	if not enabled() or not sim.micro_runtime.enabled or not sim.micro_runtime.frame_current(sim) or sim.life.mode=="view" or not sim.ecology.environment_enabled or _remaining<=0 or _social_remaining<=0 or child.get("stage","")!="juvenile" or child.get("action","") not in ["cruise","follow"] or bool(child.get("resting",false)) or float(child.get("stress",100.0))>35.0 or sim.habitat_refuges.has(child.uuid):
 		return {}
 	var p:Vector2=child.pos
 	for parent_id in child.get("parents",[]):
 		if _social_remaining<=0:
 			break
-		_social_remaining-=1
 		var receipt:Dictionary=_guide_previous.get(str(parent_id),{})
 		if receipt.is_empty() or receipt.peer!=child.uuid or int(receipt.tick)!=_tick-1:
 			continue
+		_social_remaining-=1
 		var parent:Dictionary=sim.live.get(parent_id,{})
 		if parent.is_empty() or not guidance_ready(parent,child) or parent.get("action","")!="cruise" or bool(parent.get("air_risk",false)) or bool(parent.get("environment_risk",false)) or bool(parent.get("resting",false)) or sim.habitat_refuges.has(parent_id):
 			continue
