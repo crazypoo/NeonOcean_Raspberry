@@ -99,6 +99,17 @@ func set_child_filter(enabled:bool) -> void:
 		status="waiting"
 	revision+=1
 
+func suspend_presentation() -> void:
+	# Follow identity survives a display sleep. Director shots do not.
+	pending.clear()
+	last_event=""
+	if mode=="auto":
+		target_uuid=""
+		status="waiting"
+		next_shot=clock
+		hold_until=clock
+		revision+=1
+
 func offer_event(event:Dictionary) -> void:
 	var kind:String=str(event.get("type",""))
 	var uid:String=str(event.get("uuid",""))
