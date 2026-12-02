@@ -68,6 +68,10 @@ class SharedProjectionTests(unittest.TestCase):
             root=Path(tmp);scope={"worldId":"legacy","worldEpoch":2}
             status.publish(root,scope,raw,now=100)
             self.assertEqual(status.query(root,scope,101),out)
+            expired_preview=status.query(root,scope,105.5)
+            self.assertTrue(expired_preview["available"])
+            self.assertEqual(expired_preview["visitors"],0)
+            self.assertNotIn("displayLayout",expired_preview)
             self.assertFalse(status.query(root,scope,107)["available"])
             self.assertFalse(status.query(root,dict(scope,worldEpoch=3),101)["available"])
             status.remove(root)
