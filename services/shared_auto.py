@@ -15,6 +15,7 @@ from pathlib import Path
 from . import shared_contract as w, shared_tls as tls, shared_discovery as dns
 from . import shared_runtime as runtime, shared_peer as peer, shared_session as session, shared_projection as projection
 from .neonpack import strict_json
+from . import shared_status as status_ipc
 
 def read_policy(path):
     fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
@@ -150,13 +151,21 @@ class Auto:
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for arg in ("root","policy","master","repo"): p.add_argument("--"+arg,type=Path,required=True)
+    p.add_argument("--runtime",type=Path,help="explicit active private renderer runtime for local observation IPC")
     args=p.parse_args();owner=Auto(args.root,args.policy,args.master,args.repo)
+    if args.runtime is not None: status_ipc.private_root(args.runtime)
     try:
         while True:
             owner.tick()
-            print(json.dumps(owner.status(),separators=(",",":")),flush=True)
+            current=owner.status()
+            if args.runtime is not None:
+                if owner.fence is None: status_ipc.remove(args.runtime)
+                else: status_ipc.publish(args.runtime,owner.fence[1],current)
+            print(json.dumps(status_ipc.summary(current),separators=(",",":")),flush=True)
             time.sleep(2)
     except KeyboardInterrupt: pass
-    finally: owner.close()
+    finally:
+        owner.close()
+        if args.runtime is not None: status_ipc.remove(args.runtime)
 
 if __name__=="__main__": main()
