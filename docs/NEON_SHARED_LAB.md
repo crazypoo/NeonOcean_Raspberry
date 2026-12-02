@@ -310,3 +310,52 @@ physical device, actual transfer or OTA acceptance is claimed. Next:
 run the repository suites, implement independently durable monotonic
 ownership/settlement authority and explicit safe restart/restore policy
 before removing quarantine or wiring authenticated transaction transport.
+
+
+## Batch 10 — signed offline settlement and external checkpoint
+
+After both disposable WorldStore copies have applied the B09 transfer,
+the source calls shared_offline_apply.settle with the target's official
+imported receipt and a separately retained owner-only authority_root.
+The target calls settle with the source's final acknowledgement. The
+operation rechecks the exact applied head, migration floor and local and
+remote proofs under the stopped-world locks. It never removes either
+quarantine marker. An acknowledgement is returned only after the local
+signed settlement record is published and fsynced. Repeated matching
+calls return the same local sequence; conflicts fail closed.
+
+shared_settlement keeps a signed, hash-linked chain of at most 4096
+records, one identity per root, with separate per-owner local signatures.
+A subject cannot settle another transaction in that root until a genuine
+return-migration protocol exists. This is an offline audit ledger, not an
+online ownership coordinator. Use distinct authority roots outside both
+world directories, and retain all trusted historical peer public keys.
+Do not use a different root to bypass a failed audit. A crash during
+hard-link publication can leave evidence that requires offline inspection.
+
+checkpoint exports a signed sequence/tip witness. Retain it independently
+of the ledger (and of the world backup); verify_checkpoint rejects a
+truncated or conflicting prefix when given that retained witness. A
+missing/rolled-back witness or deletion of the entire ledger is not
+detected by this API alone. No automatic durable peer checkpoint exchange,
+hardware monotonic counter, mandatory startup anchor, safe unseal or live
+ownership admission is implemented. All offline applied worlds remain
+quarantined and must NOT resume simulation. No production keys/data,
+network transaction endpoints or OTA were used in this batch.
+
+Regression candidates:
+    python3 -m unittest discover -s tests -p 'test_shared_settlement.py' -v
+    python3 -m unittest discover -s tests -p 'test_shared_offline_apply.py' -v
+
+Local isolation result: 9 tests passed with actual OpenSSL Ed25519 and
+filesystem operations against shared_settlement.py whose git blob hash
+matches 4ed0a4be11ee37289bdda31a25a981befca32449. Its required helper
+functions were mirrored separately in a temporary test harness, not
+the complete repository dependency graph. Tested immutable publication,
+receipt rejection, same-subject rejection, idempotent replay on source
+and separate target ledger, conflicting head, sequence gap, local record
+tamper, external root restrictions, signed checkpoint extension and
+truncated-tail/tampered-checkpoint rejection. The repository regression
+candidates above were authored but not run. Full repository access via git
+failed DNS again; B09 push workflow query returned no runs. No Godot or
+device acceptance. Do not treat this test as an integrated migration pass.
