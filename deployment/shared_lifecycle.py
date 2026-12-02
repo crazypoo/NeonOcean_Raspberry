@@ -1,0 +1,46 @@
+"""Optional observation worker lifecycle. Never grants ecological authority."""
+import os
+import signal
+import subprocess
+import time
+from pathlib import Path
+
+class SharedLifecycle:
+    def __init__(self,env,repo,runtime,base,clock=time.monotonic):
+        self.env=dict(env);self.repo=Path(repo);self.runtime=Path(runtime);self.base=Path(base)
+        self.clock=clock;self.child=None;self.next_start=0
+        self.enabled=env.get("NEONOCEAN_SHARED_OBSERVATION")=="1" and bool(env.get("NEONOCEAN_WORLD_MASTER")) and bool(env.get("NEONOCEAN_SHARED_POLICY"))
+    def remove_status(self):
+        try: (self.runtime/"shared-observation-v1.json").unlink(missing_ok=True)
+        except OSError: pass
+    def tick(self,allowed=True):
+        if not self.enabled or not allowed:
+            self.stop();return
+        if self.child is not None:
+            if self.child.poll() is None: return
+            self.stop()
+        now=self.clock()
+        if now<self.next_start: return
+        self.next_start=now+30
+        root=self.env.get("NEONOCEAN_SHARED_ROOT",str(self.base/"shared-identity"))
+        cmd=[self.env.get("NEONOCEAN_PYTHON","python3"),"-m","services.shared_auto","--root",root,
+             "--policy",self.env["NEONOCEAN_SHARED_POLICY"],"--master",self.env["NEONOCEAN_WORLD_MASTER"],
+             "--repo",str(self.repo),"--runtime",str(self.runtime)]
+        # Do not inherit BLE/OTA secrets or engine mutation flags.
+        allowed_env={"PATH","HOME","USER","LOGNAME","LANG","LC_ALL","XDG_RUNTIME_DIR","DBUS_SESSION_BUS_ADDRESS","TZ"}
+        child_env={k:v for k,v in self.env.items() if k in allowed_env or k.startswith("LC_")}
+        try: self.child=subprocess.Popen(cmd,cwd=self.repo,env=child_env,start_new_session=True,stdout=subprocess.DEVNULL)
+        except OSError: self.remove_status()
+    def stop(self):
+        child=self.child;self.child=None
+        if child is not None:
+            # New process group includes Avahi publisher; terminate even if
+            # the parent exited unexpectedly. No unrelated service is stopped.
+            try: os.killpg(child.pid,signal.SIGTERM)
+            except ProcessLookupError: pass
+            try: child.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                try: os.killpg(child.pid,signal.SIGKILL)
+                except ProcessLookupError: pass
+                child.wait(timeout=2)
+        self.remove_status()
