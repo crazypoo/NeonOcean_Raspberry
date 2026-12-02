@@ -10,6 +10,7 @@ var published:float=-1.0
 var manager_epoch:String=""
 var frames:Dictionary={}
 var visual:Dictionary={}
+var display_layout:Dictionary={}
 
 static func integral(value:Variant,lo:int,hi:int) -> bool:
 	return (value is int or value is float) and is_finite(float(value)) and float(value)>=float(lo) and float(value)<=float(hi) and floorf(float(value))==float(value)
@@ -29,12 +30,14 @@ func clear() -> void:
 	manager_epoch=""
 	frames.clear()
 	visual.clear()
+	display_layout.clear()
 
 func hide() -> void:
 	# Keep watermark on temporary modal/thermal suppression; never revive
 	# the same mailbox merely because the display became available again.
 	pool.clear()
 	visual.clear()
+	display_layout.clear()
 
 func read(path:String,expected:Dictionary,wall:float,now:int) -> bool:
 	if path.is_empty() or not FileAccess.file_exists(path):
@@ -107,7 +110,7 @@ func ingest(value:Variant,expected:Dictionary,wall:float,now:int) -> bool:
 				hide()
 				return false
 			safe.append({"uuid":row.uuid,"species":row.species,"position":p})
-		next_frames[entry.peer]={"session":entry.session,"sequence":int(entry.sequence),"revision":int(entry.revision),"rowsJSON":JSON.stringify(rows)}
+		next_frames[entry.peer]={"session":entry.session,"sequence":int(entry.sequence),"revision":int(entry.revision),"rowsJSON":JSON.stringify(rows),"deadline":now+maxi(0,remaining)}
 		if remaining<=0 or safe.is_empty():
 			continue
 		if not next_pool.admit_scoped(str(expected.worldId),int(expected.worldEpoch),entry.peer,entry.session,int(entry.sequence),safe,now,remaining):
@@ -125,6 +128,7 @@ func ingest(value:Variant,expected:Dictionary,wall:float,now:int) -> bool:
 	frames=next_frames
 	visual=next_visual
 	manager_epoch=epoch
+	display_layout=parse_layout(status.get("displayLayout"),next_frames)
 	published=float(stamp)
 	return true
 
@@ -143,3 +147,48 @@ func projections(now:int) -> Array[Dictionary]:
 		if visual.has(key):
 			result.append({"peer":row.peer,"species":row.species,"position":point(visual[key],now)})
 	return result
+
+
+static func unit_number(value:Variant) -> bool:
+	return (value is int or value is float) and is_finite(float(value)) and float(value)>=0.0 and float(value)<=1.0
+
+static func parse_layout(value:Variant,peer_frames:Dictionary) -> Dictionary:
+	if not value is Dictionary or value.size()!=5 or value.get("ecologyWrites")!=false or not hex64(value.get("revision")) or not hex64(value.get("localPeer")) or peer_frames.has(value.localPeer):
+		return {}
+	var extent:Variant=value.get("extent")
+	var screens:Variant=value.get("screens")
+	if not extent is Array or extent.size()!=2 or not unit_number(extent[0]) or not unit_number(extent[1]) or float(extent[0])<=0.0 or float(extent[1])<=0.0:
+		return {}
+	if not screens is Array or screens.size()<2 or screens.size()>5 or screens.size()!=peer_frames.size()+1:
+		return {}
+	var bounds:=Vector2(float(extent[0]),float(extent[1]))
+	var rects:Dictionary={}
+	for screen in screens:
+		if not screen is Dictionary or screen.size()!=2 or not hex64(screen.get("peer")) or rects.has(screen.peer) or (screen.peer!=value.localPeer and not peer_frames.has(screen.peer)):
+			return {}
+		var v:Variant=screen.get("rect")
+		if not v is Array or v.size()!=4:
+			return {}
+		for component in v:
+			if not unit_number(component):
+				return {}
+		var rect:=Rect2(float(v[0]),float(v[1]),float(v[2]),float(v[3]))
+		if rect.size.x<=0.0 or rect.size.y<=0.0 or rect.end.x>bounds.x+0.00001 or rect.end.y>bounds.y+0.00001:
+			return {}
+		for prior in rects.values():
+			if rect.intersects(prior):
+				var intersection:Rect2=rect.intersection(prior)
+				if intersection.size.x>0.00001 and intersection.size.y>0.00001:
+					return {}
+		rects[screen.peer]=rect
+	if not rects.has(value.localPeer):
+		return {}
+	return {"extent":bounds,"rects":rects,"localPeer":value.localPeer}
+
+func current_layout(now:int) -> Dictionary:
+	if display_layout.is_empty():
+		return {}
+	for frame in frames.values():
+		if now>=int(frame.deadline):
+			return {}
+	return display_layout
