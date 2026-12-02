@@ -30,6 +30,8 @@ var strict_head:bool=false
 func start(simulation,scene_engine,world_root:Variant=null,allow_offline:bool=true,introduce_legacy:bool=true,require_head:bool=false) -> bool:
 	sim=simulation
 	scenes=scene_engine
+	sim.life.observe_wall_time=false
+	sim.life.observe_event_times.clear()
 	strict_head=require_head
 	root=OS.get_environment("NEONOCEAN_WORLD_ROOT") if world_root==null else str(world_root)
 	if root.is_empty():
@@ -85,6 +87,8 @@ func start(simulation,scene_engine,world_root:Variant=null,allow_offline:bool=tr
 			failed=true
 			return false
 	Snapshot.adopt(sim,candidate)
+	sim.life.observe_wall_time=false
+	sim.life.observe_event_times.clear()
 	fenced_head=int(raw.snapshotId) if strict_head else 0
 	prune_archived(raw.data.get("archiveCandidates",[]) if raw.data.has("archiveEpoch") else [])
 	if introduce_legacy:
