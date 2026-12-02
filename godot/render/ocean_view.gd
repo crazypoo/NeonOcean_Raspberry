@@ -100,6 +100,8 @@ const RenderLOD=preload("res://render/scale_render_lod.gd")
 var observation=Observation.new()
 var observation_timer:=0.0
 var observe_last_remote:String=""
+var observe_access_request:String=""
+var observe_access_result:String=""
 var observe_local_at:float=0.0
 var observe_night_dim:float=0.0
 var observe_map_open:bool=false
@@ -273,6 +275,7 @@ func _process(delta: float) -> void:
 		poll_presentation()
 		poll_render_suspend()
 		poll_observation_control()
+		poll_observe_access()
 	thermal_cache_counter=(thermal_cache_counter+1)%4
 	if not render_suspended and cached_renderer and not creature_cache.failed and (thermal_level<2 or thermal_cache_counter==0):
 		creature_cache.build_one()
@@ -780,21 +783,7 @@ func observe_touch(point:Vector2) -> bool:
 	for key in controls:
 		if not controls[key].has_point(point):
 			continue
-		observe_local_at=Time.get_unix_time_from_system()
-		match key:
-			"manual": observation.manual()
-			"auto": observation.automatic()
-			"follow":
-				var uid:String=observation.nearest(render_world.creatures,observation.center)
-				if not uid.is_empty():
-					observation.follow(uid)
-			"zoom": set_observation(observation.center,1.0 if observation.zoom>=4.0 else observation.zoom*2.0)
-			"album": toggle_album_browser()
-			"child": toggle_observe_child_filter()
-			"map":
-				observe_map_open=not observe_map_open
-				observe_map_data=observation.distribution(render_world.creatures) if observe_map_open else {}
-		queue_redraw()
+		observe_action(str(key))
 		return true
 	if observe_map_open:
 		# Pair/reset must retain priority; all other map-mode taps are
@@ -811,6 +800,77 @@ func observe_touch(point:Vector2) -> bool:
 			queue_redraw()
 		return true
 	return false
+
+# Shared presentation-only action entry; no coordinate emulation or feeding.
+func observe_action(key:String) -> bool:
+	if not observe_controls_visible() or render_world==null:
+		return false
+	if album_browser_open and key not in ["album","previous","next","close"]:
+		return false
+	observe_local_at=Time.get_unix_time_from_system()
+	match key:
+		"manual": observation.manual()
+		"auto": observation.automatic()
+		"follow":
+			var uid:String=observation.nearest(render_world.creatures,observation.center)
+			if uid.is_empty():
+				return false
+			observation.follow(uid)
+		"zoom": set_observation(observation.center,1.0 if observation.zoom>=4.0 else observation.zoom*2.0)
+		"child": toggle_observe_child_filter()
+		"map":
+			observe_map_open=not observe_map_open
+			observe_map_data=observation.distribution(render_world.creatures) if observe_map_open else {}
+		"album":
+			var prior:bool=album_browser_open
+			toggle_album_browser()
+			if prior==album_browser_open:
+				return false
+		"capture":
+			if not album_safe() or not observation_album.request(scope_cache):
+				return false
+			album_draw_meta.clear()
+		"previous","next":
+			if not album_browser_open or album_browser_worker!=null:
+				return false
+			var offset:int=int(album_browser_page.get("offset",0))+(-1 if key=="previous" else 1)
+			if offset<0 or offset>=int(album_browser_page.get("total",0)):
+				return false
+			request_album_page(offset)
+		"close":
+			if not album_browser_open:
+				return false
+			close_album_browser()
+		_: return false
+	queue_redraw()
+	return true
+
+func poll_observe_access() -> void:
+	# Dedicated same-user runtime mailbox; never an HTTP/BLE command.
+	if runtime_dir.is_empty():
+		return
+	var path:String=runtime_dir.path_join("observe-access.json")
+	if not FileAccess.file_exists(path):
+		return
+	var cmd:Dictionary=read_small_json(path)
+	var token:Variant=cmd.get("request")
+	if not token is String or token.length()!=32 or token==observe_access_request:
+		return
+	for ch in token:
+		if not "0123456789abcdef".contains(ch):
+			return
+	observe_access_request=token
+	observe_access_result="rejected"
+	var now:float=Time.get_unix_time_from_system()
+	var issued:Variant=cmd.get("issuedAt")
+	if cmd.get("version")!=1 or not (issued is int or issued is float) or not is_finite(float(issued)):
+		return
+	if float(issued)>now or now-float(issued)>3.0 or float(issued)<=observe_local_at or cmd.get("enginePid")!=OS.get_process_id():
+		return
+	if not observe_controls_visible() or scope_cache.is_empty() or cmd.get("scope")!=scope_cache or foreground_scope()!=scope_cache or not cmd.get("action") is String:
+		return
+	if observe_action(cmd.action):
+		observe_access_result="applied"
 
 func observation_keyboard(event:InputEventKey) -> bool:
 	if not observe_controls_visible() or render_world==null:
@@ -837,8 +897,7 @@ func observation_keyboard(event:InputEventKey) -> bool:
 		var index:int=keys.find(observe_focus_key)
 		observe_focus_key=str(keys[posmod(index+(-1 if event.shift_pressed else 1),keys.size())])
 	elif event.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:
-		var rect:Rect2=controls[observe_focus_key]
-		observe_touch(rect.get_center())
+		observe_action(observe_focus_key)
 	else:
 		return false
 	queue_redraw()
@@ -1141,7 +1200,7 @@ func write_health() -> void:
 	var file:=FileAccess.open(runtime_dir.path_join("health.tmp"),FileAccess.WRITE)
 	if file==null:
 		return
-	file.store_string(JSON.stringify({"worldScope":health_scope,"frameWorldScope":frame_world if frame_world==health_scope else {},"renderCeilingV2":{"revision":ceiling_revision,"width":ceiling_width,"actualWidth":roundi(1280.0*internal_scale),"applied":presentation_applied},"displayV2":{"version":2,"revision":presentation_revision,"aspect":presentation_aspect if presentation_applied else 255,"orientation":presentation_orientation if presentation_applied else 255},"displayV1":display_snapshot(),"enginePid":OS.get_process_id(),"combatRevision":combat_revision,"combatEnabled":render_world.life.mode!="view" and (render_world.ecology.get("predation_enabled",true) if async_sim else sim.ecology.predation_enabled) and render_world.ecology.combat.intensity>0,"combatIntensity":render_world.ecology.combat.intensity,"combatStrikes":render_world.ecology.combat.strikes,"combatDefenses":render_world.ecology.combat.defenses,"combatInterventions":render_world.ecology.combat.interventions,"ecologyRevision":ecology_revision,"lifeMode":render_world.life.mode,"modeRevision":scenes.mode_revision,"lifetimeRevision":scenes.lifetime_revision,"lifeTimeScale":render_world.life.time_scale,"balancePolicyRevision":scenes.balance_revision,"balanceFlags":(render_world.ecology.balance_flags if async_sim else sim.ecology.balance.flags()),"worldInitialized":sim.world_ready,"lifeClock":render_world.life.clock,"breedingEnabled":render_world.life.breeding_enabled,"territoryEnabled":render_world.ecology.territory_enabled,"courtshipPairs":render_world.life.pairs.size(),"broods":render_world.life.broods.size(),"births":render_world.life.births,"clashes":render_world.ecology.territory.clashes,"graphicsRevision":graphics_revision,"atlasEnabled":creature_cache.atlas_enabled,"thermalLevel":thermal_level,"temperatureTenths":temperature_tenths,"throttled":throttled_flags,"nativeExtended":render_world.extended_backend,"nativeBackend":render_world.native_backend,"snapshotMs":float(render_world.snapshot_us)/1000.0,"foodIndexMs":float(render_world.food_index_us)/1000.0,"behaviorMs":float(render_world.behavior_us)/1000.0,"integrationMs":float(render_world.integration_us)/1000.0,"nativeMs":float(render_world.native_us)/1000.0,"nativeBatchCalls":render_world.native_batch_calls,"nativeScalarCalls":render_world.native_scalar_calls,"indexedNeighborsUsed":render_world.indexed_neighbors_used,"exactNeighborsUsed":render_world.exact_neighbors_used,"indexedNeighborsEnabled":(render_world.indexed_neighbors_enabled if async_sim else sim.native_motion.indexed_enabled),"frameStats":frame_stats.summary(),"fps":quality.fps,"asyncSimulation":async_sim,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":render_world.creatures.size(),"populationCounts":(render_world.get("populationCounts",{}) if async_sim else sim.Capacity.population_counts(sim.creatures,sim.Ecology.Balance.PROXY_STOCKS)),"observation": {"zoom":observation.zoom,"centerX":observation.center.x,"centerY":observation.center.y,"revision":observation.revision,"overview":observation.overview(),"localAlbumStatus":observation_album.last_status,"budget":{"stillPending":observation_album.pending,"stillWorker":observation_album.worker!=null,"readbackUs":observation_album.last_readback_us,"readbackMaxUs":observation_album.readback_max_us,"readbackAttempts":observation_album.readback_attempts,"savedStills":observation_album.saved_count,"readbackRejected":observation_album.readback_rejected,"slowReadbacks":observation_album.slow_readbacks,"browserWorker":album_browser_worker!=null,"browserOpen":album_browser_open,"browserReads":album_browser_reads,"browserReady":album_browser_ready,"browserLastUs":album_browser_last_us,"browserMaxUs":album_browser_max_us,"timelineItems":album_browser_timeline.get("items",[]).size(),"thumbnailPixels":album_browser_texture.get_width()*album_browser_texture.get_height() if album_browser_texture!=null else 0}},"renderLOD":render_lod.summary,"regionStatus":(render_world.get("regionStatus",{}) if async_sim else sim.region_status()),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"saveCaptureMs":persistence.last_capture_ms,"saveJsonWriteMs":persistence.last_json_write_ms,"saveStoreInvokeMs":persistence.last_store_invoke_ms,"omittedVisualEvents":omitted_visual_events,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(render_world.tick_us)/1000.0,"movementMs":float(render_world.movement_us)/1000.0,"ecologyMs":float(render_world.ecology_us)/1000.0,"lifeMs":float(render_world.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"droppedFrameSeconds":dropped_frame_seconds,"droppedWorkerSeconds":dropped_worker_seconds,"uninitializedSeconds":uninitialized_seconds,"completedSimSteps":completed_sim_steps,"simDebtSeconds":accumulator,"parallelNeighbors":render_world.parallel_neighbors,"neighborMs":float(render_world.neighbor_solver.worker_us)/1000.0,"decisionInterval":render_world.decision_interval,"decisionEvaluated":render_world.neighbor_solver.evaluated,"foodQueryMs":float(render_world.food_query_us)/1000.0,"pursuitMs":float(render_world.pursuit_us)/1000.0,"internalScale":internal_scale,"dynamicScale":dynamic_scale_enabled,"memoryLevel":memory_level,"memoryAvailableKiB":memory_available_kib,"memoryTotalKiB":memory_total_kib,"memorySwapUsedKiB":memory_swap_kib,"lowMemory":creature_cache.frame_stride>1,"cacheFrameStride":creature_cache.frame_stride,"atlasPages":creature_cache.atlas_pages.size(),"snapshotPublishMs":float(publish_us)/1000.0,"creatureBatches":sprite_batch.batches,"spriteInstances":sprite_batch.instances,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
+	file.store_string(JSON.stringify({"worldScope":health_scope,"frameWorldScope":frame_world if frame_world==health_scope else {},"renderCeilingV2":{"revision":ceiling_revision,"width":ceiling_width,"actualWidth":roundi(1280.0*internal_scale),"applied":presentation_applied},"displayV2":{"version":2,"revision":presentation_revision,"aspect":presentation_aspect if presentation_applied else 255,"orientation":presentation_orientation if presentation_applied else 255},"displayV1":display_snapshot(),"enginePid":OS.get_process_id(),"combatRevision":combat_revision,"combatEnabled":render_world.life.mode!="view" and (render_world.ecology.get("predation_enabled",true) if async_sim else sim.ecology.predation_enabled) and render_world.ecology.combat.intensity>0,"combatIntensity":render_world.ecology.combat.intensity,"combatStrikes":render_world.ecology.combat.strikes,"combatDefenses":render_world.ecology.combat.defenses,"combatInterventions":render_world.ecology.combat.interventions,"ecologyRevision":ecology_revision,"lifeMode":render_world.life.mode,"modeRevision":scenes.mode_revision,"lifetimeRevision":scenes.lifetime_revision,"lifeTimeScale":render_world.life.time_scale,"balancePolicyRevision":scenes.balance_revision,"balanceFlags":(render_world.ecology.balance_flags if async_sim else sim.ecology.balance.flags()),"worldInitialized":sim.world_ready,"lifeClock":render_world.life.clock,"breedingEnabled":render_world.life.breeding_enabled,"territoryEnabled":render_world.ecology.territory_enabled,"courtshipPairs":render_world.life.pairs.size(),"broods":render_world.life.broods.size(),"births":render_world.life.births,"clashes":render_world.ecology.territory.clashes,"graphicsRevision":graphics_revision,"atlasEnabled":creature_cache.atlas_enabled,"thermalLevel":thermal_level,"temperatureTenths":temperature_tenths,"throttled":throttled_flags,"nativeExtended":render_world.extended_backend,"nativeBackend":render_world.native_backend,"snapshotMs":float(render_world.snapshot_us)/1000.0,"foodIndexMs":float(render_world.food_index_us)/1000.0,"behaviorMs":float(render_world.behavior_us)/1000.0,"integrationMs":float(render_world.integration_us)/1000.0,"nativeMs":float(render_world.native_us)/1000.0,"nativeBatchCalls":render_world.native_batch_calls,"nativeScalarCalls":render_world.native_scalar_calls,"indexedNeighborsUsed":render_world.indexed_neighbors_used,"exactNeighborsUsed":render_world.exact_neighbors_used,"indexedNeighborsEnabled":(render_world.indexed_neighbors_enabled if async_sim else sim.native_motion.indexed_enabled),"frameStats":frame_stats.summary(),"fps":quality.fps,"asyncSimulation":async_sim,"quality":Quality.NAMES[quality.tier],"autoQuality":quality.automatic,"population":render_world.creatures.size(),"populationCounts":(render_world.get("populationCounts",{}) if async_sim else sim.Capacity.population_counts(sim.creatures,sim.Ecology.Balance.PROXY_STOCKS)),"observation": {"zoom":observation.zoom,"centerX":observation.center.x,"centerY":observation.center.y,"revision":observation.revision,"overview":observation.overview(),"localAlbumStatus":observation_album.last_status,"access":{"available":observe_controls_visible() and not health_scope.is_empty() and health_scope==scope_cache,"mode":observation.mode,"status":observation.status,"child":observation.child_filter,"map":observe_map_open,"album":album_browser_open,"page":int(album_browser_page.get("offset",0)),"total":int(album_browser_page.get("total",0)),"busy":album_browser_worker!=null,"request":observe_access_request,"result":observe_access_result},"budget":{"stillPending":observation_album.pending,"stillWorker":observation_album.worker!=null,"readbackUs":observation_album.last_readback_us,"readbackMaxUs":observation_album.readback_max_us,"readbackAttempts":observation_album.readback_attempts,"savedStills":observation_album.saved_count,"readbackRejected":observation_album.readback_rejected,"slowReadbacks":observation_album.slow_readbacks,"browserWorker":album_browser_worker!=null,"browserOpen":album_browser_open,"browserReads":album_browser_reads,"browserReady":album_browser_ready,"browserLastUs":album_browser_last_us,"browserMaxUs":album_browser_max_us,"timelineItems":album_browser_timeline.get("items",[]).size(),"thumbnailPixels":album_browser_texture.get_width()*album_browser_texture.get_height() if album_browser_texture!=null else 0}},"renderLOD":render_lod.summary,"regionStatus":(render_world.get("regionStatus",{}) if async_sim else sim.region_status()),"memoryBytes":Performance.get_monitor(Performance.MEMORY_STATIC),"savedAt":persistence.last_saved,"saveErrors":persistence.save_errors,"saveDurationMs":persistence.last_duration_ms,"saveCaptureMs":persistence.last_capture_ms,"saveJsonWriteMs":persistence.last_json_write_ms,"saveStoreInvokeMs":persistence.last_store_invoke_ms,"omittedVisualEvents":omitted_visual_events,"scene":scenes.active.get("id",""),"simFrameMs":float(sim_frame_us)/1000.0,"drawCpuMs":float(draw_us)/1000.0,"tickMs":float(render_world.tick_us)/1000.0,"movementMs":float(render_world.movement_us)/1000.0,"ecologyMs":float(render_world.ecology_us)/1000.0,"lifeMs":float(render_world.life_us)/1000.0,"droppedSimSeconds":dropped_sim_seconds,"droppedFrameSeconds":dropped_frame_seconds,"droppedWorkerSeconds":dropped_worker_seconds,"uninitializedSeconds":uninitialized_seconds,"completedSimSteps":completed_sim_steps,"simDebtSeconds":accumulator,"parallelNeighbors":render_world.parallel_neighbors,"neighborMs":float(render_world.neighbor_solver.worker_us)/1000.0,"decisionInterval":render_world.decision_interval,"decisionEvaluated":render_world.neighbor_solver.evaluated,"foodQueryMs":float(render_world.food_query_us)/1000.0,"pursuitMs":float(render_world.pursuit_us)/1000.0,"internalScale":internal_scale,"dynamicScale":dynamic_scale_enabled,"memoryLevel":memory_level,"memoryAvailableKiB":memory_available_kib,"memoryTotalKiB":memory_total_kib,"memorySwapUsedKiB":memory_swap_kib,"lowMemory":creature_cache.frame_stride>1,"cacheFrameStride":creature_cache.frame_stride,"atlasPages":creature_cache.atlas_pages.size(),"snapshotPublishMs":float(publish_us)/1000.0,"creatureBatches":sprite_batch.batches,"spriteInstances":sprite_batch.instances,"drawCalls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"spriteCache":creature_cache.textures.size(),"cacheBuildMs":float(creature_cache.generation_us)/1000.0,"renderer":RenderingServer.get_video_adapter_name(),"timestamp":Time.get_unix_time_from_system()}))
 	file.close()
 	DirAccess.rename_absolute(runtime_dir.path_join("health.tmp"),runtime_dir.path_join("health.json"))
 
