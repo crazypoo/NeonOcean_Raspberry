@@ -344,8 +344,8 @@ def _move_locked(root,source,target,uid,request_id,seasonal_window=None):
                 background_events.append(db,data,sid,schema=schema)
                 # A separate derived ownership receipt is atomic with BOTH
                 # snapshots. Local movement never inserts into this ledger.
-                db.execute("CREATE TABLE IF NOT EXISTS "+schema+".observe_migration_history(snapshot_id INTEGER NOT NULL,uid TEXT NOT NULL,direction TEXT NOT NULL,recorded_at REAL NOT NULL,life_clock REAL NOT NULL,reason TEXT NOT NULL,PRIMARY KEY(snapshot_id,uid))")
-                db.execute("INSERT INTO "+schema+".observe_migration_history VALUES(?,?,?,?,?,?)",(sid,uid,"departure" if schema=="main" else "arrival",recorded_at,data["life"].get("clock",0),"seasonal" if automatic else "manual"))
+                db.execute("CREATE TABLE IF NOT EXISTS "+schema+".observe_migration_history(snapshot_id INTEGER NOT NULL,uid TEXT NOT NULL,direction TEXT NOT NULL,recorded_at REAL NOT NULL,life_clock REAL,reason TEXT NOT NULL,PRIMARY KEY(snapshot_id,uid))")
+                db.execute("INSERT INTO "+schema+".observe_migration_history VALUES(?,?,?,?,?,?)",(sid,uid,"departure" if schema=="main" else "arrival",recorded_at,data["life"].get("clock"),"seasonal" if automatic else "manual"))
                 db.execute("DELETE FROM "+schema+".observe_migration_history WHERE rowid IN (SELECT rowid FROM "+schema+".observe_migration_history ORDER BY snapshot_id DESC LIMIT -1 OFFSET 4096)")
 
                 for k,v in (("last_snapshot",str(sid)),("migration_floor",str(sid)),(key,receipt)):
