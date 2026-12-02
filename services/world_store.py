@@ -226,6 +226,7 @@ class WorldStore:
         now=time.time() if now is None else now
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
+            shared_world_fence.require_unsealed(self.root)
             shared_world_fence.require_unreserved(self.db)
             if archive_source is not None and archive_source[0] is not self.db:
                 shared_world_fence.require_unreserved(archive_source[0])
@@ -379,6 +380,7 @@ class WorldStore:
             raise ValueError("repair forbidden during software trial")
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
+            shared_world_fence.require_unsealed(self.root)
             shared_world_fence.require_unreserved(self.db)
             raw,digest=self.exact_head_repair_candidate(expected_head)
             self.db.execute("UPDATE snapshots SET payload=? WHERE id=? AND digest=?",(raw,expected_head,digest))
@@ -424,6 +426,7 @@ class WorldStore:
         os.chmod(dest,0o600)
         return str(dest)
     def restore(self,source):
+        shared_world_fence.require_unsealed(self.root)
         shared_world_fence.require_unreserved(self.db)
         if self.db.execute("SELECT 1 FROM metadata WHERE key='migration_floor'").fetchone():
             raise ValueError("coordinated multi-world recovery required after migration")
@@ -442,6 +445,7 @@ class WorldStore:
     def reset(self):
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
+            shared_world_fence.require_unsealed(self.root)
             shared_world_fence.require_unreserved(self.db)
             if self.db.execute("SELECT 1 FROM metadata WHERE key='migration_floor'").fetchone():
                 raise ValueError("coordinated multi-world reset required after migration")
