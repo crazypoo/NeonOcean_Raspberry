@@ -1,6 +1,12 @@
 name: Natural ecology reduced-cadence soak
 on:
   workflow_dispatch:
+    inputs:
+      days:
+        description: Simulated days (1-day diagnostic or existing 7/30-day matrix)
+        type: choice
+        options: ['matrix', '1', '7', '30']
+        default: 'matrix'
   schedule:
     - cron: '17 16 * * *'
 permissions:
@@ -18,7 +24,7 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        days: [7, 30]
+        days: ${{ github.event_name == 'workflow_dispatch' && inputs.days != 'matrix' && fromJSON(format('[{0}]', inputs.days)) || fromJSON('[7,30]') }}
         boundary: [open, semi_open, closed]
     steps:
       - uses: actions/checkout@v4
@@ -35,11 +41,13 @@ jobs:
         env:
           DAYS: ${{ matrix.days }}
           BOUNDARY: ${{ matrix.boundary }}
+          NEONOCEAN_COGNITION: '1'
         run: |
           set -euo pipefail
           export NEONOCEAN_WORLD_ROOT="$(mktemp -d)"
           /tmp/godot/Godot_v4.3-stable_linux.x86_64 --headless --path godot --script res://tests/ecobalance_soak.gd -- --days="$DAYS" --boundary="$BOUNDARY" 2>&1 | tee "ecobalance-$DAYS-days.log"
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "ecobalance-$DAYS-days.log"; then exit 1; fi
+          grep -q '^COGNITION_DURABLE_SOAK ' "ecobalance-$DAYS-days.log"
           grep -q 'reduced cadence natural ecology soak: PASS' "ecobalance-$DAYS-days.log"
       - name: Record source SHA beside original logs
         if: always() && steps.checkout.outcome == 'success'

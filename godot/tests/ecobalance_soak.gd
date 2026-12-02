@@ -5,7 +5,12 @@ const Sim=preload("res://core/ocean_simulation.gd")
 const Scenes=preload("res://core/scene_engine.gd")
 const Persistence=preload("res://core/persistence.gd")
 const Snapshot=preload("res://core/world_snapshot.gd")
+const Cog=preload("res://core/cognition_runtime.gd")
 var failed:=false
+var cognition_checkpoints:int=0
+var cognition_hours:int=0
+var cognition_peak_records:int=0
+var cognition_days:int=0
 func check(ok: bool,label: String) -> void:
 	if not ok:
 		failed=true
@@ -21,6 +26,18 @@ func verify_durable_ledger(sim,persistence) -> void:
 	if candidate==null:
 		check(false,"durable six-pool checkpoint cannot restore")
 		return
+	var now:float=Cog.clock_for(sim)
+	var original_memory:Dictionary=sim.cognition.snapshot(sim.creatures)
+	var decoded_memory:Dictionary=Cog.decode_wire_snapshot(raw.data.get("cognition"))
+	var restored_memory:Dictionary=candidate.cognition.snapshot(candidate.creatures)
+	var wire_clock:Variant=Cog.decode_f64(raw.data.get("cognition",{}).get("clock")) if raw.data.get("cognition") is Dictionary else null
+	check(wire_clock!=null and wire_clock==now,"durable exact cognition clock")
+	check(Cog.snapshot_difference(original_memory,decoded_memory).is_empty(),"durable cognition wire identity and values")
+	check(Cog.snapshot_difference(original_memory,restored_memory).is_empty(),"durable cognition restored identity and values")
+	var audit:Dictionary=candidate.cognition.memory_audit(candidate.creatures,Cog.clock_for(candidate))
+	check(bool(audit.valid) and int(audit.orphanRecords)==0 and int(audit.expiredRecords)==0,"durable cognition owner and expiry")
+	if not failed:
+		cognition_checkpoints+=1
 	var live=sim.ecology.balance
 	var restored=candidate.ecology.balance
 	for pair in [[live.body_shadow.snapshot(),restored.body_shadow.snapshot()],[live.material.snapshot(),restored.material.snapshot()],[live.ledger.snapshot(),restored.ledger.snapshot()]]:
@@ -96,22 +113,46 @@ func _initialize() -> void:
 	var initial_immigrants:int=b.immigrants
 	var initial_gate:Dictionary=b.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
 	check(bool(initial_gate.passed),"opening six-pool gate "+JSON.stringify(initial_gate))
+	check(sim.cognition.enabled(),"cognition required for durable natural soak")
 	for frame in range(9000):
 		sim.tick()
+		cognition_peak_records=maxi(cognition_peak_records,int(sim.cognition.stats().records))
+		if sim.lifecycle_fault:
+			check(false,"full motion lifecycle fault")
+			break
+	# Transition to reduced cadence without carrying speculative movement receipts.
+	sim.cognition.maintain_without_motion(sim.creatures,Cog.clock_for(sim))
+	check(cognition_peak_records>0,"full motion generated real cognition receipts")
 	check(sim.creatures.size()+sim.life.reserved_count()<=100,"full motion 300 seconds capacity")
 	var motion_gate:Dictionary=b.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
 	check(bool(motion_gate.passed),"full motion six-pool gate "+JSON.stringify(motion_gate))
+	if failed:
+		quit(1)
+		return
 	check(persistence.flush(),"full motion durable checkpoint")
 	if not failed:
 		verify_durable_ledger(sim,persistence)
 	if failed:
 		quit(1)
 		return
+	# No movement or new sensory events in this accelerated phase.
+	var counters:Dictionary=sim.cognition.stats()
 	for step in range(days*8640):
 		sim.ecology.step(sim,10.0)
 		for second in range(10):
 			sim.life.step(sim)
+		sim.cognition.maintain_without_motion(sim.creatures,Cog.clock_for(sim))
 		if step%360==359:
+			var memory:Dictionary=sim.cognition.memory_audit(sim.creatures,Cog.clock_for(sim))
+			var current_cognition:Dictionary=sim.cognition.stats()
+			check(bool(memory.valid) and int(memory.orphanRecords)==0 and int(memory.expiredRecords)==0,"hourly cognition owner and expiry")
+			check(not sim.lifecycle_fault and sim.graph_consistent(),"hourly lifecycle and graph")
+			for key in ["parentObservations","guidedObservations","committedRoleReceipts","techniqueObservations","objectInspections","peerPlayPairs"]:
+				check(current_cognition[key]==counters[key],"reduced cadence must not fabricate "+key)
+			if not failed:
+				cognition_hours+=1
+			print("COGNITION_DURABLE_HOUR "+JSON.stringify({"hour":int((step+1)/360),"memory":memory,"noMotion":true,"valid":not failed}))
+
 			check(sim.creatures.size()+sim.life.reserved_count()<=100,"capacity and reservations")
 			check(sim.life.lineage.size()+sim.life.reserved_count()<=4096,"active lineage limit")
 			for key in b.stocks:
@@ -134,6 +175,8 @@ func _initialize() -> void:
 				break
 		if step%8640==8639:
 			verify_durable_ledger(sim,persistence)
+			if not failed:
+				cognition_days+=1
 			if failed:
 				break
 			print(JSON.stringify({"day":int((step+1)/8640),"population":sim.creatures.size(),"species":b.population(sim).size(),"births":sim.life.births,"deaths":sim.life.deaths,"lineage":sim.life.lineage.size(),"immigrants":b.immigrants,"stockImported":b.stock_imported,"stocks":b.stocks,"oxygen":sim.ecology.oxygen,"quality":sim.ecology.quality,"nutrients":sim.ecology.nutrients}))
@@ -142,5 +185,7 @@ func _initialize() -> void:
 		check(sim.life.births>0,"natural births observed")
 		check(b.population(sim).size()>=13,"retain at least half of initial species under open policy")
 		check(b.production>0.0 and b.consumed>0.0,"production and consumption")
+	check(cognition_hours==days*24 and cognition_days==days and cognition_checkpoints==days+1,"complete cognition durable soak evidence")
+	print("COGNITION_DURABLE_SOAK "+JSON.stringify({"boundary":boundary,"days":days,"completedDays":cognition_days,"hourlyChecks":cognition_hours,"sqliteRestoreChecks":cognition_checkpoints,"peakFullMotionRecords":cognition_peak_records,"reducedCadence":true,"fullMotionCertified":false,"physicalCertified":false,"passed":not failed}))
 	print("reduced cadence natural ecology soak: ","FAIL" if failed else "PASS")
 	quit(1 if failed else 0)
