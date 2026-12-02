@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 from . import shared_contract as w, shared_tls as tls, shared_discovery as dns
-from . import shared_runtime as runtime, shared_peer as peer, shared_session as session
+from . import shared_runtime as runtime, shared_peer as peer, shared_session as session, shared_projection as projection
 from .neonpack import strict_json
 
 def read_policy(path):
@@ -52,7 +52,8 @@ class Auto:
     def open(self,policy,address,net,committed):
         trust=tls.Trust(policy["certificates"])
         self.context,self.identity=tls.context(self.root,trust,False)
-        self.server=peer.Server(self.root,trust,address,net,committed["descriptor"],policy["port"],ordered=True)
+        self.server=peer.Server(self.root,trust,address,net,committed["descriptor"],policy["port"],ordered=True,projection_enabled=True)
+        self.server.update_projection(committed["snapshotId"],committed["projectionRows"])
         server=self.server
         self.listener=threading.Thread(target=server.serve,kwargs={"advertise":True},daemon=True)
         self.listener.start()
@@ -76,7 +77,7 @@ class Auto:
             with server.lock:
                 server.sessions.expire()
                 if remote_id in server.sessions.rows: return
-            proof=tls.handshake(secured,identity,server.trust,server.gate,initiator=True,enabled=True)
+            proof=tls.handshake(secured,identity,server.trust,server.gate,initiator=True,enabled=True,local_offer=w.offer(server.projection_enabled))
             limit=proof["agreed"]["maxFrameBytes"]
             other=peer.exchange(secured,server.descriptor,limit,True)
             ready=tls.receive(secured,limit)
@@ -88,10 +89,16 @@ class Auto:
             seq=0
             while not server.stop.is_set():
                 seq+=1
-                tls.send(secured,{"kind":"heartbeat","session":ready["session"],"sequence":seq},limit)
-                if tls.receive(secured,limit)!={"kind":"ack","sequence":seq}: raise ValueError("shared ack")
+                msg={"kind":"heartbeat","session":ready["session"],"sequence":seq}
+                extended=w.PROJECTION_CAP in proof["agreed"]["capabilities"]
+                if extended:
+                    with server.lock: msg["projection"]=server.frame_for(proof["agreed"])
+                tls.send(secured,msg,limit)
+                ack=tls.receive(secured,limit)
+                if set(ack)!=({"kind","sequence","projection"} if extended else {"kind","sequence"}) or ack["kind"]!="ack" or type(ack["sequence"]) is not int or ack["sequence"]!=seq: raise ValueError("shared ack")
                 with server.lock:
                     if not server.sessions.heartbeat(remote_id,local_token,seq): return
+                    if extended: projection.accept(server.sessions.rows[remote_id],ack["projection"],remote_id,time.monotonic())
                 if server.stop.wait(min(3,ready["lease"]/3)): return
         except (ValueError,OSError,EOFError,TypeError,KeyError,RecursionError): pass
         finally:
@@ -112,6 +119,8 @@ class Auto:
             fence=(cfg,committed["scope"],committed["descriptor"])
             if self.fence!=fence or self.listener is None or not self.listener.is_alive():
                 self.close();self.open(cfg,address,net,committed);self.fence=fence
+            else:
+                self.server.update_projection(committed["snapshotId"],committed["projectionRows"])
             now=time.monotonic()
             self.outbound={k:v for k,v in self.outbound.items() if v.is_alive()}
             if now<self.next_scan or len(self.outbound)>=w.MAX_PEERS: return
@@ -133,7 +142,10 @@ class Auto:
     def status(self):
         if self.server is None: return {"state":"independent","members":0,"ecologyWrites":False}
         with self.server.lock:
-            return {"state":"observation_only",**self.server.sessions.status()}
+            base={"state":"observation_only",**self.server.sessions.status()}
+            if self.server.local_frame is not None and time.monotonic()<self.server.local_deadline:
+                base.update(projection.export(self.server.sessions,self.server.local_frame,self.server.descriptor,time.monotonic()))
+            return base
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
