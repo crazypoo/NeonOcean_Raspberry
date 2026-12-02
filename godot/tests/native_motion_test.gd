@@ -535,7 +535,13 @@ func lifecycle_resource_case() -> bool:
 		push_error("invalid legacy reservation changed lifecycle state")
 		return false
 	Graph.remove(sim.life.graph_kernel,"broods",sim.life._broods,invalid_handle)
+	# JSON restores numbers as floats. Use an actual round trip on the
+	# reservation, while registration emits an integer generation.
 	var reservation:Dictionary={"parents":parents,"generation":1,"count":1,"spec":spec.duplicate(true),"genome_a":a.genome.duplicate(true),"genome_b":b.genome.duplicate(true),"geneticsVersion":sim.life.Genetics.VERSION}
+	reservation.generation=JSON.parse_string("1.0")
+	if typeof(reservation.generation)!=TYPE_FLOAT:
+		push_error("restore fixture generation must be JSON float")
+		return false
 	if not sim.life.Genetics.valid_parent_sources(reservation,sim.life.lineage):
 		push_error("production fixture missing canonical genetic provenance")
 		return false

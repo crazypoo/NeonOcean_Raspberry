@@ -511,7 +511,14 @@ public:
             Variant raw=reservation.get("count",Variant());
             if(!found||(raw.get_type()!=Variant::INT&&raw.get_type()!=Variant::FLOAT))return PackedFloat64Array();
             const double amount=raw;
-            if(!std::isfinite(amount)||amount<1||amount>neon::release_residents||std::floor(amount)!=amount||reservation.get("parents",Variant())!=Variant(parents)||reservation.get("generation",Variant())!=row.get("generation",Variant()))return PackedFloat64Array();
+            // JSON restores integral generation fields as FLOAT while
+            // a newly registered child's generation is INT. Compare
+            // validated integral values, never untyped Variant identity.
+            const Variant reserved_generation=reservation.get("generation",Variant()), child_generation=row.get("generation",Variant());
+            if((reserved_generation.get_type()!=Variant::INT&&reserved_generation.get_type()!=Variant::FLOAT)||(child_generation.get_type()!=Variant::INT&&child_generation.get_type()!=Variant::FLOAT))return PackedFloat64Array();
+            const double rg=reserved_generation,cg=child_generation;
+            if(!std::isfinite(rg)||!std::isfinite(cg)||rg<1||rg>1000000||std::floor(rg)!=rg||std::floor(cg)!=cg||rg!=cg)return PackedFloat64Array();
+            if(!std::isfinite(amount)||amount<1||amount>neon::release_residents||std::floor(amount)!=amount||reservation.get("parents",Variant())!=Variant(parents))return PackedFloat64Array();
             count=int64_t(amount);
         }
         if(graph_ready){

@@ -1584,6 +1584,14 @@ func evolution_migration_case(full_gestation:bool=false,resume_checkpoint:bool=f
 				if i<steps-1 and (sim.life.births!=0 or sim.life.reserved_count()!=1):
 					check(false,"restored gestation must not deliver or lose reservation early")
 					return
+		if sim.life.births!=1 or sim.life.reserved_count()!=0:
+			var diagnostic_broods:Array=[]
+			for pending in sim.life.broods:
+				diagnostic_broods.append({"remaining":pending.get("remaining_biological"),"blocked":pending.get("blocked_reason"),"count":pending.get("count"),"generationType":typeof(pending.get("generation")),"validParents":genetics.valid_parent_sources(pending,sim.life.lineage)})
+			var donors:Array=[]
+			for resident in [a,b]:
+				donors.append({"health":resident.health,"digestMass":resident.get("digest_mass",0.0),"bodyMass":Balance.structural_mass(resident),"bodyTarget":Balance.body_target(resident)})
+			print("ADAPTATION_GESTATION_BLOCKED "+JSON.stringify({"resumed":resume_checkpoint,"births":sim.life.births,"broods":diagnostic_broods,"donors":donors,"graphConsistent":sim.graph_consistent(),"nativeBirth":balance.native_lifecycle_available(sim,"birth_graph_commit"),"fault":sim.lifecycle_fault}))
 		check(sim.life.births==1 and sim.life.reserved_count()==0,"complete authored duration delivered")
 	else:
 		if brood.has("remaining_biological"):
