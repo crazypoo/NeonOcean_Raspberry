@@ -12,7 +12,7 @@ import sqlite3
 import stat
 from contextlib import contextmanager
 from . import shared_transaction as tx, shared_identity as keys, shared_contract as wire
-from .shared_transfer_plan import check, hash_snapshot
+from .shared_transfer_plan import hash_snapshot, totals, mass, close, POOLS
 from .world_store import validate
 
 MAX_LAB_HISTORY=64
@@ -91,7 +91,7 @@ class Lab:
         if not isinstance(plan,dict) or plan.get("candidate") is not True or plan.get("ecologyWrites") is not False:
             raise ValueError("lab requires dry-run plan")
         value=tx.intent(plan["intent"]);manifest=plan["manifest"]
-        if set(manifest)!={"version","sourceBefore","targetBefore","sourceAfter","targetAfter","moved"} or manifest["version"]!=1 or hashlib.sha256(tx.canonical(manifest)).hexdigest()!=value["payloadDigest"]:
+        if set(manifest)!={"version","sourceBefore","targetBefore","sourceAfter","targetAfter","moved","beforeMass","afterMass"} or manifest["version"]!=1 or hashlib.sha256(tx.canonical(manifest)).hexdigest()!=value["payloadDigest"]:
             raise ValueError("lab manifest binding")
         if self.local not in (value["source"],value["target"]): raise ValueError("lab not a participant")
         tx.verify(value,"prepare",source_prepare,self.pins)
@@ -182,3 +182,53 @@ class Lab:
         value,m,_,phase,_,side=self._record(id)
         return {"phase":phase,"side":side,"subject":value["subject"],"mass":m["moved"],
                 "labOnly":True,"productionApplied":False}
+
+
+def audit_pair(source,target,id):
+    """Offline exact-head audit of one rehearsed transfer, not production reconciliation.
+    Both lab processes must be stopped except the caller; no concurrent writes.
+    """
+    a,m,_,ap,ar,aside=source._record(id)
+    b,n,_,bp,br,bside=target._record(id)
+    if aside!="source" or bside!="target" or a!=b or m!=n:
+        raise ValueError("lab audit identity conflict")
+    allowed={"prepared":{"prepared"},"aborted":{"prepared","aborted"},
+             "debited":{"prepared","credited"},"settled":{"credited"}}
+    if bp not in allowed.get(ap,set()):
+        raise ValueError("lab audit phase conflict")
+    def evidence(lab,phase):
+        row=lab.db.execute("SELECT proof FROM evidence WHERE id=? AND phase=?",(id,phase)).fetchone()
+        if row is None: raise ValueError("lab audit missing "+phase)
+        tx.verify(a,phase,row[0],lab.pins)
+        return row[0]
+    for lab in (source,target): evidence(lab,"prepare")
+    if ap in ("debited","settled"):
+        for phase in ("prepared","commit","exported"): evidence(source,phase)
+        if evidence(source,"exported")!=ar: raise ValueError("lab source receipt conflict")
+    if bp=="credited":
+        for phase in ("prepared","commit","exported","imported"): evidence(target,phase)
+        if evidence(target,"exported")!=ar or evidence(target,"imported")!=br: raise ValueError("lab target receipt conflict")
+    if ap=="settled" and evidence(source,"imported")!=br: raise ValueError("lab settlement receipt conflict")
+    if ap=="aborted":
+        proof=evidence(source,"abort")
+        if bp=="aborted" and evidence(target,"abort")!=proof: raise ValueError("lab abort receipt conflict")
+    x,y=source.head(),target.head()
+    source_debited=ap in ("debited","settled");target_credited=bp=="credited"
+    for side,head,changed in (("source",x,source_debited),("target",y,target_credited)):
+        phase="After" if changed else "Before"
+        if hash_snapshot(head)!=m[side+phase] or totals(head)!=m[phase.lower()+"Mass"][side]:
+            raise ValueError("lab audit head changed")
+    uid=a["subject"]
+    local=sum(c["uuid"]==uid for c in x["world"]["creatures"])
+    remote=sum(c["uuid"]==uid for c in y["world"]["creatures"])
+    transit=int(source_debited and not target_credited)
+    if local+remote+transit!=1: raise ValueError("lab audit duplicate or lost subject")
+    current=totals(x);other=totals(y)
+    held={}
+    for pool in POOLS:
+        held[pool]=mass(m["moved"][pool])*transit
+        expected=mass(m["beforeMass"]["source"][pool])+mass(m["beforeMass"]["target"][pool])
+        if not close(current[pool]+other[pool]+held[pool],expected):
+            raise ValueError("lab audit mass discrepancy "+pool)
+    return {"source":ap,"target":bp,"liveCopies":local+remote,"inTransit":transit,
+            "heldMass":held,"conserved":True,"labOnly":True,"productionApplied":False}
