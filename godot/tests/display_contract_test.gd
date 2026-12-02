@@ -26,6 +26,18 @@ func _initialize() -> void:
 				check(safe.encloses(hud[key]),"safe HUD "+key+" "+str(size)+" "+str(orientation))
 			check(hud.modal.encloses(hud.confirm),"confirm within modal")
 			check(not hud.debug.intersects(hud.pair),"debug and pairing must not overlap")
+			var controls:Dictionary=Contract.observe_controls(size,orientation)
+			var oriented:Vector2=size if orientation==0 else Vector2(size.y,size.x)
+			var ratio:float=Contract.fit_rect(oriented).size.x/1280.0
+			if size==Vector2(480,320) and orientation==0:
+				check(controls.size()==4,"480x320 observation touch controls")
+			for key in controls:
+				var rect:Rect2=controls[key]
+				check(safe.encloses(rect) and rect.size.x*ratio>=43.99 and rect.size.y*ratio>=43.99,"touch safe size "+key)
+				check(not rect.intersects(hud.pair) and not rect.intersects(hud.reset),"touch avoids pairing "+key)
+				for other in controls:
+					if key!=other:
+						check(not rect.intersects(controls[other]),"touch no overlap")
 		for orientation in [0,1,2]:
 			var angle:=0.0 if orientation==0 else PI*0.5 if orientation==1 else -PI*0.5
 			var transform:=Transform2D(angle,Vector2.ONE*0.5,0.0,size*0.5)

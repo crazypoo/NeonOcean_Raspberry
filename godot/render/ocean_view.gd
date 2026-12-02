@@ -102,6 +102,8 @@ var observation_timer:=0.0
 var observe_last_remote:String=""
 var observe_local_at:float=0.0
 var observe_night_dim:float=0.0
+var observe_pending_frame:Dictionary={}
+var observe_drawn_request:Dictionary={}
 const ObservationAlbum=preload("res://render/observation_album.gd")
 var observation_album=ObservationAlbum.new()
 var album_draw_meta:Dictionary={}
@@ -487,6 +489,8 @@ func poll_live_switch() -> bool:
 		current_tick_positions.clear()
 		visual_positions.clear()
 		observation=Observation.new()
+		observe_pending_frame.clear()
+		observe_drawn_request.clear()
 		observation_album.cancel()
 		album_draw_meta.clear()
 		var lod_enabled:bool=render_lod.enabled
@@ -602,7 +606,57 @@ func poll_observation_control() -> void:
 	if not live_capture_safe() or DisplayServer.get_name()=="headless" or foreground_scope()!=scope_cache or render_world==null:
 		return
 	if observation.remote_command(cmd,scope_cache,OS.get_process_id(),Time.get_unix_time_from_system(),observe_local_at,render_world.creatures):
+		observe_pending_frame=cmd.duplicate(true)
 		queue_redraw()
+
+func observe_controls_visible() -> bool:
+	return sim.world_ready and not render_suspended and switch_phase.is_empty() and not pairing.get("open",false) and not pairing.get("resetPending",false)
+
+func observe_touch(point:Vector2) -> bool:
+	if not observe_controls_visible():
+		return false
+	var controls:Dictionary=DisplayContract.observe_controls(Vector2(get_window().size),presentation_orientation)
+	for key in controls:
+		if not controls[key].has_point(point):
+			continue
+		observe_local_at=Time.get_unix_time_from_system()
+		match key:
+			"manual": observation.manual()
+			"auto": observation.automatic()
+			"follow":
+				var uid:String=observation.nearest(render_world.creatures,observation.center)
+				if not uid.is_empty():
+					observation.follow(uid)
+			"zoom": set_observation(observation.center,1.0 if observation.zoom>=4.0 else observation.zoom*2.0)
+		queue_redraw()
+		return true
+	return false
+
+func draw_observe_controls(font:Font) -> void:
+	if not observe_controls_visible():
+		return
+	var controls:Dictionary=DisplayContract.observe_controls(Vector2(get_window().size),presentation_orientation)
+	var labels:Dictionary={"manual":"Manual","auto":"Auto","follow":"Follow","zoom":"Zoom"}
+	for key in controls:
+		var rect:Rect2=controls[key]
+		draw_rect(rect,Color("#18465aee") if observation.mode==key else Color("#102331e8"))
+		hud_text(font,str(labels[key]),rect,40,Color.WHITE)
+
+func confirm_observe_frame() -> void:
+	if observe_drawn_request.is_empty():
+		return
+	var cmd:Dictionary=observe_drawn_request.duplicate(true)
+	observe_drawn_request.clear()
+	var now:float=Time.get_unix_time_from_system()
+	if runtime_dir.is_empty() or not live_capture_safe() or draw_world!=scope_cache or foreground_scope()!=scope_cache or cmd.get("request")!=observe_last_remote or float(cmd.issuedAt)<=observe_local_at or now-float(cmd.issuedAt)>3.0:
+		return
+	var receipt:Dictionary={"version":1,"request":cmd.request,"worldId":scope_cache.worldId,"worldEpoch":scope_cache.worldEpoch,"enginePid":OS.get_process_id(),"mode":cmd.mode,"drawnAt":now}
+	var path:String=runtime_dir.path_join("observe-camera-rendered.json")
+	var file:=FileAccess.open(path+".tmp",FileAccess.WRITE)
+	if file!=null:
+		file.store_string(JSON.stringify(receipt))
+		file.close()
+		DirAccess.rename_absolute(path+".tmp",path)
 
 func poll_ecology() -> void:
 	# Only called while the simulation worker is idle.
@@ -758,6 +812,7 @@ func album_safe() -> bool:
 	return DisplayServer.get_name()!="headless" and live_capture_safe() and not debug_visible and not territory_visible and not scope_cache.is_empty() and foreground_scope()==scope_cache and live_capture.lease_id.is_empty() and not live_capture.pending and live_capture.worker==null
 
 func _presentation_frame_drawn() -> void:
+	confirm_observe_frame()
 	if observation_album.pending:
 		observation_album.capture(get_viewport(),album_draw_meta,album_safe() and draw_world==scope_cache)
 		album_draw_meta.clear()
@@ -920,6 +975,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				var direction:=Vector2(float(int(event.keycode==KEY_RIGHT)-int(event.keycode==KEY_LEFT)),float(int(event.keycode==KEY_DOWN)-int(event.keycode==KEY_UP)))
 				set_observation(observation.center+direction*80.0/observation.zoom,observation.zoom)
 				return
+	# The project already emulates mouse from touch. Consume the one
+	# left-button event before simulation synchronization or feeding.
+	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+		if observe_touch(get_global_transform_with_canvas().affine_inverse()*event.position):
+			get_viewport().set_input_as_handled()
+			return
 	if async_sim and ((event is InputEventMouseButton and event.pressed) or (event is InputEventKey and event.pressed and not event.echo)):
 		finish_async(true)
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and not pairing.is_empty():
@@ -1012,6 +1073,12 @@ func _draw() -> void:
 	if not initialized or render_world==null or render_suspended:
 		return
 	draw_world=scope_cache.duplicate(true)
+	observe_drawn_request.clear()
+	if not observe_pending_frame.is_empty():
+		var cmd:Dictionary=observe_pending_frame.duplicate(true)
+		observe_pending_frame.clear()
+		if live_capture_safe() and observation.mode==cmd.get("mode") and (observation.mode!="follow" or observation.target_uuid==cmd.get("uuid")) and float(cmd.issuedAt)>observe_local_at:
+			observe_drawn_request=cmd
 	if observation_album.pending:
 		# This is the drawn camera context, not a fabricated sighting or
 		# historical event. A target can be outside the visible rectangle.
@@ -1240,6 +1307,7 @@ func _draw() -> void:
 		var panel:=Rect2(safe.position+Vector2(0,safe.size.y*0.32),Vector2(safe.size.x,safe.size.y*0.32))
 		draw_rect(panel,Color("#102331"))
 		hud_text(setup_font,hint,panel,40,Color("#b5e8f5"))
+	draw_observe_controls(font)
 	draw_pairing()
 	draw_us=Time.get_ticks_usec()-draw_started
 

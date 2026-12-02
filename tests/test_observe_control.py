@@ -2,7 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from services.observe_control import validate,queue
+from services.observe_control import validate,queue,status
 
 class ObserveControlTests(unittest.TestCase):
     def test_strict_camera_scope_and_mode(self):
@@ -35,3 +35,24 @@ class ObserveControlTests(unittest.TestCase):
             path.write_text(json.dumps(health))
             with self.assertRaises(ValueError): queue(root,manifest,cmd,106)
             self.assertEqual(json.loads((root/"observe-camera.json").read_text()),record)
+
+    def test_rendered_receipt_requires_actual_matching_frame(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);scope={"worldId":"legacy","worldEpoch":7}
+            manifest={"active":"legacy","revision":7}
+            health={"worldScope":scope,"frameWorldScope":scope,"timestamp":100,"enginePid":5,
+                    "displayV1":{"headless":False},"observation":{"revision":1,"centerX":640,"centerY":360,"zoom":1}}
+            (root/"health.json").write_text(json.dumps(health))
+            queued=queue(root,manifest,{"op":"observe_camera_v1","mode":"auto",**scope},101)
+            cmd={"op":"observe_camera_status_v1","request":queued["request"],**scope}
+            self.assertFalse(status(root,manifest,cmd,102)["rendered"])
+            receipt={"version":1,**scope,"request":queued["request"],"mode":"auto","enginePid":5,"drawnAt":102}
+            path=root/"observe-camera-rendered.json";path.write_text(json.dumps(receipt))
+            self.assertTrue(status(root,manifest,cmd,103)["rendered"])
+            for patch in ({"enginePid":6},{"worldEpoch":8},{"mode":"manual"},{"drawnAt":105},{"request":"b"*32}):
+                path.write_text(json.dumps(dict(receipt,**patch)))
+                self.assertFalse(status(root,manifest,cmd,103)["rendered"])
+            path.write_text(json.dumps(receipt))
+            self.assertFalse(status(root,manifest,cmd,120)["rendered"])
+            self.assertFalse(status(root,dict(manifest,pending={"op":"world_switch"}),cmd,103)["rendered"])
+            with self.assertRaises(ValueError): status(root,manifest,dict(cmd,request="../private"),103)

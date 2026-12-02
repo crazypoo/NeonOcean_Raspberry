@@ -53,3 +53,41 @@ def queue(runtime,manifest,cmd,now=None):
     token=uuid.uuid4().hex
     atomic_json(path,{"version":1,**scope,"mode":cmd["mode"],"uuid":cmd.get("uuid",""),"enginePid":pid,"issuedAt":now,"request":token})
     return {"version":1,**scope,"request":token,"queued":True}
+
+
+def status(runtime,manifest,cmd,now=None):
+    now=time.time() if now is None else now
+    scope={"worldId":manifest["active"],"worldEpoch":manifest.get("activationEpoch",manifest["revision"])}
+    if set(cmd)!={"op","worldId","worldEpoch","request"} or cmd.get("op")!="observe_camera_status_v1" or any(type(cmd.get(k)) is not type(v) or cmd.get(k)!=v for k,v in scope.items()):
+        raise ValueError("camera status scope")
+    token=cmd["request"]
+    if not isinstance(token,str) or len(token)!=32 or any(c not in "0123456789abcdef" for c in token):
+        raise ValueError("camera status token")
+    reply={"version":1,**scope,"request":token,"rendered":False}
+    if not runtime: return reply
+    root=Path(runtime)
+    obs=read_observation(manifest,root,now)
+    if not obs or not obs["frameReady"]: return reply
+    try:
+        def read(name,limit):
+            with (root/name).open("rb") as f: raw=f.read(limit+1)
+            if len(raw)>limit: raise ValueError("camera receipt budget")
+            return json.loads(raw)
+        h=read("health.json",65536)
+        receipt=read("observe-camera-rendered.json",2048)
+        queued=read("observe-camera.json",2048)
+        if not all(isinstance(row,dict) for row in (h,receipt,queued)): return reply
+        if h.get("worldScope")!=scope or h.get("frameWorldScope")!=scope or h.get("displayV1",{}).get("renderSuspended") is True: return reply
+        stamp=h.get("timestamp")
+        if type(stamp) not in (float,int) or not 0<=now-stamp<=5: return reply
+        if any(receipt.get(k)!=v or queued.get(k)!=v for k,v in scope.items()): return reply
+        if receipt.get("version")!=1 or receipt.get("request")!=token or queued.get("request")!=token: return reply
+        pid=h.get("enginePid")
+        if type(pid) is not int or pid<=0 or receipt.get("enginePid")!=pid or queued.get("enginePid")!=pid: return reply
+        issued,drawn=queued.get("issuedAt"),receipt.get("drawnAt")
+        if type(issued) not in (int,float) or type(drawn) not in (int,float) or not 0<=drawn-issued<=3 or not 0<=now-drawn<=15: return reply
+        if receipt.get("mode")!=queued.get("mode") or receipt.get("mode") not in ("manual","auto","follow"): return reply
+        reply["rendered"]=True
+        return reply
+    except (OSError,ValueError,TypeError,AttributeError):
+        return reply

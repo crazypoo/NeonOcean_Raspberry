@@ -69,3 +69,24 @@ static func snapshot(window:Window) -> Dictionary:
 	result["dpi"]=DisplayServer.screen_get_dpi(screen)
 	result["fit"]=[fitted.position.x,fitted.position.y,fitted.size.x,fitted.size.y]
 	return result
+
+
+## The same rectangles drive painting and mouse/touch-emulated input.
+## Four controls use the available width; physical height >=44px where the
+## fitted viewport permits it. No intersection with top pairing HUD.
+static func observe_controls(output:Vector2,orientation:int=0) -> Dictionary:
+	var oriented:=output if orientation==0 else Vector2(output.y,output.x)
+	var ratio:=fit_rect(oriented).size.x/WORLD_SIZE.x
+	if ratio<=0.0:
+		return {}
+	var safe:=safe_canvas(output,orientation)
+	var gap:=maxf(12.0,4.0/ratio)
+	var width:float=(safe.size.x-3.0*gap)/4.0
+	var height:float=maxf(64.0,44.0/ratio)
+	if width*ratio<44.0 or height>safe.size.y*0.42:
+		return {}
+	var result:Dictionary={}
+	var keys:Array[String]=["manual","auto","follow","zoom"]
+	for i in range(keys.size()):
+		result[keys[i]]=Rect2(Vector2(safe.position.x+i*(width+gap),safe.end.y-height),Vector2(width,height))
+	return result
