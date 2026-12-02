@@ -20,6 +20,9 @@ var last_duration_ms:=0
 var last_capture_ms:=0.0
 var last_json_write_ms:=0.0
 var last_store_invoke_ms:=0.0
+var last_cognition_bytes:int=0
+var last_cognition_records:int=0
+var last_cognition_encode_ms:float=0.0
 var durable_journal:Dictionary={}
 var pending_journal:Dictionary={}
 var fenced_head:int=0
@@ -144,6 +147,18 @@ func capture_journal() -> Dictionary:
 
 func write_snapshot(data: Dictionary,initial: bool=false) -> Dictionary:
 	var started:=Time.get_ticks_msec()
+	# Opt-in diagnostic only: measure the detached cognition wire envelope.
+	# No second persistence owner, no extra IO, no live simulation reads.
+	var cognition_bytes:int=0
+	var cognition_records:int=0
+	var cognition_encode_ms:float=0.0
+	if OS.get_environment("NEONOCEAN_COGNITION_IO_AUDIT")=="1":
+		var audit_started:int=Time.get_ticks_usec()
+		var section:Dictionary=data.get("cognition",{})
+		cognition_bytes=JSON.stringify(section,"",true,true).to_utf8_buffer().size()
+		for records in section.get("rows",{}).values():
+			cognition_records+=records.size()
+		cognition_encode_ms=float(Time.get_ticks_usec()-audit_started)/1000.0
 	var write_started:=Time.get_ticks_usec()
 	var file_path:=root.path_join("pending.json")
 	var file:=FileAccess.open(file_path,FileAccess.WRITE)
@@ -172,7 +187,7 @@ func write_snapshot(data: Dictionary,initial: bool=false) -> Dictionary:
 		DirAccess.remove_absolute(receipt_path)
 	var invoked:=Time.get_ticks_usec()
 	DirAccess.remove_absolute(file_path)
-	return {"ok":ok,"snapshotId":snapshot_id,"ms":Time.get_ticks_msec()-started,"jsonWriteMs":float(json_written-write_started)/1000.0,"storeInvokeMs":float(invoked-json_written)/1000.0,"at":Time.get_unix_time_from_system(),"archived":data.get("archiveCandidates",[]) if ok else []}
+	return {"ok":ok,"snapshotId":snapshot_id,"ms":Time.get_ticks_msec()-started,"jsonWriteMs":float(json_written-write_started)/1000.0,"cognitionBytes":cognition_bytes,"cognitionRecords":cognition_records,"cognitionEncodeMs":cognition_encode_ms,"storeInvokeMs":float(invoked-json_written)/1000.0,"at":Time.get_unix_time_from_system(),"archived":data.get("archiveCandidates",[]) if ok else []}
 
 func prune_archived(ids: Array) -> void:
 	# Snapshot worker only returns candidates after successful SQLite COMMIT.
@@ -189,6 +204,9 @@ func reap(block: bool=false) -> void:
 	last_duration_ms=int(result.ms)
 	last_json_write_ms=float(result.get("jsonWriteMs",0.0))
 	last_store_invoke_ms=float(result.get("storeInvokeMs",0.0))
+	last_cognition_bytes=int(result.get("cognitionBytes",0))
+	last_cognition_records=int(result.get("cognitionRecords",0))
+	last_cognition_encode_ms=float(result.get("cognitionEncodeMs",0.0))
 	if result.ok:
 		if strict_head: fenced_head=int(result.snapshotId)
 		durable_journal=pending_journal
@@ -242,6 +260,9 @@ func flush() -> bool:
 	last_duration_ms=int(result.ms)
 	last_json_write_ms=float(result.get("jsonWriteMs",0.0))
 	last_store_invoke_ms=float(result.get("storeInvokeMs",0.0))
+	last_cognition_bytes=int(result.get("cognitionBytes",0))
+	last_cognition_records=int(result.get("cognitionRecords",0))
+	last_cognition_encode_ms=float(result.get("cognitionEncodeMs",0.0))
 	if result.ok:
 		if strict_head: fenced_head=int(result.snapshotId)
 		durable_journal=journal
@@ -282,6 +303,9 @@ func mutate_population(raw:Dictionary) -> Dictionary:
 	last_duration_ms=int(result.ms)
 	last_json_write_ms=float(result.get("jsonWriteMs",0.0))
 	last_store_invoke_ms=float(result.get("storeInvokeMs",0.0))
+	last_cognition_bytes=int(result.get("cognitionBytes",0))
+	last_cognition_records=int(result.get("cognitionRecords",0))
+	last_cognition_encode_ms=float(result.get("cognitionEncodeMs",0.0))
 	if not result.ok:
 		# A subprocess failure can follow COMMIT; never publish a candidate or
 		# overwrite the possibly committed snapshot. Restart and query receipt.
@@ -328,6 +352,9 @@ func initialize_world(record: Dictionary) -> bool:
 	last_duration_ms=int(result.ms)
 	last_json_write_ms=float(result.get("jsonWriteMs",0.0))
 	last_store_invoke_ms=float(result.get("storeInvokeMs",0.0))
+	last_cognition_bytes=int(result.get("cognitionBytes",0))
+	last_cognition_records=int(result.get("cognitionRecords",0))
+	last_cognition_encode_ms=float(result.get("cognitionEncodeMs",0.0))
 	if not result.ok:
 		failed=true
 		sim.world_ready=false
