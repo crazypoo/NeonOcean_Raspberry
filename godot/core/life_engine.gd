@@ -392,6 +392,8 @@ var events: Array[Dictionary]:
 		_events=value
 
 var event_sequence: int=0
+# Enabled only after durable runtime initialization, not deterministic fixtures or offline catch-up.
+var observe_wall_time:bool=false
 const MAX_EVENTS := 512
 
 # Explicit command entry points; never expose the writable nested row.
@@ -752,6 +754,8 @@ func prepare_event(kind:String,c:Dictionary,label:String,extra:Dictionary={}) ->
 	var event := {"type":kind, "id":c.id, "uuid":c.uuid, "position":c.pos, "text":label, "life_time":clock}
 	event.merge(extra,true)
 	event.sequence=event_sequence+1
+	if observe_wall_time:
+		event.occurred_at=Time.get_unix_time_from_system()
 	return event
 
 func publish_event(sim,event:Dictionary,graph_committed:bool=false) -> void:
