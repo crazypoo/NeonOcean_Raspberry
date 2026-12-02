@@ -733,8 +733,8 @@ func memory_saturation_case() -> void:
 	check(world.cognition.record(extra,"visit",Regions.bounds(0).get_center(),401.0,31),"new resident admitted after cleanup")
 	check(world.cognition.memory_audit(world.creatures,401.0).valid,"post-cleanup owner invariant")
 
-# The real tick path runs inspection under ordinary bottom-drift competition.
-# The opening plan is controlled, not evidence of spontaneous object play.
+# Controlled habitat and initial state, but the real planner chooses the
+# inspection and the real tick path commits it. No injected plan or motion.
 func octopus_inspection_tick_case() -> void:
 	var world=Sim.new()
 	check(world.setup(94,false),"octopus inspection setup")
@@ -764,7 +764,7 @@ func octopus_inspection_tick_case() -> void:
 	animal.protected=true
 	var opening:Vector2=animal.pos
 	var body:float=world.micro_runtime.radius(animal)
-	var center:Vector2=opening+Vector2(24.0+body+4.0+12.0,0)
+	var center:Vector2=opening+Vector2(24.0+body+4.0+9.0,0)
 	world.micro_runtime.enabled=true
 	world.micro_runtime.layout=Habitat.geometry({"id":"octopus_tick","decorations":[{"id":"shell","kind":"shell","x":center.x/1280.0,"y":center.y/720.0,"radius":0.0}]})
 	var candidate:Dictionary=Cog.object_candidate(world.micro_runtime.layout,opening,Vector2.RIGHT,body,world.ecology.habitat.activity_band(spec),0)
@@ -775,15 +775,21 @@ func octopus_inspection_tick_case() -> void:
 		if Cog.decision_due(animal,0,tick):
 			check(tick%15!=0,"inspection admission does not coincide with ordinary MICRO cadence")
 	var uid:String=str(animal.uuid)
-	world.cognition._scene_epoch=world.micro_runtime.scene_epoch()
-	world.cognition._plans[uid]={"position":candidate.position,"kind":"object_inspect","featureId":candidate.featureId,"score":1.0,"until":5.0,"steps":["approach","inspect"],"components":{}}
-	# Starting at 14 ensures the first tick is a competing local MICRO slot.
-	world.decision_tick=14
-	for frame in range(90):
+	world.tick()
+	check(world.cognition.retains_inspection(uid) or world.cognition.stats().objectInspections>0,"formal goal path selects visible nearby inspection")
+	for frame in range(89):
 		world.tick()
 		if world.cognition.stats().objectInspections>0 or world.lifecycle_fault:
 			break
-	check(not world.lifecycle_fault and world.cognition.stats().objectInspections>0,"controlled inspection arrives through actual motion despite ordinary benthic cadence")
+	check(not world.lifecycle_fault and world.cognition.stats().objectInspections>0,"selected inspection arrives through actual motion")
+	# Continue the normal decision and physiology path with no injected plans.
+	for frame in range(180):
+		if world.lifecycle_fault:
+			break
+		world.tick()
+		if frame%30==29:
+			check(world.cognition.memory_audit(world.creatures,world.cognition.clock_for(world)).valid,"continued independent exploration respects memory invariants")
+	check(not world.lifecycle_fault and not world.creatures.is_empty(),"continued exploration remains in actual world")
 	check(world.micro_runtime.layout.features[0].center.is_equal_approx(center),"inspection never changes immutable scene object")
 
 func _initialize() -> void:
