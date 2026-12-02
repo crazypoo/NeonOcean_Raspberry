@@ -87,7 +87,22 @@ class Journal:
         except BaseException:
             self.db.rollback();raise
     def _row(self,txid):
-        return self.db.execute("SELECT digest,body,prepare,prepared,decision,decision_proof FROM intents WHERE id=?",(txid,)).fetchone()
+        if not wire.hex64(txid): raise ValueError("shared transaction ID")
+        row=self.db.execute("SELECT digest,body,prepare,prepared,decision,decision_proof,subject,source,target FROM intents WHERE id=?",(txid,)).fetchone()
+        if row is None: return None
+        value=intent(json.loads(row[1]))
+        if (value["id"]!=txid or digest(value)!=row[0] or canonical(value)!=row[1]
+                or (value["subject"],value["source"],value["target"])!=row[6:9]
+                or self.local not in (value["source"],value["target"])):
+            raise ValueError("shared journal persisted identity mismatch")
+        verify(value,"prepare",row[2],self.pins)
+        if row[3] is not None: verify(value,"prepared",row[3],self.pins)
+        if row[4] is not None:
+            if row[4] not in DECISIONS or (row[4]=="commit" and row[3] is None):
+                raise ValueError("shared journal persisted decision")
+            verify(value,row[4],row[5],self.pins)
+        elif row[5] is not None: raise ValueError("shared journal orphan decision proof")
+        return row[:6]
     def _scope(self,value,local_epoch,local_revision):
         role="source" if self.local==value["source"] else "target" if self.local==value["target"] else None
         if role is None or value[role+"Epoch"]!=local_epoch or value[role+"Revision"]!=local_revision:
@@ -102,7 +117,12 @@ class Journal:
             if old:
                 if old[0]!=mark or old[2]!=signature: raise ValueError("shared transaction ID conflict")
                 return old[4] or ("prepared" if old[3] else "prepare")
-            total,pending=self.db.execute("SELECT COUNT(*),COALESCE(SUM(decision IS NULL OR decision='commit'),0) FROM intents").fetchone()
+            # Verify the bounded persisted set before trusting its capacity
+            # or subject-reservation indexes. A corrupted index or forged
+            # abort must never release an existing reservation.
+            audited=self.audit()
+            total=len(audited)
+            pending=sum(r["state"]!="abort" for r in audited)
             # COMMIT remains reserved until an eventual authoritative apply
             # protocol exists. Never evict or time out ambiguous decisions.
             if total>=MAX_ROWS or pending>=MAX_UNRESOLVED: raise ValueError("shared transaction capacity")
@@ -141,14 +161,6 @@ class Journal:
         row=self._row(txid)
         if row is None: return None
         value=intent(json.loads(row[1]))
-        if value["id"]!=txid or digest(value)!=row[0] or self.local not in (value["source"],value["target"]):
-            raise ValueError("shared evidence identity")
-        verify(value,"prepare",row[2],self.pins)
-        if row[3] is not None: verify(value,"prepared",row[3],self.pins)
-        if row[4] is not None:
-            if row[4]=="commit" and row[3] is None: raise ValueError("shared missing receipt")
-            verify(value,row[4],row[5],self.pins)
-        elif row[5] is not None: raise ValueError("shared orphan decision proof")
         return {"intent":value,"prepare":row[2],"prepared":row[3],"decision":row[4],"decisionProof":row[5]}
 
     def reconcile(self,peer,packet):
@@ -185,18 +197,20 @@ class Journal:
     def unresolved(self):
         # COMMIT is never reported as applied. Only a signed abort resolves
         # this journal's reserved intent, not an engine reservation.
-        return [{"id":r[0],"digest":r[1],"state":r[2] or ("prepared" if r[3] else "prepare"),
-                 "applied":False} for r in self.db.execute("SELECT id,digest,decision,prepared FROM intents WHERE decision IS NULL OR decision='commit' ORDER BY id LIMIT ?",(MAX_UNRESOLVED,))]
+        return [r for r in self.audit() if r["state"]!="abort"]
     def audit(self):
-        result=[]
-        for txid,body,prepare,prepared,decision,proof,mark in self.db.execute("SELECT id,body,prepare,prepared,decision,decision_proof,digest FROM intents ORDER BY id LIMIT ?",(MAX_ROWS+1,)):
-            value=intent(json.loads(body))
-            if txid!=value["id"] or mark!=digest(value): raise ValueError("shared journal digest mismatch")
-            verify(value,"prepare",prepare,self.pins)
-            if prepared: verify(value,"prepared",prepared,self.pins)
-            if decision:
-                if decision=="commit" and not prepared: raise ValueError("shared journal missing receipt")
-                verify(value,decision,proof,self.pins)
-            result.append({"id":txid,"digest":mark,"state":decision or ("prepared" if prepared else "prepare"),"applied":False})
-        if len(result)>MAX_ROWS: raise ValueError("shared journal capacity")
+        ids=self.db.execute("SELECT id FROM intents ORDER BY id LIMIT ?",(MAX_ROWS+1,)).fetchall()
+        if len(ids)>MAX_ROWS: raise ValueError("shared journal capacity")
+        result=[];reserved=set()
+        for (txid,) in ids:
+            row=self._row(txid)
+            if row is None: raise ValueError("shared journal missing row")
+            value=intent(json.loads(row[1]))
+            state=row[4] or ("prepared" if row[3] is not None else "prepare")
+            if state!="abort":
+                subject=(value["source"],value["subject"])
+                if subject in reserved: raise ValueError("shared duplicate subject reservation")
+                reserved.add(subject)
+                if len(reserved)>MAX_UNRESOLVED: raise ValueError("shared journal pending capacity")
+            result.append({"id":txid,"digest":row[0],"state":state,"applied":False})
         return result
