@@ -31,6 +31,38 @@ func _initialize() -> void:
 	check(thumb!=null and thumb.get_width()==192 and thumb.get_height()==108,"worker thumbnail")
 	var stored:Variant=JSON.parse_string(FileAccess.get_file_as_string(path.path_join("metadata.json")))
 	check(stored is Dictionary and stored.get("entryId")==id and stored.get("cameraTargetUUID")=="fixture" and stored.get("scope",{}).get("worldEpoch")==2 and stored.get("lifeClock")==20.0,"frame association")
+	var scope:Dictionary=meta.scope
+	var later:Dictionary=meta.duplicate(true)
+	later.capturedAt=200.0
+	later.directorEventKind="creature.life.birth"
+	check(Album.write_entry(root,Image.create(128,72,false,Image.FORMAT_RGB8),later)=="saved","second still")
+	var foreign:Dictionary=meta.duplicate(true)
+	foreign.scope={"worldId":"legacy","worldEpoch":3}
+	check(Album.write_entry(root,Image.create(128,72,false,Image.FORMAT_RGB8),foreign)=="saved","foreign scope fixture")
+	var pending_name:String="pending-"+"f".repeat(32)
+	DirAccess.make_dir_absolute(root.path_join(pending_name))
+	var reader:=Thread.new()
+	var reader_error:Error=reader.start(Album.read_page.bind(root,scope,0))
+	check(reader_error==OK,"album browser worker")
+	if reader_error!=OK:
+		quit(1)
+		return
+	var first:Dictionary=reader.wait_to_finish()
+	check(first.get("status")=="ready" and first.get("total")==2 and first.get("item",{}).get("capturedAt")==200.0,"scope and descending capture order")
+	check(first.get("item",{}).get("eventKind")=="creature.life.birth" and not first.get("item",{}).has("cameraTargetUUID"),"safe director context")
+	check(first.get("image") is Image,"worker returns detached image")
+	var second:Dictionary=Album.read_page(root,scope,1)
+	check(second.get("item",{}).get("id")==id,"second chronological page")
+	check(Album.read_page(root,{"worldId":"other","worldEpoch":2},0).get("total")==0,"other world unavailable")
+	check(Album.read_page(root,scope,-1).get("status")=="invalid","invalid page")
+	var broken:=FileAccess.open(path.path_join("thumb.jpg"),FileAccess.WRITE)
+	if broken!=null:
+		broken.store_buffer(PackedByteArray([1,2,3]))
+		broken.close()
+	check(Album.read_page(root,scope,1).get("status")=="thumbnail_unavailable","corrupt thumbnail keeps metadata")
+	for name in dir.get_directories():
+		if name!=id:
+			Album.discard(root.path_join(name))
 	for i in range(Album.MAX_ENTRIES-1):
 		var name:String="%032x" % (i+1)
 		DirAccess.make_dir_absolute(root.path_join(name))
