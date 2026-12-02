@@ -329,6 +329,34 @@ func individual_decision_case() -> void:
 		var retained:Dictionary=world.cognition.goal(world,b,30,30)
 		check(not retained.is_empty() and retained.get("retained",false) and float(retained.components.finalUtility)!=-999.0,"retained trace detached from caller mutation")
 
+# Matched replay of the bounded planner and additive scoring, with explicit
+# logical clock. Production wall-clock fallback remains unchanged.
+func matched_utility_replay_case() -> void:
+	var original=Cog.new()
+	var restored=Cog.new()
+	var resident:Dictionary={"uuid":"matched_replay","stage":"adult","spec":{"id":"orca","shape":"orca"}}
+	var p:Vector2=Vector2(500,300)
+	var region:int=Regions.cell(p)
+	check(original.record(resident,"danger",p,1.0,1),"matched danger opening")
+	check(original.record(resident,"food",p,1.0,1),"matched food opening")
+	var opening:Dictionary=original.snapshot([resident])
+	check(restored.restore(opening,[resident],1.0,1),"matched memory restore")
+	var fixed:Callable=func() -> int:
+		return 100
+	for step in range(2,12):
+		var now:float=float(step*3)
+		var distance:float=12.0+float(step)
+		var left:Dictionary=Planner.inspect_plan(distance,Planner.MAX_NODES,Planner.DEFAULT_BUDGET_USEC,fixed)
+		var right:Dictionary=Planner.inspect_plan(distance,Planner.MAX_NODES,Planner.DEFAULT_BUDGET_USEC,fixed)
+		check(not left.is_empty() and left==right,"matched bounded symbolic plan")
+		if left.is_empty() or right.is_empty():
+			return
+		var trace_a:Dictionary=original.exploration_components(resident.uuid,resident,region,now,float(left.cost))
+		var trace_b:Dictionary=restored.exploration_components(resident.uuid,resident,region,now,float(right.cost))
+		check(trace_a==trace_b,"matched exact utility components at step "+str(step))
+		check(original.record(resident,"visit",p,now,step)==restored.record(resident,"visit",p,now,step),"matched memory reinforcement")
+		check(original.snapshot([resident])==restored.snapshot([resident]),"matched memory state")
+
 func _initialize() -> void:
 	OS.unset_environment("NEONOCEAN_COGNITION")
 	var cognition=Cog.new()
@@ -589,6 +617,7 @@ func _initialize() -> void:
 	guard_priority_case()
 	group_defense_case()
 	individual_decision_case()
+	matched_utility_replay_case()
 	OS.set_environment("NEONOCEAN_COGNITION","0")
 	check(not cognition.enabled() and not cognition.record(adult,"food",point,50.0,50),"explicit diagnostic opt-out")
 	OS.unset_environment("NEONOCEAN_COGNITION")
