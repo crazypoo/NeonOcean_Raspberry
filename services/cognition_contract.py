@@ -4,7 +4,8 @@ import re
 import struct
 
 MAX_TICK=9007199254740990
-KINDS=frozenset(("visit","food","danger","team","observed"))
+TECHNIQUES=frozenset(f"orca_{prey}_{role}" for prey in ("fish","mammal","shark") for role in ("attack","drive","intercept"))
+KINDS=frozenset(("visit","food","danger","team","observed")) | TECHNIQUES
 ORCA_MODELS=frozenset(("unspecified","north_pacific_resident","north_pacific_transient","north_pacific_offshore"))
 HEX=re.compile(r"[0-9a-f]{16}\Z")
 TICK=re.compile(r"(?:0|[1-9][0-9]{0,15})\Z")
@@ -48,7 +49,7 @@ def validate(section,world,ecology):
         if not number(capture,0,1e12) or abs(capture-now)>max(1e-14,abs(now)*1e-14):
             raise ValueError("cognition capture clock")
         now=capture
-    live={c.get("uuid") for c in world["creatures"] if isinstance(c,dict) and isinstance(c.get("uuid"),str)}
+    live={c["uuid"]:c for c in world["creatures"] if isinstance(c,dict) and isinstance(c.get("uuid"),str)}
     region_runtime=world.get("regionRuntime",{})
     max_tick=region_runtime.get("tick",0) if isinstance(region_runtime,dict) else None
     if not number(max_tick,0,MAX_TICK) or int(max_tick)!=max_tick:
@@ -62,6 +63,8 @@ def validate(section,world,ecology):
             kind,region,count=row["kind"],row["region"],row["count"]
             if not isinstance(kind,str) or kind not in KINDS or not number(region,0,23) or int(region)!=region or key!=f"{kind}:{int(region)}":
                 raise ValueError("cognition record identity")
+            if kind in TECHNIQUES and live[uid].get("spec",{}).get("id")!="orca":
+                raise ValueError("cognition technique owner")
             if not number(count,1,255) or int(count)!=count:
                 raise ValueError("cognition record count")
             at,strength,tick=row["at"],row["strength"],row["tick"]
