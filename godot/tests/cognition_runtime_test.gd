@@ -279,6 +279,56 @@ func group_defense_case() -> void:
 	combat.resolve(world,live,world.ecology)
 	check(combat.defenses==1 and float(attacker.health)<before and not world.ecology.hunt_targets.has(attacker.uuid),"local group defense resolves through actual combat owner")
 
+# Controlled live decision path with identical conditions but distinct
+# individual histories. It does not assert an uncontrolled long-term result.
+func individual_decision_case() -> void:
+	var world=Sim.new()
+	check(world.setup(42,false),"individual decision setup")
+	world.life.set_mode("pet")
+	world.world_ready=true
+	var spec:Dictionary=world.population_definitions()["neon_fish"]
+	var opening:Vector2=Vector2(480,360)
+	var a:Dictionary=world._spawn_individual(spec,opening,1.0)
+	var b:Dictionary=world._spawn_individual(spec,opening,1.0)
+	check(not a.is_empty() and not b.is_empty(),"individual decision founders")
+	if a.is_empty() or b.is_empty():
+		return
+	for c in [a,b]:
+		c.pos=opening
+		c.health=100.0
+		c.energy=100.0
+		c.stress=0.0
+		c.satiety=100.0
+		c.action="cruise"
+		c.resting=false
+		c.environment_risk=false
+		c.air_risk=false
+		c.stage="adult"
+	world.micro_runtime.enabled=true
+	world.micro_runtime.layout=Habitat.geometry({"id":"individual_fixture","decorations":[]})
+	world.ecology.environment_enabled=true
+	world.ecology.oxygen=100.0
+	world.elapsed=20.0
+	world.decision_tick=30
+	# Reinforce one local danger memory until it outweighs even the maximum
+	# individual curiosity. The other resident has no danger receipt.
+	for i in range(7):
+		check(world.cognition.record(a,"danger",opening,float(i*3),i+1),"individual danger receipt")
+	world.micro_runtime.begin_tick(world)
+	world.cognition.begin_tick(world)
+	var band:Vector2=world.ecology.habitat.activity_band(spec)
+	check(opening.y>=band.x and opening.y<=band.y,"fixture activity band")
+	var first:Dictionary=world.cognition.goal(world,a,0,30)
+	var second:Dictionary=world.cognition.goal(world,b,30,30)
+	check(first.is_empty() and not second.is_empty(),"different individual experience changes actual local decision")
+	if not second.is_empty():
+		var trace:Dictionary=second.components
+		var total:float=float(trace.noveltyTerm)+float(trace.riskTerm)+float(trace.foodTerm)+float(trace.observedTerm)+float(trace.habitTerm)+float(trace.pathTerm)+float(trace.bonusTerm)-float(trace.energyCost)
+		check(is_equal_approx(total,float(second.score)),"trace accounts for every selected utility term")
+		trace.finalUtility=-999.0
+		var retained:Dictionary=world.cognition.goal(world,b,30,30)
+		check(not retained.is_empty() and retained.get("retained",false) and float(retained.components.finalUtility)!=-999.0,"retained trace detached from caller mutation")
+
 func _initialize() -> void:
 	OS.unset_environment("NEONOCEAN_COGNITION")
 	var cognition=Cog.new()
@@ -538,6 +588,7 @@ func _initialize() -> void:
 	memory_cleanup_case()
 	guard_priority_case()
 	group_defense_case()
+	individual_decision_case()
 	OS.set_environment("NEONOCEAN_COGNITION","0")
 	check(not cognition.enabled() and not cognition.record(adult,"food",point,50.0,50),"explicit diagnostic opt-out")
 	OS.unset_environment("NEONOCEAN_COGNITION")
