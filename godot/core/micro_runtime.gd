@@ -1,6 +1,8 @@
 extends RefCounted
 ## Development default-on microhabitat decisions; native transactions remain authoritative.
 const Micro = preload("res://core/microhabitat_v1.gd")
+const Objects=preload("res://core/cognition_objects.gd")
+var objects=Objects.new()
 const Sense = preload("res://core/micro_perception.gd")
 const Decisions = preload("res://core/micro_decisions.gd")
 const Regions = preload("res://core/region_index.gd")
@@ -35,6 +37,7 @@ var transport_receipt: Dictionary = {}
 func clear() -> void:
 	enabled=false
 	layout={}
+	objects.clear()
 	_scene_key=""
 	_epoch+=1
 	_field.clear()
@@ -63,6 +66,7 @@ func configure(scenes) -> void:
 	if next_layout.is_empty():
 		return
 	layout=next_layout
+	objects.configure(layout)
 	_scene_key=key
 	_background=Color(str(scenes.active.get("visual",{}).get("background","#02070c")))
 	enabled=true
@@ -75,6 +79,7 @@ func begin_tick(sim) -> void:
 	if not enabled:
 		return
 	_tick=int(sim.decision_tick)
+	objects.begin_tick(sim.creatures,_tick,sim.life.mode!="view" and sim.ecology.environment_enabled and sim.cognition.enabled())
 	_seed=int(sim.rng.seed)
 	_pair_remaining=PAIR_BUDGET
 	_goal_count=0
