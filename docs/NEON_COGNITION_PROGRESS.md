@@ -60,8 +60,8 @@ Totals: 25 V, 38 I, 16 P, 1 O; weighted implementation index 88.75% (71/80).
 | COGNITION-052 | I | Safety-gated curiosity utility. |
 | COGNITION-053 | V | Habituation decreases novelty fixture. |
 | COGNITION-054 | I | MICRO clearance and habitat bounds. |
-| COGNITION-055 | P | Octopus approach-and-inspect implemented, no physical object manipulation. |
-| COGNITION-056 | P | Voluntary reciprocal calf movement and commit receipts added; live mutual play unverified. |
+| COGNITION-055 | P | Fixed-feature inspection now preserves feature identity through retained intent and arrival, rechecks stand-off geometry and rejects removed features (67ddae4, ae0f1ae); physical object manipulation remains absent. |
+| COGNITION-056 | P | Reciprocal same-tick canonical position verification and both-member reinforcement preflight prevent one-sided duplicate learning; controlled two-resident receipt fixture authored (0698163, 99e7e52). Spontaneous full-tick mutual play and execution remain unverified. |
 | COGNITION-057 | I | Rest/air/energy and threat priority fences. |
 | COGNITION-058 | V | Familiar-region habit and danger weighting fixture. |
 | COGNITION-059 | V | Decay and expiry regression. |
@@ -79,7 +79,7 @@ Totals: 25 V, 38 I, 16 P, 1 O; weighted implementation index 88.75% (71/80).
 | COGNITION-071 | I | Per-boundary shared immutable opening snapshot, SHA-256 and matching run settings, committed behavior counters in comparison reports (54990d0, 47fd983, 5d17833, bc80347). Actual paired runs and statistical interpretation pending; not deterministic replay. |
 | COGNITION-072 | P | Role-level fixtures; actual orca capture scenario missing. |
 | COGNITION-073 | P | Controlled actual perception and accepted food receipt fixture authored (ae07522); naturally occurring feeding and offspring learning over live ticks remain unverified. |
-| COGNITION-074 | P | Independent profile and inspection fixture; sustained behavior scenario missing. |
+| COGNITION-074 | P | Independent profile, fixed-feature identity and stand-off regression authored (67ddae4, ae0f1ae); sustained full-tick octopus behavior and execution remain pending. |
 | COGNITION-075 | P | Added read-only memory count/ownership audit, orphan/expiry/per-resident sampling in full-tick regional runner and scheduled cleanup fixture (6affaf1, e4ded51, 50271ea); actual sustained memory and hardware pressure results pending. |
 | COGNITION-076 | I | Node exhaustion fixture plus injected advancing-clock timeout and zero-budget regression (59f507f); new Godot/Native execution pending. |
 | COGNITION-077 | P | Hidden-margin air emergency and persistent refuge bypass motion deferral; actual first-tick respiratory cancellation regression authored (f1e53b6, 3153e2c); execution, predator/escape and refuge scenarios pending. |
@@ -106,3 +106,5 @@ Batch 14: current MICRO visual confidence returns a bounded value or unavailable
 Batch 15: baseline and advanced regional diagnostics use the exact same opening snapshot bytes per boundary, refuse stale evidence directories, compare snapshot SHA-256 and run settings, and report actual committed cognition counters. This removes opening UUID differences but not later UUID creation or wall-clock search timing differences. Exact additive discretionary utility terms are now exposed in selected and retained plans; retained trace is detached from caller mutation. A controlled two-resident real goal-path fixture is authored for different danger experience under identical vital conditions. No full deterministic replay, paired run result, Godot/Native PASS, or hardware release gate claimed. Current 80-founder/100-runtime limits unchanged; diagnostic trace allocation and performance still require profiling.
 
 Batch 16: matched logical-clock planner and exact memory/utility trace fixture extends deterministic local replay without disabling the production deadline. Opt-in persistence metrics measure a detached wire envelope, not actual SQLite IO amplification, and do not change the authoritative format. Local release switch rejects a non-exact head or an absent/rejecting destination cognition validator before switching; this is Python wire validation only, not an actual target renderer or signed OTA rollback certificate. Added exact SQLite delta reconstruction/corrupted patch regression, not a physical power-loss experiment. No new executed tests or hardware acceptance. All capacity and previous release blockers remain.
+
+Batch 17: reciprocal play preflights both memory writes and combined new-owner capacity, checks same tick and exact final canonical positions, and rejects asymmetric duplicate reinforcement before either side is modified. Controlled two-resident receipt test uses supplied movement, not spontaneous full-tick play. Fixed rock/shell inspection preserves selected feature ID through retained plans and commit and rechecks stand-off geometry. Physical manipulation and sustained behavior remain open; no intentional teaching implementation in this batch. No new runtime PASS, no task promotion, weighted index remains 88.75%. Prior capacity and release blockers remain.
