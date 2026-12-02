@@ -150,6 +150,8 @@ func resolve(sim,live:Dictionary,eco) -> void:
 		if defender.pos.distance_squared_to(attacker.pos)>reach*reach:
 			continue
 		var damage:=clampf(12.0*power(defender)/maxf(0.2,power(attacker))*[0.0,0.65,1.0,1.3][intensity],4.0,22.0)
+		var defeated_target:String=str(eco.hunt_targets.get(attacker.uuid,""))
+		var health_before:float=float(attacker.health)
 		Health.injury(attacker,"combat",damage,0.0 if sim.life.natural_death and not attacker.protected else 1.0,sim.vitals_kernel)
 		Vitals.adjust(attacker,Vitals.STRESS,12.0,sim.vitals_kernel)
 		Vitals.adjust(defender,Vitals.ENERGY,-5.0,sim.vitals_kernel)
@@ -158,6 +160,8 @@ func resolve(sim,live:Dictionary,eco) -> void:
 		eco.hunt_targets.erase(attacker.uuid)
 		eco.pack_targets.erase(attacker.uuid)
 		eco.hunt_cooldown[attacker.uuid]=eco.clock+10.0
+		if not sim.lifecycle_fault and sim.micro_runtime.enabled:
+			sim.cognition.record_defeated_hunt(attacker,defeated_target,health_before,sim.cognition.clock_for(sim),sim.decision_tick)
 		goals.erase(uid)
 		defenses+=1
 		if g.action=="intervene":
