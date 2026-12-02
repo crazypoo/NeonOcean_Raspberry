@@ -425,6 +425,49 @@ func reciprocal_play_case() -> void:
 	world.cognition.finish_play(world)
 	check(world.cognition.snapshot(world.creatures)==before,"mismatched final canonical position rejects both receipts")
 
+# Explicit guidance is optional; it must not fabricate a food observation.
+func parent_guidance_case() -> void:
+	var world=Sim.new()
+	check(world.setup(42,false),"parent guidance setup")
+	var spec:Dictionary=world.population_definitions()["orca"]
+	var parent:Dictionary=world._spawn_individual(spec,Vector2(600,300),1.0)
+	var child:Dictionary=world._spawn_individual(spec,Vector2(650,300),1.0)
+	check(not parent.is_empty() and not child.is_empty(),"guidance founders")
+	if parent.is_empty() or child.is_empty():
+		return
+	parent.stage="adult"
+	parent.health=95.0
+	parent.energy=90.0
+	parent.stress=5.0
+	parent.personality.parental_care=0.9
+	parent.vel=Vector2.RIGHT
+	child.stage="juvenile"
+	child.health=95.0
+	child.energy=90.0
+	child.action="follow"
+	child.parents=[parent.uuid]
+	world.micro_runtime.enabled=true
+	world.micro_runtime.layout=Habitat.geometry({"id":"guide_fixture","decorations":[]})
+	world.micro_runtime._background=Color.WHITE
+	world.ecology.light=1.0
+	world.elapsed=3.0
+	world.decision_tick=30
+	world.micro_runtime.begin_tick(world)
+	world.cognition.begin_tick(world)
+	check(Cog.guidance_ready(parent,child),"eligible parent and nearby offspring")
+	check(world.cognition.guidance_candidate(world,parent,Vector2(0,720),2.0,0,30).is_empty(),"no fabricated feeding region")
+	check(world.cognition.record(parent,"food",Vector2(660,300),3.0,30),"prior feeding region receipt")
+	var candidate:Dictionary=world.cognition.guidance_candidate(world,parent,Vector2(0,720),2.0,0,30)
+	check(candidate.get("kind")=="parent_guide" and candidate.get("peer")==child.uuid,"parent chooses local guidance toward remembered food")
+	if not candidate.is_empty():
+		check(Vector2(candidate.position).x>float(parent.pos.x),"guidance progresses toward remembered region")
+	check(world.cognition.stats().parentObservations==0 and world.cognition.strength(child.uuid,"observed",Regions.cell(child.pos),3.0)==0.0,"guidance alone cannot teach food knowledge")
+	child.air_risk=true
+	check(not Cog.guidance_ready(parent,child),"urgent learner cannot join guidance")
+	child.air_risk=false
+	child.parents=[]
+	check(not Cog.guidance_ready(parent,child),"unrelated resident cannot be guided as offspring")
+
 func _initialize() -> void:
 	OS.unset_environment("NEONOCEAN_COGNITION")
 	var cognition=Cog.new()
@@ -691,6 +734,7 @@ func _initialize() -> void:
 	individual_decision_case()
 	matched_utility_replay_case()
 	reciprocal_play_case()
+	parent_guidance_case()
 	OS.set_environment("NEONOCEAN_COGNITION","0")
 	check(not cognition.enabled() and not cognition.record(adult,"food",point,50.0,50),"explicit diagnostic opt-out")
 	OS.unset_environment("NEONOCEAN_COGNITION")
