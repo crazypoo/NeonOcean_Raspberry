@@ -603,6 +603,11 @@ func goal(sim,c:Dictionary,index:int,tick:int,social_only:bool=false) -> Diction
 	if _plans.has(uid):
 		var retained:Dictionary=_plans[uid]
 		if social_only and retained.get("kind","explore")!="parent_guide":
+			# Reconsider at the adult's ordinary decision window rather than
+			# letting an unrelated retained exploration mask social choices.
+			if decision_due(c,index,tick) and retained.get("kind","explore")=="explore":
+				interrupt(uid)
+				return choose_discretionary(sim,c,index,tick,social_only,band,radius,p,peer_option)
 			return {}
 		var dest:Vector2=retained.position
 		if float(retained.until)>=_clock and dest.y>=band.x and dest.y<=band.y and Micro.reachable(sim.micro_runtime.layout,p,dest,radius):
@@ -631,8 +636,13 @@ func goal(sim,c:Dictionary,index:int,tick:int,social_only:bool=false) -> Diction
 				return {}
 			return {"position":dest,"kind":retained.get("kind","explore"),"score":retained.score,"components":retained.get("components",{}).duplicate(true),"featureId":retained.get("featureId",""),"peer":retained.get("peer",""),"foodRegion":retained.get("foodRegion",-1),"retained":true}
 		_plans.erase(uid)
+	return choose_discretionary(sim,c,index,tick,social_only,band,radius,p,peer_option)
+
+# Budget already charged by goal(); re-evaluation never refreshes it.
+func choose_discretionary(sim,c:Dictionary,index:int,tick:int,social_only:bool,band:Vector2,radius:float,p:Vector2,peer_option:Dictionary) -> Dictionary:
 	if not decision_due(c,index,tick) or _plans.size()>=MAX_DECISIONS:
 		return {}
+	var uid:String=str(c.uuid)
 	var profile:Dictionary=Profiles.for_spec(c.spec)
 	if not bool(profile.exploration):
 		return {}
@@ -660,6 +670,10 @@ func goal(sim,c:Dictionary,index:int,tick:int,social_only:bool=false) -> Diction
 		if not guide.is_empty():
 			candidates.append(guide)
 	for candidate in candidates:
+		# Under routine migration only social alternatives compete. A generic
+		# candidate must not win and then discard an otherwise valid guide.
+		if social_only and candidate.kind not in ["peer_play","parent_guide"]:
+			continue
 		var point:Vector2=candidate.position
 		if point.y<band.x or point.y>band.y or not Micro.in_world(point) or not Micro.reachable(sim.micro_runtime.layout,p,point,radius):
 			continue
@@ -688,7 +702,7 @@ func goal(sim,c:Dictionary,index:int,tick:int,social_only:bool=false) -> Diction
 		return {}
 	if best.kind=="peer_play":
 		return best
-	_plans[uid]={"position":best.position,"kind":best.kind,"featureId":best.get("featureId",""),"peer":best.get("peer",""),"foodRegion":best.get("foodRegion",-1),"score":best.score,"until":_clock+clampf(p.distance_to(Vector2(best.position))/12.0,1.0,5.0),"steps":best.steps,"components":best.components.duplicate(true)}
+	_plans[uid]={"position":best.position,"kind":best.kind,"featureId":best.get("featureId",""),"peer":best.get("peer",""),"foodRegion":best.get("foodRegion",-1),"score":best.score,"until":_clock+clampf(p.distance_to(Vector2(best.position))/12.0,1.0,5.0),"turnUntilTick":tick+12,"steps":best.steps,"components":best.components.duplicate(true)}
 	return best
 
 func interrupt(uid:String) -> void:
@@ -714,7 +728,15 @@ func publish_intent(c:Dictionary,selected:Dictionary,opening:Vector2,closing:Vec
 		interrupt(uid)
 		return false
 	var dest:Vector2=plan.position
-	if not opening.is_finite() or not closing.is_finite() or opening.distance_to(dest)-closing.distance_to(dest)<=0.001:
+	if not opening.is_finite() or not closing.is_finite():
+		interrupt(uid)
+		return false
+	if opening.distance_to(dest)-closing.distance_to(dest)<=0.001:
+		# A guide may need to turn against its previous velocity. Allow a
+		# short bounded settling interval; never publish motion or learning
+		# evidence on a stalled/away frame. Existing safety fences still win.
+		if plan.get("kind")=="parent_guide" and tick<=int(plan.get("turnUntilTick",-1)) and opening.distance_to(closing)<=4.0:
+			return false
 		interrupt(uid)
 		return false
 	if closing.distance_to(dest)>5.0:
