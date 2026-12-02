@@ -979,6 +979,14 @@ func _draw() -> void:
 	for d in decoration_cache:
 		if int(d.z)<=0:
 			_draw_decoration(d)
+	# Loose interaction props are detached from immutable decorations.
+	if scenes.preview.is_empty():
+		var props:Array=render_world.get("cognitionObjects",[]) if async_sim else sim.micro_runtime.objects.projection()
+		for prop in props:
+			var pos:Vector2=prop.position
+			if observation.visible(pos,8.0):
+				draw_circle(pos,4.0,Color("#D9BD99"))
+				draw_arc(pos,4.0,0.0,PI,8,Color("#FFF0D0"),1.0,true)
 	# Mineral structure is independent of living creature sprites and persists
 	# after a coral colony dies. The render mesh is bounded to 48 cells.
 	if scenes.preview.is_empty():
