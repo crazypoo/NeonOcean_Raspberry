@@ -60,11 +60,29 @@ def project(db,data,snapshot_id,uid,record):
             "ageAtDeath":number(row.get("age_at_death")),
             "arrivedFromWorld":bool(row.get("migration_from")),"departedToWorld":bool(row.get("migration_to")),
             "current":current,"events":events,"retainedTotal":total,"historyComplete":False}
+    migration=migration_history(db,snapshot_id,uid,clock)
+    if migration is not None:
+        result["migrationHistory"]=migration
     learning=learning_summary(data,uid)
     if learning is not None:
         result["learning"]=learning
     return result
 
+
+def migration_history(db,sid,uid,clock):
+    # Only committed ownership transactions from this database; do not read
+    # other worlds, raw coordinates, or reconstruct an unrecorded journey.
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='observe_migration_history'").fetchone():
+        return None
+    rows=db.execute("SELECT snapshot_id,direction,recorded_at,life_clock,reason FROM observe_migration_history WHERE uid=? AND snapshot_id<=? ORDER BY snapshot_id DESC LIMIT 12",(uid,sid)).fetchall()
+    items=[]
+    for snapshot,direction,stamp,at,reason in rows:
+        if not 0<snapshot<2**53 or direction not in ("arrival","departure") or reason not in ("manual","seasonal") or number(stamp,0,253402300799) is None:
+            return None
+        if at is not None and number(at,0,clock) is None:
+            return None
+        items.append({"snapshotId":snapshot,"direction":direction,"recordedAt":stamp,"lifeTime":at,"reason":reason})
+    return {"scope":"committed_local_ownership_transfers","complete":False,"items":items}
 
 def learning_summary(data,uid):
     # The canonical cognition owner stores bounded, world-local memory.
