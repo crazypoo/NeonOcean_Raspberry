@@ -224,7 +224,7 @@ class Device(Scenes):
                 # Existing authenticated query and world epoch fence; no
                 # extra command or role. Do not mix cached data with a newer
                 # outbox branch, especially after restore/rollback.
-                from .observe_archive import project
+                from .observe_archive import project,retained_growth
                 store=WorldStore(self.root,readonly=True)
                 try:
                     store.db.execute("BEGIN")
@@ -232,6 +232,9 @@ class Device(Scenes):
                     if pinned and pinned["snapshotId"]==pinned["headSnapshotId"]==result["snapshotId"] and not pinned.get("recovered"):
                         archive=project(store.db,data,result["snapshotId"],uid,record)
                         if archive is not None:
+                            growth=retained_growth(store,pinned,uid)
+                            if growth is not None:
+                                archive["growthHistory"]=growth
                             record=dict(record,observeV1=archive)
                 finally:
                     store.close()

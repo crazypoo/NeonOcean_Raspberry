@@ -2,7 +2,7 @@ import copy
 import sqlite3
 import unittest
 from services.background_events import create,append
-from services.observe_archive import project, history_page, validate_history
+from services.observe_archive import project, history_page, validate_history, growth_sample, learning_summary
 
 UID="12345678-1234-4234-8234-123456789abc"
 OTHER="12345678-1234-4234-8234-123456789abd"
@@ -88,3 +88,32 @@ class ObserveArchiveTests(unittest.TestCase):
         for patch in ({"offset":1},{"limit":13},{"limit":True},{"kind":"creature.eco.strike"},{"worldEpoch":3},{"worldEpoch":True},{"snapshotId":True},{"uuid":"../world.sqlite3"},{"raw":True}):
             with self.subTest(patch=patch):
                 with self.assertRaises(ValueError): validate_history(dict(cmd,**patch),scope)
+
+    def test_growth_samples_preserve_actual_clocks_and_values(self):
+        before=copy.deepcopy(self.data)
+        sample=growth_sample(self.data,7,1700000000,UID)
+        self.assertEqual(sample,{"snapshotId":7,"savedAt":1700000000,"lifeClock":100,"ageSeconds":50,"stage":"juvenile","healthIndex":80,"growthFactor":.7})
+        self.assertIsNone(growth_sample(self.data,7,1700000000,OTHER))
+        self.assertEqual(self.data,before)
+        self.c["age_seconds"]=float("nan")
+        self.assertIsNone(growth_sample(self.data,7,1700000000,UID))
+    def test_actual_cognition_summary_no_private_regions_or_strength(self):
+        self.c["spec"]={"id":"neon_fish"}
+        self.data["world"].update(elapsed=100,regionRuntime={"tick":10})
+        self.data["ecology"]={"clock":100}
+        self.data["cognition"]={"version":1,"rows":{UID:{
+            "visit:1":{"kind":"visit","region":1,"at":30,"tick":2,"count":3,"strength":.4},
+            "visit:2":{"kind":"visit","region":2,"at":40,"tick":3,"count":5,"strength":.5},
+            "food:1":{"kind":"food","region":1,"at":50,"tick":4,"count":2,"strength":.6}}}}
+        old=copy.deepcopy(self.data)
+        out=self.read()["learning"]
+        self.assertEqual(out,{"scope":"retained_world_local_memory","complete":False,"items":[{"kind":"food","retainedCount":2},{"kind":"visit","retainedCount":8}]})
+        self.assertEqual(old,self.data)
+        self.data["cognition"]["rows"][UID]["food:1"]["count"]=256
+        self.assertIsNone(learning_summary(self.data,UID))
+    def test_future_event_excluded_from_archive_count(self):
+        self.event("creature.life.birth",UID,1,101)
+        self.event("creature.life.milestone",UID,2,90)
+        out=self.read()
+        self.assertEqual(out["retainedTotal"],1)
+        self.assertEqual(len(out["events"]),1)

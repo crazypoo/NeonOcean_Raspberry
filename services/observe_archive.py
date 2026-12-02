@@ -46,8 +46,8 @@ def project(db,data,snapshot_id,uid,record):
     present=db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='background_event_outbox'").fetchone()
     if not present: return None
     slots=",".join("?" for _ in KINDS)
-    where="snapshot_id<=? AND lower(creature)=? AND kind IN ("+slots+")"
-    params=(snapshot_id,uid.lower(),*KINDS)
+    where="snapshot_id<=? AND lower(creature)=? AND life_time>=0 AND life_time<=? AND kind IN ("+slots+")"
+    params=(snapshot_id,uid.lower(),clock,*KINDS)
     total=db.execute("SELECT COUNT(*) FROM background_event_outbox WHERE "+where,params).fetchone()[0]
     rows=db.execute("SELECT event_key,kind,creature,sequence,life_time FROM background_event_outbox WHERE "+where+" ORDER BY id DESC LIMIT ?",(*params,LIMIT)).fetchall()
     events=[]
@@ -55,11 +55,101 @@ def project(db,data,snapshot_id,uid,record):
         if identity(kind,subject,sequence,at) is None or number(at) is None or at>clock:
             continue
         events.append({"kind":kind,"sequence":sequence,"lifeTime":at})
-    return {"version":1,"scope":"retained_committed_simulation","lifeClock":clock,
+    result={"version":1,"scope":"retained_committed_simulation","lifeClock":clock,
             "state":state,"bornAt":born,"deathAt":dead,"removedAt":removed,
             "ageAtDeath":number(row.get("age_at_death")),
             "arrivedFromWorld":bool(row.get("migration_from")),"departedToWorld":bool(row.get("migration_to")),
             "current":current,"events":events,"retainedTotal":total,"historyComplete":False}
+    learning=learning_summary(data,uid)
+    if learning is not None:
+        result["learning"]=learning
+    return result
+
+
+def learning_summary(data,uid):
+    # The canonical cognition owner stores bounded, world-local memory.
+    # Missing/evicted records are not evidence that learning never occurred.
+    from . import cognition_contract as contract
+    section=data.get("cognition")
+    if section is None:
+        return None
+    try:
+        contract.validate(section,data["world"],data["ecology"])
+        rows=section["rows"].get(uid,{})
+        summary={}
+        for row in rows.values():
+            kind=row["kind"]
+            count=int(row["count"])
+            summary[kind]=summary.get(kind,0)+count
+        return {"scope":"retained_world_local_memory","complete":False,
+                "items":[{"kind":k,"retainedCount":v} for k,v in sorted(summary.items())]}
+    except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
+        return None
+
+
+def growth_sample(data,sid,stamp,uid):
+    clock=number(data["life"].get("clock"))
+    saved=number(stamp,0,253402300799)
+    row=next((c for c in data["world"]["creatures"] if c.get("uuid")==uid),None)
+    if row is None or clock is None or saved is None:
+        return None
+    age=number(row.get("age_seconds"))
+    health=number(row.get("health"),0,100)
+    stage=row.get("stage")
+    visual=data["world"].get("visuals",{}).get(uid,{})
+    factor=number(visual.get("growth"),0,10) if isinstance(visual,dict) else None
+    if age is None or health is None or stage not in ("juvenile","subadult","adult","elder"):
+        return None
+    return {"snapshotId":sid,"savedAt":saved,"lifeClock":clock,"ageSeconds":age,
+            "stage":stage,"healthIndex":health,"growthFactor":factor}
+
+
+def retained_growth(store,pinned,uid):
+    # Reuse the three retained official snapshots, not an independent
+    # recording database. At most two prior payload reads, 16 MiB each.
+    # Stop at a recovery/migration floor; never stitch unrelated branches.
+    import hashlib
+    from .world_store import MAX_BYTES,RETAIN,validate
+    from .neonpack import strict_json
+    db=store.db
+    data=pinned["data"]
+    sid=pinned["snapshotId"]
+    row=data["life"]["lineage"].get(uid)
+    if not isinstance(row,dict):
+        return None
+    epoch=data.get("archiveEpoch")
+    floor=max((int(x[0]) for x in db.execute("SELECT value FROM metadata WHERE key IN ('migration_floor','recovery_floor')")),default=0)
+    rows=db.execute("SELECT id,saved_at,payload,digest FROM snapshots WHERE id<? AND id>=? ORDER BY id DESC LIMIT ?",(sid,floor,min(2,RETAIN-1))).fetchall()
+    samples=[]
+    head=growth_sample(data,sid,pinned["savedAt"],uid)
+    if head is not None:
+        samples.append(head)
+    previous_clock=number(data["life"].get("clock"))
+    if previous_clock is None:
+        return None
+    identity_fields=("species_id","born_at","generation","parents")
+    for prior_id,stamp,raw,digest in rows:
+        try:
+            if len(raw)>MAX_BYTES or hashlib.sha256(raw).hexdigest()!=digest:
+                break
+            old=strict_json(raw)
+            validate(old)
+            old_row=old["life"]["lineage"].get(uid)
+            if old.get("archiveEpoch")!=epoch or not isinstance(old_row,dict) or any(old_row.get(k)!=row.get(k) for k in identity_fields):
+                break
+            clock=number(old["life"].get("clock"))
+            if clock is None or clock>previous_clock:
+                break
+            previous_clock=clock
+            point=growth_sample(old,prior_id,stamp,uid)
+            if point is None:
+                break
+            if samples and point["ageSeconds"]>samples[-1]["ageSeconds"]:
+                break
+            samples.append(point)
+        except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
+            break
+    return {"scope":"retained_snapshot_samples","complete":False,"samples":list(reversed(samples))}
 
 
 def validate_history(cmd,context):
