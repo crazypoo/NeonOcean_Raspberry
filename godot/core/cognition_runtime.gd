@@ -461,7 +461,14 @@ func publish_guide_motion(c:Dictionary,selected:Dictionary,opening:Vector2,closi
 # Reciprocal choices need a common decision opportunity; the ordinary
 # per-index stagger alone cannot admit two neighbouring indices on a tick.
 static func decision_due(c:Dictionary,index:int,tick:int) -> bool:
+	# Ordinary benthic MICRO decisions use (index+tick)%15==0.
+	# Give independent octopus exploration a separate admission slot.
+	if bool(Profiles.for_spec(c.spec).objectInspection):
+		return (index+tick)%30==1
 	return (index+tick)%30==0 or (tick%30==0 and play_ready(c))
+
+func retains_inspection(uid:String) -> bool:
+	return _plans.get(uid,{}).get("kind","")=="object_inspect"
 
 func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 	if not enabled() or not sim.micro_runtime.enabled or not sim.micro_runtime.frame_current(sim) or not sim.ecology.environment_enabled or sim.life.mode=="view":
