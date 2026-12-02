@@ -150,6 +150,34 @@ static func bounded_bytes(path:String,limit:int) -> PackedByteArray:
 		return PackedByteArray()
 	return f.get_buffer(f.get_length())
 
+# Reject malformed or oversized JPEG dimensions before allocating the decoded image.
+static func thumbnail_header_ok(data:PackedByteArray) -> bool:
+	if data.size()<4 or data[0]!=255 or data[1]!=216:
+		return false
+	var i:int=2
+	while i+3<data.size():
+		if data[i]!=255:
+			return false
+		while i<data.size() and data[i]==255:
+			i+=1
+		if i+2>=data.size():
+			return false
+		var marker:int=data[i]
+		i+=1
+		if marker in [0,216,217,218] or (marker>=208 and marker<=215):
+			return false
+		var length:int=(int(data[i])<<8)|int(data[i+1])
+		if length<2 or i+length>data.size():
+			return false
+		if marker in [192,193,194]:
+			if length<8:
+				return false
+			var h:int=(int(data[i+3])<<8)|int(data[i+4])
+			var w:int=(int(data[i+5])<<8)|int(data[i+6])
+			return w>0 and w<=192 and h>0 and h<=108
+		i+=length
+	return false
+
 static func read_page(root:String,scope:Dictionary,offset:int) -> Dictionary:
 	var out:Dictionary={"total":0,"offset":0,"status":"empty"}
 	if scope.is_empty() or offset<0 or offset>=MAX_ENTRIES:
@@ -174,6 +202,8 @@ static func read_page(root:String,scope:Dictionary,offset:int) -> Dictionary:
 		if entry.is_link("metadata.json") or entry.is_link("thumb.jpg") or entry.is_link("photo.jpg"):
 			continue
 		var raw:PackedByteArray=bounded_bytes(path.path_join("metadata.json"),MAX_META)
+		if raw.is_empty():
+			continue
 		var meta:Variant=JSON.parse_string(raw.get_string_from_utf8())
 		if not meta is Dictionary or meta.get("version")!=1 or meta.get("entryId")!=id or meta.get("source")!="local_display_still" or meta.get("scope")!=scope:
 			continue
@@ -200,7 +230,7 @@ static func read_page(root:String,scope:Dictionary,offset:int) -> Dictionary:
 	out.item=item
 	var data:PackedByteArray=bounded_bytes(root.path_join(item.id).path_join("thumb.jpg"),MAX_THUMB)
 	var image:=Image.new()
-	if data.is_empty() or image.load_jpg_from_buffer(data)!=OK or image.get_width()>192 or image.get_height()>108:
+	if not thumbnail_header_ok(data) or image.load_jpg_from_buffer(data)!=OK or image.get_width()>192 or image.get_height()>108:
 		out.status="thumbnail_unavailable"
 		return out
 	out.status="ready"
