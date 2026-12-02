@@ -89,6 +89,13 @@ jobs:
           timeout 450s python3 -m tools.scale_isolated_world --godot "$GODOT_BIN" --population 200 --backend native --ticks 120 --cognition --output "$log" || status=$?
           if [[ -f "$log" ]]; then cat "$log"; fi
           exit "$status"
+      - name: ADAPTATION foundation and thermal regression
+        if: ${{ !cancelled() && steps.godot_path.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          NEONOCEAN_NATIVE=1 NEONOCEAN_REQUIRE_NATIVE=1 "$GODOT_BIN" --headless --path godot --script res://tests/adaptation_model_test.gd 2>&1 | tee /tmp/adaptation-model.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/adaptation-model.log; then exit 1; fi
+          grep -q 'ADAPTATION foundation and thermal model: PASS' /tmp/adaptation-model.log
       - name: Native parity, full stress and script fallback
         if: ${{ !cancelled() && steps.godot_path.outcome == 'success' }}
         run: |

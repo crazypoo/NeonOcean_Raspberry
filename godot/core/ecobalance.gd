@@ -353,6 +353,7 @@ const STOCK_DIET={"zoo":["phyto"],"krill":["phyto"],"shrimp":["phyto","benthos"]
 const LIMIT=1000.0
 const Ledger=preload("res://core/resource_ledger.gd")
 const FoodWeb=preload("res://core/food_web.gd")
+const Adaptation=preload("res://core/adaptation_model.gd")
 var ledger=Ledger.new()
 const MaterialLedger=preload("res://core/material_ledger.gd")
 var material=MaterialLedger.new()
@@ -695,40 +696,29 @@ static func lifespan(c: Dictionary,base: float) -> float:
 	return base*(0.85+float(abs(int(str(c.uuid).hash()))%1001)*0.0003)
 # Provisional gameplay acclimation, not a measured biological tolerance.
 # At most 1.5 C, attained gradually over environmental hours, never age-scaled.
-const ACCLIMATION_MAX:=1.5
-const ACCLIMATION_SECONDS:=86400.0
+const ACCLIMATION_MAX:=Adaptation.THERMAL_MAX
+const ACCLIMATION_SECONDS:=Adaptation.THERMAL_SECONDS
 static func thermal_offset(c:Dictionary) -> float:
-	return clampf(float(c.get("thermal_acclimation",0.0)),-ACCLIMATION_MAX,ACCLIMATION_MAX)
+	return Adaptation.offset(float(c.get("thermal_acclimation",0.0)))
 
 static func acclimation_step(c:Dictionary,temp:float,oxygen:float,quality:float,policy:String,dt:float,kernel=null) -> void:
-	var target:=0.0
 	var p:=profile(c)
-	if policy!="strict" and FoodWeb.DIET.has(str(c.spec.id)) and oxygen>=45.0 and quality>=50.0 and float(c.health)>=65.0 and float(c.satiety)>=55.0:
-		var width:=float(p[4])-float(p[3])
-		var limit:=minf(ACCLIMATION_MAX,maxf(0.0,width*0.1))*acclimation_capacity(c)
-		var deviation:=temp-clampf(temp,float(p[3]),float(p[4]))
-		# Extreme mismatch does not cause adaptation; the normal stress remains.
-		if absf(deviation)<=3.0:
-			target=clampf(deviation,-limit,limit)
+	var target:float=Adaptation.target(float(p[3]),float(p[4]),temp,oxygen,quality,float(c.health),float(c.satiety),policy,FoodWeb.DIET.has(str(c.spec.id)),acclimation_capacity(c))
 	var current:=thermal_offset(c)
-	var next:=move_toward(current,target,ACCLIMATION_MAX*clampf(dt,0.0,10.0)/ACCLIMATION_SECONDS)
+	var next:float=Adaptation.advance(current,target,dt)
 	c.thermal_acclimation=next
-	if absf(next)>absf(current):
-		var cost:=absf(next-current)
+	var cost:float=Adaptation.growth_cost(current,next)
+	if cost>0.0:
 		Vitals.adjust(c,Vitals.ENERGY,-cost*2.0,kernel)
 		Vitals.adjust(c,Vitals.SATIETY,-cost,kernel)
 		Health.injury(c,"acclimation",cost*0.1,1.0,kernel)
 
 static func acclimation_capacity(c:Dictionary) -> float:
-	var stage_factor:=0.5 if c.get("stage","adult") in ["juvenile","elder"] else 1.0
-	var taxon_factor:=0.6 if c.spec.shape in ["coral","anemone","phyto","seaweed"] else 1.0
-	return stage_factor*taxon_factor
+	return Adaptation.capacity(str(c.get("stage","adult")),str(c.spec.shape))
 
 static func thermal_bounds(c:Dictionary,policy:String) -> Array:
 	var p:=profile(c)
-	var limit:=minf(ACCLIMATION_MAX,maxf(0.0,(float(p[4])-float(p[3]))*0.1))*acclimation_capacity(c)
-	var offset:=clampf(thermal_offset(c),-limit,limit) if policy!="strict" and FoodWeb.DIET.has(str(c.spec.id)) else 0.0
-	return [float(p[3])+minf(0.0,offset),float(p[4])+maxf(0.0,offset)]
+	return Adaptation.bounds(float(p[3]),float(p[4]),thermal_offset(c),policy,FoodWeb.DIET.has(str(c.spec.id)),acclimation_capacity(c))
 
 static func stress_components(c:Dictionary,temp:float,salinity:float,oxygen:float,quality:float,policy:String="strict") -> Dictionary:
 	var salt_stress:=maxf(0.0,absf(salinity-35.0)-5.0)

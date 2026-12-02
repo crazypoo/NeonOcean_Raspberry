@@ -1,0 +1,90 @@
+# ADAPTATION-001–080 implementation ledger
+
+Baseline cab34fb. Scope is the agreed 001–080; 081–100 not counted. V=executed focused verification, I=implemented awaiting execution/acceptance, P=partial, O=not started. Weighted index (V+I+0.5P)/80. No independent science or release gate certified.
+
+| ID | Task | Status |
+|---|---|---|
+| ADAPTATION-001 | 科学定义及范围 | I |
+| ADAPTATION-002 | 游戏模型与非实证声明 | I |
+| ADAPTATION-003 | 状态所有权边界 | I |
+| ADAPTATION-004 | 现有生理模型迁移审计 | I |
+| ADAPTATION-005 | 低频更新时间与预算 | I |
+| ADAPTATION-006 | 有界参数和非有限输入处理 | I |
+| ADAPTATION-007 | 物种适用范围与自定义资源隔离 | I |
+| ADAPTATION-008 | 独立版本及接口 | I |
+| ADAPTATION-009 | 存档与协议迁移设计 | P |
+| ADAPTATION-010 | 科学资料与独立审核 | P |
+| ADAPTATION-011 | 温度目标算法 | I |
+| ADAPTATION-012 | 热驯化形成和衰减 | I |
+| ADAPTATION-013 | 冷热双向和阶段限制 | I |
+| ADAPTATION-014 | 能量营养健康成本 | I |
+| ADAPTATION-015 | 严格模式及极端风险保护 | I |
+| ADAPTATION-016 | 盐度压力评估 | I |
+| ADAPTATION-017 | 溶氧压力评估 | I |
+| ADAPTATION-018 | 盐度生理驯化 | O |
+| ADAPTATION-019 | 低氧生理驯化 | O |
+| ADAPTATION-020 | 实际生理/Native一致性验收 | P |
+| ADAPTATION-021 | 行为可塑性状态 | O |
+| ADAPTATION-022 | 现有认知经验只读接口 | O |
+| ADAPTATION-023 | 危险区域回避适应 | O |
+| ADAPTATION-024 | 觅食策略可塑性 | O |
+| ADAPTATION-025 | 活动节律变化 | O |
+| ADAPTATION-026 | 社交与探索调整 | O |
+| ADAPTATION-027 | 行为适应成本 | O |
+| ADAPTATION-028 | 恢复及遗忘 | O |
+| ADAPTATION-029 | 决策优先级与预算 | O |
+| ADAPTATION-030 | 真实运动场景验收 | O |
+| ADAPTATION-031 | 食物可用性暴露 | O |
+| ADAPTATION-032 | 营养需求与摄入 | O |
+| ADAPTATION-033 | 食谱切换许可 | O |
+| ADAPTATION-034 | 消化效率适应 | O |
+| ADAPTATION-035 | 饥饿应激 | O |
+| ADAPTATION-036 | 储能分配 | O |
+| ADAPTATION-037 | 觅食成本 | O |
+| ADAPTATION-038 | 食物网权威约束 | O |
+| ADAPTATION-039 | 长期营养恢复 | O |
+| ADAPTATION-040 | 资源守恒验收 | O |
+| ADAPTATION-041 | 压力负荷模型 | O |
+| ADAPTATION-042 | 适应形成成本 | O |
+| ADAPTATION-043 | 恢复窗口 | O |
+| ADAPTATION-044 | 持续应激与急性应激 | O |
+| ADAPTATION-045 | 多压力协同 | P |
+| ADAPTATION-046 | 年龄阶段差异 | O |
+| ADAPTATION-047 | 健康事件来源 | O |
+| ADAPTATION-048 | 极端风险与死亡边界 | O |
+| ADAPTATION-049 | 宠物/自然模式边界 | O |
+| ADAPTATION-050 | 长期压力验收 | O |
+| ADAPTATION-051 | 基因型与表现型接口 | P |
+| ADAPTATION-052 | 现有遗传字段审计 | P |
+| ADAPTATION-053 | 表型修饰有界模型 | O |
+| ADAPTATION-054 | 环境诱导表型 | O |
+| ADAPTATION-055 | 可逆表型恢复 | O |
+| ADAPTATION-056 | 非遗传状态隔离 | O |
+| ADAPTATION-057 | 基因型不变检查 | P |
+| ADAPTATION-058 | 兼容旧存档 | O |
+| ADAPTATION-059 | Native状态所有权 | O |
+| ADAPTATION-060 | 表现型回归 | O |
+| ADAPTATION-061 | 遗传变异接口 | O |
+| ADAPTATION-062 | 出生事务原子性 | O |
+| ADAPTATION-063 | 父母基因来源 | O |
+| ADAPTATION-064 | 突变与随机数 | O |
+| ADAPTATION-065 | 遗传性状范围 | O |
+| ADAPTATION-066 | 家系身份与谱系 | O |
+| ADAPTATION-067 | 适应状态不随出生复制 | O |
+| ADAPTATION-068 | 繁殖与资源约束 | O |
+| ADAPTATION-069 | 跨代恢复与OTA | O |
+| ADAPTATION-070 | 真实出生死亡双架构验收 | O |
+| ADAPTATION-071 | 种群性状分布 | O |
+| ADAPTATION-072 | 差异生存统计 | O |
+| ADAPTATION-073 | 差异繁殖统计 | O |
+| ADAPTATION-074 | 自然选择模型 | O |
+| ADAPTATION-075 | 遗传漂变 | O |
+| ADAPTATION-076 | 迁移与基因流 | O |
+| ADAPTATION-077 | 生态承载与生态位约束 | O |
+| ADAPTATION-078 | 多代对照实验 | O |
+| ADAPTATION-079 | 多代生态守恒与科学审核 | O |
+| ADAPTATION-080 | 正式激活及实机验收 | O |
+
+Totals: 0 V, 15 I, 7 P, 58 O; weighted index 23.125%.
+
+Batch 01: pure model extracts the existing thermal policy and reuses ecology's only offset writer and existing Vital/Health costs, finite guards and known-policy fence; strict/custom no tolerance extension, no new persistent state, no per-frame traversal or RNG. Detached salinity/oxygen deficit diagnostic does not change tolerance or health. GDScript targeted fixtures authored, reference and Native CI steps inserted ahead of broad failing regressions. Native test uses existing script-side thermal owner, not a new native physiology field. No new activation switch needed for existing thermal policy; all new salinity/oxygen physiology, behavior changes, genetic modifications and selection remain inactive/unimplemented. No actual new test execution at commit time. Current lifecycle birth/death and regional regressions block cross-generation activation. Existing numerical parameters are gameplay approximations, not empirical species values. 009 partial because no new schema; 010 partial scope statement only; 020 partial reference fixture only; 045 partial existing thermal safety; 051/052/057 partial existing genotype audit and controlled no-write check.
