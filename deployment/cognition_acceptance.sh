@@ -35,7 +35,7 @@ if len(baseline) != len(rows["baseline"]) or len(advanced) != len(rows["advanced
 for boundary, a in baseline.items():
     b = advanced[boundary]
     digest = hashlib.sha256((root/"openings"/(boundary+".json")).read_bytes()).hexdigest()
-    if a["openingSHA256"] != digest or b["openingSHA256"] != digest or any(a[k] != b[k] for k in ("initialResidents","requestedTicks","requestedReducedDays","backend")):
+    if a["openingSHA256"] != digest or b["openingSHA256"] != digest or any(a[k] != b[k] for k in ("initialResidents","requestedTicks","requestedReducedDays","backend","orcaPopulationPolicy")):
         raise SystemExit("Opening or run configuration mismatch: "+boundary)
 print(json.dumps({"runs":rows,"matchedOpening":True,"physical200Certified":False,"note":"80-resident matched opening comparison; wall-clock planner budgets and later UUID creation can diverge; not deterministic replay"},indent=2))
 PY
