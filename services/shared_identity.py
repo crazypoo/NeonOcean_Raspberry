@@ -56,6 +56,9 @@ def hardware_root(root):
     root=private_dir(root)
     serial_path=Path("/proc/device-tree/serial-number")
     if not serial_path.exists():
+        model=Path("/proc/device-tree/model")
+        if model.exists() and b"Raspberry Pi" in model.read_bytes():
+            raise ValueError("shared board identity unavailable")
         return root
     serial=serial_path.read_bytes().rstrip(b"\x00")
     if not 8<=len(serial)<=64 or any(c not in b"0123456789abcdefABCDEF" for c in serial) or not any(c!=48 for c in serial):
