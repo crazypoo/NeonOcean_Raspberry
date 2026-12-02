@@ -225,6 +225,7 @@ class Device(Scenes):
                 # extra command or role. Do not mix cached data with a newer
                 # outbox branch, especially after restore/rollback.
                 from .observe_archive import project,retained_growth
+                from .observe_growth import read as read_growth_history
                 store=WorldStore(self.root,readonly=True)
                 try:
                     store.db.execute("BEGIN")
@@ -235,6 +236,9 @@ class Device(Scenes):
                             growth=retained_growth(store,pinned,uid)
                             if growth is not None:
                                 archive["growthHistory"]=growth
+                            longitudinal=read_growth_history(store,pinned,uid)
+                            if longitudinal is not None and longitudinal["samples"]:
+                                archive["longGrowthHistory"]=longitudinal
                             record=dict(record,observeV1=archive)
                 finally:
                     store.close()
