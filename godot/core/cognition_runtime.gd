@@ -1023,7 +1023,7 @@ func hunt_cost(c:Dictionary,target:Dictionary,distance_sq:float,now:float) -> fl
 	var reward:float=strength(str(c.uuid),"food",Regions.cell(point),now)
 	# Preference only after current perception and trophic eligibility.
 	# Explicit diagnostic model does not grant new prey or change biomass.
-	var model:String=Profiles.orca_population_model(c.spec)
+	var model:String=Profiles.resident_population_model(c)
 	var population_factor:float=1.0
 	if model!="unspecified" and model!="not_configured" and target.has("spec"):
 		population_factor=Profiles.orca_preference_factor(model,target.spec)
