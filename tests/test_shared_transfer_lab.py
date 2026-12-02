@@ -164,3 +164,21 @@ class SharedBreedingPreviewTests(unittest.TestCase):
         local[self.PARENT]={"uuid":self.PARENT,"parents":[self.OTHER]}
         with self.assertRaisesRegex(ValueError,"conflict"):
             _known_ancestors(UID,c,local,other)
+
+    def test_offspring_preview_reversed_endpoints_and_existing_identity(self):
+        from services.shared_eligibility import offspring_preview
+        args={"source_owner":"a"*64,"target_owner":"b"*64,"source_epoch":"1"*64,"target_epoch":"2"*64,"request_id":"5"*64,"now":1001}
+        a,b=snapshot(self.src,1),snapshot(self.dst,2)
+        first=offspring_preview(a,b,UID,self.OTHER,REPO,**args)
+        self.assertTrue(first["candidate"],first["reasons"])
+        self.assertFalse(first["birthAllowed"])
+        self.assertEqual(first["proposal"]["body"]["childOwner"],args["target_owner"])
+        reverse=offspring_preview(b,a,self.OTHER,UID,REPO,source_owner=args["target_owner"],target_owner=args["source_owner"],
+                                  source_epoch=args["target_epoch"],target_epoch=args["source_epoch"],request_id=args["request_id"],now=1001)
+        self.assertEqual(first["proposal"],reverse["proposal"])
+        child=first["proposal"]["body"]["childUUID"]
+        self.dst["life"]["lineage"][child]={"uuid":child,"children":[],"parents":[],"removed_at":1}
+        repeated=offspring_preview(a,b,UID,self.OTHER,REPO,**args)
+        self.assertFalse(repeated["candidate"])
+        self.assertIn("offspring_identity_conflict",repeated["reasons"])
+        self.assertIsNone(repeated["proposal"])
