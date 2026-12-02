@@ -982,6 +982,7 @@ func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0,capt
 			sim.ecology.balance.body_shadow.add("carcassTransfer",body)
 		else:
 			sim.ecology.balance.body_shadow.add("explicitDeathExport",Balance.structural_mass(c))
+		sim.cognition.forget_resident(str(c.uuid))
 		publish_event(sim,event,true)
 		return true
 	Graph.put(graph_kernel,"lineage",_lineage,c.uuid,row)
@@ -1005,6 +1006,8 @@ func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0,capt
 	if native_reserves<0.0:
 		sim.remove_native_vitals(str(c.uuid))
 	# No death notification before the resource/identity commit and carcass.
+	if not sim.lifecycle_fault:
+		sim.cognition.forget_resident(str(c.uuid))
 	publish_event(sim,event)
 	return true
 
