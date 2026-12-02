@@ -2,6 +2,7 @@
 No automatic trust of keys supplied by discovered network peers.
 """
 import os
+import hashlib
 import stat
 import subprocess
 import tempfile
@@ -48,8 +49,22 @@ def public_key(key):
     if len(raw)!=44 or not raw.startswith(DER_PREFIX): raise ValueError("shared key format")
     return raw[12:]
 
+def hardware_root(root):
+    """Pi board serial namespaces local keys even when an SD image is cloned.
+    No raw serial leaves this function. Non-Pi lab hosts retain explicit root.
+    A missing or invalid serial never silently changes an existing identity."""
+    root=private_dir(root)
+    serial_path=Path("/proc/device-tree/serial-number")
+    if not serial_path.exists():
+        return root
+    serial=serial_path.read_bytes().rstrip(b"\x00")
+    if not 8<=len(serial)<=64 or any(c not in b"0123456789abcdefABCDEF" for c in serial) or not any(c!=48 for c in serial):
+        raise ValueError("shared board identity unavailable")
+    namespace=hashlib.sha256(b"NeonOcean-SHARED-board-v1\x00"+serial.lower()).hexdigest()
+    return private_dir(root/namespace)
+
 def device(root):
-    key=key_file(root)
+    key=key_file(hardware_root(root))
     pub=public_key(key)
     return key,identity(pub),pub
 
