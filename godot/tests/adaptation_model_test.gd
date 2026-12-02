@@ -773,8 +773,54 @@ func oxygen_ab_case() -> void:
 	for key in saved:
 		OS.set_environment(key,saved[key])
 
+# Real extreme exposure, no direct fatal-health assignment. The only
+# fixture intervention is an initial low but viable health value.
+func extreme_death_case() -> void:
+	var sim=Sim.new()
+	if not sim.setup(731,false):
+		check(false,"extreme death setup")
+		return
+	sim.world_ready=true
+	sim.life.set_mode("natural")
+	sim.life.breeding_enabled=false
+	sim.habitat_policy="free"
+	var eco=sim.ecology
+	eco.sync_region(sim)
+	eco.balance.set_flags(4)
+	eco.predation_enabled=false
+	var c:Dictionary=sim._register_individual(sim.bundled_region_specs["clownfish"],Vector2(500,300),1.0)
+	if c.is_empty():
+		check(false,"extreme death pilot")
+		return
+	var uid:String=str(c.uuid)
+	check(sim.region_index.sync(sim.creatures),"extreme death region index")
+	var thermal:Array=Balance.thermal_bounds(c,"strict")
+	var salt:Array=eco.habitat.habitat_profile(c.spec,thermal).salinityPSU
+	eco.temperature=(float(thermal[0])+float(thermal[1]))*0.5
+	eco.salinity=float(salt[1])+1.0
+	var owner=eco.adaptation_experiment
+	for i in range(4321):
+		owner.begin()
+		owner.observe(c,true,"free","natural",eco.temperature,eco.salinity,90.0,95.0,thermal,salt,eco.habitat.water_oxygen_min(c.spec),0.0,0.0,10,sim.vitals_kernel,1.0)
+		owner.finish()
+	check(float(owner.summary(uid).saltCandidate)>0.0,"prior acclimation exists")
+	# Severe shock exceeds the feedback bound. Health is reduced through
+	# the actual ecological injury writer before the life transaction.
+	Balance.Vitals.set_value(c,Balance.Vitals.HEALTH,0.1,sim.vitals_kernel)
+	eco.salinity=float(salt[1])+10.0
+	eco.update_water(sim)
+	check(float(c.health)==0.0 and float(c.health_history.damage.get("salinity",0.0))>0.0,"actual fatal salt injury")
+	sim.life.step(sim,1.0,0.0)
+	check(not sim.lifecycle_fault and sim.creatures.is_empty() and sim.life.deaths==1,"actual extreme death commits")
+	check(sim.life.lineage[uid].get("death_cause","")=="salinity","fatal source in memorial")
+	check(owner.size()==0 and owner.wire_snapshot(sim.creatures,sim.bundled_region_specs).rows.is_empty(),"no surviving adaptation owner")
+	var gate:Dictionary=eco.balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
+	check(gate.passed and sim.graph_consistent(),"extreme death conservation "+str(gate.residual))
+	print("ADAPTATION_EXTREME_DEATH "+JSON.stringify({"deaths":sim.life.deaths,"cause":sim.life.lineage[uid].get("death_cause",""),"owners":owner.size(),"residual":gate.residual,"fault":sim.lifecycle_fault,"passed":gate.passed}))
+
 func _initialize() -> void:
 	default_activation_case()
+	extreme_death_case()
 	default_runtime_case()
 	# Isolate prior A/B fixtures from the new runtime defaults.
 	for key in Experiment.FEATURE_FLAGS:

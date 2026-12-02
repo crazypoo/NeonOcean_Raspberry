@@ -22,8 +22,8 @@ Baseline cab34fb. Scope is the agreed 001–080; 081–100 not counted. V=execut
 | ADAPTATION-016 | 盐度压力评估 | V |
 | ADAPTATION-017 | 溶氧压力评估 | V |
 | ADAPTATION-018 | 盐度生理驯化 | V |
-| ADAPTATION-019 | 低氧生理驯化 | I |
-| ADAPTATION-020 | 实际生理/Native一致性验收 | P |
+| ADAPTATION-019 | 低氧生理驯化 | V |
+| ADAPTATION-020 | 实际生理/Native一致性验收 | V |
 | ADAPTATION-021 | 行为可塑性状态 | I |
 | ADAPTATION-022 | 现有认知经验只读接口 | I |
 | ADAPTATION-023 | 危险区域回避适应 | I |
@@ -33,17 +33,17 @@ Baseline cab34fb. Scope is the agreed 001–080; 081–100 not counted. V=execut
 | ADAPTATION-027 | 行为适应成本 | V |
 | ADAPTATION-028 | 恢复及遗忘 | I |
 | ADAPTATION-029 | 决策优先级与预算 | V |
-| ADAPTATION-030 | 真实运动场景验收 | P |
+| ADAPTATION-030 | 真实运动场景验收 | V |
 | ADAPTATION-031 | 食物可用性暴露 | V |
 | ADAPTATION-032 | 营养需求与摄入 | I |
-| ADAPTATION-033 | 食谱切换许可 | P |
+| ADAPTATION-033 | 食谱切换许可 | V |
 | ADAPTATION-034 | 消化效率适应 | V |
 | ADAPTATION-035 | 饥饿应激 | V |
 | ADAPTATION-036 | 储能分配 | V |
 | ADAPTATION-037 | 觅食成本 | V |
 | ADAPTATION-038 | 食物网权威约束 | V |
 | ADAPTATION-039 | 长期营养恢复 | V |
-| ADAPTATION-040 | 资源守恒验收 | P |
+| ADAPTATION-040 | 资源守恒验收 | V |
 | ADAPTATION-041 | 压力负荷模型 | I |
 | ADAPTATION-042 | 适应形成成本 | V |
 | ADAPTATION-043 | 恢复窗口 | V |
@@ -85,7 +85,7 @@ Baseline cab34fb. Scope is the agreed 001–080; 081–100 not counted. V=execut
 | ADAPTATION-079 | 多代生态守恒与科学审核 | O |
 | ADAPTATION-080 | 正式激活及实机验收 | O |
 
-Totals: 27 V, 19 I, 16 P, 18 O; weighted index 67.5%.
+Totals: 32 V, 18 I, 12 P, 18 O; weighted index 70%.
 
 Batch 01: pure model extracts the existing thermal policy and reuses ecology's only offset writer and existing Vital/Health costs, finite guards and known-policy fence; strict/custom no tolerance extension, no new persistent state, no per-frame traversal or RNG. Detached salinity/oxygen deficit diagnostic does not change tolerance or health. GDScript targeted fixtures authored, reference and Native CI steps inserted ahead of broad failing regressions. Native test uses existing script-side thermal owner, not a new native physiology field. No new activation switch needed for existing thermal policy; all new salinity/oxygen physiology, behavior changes, genetic modifications and selection remain inactive/unimplemented. No actual new test execution at commit time. Current lifecycle birth/death and regional regressions block cross-generation activation. Existing numerical parameters are gameplay approximations, not empirical species values. 009 partial because no new schema; 010 partial scope statement only; 020 partial reference fixture only; 045 partial existing thermal safety; 051/052/057 partial existing genotype audit and controlled no-write check.
 
@@ -112,3 +112,5 @@ Batch 11 (001–050 only): a4a266c focused PASS on reference/ARM64/x86_64 (46853
 Batch 12 (001–050): 7ece104 focused ADAPTATION and isolated 200-resident cognition steps passed on reference, ARM64 and x86_64 (46855609091/46855608851); full jobs still in progress when checked, raw numeric logs not yet available. Python 344 pass/1 skip (46855608866), regional failure. 027/029 V for focused committed cruise costs and refuge/budget fences; not full real-world certification. USER DEFAULT-ON POLICY: all seven ADAPTATION controls now ON when environment is unset, explicit 0 opt-out; cost dependencies, strict policy, natural/pet/view boundaries, canonical three pilot IDs, existing survival and resource fences preserved. Snapshot emits only in enabled natural/environment-active runtime, validates incoming data then discards out-of-mode owners. Repository AGENTS.md records persistent user development preference. No arbitrary enablement of unrelated incompatible/debug/benchmark flags or unimplemented evolution. Added unconfigured default flag/dependency test and actual 900 committed ticks, three pilot species, resource/graph and cognition budget checks, exact adaptation wire restore; no prior score or mass seeded. Existing A/B fixture suite uses explicit baseline flags so default change cannot silently change comparison. New default-on combined smoke not executed at commit; 020/030/040/050 remain P, 026 actual supported social behavior still incomplete, 033 diet switching and 048 life transactions still incomplete, 010 independent scientific review absent. 051–080 unchanged. Weighted development index 92% for first 50, 67.5% overall. Default-on activation itself is not a task promotion or release certification.
 
 Batch 13 (001–050): e7d309f ADAPTATION focused steps PASS on reference and both Native arches (46856239854/46856240040); reference unconfigured default-on runtime 900 ticks, all three owners, life clock 30, ecology clock 29.8, residual 4.54747350886464e-13 and exact wire restore. Native raw combined receipts unavailable at observation, step success confirmed. Python 344 pass/1 skip (46856239896); regional full regression remains red and Native full lifecycle outstanding. Extend default-on actual combined fixture to 18000 ticks/600 simulated seconds, checks every 300 ticks, clocks and identity gates; authored actual paid mild hypoxia water A/B with real oxygen ledger and unbuffered acute shock; no full-day or actual physical oxygen claim. Reserve maximum planned feeding cost while assimilation is settling, to prevent separate individually legal debits crossing shared survival floor. Add stage-specific stale adult/duplicate diet rejection checks. Purge adaptation state after successful death transaction (including capture), never on refused transaction. No changes to native death transaction itself; broad birth/death blocker remains. All seven defaults stay ON. New tests not yet run. 020/026/030/033/040/048/050 remain P; independent scientific review 010 remains P. No unsupported promotion: first 50 92%, overall 67.5%. 100% engineering or full acceptance cannot be claimed until remaining evidence exists.
+
+Batch 14 (001–050): a130764 focused ADAPTATION PASS on reference/ARM64/x86_64 (46857094252/46857093470); all three default-on 18000 ticks/600 s, 60 periodic gates, exact restore, max residual 3.63797880709171e-12. Identical real hypoxia water A/B damage 13.5675791227783 vs 12.8859110590466, 360 feedback receipts, acute injury 0.150187719785507 both, zero residual; juvenile/duplicate/stale stock fences passed. 019/020 V for controlled actual salinity/hypoxia backend parity; 030/040 V for stated 10-minute controlled combined runtime and resource acceptance, not physical Pi, multiday or full ecology; 033 V for canonical stage-authorized diet switch constraints. Python 344 pass/1 skip (46857093556). Full Native life and regional regressions remain failed. Identified invalid historical life fixture isolation: direct truncation of creatures after setup retained native members/vitals/resource state. Replace with empty setup plus normal registration, canonical vital writes, preserve existing assertions; this addresses a concrete fixture defect, not a proven production fix. Add actual severe salt injury to death transaction, memorial cause, adaptation removal and six-pool gate across all backends; new tests pending. 010 independent science, 026 actual social integration, 048 extreme death, 050 longer pressure recovery remain P. All seven default-on unchanged; 051–080 unchanged. First 50 96%, overall 70%. No full release certification.

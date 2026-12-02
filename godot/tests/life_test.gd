@@ -2,6 +2,7 @@ extends SceneTree
 const Sim = preload("res://core/ocean_simulation.gd")
 const Life = preload("res://core/life_engine.gd")
 const Health=preload("res://core/health_history.gd")
+const Vitals=preload("res://core/vital_state.gd")
 const Snapshot=preload("res://core/world_snapshot.gd")
 var failures := 0
 
@@ -12,18 +13,25 @@ func check(ok: bool, label: String) -> void:
 
 func isolate(sim, sid: String, n: int) -> Array[Dictionary]:
 	var selected: Array[Dictionary] = []
-	for c in sim.creatures:
-		if c.spec.id == sid and selected.size()<n:
-			selected.append(c)
-	sim.creatures.assign(selected)
+	# A lifecycle fixture must register the intended roster directly. Slicing
+	# creatures after setup leaves the native identity/vital/material owners
+	# holding the removed residents, so the fixture is not a valid world.
+	check(sim.creatures.is_empty(),"isolated fixture starts empty "+sid)
+	var spec:Dictionary=sim.bundled_region_specs[sid]
+	for i in range(n):
+		var resident:Dictionary=sim._register_individual(spec,Vector2(500.0+i*12.0,(float(spec.min_y)+float(spec.max_y))*0.5),1.0)
+		if not resident.is_empty():
+			selected.append(resident)
+	check(sim.region_index.sync(sim.creatures) and sim.graph_consistent(),"isolated fixture owner parity "+sid)
 	return selected
 
-func ready(c: Dictionary, sex: String) -> void:
+func ready(sim,c: Dictionary, sex: String) -> void:
 	c.sex = sex
-	c.satiety = 95.0
-	c.health = 100.0
-	c.energy = 90.0
-	c.stress = 0.0
+	sim.life.update_lineage_field(str(c.uuid),"sex",sex)
+	Vitals.set_value(c,Vitals.SATIETY,95.0,sim.vitals_kernel)
+	Vitals.set_value(c,Vitals.HEALTH,100.0,sim.vitals_kernel)
+	Vitals.set_value(c,Vitals.ENERGY,90.0,sim.vitals_kernel)
+	Vitals.set_value(c,Vitals.STRESS,0.0,sim.vitals_kernel)
 	c.cooldown_until = 0.0
 	c.age_seconds = float(Life.profile(c)[1])*1.2
 	c.action = "cruise"
@@ -34,15 +42,16 @@ func steps(sim, n: int) -> void:
 
 func sexual_case(sid: String, kind: String) -> void:
 	var sim = Sim.new()
-	sim.setup(99)
+	sim.setup(99,false)
+	sim.world_ready=true
 	var selected := isolate(sim,sid,2)
 	if selected.size()!=2:
 		check(false,"test pair exists "+sid)
 		return
 	var a: Dictionary = selected[0]
 	var b: Dictionary = selected[1]
-	ready(a,"female")
-	ready(b,"male")
+	ready(sim,a,"female")
+	ready(sim,b,"male")
 	a.pos = Vector2(600,float(a.spec.min_y))
 	b.pos = a.pos + Vector2(12,0)
 	var ua: String = a.uuid
@@ -98,8 +107,8 @@ func protogyny_case() -> void:
 	var spec:Dictionary=sim.bundled_region_specs["california_sheephead"]
 	var a:Dictionary=sim._spawn_individual(spec,Vector2(600,320),1.0)
 	var b:Dictionary=sim._spawn_individual(spec,Vector2(610,320),1.0)
-	ready(a,"female")
-	ready(b,"female")
+	ready(sim,a,"female")
+	ready(sim,b,"female")
 	sim.life.update_lineage_field(str(a.uuid),"sex","female")
 	sim.life.update_lineage_field(str(b.uuid),"sex","female")
 	sim.life.breeding_enabled=false
@@ -161,9 +170,10 @@ func _initialize() -> void:
 	sexual_case("dolphin","live")
 	sexual_case("seahorse","male_brood")
 	var clone_sim = Sim.new()
-	clone_sim.setup(1)
+	clone_sim.setup(1,false)
+	clone_sim.world_ready=true
 	var plant: Dictionary = isolate(clone_sim,"seaweed",1)[0]
-	ready(plant,"asexual")
+	ready(clone_sim,plant,"asexual")
 	steps(clone_sim,1)
 	check(clone_sim.life.broods.size()==1,"asexual budding")
 	check(float(clone_sim.life.broods[0].get("remaining_biological",0.0))>0.0,"biological budding")
@@ -173,7 +183,8 @@ func _initialize() -> void:
 	if clone_sim.creatures.size()>1:
 		check(clone_sim.creatures[1].parents==[plant.uuid],"single parent")
 	var clown_sim = Sim.new()
-	clown_sim.setup(2)
+	clown_sim.setup(2,false)
+	clown_sim.world_ready=true
 	var clowns := isolate(clown_sim,"clownfish",3)
 	steps(clown_sim,1)
 	var females := 0
@@ -183,7 +194,8 @@ func _initialize() -> void:
 	check(females==1,"clownfish hierarchy")
 	# Pet protects against death; natural honors individual protection; view freezes life.
 	var mode_sim = Sim.new()
-	mode_sim.setup(3)
+	mode_sim.setup(3,false)
+	mode_sim.world_ready=true
 	var pair := isolate(mode_sim,"neon_fish",2)
 	var old: Dictionary = pair[0]
 	var protected: Dictionary = pair[1]
@@ -205,8 +217,8 @@ func _initialize() -> void:
 	cap.setup(4)
 	var first: Dictionary = cap.creatures[0]
 	var second: Dictionary = cap.creatures[1]
-	ready(first,"female")
-	ready(second,"male")
+	ready(cap,first,"female")
+	ready(cap,second,"male")
 	first.pos=Vector2(600,300)
 	second.pos=Vector2(610,300)
 	for c in cap.creatures:
@@ -246,20 +258,21 @@ func _initialize() -> void:
 	mode_sim.life.time_scale=366
 	check(mode_sim.life.time_scale==2,"excessive multiplier rejected")
 	var whale_sim=Sim.new()
-	whale_sim.setup(19)
+	whale_sim.setup(19,false)
+	whale_sim.world_ready=true
 	var orcas:=isolate(whale_sim,"orca",2)
 	check(orcas.size()==2,"real orca pair")
 	if orcas.size()==2:
 		var female: Dictionary=orcas[0]
 		var male: Dictionary=orcas[1]
-		ready(female,"female")
-		ready(male,"male")
+		ready(whale_sim,female,"female")
+		ready(whale_sim,male,"male")
 		check(Life.profile(female)[2]==50.0*Life.YEAR_SECONDS and Life.profile(male)[2]==30.0*Life.YEAR_SECONDS,"sex-specific reference lifespan")
-		male.health=20.0
+		Vitals.set_value(male,Vitals.HEALTH,20.0,whale_sim.vitals_kernel)
 		var reserved_before:int=whale_sim.life.reserved_count()
 		whale_sim.life.start_brood(whale_sim,female,male,1)
 		check(whale_sim.life.broods.is_empty() and whale_sim.life.reserved_count()==reserved_before,"unhealthy second parent cannot conceive or reserve")
-		male.health=100.0
+		Vitals.set_value(male,Vitals.HEALTH,100.0,whale_sim.vitals_kernel)
 		whale_sim.life.start_brood(whale_sim,female,male,1)
 		check(whale_sim.life.broods.size()==1 and whale_sim.life.broods[0].remaining_biological>Life.YEAR_SECONDS,"biological gestation")
 		if not whale_sim.life.broods.is_empty():
@@ -276,7 +289,8 @@ func _initialize() -> void:
 			whale_sim.life.tick(whale_sim,1.0)
 			check(whale_sim.life.births==1 and not whale_sim.life.eligible(female),"birth and biological calving interval")
 	var companion_sim=Sim.new()
-	companion_sim.setup(91)
+	companion_sim.setup(91,false)
+	companion_sim.world_ready=true
 	var animals:=isolate(companion_sim,"blue_whale",1)
 	check(animals.size()==1,"blue whale companion")
 	if not animals.is_empty():
@@ -293,15 +307,15 @@ func _initialize() -> void:
 		check(Snapshot.compensate(companion_sim,-3600.0,true)==0 and whale.age_seconds==before,"clock rollback does not age")
 		check(Snapshot.compensate(companion_sim,86400.0,false)==0 and whale.age_seconds==before,"managed offline world stays paused")
 		check(companion_sim.creatures.size()==1 and whale.health>0.0,"companion survives age-rate fixture")
-		whale.health=90.0
-		Health.injury(whale,"heat",12.0)
-		Health.injury(whale,"hypoxia",8.0)
-		Health.heal(whale,2.0)
+		Vitals.set_value(whale,Vitals.HEALTH,90.0,companion_sim.vitals_kernel)
+		Health.injury(whale,"heat",12.0,0.0,companion_sim.vitals_kernel)
+		Health.injury(whale,"hypoxia",8.0,0.0,companion_sim.vitals_kernel)
+		Health.heal(whale,2.0,companion_sim.vitals_kernel)
 		check(is_equal_approx(float(whale.health),72.0),"health arithmetic")
 		check(Health.valid(whale.health_history) and whale.health_history.damage.heat==12.0,"cause ledger")
 		whale.environment_risk=true
-		whale.satiety=95.0
-		whale.stress=0.0
+		Vitals.set_value(whale,Vitals.SATIETY,95.0,companion_sim.vitals_kernel)
+		Vitals.set_value(whale,Vitals.STRESS,0.0,companion_sim.vitals_kernel)
 		companion_sim.life.step(companion_sim)
 		check(is_equal_approx(float(whale.health),72.0),"active environment risk blocks recovery")
 		whale.environment_risk=false
@@ -317,9 +331,9 @@ func _initialize() -> void:
 		check(companion_sim.population_mutate(remove).get("error")=="protected_individual","protected removal denied")
 		whale.protected=false
 		companion_sim.life.set_mode("natural")
-		Health.injury(whale,"air_deprivation",100.0)
+		Health.injury(whale,"air_deprivation",100.0,0.0,companion_sim.vitals_kernel)
 		companion_sim.life.step(companion_sim)
-		check(companion_sim.life.lineage[uid].death_cause=="air_deprivation","actual fatal source")
+		check(companion_sim.life.lineage[uid].get("death_cause","")=="air_deprivation" and not companion_sim.lifecycle_fault,"actual fatal source")
 		check(companion_sim.life.lineage[uid].favorite and companion_sim.life.lineage[uid].has("age_at_death"),"memorial preserves identity")
 	var source:=Life.REAL_AGE
 	check(source.size()==120,"all bundled biological-scale profiles")
