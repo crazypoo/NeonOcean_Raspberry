@@ -229,6 +229,56 @@ func guard_priority_case() -> void:
 	world.ecology.hunt_targets.clear()
 	check(world.ecology.active_guard(world,parent,live).is_empty(),"stale threat cannot retain guard")
 
+# Controlled group-defense integration uses the canonical combat planner
+# and current MICRO frame, including cancellation before contact.
+func group_defense_case() -> void:
+	var world=Sim.new()
+	check(world.setup(42,false),"group defense setup")
+	world.life.set_mode("pet")
+	world.world_ready=true
+	var defs:Dictionary=world.population_definitions()
+	var attacker:Dictionary=world._spawn_individual(defs["orca"],Vector2(530,300),-1.0)
+	var defender:Dictionary=world._spawn_individual(defs["sperm_whale"],Vector2(510,300),1.0)
+	var victim:Dictionary=world._spawn_individual(defs["sperm_whale"],Vector2(490,300),1.0)
+	check(not attacker.is_empty() and not defender.is_empty() and not victim.is_empty(),"group defense founders")
+	if attacker.is_empty() or defender.is_empty() or victim.is_empty():
+		return
+	defender.stage="adult"
+	defender.action="cruise"
+	defender.vel=Vector2.RIGHT
+	victim.stage="juvenile"
+	world.micro_runtime.enabled=true
+	world.micro_runtime.layout=Habitat.geometry({"id":"group_defense_fixture","decorations":[]})
+	world.micro_runtime._background=Color.WHITE
+	world.ecology.light=1.0
+	world.elapsed=3.0
+	world.ecology.clock=3.0
+	world.decision_tick=1
+	world.micro_runtime.begin_tick(world)
+	world.cognition.begin_tick(world)
+	var live:Dictionary={}
+	for c in world.creatures:
+		live[c.uuid]=c
+	var combat=world.ecology.combat
+	world.ecology.hunt_targets[attacker.uuid]=victim.uuid
+	check(world.micro_runtime.visual_confidence(world,defender,attacker)>=0.0,"defender perceives active threat")
+	combat.plan(live,world.ecology,world)
+	check(combat.goals.get(defender.uuid,{}).get("protected")==victim.uuid,"pod protection ties to actual threatened member")
+	var before:float=float(attacker.health)
+	world.ecology.hunt_targets.clear()
+	combat.resolve(world,live,world.ecology)
+	check(float(attacker.health)==before and not combat.goals.has(defender.uuid),"ended threat cannot cause protective strike")
+	world.ecology.hunt_targets[attacker.uuid]=victim.uuid
+	combat.clear_goals()
+	defender.air_risk=true
+	combat.plan(live,world.ecology,world)
+	check(not combat.goals.has(defender.uuid),"respiratory need prevents discretionary defense")
+	defender.air_risk=false
+	combat.clear_goals()
+	combat.plan(live,world.ecology,world)
+	combat.resolve(world,live,world.ecology)
+	check(combat.defenses==1 and float(attacker.health)<before and not world.ecology.hunt_targets.has(attacker.uuid),"local group defense resolves through actual combat owner")
+
 func _initialize() -> void:
 	OS.unset_environment("NEONOCEAN_COGNITION")
 	var cognition=Cog.new()
@@ -237,6 +287,8 @@ func _initialize() -> void:
 	var point:Vector2=Vector2(500,300)
 	var region:int=Regions.cell(point)
 	check(cognition.enabled(),"default on")
+	check(Cog.confidence_cost(1.0)==1.0 and Cog.confidence_cost(0.2)>Cog.confidence_cost(0.8),"weak visual evidence increases hunt cost")
+	check(is_inf(Cog.confidence_cost(-1.0)) and is_inf(Cog.confidence_cost(NAN)),"invalid evidence cannot admit a hunt")
 	var plan:Dictionary=Planner.inspect_plan(36.0)
 	check(not plan.is_empty() and plan.steps==["approach","inspect"] and int(plan.expanded)<=Planner.MAX_NODES,"bounded two-action GOAP")
 	check(Planner.inspect_plan(36.0,1).is_empty(),"node exhaustion safe fallback")
@@ -485,6 +537,7 @@ func _initialize() -> void:
 	witnessed_food_case()
 	memory_cleanup_case()
 	guard_priority_case()
+	group_defense_case()
 	OS.set_environment("NEONOCEAN_COGNITION","0")
 	check(not cognition.enabled() and not cognition.record(adult,"food",point,50.0,50),"explicit diagnostic opt-out")
 	OS.unset_environment("NEONOCEAN_COGNITION")
