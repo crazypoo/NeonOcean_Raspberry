@@ -2,7 +2,7 @@
 
 Baseline 37ab5df: COGNITION runtime PASS on Godot, Native x86_64 and ARM64; Python protocol/OTA PASS. User reported physical Pi cognition fixture PASS at b4377e9. New code after 37ab5df is pending CI. Individual labels are conservative engineering assessment against V3, not CI's per-task certification. V = focused behavior/contract evidence at baseline (not whole group gate); I = implementation present, dedicated acceptance incomplete; P = partial; O = outstanding. No group release gates certified. Progress indicator = (V + I + 0.5 P)/80, equal task weighting and half credit for partial; not a measured time estimate or formal closure rate. Strict release acceptance cannot be inferred from this index.
 
-Totals: 25 V, 25 I, 27 P, 3 O; weighted implementation index 79.375% (63.5/80).
+Totals: 25 V, 26 I, 27 P, 2 O; weighted implementation index 80.625% (64.5/80).
 
 | Task | Status | Evidence / remaining gap |
 |---|---|---|
@@ -33,7 +33,7 @@ Totals: 25 V, 25 I, 27 P, 3 O; weighted implementation index 79.375% (63.5/80).
 | COGNITION-025 | I | Safety, depth, oxygen and symbolic requirements. |
 | COGNITION-026 | V | Blocked, interrupted and consumed intent receipts tested. |
 | COGNITION-027 | P | Current MICRO perception gates; confidence not integrated across action graph. |
-| COGNITION-028 | P | Energy gates existing rest; explicit alternative utility costs missing. |
+| COGNITION-028 | I | Reserve- and distance-sensitive discretionary utility cost, zero incremental-cost fallback and focused regression (97251d5, f0d9d4c); full action-graph calibration pending. |
 | COGNITION-029 | V | Bounded history influences hunt scoring. |
 | COGNITION-030 | P | Selected component scores; matched deterministic trace not yet verified. |
 | COGNITION-031 | P | Local eligible team admission; explicit invitation channel missing. |
@@ -82,7 +82,7 @@ Totals: 25 V, 25 I, 27 P, 3 O; weighted implementation index 79.375% (63.5/80).
 | COGNITION-074 | P | Independent profile and inspection fixture; sustained behavior scenario missing. |
 | COGNITION-075 | P | 200-identity bounded synthetic fixture; live pressure and memory stability unverified. |
 | COGNITION-076 | I | Node exhaustion fixture plus injected advancing-clock timeout and zero-budget regression (59f507f); new Godot/Native execution pending. |
-| COGNITION-077 | O | No dedicated offscreen emergency decision fixture. |
+| COGNITION-077 | P | Hidden-margin air emergency and persistent refuge bypass motion deferral; actual first-tick respiratory cancellation regression authored (f1e53b6, 3153e2c); execution, predator/escape and refuge scenarios pending. |
 | COGNITION-078 | O | No multi-day social acceptance result. |
 | COGNITION-079 | P | Scope-labeled references; full independent scientific review absent. |
 | COGNITION-080 | O | No real 200-resident hardware gate result. |
@@ -90,3 +90,5 @@ Totals: 25 V, 25 I, 27 P, 3 O; weighted implementation index 79.375% (63.5/80).
 Separate blockers: reference life-clock soak 2 failures; Native birth/death graph failures in both architectures; regional matrix totals, intersection and mixed breeding regression. Latest changes include shared scheduling opportunity for voluntary peer motion, life-clock residual correction, and parent-observation counters. New changes do not inherit PASS automatically. No changes to C++ or iOS this batch. Actual 200-resident and physical power-loss evidence required.
 
 Batch 8: monotonic per-search deadline and injectable clock regression are implemented; this is a cooperative fence, not hard preemption or a global tick deadline. The 2 ms ceiling is provisional pending real Pi profiling. Node and action limits remain authoritative; timeout returns no plan and existing steering continues. No new test PASS or release gate claimed.
+
+Batch 9: preserve the existing authoritative air/refuge steering by bypassing hidden-margin deferral when a living resident needs air or has a current environmental refuge. No change to view mode or actual physiological debits. Add an isolated real simulation first-tick hidden seal fixture with matched scene epoch and cancellation evidence. Add bounded discretionary movement energy utility penalty (game tuning, not measured biology) against the zero incremental-cost fallback. No new runtime PASS; other emergency modes and all group release gates remain open.
