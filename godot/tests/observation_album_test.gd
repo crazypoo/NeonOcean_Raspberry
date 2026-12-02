@@ -75,6 +75,8 @@ func _initialize() -> void:
 	for name in dir.get_directories():
 		Album.discard(root.path_join(name))
 	DirAccess.remove_absolute(root)
+	check(Album.valid_readback_size(1920,1080),"bounded 1080p readback")
+	check(not Album.valid_readback_size(3840,2160) and not Album.valid_readback_size(0,720),"reject oversized or invalid readback before allocation")
 	var state=Album.new()
 	check(state.request({"worldId":"legacy","worldEpoch":2}),"explicit request")
 	check(not state.request({"worldId":"legacy","worldEpoch":2}),"single slot")
