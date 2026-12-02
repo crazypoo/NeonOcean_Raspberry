@@ -91,3 +91,50 @@ class SharedTransactionTests(unittest.TestCase):
         a=self.open(self.a)
         try: self.assertEqual(a.audit(),[])
         finally: a.close()
+
+    def test_corrupt_persisted_prepare_blocks_all_transitions(self):
+        a=self.open(self.a)
+        try:
+            self.prepare(a)
+            a.db.execute("UPDATE intents SET prepare=? WHERE id=?",("0"*128,self.body["id"]))
+            for operation in (
+                lambda:self.prepare(a),
+                lambda:a.acknowledge(self.body["id"],self.proof("prepared")),
+                lambda:a.decide(self.body["id"],"abort",self.proof("abort")),
+                lambda:a.evidence(self.body["id"]),
+                a.audit,a.unresolved,
+            ):
+                with self.assertRaises(ValueError): operation()
+            self.assertEqual(a.db.execute("SELECT prepared,decision FROM intents").fetchone(),(None,None))
+        finally: a.close()
+
+    def test_forged_abort_cannot_release_subject_reservation(self):
+        a=self.open(self.a)
+        try:
+            self.prepare(a)
+            a.db.execute("UPDATE intents SET decision='abort',decision_proof=? WHERE id=?",("0"*128,self.body["id"]))
+            with self.assertRaises(ValueError): self.prepare(a,dict(self.body,id="9"*64))
+            with self.assertRaises(ValueError): a.unresolved()
+            self.assertEqual(a.db.execute("SELECT COUNT(*) FROM intents").fetchone()[0],1)
+        finally: a.close()
+
+    def test_corrupt_subject_index_cannot_allow_duplicate_reservation(self):
+        a=self.open(self.a)
+        try:
+            self.prepare(a)
+            a.db.execute("UPDATE intents SET subject=? WHERE id=?",("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",self.body["id"]))
+            with self.assertRaises(ValueError): self.prepare(a,dict(self.body,id="9"*64))
+            with self.assertRaises(ValueError): a.audit()
+            self.assertEqual(a.db.execute("SELECT COUNT(*) FROM intents").fetchone()[0],1)
+        finally: a.close()
+
+    def test_orphan_local_decision_proof_blocks_reconcile(self):
+        a,b=self.open(self.a),self.open(self.b)
+        try:
+            self.prepare(a);self.prepare(b)
+            a.acknowledge(self.body["id"],self.proof("prepared"))
+            packet=a.evidence(self.body["id"])
+            b.db.execute("UPDATE intents SET decision_proof=? WHERE id=?",("0"*128,self.body["id"]))
+            with self.assertRaises(ValueError): b.reconcile(self.a,packet)
+            self.assertIsNone(b.db.execute("SELECT prepared FROM intents").fetchone()[0])
+        finally: a.close();b.close()
