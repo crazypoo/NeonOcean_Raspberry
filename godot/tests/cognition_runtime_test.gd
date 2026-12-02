@@ -665,6 +665,10 @@ func parent_guidance_case() -> void:
 	var opening:Vector2=parent.pos
 	parent.pos=opening+(Vector2(selected.position)-opening).normalized()*2.0
 	world.cognition.publish_guide_motion(parent,selected,opening,parent.pos)
+	check(world.cognition._guide_motion.is_empty(),"unselected candidate cannot publish guide receipt")
+	# Controlled fixture explicitly admits the selected plan before commit.
+	world.cognition._plans[parent.uuid]={"kind":"parent_guide","position":selected.position,"peer":selected.peer,"foodRegion":selected.foodRegion,"until":9.0}
+	world.cognition.publish_guide_motion(parent,selected,opening,parent.pos)
 	check(world.cognition.guide_follow_goal(world,child).is_empty(),"same-tick parent motion is not prior-frame evidence")
 	world.elapsed=4.033333333333
 	world.decision_tick=32
@@ -1081,6 +1085,75 @@ func loose_object_tick_case() -> void:
 	world.tick()
 	check(world.micro_runtime.objects.stats().held==0,"view mode releases held objects")
 
+# Controlled prior experience and pellet availability, but uninterrupted
+# normal simulation ticks: no injected guide plan, motion or follower link.
+func autonomous_parent_teaching_case() -> void:
+	var world=Sim.new()
+	check(world.setup(97,false),"autonomous teaching setup")
+	world.world_ready=true
+	world.life.set_mode("pet")
+	world.life.breeding_enabled=false
+	world.scale_lod_enabled=false
+	world.ecology.environment_enabled=true
+	world.ecology.predation_enabled=false
+	world.ecology.territory_enabled=false
+	world.ecology.oxygen=100.0
+	world.ecology.light=1.0
+	var spec:Dictionary=world.population_definitions()["orca"]
+	var parent:Dictionary=world._spawn_individual(spec,Vector2(620,300),-1.0)
+	var child:Dictionary=world._spawn_individual(spec,Vector2(565,300),1.0)
+	check(not parent.is_empty() and not child.is_empty(),"teaching founders")
+	if parent.is_empty() or child.is_empty():
+		return
+	for c in [parent,child]:
+		c.health=100.0
+		c.energy=100.0
+		c.stress=0.0
+		c.resting=false
+		c.air_risk=false
+		c.environment_risk=false
+		c.air_seconds=0.0
+		c.action="cruise"
+		c.phase=3.0
+		c.protected=true
+	parent.stage="adult"
+	parent.satiety=85.0
+	parent.personality.parental_care=1.0
+	parent.vel=Vector2(-0.1,0)
+	child.stage="juvenile"
+	child.parents=[parent.uuid]
+	child.satiety=100.0
+	child.vel=Vector2(1,0)
+	world.elapsed=3.0
+	world.micro_runtime.enabled=true
+	world.micro_runtime.layout=Habitat.geometry({"id":"autonomous_teaching","decorations":[]})
+	world.micro_runtime._background=Color.BLACK
+	var parent_open:Vector2=parent.pos
+	var child_open:Vector2=child.pos
+	var food_point:Vector2=Vector2(650,parent.pos.y)
+	var region:int=Regions.cell(food_point)
+	check(region!=Regions.cell(parent.pos),"remembered region differs from opening")
+	check(world.cognition.record(parent,"food",food_point,0.0,0),"controlled prior experience")
+	var consumed_before:int=world.consumed
+	var supplied:bool=false
+	for frame in range(300):
+		world.tick()
+		if world.lifecycle_fault:
+			break
+		var stats:Dictionary=world.cognition.stats()
+		if not supplied and stats.parentGuides>0 and stats.parentFollowSteps>0 and Regions.cell(parent.pos)==region:
+			check(stats.guidedObservations==0 and stats.parentObservations==0,"following did not fabricate learning")
+			# Environmental stimulus only; do not teleport either animal.
+			world.foods.append({"pos":food_point,"kind":"meat","age":0.0,"speed":25.0,"used":false})
+			supplied=true
+		if stats.guidedObservations>0:
+			break
+	check(not world.lifecycle_fault and supplied,"autonomous parent reached remembered region with actual follower")
+	check(parent.pos.distance_to(parent_open)>5.0 and child.pos.distance_to(child_open)>0.01,"both moved through canonical ticks")
+	check(world.consumed==consumed_before+1 and world.cognition.stats().guidedObservations==1,"real food settlement completes one guided observation")
+	check(world.cognition.strength(child.uuid,"observed",Regions.cell(child.pos),world.cognition.clock_for(world))>0.0,"offspring acquired own observed memory")
+	check(world.cognition.memory_audit(world.creatures,world.cognition.clock_for(world)).valid,"autonomous teaching preserves memory limits")
+
 func _initialize() -> void:
 	OS.unset_environment("NEONOCEAN_COGNITION")
 	var cognition=Cog.new()
@@ -1369,6 +1442,7 @@ func _initialize() -> void:
 	reciprocal_play_case()
 	autonomous_play_tick_case()
 	parent_guidance_case()
+	autonomous_parent_teaching_case()
 	orca_ecotype_case()
 	durable_orca_population_case()
 	cooperative_capture_case()
