@@ -149,3 +149,36 @@ def breeding_preview(source,target,source_uid,target_uid,repo,now=None):
             reasons.add("close_relative")
     return {"version":1,"sourceRevision":source_sid,"targetRevision":target_sid,
             "candidate":not reasons,"reasons":sorted(reasons),"breedingAllowed":False,"ecologyWrites":False}
+
+
+def offspring_preview(source,target,source_uid,target_uid,repo,*,source_owner,target_owner,source_epoch,target_epoch,request_id,now=None):
+    """Bind the eligible pair to one proposed offspring in the mother's world.
+
+    Owner and epoch arguments are supplied by the offline caller, not proof
+    of authority. Both signed reservations, archived identity checks, native
+    season/habitat validation and resource funding remain mandatory.
+    """
+    from .shared_birth_identity import proposal
+    from .shared_transfer_plan import hash_snapshot
+    checked=breeding_preview(source,target,source_uid,target_uid,repo,now)
+    if not checked["candidate"]:
+        return {**checked,"birthAllowed":False,"proposal":None}
+    a,b=source["data"],target["data"]
+    resident=next(c for c in a["world"]["creatures"] if c["uuid"]==source_uid)
+    left={"owner":source_owner,"epoch":source_epoch,"revision":checked["sourceRevision"],
+          "headDigest":hash_snapshot(a),"uuid":source_uid}
+    right={"owner":target_owner,"epoch":target_epoch,"revision":checked["targetRevision"],
+           "headDigest":hash_snapshot(b),"uuid":target_uid}
+    mother,father,home=(left,right,a) if resident["sex"]=="female" else (right,left,b)
+    planned=proposal(request_id,mother,father)
+    child=planned["body"]["childUUID"]
+    reasons=[]
+    if any(child in d["life"]["lineage"] or any(c["uuid"]==child for c in d["world"]["creatures"]) for d in (a,b)):
+        reasons.append("offspring_identity_conflict")
+    reserved=sum(runtime.whole(p["count"],1,capacity.RELEASE_RESIDENTS) for p in home["life"]["pairs"]+home["life"]["broods"])
+    if not capacity.admits(len(home["world"]["creatures"]),reserved,len(home["life"]["lineage"])):
+        reasons.append("maternal_capacity")
+    if int(home["world"]["next_id"])>=2147483646 or int(home["world"].get("population_revision",0))>=2147483646:
+        reasons.append("maternal_revision_exhausted")
+    return {**checked,"candidate":not reasons,"reasons":reasons,"birthAllowed":False,
+            "proposal":None if reasons else planned}
