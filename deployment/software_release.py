@@ -291,6 +291,8 @@ def require_no_shared_reservation(path):
     """Stable launcher is standalone; recognize fence presence without
     importing replaceable application code. Unknown/corrupt markers block."""
     path=Path(path)
+    seal=path.parent/"shared-ownership-seal-v1.json"
+    require(not (seal.exists() or seal.is_symlink()),"shared ownership seal active; offline recovery required")
     if not path.exists(): return
     with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=2)) as db:
         if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='metadata'").fetchone():
