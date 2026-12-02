@@ -387,7 +387,7 @@ func guidance_candidate(sim,parent:Dictionary,band:Vector2,body:float,index:int,
 			continue
 		var confidence:float=sim.micro_runtime.visual_confidence(sim,parent,child)
 		if confidence>=0.0:
-			return {"position":point,"kind":"parent_guide","peer":str(child.uuid),"confidence":confidence}
+			return {"position":point,"kind":"parent_guide","peer":str(child.uuid),"confidence":confidence,"foodRegion":best_region}
 	return {}
 
 # Reciprocal choices need a common decision opportunity; the ordinary
@@ -426,13 +426,16 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 				# Already at destination; only the commit path may certify arrival.
 				interrupt(uid)
 				return {}
-			if retained.get("kind")=="parent_guide" and not guidance_ready(c,sim.live.get(str(retained.get("peer","")),{})):
-				interrupt(uid)
-				return {}
+			if retained.get("kind")=="parent_guide":
+				var child:Dictionary=sim.live.get(str(retained.get("peer","")),{})
+				var food_region:int=int(retained.get("foodRegion",-1))
+				if not guidance_ready(c,child) or food_region<0 or strength(uid,"food",food_region,_clock)<0.05 or strength(uid,"danger",food_region,_clock)>0.1 or not sim.micro_runtime.can_detect(sim,c,child):
+					interrupt(uid)
+					return {}
 			if retained.get("kind")=="peer_play":
 				interrupt(uid)
 				return {}
-			return {"position":dest,"kind":retained.get("kind","explore"),"score":retained.score,"components":retained.get("components",{}).duplicate(true),"featureId":retained.get("featureId",""),"peer":retained.get("peer",""),"retained":true}
+			return {"position":dest,"kind":retained.get("kind","explore"),"score":retained.score,"components":retained.get("components",{}).duplicate(true),"featureId":retained.get("featureId",""),"peer":retained.get("peer",""),"foodRegion":retained.get("foodRegion",-1),"retained":true}
 		_plans.erase(uid)
 	if not decision_due(c,index,tick) or _plans.size()>=MAX_DECISIONS:
 		return {}
@@ -483,13 +486,13 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 		if score>best_score:
 			best_score=score
 			components.merge({"energyCost":energy_cost,"confidence":confidence,"fallbackUtility":0.0,"finalUtility":score})
-			best={"position":point,"kind":candidate.kind,"peer":candidate.get("peer",""),"featureId":candidate.get("featureId",""),"score":score,"steps":path.steps,"components":components,"retained":false}
+			best={"position":point,"kind":candidate.kind,"peer":candidate.get("peer",""),"featureId":candidate.get("featureId",""),"foodRegion":candidate.get("foodRegion",-1),"score":score,"steps":path.steps,"components":components,"retained":false}
 	if best.is_empty():
 		_fallbacks+=1
 		return {}
 	if best.kind=="peer_play":
 		return best
-	_plans[uid]={"position":best.position,"kind":best.kind,"featureId":best.get("featureId",""),"peer":best.get("peer",""),"score":best.score,"until":_clock+clampf(p.distance_to(Vector2(best.position))/12.0,1.0,5.0),"steps":best.steps,"components":best.components.duplicate(true)}
+	_plans[uid]={"position":best.position,"kind":best.kind,"featureId":best.get("featureId",""),"peer":best.get("peer",""),"foodRegion":best.get("foodRegion",-1),"score":best.score,"until":_clock+clampf(p.distance_to(Vector2(best.position))/12.0,1.0,5.0),"steps":best.steps,"components":best.components.duplicate(true)}
 	return best
 
 func interrupt(uid:String) -> void:
@@ -511,7 +514,7 @@ func publish_intent(c:Dictionary,selected:Dictionary,opening:Vector2,closing:Vec
 	if plan.get("kind")=="object_inspect" and (str(plan.get("featureId","")).is_empty() or selected.get("featureId","")!=plan.get("featureId","")):
 		interrupt(uid)
 		return false
-	if plan.get("kind")=="parent_guide" and (str(plan.get("peer","")).is_empty() or selected.get("peer","")!=plan.get("peer","")):
+	if plan.get("kind")=="parent_guide" and (str(plan.get("peer","")).is_empty() or selected.get("peer","")!=plan.get("peer","") or selected.get("foodRegion",-1)!=plan.get("foodRegion",-1)):
 		interrupt(uid)
 		return false
 	var dest:Vector2=plan.position
