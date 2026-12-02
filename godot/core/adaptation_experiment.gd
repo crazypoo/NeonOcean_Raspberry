@@ -83,9 +83,10 @@ func observe(c:Dictionary,canonical:bool,policy:String,mode:String,temperature:f
 			Vitals.adjust(c,Vitals.SATIETY,-float(cost.satiety),kernel)
 	if salt_candidate<=0.0:
 		salt_direction=0.0
-	var pressure:float=clampf((float(exposure.coldGap)+float(exposure.heatGap))/5.0+float(exposure.salinityGap)/5.0+float(exposure.oxygenIndexGap)/20.0+float(exposure.qualityGap)/30.0,0.0,1.0)
+	var pressure:Dictionary=pressure_profile(exposure)
 	var hunger:float=clampf((70.0-float(c.satiety))/70.0,0.0,1.0)
-	var load:float=toward(float(previous.get("pressureLoad",0.0)),pressure,3600.0 if pressure>float(previous.get("pressureLoad",0.0)) else 21600.0,dt)
+	var recover:bool=exposure.canRecover and float(c.health)>=65.0 and float(c.energy)>=50.0 and float(c.satiety)>=55.0 and not bool(c.get("air_risk",false)) and danger<=0.1
+	var load:float=pressure_step(float(previous.get("pressureLoad",0.0)),pressure,recover,dt)
 	var shortage:float=1.0-clampf(supply,0.0,1.0) if is_finite(supply) and supply>=0.0 else 0.0
 	var hunger_load:float=toward(float(previous.get("nutritionLoad",0.0)),maxf(hunger,shortage*0.5),21600.0,dt)
 	var risk:float=clampf(danger,0.0,1.0)
@@ -388,3 +389,28 @@ func discretionary_penalty(c:Dictionary,canonical:bool,policy:String,mode:String
 		return 0.0
 	var capacity:float=Model.capacity(str(c.get("stage","adult")),str(c.spec.shape))
 	return capacity*clampf(0.04*float(row.pressureLoad)+0.08*float(row.avoidanceCandidate)*clampf(danger,0.0,1.0),0.0,0.12)
+
+
+# Game-scale accumulation; environmental risk and canonical injuries are
+# independent of this score. Compound or acute exposure never grants relief.
+static func pressure_profile(exposure:Dictionary) -> Dictionary:
+	var axes:Array=[(float(exposure.coldGap)+float(exposure.heatGap))/5.0,float(exposure.salinityGap)/5.0,float(exposure.oxygenIndexGap)/20.0,float(exposure.qualityGap)/30.0]
+	var sum:float=0.0
+	var count:int=0
+	for value in axes:
+		if float(value)>0.0:
+			count+=1
+			sum+=float(value)
+	var compound:bool=count>=2
+	var acute:bool=compound or float(exposure.coldGap)+float(exposure.heatGap)>3.0 or float(exposure.salinityGap)>2.0 or float(exposure.oxygenIndexGap)>5.0 or float(exposure.qualityGap)>15.0
+	return {"target":clampf(sum+(0.15 if compound else 0.0),0.0,1.0),"acute":acute,"compound":compound}
+
+static func pressure_step(current:float,profile:Dictionary,can_recover:bool,dt:float) -> float:
+	var target:float=float(profile.target)
+	if target>=current:
+		return toward(current,target,600.0 if bool(profile.acute) else 3600.0,dt)
+	# Do not label an energy-depleted, oxygen-starved or threatened resident
+	# recovered just because the originally observed stressor disappeared.
+	if not can_recover:
+		return current
+	return toward(current,target,21600.0,dt)

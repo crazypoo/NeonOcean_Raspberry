@@ -822,7 +822,7 @@ func forage(key: String,demand: float) -> float:
 # Existing food ledger is the only owner of stock removal, digestion and
 # waste. Adaptation may change request weights, never consume directly.
 func feed_from_stocks(sim,eco,c:Dictionary,options:Array,demand:float) -> Dictionary:
-	if options.is_empty() or not is_finite(demand) or demand<=0.0:
+	if options.is_empty() or not is_finite(demand) or demand<=0.0 or options!=individual_stock_options(c):
 		return {}
 	var plan:Dictionary={}
 	if eco.AdaptationExperiment.feeding_enabled() and eco.environment_enabled and sim.life.mode=="natural":

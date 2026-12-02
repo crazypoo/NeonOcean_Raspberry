@@ -281,6 +281,8 @@ func stock_feeding_case() -> void:
 		check(owner.food_plan(c,true,"strict","natural",options,opening,1.0).is_empty(),"strict feeding fence")
 		check(owner.food_plan(c,true,"free","pet",options,opening,1.0).is_empty(),"pet feeding fence")
 		var baseline:Dictionary=c.duplicate(true)
+		var unauthorized:Dictionary=balance.feed_from_stocks(sim,sim.ecology,c,["forage"],1.0)
+		check(unauthorized.is_empty() and balance.stocks==opening,"unauthorized diet cannot debit inventory")
 		var before_gate:Dictionary=balance.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
 		check(before_gate.passed,"six pool opening "+str(before_gate.residual))
 		var receipt:Dictionary=balance.feed_from_stocks(sim,sim.ecology,c,options,1.0)
@@ -355,7 +357,107 @@ func allocation_case() -> void:
 	for key in saved:
 		OS.set_environment(key,saved[key])
 
+func recovery_profile_case() -> void:
+	var mild:Dictionary=Experiment.pressure_profile(Model.assess(26,41,80,90,[22,31],[30,40],40))
+	var compound:Dictionary=Experiment.pressure_profile(Model.assess(26,41,37.5,90,[22,31],[30,40],40))
+	var severe:Dictionary=Experiment.pressure_profile(Model.assess(26,44,80,90,[22,31],[30,40],40))
+	var clear:Dictionary=Experiment.pressure_profile(Model.assess(26,35,80,90,[22,31],[30,40],40))
+	check(not mild.acute and compound.acute and compound.compound and severe.acute,"acute and compound classification")
+	check(float(compound.target)>float(mild.target),"compound stress accumulation")
+	check(Experiment.pressure_step(0.0,compound,false,10.0)>Experiment.pressure_step(0.0,mild,false,10.0),"acute accumulation faster")
+	check(Experiment.pressure_step(0.5,clear,false,10.0)==0.5 and Experiment.pressure_step(0.5,clear,true,10.0)<0.5,"recovery requires viable window")
+	var value:float=0.5
+	for i in range(2160):
+		value=Experiment.pressure_step(value,clear,true,10.0)
+	check(is_zero_approx(value),"six-hour recovery window")
+
+# Controlled water-phase A/B, not a full-motion or full-lifecycle soak.
+# Identical initial seeds, one live pilot in each world, no synthetic
+# health or stock mutations during exposure. The warm-up score is seeded
+# through the actual owner and is explicitly not a live survival claim.
+func water_trial(active:bool) -> Dictionary:
+	OS.set_environment("NEONOCEAN_ADAPTATION_PHYSIOLOGY","1" if active else "0")
+	var sim=Sim.new()
+	if not sim.setup(731,false):
+		check(false,"water trial setup")
+		return {}
+	sim.world_ready=true
+	sim.life.set_mode("natural")
+	sim.habitat_policy="free"
+	sim.ecology.sync_region(sim)
+	sim.ecology.balance.set_flags(4)
+	var eco=sim.ecology
+	var c:Dictionary=sim._register_individual(sim.bundled_region_specs["clownfish"],Vector2(500,300),1.0)
+	if c.is_empty():
+		check(false,"water trial pilot")
+		return {}
+	check(sim.region_index.sync(sim.creatures),"water trial region index")
+	Balance.Vitals.set_value(c,Balance.Vitals.HEALTH,95.0,sim.vitals_kernel)
+	Balance.Vitals.set_value(c,Balance.Vitals.SATIETY,85.0,sim.vitals_kernel)
+	Balance.Vitals.set_value(c,Balance.Vitals.ENERGY,85.0,sim.vitals_kernel)
+	var thermal:Array=Balance.thermal_bounds(c,"strict")
+	var limits:Dictionary=eco.habitat.habitat_profile(c.spec,thermal)
+	var salt:Array=limits.salinityPSU
+	var temp:float=(float(thermal[0])+float(thermal[1]))*0.5
+	eco.temperature=temp
+	eco.salinity=float(salt[1])+1.0
+	eco.aeration=0.7
+	var owner=eco.adaptation_experiment
+	for i in range(4321):
+		owner.begin()
+		owner.observe(c,true,"free","natural",temp,eco.salinity,90.0,95.0,thermal,salt,eco.habitat.water_oxygen_min(c.spec),0.0,0.0,10.0,sim.vitals_kernel,1.0)
+		owner.finish()
+	var opening:Dictionary=c.duplicate(true)
+	var peak:float=0.0
+	var applied:int=0
+	for i in range(360):
+		eco.update_water(sim)
+		var row:Dictionary=owner.summary(str(c.uuid))
+		if row.is_empty():
+			check(false,"water trial lost adaptation owner")
+			return {}
+		peak=maxf(peak,float(row.pressureLoad))
+		applied+=int(bool(row.effectApplied))
+		check(bool(c.environment_risk) and float(c.health)>65.0 and not sim.lifecycle_fault,"canonical risk and viable water exposure")
+	var exposure_damage:float=float(c.health_history.damage.get("salinity",0.0))
+	var energy_cost:float=float(opening.energy)-float(c.energy)
+	var score:float=float(owner.summary(str(c.uuid)).saltCandidate)
+	check(exposure_damage>0.0 and peak>0.0 and applied==(360 if active else 0),"actual water injury and effect receipts")
+	# Acute salt shock must use unchanged canonical injury even when an old
+	# directional score exists. Compare the actual recorded cause increment.
+	eco.salinity=float(salt[1])+3.0
+	var before:float=float(c.health_history.damage.get("salinity",0.0))
+	eco.update_water(sim)
+	var acute:float=float(c.health_history.damage.get("salinity",0.0))-before
+	check(not bool(owner.summary(str(c.uuid)).effectApplied) and acute>0.0,"acute salt shock unbuffered")
+	eco.salinity=(float(salt[0])+float(salt[1]))*0.5
+	var peak_recovery:float=float(owner.summary(str(c.uuid)).pressureLoad)
+	for i in range(2160):
+		eco.update_water(sim)
+	check(not bool(c.environment_risk) and float(owner.summary(str(c.uuid)).pressureLoad)<peak_recovery and float(owner.summary(str(c.uuid)).saltCandidate)<score,"actual recovery after water normalization")
+	check(float(c.health_history.damage.get("salinity",0.0))>=exposure_damage and c.genome==opening.genome,"health cause and genome retained")
+	var gate:Dictionary=eco.balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
+	check(gate.passed and sim.graph_consistent(),"water phase six pool and graph "+str(gate.residual))
+	return {"damage":exposure_damage,"energyCost":energy_cost,"applied":applied,"acute":acute,"recoveryLoad":owner.summary(str(c.uuid)).pressureLoad,"residual":gate.residual,"passed":gate.passed}
+
+func water_ab_case() -> void:
+	var saved:Dictionary={}
+	for key in ["NEONOCEAN_ADAPTATION_EXPERIMENT","NEONOCEAN_ADAPTATION_COST","NEONOCEAN_ADAPTATION_PHYSIOLOGY"]:
+		saved[key]=OS.get_environment(key)
+		OS.set_environment(key,"1")
+	var baseline:Dictionary=water_trial(false)
+	var advanced:Dictionary=water_trial(true)
+	if not baseline.is_empty() and not advanced.is_empty():
+		check(float(advanced.damage)<float(baseline.damage) and float(advanced.damage)>=float(baseline.damage)*0.9-0.000001,"bounded actual injury reduction")
+		check(float(advanced.energyCost)>float(baseline.energyCost),"actual maintenance debit")
+		check(is_equal_approx(float(advanced.acute),float(baseline.acute)),"acute shock equal across modes")
+		print("ADAPTATION_WATER_AB "+JSON.stringify({"baseline":baseline,"advanced":advanced,"exposureSeconds":3600,"recoverySeconds":21600,"controlledWaterOnly":true,"fullMotionCertified":false}))
+	for key in saved:
+		OS.set_environment(key,saved[key])
+
 func _initialize() -> void:
+	recovery_profile_case()
+	water_ab_case()
 	allocation_case()
 	stock_feeding_case()
 	directional_salinity_case()
