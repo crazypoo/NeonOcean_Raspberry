@@ -4,6 +4,7 @@ extends SceneTree
 const Sim=preload("res://core/ocean_simulation.gd")
 const Capacity=preload("res://core/capacity_contract.gd")
 const Cog=preload("res://core/cognition_runtime.gd")
+const Scenes=preload("res://core/scene_engine.gd")
 var failed:=false
 func check(ok:bool,label:String) -> void:
 	if not ok:
@@ -31,6 +32,16 @@ func _initialize() -> void:
 	if not sim.setup(731,false) or sim.native_motion.active()!=expected_native:
 		quit(1)
 		return
+	# Configure only the detached visual/micro layout while setup(false)
+	# keeps the world uninitialized; never apply scene population defaults.
+	if cognition_required:
+		var scenes=Scenes.new()
+		scenes.start(sim)
+		sim.micro_runtime.configure(scenes)
+		if not sim.micro_runtime.enabled or not sim.creatures.is_empty():
+			push_error("cognition pressure isolated perception setup")
+			quit(1)
+			return
 	sim.world_ready=true
 	sim.life.set_mode("natural")
 	sim.ecology.balance.set_flags(4)
@@ -107,5 +118,5 @@ func _initialize() -> void:
 		cognition_restored=restored.restore(saved,sim.creatures,now,sim.decision_tick) and Cog.snapshot_difference(sim.cognition.snapshot(sim.creatures),restored.snapshot(sim.creatures)).is_empty()
 		check(cognition_restored,"expanded cohort exact cognition wire restoration")
 	samples.sort()
-	print("SCALE_WORLD_PRESSURE "+JSON.stringify({"kind":"headless_synthetic_ecosystem","population":n,"limit":Capacity.RELEASE_RESIDENTS,"backend":sim.native_backend,"completedTicks":completed,"requestedTicks":ticks,"p50Us":samples[int((samples.size()-1)*0.5)],"p95Us":samples[int((samples.size()-1)*0.95)],"maxUs":samples[-1],"peakGodotMemoryBytes":peak_memory,"minimumResidents":minimum,"peakReserved":peak_reserved,"births":sim.life.births,"deaths":sim.life.deaths,"finalResidents":sim.creatures.size(),"passed":not failed and completed==ticks,"cognition":{"requested":cognition_required,"enabled":sim.cognition.enabled(),"auditSamples":cognition_checks,"peakRecords":cognition_peak_records,"peakOwners":cognition_peak_owners,"peakRecordsPerResident":cognition_peak_per_owner,"peakOrphanRecords":cognition_peak_orphans,"peakExpiredRecords":cognition_peak_expired,"exactWireRestored":cognition_restored},"releaseCertified":false}))
+	print("SCALE_WORLD_PRESSURE "+JSON.stringify({"kind":"headless_synthetic_ecosystem","population":n,"limit":Capacity.RELEASE_RESIDENTS,"backend":sim.native_backend,"completedTicks":completed,"requestedTicks":ticks,"p50Us":samples[int((samples.size()-1)*0.5)],"p95Us":samples[int((samples.size()-1)*0.95)],"maxUs":samples[-1],"peakGodotMemoryBytes":peak_memory,"minimumResidents":minimum,"peakReserved":peak_reserved,"births":sim.life.births,"deaths":sim.life.deaths,"finalResidents":sim.creatures.size(),"passed":not failed and completed==ticks,"cognition":{"requested":cognition_required,"enabled":sim.cognition.enabled(),"perceptionEnabled":sim.micro_runtime.enabled,"auditSamples":cognition_checks,"peakRecords":cognition_peak_records,"peakOwners":cognition_peak_owners,"peakRecordsPerResident":cognition_peak_per_owner,"peakOrphanRecords":cognition_peak_orphans,"peakExpiredRecords":cognition_peak_expired,"exactWireRestored":cognition_restored},"releaseCertified":false}))
 	quit(1 if failed else 0)

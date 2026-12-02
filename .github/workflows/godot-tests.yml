@@ -39,6 +39,17 @@ jobs:
           NEONOCEAN_RUN_COGNITION_OTA: '1'
           GODOT_BIN: Godot_v4.3-stable_linux.x86_64
         run: python3 -m unittest discover -s tests -p 'test_cognition_ota_restore.py' -v
+      - name: COGNITION isolated 200-resident reference smoke
+        if: ${{ !cancelled() && steps.parse_gate.outcome == 'success' }}
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          log="$(mktemp -d)/cognition-200.log"
+          # Archive-only experimental limit 220; never install or certify release.
+          status=0
+          timeout 150s python3 -m tools.scale_isolated_world --godot "$(command -v Godot_v4.3-stable_linux.x86_64)" --population 200 --backend reference --ticks 120 --cognition --output "$log" || status=$?
+          if [[ -f "$log" ]]; then cat "$log"; fi
+          exit "$status"
       - name: Run Godot headless tests and scene startup
         if: ${{ !cancelled() && steps.parse_gate.outcome == 'success' }}
         run: |
