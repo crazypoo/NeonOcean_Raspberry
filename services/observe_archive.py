@@ -63,9 +63,14 @@ def project(db,data,snapshot_id,uid,record):
     migration=migration_history(db,snapshot_id,uid,clock)
     if migration is not None:
         result["migrationHistory"]=migration
+    from .observe_migration import read as read_route
+    route=read_route(db,snapshot_id,uid)
+    if route is not None: result["migrationRoute"]=route
     behavior=behavior_evidence(resident)
     if behavior is not None:
         result["behaviorEvidence"]=behavior
+        decision=decision_evidence(data,uid,behavior["action"])
+        if decision is not None: result["decisionEvidence"]=decision
     learning=learning_summary(data,uid)
     if learning is not None:
         result["learning"]=learning
@@ -97,6 +102,20 @@ def behavior_evidence(resident):
     fields={k:number(resident.get(k),0,100) for k in ("energy","stress","satiety")}
     if any(v is None for v in fields.values()): return None
     return {"scope":"committed_action_context","action":action,"causal":False,**fields}
+
+DECISION_REASONS={"anchored":("anchored",),"nearby_threat":("escape",),"eligible_prey":("pursuit",),"surface_route":("surface",),"air_due":("surface",),"territory_retreat":("retreat",),"compatible_food":("feed",),"active_pair":("courtship",),"territory_goal":("territory","challenge"),"parental_guard":("guard",),"combat_goal":("combat_retreat","combat_rest","defend","intervene"),"nursery_goal":("nursery",)}
+
+def decision_evidence(data,uid,action):
+    world=data["world"]
+    rows=world.get("observeDecisions",{})
+    if not isinstance(rows,dict) or len(rows)>1000: return None
+    receipt=rows.get(uid)
+    if not isinstance(receipt,dict) or set(receipt)!={"action","reason","tick"}: return None
+    tick=receipt["tick"]
+    runtime=world.get("regionRuntime",{})
+    if type(tick) is not int or not 0<=tick<2**53 or runtime.get("tick")!=tick+1: return None
+    if receipt["action"]!=action or action not in DECISION_REASONS.get(receipt["reason"],()): return None
+    return {"scope":"selected_steering_branch","action":action,"reason":receipt["reason"],"tick":tick}
 
 def learning_summary(data,uid):
     # The canonical cognition owner stores bounded, world-local memory.
@@ -231,17 +250,23 @@ def history_page(db,data,sid,cmd,saved_at=None):
     if not 0<=off<=total<=4096:
         raise ValueError("observe history offset")
     from .background_events import valid_recorded_at
-    has_recorded="recorded_at" in {r[1] for r in db.execute("PRAGMA table_info(background_event_outbox)")}
+    columns={r[1] for r in db.execute("PRAGMA table_info(background_event_outbox)")}
+    has_recorded="recorded_at" in columns
+    has_occurred="occurred_at" in columns
     column="recorded_at" if has_recorded else "NULL"
-    raw=db.execute("SELECT kind,creature,sequence,life_time,"+column+" FROM background_event_outbox WHERE "+where+" ORDER BY id DESC LIMIT ? OFFSET ?",(*args,limit,off)).fetchall()
+    occurrence="occurred_at" if has_occurred else "NULL"
+    raw=db.execute("SELECT kind,creature,sequence,life_time,"+column+","+occurrence+" FROM background_event_outbox WHERE "+where+" ORDER BY id DESC LIMIT ? OFFSET ?",(*args,limit,off)).fetchall()
     rows=[]
-    for k,subject,seq,at,recorded in raw:
+    for k,subject,seq,at,recorded,occurred in raw:
         if identity(k,subject,seq,at) is None or number(at) is None:
             return None
         item={"kind":k,"sequence":seq,"lifeTime":at}
         stamp=valid_recorded_at(recorded)
         if stamp is not None and valid_recorded_at(saved_at) is not None and stamp<=saved_at:
             item["recordedAt"]=stamp
+        actual=valid_recorded_at(occurred)
+        if actual is not None and valid_recorded_at(saved_at) is not None and actual<=saved_at and (stamp is None or actual<=stamp):
+            item["occurredAt"]=actual
         rows.append(item)
     # This is elapsed simulation-clock activity, not calendar-day events,
     # biological age, or complete lifetime totals. Older events can be pruned.
@@ -260,6 +285,11 @@ def history_page(db,data,sid,cmd,saved_at=None):
         known=db.execute("SELECT COUNT(*) FROM background_event_outbox WHERE "+where+" AND recorded_at BETWEEN 0 AND ?",(*args,saved_at)).fetchone()[0]
         counts={name:db.execute("SELECT COUNT(*) FROM background_event_outbox WHERE "+where+" AND recorded_at BETWEEN ? AND ?",(*args,start.timestamp(),saved_at)).fetchone()[0] for name,start in (("day",day),("week",week),("month",month))}
         result["recordedCalendar"]={"timezone":zone.key,"basis":"first_retained_commit","asOf":saved_at,"known":known,"unknown":total-known,"counts":counts}
+        if has_occurred:
+            valid=" AND occurred_at BETWEEN 0 AND ? AND (recorded_at IS NULL OR occurred_at<=recorded_at)"
+            actual_known=db.execute("SELECT COUNT(*) FROM background_event_outbox WHERE "+where+valid,(*args,saved_at)).fetchone()[0]
+            actual_counts={name:db.execute("SELECT COUNT(*) FROM background_event_outbox WHERE "+where+valid+" AND occurred_at>=?",(*args,saved_at,start.timestamp())).fetchone()[0] for name,start in (("day",day),("week",week),("month",month))}
+            result["occurrenceCalendar"]={"timezone":zone.key,"basis":"runtime_event_creation","asOf":saved_at,"known":actual_known,"unknown":total-actual_known,"counts":actual_counts}
     return result
 
 def query_history(root,cmd,context):
