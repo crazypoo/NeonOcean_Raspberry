@@ -771,6 +771,7 @@ func durable_orca_population_case() -> void:
 		check(Profiles.initial_population_model(spec,[a.uuid,"missing"],world.creatures,"north_pacific_offshore")=="unspecified","missing parent cannot invent strategy")
 		var second:Dictionary=a.duplicate(true)
 		second.uuid="same_model_parent"
+		check(not Profiles.compatible_population_team(a,b) and Profiles.compatible_population_team(a,second),"explicitly conflicting population strategies do not share advanced hunt")
 		check(Profiles.initial_population_model(spec,[a.uuid,second.uuid],[a,second],"north_pacific_offshore")=="north_pacific_resident","explicit parent consensus propagates scenario label")
 		var scenes=Scenes.new()
 		scenes.start(world)
