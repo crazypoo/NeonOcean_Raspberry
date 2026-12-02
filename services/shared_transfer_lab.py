@@ -15,6 +15,9 @@ from . import shared_transaction as tx, shared_identity as keys, shared_contract
 from .shared_transfer_plan import check, hash_snapshot
 from .world_store import validate
 
+MAX_LAB_HISTORY=64
+MAX_LAB_STAGED_BYTES=32*1024*1024
+
 class Lab:
     def __init__(self,root,key,pins,initial):
         root=keys.private_dir(root)
@@ -104,7 +107,9 @@ class Lab:
                 return phase
             if self.db.execute("SELECT 1 FROM transfer WHERE phase IN ('prepared','debited')").fetchone():
                 raise ValueError("lab in-flight quota")
-            if self.db.execute("SELECT COUNT(*) FROM transfer").fetchone()[0]>=tx.MAX_ROWS: raise ValueError("lab history capacity")
+            count,size=self.db.execute("SELECT COUNT(*),COALESCE(SUM(length(after_body)),0) FROM transfer").fetchone()
+            after_raw=validate(after)
+            if count>=MAX_LAB_HISTORY or size+len(after_raw)>MAX_LAB_STAGED_BYTES: raise ValueError("lab history capacity")
             before=self.head()
             if hash_snapshot(before)!=manifest[side+"Before"]: raise ValueError("lab stale head")
             # The planner is local to this rehearsal; a signed source cannot
@@ -115,13 +120,13 @@ class Lab:
             if side=="source":
                 if uid not in ids or incoming!=ids-{uid}: raise ValueError("lab debit population")
             elif uid in ids or incoming!=ids|{uid}: raise ValueError("lab credit population")
-            self.db.execute("INSERT INTO transfer VALUES(?,?,?,?,?,NULL)",(value["id"],tx.canonical(value),tx.canonical(manifest),validate(after),"prepared"))
+            self.db.execute("INSERT INTO transfer VALUES(?,?,?,?,?,NULL)",(value["id"],tx.canonical(value),tx.canonical(manifest),after_raw,"prepared"))
             self._remember(value,"prepare",source_prepare)
             return "prepared"
     def prepared(self,id):
-        value,_,_,phase,_,side=self._record(id)
-        if side!="target" or phase not in ("prepared","credited"): raise ValueError("lab target not prepared")
         with self.atomic():
+            value,_,_,phase,_,side=self._record(id)
+            if side!="target" or phase not in ("prepared","credited"): raise ValueError("lab target not prepared")
             receipt=self._sign(value,"prepared")
             self._remember(value,"prepared",receipt)
             return receipt
