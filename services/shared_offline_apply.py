@@ -208,7 +208,7 @@ def settle(master,id,key,pins,authority_root,*,confirm,imported=None,acknowledge
             verify(value,"prepared",row[8],pins)
             body=settlement.statement(value,row[7],row[5])
             proof=acknowledgement
-        entry=settlement.append(root,value[role],body,proof,pins,row[6],m[role+"After"])
+        entry=settlement.append(root,key,body,proof,pins,row[6],m[role+"After"])
         return {"id":id,"role":role,"settledEvidence":True,"sequence":entry["sequence"],
                 "acknowledgement":proof,"quarantined":True,"resumeAllowed":False}
     return fence.with_stopped_active(master,run)
