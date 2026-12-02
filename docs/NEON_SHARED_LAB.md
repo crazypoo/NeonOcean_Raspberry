@@ -267,3 +267,46 @@ removal. This was not execution of the repository suite, actual
 reserve_active/cancel_active, signed OTA, hardware or network acceptance.
 Full repo clone was unavailable due to DNS resolution and the previous
 push workflow query returned no runs. No actual world was reserved.
+
+
+## Batch 09 — sealed offline apply prototype on disposable WorldStore databases
+
+The new services.shared_offline_apply stages a locally recomputed transfer
+plan under the existing stopped-world locks and exact maintenance reservation.
+It writes an exclusive owner-only external seal (shared-ownership-seal-v1.json)
+and fsyncs the file and directory before recording the stage in the database.
+It has a deliberately distinct signature domain from the rehearsal journal.
+The target issues a durable prepared receipt; source applies only after
+validating it; target applies only after validating the official export
+receipt. Each local apply inserts the official snapshot, updates the
+migration floor and history, and stores the local and peer receipt in one
+SQLite transaction. inspect replays durable evidence against the exact head.
+No full world snapshot or official receipt operation is exposed over the
+guest transport. No actual user's world was modified or staged.
+
+This prototype is ONLY for disposable stopped-world fixtures, not production
+data. It requires explicit DISPOSABLE_STOPPED_WORLD_ONLY confirmation and
+has no unseal, timeout cancellation, automatic settlement or restart API.
+If the process dies after seal creation but before stage commit, it remains
+quarantined. A retained external seal blocks startup, normal save/restore/
+reset/repair, same-device migration, sharing and the updated stable launcher
+even if the SQLite database is replaced by an earlier copy lacking the
+maintenance marker. It is not tamper-proof storage: deletion/rollback of
+the whole directory, earlier backups restored elsewhere, cloned media or an
+older installed executable remain outside this protection. The new stable
+launcher must actually be installed before relying on its check. Do not
+manually remove the seal. Offline applied copies must NOT resume simulation.
+
+    python3 -m unittest discover -s tests -p 'test_shared_offline_apply.py' -v
+
+Fixtures exercise actual WorldStore save and transfer code, wrong-domain
+receipt rejection, duplicate apply, retained seal across old DB restoration
+and an injected SQLite error. They have been authored, NOT run in this
+session. Isolated checks of reproduced seal presence guards (normal,
+partial file, missing DB, dangling symlink) and actual OpenSSL Ed25519
+domain separation passed locally. Full repository clone failed DNS and
+the previous push workflow query returned no runs. No integrated suite,
+physical device, actual transfer or OTA acceptance is claimed. Next:
+run the repository suites, implement independently durable monotonic
+ownership/settlement authority and explicit safe restart/restore policy
+before removing quarantine or wiring authenticated transaction transport.
