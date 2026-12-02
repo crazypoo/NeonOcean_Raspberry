@@ -44,6 +44,8 @@ def switch(root,world,target=None,rollback=False,godot="godot"):
     world.mkdir(parents=True,exist_ok=True,mode=0o700)
     with (world/"engine.lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        from services.shared_world_fence import require_startable
+        require_startable(world)
         current=root/"current"
         previous=root/"previous"
         dest=previous.resolve(strict=True) if rollback else Path(target).resolve(strict=True)
