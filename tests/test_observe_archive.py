@@ -82,6 +82,30 @@ class ObserveArchiveTests(unittest.TestCase):
         self.assertIsNone(history_page(self.db,self.data,1,cmd)["nextOffset"])
         cmd.update(offset=0,kind="all")
         self.assertEqual(history_page(self.db,self.data,1,cmd)["total"],6)
+    def test_recorded_calendar_utc_and_unknown_dates(self):
+        from datetime import datetime,timezone
+        def stamp(day):
+            return datetime.fromisoformat(day).replace(tzinfo=timezone.utc).timestamp()
+        def record(seq,when):
+            append(self.db,{"life":{"events":[{"type":"creature.life.milestone","uuid":UID,"sequence":seq,"life_time":seq}]}},1,recorded_at=when)
+        # 2026-12-02 is Wednesday; Monday is in the preceding month.
+        record(1,None)
+        record(2,stamp("2026-11-30T10:00:00"))
+        record(3,stamp("2026-12-01T10:00:00"))
+        record(4,stamp("2026-12-02T09:00:00"))
+        record(5,stamp("2026-12-03T09:00:00"))
+        record(4,stamp("2026-12-02T10:00:00"))
+        cmd={"uuid":UID,"offset":0,"limit":12,"kind":"all"}
+        page=history_page(self.db,self.data,1,cmd,stamp("2026-12-02T12:00:00"))
+        self.assertEqual(page["recordedCalendar"]["counts"],{"day":1,"week":3,"month":2})
+        self.assertEqual(page["recordedCalendar"]["known"],3)
+        self.assertEqual(page["recordedCalendar"]["unknown"],2)
+        by_seq={e["sequence"]:e for e in page["events"]}
+        self.assertNotIn("recordedAt",by_seq[1])
+        self.assertNotIn("recordedAt",by_seq[5])
+        self.assertEqual(by_seq[4]["recordedAt"],stamp("2026-12-02T09:00:00"))
+        self.assertEqual(page["simulationWindows"],{"1":5,"7":5,"30":5})
+
     def test_history_fences_and_bounds(self):
         scope={"worldId":"legacy","worldEpoch":2}
         cmd={"op":"observe_history_v1","uuid":UID,"offset":0,"limit":12,"kind":"all",**scope}
