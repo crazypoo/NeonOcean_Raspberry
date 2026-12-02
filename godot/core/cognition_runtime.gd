@@ -34,6 +34,7 @@ var _object_inspections:int=0
 var _play_motion:Dictionary={}
 var _play_pairs:int=0
 var _parent_observations:int=0
+var _parent_guides:int=0
 var _defeated_hunts:int=0
 const MAX_PLAY_CHECKS:int=4
 const MAX_OBJECT_CHECKS:int=8
@@ -64,6 +65,7 @@ func clear() -> void:
 	_play_motion.clear()
 	_play_pairs=0
 	_parent_observations=0
+	_parent_guides=0
 	_defeated_hunts=0
 
 static func clock_for(sim) -> float:
@@ -347,6 +349,47 @@ func finish_play(sim) -> void:
 			sim.ecology.social.observe_committed_cooperation(a,b,float(sim.ecology.clock))
 	_play_motion.clear()
 
+# Deliberate, optional parental guidance proxy. A parent can lead a
+# nearby offspring toward a recently successful feeding region. No food
+# is created and no learning is credited without actual feeding receipts.
+static func guidance_ready(parent:Dictionary,child:Dictionary) -> bool:
+	return not child.is_empty() and bool(Profiles.for_spec(parent.spec).parentDemonstration) and parent.get("stage","") in ["adult","elder"] and child.get("stage","")=="juvenile" and child.spec.id==parent.spec.id and child.get("parents",[]).has(parent.uuid) and float(parent.get("personality",{}).get("parental_care",0.0))>=0.5 and float(parent.get("energy",0.0))>=75.0 and float(parent.get("health",0.0))>=85.0 and float(parent.get("stress",100.0))<=20.0 and float(child.get("health",0.0))>=75.0 and float(child.get("energy",0.0))>=50.0 and not bool(child.get("air_risk",false)) and not bool(child.get("environment_risk",false)) and child.get("action","") in ["cruise","follow"] and parent.pos.distance_to(child.pos)>=20.0 and parent.pos.distance_to(child.pos)<=90.0
+
+func guidance_candidate(sim,parent:Dictionary,band:Vector2,body:float,index:int,tick:int) -> Dictionary:
+	if parent.get("stage","") not in ["adult","elder"] or float(parent.get("personality",{}).get("parental_care",0.0))<0.5 or sim.creatures.is_empty():
+		return {}
+	var records:Dictionary=_memory.get(str(parent.uuid),{})
+	var best_region:int=-1
+	var best_strength:float=0.0
+	var p:Vector2=parent.pos
+	for row in records.values():
+		if row.kind!="food" or int(row.region)==Regions.cell(p):
+			continue
+		var strength_value:float=effective_strength(row,_clock)
+		if strength_value<0.05 or strength_value<best_strength or (strength_value==best_strength and best_region>=0 and int(row.region)>=best_region):
+			continue
+		var center:Vector2=Regions.bounds(int(row.region)).get_center()
+		if p.distance_to(center)>240.0 or strength(str(parent.uuid),"danger",int(row.region),_clock)>0.1:
+			continue
+		best_region=int(row.region)
+		best_strength=strength_value
+	if best_region<0:
+		return {}
+	var point:Vector2=p+(Regions.bounds(best_region).get_center()-p).limit_length(36.0)
+	if point.y<band.x or point.y>band.y or not Micro.reachable(sim.micro_runtime.layout,p,point,body):
+		return {}
+	for i in range(mini(MAX_PLAY_CHECKS,sim.creatures.size())):
+		if _social_remaining<=0:
+			break
+		_social_remaining-=1
+		var child:Dictionary=sim.creatures[posmod(index+floori(float(tick)/30.0)+i,sim.creatures.size())]
+		if not guidance_ready(parent,child):
+			continue
+		var confidence:float=sim.micro_runtime.visual_confidence(sim,parent,child)
+		if confidence>=0.0:
+			return {"position":point,"kind":"parent_guide","peer":str(child.uuid),"confidence":confidence}
+	return {}
+
 # Reciprocal choices need a common decision opportunity; the ordinary
 # per-index stagger alone cannot admit two neighbouring indices on a tick.
 static func decision_due(c:Dictionary,index:int,tick:int) -> bool:
@@ -383,10 +426,13 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 				# Already at destination; only the commit path may certify arrival.
 				interrupt(uid)
 				return {}
+			if retained.get("kind")=="parent_guide" and not guidance_ready(c,sim.live.get(str(retained.get("peer","")),{})):
+				interrupt(uid)
+				return {}
 			if retained.get("kind")=="peer_play":
 				interrupt(uid)
 				return {}
-			return {"position":dest,"kind":retained.get("kind","explore"),"score":retained.score,"components":retained.get("components",{}).duplicate(true),"featureId":retained.get("featureId",""),"retained":true}
+			return {"position":dest,"kind":retained.get("kind","explore"),"score":retained.score,"components":retained.get("components",{}).duplicate(true),"featureId":retained.get("featureId",""),"peer":retained.get("peer",""),"retained":true}
 		_plans.erase(uid)
 	if not decision_due(c,index,tick) or _plans.size()>=MAX_DECISIONS:
 		return {}
@@ -412,6 +458,10 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 		var peer:Dictionary=peer_candidate(sim,c,band,radius,index,tick)
 		if not peer.is_empty():
 			candidates.append(peer)
+	if candidates.size()<MAX_CANDIDATES and bool(profile.parentDemonstration):
+		var guide:Dictionary=guidance_candidate(sim,c,band,radius,index,tick)
+		if not guide.is_empty():
+			candidates.append(guide)
 	for candidate in candidates:
 		var point:Vector2=candidate.position
 		if point.y<band.x or point.y>band.y or not Micro.in_world(point) or not Micro.reachable(sim.micro_runtime.layout,p,point,radius):
@@ -427,7 +477,7 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 		_planner_nodes+=int(path.expanded)
 		var energy_cost:float=discretionary_energy_cost(float(c.energy),p.distance_to(point))
 		var confidence:float=float(candidate.get("confidence",1.0))
-		var bonus:float=0.12*confidence if candidate.kind in ["object_inspect","peer_play"] else 0.0
+		var bonus:float=0.12*confidence if candidate.kind in ["object_inspect","peer_play","parent_guide"] else 0.0
 		var components:Dictionary=exploration_components(uid,c,region,_clock,float(path.cost),bonus)
 		var score:float=float(components.utility)-energy_cost
 		if score>best_score:
@@ -439,7 +489,7 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 		return {}
 	if best.kind=="peer_play":
 		return best
-	_plans[uid]={"position":best.position,"kind":best.kind,"featureId":best.get("featureId",""),"score":best.score,"until":_clock+clampf(p.distance_to(Vector2(best.position))/12.0,1.0,5.0),"steps":best.steps,"components":best.components.duplicate(true)}
+	_plans[uid]={"position":best.position,"kind":best.kind,"featureId":best.get("featureId",""),"peer":best.get("peer",""),"score":best.score,"until":_clock+clampf(p.distance_to(Vector2(best.position))/12.0,1.0,5.0),"steps":best.steps,"components":best.components.duplicate(true)}
 	return best
 
 func interrupt(uid:String) -> void:
@@ -461,6 +511,9 @@ func publish_intent(c:Dictionary,selected:Dictionary,opening:Vector2,closing:Vec
 	if plan.get("kind")=="object_inspect" and (str(plan.get("featureId","")).is_empty() or selected.get("featureId","")!=plan.get("featureId","")):
 		interrupt(uid)
 		return false
+	if plan.get("kind")=="parent_guide" and (str(plan.get("peer","")).is_empty() or selected.get("peer","")!=plan.get("peer","")):
+		interrupt(uid)
+		return false
 	var dest:Vector2=plan.position
 	if not opening.is_finite() or not closing.is_finite() or opening.distance_to(dest)-closing.distance_to(dest)<=0.001:
 		interrupt(uid)
@@ -471,6 +524,8 @@ func publish_intent(c:Dictionary,selected:Dictionary,opening:Vector2,closing:Vec
 	_plan_completed+=1
 	if plan.get("kind")=="object_inspect":
 		_object_inspections+=1
+	if plan.get("kind")=="parent_guide":
+		_parent_guides+=1
 	record(c,"visit",closing,now,tick)
 	return true
 
@@ -873,4 +928,4 @@ func summary(c:Dictionary) -> Dictionary:
 	return {"version":1,"tier":profile.tier,"evidence":"game_approximation","enabled":enabled(),"recordCount":int(_memory.get(str(c.uuid),{}).size())}
 
 func stats() -> Dictionary:
-	return {"enabled":enabled(),"residents":_memory.size(),"records":_record_count,"recordLimit":MAX_RESIDENTS*MAX_RECORDS,"decisions":_evaluated,"decisionLimit":MAX_DECISIONS,"fallbacks":_fallbacks,"plans":_plans.size(),"plannerNodes":_planner_nodes,"plannerNodeLimit":MAX_DECISIONS*MAX_CANDIDATES*Planner.MAX_NODES,"socialChecks":MAX_SOCIAL_OBSERVATIONS-_social_remaining,"socialCheckLimit":MAX_SOCIAL_OBSERVATIONS,"completedPlans":_plan_completed,"objectInspections":_object_inspections,"peerPlayPairs":_play_pairs,"parentObservations":_parent_observations,"defeatedHunts":_defeated_hunts,"interruptedPlans":_plan_interrupted,"roleMotionReceipts":_role_motion.size(),"committedRoleReceipts":_role_commits,"revision":_revision}
+	return {"enabled":enabled(),"residents":_memory.size(),"records":_record_count,"recordLimit":MAX_RESIDENTS*MAX_RECORDS,"decisions":_evaluated,"decisionLimit":MAX_DECISIONS,"fallbacks":_fallbacks,"plans":_plans.size(),"plannerNodes":_planner_nodes,"plannerNodeLimit":MAX_DECISIONS*MAX_CANDIDATES*Planner.MAX_NODES,"socialChecks":MAX_SOCIAL_OBSERVATIONS-_social_remaining,"socialCheckLimit":MAX_SOCIAL_OBSERVATIONS,"completedPlans":_plan_completed,"objectInspections":_object_inspections,"peerPlayPairs":_play_pairs,"parentObservations":_parent_observations,"parentGuides":_parent_guides,"defeatedHunts":_defeated_hunts,"interruptedPlans":_plan_interrupted,"roleMotionReceipts":_role_motion.size(),"committedRoleReceipts":_role_commits,"revision":_revision}
