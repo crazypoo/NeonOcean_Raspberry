@@ -63,7 +63,16 @@ func goal(c:Dictionary,live:Dictionary,clock:float) -> Dictionary:
 	if other.is_empty():
 		return {}
 	return {"pos":g.get("position",other.pos),"action":g.action}
-func plan(live:Dictionary,eco) -> void:
+# Advanced protection must respond to a current viable encounter, not
+# merely a species label. Existing legacy combat remains available.
+func perceived_threat(sim,defender:Dictionary,attacker:Dictionary,victim:Dictionary,eco) -> bool:
+	if sim==null or not sim.cognition.enabled() or not sim.micro_runtime.enabled:
+		return true
+	if attacker.is_empty() or victim.is_empty() or float(attacker.get("health",0.0))<=0.0 or float(victim.get("health",0.0))<=0.0 or not eco.eligible_encounter(attacker,victim):
+		return false
+	return sim.cognition.guard_ready(defender) and not sim.habitat_refuges.has(defender.uuid) and sim.micro_runtime.frame_current(sim) and sim.micro_runtime.can_detect(sim,defender,attacker)
+
+func plan(live:Dictionary,eco,sim=null) -> void:
 	var orcas:Array[Dictionary]=[]
 	for c in live.values():
 		if c.spec.id=="orca":
@@ -91,11 +100,13 @@ func plan(live:Dictionary,eco) -> void:
 						mob=true
 						break
 			var d:float=c.pos.distance_squared_to(orca.pos)
-			if d<distance and (direct or defending_young or rescue or mob or group_defense):
+			if d<distance and (direct or defending_young or rescue or mob or group_defense) and perceived_threat(sim,c,orca,victim,eco):
 				best=orca
 				distance=d
 		if not best.is_empty():
 			goals[c.uuid]={"target":best.uuid,"action":"intervene" if shape in ["humpback","pilot"] else "defend"}
+			if sim!=null and sim.cognition.enabled() and sim.micro_runtime.enabled:
+				goals[c.uuid]["protected"]=str(eco.hunt_targets.get(best.uuid,""))
 			# Sperm whales converge near an attacked pod member, facing the threat.
 			if shape=="sperm":
 				var protected_whale:Dictionary=live.get(eco.hunt_targets.get(best.uuid,""),{})
@@ -125,11 +136,13 @@ func plan(live:Dictionary,eco) -> void:
 			if defender.pos.distance_squared_to(victim.pos)>22500.0:
 				continue
 			var d:float=defender.pos.distance_squared_to(attacker.pos)
-			if d<distance:
+			if d<distance and perceived_threat(sim,defender,attacker,victim,eco):
 				best=attacker
 				distance=d
 		if not best.is_empty():
 			goals[defender.uuid]={"target":best.uuid,"action":"defend"}
+			if sim!=null and sim.cognition.enabled() and sim.micro_runtime.enabled:
+				goals[defender.uuid]["protected"]=str(eco.hunt_targets.get(best.uuid,""))
 func retreat(c:Dictionary,attacker:Dictionary,clock:float) -> void:
 	var delta:Vector2=c.pos-attacker.pos
 	if delta.length_squared()<1.0:
@@ -146,7 +159,14 @@ func resolve(sim,live:Dictionary,eco) -> void:
 		var attacker:Dictionary=live.get(g.target,{})
 		if defender.is_empty() or attacker.is_empty() or recovering(attacker,eco.clock) or float(defender.get("combat_strike_until",0.0))>eco.clock:
 			continue
+		if g.has("protected"):
+			var victim:Dictionary=live.get(g.protected,{})
+			if eco.hunt_targets.get(attacker.uuid,"")!=g.protected or not perceived_threat(sim,defender,attacker,victim,eco):
+				goals.erase(uid)
+				continue
 		var reach:=30.0+float(defender.spec.scale)*20.0
+		if g.has("protected") and not sim.micro_runtime.allow_contact(defender,attacker,reach):
+			continue
 		if defender.pos.distance_squared_to(attacker.pos)>reach*reach:
 			continue
 		var damage:=clampf(12.0*power(defender)/maxf(0.2,power(attacker))*[0.0,0.65,1.0,1.3][intensity],4.0,22.0)
