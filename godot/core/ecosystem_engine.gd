@@ -773,6 +773,9 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 			if hunt_targets[other_id]==prey.uuid:
 				hunt_targets.erase(other_id)
 	if not dead.is_empty():
+		# Consume capture role evidence before removing target references.
+		for uid in dead:
+			sim.cognition.forget_resident(uid)
 		sim.creatures=sim.creatures.filter(func(c: Dictionary) -> bool: return not dead.has(c.uuid))
 
 func update_social(sim, live: Dictionary) -> void:
