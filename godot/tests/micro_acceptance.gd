@@ -89,6 +89,10 @@ func _initialize() -> void:
 	var cognition_peak_records:int=0
 	var cognition_peak_decisions:int=0
 	var cognition_peak_nodes:int=0
+	var cognition_peak_per_resident:int=0
+	var cognition_peak_orphans:int=0
+	var cognition_peak_expired:int=0
+	var cognition_audit_samples:int=0
 	for frame in range(ticks):
 		if failed:
 			break
@@ -104,6 +108,12 @@ func _initialize() -> void:
 		check(int(cognitive.records)<=int(cognitive.recordLimit) and int(cognitive.decisions)<=int(cognitive.decisionLimit) and int(cognitive.plannerNodes)<=int(cognitive.plannerNodeLimit) and int(cognitive.socialChecks)<=int(cognitive.socialCheckLimit),"COGNITION budgets")
 		received_2d=received_2d or (bool(stats.transport.get("ok",false)) and stats.transport.get("axes","")=="logical_x_depth")
 		if frame%60==0 or frame==ticks-1:
+			var memory:Dictionary=sim.cognition.memory_audit(sim.creatures,sim.cognition.clock_for(sim))
+			check(bool(memory.valid),"COGNITION memory count and ownership invariants")
+			cognition_peak_per_resident=maxi(cognition_peak_per_resident,int(memory.maxPerResident))
+			cognition_peak_orphans=maxi(cognition_peak_orphans,int(memory.orphanRecords))
+			cognition_peak_expired=maxi(cognition_peak_expired,int(memory.expiredRecords))
+			cognition_audit_samples+=1
 			var gate:Dictionary=b.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
 			maximum_residual=maxf(maximum_residual,absf(float(gate.residual)))
 			check(bool(gate.passed) and not sim.lifecycle_fault and sim.graph_consistent(),"full-tick conservation and ownership "+JSON.stringify(gate))
@@ -160,6 +170,6 @@ func _initialize() -> void:
 				check(absf(left[i]-right[i])<0.00000001,"spatial checkpoint weight")
 	samples.sort()
 	var p95:int=samples[int((samples.size()-1)*0.95)] if not samples.is_empty() else -1
-	print("MICRO_ACCEPTANCE "+JSON.stringify({"kind":"headless_regional_full_tick_and_optional_reduced_cadence","backend":sim.native_backend,"boundary":boundary,"initialResidents":start_population,"finalResidents":sim.creatures.size(),"requestedTicks":ticks,"completedTicks":completed,"requestedReducedDays":days,"completedReducedDays":completed_days,"p95Us":p95,"peakGodotMemoryBytes":peak_memory,"maxResidual":maximum_residual,"transportExecuted":received_2d,"cognition":{"enabled":sim.cognition.enabled(),"peakRecords":cognition_peak_records,"peakDecisions":cognition_peak_decisions,"peakPlannerNodes":cognition_peak_nodes},"passed":not failed and completed==ticks and completed_days==days,"socialSoak":{"cadence":"reduced_ecology_only","hourlyChecks":social_hourly_checks,"peakEdges":social_peak_edges,"daily":social_days,"fullMotionCertified":false},"physicalRenderCertified":false}))
+	print("MICRO_ACCEPTANCE "+JSON.stringify({"kind":"headless_regional_full_tick_and_optional_reduced_cadence","backend":sim.native_backend,"boundary":boundary,"initialResidents":start_population,"finalResidents":sim.creatures.size(),"requestedTicks":ticks,"completedTicks":completed,"requestedReducedDays":days,"completedReducedDays":completed_days,"p95Us":p95,"peakGodotMemoryBytes":peak_memory,"maxResidual":maximum_residual,"transportExecuted":received_2d,"cognition":{"enabled":sim.cognition.enabled(),"peakRecords":cognition_peak_records,"peakDecisions":cognition_peak_decisions,"peakPlannerNodes":cognition_peak_nodes,"memoryAuditSamples":cognition_audit_samples,"peakRecordsPerResident":cognition_peak_per_resident,"peakOrphanRecords":cognition_peak_orphans,"peakExpiredRecords":cognition_peak_expired},"passed":not failed and completed==ticks and completed_days==days,"socialSoak":{"cadence":"reduced_ecology_only","hourlyChecks":social_hourly_checks,"peakEdges":social_peak_edges,"daily":social_days,"fullMotionCertified":false},"physicalRenderCertified":false}))
 	print("MICRO regional acceptance: ","FAIL" if failed else "PASS")
 	quit(1 if failed else 0)
