@@ -70,6 +70,37 @@ class SharedOfflineApplyTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"seal active"): fence.require_startable(path)
             with self.assertRaisesRegex(ValueError,"seal active"): fence.cancel_active(path,self.id)
             with self.assertRaisesRegex(ValueError,"seal active"): require_no_shared_reservation(path/"world.sqlite3")
+    def test_settlement_requires_both_applied_receipts_and_retains_quarantine(self):
+        from services import shared_settlement as settlement
+        prepared=self.stage()
+        source_root=self.root/"authority-a";target_root=self.root/"authority-b"
+        with self.assertRaises(ValueError):
+            apply.settle(self.source,self.id,self.ak,self.pins,source_root,confirm=self.confirm,imported=prepared)
+        out=self.run_apply(self.source,self.ak,prepared)
+        with self.assertRaises(ValueError):
+            apply.settle(self.source,self.id,self.ak,self.pins,source_root,confirm=self.confirm,imported=prepared)
+        inc=self.run_apply(self.target,self.bk,out["receipt"])
+        source=apply.settle(self.source,self.id,self.ak,self.pins,source_root,confirm=self.confirm,imported=inc["receipt"])
+        self.assertFalse(source["resumeAllowed"])
+        self.assertEqual(source,apply.settle(self.source,self.id,self.ak,self.pins,source_root,confirm=self.confirm,imported=inc["receipt"]))
+        target=apply.settle(self.target,self.id,self.bk,self.pins,target_root,confirm=self.confirm,acknowledgement=source["acknowledgement"])
+        self.assertEqual(target["sequence"],1)
+        self.assertFalse(target["resumeAllowed"])
+        for root,owner,path in ((source_root,self.a,self.source),(target_root,self.b,self.target)):
+            rows,_=settlement.read_chain(root,owner,self.pins)
+            self.assertEqual(len(rows),1)
+            self.assertEqual(rows[0]["body"]["intent"],self.value)
+            with self.assertRaisesRegex(ValueError,"seal active"): fence.require_startable(path)
+        with self.assertRaises(ValueError):
+            apply.settle(self.source,self.id,self.ak,self.pins,self.source/"bad",confirm=self.confirm,imported=inc["receipt"])
+        # Modified local evidence cannot pass the local signature check.
+        from services.shared_transaction import canonical
+        path=source_root/"record-00000001.json"
+        record=settlement.private_read(path)
+        record["record"]["head"]+=1
+        path.write_bytes(canonical(record))
+        with self.assertRaises(ValueError): settlement.read_chain(source_root,self.a,self.pins)
+
     def test_fault_rolls_back_snapshot_receipt_and_floor(self):
         prepared=self.stage()
         with sqlite3.connect(self.source/"world.sqlite3") as db:
