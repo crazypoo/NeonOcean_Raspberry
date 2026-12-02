@@ -27,6 +27,8 @@ class SharedLifecycle:
         cmd=[self.env.get("NEONOCEAN_PYTHON","python3"),"-m","services.shared_auto","--root",root,
              "--policy",self.env["NEONOCEAN_SHARED_POLICY"],"--master",self.env["NEONOCEAN_WORLD_MASTER"],
              "--repo",str(self.repo),"--runtime",str(self.runtime)]
+        if self.env.get("NEONOCEAN_SHARED_LAYOUT"):
+            cmd.extend(("--layout",self.env["NEONOCEAN_SHARED_LAYOUT"]))
         # Do not inherit BLE/OTA secrets or engine mutation flags.
         allowed_env={"PATH","HOME","USER","LOGNAME","LANG","LC_ALL","XDG_RUNTIME_DIR","DBUS_SESSION_BUS_ADDRESS","TZ"}
         child_env={k:v for k,v in self.env.items() if k in allowed_env or k.startswith("LC_")}
