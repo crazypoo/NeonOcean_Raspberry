@@ -309,6 +309,37 @@ def backup_world_set(root,roots):
     sync_dir(root)
     return records
 
+def cognition_trial_preflight(root,dest,records):
+    """Check every frozen backup against the signed candidate wire reader.
+    No live DB writes, no recovered older head, no renderer compatibility claim.
+    """
+    for uid,row in records.items():
+        if not row["existed"]:
+            continue
+        backup=Path(root)/"trial-worlds"/(uid+".sqlite3")
+        require(file_digest(backup)==row["sha256"],"trial backup digest mismatch")
+        with closing(sqlite3.connect(backup.resolve().as_uri()+"?mode=ro",uri=True)) as db:
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='snapshots'").fetchone():
+                continue
+            head=db.execute("SELECT payload,digest FROM snapshots ORDER BY id DESC LIMIT 1").fetchone()
+        if head is None:
+            continue
+        raw,digest=head
+        require(isinstance(raw,bytes) and len(raw)<=16*1024*1024 and hashlib.sha256(raw).hexdigest()==digest,"trial snapshot head invalid")
+        data=json.loads(raw)
+        if data.get("cognition") is None:
+            continue
+        require((Path(dest)/"services/cognition_contract.py").is_file(),"candidate lacks cognition wire validator")
+        payload=json.dumps({k:data[k] for k in ("cognition","world","ecology")},allow_nan=False)
+        code=("import json,sys;sys.path.insert(0,sys.argv[1]);"
+              "from services.cognition_contract import validate;"
+              "d=json.load(sys.stdin);validate(d['cognition'],d['world'],d['ecology'])")
+        try:
+            subprocess.run([sys.executable,"-I","-c",code,str(Path(dest).resolve())],
+                           input=payload,text=True,capture_output=True,check=True,timeout=30)
+        except (OSError,subprocess.SubprocessError) as exc:
+            raise ValueError("candidate rejects cognition wire schema") from exc
+
 def restore_world_set(root,roots,records):
     # Validate every backup before touching any live DB. If power is lost
     # during restoration, the durable trial journal remains and recovery
@@ -424,6 +455,7 @@ def activate_locked(root,world,key,env,world_id="legacy",revision=0,roots=None):
     config_bytes=sum(p.stat().st_size for p in config_paths.values() if p.is_file())
     require(shutil.disk_usage(root).free>=db_bytes*2+config_bytes*2+64*1024*1024,"insufficient world backup space")
     records=backup_world_set(root,roots)
+    cognition_trial_preflight(root,dest,records)
     config_records=backup_trial_configs(root,config_paths)
     journal={"old":str(old),"new":str(dest),"oldBuild":old_state.get("current",0),"newBuild":m["build"],"worldExisted":records[world_id]["existed"],"worldId":world_id,"worldRevision":revision,"worldBackups":records,"configBackups":config_records,"configScope":config_scope}
     atomic(root/"trial.json",journal)
