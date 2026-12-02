@@ -32,8 +32,15 @@ jobs:
       - name: Add Godot to PATH
         run: echo "/tmp/neonocean-godot" >> "$GITHUB_PATH"
       - name: BOOT Godot 4.3 all-script parse gate
+        id: parse_gate
         run: python3 -m deployment.boot_guard --godot Godot_v4.3-stable_linux.x86_64
+      - name: COGNITION actual candidate restore regression
+        env:
+          NEONOCEAN_RUN_COGNITION_OTA: '1'
+          GODOT_BIN: Godot_v4.3-stable_linux.x86_64
+        run: python3 -m unittest discover -s tests -p 'test_cognition_ota_restore.py' -v
       - name: Run Godot headless tests and scene startup
+        if: ${{ !cancelled() && steps.parse_gate.outcome == 'success' }}
         run: |
           set -euo pipefail
           GODOT=Godot_v4.3-stable_linux.x86_64

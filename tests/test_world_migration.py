@@ -2,6 +2,7 @@ import tempfile
 import unittest
 import uuid
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from copy import deepcopy
 from services.world_migration import move, transform, ROUTES, migration_candidates, seasonal_pass_locked, seasonal_preview
@@ -123,12 +124,12 @@ class MigrationTests(unittest.TestCase):
         finally:
             store.close()
         before=[self.w.snapshot(k)["data"] for k in ("legacy",self.target)]
-        with sqlite3.connect(self.w.world_root(self.target)/"world.sqlite3") as db:
+        with closing(sqlite3.connect(self.w.world_root(self.target)/"world.sqlite3")) as db, db:
             db.execute("CREATE TRIGGER fail_cognition_insert BEFORE INSERT ON snapshots BEGIN SELECT RAISE(ABORT,'injected'); END")
-        with self.assertRaises(sqlite3.Error):
+        with self.assertRaisesRegex(sqlite3.IntegrityError,"injected"):
             self.transfer()
         self.assertEqual([self.w.snapshot(k)["data"] for k in ("legacy",self.target)],before)
-        with sqlite3.connect(self.w.world_root(self.target)/"world.sqlite3") as db:
+        with closing(sqlite3.connect(self.w.world_root(self.target)/"world.sqlite3")) as db, db:
             db.execute("DROP TRIGGER fail_cognition_insert")
         self.assertEqual(self.transfer()["state"],"completed")
         source,target=[self.w.snapshot(k)["data"] for k in ("legacy",self.target)]

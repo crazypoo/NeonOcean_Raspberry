@@ -109,7 +109,8 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(result["rows"]["baseline"][0]["records"],0)
         self.assertEqual(result["rows"]["advanced"][0]["records"],1)
         self.assertGreater(result["rows"]["advanced"][0]["cognitionBytes"],0)
-        self.assertIsNone(self.store.load()) # never wrote the live fixture DB
+        self.assertEqual(self.store.load(), {}) # documented empty-world contract
+        self.assertEqual(self.store.db.execute("SELECT COUNT(*) FROM snapshots").fetchone()[0], 0)
         with self.assertRaises(ValueError): paired_audit([a],self.root)
         with self.assertRaises(ValueError): paired_audit([sample(),sample()],self.root)
 
