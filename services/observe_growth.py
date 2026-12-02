@@ -32,6 +32,7 @@ def append(db,data,sid,saved_at):
     if not isinstance(epoch,str): return
     minimum=floor(db)
     visuals=data["world"].get("visuals",{})
+    if not isinstance(visuals,dict): visuals={}
     lineage=data["life"]["lineage"]
     pending=[]
     for creature in data["world"]["creatures"]:
