@@ -14,6 +14,10 @@ const MAX_ROWS:int=1000
 const PILOT_IDS:Array[String]=["clownfish","neon_fish","seahorse"]
 var _rows:Dictionary={}
 var _next:Dictionary={}
+# Transient counters only; never serialized or used as simulation inputs.
+var _completed_passes:int=0
+var _observations:int=0
+var _peak_rows:int=0
 
 static func enabled() -> bool:
 	return OS.get_environment("NEONOCEAN_ADAPTATION_EXPERIMENT")!="0"
@@ -28,6 +32,12 @@ func begin() -> void:
 func finish() -> void:
 	_rows=_next
 	_next={}
+	_completed_passes+=1
+	_observations+=_rows.size()
+	_peak_rows=maxi(_peak_rows,_rows.size())
+
+func runtime_stats() -> Dictionary:
+	return {"passes":_completed_passes,"observations":_observations,"peakRows":_peak_rows,"rowLimit":MAX_ROWS}
 
 func summary(uid:String) -> Dictionary:
 	return _rows.get(uid,{}).duplicate(true)

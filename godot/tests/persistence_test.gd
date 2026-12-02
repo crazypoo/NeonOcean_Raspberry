@@ -13,7 +13,28 @@ func check(ok: bool,label: String) -> void:
 	if not ok:
 		failures+=1
 		push_error(label)
+# Godot JSON numbers decode as float. Compare exact integer slot values
+# and UUID sets, rejecting fractional/nonfinite/duplicate/out-of-range slots.
+# A different slot layout is still a regression, not an accepted fallback.
+func same_native_layout(actual:Variant,expected:Variant,limit:int) -> bool:
+	if not actual is Dictionary or not expected is Dictionary or actual.size()!=expected.size():
+		return false
+	var seen:Dictionary={}
+	for uid in expected:
+		if not actual.has(uid):
+			return false
+		var a:Variant=actual[uid]
+		var b:Variant=expected[uid]
+		for value in [a,b]:
+			if not (value is int or value is float) or not is_finite(float(value)) or float(value)<0.0 or float(value)>=float(limit) or float(value)!=float(int(value)):
+				return false
+		if int(a)!=int(b) or seen.has(int(a)):
+			return false
+		seen[int(a)]=true
+	return true
+
 func _initialize() -> void:
+	check(same_native_layout({"a":1},{"a":1.0},100) and not same_native_layout({"a":2},{"a":1.0},100) and not same_native_layout({"a":1},{"a":1.1},100) and not same_native_layout({"a":1,"b":1},{"a":1,"b":1},100),"exact numeric layout comparison")
 	var a=Sim.new()
 	a.setup(88)
 	var scenes=Scenes.new()
@@ -49,7 +70,7 @@ func _initialize() -> void:
 	check(Snapshot.restore(b,raw),"restore snapshot")
 	if raw.life.has("nativeAgeLayout"):
 		var rebuilt: Dictionary=Snapshot.capture(b,scenes)
-		check(rebuilt.life.get("nativeAgeLayout",{})==raw.life.nativeAgeLayout,"native UUID slot layout JSON round trip")
+		check(same_native_layout(rebuilt.life.get("nativeAgeLayout",{}),raw.life.nativeAgeLayout,b.MAX_VISIBLE_CREATURES),"native UUID slot layout JSON round trip "+str({"opening":raw.life.nativeAgeLayout,"restored":rebuilt.life.get("nativeAgeLayout",{})}))
 		var broken_layout: Dictionary=raw.duplicate(true)
 		for layout_uid in broken_layout.life.nativeAgeLayout:
 			broken_layout.life.nativeAgeLayout[layout_uid]=-1

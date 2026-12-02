@@ -689,6 +689,7 @@ func default_runtime_case() -> void:
 	var completed:int=0
 	var peak_owners:int=0
 	var peak_residual:float=0.0
+	var started:int=Time.get_ticks_usec()
 	for i in range(18000):
 		var before:int=sim.decision_tick
 		sim.tick()
@@ -706,6 +707,10 @@ func default_runtime_case() -> void:
 			for resident in sim.creatures:
 				check(opening.has(resident.uuid) and opening[resident.uuid]==resident.genome,"default runtime genome/identity")
 	check(completed==18000 and peak_owners==3 and sim.creatures.size()==3 and absf(float(sim.life.clock)-600.0)<0.001 and absf(float(eco.clock)-600.0)<0.21,"default runtime ten-minute committed clocks and owner formation")
+	var cadence:Dictionary=eco.adaptation_experiment.runtime_stats()
+	var elapsed_us:int=Time.get_ticks_usec()-started
+	check(int(cadence.passes) in [59,60] and int(cadence.observations)==int(cadence.passes)*3 and int(cadence.peakRows)==3 and int(cadence.peakRows)<=int(cadence.rowLimit),"actual ten-second adaptation cadence and bounded resident work")
+	print("ADAPTATION_CADENCE "+JSON.stringify({"stats":cadence,"ticks":completed,"simulatedSeconds":600,"elapsedUsec":elapsed_us,"meanFullTickUsec":float(elapsed_us)/maxi(1,completed),"hardwareCertified":false}))
 	var wire:Dictionary=eco.adaptation_experiment.wire_snapshot(sim.creatures,sim.bundled_region_specs)
 	var restored=Experiment.new()
 	var restored_ok:bool=restored.restore(JSON.parse_string(JSON.stringify(wire)),sim.creatures,sim.bundled_region_specs) and Experiment.wire_equal(wire,restored.wire_snapshot(sim.creatures,sim.bundled_region_specs))
@@ -1038,8 +1043,44 @@ func retained_danger_case() -> void:
 	OS.unset_environment("NEONOCEAN_ADAPTATION_SOCIAL")
 	print("ADAPTATION_RETAINED_DANGER "+JSON.stringify({"rejected":rejected.is_empty(),"baselineRetained":baseline.get("retained",false),"memoryUnchanged":sim.cognition.snapshot(sim.creatures)==before}))
 
+# Verify the migrated thermal calculation through the actual registered
+# resident and native vital gateway, not a standalone dictionary only.
+# Thermal offset remains the original resident-owned field.
+func thermal_owner_audit_case() -> void:
+	var sim=Sim.new()
+	if not sim.setup(731,false):
+		check(false,"thermal audit setup")
+		return
+	sim.world_ready=true
+	sim.life.set_mode("natural")
+	sim.habitat_policy="free"
+	var eco=sim.ecology
+	eco.sync_region(sim)
+	var c:Dictionary=sim._register_individual(sim.bundled_region_specs["clownfish"],Vector2(500,450),1.0)
+	if c.is_empty():
+		check(false,"thermal audit resident")
+		return
+	var opening:Dictionary=c.duplicate(true)
+	var strict:Array=Balance.thermal_bounds(c,"strict")
+	var temp:float=float(strict[1])+1.0
+	for i in range(8640):
+		Balance.acclimation_step(c,temp,90.0,95.0,"free",10.0,sim.vitals_kernel)
+	var shift:float=float(c.thermal_acclimation)
+	var expected:float=Model.limit(float(strict[0]),float(strict[1]),Model.capacity(str(c.stage),str(c.spec.shape)))
+	check(shift>0.0 and is_equal_approx(shift,expected),"actual owner bounded thermal formation")
+	check(is_equal_approx(float(opening.energy)-float(c.energy),2.0*shift) and is_equal_approx(float(opening.satiety)-float(c.satiety),shift) and is_equal_approx(float(opening.health)-float(c.health),0.1*shift),"actual thermal vital and health costs")
+	check(Balance.thermal_bounds(c,"strict")==strict and c.genome==opening.genome,"canonical thermal policy and genome unchanged")
+	var energy:float=float(c.energy)
+	for i in range(8640):
+		Balance.acclimation_step(c,(float(strict[0])+float(strict[1]))*0.5,90.0,95.0,"free",10.0,sim.vitals_kernel)
+	check(is_zero_approx(float(c.thermal_acclimation)) and float(c.energy)==energy,"recovery does not duplicate formation cost")
+	var gate:Dictionary=eco.balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
+	check(gate.passed and sim.graph_consistent(),"thermal migrated owner conservation")
+	print("ADAPTATION_THERMAL_OWNER "+JSON.stringify({"shift":shift,"recovered":c.thermal_acclimation,"energyCost":float(opening.energy)-float(c.energy),"residual":gate.residual,"passed":gate.passed}))
+
 func _initialize() -> void:
 	default_activation_case()
+	thermal_owner_audit_case()
 	check(is_equal_approx(Experiment.rhythm_load(0.0,0.0),0.5) and is_zero_approx(Experiment.rhythm_load(43200.0,0.0)),"day and night rhythm")
 	check(is_equal_approx(Experiment.rhythm_load(86400.0,0.0),Experiment.rhythm_load(0.0,0.0)) and Experiment.rhythm_load(0.0,0.8)==0.0 and Experiment.rhythm_load(NAN,0.0)==0.0,"period, light and finite fences")
 	retained_danger_case()
