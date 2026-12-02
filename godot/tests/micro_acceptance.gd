@@ -50,20 +50,49 @@ func _initialize() -> void:
 	if ticks<120 or ticks>108000 or days not in [0,1,7,30] or boundary not in ["open","semi_open","closed"]:
 		quit(1)
 		return
-	var original=Sim.new()
-	if not original.setup(731,false):
+	# Diagnostic-only matched opening snapshot; never a production world path.
+	var opening_path:String=OS.get_environment("NEONOCEAN_ACCEPTANCE_OPENING")
+	var opening_mode:String=OS.get_environment("NEONOCEAN_ACCEPTANCE_OPENING_MODE")
+	var opening:String=""
+	if opening_mode not in ["","write","read"] or (opening_mode!="" and opening_path.is_empty()):
+		push_error("invalid acceptance opening configuration")
 		quit(1)
 		return
-	var first=Scenes.new()
-	first.start(original)
-	var request:Dictionary={"schemaVersion":1,"requestId":"00000000-0000-4000-8000-000000000731","modeRevision":0,"lifetimeRevision":0,"config":{"catalogVersion":1,"oceanId":"pacific","biomeId":"pacific_reef","mode":"natural","timeScale":30,"acceptProvisional":true,"initialCount":80}}
-	if not Bootstrap.generate(original,first,request):
-		push_error("regional generation failed")
+	if opening_mode=="read":
+		opening=FileAccess.get_file_as_string(opening_path)
+	else:
+		var original=Sim.new()
+		if not original.setup(731,false):
+			quit(1)
+			return
+		var first=Scenes.new()
+		first.start(original)
+		var request:Dictionary={"schemaVersion":1,"requestId":"00000000-0000-4000-8000-000000000731","modeRevision":0,"lifetimeRevision":0,"config":{"catalogVersion":1,"oceanId":"pacific","biomeId":"pacific_reef","mode":"natural","timeScale":30,"acceptProvisional":true,"initialCount":80}}
+		if not Bootstrap.generate(original,first,request):
+			push_error("regional generation failed")
+			quit(1)
+			return
+		opening=JSON.stringify(Snapshot.capture(original,first),"",true,true)
+		if opening_mode=="write":
+			if FileAccess.file_exists(opening_path):
+				push_error("refuse to overwrite acceptance opening")
+				quit(1)
+				return
+			var file:=FileAccess.open(opening_path,FileAccess.WRITE)
+			if file==null:
+				push_error("cannot write acceptance opening")
+				quit(1)
+				return
+			file.store_string(opening)
+			file.close()
+	var decoded:Variant=JSON.parse_string(opening)
+	if not decoded is Dictionary:
+		push_error("invalid matched opening snapshot")
 		quit(1)
 		return
-	var opening:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(original,first),"",true,true))
+	var opening_digest:String=opening.sha256_text()
 	var sim=Sim.new()
-	if not sim.setup(731,false) or not Snapshot.restore(sim,opening):
+	if not sim.setup(731,false) or not Snapshot.restore(sim,decoded):
 		push_error("regional checkpoint restore failed")
 		quit(1)
 		return
@@ -170,6 +199,6 @@ func _initialize() -> void:
 				check(absf(left[i]-right[i])<0.00000001,"spatial checkpoint weight")
 	samples.sort()
 	var p95:int=samples[int((samples.size()-1)*0.95)] if not samples.is_empty() else -1
-	print("MICRO_ACCEPTANCE "+JSON.stringify({"kind":"headless_regional_full_tick_and_optional_reduced_cadence","backend":sim.native_backend,"boundary":boundary,"initialResidents":start_population,"finalResidents":sim.creatures.size(),"requestedTicks":ticks,"completedTicks":completed,"requestedReducedDays":days,"completedReducedDays":completed_days,"p95Us":p95,"peakGodotMemoryBytes":peak_memory,"maxResidual":maximum_residual,"transportExecuted":received_2d,"cognition":{"enabled":sim.cognition.enabled(),"peakRecords":cognition_peak_records,"peakDecisions":cognition_peak_decisions,"peakPlannerNodes":cognition_peak_nodes,"memoryAuditSamples":cognition_audit_samples,"peakRecordsPerResident":cognition_peak_per_resident,"peakOrphanRecords":cognition_peak_orphans,"peakExpiredRecords":cognition_peak_expired},"passed":not failed and completed==ticks and completed_days==days,"socialSoak":{"cadence":"reduced_ecology_only","hourlyChecks":social_hourly_checks,"peakEdges":social_peak_edges,"daily":social_days,"fullMotionCertified":false},"physicalRenderCertified":false}))
+	print("MICRO_ACCEPTANCE "+JSON.stringify({"kind":"headless_regional_full_tick_and_optional_reduced_cadence","backend":sim.native_backend,"boundary":boundary,"initialResidents":start_population,"finalResidents":sim.creatures.size(),"openingSHA256":opening_digest,"requestedTicks":ticks,"completedTicks":completed,"requestedReducedDays":days,"completedReducedDays":completed_days,"p95Us":p95,"peakGodotMemoryBytes":peak_memory,"maxResidual":maximum_residual,"transportExecuted":received_2d,"cognition":{"enabled":sim.cognition.enabled(),"peakRecords":cognition_peak_records,"peakDecisions":cognition_peak_decisions,"peakPlannerNodes":cognition_peak_nodes,"memoryAuditSamples":cognition_audit_samples,"peakRecordsPerResident":cognition_peak_per_resident,"peakOrphanRecords":cognition_peak_orphans,"peakExpiredRecords":cognition_peak_expired},"passed":not failed and completed==ticks and completed_days==days,"socialSoak":{"cadence":"reduced_ecology_only","hourlyChecks":social_hourly_checks,"peakEdges":social_peak_edges,"daily":social_days,"fullMotionCertified":false},"physicalRenderCertified":false}))
 	print("MICRO regional acceptance: ","FAIL" if failed else "PASS")
 	quit(1 if failed else 0)
