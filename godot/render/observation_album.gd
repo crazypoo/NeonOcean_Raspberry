@@ -23,6 +23,7 @@ var next_readback_at:int=0
 var readback_attempts:int=0
 var readback_rejected:int=0
 var readback_max_us:int=0
+var saved_count:int=0
 
 func request(scope:Dictionary) -> bool:
 	reap()
@@ -48,6 +49,8 @@ func reap() -> void:
 	if worker!=null and not worker.is_alive():
 		var result:Variant=worker.wait_to_finish()
 		last_status=str(result)
+		if last_status=="saved":
+			saved_count+=1
 		worker=null
 
 func dispose() -> void:
