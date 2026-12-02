@@ -356,12 +356,16 @@ class ReleaseTests(unittest.TestCase):
         ota=SoftwareOTA(self.root,runtime,"https://example.invalid/release.zip",self.pub)
         self.addCleanup(ota.close)
         with patch.dict(os.environ,{"NEONOCEAN_WORLD_MASTER":str(self.world),
-                "NEONOCEAN_LAUNCHER_WORLDSET":"2","NEONOCEAN_LAUNCHER_TRIAL_CONFIG":""}):
+                "NEONOCEAN_LAUNCHER_WORLDSET":"2","NEONOCEAN_LAUNCHER_TRIAL_CONFIG":"","NEONOCEAN_LAUNCHER_COGNITION_RESTORE":""}):
             with self.assertRaisesRegex(ValueError,"stable launcher"):
                 ota.handle(b"\x01\x02")
             self.assertFalse((runtime/"software-restart").exists())
             self.assertEqual(r.read(self.root/"software-state.json")["phase"],r.AVAILABLE)
             os.environ["NEONOCEAN_LAUNCHER_TRIAL_CONFIG"]="1"
+            with self.assertRaisesRegex(ValueError,"stable launcher"):
+                ota.handle(b"\x01\x02")
+            self.assertFalse((runtime/"software-restart").exists())
+            os.environ["NEONOCEAN_LAUNCHER_COGNITION_RESTORE"]="1"
             ota.handle(b"\x01\x02")
             self.assertTrue((runtime/"software-restart").exists())
 
