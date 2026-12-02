@@ -1078,8 +1078,39 @@ func thermal_owner_audit_case() -> void:
 	check(gate.passed and sim.graph_consistent(),"thermal migrated owner conservation")
 	print("ADAPTATION_THERMAL_OWNER "+JSON.stringify({"shift":shift,"recovered":c.thermal_acclimation,"energyCost":float(opening.energy)-float(c.energy),"residual":gate.residual,"passed":gate.passed}))
 
+# A documentation/interface contract with actual model diagnostics and
+# bounded owner admission. Synthetic owner-cap fixture, not a 1000-fish
+# simulation or performance certificate.
+func foundation_contract_case() -> void:
+	var contract:Dictionary=Experiment.scope_contract()
+	check(contract.scope==Model.SCOPE and contract.evidence==Model.EVIDENCE and contract.mode=="natural","scientific scope contract")
+	check(not contract.geneticEvolution and not contract.empiricallyCalibrated and not contract.independentReviewComplete,"no evolution, calibration or self-approved review claim")
+	check(contract.oxygenUnit=="game_index" and contract.vitalsUnit=="game_index" and contract.salinityInputUnit=="PSU" and contract.salinityFeedbackUnit=="normalized_score","explicit units")
+	check(contract.canonicalPilotIds==Experiment.PILOT_IDS and contract.feedbackPolicies==["free","fantasy"],"documented canonical pilot and feedback limits")
+	contract.canonicalPilotIds.clear()
+	check(Experiment.scope_contract().canonicalPilotIds.size()==3,"detached scope metadata")
+	var exposure:Dictionary=Model.assess(26,35,80,90,[22,31],[30,40],40)
+	check(exposure.evidence==Model.EVIDENCE and not exposure.salinityAcclimationEnabled and not exposure.oxygenAcclimationEnabled,"raw diagnostic cannot claim changed tolerance")
+	var owner=Experiment.new()
+	var row:Dictionary={"uuid":"bounded","spec":{"id":"clownfish","shape":"fish"},"stage":"adult","health":90.0,"satiety":80.0,"energy":80.0,"genome":{"speed":1.0}}
+	owner.begin()
+	for i in range(Experiment.MAX_ROWS+1):
+		row.uuid="bounded_"+str(i)
+		owner.observe(row,true,"free","natural",26,35,80,90,[22,31],[30,40],40,0.0,0.0,10.0,null,1.0)
+		# Duplicated identity must not occupy another row or update twice.
+		owner.observe(row,true,"free","natural",26,35,80,90,[22,31],[30,40],40,0.0,0.0,10.0,null,1.0)
+	owner.finish()
+	var stats:Dictionary=owner.runtime_stats()
+	check(owner.size()==Experiment.MAX_ROWS and int(stats.passes)==1 and int(stats.observations)==Experiment.MAX_ROWS and int(stats.peakRows)==Experiment.MAX_ROWS,"unique owner capacity enforced")
+	check(owner.summary("bounded_"+str(Experiment.MAX_ROWS)).is_empty(),"overflow rejected")
+	check(owner.summary("bounded_0").evidence==Model.EVIDENCE,"resident diagnostic consistent disclosure")
+	owner.clear()
+	check(owner.size()==0,"owner state can be cleared")
+	print("ADAPTATION_FOUNDATION_CONTRACT "+JSON.stringify({"scope":Experiment.scope_contract(),"capacityStats":stats,"syntheticCapacityOnly":true}))
+
 func _initialize() -> void:
 	default_activation_case()
+	foundation_contract_case()
 	thermal_owner_audit_case()
 	check(is_equal_approx(Experiment.rhythm_load(0.0,0.0),0.5) and is_zero_approx(Experiment.rhythm_load(43200.0,0.0)),"day and night rhythm")
 	check(is_equal_approx(Experiment.rhythm_load(86400.0,0.0),Experiment.rhythm_load(0.0,0.0)) and Experiment.rhythm_load(0.0,0.8)==0.0 and Experiment.rhythm_load(NAN,0.0)==0.0,"period, light and finite fences")

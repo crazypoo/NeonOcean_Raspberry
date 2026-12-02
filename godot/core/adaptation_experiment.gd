@@ -36,6 +36,12 @@ func finish() -> void:
 	_observations+=_rows.size()
 	_peak_rows=maxi(_peak_rows,_rows.size())
 
+# A detached descriptive contract, not a second simulation authority.
+# Never serialize approval, activation or scientific calibration in resident
+# data. Consumers can distinguish a game score from a measured tolerance.
+static func scope_contract() -> Dictionary:
+	return {"modelVersion":VERSION,"scope":Model.SCOPE,"evidence":Model.EVIDENCE,"canonicalPilotIds":PILOT_IDS.duplicate(),"mode":"natural","observationPolicies":["strict","free","fantasy"],"feedbackPolicies":["free","fantasy"],"oxygenUnit":"game_index","vitalsUnit":"game_index","salinityInputUnit":"PSU","salinityFeedbackUnit":"normalized_score","geneticEvolution":false,"empiricallyCalibrated":false,"independentReviewComplete":false,"stateOwner":"world_adaptation","legacyThermalOwner":"resident.thermal_acclimation"}
+
 func runtime_stats() -> Dictionary:
 	return {"passes":_completed_passes,"observations":_observations,"peakRows":_peak_rows,"rowLimit":MAX_ROWS}
 
@@ -104,7 +110,7 @@ func observe(c:Dictionary,canonical:bool,policy:String,mode:String,temperature:f
 	var risk:float=clampf(danger,0.0,1.0)
 	var avoidance:float=toward(float(previous.get("avoidanceCandidate",0.0)),risk,3600.0,dt)
 	var foraging:float=toward(float(previous.get("foragingCandidate",0.0)),clampf(food,0.0,1.0)*hunger,3600.0,dt)
-	_next[uid]={"version":VERSION,"saltCandidate":salt_candidate,"saltDirection":salt_direction,"oxygenCandidate":oxygen_candidate,"pressureLoad":load,"nutritionLoad":hunger_load,"avoidanceCandidate":avoidance,"foragingCandidate":foraging,"localDanger":risk,"localFood":clampf(food,0.0,1.0),"effectApplied":false,"persistent":true,"evidence":"game_approximation"}
+	_next[uid]={"version":VERSION,"saltCandidate":salt_candidate,"saltDirection":salt_direction,"oxygenCandidate":oxygen_candidate,"pressureLoad":load,"nutritionLoad":hunger_load,"avoidanceCandidate":avoidance,"foragingCandidate":foraging,"localDanger":risk,"localFood":clampf(food,0.0,1.0),"effectApplied":false,"persistent":true,"evidence":Model.EVIDENCE}
 
 func forget_resident(uid:String) -> void:
 	_rows.erase(uid)
@@ -141,7 +147,7 @@ func restore(raw:Variant,creatures:Array,canonical:Dictionary) -> bool:
 			var wire:Variant=raw.rows[uid]
 			if not wire is Dictionary or wire.size()!=SCORE_KEYS.size()+(0 if legacy else 1):
 				return false
-			var row:Dictionary={"version":VERSION,"effectApplied":false,"persistent":true,"evidence":"game_approximation"}
+			var row:Dictionary={"version":VERSION,"effectApplied":false,"persistent":true,"evidence":Model.EVIDENCE}
 			for key in SCORE_KEYS:
 				var score:Variant=Cog.decode_f64(wire.get(key))
 				if not Model.finite_number(score) or float(score)<0.0 or float(score)>1.0:

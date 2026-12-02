@@ -2,6 +2,8 @@ extends RefCounted
 ## Pure, bounded game model. No resident, RNG, memory, stock or native writer.
 ## Existing ecology owns the thermal offset and settles its costs.
 const VERSION:int=1
+const EVIDENCE:String="game_approximation"
+const SCOPE:String="individual_reversible_plasticity"
 const THERMAL_MAX:float=1.5
 const THERMAL_SECONDS:float=86400.0
 const MAX_STEP:float=10.0
@@ -58,4 +60,4 @@ static func assess(temp:float,salt:float,oxygen:float,quality:float,thermal:Arra
 			return {}
 	if float(thermal[0])>float(thermal[1]) or float(salinity[0])>float(salinity[1]) or oxygen_min<0.0 or oxygen_min>100.0 or oxygen<0.0 or oxygen>100.0 or quality<0.0 or quality>100.0 or salt<0.0:
 		return {}
-	return {"version":VERSION,"evidence":"game_approximation","coldGap":maxf(0.0,float(thermal[0])-temp),"heatGap":maxf(0.0,temp-float(thermal[1])),"salinityGap":maxf(0.0,maxf(float(salinity[0])-salt,salt-float(salinity[1]))),"oxygenIndexGap":maxf(0.0,oxygen_min-oxygen),"qualityGap":maxf(0.0,50.0-quality),"canRecover":oxygen>=maxf(45.0,oxygen_min) and quality>=50.0,"salinityAcclimationEnabled":false,"oxygenAcclimationEnabled":false}
+	return {"version":VERSION,"evidence":EVIDENCE,"coldGap":maxf(0.0,float(thermal[0])-temp),"heatGap":maxf(0.0,temp-float(thermal[1])),"salinityGap":maxf(0.0,maxf(float(salinity[0])-salt,salt-float(salinity[1]))),"oxygenIndexGap":maxf(0.0,oxygen_min-oxygen),"qualityGap":maxf(0.0,50.0-quality),"canRecover":oxygen>=maxf(45.0,oxygen_min) and quality>=50.0,"salinityAcclimationEnabled":false,"oxygenAcclimationEnabled":false}
