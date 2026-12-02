@@ -295,3 +295,50 @@ func salinity_injury_factor(c:Dictionary,canonical:bool,policy:String,mode:Strin
 	Vitals.adjust(c,Vitals.ENERGY,-energy_cost,kernel)
 	Vitals.adjust(c,Vitals.SATIETY,-satiety_cost,kernel)
 	return 1.0-0.1*strength
+
+
+static func feeding_enabled() -> bool:
+	return cost_enabled() and OS.get_environment("NEONOCEAN_ADAPTATION_FEEDING")=="1"
+
+# A detached proposal for the existing stock-forage transaction. Shares
+# conserve total requested food; no new stock or diet permissions.
+# Pressure influences at most 20% of the original equal-weight budget.
+func food_plan(c:Dictionary,canonical:bool,policy:String,mode:String,options:Array,stocks:Dictionary,demand:float) -> Dictionary:
+	if not feeding_enabled() or not canonical or mode!="natural" or policy not in ["free","fantasy"] or c.get("spec",{}).get("id","") not in PILOT_IDS or options.size()<2 or not is_finite(demand) or demand<=0.0:
+		return {}
+	for key in ["health","satiety","energy","stress"]:
+		if not Model.finite_number(c.get(key)):
+			return {}
+	if float(c.health)<65.0 or float(c.satiety)<55.0 or float(c.satiety)>=88.0 or float(c.energy)<50.0 or float(c.stress)>40.0 or bool(c.get("air_risk",false)) or bool(c.get("environment_risk",false)) or c.get("action","") in ["escape","defend","surface","combat_retreat","nursery"]:
+		return {}
+	var row:Dictionary=_rows.get(str(c.get("uuid","")),{})
+	if row.is_empty() or float(row.localDanger)>0.1 or float(row.nutritionLoad)<=0.0:
+		return {}
+	if stock_supply(options,stocks)<0.0:
+		return {}
+	var supply:PackedFloat64Array=PackedFloat64Array()
+	var total:float=0.0
+	for key in options:
+		# Same saturation term as canonical forage encounter rate.
+		var amount:float=float(stocks[key])
+		var available:float=amount/(amount+100.0)
+		supply.append(available)
+		total+=available
+	if total<=0.0:
+		return {}
+	var blend:float=0.2*minf(float(row.nutritionLoad),Model.capacity(str(c.get("stage","adult")),str(c.spec.shape)))
+	var equal:float=demand/float(options.size())
+	var shares:Dictionary={}
+	var assigned:float=0.0
+	var moved:float=0.0
+	for i in range(options.size()):
+		var request:float=demand*((1.0-blend)/float(options.size())+blend*supply[i]/total)
+		if i==options.size()-1:
+			request=maxf(0.0,demand-assigned)
+		shares[options[i]]=request
+		assigned+=request
+		moved+=maxf(0.0,request-equal)
+	var energy_cost:float=0.02*moved
+	if moved<=0.000000001 or float(c.energy)-energy_cost<50.0:
+		return {}
+	return {"shares":shares,"requested":demand,"shifted":moved,"energyCost":energy_cost}

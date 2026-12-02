@@ -819,6 +819,34 @@ func forage(key: String,demand: float) -> float:
 	var amount: float=float(stocks[key])
 	return take(key,demand*amount/(amount+100.0),false)
 
+# Existing food ledger is the only owner of stock removal, digestion and
+# waste. Adaptation may change request weights, never consume directly.
+func feed_from_stocks(sim,eco,c:Dictionary,options:Array,demand:float) -> Dictionary:
+	if options.is_empty() or not is_finite(demand) or demand<=0.0:
+		return {}
+	var plan:Dictionary={}
+	if eco.AdaptationExperiment.feeding_enabled() and eco.environment_enabled and sim.life.mode=="natural":
+		# Recompute the stage-authorized diet; never trust an arbitrary caller
+		# or stale cached option list to grant new prey rights.
+		if options==individual_stock_options(c):
+			plan=eco.adaptation_experiment.food_plan(c,sim.bundled_region_specs.get(c.spec.id,{})==c.spec,eco.mixing_policy,sim.life.mode,options,stocks,demand)
+	var taken:float=0.0
+	var shifted_taken:float=0.0
+	var equal:float=demand/float(options.size())
+	for key in options:
+		var requested:float=equal if plan.is_empty() else float(plan.shares[key])
+		var caught:float=forage(key,requested)
+		feed(c,caught,false,eco)
+		taken+=caught
+		# Charge only successful feeding, bounded by proposed shifted effort.
+		if not plan.is_empty() and requested>equal:
+			shifted_taken+=caught*(requested-equal)/requested
+	var cost:float=0.0
+	if not plan.is_empty() and shifted_taken>0.0:
+		cost=minf(float(plan.energyCost),0.02*shifted_taken)
+		Vitals.adjust(c,Vitals.ENERGY,-cost,sim.vitals_kernel)
+	return {"requested":demand,"taken":taken,"adapted":not plan.is_empty(),"energyCost":cost}
+
 func grow(key: String,amount: float,external:bool=true) -> float:
 	if not stocks.has(key) or not is_finite(amount):
 		return 0.0
@@ -1241,8 +1269,7 @@ func step(sim,eco) -> void:
 			demand*=0.55
 		if float(c.satiety)<88.0 and demand>0.0:
 			var options: Array=stock_options_by_uuid[c.uuid] if import_due else individual_stock_options(c)
-			for key in options:
-				feed(c,forage(key,demand/float(options.size())),false,eco)
+			feed_from_stocks(sim,eco,c,options,demand)
 		var usage:=metabolism(c)*10.0*sqrt(biomass(c))
 		respiration+=usage
 		if disease_enabled:

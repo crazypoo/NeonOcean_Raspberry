@@ -236,7 +236,71 @@ func directional_salinity_case() -> void:
 	OS.set_environment("NEONOCEAN_ADAPTATION_COST",old_cost)
 	OS.set_environment("NEONOCEAN_ADAPTATION_PHYSIOLOGY",old_physiology)
 
+func stock_feeding_case() -> void:
+	var old:String=OS.get_environment("NEONOCEAN_ADAPTATION_EXPERIMENT")
+	var old_cost:String=OS.get_environment("NEONOCEAN_ADAPTATION_COST")
+	var old_feed:String=OS.get_environment("NEONOCEAN_ADAPTATION_FEEDING")
+	OS.set_environment("NEONOCEAN_ADAPTATION_EXPERIMENT","1")
+	OS.set_environment("NEONOCEAN_ADAPTATION_COST","1")
+	OS.set_environment("NEONOCEAN_ADAPTATION_FEEDING","1")
+	var sim=Sim.new()
+	check(sim.setup(42,false),"feeding world setup")
+	sim.world_ready=true
+	sim.life.set_mode("natural")
+	sim.habitat_policy="free"
+	sim.ecology.sync_region(sim)
+	var c:Dictionary=sim._register_individual(sim.bundled_region_specs["seahorse"],Vector2(500,300),1.0)
+	check(not c.is_empty(),"feeding pilot registered")
+	if c.is_empty():
+		OS.set_environment("NEONOCEAN_ADAPTATION_EXPERIMENT",old)
+		OS.set_environment("NEONOCEAN_ADAPTATION_COST",old_cost)
+		OS.set_environment("NEONOCEAN_ADAPTATION_FEEDING",old_feed)
+		return
+	var balance=sim.ecology.balance
+	var owner=sim.ecology.adaptation_experiment
+	var options:Array=Balance.individual_stock_options(c)
+	check(options.has("zoo") and options.has("krill") and options.size()==2,"actual seahorse authorized stocks")
+	if options.size()!=2 or not options.has("zoo") or not options.has("krill"):
+		OS.set_environment("NEONOCEAN_ADAPTATION_EXPERIMENT",old)
+		OS.set_environment("NEONOCEAN_ADAPTATION_COST",old_cost)
+		OS.set_environment("NEONOCEAN_ADAPTATION_FEEDING",old_feed)
+		return
+	# Establish a real conserved shortage using the canonical stock writer.
+	balance.take("krill",float(balance.stocks.krill),true)
+	balance.grow("zoo",100.0,true)
+	for i in range(1080):
+		owner.begin()
+		owner.observe(c,true,"free","natural",26,35,80,90,[22,31],[30,40],40,0,0,10,sim.vitals_kernel,0.0)
+		owner.finish()
+	var opening:Dictionary=balance.stocks.duplicate(true)
+	var plan:Dictionary=owner.food_plan(c,true,"free","natural",options,opening,1.0)
+	check(not plan.is_empty(),"food pressure produces bounded allocation")
+	if not plan.is_empty():
+		check(is_equal_approx(float(plan.shares.zoo)+float(plan.shares.krill),1.0) and float(plan.shares.zoo)>0.5 and float(plan.shares.krill)>0.0,"unchanged total demand and legal preference")
+		check(owner.food_plan(c,false,"free","natural",options,opening,1.0).is_empty(),"noncanonical feeding fence")
+		check(owner.food_plan(c,true,"strict","natural",options,opening,1.0).is_empty(),"strict feeding fence")
+		check(owner.food_plan(c,true,"free","pet",options,opening,1.0).is_empty(),"pet feeding fence")
+		var baseline:Dictionary=c.duplicate(true)
+		var before_gate:Dictionary=balance.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
+		check(before_gate.passed,"six pool opening "+str(before_gate.residual))
+		var receipt:Dictionary=balance.feed_from_stocks(sim,sim.ecology,c,options,1.0)
+		check(receipt.adapted and receipt.taken>0.0 and receipt.taken<=1.0 and receipt.energyCost>0.0,"actual stock transaction uses proposal and charges cost")
+		var removed:float=float(opening.zoo)-float(balance.stocks.zoo)
+		var reserved:float=float(c.digest_mass)-float(baseline.digest_mass)+float(c.gut_waste)-float(baseline.gut_waste)
+		check(is_equal_approx(removed,float(receipt.taken)) and is_equal_approx(removed,reserved),"stock transfer equals digest and waste reserves")
+		check(balance.stocks.krill==0.0 and balance.stocks.forage==opening.forage and c.genome==baseline.genome,"no unauthorized stock or genetic modification")
+		check(is_equal_approx(float(c.energy),float(baseline.energy)-float(receipt.energyCost)),"actual vital writer settles feeding cost")
+		var gate:Dictionary=balance.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
+		check(gate.passed,"six pool after adaptive feeding "+str(gate.residual))
+		print("ADAPTATION_FEEDING "+JSON.stringify({"taken":receipt.taken,"energyCost":receipt.energyCost,"residual":gate.residual,"passed":gate.passed}))
+	OS.set_environment("NEONOCEAN_ADAPTATION_FEEDING","0")
+	check(owner.food_plan(c,true,"free","natural",options,balance.stocks,1.0).is_empty(),"default-off feeding")
+	OS.set_environment("NEONOCEAN_ADAPTATION_EXPERIMENT",old)
+	OS.set_environment("NEONOCEAN_ADAPTATION_COST",old_cost)
+	OS.set_environment("NEONOCEAN_ADAPTATION_FEEDING",old_feed)
+
 func _initialize() -> void:
+	stock_feeding_case()
 	directional_salinity_case()
 	hypoxia_effect_case()
 	formation_cost_case()

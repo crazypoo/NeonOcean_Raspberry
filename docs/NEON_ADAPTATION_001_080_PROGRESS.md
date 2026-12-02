@@ -27,25 +27,25 @@ Baseline cab34fb. Scope is the agreed 001–080; 081–100 not counted. V=execut
 | ADAPTATION-021 | 行为可塑性状态 | I |
 | ADAPTATION-022 | 现有认知经验只读接口 | I |
 | ADAPTATION-023 | 危险区域回避适应 | P |
-| ADAPTATION-024 | 觅食策略可塑性 | P |
+| ADAPTATION-024 | 觅食策略可塑性 | I |
 | ADAPTATION-025 | 活动节律变化 | P |
 | ADAPTATION-026 | 社交与探索调整 | O |
 | ADAPTATION-027 | 行为适应成本 | P |
 | ADAPTATION-028 | 恢复及遗忘 | I |
 | ADAPTATION-029 | 决策优先级与预算 | P |
 | ADAPTATION-030 | 真实运动场景验收 | P |
-| ADAPTATION-031 | 食物可用性暴露 | I |
-| ADAPTATION-032 | 营养需求与摄入 | O |
-| ADAPTATION-033 | 食谱切换许可 | O |
+| ADAPTATION-031 | 食物可用性暴露 | V |
+| ADAPTATION-032 | 营养需求与摄入 | P |
+| ADAPTATION-033 | 食谱切换许可 | P |
 | ADAPTATION-034 | 消化效率适应 | O |
 | ADAPTATION-035 | 饥饿应激 | P |
 | ADAPTATION-036 | 储能分配 | O |
-| ADAPTATION-037 | 觅食成本 | O |
-| ADAPTATION-038 | 食物网权威约束 | P |
+| ADAPTATION-037 | 觅食成本 | I |
+| ADAPTATION-038 | 食物网权威约束 | I |
 | ADAPTATION-039 | 长期营养恢复 | P |
-| ADAPTATION-040 | 资源守恒验收 | O |
+| ADAPTATION-040 | 资源守恒验收 | P |
 | ADAPTATION-041 | 压力负荷模型 | I |
-| ADAPTATION-042 | 适应形成成本 | I |
+| ADAPTATION-042 | 适应形成成本 | V |
 | ADAPTATION-043 | 恢复窗口 | P |
 | ADAPTATION-044 | 持续应激与急性应激 | P |
 | ADAPTATION-045 | 多压力协同 | P |
@@ -85,7 +85,7 @@ Baseline cab34fb. Scope is the agreed 001–080; 081–100 not counted. V=execut
 | ADAPTATION-079 | 多代生态守恒与科学审核 | O |
 | ADAPTATION-080 | 正式激活及实机验收 | O |
 
-Totals: 10 V, 19 I, 26 P, 25 O; weighted index 52.5%.
+Totals: 12 V, 20 I, 27 P, 21 O; weighted index 56.875%.
 
 Batch 01: pure model extracts the existing thermal policy and reuses ecology's only offset writer and existing Vital/Health costs, finite guards and known-policy fence; strict/custom no tolerance extension, no new persistent state, no per-frame traversal or RNG. Detached salinity/oxygen deficit diagnostic does not change tolerance or health. GDScript targeted fixtures authored, reference and Native CI steps inserted ahead of broad failing regressions. Native test uses existing script-side thermal owner, not a new native physiology field. No new activation switch needed for existing thermal policy; all new salinity/oxygen physiology, behavior changes, genetic modifications and selection remain inactive/unimplemented. No actual new test execution at commit time. Current lifecycle birth/death and regional regressions block cross-generation activation. Existing numerical parameters are gameplay approximations, not empirical species values. 009 partial because no new schema; 010 partial scope statement only; 020 partial reference fixture only; 045 partial existing thermal safety; 051/052/057 partial existing genotype audit and controlled no-write check.
 
@@ -98,3 +98,5 @@ Batch 04: c79a494 Python 345 tests, 344 passed/1 skip (46844626815), including a
 Batch 05: complete c79a494 logs from 46844626920/46844626838 show the only focused ADAPTATION error on all three backends is "actual snapshot carries exact scores"; other focused assertions did not report errors. Subsequent e671ecc still fails focused steps; logs not yet complete. Python 345 tests (344 pass, 1 skip, 46845321546); independent cognition OTA and reference 200-resident steps success; previous Native 200-resident smoke steps both passed, broad birth/death and regional regressions remain. Correct the JSON envelope comparison by accepting integral version 1 as int or float while requiring exact owner/key sets, valid binary64 strings and byte-identical score payloads; add changed-score negative test. This is a targeted diagnosis, not confirmed new pass. Add optional paid mild hypoxia injury attenuation (at most 10%, game approximation) to existing ecological health settlement; requires all experiment/cost/physiology flags, canonical pilot, natural/free or fantasy, prior score, mild isolated hypoxia, sufficient resources, no air risk. Existing canonical stress/risk/refuge/oxygen thresholds remain unchanged; no salinity relief, no oxygen generation, no health healing. Maintenance costs through Vitals, effect receipt transient. Controlled tests authored; actual effect and integration not yet verified. 019/042/047 remain P; 009/058 remain P until focused restore success. No task promotion on unexecuted patch. Overall 48.125%.
 
 Batch 06 (001–050 only): at 2d0572a, focused ADAPTATION steps passed on Godot reference and both Native architectures (46845813285/46845814734), confirming exact V1 restoration, controlled formation cost and paid hypoxia factor; Python 345 tests, 344 pass/1 skip (46845813308). 009 V for focused existing restore/SQLite validation; 058 outside this batch unchanged pending wider compatibility. V2 adds exact directional salt score to prevent opposite exposure inheriting relief; V1 validates but resets ambiguous salt candidate, preserves remaining scores. Separate paid mild salt injury factor uses existing health settlement, no change in canonical threshold, risk, refuge, habitat, oxygen or mass. Stage-authorized stock supply is read-only and changes only nutritional pressure score; no feeding, digest, resource or diet write. Added V1/V2 migration, directional reversal, wrong-direction/no-stock checks and SQLite V2 rejection fixtures; new code not yet executed. 018/019 I for limited paid injury feedback, not full biological acclimation or verified integration; 042 I for controlled vital-index cost, not physical energy budget; 031 I for read-only stock exposure; 038 P for existing diet constraint. No change 051–080, independent scientific review, native ownership or evolution activation. All flags remain off by default. 001–050 68%, overall 52.5%.
+
+Batch 07 (001–050 only): actual 5474ebd focused ADAPTATION PASS in reference, ARM64 and x86_64 (46846445272, 46846445313), including directional controlled injury factors, exact V2, V1 migration, nutrition exposure and formation costs; Python 345 tests 344 passed/1 skipped (46846445327), actual SQLite V2 invalid-direction rejection. All three 200-resident cognition focused steps passed; broad regional/native lifecycle still fails. 031/042 V for focused exposure/cost verification only. Add optional default-off feeding adaptation at the existing natural ecology stock feeding transaction. The plan redistributes at most 20% of equal demand based on prior nutrition pressure, age capacity and current legal stock encounter rates; unchanged total request, no new diet, no new prey or food mass, no assimilation coefficient changes, no RNG. Canonical stage-authorized options, natural/free or fantasy, healthy/nonurgent resident, existing stock/digest/waste and vital writers; energy cost limited to successful shifted intake. 024/037/038 I for this narrow implemented stock-allocation behavior and constraints; 032/033/040 P (no novel diet, complete assimilation or sustained mass certification). Actual single resident stock/debit/digest/waste/energy/six-pool test authored on all existing backends, not yet executed. New feature flag NEONOCEAN_ADAPTATION_FEEDING requires experiment and cost, all default off. 034/036 remain open; 020,030,050 require real longer runtime tests. 051–080 unchanged. 001–050 75%, overall 56.875% engineering index, not release acceptance.
