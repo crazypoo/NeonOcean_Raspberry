@@ -81,6 +81,8 @@ def cleanup_staging(root, *, apply=False, now=None):
     import stat
     import time
     cutoff=(time.time() if now is None else now)-86400
+    def identity(s):
+        return (s.st_dev,s.st_ino,s.st_mode,s.st_nlink,s.st_size,s.st_mtime_ns,s.st_ctime_ns)
     cleaned=[]
     for path in sorted(root_path(root).iterdir()):
         if not path.name.startswith("pending-") or not ID.fullmatch(path.name[8:]):
@@ -97,7 +99,7 @@ def cleanup_staging(root, *, apply=False, now=None):
                 continue
             if apply:
                 # Offline maintenance only; do not run against a live writer.
-                if path.lstat()!=info or any(p.lstat()!=s for p,s in zip(children,states)):
+                if identity(path.lstat())!=identity(info) or any(identity(p.lstat())!=identity(s) for p,s in zip(children,states)):
                     continue
                 for p in children:
                     p.unlink()
