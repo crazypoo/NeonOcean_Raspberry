@@ -401,3 +401,40 @@ calibration, render performance and hotplug tests remain pending.
 Run:
     python3 -m unittest discover -s tests -p 'test_shared_display.py' -v
     godot --headless --path godot --script res://tests/shared_observation_test.gd
+
+
+## Batch 12 — local calibration editor and mobile geometry preview
+
+On a graphical Raspberry Pi with optional GTK3 bindings installed
+(python3-gi and gir1.2-gtk-3.0), use:
+    python3 -m tools.shared_calibrate --layout /absolute/private/layout.json
+
+The file must already describe explicitly provisioned device fingerprints.
+Its parent directory must be owned by the current user and private (0700);
+the file must be 0600. Edit top-left chassis position, active dimensions,
+four bezels and actual pixel resolution. The editor validates the existing
+physical topology model, previews the measured screen arrangement and
+saves only on explicit click. The atomic writer checks the prior geometry
+revision under a same-user lock, fsyncs the replacement and directory,
+and rejects conflicting edits rather than overwriting another editor.
+It cannot establish device trust, add/remove certificates, or switch
+ecological authority. The manager reloads the config on its next cycle.
+
+The existing paired shared_status_v1 response optionally includes a
+redacted displayLayout object with normalized extent and screens
+(local boolean and rect only). The status reader drops expired visitor
+projections before the mailbox TTL and omits the layout when a visitor
+expires. Invalid geometry or membership fails back to normal status.
+The iOS shared status page validates bounds, non-overlap, member count
+and exactly one local screen; it shows a read-only calibrated preview
+and retains compatibility with devices omitting the optional field.
+No device fingerprint or session token is returned in this geometry.
+Mobile edits, automatic peer calibration, background event push,
+continuous multi-screen camera and synchronized refresh remain pending.
+
+Actual focused test result: 7/7 Python display tests passed (0.009s)
+using git-blob-matched module 266e7cbb31c6cf2f2c6b0e17d312f31cd5ed0032
+and test aafe646a93c5064f75265965373d4f01948c5d6e. New IPC integration
+and iOS decoding tests were authored but not run; GTK/Godot rendering,
+Xcode build, actual devices and physical calibration are unverified.
+No OTA, no production ecological writes, no changes to user data.
