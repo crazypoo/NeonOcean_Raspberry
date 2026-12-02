@@ -479,6 +479,10 @@ func _initialize() -> void:
 	var observer:Vector2=Vector2(570,360)
 	var inspect:Dictionary=Cog.object_candidate(feature_layout,observer,Vector2.RIGHT,2.0,Vector2(0,720),0)
 	check(not inspect.is_empty() and inspect.get("kind")=="object_inspect","bounded nonliving inspection candidate")
+	if not inspect.is_empty():
+		check(Cog.inspection_target_valid(feature_layout,str(inspect.featureId),inspect.position,2.0),"retained inspection preserves feature identity and stand-off")
+		check(not Cog.inspection_target_valid(feature_layout,"missing",inspect.position,2.0),"removed inspection feature invalidates intent")
+		check(not Cog.inspection_target_valid(feature_layout,str(inspect.featureId),Vector2(inspect.position)+Vector2(10,0),2.0),"changed stand-off invalidates intent")
 	check(Cog.object_candidate(feature_layout,observer,Vector2.LEFT,2.0,Vector2(0,720),0).is_empty(),"no inspection behind observer")
 	check(Cog.object_candidate(feature_layout,observer,Vector2.RIGHT,50.0,Vector2(0,720),0).is_empty(),"body clearance and standoff")
 	var habits=Cog.new()
