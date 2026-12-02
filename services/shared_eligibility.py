@@ -5,6 +5,7 @@ from . import shared_runtime as runtime, shared_session as session, capacity_con
 from .world_store import validate
 from .ocean_catalog import query
 from .scale_roster import UUID
+from .world_migration import THERMAL, validate_body_index
 
 def preview(source,target,uid,repo,now=None):
     if not isinstance(uid,str) or not UUID.fullmatch(uid): raise ValueError("shared subject")
@@ -13,6 +14,11 @@ def preview(source,target,uid,repo,now=None):
     src,dst=source["data"],target["data"]
     validate(src);validate(dst)
     reasons=[]
+    if validate_body_index(src) is None or validate_body_index(dst) is None:
+        reasons.append("structural_ledger_required")
+    for d in (src,dst):
+        if int(d["world"].get("population_revision",0))>=2147483646:
+            reasons.append("population_revision_exhausted")
     if not session.compatibility(a,b)["allowed"] or a!=b: reasons.append("descriptor_mismatch")
     if a["mode"]!="natural" or b["mode"]!="natural": reasons.append("protected_mode")
     if any(d["balance"].get("boundaryMode")!="open" for d in (src,dst)): reasons.append("closed_boundary")
@@ -22,14 +28,18 @@ def preview(source,target,uid,repo,now=None):
         reasons.append("subject_unavailable")
     else:
         species=c["spec"]["id"]
+        # First supported transfer class reuses the audited whale/orca thermal
+        # bounds. Unknown species cannot pass a generic water-quality check.
+        if species not in THERMAL:
+            reasons.append("species_transfer_not_supported")
         for desc,data in ((a,src),(b,dst)):
             biome=query({"op":"ocean_biome","biomeId":desc["biome"]})["biome"]
-            if not biome["runtime"]["ready"] or species not in set(biome["seedPopulation"])|set(biome["availableSpecies"])|set(biome["visitorSpecies"]):
+            if not biome["runtime"]["ready"] or not biome["runtime"]["surfaceAccess"] or species not in set(biome["seedPopulation"])|set(biome["availableSpecies"])|set(biome["visitorSpecies"]):
                 reasons.append("habitat_incompatible")
             if species in data["world"].get("installed_specs",{}) or species in capacity.PROXY_STOCKS:
                 reasons.append("unsupported_resource")
             e=data["ecology"]
-            if not e.get("environment_enabled") or e["quality"]<50 or e["oxygen"]<45:
+            if not e.get("environment_enabled") or e["quality"]<50 or e["oxygen"]<45 or (species in THERMAL and not THERMAL[species][0]<=e["temperature"]<=THERMAL[species][1]):
                 reasons.append("water_conditions")
         if c.get("protected") or c.get("favorite") or c.get("companion_name") or c.get("stage")!="adult" or c.get("health",0)<75 or c.get("energy",0)<50 or c.get("satiety",0)<60 or c.get("brooding") or c.get("partner_uuid") or c.get("parents") or lineage.get("parents") or lineage.get("children"):
             reasons.append("subject_protected_or_dependent")
