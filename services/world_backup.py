@@ -58,6 +58,8 @@ def validate_worlds(root):
             continue
         with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True)) as db:
             require(db.execute("PRAGMA quick_check").fetchone()==("ok",),"database integrity")
+            from .shared_world_fence import require_unreserved
+            require_unreserved(db)
         snap=worlds.snapshot(uid)
         if not snap:
             last=state.get("last") or {}
