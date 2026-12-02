@@ -5,6 +5,7 @@ import ipaddress
 import json
 import socket
 import ssl
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -61,9 +62,13 @@ class Server:
             remote=exchange(secured,self.descriptor,limit,False)
             with self.lock: token=self.sessions.admit(proof,self.descriptor,remote)
             tls.send(secured,{"kind":"ready","session":token,"lease":lease,"ecologyWrites":False},limit)
+            last_heartbeat=None
             while not self.stop.is_set():
                 msg=tls.receive(secured,limit,timeout=lease)
                 if set(msg)!={"kind","session","sequence"} or msg["kind"] not in ("heartbeat","leave") or msg["session"]!=token: raise ValueError("shared message rejected")
+                now=time.monotonic()
+                if msg["kind"]=="heartbeat" and last_heartbeat is not None and now-last_heartbeat<0.2: raise ValueError("shared heartbeat rate")
+                last_heartbeat=now
                 with self.lock: accepted=self.sessions.heartbeat(peer,token,msg["sequence"])
                 if not accepted: raise ValueError("shared sequence rejected")
                 tls.send(secured,{"kind":"ack","sequence":msg["sequence"]},limit)
@@ -104,7 +109,8 @@ class Server:
             if publisher is not None:
                 publisher.terminate()
                 try: publisher.wait(timeout=2)
-                except TimeoutError: publisher.kill()
+                except subprocess.TimeoutExpired:
+                    publisher.kill();publisher.wait(timeout=2)
     def close(self):
         self.stop.set();self.listener.close()
         with self.lock:
@@ -117,6 +123,7 @@ class Server:
         for worker in workers: worker.join(timeout=3)
 
 def probe(root,trust,address,network,port,descriptor,beats=3):
+    if type(beats) is not int or not 0<=beats<=60: raise ValueError("shared probe count")
     ctx,local=tls.context(root,trust,False)
     gate=w.Admission()
     with socket.create_connection((private_endpoint(address,network),port),timeout=3) as raw:
