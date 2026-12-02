@@ -180,6 +180,9 @@ func _initialize() -> void:
 	var social_days:Array[Dictionary]=[]
 	var social_peak_edges:int=0
 	var social_hourly_checks:int=0
+	var reduced_memory_checks:int=0
+	if days>0:
+		sim.cognition.maintain_without_motion(sim.creatures,sim.cognition.clock_for(sim))
 	for day in range(days):
 		if failed:
 			break
@@ -187,7 +190,13 @@ func _initialize() -> void:
 			sim.ecology.step(sim,10.0)
 			for second in range(10):
 				sim.life.step(sim)
+			# Ecology/life steps do not advance motion frames. Maintain
+			# cognition separately without refreshing sensory evidence.
+			sim.cognition.maintain_without_motion(sim.creatures,sim.cognition.clock_for(sim))
 			if step%360==359:
+				var memory_report:Dictionary=sim.cognition.memory_audit(sim.creatures,sim.cognition.clock_for(sim))
+				check(bool(memory_report.valid) and int(memory_report.orphanRecords)==0 and int(memory_report.expiredRecords)==0,"reduced cadence cognition ownership and expiry")
+				reduced_memory_checks+=1
 				var gate:Dictionary=b.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
 				maximum_residual=maxf(maximum_residual,absf(float(gate.residual)))
 				check(bool(gate.passed) and not sim.lifecycle_fault and sim.graph_consistent(),"hourly conservation")
@@ -203,6 +212,7 @@ func _initialize() -> void:
 			completed_days+=1
 			var daily:Dictionary=social_sample(sim)
 			daily["day"]=completed_days
+			daily["cognitionMemory"]=sim.cognition.memory_audit(sim.creatures,sim.cognition.clock_for(sim))
 			social_days.append(daily)
 	if not failed:
 		var saved:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(sim,scenes),"",true,true))
@@ -224,6 +234,6 @@ func _initialize() -> void:
 	samples.sort()
 	var p95:int=samples[int((samples.size()-1)*0.95)] if not samples.is_empty() else -1
 	var final_cognition:Dictionary=sim.cognition.stats()
-	print("MICRO_ACCEPTANCE "+JSON.stringify({"kind":"headless_regional_full_tick_and_optional_reduced_cadence","backend":sim.native_backend,"boundary":boundary,"initialResidents":start_population,"finalResidents":sim.creatures.size(),"openingSHA256":opening_digest,"orcaPopulationPolicy":sim.cognition.Profiles.orca_population_model({"id":"orca"}),"requestedTicks":ticks,"completedTicks":completed,"ioExportSamples":io_samples,"requestedReducedDays":days,"completedReducedDays":completed_days,"p95Us":p95,"peakGodotMemoryBytes":peak_memory,"maxResidual":maximum_residual,"transportExecuted":received_2d,"cognition":{"enabled":sim.cognition.enabled(),"peakRecords":cognition_peak_records,"peakDecisions":cognition_peak_decisions,"peakPlannerNodes":cognition_peak_nodes,"memoryAuditSamples":cognition_audit_samples,"peakRecordsPerResident":cognition_peak_per_resident,"peakOrphanRecords":cognition_peak_orphans,"peakExpiredRecords":cognition_peak_expired,"completedPlans":final_cognition.completedPlans,"interruptedPlans":final_cognition.interruptedPlans,"objectInspections":final_cognition.objectInspections,"peerPlayPairs":final_cognition.peerPlayPairs,"parentObservations":final_cognition.parentObservations,"parentGuides":final_cognition.parentGuides,"parentFollowSteps":final_cognition.parentFollowSteps,"guidedObservations":final_cognition.guidedObservations,"defeatedHunts":final_cognition.defeatedHunts,"committedRoleReceipts":final_cognition.committedRoleReceipts},"passed":not failed and completed==ticks and completed_days==days,"socialSoak":{"cadence":"reduced_ecology_only","hourlyChecks":social_hourly_checks,"peakEdges":social_peak_edges,"daily":social_days,"fullMotionCertified":false},"physicalRenderCertified":false}))
+	print("MICRO_ACCEPTANCE "+JSON.stringify({"kind":"headless_regional_full_tick_and_optional_reduced_cadence","backend":sim.native_backend,"boundary":boundary,"initialResidents":start_population,"finalResidents":sim.creatures.size(),"openingSHA256":opening_digest,"orcaPopulationPolicy":sim.cognition.Profiles.orca_population_model({"id":"orca"}),"requestedTicks":ticks,"completedTicks":completed,"ioExportSamples":io_samples,"requestedReducedDays":days,"completedReducedDays":completed_days,"p95Us":p95,"peakGodotMemoryBytes":peak_memory,"maxResidual":maximum_residual,"transportExecuted":received_2d,"cognition":{"enabled":sim.cognition.enabled(),"peakRecords":cognition_peak_records,"peakDecisions":cognition_peak_decisions,"peakPlannerNodes":cognition_peak_nodes,"memoryAuditSamples":cognition_audit_samples,"peakRecordsPerResident":cognition_peak_per_resident,"peakOrphanRecords":cognition_peak_orphans,"peakExpiredRecords":cognition_peak_expired,"completedPlans":final_cognition.completedPlans,"interruptedPlans":final_cognition.interruptedPlans,"objectInspections":final_cognition.objectInspections,"peerPlayPairs":final_cognition.peerPlayPairs,"parentObservations":final_cognition.parentObservations,"parentGuides":final_cognition.parentGuides,"parentFollowSteps":final_cognition.parentFollowSteps,"guidedObservations":final_cognition.guidedObservations,"defeatedHunts":final_cognition.defeatedHunts,"committedRoleReceipts":final_cognition.committedRoleReceipts},"passed":not failed and completed==ticks and completed_days==days,"socialSoak":{"cadence":"reduced_ecology_only","hourlyChecks":social_hourly_checks,"cognitionMemoryChecks":reduced_memory_checks,"peakEdges":social_peak_edges,"daily":social_days,"fullMotionCertified":false},"physicalRenderCertified":false}))
 	print("MICRO regional acceptance: ","FAIL" if failed else "PASS")
 	quit(1 if failed else 0)
