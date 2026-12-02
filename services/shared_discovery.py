@@ -1,0 +1,70 @@
+"""Discovery is untrusted. Nothing discovered here authorizes a connection."""
+import ipaddress
+import os
+import re
+import selectors
+import shutil
+import socket
+import subprocess
+import time
+from . import shared_contract as w
+
+NETWORKS=tuple(ipaddress.IPv4Network(x) for x in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"))
+MAX_OUTPUT=32768
+MAX_CANDIDATES=16
+
+def private_ipv4(value):
+    try: ip=ipaddress.IPv4Address(value)
+    except (ValueError,TypeError): return False
+    return any(ip in net for net in NETWORKS)
+
+def parse(raw,network):
+    if not isinstance(raw,bytes) or len(raw)>MAX_OUTPUT or not isinstance(network,ipaddress.IPv4Network) or not private_ipv4(str(network.network_address)) or not private_ipv4(str(network.broadcast_address)):
+        raise ValueError("shared discovery bounds")
+    rows={}
+    for line in raw.decode("utf-8","strict").splitlines():
+        # avahi-browse -p: resolved rows; escaped instance names are never used.
+        fields=line.split(";",9)
+        if len(fields)!=10 or fields[0]!="=" or fields[2]!="IPv4" or fields[4]!=w.SERVICE or fields[5]!="local":
+            continue
+        ip=fields[7]
+        if not private_ipv4(ip) or ipaddress.IPv4Address(ip) not in network or not re.fullmatch(r"[0-9]{1,5}",fields[8]):
+            continue
+        port=int(fields[8])
+        if not 1<=port<=65535: continue
+        if fields[9] not in ('"role=guest_observe" "v=1"','"v=1" "role=guest_observe"'):
+            continue
+        rows[(ip,port)]={"address":ip,"port":port}
+        if len(rows)>=MAX_CANDIDATES: break
+    return [rows[k] for k in sorted(rows)]
+
+def browse(network,timeout=3):
+    if not shutil.which("avahi-browse"): return []
+    proc=subprocess.Popen(["avahi-browse","-rpt",w.SERVICE],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+    output=bytearray()
+    try:
+        with selectors.DefaultSelector() as selector:
+            selector.register(proc.stdout,selectors.EVENT_READ)
+            deadline=time.monotonic()+timeout
+            while time.monotonic()<deadline:
+                events=selector.select(max(0,deadline-time.monotonic()))
+                if not events: break
+                data=os.read(proc.stdout.fileno(),4096)
+                if not data: break
+                output.extend(data)
+                if len(output)>MAX_OUTPUT: return []
+        if proc.poll() is None:
+            try: proc.wait(timeout=0.1)
+            except subprocess.TimeoutExpired: return []
+        if proc.returncode!=0: return []
+        return parse(bytes(output),network)
+    finally:
+        if proc.poll() is None: proc.kill()
+        proc.wait(timeout=1)
+        proc.stdout.close()
+
+def publish(port):
+    if type(port) is not int or not 1<=port<=65535: raise ValueError("shared port")
+    if not shutil.which("avahi-publish-service"): return None
+    # Random instance per process; no stable identity or aquarium metadata.
+    return subprocess.Popen(["avahi-publish-service","NeonShare-"+w.challenge()[:12],w.SERVICE,str(port),"v=1","role=guest_observe"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
