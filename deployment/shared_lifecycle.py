@@ -33,6 +33,8 @@ class SharedLifecycle:
         # Do not inherit BLE/OTA secrets or engine mutation flags.
         allowed_env={"PATH","HOME","USER","LOGNAME","LANG","LC_ALL","XDG_RUNTIME_DIR","DBUS_SESSION_BUS_ADDRESS","TZ"}
         child_env={k:v for k,v in self.env.items() if k in allowed_env or k.startswith("LC_")}
+        # A new worker must not inherit the previous worker's published lease.
+        self.remove_status()
         try: self.child=subprocess.Popen(cmd,cwd=self.repo,env=child_env,start_new_session=True,stdout=subprocess.DEVNULL)
         except OSError: self.remove_status()
     def stop(self):
