@@ -14,6 +14,8 @@ const Grid = preload("res://core/spatial_grid.gd")
 const Balance = preload("res://core/ecobalance.gd")
 const FoodWeb = preload("res://core/food_web.gd")
 var balance=Balance.new()
+const AdaptationExperiment=preload("res://core/adaptation_experiment.gd")
+var adaptation_experiment=AdaptationExperiment.new()
 const RegionEvents=preload("res://core/region_events.gd")
 var region_events=RegionEvents.new()
 var biome_id:String=""
@@ -225,6 +227,7 @@ func environment_checkpoint() -> PackedFloat64Array:
 	return PackedFloat64Array([oxygen,quality,temperature,salinity,aeration,light])
 
 func reset() -> void:
+	adaptation_experiment.clear()
 	graph_kernel=null
 	environment_kernel=null
 	habitat.graph_kernel=null
@@ -392,6 +395,8 @@ func tick(sim, dt: float) -> void:
 			return
 
 func step(sim, dt: float = STEP) -> void:
+	if adaptation_experiment.size()>0 and (not AdaptationExperiment.enabled() or sim.life.mode!="natural" or not environment_enabled):
+		adaptation_experiment.clear()
 	sync_region(sim)
 	region_events.begin()
 	if sim.life.mode=="view":
@@ -915,6 +920,11 @@ func update_water(sim) -> void:
 		quality=clampf(quality+0.8-waste_total()*0.035-nutrients*0.012,0.0,100.0)
 	var stressor := maxf(0.0,40.0-oxygen)*0.05+maxf(0.0,45.0-quality)*0.04+maxf(0.0,absf(temperature-24.0)-4.0)*0.12+maxf(0.0,absf(salinity-35.0)-5.0)*0.1
 	sim.habitat_refuges.clear()
+	var adaptation_on:bool=AdaptationExperiment.enabled() and sim.life.mode=="natural"
+	if adaptation_on:
+		adaptation_experiment.begin()
+	elif adaptation_experiment.size()>0:
+		adaptation_experiment.clear()
 	for c in sim.creatures:
 		var local_temp:float=habitat.temperature_at(c.pos.y,temperature)
 		var local_oxygen:float=habitat.oxygen_at(c.pos.y,oxygen)
@@ -940,6 +950,19 @@ func update_water(sim) -> void:
 			var floor_health := 0.0 if sim.life.mode=="natural" and sim.life.natural_death and not c.protected else minf(1.0,float(c.health))
 			for reason in components:
 				Health.injury(c,reason,float(components[reason])*0.3,floor_health,sim.vitals_kernel)
+		if adaptation_on:
+			var sid:String=str(c.spec.id)
+			if sid in AdaptationExperiment.PILOT_IDS:
+				var thermal:Array=Balance.thermal_bounds(c,"strict")
+				var habitat_data:Dictionary=habitat.habitat_profile(c.spec,thermal)
+				var local_salt:float=habitat.salinity_at(c.pos.y,salinity)
+				var region:int=AdaptationExperiment.Regions.cell(c.pos)
+				var now:float=sim.cognition.clock_for(sim)
+				var danger:float=sim.cognition.strength(str(c.uuid),"danger",region,now) if sim.cognition.enabled() else 0.0
+				var food:float=sim.cognition.strength(str(c.uuid),"food",region,now) if sim.cognition.enabled() else 0.0
+				adaptation_experiment.observe(c,sim.bundled_region_specs.get(sid,{})==c.spec,mixing_policy,sim.life.mode,local_temp,local_salt,local_oxygen,quality,thermal,habitat_data.salinityPSU,habitat.water_oxygen_min(c.spec),danger,food,10.0)
+	if adaptation_on:
+		adaptation_experiment.finish()
 
 # Bounded virtual ectoparasite pressure. Existing disease flag is the opt-in.
 # No external animal, new rendered individual, or species-specific diagnosis.

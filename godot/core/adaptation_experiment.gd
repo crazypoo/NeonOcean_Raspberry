@@ -1,0 +1,68 @@
+extends RefCounted
+## Per-world transient shadow owner; never changes resident physiology,
+## canonical habitat admission, cognition memory, genome, RNG or resources.
+## Reconstructed each water update from the actual local resident roster.
+const Model=preload("res://core/adaptation_model.gd")
+const Regions=preload("res://core/region_index.gd")
+const VERSION:int=1
+const MAX_ROWS:int=1000
+const PILOT_IDS:Array[String]=["clownfish","neon_fish","seahorse"]
+var _rows:Dictionary={}
+var _next:Dictionary={}
+
+static func enabled() -> bool:
+	return OS.get_environment("NEONOCEAN_ADAPTATION_EXPERIMENT")=="1"
+
+func clear() -> void:
+	_rows.clear()
+	_next.clear()
+
+func begin() -> void:
+	_next.clear()
+
+func finish() -> void:
+	_rows=_next
+	_next={}
+
+func summary(uid:String) -> Dictionary:
+	return _rows.get(uid,{}).duplicate(true)
+
+func size() -> int:
+	return _rows.size()
+
+static func toward(current:float,target:float,seconds:float,dt:float) -> float:
+	return move_toward(clampf(current,0.0,1.0),clampf(target,0.0,1.0),clampf(dt,0.0,10.0)/seconds)
+
+func observe(c:Dictionary,canonical:bool,policy:String,mode:String,temperature:float,salinity:float,oxygen:float,quality:float,thermal:Array,salt_range:Array,oxygen_min:float,danger:float,food:float,dt:float) -> void:
+	var uid:String=str(c.get("uuid",""))
+	if not enabled() or not canonical or c.get("spec",{}).get("id","") not in PILOT_IDS or mode!="natural" or policy not in ["strict","free","fantasy"] or uid.is_empty() or uid.length()>128 or _next.has(uid) or _next.size()>=MAX_ROWS:
+		return
+	for v in [c.get("health"),c.get("satiety"),c.get("energy"),danger,food,dt]:
+		if not Model.finite_number(v):
+			return
+	if float(c.health)<=0.0 or dt<=0.0:
+		return
+	var exposure:Dictionary=Model.assess(temperature,salinity,oxygen,quality,thermal,salt_range,oxygen_min)
+	if exposure.is_empty():
+		return
+	var previous:Dictionary=_rows.get(uid,{})
+	var capacity:float=Model.capacity(str(c.get("stage","adult")),str(c.spec.shape))
+	var viable:bool=policy!="strict" and float(c.health)>=65.0 and float(c.satiety)>=55.0 and float(c.energy)>=50.0 and quality>=50.0 and not bool(c.get("air_risk",false)) and exposure.coldGap==0.0 and exposure.heatGap==0.0
+	# Candidate strengths are normalized game scores, not PSU or oxygen
+	# tolerance shifts. Extreme or combined stress cannot grow a candidate.
+	var salt_target:float=0.0
+	var oxygen_target:float=0.0
+	if viable and exposure.salinityGap>0.0 and exposure.salinityGap<=2.0 and oxygen>=maxf(45.0,oxygen_min):
+		salt_target=capacity*float(exposure.salinityGap)/2.0
+	if viable and exposure.salinityGap==0.0 and exposure.oxygenIndexGap>0.0 and exposure.oxygenIndexGap<=5.0 and oxygen>=25.0:
+		oxygen_target=capacity*float(exposure.oxygenIndexGap)/5.0
+	var salt_candidate:float=toward(float(previous.get("saltCandidate",0.0)),salt_target,86400.0,dt)
+	var oxygen_candidate:float=toward(float(previous.get("oxygenCandidate",0.0)),oxygen_target,86400.0,dt)
+	var pressure:float=clampf((float(exposure.coldGap)+float(exposure.heatGap))/5.0+float(exposure.salinityGap)/5.0+float(exposure.oxygenIndexGap)/20.0+float(exposure.qualityGap)/30.0,0.0,1.0)
+	var hunger:float=clampf((70.0-float(c.satiety))/70.0,0.0,1.0)
+	var load:float=toward(float(previous.get("pressureLoad",0.0)),pressure,3600.0 if pressure>float(previous.get("pressureLoad",0.0)) else 21600.0,dt)
+	var hunger_load:float=toward(float(previous.get("nutritionLoad",0.0)),hunger,21600.0,dt)
+	var risk:float=clampf(danger,0.0,1.0)
+	var avoidance:float=toward(float(previous.get("avoidanceCandidate",0.0)),risk,3600.0,dt)
+	var foraging:float=toward(float(previous.get("foragingCandidate",0.0)),clampf(food,0.0,1.0)*hunger,3600.0,dt)
+	_next[uid]={"version":VERSION,"saltCandidate":salt_candidate,"oxygenCandidate":oxygen_candidate,"pressureLoad":load,"nutritionLoad":hunger_load,"avoidanceCandidate":avoidance,"foragingCandidate":foraging,"localDanger":risk,"localFood":clampf(food,0.0,1.0),"effectApplied":false,"persistent":false,"evidence":"game_approximation"}

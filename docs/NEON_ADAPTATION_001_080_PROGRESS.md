@@ -9,59 +9,59 @@ Baseline cab34fb. Scope is the agreed 001–080; 081–100 not counted. V=execut
 | ADAPTATION-003 | 状态所有权边界 | I |
 | ADAPTATION-004 | 现有生理模型迁移审计 | I |
 | ADAPTATION-005 | 低频更新时间与预算 | I |
-| ADAPTATION-006 | 有界参数和非有限输入处理 | I |
-| ADAPTATION-007 | 物种适用范围与自定义资源隔离 | I |
+| ADAPTATION-006 | 有界参数和非有限输入处理 | V |
+| ADAPTATION-007 | 物种适用范围与自定义资源隔离 | V |
 | ADAPTATION-008 | 独立版本及接口 | I |
 | ADAPTATION-009 | 存档与协议迁移设计 | P |
 | ADAPTATION-010 | 科学资料与独立审核 | P |
-| ADAPTATION-011 | 温度目标算法 | I |
-| ADAPTATION-012 | 热驯化形成和衰减 | I |
-| ADAPTATION-013 | 冷热双向和阶段限制 | I |
-| ADAPTATION-014 | 能量营养健康成本 | I |
-| ADAPTATION-015 | 严格模式及极端风险保护 | I |
-| ADAPTATION-016 | 盐度压力评估 | I |
-| ADAPTATION-017 | 溶氧压力评估 | I |
-| ADAPTATION-018 | 盐度生理驯化 | O |
-| ADAPTATION-019 | 低氧生理驯化 | O |
+| ADAPTATION-011 | 温度目标算法 | V |
+| ADAPTATION-012 | 热驯化形成和衰减 | V |
+| ADAPTATION-013 | 冷热双向和阶段限制 | V |
+| ADAPTATION-014 | 能量营养健康成本 | V |
+| ADAPTATION-015 | 严格模式及极端风险保护 | V |
+| ADAPTATION-016 | 盐度压力评估 | V |
+| ADAPTATION-017 | 溶氧压力评估 | V |
+| ADAPTATION-018 | 盐度生理驯化 | P |
+| ADAPTATION-019 | 低氧生理驯化 | P |
 | ADAPTATION-020 | 实际生理/Native一致性验收 | P |
-| ADAPTATION-021 | 行为可塑性状态 | O |
-| ADAPTATION-022 | 现有认知经验只读接口 | O |
-| ADAPTATION-023 | 危险区域回避适应 | O |
-| ADAPTATION-024 | 觅食策略可塑性 | O |
+| ADAPTATION-021 | 行为可塑性状态 | P |
+| ADAPTATION-022 | 现有认知经验只读接口 | I |
+| ADAPTATION-023 | 危险区域回避适应 | P |
+| ADAPTATION-024 | 觅食策略可塑性 | P |
 | ADAPTATION-025 | 活动节律变化 | O |
 | ADAPTATION-026 | 社交与探索调整 | O |
 | ADAPTATION-027 | 行为适应成本 | O |
-| ADAPTATION-028 | 恢复及遗忘 | O |
-| ADAPTATION-029 | 决策优先级与预算 | O |
+| ADAPTATION-028 | 恢复及遗忘 | P |
+| ADAPTATION-029 | 决策优先级与预算 | P |
 | ADAPTATION-030 | 真实运动场景验收 | O |
 | ADAPTATION-031 | 食物可用性暴露 | O |
 | ADAPTATION-032 | 营养需求与摄入 | O |
 | ADAPTATION-033 | 食谱切换许可 | O |
 | ADAPTATION-034 | 消化效率适应 | O |
-| ADAPTATION-035 | 饥饿应激 | O |
+| ADAPTATION-035 | 饥饿应激 | P |
 | ADAPTATION-036 | 储能分配 | O |
 | ADAPTATION-037 | 觅食成本 | O |
 | ADAPTATION-038 | 食物网权威约束 | O |
 | ADAPTATION-039 | 长期营养恢复 | O |
 | ADAPTATION-040 | 资源守恒验收 | O |
-| ADAPTATION-041 | 压力负荷模型 | O |
+| ADAPTATION-041 | 压力负荷模型 | I |
 | ADAPTATION-042 | 适应形成成本 | O |
-| ADAPTATION-043 | 恢复窗口 | O |
-| ADAPTATION-044 | 持续应激与急性应激 | O |
+| ADAPTATION-043 | 恢复窗口 | P |
+| ADAPTATION-044 | 持续应激与急性应激 | P |
 | ADAPTATION-045 | 多压力协同 | P |
-| ADAPTATION-046 | 年龄阶段差异 | O |
+| ADAPTATION-046 | 年龄阶段差异 | P |
 | ADAPTATION-047 | 健康事件来源 | O |
-| ADAPTATION-048 | 极端风险与死亡边界 | O |
-| ADAPTATION-049 | 宠物/自然模式边界 | O |
+| ADAPTATION-048 | 极端风险与死亡边界 | P |
+| ADAPTATION-049 | 宠物/自然模式边界 | P |
 | ADAPTATION-050 | 长期压力验收 | O |
 | ADAPTATION-051 | 基因型与表现型接口 | P |
 | ADAPTATION-052 | 现有遗传字段审计 | P |
-| ADAPTATION-053 | 表型修饰有界模型 | O |
-| ADAPTATION-054 | 环境诱导表型 | O |
-| ADAPTATION-055 | 可逆表型恢复 | O |
-| ADAPTATION-056 | 非遗传状态隔离 | O |
+| ADAPTATION-053 | 表型修饰有界模型 | P |
+| ADAPTATION-054 | 环境诱导表型 | P |
+| ADAPTATION-055 | 可逆表型恢复 | P |
+| ADAPTATION-056 | 非遗传状态隔离 | P |
 | ADAPTATION-057 | 基因型不变检查 | P |
-| ADAPTATION-058 | 兼容旧存档 | O |
+| ADAPTATION-058 | 兼容旧存档 | P |
 | ADAPTATION-059 | Native状态所有权 | O |
 | ADAPTATION-060 | 表现型回归 | O |
 | ADAPTATION-061 | 遗传变异接口 | O |
@@ -70,7 +70,7 @@ Baseline cab34fb. Scope is the agreed 001–080; 081–100 not counted. V=execut
 | ADAPTATION-064 | 突变与随机数 | O |
 | ADAPTATION-065 | 遗传性状范围 | O |
 | ADAPTATION-066 | 家系身份与谱系 | O |
-| ADAPTATION-067 | 适应状态不随出生复制 | O |
+| ADAPTATION-067 | 适应状态不随出生复制 | P |
 | ADAPTATION-068 | 繁殖与资源约束 | O |
 | ADAPTATION-069 | 跨代恢复与OTA | O |
 | ADAPTATION-070 | 真实出生死亡双架构验收 | O |
@@ -85,6 +85,8 @@ Baseline cab34fb. Scope is the agreed 001–080; 081–100 not counted. V=execut
 | ADAPTATION-079 | 多代生态守恒与科学审核 | O |
 | ADAPTATION-080 | 正式激活及实机验收 | O |
 
-Totals: 0 V, 15 I, 7 P, 58 O; weighted index 23.125%.
+Totals: 9 V, 8 I, 26 P, 37 O; weighted index 37.5%.
 
 Batch 01: pure model extracts the existing thermal policy and reuses ecology's only offset writer and existing Vital/Health costs, finite guards and known-policy fence; strict/custom no tolerance extension, no new persistent state, no per-frame traversal or RNG. Detached salinity/oxygen deficit diagnostic does not change tolerance or health. GDScript targeted fixtures authored, reference and Native CI steps inserted ahead of broad failing regressions. Native test uses existing script-side thermal owner, not a new native physiology field. No new activation switch needed for existing thermal policy; all new salinity/oxygen physiology, behavior changes, genetic modifications and selection remain inactive/unimplemented. No actual new test execution at commit time. Current lifecycle birth/death and regional regressions block cross-generation activation. Existing numerical parameters are gameplay approximations, not empirical species values. 009 partial because no new schema; 010 partial scope statement only; 020 partial reference fixture only; 045 partial existing thermal safety; 051/052/057 partial existing genotype audit and controlled no-write check.
+
+Batch 02: Godot 4.3 parse and ADAPTATION foundation/thermal steps success at 9dcfbce (46843565558); Python 344 tests, 343 pass/1 skip (46843565669). Mark focused thermal/diagnostic tests V; full native and regional life acceptance pending. Implement default-off transient per-world shadow experiment at existing 10-second ecology water boundary, conservative three built-in pilot IDs, exact canonical spec, natural-only, bounded roster, no resident writes, no mutation/selection/feeding/health effect, no new persistence schema. Normalized salt and mild oxygen candidate formation/decay, local cognition danger/food read-only, pressure and nutritional load, detached summaries, cleanup on mode disable/reset/roster update. No actual tolerance or movement changes; 018/019 and behavior stages partial, 022 and 041 implemented (only read-only interface/pressure index, not empirical). Added controlled shadow tests; moved Native adaptation test ahead of expanded rebuild to avoid unrelated gate. New tests not yet executed. Experimental shadow intentionally resets on restart/world adoption and must not be presented as durable physiology. Native birth/death and regional food-web failures still block evolution. Overall 37.5%.

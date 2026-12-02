@@ -2,13 +2,52 @@ extends SceneTree
 const Model=preload("res://core/adaptation_model.gd")
 const Balance=preload("res://core/ecobalance.gd")
 const Sim=preload("res://core/ocean_simulation.gd")
+const Experiment=preload("res://core/adaptation_experiment.gd")
 var failed:bool=false
 func check(ok:bool,label:String) -> void:
 	if not ok:
 		failed=true
 		push_error(label)
 
+func shadow_case() -> void:
+	var previous:String=OS.get_environment("NEONOCEAN_ADAPTATION_EXPERIMENT")
+	OS.set_environment("NEONOCEAN_ADAPTATION_EXPERIMENT","1")
+	var owner=Experiment.new()
+	var c:Dictionary={"uuid":"pilot","spec":{"id":"clownfish","shape":"fish"},"stage":"adult","health":90.0,"satiety":60.0,"energy":80.0,"genome":{"speed":1.0}}
+	var original:Dictionary=c.duplicate(true)
+	for i in range(8640):
+		owner.begin()
+		owner.observe(c,true,"free","natural",26,41,80,90,[22,31],[30,40],40,0.8,0.6,10)
+		owner.finish()
+	var row:Dictionary=owner.summary("pilot")
+	check(is_equal_approx(float(row.saltCandidate),0.5) and row.oxygenCandidate==0.0,"salinity shadow formation")
+	check(row.avoidanceCandidate>0.0 and row.foragingCandidate>0.0 and row.pressureLoad>0.0 and row.nutritionLoad>0.0,"read-only behavior and pressure inputs")
+	check(c==original and not row.effectApplied and not row.persistent,"shadow never mutates resident")
+	row.saltCandidate=0.0
+	check(owner.summary("pilot").saltCandidate>0.0,"detached projection")
+	for i in range(8640):
+		owner.begin()
+		owner.observe(c,true,"free","natural",26,35,37.5,90,[22,31],[30,40],40,0,0,10)
+		owner.finish()
+	row=owner.summary("pilot")
+	check(is_zero_approx(float(row.saltCandidate)) and is_equal_approx(float(row.oxygenCandidate),0.5),"reversible salt and mild oxygen shadow")
+	owner.begin()
+	owner.observe(c,true,"free","natural",26,48,20,30,[22,31],[30,40],40,0,0,10)
+	owner.finish()
+	check(owner.summary("pilot").oxygenCandidate<row.oxygenCandidate,"extreme combined stress decays candidate")
+	owner.begin()
+	owner.observe(c,false,"free","natural",26,41,80,90,[22,31],[30,40],40,0,0,10)
+	owner.finish()
+	check(owner.size()==0,"noncanonical or absent identity removed at boundary")
+	OS.set_environment("NEONOCEAN_ADAPTATION_EXPERIMENT","0")
+	owner.begin()
+	owner.observe(c,true,"free","natural",26,41,80,90,[22,31],[30,40],40,0,0,10)
+	owner.finish()
+	check(owner.size()==0,"default-off shadow gate")
+	OS.set_environment("NEONOCEAN_ADAPTATION_EXPERIMENT",previous)
+
 func _initialize() -> void:
+	shadow_case()
 	var adult:float=Model.capacity("adult","fish")
 	check(adult==1.0 and Model.capacity("juvenile","fish")==0.5 and Model.capacity("elder","coral")==0.3,"age and taxon limits")
 	check(is_equal_approx(Model.limit(22.0,31.0,adult),0.9),"range-based cap")
