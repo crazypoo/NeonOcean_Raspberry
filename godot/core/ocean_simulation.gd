@@ -1720,7 +1720,7 @@ func tick(dt: float = STEP) -> void:
 			var micro_goal: Dictionary = micro_runtime.goal(self,c,index,decision_tick)
 			# A retained inspection may continue over ordinary benthic drift,
 			# but never over a shelter, feeding, detour or retained route.
-			var inspect_override:bool=micro_goal.get("kind","")=="local_benthic" and cognition.retains_inspection(str(c.uuid))
+			var inspect_override:bool=micro_goal.get("kind","")=="local_benthic" and (cognition.retains_inspection(str(c.uuid)) or micro_runtime.objects.holds(str(c.uuid)))
 			var social_override:bool=micro_goal.get("kind","")=="local_migration" and cognition.social_migration_window(c,index,decision_tick)
 			if micro_goal.is_empty() or inspect_override or social_override:
 				cognitive_goal=cognition.goal(self,c,index,decision_tick,social_override)
@@ -1871,10 +1871,16 @@ func tick(dt: float = STEP) -> void:
 		micro_runtime.publish_motion(c,p)
 		if life.mode!="view":
 			if not lifecycle_fault and not suppress_cognition:
-				cognition.publish_intent(c,cognitive_goal,opening_position,p,Cognition.clock_for(self),decision_tick)
+				var arrived:bool=false
+				if cognitive_goal.get("kind")!="object_carry":
+					arrived=cognition.publish_intent(c,cognitive_goal,opening_position,p,Cognition.clock_for(self),decision_tick)
+				if micro_runtime.objects.holds(str(c.uuid)) or cognitive_goal.get("kind")=="object_grab":
+					micro_runtime.objects.commit(micro_runtime.layout,c,cognitive_goal,opening_position,p,micro_runtime.radius(c),decision_tick,arrived)
 				cognition.publish_play_motion(c,cognitive_goal,opening_position,p)
 				cognition.publish_guide_motion(c,cognitive_goal,opening_position,p)
 				cognition.publish_motion(c,opening_position,p,Cognition.clock_for(self),decision_tick,index)
+			else:
+				micro_runtime.objects.release(str(c.uuid),decision_tick)
 			cognition.invalidate_role(c,cognitive_role)
 			if not lifecycle_fault and not cognitive_role.is_empty() and Cognition.hunt_ready(c):
 				cognition.publish_role_motion(c,cognitive_role,opening_position,p,Cognition.clock_for(self))
