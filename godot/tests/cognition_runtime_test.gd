@@ -659,6 +659,39 @@ func parent_guidance_case() -> void:
 	world.micro_runtime.begin_tick(world)
 	world.cognition.begin_tick(world)
 	check(world.cognition.guide_follow_goal(world,child).is_empty(),"prior guide movement expires after one response frame")
+	# Preserve only the bounded follow receipt, then use actual food
+	# consumption (not direct observation/food-record injection).
+	world.life.breeding_enabled=false
+	world.ecology.predation_enabled=false
+	world.ecology.territory_enabled=false
+	world.scale_lod_enabled=false
+	parent.pos=Vector2(660,300)
+	child.pos=Vector2(630,300)
+	parent.vel=Vector2.RIGHT
+	child.vel=Vector2.RIGHT
+	parent.action="cruise"
+	child.action="cruise"
+	parent.air_seconds=0.0
+	child.air_seconds=0.0
+	parent.satiety=85.0
+	child.satiety=100.0
+	parent.protected=true
+	child.protected=true
+	world.elapsed=6.0
+	world.foods.append({"pos":parent.pos,"kind":"meat","age":0.0,"speed":25.0,"used":false})
+	var satiety_before:float=float(parent.satiety)
+	world.tick()
+	check(not world.lifecycle_fault and world.foods.is_empty() and float(parent.satiety)>satiety_before,"canonical feeding consumes pellet and credits parent")
+	check(world.cognition.stats().parentObservations==1 and world.cognition.stats().guidedObservations==1,"actual feeding after matching follow credits one guided observation")
+	check(world.cognition.strength(child.uuid,"observed",Regions.cell(child.pos),world.cognition.clock_for(world))>0.0,"child has independent observed food memory")
+	check(not world.cognition._guided_feed_links.has(str(child.uuid)),"matching teaching link consumed once")
+	world.elapsed=9.0
+	parent.satiety=85.0
+	child.satiety=100.0
+	child.vel=Vector2(parent.pos)-Vector2(child.pos)
+	world.foods.append({"pos":parent.pos,"kind":"meat","age":0.0,"speed":25.0,"used":false})
+	world.tick()
+	check(world.cognition.stats().guidedObservations==1,"later feeding cannot reuse consumed guide link")
 
 # Explicit diagnostic comparisons, never infer identity from a world name.
 func orca_ecotype_case() -> void:
