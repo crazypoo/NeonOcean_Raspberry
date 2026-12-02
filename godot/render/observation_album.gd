@@ -169,6 +169,28 @@ static func write_entry(root:String,image:Image,meta:Dictionary) -> String:
 	return "saved"
 
 
+# Godot JSON parses all numbers as floats; dictionary equality must not
+# be used across the on-disk JSON / in-memory integer scope boundary.
+# Compare only the two validated identity fields, without truncating
+# fractional epochs or accepting string coercions.
+static func scope_matches(stored:Variant,expected:Variant) -> bool:
+	if not stored is Dictionary or not expected is Dictionary:
+		return false
+	if stored.size()!=2 or expected.size()!=2:
+		return false
+	var a:Variant=stored.get("worldId")
+	var b:Variant=expected.get("worldId")
+	if not a is String or not b is String or a.is_empty() or a!=b:
+		return false
+	var x:Variant=stored.get("worldEpoch")
+	var y:Variant=expected.get("worldEpoch")
+	for epoch in [x,y]:
+		if not (epoch is int or epoch is float):
+			return false
+		if not is_finite(float(epoch)) or float(epoch)<0.0 or float(epoch)>9007199254740991.0 or floorf(float(epoch))!=float(epoch):
+			return false
+	return int(x)==int(y)
+
 # Read-only local browser: one thumbnail per request. No GPU calls in worker.
 static func bounded_bytes(path:String,limit:int) -> PackedByteArray:
 	var f:=FileAccess.open(path,FileAccess.READ)
@@ -229,7 +251,7 @@ static func read_page(root:String,scope:Dictionary,offset:int,events:Array=[]) -
 		if raw.is_empty():
 			continue
 		var meta:Variant=JSON.parse_string(raw.get_string_from_utf8())
-		if not meta is Dictionary or meta.get("version")!=1 or meta.get("entryId")!=id or meta.get("source")!="local_display_still" or meta.get("scope")!=scope:
+		if not meta is Dictionary or meta.get("version")!=1 or meta.get("entryId")!=id or meta.get("source")!="local_display_still" or not scope_matches(meta.get("scope"),scope):
 			continue
 		var at:Variant=meta.get("capturedAt")
 		var clock:Variant=meta.get("lifeClock")
