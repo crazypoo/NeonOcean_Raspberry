@@ -2,7 +2,7 @@
 
 Baseline 37ab5df: COGNITION runtime PASS on Godot, Native x86_64 and ARM64; Python protocol/OTA PASS. User reported physical Pi cognition fixture PASS at b4377e9. New code after 37ab5df is pending CI. Individual labels are conservative engineering assessment against V3, not CI's per-task certification. V = focused behavior/contract evidence at baseline (not whole group gate); I = implementation present, dedicated acceptance incomplete; P = partial; O = outstanding. No group release gates certified. Progress indicator = (V + I + 0.5 P)/80, equal task weighting and half credit for partial; not a measured time estimate or formal closure rate. Strict release acceptance cannot be inferred from this index.
 
-Totals: 25 V, 32 I, 22 P, 1 O; weighted implementation index 85% (68/80).
+Totals: 25 V, 33 I, 21 P, 1 O; weighted implementation index 85.625% (68.5/80).
 
 | Task | Status | Evidence / remaining gap |
 |---|---|---|
@@ -43,7 +43,7 @@ Totals: 25 V, 32 I, 22 P, 1 O; weighted implementation index 85% (68/80).
 | COGNITION-035 | I | Existing capture owner remains authoritative. |
 | COGNITION-036 | I | Stable UUID-based eight-second active role rotation, readiness and existing receipt correlation; live team role-switch and fatigue acceptance pending. |
 | COGNITION-037 | I | Risk weighting and readiness rechecks. |
-| COGNITION-038 | P | Existing nursery/guard policies; independent cognition scenario missing. |
+| COGNITION-038 | I | Current viable perceived threat required for advanced guard admission; guard target revalidated before movement, prioritized over discretionary actions and fenced by air/escape/refuge/condition. Focused active guard fixture authored (3e0127e, 6d84d98, 3365791, 50271ea, d41b727); actual movement and Native validation pending. |
 | COGNITION-039 | P | Existing guard/intervene and species policy; group defense scenario missing. |
 | COGNITION-040 | I | Actual defensive injury ending an active hunt records bounded regional danger after retreat; real combat resolver fixture and duplicate/no-damage rejection authored (df09a01, fce953b, 1d9e62c). Other non-injury failure modes and execution pending. |
 | COGNITION-041 | I | Existing sparse relationship graph repeated interactions. |
@@ -80,12 +80,12 @@ Totals: 25 V, 32 I, 22 P, 1 O; weighted implementation index 85% (68/80).
 | COGNITION-072 | P | Role-level fixtures; actual orca capture scenario missing. |
 | COGNITION-073 | P | Controlled actual perception and accepted food receipt fixture authored (ae07522); naturally occurring feeding and offspring learning over live ticks remain unverified. |
 | COGNITION-074 | P | Independent profile and inspection fixture; sustained behavior scenario missing. |
-| COGNITION-075 | P | 200-identity bounded synthetic fixture; live pressure and memory stability unverified. |
+| COGNITION-075 | P | Added read-only memory count/ownership audit, orphan/expiry/per-resident sampling in full-tick regional runner and scheduled cleanup fixture (6affaf1, e4ded51, 50271ea); actual sustained memory and hardware pressure results pending. |
 | COGNITION-076 | I | Node exhaustion fixture plus injected advancing-clock timeout and zero-budget regression (59f507f); new Godot/Native execution pending. |
 | COGNITION-077 | P | Hidden-margin air emergency and persistent refuge bypass motion deferral; actual first-tick respiratory cancellation regression authored (f1e53b6, 3153e2c); execution, predator/escape and refuge scenarios pending. |
 | COGNITION-078 | P | Existing reduced-cadence multi-day runner now checks canonical social graph bounds hourly and reports daily social evidence (b0cbb0f); no multi-day run result or full-motion cognitive learning certification. |
 | COGNITION-079 | P | Scope-labeled references; full independent scientific review absent. |
-| COGNITION-080 | O | No real 200-resident hardware gate result. |
+| COGNITION-080 | O | No real 200-resident hardware gate result. Verified release resident cap 100 in Capacity and founder cap 80 in Bootstrap; cannot certify 200 without a separate validated expansion of the authoritative capacity/boot/persistence contracts. |
 
 Separate blockers: reference life-clock soak 2 failures; Native birth/death graph failures in both architectures; regional matrix totals, intersection and mixed breeding regression. Latest changes include shared scheduling opportunity for voluntary peer motion, life-clock residual correction, and parent-observation counters. New changes do not inherit PASS automatically. No changes to C++ or iOS this batch. Actual 200-resident and physical power-loss evidence required.
 
@@ -98,3 +98,5 @@ Batch 10: explicit synchronous local invitation-response decision is invoked onl
 Batch 11: committed same-species cooperation can reduce existing rivalry by a bounded two points rather than the ordinary half point; it cannot add a second graph, force reconciliation, or establish intentional reconciliation ethology. The actual cooperation receipt paths are reciprocal play and completed cooperative capture. The focused test exercises the canonical social owner, duplicate/stale cooperation rejection, range-based group split and rejoin, and individual memory non-propagation. Multi-day reduced-ecology acceptance now records hourly bounds and daily social snapshots; it does not advance full movement or certify cultural learning. Parameters are gameplay approximations. No new Godot, Native or physical hardware PASS claimed.
 
 Batch 12: actual defensive injury and retreat ending an active hunt publishes regional danger through the existing memory owner; target loss, no damage, and duplicate receipts do not qualify. This is a limited injury-based failure model, not generic failed-hunt inference. Observation now requires a current-tick, current-clock accepted food receipt belonging to a living present teacher in the same region, plus the existing bounded visual gate. Added a real combat resolver fixture and controlled visible/unseen offspring observation fixture. These do not claim intentional teaching, natural live feeding, or long-duration acceptance. No new runtime PASS; previous release blockers remain.
+
+Batch 13: advanced parental guard admission now requires current local perception of a viable threat and readiness; a still-active guard target is checked before discretionary steering, with survival/refuge fences. Existing capture and life owners unchanged. Added focused guard and actual owner memory cleanup fixtures; full-tick regional acceptance samples count consistency, per-resident limits and transient orphan/expired counts (cleanup grace remains). No capacity bypass, no 200-resident claim, no new runtime PASS. Actual guard movement, group defense, sustained memory pressure, and all previous release blockers remain pending.
