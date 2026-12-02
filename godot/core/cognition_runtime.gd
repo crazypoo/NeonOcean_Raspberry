@@ -39,6 +39,9 @@ var _guide_previous:Dictionary={}
 var _guide_motion:Dictionary={}
 var _guide_follow_receipts:Dictionary={}
 var _parent_follow_steps:int=0
+var _guided_feed_links:Dictionary={}
+var _guided_observations:int=0
+const GUIDE_FEED_WINDOW:float=10.0
 var _defeated_hunts:int=0
 const MAX_PLAY_CHECKS:int=4
 const MAX_OBJECT_CHECKS:int=8
@@ -74,6 +77,8 @@ func clear() -> void:
 	_guide_motion.clear()
 	_guide_follow_receipts.clear()
 	_parent_follow_steps=0
+	_guided_feed_links.clear()
+	_guided_observations=0
 	_defeated_hunts=0
 
 static func clock_for(sim) -> float:
@@ -97,11 +102,17 @@ func begin_tick(sim) -> void:
 		_role_motion.clear()
 		_scene_epoch=epoch
 		_guide_previous.clear()
+		_guided_feed_links.clear()
 	if not enabled():
 		_plans.clear()
 		_role_motion.clear()
 		_guide_previous.clear()
+		_guided_feed_links.clear()
 		return
+	# Bounded transient links only. No persisted lesson or private memory copy.
+	for uid in _guided_feed_links.keys():
+		if _clock>float(_guided_feed_links[uid].until):
+			_guided_feed_links.erase(uid)
 	if _tick%30==0:
 		var live:Dictionary={}
 		for c in sim.creatures:
@@ -439,7 +450,7 @@ func guide_follow_goal(sim,child:Dictionary) -> Dictionary:
 			continue
 		_remaining-=1
 		_evaluated+=1
-		return {"kind":"guide_follow","position":dest,"peer":str(parent_id)}
+		return {"kind":"guide_follow","position":dest,"peer":str(parent_id),"foodRegion":int(receipt.get("foodRegion",-1))}
 	return {}
 
 # Called after canonical movement; no food or observed memory is granted.
@@ -451,12 +462,18 @@ func publish_guide_motion(c:Dictionary,selected:Dictionary,opening:Vector2,closi
 		return
 	var uid:String=str(c.uuid)
 	if selected.kind=="parent_guide" and c.get("action","")=="cruise" and _guide_motion.size()<MAX_DECISIONS:
-		_guide_motion[uid]={"peer":str(selected.peer),"tick":_tick,"position":closing}
+		var food_region:int=int(selected.get("foodRegion",-1))
+		if food_region>=0 and food_region<Regions.COLS*Regions.ROWS:
+			_guide_motion[uid]={"peer":str(selected.peer),"tick":_tick,"position":closing,"foodRegion":food_region}
 	elif selected.kind=="guide_follow" and c.get("action","")=="follow" and not _guide_follow_receipts.has(uid):
 		var receipt:Dictionary=_guide_previous.get(str(selected.peer),{})
 		if not receipt.is_empty() and receipt.peer==uid and int(receipt.tick)==_tick-1 and _guide_follow_receipts.size()<MAX_DECISIONS:
+			if int(receipt.get("foodRegion",-1))<0 or int(selected.get("foodRegion",-1))!=int(receipt.foodRegion):
+				return
 			_guide_follow_receipts[uid]=true
 			_parent_follow_steps+=1
+			if _guided_feed_links.has(uid) or _guided_feed_links.size()<MAX_DECISIONS:
+				_guided_feed_links[uid]={"teacher":str(selected.peer),"region":int(receipt.foodRegion),"until":_clock+GUIDE_FEED_WINDOW}
 
 # Reciprocal choices need a common decision opportunity; the ordinary
 # per-index stagger alone cannot admit two neighbouring indices on a tick.
@@ -836,6 +853,10 @@ func observe_committed(sim,teacher:Dictionary,live:Dictionary) -> void:
 		if sim.micro_runtime.can_detect(sim,learner,teacher):
 			if record(learner,"observed",learner.pos,clock_for(sim),sim.decision_tick) and related and bool(Profiles.for_spec(teacher.spec).parentDemonstration):
 				_parent_observations+=1
+				var link:Dictionary=_guided_feed_links.get(str(learner.uuid),{})
+				if not link.is_empty() and link.teacher==teacher.uuid and int(link.region)==Regions.cell(teacher.pos) and clock_for(sim)<=float(link.until):
+					_guided_observations+=1
+					_guided_feed_links.erase(str(learner.uuid))
 
 func supports_team(sim,c:Dictionary) -> bool:
 	return enabled() and sim.micro_runtime.enabled and bool(Profiles.for_spec(c.spec).cooperation)
@@ -1025,7 +1046,7 @@ func memory_audit(creatures:Array,now:float) -> Dictionary:
 				continue
 			if now-float(row.at)>retention(row):
 				expired+=1
-	valid=valid and counted==_record_count and counted<=MAX_RESIDENTS*MAX_RECORDS and max_per_resident<=MAX_RECORDS and _plans.size()<=MAX_DECISIONS and _role_motion.size()<=MAX_RESIDENTS and _guide_previous.size()<=MAX_DECISIONS and _guide_motion.size()<=MAX_DECISIONS and _guide_follow_receipts.size()<=MAX_DECISIONS and _play_motion.size()<=MAX_DECISIONS
+	valid=valid and counted==_record_count and counted<=MAX_RESIDENTS*MAX_RECORDS and max_per_resident<=MAX_RECORDS and _plans.size()<=MAX_DECISIONS and _role_motion.size()<=MAX_RESIDENTS and _guide_previous.size()<=MAX_DECISIONS and _guide_motion.size()<=MAX_DECISIONS and _guide_follow_receipts.size()<=MAX_DECISIONS and _guided_feed_links.size()<=MAX_DECISIONS and _play_motion.size()<=MAX_DECISIONS
 	return {"valid":valid,"countedRecords":counted,"orphanRecords":orphans,"expiredRecords":expired,"maxPerResident":max_per_resident}
 
 func summary(c:Dictionary) -> Dictionary:
@@ -1033,4 +1054,4 @@ func summary(c:Dictionary) -> Dictionary:
 	return {"version":1,"tier":profile.tier,"evidence":"game_approximation","enabled":enabled(),"recordCount":int(_memory.get(str(c.uuid),{}).size())}
 
 func stats() -> Dictionary:
-	return {"enabled":enabled(),"residents":_memory.size(),"records":_record_count,"recordLimit":MAX_RESIDENTS*MAX_RECORDS,"decisions":_evaluated,"decisionLimit":MAX_DECISIONS,"fallbacks":_fallbacks,"plans":_plans.size(),"plannerNodes":_planner_nodes,"plannerNodeLimit":MAX_DECISIONS*MAX_CANDIDATES*Planner.MAX_NODES,"socialChecks":MAX_SOCIAL_OBSERVATIONS-_social_remaining,"socialCheckLimit":MAX_SOCIAL_OBSERVATIONS,"completedPlans":_plan_completed,"objectInspections":_object_inspections,"peerPlayPairs":_play_pairs,"parentObservations":_parent_observations,"parentGuides":_parent_guides,"parentFollowSteps":_parent_follow_steps,"defeatedHunts":_defeated_hunts,"interruptedPlans":_plan_interrupted,"roleMotionReceipts":_role_motion.size(),"committedRoleReceipts":_role_commits,"revision":_revision}
+	return {"enabled":enabled(),"residents":_memory.size(),"records":_record_count,"recordLimit":MAX_RESIDENTS*MAX_RECORDS,"decisions":_evaluated,"decisionLimit":MAX_DECISIONS,"fallbacks":_fallbacks,"plans":_plans.size(),"plannerNodes":_planner_nodes,"plannerNodeLimit":MAX_DECISIONS*MAX_CANDIDATES*Planner.MAX_NODES,"socialChecks":MAX_SOCIAL_OBSERVATIONS-_social_remaining,"socialCheckLimit":MAX_SOCIAL_OBSERVATIONS,"completedPlans":_plan_completed,"objectInspections":_object_inspections,"peerPlayPairs":_play_pairs,"parentObservations":_parent_observations,"parentGuides":_parent_guides,"parentFollowSteps":_parent_follow_steps,"guidedObservations":_guided_observations,"defeatedHunts":_defeated_hunts,"interruptedPlans":_plan_interrupted,"roleMotionReceipts":_role_motion.size(),"committedRoleReceipts":_role_commits,"revision":_revision}
