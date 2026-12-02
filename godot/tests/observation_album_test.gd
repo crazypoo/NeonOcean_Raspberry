@@ -55,6 +55,11 @@ func _initialize() -> void:
 	check(second.get("item",{}).get("id")==id,"second chronological page")
 	check(Album.read_page(root,{"worldId":"other","worldEpoch":2},0).get("total")==0,"other world unavailable")
 	check(Album.read_page(root,scope,-1).get("status")=="invalid","invalid page")
+	var events:Array=[{"source":"committed_event","id":"event-1","eventKind":"creature.life.birth","lifeClock":25.0,"recordedAt":150.0},{"source":"committed_event","id":"event-2","eventKind":"creature.life.rest","lifeClock":30.0,"recordedAt":null}]
+	var mixed:Dictionary=Album.read_page(root,scope,1,events)
+	check(mixed.get("total")==4 and mixed.get("status")=="event_only" and mixed.get("item",{}).get("id")=="event-1" and not mixed.has("image"),"chronological real event between stills")
+	var unknown:Dictionary=Album.read_page(root,scope,3,events)
+	check(unknown.get("item",{}).get("id")=="event-2" and unknown.get("item",{}).get("recordedAt")==null,"unknown recording date is not invented")
 	var broken:=FileAccess.open(path.path_join("thumb.jpg"),FileAccess.WRITE)
 	if broken!=null:
 		broken.store_buffer(PackedByteArray([1,2,3]))
