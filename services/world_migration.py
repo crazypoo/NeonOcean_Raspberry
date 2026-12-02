@@ -296,6 +296,8 @@ def _move_locked(root,source,target,uid,request_id,seasonal_window=None):
         key="migration:"+request_id
         with db:
             db.execute("BEGIN IMMEDIATE")
+            from .shared_world_fence import require_unreserved
+            for schema in ("main","target"): require_unreserved(db,schema)
             seen=[db.execute("SELECT value FROM "+s+".metadata WHERE key=?",(key,)).fetchone() for s in ("main","target")]
             if any(seen):
                 if not all(seen) or seen[0]!=seen[1]:
