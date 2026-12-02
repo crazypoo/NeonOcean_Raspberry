@@ -1,5 +1,6 @@
 extends SceneTree
 const Sim=preload("res://core/ocean_simulation.gd")
+const Vitals=preload("res://core/vital_state.gd")
 var failed:=false
 func check(ok:bool,label:String) -> void:
 	if not ok:
@@ -18,7 +19,40 @@ func place(c:Dictionary,p:Vector2,satiety:float=50.0) -> void:
 	c.energy=90.0
 	c.health=100.0
 	c.action="cruise"
+# A lethal transaction requires a coherent native roster and opening vital
+# values. Never reuse a roster sliced from a different world or resurrect a
+# previously removed resident for the next scenario.
+func lethal_shark_case() -> void:
+	var sim=Sim.new()
+	if not sim.setup(42,false):
+		check(false,"lethal shark fixture setup")
+		return
+	sim.world_ready=true
+	var orca:Dictionary=sim._register_individual(sim.bundled_region_specs["orca"],Vector2(600,320),1.0)
+	var shark:Dictionary=sim._register_individual(sim.bundled_region_specs["shark"],Vector2(630,320),1.0)
+	if orca.is_empty() or shark.is_empty():
+		check(false,"lethal shark fixture registration")
+		return
+	for c in [orca,shark]:
+		Vitals.set_value(c,Vitals.HEALTH,100.0,sim.vitals_kernel)
+		Vitals.set_value(c,Vitals.ENERGY,90.0,sim.vitals_kernel)
+		Vitals.set_value(c,Vitals.STRESS,0.0,sim.vitals_kernel)
+	Vitals.set_value(orca,Vitals.SATIETY,50.0,sim.vitals_kernel)
+	Vitals.set_value(shark,Vitals.SATIETY,95.0,sim.vitals_kernel)
+	Vitals.set_value(shark,Vitals.ENERGY,15.0,sim.vitals_kernel)
+	Vitals.set_value(shark,Vitals.HEALTH,5.0,sim.vitals_kernel)
+	sim.life.set_mode("natural")
+	check(sim.region_index.sync(sim.creatures) and sim.graph_consistent(),"lethal shark fixture owner parity")
+	var uid:String=str(shark.uuid)
+	sim.ecology.step(sim)
+	check(sim.creatures.size()==1 and sim.life.deaths==1 and not sim.lifecycle_fault,"natural mode permits lethal shark capture")
+	check(sim.life.lineage[uid].get("death_cause","")=="predation","lethal shark death cause")
+	var gate:Dictionary=sim.ecology.balance.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
+	check(gate.passed and sim.graph_consistent(),"lethal shark six pool and graph "+str(gate.residual))
+	print("ADAPTATION_COMBAT_DEATH "+JSON.stringify({"deaths":sim.life.deaths,"cause":sim.life.lineage[uid].get("death_cause",""),"fault":sim.lifecycle_fault,"residual":gate.residual,"passed":gate.passed}))
+
 func _initialize() -> void:
+	lethal_shark_case()
 	var sim=Sim.new()
 	sim.setup(42)
 	var original_turtle:Dictionary=pick(sim,"sea_turtle")[0]
@@ -89,18 +123,7 @@ func _initialize() -> void:
 	sim.creatures.assign([orcas[0],orcas[1],sperm])
 	sim.ecology.step(sim)
 	check(sim.ecology.combat.defenses>0,"sperm whale defensive strike")
-	sim.ecology.reset()
-	for c in [orcas[0],shark]:
-		c.erase("combat_recover_until")
-		c.erase("combat_strike_until")
-	place(orcas[0],Vector2(600,320))
-	place(shark,Vector2(630,320),95.0)
-	shark.energy=15.0
-	shark.health=5.0
-	sim.life.set_mode("natural")
-	sim.creatures.assign([orcas[0],shark])
-	sim.ecology.step(sim)
-	check(sim.creatures.size()==1 and sim.life.deaths==1,"natural mode permits lethal shark capture")
+	# Lethal case is independently registered above; the remaining fixtures are nonlethal.
 	sim.ecology.reset()
 	sim.life.set_mode("pet")
 	sim.creatures.assign([orcas[0],shark])

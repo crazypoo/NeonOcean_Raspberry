@@ -29,7 +29,7 @@ Baseline cab34fb. Scope is the agreed 001–080; 081–100 not counted. V=execut
 | ADAPTATION-023 | 危险区域回避适应 | I |
 | ADAPTATION-024 | 觅食策略可塑性 | V |
 | ADAPTATION-025 | 活动节律变化 | I |
-| ADAPTATION-026 | 社交与探索调整 | P |
+| ADAPTATION-026 | 社交与探索调整 | V |
 | ADAPTATION-027 | 行为适应成本 | V |
 | ADAPTATION-028 | 恢复及遗忘 | I |
 | ADAPTATION-029 | 决策优先级与预算 | V |
@@ -53,7 +53,7 @@ Baseline cab34fb. Scope is the agreed 001–080; 081–100 not counted. V=execut
 | ADAPTATION-047 | 健康事件来源 | V |
 | ADAPTATION-048 | 极端风险与死亡边界 | V |
 | ADAPTATION-049 | 宠物/自然模式边界 | I |
-| ADAPTATION-050 | 长期压力验收 | P |
+| ADAPTATION-050 | 长期压力验收 | V |
 | ADAPTATION-051 | 基因型与表现型接口 | P |
 | ADAPTATION-052 | 现有遗传字段审计 | P |
 | ADAPTATION-053 | 表型修饰有界模型 | I |
@@ -85,7 +85,7 @@ Baseline cab34fb. Scope is the agreed 001–080; 081–100 not counted. V=execut
 | ADAPTATION-079 | 多代生态守恒与科学审核 | O |
 | ADAPTATION-080 | 正式激活及实机验收 | O |
 
-Totals: 33 V, 18 I, 11 P, 18 O; weighted index 70.625%.
+Totals: 35 V, 18 I, 9 P, 18 O; weighted index 71.875%.
 
 Batch 01: pure model extracts the existing thermal policy and reuses ecology's only offset writer and existing Vital/Health costs, finite guards and known-policy fence; strict/custom no tolerance extension, no new persistent state, no per-frame traversal or RNG. Detached salinity/oxygen deficit diagnostic does not change tolerance or health. GDScript targeted fixtures authored, reference and Native CI steps inserted ahead of broad failing regressions. Native test uses existing script-side thermal owner, not a new native physiology field. No new activation switch needed for existing thermal policy; all new salinity/oxygen physiology, behavior changes, genetic modifications and selection remain inactive/unimplemented. No actual new test execution at commit time. Current lifecycle birth/death and regional regressions block cross-generation activation. Existing numerical parameters are gameplay approximations, not empirical species values. 009 partial because no new schema; 010 partial scope statement only; 020 partial reference fixture only; 045 partial existing thermal safety; 051/052/057 partial existing genotype audit and controlled no-write check.
 
@@ -118,3 +118,5 @@ Batch 14 (001–050): a130764 focused ADAPTATION PASS on reference/ARM64/x86_64 
 Batch 15 (001–050): 140b1b5 Python 344 pass/1 skip (46858460301), regional red; Godot/Native extreme-death and corrected lifecycle fixtures still running at initial review (46858460138/46858460119). Add default-on bounded actual school-affinity/familiarity settlement on the existing social graph writer, no extra scan, unchanged family/partner/cooperation/peer-play capabilities, no new persisted fields; matched real two-neon-fish social graph A/B fixture. Add 54000 actual ticks (600s mild salt pressure + 1200s recovery) with resource/graph/identity checks, no accelerated clocks or seeded adaptation. New tests not executed yet; no artificial task promotion. Add ADAPTATION-010 evidence dossier with external peer-reviewed sources, explicit noncalibrated parameter caveats, independent reviewer checklist; independent review not performed. 010/026/048/050 remain P, all seven implemented controls default ON, 051–080 unchanged. First 50 96%, overall 70%, 32 V/14 I/4 P for first 50. This is an engineering index, not a release gate.
 
 Batch 15 evidence follow-up: 140b1b5 focused ADAPTATION steps passed on all three backends; both completed Native logs (46858460119) report extreme salt death cause=salinity, deaths=1, fault=false, owners=0, residual=0, passed=true; both artificial life tests PASS. Reference focused step success confirmed, raw job log still unavailable. Mark 048 V for focused extreme-risk and natural-death boundary, not all predation paths. Native atomic predation test failed next; found same direct roster slicing and unowned vital setup in predator_case. Replace only that fixture with empty world, registered shark/prey, canonical vital setters and existing assertions, add six-pool/graph gate; actual execution pending. No production invariant relaxed. 010/026/050 remain P, previous 14 I unchanged. First 50 97%, overall 70.625%.
+
+Batch 16 (001–050): completed d4b75b4 logs, reference 46859295524 and Native ARM64/x86_64 46859295794, show focused ADAPTATION PASS, 200-resident cognition smoke PASS, artificial life PASS and ecosystem/territory PASS in all three backends. Actual SCHOOL_AB identical: school affinity 1.9 -> 1.5, familiarity 1.3 -> 1.0, one interaction in both cases; no peer-play certification. Actual PRESSURE_RUNTIME identical 54000 committed ticks, 600 s pressure and 1200 s recovery, peak 0.163888888888889 -> 0.143055555555555; maximum absolute six-pool residual across three backends 7.27595761418343e-12. 026/050 V for stated actual social graph and 30-minute pressure/recovery scope; not complete full-day or multi-species social calibration. Python 345 tests (344 pass/1 skip, 46859295816), existing unrelated parse error in log remains. All full workflow runs except Python still red: regional totals/narrow window/mixed recruitment; separate Native combat lethal shark fixture rejects atomic predation. That fixture sliced the roster and reset ecology while retaining stale native members, and subsequently reinserted the dead shark. Replace lethal scenario with separate normal registered world and canonical vital opening, preserve original lethal assertion, add cause, graph and six-pool gates; no production changes or relaxed invariants; new test not executed at commit. Scientific evidence references rechecked at abstract level; dossier explicitly limits euryhaline findings and requires independent reviewer. 010 remains P until real independent scientific approval. 14 I still await comprehensive acceptance. All seven feature defaults remain ON, 051–080 unchanged. First 50 99% weighted, overall 71.875%; first 50 actual focused V=35/50. 100% cannot be represented by a self-approved review or by changing weighting.
