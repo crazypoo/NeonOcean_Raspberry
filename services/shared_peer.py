@@ -1,0 +1,163 @@
+"""Standalone shared-ocean guest probe. Explicit private subnet and pins only.
+Not started by the aquarium supervisor. No ecology, phone control or DB access."""
+import argparse
+import ipaddress
+import json
+import socket
+import ssl
+import threading
+import time
+from pathlib import Path
+from . import shared_contract as w, shared_tls as tls, shared_discovery as dns, shared_session as session
+
+class LockedAdmission:
+    def __init__(self):
+        self.gate=w.Admission();self.lock=threading.Lock()
+    def issue(self,peer):
+        with self.lock: return self.gate.issue(peer)
+    def allow(self,peer):
+        with self.lock: return self.gate.allow(peer)
+    def consume(self,peer,nonce):
+        with self.lock: return self.gate.consume(peer,nonce)
+
+def private_endpoint(address,network):
+    ip=ipaddress.IPv4Address(address)
+    if not dns.private_ipv4(address) or ip not in network or ip in (network.network_address,network.broadcast_address):
+        raise ValueError("shared endpoint outside configured LAN")
+    return str(ip)
+
+def exchange(sock,local,limit,initiator):
+    message={"kind":"descriptor","value":local}
+    if initiator: tls.send(sock,message,limit)
+    remote=tls.receive(sock,limit)
+    if set(remote)!={"kind","value"} or remote["kind"]!="descriptor": raise ValueError("shared descriptor envelope")
+    other=session.descriptor(remote["value"])
+    result=session.compatibility(local,other)
+    if not initiator: tls.send(sock,message,limit)
+    if not result["allowed"]: raise ValueError(result["reason"])
+    return other
+
+class Server:
+    def __init__(self,root,trust,address,network,descriptor,port=0):
+        self.network=network;self.descriptor=session.descriptor(descriptor)
+        self.context,self.identity=tls.context(root,trust,True);self.trust=trust
+        self.gate=LockedAdmission();self.sessions=session.Sessions();self.lock=threading.Lock()
+        self.stop=threading.Event();self.slots=threading.BoundedSemaphore(w.MAX_PEERS)
+        self.sockets=set();self.workers=set()
+        self.listener=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
+        self.listener.bind((private_endpoint(address,network),port));self.listener.listen(w.MAX_PEERS)
+        self.listener.settimeout(.5);self.port=self.listener.getsockname()[1]
+        self.accept_window=time.monotonic();self.accept_count=0
+    def worker(self,raw):
+        peer=token=None;secured=None
+        try:
+            raw.settimeout(3)
+            secured=self.context.wrap_socket(raw,server_side=True)
+            with self.lock:
+                self.sockets.discard(raw);self.sockets.add(secured)
+            if self.stop.is_set(): return
+            proof=tls.handshake(secured,self.identity,self.trust,self.gate,initiator=False,enabled=True)
+            peer=proof["peer"];limit=proof["agreed"]["maxFrameBytes"];lease=proof["agreed"]["leaseSeconds"]
+            remote=exchange(secured,self.descriptor,limit,False)
+            with self.lock: token=self.sessions.admit(proof,self.descriptor,remote)
+            tls.send(secured,{"kind":"ready","session":token,"lease":lease,"ecologyWrites":False},limit)
+            while not self.stop.is_set():
+                msg=tls.receive(secured,limit,timeout=lease)
+                if set(msg)!={"kind","session","sequence"} or msg["kind"] not in ("heartbeat","leave") or msg["session"]!=token: raise ValueError("shared message rejected")
+                with self.lock: accepted=self.sessions.heartbeat(peer,token,msg["sequence"])
+                if not accepted: raise ValueError("shared sequence rejected")
+                tls.send(secured,{"kind":"ack","sequence":msg["sequence"]},limit)
+                if msg["kind"]=="leave": break
+        except (OSError,ValueError,EOFError,TypeError,KeyError,RecursionError): pass
+        finally:
+            with self.lock:
+                if peer and token: self.sessions.remove(peer,token)
+                self.sockets.discard(raw)
+                if secured is not None: self.sockets.discard(secured)
+                self.workers.discard(threading.current_thread())
+            if secured is not None: secured.close()
+            raw.close();self.slots.release()
+    def serve(self,advertise=False):
+        publisher=dns.publish(self.port) if advertise else None
+        try:
+            while not self.stop.is_set():
+                try: raw,addr=self.listener.accept()
+                except socket.timeout: continue
+                except OSError:
+                    if self.stop.is_set(): break
+                    raise
+                now=time.monotonic()
+                if now-self.accept_window>=10: self.accept_window=now;self.accept_count=0
+                self.accept_count+=1
+                try: private_endpoint(addr[0],self.network)
+                except ValueError: raw.close();continue
+                if self.accept_count>16 or not self.slots.acquire(False):
+                    raw.close();continue
+                with self.lock:
+                    if self.stop.is_set():
+                        raw.close();self.slots.release();break
+                    self.sockets.add(raw)
+                    worker=threading.Thread(target=self.worker,args=(raw,),daemon=True)
+                    self.workers.add(worker);worker.start()
+        finally:
+            self.close()
+            if publisher is not None:
+                publisher.terminate()
+                try: publisher.wait(timeout=2)
+                except TimeoutError: publisher.kill()
+    def close(self):
+        self.stop.set();self.listener.close()
+        with self.lock:
+            for sock in list(self.sockets):
+                try: sock.shutdown(socket.SHUT_RDWR)
+                except OSError: pass
+                sock.close()
+            workers=list(self.workers)
+            self.sessions.clear()
+        for worker in workers: worker.join(timeout=3)
+
+def probe(root,trust,address,network,port,descriptor,beats=3):
+    ctx,local=tls.context(root,trust,False)
+    gate=w.Admission()
+    with socket.create_connection((private_endpoint(address,network),port),timeout=3) as raw:
+        with ctx.wrap_socket(raw,server_hostname=None) as sock:
+            proof=tls.handshake(sock,local,trust,gate,initiator=True,enabled=True)
+            limit=proof["agreed"]["maxFrameBytes"]
+            other=exchange(sock,session.descriptor(descriptor),limit,True)
+            ready=tls.receive(sock,limit)
+            if set(ready)!={"kind","session","lease","ecologyWrites"} or ready["kind"]!="ready" or not w.hex64(ready["session"]) or ready["lease"]!=proof["agreed"]["leaseSeconds"] or ready["ecologyWrites"] is not False:
+                raise ValueError("shared ready")
+            for seq in range(1,beats+2):
+                tls.send(sock,{"kind":"heartbeat" if seq<=beats else "leave","session":ready["session"],"sequence":seq},limit)
+                if tls.receive(sock,limit)!={"kind":"ack","sequence":seq}: raise ValueError("shared ack")
+                if seq<=beats: time.sleep(min(1,ready["lease"]/3))
+            return {"authenticated":True,"compatibility":session.compatibility(descriptor,other),"heartbeats":beats,"ecologyWrites":False}
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--root",type=Path,required=True)
+    sub=p.add_subparsers(dest="op",required=True)
+    sub.add_parser("identity")
+    for op in ("serve","probe","discover"):
+        q=sub.add_parser(op);q.add_argument("--network",required=True)
+        if op!="discover":
+            q.add_argument("--cert",action="append",type=Path,required=True)
+            q.add_argument("--address",required=True);q.add_argument("--port",type=int,default=0)
+            q.add_argument("--descriptor",type=Path,required=True)
+            if op=="serve": q.add_argument("--advertise",action="store_true")
+    args=p.parse_args()
+    if args.op=="identity":
+        _,peer,_,cert,_=tls.certificate(args.root)
+        print(json.dumps({"peer":peer,"certificate":str(cert)}));return
+    net=ipaddress.IPv4Network(args.network,strict=True)
+    if args.op=="discover": print(json.dumps(dns.browse(net)));return
+    trust=tls.Trust([x.read_text() for x in args.cert])
+    desc=session.descriptor(json.loads(args.descriptor.read_text()))
+    if args.op=="probe":
+        print(json.dumps(probe(args.root,trust,args.address,net,args.port,desc)));return
+    server=Server(args.root,trust,args.address,net,desc,args.port)
+    print(json.dumps({"port":server.port,"ecologyWrites":False}),flush=True)
+    try: server.serve(args.advertise)
+    except KeyboardInterrupt: server.close()
+
+if __name__=="__main__": main()
