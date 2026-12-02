@@ -781,6 +781,33 @@ static func role_position(member:Dictionary,target:Dictionary,role_name:String,s
 	return p
 
 # Public projection contains no memory locations, other UUIDs or history.
+# Read-only audit for soak tests, never called in the per-resident hot path.
+# A recently removed resident can retain records until the next cleanup.
+func memory_audit(creatures:Array,now:float) -> Dictionary:
+	var roster:Dictionary={}
+	for c in creatures:
+		roster[str(c.uuid)]=true
+	var counted:int=0
+	var orphans:int=0
+	var expired:int=0
+	var max_per_resident:int=0
+	var valid:bool=number(now,0.0,1.0e12) and _memory.size()<=MAX_RESIDENTS
+	for uid in _memory:
+		var records:Dictionary=_memory[uid]
+		counted+=records.size()
+		max_per_resident=maxi(max_per_resident,records.size())
+		if not roster.has(uid):
+			orphans+=records.size()
+		for key in records:
+			var row:Dictionary=records[key]
+			if not number(row.get("at"),0.0,now) or not number(row.get("strength"),0.0,1.0):
+				valid=false
+				continue
+			if now-float(row.at)>retention(row):
+				expired+=1
+	valid=valid and counted==_record_count and max_per_resident<=MAX_RECORDS and _plans.size()<=MAX_DECISIONS and _role_motion.size()<=MAX_RESIDENTS
+	return {"valid":valid,"countedRecords":counted,"orphanRecords":orphans,"expiredRecords":expired,"maxPerResident":max_per_resident}
+
 func summary(c:Dictionary) -> Dictionary:
 	var profile:Dictionary=Profiles.for_spec(c.spec)
 	return {"version":1,"tier":profile.tier,"evidence":"game_approximation","enabled":enabled(),"recordCount":int(_memory.get(str(c.uuid),{}).size())}
