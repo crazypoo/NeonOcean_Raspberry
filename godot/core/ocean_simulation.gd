@@ -1733,9 +1733,10 @@ func tick(dt: float = STEP) -> void:
 				desired=(Vector2(micro_goal.position)-p).limit_length(speed)
 		# Child guidance is a local response to committed parent motion,
 		# subordinate to the current MICRO route and survival priorities.
-		if micro_runtime.enabled and not anchored and not offscreen and not fleeing and not air_due and not resting_on_ice and life.mode!="view" and ecology.environment_enabled and not habitat_refuges.has(c.uuid) and c.action in ["cruise","follow"] and cognitive_goal.is_empty() and (not micro_route_selected or routine_migration_selected) and c.stage=="juvenile":
+		if micro_runtime.enabled and not anchored and not offscreen and not fleeing and not air_due and not resting_on_ice and life.mode!="view" and ecology.environment_enabled and not habitat_refuges.has(c.uuid) and c.action in ["cruise","follow"] and (cognitive_goal.is_empty() or cognitive_goal.get("kind")=="explore") and (not micro_route_selected or routine_migration_selected) and c.stage=="juvenile":
 			var follow_guide:Dictionary=cognition.guide_follow_goal(self,c)
 			if not follow_guide.is_empty():
+				cognition.interrupt(str(c.uuid))
 				cognitive_goal=follow_guide
 				micro_route_selected=false
 				desired=(Vector2(follow_guide.position)-p).limit_length(speed*0.6)
@@ -1872,13 +1873,15 @@ func tick(dt: float = STEP) -> void:
 		micro_runtime.publish_motion(c,p)
 		if life.mode!="view":
 			if not lifecycle_fault and not suppress_cognition:
+				# Guide receipt must validate against the still-retained plan;
+				# intent arrival may consume that plan immediately afterward.
+				cognition.publish_guide_motion(c,cognitive_goal,opening_position,p)
 				var arrived:bool=false
 				if cognitive_goal.get("kind")!="object_carry":
 					arrived=cognition.publish_intent(c,cognitive_goal,opening_position,p,Cognition.clock_for(self),decision_tick)
 				if micro_runtime.objects.holds(str(c.uuid)) or cognitive_goal.get("kind")=="object_grab":
 					micro_runtime.objects.commit(micro_runtime.layout,c,cognitive_goal,opening_position,p,micro_runtime.radius(c),decision_tick,arrived)
 				cognition.publish_play_motion(c,cognitive_goal,opening_position,p)
-				cognition.publish_guide_motion(c,cognitive_goal,opening_position,p)
 				cognition.publish_motion(c,opening_position,p,Cognition.clock_for(self),decision_tick,index)
 			else:
 				micro_runtime.objects.release(str(c.uuid),decision_tick)
