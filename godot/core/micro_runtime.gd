@@ -302,14 +302,19 @@ func goal(sim,c: Dictionary,index: int,tick: int) -> Dictionary:
 			food_options.append({"position":fp,"quality":0.5,"resource":1.0})
 		var selected: Dictionary = Decisions.choose(layout,p,size,food_options,"forage")
 		if not selected.is_empty():
+			selected["kind"]="forage"
 			return selected
 	var selected_goal: Dictionary = Decisions.choose(layout,p,size,options,"benthic" if Behavior.BENTHIC.has(shape) else "migration","sediment")
-	if not selected_goal.is_empty() or _detour_count>=4:
+	if not selected_goal.is_empty():
+		selected_goal["kind"]="local_benthic" if Behavior.BENTHIC.has(shape) else "local_migration"
 		return selected_goal
+	if _detour_count>=4:
+		return {}
 	_detour_count+=1
 	for option in options:
 		var route: Dictionary = Micro.detour(layout,p,option.position,size)
 		if not route.is_empty():
+			route["kind"]="detour"
 			return route
 	# One full-grid search per fixed tick, after cheaper direct/local choices.
 	if _route_count<1 and not options.is_empty():
@@ -322,6 +327,7 @@ func goal(sim,c: Dictionary,index: int,tick: int) -> Dictionary:
 			if first_index>0:
 				path=path.slice(first_index)
 			_routes[uid_key]={"waypoints":path,"expires":tick+180}
+			full_route["kind"]="route"
 			return full_route
 	return {}
 
