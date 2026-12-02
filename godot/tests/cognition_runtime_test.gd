@@ -70,6 +70,43 @@ func world_memory_isolation_case() -> void:
 	detached.rows.clear()
 	check(second.cognition.snapshot([resident])==before,"detached snapshot mutation cannot edit owner")
 
+# Focused social-owner scenario; no claim of a multi-day live ecosystem.
+func social_repair_and_rejoin_case() -> void:
+	var world=Sim.new()
+	var spec:Dictionary={"id":"orca","shape":"orca","school":true,"social":{"organization":{"groupStyle":"pod","groupRadius":150.0}}}
+	var a:Dictionary={"uuid":"alpha","spec":spec,"stage":"adult","health":95.0,"energy":90.0,"genome":{"boldness":0.5},"parents":[],"partner_uuid":"","pos":Vector2(500,300)}
+	var b:Dictionary={"uuid":"beta","spec":spec,"stage":"adult","health":85.0,"energy":80.0,"genome":{"boldness":0.5},"parents":[],"partner_uuid":"","pos":Vector2(530,300)}
+	world.creatures.append(a)
+	world.creatures.append(b)
+	var roster:Dictionary={a.uuid:a,b.uuid:b}
+	var social=world.ecology.social
+	social.observe(a,b,"rival",1.0)
+	social.observe(a,b,"school",2.0)
+	var before:Dictionary=social.relationship(a,b)
+	check(is_equal_approx(float(before.rivalry),9.5),"ordinary proximity retains slow repair")
+	social.observe_committed_cooperation(a,b,3.0)
+	var repaired:Dictionary=social.relationship(a,b)
+	check(is_equal_approx(float(repaired.rivalry),7.5) and float(repaired.affinity)>float(before.affinity),"completed cooperation repairs prior conflict")
+	social.observe_committed_cooperation(a,b,3.0)
+	check(social.relationship(a,b)==repaired,"same-time cooperation cannot double credit repair")
+	social.observe_committed_cooperation(a,b,2.0)
+	check(social.relationship(a,b)==repaired,"stale cooperation cannot edit relationship")
+	check(world.cognition.record(a,"visit",a.pos,1.0,1),"leader memory")
+	var region:int=Regions.cell(a.pos)
+	social.plan_groups(roster,world.ecology)
+	check(social.group_targets.get(b.uuid)==a.uuid,"group forms by existing owner")
+	check(world.cognition.group_knowledge(world,b.uuid,"visit",region).membersSampled==2,"group projection includes both residents")
+	b.pos=Vector2(900,300)
+	social.plan_groups(roster,world.ecology)
+	check(not social.group_targets.has(b.uuid),"group splits at range")
+	check(world.cognition.group_knowledge(world,b.uuid,"visit",region).membersSampled==1,"split has no remote knowledge projection")
+	check(world.cognition.strength(b.uuid,"visit",region,3.0)==0.0,"no memory copied by membership")
+	b.pos=Vector2(530,300)
+	social.plan_groups(roster,world.ecology)
+	check(social.group_targets.get(b.uuid)==a.uuid,"same UUID rejoins")
+	check(social.relationship(a,b)==repaired,"split and rejoin preserve relationship")
+	check(world.cognition.group_knowledge(world,b.uuid,"visit",region).membersSampled==2,"rejoin restores derived projection")
+
 func _initialize() -> void:
 	OS.unset_environment("NEONOCEAN_COGNITION")
 	var cognition=Cog.new()
@@ -321,6 +358,7 @@ func _initialize() -> void:
 		check(Snapshot.restore(copy,old,diagnostic) and copy.cognition.stats().records==0,"legacy snapshot does not inherit memory")
 	hidden_air_case()
 	world_memory_isolation_case()
+	social_repair_and_rejoin_case()
 	OS.set_environment("NEONOCEAN_COGNITION","0")
 	check(not cognition.enabled() and not cognition.record(adult,"food",point,50.0,50),"explicit diagnostic opt-out")
 	OS.unset_environment("NEONOCEAN_COGNITION")
