@@ -66,9 +66,18 @@ def summary(status):
         rows.append({"region":region["id"],"compatible":region["compatible"],"visitors":len(creatures)})
     total=sum(row["visitors"] for row in rows)
     if total>w.MAX_VISITORS: raise ValueError("shared status capacity")
-    return {"available":True,"version":1,"state":"observation_only" if count else "independent",
+    result={"available":True,"version":1,"state":"observation_only" if count else "independent",
             "members":count,"visitors":total,"visitorLimit":w.MAX_VISITORS,"regions":rows,
             "ecologyWrites":False}
+    if "displayLayout" in status:
+        from .shared_display import redacted_preview
+        try:
+            layout=redacted_preview(status["displayLayout"])
+            peers={r["peer"] for r in status["displayLayout"]["screens"]}
+            if len(layout["screens"])==len(rows)+1 and peers=={r["peer"] for r in regions} and len(peers)<=count+1 and all(r["compatible"] for r in rows):
+                result["displayLayout"]=layout
+        except (ValueError,TypeError,KeyError,AttributeError): pass
+    return result
 
 def query(root,scope,now=None):
     try: return summary(load(root,scope,now))
