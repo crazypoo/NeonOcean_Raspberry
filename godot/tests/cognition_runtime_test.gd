@@ -47,6 +47,29 @@ func hidden_air_case() -> void:
 	check(world.cognition.stats().interruptedPlans==1,"actual emergency cancellation, not scene invalidation")
 	check(world.cognition.stats().completedPlans==0,"no speculative arrival credit")
 
+# Two actual simulation owner instances, with overlapping resident IDs to
+# ensure an accidental shared dictionary cannot hide behind UUID uniqueness.
+func world_memory_isolation_case() -> void:
+	var first=Sim.new()
+	var second=Sim.new()
+	var resident:Dictionary={"uuid":"shared_fixture","stage":"adult","spec":{"id":"orca","shape":"orca"}}
+	var outsider:Dictionary=resident.duplicate(true)
+	outsider.uuid="foreign_fixture"
+	var p:Vector2=Vector2(500,300)
+	var region:int=Regions.cell(p)
+	check(first.cognition.record(resident,"danger",p,10.0,1),"first world receipt")
+	check(second.cognition.strength(resident.uuid,"danger",region,10.0)==0.0,"same UUID does not share cognition owners")
+	check(second.cognition.record(resident,"food",p,10.0,1),"second world receipt")
+	var before:Dictionary=second.cognition.snapshot([resident])
+	var foreign:Dictionary=first.cognition.snapshot([resident])
+	check(not second.cognition.restore(foreign,[outsider],10.0,1),"foreign roster rejected")
+	check(second.cognition.snapshot([resident])==before,"foreign restore preserves destination owner")
+	first.cognition.clear()
+	check(second.cognition.snapshot([resident])==before,"world teardown cannot clear another owner")
+	var detached:Dictionary=second.cognition.snapshot([resident])
+	detached.rows.clear()
+	check(second.cognition.snapshot([resident])==before,"detached snapshot mutation cannot edit owner")
+
 func _initialize() -> void:
 	OS.unset_environment("NEONOCEAN_COGNITION")
 	var cognition=Cog.new()
@@ -297,6 +320,7 @@ func _initialize() -> void:
 		old.erase("cognition")
 		check(Snapshot.restore(copy,old,diagnostic) and copy.cognition.stats().records==0,"legacy snapshot does not inherit memory")
 	hidden_air_case()
+	world_memory_isolation_case()
 	OS.set_environment("NEONOCEAN_COGNITION","0")
 	check(not cognition.enabled() and not cognition.record(adult,"food",point,50.0,50),"explicit diagnostic opt-out")
 	OS.unset_environment("NEONOCEAN_COGNITION")
