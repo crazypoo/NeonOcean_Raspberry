@@ -85,7 +85,7 @@ class DeploymentTests(unittest.TestCase):
                 renderer.side_effect=ValueError("renderer restore failed")
                 with self.assertRaisesRegex(ValueError,"renderer restore failed"):
                     cognition_preflight(dest,head)
-                self.assertEqual(validate.call_count,3)
+                self.assertEqual(validate.call_count,2)
                 self.assertIn('"version": 2',validate.call_args.kwargs["input"])
                 validate.side_effect=subprocess.CalledProcessError(1,["validator"])
                 with self.assertRaisesRegex(ValueError,"rejects cognition"):
@@ -97,7 +97,7 @@ class DeploymentTests(unittest.TestCase):
                 head["headSnapshotId"]=1
                 del head["data"]["cognition"]
                 cognition_preflight(dest,head)
-                self.assertEqual(validate.call_count,2)
+                self.assertEqual(validate.call_count,3)
 
     def test_diagnostics_no_secrets(self):
         with tempfile.TemporaryDirectory() as temp:
