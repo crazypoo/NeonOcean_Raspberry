@@ -141,3 +141,68 @@ static func write_entry(root:String,image:Image,meta:Dictionary) -> String:
 		discard(tmp)
 		return "write_failed"
 	return "saved"
+
+
+# Read-only local browser: one thumbnail per request. No GPU calls in worker.
+static func bounded_bytes(path:String,limit:int) -> PackedByteArray:
+	var f:=FileAccess.open(path,FileAccess.READ)
+	if f==null or f.get_length()<=0 or f.get_length()>limit:
+		return PackedByteArray()
+	return f.get_buffer(f.get_length())
+
+static func read_page(root:String,scope:Dictionary,offset:int) -> Dictionary:
+	var out:Dictionary={"total":0,"offset":0,"status":"empty"}
+	if scope.is_empty() or offset<0 or offset>=MAX_ENTRIES:
+		return {"status":"invalid"}
+	var parent:=DirAccess.open(root.get_base_dir())
+	if parent==null or parent.is_link(root.get_file()):
+		return {"status":"unavailable"}
+	var dir:=DirAccess.open(root)
+	if dir==null:
+		return out
+	var names:PackedStringArray=dir.get_directories()
+	if names.size()>MAX_ENTRIES:
+		return {"status":"unavailable"}
+	var records:Array[Dictionary]=[]
+	for id in names:
+		if not entry_id(id) or dir.is_link(id):
+			continue
+		var path:String=root.path_join(id)
+		var entry:=DirAccess.open(path)
+		if entry==null or not entry.get_directories().is_empty() or entry.get_files().size()!=3:
+			continue
+		if entry.is_link("metadata.json") or entry.is_link("thumb.jpg") or entry.is_link("photo.jpg"):
+			continue
+		var raw:PackedByteArray=bounded_bytes(path.path_join("metadata.json"),MAX_META)
+		var meta:Variant=JSON.parse_string(raw.get_string_from_utf8())
+		if not meta is Dictionary or meta.get("version")!=1 or meta.get("entryId")!=id or meta.get("source")!="local_display_still" or meta.get("scope")!=scope:
+			continue
+		var at:Variant=meta.get("capturedAt")
+		var clock:Variant=meta.get("lifeClock")
+		if not (at is int or at is float) or not is_finite(float(at)) or float(at)<0.0 or float(at)>253402300799.0:
+			continue
+		if not (clock is int or clock is float) or not is_finite(float(clock)) or float(clock)<0.0:
+			continue
+		var mode:Variant=meta.get("cameraMode")
+		if not mode in ["manual","follow","auto"]:
+			continue
+		var kind:Variant=meta.get("directorEventKind","")
+		if not kind in ["","creature.life.birth","creature.life.arrival","creature.life.brood","creature.life.courtship","creature.life.mutation","creature.territory.claim"]:
+			kind=""
+		records.append({"id":id,"capturedAt":float(at),"lifeClock":float(clock),"mode":mode,"eventKind":kind})
+	records.sort_custom(func(a:Dictionary,b:Dictionary)->bool: return a.capturedAt>b.capturedAt if a.capturedAt!=b.capturedAt else a.id<b.id)
+	out.total=records.size()
+	if records.is_empty():
+		return out
+	var index:int=mini(offset,records.size()-1)
+	var item:Dictionary=records[index]
+	out.offset=index
+	out.item=item
+	var data:PackedByteArray=bounded_bytes(root.path_join(item.id).path_join("thumb.jpg"),MAX_THUMB)
+	var image:=Image.new()
+	if data.is_empty() or image.load_jpg_from_buffer(data)!=OK or image.get_width()>192 or image.get_height()>108:
+		out.status="thumbnail_unavailable"
+		return out
+	out.status="ready"
+	out.image=image
+	return out
