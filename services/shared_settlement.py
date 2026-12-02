@@ -131,3 +131,4 @@ def append(root,key,body,proof,pins,head,head_digest):
         envelope={"record":record,"localProof":signature}
         put_once(root,f"record-{len(rows)+1:08d}.json",envelope)
         return record
+    finally: os.close(lockfd)
