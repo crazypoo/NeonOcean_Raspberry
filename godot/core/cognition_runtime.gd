@@ -291,6 +291,11 @@ func finish_play(sim) -> void:
 			sim.ecology.social.observe(a,b,"cooperate",float(sim.ecology.clock))
 	_play_motion.clear()
 
+# Reciprocal choices need a common decision opportunity; the ordinary
+# per-index stagger alone cannot admit two neighbouring indices on a tick.
+static func decision_due(c:Dictionary,index:int,tick:int) -> bool:
+	return (index+tick)%30==0 or (tick%30==0 and play_ready(c))
+
 func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 	if not enabled() or not sim.micro_runtime.enabled or not sim.micro_runtime.frame_current(sim) or not sim.ecology.environment_enabled or sim.life.mode=="view":
 		return {}
@@ -303,7 +308,7 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 	var radius:float=sim.micro_runtime.radius(c)
 	if _remaining<=0:
 		return {}
-	if not _plans.has(uid) and (index+tick)%30!=0:
+	if not _plans.has(uid) and not decision_due(c,index,tick):
 		return {}
 	_remaining-=1
 	_evaluated+=1
@@ -327,7 +332,7 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 				return {}
 			return {"position":dest,"kind":retained.get("kind","explore"),"score":retained.score}
 		_plans.erase(uid)
-	if (index+tick)%30!=0 or _plans.size()>=MAX_DECISIONS:
+	if not decision_due(c,index,tick) or _plans.size()>=MAX_DECISIONS:
 		return {}
 	var profile:Dictionary=Profiles.for_spec(c.spec)
 	if not bool(profile.exploration):

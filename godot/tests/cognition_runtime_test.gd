@@ -32,6 +32,7 @@ func _initialize() -> void:
 	check(Profiles.for_spec({"id":"dolphin","shape":"dolphin"}).cognitionSources.has("dolphin_play"),"play evidence distinct from implementation")
 	var calf:Dictionary={"uuid":"calf","spec":{"id":"dolphin","shape":"dolphin"},"stage":"juvenile","health":95.0,"energy":90.0,"satiety":95.0,"stress":5.0,"action":"cruise"}
 	check(Cog.play_ready(calf),"eligible juvenile peer play model")
+	check(Cog.decision_due(calf,1,30) and Cog.decision_due(calf,2,30),"shared opportunity for independently chosen reciprocal motion")
 	calf.energy=40.0
 	check(not Cog.play_ready(calf),"play cannot override energy")
 	calf.energy=90.0

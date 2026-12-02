@@ -1,0 +1,90 @@
+# COGNITION-001–080 progress audit
+
+Baseline 37ab5df: COGNITION runtime PASS on Godot, Native x86_64 and ARM64; Python protocol/OTA PASS. User reported physical Pi cognition fixture PASS at b4377e9. New code after 37ab5df is pending CI. Individual labels are conservative engineering assessment against V3, not CI's per-task certification. V = focused behavior/contract evidence at baseline (not whole group gate); I = implementation present, dedicated acceptance incomplete; P = partial; O = outstanding. No group release gates certified. Progress indicator = (V + I + 0.5 P)/80, equal task weighting and half credit for partial; not a measured time estimate or formal closure rate. Strict release acceptance cannot be inferred from this index.
+
+Totals: 25 V, 23 I, 29 P, 3 O; weighted implementation index 78.1%.
+
+| Task | Status | Evidence / remaining gap |
+|---|---|---|
+| COGNITION-001 | I | Existing social/behavior/combat owners reused; isolation review pending. |
+| COGNITION-002 | V | Catalogue-wide version and approximation fixture passed. |
+| COGNITION-003 | P | Generic orca deliberately unspecified; ecotype-specific policies absent. |
+| COGNITION-004 | I | Explicit dolphin cooperation, sensory and source configuration. |
+| COGNITION-005 | V | Independent octopus policy fixture passed. |
+| COGNITION-006 | I | Whale social learning limited by species ID. |
+| COGNITION-007 | I | Shark experience tier and sensory contract. |
+| COGNITION-008 | V | Ordinary fish bypass generic GOAP fixture passed. |
+| COGNITION-009 | V | Diatom response-only fixture passed. |
+| COGNITION-010 | P | Source metadata and tests exist; complete scientific review missing. |
+| COGNITION-011 | V | Expiry and bounded records fixture. |
+| COGNITION-012 | V | Consolidation and 200-identity cap fixture, not multi-day live cohort. |
+| COGNITION-013 | I | Committed positional region receipts, local reachability. |
+| COGNITION-014 | V | Repeated danger changes hunt cost fixture. |
+| COGNITION-015 | V | Food location expiry fixture. |
+| COGNITION-016 | I | Existing UUID relationship projection; long-duration behavior pending. |
+| COGNITION-017 | I | Committed cooperative event experience; real team case pending. |
+| COGNITION-018 | V | Bounded reinforcement, decay, duplicate and restore tests. |
+| COGNITION-019 | V | Juvenile/adult coefficient distinction fixture. |
+| COGNITION-020 | V | Bounded eight-record retrieval and 200-identity cap fixture. |
+| COGNITION-021 | I | Utility components available for selected plans; full demand trace incomplete. |
+| COGNITION-022 | V | Emergency cancels intent fixture. |
+| COGNITION-023 | I | Retained target and interruption; live switching-rate test missing. |
+| COGNITION-024 | P | Bounded node search; independent wall-clock deadline missing. |
+| COGNITION-025 | I | Safety, depth, oxygen and symbolic requirements. |
+| COGNITION-026 | V | Blocked, interrupted and consumed intent receipts tested. |
+| COGNITION-027 | P | Current MICRO perception gates; confidence not integrated across action graph. |
+| COGNITION-028 | P | Energy gates existing rest; explicit alternative utility costs missing. |
+| COGNITION-029 | V | Bounded history influences hunt scoring. |
+| COGNITION-030 | P | Selected component scores; matched deterministic trace not yet verified. |
+| COGNITION-031 | P | Local eligible team admission; explicit invitation channel missing. |
+| COGNITION-032 | I | Current observer and prey perception gates. |
+| COGNITION-033 | V | Drive movement and receipt fixture. |
+| COGNITION-034 | V | Intercept role differs in fixture. |
+| COGNITION-035 | I | Existing capture owner remains authoritative. |
+| COGNITION-036 | P | Fatigue withdrawal; active role rotation absent. |
+| COGNITION-037 | I | Risk weighting and readiness rechecks. |
+| COGNITION-038 | P | Existing nursery/guard policies; independent cognition scenario missing. |
+| COGNITION-039 | P | Existing guard/intervene and species policy; group defense scenario missing. |
+| COGNITION-040 | P | Risk preference fixture; actual failed hunt event regression missing. |
+| COGNITION-041 | I | Existing sparse relationship graph repeated interactions. |
+| COGNITION-042 | V | Affinity/familiarity/rivalry preference fixture. |
+| COGNITION-043 | I | Existing parents/lineage and family relationships reused. |
+| COGNITION-044 | P | Actual offspring observation diagnostics; intentional teaching absent. |
+| COGNITION-045 | P | Accepted visible events feed local learning; witnessed live scenario missing. |
+| COGNITION-046 | I | Derived bounded group summary, no new graph. |
+| COGNITION-047 | I | Local bounded propagation; no instant broadcast. |
+| COGNITION-048 | P | Existing derived group changes preserve UUID; split/rejoin test missing. |
+| COGNITION-049 | P | Existing rivalry and cooperation; distinct reconciliation model absent. |
+| COGNITION-050 | I | Existing 768-edge graph and expiry; long-run budget pending. |
+| COGNITION-051 | V | Stable UUID curiosity separate from genome; bounded learning fixture. |
+| COGNITION-052 | I | Safety-gated curiosity utility. |
+| COGNITION-053 | V | Habituation decreases novelty fixture. |
+| COGNITION-054 | I | MICRO clearance and habitat bounds. |
+| COGNITION-055 | P | Octopus approach-and-inspect implemented, no physical object manipulation. |
+| COGNITION-056 | P | Voluntary reciprocal calf movement and commit receipts added; live mutual play unverified. |
+| COGNITION-057 | I | Rest/air/energy and threat priority fences. |
+| COGNITION-058 | V | Familiar-region habit and danger weighting fixture. |
+| COGNITION-059 | V | Decay and expiry regression. |
+| COGNITION-060 | P | Synthetic individual differences; controlled live two-individual scenario absent. |
+| COGNITION-061 | V | V1/V2/legacy and unknown-version reader tests. |
+| COGNITION-062 | V | UUID-bound exact owner restoration. |
+| COGNITION-063 | P | Existing per-resident SQLite deltas; cognition-specific IO budget unmeasured. |
+| COGNITION-064 | V | Duplicate/older receipt rejection tested. |
+| COGNITION-065 | V | Legacy empty history tested. |
+| COGNITION-066 | P | Exact JSON restoration Pi PASS; physical power-loss not tested. |
+| COGNITION-067 | P | Foreign resident rejection; multi-world authority scenario absent. |
+| COGNITION-068 | I | Public projection redacts record details; visitor-specific regression pending. |
+| COGNITION-069 | I | iOS optional summary implementation and fixture; latest Xcode result not inspected. |
+| COGNITION-070 | P | Unknown versions rejected; pre-rollback negotiation absent. |
+| COGNITION-071 | P | Baseline/advanced runner; matched cohort and real comparative results missing. |
+| COGNITION-072 | P | Role-level fixtures; actual orca capture scenario missing. |
+| COGNITION-073 | P | Age and parent receipt logic; live offspring learning unverified. |
+| COGNITION-074 | P | Independent profile and inspection fixture; sustained behavior scenario missing. |
+| COGNITION-075 | P | 200-identity bounded synthetic fixture; live pressure and memory stability unverified. |
+| COGNITION-076 | P | Node exhaustion safe fallback; wall-time injection absent. |
+| COGNITION-077 | O | No dedicated offscreen emergency decision fixture. |
+| COGNITION-078 | O | No multi-day social acceptance result. |
+| COGNITION-079 | P | Scope-labeled references; full independent scientific review absent. |
+| COGNITION-080 | O | No real 200-resident hardware gate result. |
+
+Separate blockers: reference life-clock soak 2 failures; Native birth/death graph failures in both architectures; regional matrix totals, intersection and mixed breeding regression. Latest changes include shared scheduling opportunity for voluntary peer motion, life-clock residual correction, and parent-observation counters. New changes do not inherit PASS automatically. No changes to C++ or iOS this batch. Actual 200-resident and physical power-loss evidence required.
