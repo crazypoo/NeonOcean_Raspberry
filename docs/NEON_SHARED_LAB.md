@@ -217,3 +217,53 @@ measurements. Actual execution results must be recorded separately. Production
 integration needs an engine reservation/freeze, world snapshot and receipt
 atomicity, monotonic activation and restore/rollback fences, trusted
 transport and physical two-device acceptance. Do not enable ecology writes.
+
+
+## Batch 08 — official store maintenance reservation (no export/import)
+
+The new services.shared_world_fence maintenance-only API records a signed
+intent's exact local committed snapshot ID/digest, role and intent digest
+in the official WorldStore metadata transaction. reserve_active and
+cancel_active take the existing master supervisor, manifest and active
+world engine locks. The separate maintenance_epoch binds the active
+manifest scope and declared owner; it is not a live transport session
+epoch. No network command or automatic feature flag can create this
+reservation. A caller must provide a locally trusted signed intent and
+manifest; the maintenance gate is not migration eligibility or a grant
+of ecological write authority.
+
+Normal WorldStore save/reset/repair/restore, same-device migration, managed
+world activation, foreground/background supervisor start and shared
+observation admission reject an active reservation. A backup containing
+the marker is rejected as a restore input. Current stable launcher source
+checks all worlds before trial backup and rollback replacement; current
+world-set backup/recovery and local checkout switching reject reserved
+worlds. An already-installed older stable launcher does NOT gain this
+guard from a git pull alone. Do not install or run the reservation API on
+production devices until the updated launcher and full regression have
+been accepted. No OTA was published.
+
+Only explicit local cancellation against the same unchanged committed
+head/digest removes the marker. Cancellation is safe in this version
+because no actual export, import, debit or credit can occur. Corrupt or
+changed heads retain the fence; do not manually delete metadata. There
+is no timeout cancellation, automatic restart of a reserved world or
+claim of protection against arbitrary filesystem replacement, old
+backups, a cloned device or older executable code. Production cross-device
+transactions still require non-rollbackable authority and receipt fences
+and actual WorldStore atomic debit/credit integration.
+
+Regression candidates:
+    python3 -m unittest discover -s tests -p 'test_shared_world_fence.py' -v
+    python3 -m unittest discover -s tests -p 'test_shared*.py' -v
+    python3 -m unittest discover -s tests -p 'test_world_migration.py' -v
+    godot --headless --path godot --script res://tests/shared_observation_test.gd
+
+The current Godot workflow includes the SHARED suites without adding a
+separate workflow. In this development session an isolated SQLite check
+of the extracted guard logic passed absent/legacy DB, empty marker table,
+valid marker, attached target, malformed marker and explicit marker
+removal. This was not execution of the repository suite, actual
+reserve_active/cancel_active, signed OTA, hardware or network acceptance.
+Full repo clone was unavailable due to DNS resolution and the previous
+push workflow query returned no runs. No actual world was reserved.
