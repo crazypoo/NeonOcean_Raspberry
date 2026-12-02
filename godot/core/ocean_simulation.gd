@@ -1825,6 +1825,7 @@ func tick(dt: float = STEP) -> void:
 		if life.mode!="view":
 			if not lifecycle_fault:
 				cognition.publish_intent(c,cognitive_goal,opening_position,p,Cognition.clock_for(self),decision_tick)
+				cognition.publish_play_motion(c,cognitive_goal,opening_position,p)
 				cognition.publish_motion(c,opening_position,p,Cognition.clock_for(self),decision_tick,index)
 			cognition.invalidate_role(c,cognitive_role)
 			if not lifecycle_fault and not cognitive_role.is_empty() and Cognition.hunt_ready(c):
@@ -1843,6 +1844,8 @@ func tick(dt: float = STEP) -> void:
 				ecology.balance.ledger.add("foodExpired",1.0)
 				ecology.add_waste(food.pos,1.0,"uneaten_food")
 	foods = foods.filter(func(f: Dictionary) -> bool: return not f.used and float(f.age) < 35.0)
+	if life.mode!="view" and not lifecycle_fault:
+		cognition.finish_play(self)
 	var moved:=Time.get_ticks_usec()
 	var life_before:float=life.clock+life.accumulator
 	var eco_before:float=ecology.clock+ecology.accumulator

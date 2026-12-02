@@ -30,6 +30,21 @@ func _initialize() -> void:
 	check(not Cog.inspection_visibility({"lightIndex":0.1,"turbidityProxy":1.3}) and not Cog.inspection_visibility({"lightIndex":0.4,"turbidityProxy":1.9}),"dim or turbid object inspection denied")
 	check(not Profiles.for_spec({"id":"orca","shape":"orca"}).objectInspection,"no unsupported object interaction")
 	check(Profiles.for_spec({"id":"dolphin","shape":"dolphin"}).cognitionSources.has("dolphin_play"),"play evidence distinct from implementation")
+	var calf:Dictionary={"uuid":"calf","spec":{"id":"dolphin","shape":"dolphin"},"stage":"juvenile","health":95.0,"energy":90.0,"satiety":95.0,"stress":5.0,"action":"cruise"}
+	check(Cog.play_ready(calf),"eligible juvenile peer play model")
+	calf.energy=40.0
+	check(not Cog.play_ready(calf),"play cannot override energy")
+	calf.energy=90.0
+	calf.stage="adult"
+	check(not Cog.play_ready(calf),"calf evidence scope")
+	calf.stage="juvenile"
+	var play:Dictionary={"kind":"peer_play","position":point+Vector2(12,0),"peer":"other"}
+	cognition.publish_play_motion(calf,play,point,point)
+	check(cognition._play_motion.is_empty(),"no play receipt from blocked motion")
+	cognition.publish_play_motion(calf,play,point,point+Vector2(2,0))
+	check(cognition._play_motion.size()==1 and cognition.stats().peerPlayPairs==0,"one-sided motion not mutual play")
+	cognition._play_motion.clear()
+	check(Profiles.for_spec(adult.spec).parentDemonstration and not Profiles.for_spec({"id":"octopus","shape":"octopus"}).parentDemonstration,"parent demonstration scoped")
 	var feature_layout:Dictionary=Habitat.geometry({"id":"object_fixture","decorations":[{"id":"shell","kind":"shell","x":0.5,"y":0.5,"radius":0.0}]})
 	var observer:Vector2=Vector2(570,360)
 	var inspect:Dictionary=Cog.object_candidate(feature_layout,observer,Vector2.RIGHT,2.0,Vector2(0,720),0)

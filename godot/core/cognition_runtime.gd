@@ -31,6 +31,10 @@ var _planner_nodes:int=0
 var _plan_completed:int=0
 var _plan_interrupted:int=0
 var _object_inspections:int=0
+var _play_motion:Dictionary={}
+var _play_pairs:int=0
+var _parent_observations:int=0
+const MAX_PLAY_CHECKS:int=4
 const MAX_OBJECT_CHECKS:int=8
 var _record_count:int=0
 var _revision:int=0
@@ -56,12 +60,16 @@ func clear() -> void:
 	_plan_completed=0
 	_plan_interrupted=0
 	_object_inspections=0
+	_play_motion.clear()
+	_play_pairs=0
+	_parent_observations=0
 
 static func clock_for(sim) -> float:
 	return maxf(float(sim.elapsed),float(sim.ecology.clock))
 
 func begin_tick(sim) -> void:
 	_tick=int(sim.decision_tick)
+	_play_motion.clear()
 	_clock=clock_for(sim)
 	_remaining=MAX_DECISIONS
 	_evaluated=0
@@ -217,6 +225,72 @@ static func inspection_visibility(sample:Dictionary) -> bool:
 	# MICRO light is normalized 0..1; turbidity is an index 1..2.
 	return not sample.is_empty() and float(sample.get("lightIndex",0.0))>=0.2 and float(sample.get("turbidityProxy",2.0))<=1.6
 
+static func play_ready(c:Dictionary) -> bool:
+	return bool(Profiles.for_spec(c.spec).peerPlay) and c.get("stage","")=="juvenile" and float(c.get("health",0.0))>=85.0 and float(c.get("energy",0.0))>=75.0 and float(c.get("satiety",0.0))>=80.0 and float(c.get("stress",100.0))<=20.0 and not bool(c.get("resting",false)) and not bool(c.get("environment_risk",false)) and not bool(c.get("air_risk",false)) and c.get("action","")=="cruise"
+
+# Local optional peer-play intent, derived from actual visible familiar
+# juvenile conspecifics. Neither participant is forced into the other's plan.
+func peer_candidate(sim,c:Dictionary,band:Vector2,body:float,index:int,tick:int) -> Dictionary:
+	if not play_ready(c) or sim.creatures.is_empty():
+		return {}
+	var p:Vector2=c.pos
+	var count:int=mini(MAX_PLAY_CHECKS,sim.creatures.size())
+	var offset:int=posmod(index+floori(float(tick)/30.0),sim.creatures.size())
+	for i in range(count):
+		if _social_remaining<=0:
+			break
+		_social_remaining-=1
+		var peer:Dictionary=sim.creatures[(offset+i)%sim.creatures.size()]
+		if peer.uuid==c.uuid or peer.spec.id!=c.spec.id or not play_ready(peer):
+			continue
+		var delta:Vector2=Vector2(peer.pos)-p
+		var distance:float=delta.length()
+		var separation:float=body+sim.micro_runtime.radius(peer)+8.0
+		if distance<separation or distance>90.0:
+			continue
+		var edge:Dictionary=sim.ecology.social.relationship(c,peer)
+		if float(edge.get("familiarity",0.0))<10.0 or float(edge.get("rivalry",0.0))>20.0 or not sim.micro_runtime.can_detect(sim,c,peer):
+			continue
+		var direction:Vector2=delta/distance
+		var target:Vector2=p+direction*minf(12.0,(distance-separation)*0.4)+direction.orthogonal()*12.0
+		if target.y<band.x or target.y>band.y or not Micro.reachable(sim.micro_runtime.layout,p,target,body) or target.distance_to(peer.pos)<separation:
+			continue
+		return {"position":target,"kind":"peer_play","peer":str(peer.uuid)}
+	return {}
+
+# Called only after both canonical movements have been committed in one
+# tick. Matching reciprocal intents are required, no speculative learning.
+func publish_play_motion(c:Dictionary,selected:Dictionary,opening:Vector2,closing:Vector2) -> void:
+	if not enabled() or selected.get("kind")!="peer_play" or not play_ready(c) or selected.get("peer","")==c.uuid or str(selected.get("peer","")).is_empty():
+		return
+	var target:Vector2=selected.position
+	if not opening.is_finite() or not closing.is_finite() or opening.distance_to(target)-closing.distance_to(target)<=0.001:
+		return
+	if _play_motion.size()<MAX_DECISIONS:
+		_play_motion[str(c.uuid)]={"peer":str(selected.peer),"position":closing}
+
+func finish_play(sim) -> void:
+	if not enabled() or _play_motion.is_empty():
+		return
+	# Iterate only the bounded receipts; existing live map is not a second owner.
+	for uid in _play_motion:
+		var other:String=str(_play_motion[uid].peer)
+		if uid>=other or not _play_motion.has(other) or str(_play_motion[other].peer)!=uid:
+			continue
+		var a:Dictionary=sim.live.get(uid,{})
+		var b:Dictionary=sim.live.get(other,{})
+		if a.is_empty() or b.is_empty() or not play_ready(a) or not play_ready(b) or Vector2(a.pos).distance_to(b.pos)>100.0 or Micro.blocked(sim.micro_runtime.layout,a.pos,b.pos):
+			continue
+		# Reinforce existing team experience only on newly accepted receipts.
+		var now:float=clock_for(sim)
+		var tick:int=int(sim.decision_tick)
+		var fresh_a:bool=record(a,"team",a.pos,now,tick)
+		var fresh_b:bool=record(b,"team",b.pos,now,tick)
+		if fresh_a and fresh_b:
+			_play_pairs+=1
+			sim.ecology.social.observe(a,b,"cooperate",float(sim.ecology.clock))
+	_play_motion.clear()
+
 func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 	if not enabled() or not sim.micro_runtime.enabled or not sim.micro_runtime.frame_current(sim) or not sim.ecology.environment_enabled or sim.life.mode=="view":
 		return {}
@@ -248,6 +322,9 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 				# Already at destination; only the commit path may certify arrival.
 				interrupt(uid)
 				return {}
+			if retained.get("kind")=="peer_play":
+				interrupt(uid)
+				return {}
 			return {"position":dest,"kind":retained.get("kind","explore"),"score":retained.score}
 		_plans.erase(uid)
 	if (index+tick)%30!=0 or _plans.size()>=MAX_DECISIONS:
@@ -269,6 +346,11 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 			var object:Dictionary=object_candidate(sim.micro_runtime.layout,p,heading,radius,band,index+tick)
 			if not object.is_empty():
 				candidates.append(object)
+	# One extra candidate total, preserving the existing five-candidate budget.
+	if candidates.size()<MAX_CANDIDATES and bool(profile.peerPlay):
+		var peer:Dictionary=peer_candidate(sim,c,band,radius,index,tick)
+		if not peer.is_empty():
+			candidates.append(peer)
 	for candidate in candidates:
 		var point:Vector2=candidate.position
 		if point.y<band.x or point.y>band.y or not Micro.in_world(point) or not Micro.reachable(sim.micro_runtime.layout,p,point,radius):
@@ -286,13 +368,15 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 		if path.is_empty():
 			continue
 		_planner_nodes+=int(path.expanded)
-		var score:float=exploration_score(uid,c,region,_clock,float(path.cost),0.12 if candidate.kind=="object_inspect" else 0.0)
+		var score:float=exploration_score(uid,c,region,_clock,float(path.cost),0.12 if candidate.kind in ["object_inspect","peer_play"] else 0.0)
 		if score>best_score:
 			best_score=score
-			best={"position":point,"kind":candidate.kind,"score":score,"steps":path.steps,"components":{"novelty":novelty,"risk":risk,"food":familiar_food,"observed":learned,"cost":path.cost}}
+			best={"position":point,"kind":candidate.kind,"peer":candidate.get("peer",""),"score":score,"steps":path.steps,"components":{"novelty":novelty,"risk":risk,"food":familiar_food,"observed":learned,"cost":path.cost}}
 	if best.is_empty():
 		_fallbacks+=1
 		return {}
+	if best.kind=="peer_play":
+		return best
 	_plans[uid]={"position":best.position,"kind":best.kind,"score":best.score,"until":_clock+clampf(p.distance_to(Vector2(best.position))/12.0,1.0,5.0),"steps":best.steps,"components":best.components}
 	return best
 
@@ -522,7 +606,8 @@ func observe_committed(sim,teacher:Dictionary,live:Dictionary) -> void:
 			if float(edge.get("familiarity",0.0))<15.0:
 				continue
 		if sim.micro_runtime.can_detect(sim,learner,teacher):
-			record(learner,"observed",learner.pos,clock_for(sim),sim.decision_tick)
+			if record(learner,"observed",learner.pos,clock_for(sim),sim.decision_tick) and related and bool(Profiles.for_spec(teacher.spec).parentDemonstration):
+				_parent_observations+=1
 
 func supports_team(sim,c:Dictionary) -> bool:
 	return enabled() and sim.micro_runtime.enabled and bool(Profiles.for_spec(c.spec).cooperation)
@@ -630,4 +715,4 @@ func summary(c:Dictionary) -> Dictionary:
 	return {"version":1,"tier":profile.tier,"evidence":"game_approximation","enabled":enabled(),"recordCount":int(_memory.get(str(c.uuid),{}).size())}
 
 func stats() -> Dictionary:
-	return {"enabled":enabled(),"residents":_memory.size(),"records":_record_count,"recordLimit":MAX_RESIDENTS*MAX_RECORDS,"decisions":_evaluated,"decisionLimit":MAX_DECISIONS,"fallbacks":_fallbacks,"plans":_plans.size(),"plannerNodes":_planner_nodes,"plannerNodeLimit":MAX_DECISIONS*MAX_CANDIDATES*Planner.MAX_NODES,"socialChecks":MAX_SOCIAL_OBSERVATIONS-_social_remaining,"socialCheckLimit":MAX_SOCIAL_OBSERVATIONS,"completedPlans":_plan_completed,"objectInspections":_object_inspections,"interruptedPlans":_plan_interrupted,"roleMotionReceipts":_role_motion.size(),"committedRoleReceipts":_role_commits,"revision":_revision}
+	return {"enabled":enabled(),"residents":_memory.size(),"records":_record_count,"recordLimit":MAX_RESIDENTS*MAX_RECORDS,"decisions":_evaluated,"decisionLimit":MAX_DECISIONS,"fallbacks":_fallbacks,"plans":_plans.size(),"plannerNodes":_planner_nodes,"plannerNodeLimit":MAX_DECISIONS*MAX_CANDIDATES*Planner.MAX_NODES,"socialChecks":MAX_SOCIAL_OBSERVATIONS-_social_remaining,"socialCheckLimit":MAX_SOCIAL_OBSERVATIONS,"completedPlans":_plan_completed,"objectInspections":_object_inspections,"peerPlayPairs":_play_pairs,"parentObservations":_parent_observations,"interruptedPlans":_plan_interrupted,"roleMotionReceipts":_role_motion.size(),"committedRoleReceipts":_role_commits,"revision":_revision}

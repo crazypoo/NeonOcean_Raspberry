@@ -929,6 +929,13 @@ func tick(sim, dt: float) -> void:
 		reproduction_credit+=portion*minf(float(time_scale),MAX_REPRODUCTION_SCALE)
 		remaining-=portion
 		if accumulator>=1.0-CLOCK_BOUNDARY_EPSILON:
+			# Decimal restore may leave an ULP-sized remainder after filling
+			# a nominal whole second. Settle that remainder in this interval
+			# with its actual rate rather than starting a spurious next tick.
+			if remaining>0.0 and remaining<=CLOCK_BOUNDARY_EPSILON:
+				age_credit+=remaining*float(time_scale)
+				reproduction_credit+=remaining*minf(float(time_scale),MAX_REPRODUCTION_SCALE)
+				remaining=0.0
 			# Use only the time actually credited at each rate. Do not mint
 			# an extra biological/reproductive interval to fill rounding error.
 			var biological_seconds:=age_credit
