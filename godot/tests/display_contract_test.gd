@@ -30,9 +30,15 @@ func _initialize() -> void:
 			var oriented:Vector2=size if orientation==0 else Vector2(size.y,size.x)
 			var ratio:float=Contract.fit_rect(oriented).size.x/1280.0
 			if size==Vector2(480,320) and orientation==0:
-				check(controls.size()==4,"480x320 observation touch controls")
+				check(controls.size()==5,"480x320 observation touch controls")
+			var map_rect:Rect2=Contract.observe_map(size,orientation)
+			if size==Vector2(480,320) and orientation==0:
+				check(map_rect.has_area(),"480x320 map available")
+			if map_rect.has_area():
+				check(safe.encloses(map_rect) and not map_rect.intersects(hud.pair) and not map_rect.intersects(hud.reset),"safe map")
 			for key in controls:
 				var rect:Rect2=controls[key]
+				check(not map_rect.has_area() or not rect.intersects(map_rect),"map avoids controls")
 				check(safe.encloses(rect) and rect.size.x*ratio>=43.99 and rect.size.y*ratio>=43.99,"touch safe size "+key)
 				check(not rect.intersects(hud.pair) and not rect.intersects(hud.reset),"touch avoids pairing "+key)
 				for other in controls:
@@ -93,6 +99,24 @@ func _initialize() -> void:
 	policy.percent=0
 	check(Observation.night_dim(policy,0)==0.0,"invalid brightness fail open")
 	check(residents==original,"remote presentation never mutates roster")
+	var map_rows:Array=residents.duplicate(true)
+	map_rows.append({"uuid":"outside","pos":Vector2(-5,200)})
+	var grid:Dictionary=camera.distribution(map_rows)
+	var sum:int=0
+	for count in grid.cells:
+		sum+=count
+	check(sum==2 and grid.outside==1 and grid.total==3,"map preserves all count and outside margin")
+	var map_rect:Rect2=Contract.observe_map(Vector2(480,320))
+	var before_jump:Array=map_rows.duplicate(true)
+	check(camera.map_jump(map_rect.position+map_rect.size*Vector2(0.75,0.5),map_rect),"map jump accepted")
+	check(camera.mode=="manual" and camera.zoom>=2.0 and is_equal_approx(camera.center.x,960.0),"map jump changes camera only")
+	check(not camera.map_jump(Vector2(-1,-1),map_rect) and map_rows==before_jump,"map outside rejection and no mutation")
+	camera.follow("a")
+	map_rows[0].pos=Vector2(100,300)
+	camera.sample(map_rows,0.1)
+	map_rows[0].pos=Vector2(1180,300)
+	camera.sample(map_rows,0.1)
+	check(camera.target_uuid=="a" and camera.mode=="follow","same UUID across display regions")
 	print("DISPLAY geometry failures: ",failures)
 	if failures==0:
 		print("DISPLAY geometry: PASS")

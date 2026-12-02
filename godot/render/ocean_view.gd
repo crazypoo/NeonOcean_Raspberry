@@ -102,6 +102,8 @@ var observation_timer:=0.0
 var observe_last_remote:String=""
 var observe_local_at:float=0.0
 var observe_night_dim:float=0.0
+var observe_map_open:bool=false
+var observe_map_data:Dictionary={}
 var observe_pending_frame:Dictionary={}
 var observe_drawn_request:Dictionary={}
 const ObservationAlbum=preload("res://render/observation_album.gd")
@@ -351,6 +353,8 @@ func _process(delta: float) -> void:
 	observation_timer+=wall_delta
 	if observation_timer>=0.1:
 		observation.sample(render_world.creatures,observation_timer)
+		if observe_map_open:
+			observe_map_data=observation.distribution(render_world.creatures)
 		observation_timer=0.0
 	if water_background!=null:
 		water_background.update_water(DisplayContract.local_visible_rect(get_viewport().get_visible_rect(),get_global_transform()),scenes.background())
@@ -489,6 +493,8 @@ func poll_live_switch() -> bool:
 		current_tick_positions.clear()
 		visual_positions.clear()
 		observation=Observation.new()
+		observe_map_open=false
+		observe_map_data.clear()
 		observe_pending_frame.clear()
 		observe_drawn_request.clear()
 		observation_album.cancel()
@@ -628,7 +634,24 @@ func observe_touch(point:Vector2) -> bool:
 				if not uid.is_empty():
 					observation.follow(uid)
 			"zoom": set_observation(observation.center,1.0 if observation.zoom>=4.0 else observation.zoom*2.0)
+			"map":
+				observe_map_open=not observe_map_open
+				observe_map_data=observation.distribution(render_world.creatures) if observe_map_open else {}
 		queue_redraw()
+		return true
+	if observe_map_open:
+		# Pair/reset must retain priority; all other map-mode taps are
+		# presentation only, including taps outside the map.
+		var hud:Dictionary=DisplayContract.hud_rects(Vector2(get_window().size),presentation_orientation)
+		if hud.pair.has_point(point) or hud.reset.has_point(point):
+			return false
+		observe_local_at=Time.get_unix_time_from_system()
+		var rect:Rect2=DisplayContract.observe_map(Vector2(get_window().size),presentation_orientation)
+		if observation.map_jump(point,rect):
+			observe_map_data=observation.distribution(render_world.creatures)
+			if weed_layer!=null:
+				weed_layer.transform=observation.matrix()
+			queue_redraw()
 		return true
 	return false
 
@@ -636,11 +659,35 @@ func draw_observe_controls(font:Font) -> void:
 	if not observe_controls_visible():
 		return
 	var controls:Dictionary=DisplayContract.observe_controls(Vector2(get_window().size),presentation_orientation)
-	var labels:Dictionary={"manual":"Manual","auto":"Auto","follow":"Follow","zoom":"Zoom"}
+	var labels:Dictionary={"manual":"Manual","auto":"Auto","follow":"Follow","zoom":"Zoom","map":"Map"}
+	if observe_map_open:
+		draw_observe_map(font)
 	for key in controls:
 		var rect:Rect2=controls[key]
-		draw_rect(rect,Color("#18465aee") if observation.mode==key else Color("#102331e8"))
+		draw_rect(rect,Color("#18465aee") if observation.mode==key or (key=="map" and observe_map_open) else Color("#102331e8"))
 		hud_text(font,str(labels[key]),rect,40,Color.WHITE)
+
+func draw_observe_map(font:Font) -> void:
+	var rect:Rect2=DisplayContract.observe_map(Vector2(get_window().size),presentation_orientation)
+	if not rect.has_area():
+		return
+	draw_rect(rect,Color("#081d2bf5"))
+	var cells:PackedInt32Array=observe_map_data.get("cells",PackedInt32Array())
+	var unit:Vector2=rect.size/Vector2(Observation.MAP_COLUMNS,Observation.MAP_ROWS)
+	for i in range(cells.size()):
+		if cells[i]<=0:
+			continue
+		var p:=Vector2(i%Observation.MAP_COLUMNS,floori(float(i)/Observation.MAP_COLUMNS))
+		var cell:=Rect2(rect.position+p*unit,unit).grow(-1.0)
+		draw_rect(cell,Color(0.17,0.74,0.82,minf(0.9,0.12+float(cells[i])*0.08)))
+	var b:Rect2=observation.bounds()
+	var projected:=Rect2(rect.position+b.position/SIZE*rect.size,b.size/SIZE*rect.size)
+	draw_rect(projected,Color("#ffe8a2"),false,3.0)
+	draw_rect(rect,Color("#b5e8f5"),false,2.0)
+	var note:String="%d / %d visible | %d outside" % [int(observe_map_data.get("visible",0)),int(observe_map_data.get("total",0)),int(observe_map_data.get("outside",0))]
+	var footer:=Rect2(rect.position,Vector2(rect.size.x,minf(42.0,rect.size.y*0.2)))
+	draw_rect(footer,Color("#102331e8"))
+	hud_text(font,note,footer,28,Color.WHITE)
 
 func confirm_observe_frame() -> void:
 	if observe_drawn_request.is_empty():

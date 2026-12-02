@@ -206,3 +206,36 @@ func remote_command(cmd:Dictionary,scope:Dictionary,pid:int,now:float,local_at:f
 				if row is Dictionary and row.get("uuid")==uid:
 					return follow(uid)
 	return false
+
+
+# A display grid, not a biological region partition. Hidden migration
+# margins are counted separately instead of inventing map positions.
+const MAP_COLUMNS:=12
+const MAP_ROWS:=8
+func distribution(rows:Array) -> Dictionary:
+	if rows.size()>1000:
+		return {}
+	var cells:=PackedInt32Array()
+	cells.resize(MAP_COLUMNS*MAP_ROWS)
+	var outside:int=0
+	var visible_total:int=0
+	for row in rows:
+		if not row is Dictionary or not row.get("pos") is Vector2 or not row.pos.is_finite() or not Rect2(Vector2.ZERO,SIZE).has_point(row.pos):
+			outside+=1
+			continue
+		var pos:Vector2=row.pos
+		var col:int=clampi(floori(pos.x/SIZE.x*MAP_COLUMNS),0,MAP_COLUMNS-1)
+		var line:int=clampi(floori(pos.y/SIZE.y*MAP_ROWS),0,MAP_ROWS-1)
+		cells[line*MAP_COLUMNS+col]+=1
+		if visible(pos):
+			visible_total+=1
+	return {"cells":cells,"outside":outside,"total":rows.size(),"visible":visible_total}
+
+func map_jump(point:Vector2,map_rect:Rect2) -> bool:
+	if not map_rect.has_area() or not point.is_finite() or not map_rect.has_point(point):
+		return false
+	var target:Vector2=(point-map_rect.position)/map_rect.size*SIZE
+	if not configure(target,maxf(2.0,zoom)):
+		return false
+	manual()
+	return true

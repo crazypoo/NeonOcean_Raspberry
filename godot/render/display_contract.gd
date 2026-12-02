@@ -80,13 +80,37 @@ static func observe_controls(output:Vector2,orientation:int=0) -> Dictionary:
 	if ratio<=0.0:
 		return {}
 	var safe:=safe_canvas(output,orientation)
-	var gap:=maxf(12.0,4.0/ratio)
-	var width:float=(safe.size.x-3.0*gap)/4.0
-	var height:float=maxf(64.0,44.0/ratio)
-	if width*ratio<44.0 or height>safe.size.y*0.42:
+	# Integer inward rounding prevents float32 edge overflow of the
+	# last rectangle. Never shrink a hit target below the pixel budget.
+	var keys:Array[String]=["manual","auto","follow","zoom","map"]
+	var left:int=ceili(safe.position.x)+1
+	var right:int=floori(safe.end.x)-1
+	var bottom:int=floori(safe.end.y)-1
+	var gap:int=ceili(maxf(12.0,4.0/ratio))
+	var width:int=floori(float(right-left-(keys.size()-1)*gap)/float(keys.size()))
+	var height:int=ceili(maxf(64.0,44.0/ratio))
+	if float(width)*ratio<44.0 or float(height)>safe.size.y*0.42:
 		return {}
 	var result:Dictionary={}
-	var keys:Array[String]=["manual","auto","follow","zoom"]
+	var hud:Dictionary=hud_rects(output,orientation)
 	for i in range(keys.size()):
-		result[keys[i]]=Rect2(Vector2(safe.position.x+i*(width+gap),safe.end.y-height),Vector2(width,height))
+		var rect:=Rect2(Vector2(left+i*(width+gap),bottom-height),Vector2(width,height))
+		if not safe.encloses(rect) or rect.intersects(hud.pair) or rect.intersects(hud.reset):
+			return {}
+		result[keys[i]]=rect
 	return result
+
+static func observe_map(output:Vector2,orientation:int=0) -> Rect2:
+	var controls:Dictionary=observe_controls(output,orientation)
+	if controls.is_empty():
+		return Rect2()
+	var safe:Rect2=safe_canvas(output,orientation)
+	var hud:Dictionary=hud_rects(output,orientation)
+	var top:float=ceilf(maxf(hud.pair.end.y,hud.reset.end.y))+12.0
+	var bottom:float=floorf(controls.map.position.y)-12.0
+	var room:float=bottom-top
+	if room<100.0:
+		return Rect2()
+	var width:float=minf(safe.size.x-32.0,room*WORLD_SIZE.x/WORLD_SIZE.y)
+	var height:float=width*WORLD_SIZE.y/WORLD_SIZE.x
+	return Rect2(Vector2(safe.get_center().x-width*0.5,top+(room-height)*0.5),Vector2(width,height))
