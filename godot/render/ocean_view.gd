@@ -867,7 +867,7 @@ func poll_observe_access() -> void:
 		return
 	if float(issued)>now or now-float(issued)>3.0 or float(issued)<=observe_local_at or cmd.get("enginePid")!=OS.get_process_id():
 		return
-	if DisplayServer.get_name()=="headless" or not observe_controls_visible() or scope_cache.is_empty() or cmd.get("scope")!=scope_cache or foreground_scope()!=scope_cache or not cmd.get("action") is String:
+	if DisplayServer.get_name()=="headless" or not observe_controls_visible() or scope_cache.is_empty() or not ObservationAlbum.scope_matches(cmd.get("scope"),scope_cache) or foreground_scope()!=scope_cache or not cmd.get("action") is String:
 		return
 	if observe_action(cmd.action):
 		observe_access_result="applied"
