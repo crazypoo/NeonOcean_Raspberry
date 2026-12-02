@@ -825,7 +825,11 @@ func update_social(sim, live: Dictionary) -> void:
 			elif a.partner_uuid==b.uuid:
 				social.observe(a,b,"partner",clock)
 			elif a.spec.id==b.spec.id and bool(a.spec.school):
-				social.observe(a,b,"school",clock)
+				var weight:float=1.0
+				if environment_enabled and AdaptationExperiment.social_enabled() and a.spec.id in AdaptationExperiment.PILOT_IDS:
+					var canonical:bool=sim.bundled_region_specs.get(a.spec.id,{})==a.spec and a.spec==b.spec
+					weight=minf(adaptation_experiment.schooling_weight(a,canonical,mixing_policy,sim.life.mode),adaptation_experiment.schooling_weight(b,canonical,mixing_policy,sim.life.mode))
+				social.observe(a,b,"school",clock,"",false,weight)
 			if not runtime_region_pair(a.spec,b.spec):
 				continue
 			var relation:=FoodWeb.interaction_specs(a.spec,b.spec)

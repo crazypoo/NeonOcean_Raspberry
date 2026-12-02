@@ -454,3 +454,17 @@ func settle_cruise(c:Dictionary,factor:float,opening:Vector2,closing:Vector2,dt:
 		return 0.0
 	Vitals.adjust(c,Vitals.ENERGY,-cost,kernel)
 	return maxf(0.0,before-float(c.energy))
+
+
+# Only modulate the rate of an existing non-family schooling interaction.
+# This is a bounded social plasticity proxy, not evidence that these taxa
+# play, teach, or share memories. No extra scans or relationship entries.
+func schooling_weight(c:Dictionary,canonical:bool,policy:String,mode:String) -> float:
+	if not social_enabled() or not canonical or policy not in ["free","fantasy"] or mode!="natural" or c.get("spec",{}).get("id","") not in PILOT_IDS or not bool(c.get("spec",{}).get("school",false)):
+		return 1.0
+	if c.get("action","") in ["escape","surface","defend","guard","combat_retreat","pursuit","nursery"] or bool(c.get("air_risk",false)):
+		return 1.0
+	var row:Dictionary=_rows.get(str(c.get("uuid","")),{})
+	if row.is_empty():
+		return 1.0
+	return 1.0-0.2*minf(float(row.pressureLoad),Model.capacity(str(c.get("stage","adult")),str(c.spec.shape)))

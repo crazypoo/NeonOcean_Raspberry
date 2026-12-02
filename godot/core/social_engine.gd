@@ -89,7 +89,7 @@ func group_goal(c:Dictionary,live:Dictionary) -> Dictionary:
 static func key(a: String, b: String) -> String:
 	return a+"|"+b if a<b else b+"|"+a
 
-func observe(a: Dictionary, b: Dictionary, kind: String, now: float, winner: String = "", committed_repair:bool=false) -> void:
+func observe(a: Dictionary, b: Dictionary, kind: String, now: float, winner: String = "", committed_repair:bool=false,school_weight:float=1.0) -> void:
 	if a.uuid == b.uuid:
 		return
 	var k := key(a.uuid,b.uuid)
@@ -110,9 +110,10 @@ func observe(a: Dictionary, b: Dictionary, kind: String, now: float, winner: Str
 	edge.last_seen = now
 	edge.kind = kind
 	edge.interactions += 1
-	edge.familiarity = minf(100.0,float(edge.familiarity)+1.5)
+	var weight:float=clampf(school_weight,0.8,1.0) if kind=="school" and is_finite(school_weight) else 1.0
+	edge.familiarity = minf(100.0,float(edge.familiarity)+1.5*weight)
 	if kind in ["cooperate","symbiosis","family","partner","school"]:
-		edge.affinity = minf(100.0,float(edge.affinity)+2.0)
+		edge.affinity = minf(100.0,float(edge.affinity)+2.0*weight)
 		edge.rivalry = maxf(0.0,float(edge.rivalry)-(2.0 if repair else 0.5))
 	elif kind in ["rival","predator"]:
 		edge.affinity = maxf(-100.0,float(edge.affinity)-8.0)

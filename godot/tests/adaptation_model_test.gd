@@ -818,8 +818,111 @@ func extreme_death_case() -> void:
 	check(gate.passed and sim.graph_consistent(),"extreme death conservation "+str(gate.residual))
 	print("ADAPTATION_EXTREME_DEATH "+JSON.stringify({"deaths":sim.life.deaths,"cause":sim.life.lineage[uid].get("death_cause",""),"owners":owner.size(),"residual":gate.residual,"fault":sim.lifecycle_fault,"passed":gate.passed}))
 
+# Actual social graph settlement on identical two-fish fixtures. No
+# changes to peer-play capabilities, family relationships or invitations.
+func school_trial(active:bool) -> Dictionary:
+	OS.set_environment("NEONOCEAN_ADAPTATION_SOCIAL","1" if active else "0")
+	var sim=Sim.new()
+	if not sim.setup(731,false):
+		check(false,"school setup")
+		return {}
+	sim.world_ready=true
+	sim.life.set_mode("natural")
+	sim.life.breeding_enabled=false
+	sim.habitat_policy="free"
+	var eco=sim.ecology
+	eco.sync_region(sim)
+	var spec:Dictionary=sim.bundled_region_specs["neon_fish"]
+	var a:Dictionary=sim._register_individual(spec,Vector2(500,300),1.0)
+	var b:Dictionary=sim._register_individual(spec,Vector2(550,300),1.0)
+	if a.is_empty() or b.is_empty():
+		check(false,"school registration")
+		return {}
+	var owner=eco.adaptation_experiment
+	for i in range(360):
+		owner.begin()
+		for c in [a,b]:
+			owner.observe(c,true,"free","natural",32,44,80,90,[22,31],[30,40],40,0.0,0.0,10,sim.vitals_kernel,1.0)
+		owner.finish()
+	var live:Dictionary={}
+	live[a.uuid]=a
+	live[b.uuid]=b
+	eco.clock=2.0
+	eco.update_social(sim,live)
+	var edge:Dictionary=eco.social.relationship(a,b)
+	check(edge.get("kind")=="school" and int(edge.get("interactions",0))==1,"real school interaction committed")
+	check(sim.graph_consistent(),"school native graph consistent")
+	var expected:float=1.6 if active else 2.0
+	check(is_equal_approx(float(edge.get("affinity",0.0)),expected-0.1),"bounded school affinity response")
+	return {"affinity":edge.get("affinity"),"familiarity":edge.get("familiarity"),"interactions":edge.get("interactions"),"kind":edge.get("kind")}
+
+func school_ab_case() -> void:
+	var prior:String=OS.get_environment("NEONOCEAN_ADAPTATION_SOCIAL")
+	var baseline:Dictionary=school_trial(false)
+	var advanced:Dictionary=school_trial(true)
+	if not baseline.is_empty() and not advanced.is_empty():
+		check(float(advanced.affinity)<float(baseline.affinity) and float(advanced.familiarity)<float(baseline.familiarity),"actual bounded social plasticity")
+		print("ADAPTATION_SCHOOL_AB "+JSON.stringify({"baseline":baseline,"advanced":advanced,"actualGraphSettlement":true,"peerPlayCertified":false}))
+	OS.set_environment("NEONOCEAN_ADAPTATION_SOCIAL",prior)
+
+# Keep the established ten-minute fixture separate. Exercise real water,
+# life and motion clocks with a mild environmental pulse and recovery.
+# No accelerated clocks, no pre-seeded adaptation, no synthetic mass.
+func pressure_runtime_case() -> void:
+	var sim=Sim.new()
+	if not sim.setup(731,false):
+		check(false,"pressure runtime setup")
+		return
+	sim.world_ready=true
+	sim.life.set_mode("natural")
+	sim.life.breeding_enabled=false
+	sim.habitat_policy="free"
+	var eco=sim.ecology
+	eco.sync_region(sim)
+	eco.balance.set_flags(4)
+	eco.predation_enabled=false
+	eco.territory_enabled=false
+	var c:Dictionary=sim._register_individual(sim.bundled_region_specs["clownfish"],Vector2(500,450),1.0)
+	if c.is_empty():
+		check(false,"pressure runtime pilot")
+		return
+	var thermal:Array=Balance.thermal_bounds(c,"strict")
+	var salt:Array=eco.habitat.habitat_profile(c.spec,thermal).salinityPSU
+	eco.temperature=(float(thermal[0])+float(thermal[1]))*0.5
+	eco.salinity=float(salt[1])+1.0
+	var uid:String=str(c.uuid)
+	var opening:Dictionary=c.genome.duplicate(true)
+	var peak:float=0.0
+	var final_load:float=0.0
+	var completed:int=0
+	var residual:float=0.0
+	for i in range(54000):
+		if i==18000:
+			eco.salinity=(float(salt[0])+float(salt[1]))*0.5
+		var previous:int=sim.decision_tick
+		sim.tick()
+		if sim.lifecycle_fault or sim.decision_tick!=previous+1 or sim.creatures.size()!=1:
+			check(false,"pressure runtime committed tick "+str(i))
+			break
+		completed+=1
+		if i%300==299:
+			var row:Dictionary=eco.adaptation_experiment.summary(uid)
+			if not row.is_empty():
+				final_load=float(row.pressureLoad)
+				if i<18000:
+					peak=maxf(peak,final_load)
+			var gate:Dictionary=eco.balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
+			residual=maxf(residual,absf(float(gate.residual)))
+			check(gate.passed and sim.graph_consistent(),"pressure runtime resource gate")
+	check(completed==54000 and peak>0.0 and final_load<peak and c.genome==opening,"actual pressure and recovery progression")
+	print("ADAPTATION_PRESSURE_RUNTIME "+JSON.stringify({"ticks":completed,"exposureSeconds":600,"recoverySeconds":1200,"peak":peak,"final":final_load,"peakResidual":residual,"fullDayCertified":false}))
+
 func _initialize() -> void:
 	default_activation_case()
+	school_ab_case()
+	# The comparison helper restores an empty string (also enabled).
+	OS.unset_environment("NEONOCEAN_ADAPTATION_SOCIAL")
+	pressure_runtime_case()
 	extreme_death_case()
 	default_runtime_case()
 	# Isolate prior A/B fixtures from the new runtime defaults.
