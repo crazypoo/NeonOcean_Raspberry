@@ -550,7 +550,7 @@ func plan_guards(sim, live: Dictionary) -> void:
 # Recheck the canonical guard target immediately before movement. A stale
 # or unsafe guard assignment cannot override current respiratory/escape needs.
 func active_guard(sim,parent:Dictionary,live:Dictionary) -> Dictionary:
-	if not sim.cognition.enabled() or not sim.micro_runtime.enabled or not predation_enabled or not sim.cognition.guard_ready(parent):
+	if not sim.cognition.enabled() or not sim.micro_runtime.enabled or not predation_enabled or sim.habitat_refuges.has(parent.uuid) or not sim.cognition.guard_ready(parent):
 		return {}
 	var young:Dictionary=live.get(guard_targets.get(parent.uuid,""),{})
 	if young.is_empty() or not Social.care_allowed(parent,young,"guard") or not runtime_region_pair(parent.spec,young.spec) or parent.pos.distance_to(young.pos)>=Social.care_radius(parent,"guard"):
