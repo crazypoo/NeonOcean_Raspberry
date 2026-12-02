@@ -53,6 +53,69 @@ class WorldTests(unittest.TestCase):
         self.store.save(sample())
         self.assertNotIn("adaptation",self.store.load()["data"])
 
+    def test_exact_genome_sqlite_backup_and_atomic_rejection(self):
+        import copy, struct
+        from services.evolution_contract import exact_genome
+        def wire(genome):
+            return {key:struct.pack("<d",value).hex() for key,value in genome.items() if key!="mutated"}
+        def set_genome(row,key,genome):
+            row[key]=copy.deepcopy(genome)
+            row[key+"F64"]=wire(genome)
+        data=sample()
+        parent={"hue":0.0,"size":1.1234567890123457,"speed":0.9876543210987654,"boldness":0.4,"mutated":False}
+        resident=data["world"]["creatures"][0]
+        row=data["life"]["lineage"][UID]
+        row.update(species_id="neon_fish",generation=0)
+        set_genome(resident,"genome",parent)
+        set_genome(row,"genome",parent)
+        # Simulate the renderer decimal projection rounding while retaining
+        # its exact transport. The SQLite layer must not normalize either.
+        resident["genome"]["speed"]=0.987654321098765
+        brood={"count":1,"parents":[UID],"spec":{"id":"neon_fish"},"generation":1,"geneticsVersion":1}
+        set_genome(brood,"genome_a",parent)
+        set_genome(brood,"genome_b",parent)
+        data["life"]["broods"].append(brood)
+        head=self.store.save(data)
+        saved=self.store.load()["data"]
+        self.assertEqual(saved["world"]["creatures"][0],resident)
+        self.assertEqual(saved["life"]["lineage"][UID],row)
+        self.assertEqual(saved["life"]["broods"],[brood])
+        self.assertEqual(exact_genome(saved["world"]["creatures"][0],"genome"),parent)
+        for edit in ("missing","nonfinite","mismatch","out_of_bounds","lineage","brood","parent","generation","version"):
+            bad=copy.deepcopy(data)
+            c=bad["world"]["creatures"][0]
+            p=bad["life"]["lineage"][UID]
+            b=bad["life"]["broods"][0]
+            if edit=="missing": del c["genomeF64"]["speed"]
+            elif edit=="nonfinite": c["genomeF64"]["speed"]="ffffffffffffffff"
+            elif edit=="mismatch": c["genome"]["speed"]=1.2
+            elif edit=="out_of_bounds": c["genomeF64"]["speed"]=struct.pack("<d",1.5).hex()
+            elif edit=="lineage": p["genomeF64"]["size"]="bad"
+            elif edit=="brood": b["genome_bF64"]["size"]="bad"
+            elif edit=="parent":
+                b["genome_a"]["speed"]=1.2
+                b["genome_aF64"]["speed"]=struct.pack("<d",1.2).hex()
+            elif edit=="generation": b["generation"]=2
+            else: b["geneticsVersion"]=True
+            with self.subTest(edit=edit):
+                with self.assertRaises(ValueError): self.store.save(bad)
+                self.assertEqual(self.store.load()["headSnapshotId"],head)
+        backup=self.root/"genetic-backup.sqlite3"
+        self.store.backup(backup)
+        self.store.save(sample())
+        self.store.restore(backup)
+        restored=self.store.load()["data"]
+        self.assertEqual(restored["world"]["creatures"][0],resident)
+        self.assertEqual(restored["life"]["lineage"][UID],row)
+        self.assertEqual(restored["life"]["broods"],[brood])
+        legacy=copy.deepcopy(data)
+        for r in [legacy["world"]["creatures"][0],legacy["life"]["lineage"][UID],legacy["life"]["broods"][0]]:
+            for k in list(r):
+                if k.endswith("F64"): del r[k]
+        del legacy["life"]["broods"][0]["geneticsVersion"]
+        self.store.save(legacy)
+        self.assertEqual(self.store.load()["data"]["life"]["broods"],legacy["life"]["broods"])
+
     def test_cognition_wire_validation_and_atomic_rejection(self):
         import copy, struct
         def f64(value): return struct.pack("<d",value).hex()

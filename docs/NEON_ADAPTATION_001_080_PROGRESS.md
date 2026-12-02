@@ -56,14 +56,14 @@ Baseline cab34fb. Scope is the agreed 001–080; 081–100 not counted. V=execut
 | ADAPTATION-050 | 长期压力验收 | V |
 | ADAPTATION-051 | 基因型与表现型接口 | V |
 | ADAPTATION-052 | 现有遗传字段审计 | V |
-| ADAPTATION-053 | 表型修饰有界模型 | I |
-| ADAPTATION-054 | 环境诱导表型 | I |
-| ADAPTATION-055 | 可逆表型恢复 | I |
+| ADAPTATION-053 | 表型修饰有界模型 | V |
+| ADAPTATION-054 | 环境诱导表型 | V |
+| ADAPTATION-055 | 可逆表型恢复 | V |
 | ADAPTATION-056 | 非遗传状态隔离 | V |
 | ADAPTATION-057 | 基因型不变检查 | V |
 | ADAPTATION-058 | 兼容旧存档 | I |
 | ADAPTATION-059 | Native状态所有权 | P |
-| ADAPTATION-060 | 表现型回归 | P |
+| ADAPTATION-060 | 表现型回归 | V |
 | ADAPTATION-061 | 遗传变异接口 | V |
 | ADAPTATION-062 | 出生事务原子性 | V |
 | ADAPTATION-063 | 父母基因来源 | V |
@@ -85,7 +85,7 @@ Baseline cab34fb. Scope is the agreed 001–080; 081–100 not counted. V=execut
 | ADAPTATION-079 | 多代生态守恒与科学审核 | P |
 | ADAPTATION-080 | 正式激活及实机验收 | O |
 
-Totals: 65 V, 6 I, 8 P, 1 O; weighted index 93.75%.
+Totals: 69 V, 3 I, 7 P, 1 O; weighted index 94.375%.
 
 Batch 01: pure model extracts the existing thermal policy and reuses ecology's only offset writer and existing Vital/Health costs, finite guards and known-policy fence; strict/custom no tolerance extension, no new persistent state, no per-frame traversal or RNG. Detached salinity/oxygen deficit diagnostic does not change tolerance or health. GDScript targeted fixtures authored, reference and Native CI steps inserted ahead of broad failing regressions. Native test uses existing script-side thermal owner, not a new native physiology field. No new activation switch needed for existing thermal policy; all new salinity/oxygen physiology, behavior changes, genetic modifications and selection remain inactive/unimplemented. No actual new test execution at commit time. Current lifecycle birth/death and regional regressions block cross-generation activation. Existing numerical parameters are gameplay approximations, not empirical species values. 009 partial because no new schema; 010 partial scope statement only; 020 partial reference fixture only; 045 partial existing thermal safety; 051/052/057 partial existing genotype audit and controlled no-write check.
 
@@ -140,3 +140,5 @@ Batch 24 (051–080): 903c028 logs reference 46869702260 and Native 46869702093 
 Batch 25 (051–080): 1937090 focused ADAPTATION steps completed successfully in reference (46871085916, job 143425127349) and Native x86_64/ARM64 (46871085990, jobs 143425127261/143425127766). Both completed Native logs report identical first-generation funded birth=1, links=2, residual=0; arrival=1, natural death=1, traitDeathBin=2, residual=0; second-generation funded birth=2, generation2=true, residual=4.54747350886464e-13. The exact cohort restore and controlled trait distribution/outcome assertions passed; mark 071/072/073 V only for focused retained sample distributions, stratified death counts and recorded offspring links, not exposure-adjusted survival or reproductive fitness. Reference raw log unavailable while running; full Native workflow and regional regression failed; Python protocol/OTA workflow succeeded, but this does not certify exact genome SQLite/OTA roundtrip. 058/069 I, 070/074/077/078/079 P remain. Add detached bounded neutral game control (uniform parental sampling with replacement, existing interpolation, mutation/selection/migration disabled, isolated explicit RNG, fixed cohort, at most 256 residents and 32 generations); no live owner or tick change. Seed replay, identical founders, bounds, invalid input and detached founder tests authored, not executed in this commit. 075 I for implemented narrow null control only, not actual population drift, allele frequencies or effective population size. 076 I, 080 O. 001–050 unchanged; 010 still requires independent review. 051–080 weighted 83.3333%, 15 V/6 I/8 P/1 O; overall 93.125% engineering index (64 V/6 I/9 P/1 O). No release or physical Pi certification.
 
 Batch 26 (051–080): 2e3215e focused ADAPTATION steps completed successfully on reference 46871845587 (job 143427770050), Native ARM64/x86_64 46871845749 (jobs 143427770066/143427770816). 075 V for executed detached bounded neutral control tests only (no allele drift, live population or Ne certification). Python protocol/OTA 46871845779 succeeded; regional 46871845690 failed; full Native/reference jobs still running at review. Add actual canonical expression modifier projection separating growth/stage/rest ratios and reversible thermal offset in Celsius from inherited traits, no extra owner or tick, no new phenotype physiology. Add registered thermal formation/recovery projection assertions and detached controlled stage/rest checks. 054 I for existing thermal expression plus new explicit interface; 053/055 remain I and 060 P until new tests execute. Correct selection observation to use validated generations, single living index, matching cohort censoring and child-authoritative retained parent links, rather than cached children and repeated resident scans. Add contradictory live/death/species and invalid generation fixtures. 074 stays P: descriptive consistency is not causal ecological selection. New tests unexecuted at commit. 001–050 unchanged; 051–080 85% weighted (16 V, 6 I, 7 P, 1 O); overall 93.75% (65 V, 6 I, 8 P, 1 O). Strict native ownership, comprehensive lifecycle/OTA, migration scheduling, long multigeneration conservation, scientific review and Pi acceptance remain open.
+
+Batch 27 (051–080): d8728a7 focused ADAPTATION steps completed successfully on reference 46872333890 (job 143429636233), Native ARM64/x86_64 46872334043 (jobs 143429479458/143429480070). 053/054/055/060 V for executed bounded canonical growth/stage/rest projection and actual thermal owner formation/recovery; not longitudinal growth or calibrated environmental morphology. Python protocol/OTA 46872333944 succeeded, regional 46872333948 failed; full Godot/Native still running when checked. Add Python exact optional game-genome wire validation at existing WorldStore admission, matching Godot bounds, finite binary64 and decimal consistency; versioned pending brood parent/spec/generation provenance using decoded exact values, no rewrite or activation. Legacy absent exact fields and unversioned gestations remain supported. New SQLite roundtrip, pending brood, invalid wire and ancestry atomic rejection, backup/restore and legacy regression authored; not yet executed. 058/069 remain I pending execution and complete OTA lifecycle qualification; no OTA deployment certified. 074/077/078/079 P, 059/070 P, 076 I, 080 O. 001–050 unchanged. 051–080 86.6667% weighted (20 V, 3 I, 6 P, 1 O); overall 94.375% (69 V, 3 I, 7 P, 1 O). External review and Pi acceptance remain open.

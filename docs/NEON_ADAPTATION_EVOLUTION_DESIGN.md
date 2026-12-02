@@ -25,3 +25,7 @@ A detached neutral game control is available for bounded on-demand experiments. 
 ## Batch 26
 
 Expose derived canonical expression modifiers separately from genotype: growth ratio, stage/rest motion ratio and actual reversible thermal offset in Celsius. No new physiology, color mutation, owner or tick cost. Tests check the registered thermal owner through formation and recovery and the existing age/rest functions with controlled detached stage copies. Selection observations now use the same valid-generation and censoring semantics as retained cohort accounting and derive parent outcomes from valid child links, independent of cached children. They remain observational, not causal fitness. Previous detached neutral control passed focused steps across all three backends; new tests await execution.
+
+## Batch 27
+
+Python WorldStore now validates the optional exact binary64 genome fields on residents, retained lineage and pending broods, and validates versioned brood provenance with decoded exact parent genomes. It preserves both original projections, accepts legacy absent wire fields, and does not rewrite genomes or activate capabilities. The new SQLite backup/restore and rejection tests have not yet executed; these are not real OTA or physical power-loss certification. Batch 26 focused canonical expression and selection consistency regression passed on all three backends.
