@@ -473,7 +473,7 @@ func nutrition_recovery_case() -> void:
 # Matched real tick fixture, no altered speed/genome/position after registration.
 # A synthetic prior pressure state is seeded via the normal adaptation owner.
 # Full motion runs at 30 Hz; biological and ecological clocks are not accelerated.
-func motion_trial(active:bool) -> Dictionary:
+func motion_trial(active:bool,rhythm_light:float=-1.0) -> Dictionary:
 	OS.set_environment("NEONOCEAN_ADAPTATION_MOTION","1" if active else "0")
 	var sim=Sim.new()
 	if not sim.setup(731,false):
@@ -489,17 +489,19 @@ func motion_trial(active:bool) -> Dictionary:
 	eco.predation_enabled=false
 	eco.territory_enabled=false
 	eco.temperature=26.0
+	if rhythm_light>=0.0:
+		eco.light=rhythm_light
 	var c:Dictionary=sim._register_individual(sim.bundled_region_specs["clownfish"],Vector2(500,300),1.0)
 	if c.is_empty():
 		check(false,"motion pilot")
 		return {}
 	var owner=eco.adaptation_experiment
-	for i in range(360):
+	for i in range(1 if rhythm_light>=0.0 else 360):
 		owner.begin()
-		owner.observe(c,true,"free","natural",32,44,80,90,[22,31],[30,40],40,0.0,0.0,10,sim.vitals_kernel,1.0)
+		owner.observe(c,true,"free","natural",26.0 if rhythm_light>=0.0 else 32.0,35.0 if rhythm_light>=0.0 else 44.0,80,90,[22,31],[30,40],40,0.0,0.0,10,sim.vitals_kernel,1.0)
 		owner.finish()
 	var opening:Dictionary=c.duplicate(true)
-	var factor:float=owner.cruise_factor(c)
+	var factor:float=owner.cruise_factor(c,eco.clock,eco.habitat.light_at(c.pos.y,eco.light))
 	check(factor<1.0 if active else factor==1.0,"initial discretionary factor")
 	var distance:float=0.0
 	var ticks:int=0
@@ -572,6 +574,13 @@ func runtime_ab_case() -> void:
 		check(float(advanced.distance)<float(baseline.distance),"real adaptive cruise reduces travelled distance")
 		check(is_equal_approx(float(baseline.energyDelta)-float(advanced.energyDelta),0.02*(1.0-float(advanced.factor))*4.0),"actual committed cruise regulation cost")
 		print("ADAPTATION_MOTION_AB "+JSON.stringify({"baseline":baseline,"advanced":advanced,"seconds":4,"fullMotionCertified":false}))
+	# Same seed, healthy pressure-free residents, only dim-light rhythm
+	# differs. Existing four-second normal-clock motion and material gates.
+	var rhythm_base:Dictionary=motion_trial(false,0.1)
+	var rhythm_active:Dictionary=motion_trial(true,0.1)
+	if not rhythm_base.is_empty() and not rhythm_active.is_empty():
+		check(float(rhythm_active.distance)<float(rhythm_base.distance) and float(rhythm_active.factor)>=0.96 and float(rhythm_active.energyDelta)<float(rhythm_base.energyDelta),"actual paid dim-light activity rhythm")
+		print("ADAPTATION_RHYTHM_AB "+JSON.stringify({"baseline":rhythm_base,"advanced":rhythm_active,"seconds":4,"gameApproximation":true}))
 	OS.set_environment("NEONOCEAN_ADAPTATION_MOTION","0")
 	var reserve_base:Dictionary=reserve_trial(false)
 	var reserve_active:Dictionary=reserve_trial(true)
@@ -977,8 +986,63 @@ func cognition_mode_boundary_case() -> void:
 	check(gate.passed and not sim.lifecycle_fault,"cognition and mode boundary conservation")
 	print("ADAPTATION_COGNITION_BOUNDARY "+JSON.stringify({"readOnly":sim.cognition.snapshot(sim.creatures)==before,"danger":danger,"food":food,"ownersInView":owner.size(),"residual":gate.residual,"passed":gate.passed}))
 
+# Real goal gateway with a controlled already-retained exploration plan.
+# The dangerous destination is recorded by the existing cognition writer;
+# only the initial plan is seeded to make the route cancellation deterministic.
+func retained_danger_case() -> void:
+	var sim=Sim.new()
+	if not sim.setup(731,false):
+		check(false,"retained danger setup")
+		return
+	var scenes=Scenes.new()
+	scenes.start(sim)
+	sim.micro_runtime.configure(scenes)
+	sim.world_ready=true
+	sim.life.set_mode("natural")
+	sim.habitat_policy="free"
+	var eco=sim.ecology
+	eco.sync_region(sim)
+	var c:Dictionary=sim._register_individual(sim.bundled_region_specs["clownfish"],Vector2(500,450),1.0)
+	if c.is_empty():
+		check(false,"retained danger pilot")
+		return
+	var uid:String=str(c.uuid)
+	var dest:Vector2=c.pos+Vector2(36.0,0.0)
+	for i in range(8):
+		check(sim.cognition.record(c,"danger",dest,float(i*30),i*900),"retained danger recorded")
+	var owner=eco.adaptation_experiment
+	for i in range(360):
+		owner.begin()
+		owner.observe(c,true,"free","natural",26,35,90,95,[22,31],[30,40],40,0.9,0.0,10,sim.vitals_kernel,1.0)
+		owner.finish()
+	sim.elapsed=210.0
+	eco.clock=210.0
+	sim.decision_tick=6300
+	sim.live[uid]=c
+	sim.micro_runtime.begin_tick(sim)
+	sim.cognition.begin_tick(sim)
+	check(sim.micro_runtime.frame_current(sim),"retained danger real perception frame")
+	var before:Dictionary=sim.cognition.snapshot(sim.creatures)
+	var plan:Dictionary={"position":dest,"kind":"explore","until":215.0,"score":0.5,"components":{}}
+	sim.cognition._plans[uid]=plan.duplicate(true)
+	check(sim.cognition.strength(uid,"danger",Experiment.Regions.cell(dest),210.0)>=0.5,"retained destination high danger")
+	var rejected:Dictionary=sim.cognition.goal(sim,c,0,6300)
+	check(rejected.is_empty() and not sim.cognition._plans.has(uid),"actual goal gateway cancels retained high-risk exploration")
+	check(int(sim.cognition.stats().interruptedPlans)>0,"actual interruption receipt")
+	check(sim.cognition.snapshot(sim.creatures)==before,"danger rejection leaves experience unchanged")
+	# Explicit opt-out must not invoke the adaptation cancellation path.
+	OS.set_environment("NEONOCEAN_ADAPTATION_SOCIAL","0")
+	sim.cognition._plans[uid]=plan.duplicate(true)
+	var baseline:Dictionary=sim.cognition.goal(sim,c,0,6300)
+	check(not baseline.is_empty() and bool(baseline.get("retained",false)),"same retained route available with adaptation opt-out")
+	OS.unset_environment("NEONOCEAN_ADAPTATION_SOCIAL")
+	print("ADAPTATION_RETAINED_DANGER "+JSON.stringify({"rejected":rejected.is_empty(),"baselineRetained":baseline.get("retained",false),"memoryUnchanged":sim.cognition.snapshot(sim.creatures)==before}))
+
 func _initialize() -> void:
 	default_activation_case()
+	check(is_equal_approx(Experiment.rhythm_load(0.0,0.0),0.5) and is_zero_approx(Experiment.rhythm_load(43200.0,0.0)),"day and night rhythm")
+	check(is_equal_approx(Experiment.rhythm_load(86400.0,0.0),Experiment.rhythm_load(0.0,0.0)) and Experiment.rhythm_load(0.0,0.8)==0.0 and Experiment.rhythm_load(NAN,0.0)==0.0,"period, light and finite fences")
+	retained_danger_case()
 	cognition_mode_boundary_case()
 	school_ab_case()
 	# The comparison helper restores an empty string (also enabled).

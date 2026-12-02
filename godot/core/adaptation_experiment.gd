@@ -158,7 +158,7 @@ static func motion_enabled() -> bool:
 
 # Only an optional modest throttle of discretionary cruise, never a new
 # goal or tolerance. Caller excludes survival/feeding/micro/cognition routes.
-func cruise_factor(c:Dictionary) -> float:
+func cruise_factor(c:Dictionary,clock:float=-1.0,light:float=0.8) -> float:
 	if not motion_enabled() or c.get("action")!="cruise" or bool(c.get("resting",false)) or bool(c.get("environment_risk",false)) or bool(c.get("air_risk",false)):
 		return 1.0
 	for key in ["health","satiety","energy","stress"]:
@@ -169,7 +169,19 @@ func cruise_factor(c:Dictionary) -> float:
 	var row:Dictionary=_rows.get(str(c.get("uuid","")),{})
 	if row.is_empty() or float(row.localDanger)>0.1:
 		return 1.0
-	return 1.0-0.08*minf(clampf(float(row.pressureLoad),0.0,1.0),Model.capacity(str(c.get("stage","adult")),str(c.get("spec",{}).get("shape","fish"))))
+	var load:float=maxf(clampf(float(row.pressureLoad),0.0,1.0),rhythm_load(clock,light))
+	return 1.0-0.08*minf(load,Model.capacity(str(c.get("stage","adult")),str(c.get("spec",{}).get("shape","fish"))))
+
+# A conservative light-gated game activity rhythm, not measured circadian
+# physiology. Existing simulated ecology clock (seconds) is authoritative;
+# no extra timer, phase state, RNG or saved field. Noon is the active phase,
+# midnight the resting phase; bright water suppresses the rhythm feedback.
+# The combined pressure/rhythm throttle retains the existing 8% cap.
+static func rhythm_load(clock:float,light:float) -> float:
+	if not is_finite(clock) or clock<0.0 or not is_finite(light) or light<0.0 or light>1.0:
+		return 0.0
+	var night:float=(1.0+cos(TAU*fposmod(clock,86400.0)/86400.0))*0.5
+	return 0.5*night*clampf((0.5-light)/0.5,0.0,1.0)
 
 static func cost_enabled() -> bool:
 	return enabled() and OS.get_environment("NEONOCEAN_ADAPTATION_COST")!="0"

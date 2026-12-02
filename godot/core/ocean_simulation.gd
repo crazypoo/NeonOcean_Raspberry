@@ -1758,7 +1758,7 @@ func tick(dt: float = STEP) -> void:
 			cognitive_role={}
 		var adaptation_factor:float=1.0
 		if adaptation_motion and not anchored and not offscreen and not suppress_cognition and cognitive_goal.is_empty() and cognitive_role.is_empty() and cached_goal.is_empty() and spec.id in ecology.AdaptationExperiment.PILOT_IDS and bundled_region_specs.get(spec.id,{})==spec:
-			adaptation_factor=ecology.adaptation_experiment.cruise_factor(c)
+			adaptation_factor=ecology.adaptation_experiment.cruise_factor(c,ecology.clock,ecology.habitat.light_at(p.y,ecology.light))
 			desired*=adaptation_factor
 		if c.action in ["cruise","anchored","courtship","territory","challenge","scavenge","guard","follow"]:
 			desired *= Life.motion_factor(c)
