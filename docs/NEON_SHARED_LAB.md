@@ -16,3 +16,50 @@ Regression command:
        python3 -m unittest discover -s tests -p 'test_shared*.py' -v
 
 The intended default-on compatible-device product behavior remains a future milestone. Lab mode is intentionally not automatically launched by the supervisor. Trust provisioning, verified current runtime descriptor projection, actual mDNS discovery, production TLS session lifecycle, and physical two-device acceptance remain necessary. There is no mobile shared management UI or cross-device ecology writer in this milestone.
+
+
+## Autonomous observation manager (batch 03)
+
+The new experimental manager uses the active durable snapshot rather than the
+manual fixture descriptor. It requires an explicit owner-only (0600) JSON
+policy with exactly these keys: enabled (Boolean), address (the actual local
+IPv4), network (the actual RFC1918 CIDR), port (integer), certificates (a list
+of 1–4 independently verified peer public PEM strings, not file paths). Never
+put private keys in this policy. Keep the policy outside the repository.
+Use atomic file replacement when changing it; set enabled=false to stop.
+Only pretrusted devices can connect automatically; unknown LAN devices are
+not automatically trusted. Do not use the public Internet.
+
+    python3 -m services.shared_auto --root "$HOME/.local/share/neonocean-shared-lab" --policy /path/to/private-policy.json --master /path/to/actual/world-master --repo /path/to/running/checkout
+
+Use the exact active world master and the checkout matching the renderer;
+do not guess paths or use a live database from a different version. The
+manager is a separate foreground process, NOT an installed supervisor
+component. It checks the current active world scope, a valid unrecovered
+head saved within 120 seconds, committed mode and time scale, calibrated
+ledger model and hashes of selected bundled catalogs/installed definitions.
+Legacy/uninitialized, stale or incompatible snapshots close the service.
+The catalog fingerprint is not a whole-build or complete asset attestation.
+It does not expose world IDs or serial numbers over mDNS. JSON output is
+a local diagnostic; a zero member count is not a merged ocean.
+
+The lower authenticated device fingerprint initiates each connection; the
+higher accepts. Bounded discovery, TLS, heartbeat and live policy refresh
+run without the phone. Turning off the policy or changing scope/descriptor
+closes the experimental connections at the next successful policy check,
+not a guaranteed instantaneous hard deadline. Ctrl+C stops the manager.
+There is no remote creature projection, real migration, resource transfer,
+distributed coordinator authority or production default-on integration yet.
+
+The independent shared_topology module is an observation coordinate model:
+stable region IDs, deterministic ordering, adjacent edges, viewport queries,
+declared capacity sums, and coordinator *candidate* only. It is not a
+consensus protocol, negotiated physical screen layout, authoritative pool
+ownership assignment, or migration permission. All edges deny migration.
+
+Run the focused regressions from the same checkout:
+    python3 -m unittest discover -s tests -p 'test_shared*.py' -v
+
+Actual mDNS, TLS, disconnect, policy revocation, two-/three-device operation,
+and the real committed-snapshot adapter must be tested before production
+integration. No test results are implied by this runbook.
