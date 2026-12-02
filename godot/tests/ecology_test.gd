@@ -33,17 +33,24 @@ func has_event(sim, kind: String) -> bool:
 
 func predator_case(mode: String, protect: bool, enabled: bool) -> void:
 	var sim = Sim.new()
-	sim.setup(11)
-	var prey: Dictionary=pick(sim,"neon_fish")[0]
-	var shark: Dictionary=pick(sim,"shark")[0]
-	sim.creatures.assign([shark,prey])
-	place(shark,Vector2(590,320))
-	place(prey,Vector2(600,320))
+	check(sim.setup(11,false),"predation fixture setup")
+	sim.world_ready=true
+	var shark:Dictionary=sim._register_individual(sim.bundled_region_specs["shark"],Vector2(590,320),1.0)
+	var prey:Dictionary=sim._register_individual(sim.bundled_region_specs["neon_fish"],Vector2(600,320),1.0)
+	if shark.is_empty() or prey.is_empty():
+		check(false,"predation fixture registration")
+		return
+	check(sim.region_index.sync(sim.creatures) and sim.graph_consistent(),"predation fixture native owner parity")
+	for c in [shark,prey]:
+		Eco.Balance.Vitals.set_value(c,Eco.Balance.Vitals.SATIETY,50.0,sim.vitals_kernel)
+		Eco.Balance.Vitals.set_value(c,Eco.Balance.Vitals.ENERGY,90.0,sim.vitals_kernel)
+		Eco.Balance.Vitals.set_value(c,Eco.Balance.Vitals.HEALTH,100.0,sim.vitals_kernel)
+		Eco.Balance.Vitals.set_value(c,Eco.Balance.Vitals.STRESS,0.0,sim.vitals_kernel)
 	var dead: bool=mode=="natural" and not protect and enabled
 	# The sole remaining prey has a 0.2 scarcity damage modifier. Use a
 	# genuinely lethal initial condition for the death settlement fixture,
 	# rather than assuming pre-scarcity damage at 10 health.
-	prey.health=1.0 if dead else 10.0
+	Eco.Balance.Vitals.set_value(prey,Eco.Balance.Vitals.HEALTH,1.0 if dead else 10.0,sim.vitals_kernel)
 	prey.protected=protect
 	sim.life.set_mode(mode)
 	sim.ecology.lethal_predation=enabled
@@ -55,8 +62,10 @@ func predator_case(mode: String, protect: bool, enabled: bool) -> void:
 	check(sim.ecology.captures==1 and (float(shark.get("digest",0.0))>0.0 if dead else shark.satiety==50.0 if mode=="natural" else shark.satiety>50.0),"capture and nutrition")
 	check(has_event(sim,"creature.eco.capture"),"capture event")
 	if dead:
-		check(sim.life.deaths==1 and sim.life.lineage[prey.uuid].death_cause=="predation","death lineage")
+		check(sim.life.deaths==1 and sim.life.lineage[prey.uuid].get("death_cause","")=="predation" and not sim.lifecycle_fault,"death lineage")
 		check(is_equal_approx(sim.ecology.waste_total(),Eco.Balance.biomass(prey)*0.35),"death organic waste once")
+		var gate:Dictionary=sim.ecology.balance.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
+		check(gate.passed and sim.graph_consistent(),"predation six pool and graph "+str(gate.residual))
 	else:
 		check(prey.health>0.0,"nonlethal floor")
 	sim.ecology.step(sim)
