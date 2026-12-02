@@ -93,6 +93,10 @@ def summary(status):
             if len(layout["screens"])==len(rows)+1 and peers=={r["peer"] for r in regions} and len(peers)<=count+1 and all(r["compatible"] for r in rows):
                 result["displayLayout"]=layout
         except (ValueError,TypeError,KeyError,AttributeError): pass
+    if "eventFeed" in status:
+        from .shared_events import validate
+        try: result["eventFeed"]=validate(status["eventFeed"])
+        except (ValueError,TypeError,KeyError,AttributeError): pass
     return result
 
 def query(root,scope,now=None):
