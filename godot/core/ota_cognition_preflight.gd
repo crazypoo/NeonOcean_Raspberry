@@ -39,14 +39,27 @@ func hereditary_roundtrip(sim,data:Dictionary) -> bool:
 		var source:Dictionary=data.life.broods[i]
 		var target:Dictionary=actual.life.broods[i]
 		for field in ["genome_aF64","genome_bF64","geneticsVersion","parents","generation","count","remaining_biological"]:
-			if source.has(field) and target.get(field)!=source[field]:
+			if not source.has(field):
+				continue
+			if field in ["geneticsVersion","generation","count","remaining_biological"]:
+				var before:Variant=source[field]
+				var after:Variant=target.get(field)
+				if not (before is int or before is float) or not (after is int or after is float) or not is_finite(float(before)) or not is_finite(float(after)) or float(before)!=float(after):
+					push_error("ADAPTATION OTA exact brood number mismatch: "+field)
+					return false
+			elif target.get(field)!=source[field]:
+				push_error("ADAPTATION OTA exact brood field mismatch: "+field)
 				return false
 		for key in ["genome_a","genome_b"]:
 			if source.has(key+"F64") and target.get(key,{}).get("mutated")!=source.get(key,{}).get("mutated"):
 				return false
 	var section:Variant=data.get("adaptation")
 	if section is Dictionary and section.get("version")==2:
-		if actual.get("adaptation")!=section:
+		var restored:Variant=actual.get("adaptation")
+		# Version is an integral protocol number, while the JSON parser
+		# may represent it as FLOAT. Every exact row value is a string.
+		if not restored is Dictionary or float(restored.get("version",0))!=float(section.version) or restored.get("rows")!=section.rows:
+			push_error("ADAPTATION OTA exact adaptation envelope mismatch")
 			return false
 	return sim.graph_consistent() and not sim.lifecycle_fault
 

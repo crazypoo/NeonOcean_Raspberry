@@ -1536,7 +1536,11 @@ func evolution_migration_case(full_gestation:bool=false,resume_checkpoint:bool=f
 				saved_life_rng=sim.life.rng.state
 				saved_world_rng=sim.rng.state
 				saved_clock=sim.life.clock
-				checkpoint_wire=JSON.parse_string(JSON.stringify(Snapshot.capture(sim,Scenes.new()),"",true,true))
+				# Persist the exact original renderer serialization. Parsing
+				# through Godot JSON turns integer fields into float Variants.
+				# The restored branch still exercises the JSON parser.
+				var original_wire:String=JSON.stringify(Snapshot.capture(sim,Scenes.new()),"",true,true)
+				checkpoint_wire=JSON.parse_string(original_wire)
 				check(checkpoint_wire.life.broods.size()==1 and checkpoint_wire.life.broods[0].has("genome_aF64") and checkpoint_wire.life.broods[0].has("genome_bF64"),"midgestation exact parent wire")
 				# Explicit CI-only output: export the actual generated wire,
 				# never a fabricated fixture or a user's active save.
@@ -1546,7 +1550,7 @@ func evolution_migration_case(full_gestation:bool=false,resume_checkpoint:bool=f
 					if fixture==null:
 						check(false,"OTA fixture output unavailable")
 						return
-					fixture.store_string(JSON.stringify(checkpoint_wire,"",true,true))
+					fixture.store_string(original_wire)
 					var write_error:int=fixture.get_error()
 					fixture.close()
 					check(write_error==OK,"OTA fixture write completed")
