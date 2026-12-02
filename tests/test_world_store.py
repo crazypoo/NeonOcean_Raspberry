@@ -18,6 +18,32 @@ class WorldTests(unittest.TestCase):
         self.root=Path(self.tmp.name)
         self.store=WorldStore(self.root)
         self.addCleanup(self.store.close)
+    def test_observe_growth_persists_beyond_snapshot_retention_and_fences_restore(self):
+        from services.observe_growth import read
+        data=sample()
+        data["life"]["clock"]=0
+        first=self.store.save(data,now=1000)
+        backup=self.root/"growth-backup.sqlite3"
+        self.store.backup(backup)
+        for index in range(1,6):
+            data["life"]["clock"]=index*3600
+            data["world"]["creatures"][0]["age_seconds"]=30+index*3600
+            self.store.save(data,now=1000+index)
+        pinned=self.store.load()
+        points=read(self.store,pinned,UID)["samples"]
+        self.assertEqual(len(points),6)
+        self.assertEqual(points[0]["snapshotId"],first)
+        self.assertEqual(points[-1]["ageSeconds"],18030)
+        self.assertEqual(self.store.db.execute("SELECT COUNT(*) FROM snapshots").fetchone()[0],3)
+        self.store.save(data,now=1007)
+        self.assertEqual(len(read(self.store,self.store.load(),UID)["samples"]),6)
+        self.store.restore(backup)
+        restored=read(self.store,self.store.load(),UID)["samples"]
+        self.assertEqual(len(restored),1)
+        self.assertEqual(restored[0]["ageSeconds"],30)
+        self.store.reset()
+        self.assertEqual(self.store.db.execute("SELECT COUNT(*) FROM observe_growth_samples").fetchone()[0],0)
+
     def test_adaptation_wire_validation_and_atomic_rejection(self):
         import copy, struct
         from services.adaptation_contract import SCORES, detach_migrant
