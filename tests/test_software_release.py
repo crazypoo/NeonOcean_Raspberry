@@ -182,8 +182,36 @@ class ReleaseTests(unittest.TestCase):
             try: self.assertEqual(store.load()["data"]["world"],expected[name])
             finally: store.close()
 
+    def test_cognition_renderer_preflight_isolated_and_fail_closed(self):
+        import json
+        from types import SimpleNamespace
+        dest=self.root/"candidate-probe"
+        (dest/"godot/core").mkdir(parents=True)
+        raw=b'{"cognition":{"version":2,"rows":{}}}'
+        with self.assertRaisesRegex(ValueError,"lacks cognition renderer"):
+            r.cognition_renderer_preflight(dest,raw,dict(os.environ))
+        (dest/"godot/core/ota_cognition_preflight.gd").touch()
+        def run(args,**kwargs):
+            self.assertEqual(args[0],"fake-godot")
+            self.assertEqual(Path(args[-1]).read_bytes(),raw)
+            self.assertNotIn("NEONOCEAN_WORLD_ROOT",kwargs["env"])
+            self.assertNotIn("NEONOCEAN_RUNTIME_DIR",kwargs["env"])
+            self.assertNotEqual(kwargs["env"]["HOME"],str(Path.home()))
+            self.assertEqual(kwargs["timeout"],60)
+            return SimpleNamespace(stdout="COGNITION OTA restore: PASS\n",stderr="")
+        env={**os.environ,"GODOT_BIN":"fake-godot","NEONOCEAN_WORLD_ROOT":str(self.world),"NEONOCEAN_RUNTIME_DIR":"secret"}
+        with patch.object(r.subprocess,"run",side_effect=run):
+            r.cognition_renderer_preflight(dest,raw,env)
+        for result in (SimpleNamespace(stdout="",stderr=""),SimpleNamespace(stdout="COGNITION OTA restore: PASS\n",stderr="ERROR: corruption")):
+            with patch.object(r.subprocess,"run",return_value=result):
+                with self.assertRaisesRegex(ValueError,"renderer restore failed"):
+                    r.cognition_renderer_preflight(dest,raw,env)
+        with patch.object(r.subprocess,"run",side_effect=subprocess.TimeoutExpired("godot",60)):
+            with self.assertRaisesRegex(ValueError,"renderer restore failed"):
+                r.cognition_renderer_preflight(dest,raw,env)
+
     def test_cognition_trial_preflight_and_all_world_rollback(self):
-        import uuid
+        import uuid, json
         from services.world_store import WorldStore
         from test_world_store import sample
         uid=str(uuid.uuid4())
@@ -211,8 +239,19 @@ class ReleaseTests(unittest.TestCase):
         contract=Path(r.__file__).resolve().parents[1]/"services/cognition_contract.py"
         self.make_bundle(extra={"services/cognition_contract.py":contract.read_bytes()})
         r.state(self.root,phase=r.QUEUED,candidate=1)
-        with patch.object(r,"smoke"):
+        # A wire-compatible candidate is still rejected if the renderer
+        # refuses the exact archived/active snapshot. Unit mock is not
+        # evidence of a real Godot pass.
+        with patch.object(r,"smoke"), patch.object(r,"cognition_renderer_preflight",side_effect=ValueError("candidate cognition renderer restore failed")):
+            with self.assertRaisesRegex(ValueError,"renderer restore failed"):
+                r.activate(self.root,self.world,self.pub,dict(os.environ))
+        self.assertEqual((self.root/"current").resolve(),self.old)
+        self.assertFalse((self.root/"trial.json").exists())
+        r.state(self.root,phase=r.QUEUED,candidate=1)
+        with patch.object(r,"smoke"), patch.object(r,"cognition_renderer_preflight") as probe:
             journal=r.activate(self.root,self.world,self.pub,dict(os.environ))
+            self.assertEqual(probe.call_count,2)
+            self.assertEqual({json.loads(call.args[1])["cognition"]["rows"][resident].get("food:4",{}).get("strength","") for call in probe.call_args_list},{"",struct.pack("<d",0.2123456789012345).hex()})
         self.assertEqual(set(journal["worldBackups"]),{"legacy",uid})
         for root in (self.world,target):
             store=WorldStore(root)
