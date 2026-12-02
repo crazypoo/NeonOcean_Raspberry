@@ -554,9 +554,9 @@ func cooperative_capture_case() -> void:
 	world.life.set_mode("pet")
 	world.world_ready=true
 	var defs:Dictionary=world.population_definitions()
-	var a:Dictionary=world._spawn_individual(defs["orca"],Vector2(490,300),1.0)
-	var b:Dictionary=world._spawn_individual(defs["orca"],Vector2(490,320),1.0)
-	var prey:Dictionary=world._spawn_individual(defs["seal"],Vector2(515,310),-1.0)
+	var a:Dictionary=world._spawn_individual(defs["orca"],Vector2(505,300),1.0)
+	var b:Dictionary=world._spawn_individual(defs["orca"],Vector2(490,310),1.0)
+	var prey:Dictionary=world._spawn_individual(defs["seal"],Vector2(525,310),-1.0)
 	check(not a.is_empty() and not b.is_empty() and not prey.is_empty(),"cooperative capture founders")
 	if a.is_empty() or b.is_empty() or prey.is_empty():
 		return
@@ -565,14 +565,18 @@ func cooperative_capture_case() -> void:
 		c.action="pursuit"
 		c.energy=90.0
 		c.health=95.0
-		c.satiety=50.0
+		c.satiety=20.0
+		c.vel=Vector2.RIGHT
 		c.stress=5.0
 		c.resting=false
 		c.air_risk=false
 		c.environment_risk=false
 	prey.health=95.0
+	prey.satiety=100.0
 	world.micro_runtime.enabled=true
 	world.micro_runtime.layout=Habitat.geometry({"id":"capture_fixture","decorations":[]})
+	world.micro_runtime._background=Color.WHITE
+	world.ecology.light=1.0
 	world.elapsed=3.0
 	world.ecology.clock=3.0
 	world.decision_tick=1
@@ -582,10 +586,14 @@ func cooperative_capture_case() -> void:
 	for c in world.creatures:
 		live[c.uuid]=c
 	var eco=world.ecology
-	eco.hunt_targets[a.uuid]=prey.uuid
-	eco.hunt_targets[b.uuid]=prey.uuid
-	eco.pack_targets[a.uuid]={"leader":a.uuid,"role":"attack","flank":0.0}
-	eco.pack_targets[b.uuid]={"leader":a.uuid,"role":"intercept","flank":22.0}
+	var positions:Array[Vector2]=[]
+	for c in world.creatures:
+		positions.append(c.pos)
+	eco.grid.rebuild(positions)
+	eco.plan_hunts(world,live)
+	check(eco.hunt_targets.get(a.uuid)==prey.uuid and eco.hunt_targets.get(b.uuid)==prey.uuid and eco.pack_targets.has(a.uuid) and eco.pack_targets.has(b.uuid),"canonical planner admits both orcas and same prey")
+	if not eco.pack_targets.has(a.uuid) or not eco.pack_targets.has(b.uuid):
+		return
 	for c in [a,b]:
 		var assignment:Dictionary=eco.pack_targets[c.uuid].duplicate()
 		assignment.merge({"target":prey.uuid,"position":prey.pos})
