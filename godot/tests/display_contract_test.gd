@@ -30,7 +30,7 @@ func _initialize() -> void:
 			var oriented:Vector2=size if orientation==0 else Vector2(size.y,size.x)
 			var ratio:float=Contract.fit_rect(oriented).size.x/1280.0
 			if size==Vector2(480,320) and orientation==0:
-				check(controls.size()==6 and controls.has("child"),"480x320 observation touch controls")
+				check(controls.size()==7 and controls.has("child") and controls.has("album"),"480x320 observation touch controls")
 			var map_rect:Rect2=Contract.observe_map(size,orientation)
 			if size==Vector2(480,320) and orientation==0:
 				check(map_rect.has_area(),"480x320 map available")
