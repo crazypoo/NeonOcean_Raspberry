@@ -2,7 +2,7 @@
 
 Baseline 37ab5df: COGNITION runtime PASS on Godot, Native x86_64 and ARM64; Python protocol/OTA PASS. User reported physical Pi cognition fixture PASS at b4377e9. New code after 37ab5df is pending CI. Individual labels are conservative engineering assessment against V3, not CI's per-task certification. V = focused behavior/contract evidence at baseline (not whole group gate); I = implementation present, dedicated acceptance incomplete; P = partial; O = outstanding. No group release gates certified. Progress indicator = (V + I + 0.5 P)/80, equal task weighting and half credit for partial; not a measured time estimate or formal closure rate. Strict release acceptance cannot be inferred from this index.
 
-Totals: 25 V, 26 I, 27 P, 2 O; weighted implementation index 80.625% (64.5/80).
+Totals: 25 V, 28 I, 25 P, 2 O; weighted implementation index 81.875% (65.5/80).
 
 | Task | Status | Evidence / remaining gap |
 |---|---|---|
@@ -36,12 +36,12 @@ Totals: 25 V, 26 I, 27 P, 2 O; weighted implementation index 80.625% (64.5/80).
 | COGNITION-028 | I | Reserve- and distance-sensitive discretionary utility cost, zero incremental-cost fallback and focused regression (97251d5, f0d9d4c); full action-graph calibration pending. |
 | COGNITION-029 | V | Bounded history influences hunt scoring. |
 | COGNITION-030 | P | Selected component scores; matched deterministic trace not yet verified. |
-| COGNITION-031 | P | Local eligible team admission; explicit invitation channel missing. |
+| COGNITION-031 | I | Local leader invitation and independent ally acceptance/refusal based on readiness, rivalry, competing prey cost and current perception; ally combat eligibility preserved. Runtime scenario and explicit emitted invitation signal pending. |
 | COGNITION-032 | I | Current observer and prey perception gates. |
 | COGNITION-033 | V | Drive movement and receipt fixture. |
 | COGNITION-034 | V | Intercept role differs in fixture. |
 | COGNITION-035 | I | Existing capture owner remains authoritative. |
-| COGNITION-036 | P | Fatigue withdrawal; active role rotation absent. |
+| COGNITION-036 | I | Stable UUID-based eight-second active role rotation, readiness and existing receipt correlation; live team role-switch and fatigue acceptance pending. |
 | COGNITION-037 | I | Risk weighting and readiness rechecks. |
 | COGNITION-038 | P | Existing nursery/guard policies; independent cognition scenario missing. |
 | COGNITION-039 | P | Existing guard/intervene and species policy; group defense scenario missing. |
@@ -72,7 +72,7 @@ Totals: 25 V, 26 I, 27 P, 2 O; weighted implementation index 80.625% (64.5/80).
 | COGNITION-064 | V | Duplicate/older receipt rejection tested. |
 | COGNITION-065 | V | Legacy empty history tested. |
 | COGNITION-066 | P | Exact JSON restoration Pi PASS; physical power-loss not tested. |
-| COGNITION-067 | P | Foreign resident rejection; multi-world authority scenario absent. |
+| COGNITION-067 | P | Added two simulation-owner fixture with overlapping UUIDs, foreign roster rejection, detached snapshot and independent teardown (e8969b7); full multi-world authority/transfer scenario and execution pending. |
 | COGNITION-068 | I | Public projection redacts record details; visitor-specific regression pending. |
 | COGNITION-069 | I | iOS optional summary implementation and fixture; latest Xcode result not inspected. |
 | COGNITION-070 | P | Unknown versions rejected; pre-rollback negotiation absent. |
@@ -92,3 +92,5 @@ Separate blockers: reference life-clock soak 2 failures; Native birth/death grap
 Batch 8: monotonic per-search deadline and injectable clock regression are implemented; this is a cooperative fence, not hard preemption or a global tick deadline. The 2 ms ceiling is provisional pending real Pi profiling. Node and action limits remain authoritative; timeout returns no plan and existing steering continues. No new test PASS or release gate claimed.
 
 Batch 9: preserve the existing authoritative air/refuge steering by bypassing hidden-margin deferral when a living resident needs air or has a current environmental refuge. No change to view mode or actual physiological debits. Add an isolated real simulation first-tick hidden seal fixture with matched scene epoch and cancellation evidence. Add bounded discretionary movement energy utility penalty (game tuning, not measured biology) against the zero incremental-cost fallback. No new runtime PASS; other emergency modes and all group release gates remain open.
+
+Batch 10: explicit synchronous local invitation-response decision is invoked only after target and leader perception and existing combat/food-web eligibility; no separate social graph, signal broadcast or target ownership. Allies may decline based on rivalry, condition or cheaper own prey. Role allocation rotates the active attacker every eight ecology seconds for an unchanged eligible roster, without replacing the authoritative leader, target, capture or resource owner. Coefficients and interval are gameplay approximations; no actual live team or Pi timing result. New focused fixtures cover refusal, readiness, stable/rotating roles and independent cognition owner isolation, not full multi-world authorization. No new PASS claimed.
