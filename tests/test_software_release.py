@@ -182,6 +182,49 @@ class ReleaseTests(unittest.TestCase):
             try: self.assertEqual(store.load()["data"]["world"],expected[name])
             finally: store.close()
 
+    def test_cognition_trial_preflight_and_all_world_rollback(self):
+        import uuid
+        from services.world_store import WorldStore
+        from test_world_store import sample
+        uid=str(uuid.uuid4())
+        target=self.world/"instances"/uid/"world"
+        target.mkdir(parents=True)
+        expected={}
+        for name,root,kind,strength in (("legacy",self.world,"danger",0.8123456789012345),(uid,target,"food",0.2123456789012345)):
+            data=sample()
+            resident=data["world"]["creatures"][0]["uuid"]
+            data["cognition"]={"version":2,"clock":struct.pack("<d",0.0).hex(),"rows":{
+                resident:{kind+":4":{"kind":kind,"region":4,"at":struct.pack("<d",0.0).hex(),
+                                    "tick":"0","count":1,"strength":struct.pack("<d",strength).hex()}}}}
+            with_store=WorldStore(root)
+            try: with_store.save(data)
+            finally: with_store.close()
+            expected[name]=data["cognition"]
+        r.atomic(self.world/"worlds-v1.json",{"schemaVersion":1,"revision":3,"active":uid,"worlds":{"legacy":{},uid:{}},"pending":None,"last":None})
+        self.queue()
+        with patch.object(r,"smoke"):
+            with self.assertRaisesRegex(ValueError,"lacks cognition"):
+                r.activate(self.root,self.world,self.pub,dict(os.environ))
+        self.assertEqual((self.root/"current").resolve(),self.old)
+        self.assertFalse((self.root/"trial.json").exists())
+        # Use the actual target wire validator from the source checkout.
+        contract=Path(r.__file__).resolve().parents[1]/"services/cognition_contract.py"
+        self.make_bundle(extra={"services/cognition_contract.py":contract.read_bytes()})
+        r.state(self.root,phase=r.QUEUED,candidate=1)
+        with patch.object(r,"smoke"):
+            journal=r.activate(self.root,self.world,self.pub,dict(os.environ))
+        self.assertEqual(set(journal["worldBackups"]),{"legacy",uid})
+        for root in (self.world,target):
+            store=WorldStore(root)
+            try: store.save(sample(10))
+            finally: store.close()
+        r.recover(self.root,self.world)
+        self.assertEqual((self.root/"current").resolve(),self.old)
+        for name,root in (("legacy",self.world),(uid,target)):
+            store=WorldStore(root,readonly=True)
+            try: self.assertEqual(store.load()["data"]["cognition"],expected[name])
+            finally: store.close()
+
     def test_corrupt_backup_prevents_any_restore(self):
         import uuid
         uid=str(uuid.uuid4())
