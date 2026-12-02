@@ -426,3 +426,30 @@ static func nutrition_step(current:float,target:float,satiety:float,can_recover:
 	if not can_recover:
 		return current
 	return toward(current,target,21600.0,dt)
+
+
+# Avoid an already-known high-risk destination only for optional exploration.
+# Never grants a new route, hunt, social capability or habitat permission.
+# A juvenile/elder has lower plasticity but an identical hard safety fence
+# once its learned avoidance reaches the explicit game threshold.
+func veto_destination(c:Dictionary,canonical:bool,policy:String,mode:String,kind:String,danger:float) -> bool:
+	if not social_enabled() or not canonical or mode!="natural" or policy not in ["free","fantasy"] or kind not in ["explore","peer_play"] or c.get("spec",{}).get("id","") not in PILOT_IDS or not is_finite(danger) or danger<0.5:
+		return false
+	var row:Dictionary=_rows.get(str(c.get("uuid","")),{})
+	return not row.is_empty() and float(row.avoidanceCandidate)>=0.5
+
+# Incremental game-index cost of applied cruise regulation, not mechanical
+# energy. Settle only a successfully moving resident; a blocked or wrapped
+# position cannot be mistaken for travel. No cost for selecting a proposal.
+func settle_cruise(c:Dictionary,factor:float,opening:Vector2,closing:Vector2,dt:float,kernel=null) -> float:
+	if not cost_enabled() or not motion_enabled() or not is_finite(factor) or factor>=1.0 or factor<0.92-0.000001 or not is_finite(dt) or dt<=0.0 or not opening.is_finite() or not closing.is_finite() or c.get("action")!="cruise":
+		return 0.0
+	var distance:float=opening.distance_to(closing)
+	if distance<=0.001 or distance>100.0 or bool(c.get("environment_risk",false)) or bool(c.get("air_risk",false)) or bool(c.get("resting",false)) or not Model.finite_number(c.get("energy")):
+		return 0.0
+	var cost:float=0.02*(1.0-factor)*minf(dt,0.2)
+	var before:float=float(c.energy)
+	if before-cost<60.0:
+		return 0.0
+	Vitals.adjust(c,Vitals.ENERGY,-cost,kernel)
+	return maxf(0.0,before-float(c.energy))

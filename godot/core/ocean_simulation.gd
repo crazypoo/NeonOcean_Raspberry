@@ -1756,8 +1756,10 @@ func tick(dt: float = STEP) -> void:
 			cognition.interrupt(str(c.uuid))
 			cognitive_goal={}
 			cognitive_role={}
-		if adaptation_motion and not anchored and not offscreen and not suppress_cognition and cognitive_goal.is_empty() and cognitive_role.is_empty() and cached_goal.is_empty() and bundled_region_specs.get(spec.id,{})==spec:
-			desired*=ecology.adaptation_experiment.cruise_factor(c)
+		var adaptation_factor:float=1.0
+		if adaptation_motion and not anchored and not offscreen and not suppress_cognition and cognitive_goal.is_empty() and cognitive_role.is_empty() and cached_goal.is_empty() and spec.id in ecology.AdaptationExperiment.PILOT_IDS and bundled_region_specs.get(spec.id,{})==spec:
+			adaptation_factor=ecology.adaptation_experiment.cruise_factor(c)
+			desired*=adaptation_factor
 		if c.action in ["cruise","anchored","courtship","territory","challenge","scavenge","guard","follow"]:
 			desired *= Life.motion_factor(c)
 		behavior_us+=Time.get_ticks_usec()-behavior_started
@@ -1874,6 +1876,8 @@ func tick(dt: float = STEP) -> void:
 					p.y=ice_limit
 					v.y=maxf(0.0,v.y)
 		c.pos = p
+		if adaptation_factor<1.0 and not lifecycle_fault:
+			ecology.adaptation_experiment.settle_cruise(c,adaptation_factor,opening_position,p,local_dt,vitals_kernel)
 		micro_runtime.publish_motion(c,p)
 		if life.mode!="view":
 			if not lifecycle_fault and not suppress_cognition:

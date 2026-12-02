@@ -513,7 +513,7 @@ func motion_trial(active:bool) -> Dictionary:
 	check(c.genome==opening.genome and sim.creatures.size()==1,"motion keeps resident identity and genome")
 	var gate:Dictionary=eco.balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
 	check(gate.passed and sim.graph_consistent(),"motion resource and graph gate")
-	return {"distance":distance,"ticks":ticks,"cruiseTicks":cruise_ticks,"factor":factor,"residual":gate.residual,"passed":gate.passed}
+	return {"distance":distance,"ticks":ticks,"cruiseTicks":cruise_ticks,"factor":factor,"energyDelta":float(c.energy)-float(opening.energy),"residual":gate.residual,"passed":gate.passed}
 
 # Isolated one-second canonical life settlement from matched inputs; not
 # an invented positive nutrition value or a direct call to the credit model.
@@ -565,6 +565,7 @@ func runtime_ab_case() -> void:
 	var advanced:Dictionary=motion_trial(true)
 	if not baseline.is_empty() and not advanced.is_empty():
 		check(float(advanced.distance)<float(baseline.distance),"real adaptive cruise reduces travelled distance")
+		check(is_equal_approx(float(baseline.energyDelta)-float(advanced.energyDelta),0.02*(1.0-float(advanced.factor))*4.0),"actual committed cruise regulation cost")
 		print("ADAPTATION_MOTION_AB "+JSON.stringify({"baseline":baseline,"advanced":advanced,"seconds":4,"fullMotionCertified":false}))
 	OS.set_environment("NEONOCEAN_ADAPTATION_MOTION","0")
 	var reserve_base:Dictionary=reserve_trial(false)
@@ -575,7 +576,61 @@ func runtime_ab_case() -> void:
 	for key in saved:
 		OS.set_environment(key,saved[key])
 
+func behavior_fences_case() -> void:
+	var saved:Dictionary={}
+	for key in ["NEONOCEAN_ADAPTATION_EXPERIMENT","NEONOCEAN_ADAPTATION_COST","NEONOCEAN_ADAPTATION_MOTION","NEONOCEAN_ADAPTATION_SOCIAL"]:
+		saved[key]=OS.get_environment(key)
+		OS.set_environment(key,"1")
+	var sim=Sim.new()
+	check(sim.setup(731,false),"behavior fence world")
+	sim.world_ready=true
+	sim.life.set_mode("natural")
+	sim.life.breeding_enabled=false
+	sim.habitat_policy="free"
+	sim.ecology.sync_region(sim)
+	sim.ecology.balance.set_flags(4)
+	sim.ecology.predation_enabled=false
+	sim.ecology.territory_enabled=false
+	var c:Dictionary=sim._register_individual(sim.bundled_region_specs["clownfish"],Vector2(500,300),1.0)
+	if not c.is_empty():
+		var owner=sim.ecology.adaptation_experiment
+		for i in range(360):
+			owner.begin()
+			owner.observe(c,true,"free","natural",32,44,80,90,[22,31],[30,40],40,0.9,0.0,10,sim.vitals_kernel,1.0)
+			owner.finish()
+		check(owner.veto_destination(c,true,"free","natural","explore",0.9),"learned avoidance rejects high risk exploration")
+		check(not owner.veto_destination(c,true,"free","natural","explore",0.1) and not owner.veto_destination(c,true,"free","natural","parent_guide",0.9) and not owner.veto_destination(c,false,"free","natural","explore",0.9),"danger veto scope")
+		check(not owner.veto_destination(c,true,"strict","natural","explore",0.9) and not owner.veto_destination(c,true,"free","pet","explore",0.9),"danger veto mode policy")
+		var opening:float=float(c.energy)
+		check(owner.settle_cruise(c,0.92,c.pos,c.pos,1.0/30.0,sim.vitals_kernel)==0.0 and float(c.energy)==opening,"stalled motion no cost")
+		c.action="escape"
+		check(owner.settle_cruise(c,0.92,c.pos,c.pos+Vector2(1,0),1.0/30.0,sim.vitals_kernel)==0.0 and float(c.energy)==opening,"escape motion no adaptation cost")
+		c.action="cruise"
+		# Real tick verifies a refuge overrides the throttle even though
+		# the compatibility action label remains cruise.
+		for i in range(360):
+			owner.begin()
+			owner.observe(c,true,"free","natural",32,44,80,90,[22,31],[30,40],40,0.0,0.0,10,sim.vitals_kernel,1.0)
+			owner.finish()
+		check(owner.cruise_factor(c)<1.0,"prior pressure before refuge")
+		sim.habitat_refuges[c.uuid]=400.0
+		var before_tick:int=sim.decision_tick
+		sim.tick()
+		check(sim.decision_tick==before_tick+1 and not sim.lifecycle_fault and float(c.energy)==opening,"actual refuge tick no adaptation cost")
+		var stats:Dictionary=sim.cognition.stats()
+		check(int(stats.decisions)<=int(stats.decisionLimit) and int(stats.plannerNodes)<=int(stats.plannerNodeLimit) and int(stats.socialChecks)<=int(stats.socialCheckLimit),"existing decision budgets")
+		sim.life.set_mode("view")
+		sim.tick()
+		check(owner.size()==0,"view transition clears prior state")
+		OS.set_environment("NEONOCEAN_ADAPTATION_SOCIAL","0")
+		check(not owner.veto_destination(c,true,"free","natural","explore",0.9),"disabled avoidance")
+	else:
+		check(false,"behavior fence pilot")
+	for key in saved:
+		OS.set_environment(key,saved[key])
+
 func _initialize() -> void:
+	behavior_fences_case()
 	nutrition_recovery_case()
 	runtime_ab_case()
 	recovery_profile_case()

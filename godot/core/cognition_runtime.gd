@@ -610,6 +610,9 @@ func goal(sim,c:Dictionary,index:int,tick:int,social_only:bool=false) -> Diction
 				return choose_discretionary(sim,c,index,tick,social_only,band,radius,p,peer_option)
 			return {}
 		var dest:Vector2=retained.position
+		if sim.ecology.AdaptationExperiment.social_enabled() and sim.ecology.adaptation_experiment.veto_destination(c,sim.bundled_region_specs.get(c.spec.id,{})==c.spec,sim.ecology.mixing_policy,sim.life.mode,str(retained.get("kind","explore")),strength(uid,"danger",Regions.cell(dest),_clock)):
+			interrupt(uid)
+			return {}
 		if float(retained.until)>=_clock and dest.y>=band.x and dest.y<=band.y and Micro.reachable(sim.micro_runtime.layout,p,dest,radius):
 			var retained_field:Dictionary=sim.micro_runtime.field(sim,dest)
 			if retained_field.is_empty() or float(retained_field.get("oxygenIndex",0.0))<65.0:
@@ -681,6 +684,8 @@ func choose_discretionary(sim,c:Dictionary,index:int,tick:int,social_only:bool,b
 		if field.is_empty() or float(field.get("oxygenIndex",0.0))<65.0:
 			continue
 		var region:int=Regions.cell(point)
+		if sim.ecology.AdaptationExperiment.social_enabled() and sim.ecology.adaptation_experiment.veto_destination(c,sim.bundled_region_specs.get(c.spec.id,{})==c.spec,sim.ecology.mixing_policy,sim.life.mode,str(candidate.kind),strength(uid,"danger",region,_clock)):
+			continue
 		# Prior actual danger/food and individual experience, not group omniscience.
 		var path:Dictionary=inspection_policy(profile,p.distance_to(point))
 		if path.is_empty():
