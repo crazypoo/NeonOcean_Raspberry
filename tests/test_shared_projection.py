@@ -52,6 +52,15 @@ class SharedProjectionTests(unittest.TestCase):
         out=status.summary(raw)
         self.assertEqual(out["members"],1)
         self.assertEqual(out["visitors"],1)
+        from services import shared_display
+        cfg={"version":1,"screens":[{"peer":owner,"originMm":[170*i,0],"activeMm":[160,90],"bezelMm":[5,5,5,5],"pixels":[1280,720]} for i,owner in enumerate((LOCAL,REMOTE))]}
+        raw["displayLayout"]=shared_display.preview(cfg,raw["topology"],LOCAL)
+        out=status.summary(raw)
+        self.assertEqual(len(out["displayLayout"]["screens"]),2)
+        self.assertNotIn(LOCAL,json.dumps(out["displayLayout"]))
+        self.assertNotIn(REMOTE,json.dumps(out["displayLayout"]))
+        invalid=copy.deepcopy(raw);invalid["displayLayout"]["localPeer"]="f"*64
+        self.assertNotIn("displayLayout",status.summary(invalid))
         text=json.dumps(out)
         for secret in (token,REMOTE,UID):
             self.assertNotIn(secret,text)
