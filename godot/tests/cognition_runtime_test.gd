@@ -291,6 +291,30 @@ func memory_cleanup_case() -> void:
 	check(audit.valid and audit.countedRecords==0 and audit.orphanRecords==0 and audit.expiredRecords==0,"scheduled cleanup releases expired and orphan memory")
 	check(world.cognition.stats().records==0,"cleanup counter matches canonical records")
 
+# Owner cleanup is idempotent, including reverse references from live peers.
+func cognition_removal_case() -> void:
+	var cognition=Cog.new()
+	var a:Dictionary={"uuid":"removed","stage":"adult","spec":{"id":"orca","shape":"orca"}}
+	var b:Dictionary={"uuid":"remaining","stage":"juvenile","spec":a.spec}
+	var p:Vector2=Vector2(500,300)
+	check(cognition.record(a,"danger",p,1.0,1) and cognition.record(b,"food",p,1.0,1),"removal fixture memory")
+	cognition._plans[b.uuid]={"kind":"parent_guide","peer":a.uuid,"until":6.0}
+	cognition._guided_feed_links[b.uuid]={"teacher":a.uuid,"region":Regions.cell(p),"until":11.0}
+	cognition._role_motion[b.uuid]={"target":a.uuid,"leader":b.uuid,"role":"attack","at":1.0}
+	cognition._guide_previous[a.uuid]={"peer":b.uuid,"tick":1,"position":p}
+	cognition.forget_resident(a.uuid)
+	var state:Dictionary=cognition.snapshot([b])
+	var revision:int=cognition.stats().revision
+	check(cognition.stats().records==1 and cognition.stats().residents==1,"removed owner releases only own records")
+	check(cognition._plans.is_empty() and cognition._guided_feed_links.is_empty() and cognition._role_motion.is_empty() and cognition._guide_previous.is_empty(),"removed identity invalidates all dependent transient receipts")
+	cognition.forget_resident(a.uuid)
+	check(cognition.stats().records==1 and cognition.stats().revision==revision and cognition.snapshot([b])==state,"duplicate removal does not change surviving memory")
+	var before:Dictionary=cognition.stats()
+	cognition.maintain_without_motion([b],400.0)
+	var audit:Dictionary=cognition.memory_audit([b],400.0)
+	check(audit.valid and audit.countedRecords==0 and audit.expiredRecords==0 and audit.orphanRecords==0,"reduced cadence expires memory without advancing a motion frame")
+	check(cognition.stats().decisions==before.decisions and cognition.stats().socialChecks==before.socialChecks and cognition.stats().parentObservations==before.parentObservations,"maintenance cannot generate perception or learning receipts")
+
 func guard_priority_case() -> void:
 	var world=Sim.new()
 	var spec:Dictionary={"id":"humpback_whale","shape":"humpback","social":{"organization":{"careMode":"both","careRadius":150.0}}}
@@ -1149,6 +1173,7 @@ func _initialize() -> void:
 	defeated_hunt_case()
 	witnessed_food_case()
 	memory_cleanup_case()
+	cognition_removal_case()
 	memory_saturation_case()
 	octopus_inspection_tick_case()
 	guard_priority_case()
