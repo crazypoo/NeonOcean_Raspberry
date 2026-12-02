@@ -213,15 +213,26 @@ static func object_candidate(layout:Dictionary,p:Vector2,heading:Vector2,body:fl
 
 # Bounded habits favour familiar *safe* regions after consolidation, while
 # novelty declines with repeated visits. No habit can override risk fences.
-func exploration_score(uid:String,c:Dictionary,region:int,now:float,cost:float,object_bonus:float=0.0) -> float:
+func exploration_components(uid:String,c:Dictionary,region:int,now:float,cost:float,object_bonus:float=0.0) -> Dictionary:
 	var familiarity:float=strength(uid,"visit",region,now)
 	var risk:float=strength(uid,"danger",region,now)
 	var food:float=strength(uid,"food",region,now)
 	var observed:float=strength(uid,"observed",region,now)
 	var memory:Dictionary=_memory.get(uid,{}).get(key_for("visit",region),{})
 	var habit:float=familiarity if int(memory.get("count",0))>=REINFORCEMENT_THRESHOLD else 0.0
-	var caution:float=1.0-curiosity(c)
-	return curiosity(c)*(1.0-familiarity)-0.8*risk+0.1*food+0.08*observed+0.2*caution*habit-0.10*cost+object_bonus*(1.0-familiarity)
+	var curiosity_value:float=curiosity(c)
+	var caution:float=1.0-curiosity_value
+	var novelty_term:float=curiosity_value*(1.0-familiarity)
+	var risk_term:float=-0.8*risk
+	var food_term:float=0.1*food
+	var observed_term:float=0.08*observed
+	var habit_term:float=0.2*caution*habit
+	var path_term:float=-0.10*cost
+	var bonus_term:float=object_bonus*(1.0-familiarity)
+	return {"curiosity":curiosity_value,"novelty":1.0-familiarity,"risk":risk,"food":food,"observed":observed,"cost":cost,"noveltyTerm":novelty_term,"riskTerm":risk_term,"foodTerm":food_term,"observedTerm":observed_term,"habitTerm":habit_term,"pathTerm":path_term,"bonusTerm":bonus_term,"utility":novelty_term+risk_term+food_term+observed_term+habit_term+path_term+bonus_term}
+
+func exploration_score(uid:String,c:Dictionary,region:int,now:float,cost:float,object_bonus:float=0.0) -> float:
+	return float(exploration_components(uid,c,region,now,cost,object_bonus).utility)
 
 # Discretionary movement spends an estimated utility cost, not actual energy.
 # Rest/ordinary steering is the zero incremental-cost alternative. The
@@ -344,7 +355,7 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 			if retained.get("kind")=="peer_play":
 				interrupt(uid)
 				return {}
-			return {"position":dest,"kind":retained.get("kind","explore"),"score":retained.score}
+			return {"position":dest,"kind":retained.get("kind","explore"),"score":retained.score,"components":retained.get("components",{}).duplicate(true),"retained":true}
 		_plans.erase(uid)
 	if not decision_due(c,index,tick) or _plans.size()>=MAX_DECISIONS:
 		return {}
@@ -378,10 +389,6 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 		if field.is_empty() or float(field.get("oxygenIndex",0.0))<65.0:
 			continue
 		var region:int=Regions.cell(point)
-		var novelty:float=1.0-strength(uid,"visit",region,_clock)
-		var risk:float=strength(uid,"danger",region,_clock)
-		var familiar_food:float=strength(uid,"food",region,_clock)
-		var learned:float=strength(uid,"observed",region,_clock)
 		# Prior actual danger/food and individual experience, not group omniscience.
 		var path:Dictionary=inspection_policy(profile,p.distance_to(point))
 		if path.is_empty():
@@ -390,16 +397,18 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 		var energy_cost:float=discretionary_energy_cost(float(c.energy),p.distance_to(point))
 		var confidence:float=float(candidate.get("confidence",1.0))
 		var bonus:float=0.12*confidence if candidate.kind in ["object_inspect","peer_play"] else 0.0
-		var score:float=exploration_score(uid,c,region,_clock,float(path.cost),bonus)-energy_cost
+		var components:Dictionary=exploration_components(uid,c,region,_clock,float(path.cost),bonus)
+		var score:float=float(components.utility)-energy_cost
 		if score>best_score:
 			best_score=score
-			best={"position":point,"kind":candidate.kind,"peer":candidate.get("peer",""),"score":score,"steps":path.steps,"components":{"novelty":novelty,"risk":risk,"food":familiar_food,"observed":learned,"cost":path.cost,"energyCost":energy_cost,"confidence":confidence,"fallbackUtility":0.0}}
+			components.merge({"energyCost":energy_cost,"confidence":confidence,"fallbackUtility":0.0,"finalUtility":score})
+			best={"position":point,"kind":candidate.kind,"peer":candidate.get("peer",""),"score":score,"steps":path.steps,"components":components,"retained":false}
 	if best.is_empty():
 		_fallbacks+=1
 		return {}
 	if best.kind=="peer_play":
 		return best
-	_plans[uid]={"position":best.position,"kind":best.kind,"score":best.score,"until":_clock+clampf(p.distance_to(Vector2(best.position))/12.0,1.0,5.0),"steps":best.steps,"components":best.components}
+	_plans[uid]={"position":best.position,"kind":best.kind,"score":best.score,"until":_clock+clampf(p.distance_to(Vector2(best.position))/12.0,1.0,5.0),"steps":best.steps,"components":best.components.duplicate(true)}
 	return best
 
 func interrupt(uid:String) -> void:
