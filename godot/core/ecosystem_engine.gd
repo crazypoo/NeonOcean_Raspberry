@@ -790,6 +790,7 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 		# Consume capture role evidence before removing target references.
 		for uid in dead:
 			sim.cognition.forget_resident(uid)
+			sim.micro_runtime.objects.release(str(uid),sim.decision_tick)
 		sim.creatures=sim.creatures.filter(func(c: Dictionary) -> bool: return not dead.has(c.uuid))
 
 func update_social(sim, live: Dictionary) -> void:
