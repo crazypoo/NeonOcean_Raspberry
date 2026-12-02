@@ -607,6 +607,14 @@ func restore(raw:Variant,creatures:Array,now:float,max_tick:int=MAX_TICK) -> boo
 func observe_committed(sim,teacher:Dictionary,live:Dictionary) -> void:
 	if not enabled() or not sim.micro_runtime.enabled or not sim.micro_runtime.frame_current(sim) or clock_for(sim)-_clock>1.0 or not bool(Profiles.for_spec(teacher.spec).socialLearning) or teacher.get("stage","") not in ["adult","elder"]:
 		return
+	# Require the exact food receipt already accepted by the canonical
+	# feeding/capture path. No observation of speculative plans, stale
+	# demonstrations or removed demonstrators.
+	if float(teacher.get("health",0.0))<=0.0 or not live.has(teacher.uuid) or not Micro.in_world(teacher.pos):
+		return
+	var receipt:Dictionary=_memory.get(str(teacher.uuid),{}).get(key_for("food",Regions.cell(teacher.pos)),{})
+	if receipt.is_empty() or int(receipt.tick)!=int(sim.decision_tick) or float(receipt.at)!=clock_for(sim):
+		return
 	var keys:Array=live.keys()
 	if keys.is_empty():
 		return
