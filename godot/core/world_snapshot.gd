@@ -176,6 +176,13 @@ static func capture(sim,scenes) -> Dictionary:
 		if c.spec.has("appearance"):
 			v["appearance"]=c.spec.appearance.duplicate(true)
 		visuals[c.uuid]=v
+	# Current committed steering branch only; never restored into the engine.
+	var observe_decisions:Dictionary={}
+	for c in sim.creatures:
+		var receipt:Dictionary=sim.observe_decisions.get(c.uuid,{})
+		if receipt.get("tick",-2)==sim.decision_tick-1 and receipt.get("action")==c.action:
+			observe_decisions[c.uuid]=receipt.duplicate(true)
+	world["observeDecisions"]=observe_decisions
 	world["visuals"]=visuals
 	world["lifeSummaries"]=life_summaries
 	world["currentTrophicCandidates"]=current_trophic_candidates(sim)
