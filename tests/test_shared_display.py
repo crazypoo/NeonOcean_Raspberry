@@ -1,0 +1,66 @@
+import copy
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from services import shared_display as d
+
+A,B,C="a"*64,"b"*64,"c"*64
+
+def screen(peer,origin,active=None,bezel=None,pixels=None):
+    return {"peer":peer,"originMm":origin,"activeMm":active or [160,90],
+            "bezelMm":bezel or [5,5,5,5],"pixels":pixels or [1280,720]}
+
+def config(*rows):
+    return {"version":1,"screens":list(rows)}
+
+def topology(*peers):
+    return {"regions":[{"peer":p,"compatible":True} for p in peers]}
+
+class SharedDisplayTests(unittest.TestCase):
+    def test_horizontal_and_bezel_gap(self):
+        m=d.layout(config(screen(A,[0,0]),screen(B,[170,0])))
+        self.assertEqual(m["edges"],[[A,B,"horizontal"]])
+        a,b=m["screens"]
+        self.assertAlmostEqual(b["rect"][0]-sum(a["rect"][::2]),10/340)
+        self.assertAlmostEqual(a["worldUnitsPerPixel"][0],a["worldUnitsPerPixel"][1])
+        self.assertEqual(d.point(a,0,0),a["rect"][:2])
+        self.assertAlmostEqual(d.point(a,1280,720)[0],a["rect"][0]+a["rect"][2])
+    def test_vertical_negative_and_mixed_size(self):
+        rows=[screen(A,[-170,-100]),screen(B,[0,-100]),screen(C,[0,0],[80,45],[5,5,5,5],[640,360])]
+        m=d.layout(config(*rows))
+        self.assertIn([A,B,"horizontal"],m["edges"])
+        self.assertIn([B,C,"vertical"],m["edges"])
+        self.assertEqual(m,d.layout(config(*reversed(rows))))
+        a,b,c=m["screens"]
+        self.assertAlmostEqual(c["worldUnitsPerPixel"][0],a["worldUnitsPerPixel"][0])
+    def test_invalid_geometry(self):
+        for value in (config(screen(A,[0,0]),screen(B,[169,0])),
+                      config(screen(A,[0,0]),screen(B,[171,0])),
+                      config(screen(A,[0,0]),screen(A,[170,0])),
+                      config(screen(A,[0,0],pixels=[640,640])),
+                      config(screen(A,[0,0]),screen(B,[170,100])),
+                      config(screen(A,[False,0]))):
+            with self.assertRaises(ValueError): d.layout(value)
+        with self.assertRaises(ValueError): d.point(d.layout(config(screen(A,[0,0])))["screens"][0],float("nan"),1)
+    def test_exact_authenticated_set_and_fallback(self):
+        cfg=config(screen(A,[0,0]),screen(B,[170,0]))
+        self.assertIsNotNone(d.preview(cfg,topology(A,B),A))
+        self.assertIsNone(d.preview(cfg,topology(A),A))
+        self.assertIsNone(d.preview(cfg,topology(A,B,C),A))
+        t=topology(A,B);t["regions"][1]["compatible"]=False
+        self.assertIsNone(d.preview(cfg,t,A))
+    def test_private_config(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"layout.json"
+            value=config(screen(A,[0,0]))
+            p.write_text(json.dumps(value));p.chmod(0o600)
+            self.assertEqual(d.read_config(p),value)
+            p.chmod(0o644)
+            with self.assertRaises(ValueError): d.read_config(p)
+            p.chmod(0o600)
+            p.write_text('{"version":1,"version":1,"screens":[]}')
+            with self.assertRaises(ValueError): d.read_config(p)
+            p.write_text(json.dumps(value))
+            link=p.with_name("link");link.symlink_to(p)
+            with self.assertRaises(OSError): d.read_config(link)
