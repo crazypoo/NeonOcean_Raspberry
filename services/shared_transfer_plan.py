@@ -7,7 +7,7 @@ any future apply. No DB writes, ownership assignment, or automatic commit.
 import hashlib
 import math
 from copy import deepcopy
-from . import shared_eligibility as eligibility, shared_transaction as tx
+from . import shared_eligibility as eligibility, shared_transaction as tx, shared_contract as wire
 from .world_migration import _transform_checked, validate_body_index
 from .world_store import validate
 
@@ -36,7 +36,7 @@ def check(before,after,uid):
     a,b=before;x,y=after
     def ids(d):
         return {c["uuid"] for c in d["world"]["creatures"]}
-    if uid not in ids(a) or uid in ids(b) or ids(x)!=ids(a)-{uid} or ids(y)!=ids(b)|{uid}:
+    if ids(a)&ids(b) or uid not in ids(a) or uid in ids(b) or ids(x)!=ids(a)-{uid} or ids(y)!=ids(b)|{uid}:
         raise ValueError("shared transfer ownership")
     old=next(c for c in a["world"]["creatures"] if c["uuid"]==uid)
     new=next(c for c in y["world"]["creatures"] if c["uuid"]==uid)
@@ -62,6 +62,8 @@ def check(before,after,uid):
     return moved
 
 def plan(source,target,uid,repo,*,source_owner,target_owner,source_epoch,target_epoch,request_id,now=None):
+    if not all(wire.hex64(v) for v in (source_owner,target_owner,source_epoch,target_epoch,request_id)) or source_owner==target_owner:
+        raise ValueError("shared transfer identity")
     decision=eligibility.preview(source,target,uid,repo,now)
     if not decision["candidate"]:
         return {"candidate":False,"reasons":decision["reasons"],"migrationAllowed":False,"ecologyWrites":False}
