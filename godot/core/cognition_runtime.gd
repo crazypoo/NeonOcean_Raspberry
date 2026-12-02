@@ -132,7 +132,7 @@ static func key_for(kind:String,region:int) -> String:
 	return kind+":"+str(region)
 
 # One committed receipt per kind/region/tick. No learning from speculative plans.
-func record(c:Dictionary,kind:String,p:Vector2,now:float,tick:int) -> bool:
+func can_record(c:Dictionary,kind:String,p:Vector2,now:float,tick:int) -> bool:
 	if not enabled() or not KINDS.has(kind) or not number(now,0.0,1.0e12) or tick<0 or tick>MAX_TICK or not Micro.in_world(p):
 		return false
 	var uid:String=str(c.get("uuid",""))
@@ -146,6 +146,16 @@ func record(c:Dictionary,kind:String,p:Vector2,now:float,tick:int) -> bool:
 	var previous:Dictionary=records.get(key,{})
 	if not previous.is_empty() and (tick<=int(previous.tick) or now-float(previous.at)<MIN_REINFORCEMENT_GAP):
 		return false
+	return true
+
+func record(c:Dictionary,kind:String,p:Vector2,now:float,tick:int) -> bool:
+	if not can_record(c,kind,p,now,tick):
+		return false
+	var uid:String=str(c.uuid)
+	var region:int=Regions.cell(p)
+	var key:String=key_for(kind,region)
+	var records:Dictionary=_memory.get(uid,{})
+	var previous:Dictionary=records.get(key,{})
 	if previous.is_empty() and records.size()>=MAX_RECORDS:
 		var oldest:String=""
 		var stamp:float=INF
@@ -292,7 +302,7 @@ func publish_play_motion(c:Dictionary,selected:Dictionary,opening:Vector2,closin
 	if not opening.is_finite() or not closing.is_finite() or opening.distance_to(target)-closing.distance_to(target)<=0.001:
 		return
 	if _play_motion.size()<MAX_DECISIONS:
-		_play_motion[str(c.uuid)]={"peer":str(selected.peer),"position":closing}
+		_play_motion[str(c.uuid)]={"peer":str(selected.peer),"position":closing,"tick":_tick}
 
 func finish_play(sim) -> void:
 	if not enabled() or _play_motion.is_empty():
@@ -304,11 +314,18 @@ func finish_play(sim) -> void:
 			continue
 		var a:Dictionary=sim.live.get(uid,{})
 		var b:Dictionary=sim.live.get(other,{})
-		if a.is_empty() or b.is_empty() or not play_ready(a) or not play_ready(b) or Vector2(a.pos).distance_to(b.pos)>100.0 or Micro.blocked(sim.micro_runtime.layout,a.pos,b.pos):
+		if a.is_empty() or b.is_empty() or a.spec.id!=b.spec.id or not play_ready(a) or not play_ready(b) or Vector2(a.pos).distance_to(b.pos)>100.0 or Micro.blocked(sim.micro_runtime.layout,a.pos,b.pos):
+			continue
+		if int(_play_motion[uid].tick)!=int(sim.decision_tick) or int(_play_motion[other].tick)!=int(sim.decision_tick) or a.pos!=_play_motion[uid].position or b.pos!=_play_motion[other].position:
 			continue
 		# Reinforce existing team experience only on newly accepted receipts.
 		var now:float=clock_for(sim)
 		var tick:int=int(sim.decision_tick)
+		# Preflight both sides before either write. Distinct UUIDs cannot
+		# evict one another's records; account for two new owners together.
+		var new_owners:int=int(not _memory.has(uid))+int(not _memory.has(other))
+		if _memory.size()+new_owners>MAX_RESIDENTS or not can_record(a,"team",a.pos,now,tick) or not can_record(b,"team",b.pos,now,tick):
+			continue
 		var fresh_a:bool=record(a,"team",a.pos,now,tick)
 		var fresh_b:bool=record(b,"team",b.pos,now,tick)
 		if fresh_a and fresh_b:
