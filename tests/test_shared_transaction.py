@@ -49,6 +49,24 @@ class SharedTransactionTests(unittest.TestCase):
             with self.assertRaises(ValueError): b.decide(self.body["id"],"abort",self.proof("abort"))
             with self.assertRaises(ValueError): self.prepare(a,dict(self.body,id="9"*64))
         finally: a.close();b.close()
+    def test_reconcile_lost_decision_after_reopen(self):
+        a,b=self.open(self.a),self.open(self.b)
+        try:
+            self.prepare(a);self.prepare(b)
+            receipt=self.proof("prepared")
+            a.acknowledge(self.body["id"],receipt)
+            a.decide(self.body["id"],"commit",self.proof("commit"))
+            packet=a.evidence(self.body["id"])
+            self.assertEqual(b.reconcile(self.a,packet),{"state":"commit","applied":False})
+            self.assertEqual(b.reconcile(self.a,packet),{"state":"commit","applied":False})
+            self.assertEqual(a.evidence(self.body["id"]),b.evidence(self.body["id"]))
+            with self.assertRaises(ValueError): b.reconcile("f"*64,packet)
+            with self.assertRaises(ValueError): b.reconcile(self.a,dict(packet,decision="abort",decisionProof=self.proof("abort")))
+        finally: a.close();b.close()
+        b=self.open(self.b)
+        try: self.assertEqual(b.unresolved()[0]["state"],"commit")
+        finally: b.close()
+
     def test_abort_and_conflicting_id_and_scope(self):
         a=self.open(self.a)
         try:
