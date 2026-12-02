@@ -14,7 +14,8 @@ class SharedLifecycle:
         try: (self.runtime/"shared-observation-v1.json").unlink(missing_ok=True)
         except OSError: pass
     def tick(self,allowed=True):
-        if not self.enabled or not allowed:
+        if not self.enabled: return
+        if not allowed:
             self.stop();return
         if self.child is not None:
             if self.child.poll() is None: return
@@ -32,6 +33,7 @@ class SharedLifecycle:
         try: self.child=subprocess.Popen(cmd,cwd=self.repo,env=child_env,start_new_session=True,stdout=subprocess.DEVNULL)
         except OSError: self.remove_status()
     def stop(self):
+        if not self.enabled: return
         child=self.child;self.child=None
         if child is not None:
             # New process group includes Avahi publisher; terminate even if
@@ -42,5 +44,8 @@ class SharedLifecycle:
             except subprocess.TimeoutExpired:
                 try: os.killpg(child.pid,signal.SIGKILL)
                 except ProcessLookupError: pass
-                child.wait(timeout=2)
+                try: child.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    # Keep the process handle; no new child until it exits.
+                    self.child=child
         self.remove_status()
