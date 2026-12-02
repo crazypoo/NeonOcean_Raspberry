@@ -903,6 +903,65 @@ func cooperative_capture_case() -> void:
 	check(eco.captures==before_captures+1 and world.cognition.snapshot(world.creatures)==memory,"consumed hunt cannot double settle or reinforce")
 
 # Isolated cognition owner saturation, NOT a 1000-resident simulation.
+# Thirty days of controlled memory-owner maintenance, not a live ecology
+# or a physical 80/200-resident soak. Use the same wire/receipt/prune paths
+# as the runtime. No synthetic movement, perception or learning credit.
+func memory_lifecycle_30_day_case() -> void:
+	var owner=Cog.new()
+	var roster:Array[Dictionary]=[]
+	var point:Vector2=Vector2(500,300)
+	var region:int=Regions.cell(point)
+	var spec:Dictionary={"id":"orca","shape":"orca"}
+	for i in range(80):
+		roster.append({"uuid":"memory_soak_"+str(i),"stage":"adult","spec":spec})
+	var tick:int=0
+	for day in range(30):
+		var start:float=float(day)*86410.0
+		# Repeated local danger experiences consolidate; food location never
+		# receives the long retention window, even at the same count.
+		for repetition in range(3):
+			tick+=1
+			for resident in roster:
+				var at:float=start+float(repetition)*3.0
+				check(owner.record(resident,"danger",point,at,tick),"daily consolidated receipt")
+				check(owner.record(resident,"food",point,at,tick),"daily short receipt")
+		var now:float=start+6.0
+		var initial:Dictionary=owner.memory_audit(roster,now)
+		check(initial.valid and initial.countedRecords==160 and initial.maxPerResident==2,"daily bounded opening")
+		var restored=Cog.new()
+		var wire:Dictionary=JSON.parse_string(JSON.stringify(owner.wire_snapshot(roster,now),"",true,true))
+		check(restored.restore(wire,roster,now,tick),"daily V2 wire restore")
+		check(Cog.snapshot_difference(owner.snapshot(roster),restored.snapshot(roster)).is_empty(),"daily exact owner restore")
+		var before:Dictionary=owner.stats()
+		# At 301 seconds after the latest receipt, only food expires.
+		now+=301.0
+		owner.maintain_without_motion(roster,now)
+		var audit:Dictionary=owner.memory_audit(roster,now)
+		check(audit.valid and audit.countedRecords==80 and audit.orphanRecords==0 and audit.expiredRecords==0,"short retention expiry")
+		for resident in roster:
+			var uid:String=str(resident.uuid)
+			check(owner.strength(uid,"food",region,now)==0.0 and owner.strength(uid,"danger",region,now)>0.0,"food expires before consolidated danger")
+		# Explicit removal and replacement do not transfer any memory.
+		var removed:Dictionary=roster.pop_front()
+		owner.forget_resident(str(removed.uuid))
+		var replacement:Dictionary={"uuid":"memory_soak_replacement_"+str(day),"stage":"adult","spec":spec}
+		roster.append(replacement)
+		check(owner.strength(str(replacement.uuid),"danger",region,now)==0.0,"replacement has no inherited memory")
+		audit=owner.memory_audit(roster,now)
+		check(audit.valid and audit.countedRecords==79 and audit.orphanRecords==0,"daily owner churn")
+		for hour in range(1,24):
+			now=start+float(hour)*3600.0+6.0
+			owner.maintain_without_motion(roster,now)
+			audit=owner.memory_audit(roster,now)
+			check(audit.valid and audit.countedRecords==79 and audit.orphanRecords==0 and audit.expiredRecords==0,"hourly long memory ownership")
+		now=start+86407.0
+		owner.maintain_without_motion(roster,now)
+		audit=owner.memory_audit(roster,now)
+		check(audit.valid and audit.countedRecords==0 and audit.expiredRecords==0 and owner.stats().residents==0,"daily consolidated expiry")
+		var after:Dictionary=owner.stats()
+		check(after.decisions==before.decisions and after.socialChecks==before.socialChecks and after.parentObservations==before.parentObservations and after.committedRoleReceipts==before.committedRoleReceipts,"maintenance does not create behavior receipts")
+	print("COGNITION memory owner 30-day controlled lifecycle: ","FAIL" if failed else "PASS")
+
 func memory_saturation_case() -> void:
 	var world=Sim.new()
 	var spec:Dictionary={"id":"neon_fish","shape":"fish"}
@@ -1491,6 +1550,7 @@ func _initialize() -> void:
 	memory_cleanup_case()
 	cognition_removal_case()
 	memory_saturation_case()
+	memory_lifecycle_30_day_case()
 	octopus_inspection_tick_case()
 	loose_object_transaction_case()
 	loose_object_tick_case()
