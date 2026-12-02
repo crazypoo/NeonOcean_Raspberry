@@ -64,6 +64,7 @@ def export(sessions,local_frame,local_descriptor,now):
         frame=row.get("projection")
         if not frame or now>=row.get("projectionDeadline",0): continue
         members.append({"peer":peer,"activation":frame["activation"],"capacity":frame["capacity"],"descriptor":row["descriptor"]})
-        visible.append({"peer":peer,"session":row["session"],"revision":frame["revision"],"rows":frame["rows"]})
+        visible.append({"peer":peer,"session":row["session"],"revision":frame["revision"],"sequence":row["sequence"],
+                        "remainingMs":max(0,int((row["projectionDeadline"]-now)*1000)),"rows":frame["rows"]})
     return {"topology":topo.topology(members,local_frame["owner"]),"projections":visible,
             "visitorCount":sum(len(v["rows"]) for v in visible),"ecologyWrites":False}
