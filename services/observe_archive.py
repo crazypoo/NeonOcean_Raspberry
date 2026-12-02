@@ -60,3 +60,81 @@ def project(db,data,snapshot_id,uid,record):
             "ageAtDeath":number(row.get("age_at_death")),
             "arrivedFromWorld":bool(row.get("migration_from")),"departedToWorld":bool(row.get("migration_to")),
             "current":current,"events":events,"retainedTotal":total,"historyComplete":False}
+
+
+def validate_history(cmd,context):
+    """Explicit snapshot-fenced page. Every filter is a fixed presentation kind."""
+    from .background_events import valid_request_id
+    keys={"op","uuid","offset","limit","kind"}
+    scope=set(context)
+    allowed=keys|scope|{"snapshotId"}
+    if set(cmd)-allowed or not keys<=set(cmd) or cmd["op"]!="observe_history_v1":
+        raise ValueError("observe history envelope")
+    if any(cmd.get(k)!=v or type(cmd.get(k)) is not type(v) for k,v in context.items()):
+        raise ValueError("observe history scope")
+    uid=cmd["uuid"]
+    if not isinstance(uid,str) or not valid_request_id(uid.lower()):
+        raise ValueError("observe history UUID")
+    off,limit=cmd["offset"],cmd["limit"]
+    if type(off) is not int or not 0<=off<=4096 or type(limit) is not int or not 1<=limit<=LIMIT:
+        raise ValueError("observe history page")
+    if cmd["kind"] not in ("all",*KINDS):
+        raise ValueError("observe history kind")
+    if ("snapshotId" in cmd and (type(cmd["snapshotId"]) is not int or not 0<cmd["snapshotId"]<2**53)) or (off and "snapshotId" not in cmd):
+        raise ValueError("observe history snapshot")
+
+def history_page(db,data,sid,cmd):
+    clock=number(data["life"].get("clock"))
+    if clock is None:
+        return None
+    uid,off,limit,kind=(cmd[k] for k in ("uuid","offset","limit","kind"))
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='background_event_outbox'").fetchone():
+        return None
+    selected=KINDS if kind=="all" else (kind,)
+    slots=",".join("?" for _ in selected)
+    # Exclude out-of-clock rows both from counts and paging; restores and
+    # imports must not make a future event look like a current observation.
+    where="snapshot_id<=? AND lower(creature)=? AND life_time>=0 AND life_time<=? AND kind IN ("+slots+")"
+    args=(sid,uid.lower(),clock,*selected)
+    total=db.execute("SELECT COUNT(*) FROM background_event_outbox WHERE "+where,args).fetchone()[0]
+    if not 0<=off<=total<=4096:
+        raise ValueError("observe history offset")
+    raw=db.execute("SELECT kind,creature,sequence,life_time FROM background_event_outbox WHERE "+where+" ORDER BY id DESC LIMIT ? OFFSET ?",(*args,limit,off)).fetchall()
+    rows=[]
+    for k,subject,seq,at in raw:
+        if identity(k,subject,seq,at) is None or number(at) is None:
+            return None
+        rows.append({"kind":k,"sequence":seq,"lifeTime":at})
+    # This is elapsed simulation-clock activity, not calendar-day events,
+    # biological age, or complete lifetime totals. Older events can be pruned.
+    windows={}
+    for days in (1,7,30):
+        windows[str(days)]=db.execute("SELECT COUNT(*) FROM background_event_outbox WHERE "+where+" AND life_time>=?",(*args,max(0,clock-days*86400))).fetchone()[0]
+    return {"version":1,"scope":"retained_committed_simulation","uuid":uid,
+            "kind":kind,"offset":off,"limit":limit,"total":total,"nextOffset":off+len(rows) if off+len(rows)<total else None,
+            "events":rows,"lifeClock":clock,"simulationWindows":windows,"historyComplete":False}
+
+def query_history(root,cmd,context):
+    from .world_store import WorldStore
+    validate_history(cmd,context)
+    if not (root/"world.sqlite3").is_file():
+        return {"available":False,"version":1,"error":"unavailable"}
+    store=WorldStore(root,readonly=True)
+    try:
+        store.db.execute("BEGIN")
+        snap=store.load()
+        if not snap or snap.get("recovered") or snap["snapshotId"]!=snap["headSnapshotId"]:
+            return {"available":False,"version":1,"error":"unavailable"}
+        sid=snap["snapshotId"]
+        if cmd.get("snapshotId",sid)!=sid:
+            return {"available":False,"version":1,"error":"snapshot_changed"}
+        uid=cmd["uuid"]
+        data=snap["data"]
+        if uid not in data["life"]["lineage"] and store.archived_lineage(uid,data,sid) is None:
+            return {"available":False,"version":1,"error":"unavailable"}
+        page=history_page(store.db,data,sid,cmd)
+        if page is None:
+            return {"available":False,"version":1,"error":"unavailable"}
+        return dict(page,available=True,snapshotId=sid,savedAt=snap["savedAt"],recovered=False,**context)
+    finally:
+        store.close()

@@ -2,7 +2,7 @@ import copy
 import sqlite3
 import unittest
 from services.background_events import create,append
-from services.observe_archive import project
+from services.observe_archive import project, history_page, validate_history
 
 UID="12345678-1234-4234-8234-123456789abc"
 OTHER="12345678-1234-4234-8234-123456789abd"
@@ -57,3 +57,34 @@ class ObserveArchiveTests(unittest.TestCase):
         out=self.read()
         self.assertEqual(out["events"],[])
         self.assertFalse(out["historyComplete"])
+
+    def test_history_pinned_filter_and_windows(self):
+        self.data["life"]["clock"]=40*86400
+        now=self.data["life"]["clock"]
+        for seq,days in enumerate([.5,2,6,20,35],1):
+            self.event("creature.life.milestone",UID,seq,now-days*86400)
+        self.event("creature.life.birth",UID,6,now-60)
+        self.event("creature.life.birth",OTHER,7,now-60)
+        self.event("creature.life.birth",UID,8,now+1)
+        self.event("creature.life.birth",UID,9,now-1,2)
+        scope={"worldId":"legacy","worldEpoch":2}
+        cmd={"op":"observe_history_v1","uuid":UID,"offset":0,"limit":2,"kind":"creature.life.milestone",**scope}
+        validate_history(cmd,scope)
+        first=history_page(self.db,self.data,1,cmd)
+        self.assertEqual(first["total"],5)
+        self.assertEqual(first["nextOffset"],2)
+        self.assertEqual(first["simulationWindows"],{"1":1,"7":3,"30":4})
+        self.assertEqual([e["sequence"] for e in first["events"]],[5,4])
+        cmd.update(offset=2,snapshotId=1)
+        validate_history(cmd,scope)
+        self.assertEqual([e["sequence"] for e in history_page(self.db,self.data,1,cmd)["events"]],[3,2])
+        cmd.update(offset=4)
+        self.assertIsNone(history_page(self.db,self.data,1,cmd)["nextOffset"])
+        cmd.update(offset=0,kind="all")
+        self.assertEqual(history_page(self.db,self.data,1,cmd)["total"],6)
+    def test_history_fences_and_bounds(self):
+        scope={"worldId":"legacy","worldEpoch":2}
+        cmd={"op":"observe_history_v1","uuid":UID,"offset":0,"limit":12,"kind":"all",**scope}
+        for patch in ({"offset":1},{"limit":13},{"limit":True},{"kind":"creature.eco.strike"},{"worldEpoch":3},{"worldEpoch":True},{"snapshotId":True},{"uuid":"../world.sqlite3"},{"raw":True}):
+            with self.subTest(patch=patch):
+                with self.assertRaises(ValueError): validate_history(dict(cmd,**patch),scope)
