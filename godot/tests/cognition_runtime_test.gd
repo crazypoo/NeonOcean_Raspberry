@@ -595,9 +595,14 @@ func autonomous_play_tick_case() -> void:
 func parent_guidance_case() -> void:
 	var world=Sim.new()
 	check(world.setup(42,false),"parent guidance setup")
+	world.life.set_mode("pet")
+	world.life.breeding_enabled=false
 	var spec:Dictionary=world.population_definitions()["orca"]
 	var parent:Dictionary=world._spawn_individual(spec,Vector2(600,300),1.0)
-	var child:Dictionary=world._spawn_individual(spec,Vector2(650,300),1.0)
+	if parent.is_empty():
+		check(false,"guidance parent registration")
+		return
+	var child:Dictionary=world._spawn_individual(spec,Vector2(650,300),1.0,[parent.uuid],{},1)
 	check(not parent.is_empty() and not child.is_empty(),"guidance founders")
 	if parent.is_empty() or child.is_empty():
 		return
@@ -607,7 +612,7 @@ func parent_guidance_case() -> void:
 	parent.stress=5.0
 	parent.personality.parental_care=0.9
 	parent.vel=Vector2.RIGHT
-	child.stage="juvenile"
+	check(child.stage=="juvenile" and child.parents.has(parent.uuid),"guidance child has real biological age and lineage")
 	child.health=95.0
 	child.energy=90.0
 	child.action="follow"
@@ -642,6 +647,9 @@ func parent_guidance_case() -> void:
 	parent.pos=Vector2(600,300)
 	parent.vel=Vector2.LEFT
 	parent.action="cruise"
+	parent.resting=false
+	parent.air_risk=false
+	parent.environment_risk=false
 	child.pos=Vector2(550,300)
 	child.vel=Vector2.RIGHT
 	child.parents=[parent.uuid]
