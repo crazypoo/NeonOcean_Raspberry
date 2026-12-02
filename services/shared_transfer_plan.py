@@ -73,6 +73,9 @@ def plan(source,target,uid,repo,*,source_owner,target_owner,source_epoch,target_
     row=x["life"]["lineage"][uid]
     # Owner IDs namespace the migration history in this isolated dry run.
     x,y=_transform_checked(x,y,uid,source_owner,target_owner,c,row)
+    # Like the established offline migration writer, do not reuse the
+    # prior engine checkpoint as a migration delta.
+    for data in (x,y): data.pop("commitJournal",None)
     moved=check((a,b),(x,y),uid)
     manifest={"version":1,"sourceBefore":hash_snapshot(a),"targetBefore":hash_snapshot(b),
               "sourceAfter":hash_snapshot(x),"targetAfter":hash_snapshot(y),"moved":moved,
