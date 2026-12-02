@@ -1,6 +1,7 @@
 """Conservative preflight for a future authoritative migration executor.
 A passing preview is never a permit, reservation, or network write.
 """
+import math
 from . import shared_runtime as runtime, shared_session as session, capacity_contract as capacity
 from .world_store import validate
 from .ocean_catalog import query
@@ -57,3 +58,94 @@ def preview(source,target,uid,repo,now=None):
     return {"version":1,"sourceRevision":source_sid,"targetRevision":target_sid,
             "candidate":not reasons,"reasons":sorted(set(reasons)),
             "migrationAllowed":False,"ecologyWrites":False}
+
+
+# A detached two-head prerequisite check, not a conception or birth permit.
+# Only the initial built-in humpback pilot is considered. Native life
+# engine season/habitat checks and actual reservations are still mandatory.
+def _parent_refs(row):
+    refs=row.get("parents")
+    if not isinstance(refs,list) or len(refs)>2 or any(not isinstance(x,str) or not UUID.fullmatch(x) for x in refs) or len(set(refs))!=len(refs):
+        raise ValueError("shared parent references")
+    return refs
+
+def _known_ancestors(uid,creature,local,other):
+    def row_for(key):
+        rows=[table[key] for table in (local,other) if key in table]
+        if not rows or any(not isinstance(row,dict) or row.get("uuid")!=key for row in rows):
+            raise ValueError("shared ancestry missing")
+        refs=_parent_refs(rows[0])
+        if any(set(_parent_refs(row))!=set(refs) for row in rows[1:]):
+            raise ValueError("shared ancestry conflict")
+        return refs
+    parents=row_for(uid)
+    if set(_parent_refs(creature))!=set(parents):
+        raise ValueError("shared resident ancestry mismatch")
+    known=set(parents)
+    for parent in parents:
+        grandparents=row_for(parent)
+        if parent in grandparents or uid in grandparents:
+            raise ValueError("shared ancestry cycle")
+        known.update(grandparents)
+    if uid in known: raise ValueError("shared ancestry cycle")
+    return known
+
+def _finite_at_least(row,key,limit):
+    value=row.get(key)
+    return type(value) in (int,float) and math.isfinite(value) and value>=limit
+
+def breeding_preview(source,target,source_uid,target_uid,repo,now=None):
+    """Read-only cross-owner breeding prerequisites on two committed heads.
+
+    A passing candidate does not authorize courtship, create offspring or
+    reserve mass. Guest observation is never an ecological trust domain.
+    """
+    if any(not isinstance(uid,str) or not UUID.fullmatch(uid) for uid in (source_uid,target_uid)):
+        raise ValueError("shared breeding subject")
+    source_sid,a=runtime.project(source,repo,now)
+    target_sid,b=runtime.project(target,repo,now)
+    src,dst=source["data"],target["data"]
+    validate(src);validate(dst)
+    reasons=set()
+    if a!=b: reasons.add("descriptor_mismatch")
+    if a["mode"]!="natural" or b["mode"]!="natural": reasons.add("protected_mode")
+    if any(d["life"].get("breeding_enabled") is not True for d in (src,dst)):
+        reasons.add("breeding_disabled")
+    if any(validate_body_index(d) is None or d["balance"].get("boundaryMode")!="open" for d in (src,dst)):
+        reasons.add("resource_boundary")
+    owners=[]
+    for d,peer_data,uid in ((src,dst,source_uid),(dst,src,target_uid)):
+        c=next((row for row in d["world"]["creatures"] if row["uuid"]==uid),None)
+        row=d["life"]["lineage"].get(uid)
+        if not c or not row or row.get("death_at") is not None or row.get("removed_at") is not None:
+            reasons.add("parent_unavailable")
+            continue
+        if any(v["uuid"]==uid for v in peer_data["world"]["creatures"]):
+            reasons.add("parent_ownership_conflict")
+        if c["spec"]["id"]!="humpback_whale" or c["spec"]["id"] in d["world"].get("installed_specs",{}):
+            reasons.add("species_not_in_pilot")
+        life=d["life"]
+        if (c.get("stage")!="adult" or c.get("protected") is not False or c.get("favorite") or c.get("companion_name")
+                or c.get("brooding") is not False or c.get("partner_uuid")!="" or c.get("action") not in ("cruise","idle")
+                or not all(_finite_at_least(c,k,n) for k,n in (("health",75),("satiety",70),("energy",50)))
+                or not _finite_at_least(c,"stress",0) or c["stress"]>=60
+                or not _finite_at_least(c,"cooldown_until",0) or not _finite_at_least(c,"reproductive_ready_at",0)
+                or not _finite_at_least(life,"clock",max(c.get("cooldown_until",0),c.get("reproductive_ready_at",0)))
+                or not _finite_at_least(c,"breeding_age_until",0) or not _finite_at_least(c,"age_seconds",c.get("breeding_age_until",0))):
+            reasons.add("parent_not_ready")
+        if any(uid in p.get("parents",[]) or uid in (p.get("a"),p.get("b"),p.get("carrier")) for p in life["pairs"]+life["broods"]):
+            reasons.add("active_reproduction")
+        try:
+            ancestors=_known_ancestors(uid,c,d["life"]["lineage"],peer_data["life"]["lineage"])
+        except ValueError:
+            ancestors=set();reasons.add("ancestry_unverified")
+        owners.append((c,ancestors))
+    if source_uid==target_uid: reasons.add("parent_ownership_conflict")
+    if len(owners)==2:
+        (x,ax),(y,ay)=owners
+        if x["spec"]!=y["spec"] or {x.get("sex"),y.get("sex")}!={"female","male"}:
+            reasons.add("incompatible_pair")
+        if source_uid in ay or target_uid in ax or ax&ay:
+            reasons.add("close_relative")
+    return {"version":1,"sourceRevision":source_sid,"targetRevision":target_sid,
+            "candidate":not reasons,"reasons":sorted(reasons),"breedingAllowed":False,"ecologyWrites":False}
