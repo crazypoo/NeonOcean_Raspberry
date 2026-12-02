@@ -24,8 +24,8 @@ class IsolationLimitsTest(unittest.TestCase):
 
     def test_cognition_pressure_report_gate(self):
         row={"passed":True,"releaseCertified":False,"population":200,"limit":220,
-             "requestedTicks":120,"completedTicks":120,"backend":"gdscript",
-             "cognition":{"requested":True,"enabled":True,"auditSamples":3,
+             "requestedTicks":120,"completedTicks":120,"committedDecisionTicks":120,"backend":"gdscript",
+             "cognition":{"requested":True,"enabled":True,"perceptionEnabled":True,"auditSamples":3,
                           "peakRecords":200,"peakOwners":100,"peakRecordsPerResident":2,
                           "peakOrphanRecords":0,"peakExpiredRecords":0,"exactWireRestored":True}}
         def report():
@@ -33,7 +33,7 @@ class IsolationLimitsTest(unittest.TestCase):
         self.assertEqual(validate_pressure(report(),200,120,"reference",True),row)
         for key,value in (("auditSamples",2),("peakRecords",0),("peakOwners",221),
                           ("peakRecordsPerResident",9),("peakOrphanRecords",1),
-                          ("peakExpiredRecords",1),("exactWireRestored",False),("enabled",False)):
+                          ("peakExpiredRecords",1),("exactWireRestored",False),("enabled",False),("perceptionEnabled",False)):
             with self.subTest(field=key):
                 old=row["cognition"][key]
                 row["cognition"][key]=value
@@ -44,3 +44,6 @@ class IsolationLimitsTest(unittest.TestCase):
             validate_pressure(report(),200,120,"native",True)
         with self.assertRaisesRegex(ValueError,"failed runtime"):
             validate_pressure(report()+report(),200,120,"reference",True)
+        row["committedDecisionTicks"]=119
+        with self.assertRaisesRegex(ValueError,"mismatched runtime"):
+            validate_pressure(report(),200,120,"reference",True)

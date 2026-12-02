@@ -33,6 +33,7 @@ def validate_pressure(text, population, ticks, backend, cognition=False):
     if (row.get("passed") is not True or row.get("releaseCertified") is not False
             or row.get("population")!=population or row.get("limit")!=min(1000,population+20)
             or row.get("requestedTicks")!=ticks or row.get("completedTicks")!=ticks
+            or type(row.get("committedDecisionTicks")) is not int or row["committedDecisionTicks"]!=ticks
             or not isinstance(row.get("backend"),str)
             or (row["backend"]=="gdscript")!=(backend=="reference")):
         raise ValueError("incomplete or mismatched runtime evidence")
@@ -40,7 +41,8 @@ def validate_pressure(text, population, ticks, backend, cognition=False):
         c=row.get("cognition")
         expected=(ticks-1)//60+1+int((ticks-1)%60!=0)
         if (not isinstance(c,dict) or c.get("requested") is not True
-                or c.get("enabled") is not True or c.get("exactWireRestored") is not True
+                or c.get("enabled") is not True or c.get("perceptionEnabled") is not True
+                or c.get("exactWireRestored") is not True
                 or any(type(c.get(k)) is not int for k in ("auditSamples","peakRecords","peakOwners","peakRecordsPerResident","peakOrphanRecords","peakExpiredRecords"))
                 or c["auditSamples"]!=expected or not 1<=c["peakOwners"]<=row["limit"]
                 or not 1<=c["peakRecords"]<=c["peakOwners"]*8

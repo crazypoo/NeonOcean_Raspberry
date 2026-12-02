@@ -73,12 +73,17 @@ func _initialize() -> void:
 	var peak_memory:=0.0
 	var peak_reserved:=0
 	var completed:=0
+	var opening_tick:int=sim.decision_tick
 	for tick in range(ticks):
 		if tick%15==0:
 			sim.drop_food(float(tick%1200),8,"flake")
 		var start:=Time.get_ticks_usec()
+		var previous_tick:int=sim.decision_tick
 		sim.tick()
 		samples.append(Time.get_ticks_usec()-start)
+		check(sim.decision_tick==previous_tick+1 and not sim.lifecycle_fault,"pressure tick must actually commit")
+		if failed:
+			break
 		completed+=1
 		minimum=mini(minimum,sim.creatures.size())
 		peak_memory=maxf(peak_memory,Performance.get_monitor(Performance.MEMORY_STATIC))
@@ -118,5 +123,5 @@ func _initialize() -> void:
 		cognition_restored=restored.restore(saved,sim.creatures,now,sim.decision_tick) and Cog.snapshot_difference(sim.cognition.snapshot(sim.creatures),restored.snapshot(sim.creatures)).is_empty()
 		check(cognition_restored,"expanded cohort exact cognition wire restoration")
 	samples.sort()
-	print("SCALE_WORLD_PRESSURE "+JSON.stringify({"kind":"headless_synthetic_ecosystem","population":n,"limit":Capacity.RELEASE_RESIDENTS,"backend":sim.native_backend,"completedTicks":completed,"requestedTicks":ticks,"p50Us":samples[int((samples.size()-1)*0.5)],"p95Us":samples[int((samples.size()-1)*0.95)],"maxUs":samples[-1],"peakGodotMemoryBytes":peak_memory,"minimumResidents":minimum,"peakReserved":peak_reserved,"births":sim.life.births,"deaths":sim.life.deaths,"finalResidents":sim.creatures.size(),"passed":not failed and completed==ticks,"cognition":{"requested":cognition_required,"enabled":sim.cognition.enabled(),"perceptionEnabled":sim.micro_runtime.enabled,"auditSamples":cognition_checks,"peakRecords":cognition_peak_records,"peakOwners":cognition_peak_owners,"peakRecordsPerResident":cognition_peak_per_owner,"peakOrphanRecords":cognition_peak_orphans,"peakExpiredRecords":cognition_peak_expired,"exactWireRestored":cognition_restored},"releaseCertified":false}))
+	print("SCALE_WORLD_PRESSURE "+JSON.stringify({"kind":"headless_synthetic_ecosystem","population":n,"limit":Capacity.RELEASE_RESIDENTS,"backend":sim.native_backend,"completedTicks":completed,"committedDecisionTicks":sim.decision_tick-opening_tick,"requestedTicks":ticks,"p50Us":samples[int((samples.size()-1)*0.5)],"p95Us":samples[int((samples.size()-1)*0.95)],"maxUs":samples[-1],"peakGodotMemoryBytes":peak_memory,"minimumResidents":minimum,"peakReserved":peak_reserved,"births":sim.life.births,"deaths":sim.life.deaths,"finalResidents":sim.creatures.size(),"passed":not failed and completed==ticks,"cognition":{"requested":cognition_required,"enabled":sim.cognition.enabled(),"perceptionEnabled":sim.micro_runtime.enabled,"auditSamples":cognition_checks,"peakRecords":cognition_peak_records,"peakOwners":cognition_peak_owners,"peakRecordsPerResident":cognition_peak_per_owner,"peakOrphanRecords":cognition_peak_orphans,"peakExpiredRecords":cognition_peak_expired,"exactWireRestored":cognition_restored},"releaseCertified":false}))
 	quit(1 if failed else 0)
