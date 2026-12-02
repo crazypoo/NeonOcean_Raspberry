@@ -221,6 +221,20 @@ static func object_candidate(layout:Dictionary,p:Vector2,heading:Vector2,body:fl
 		return {"position":target,"kind":"object_inspect","featureId":str(feature.id)}
 	return {}
 
+# Check identity and the original stand-off geometry after scene edits.
+# This remains inspection of a fixed feature, not a movable physical object.
+static func inspection_target_valid(layout:Dictionary,feature_id:String,target:Vector2,body:float) -> bool:
+	if feature_id.is_empty() or not target.is_finite() or not is_finite(body) or body<0.0:
+		return false
+	for feature in layout.get("features",[]):
+		if str(feature.id)!=feature_id:
+			continue
+		if feature.kind not in ["rock","shell"]:
+			return false
+		var expected:float=float(feature.footprint)+body+4.0
+		return absf(Vector2(feature.center).distance_to(target)-expected)<=0.1
+	return false
+
 # Bounded habits favour familiar *safe* regions after consolidation, while
 # novelty declines with repeated visits. No habit can override risk fences.
 func exploration_components(uid:String,c:Dictionary,region:int,now:float,cost:float,object_bonus:float=0.0) -> Dictionary:
@@ -362,7 +376,7 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 			if retained_field.is_empty() or float(retained_field.get("oxygenIndex",0.0))<65.0:
 				_plans.erase(uid)
 				return {}
-			if retained.get("kind")=="object_inspect" and not inspection_visibility(sim.micro_runtime.field(sim,p)):
+			if retained.get("kind")=="object_inspect" and (not inspection_visibility(sim.micro_runtime.field(sim,p)) or not inspection_target_valid(sim.micro_runtime.layout,str(retained.get("featureId","")),dest,radius)):
 				interrupt(uid)
 				return {}
 			if p.distance_to(dest)<=5.0:
@@ -372,7 +386,7 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 			if retained.get("kind")=="peer_play":
 				interrupt(uid)
 				return {}
-			return {"position":dest,"kind":retained.get("kind","explore"),"score":retained.score,"components":retained.get("components",{}).duplicate(true),"retained":true}
+			return {"position":dest,"kind":retained.get("kind","explore"),"score":retained.score,"components":retained.get("components",{}).duplicate(true),"featureId":retained.get("featureId",""),"retained":true}
 		_plans.erase(uid)
 	if not decision_due(c,index,tick) or _plans.size()>=MAX_DECISIONS:
 		return {}
@@ -419,13 +433,13 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 		if score>best_score:
 			best_score=score
 			components.merge({"energyCost":energy_cost,"confidence":confidence,"fallbackUtility":0.0,"finalUtility":score})
-			best={"position":point,"kind":candidate.kind,"peer":candidate.get("peer",""),"score":score,"steps":path.steps,"components":components,"retained":false}
+			best={"position":point,"kind":candidate.kind,"peer":candidate.get("peer",""),"featureId":candidate.get("featureId",""),"score":score,"steps":path.steps,"components":components,"retained":false}
 	if best.is_empty():
 		_fallbacks+=1
 		return {}
 	if best.kind=="peer_play":
 		return best
-	_plans[uid]={"position":best.position,"kind":best.kind,"score":best.score,"until":_clock+clampf(p.distance_to(Vector2(best.position))/12.0,1.0,5.0),"steps":best.steps,"components":best.components.duplicate(true)}
+	_plans[uid]={"position":best.position,"kind":best.kind,"featureId":best.get("featureId",""),"score":best.score,"until":_clock+clampf(p.distance_to(Vector2(best.position))/12.0,1.0,5.0),"steps":best.steps,"components":best.components.duplicate(true)}
 	return best
 
 func interrupt(uid:String) -> void:
@@ -442,6 +456,9 @@ func publish_intent(c:Dictionary,selected:Dictionary,opening:Vector2,closing:Vec
 		return false
 	var plan:Dictionary=_plans.get(uid,{})
 	if plan.is_empty() or selected.get("position")!=plan.position or selected.get("kind","explore")!=plan.get("kind","explore") or now>float(plan.until):
+		interrupt(uid)
+		return false
+	if plan.get("kind")=="object_inspect" and (str(plan.get("featureId","")).is_empty() or selected.get("featureId","")!=plan.get("featureId","")):
 		interrupt(uid)
 		return false
 	var dest:Vector2=plan.position
