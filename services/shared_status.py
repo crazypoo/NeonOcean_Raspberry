@@ -1,0 +1,76 @@
+"""Same-user IPC; network peers cannot write this file. No raw tokens in phone status."""
+import json
+import os
+import stat
+import tempfile
+import time
+from pathlib import Path
+from . import shared_contract as w, shared_projection as projection
+from .neonpack import strict_json
+
+NAME="shared-observation-v1.json"
+MAX_BYTES=32768
+TTL=6
+
+def private_root(root):
+    root=Path(root)
+    st=root.lstat()
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077: raise ValueError("shared private runtime")
+    return root
+
+def publish(root,scope,status,now=None):
+    root=private_root(root)
+    if not isinstance(scope,dict) or set(scope)!={"worldId","worldEpoch"}: raise ValueError("shared scope")
+    value={"version":1,"scope":scope,"publishedAt":time.time() if now is None else now,"status":status}
+    raw=json.dumps(value,separators=(",",":"),allow_nan=False).encode()
+    if len(raw)>MAX_BYTES: raise ValueError("shared IPC budget")
+    fd,tmp=tempfile.mkstemp(prefix=".shared-",dir=root)
+    try:
+        with os.fdopen(fd,"wb") as f: f.write(raw)
+        os.replace(tmp,root/NAME)
+    finally:
+        if os.path.exists(tmp): os.unlink(tmp)
+
+def remove(root):
+    try: (private_root(root)/NAME).unlink(missing_ok=True)
+    except (OSError,ValueError): pass
+
+def load(root,scope,now=None):
+    now=time.time() if now is None else now
+    root=private_root(root)
+    fd=os.open(root/NAME,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(fd,"rb") as f:
+        st=os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077 or st.st_size>MAX_BYTES: raise ValueError("shared IPC file")
+        raw=f.read(MAX_BYTES+1)
+    if len(raw)>MAX_BYTES: raise ValueError("shared IPC budget")
+    value=strict_json(raw)
+    if not isinstance(value,dict) or set(value)!={"version","scope","publishedAt","status"} or type(value["version"]) is not int or value["version"]!=1 or value["scope"]!=scope or not projection.number(value["publishedAt"],now-TTL,now):
+        raise ValueError("shared IPC scope/freshness")
+    return value["status"]
+
+def summary(status):
+    if not isinstance(status,dict) or status.get("ecologyWrites") is not False: raise ValueError("shared status")
+    count=status.get("members")
+    if type(count) is not int or not 0<=count<=w.MAX_PEERS: raise ValueError("shared member count")
+    frames=status.get("projections",[])
+    regions=status.get("topology",{}).get("regions",[])
+    if not isinstance(frames,list) or len(frames)>count or not isinstance(regions,list) or len(regions)>w.MAX_PEERS+1: raise ValueError("shared status size")
+    rows=[];seen=set()
+    for entry in frames:
+        peer=entry["peer"];creatures=entry["rows"]
+        region=next((r for r in regions if r["peer"]==peer),None)
+        if not w.hex64(peer) or peer in seen or not isinstance(creatures,list) or len(creatures)>projection.PER_PEER or not region or not w.hex64(region["id"]) or type(region["compatible"]) is not bool:
+            raise ValueError("shared status member")
+        seen.add(peer)
+        rows.append({"region":region["id"],"compatible":region["compatible"],"visitors":len(creatures)})
+    total=sum(row["visitors"] for row in rows)
+    if total>w.MAX_VISITORS: raise ValueError("shared status capacity")
+    return {"available":True,"version":1,"state":"observation_only" if count else "independent",
+            "members":count,"visitors":total,"visitorLimit":w.MAX_VISITORS,"regions":rows,
+            "ecologyWrites":False}
+
+def query(root,scope,now=None):
+    try: return summary(load(root,scope,now))
+    except (OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError):
+        return {"available":False,"version":1,"ecologyWrites":False}
