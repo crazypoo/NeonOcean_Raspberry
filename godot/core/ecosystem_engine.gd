@@ -744,7 +744,7 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 				if members.size()>1:
 					sim.cognition.record(member,"team",member.pos,sim.cognition.clock_for(sim),sim.decision_tick)
 					if sim.cognition.supports_team(sim,predator) and member.uuid!=predator.uuid:
-						social.observe(predator,member,"cooperate",clock)
+						social.observe_committed_cooperation(predator,member,clock)
 		# Others cannot attack this same target until next step.
 		for other_id in hunt_targets.keys():
 			if hunt_targets[other_id]==prey.uuid:
