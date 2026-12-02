@@ -260,7 +260,10 @@ static func capture(sim,scenes) -> Dictionary:
 				for x in range(8):
 					weights.append(float(checkpoint.waterSpatial[i*8+x]))
 				regional_state.waterColumn[i].horizontalWeights=weights
-	return {"cognition":sim.cognition.wire_snapshot(sim.creatures,sim.cognition.clock_for(sim)),"regionalEnvironment":regional_state,"bootstrap":sim.bootstrap_config.duplicate(true),"schemaVersion":1,"lifeProfileVersion":Life.PROFILE_VERSION,"archiveCandidates":archive_candidates(sim),"balance":balance_state,"foodWeb":{},"foodWebRevision":sim.ecology.FoodWeb.REVISION,"world":world,"life":life,"ecology":ecology_state,"territory":territory_state,"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(graph.get("social",sim.ecology.social.relations))},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
+	var snapshot:Dictionary={"cognition":sim.cognition.wire_snapshot(sim.creatures,sim.cognition.clock_for(sim)),"regionalEnvironment":regional_state,"bootstrap":sim.bootstrap_config.duplicate(true),"schemaVersion":1,"lifeProfileVersion":Life.PROFILE_VERSION,"archiveCandidates":archive_candidates(sim),"balance":balance_state,"foodWeb":{},"foodWebRevision":sim.ecology.FoodWeb.REVISION,"world":world,"life":life,"ecology":ecology_state,"territory":territory_state,"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(graph.get("social",sim.ecology.social.relations))},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
+	if sim.ecology.AdaptationExperiment.enabled():
+		snapshot["adaptation"]=sim.ecology.adaptation_experiment.wire_snapshot(sim.creatures,sim.bundled_region_specs)
+	return snapshot
 
 static func has_fields(data: Dictionary,fields: Array) -> bool:
 	for field in fields:
@@ -783,6 +786,9 @@ static func restore_in_place(sim,data: Dictionary,diagnostic:Dictionary={}) -> b
 	sim.ecology.guard_targets.clear()
 	if not sim.cognition.restore(data.get("cognition"),sim.creatures,sim.cognition.clock_for(sim),sim.decision_tick):
 		diagnostic["reason"]="cognition_57"
+		return false
+	if not sim.ecology.adaptation_experiment.restore(data.get("adaptation"),sim.creatures,sim.bundled_region_specs):
+		diagnostic["reason"]="adaptation_owner_or_schema"
 		return false
 	sim.world_ready=true
 	return true

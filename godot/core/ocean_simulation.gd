@@ -1144,6 +1144,7 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 		remove_native_vitals(str(uid))
 		creatures.erase(selected)
 		cognition.forget_resident(str(uid))
+		ecology.adaptation_experiment.forget_resident(str(uid))
 		micro_runtime.objects.release(str(uid),decision_tick)
 		ecology.hunt_cooldown.erase(uid)
 		ecology.hunt_targets.erase(uid)
@@ -1472,6 +1473,7 @@ func tick(dt: float = STEP) -> void:
 	integration_us=0
 	food_query_us=0
 	pursuit_us=0
+	var adaptation_motion:bool=ecology.AdaptationExperiment.motion_enabled() and life.mode=="natural" and ecology.environment_enabled
 	for index in range(creatures.size()):
 		var c: Dictionary = creatures[index]
 		var p: Vector2 = positions[index]
@@ -1754,6 +1756,8 @@ func tick(dt: float = STEP) -> void:
 			cognition.interrupt(str(c.uuid))
 			cognitive_goal={}
 			cognitive_role={}
+		if adaptation_motion and not anchored and not offscreen and not suppress_cognition and cognitive_goal.is_empty() and cognitive_role.is_empty() and cached_goal.is_empty():
+			desired*=ecology.adaptation_experiment.cruise_factor(c)
 		if c.action in ["cruise","anchored","courtship","territory","challenge","scavenge","guard","follow"]:
 			desired *= Life.motion_factor(c)
 		behavior_us+=Time.get_ticks_usec()-behavior_started

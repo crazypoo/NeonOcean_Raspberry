@@ -17,7 +17,7 @@ from .neonpack import canonical, strict_json, atomic_json
 from .life_contract import validate_life_extensions, validate_life_summary
 
 from . import capacity_contract as capacity
-from . import background_events, snapshot_delta, cognition_contract
+from . import background_events, snapshot_delta, cognition_contract, adaptation_contract
 
 SCHEMA=2
 MAX_BYTES=16*1024*1024
@@ -106,6 +106,7 @@ def validate(data):
             raise ValueError("invalid "+key)
     validate_full_world(w,l,e,t)
     cognition_contract.validate(data.get("cognition"),w,e)
+    adaptation_contract.validate(data.get("adaptation"),w)
     if "commitJournal" in data:
         journal=data["commitJournal"]
         if not isinstance(journal,dict) or not isinstance(journal.get("session"),str) or not 1<=len(journal["session"])<=128 or type(journal.get("revision")) is not int or not 0<=journal["revision"]<2**63:

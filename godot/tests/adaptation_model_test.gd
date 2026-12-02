@@ -3,6 +3,8 @@ const Model=preload("res://core/adaptation_model.gd")
 const Balance=preload("res://core/ecobalance.gd")
 const Sim=preload("res://core/ocean_simulation.gd")
 const Experiment=preload("res://core/adaptation_experiment.gd")
+const Snapshot=preload("res://core/world_snapshot.gd")
+const Scenes=preload("res://core/scene_engine.gd")
 var failed:bool=false
 func check(ok:bool,label:String) -> void:
 	if not ok:
@@ -22,7 +24,7 @@ func shadow_case() -> void:
 	var row:Dictionary=owner.summary("pilot")
 	check(is_equal_approx(float(row.saltCandidate),0.5) and row.oxygenCandidate==0.0,"salinity shadow formation")
 	check(row.avoidanceCandidate>0.0 and row.foragingCandidate>0.0 and row.pressureLoad>0.0 and row.nutritionLoad>0.0,"read-only behavior and pressure inputs")
-	check(c==original and not row.effectApplied and not row.persistent,"shadow never mutates resident")
+	check(c==original and not row.effectApplied and row.persistent,"shadow never mutates resident")
 	row.saltCandidate=0.0
 	check(owner.summary("pilot").saltCandidate>0.0,"detached projection")
 	for i in range(8640):
@@ -46,8 +48,61 @@ func shadow_case() -> void:
 	check(owner.size()==0,"default-off shadow gate")
 	OS.set_environment("NEONOCEAN_ADAPTATION_EXPERIMENT",previous)
 
+func snapshot_case() -> void:
+	var old:String=OS.get_environment("NEONOCEAN_ADAPTATION_EXPERIMENT")
+	var old_motion:String=OS.get_environment("NEONOCEAN_ADAPTATION_MOTION")
+	OS.set_environment("NEONOCEAN_ADAPTATION_EXPERIMENT","1")
+	OS.set_environment("NEONOCEAN_ADAPTATION_MOTION","0")
+	var sim=Sim.new()
+	check(sim.setup(42,false),"real experiment world setup")
+	var scenes=Scenes.new()
+	scenes.start(sim)
+	sim.world_ready=true
+	sim.life.set_mode("natural")
+	var spec:Dictionary=sim.bundled_region_specs["clownfish"]
+	var c:Dictionary=sim._register_individual(spec,Vector2(500,300),1.0)
+	if c.is_empty():
+		check(false,"real pilot registration")
+		return
+	sim.ecology.update_water(sim)
+	var owner=sim.ecology.adaptation_experiment
+	check(owner.size()==1,"actual water update created owner")
+	var opening:Dictionary=owner.wire_snapshot(sim.creatures,sim.bundled_region_specs)
+	var data:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(sim,scenes),"",true,true))
+	check(data.get("adaptation")==opening and not opening.rows.is_empty(),"actual snapshot carries exact scores")
+	var restored=Sim.new()
+	check(restored.setup(42,false),"restore setup")
+	check(Snapshot.restore(restored,data),"actual candidate restores adaptation")
+	check(restored.ecology.adaptation_experiment.wire_snapshot(restored.creatures,restored.bundled_region_specs)==opening,"exact binary64 restore")
+	var bad:Dictionary=data.duplicate(true)
+	bad.adaptation.rows["orphan"]=bad.adaptation.rows[c.uuid].duplicate(true)
+	check(not Snapshot.restore(restored,bad),"orphan owner rejected")
+	check(restored.ecology.adaptation_experiment.wire_snapshot(restored.creatures,restored.bundled_region_specs)==opening,"invalid candidate never overwrites active owner")
+	var legacy:Dictionary=data.duplicate(true)
+	legacy.erase("adaptation")
+	check(Snapshot.restore(restored,legacy) and restored.ecology.adaptation_experiment.size()==0,"legacy save starts empty")
+	var example:Dictionary={"uuid":"motion","spec":{"id":"clownfish","shape":"fish"},"stage":"adult","health":90.0,"satiety":85.0,"energy":80.0,"stress":20.0,"action":"cruise"}
+	var model=Experiment.new()
+	for i in range(60):
+		model.begin()
+		model.observe(example,true,"free","natural",32,42,80,90,[22,31],[30,40],40,0,0,10)
+		model.finish()
+	check(model.cruise_factor(example)==1.0,"motion separate default-off gate")
+	OS.set_environment("NEONOCEAN_ADAPTATION_MOTION","1")
+	check(model.cruise_factor(example)<1.0 and model.cruise_factor(example)>=0.92,"bounded discretionary throttle")
+	example.action="escape"
+	check(model.cruise_factor(example)==1.0,"escape priority")
+	example.action="cruise"
+	example.environment_risk=true
+	check(model.cruise_factor(example)==1.0,"environment risk priority")
+	OS.set_environment("NEONOCEAN_ADAPTATION_EXPERIMENT","0")
+	check(Snapshot.restore(restored,data) and restored.ecology.adaptation_experiment.size()==0,"disabled restore cannot activate")
+	OS.set_environment("NEONOCEAN_ADAPTATION_EXPERIMENT",old)
+	OS.set_environment("NEONOCEAN_ADAPTATION_MOTION",old_motion)
+
 func _initialize() -> void:
 	shadow_case()
+	snapshot_case()
 	var adult:float=Model.capacity("adult","fish")
 	check(adult==1.0 and Model.capacity("juvenile","fish")==0.5 and Model.capacity("elder","coral")==0.3,"age and taxon limits")
 	check(is_equal_approx(Model.limit(22.0,31.0,adult),0.9),"range-based cap")

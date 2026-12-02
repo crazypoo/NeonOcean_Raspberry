@@ -18,6 +18,31 @@ class WorldTests(unittest.TestCase):
         self.root=Path(self.tmp.name)
         self.store=WorldStore(self.root)
         self.addCleanup(self.store.close)
+    def test_adaptation_wire_validation_and_atomic_rejection(self):
+        import copy, struct
+        from services.adaptation_contract import SCORES, detach_migrant
+        data=sample()
+        data["adaptation"]={"version":1,"rows":{UID:{key:struct.pack("<d",0.12345678901234567).hex() for key in SCORES}}}
+        head=self.store.save(data)
+        self.assertEqual(self.store.load()["data"]["adaptation"],data["adaptation"])
+        for edit in ("orphan","bad_score","missing","unsupported","nonpilot"):
+            bad=copy.deepcopy(data)
+            if edit=="orphan": bad["adaptation"]["rows"]["other"]=bad["adaptation"]["rows"].pop(UID)
+            elif edit=="bad_score": bad["adaptation"]["rows"][UID]["pressureLoad"]="ffffffffffffffff"
+            elif edit=="missing": del bad["adaptation"]["rows"][UID]["pressureLoad"]
+            elif edit=="unsupported": bad["adaptation"]["version"]=2
+            else: bad["world"]["creatures"][0]["spec"]["id"]="orca"
+            with self.subTest(edit=edit):
+                with self.assertRaises(ValueError): self.store.save(bad)
+                self.assertEqual(self.store.load()["headSnapshotId"],head)
+        source=copy.deepcopy(data)
+        destination=sample()
+        detach_migrant(source,destination,UID)
+        self.assertEqual(source["adaptation"]["rows"],{})
+        self.assertNotIn("adaptation",destination)
+        self.store.save(sample())
+        self.assertNotIn("adaptation",self.store.load()["data"])
+
     def test_cognition_wire_validation_and_atomic_rejection(self):
         import copy, struct
         def f64(value): return struct.pack("<d",value).hex()

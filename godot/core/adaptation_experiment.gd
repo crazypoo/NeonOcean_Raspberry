@@ -1,9 +1,11 @@
 extends RefCounted
-## Per-world transient shadow owner; never changes resident physiology,
+## Per-world experimental shadow owner; never changes resident physiology,
 ## canonical habitat admission, cognition memory, genome, RNG or resources.
 ## Reconstructed each water update from the actual local resident roster.
 const Model=preload("res://core/adaptation_model.gd")
 const Regions=preload("res://core/region_index.gd")
+const Cog=preload("res://core/cognition_runtime.gd")
+const SCORE_KEYS:Array[String]=["saltCandidate","oxygenCandidate","pressureLoad","nutritionLoad","avoidanceCandidate","foragingCandidate","localDanger","localFood"]
 const VERSION:int=1
 const MAX_ROWS:int=1000
 const PILOT_IDS:Array[String]=["clownfish","neon_fish","seahorse"]
@@ -65,4 +67,68 @@ func observe(c:Dictionary,canonical:bool,policy:String,mode:String,temperature:f
 	var risk:float=clampf(danger,0.0,1.0)
 	var avoidance:float=toward(float(previous.get("avoidanceCandidate",0.0)),risk,3600.0,dt)
 	var foraging:float=toward(float(previous.get("foragingCandidate",0.0)),clampf(food,0.0,1.0)*hunger,3600.0,dt)
-	_next[uid]={"version":VERSION,"saltCandidate":salt_candidate,"oxygenCandidate":oxygen_candidate,"pressureLoad":load,"nutritionLoad":hunger_load,"avoidanceCandidate":avoidance,"foragingCandidate":foraging,"localDanger":risk,"localFood":clampf(food,0.0,1.0),"effectApplied":false,"persistent":false,"evidence":"game_approximation"}
+	_next[uid]={"version":VERSION,"saltCandidate":salt_candidate,"oxygenCandidate":oxygen_candidate,"pressureLoad":load,"nutritionLoad":hunger_load,"avoidanceCandidate":avoidance,"foragingCandidate":foraging,"localDanger":risk,"localFood":clampf(food,0.0,1.0),"effectApplied":false,"persistent":true,"evidence":"game_approximation"}
+
+func forget_resident(uid:String) -> void:
+	_rows.erase(uid)
+	_next.erase(uid)
+
+# Exact binary64 scores in a detached optional snapshot section. No saved
+# activation flag, no ability to turn on physiology or motion by importing data.
+func wire_snapshot(creatures:Array,canonical:Dictionary) -> Dictionary:
+	var rows:Dictionary={}
+	for c in creatures:
+		var uid:String=str(c.uuid)
+		if not _rows.has(uid) or c.spec.id not in PILOT_IDS or canonical.get(c.spec.id,{})!=c.spec or float(c.health)<=0.0:
+			continue
+		var wire:Dictionary={}
+		for key in SCORE_KEYS:
+			wire[key]=Cog.encode_f64(float(_rows[uid][key]))
+		rows[uid]=wire
+	return {"version":VERSION,"rows":rows}
+
+func restore(raw:Variant,creatures:Array,canonical:Dictionary) -> bool:
+	var decoded:Dictionary={}
+	if raw!=null:
+		if not raw is Dictionary or raw.size()!=2 or not Model.finite_number(raw.get("version")) or raw.version!=VERSION or not raw.get("rows") is Dictionary or raw.rows.size()>MAX_ROWS:
+			return false
+		var live:Dictionary={}
+		for c in creatures:
+			if c.spec.id in PILOT_IDS and canonical.get(c.spec.id,{})==c.spec and float(c.health)>0.0:
+				live[str(c.uuid)]=true
+		for uid in raw.rows:
+			if not uid is String or uid.is_empty() or uid.length()>128 or not live.has(uid):
+				return false
+			var wire:Variant=raw.rows[uid]
+			if not wire is Dictionary or wire.size()!=SCORE_KEYS.size():
+				return false
+			var row:Dictionary={"version":VERSION,"effectApplied":false,"persistent":true,"evidence":"game_approximation"}
+			for key in SCORE_KEYS:
+				var score:Variant=Cog.decode_f64(wire.get(key))
+				if not Model.finite_number(score) or float(score)<0.0 or float(score)>1.0:
+					return false
+				row[key]=float(score)
+			decoded[uid]=row
+	clear()
+	# A disabled process validates all input but does not activate it.
+	if enabled():
+		_rows=decoded
+	return true
+
+static func motion_enabled() -> bool:
+	return enabled() and OS.get_environment("NEONOCEAN_ADAPTATION_MOTION")=="1"
+
+# Only an optional modest throttle of discretionary cruise, never a new
+# goal or tolerance. Caller excludes survival/feeding/micro/cognition routes.
+func cruise_factor(c:Dictionary) -> float:
+	if not motion_enabled() or c.get("action")!="cruise" or bool(c.get("resting",false)) or bool(c.get("environment_risk",false)) or bool(c.get("air_risk",false)):
+		return 1.0
+	for key in ["health","satiety","energy","stress"]:
+		if not Model.finite_number(c.get(key)):
+			return 1.0
+	if float(c.health)<75.0 or float(c.satiety)<70.0 or float(c.energy)<60.0 or float(c.stress)>40.0:
+		return 1.0
+	var row:Dictionary=_rows.get(str(c.get("uuid","")),{})
+	if row.is_empty() or float(row.localDanger)>0.1:
+		return 1.0
+	return 1.0-0.08*clampf(float(row.pressureLoad),0.0,1.0)

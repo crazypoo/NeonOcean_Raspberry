@@ -12,7 +12,7 @@ Baseline cab34fb. Scope is the agreed 001–080; 081–100 not counted. V=execut
 | ADAPTATION-006 | 有界参数和非有限输入处理 | V |
 | ADAPTATION-007 | 物种适用范围与自定义资源隔离 | V |
 | ADAPTATION-008 | 独立版本及接口 | I |
-| ADAPTATION-009 | 存档与协议迁移设计 | P |
+| ADAPTATION-009 | 存档与协议迁移设计 | I |
 | ADAPTATION-010 | 科学资料与独立审核 | P |
 | ADAPTATION-011 | 温度目标算法 | V |
 | ADAPTATION-012 | 热驯化形成和衰减 | V |
@@ -24,16 +24,16 @@ Baseline cab34fb. Scope is the agreed 001–080; 081–100 not counted. V=execut
 | ADAPTATION-018 | 盐度生理驯化 | P |
 | ADAPTATION-019 | 低氧生理驯化 | P |
 | ADAPTATION-020 | 实际生理/Native一致性验收 | P |
-| ADAPTATION-021 | 行为可塑性状态 | P |
+| ADAPTATION-021 | 行为可塑性状态 | I |
 | ADAPTATION-022 | 现有认知经验只读接口 | I |
 | ADAPTATION-023 | 危险区域回避适应 | P |
 | ADAPTATION-024 | 觅食策略可塑性 | P |
-| ADAPTATION-025 | 活动节律变化 | O |
+| ADAPTATION-025 | 活动节律变化 | P |
 | ADAPTATION-026 | 社交与探索调整 | O |
-| ADAPTATION-027 | 行为适应成本 | O |
-| ADAPTATION-028 | 恢复及遗忘 | P |
+| ADAPTATION-027 | 行为适应成本 | P |
+| ADAPTATION-028 | 恢复及遗忘 | I |
 | ADAPTATION-029 | 决策优先级与预算 | P |
-| ADAPTATION-030 | 真实运动场景验收 | O |
+| ADAPTATION-030 | 真实运动场景验收 | P |
 | ADAPTATION-031 | 食物可用性暴露 | O |
 | ADAPTATION-032 | 营养需求与摄入 | O |
 | ADAPTATION-033 | 食谱切换许可 | O |
@@ -42,51 +42,53 @@ Baseline cab34fb. Scope is the agreed 001–080; 081–100 not counted. V=execut
 | ADAPTATION-036 | 储能分配 | O |
 | ADAPTATION-037 | 觅食成本 | O |
 | ADAPTATION-038 | 食物网权威约束 | O |
-| ADAPTATION-039 | 长期营养恢复 | O |
+| ADAPTATION-039 | 长期营养恢复 | P |
 | ADAPTATION-040 | 资源守恒验收 | O |
 | ADAPTATION-041 | 压力负荷模型 | I |
-| ADAPTATION-042 | 适应形成成本 | O |
+| ADAPTATION-042 | 适应形成成本 | P |
 | ADAPTATION-043 | 恢复窗口 | P |
 | ADAPTATION-044 | 持续应激与急性应激 | P |
 | ADAPTATION-045 | 多压力协同 | P |
 | ADAPTATION-046 | 年龄阶段差异 | P |
-| ADAPTATION-047 | 健康事件来源 | O |
+| ADAPTATION-047 | 健康事件来源 | P |
 | ADAPTATION-048 | 极端风险与死亡边界 | P |
-| ADAPTATION-049 | 宠物/自然模式边界 | P |
-| ADAPTATION-050 | 长期压力验收 | O |
+| ADAPTATION-049 | 宠物/自然模式边界 | I |
+| ADAPTATION-050 | 长期压力验收 | P |
 | ADAPTATION-051 | 基因型与表现型接口 | P |
 | ADAPTATION-052 | 现有遗传字段审计 | P |
-| ADAPTATION-053 | 表型修饰有界模型 | P |
+| ADAPTATION-053 | 表型修饰有界模型 | I |
 | ADAPTATION-054 | 环境诱导表型 | P |
-| ADAPTATION-055 | 可逆表型恢复 | P |
-| ADAPTATION-056 | 非遗传状态隔离 | P |
+| ADAPTATION-055 | 可逆表型恢复 | I |
+| ADAPTATION-056 | 非遗传状态隔离 | I |
 | ADAPTATION-057 | 基因型不变检查 | P |
-| ADAPTATION-058 | 兼容旧存档 | P |
+| ADAPTATION-058 | 兼容旧存档 | I |
 | ADAPTATION-059 | Native状态所有权 | O |
-| ADAPTATION-060 | 表现型回归 | O |
+| ADAPTATION-060 | 表现型回归 | P |
 | ADAPTATION-061 | 遗传变异接口 | O |
 | ADAPTATION-062 | 出生事务原子性 | O |
 | ADAPTATION-063 | 父母基因来源 | O |
 | ADAPTATION-064 | 突变与随机数 | O |
 | ADAPTATION-065 | 遗传性状范围 | O |
 | ADAPTATION-066 | 家系身份与谱系 | O |
-| ADAPTATION-067 | 适应状态不随出生复制 | P |
+| ADAPTATION-067 | 适应状态不随出生复制 | I |
 | ADAPTATION-068 | 繁殖与资源约束 | O |
-| ADAPTATION-069 | 跨代恢复与OTA | O |
+| ADAPTATION-069 | 跨代恢复与OTA | P |
 | ADAPTATION-070 | 真实出生死亡双架构验收 | O |
 | ADAPTATION-071 | 种群性状分布 | O |
 | ADAPTATION-072 | 差异生存统计 | O |
 | ADAPTATION-073 | 差异繁殖统计 | O |
 | ADAPTATION-074 | 自然选择模型 | O |
 | ADAPTATION-075 | 遗传漂变 | O |
-| ADAPTATION-076 | 迁移与基因流 | O |
+| ADAPTATION-076 | 迁移与基因流 | P |
 | ADAPTATION-077 | 生态承载与生态位约束 | O |
 | ADAPTATION-078 | 多代对照实验 | O |
 | ADAPTATION-079 | 多代生态守恒与科学审核 | O |
 | ADAPTATION-080 | 正式激活及实机验收 | O |
 
-Totals: 9 V, 8 I, 26 P, 37 O; weighted index 37.5%.
+Totals: 9 V, 17 I, 27 P, 27 O; weighted index 49.375%.
 
 Batch 01: pure model extracts the existing thermal policy and reuses ecology's only offset writer and existing Vital/Health costs, finite guards and known-policy fence; strict/custom no tolerance extension, no new persistent state, no per-frame traversal or RNG. Detached salinity/oxygen deficit diagnostic does not change tolerance or health. GDScript targeted fixtures authored, reference and Native CI steps inserted ahead of broad failing regressions. Native test uses existing script-side thermal owner, not a new native physiology field. No new activation switch needed for existing thermal policy; all new salinity/oxygen physiology, behavior changes, genetic modifications and selection remain inactive/unimplemented. No actual new test execution at commit time. Current lifecycle birth/death and regional regressions block cross-generation activation. Existing numerical parameters are gameplay approximations, not empirical species values. 009 partial because no new schema; 010 partial scope statement only; 020 partial reference fixture only; 045 partial existing thermal safety; 051/052/057 partial existing genotype audit and controlled no-write check.
 
 Batch 02: Godot 4.3 parse and ADAPTATION foundation/thermal steps success at 9dcfbce (46843565558); Python 344 tests, 343 pass/1 skip (46843565669). Mark focused thermal/diagnostic tests V; full native and regional life acceptance pending. Implement default-off transient per-world shadow experiment at existing 10-second ecology water boundary, conservative three built-in pilot IDs, exact canonical spec, natural-only, bounded roster, no resident writes, no mutation/selection/feeding/health effect, no new persistence schema. Normalized salt and mild oxygen candidate formation/decay, local cognition danger/food read-only, pressure and nutritional load, detached summaries, cleanup on mode disable/reset/roster update. No actual tolerance or movement changes; 018/019 and behavior stages partial, 022 and 041 implemented (only read-only interface/pressure index, not empirical). Added controlled shadow tests; moved Native adaptation test ahead of expanded rebuild to avoid unrelated gate. New tests not yet executed. Experimental shadow intentionally resets on restart/world adoption and must not be presented as durable physiology. Native birth/death and regional food-web failures still block evolution. Overall 37.5%.
+
+Batch 03: Batch 02 Godot parse and foundation/thermal/controlled shadow step passed at f1c07fc (46844073876); both Native architecture adaptation steps success (46844073815), full jobs still running when checked. Python 343 pass/1 skip (46844073801). Added optional exact binary64 version-1 adaptation snapshot envelope through actual WorldSnapshot capture/restore and Python WorldStore validation; legacy missing section valid, disabled restore validates then discards, invalid owner/field rejects candidate. World-local candidate rows removed on death/removal and atomic migration, never inherited by children or transferred between worlds. Separate default-off NEONOCEAN_ADAPTATION_MOTION flag permits only bounded 0–8% discretionary cruise throttle after survival/goal exclusions; no salinity/oxygen tolerance, actual energy accounting, feeding, genetic or reproductive changes. Real water-update/renderer snapshot, invalid candidate/legacy, disabled and motion-factor fixtures, real SQLite save rejection/migration helper tests authored, not yet executed. No full runtime motion A/B, independent scientific review, Native state ownership, real migration/OTA rollback qualification or Pi tests yet. New optional schema must not be interpreted as permission to activate; older software can lose these optional experimental rows. 018/019 remain partial, actual acclimation effects inactive; evolution remains blocked by lifecycle and regional failures. Overall 49.375% weighted engineering estimate.
