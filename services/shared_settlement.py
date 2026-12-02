@@ -132,3 +132,31 @@ def append(root,key,body,proof,pins,head,head_digest):
         put_once(root,f"record-{len(rows)+1:08d}.json",envelope)
         return record
     finally: os.close(lockfd)
+
+
+def checkpoint_transcript(body):
+    return b"NeonOcean-SHARED-LEDGER-CHECKPOINT-V1\n"+hashlib.sha256(tx.canonical(body)).hexdigest().encode("ascii")
+
+def checkpoint(root,key,pins):
+    """Export a signed tip for retention outside this ledger's rollback domain."""
+    owner=wire.identity(keys.public_key(key))
+    rows,tip=read_chain(Path(root),owner,pins)
+    body={"version":1,"owner":owner,"sequence":len(rows),"tip":tip}
+    return {"body":body,"signature":keys.sign(key,checkpoint_transcript(body)).hex()}
+
+def verify_checkpoint(root,owner,pins,witness):
+    """Prove a retained signed prefix still exists; no restart authority."""
+    if not isinstance(witness,dict) or set(witness)!={"body","signature"}:
+        raise ValueError("shared settlement checkpoint")
+    body=witness["body"];signature=witness["signature"]
+    if not isinstance(body,dict) or set(body)!={"version","owner","sequence","tip"} or type(body["version"]) is not int or body["version"]!=1 or body["owner"]!=owner or type(body["sequence"]) is not int or not 0<=body["sequence"]<=MAX_RECORDS or not wire.hex64(body["tip"]):
+        raise ValueError("shared settlement checkpoint body")
+    pub=pins.get(owner)
+    if not isinstance(pub,bytes) or wire.identity(pub)!=owner or not isinstance(signature,str) or not tx.HEX128.fullmatch(signature) or not keys.verify(pub,checkpoint_transcript(body),bytes.fromhex(signature)):
+        raise ValueError("shared settlement checkpoint signature")
+    root=Path(root);rows,tip=read_chain(root,owner,pins)
+    sequence=body["sequence"]
+    if len(rows)<sequence: raise ValueError("shared settlement truncated ledger")
+    prefix="0"*64 if sequence==0 else hashlib.sha256(tx.canonical(private_read(root/f"record-{sequence:08d}.json"))).hexdigest()
+    if prefix!=body["tip"]: raise ValueError("shared settlement checkpoint fork")
+    return {"retainedSequence":sequence,"currentSequence":len(rows),"currentTip":tip,"resumeAllowed":False}
