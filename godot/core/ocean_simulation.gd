@@ -1713,8 +1713,9 @@ func tick(dt: float = STEP) -> void:
 			# A retained inspection may continue over ordinary benthic drift,
 			# but never over a shelter, feeding, detour or retained route.
 			var inspect_override:bool=micro_goal.get("kind","")=="local_benthic" and cognition.retains_inspection(str(c.uuid))
-			if micro_goal.is_empty() or inspect_override:
-				cognitive_goal=cognition.goal(self,c,index,decision_tick)
+			var social_override:bool=micro_goal.get("kind","")=="local_migration" and cognition.social_migration_window(c,index,decision_tick)
+			if micro_goal.is_empty() or inspect_override or social_override:
+				cognitive_goal=cognition.goal(self,c,index,decision_tick,social_override)
 			if not cognitive_goal.is_empty():
 				desired=(Vector2(cognitive_goal.position)-p).limit_length(speed*0.6)
 			elif not micro_goal.is_empty():
