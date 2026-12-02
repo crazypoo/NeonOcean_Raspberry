@@ -135,6 +135,53 @@ class Journal:
             if decision=="commit" and old[3] is None: raise ValueError("shared missing target prepare receipt")
             self.db.execute("UPDATE intents SET decision=?,decision_proof=? WHERE id=?",(decision,signature,txid))
             return decision
+    def evidence(self,txid):
+        """Return authenticated phase evidence for an existing intent only."""
+        if not wire.hex64(txid): raise ValueError("shared transaction ID")
+        row=self._row(txid)
+        if row is None: return None
+        value=intent(json.loads(row[1]))
+        if value["id"]!=txid or digest(value)!=row[0] or self.local not in (value["source"],value["target"]):
+            raise ValueError("shared evidence identity")
+        verify(value,"prepare",row[2],self.pins)
+        if row[3] is not None: verify(value,"prepared",row[3],self.pins)
+        if row[4] is not None:
+            if row[4]=="commit" and row[3] is None: raise ValueError("shared missing receipt")
+            verify(value,row[4],row[5],self.pins)
+        elif row[5] is not None: raise ValueError("shared orphan decision proof")
+        return {"intent":value,"prepare":row[2],"prepared":row[3],"decision":row[4],"decisionProof":row[5]}
+
+    def reconcile(self,peer,packet):
+        """Merge only signed evidence for an already-known intent.
+        Never create a reservation, infer a decision, or apply ecology."""
+        if not isinstance(packet,dict) or set(packet)!={"intent","prepare","prepared","decision","decisionProof"}:
+            raise ValueError("shared recovery envelope")
+        value=intent(packet["intent"])
+        if self.local not in (value["source"],value["target"]) or peer==self.local or peer not in (value["source"],value["target"]):
+            raise ValueError("shared recovery peer")
+        verify(value,"prepare",packet["prepare"],self.pins)
+        receipt=packet["prepared"];decision=packet["decision"];proof=packet["decisionProof"]
+        if receipt is not None: verify(value,"prepared",receipt,self.pins)
+        if decision is not None:
+            if decision not in DECISIONS or (decision=="commit" and receipt is None): raise ValueError("shared recovery decision")
+            verify(value,decision,proof,self.pins)
+        elif proof is not None: raise ValueError("shared recovery orphan proof")
+        with self.atomic():
+            row=self._row(value["id"])
+            if row is None or row[0]!=digest(value) or row[2]!=packet["prepare"]:
+                raise ValueError("shared recovery unknown or conflicting intent")
+            if row[3] is not None and receipt is not None and row[3]!=receipt: raise ValueError("shared recovery receipt conflict")
+            if row[4] is not None and decision is not None and (row[4]!=decision or row[5]!=proof):
+                raise ValueError("shared recovery terminal conflict")
+            # Never advance an aborted record back to prepared.
+            if row[4]=="abort" and row[3] is None and receipt is not None: raise ValueError("shared recovery aborted intent")
+            combined_receipt=row[3] or receipt
+            combined_decision=row[4] or decision
+            combined_proof=row[5] or proof
+            self.db.execute("UPDATE intents SET prepared=?,decision=?,decision_proof=? WHERE id=?",
+                            (combined_receipt,combined_decision,combined_proof,value["id"]))
+            return {"state":combined_decision or ("prepared" if combined_receipt else "prepare"),"applied":False}
+
     def unresolved(self):
         # COMMIT is never reported as applied. Only a signed abort resolves
         # this journal's reserved intent, not an engine reservation.
