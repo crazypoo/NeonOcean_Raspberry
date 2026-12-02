@@ -114,7 +114,12 @@ func _initialize() -> void:
 		var restored=Sim.new()
 		check(restored.setup(731,false) and Snapshot.restore(restored,saved),"final checkpoint restoration")
 		if not failed:
-			check(restored.cognition.snapshot(restored.creatures)==sim.cognition.snapshot(sim.creatures),"cognition checkpoint round trip")
+			var source_memory:Dictionary=sim.cognition.snapshot(sim.creatures)
+			var actual_memory:Dictionary=restored.cognition.snapshot(restored.creatures)
+			var json_difference:String=sim.cognition.snapshot_difference(source_memory,saved.cognition,true)
+			var owner_difference:String=sim.cognition.snapshot_difference(saved.cognition,actual_memory)
+			check(json_difference.is_empty(),"cognition checkpoint JSON "+json_difference)
+			check(owner_difference.is_empty(),"cognition checkpoint owner "+owner_difference)
 			var left:PackedFloat64Array=sim.ecology.habitat.column.packed_spatial()
 			var right:PackedFloat64Array=restored.ecology.habitat.column.packed_spatial()
 			check(left.size()==right.size(),"spatial checkpoint size")

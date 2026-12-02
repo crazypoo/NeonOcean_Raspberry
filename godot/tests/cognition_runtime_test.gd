@@ -77,6 +77,26 @@ func _initialize() -> void:
 	var state:Dictionary=cognition.snapshot([adult,young])
 	var restored=Cog.new()
 	check(restored.restore(state,[adult,young],30.0) and restored.snapshot([adult,young])==state,"experience round trip")
+	var wire:Dictionary=JSON.parse_string(JSON.stringify(state,"",true,true))
+	var wire_diff:String=Cog.snapshot_difference(state,wire,true)
+	check(wire_diff.is_empty(),"JSON memory precision "+wire_diff)
+	var wire_owner=Cog.new()
+	check(wire_owner.restore(wire,[adult,young],30.0),"JSON memory restore")
+	var decoded_diff:String=Cog.snapshot_difference(wire,wire_owner.snapshot([adult,young]))
+	check(decoded_diff.is_empty(),"decoded values exact "+decoded_diff)
+	var modified:Dictionary=state.duplicate(true)
+	var first_key:String=str(modified.rows.a.keys()[0])
+	modified.rows.a[first_key].strength=float(modified.rows.a[first_key].strength)*0.99
+	check(not Cog.snapshot_difference(state,modified,true).is_empty(),"strength change rejected")
+	modified=state.duplicate(true)
+	modified.rows.a[first_key].at=float(modified.rows.a[first_key].at)+0.01
+	check(not Cog.snapshot_difference(state,modified,true).is_empty(),"timestamp change rejected")
+	modified=state.duplicate(true)
+	modified.rows.a[first_key].count=int(modified.rows.a[first_key].count)+1
+	check(Cog.snapshot_difference(state,modified,true)=="count","integer change rejected")
+	modified=state.duplicate(true)
+	modified.rows.a.erase(first_key)
+	check(Cog.snapshot_difference(state,modified,true)=="record_count","missing record rejected")
 	var malformed:Dictionary=state.duplicate(true)
 	malformed.rows["unknown"]={}
 	check(not restored.restore(malformed,[adult,young],30.0) and restored.snapshot([adult,young])==state,"atomic invalid restore")
@@ -128,7 +148,17 @@ func _initialize() -> void:
 	var restored_live:bool=Snapshot.restore(copy,raw,diagnostic)
 	check(restored_live,"live snapshot "+str(diagnostic.get("reason","")))
 	if restored_live:
-		check(copy.cognition.snapshot(copy.creatures)==sim.cognition.snapshot(sim.creatures),"persisted owner")
+		var source_memory:Dictionary=sim.cognition.snapshot(sim.creatures)
+		var decoded_memory:Dictionary=raw.cognition
+		var actual_memory:Dictionary=copy.cognition.snapshot(copy.creatures)
+		var json_difference:String=Cog.snapshot_difference(source_memory,decoded_memory,true)
+		var owner_difference:String=Cog.snapshot_difference(decoded_memory,actual_memory)
+		check(json_difference.is_empty(),"persisted JSON precision "+json_difference)
+		check(owner_difference.is_empty(),"persisted owner "+owner_difference)
+		var persisted_count:int=0
+		for records in decoded_memory.rows.values():
+			persisted_count+=records.size()
+		check(int(copy.cognition.stats().records)==persisted_count,"persisted owner record count")
 		var before:Dictionary=copy.cognition.snapshot(copy.creatures)
 		var invalid_clock:Dictionary=raw.duplicate(true)
 		invalid_clock.life.accumulator=1.0

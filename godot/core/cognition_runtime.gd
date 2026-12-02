@@ -276,6 +276,56 @@ func snapshot(creatures:Array) -> Dictionary:
 			rows[uid]=_memory[uid].duplicate(true)
 	return {"version":1,"rows":rows}
 
+# A persisted JSON number can differ by a few double-precision ULPs
+# after Godot's decimal formatter/parser. Compare only the two continuous
+# fields within an explicit rounding envelope; all identity/counter fields,
+# cardinalities and decoded owner values must match exactly. This is an
+# acceptance helper, NOT a relaxed restore validator or a state mutation.
+static func snapshot_difference(expected:Dictionary,actual:Dictionary,json_round_trip:bool=false) -> String:
+	if expected.size()!=2 or actual.size()!=2 or expected.get("version")!=1 or actual.get("version")!=1 or not expected.get("rows") is Dictionary or not actual.get("rows") is Dictionary:
+		return "schema"
+	var left:Dictionary=expected.rows
+	var right:Dictionary=actual.rows
+	if left.size()!=right.size():
+		return "resident_count"
+	for uid in left:
+		if not right.has(uid) or not left[uid] is Dictionary or not right[uid] is Dictionary:
+			return "resident_identity"
+		var source:Dictionary=left[uid]
+		var target:Dictionary=right[uid]
+		if source.size()!=target.size():
+			return "record_count"
+		for key in source:
+			if not target.has(key) or not source[key] is Dictionary or not target[key] is Dictionary:
+				return "record_identity"
+			var a:Dictionary=source[key]
+			var b:Dictionary=target[key]
+			if a.size()!=6 or b.size()!=6 or not a.has("kind") or not b.has("kind") or a.kind!=b.kind:
+				return "kind_or_shape"
+			for field in ["region","tick","count"]:
+				var lo:float=1.0 if field=="count" else 0.0
+				var hi:float=23.0 if field=="region" else (255.0 if field=="count" else float(MAX_TICK))
+				var x:Variant=a.get(field)
+				var y:Variant=b.get(field)
+				if not number(x,lo,hi) or not number(y,lo,hi) or float(x)!=floor(float(x)) or float(y)!=floor(float(y)) or int(x)!=int(y):
+					return field
+			for field in ["at","strength"]:
+				var hi:float=1.0e12 if field=="at" else 1.0
+				var x:Variant=a.get(field)
+				var y:Variant=b.get(field)
+				if not number(x,0.0,hi) or not number(y,0.0,hi):
+					return field+"_range"
+				var error:float=absf(float(x)-float(y))
+				# Timestamp allowance scales with magnitude (about 9-18 ULP);
+				# strength allowance is 2e-15. Neither permits changed counters,
+				# lost memories, or meaningful changes to the learning state.
+				var tolerance:float=0.0
+				if json_round_trip:
+					tolerance=maxf(1.0e-15,absf(float(x))*2.0e-15) if field=="at" else 2.0e-15
+				if error>tolerance:
+					return field+" delta="+String.num_scientific(error)+" tolerance="+String.num_scientific(tolerance)
+	return ""
+
 # Strict detached validation, including resident ownership and legacy empty
 # state. Never manufacture experience or restore transient steering plans.
 func restore(raw:Variant,creatures:Array,now:float,max_tick:int=MAX_TICK) -> bool:
