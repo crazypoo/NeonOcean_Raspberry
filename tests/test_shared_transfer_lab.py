@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from services import shared_identity as keys, shared_transaction as tx
 from services import shared_transfer_plan as planner
-from services.shared_transfer_lab import Lab
+from services.shared_transfer_lab import Lab, audit_pair
 from test_world_migration import fixture, UID
 
 REPO=Path(__file__).resolve().parents[1]
@@ -63,12 +63,17 @@ class SharedTransferLabTests(unittest.TestCase):
         try:
             self.assertEqual(a.stage(p,prepare),"prepared")
             self.assertEqual(b.stage(p,prepare),"prepared")
+            self.assertEqual(audit_pair(a,b,self.txid)["liveCopies"],1)
             with self.assertRaises(ValueError): b.credit(self.txid,prepare,commit)
             ack=b.prepared(self.txid)
             export=a.debit(self.txid,ack,commit)
             self.assertEqual(a.head()["world"]["creatures"],[])
             self.assertEqual(b.head()["world"]["creatures"],[])
             self.assertEqual(a.status(self.txid)["phase"],"debited")
+            state=audit_pair(a,b,self.txid)
+            self.assertEqual(state["liveCopies"],0)
+            self.assertEqual(state["inTransit"],1)
+            self.assertEqual(state["heldMass"],{"digest":2,"gut":3,"body":12.5})
             with self.assertRaises(ValueError): a.abort_source(self.txid)
         finally: a.close();b.close()
         a,b=self.open(self.a),self.open(self.b)
@@ -76,7 +81,9 @@ class SharedTransferLabTests(unittest.TestCase):
             self.assertEqual(a.debit(self.txid,ack,commit),export)
             imported=b.credit(self.txid,export,commit)
             self.assertEqual(b.credit(self.txid,export,commit),imported)
+            self.assertEqual(audit_pair(a,b,self.txid)["inTransit"],0)
             self.assertEqual(a.settle(self.txid,imported),"settled")
+            self.assertEqual(audit_pair(a,b,self.txid)["liveCopies"],1)
             self.assertEqual(len(b.head()["world"]["creatures"]),1)
             self.assertEqual(b.head()["world"]["creatures"][0]["uuid"],UID)
             self.assertEqual(planner.totals(b.head()),{"digest":2,"gut":3,"body":12.5})
@@ -97,4 +104,5 @@ class SharedTransferLabTests(unittest.TestCase):
             self.assertEqual(b.abort_target(self.txid,abort),"aborted")
             with self.assertRaises(ValueError): a.debit(self.txid,ack,commit)
             self.assertEqual(b.head(),self.dst)
+            self.assertEqual(audit_pair(a,b,self.txid)["liveCopies"],1)
         finally: a.close();b.close()
