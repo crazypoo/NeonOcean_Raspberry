@@ -427,6 +427,8 @@ static func validate_runtime_fields(w:Dictionary,l:Dictionary,e:Dictionary) -> b
 	for row in l.lineage.values():
 		if not row is Dictionary or not row.get("parents") is Array or not row.get("children") is Array or not validate_life_extensions(row):
 			return false
+		if row.has("origin") and (not row.origin in ["founder","immigration","birth","unknown"] or (row.origin!="unknown" and (row.origin=="birth")!=not row.parents.is_empty())):
+			return false
 	var favorite_count:=0
 	for row in l.lineage.values():
 		favorite_count+=int(bool(row.get("favorite",false)))
@@ -480,6 +482,8 @@ static func validate_runtime_fields(w:Dictionary,l:Dictionary,e:Dictionary) -> b
 		for uid in brood.parents:
 			if not uid is String or not l.lineage.has(uid):
 				return false
+		if brood.has("geneticsVersion") and (brood.geneticsVersion!=Life.Genetics.VERSION or not Life.Genetics.valid_parent_sources(brood,l.lineage)):
+			return false
 		reserved+=int(brood.count)
 	return w.creatures.size()+reserved<=Capacity.RELEASE_RESIDENTS and l.lineage.size()+reserved<=Capacity.LINEAGE
 
@@ -554,6 +558,10 @@ static func restore_in_place(sim,data: Dictionary,diagnostic:Dictionary={}) -> b
 		if not c is Dictionary or not c.get("uuid") is String or seen.has(c.uuid) or not l.lineage.has(c.uuid):
 			diagnostic["reason"]="resident_identity_19"
 			return false
+		if c.has("birth_origin"):
+			if not c.birth_origin in ["founder","immigration","birth","unknown"] or l.lineage[c.uuid].get("origin")!=c.birth_origin or (c.birth_origin!="unknown" and (c.birth_origin=="birth")!=not c.parents.is_empty()):
+				diagnostic["reason"]="resident_origin"
+				return false
 		var acclimation:Variant=c.get("thermal_acclimation",0.0)
 		if not (acclimation is int or acclimation is float) or not is_finite(float(acclimation)) or absf(float(acclimation))>1.5:
 			diagnostic["reason"]="thermal_acclimation_20"

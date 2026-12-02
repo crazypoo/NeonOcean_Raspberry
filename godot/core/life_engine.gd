@@ -673,7 +673,7 @@ func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, gener
 		commit_registration(c)
 
 func registration_row(c:Dictionary) -> Dictionary:
-	return {"uuid":c.uuid, "species_id":c.spec.id, "parents":c.parents.duplicate(), "children":[], "generation":c.generation, "born_at":clock if not c.parents.is_empty() else null, "sex":c.sex, "genome":c.genome.duplicate(true), "death_at":null}
+	return {"uuid":c.uuid, "species_id":c.spec.id, "parents":c.parents.duplicate(), "children":[], "generation":c.generation, "born_at":clock if not c.parents.is_empty() else null, "sex":c.sex, "genome":c.genome.duplicate(true), "death_at":null,"origin":c.get("birth_origin","birth" if not c.parents.is_empty() else "unknown")}
 
 func commit_registration(c:Dictionary,graph_committed:bool=false) -> void:
 	var uid:String=c.uuid
@@ -1421,6 +1421,8 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 		for i in range(int(brood.count)):
 			if sim.creatures.size()>=sim.MAX_VISIBLE_CREATURES or _lineage.size()>=MAX_LINEAGE:
 				break
+			if mode=="natural" and not Genetics.valid_parent_sources(brood,_lineage):
+				break # preserve the reserved brood; no RNG or material debit
 			var opening_rng:int=rng.state
 			var genes := inherit(brood.genome_a,brood.genome_b,brood.spec)
 			var child: Dictionary = sim.spawn_child(brood.spec,brood.pos,brood.parents,genes,int(brood.generation),"Hello!" if brood.kind in ["live","male_brood"] else "Hatch!",brood)
@@ -1567,6 +1569,10 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int,previous:Dictiona
 	var parents: Array = [a.uuid] if b.is_empty() else [a.uuid,b.uuid]
 	var generation: int = int(a.generation)+1 if b.is_empty() else maxi(int(a.generation),int(b.generation))+1
 	var row:Dictionary={"kind":kind,"carrier":carrier.uuid,"parents":parents,"generation":generation,"count":count,"due":clock+float(p[3])*breeding_multiplier(),"pos":carrier.pos,"spec":a.spec.duplicate(true),"genome_a":a.genome.duplicate(true),"genome_b":a.genome.duplicate(true) if b.is_empty() else b.genome.duplicate(true)}
+	if mode=="natural":
+		if not Genetics.valid_parent_sources(row,_lineage):
+			return false
+		row["geneticsVersion"]=Genetics.VERSION
 	var nursery:String=reproductive_policy(a)[1]
 	if nursery in ["shore","ice","deep","freshwater"]:
 		row.nursery=nursery

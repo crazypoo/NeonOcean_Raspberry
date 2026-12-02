@@ -9,3 +9,7 @@ Batch 22: existing four bounded game traits (hue, size, speed, boldness) remain 
 071–080: retain explicit migration provenance, exposure and reproductive opportunity denominators, trait-stratified survival and reproductive outcomes, neutral drift comparisons and matched natural selection experiments. Existing resource/niche gates must remain authoritative. Do not confuse retained lineage with a complete cohort after archive, or correlation with causal selection. No extra per-tick lineage scan. Multi-generation conservation, independent scientific review and Pi acceptance remain open.
 
 The first batch adds real integration and tests; it does not certify natural selection or complete the 30 tasks.
+
+## Batch 23
+
+Actual Batch 22 terminal funded birth passed individually on all three backends, but exact derived report restore failed. Sort lineage keys before aggregation, retain exact comparison (no rounding); log mismatch if it persists. Natural brood source version and provenance validation is fail-closed, using retained lineage rather than a new genome owner. New rows record origin; legacy parentless rows remain unknown rather than being falsely identified as immigrants or founders. Trait-bin outcome counts retain censoring and missing ancestry caveats. Tests for actual denied reservation, arrival registration, mortality and resource conservation are new and unexecuted at commit. No causal selection, complete multigenerational calibration or drift certification. Existing standalone scientific review requirement remains.

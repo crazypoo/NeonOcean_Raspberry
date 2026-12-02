@@ -513,6 +513,7 @@ func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[]
 		# Keep legacy process-only comparison separate from explicit saved labels.
 		if not parents.is_empty() or not founder_model.is_empty():
 			c[CognitionProfiles.ORCA_FIELD]=CognitionProfiles.initial_population_model(spec,parents,creatures,founder_model)
+	c["birth_origin"]="birth" if not parents.is_empty() else ("immigration" if immigrant else "founder")
 	var founder_variant:bool=not world_ready and bootstrap_config.get("config",{}).has("initialCount") and parents.is_empty()
 	if founder_variant:
 		# Deterministic bounded variation before native registration.
@@ -521,6 +522,9 @@ func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[]
 	var graph_committed:=false
 	var birth_event:Dictionary={}
 	if not reservation.is_empty() and (int(reservation.get("count",0))<=0 or reservation.get("parents",[])!=parents or int(reservation.get("generation",-1))!=generation):
+		rng.state=old_world_rng
+		return {}
+	if life.mode=="natural" and not reservation.is_empty() and not Life.Genetics.valid_parent_sources(reservation,life._lineage):
 		rng.state=old_world_rng
 		return {}
 	if not parents.is_empty() and (life.mode=="natural" or ecology.balance.native_lifecycle_available(self,"birth_graph_commit")):

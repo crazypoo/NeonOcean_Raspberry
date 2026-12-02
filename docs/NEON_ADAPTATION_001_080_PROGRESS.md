@@ -54,38 +54,38 @@ Baseline cab34fb. Scope is the agreed 001–080; 081–100 not counted. V=execut
 | ADAPTATION-048 | 极端风险与死亡边界 | V |
 | ADAPTATION-049 | 宠物/自然模式边界 | V |
 | ADAPTATION-050 | 长期压力验收 | V |
-| ADAPTATION-051 | 基因型与表现型接口 | I |
-| ADAPTATION-052 | 现有遗传字段审计 | I |
+| ADAPTATION-051 | 基因型与表现型接口 | V |
+| ADAPTATION-052 | 现有遗传字段审计 | V |
 | ADAPTATION-053 | 表型修饰有界模型 | I |
 | ADAPTATION-054 | 环境诱导表型 | P |
 | ADAPTATION-055 | 可逆表型恢复 | I |
-| ADAPTATION-056 | 非遗传状态隔离 | I |
-| ADAPTATION-057 | 基因型不变检查 | I |
+| ADAPTATION-056 | 非遗传状态隔离 | V |
+| ADAPTATION-057 | 基因型不变检查 | V |
 | ADAPTATION-058 | 兼容旧存档 | P |
 | ADAPTATION-059 | Native状态所有权 | O |
 | ADAPTATION-060 | 表现型回归 | P |
-| ADAPTATION-061 | 遗传变异接口 | I |
-| ADAPTATION-062 | 出生事务原子性 | O |
-| ADAPTATION-063 | 父母基因来源 | O |
-| ADAPTATION-064 | 突变与随机数 | I |
-| ADAPTATION-065 | 遗传性状范围 | I |
-| ADAPTATION-066 | 家系身份与谱系 | I |
-| ADAPTATION-067 | 适应状态不随出生复制 | I |
-| ADAPTATION-068 | 繁殖与资源约束 | O |
+| ADAPTATION-061 | 遗传变异接口 | V |
+| ADAPTATION-062 | 出生事务原子性 | I |
+| ADAPTATION-063 | 父母基因来源 | I |
+| ADAPTATION-064 | 突变与随机数 | V |
+| ADAPTATION-065 | 遗传性状范围 | V |
+| ADAPTATION-066 | 家系身份与谱系 | V |
+| ADAPTATION-067 | 适应状态不随出生复制 | V |
+| ADAPTATION-068 | 繁殖与资源约束 | I |
 | ADAPTATION-069 | 跨代恢复与OTA | P |
-| ADAPTATION-070 | 真实出生死亡双架构验收 | O |
+| ADAPTATION-070 | 真实出生死亡双架构验收 | P |
 | ADAPTATION-071 | 种群性状分布 | I |
-| ADAPTATION-072 | 差异生存统计 | P |
-| ADAPTATION-073 | 差异繁殖统计 | P |
+| ADAPTATION-072 | 差异生存统计 | I |
+| ADAPTATION-073 | 差异繁殖统计 | I |
 | ADAPTATION-074 | 自然选择模型 | O |
 | ADAPTATION-075 | 遗传漂变 | O |
-| ADAPTATION-076 | 迁移与基因流 | P |
+| ADAPTATION-076 | 迁移与基因流 | I |
 | ADAPTATION-077 | 生态承载与生态位约束 | O |
 | ADAPTATION-078 | 多代对照实验 | O |
 | ADAPTATION-079 | 多代生态守恒与科学审核 | O |
 | ADAPTATION-080 | 正式激活及实机验收 | O |
 
-Totals: 49 V, 12 I, 8 P, 11 O; weighted index 81.25%.
+Totals: 58 V, 9 I, 6 P, 7 O; weighted index 87.5%.
 
 Batch 01: pure model extracts the existing thermal policy and reuses ecology's only offset writer and existing Vital/Health costs, finite guards and known-policy fence; strict/custom no tolerance extension, no new persistent state, no per-frame traversal or RNG. Detached salinity/oxygen deficit diagnostic does not change tolerance or health. GDScript targeted fixtures authored, reference and Native CI steps inserted ahead of broad failing regressions. Native test uses existing script-side thermal owner, not a new native physiology field. No new activation switch needed for existing thermal policy; all new salinity/oxygen physiology, behavior changes, genetic modifications and selection remain inactive/unimplemented. No actual new test execution at commit time. Current lifecycle birth/death and regional regressions block cross-generation activation. Existing numerical parameters are gameplay approximations, not empirical species values. 009 partial because no new schema; 010 partial scope statement only; 020 partial reference fixture only; 045 partial existing thermal safety; 051/052/057 partial existing genotype audit and controlled no-write check.
 
@@ -132,3 +132,5 @@ Batch 20 (001–010 only): 9fbf5f9 focused ADAPTATION and isolated 200-resident 
 Batch 21 (001–010 only, documentation/evidence reconciliation): d5136447bd9e5d56541beb443bddbdcdc10d481b ADAPTATION foundation steps passed on reference and both Native architecture jobs (46865004784/46865004643). All three steps completed successfully at review, full workflow logs still running; no fabricated raw capacity receipts. 001/002 V for executed shared scientific scope, unit/disclosure, detached metadata and diagnostic contract tests; the same focused step includes the synthetic 1000-unique-owner duplicate/overflow assertions. 004/005 previously V. Reference Batch 19 raw receipt (46864359710): thermal shift 0.9 C, recovered 0, energy debit 1.79999999997361, six-pool residual 0; 18000 actual ticks, 59 water passes, 177 observations, peak 3, 407.1615 us mean full tick, 7328907 us full experiment on CI; not a Pi benchmark or 1000-resident runtime. Python 344 pass/1 skip (46865004678), unrelated parse error persists. Regional strict totals 256 vs 249 remains red (46865004664). Verified the cited eight publications via PubMed/PMC; checked actual species.json and species_education_v1.json: all three pilot entries are educational groups, not identified species. Expanded review dossier with applicability and explicit outstanding external review; 010 stays P, no self-approval or fake signature. No runtime behavior changes, all seven defaults remain ON. 011–080 unchanged. 001–010 95% weighted (9 V/1 P); 001–050 99% weighted (49/50 V); overall 71.875%. External review and complete ecosystem/hardware release gates remain open. Repeating internal literature audits cannot satisfy independent sign-off.
 
 Batch 22 (051–080 only): extract existing bounded four-game-trait inheritance into pure evolution_model.gd while retaining sole Life RNG, original valid-input interpolation and mutation order/rates; finite malformed-value handling. Detached actual phenotype projection from existing render/motion/thermal and acquired owner, no extra persisted genotype. Natural offspring genome shape/range, duplicate parent and known lineage generation/species guard before IDs/RNG/material mutation. Existing population resilience now includes per-trait live distribution; on-demand retained-lineage cohort report separates living/censored, death, owner removal, unknown, missing archived parent links and recorded offspring links. No forced selection, allele frequency claim, added mortality or artificial gene rewriting. Authored actual controlled terminal natural brood/funded birth/parent-genome/replay/snapshot and resource gates plus synthetic distribution/censoring tests in existing three-backend ADAPTATION step; not yet executed. 051/052/057/061/064/065/066/071 I for implemented narrow contracts, 072/073 P observational outcome counts only; 062/063/068/070/074/075/077/078/079/080 need actual further transaction/evolution/long-run evidence. 076 P unchanged (parentless is not migration provenance); 059 O. All implemented capabilities default on in their existing supported mode; no new opt-in. 001–050 unchanged (010 independent review remains P). 051–080 weighted 51.6667%, overall 81.25%. No new scientific calibration or physical Pi certification.
+
+Batch 23 (051–080): Batch 22 ddecabb logs reference 46866557496 and Native ARM64/x86_64 46866557428 all report actual funded birth=1, generation=1, parentLinks=2, zero six-pool residual. All three focused steps FAIL solely at derived cohort report restore equality in retrieved error lines; no full focused PASS. 051/052/056/057/061/064/065/066/067 V for separately executed valid genome/parent interval/replay, detached phenotype, immutable parental genomes, committed child lineage and no inherited acquired state assertions (not full gestation or native ownership certification). 200-resident cognition smoke PASS, Python 344 pass/1 skip with known logged parse error, regional strict still red. Fix plausible order-sensitive Welford accumulation by sorting retained UUIDs; keep exact restore equality, emit mismatch diagnostics and reversed-order assertion, actual rerun pending. Add natural conception/birth source validation using existing lineage and brood snapshots, optional geneticsVersion validation for newly versioned broods; reject changed parent genes or wrong generation before funding, preserve reservation and legacy unversioned save compatibility. Actual zero-viable-donor reserved spawn rollback test checks RNG, IDs, material, lineage, reservation and fault; pending. Persist explicit birth/founder/immigration origin in existing resident and lineage row, old parentless unknown; validate optional origin on restore. Add trait-bin outcome/offspring counts based only on committed records; actual registered arrival and natural mortality fixture pending, not stochastic migration or causal selection proof. 062/063/068/072/073/076 I, 070 P, remaining untouched. No added opt-in, no external reviewer or Pi certification. 001–050 unchanged. 051–080 weighted 68.3333%, overall 87.5%, new counts {"V":9,"I":9,"P":5,"O":7}.

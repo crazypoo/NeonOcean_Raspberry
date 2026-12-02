@@ -1176,8 +1176,28 @@ func evolution_foundation_case() -> void:
 		check(false,"actual natural brood reservation")
 		return
 	check(sim.life.reserved_count()==1,"reserved one offspring")
-	var brood:Dictionary=sim.life.broods[0]
+	var brood:Dictionary=sim.life._broods[0]
 	check(genetics.equal_genome(brood.genome_a,opening_a) and genetics.equal_genome(brood.genome_b,opening_b),"conception snapshots parent genomes")
+	check(genetics.valid_parent_sources(brood,sim.life.lineage),"actual parent provenance")
+	var tampered:Dictionary=brood.duplicate(true)
+	tampered.genome_a.speed=1.3 if float(opening_a.speed)!=1.3 else 0.7
+	check(not genetics.valid_parent_sources(tampered,sim.life.lineage),"tampered conception source rejected")
+	# Force no viable donors through the canonical vital gateway. Actual
+	# reserved birth must fail before touching the ID, RNG, ledger or graph.
+	var a_health:float=float(a.health)
+	var b_health:float=float(b.health)
+	Balance.Vitals.set_value(a,Balance.Vitals.HEALTH,0.0,sim.vitals_kernel)
+	Balance.Vitals.set_value(b,Balance.Vitals.HEALTH,0.0,sim.vitals_kernel)
+	var material_before:Dictionary=eco.balance.state()
+	var graph_before:Dictionary=sim.life.lineage.duplicate(true)
+	var id_before:int=sim.next_id
+	var world_rng_before:int=sim.rng.state
+	var life_rng_before:int=sim.life.rng.state
+	var refused:Dictionary=sim.spawn_child(spec,a.pos,[a.uuid,b.uuid],first,1,"Hatch!",brood)
+	check(refused.is_empty() and sim.next_id==id_before and sim.rng.state==world_rng_before and sim.life.rng.state==life_rng_before and sim.life.reserved_count()==1 and sim.life.births==0,"unfunded reserved birth atomic RNG and reservation")
+	check(eco.balance.state()==material_before and sim.life.lineage==graph_before and sim.graph_consistent() and not sim.lifecycle_fault,"unfunded reserved birth atomic resources and lineage")
+	Balance.Vitals.set_value(a,Balance.Vitals.HEALTH,a_health,sim.vitals_kernel)
+	Balance.Vitals.set_value(b,Balance.Vitals.HEALTH,b_health,sim.vitals_kernel)
 	if brood.has("remaining_biological"):
 		sim.life.update_brood_field(0,"remaining_biological",1.0)
 	else:
@@ -1201,8 +1221,37 @@ func evolution_foundation_case() -> void:
 	var restored=Snapshot.prepare(sim,snapshot,false,diagnostic)
 	check(restored!=null,"evolution canonical snapshot "+str(diagnostic))
 	if restored!=null:
-		check(restored.life.evolution_report(restored)==report,"derived cohort report restores without new saved fields")
+		var replay:Dictionary=restored.life.evolution_report(restored)
+		check(replay==report,"derived cohort report restores without new saved fields: "+JSON.stringify({"opening":report,"restored":replay}) if replay!=report else "derived cohort report restores without new saved fields")
+		# Reconstruct the same cohort with opposite insertion order; all
+		# derived values, not just counts, must be identical.
+		var reversed:Dictionary={}
+		var keys:Array=sim.life.lineage.keys()
+		keys.reverse()
+		for uid in keys:
+			reversed[uid]=sim.life.lineage[uid]
+		check(genetics.cohort_report(sim.creatures,reversed)==report,"cohort insertion order independent")
 	print("ADAPTATION_EVOLUTION_BIRTH "+JSON.stringify({"births":sim.life.births,"generation":child.generation,"parentLinks":report.cohorts["neon_fish:0"].retainedOffspringLinks,"residual":gate.residual,"passed":gate.passed,"fullGestationCertified":false}))
+	# Use the same registered-arrival entry used by ecological migration,
+	# but no claim that the stochastic migration scheduler ran in this fixture.
+	var arrival:Dictionary=sim._spawn_individual(spec,Vector2(580,300),1.0,[],{},0,true,true)
+	check(not arrival.is_empty(),"arrival registration")
+	if arrival.is_empty():
+		return
+	var arrived:Dictionary=sim.life.evolution_report(sim)
+	check(arrived.cohorts["neon_fish:0"].origins.immigration==1 and arrived.cohorts["neon_fish:0"].origins.founder==2 and arrived.cohorts["neon_fish:1"].origins.birth==1,"explicit registered origin classification")
+	var victim:String=str(a.uuid)
+	var bucket:int=genetics.trait_bucket("speed",float(a.genome.speed))
+	Balance.Health.injury(a,"salinity",100.0,0.0,sim.vitals_kernel)
+	sim.life.breeding_enabled=false
+	sim.life.step(sim,1.0,0.0)
+	var closed:Dictionary=sim.life.evolution_report(sim)
+	check(sim.life.deaths==1 and not sim.lifecycle_fault and sim.life.lineage[victim].get("death_cause","")=="salinity","real natural death for trait outcome")
+	check(closed.cohorts["neon_fish:0"].deaths==1 and closed.cohorts["neon_fish:0"].traitOutcomes.speed[bucket].deaths==1,"actual trait-stratified death")
+	check(closed.cohorts["neon_fish:0"].retainedOffspringLinks==2 and not closed.causalSelectionMeasured,"actual retained reproductive links not causal fitness")
+	var final_gate:Dictionary=eco.balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
+	check(final_gate.passed and sim.graph_consistent(),"birth arrival death conservation")
+	print("ADAPTATION_EVOLUTION_OUTCOMES "+JSON.stringify({"deaths":sim.life.deaths,"arrivals":closed.cohorts["neon_fish:0"].origins.immigration,"traitDeathBin":bucket,"residual":final_gate.residual,"passed":final_gate.passed,"causalSelectionMeasured":false}))
 
 func evolution_distribution_case() -> void:
 	var g=Sim.Life.Genetics

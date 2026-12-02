@@ -56,6 +56,51 @@ static func inherit(a:Dictionary,b:Dictionary,spec:Dictionary,rng:RandomNumberGe
 	return genes
 
 
+# A brood contains the immutable parent genomes captured at conception.
+# Existing lineage remains authoritative; missing parents are not invented.
+static func valid_parent_sources(brood:Dictionary,lineage:Dictionary) -> bool:
+	var parents:Variant=brood.get("parents")
+	var spec:Variant=brood.get("spec")
+	var generation:Variant=brood.get("generation")
+	if not parents is Array or parents.size()<1 or parents.size()>2 or not spec is Dictionary or not spec.get("id") is String or not (generation is int or generation is float) or not is_finite(float(generation)) or float(generation)<1.0 or float(generation)>1000000.0 or float(generation)!=float(int(generation)):
+		return false
+	if not valid_genome(brood.get("genome_a")) or not valid_genome(brood.get("genome_b")):
+		return false
+	var maximum:int=-1
+	var seen:Dictionary={}
+	for i in range(parents.size()):
+		var uid:Variant=parents[i]
+		if not uid is String or uid.is_empty() or seen.has(uid) or not lineage.has(uid):
+			return false
+		seen[uid]=true
+		var row:Variant=lineage[uid]
+		if not row is Dictionary or row.get("species_id")!=spec.id or not equal_genome(row.get("genome"),brood.genome_a if i==0 else brood.genome_b):
+			return false
+		var n:Variant=row.get("generation")
+		if not (n is int or n is float) or not is_finite(float(n)) or float(n)<0.0 or float(n)>=float(generation) or float(n)!=float(int(n)):
+			return false
+		maximum=maxi(maximum,int(n))
+	return int(generation)==maximum+1 and (parents.size()==2 or equal_genome(brood.genome_a,brood.genome_b))
+
+static func trait_bucket(key:String,v:float) -> int:
+	var limits:Array=TRAIT_BOUNDS[key]
+	return clampi(floori(5.0*(v-float(limits[0]))/(float(limits[1])-float(limits[0]))),0,4)
+
+static func empty_outcomes() -> Dictionary:
+	var result:Dictionary={}
+	for key in KEYS:
+		var rows:Array=[]
+		for i in range(5):
+			rows.append({"recorded":0,"living":0,"deaths":0,"removed":0,"unknown":0,"retainedOffspringLinks":0,"parentsWithRecordedOffspring":0})
+		result[key]=rows
+	return result
+
+static func count_outcome(cohort:Dictionary,genome:Dictionary,field:String) -> void:
+	for key in KEYS:
+		var bucket:int=trait_bucket(key,float(genome[key]))
+		var cell:Dictionary=cohort.traitOutcomes[key][bucket]
+		cell[field]=int(cell[field])+1
+
 # A detached distribution of actually registered individual game traits.
 # No invalid values are silently clamped into statistics. Variance is the
 # population variance of the represented sample, not additive genetic variance.
@@ -79,8 +124,7 @@ static func distribution(genomes:Array) -> Dictionary:
 			var delta:float=v-float(means[key])
 			means[key]=float(means[key])+delta/float(count)
 			m2[key]=float(m2[key])+delta*(v-float(means[key]))
-			var limits:Array=TRAIT_BOUNDS[key]
-			var bucket:int=clampi(floori(5.0*(v-float(limits[0]))/(float(limits[1])-float(limits[0]))),0,4)
+			var bucket:int=trait_bucket(key,v)
 			bins[key][bucket]+=1
 	var traits:Dictionary={}
 	for key in KEYS:
@@ -100,7 +144,11 @@ static func cohort_report(creatures:Array,lineage:Dictionary) -> Dictionary:
 	var excluded:int=0
 	var missing_parents:int=0
 	var inconsistent:int=0
-	for uid in lineage:
+	# JSON object order is not durable. Stable UUID order makes Welford
+	# aggregation deterministic without rounding or changing saved genes.
+	var ordered:Array=lineage.keys()
+	ordered.sort()
+	for uid in ordered:
 		var row:Variant=lineage[uid]
 		if not row is Dictionary or not row.get("species_id") is String or not row.get("parents") is Array or not valid_genome(row.get("genome")):
 			excluded+=1
@@ -111,11 +159,16 @@ static func cohort_report(creatures:Array,lineage:Dictionary) -> Dictionary:
 			continue
 		var key:String=str(row.species_id)+":"+str(int(gen))
 		if not cohorts.has(key):
-			cohorts[key]={"speciesId":row.species_id,"generation":int(gen),"recorded":0,"living":0,"deaths":0,"removed":0,"unknown":0,"birthsWithParents":0,"parentless":0,"mutated":0,"retainedOffspringLinks":0,"parentsWithRecordedOffspring":0,"deathCauses":{}}
+			cohorts[key]={"speciesId":row.species_id,"generation":int(gen),"recorded":0,"living":0,"deaths":0,"removed":0,"unknown":0,"birthsWithParents":0,"parentless":0,"mutated":0,"retainedOffspringLinks":0,"parentsWithRecordedOffspring":0,"deathCauses":{},"origins":{"founder":0,"immigration":0,"birth":0,"unknown":0},"traitOutcomes":empty_outcomes()}
 			genomes[key]=[]
 		var cohort:Dictionary=cohorts[key]
 		membership[uid]=key
 		cohort.recorded+=1
+		count_outcome(cohort,row.genome,"recorded")
+		var origin:String=str(row.get("origin","birth" if not row.parents.is_empty() else "unknown"))
+		if not origin in ["founder","immigration","birth"] or (origin=="birth")!=not row.parents.is_empty():
+			origin="unknown"
+		cohort.origins[origin]+=1
 		cohort.mutated+=int(bool(row.genome.mutated))
 		genomes[key].append(row.genome)
 		if row.parents.is_empty():
@@ -127,16 +180,21 @@ static func cohort_report(creatures:Array,lineage:Dictionary) -> Dictionary:
 			if row.get("death_at")!=null or row.get("removed_at")!=null or not equal_genome(row.genome,resident.get("genome")) or str(resident.spec.id)!=str(row.species_id):
 				inconsistent+=1
 				cohort.unknown+=1
+				count_outcome(cohort,row.genome,"unknown")
 			else:
 				cohort.living+=1
+				count_outcome(cohort,row.genome,"living")
 		elif row.get("death_at")!=null and row.get("removed_at")==null:
 			cohort.deaths+=1
+			count_outcome(cohort,row.genome,"deaths")
 			var cause:String=str(row.get("death_cause","unknown"))
 			cohort.deathCauses[cause]=int(cohort.deathCauses.get(cause,0))+1
 		elif row.get("removed_at")!=null and row.get("death_at")==null:
 			cohort.removed+=1
+			count_outcome(cohort,row.genome,"removed")
 		else:
 			cohort.unknown+=1
+			count_outcome(cohort,row.genome,"unknown")
 	var productive:Dictionary={}
 	for uid in membership:
 		var row:Dictionary=lineage[uid]
@@ -155,9 +213,11 @@ static func cohort_report(creatures:Array,lineage:Dictionary) -> Dictionary:
 				continue
 			var cohort:Dictionary=cohorts[membership[parent]]
 			cohort.retainedOffspringLinks+=1
+			count_outcome(cohort,parent_row.genome,"retainedOffspringLinks")
 			if not productive.has(parent):
 				productive[parent]=true
 				cohort.parentsWithRecordedOffspring+=1
+				count_outcome(cohort,parent_row.genome,"parentsWithRecordedOffspring")
 	for key in cohorts:
 		cohorts[key]["distribution"]=distribution(genomes[key])
 	var missing_live:int=0
