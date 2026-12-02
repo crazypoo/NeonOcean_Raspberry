@@ -57,3 +57,64 @@ class SharedRuntimeTests(unittest.TestCase):
             with self.assertRaises(ValueError): shared_auto.read_policy(p)
             link=Path(tmp)/"link";link.symlink_to(p)
             with self.assertRaises(OSError): shared_auto.read_policy(link)
+
+    def test_slow_discovery_does_not_block_manager_and_old_scope_is_discarded(self):
+        import threading
+        import ipaddress
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            manager=shared_auto.Auto(tmp,tmp,tmp,tmp)
+            server=SimpleNamespace(stop=threading.Event(),port=18543)
+            manager.server=server
+            started=threading.Event();release=threading.Event()
+            network=ipaddress.IPv4Network("192.168.1.0/24")
+            def browse(net):
+                started.set()
+                if not release.wait(3): raise TimeoutError("test discovery not released")
+                return [{"address":"192.168.1.3","port":18543}]
+            with patch.object(shared_auto.dns,"browse",side_effect=browse) as discovery, patch.object(manager,"connect_candidate") as connect:
+                try:
+                    manager.scan_tick("192.168.1.2",network,10)
+                    self.assertTrue(started.wait(1))
+                    worker=manager.scan[0]
+                    manager.scan_tick("192.168.1.2",network,12)
+                    self.assertTrue(worker.is_alive())
+                    self.assertEqual(discovery.call_count,1)
+                    manager.server=SimpleNamespace(stop=threading.Event(),port=18543)
+                    manager.scan_tick("192.168.1.2",network,14)
+                    self.assertIs(manager.scan[0],worker)
+                    release.set();worker.join(1)
+                    self.assertFalse(worker.is_alive())
+                    manager.next_scan=30
+                    manager.scan_tick("192.168.1.2",network,15)
+                    connect.assert_not_called()
+                    self.assertIsNone(manager.scan)
+                finally:
+                    release.set()
+                    if manager.scan is not None: manager.scan[0].join(1)
+
+    def test_completed_discovery_result_consumed_once_and_expired_result_ignored(self):
+        import threading
+        import ipaddress
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            manager=shared_auto.Auto(tmp,tmp,tmp,tmp)
+            manager.server=SimpleNamespace(stop=threading.Event(),port=18543)
+            network=ipaddress.IPv4Network("192.168.1.0/24")
+            rows=[{"address":"192.168.1.3","port":18543}]
+            with patch.object(shared_auto.dns,"browse",return_value=rows), patch.object(manager,"connect_candidate") as connect:
+                manager.scan_tick("192.168.1.2",network,10)
+                manager.scan[0].join(1)
+                self.assertFalse(manager.scan[0].is_alive())
+                manager.scan_tick("192.168.1.2",network,12)
+                connect.assert_called_once_with(manager.server,"192.168.1.2",rows,12)
+                manager.scan_tick("192.168.1.2",network,13)
+                self.assertEqual(connect.call_count,1)
+                manager.scan_tick("192.168.1.2",network,15)
+                manager.scan[0].join(1)
+                manager.next_scan=40
+                manager.scan_tick("192.168.1.2",network,24)
+                self.assertEqual(connect.call_count,1)
+                self.assertIsNone(manager.scan)
