@@ -652,6 +652,10 @@ func register(c: Dictionary, parents: Array = [], genome: Dictionary = {}, gener
 	c.generation = generation
 	c.parents = parents.duplicate()
 	c.genome = genome.duplicate(true) if not genome.is_empty() else {"hue":0.0, "size":rng.randf_range(0.9,1.1), "speed":rng.randf_range(0.95,1.05), "boldness":rng.randf(), "mutated":false}
+	# Registered genetic traits are lifetime read-only. Inheritance produces
+	# a new dictionary; phenotype and rendering only consume a projection.
+	if Genetics.valid_genome(c.genome):
+		c.genome.make_read_only()
 	var bold: float = float(c.genome.boldness)
 	c.personality = {"aggression":clampf(0.15+bold*0.65,0.0,1.0),"territoriality":0.8 if c.spec.shape in ["octopus","crab","hermit","clownfish","seahorse"] else 0.1,"sociability":0.8 if bool(c.spec.school) else 0.25,"parental_care":float(reproductive_policy(c)[4])}
 	var authored_behavior:Variant=c.spec.get("behavior")

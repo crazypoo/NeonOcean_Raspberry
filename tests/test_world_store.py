@@ -81,7 +81,7 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(saved["life"]["lineage"][UID],row)
         self.assertEqual(saved["life"]["broods"],[brood])
         self.assertEqual(exact_genome(saved["world"]["creatures"][0],"genome"),parent)
-        for edit in ("missing","nonfinite","mismatch","out_of_bounds","lineage","brood","parent","generation","version"):
+        for edit in ("missing","nonfinite","mismatch","out_of_bounds","lineage","brood","parent","generation","version","resident_lineage_conflict","resident_species_conflict"):
             bad=copy.deepcopy(data)
             c=bad["world"]["creatures"][0]
             p=bad["life"]["lineage"][UID]
@@ -96,6 +96,10 @@ class WorldTests(unittest.TestCase):
                 b["genome_a"]["speed"]=1.2
                 b["genome_aF64"]["speed"]=struct.pack("<d",1.2).hex()
             elif edit=="generation": b["generation"]=2
+            elif edit=="resident_lineage_conflict":
+                c["genome"]["speed"]=1.2
+                c["genomeF64"]["speed"]=struct.pack("<d",1.2).hex()
+            elif edit=="resident_species_conflict": c["spec"]["id"]="clownfish"
             else: b["geneticsVersion"]=True
             with self.subTest(edit=edit):
                 with self.assertRaises(ValueError): self.store.save(bad)

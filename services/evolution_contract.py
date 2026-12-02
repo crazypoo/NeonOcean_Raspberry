@@ -43,10 +43,19 @@ def generation(value,lo=0,hi=1000000):
     return bounded_number(value,lo,hi) and value==int(value)
 
 def validate(world,life):
-    for row in world["creatures"]:
-        exact_genome(row,"genome")
     lineage=life["lineage"]
     exact_lineage={uid:exact_genome(row,"genome") for uid,row in lineage.items()}
+    for row in world["creatures"]:
+        resident=exact_genome(row,"genome")
+        uid=row.get("uuid")
+        record=lineage.get(uid) if isinstance(uid,str) else None
+        if "genomeF64" in row or (isinstance(record,dict) and "genomeF64" in record):
+            registered=exact_lineage.get(uid) if isinstance(uid,str) else None
+            spec=row.get("spec")
+            if (not valid_genome(resident) or not valid_genome(registered)
+                    or resident!=registered or not isinstance(spec,dict)
+                    or not isinstance(record,dict) or record.get("species_id")!=spec.get("id")):
+                raise ValueError("resident lineage genome mismatch")
     for brood in life["broods"]:
         a=exact_genome(brood,"genome_a")
         b=exact_genome(brood,"genome_b")

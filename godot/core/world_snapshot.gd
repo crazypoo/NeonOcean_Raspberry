@@ -536,11 +536,18 @@ static func restore_in_place(sim,data: Dictionary,diagnostic:Dictionary={}) -> b
 		return false
 	# Restore the exact numeric representation before checking the parent
 	# source contract and binding the native graph. Old snapshots are valid.
+	var exact_residents:Dictionary={}
+	var exact_lineage:Dictionary={}
 	for c in w.creatures:
+		if c is Dictionary and c.has("genomeF64") and c.get("uuid") is String:
+			exact_residents[c.uuid]=true
 		if not c is Dictionary or not Life.Genetics.restore_exact(c,"genome"):
 			diagnostic["reason"]="resident_genome_f64"
 			return false
-	for row in l.lineage.values():
+	for uid in l.lineage:
+		var row:Variant=l.lineage[uid]
+		if row is Dictionary and row.has("genomeF64"):
+			exact_lineage[uid]=true
 		if not row is Dictionary or not Life.Genetics.restore_exact(row,"genome"):
 			diagnostic["reason"]="lineage_genome_f64"
 			return false
@@ -584,6 +591,16 @@ static func restore_in_place(sim,data: Dictionary,diagnostic:Dictionary={}) -> b
 		if not c is Dictionary or not c.get("uuid") is String or seen.has(c.uuid) or not l.lineage.has(c.uuid):
 			diagnostic["reason"]="resident_identity_19"
 			return false
+		# Exact-format rows must not disagree with registered lineage even
+		# when both individual binary64 projections are internally valid.
+		# Legacy unversioned decimal-only rows keep their existing admission.
+		if exact_residents.has(c.uuid) or exact_lineage.has(c.uuid):
+			var record:Dictionary=l.lineage[c.uuid]
+			if not Life.Genetics.equal_genome(c.get("genome"),record.get("genome")) or record.get("species_id")!=c.get("spec",{}).get("id"):
+				diagnostic["reason"]="resident_lineage_genome_mismatch"
+				return false
+		if Life.Genetics.valid_genome(c.get("genome")):
+			c.genome.make_read_only()
 		if c.has("birth_origin"):
 			if not c.birth_origin in ["founder","immigration","birth","unknown"] or l.lineage[c.uuid].get("origin")!=c.birth_origin or (c.birth_origin!="unknown" and (c.birth_origin=="birth")!=not c.parents.is_empty()):
 				diagnostic["reason"]="resident_origin"

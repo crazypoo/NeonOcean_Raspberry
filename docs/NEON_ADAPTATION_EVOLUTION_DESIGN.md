@@ -45,3 +45,7 @@ Actual scheduler migration and a funded descendant passed all three focused back
 ## Batch 31
 
 Matched selection control passed focused verification on all three backends. The full native regression fixture still supplied an old incomplete natural reservation; it now asserts atomic refusal of that legacy payload and executes valid genetic provenance with the actual inherited genome while retaining the previous native graph and material checks. The on-demand phenotype read also refuses unregistered, dead/removed or mismatching genome/species projections against the registered graph owner. This does not transfer numerical ownership into Native and does not certify full lifecycle parity; tests await execution. Keep the frozen regional matrix threshold until all changed admissions are reviewed.
+
+## Batch 32
+
+The repaired Native lifecycle fixture passed on both architectures; full x86_64 passed, later ARM64 stress timed out. Valid resident genome dictionaries become read-only at registration and candidate restore. Exact-format resident and lineage genome/species consistency is validated on both renderer and SQLite admission; individually valid conflicting projections must not be restored or persisted. Legacy decimal-only rows retain the earlier compatibility path. Detached projection and snapshot copies remain editable. This does not yet transfer the whole resident numerical state or immutable root ownership to Native. New acceptance fixtures await execution; no regional threshold change.

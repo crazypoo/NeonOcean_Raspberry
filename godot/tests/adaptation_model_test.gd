@@ -1167,8 +1167,10 @@ func evolution_foundation_case() -> void:
 		c.action="cruise"
 		eco.balance.feed(c,0.5,true,eco)
 	check(sim.region_index.sync(sim.creatures) and sim.graph_consistent(),"evolution opening graph")
+	check(a.genome.is_read_only() and b.genome.is_read_only(),"registered lifetime genomes read-only")
 	var opening_a:Dictionary=a.genome.duplicate(true)
 	var opening_b:Dictionary=b.genome.duplicate(true)
+	check(not opening_a.is_read_only() and not opening_b.is_read_only(),"detached inherited copies editable")
 	eco.update_water(sim)
 	var projection:Dictionary=sim.life.phenotype_snapshot(sim,a)
 	check(not projection.is_empty() and genetics.equal_genome(projection.genotype,opening_a) and not projection.acquired.is_empty(),"actual detached phenotype and acquired state")
@@ -1251,6 +1253,8 @@ func evolution_foundation_case() -> void:
 	var restored=Snapshot.prepare(sim,snapshot,false,diagnostic)
 	check(restored!=null,"evolution canonical snapshot "+str(diagnostic))
 	if restored!=null:
+		for resident in restored.creatures:
+			check(resident.genome.is_read_only(),"restored genome lifetime read-only")
 		var replay:Dictionary=restored.life.evolution_report(restored)
 		check(replay==report,"derived cohort report restores without new saved fields: "+JSON.stringify({"opening":report,"restored":replay}) if replay!=report else "derived cohort report restores without new saved fields")
 		# Reconstruct the same cohort with opposite insertion order; all
@@ -1261,6 +1265,13 @@ func evolution_foundation_case() -> void:
 		for uid in keys:
 			reversed[uid]=sim.life.lineage[uid]
 		check(genetics.cohort_report(sim.creatures,reversed)==report,"cohort insertion order independent")
+	var mismatch:Dictionary=snapshot.duplicate(true)
+	var conflicting:Dictionary=mismatch.world.creatures[0]
+	conflicting.genome.speed=1.3 if float(conflicting.genome.speed)!=1.3 else 0.7
+	genetics.capture_exact(conflicting,"genome")
+	var mismatch_diagnostic:Dictionary={}
+	check(Snapshot.prepare(sim,mismatch,false,mismatch_diagnostic)==null and mismatch_diagnostic.get("reason")=="resident_lineage_genome_mismatch","individually valid but inconsistent genome rejected before restore")
+	check(sim.life.evolution_report(sim)==report and sim.graph_consistent(),"rejected genotype restore leaves live owner unchanged")
 	print("ADAPTATION_EVOLUTION_BIRTH "+JSON.stringify({"births":sim.life.births,"generation":child.generation,"parentLinks":report.cohorts["neon_fish:0"].retainedOffspringLinks,"residual":gate.residual,"passed":gate.passed,"fullGestationCertified":false}))
 	# Use the same registered-arrival entry used by ecological migration,
 	# but no claim that the stochastic migration scheduler ran in this fixture.
