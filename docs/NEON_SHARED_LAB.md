@@ -169,3 +169,51 @@ cross-biome/depth migration policy or a two-device atomic apply protocol.
 Run the focused Python regression command above before use. Supervisor,
 Godot and actual network testing remain required. No production default-on,
 real ecological transfer, OTA or physical acceptance is implied.
+
+
+## Batch 07 — actual snapshot transformation and isolated debit/credit rehearsal
+
+The conservative migration preflight now requires recognized structural
+mass indices, surface-access habitats and the previously modeled thermal
+ranges (orca, blue whale, humpback whale). Only exact compatible descriptors,
+natural mode, open boundaries and independent healthy adult founders are
+eligible. This is deliberately narrower than the final cross-biome policy.
+The pure transform reuses the existing offline same-device migration
+algorithm; its original eligibility and storage path are unchanged.
+
+shared_transfer_plan.plan builds validated private snapshot copies,
+retains biological UUID, age, genome, health and reserves, verifies source
+debit/target credit and digest, gut and body mass conservation, and hashes
+both before/after snapshots and regional mass totals into the signed intent
+payload. No private full snapshots travel over the guest TLS protocol.
+
+shared_transfer_lab.Lab is a standalone rehearsal database, NOT WorldStore.
+Each endpoint uses a separate local key and SQLite database. Prepare records
+the exact expected head and proposed snapshot. The target's signed prepared
+receipt is required before the source atomically debits its copy and returns
+a signed export receipt. The destination verifies export and commit before
+atomically crediting its copy and returning a signed import receipt. Source
+settlement requires that import receipt. Abort must originate from the source
+before debit. Once debited, no timeout abort, recreate or delete is allowed.
+Retries replay durable receipts; ambiguous transactions stay reserved.
+The lab restricts one unresolved transfer per endpoint, 64 history entries
+and 32 MiB of staged snapshot data. It fails closed at capacity without
+eviction. It does not defend against restoring/replacing the entire lab DB
+or a compromised signing key. Do not use production keys or install this
+lab as a service; do not copy full snapshots to untrusted peers.
+
+audit_pair checks exact current lab heads, signatures, compatible phases
+and one subject across live copies and in-transit escrow. Digestion reserve,
+gut waste and structural mass are counted in transit only until destination
+credit. This does not establish conservation of every ecosystem pool, live
+cross-device migration, lineage graph transfer, or production power-loss
+and backup protection.
+
+    python3 -m unittest discover -s tests -p 'test_shared_transfer_lab.py' -v
+    python3 -m unittest discover -s tests -p 'test_world_migration.py' -v
+
+These fixtures use the existing migration test snapshots, not hardware
+measurements. Actual execution results must be recorded separately. Production
+integration needs an engine reservation/freeze, world snapshot and receipt
+atomicity, monotonic activation and restore/rollback fences, trusted
+transport and physical two-device acceptance. Do not enable ecology writes.
