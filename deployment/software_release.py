@@ -325,9 +325,23 @@ def cognition_renderer_preflight(dest,raw,env):
             result=subprocess.run([env.get("GODOT_BIN","godot"),"--headless","--path",str(dest/"godot"),"--script","res://core/ota_cognition_preflight.gd","--",str(path)],
                                   cwd=dest,env=clean,timeout=60,capture_output=True,text=True,check=True)
         except (OSError,subprocess.SubprocessError) as exc:
-            raise ValueError("candidate cognition renderer restore failed") from exc
+            error=ValueError("candidate cognition renderer restore failed")
+            if env.get("NEONOCEAN_COGNITION_RESTORE_DIAGNOSTICS")=="1":
+                # Only the explicitly requested isolated acceptance run may
+                # expose bounded engine diagnostics, not production OTA status.
+                for channel in ("stdout","stderr"):
+                    detail=getattr(exc,channel,None)
+                    if isinstance(detail,bytes):
+                        detail=detail.decode("utf-8",errors="replace")
+                    if detail:
+                        error.add_note("Godot "+channel+": "+detail[-4096:])
+            raise error from exc
         output=result.stdout+"\n"+result.stderr
-        require("COGNITION OTA restore: PASS" in result.stdout.splitlines() and not any(marker in output for marker in ("SCRIPT ERROR","Parse Error","ERROR:")),"candidate cognition renderer restore failed")
+        if "COGNITION OTA restore: PASS" not in result.stdout.splitlines() or any(marker in output for marker in ("SCRIPT ERROR","Parse Error","ERROR:")):
+            error=ValueError("candidate cognition renderer restore failed")
+            if env.get("NEONOCEAN_COGNITION_RESTORE_DIAGNOSTICS")=="1":
+                error.add_note("Godot output: "+output[-8192:])
+            raise error
 
 def cognition_trial_preflight(root,dest,records,env=None):
     """Check every frozen cognition-bearing backup using both candidate readers.
