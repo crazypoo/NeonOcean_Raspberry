@@ -32,5 +32,25 @@ func _initialize() -> void:
 	check(adapter.ingest(packet(104,4,7,220),scope,105.0,8000),"duplicate after modal does not revive")
 	check(adapter.projections(8000).is_empty(),"hidden visitor remains hidden")
 	check(not adapter.ingest(packet(104,4,7,220),scope,111.0,14000),"stale mailbox")
+	var calibrated=Adapter.new()
+	var sample:Dictionary=packet(120,1,4,100)
+	var local_peer:String="d".repeat(64)
+	var remote_peer:String="b".repeat(64)
+	sample.status.displayLayout={"revision":"e".repeat(64),"extent":[1.0,0.5],"localPeer":local_peer,"ecologyWrites":false,
+		"screens":[{"peer":local_peer,"rect":[0.02,0.02,0.44,0.46]},{"peer":remote_peer,"rect":[0.54,0.02,0.44,0.46]}]}
+	check(calibrated.ingest(JSON.parse_string(JSON.stringify(sample)),scope,120.0,20000),"accept calibrated IPC")
+	var mapped:Dictionary=calibrated.current_layout(20000)
+	check(not mapped.is_empty() and mapped.rects.size()==2 and mapped.localPeer==local_peer,"calibrated peer set")
+	check(calibrated.current_layout(25000).is_empty(),"expired member clears layout")
+	var bad:Dictionary=sample.duplicate(true)
+	bad.publishedAt=121
+	bad.status.displayLayout.screens[1].rect=[0.10,0.02,0.44,0.46]
+	check(calibrated.ingest(bad,scope,121.0,21000),"invalid layout does not discard ordinary observation")
+	check(calibrated.current_layout(21000).is_empty() and calibrated.projections(21000).size()==1,"overlap falls back to normal observation")
+	var missing:Dictionary=sample.duplicate(true)
+	missing.publishedAt=122
+	missing.status.displayLayout.screens[1].peer="f".repeat(64)
+	check(calibrated.ingest(missing,scope,122.0,22000),"unknown layout peer fallback")
+	check(calibrated.current_layout(22000).is_empty(),"reject foreign layout peer")
 	print("SHARED render-only observation: ", "PASS" if failures==0 else "FAIL")
 	quit(0 if failures==0 else 1)
