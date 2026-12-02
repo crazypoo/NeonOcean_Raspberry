@@ -99,3 +99,42 @@ two-/three-device frames, stale/duplicate revision rejection, disconnect
 expiry and mobile query on both BLE and LAN before production use.
 Regression candidates: tests/test_shared_projection.py and iOS
 NODeviceContractTests. Run the existing focused unittest command above.
+
+
+## Batch 05 — independent render adapter and offline intent journal
+
+On the experimental manager with --runtime set to the active private
+renderer runtime, Shift+F6 toggles a small, symbolic remote observation
+panel. It is off until toggled, not a merged aquarium or continuous screen.
+The render owner has its own VisitorCapacity pool, never sim.creatures or
+the simulation's visitor pool. Each accepted complete mailbox is fenced by
+world activation, publication time, manager epoch, per-peer session,
+revision and heartbeat sequence. The remaining authenticated lease is
+reduced by mailbox age; rereading a publication does not renew it.
+Interpolation is 750ms between samples, no extrapolation and snap for
+displacements over 320 logical pixels. Suppress/clear on pairing, thermal
+or memory pressure, world switch, child mode, album or capture, and
+consume taps on the panel rather than feeding. The small panel is a local
+presentation experiment and has no ecological ownership.
+
+The standalone shared_transaction.Journal is an OFFLINE intent ledger.
+It records canonical migration intent hashes, source prepare signature,
+target prepared signature, source commit or abort signature, and bounds
+unresolved records to 32 and total records to 4096. Every record remains
+applied=false. No production transport exposes its operations. No
+reservation or transfer is performed against the actual world database;
+no automatic timeout abort, eviction of ambiguous decisions, or resource
+mutation. A COMMIT journal entry remains unresolved until a future
+authoritative apply protocol exists. Do not delete the journal to recover
+an unresolved transaction. Source and target can compare audited
+evidence, but this is not yet distributed reconciliation or atomic
+cross-device ecological migration.
+
+Regression candidates:
+    python3 -m unittest discover -s tests -p 'test_shared*.py' -v
+    godot --headless --path godot --script res://tests/shared_observation_test.gd
+
+Actual runtime compilation, two-device transport/render observation,
+same-seed ecology parity, power-loss recovery, authority integration and
+physical performance acceptance remain required. No iOS changes or OTA
+in this batch.
