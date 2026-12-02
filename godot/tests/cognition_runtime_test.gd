@@ -256,21 +256,26 @@ func witnessed_food_case() -> void:
 		live[c.uuid]=c
 	check(world.micro_runtime.frame_current(world) and world.micro_runtime.can_detect(world,child,teacher),"visible current demonstrator")
 	check(not world.micro_runtime.can_detect(world,unseen,teacher),"behind learner is not a visual demonstration")
-	world.cognition.observe_committed(world,teacher,live)
-	check(world.cognition.stats().parentObservations==0,"no observation without accepted food")
+	var technique:String="orca_mammal_intercept"
+	world.cognition.observe_committed(world,teacher,live,technique)
+	check(world.cognition.stats().parentObservations==0 and world.cognition.stats().techniqueObservations==0,"no observation without accepted food")
 	check(world.cognition.record(teacher,"food",teacher.pos,3.0,1),"accepted demonstrator food")
-	world.cognition.observe_committed(world,teacher,live)
+	# Controlled technique evidence; real capture integration is exercised separately.
+	check(world.cognition.record(teacher,technique,teacher.pos,3.0,1),"accepted demonstrator technique")
+	world.cognition.observe_committed(world,teacher,live,technique)
+	check(world.cognition.technique_strength(child.uuid,technique,3.0)>0.0 and world.cognition.technique_strength(unseen.uuid,technique,3.0)==0.0,"only visible offspring learns demonstrated technique")
+	check(world.cognition.stats().techniqueObservations==1,"one accepted technique observation")
 	check(world.cognition.strength(child.uuid,"observed",Regions.cell(child.pos),3.0)>0.0,"visible offspring learns")
 	check(world.cognition.strength(unseen.uuid,"observed",Regions.cell(unseen.pos),3.0)==0.0,"unseen offspring cannot learn")
 	check(world.cognition.stats().parentObservations==1,"one actual parent observation")
-	world.cognition.observe_committed(world,teacher,live)
-	check(world.cognition.stats().parentObservations==1,"duplicate demonstration cannot reinforce")
+	world.cognition.observe_committed(world,teacher,live,technique)
+	check(world.cognition.stats().parentObservations==1 and world.cognition.stats().techniqueObservations==1,"duplicate demonstration cannot reinforce")
 	world.elapsed=6.0
 	world.decision_tick=2
 	world.micro_runtime.begin_tick(world)
 	world.cognition.begin_tick(world)
-	world.cognition.observe_committed(world,teacher,live)
-	check(world.cognition.stats().parentObservations==1,"old food receipt cannot be replayed")
+	world.cognition.observe_committed(world,teacher,live,technique)
+	check(world.cognition.stats().parentObservations==1 and world.cognition.stats().techniqueObservations==1,"old food and technique receipts cannot be replayed")
 
 # Check the real world owner cleanup, including the bounded grace interval.
 func memory_cleanup_case() -> void:
@@ -851,9 +856,9 @@ func cooperative_capture_case() -> void:
 		return
 	for c in [a,b]:
 		var assignment:Dictionary=eco.pack_targets[c.uuid].duplicate()
-		assignment.merge({"target":prey.uuid,"position":prey.pos})
+		assignment.merge({"target":prey.uuid,"position":Cog.role_position(c,prey,str(assignment.role),float(assignment.flank))})
 		var before:Vector2=c.pos
-		c.pos=before+(Vector2(prey.pos)-before).normalized()*2.0
+		c.pos=before+(Vector2(assignment.position)-before).normalized()*2.0
 		check(world.cognition.publish_role_motion(c,assignment,before,c.pos,3.0),"committed role progress")
 	var before_health:float=float(prey.health)
 	var before_captures:int=eco.captures
@@ -862,6 +867,21 @@ func cooperative_capture_case() -> void:
 	check(not world.lifecycle_fault and eco.captures==before_captures+1 and eco.cooperative_captures==before_teams+1,"one actual cooperative capture")
 	check(float(prey.health)<before_health and float(prey.health)>0.0,"nonlethal prey injury committed")
 	check(world.cognition.stats().committedRoleReceipts==2,"actual capture consumes both matching role receipts")
+	check(world.cognition.stats().techniquePractice==2,"actual successful capture reinforces both committed techniques")
+	var team:Array[Dictionary]=[a,b]
+	var initial:Dictionary=Cog.rotating_roles(team,prey,3.0)
+	var later:Dictionary=Cog.rotating_roles(team,prey,8.0)
+	check(initial!=later,"next role window rotates baseline")
+	for c in team:
+		var kind:String=Cog.technique_kind(prey,str(eco.pack_targets[c.uuid].role))
+		check(world.cognition.technique_strength(c.uuid,kind,3.0)>0.0,"actual capture member learns prey-specific role")
+	check(world.cognition.learned_roles(team,prey,8.0,8.0)==initial,"learned techniques alter later role assignment")
+	check(world.cognition.stats().techniqueReassignments>=1,"learned role change counted")
+	var restored=Cog.new()
+	var wire:Dictionary=JSON.parse_string(JSON.stringify(world.cognition.wire_snapshot(world.creatures,3.0),"",true,true))
+	check(restored.restore(wire,world.creatures,3.0,1),"technique wire restoration")
+	check(restored.snapshot(world.creatures)==world.cognition.snapshot(world.creatures) and restored.learned_roles(team,prey,8.0,8.0)==initial,"restored learned strategy identical")
+	check(not restored.record(prey,"orca_mammal_attack",prey.pos,6.0,2),"non-orca cannot own technique")
 	for c in [a,b]:
 		check(world.cognition.strength(c.uuid,"food",Regions.cell(c.pos),3.0)>0.0,"capture participant learns food")
 		check(world.cognition.strength(c.uuid,"team",Regions.cell(c.pos),3.0)>0.0,"capture participant learns cooperation")
