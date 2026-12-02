@@ -475,3 +475,47 @@ The iOS decoder regression is authored, not executed. Previous B12
 push workflow lookup returned no runs; complete integrated suites,
 Xcode, BLE/LAN and physical background/resume tests remain unverified.
 No OTA or production ecological transfer.
+
+
+## Batch 14 — owner pause/resume of supervisor-managed observation
+
+The optional shared_control_v1 capability is advertised only when the
+supervisor observation service is explicitly provisioned by environment.
+The existing owner-authenticated scene lane accepts a scoped read or a
+write containing paused and the expected revision. LAN read/write envelopes
+are disjoint. The active world is checked under its manifest lock. The
+device-wide preference lives in the world master shared-control-v1.json
+(0600) and uses atomic replacement, fsync and compare-and-set revision
+under an owner-only file lock. Malformed or inaccessible control data
+fails closed in the supervisor. Missing preference means unpaused only
+within the existing explicit opt-in; it does not provision certificates,
+change a network policy or grant ecological writes.
+
+Pause suppresses phone status reads and the supervisor stops its managed
+observation child and removes its mailbox on the next lifecycle check.
+This is a requested policy change, not proof all peers have disconnected:
+in-flight reads, process shutdown, renderer expiry and remote leases can
+delay visible separation. No instantaneous disconnect guarantee. A
+manually launched independent lab manager is outside this control. Resume
+still requires the original policy, health and trust checks; it is not a
+guarantee of a connection. Local simulation is not paused. No distributed
+ecological transaction can be settled by this preference.
+
+iOS offers Manage shared observation only for a current owner and the
+advertised capability, reads the preference before confirmation, submits
+the scoped revision once and validates the response. An ambiguous write
+is not automatically retried. Old devices omit the control. English,
+Simplified Chinese and Traditional Chinese strings and Swift wire
+regression candidate were added. This does not implement production
+default-on sharing or full ecology safe-leave.
+
+Focused tests: 5/5 passed (0.007s) with exact git blobs for
+services/shared_control.py 1619ebda8ee07b66dedd2f5046d0ca9215cb47a1
+and tests/test_shared_control.py bf323ff514031e31cc030993da03d147c008c8c3.
+The standard-library tests cover persistence, revision conflicts, scope,
+unprovisioned/missing owner input, corrupt control and symlinks.
+Full authorization dispatch, actual supervisor disconnect, Xcode and
+physical BLE/LAN tests remain unverified. SHARED-085 remains open:
+existing observe_archive filters production local migration history;
+disposable shared_offline receipts are not exposed as actual life history.
+No user preference changed, no actual world touched, no OTA.
