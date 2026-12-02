@@ -79,6 +79,14 @@ static func initial_population_model(spec:Dictionary,parents:Array,creatures:Arr
 		consensus=model
 	return consensus if not consensus.is_empty() else "unspecified"
 
+# Conservative scenario policy: do not combine two explicitly different
+# known population strategies into one advanced hunt. Unspecified animals
+# keep legacy behavior. This is a game constraint, not a biological law.
+static func compatible_population_team(a:Dictionary,b:Dictionary) -> bool:
+	var left:String=resident_population_model(a)
+	var right:String=resident_population_model(b)
+	return left not in ORCA_MODELS or right not in ORCA_MODELS or left==right
+
 # Qualitative prey preference proxy; coefficients are gameplay parameters.
 # The canonical food web, habitat and capture owners remain authoritative.
 static func orca_preference_factor(model:String,prey:Dictionary) -> float:
