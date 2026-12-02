@@ -46,8 +46,23 @@ def summarize(root, head, ticks, days):
                 require(all(metric(row[k]) for k in ("p95Us", "peakGodotMemoryBytes", "maxResidual")),
                         mode + ": invalid metrics")
                 require(integer(row["ioExportSamples"]), mode + ": invalid IO sample count")
-                require(integer(row["cognition"]["memoryAuditSamples"], 1),
-                        mode + ": missing full-tick memory samples")
+                cognitive = row["cognition"]
+                # One audit at frame zero, every 60 frames, and the final frame.
+                expected_samples = (ticks - 1) // 60 + 1 + int((ticks - 1) % 60 != 0)
+                require(integer(cognitive["memoryAuditSamples"]) and
+                        cognitive["memoryAuditSamples"] == expected_samples,
+                        mode + ": incomplete full-tick memory samples")
+                require(integer(cognitive["peakRecordsPerResident"]) and
+                        cognitive["peakRecordsPerResident"] <= 8 and
+                        integer(cognitive["peakOrphanRecords"]) and cognitive["peakOrphanRecords"] == 0 and
+                        integer(cognitive["peakExpiredRecords"]) and cognitive["peakExpiredRecords"] == 0,
+                        mode + ": full-tick memory invariant failed")
+                require(row["physicalRenderCertified"] is False and
+                        (ticks < 360 or row["transportExecuted"] is True),
+                        mode + ": invalid transport or render evidence")
+                require(mode != "baseline" or
+                        (cognitive["peakRecords"] == 0 and row["ioExportSamples"] == 0),
+                        mode + ": baseline accumulated cognition or exported IO")
                 soak = row["socialSoak"]
                 require(soak["cadence"] == "reduced_ecology_only" and
                         soak["fullMotionCertified"] is False and

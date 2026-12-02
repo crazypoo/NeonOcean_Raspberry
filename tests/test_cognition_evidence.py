@@ -32,7 +32,10 @@ class CognitionEvidenceTests(unittest.TestCase):
                     "openingSHA256": hashlib.sha256(raw).hexdigest(),
                     "p95Us": 100 if mode == "baseline" else 120, "peakGodotMemoryBytes": 1000,
                     "maxResidual": 0, "ioExportSamples": 0,
-                    "cognition": {"enabled": mode == "advanced", "memoryAuditSamples": 3},
+                    "physicalRenderCertified": False, "transportExecuted": False,
+                    "cognition": {"enabled": mode == "advanced", "memoryAuditSamples": 3,
+                                  "peakRecordsPerResident": 0, "peakOrphanRecords": 0,
+                                  "peakExpiredRecords": 0, "peakRecords": 0},
                     "socialSoak": {"cadence": "reduced_ecology_only", "fullMotionCertified": False,
                                    "hourlyChecks": days * 24, "cognitionMemoryChecks": days * 24,
                                    "daily": [{"day": i, "cognitionMemory": {"valid": True,
@@ -87,4 +90,23 @@ class CognitionEvidenceTests(unittest.TestCase):
         self.populate()
         (self.root / "openings" / "open.json").write_bytes(b"changed")
         with self.assertRaisesRegex(ValueError, "opening or run configuration mismatch"):
+            summarize(self.root, "test-head", 120, 0)
+
+    def test_exact_full_tick_audit_and_baseline_isolation(self):
+        self.populate()
+        row = self.rows["advanced", "open"]["cognition"]
+        for field, value, reason in (("memoryAuditSamples", 2, "incomplete full-tick"),
+                                     ("peakOrphanRecords", 1, "full-tick memory invariant"),
+                                     ("peakExpiredRecords", 1, "full-tick memory invariant"),
+                                     ("peakRecordsPerResident", 9, "full-tick memory invariant")):
+            with self.subTest(field=field):
+                old = row[field]
+                row[field] = value
+                self.write()
+                with self.assertRaisesRegex(ValueError, reason):
+                    summarize(self.root, "test-head", 120, 0)
+                row[field] = old
+        self.rows["baseline", "open"]["cognition"]["peakRecords"] = 1
+        self.write()
+        with self.assertRaisesRegex(ValueError, "baseline accumulated cognition"):
             summarize(self.root, "test-head", 120, 0)
