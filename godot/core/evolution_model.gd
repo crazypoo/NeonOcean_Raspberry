@@ -268,38 +268,54 @@ static func selection_observation(creatures:Array,lineage:Dictionary) -> Diction
 	var groups:Dictionary={}
 	var ids:Array=lineage.keys()
 	ids.sort()
+	var live:Dictionary={}
+	for c in creatures:
+		live[str(c.get("uuid",""))]=c
+	var members:Dictionary={}
 	for uid in ids:
 		var row:Variant=lineage[uid]
-		if not row is Dictionary or not valid_genome(row.get("genome")) or not row.get("parents") is Array:
+		if not row is Dictionary or not row.get("species_id") is String or not row.get("parents") is Array or not valid_genome(row.get("genome")):
 			continue
-		var key:String=str(row.get("species_id",""))+":"+str(int(row.get("generation",0)))
+		var generation:Variant=row.get("generation")
+		if not (generation is int or generation is float) or not is_finite(float(generation)) or float(generation)<0.0 or float(generation)>1000000.0 or float(generation)!=float(int(generation)):
+			continue
+		var key:String=str(row.species_id)+":"+str(int(generation))
 		if not report.cohorts.has(key):
 			continue
+		members[uid]=key
 		if not groups.has(key):
 			groups[key]={"living":[],"deaths":[],"recordedParents":[],"other":[]}
-		var linked:bool=false
-		for child_uid in row.get("children",[]):
-			var child:Dictionary=lineage.get(child_uid,{})
-			if child.get("species_id")==row.get("species_id") and child.get("parents",[]).has(uid):
-				linked=true
-				break
-		if linked:
-			groups[key].recordedParents.append(row.genome)
-		if row.get("death_at")!=null and row.get("removed_at")==null:
-			groups[key].deaths.append(row.genome)
-		elif row.get("death_at")!=null or row.get("removed_at")!=null:
-			groups[key].other.append(row.genome)
-		else:
-			# Confirm present in living roster, with canonical genome.
-			var present:bool=false
-			for c in creatures:
-				if c.get("uuid")==uid and equal_genome(row.genome,c.get("genome")):
-					present=true
-					break
-			if present:
-				groups[key].living.append(row.genome)
-			else:
+		if live.has(uid):
+			var resident:Dictionary=live[uid]
+			if row.get("death_at")!=null or row.get("removed_at")!=null or not equal_genome(row.genome,resident.get("genome")) or str(resident.get("spec",{}).get("id",""))!=str(row.species_id):
 				groups[key].other.append(row.genome)
+			else:
+				groups[key].living.append(row.genome)
+		elif row.get("death_at")!=null and row.get("removed_at")==null:
+			groups[key].deaths.append(row.genome)
+		else:
+			groups[key].other.append(row.genome)
+	# Derive reproductive outcomes from the child's retained authoritative
+	# parent links, matching cohort_report. Do not rely on cached children.
+	var productive:Dictionary={}
+	for uid in ids:
+		if not members.has(uid):
+			continue
+		var row:Dictionary=lineage[uid]
+		var seen:Dictionary={}
+		for parent in row.parents:
+			if not parent is String or parent==uid or seen.has(parent):
+				continue
+			seen[parent]=true
+			if not members.has(parent):
+				continue
+			var parent_row:Dictionary=lineage[parent]
+			if parent_row.species_id!=row.species_id or int(parent_row.generation)>=int(row.generation):
+				continue
+			productive[parent]=true
+	for uid in ids:
+		if productive.has(uid):
+			groups[members[uid]].recordedParents.append(lineage[uid].genome)
 	var result:Dictionary={}
 	for key in groups:
 		var sample:Dictionary={}
@@ -314,6 +330,7 @@ static func selection_observation(creatures:Array,lineage:Dictionary) -> Diction
 			delta[trait_key]={"livingMinusDead":float(alive)-float(dead) if alive!=null and dead!=null else null,"recordedParentsMinusCohort":float(parent)-float(total) if parent!=null and total!=null else null}
 		result[key]={"samples":sample,"differences":delta}
 	return {"version":VERSION,"evidence":EVIDENCE,"scope":"retained_observational_cohorts","groups":result,"causalSelectionMeasured":false,"neutralDriftMeasured":false}
+
 
 # Detached finite-population null experiment. Uniform parental sampling with
 # replacement, existing quantitative inheritance, mutation disabled, no fitness,

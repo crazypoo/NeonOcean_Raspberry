@@ -1062,18 +1062,41 @@ func thermal_owner_audit_case() -> void:
 		return
 	var opening:Dictionary=c.duplicate(true)
 	var strict:Array=Balance.thermal_bounds(c,"strict")
+	var initial_phenotype:Dictionary=sim.life.phenotype_snapshot(sim,c)
 	var temp:float=float(strict[1])+1.0
 	for i in range(8640):
 		Balance.acclimation_step(c,temp,90.0,95.0,"free",10.0,sim.vitals_kernel)
 	var shift:float=float(c.thermal_acclimation)
 	var expected:float=Model.limit(float(strict[0]),float(strict[1]),Model.capacity(str(c.stage),str(c.spec.shape)))
 	check(shift>0.0 and is_equal_approx(shift,expected),"actual owner bounded thermal formation")
+	var exposed:Dictionary=sim.life.phenotype_snapshot(sim,c)
+	check(is_equal_approx(float(exposed.expressionModifiers.thermalOffsetC),shift) and exposed.genotype==initial_phenotype.genotype,"actual environment-induced reversible phenotype projection")
+	check(exposed.expressed.color==initial_phenotype.expressed.color and exposed.expressionModifiers.growthRatio==initial_phenotype.expressionModifiers.growthRatio,"thermal expression never invents hue or growth change")
 	check(is_equal_approx(float(opening.energy)-float(c.energy),2.0*shift) and is_equal_approx(float(opening.satiety)-float(c.satiety),shift) and is_equal_approx(float(opening.health)-float(c.health),0.1*shift),"actual thermal vital and health costs")
 	check(Balance.thermal_bounds(c,"strict")==strict and c.genome==opening.genome,"canonical thermal policy and genome unchanged")
 	var energy:float=float(c.energy)
 	for i in range(8640):
 		Balance.acclimation_step(c,(float(strict[0])+float(strict[1]))*0.5,90.0,95.0,"free",10.0,sim.vitals_kernel)
 	check(is_zero_approx(float(c.thermal_acclimation)) and float(c.energy)==energy,"recovery does not duplicate formation cost")
+	var recovered_phenotype:Dictionary=sim.life.phenotype_snapshot(sim,c)
+	check(recovered_phenotype.expressionModifiers==initial_phenotype.expressionModifiers and recovered_phenotype.genotype==initial_phenotype.genotype,"actual expression reverses without inherited state modification")
+	# Controlled stage/rest projections against the existing renderer and
+	# motion functions; no alteration to registered genetic ownership.
+	var juvenile:Dictionary=c.duplicate(true)
+	juvenile.age_seconds=0.0
+	juvenile.stage="juvenile"
+	juvenile.resting=false
+	var adult:Dictionary=c.duplicate(true)
+	adult.age_seconds=float(sim.life.profile(adult)[1])
+	adult.stage="adult"
+	adult.resting=false
+	var j:Dictionary=sim.life.phenotype_snapshot(sim,juvenile)
+	var a:Dictionary=sim.life.phenotype_snapshot(sim,adult)
+	check(float(j.expressionModifiers.growthRatio)<float(a.expressionModifiers.growthRatio) and is_equal_approx(float(a.expressionModifiers.growthRatio),1.0),"canonical age growth expression")
+	check(is_equal_approx(float(j.expressionModifiers.stageRestMotionRatio),0.75) and is_equal_approx(float(a.expressionModifiers.stageRestMotionRatio),1.0),"canonical stage motion expression")
+	adult.resting=true
+	var resting:Dictionary=sim.life.phenotype_snapshot(sim,adult)
+	check(is_equal_approx(float(resting.expressionModifiers.stageRestMotionRatio),0.25) and resting.genotype==j.genotype and a.genotype==j.genotype,"reversible rest expression and stable inherited values")
 	var gate:Dictionary=eco.balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
 	check(gate.passed and sim.graph_consistent(),"thermal migrated owner conservation")
 	print("ADAPTATION_THERMAL_OWNER "+JSON.stringify({"shift":shift,"recovered":c.thermal_acclimation,"energyCost":float(opening.energy)-float(c.energy),"residual":gate.residual,"passed":gate.passed}))
@@ -1345,6 +1368,14 @@ func evolution_distribution_case() -> void:
 	var report:Dictionary=g.cohort_report([],lineage)
 	check(report.cohorts["fixture:0"].deaths==1 and report.cohorts["fixture:0"].removed==1 and report.cohorts["fixture:1"].unknown==1 and report.missingParentLinks==1,"censored and archived outcomes distinct")
 	check(report.cohorts["fixture:0"].retainedOffspringLinks==1 and not report.causalSelectionMeasured,"retained links not causal fitness")
+	var observed:Dictionary=g.selection_observation([],lineage)
+	check(observed.groups["fixture:0"].samples.recordedParents.count==1 and observed.groups["fixture:0"].samples.deaths.count==1,"selection uses retained child parent links without cached children")
+	var inconsistent_live:Array=[{"uuid":"a","genome":a,"spec":{"id":"fixture"}},{"uuid":"child","genome":a,"spec":{"id":"wrong_species"}}]
+	var inconsistent:Dictionary=g.selection_observation(inconsistent_live,lineage)
+	check(inconsistent.groups["fixture:0"].samples.deaths.count==0 and inconsistent.groups["fixture:0"].samples.other.count==2 and inconsistent.groups["fixture:1"].samples.living.count==0,"selection censors contradictory death and species records")
+	var invalid_lineage:Dictionary=lineage.duplicate(true)
+	invalid_lineage["fractional"]={"species_id":"fixture","generation":0.5,"parents":[],"genome":a}
+	check(g.selection_observation([],invalid_lineage)==observed,"selection excludes invalid generation rather than coercing it")
 
 func _initialize() -> void:
 	default_activation_case()

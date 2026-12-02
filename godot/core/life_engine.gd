@@ -837,7 +837,14 @@ func inherit(a:Dictionary,b:Dictionary,spec:Dictionary={}) -> Dictionary:
 func phenotype_snapshot(sim,c:Dictionary) -> Dictionary:
 	if not Genetics.valid_genome(c.get("genome")):
 		return {}
-	return {"version":Genetics.VERSION,"evidence":Genetics.EVIDENCE,"genotype":c.genome.duplicate(true),"expressed":{"sizeFactor":size_factor(c),"color":"#"+color_for(c).to_html(false),"baseMotionFactor":motion_factor(c),"thermalOffset":Balance.thermal_offset(c),"stage":c.stage},"acquired":sim.ecology.adaptation_experiment.summary(str(c.uuid)),"inheritableFields":Genetics.KEYS.duplicate()}
+	var growth:float=size_factor(c)
+	var movement:float=motion_factor(c)
+	var inherited_size:float=float(c.genome.size)
+	var inherited_speed:float=float(c.genome.speed)
+	# Read the canonical expression functions; never apply the modifier twice.
+	# Thermal offset is the actual reversible owner value in degrees Celsius,
+	# not a new tolerance, allele, or environmental color mutation.
+	return {"version":Genetics.VERSION,"evidence":Genetics.EVIDENCE,"genotype":c.genome.duplicate(true),"expressed":{"sizeFactor":growth,"color":"#"+color_for(c).to_html(false),"baseMotionFactor":movement,"thermalOffset":Balance.thermal_offset(c),"stage":c.stage},"expressionModifiers":{"growthRatio":growth/inherited_size,"stageRestMotionRatio":movement/inherited_speed,"thermalOffsetC":Balance.thermal_offset(c)},"acquired":sim.ecology.adaptation_experiment.summary(str(c.uuid)),"inheritableFields":Genetics.KEYS.duplicate()}
 
 # On-demand reporting must not use stale detached GDScript graph views.
 # Native authority is checked at the existing graph fence. No extra scan
