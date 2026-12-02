@@ -45,7 +45,7 @@ class SoftwareOTA:
                 worlds=Worlds(master)
                 worlds.read() # fail closed on invalid manifest
                 if worlds.transitioning(): raise ValueError("world transition pending")
-                if os.getenv("NEONOCEAN_LAUNCHER_WORLDSET")!="2" or os.getenv("NEONOCEAN_LAUNCHER_TRIAL_CONFIG")!="1":
+                if os.getenv("NEONOCEAN_LAUNCHER_WORLDSET")!="2" or os.getenv("NEONOCEAN_LAUNCHER_TRIAL_CONFIG")!="1" or os.getenv("NEONOCEAN_LAUNCHER_COGNITION_RESTORE")!="1":
                     raise ValueError("update stable launcher locally before managed-world OTA")
             if data.get("phase")!=release.AVAILABLE or not (self.root/"candidate.zip").is_file():
                 raise ValueError("verified candidate required")
