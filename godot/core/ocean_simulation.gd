@@ -1144,6 +1144,7 @@ func population_mutate(cmd:Dictionary) -> Dictionary:
 		remove_native_vitals(str(uid))
 		creatures.erase(selected)
 		cognition.forget_resident(str(uid))
+		micro_runtime.objects.release(str(uid),decision_tick)
 		ecology.hunt_cooldown.erase(uid)
 		ecology.hunt_targets.erase(uid)
 		ecology.pack_targets.erase(uid)
