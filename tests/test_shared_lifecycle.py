@@ -35,3 +35,61 @@ class SharedLifecycleTests(unittest.TestCase):
                 manager.tick(True);self.assertEqual(start.call_count,1)
                 now[0]=30;manager.tick(True);self.assertEqual(start.call_count,2)
                 manager.stop()
+
+    def test_owner_pause_resume_and_corrupt_latch_gate_worker(self):
+        from services import shared_control
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);now=[0]
+            env={"NEONOCEAN_SHARED_OBSERVATION":"1","NEONOCEAN_WORLD_MASTER":str(root),
+                 "NEONOCEAN_SHARED_POLICY":str(root/"policy")}
+            scope={"worldId":"legacy","worldEpoch":7}
+            manager=SharedLifecycle(env,root,root,root,lambda:now[0])
+            status=root/"shared-observation-v1.json"
+            def change(paused,revision):
+                return shared_control.command(root,{"op":"shared_control_v1",**scope,
+                    "paused":paused,"revision":revision},scope,"owner",env)
+            child=MagicMock();child.pid=321;child.poll.return_value=None
+            with patch("deployment.shared_lifecycle.subprocess.Popen",return_value=child) as start, patch("deployment.shared_lifecycle.os.killpg") as kill:
+                status.write_text("{}")
+                manager.tick()
+                start.assert_called_once()
+                self.assertFalse(status.exists())
+                status.write_text("{}")
+                change(True,0)
+                manager.tick()
+                kill.assert_called_once()
+                self.assertFalse(status.exists())
+                now[0]=31
+                manager.tick()
+                self.assertEqual(start.call_count,1)
+                change(False,1)
+                manager.tick()
+                self.assertEqual(start.call_count,2)
+                status.write_text("{}")
+                (root/shared_control.NAME).write_text("invalid")
+                manager.tick()
+                self.assertEqual(kill.call_count,2)
+                self.assertFalse(status.exists())
+                now[0]=100
+                manager.tick()
+                self.assertEqual(start.call_count,2)
+
+    def test_failed_start_clears_old_status_and_respects_cooldown(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);now=[0]
+            env={"NEONOCEAN_SHARED_OBSERVATION":"1","NEONOCEAN_WORLD_MASTER":str(root),
+                 "NEONOCEAN_SHARED_POLICY":str(root/"policy")}
+            manager=SharedLifecycle(env,root,root,root,lambda:now[0])
+            status=root/"shared-observation-v1.json";status.write_text("{}")
+            def fail(*args,**kwargs):
+                self.assertFalse(status.exists())
+                raise OSError("worker unavailable")
+            with patch("deployment.shared_lifecycle.subprocess.Popen",side_effect=fail) as start:
+                manager.tick()
+                self.assertFalse(status.exists())
+                self.assertIsNone(manager.child)
+                manager.tick()
+                start.assert_called_once()
+                now[0]=30
+                manager.tick()
+                self.assertEqual(start.call_count,2)
