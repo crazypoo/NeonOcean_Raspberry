@@ -824,30 +824,23 @@ static func motion_factor(c: Dictionary) -> float:
 		factor *= 0.25
 	return factor
 
-const TRAIT_BOUNDS={"hue":[-0.45,0.45],"size":[0.65,1.4],"speed":[0.7,1.3],"boldness":[0.0,1.0]}
+const Genetics=preload("res://core/evolution_model.gd")
+const TRAIT_BOUNDS=Genetics.TRAIT_BOUNDS
 static func bounded_trait(key:String,value:float) -> float:
-	var bounds:Array=TRAIT_BOUNDS[key]
-	var fallback:float=0.0 if key=="hue" else (0.5 if key=="boldness" else 1.0)
-	return clampf(value,float(bounds[0]),float(bounds[1])) if is_finite(value) else fallback
+	return Genetics.bounded_trait(key,value)
 
-func inherit(a: Dictionary, b: Dictionary, spec:Dictionary={}) -> Dictionary:
-	var authored:Dictionary=spec.get("genetics",{})
-	var rate:float=clampf(float(authored.get("mutationRate",mutation_rate)),0.0,0.25) if not authored.is_empty() else mutation_rate
-	var strength:float=clampf(float(authored.get("mutationStrength",1.0)),0.25,1.0)
-	var genes: Dictionary = {}
-	for key in ["hue","size","speed","boldness"]:
-		var x: float = bounded_trait(key,float(a[key]))
-		var y: float = bounded_trait(key,float(b[key]))
-		genes[key] = lerpf(x,y,rng.randf()) if genetics_enabled else (0.0 if key == "hue" else (0.5 if key == "boldness" else 1.0))
-	genes.mutated = genetics_enabled and rng.randf() < clampf(rate,0.0,1.0)
-	if genes.mutated:
-		genes.hue = clampf(float(genes.hue) + rng.randf_range(0.12,0.28)*strength*(-1.0 if rng.randf()<0.5 else 1.0),-0.45,0.45)
-		genes.size = clampf(float(genes.size)+rng.randf_range(-0.15,0.15)*strength,0.65,1.4)
-		genes.speed = clampf(float(genes.speed)+rng.randf_range(-0.1,0.1)*strength,0.7,1.3)
-		genes.boldness=clampf(float(genes.boldness)+rng.randf_range(-0.1,0.1)*strength,0.0,1.0)
-	for key in TRAIT_BOUNDS:
-		genes[key]=bounded_trait(key,float(genes[key]))
-	return genes
+func inherit(a:Dictionary,b:Dictionary,spec:Dictionary={}) -> Dictionary:
+	return Genetics.inherit(a,b,spec,rng,genetics_enabled,mutation_rate)
+
+# Actual existing render/movement projections plus acquired state, never
+# a new writable genotype or a claim that every motion proposal is committed.
+func phenotype_snapshot(sim,c:Dictionary) -> Dictionary:
+	if not Genetics.valid_genome(c.get("genome")):
+		return {}
+	return {"version":Genetics.VERSION,"evidence":Genetics.EVIDENCE,"genotype":c.genome.duplicate(true),"expressed":{"sizeFactor":size_factor(c),"color":"#"+color_for(c).to_html(false),"baseMotionFactor":motion_factor(c),"thermalOffset":Balance.thermal_offset(c),"stage":c.stage},"acquired":sim.ecology.adaptation_experiment.summary(str(c.uuid)),"inheritableFields":Genetics.KEYS.duplicate()}
+
+func evolution_report(sim) -> Dictionary:
+	return Genetics.cohort_report(sim.creatures,lineage)
 
 static func compatible_mates(a:Dictionary,b:Dictionary) -> bool:
 	# Never combine incompatible signed resource versions or reinterpret a brood.

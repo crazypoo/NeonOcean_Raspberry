@@ -1124,7 +1124,9 @@ func population_resilience(sim) -> Dictionary:
 		var asexual:=0
 		var generation:=0
 		var trait_bins:Dictionary={}
+		var genomes:Array=[]
 		for c in members:
+			genomes.append(c.genome)
 			if c.stage=="adult":
 				adults+=1
 				males+=int(c.sex=="male")
@@ -1146,7 +1148,7 @@ func population_resilience(sim) -> Dictionary:
 				if pairable:
 					break
 		var risk:String="limited" if members.size()<=2 or (asexual==0 and not pairable) else "present"
-		rows[sid]={"living":members.size(),"adult":adults,"adultMale":males,"adultFemale":females,"adultAsexual":asexual,"knownPairable":pairable,"traitVariants":trait_bins.size(),"maxGeneration":generation,"localRisk":risk}
+		rows[sid]={"living":members.size(),"adult":adults,"adultMale":males,"adultFemale":females,"adultAsexual":asexual,"knownPairable":pairable,"traitVariants":trait_bins.size(),"traitDistribution":sim.life.Genetics.distribution(genomes),"maxGeneration":generation,"localRisk":risk}
 	for sid in extinct:
 		if not rows.has(sid):
 			rows[sid]={"living":0,"adult":0,"adultMale":0,"adultFemale":0,"adultAsexual":0,"knownPairable":false,"traitVariants":0,"maxGeneration":0,"localRisk":"extinct"}

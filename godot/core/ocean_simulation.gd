@@ -486,6 +486,19 @@ func _spawn_individual(spec: Dictionary, pos: Vector2, dir: float, parents: Arra
 func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[],genome:Dictionary={},generation:int=0,immigrant:bool=false,birth_label:String="",reservation:Dictionary={}) -> Dictionary:
 	if lifecycle_fault or (immigrant and not parents.is_empty()):
 		return {}
+	# Reject invalid new natural offspring before any RNG, material, ID
+	# or graph commit. Legacy imported genomes are not rewritten here.
+	if life.mode=="natural" and not parents.is_empty():
+		if not Life.Genetics.valid_genome(genome) or generation<1 or parents.size()>2:
+			return {}
+		var seen:Dictionary={}
+		for parent in parents:
+			if not parent is String or parent.is_empty() or seen.has(parent):
+				return {}
+			seen[parent]=true
+			var row:Dictionary=life._lineage.get(parent,{})
+			if not row.is_empty() and (row.get("species_id")!=spec.get("id") or int(row.get("generation",-1))>=generation):
+				return {}
 	var credit:=0
 	if not reservation.is_empty():
 		if parents.is_empty() or not life.owns_reservation(reservation):

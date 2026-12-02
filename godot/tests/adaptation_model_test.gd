@@ -1108,8 +1108,118 @@ func foundation_contract_case() -> void:
 	check(owner.size()==0,"owner state can be cleared")
 	print("ADAPTATION_FOUNDATION_CONTRACT "+JSON.stringify({"scope":Experiment.scope_contract(),"capacityStats":stats,"syntheticCapacityOnly":true}))
 
+# Existing life RNG and actual birth transaction, with controlled terminal
+# incubation rather than pretending to simulate the complete gestation.
+func evolution_foundation_case() -> void:
+	var sim=Sim.new()
+	if not sim.setup(912,false):
+		check(false,"evolution setup")
+		return
+	sim.world_ready=true
+	sim.life.set_mode("natural")
+	sim.habitat_policy="free"
+	var eco=sim.ecology
+	eco.sync_region(sim)
+	eco.balance.set_flags(4)
+	eco.predation_enabled=false
+	eco.temperature=26.0
+	eco.salinity=35.0
+	var spec:Dictionary=sim.bundled_region_specs["neon_fish"]
+	var a:Dictionary=sim._register_individual(spec,Vector2(500,300),1.0)
+	var b:Dictionary=sim._register_individual(spec,Vector2(520,300),1.0)
+	if a.is_empty() or b.is_empty():
+		check(false,"evolution parents")
+		return
+	var genetics=sim.life.Genetics
+	a.sex="female"
+	b.sex="male"
+	for c in [a,b]:
+		sim.life.update_lineage_field(str(c.uuid),"sex",str(c.sex))
+		Balance.Vitals.set_value(c,Balance.Vitals.HEALTH,95.0,sim.vitals_kernel)
+		Balance.Vitals.set_value(c,Balance.Vitals.SATIETY,95.0,sim.vitals_kernel)
+		Balance.Vitals.set_value(c,Balance.Vitals.ENERGY,90.0,sim.vitals_kernel)
+		Balance.Vitals.set_value(c,Balance.Vitals.STRESS,0.0,sim.vitals_kernel)
+		c.age_seconds=float(sim.life.profile(c)[1])*1.2
+		c.cooldown_until=0.0
+		c.action="cruise"
+		eco.balance.feed(c,0.5,true,eco)
+	check(sim.region_index.sync(sim.creatures) and sim.graph_consistent(),"evolution opening graph")
+	var opening_a:Dictionary=a.genome.duplicate(true)
+	var opening_b:Dictionary=b.genome.duplicate(true)
+	eco.update_water(sim)
+	var projection:Dictionary=sim.life.phenotype_snapshot(sim,a)
+	check(not projection.is_empty() and genetics.equal_genome(projection.genotype,opening_a) and not projection.acquired.is_empty(),"actual detached phenotype and acquired state")
+	projection.genotype.speed=9.0
+	check(genetics.equal_genome(a.genome,opening_a),"projection cannot modify genome")
+	# Same inherited inputs and RNG state give exact results without mutating
+	# either parent; the controlled fixture restores the test RNG afterwards.
+	var rng_open:int=sim.life.rng.state
+	var old_rate:float=sim.life.mutation_rate
+	sim.life.mutation_rate=0.0
+	var first:Dictionary=sim.life.inherit(opening_a,opening_b,spec)
+	sim.life.rng.state=rng_open
+	var second:Dictionary=sim.life.inherit(opening_a,opening_b,spec)
+	check(genetics.equal_genome(first,second) and not first.mutated,"exact inheritance replay")
+	for key in genetics.KEYS:
+		check(float(first[key])>=minf(float(opening_a[key]),float(opening_b[key])) and float(first[key])<=maxf(float(opening_a[key]),float(opening_b[key])),"nonmutated parent interval "+key)
+	sim.life.rng.state=rng_open
+	sim.life.mutation_rate=old_rate
+	var invalid:Dictionary=first.duplicate(true)
+	invalid.speed=9.0
+	var old_id:int=sim.next_id
+	var old_world_rng:int=sim.rng.state
+	var rejected:Dictionary=sim._register_individual(spec,a.pos,1.0,[a.uuid,b.uuid],invalid,1)
+	check(rejected.is_empty() and sim.next_id==old_id and sim.rng.state==old_world_rng and sim.life.births==0,"invalid birth rejected before ID and RNG")
+	eco.balance.grow("zoo",300.0,true)
+	sim.life.mutation_rate=0.0
+	if not sim.life.start_brood(sim,a,b,1):
+		check(false,"actual natural brood reservation")
+		return
+	check(sim.life.reserved_count()==1,"reserved one offspring")
+	var brood:Dictionary=sim.life.broods[0]
+	check(genetics.equal_genome(brood.genome_a,opening_a) and genetics.equal_genome(brood.genome_b,opening_b),"conception snapshots parent genomes")
+	if brood.has("remaining_biological"):
+		sim.life.update_brood_field(0,"remaining_biological",1.0)
+	else:
+		sim.life.update_brood_field(0,"due",sim.life.clock)
+	sim.life.step(sim,1.0,1.0)
+	check(sim.life.births==1 and sim.creatures.size()==3 and sim.life.reserved_count()==0 and not sim.lifecycle_fault,"actual funded terminal birth")
+	if sim.creatures.size()!=3:
+		return
+	var child:Dictionary=sim.creatures[2]
+	check(child.generation==1 and child.parents==[a.uuid,b.uuid] and child.uuid!=a.uuid and child.uuid!=b.uuid,"actual generation and parent identity")
+	check(genetics.equal_genome(child.genome,sim.life.lineage[child.uuid].genome) and genetics.equal_genome(a.genome,opening_a) and genetics.equal_genome(b.genome,opening_b),"committed lineage genome and immutable parents")
+	check(eco.adaptation_experiment.summary(str(child.uuid)).is_empty(),"no acquired parent state inherited")
+	var report:Dictionary=sim.life.evolution_report(sim)
+	check(report.inconsistentRows==0 and report.missingLivingRows==0 and report.cohorts["neon_fish:0"].retainedOffspringLinks==2 and report.cohorts["neon_fish:1"].birthsWithParents==1,"actual cohort birth accounting")
+	var gate:Dictionary=eco.balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
+	check(gate.passed and sim.graph_consistent(),"evolution funded birth resource gate")
+	var scenes=Scenes.new()
+	scenes.start(sim)
+	var snapshot:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(sim,scenes),"",true,true))
+	var diagnostic:Dictionary={}
+	var restored=Snapshot.prepare(sim,snapshot,false,diagnostic)
+	check(restored!=null,"evolution canonical snapshot "+str(diagnostic))
+	if restored!=null:
+		check(restored.life.evolution_report(restored)==report,"derived cohort report restores without new saved fields")
+	print("ADAPTATION_EVOLUTION_BIRTH "+JSON.stringify({"births":sim.life.births,"generation":child.generation,"parentLinks":report.cohorts["neon_fish:0"].retainedOffspringLinks,"residual":gate.residual,"passed":gate.passed,"fullGestationCertified":false}))
+
+func evolution_distribution_case() -> void:
+	var g=Sim.Life.Genetics
+	var a:Dictionary={"hue":0.0,"size":0.8,"speed":0.8,"boldness":0.2,"mutated":false}
+	var b:Dictionary={"hue":0.0,"size":1.2,"speed":1.2,"boldness":0.8,"mutated":true}
+	var stats:Dictionary=g.distribution([a,b,{"speed":NAN}])
+	check(stats.count==2 and stats.excluded==1 and is_equal_approx(float(stats.traits.speed.mean),1.0) and is_equal_approx(float(stats.traits.speed.variance),0.04),"actual bounded trait distribution")
+	check(g.distribution([]).traits.speed.mean==null,"empty distribution not fabricated")
+	var lineage:Dictionary={"a":{"species_id":"fixture","generation":0,"parents":[],"genome":a,"death_at":1.0,"death_cause":"age"},"b":{"species_id":"fixture","generation":0,"parents":[],"genome":b,"removed_at":2.0},"child":{"species_id":"fixture","generation":1,"parents":["a","archived"],"genome":a}}
+	var report:Dictionary=g.cohort_report([],lineage)
+	check(report.cohorts["fixture:0"].deaths==1 and report.cohorts["fixture:0"].removed==1 and report.cohorts["fixture:1"].unknown==1 and report.missingParentLinks==1,"censored and archived outcomes distinct")
+	check(report.cohorts["fixture:0"].retainedOffspringLinks==1 and not report.causalSelectionMeasured,"retained links not causal fitness")
+
 func _initialize() -> void:
 	default_activation_case()
+	evolution_distribution_case()
+	evolution_foundation_case()
 	foundation_contract_case()
 	thermal_owner_audit_case()
 	check(is_equal_approx(Experiment.rhythm_load(0.0,0.0),0.5) and is_zero_approx(Experiment.rhythm_load(43200.0,0.0)),"day and night rhythm")

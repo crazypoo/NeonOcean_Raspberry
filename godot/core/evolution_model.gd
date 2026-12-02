@@ -1,0 +1,167 @@
+extends RefCounted
+## Quantitative GAME traits, not actual alleles, fitness or genetic measurements.
+## Pure helpers. The existing Life owner supplies its sole RNG and commits births.
+const VERSION:int=1
+const EVIDENCE:String="game_approximation"
+const KEYS:Array[String]=["hue","size","speed","boldness"]
+
+static func finite_or(value:Variant,fallback:float) -> float:
+	return float(value) if (value is int or value is float) and is_finite(float(value)) else fallback
+
+static func read_trait(genome:Dictionary,key:String) -> float:
+	var fallback:float=0.0 if key=="hue" else (0.5 if key=="boldness" else 1.0)
+	return bounded_trait(key,finite_or(genome.get(key),fallback))
+
+static func valid_genome(raw:Variant) -> bool:
+	if not raw is Dictionary or raw.size()!=5 or not raw.get("mutated") is bool:
+		return false
+	for key in KEYS:
+		var value:Variant=raw.get(key)
+		if not (value is int or value is float) or not is_finite(float(value)) or float(value)<float(TRAIT_BOUNDS[key][0]) or float(value)>float(TRAIT_BOUNDS[key][1]):
+			return false
+	return true
+
+static func equal_genome(a:Variant,b:Variant) -> bool:
+	if not valid_genome(a) or not valid_genome(b) or a.mutated!=b.mutated:
+		return false
+	for key in KEYS:
+		if float(a[key])!=float(b[key]):
+			return false
+	return true
+
+const TRAIT_BOUNDS={"hue":[-0.45,0.45],"size":[0.65,1.4],"speed":[0.7,1.3],"boldness":[0.0,1.0]}
+static func bounded_trait(key:String,value:float) -> float:
+	var bounds:Array=TRAIT_BOUNDS[key]
+	var fallback:float=0.0 if key=="hue" else (0.5 if key=="boldness" else 1.0)
+	return clampf(value,float(bounds[0]),float(bounds[1])) if is_finite(value) else fallback
+
+static func inherit(a:Dictionary,b:Dictionary,spec:Dictionary,rng:RandomNumberGenerator,genetics_enabled:bool,mutation_rate:float) -> Dictionary:
+	var authored:Dictionary=spec.get("genetics",{}) if spec.get("genetics",{}) is Dictionary else {}
+	var safe_rate:float=clampf(mutation_rate,0.0,1.0) if is_finite(mutation_rate) else 0.0
+	var rate:float=clampf(finite_or(authored.get("mutationRate",safe_rate),safe_rate),0.0,0.25) if not authored.is_empty() else safe_rate
+	var strength:float=clampf(finite_or(authored.get("mutationStrength",1.0),1.0),0.25,1.0)
+	var genes: Dictionary = {}
+	for key in ["hue","size","speed","boldness"]:
+		var x:float=read_trait(a,key)
+		var y:float=read_trait(b,key)
+		genes[key] = lerpf(x,y,rng.randf()) if genetics_enabled else (0.0 if key == "hue" else (0.5 if key == "boldness" else 1.0))
+	genes.mutated = genetics_enabled and rng.randf() < clampf(rate,0.0,1.0)
+	if genes.mutated:
+		genes.hue = clampf(float(genes.hue) + rng.randf_range(0.12,0.28)*strength*(-1.0 if rng.randf()<0.5 else 1.0),-0.45,0.45)
+		genes.size = clampf(float(genes.size)+rng.randf_range(-0.15,0.15)*strength,0.65,1.4)
+		genes.speed = clampf(float(genes.speed)+rng.randf_range(-0.1,0.1)*strength,0.7,1.3)
+		genes.boldness=clampf(float(genes.boldness)+rng.randf_range(-0.1,0.1)*strength,0.0,1.0)
+	for key in TRAIT_BOUNDS:
+		genes[key]=bounded_trait(key,float(genes[key]))
+	return genes
+
+
+# A detached distribution of actually registered individual game traits.
+# No invalid values are silently clamped into statistics. Variance is the
+# population variance of the represented sample, not additive genetic variance.
+static func distribution(genomes:Array) -> Dictionary:
+	var count:int=0
+	var excluded:int=0
+	var means:Dictionary={}
+	var m2:Dictionary={}
+	var bins:Dictionary={}
+	for key in KEYS:
+		means[key]=0.0
+		m2[key]=0.0
+		bins[key]=[0,0,0,0,0]
+	for genome in genomes:
+		if not valid_genome(genome):
+			excluded+=1
+			continue
+		count+=1
+		for key in KEYS:
+			var v:float=float(genome[key])
+			var delta:float=v-float(means[key])
+			means[key]=float(means[key])+delta/float(count)
+			m2[key]=float(m2[key])+delta*(v-float(means[key]))
+			var limits:Array=TRAIT_BOUNDS[key]
+			var bucket:int=clampi(floori(5.0*(v-float(limits[0]))/(float(limits[1])-float(limits[0]))),0,4)
+			bins[key][bucket]+=1
+	var traits:Dictionary={}
+	for key in KEYS:
+		traits[key]={"mean":means[key] if count>0 else null,"variance":maxf(0.0,float(m2[key])/float(count)) if count>0 else null,"bins":bins[key],"range":TRAIT_BOUNDS[key].duplicate()}
+	return {"count":count,"excluded":excluded,"traits":traits,"evidence":EVIDENCE,"unit":"game_trait"}
+
+# On-demand retained-lineage cohort accounting. Living members are censored,
+# owner removals are distinct from natural deaths, archived/missing ancestors
+# are explicitly unknown. No fabricated survival probabilities or fitness.
+static func cohort_report(creatures:Array,lineage:Dictionary) -> Dictionary:
+	var live:Dictionary={}
+	for c in creatures:
+		live[str(c.get("uuid",""))]=c
+	var cohorts:Dictionary={}
+	var membership:Dictionary={}
+	var genomes:Dictionary={}
+	var excluded:int=0
+	var missing_parents:int=0
+	var inconsistent:int=0
+	for uid in lineage:
+		var row:Variant=lineage[uid]
+		if not row is Dictionary or not row.get("species_id") is String or not row.get("parents") is Array or not valid_genome(row.get("genome")):
+			excluded+=1
+			continue
+		var gen:Variant=row.get("generation")
+		if not (gen is int or gen is float) or not is_finite(float(gen)) or float(gen)<0.0 or float(gen)>1000000.0 or float(gen)!=float(int(gen)):
+			excluded+=1
+			continue
+		var key:String=str(row.species_id)+":"+str(int(gen))
+		if not cohorts.has(key):
+			cohorts[key]={"speciesId":row.species_id,"generation":int(gen),"recorded":0,"living":0,"deaths":0,"removed":0,"unknown":0,"birthsWithParents":0,"parentless":0,"mutated":0,"retainedOffspringLinks":0,"parentsWithRecordedOffspring":0,"deathCauses":{}}
+			genomes[key]=[]
+		var cohort:Dictionary=cohorts[key]
+		membership[uid]=key
+		cohort.recorded+=1
+		cohort.mutated+=int(bool(row.genome.mutated))
+		genomes[key].append(row.genome)
+		if row.parents.is_empty():
+			cohort.parentless+=1
+		else:
+			cohort.birthsWithParents+=1
+		if live.has(uid):
+			var resident:Dictionary=live[uid]
+			if row.get("death_at")!=null or row.get("removed_at")!=null or not equal_genome(row.genome,resident.get("genome")) or str(resident.spec.id)!=str(row.species_id):
+				inconsistent+=1
+				cohort.unknown+=1
+			else:
+				cohort.living+=1
+		elif row.get("death_at")!=null and row.get("removed_at")==null:
+			cohort.deaths+=1
+			var cause:String=str(row.get("death_cause","unknown"))
+			cohort.deathCauses[cause]=int(cohort.deathCauses.get(cause,0))+1
+		elif row.get("removed_at")!=null and row.get("death_at")==null:
+			cohort.removed+=1
+		else:
+			cohort.unknown+=1
+	var productive:Dictionary={}
+	for uid in membership:
+		var row:Dictionary=lineage[uid]
+		var seen:Dictionary={}
+		for parent in row.parents:
+			if not parent is String or parent==uid or seen.has(parent):
+				inconsistent+=1
+				continue
+			seen[parent]=true
+			if not membership.has(parent):
+				missing_parents+=1
+				continue
+			var parent_row:Dictionary=lineage[parent]
+			if parent_row.species_id!=row.species_id or int(parent_row.generation)>=int(row.generation):
+				inconsistent+=1
+				continue
+			var cohort:Dictionary=cohorts[membership[parent]]
+			cohort.retainedOffspringLinks+=1
+			if not productive.has(parent):
+				productive[parent]=true
+				cohort.parentsWithRecordedOffspring+=1
+	for key in cohorts:
+		cohorts[key]["distribution"]=distribution(genomes[key])
+	var missing_live:int=0
+	for uid in live:
+		if not membership.has(uid):
+			missing_live+=1
+	return {"version":VERSION,"evidence":EVIDENCE,"scope":"retained_lineage_only","cohorts":cohorts,"excludedRows":excluded,"missingParentLinks":missing_parents,"missingLivingRows":missing_live,"inconsistentRows":inconsistent,"causalSelectionMeasured":false,"effectivePopulationSizeMeasured":false}
