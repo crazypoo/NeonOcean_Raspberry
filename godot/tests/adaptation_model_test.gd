@@ -1411,7 +1411,7 @@ func evolution_capacity_case() -> void:
 # Drive the existing ten-second resource scheduler, not the direct
 # immigration registration API. Follow the actual migrant into a funded
 # descendant using the canonical conception and birth transactions.
-func evolution_migration_case() -> void:
+func evolution_migration_case(full_gestation:bool=false) -> void:
 	var sim=Sim.new()
 	if not sim.setup(941,false):
 		check(false,"migration evolution setup")
@@ -1481,11 +1481,40 @@ func evolution_migration_case() -> void:
 		return
 	var brood:Dictionary=sim.life.broods[0]
 	check(genetics.valid_parent_sources(brood,sim.life.lineage),"migrant parent exact source")
-	if brood.has("remaining_biological"):
-		sim.life.update_brood_field(0,"remaining_biological",1.0)
+	var gestation_ticks:int=0
+	var original_duration:float=float(brood.get("remaining_biological",0.0))
+	if full_gestation:
+		# Exercise the entire authored biological duration at the supported
+		# reproduction scale, not a forced terminal due/remaining override.
+		# Controlled food support uses the existing material-accounted gateway;
+		# this is a life/resource subsystem test, not a full motion/environment soak.
+		var scale:float=sim.life.MAX_REPRODUCTION_SCALE
+		var steps:int=ceili(original_duration/scale)
+		check(original_duration>0.0 and steps>1 and steps<=10000,"complete gestation duration bounded fixture")
+		if steps<=1 or steps>10000:
+			return
+		balance.set_flags(4)
+		sim.life.time_scale=int(scale)
+		sim.life.breeding_enabled=false
+		for i in range(steps):
+			if i%10==0:
+				balance.step(sim,eco)
+			if i%60==0:
+				for resident in [a,b]:
+					if float(resident.get("digest",0.0))<20.0:
+						balance.feed(resident,0.5,true,eco)
+			sim.life.step(sim,scale,scale)
+			gestation_ticks+=1
+			if i<steps-1 and (sim.life.births!=0 or sim.life.reserved_count()!=1):
+				check(false,"complete gestation must not deliver or lose reservation early")
+				return
+		check(sim.life.births==1 and sim.life.reserved_count()==0,"complete authored duration delivered")
 	else:
-		sim.life.update_brood_field(0,"due",sim.life.clock)
-	sim.life.step(sim,1.0,1.0)
+		if brood.has("remaining_biological"):
+			sim.life.update_brood_field(0,"remaining_biological",1.0)
+		else:
+			sim.life.update_brood_field(0,"due",sim.life.clock)
+		sim.life.step(sim,1.0,1.0)
 	check(sim.life.births==1 and sim.creatures.size()==3 and sim.life.reserved_count()==0,"funded descendant of scheduled migrant")
 	if sim.creatures.size()!=3:
 		return
@@ -1499,7 +1528,7 @@ func evolution_migration_case() -> void:
 	check(report.cohorts["neon_fish:0"].origins.immigration==1 and report.cohorts["neon_fish:1"].birthsWithParents==1,"actual gene-flow cohort accounting")
 	var gate:Dictionary=balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
 	check(gate.passed and sim.graph_consistent() and not sim.lifecycle_fault,"scheduled migration and descendant six-pool conservation")
-	print("ADAPTATION_EVOLUTION_MIGRATION "+JSON.stringify({"scheduledArrivals":balance.immigrants,"descendants":sim.life.births,"residual":gate.residual,"passed":gate.passed,"terminalGestation":true}))
+	print("ADAPTATION_EVOLUTION_MIGRATION "+JSON.stringify({"scheduledArrivals":balance.immigrants,"descendants":sim.life.births,"residual":gate.residual,"passed":gate.passed,"terminalGestation":not full_gestation,"fullGestationTicks":gestation_ticks,"authoredDuration":original_duration}))
 
 func evolution_distribution_case() -> void:
 	var g=Sim.Life.Genetics
@@ -1572,6 +1601,7 @@ func _initialize() -> void:
 	evolution_foundation_case()
 	evolution_capacity_case()
 	evolution_migration_case()
+	evolution_migration_case(true)
 	foundation_contract_case()
 	thermal_owner_audit_case()
 	check(is_equal_approx(Experiment.rhythm_load(0.0,0.0),0.5) and is_zero_approx(Experiment.rhythm_load(43200.0,0.0)),"day and night rhythm")

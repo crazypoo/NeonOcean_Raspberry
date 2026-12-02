@@ -599,8 +599,6 @@ static func restore_in_place(sim,data: Dictionary,diagnostic:Dictionary={}) -> b
 			if not Life.Genetics.equal_genome(c.get("genome"),record.get("genome")) or record.get("species_id")!=c.get("spec",{}).get("id"):
 				diagnostic["reason"]="resident_lineage_genome_mismatch"
 				return false
-		if Life.Genetics.valid_genome(c.get("genome")):
-			c.genome.make_read_only()
 		if c.has("birth_origin"):
 			if not c.birth_origin in ["founder","immigration","birth","unknown"] or l.lineage[c.uuid].get("origin")!=c.birth_origin or (c.birth_origin!="unknown" and (c.birth_origin=="birth")!=not c.parents.is_empty()):
 				diagnostic["reason"]="resident_origin"
@@ -632,6 +630,11 @@ static func restore_in_place(sim,data: Dictionary,diagnostic:Dictionary={}) -> b
 			return false
 		seen[c.uuid]=true
 	apply_fields(sim,w,WORLD_FIELDS)
+	# apply_fields decodes fresh dictionaries; seal the actual resident
+	# projection, not the detached input that is about to be discarded.
+	for resident in sim.creatures:
+		if Life.Genetics.valid_genome(resident.get("genome")):
+			resident.genome.make_read_only()
 	sim.region_index.clear()
 	if not sim.region_index.sync(sim.creatures):
 		diagnostic["reason"]="region_membership_26"

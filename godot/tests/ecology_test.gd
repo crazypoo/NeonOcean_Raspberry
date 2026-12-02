@@ -89,17 +89,22 @@ func pack_case() -> void:
 
 func territory_case() -> void:
 	var sim = Sim.new()
-	sim.setup(33)
-	var pair:=pick(sim,"octopus",2)
-	var a: Dictionary=pair[0]
-	var b: Dictionary=pair[1]
-	sim.creatures.assign(pair)
-	place(a,Vector2(350,642))
-	place(b,Vector2(600,642))
-	a.genome.boldness=0.3
-	b.genome.boldness=1.0
-	a.health=35.0
-	a.energy=45.0
+	check(sim.setup(33,false),"territory fixture setup")
+	sim.world_ready=true
+	var spec:Dictionary=sim.bundled_region_specs["octopus"]
+	var a:Dictionary=sim._register_individual(spec,Vector2(350,642),1.0,[],{"hue":0.0,"size":1.0,"speed":1.0,"boldness":0.3,"mutated":false})
+	var b:Dictionary=sim._register_individual(spec,Vector2(600,642),-1.0,[],{"hue":0.0,"size":1.0,"speed":1.0,"boldness":1.0,"mutated":false})
+	if a.is_empty() or b.is_empty():
+		check(false,"territory fixture registration")
+		return
+	check(sim.region_index.sync(sim.creatures) and sim.graph_consistent(),"territory immutable genome registration")
+	for c in [a,b]:
+		Eco.Balance.Vitals.set_value(c,Eco.Balance.Vitals.SATIETY,50.0,sim.vitals_kernel)
+		Eco.Balance.Vitals.set_value(c,Eco.Balance.Vitals.ENERGY,90.0,sim.vitals_kernel)
+		Eco.Balance.Vitals.set_value(c,Eco.Balance.Vitals.HEALTH,100.0,sim.vitals_kernel)
+		Eco.Balance.Vitals.set_value(c,Eco.Balance.Vitals.STRESS,0.0,sim.vitals_kernel)
+	Eco.Balance.Vitals.set_value(a,Eco.Balance.Vitals.HEALTH,35.0,sim.vitals_kernel)
+	Eco.Balance.Vitals.set_value(a,Eco.Balance.Vitals.ENERGY,45.0,sim.vitals_kernel)
 	var ter=sim.ecology.territory
 	while not ter.sites.is_empty():
 		ter.remove_site_at(ter.sites.size()-1)
