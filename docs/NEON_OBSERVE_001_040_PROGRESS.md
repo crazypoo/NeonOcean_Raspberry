@@ -12,12 +12,12 @@ Original scope: creature observation, life archives and nature education. Exactl
 | 007 | Location jump without teleporting creature | V | B07 focused map-only jump and roster invariance PASS 46894198338 |
 | 008 | Species filter only observation list | P | iOS explicit species filter implemented for loaded list; full roster query pending |
 | 009 | iOS follow command capability/role | I | B05 queue and renderer command fixtures PASS; new owner-only exact request rendered-frame receipt, iOS polling pending real transport |
-| 010 | Same-seed ecology event parity | I | B07 actual 600-tick paired focused PASS; breeding/migration disabled, broader event parity pending |
+| 010 | Same-seed ecology event parity | I | B07 actual 600-tick paired focused PASS; B11 adds child filter toggles, tests pending; breeding/migration disabled, broader event parity pending |
 | 011 | Director event allowlist | V | Director fixed allowlist focused fixture PASS |
 | 012 | Event score | V | Priority ordering focused fixture PASS |
 | 013 | Shot cooldown | V | Cooldown focused fixture PASS |
 | 014 | Manual priority | V | Manual override focused fixture PASS |
-| 015 | Child display filtering only | P | Existing scene event visibility and conservative allowlist; child UI pending |
+| 015 | Child display filtering only | I | Local Kids toggle and Shift+F9 filter event decorations and director shots, retain factual death exit, no simulation writes; focused and paired regression candidates, CI pending |
 | 016 | Local screenshot opt-in and disk budget | I | Focused worker/quota PASS; actual viewport safety and hardware capture pending |
 | 017 | Screenshot/time/UUID association | I | Focused real image metadata write PASS; actual viewport association pending |
 | 018 | Album thumbnails off render thread | P | Worker actual JPEG/thumbnail tests PASS; graphical album browser pending |
@@ -36,7 +36,7 @@ Original scope: creature observation, life archives and nature education. Exactl
 | 031 | Night brightness independent ecology clock | V | B05 focused midnight/daylight invalid dim policy PASS, 46891872329; software overlay only |
 | 032 | Screen suspend/resume ecology continues | P | Existing display suspend path; OBSERVE regression pending |
 | 033 | Accessibility labels | P | Existing dynamic type and minimum 44pt iOS controls; adaptive local toolbar pending physical accessibility |
-| 034 | Font/touch small-screen | I | B07 integer toolbar and map geometry focused PASS; physical text/touch acceptance pending |
+| 034 | Font/touch small-screen | I | B07 geometry PASS; B11 adaptive six-button layout falls back to five if 44px targets cannot fit; new test pending, physical acceptance pending |
 | 035 | Local history quota/cleanup | I | Quota and deletion tests previously PASS; explicit offline stale staging cleanup and regression candidate added, CI pending |
 | 036 | Optional export no automatic upload | V | Local explicit export and no overwrite/traversal tests PASS, 46889623775 |
 | 037 | Delete album not ecology facts | V | Local exact album deletion and unrelated SQLite preservation PASS, 46889623775 |
@@ -44,7 +44,7 @@ Original scope: creature observation, life archives and nature education. Exactl
 | 039 | Long-run observation budget | P | Single slot, 5s cooldown, readback guard and worker encoding; physical budget pending |
 | 040 | Physical education iOS 17+ small/large screen | O | Pending actual devices |
 
-Totals: 12 I, 14 P, 1 O, 13 V; weighted implementation index 80% (32/40), verified 13/40. Recheck counts mechanically when changing this table. Scope: local Shift+F12 follow nearest camera center, Shift+F11 automatic, Shift+Home manual; existing F12/Home/arrows manual override. No direct ecology writes, new permissions or raw private target data. No screenshot, history archive, night schedule, remote follow or real-device claim. Existing ADAPTATION statuses unchanged.
+Totals: 13 I, 13 P, 1 O, 13 V; weighted implementation index 81.25% (32.5/40), verified 13/40. Recheck counts mechanically when changing this table. Scope: local Shift+F12 follow nearest camera center, Shift+F11 automatic, Shift+Home manual; existing F12/Home/arrows manual override. No direct ecology writes, new permissions or raw private target data. No screenshot, history archive, night schedule, remote follow or real-device claim. Existing ADAPTATION statuses unchanged.
 
 
 Batch 02: Batch 01 Raspberry Python 46887536660 PASS; Reference broad in progress at review; iOS hybrid Swift policy 46887642207 PASS, cross-platform 46887641993 FAIL (Raspberry catalogue validation and Xcode evidence script assertion; protocol/renderer step PASS). Add optional observeV1 to existing authenticated individual and lineage record, pin committed SQLite head before reading existing bounded outbox, subject filter and 12 safe kinds-only rows, current age/stage/health/growth projection, explicit living/deceased/migrated/removed/unknown and missing history disclosure. No fabricated longitudinal numeric samples, no raw event payload or partner ID. Tests actual SQLite outbox insert/read, cutoff/privacy/death/migration/censoring; fix camera count after zoom. New code pending execution and matching iOS main. No screenshot or remote action yet. Original 40 items retained. Totals {"I":10,"P":18,"O":12}; 47.5% weighted, 0 verified.
@@ -67,3 +67,6 @@ Batch 09: 4e0288a, d669e05 and 53b2d53 add explicit offline cleanup-staging prev
 
 
 Batch 10: iOS fe318b9 already integrates retained growth and learning evidence; do not duplicate. iOS cf64194, 64b8503, 4eb1274 fence lineage records and history pages to selected world/generation, reject mismatched lineage stamps, invalidate stale pages and release loading state, keep bounded child paging and direct relative navigation, expose independent education page and cited science card from archived lineage including deceased individuals. Promote 024/026 P to I only, 022/029 remain I, 021/030 remain P. No hosted build or device test executed in this session; previous 035 combined status returned no checks, remains I. Totals {"V":13,"I":12,"P":14,"O":1}, groups 90/85/75/70, weighted 80%, verified 13/40. No change to original task scope or ADAPTATION.
+
+
+Batch 11: 226cf7b, 0646821, dfbe67f, be785b9, 5c54ef8 add local presentation-only Kids event/automatic shot allowlist, touch toggle and Shift+F9, clear hidden active and pending shots and existing event decorations, retain factual death target exit and manual follow, cancel pending still capture on toggle, add focused and 600-tick paired trajectory regression candidates. Six touch controls when 44px targets fit, otherwise existing five and keyboard. Session/world-local setting; no persistent preference or iOS changes, no guarantee of hiding actual animal actions. Tests not executed in this session. Promote 015 P to I only; other states unchanged. Totals {"V":13,"I":13,"P":13,"O":1}, groups 90/90/75/70, weighted 81.25%, verified 13/40. No scope expansion or ADAPTATION changes.
