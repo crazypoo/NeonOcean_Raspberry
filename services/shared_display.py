@@ -5,6 +5,8 @@ import math
 import os
 import re
 import stat
+import tempfile
+import fcntl
 from pathlib import Path
 
 MAX_SCREENS=5
@@ -106,3 +108,62 @@ def read_config(path):
     value=json.loads(raw,object_pairs_hook=pairs)
     layout(value)
     return value
+
+
+def save_config(path,value,expected_revision):
+    """Owner-only compare-and-replace; no network writes or policy changes."""
+    path=Path(path)
+    parent=path.parent
+    st=parent.lstat()
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077:
+        raise ValueError("display config directory must be private")
+    model=layout(value)
+    raw=json.dumps(value,sort_keys=True,separators=(",",":"),allow_nan=False).encode()
+    if len(raw)>MAX_BYTES: raise ValueError("display config size")
+    fd=os.open(parent/".shared-layout.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW|os.O_NONBLOCK,0o600)
+    try:
+        st=os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077 or st.st_nlink!=1:
+            raise ValueError("display config lock")
+        fcntl.flock(fd,fcntl.LOCK_EX)
+        current=layout(read_config(path))["revision"] if path.exists() or path.is_symlink() else None
+        if current!=expected_revision: raise ValueError("display config changed; reload")
+        tmpfd,tmp=tempfile.mkstemp(prefix=".layout-",dir=parent)
+        try:
+            with os.fdopen(tmpfd,"wb") as f:
+                f.write(raw);f.flush();os.fsync(f.fileno())
+            os.replace(tmp,path)
+            dirfd=os.open(parent,os.O_RDONLY|os.O_DIRECTORY)
+            try: os.fsync(dirfd)
+            finally: os.close(dirfd)
+        finally:
+            if os.path.exists(tmp): os.unlink(tmp)
+        return model
+    finally: os.close(fd)
+
+def redacted_preview(value):
+    """Bounded presentation-only mobile geometry, no peer fingerprints."""
+    if not isinstance(value,dict) or set(value)!={"revision","extent","localPeer","screens","ecologyWrites"} or value["ecologyWrites"] is not False or not isinstance(value["revision"],str) or not PEER.fullmatch(value["revision"]) or not isinstance(value["localPeer"],str) or not PEER.fullmatch(value["localPeer"]):
+        raise ValueError("display preview")
+    extent=value["extent"];screens=value["screens"]
+    def unit(v): return type(v) in (int,float) and math.isfinite(v) and 0<=v<=1
+    if not isinstance(extent,list) or len(extent)!=2 or not all(unit(v) and v>0 for v in extent) or not isinstance(screens,list) or not 2<=len(screens)<=MAX_SCREENS:
+        raise ValueError("display preview geometry")
+    result=[];seen=set()
+    for row in screens:
+        if not isinstance(row,dict) or set(row)!={"peer","rect"} or not isinstance(row["peer"],str) or not PEER.fullmatch(row["peer"]) or row["peer"] in seen:
+            raise ValueError("display preview screen")
+        seen.add(row["peer"])
+        rect=row["rect"]
+        if not isinstance(rect,list) or len(rect)!=4 or not all(unit(v) for v in rect):
+            raise ValueError("display preview rect")
+        x,y,w,h=rect
+        if w<=0 or h<=0 or x+w>extent[0]+1e-6 or y+h>extent[1]+1e-6:
+            raise ValueError("display preview bounds")
+        for prior in result:
+            a,b,c,d=prior["rect"]
+            if min(x+w,a+c)-max(x,a)>1e-6 and min(y+h,b+d)-max(y,b)>1e-6:
+                raise ValueError("display preview overlap")
+        result.append({"local":row["peer"]==value["localPeer"],"rect":list(rect)})
+    if value["localPeer"] not in seen: raise ValueError("display preview local screen")
+    return {"extent":list(extent),"screens":result}
