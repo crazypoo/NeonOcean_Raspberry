@@ -138,3 +138,34 @@ Actual runtime compilation, two-device transport/render observation,
 same-seed ecology parity, power-loss recovery, authority integration and
 physical performance acceptance remain required. No iOS changes or OTA
 in this batch.
+
+
+## Batch 06 — supervisor-managed opt-in observation and recovery preview
+
+The observation worker can now be managed by deployment/supervisor.py.
+Keep existing explicit trust policy; do not launch a second manual manager
+against the same runtime. Configure NEONOCEAN_SHARED_OBSERVATION=1 and
+NEONOCEAN_SHARED_POLICY to the absolute path of the existing private 0600
+policy. Optional NEONOCEAN_SHARED_ROOT selects the persistent identity root.
+By default this remains disabled. The supervisor starts only when a fresh
+engine heartbeat matches the active world and engine PID, with initialized
+world, non-headless display, no thermal/memory pressure or display suspend.
+The child has a restricted environment (no BLE/OTA secrets), separate process
+group and restart cooldown. World handover and supervisor shutdown stop it
+and remove its local mailbox. This does not change the ecology's ownership.
+
+The journal exposes evidence(txid) and reconcile(peer,packet) for already
+known signed intents only. Reconciliation validates original signatures,
+canonical hashes and terminal decision consistency, never creates a new
+reservation and never applies a migration. It is still offline, not a
+production transaction endpoint. shared_eligibility.preview validates two
+committed snapshots and applies a deliberately conservative same-descriptor
+policy, including natural mode, open boundary, supported habitat/species,
+water quality, unprotected independent adult, active reproduction/territory
+and destination capacity/identity checks. candidate=true is not permission:
+migrationAllowed and ecologyWrites remain false. This is not the final
+cross-biome/depth migration policy or a two-device atomic apply protocol.
+
+Run the focused Python regression command above before use. Supervisor,
+Godot and actual network testing remain required. No production default-on,
+real ecological transfer, OTA or physical acceptance is implied.
