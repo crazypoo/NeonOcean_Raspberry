@@ -1506,6 +1506,7 @@ func tick(dt: float = STEP) -> void:
 		var cached_goal: Dictionary={}
 		var cognitive_role:Dictionary={}
 		var cognitive_goal:Dictionary={}
+		var micro_route_selected:bool=false
 		var goal_checked:=false
 		c.action = "cruise"
 		if anchored:
@@ -1709,11 +1710,20 @@ func tick(dt: float = STEP) -> void:
 		if micro_runtime.enabled and not anchored and not offscreen and not fleeing and not air_due and not resting_on_ice and c.action=="cruise" and life.mode!="view" and ecology.environment_enabled:
 			var micro_goal: Dictionary = micro_runtime.goal(self,c,index,decision_tick)
 			if not micro_goal.is_empty():
+				micro_route_selected=true
 				desired=(Vector2(micro_goal.position)-p).limit_length(speed)
 			elif not habitat_refuges.has(c.uuid):
 				cognitive_goal=cognition.goal(self,c,index,decision_tick)
 				if not cognitive_goal.is_empty():
 					desired=(Vector2(cognitive_goal.position)-p).limit_length(speed*0.6)
+		# Child guidance is a local response to committed parent motion,
+		# subordinate to the current MICRO route and survival priorities.
+		if micro_runtime.enabled and not anchored and not offscreen and not fleeing and not air_due and not resting_on_ice and life.mode!="view" and ecology.environment_enabled and not habitat_refuges.has(c.uuid) and c.action in ["cruise","follow"] and cognitive_goal.is_empty() and not micro_route_selected and c.stage=="juvenile":
+			var follow_guide:Dictionary=cognition.guide_follow_goal(self,c)
+			if not follow_guide.is_empty():
+				cognitive_goal=follow_guide
+				desired=(Vector2(follow_guide.position)-p).limit_length(speed*0.6)
+				c.action="follow"
 		# Final priority fence, before shared script/native integration.
 		if air_due:
 			desired=ecology.habitat.air_velocity(c,speed,current)
@@ -1841,6 +1851,7 @@ func tick(dt: float = STEP) -> void:
 			if not lifecycle_fault:
 				cognition.publish_intent(c,cognitive_goal,opening_position,p,Cognition.clock_for(self),decision_tick)
 				cognition.publish_play_motion(c,cognitive_goal,opening_position,p)
+				cognition.publish_guide_motion(c,cognitive_goal,opening_position,p)
 				cognition.publish_motion(c,opening_position,p,Cognition.clock_for(self),decision_tick,index)
 			cognition.invalidate_role(c,cognitive_role)
 			if not lifecycle_fault and not cognitive_role.is_empty() and Cognition.hunt_ready(c):
