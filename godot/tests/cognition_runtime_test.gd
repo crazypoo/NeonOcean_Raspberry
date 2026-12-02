@@ -983,6 +983,104 @@ func octopus_inspection_tick_case() -> void:
 	check(not world.lifecycle_fault and not world.creatures.is_empty(),"continued exploration remains in actual world")
 	check(world.micro_runtime.layout.features[0].center.is_equal_approx(center),"inspection never changes immutable scene object")
 
+# Isolated object-owner transaction checks, separate from live tick.
+func loose_object_transaction_case() -> void:
+	var owner=preload("res://core/cognition_objects.gd").new()
+	var layout:Dictionary=Habitat.geometry({"id":"loose_fixture","decorations":[{"id":"shell","kind":"shell","x":0.4,"y":0.82,"radius":0.0}]})
+	var geometry:Dictionary=layout.duplicate(true)
+	owner.configure(layout)
+	check(owner.stats().objects==1,"one distinct loose prop")
+	if owner.projection().is_empty():
+		return
+	var initial:Vector2=owner.projection()[0].position
+	var a:Dictionary={"uuid":"a","spec":{"id":"common_octopus"},"pos":initial-Vector2(24,0),"action":"cruise","health":100.0,"energy":100.0,"satiety":100.0,"stress":0.0}
+	var b:Dictionary=a.duplicate(true)
+	b.uuid="b"
+	var candidate:Dictionary=owner.candidate(layout,a,Vector2.RIGHT,8.0,Vector2(550,700),1)
+	check(candidate.get("kind")=="object_grab","grasp approach candidate")
+	if candidate.is_empty():
+		return
+	var opening:Vector2=a.pos
+	owner.commit(layout,a,candidate,opening,candidate.position,8.0,1,true)
+	check(owner.stats().grabs==0,"reject fabricated closing position")
+	a.pos=candidate.position
+	owner.commit(layout,a,candidate,opening,a.pos,8.0,1,false)
+	check(owner.stats().grabs==0,"approach without accepted arrival does not grasp")
+	owner.commit(layout,a,candidate,opening,a.pos,8.0,1,true)
+	check(owner.holds("a") and owner.stats().grabs==1,"canonical arrival claims prop")
+	b.pos=a.pos
+	owner.commit(layout,b,candidate,opening,b.pos,8.0,1,true)
+	check(not owner.holds("b") and owner.stats().grabs==1,"exclusive claim")
+	var carry:Dictionary=owner.carry_goal(layout,a,8.0,Vector2(550,700),2)
+	check(carry.get("kind")=="object_carry","bounded carry candidate")
+	if carry.is_empty():
+		return
+	opening=a.pos
+	a.pos=opening+Vector2(2,0)
+	owner.commit(layout,a,carry,opening,a.pos,8.0,2,false)
+	check(owner.stats().carrySteps==1 and owner.projection()[0].position.is_equal_approx(initial+Vector2(2,0)),"actual motion translates prop")
+	var detached:Array[Dictionary]=owner.projection()
+	detached[0].position=Vector2.ZERO
+	check(owner.projection()[0].position!=Vector2.ZERO,"detached rendering projection")
+	var before:Vector2=owner.projection()[0].position
+	a.action="escape"
+	owner.commit(layout,a,carry,a.pos,a.pos,8.0,3,false)
+	check(not owner.holds("a") and owner.stats().releases==1 and owner.projection()[0].position==before,"emergency releases without teleport")
+	owner.release("a",3)
+	check(owner.stats().releases==1 and owner.candidate(layout,b,Vector2.RIGHT,8.0,Vector2(550,700),3).is_empty(),"release idempotent and cooldown enforced")
+	check(layout==geometry,"immutable habitat features unchanged")
+	owner.configure(layout)
+	check(owner.stats().held==0 and owner.stats().grabs==0 and owner.projection()[0].position==initial,"scene reinitialization resets transient props")
+
+# Controlled scene, actual planner and motion. No injected grasp or carry.
+func loose_object_tick_case() -> void:
+	var world=Sim.new()
+	check(world.setup(96,false),"loose prop world setup")
+	world.world_ready=true
+	world.life.set_mode("pet")
+	world.life.breeding_enabled=false
+	world.scale_lod_enabled=false
+	world.ecology.environment_enabled=true
+	world.ecology.predation_enabled=false
+	world.ecology.territory_enabled=false
+	world.ecology.oxygen=100.0
+	world.ecology.light=1.0
+	var spec:Dictionary=world.population_definitions()["common_octopus"]
+	var animal:Dictionary=world._spawn_individual(spec,Vector2(500,590),1.0)
+	check(not animal.is_empty(),"loose prop founder")
+	if animal.is_empty():
+		return
+	animal.stage="adult"
+	animal.health=100.0
+	animal.energy=100.0
+	animal.satiety=100.0
+	animal.stress=0.0
+	animal.resting=false
+	animal.air_risk=false
+	animal.environment_risk=false
+	animal.vel=Vector2(8,0)
+	animal.protected=true
+	var body:float=world.micro_runtime.radius(animal)
+	var center:Vector2=animal.pos+Vector2(body+4.0+12.0-36.0,0)
+	world.micro_runtime.enabled=true
+	world.micro_runtime.layout=Habitat.geometry({"id":"loose_tick","decorations":[{"id":"shell","kind":"shell","x":center.x/1280.0,"y":center.y/720.0,"radius":0.0}]})
+	world.micro_runtime.objects.configure(world.micro_runtime.layout)
+	var props:Array[Dictionary]=world.micro_runtime.objects.projection()
+	check(props.size()==1,"scene loose prop created")
+	if props.is_empty():
+		return
+	var initial:Vector2=props[0].position
+	for frame in range(180):
+		world.tick()
+		if world.lifecycle_fault or world.micro_runtime.objects.stats().carrySteps>0:
+			break
+	check(not world.lifecycle_fault and world.micro_runtime.objects.stats().grabs>0 and world.micro_runtime.objects.stats().carrySteps>0,"actual tick grasp and carry")
+	check(world.micro_runtime.objects.projection()[0].position.distance_to(initial)>0.001,"actual prop translation")
+	check(world.micro_runtime.layout.features[0].center.is_equal_approx(center),"actual tick leaves fixed decoration unchanged")
+	world.life.set_mode("view")
+	world.tick()
+	check(world.micro_runtime.objects.stats().held==0,"view mode releases held objects")
+
 func _initialize() -> void:
 	OS.unset_environment("NEONOCEAN_COGNITION")
 	var cognition=Cog.new()
@@ -1262,6 +1360,8 @@ func _initialize() -> void:
 	cognition_removal_case()
 	memory_saturation_case()
 	octopus_inspection_tick_case()
+	loose_object_transaction_case()
+	loose_object_tick_case()
 	guard_priority_case()
 	group_defense_case()
 	individual_decision_case()
