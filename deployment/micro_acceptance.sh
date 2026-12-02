@@ -41,7 +41,7 @@ for boundary in "${boundaries[@]}"; do
   if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "$out/$boundary.log"; then exit 1; fi
   grep -q 'MICRO regional acceptance: PASS' "$out/$boundary.log"
   if [[ -n "$io_export" ]]; then
-    python3 -m deployment.cognition_io_audit "$io_export"/*.json | tee "$out/cognition-io.json"
+    python3 -m deployment.cognition_io_audit --scratch-parent "$out" "$io_export"/*.json | tee "$out/cognition-io.json"
   fi
 done
 if command -v vcgencmd >/dev/null; then
