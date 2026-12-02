@@ -15,7 +15,7 @@ from pathlib import Path
 from . import shared_contract as w, shared_tls as tls, shared_discovery as dns
 from . import shared_runtime as runtime, shared_peer as peer, shared_session as session, shared_projection as projection
 from .neonpack import strict_json
-from . import shared_status as status_ipc
+from . import shared_status as status_ipc, shared_events
 
 def read_policy(path):
     fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
@@ -155,6 +155,7 @@ def main():
     p.add_argument("--layout",type=Path,help="optional owner-only physical display calibration JSON")
     args=p.parse_args();owner=Auto(args.root,args.policy,args.master,args.repo)
     if args.runtime is not None: status_ipc.private_root(args.runtime)
+    events=shared_events.Events()
     try:
         while True:
             owner.tick()
@@ -166,6 +167,8 @@ def main():
                     if calibrated is not None: current["displayLayout"]=calibrated
                 except (OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError):
                     pass # Fall back to normal observation; do not alter ecology.
+            feed=events.sample(owner.fence[1] if owner.fence is not None else None,status_ipc.summary(current))
+            if feed is not None: current["eventFeed"]=feed
             if args.runtime is not None:
                 if owner.fence is None: status_ipc.remove(args.runtime)
                 else: status_ipc.publish(args.runtime,owner.fence[1],current)
