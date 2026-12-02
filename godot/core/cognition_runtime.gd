@@ -35,6 +35,10 @@ var _play_motion:Dictionary={}
 var _play_pairs:int=0
 var _parent_observations:int=0
 var _parent_guides:int=0
+var _guide_previous:Dictionary={}
+var _guide_motion:Dictionary={}
+var _guide_follow_receipts:Dictionary={}
+var _parent_follow_steps:int=0
 var _defeated_hunts:int=0
 const MAX_PLAY_CHECKS:int=4
 const MAX_OBJECT_CHECKS:int=8
@@ -66,6 +70,10 @@ func clear() -> void:
 	_play_pairs=0
 	_parent_observations=0
 	_parent_guides=0
+	_guide_previous.clear()
+	_guide_motion.clear()
+	_guide_follow_receipts.clear()
+	_parent_follow_steps=0
 	_defeated_hunts=0
 
 static func clock_for(sim) -> float:
@@ -73,6 +81,9 @@ static func clock_for(sim) -> float:
 
 func begin_tick(sim) -> void:
 	_tick=int(sim.decision_tick)
+	_guide_previous=_guide_motion
+	_guide_motion={}
+	_guide_follow_receipts.clear()
 	_play_motion.clear()
 	_clock=clock_for(sim)
 	_remaining=MAX_DECISIONS
@@ -85,9 +96,11 @@ func begin_tick(sim) -> void:
 		_plans.clear()
 		_role_motion.clear()
 		_scene_epoch=epoch
+		_guide_previous.clear()
 	if not enabled():
 		_plans.clear()
 		_role_motion.clear()
+		_guide_previous.clear()
 		return
 	if _tick%30==0:
 		var live:Dictionary={}
@@ -389,6 +402,57 @@ func guidance_candidate(sim,parent:Dictionary,band:Vector2,body:float,index:int,
 		if confidence>=0.0:
 			return {"position":point,"kind":"parent_guide","peer":str(child.uuid),"confidence":confidence,"foodRegion":best_region}
 	return {}
+
+# The child reacts only to a previous-tick actual guide movement, never
+# to the parent's private food memory or an uncommitted selected plan.
+func guide_follow_goal(sim,child:Dictionary) -> Dictionary:
+	if not enabled() or not sim.micro_runtime.enabled or not sim.micro_runtime.frame_current(sim) or sim.life.mode=="view" or not sim.ecology.environment_enabled or _remaining<=0 or _social_remaining<=0 or child.get("stage","")!="juvenile" or child.get("action","") not in ["cruise","follow"] or bool(child.get("resting",false)) or float(child.get("stress",100.0))>35.0 or sim.habitat_refuges.has(child.uuid):
+		return {}
+	var p:Vector2=child.pos
+	for parent_id in child.get("parents",[]):
+		if _social_remaining<=0:
+			break
+		_social_remaining-=1
+		var receipt:Dictionary=_guide_previous.get(str(parent_id),{})
+		if receipt.is_empty() or receipt.peer!=child.uuid or int(receipt.tick)!=_tick-1:
+			continue
+		var parent:Dictionary=sim.live.get(parent_id,{})
+		if parent.is_empty() or not guidance_ready(parent,child) or parent.get("action","")!="cruise" or bool(parent.get("air_risk",false)) or bool(parent.get("environment_risk",false)) or bool(parent.get("resting",false)) or sim.habitat_refuges.has(parent_id):
+			continue
+		if not sim.micro_runtime.can_detect(sim,child,parent):
+			continue
+		var body:float=sim.micro_runtime.radius(child)
+		var separation:float=maxf(24.0,body+sim.micro_runtime.radius(parent)+8.0)
+		var delta:Vector2=Vector2(parent.pos)-p
+		if delta.length()<=separation+2.0:
+			continue
+		var dest:Vector2=p+delta.normalized()*minf(18.0,delta.length()-separation)
+		var band:Vector2=sim.ecology.habitat.activity_band(child.spec)
+		if dest.y<band.x or dest.y>band.y or not Micro.reachable(sim.micro_runtime.layout,p,dest,body):
+			continue
+		var field:Dictionary=sim.micro_runtime.field(sim,dest)
+		if field.is_empty() or float(field.get("oxygenIndex",0.0))<65.0 or strength(str(child.uuid),"danger",Regions.cell(dest),_clock)>0.1:
+			continue
+		_remaining-=1
+		_evaluated+=1
+		return {"kind":"guide_follow","position":dest,"peer":str(parent_id)}
+	return {}
+
+# Called after canonical movement; no food or observed memory is granted.
+func publish_guide_motion(c:Dictionary,selected:Dictionary,opening:Vector2,closing:Vector2) -> void:
+	if not enabled() or not opening.is_finite() or not closing.is_finite() or selected.get("kind") not in ["parent_guide","guide_follow"]:
+		return
+	var dest:Vector2=selected.position
+	if opening.distance_to(dest)-closing.distance_to(dest)<=0.001 or str(selected.get("peer","")).is_empty():
+		return
+	var uid:String=str(c.uuid)
+	if selected.kind=="parent_guide" and c.get("action","")=="cruise" and _guide_motion.size()<MAX_DECISIONS:
+		_guide_motion[uid]={"peer":str(selected.peer),"tick":_tick,"position":closing}
+	elif selected.kind=="guide_follow" and c.get("action","")=="follow" and not _guide_follow_receipts.has(uid):
+		var receipt:Dictionary=_guide_previous.get(str(selected.peer),{})
+		if not receipt.is_empty() and receipt.peer==uid and int(receipt.tick)==_tick-1 and _guide_follow_receipts.size()<MAX_DECISIONS:
+			_guide_follow_receipts[uid]=true
+			_parent_follow_steps+=1
 
 # Reciprocal choices need a common decision opportunity; the ordinary
 # per-index stagger alone cannot admit two neighbouring indices on a tick.
@@ -931,4 +995,4 @@ func summary(c:Dictionary) -> Dictionary:
 	return {"version":1,"tier":profile.tier,"evidence":"game_approximation","enabled":enabled(),"recordCount":int(_memory.get(str(c.uuid),{}).size())}
 
 func stats() -> Dictionary:
-	return {"enabled":enabled(),"residents":_memory.size(),"records":_record_count,"recordLimit":MAX_RESIDENTS*MAX_RECORDS,"decisions":_evaluated,"decisionLimit":MAX_DECISIONS,"fallbacks":_fallbacks,"plans":_plans.size(),"plannerNodes":_planner_nodes,"plannerNodeLimit":MAX_DECISIONS*MAX_CANDIDATES*Planner.MAX_NODES,"socialChecks":MAX_SOCIAL_OBSERVATIONS-_social_remaining,"socialCheckLimit":MAX_SOCIAL_OBSERVATIONS,"completedPlans":_plan_completed,"objectInspections":_object_inspections,"peerPlayPairs":_play_pairs,"parentObservations":_parent_observations,"parentGuides":_parent_guides,"defeatedHunts":_defeated_hunts,"interruptedPlans":_plan_interrupted,"roleMotionReceipts":_role_motion.size(),"committedRoleReceipts":_role_commits,"revision":_revision}
+	return {"enabled":enabled(),"residents":_memory.size(),"records":_record_count,"recordLimit":MAX_RESIDENTS*MAX_RECORDS,"decisions":_evaluated,"decisionLimit":MAX_DECISIONS,"fallbacks":_fallbacks,"plans":_plans.size(),"plannerNodes":_planner_nodes,"plannerNodeLimit":MAX_DECISIONS*MAX_CANDIDATES*Planner.MAX_NODES,"socialChecks":MAX_SOCIAL_OBSERVATIONS-_social_remaining,"socialCheckLimit":MAX_SOCIAL_OBSERVATIONS,"completedPlans":_plan_completed,"objectInspections":_object_inspections,"peerPlayPairs":_play_pairs,"parentObservations":_parent_observations,"parentGuides":_parent_guides,"parentFollowSteps":_parent_follow_steps,"defeatedHunts":_defeated_hunts,"interruptedPlans":_plan_interrupted,"roleMotionReceipts":_role_motion.size(),"committedRoleReceipts":_role_commits,"revision":_revision}
