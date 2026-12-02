@@ -2,11 +2,9 @@
 A verified signature proves key possession, not trust or permission.
 """
 import hashlib
-import json
 import re
 import secrets
 import time
-from collections import OrderedDict
 
 SERVICE="_neonshare._tcp"
 VERSION=1
@@ -16,7 +14,6 @@ MAX_FRAME_BYTES=16384
 LEASE_SECONDS=15
 CAPABILITIES=("observe_v1",)
 HEX64=re.compile(r"[0-9a-f]{64}\Z")
-HEX128=re.compile(r"[0-9a-f]{128}\Z")
 
 def hex64(value):
     return isinstance(value,str) and HEX64.fullmatch(value) is not None
@@ -105,4 +102,4 @@ class Admission:
 def guest_allowed(enabled,peer,public_key,pins):
     # Same Wi-Fi and self-signed keys alone are never authorization.
     # Until trust provisioning exists, the runtime must remain closed.
-    return enabled is True and hex64(peer) and identity(public_key)==peer and isinstance(pins,dict) and pins.get(peer)==public_key.hex()
+    return enabled is True and hex64(peer) and isinstance(public_key,bytes) and len(public_key)==32 and identity(public_key)==peer and isinstance(pins,dict) and pins.get(peer)==public_key.hex()
