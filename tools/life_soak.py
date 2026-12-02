@@ -23,6 +23,7 @@ from pathlib import Path
 
 from services.neonpack import atomic_json
 from services.world_store import WorldStore
+from tools import adaptation_soak
 
 ROOT=Path(__file__).resolve().parents[1]
 BIOMES={
@@ -44,7 +45,7 @@ def load(world):
 def live(snapshot):
     return {c["uuid"]:c for c in snapshot["data"]["world"]["creatures"]}
 
-def inspect(previous,current,rate,mode):
+def inspect(previous,current,rate,mode,check_adaptation=False):
     require(current["snapshotId"]==current["headSnapshotId"],"unexpected fallback snapshot")
     data=current["data"];life=data["life"]
     require(life["mode"]==mode and life["time_scale"]==rate,"life policy changed")
@@ -64,9 +65,12 @@ def inspect(previous,current,rate,mode):
             require(abs(age-dt*rate)<=max(1e-3,rate*1e-6),"age clock mismatch: "+uid)
             if "companion_seconds" in c and "companion_seconds" in creatures[uid]:
                 require(abs(creatures[uid]["companion_seconds"]-c["companion_seconds"]-dt)<=1e-3,"companion clock mismatch")
-    return {"snapshot":current["snapshotId"],"lifeClock":life["clock"],"population":len(creatures),
+    sample={"snapshot":current["snapshotId"],"lifeClock":life["clock"],"population":len(creatures),
             "births":life["births"],"deaths":life["deaths"],"oxygen":data["ecology"]["oxygen"],
             "quality":data["ecology"]["quality"]}
+    if check_adaptation:
+        sample["adaptation"]=adaptation_soak.inspect(previous,current)
+    return sample
 
 def run(args):
     output=Path(args.output).absolute()
@@ -113,7 +117,7 @@ def run(args):
                 try: current=load(world)
                 except sqlite3.OperationalError: current=None
                 if current:
-                    sample=inspect(previous,current,args.rate,args.mode)
+                    sample=inspect(previous,current,args.rate,args.mode,args.adaptation)
                     if initial is None: initial=current
                     opening_guard(current)
                     if previous is None or current["snapshotId"]!=previous["snapshotId"]:
@@ -123,7 +127,7 @@ def run(args):
                     raise RuntimeError("no valid saved world within startup window")
                 if args.restart_hours>0 and time.monotonic()>=next_restart and previous is not None:
                     stop(process)
-                    saved=load(world);inspect(previous,saved,args.rate,args.mode)
+                    saved=load(world);inspect(previous,saved,args.rate,args.mode,args.adaptation)
                     previous=saved
                     process=launch(log);restarts+=1
                     next_restart=time.monotonic()+args.restart_hours*3600
@@ -131,7 +135,7 @@ def run(args):
             stop(process);process=None
             final=load(world)
             require(initial is not None and final is not None,"missing soak snapshots")
-            last=inspect(previous,final,args.rate,args.mode)
+            last=inspect(previous,final,args.rate,args.mode,args.adaptation)
             require(final["data"]["life"]["clock"]>initial["data"]["life"]["clock"],"simulation did not progress")
             if args.restart_hours>0 and args.restart_hours<args.hours:
                 require(restarts>0,"planned restart not exercised")
@@ -139,7 +143,7 @@ def run(args):
             with (output/"engine.log").open(errors="replace") as reader:
                 require(not any("SCRIPT ERROR" in line or "Parse Error" in line or line.startswith("ERROR:") for line in reader),"engine errors in log")
             report={"status":"PASS","wallSeconds":time.monotonic()-start,"mode":args.mode,"rate":args.rate,
-                    "biome":args.biome,"samples":records,"restarts":restarts,"last":last,
+                    "biome":args.biome,"samples":records,"restarts":restarts,"last":last,"adaptationChecks":args.adaptation,
                     "scope":"headless actual supervisor and SQLite; not display/BLE or physical power-loss test"}
     except BaseException as error:
         report["error"]=str(error)
@@ -160,9 +164,12 @@ def main():
     p.add_argument("--mode",choices=("pet","natural"),default="pet")
     p.add_argument("--rate",type=int,choices=(1,30,365),default=1)
     p.add_argument("--biome",choices=sorted(BIOMES),default="pacific_reef")
+    p.add_argument("--adaptation",action="store_true",help="require actual exact genetics and six-pool snapshot receipts in natural mode")
     args=p.parse_args()
     if not 0.05<=args.hours<=168 or not 0<=args.restart_hours<=168 or not 1<=args.interval<=60:
         p.error("invalid duration or interval")
+    if args.adaptation and args.mode!="natural":
+        p.error("--adaptation requires --mode natural")
     run(args)
 
 if __name__=="__main__":

@@ -44,6 +44,7 @@ func matrix_case(cat) -> void:
 	var defs:Dictionary=sim.population_definitions()
 	var checks:=0
 	var counts:Dictionary={"strict":0,"free":0,"fantasy":0}
+	var strict_pairs:Array[String]=[]
 	for ocean in cat.oceans():
 		for biome in cat.biomes(ocean.id):
 			if not biome.runtime.ready:
@@ -64,6 +65,8 @@ func matrix_case(cat) -> void:
 					check(reason!="ok" or not best.is_empty(),"admission layer "+sid+"/"+biome.id+"/"+policy)
 					if reason=="ok":
 						counts[policy]+=1
+						if policy=="strict":
+							strict_pairs.append(str(sid)+"/"+str(biome.id))
 						check(best.hard.is_empty(),"no structural risk in admission "+sid)
 						check(policy=="fantasy" or (not best.risks.has("temperature_low") and not best.risks.has("temperature_high")),"thermal fence "+sid+"/"+policy)
 					if policy=="strict":
@@ -72,6 +75,10 @@ func matrix_case(cat) -> void:
 						check(reason!="ok","no air admission "+sid+"/"+biome.id)
 					checks+=1
 	check(checks==5400,"full 120 x 15 x 3 matrix")
+	strict_pairs.sort()
+	# Preserve the frozen threshold; emit exact admitted identity pairs for
+	# historical comparison and independent scientific review.
+	print("REGIONAL_STRICT_ADMISSIONS "+JSON.stringify(strict_pairs))
 	check(counts=={"strict":249,"free":692,"fantasy":1621},"reference matrix totals")
 	print("habitat matrix cases: ",checks," admitted ",counts)
 func local_boundary_case() -> void:
