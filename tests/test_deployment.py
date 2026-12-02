@@ -68,6 +68,32 @@ class DeploymentTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     switch(pointer,root/"world",root/"b")
                 self.assertEqual((pointer/"current").resolve(),root/"a")
+    def test_cognition_release_preflight(self):
+        from deployment.switch_release import cognition_preflight
+        import subprocess
+        with tempfile.TemporaryDirectory() as temp:
+            dest=Path(temp)
+            head={"snapshotId":1,"headSnapshotId":1,"data":{"world":{},"ecology":{},"cognition":{"version":2,"rows":{}}}}
+            with self.assertRaisesRegex(ValueError,"lacks cognition"):
+                cognition_preflight(dest,head)
+            (dest/"services").mkdir()
+            (dest/"services/cognition_contract.py").touch()
+            with patch("deployment.switch_release.subprocess.run") as validate:
+                cognition_preflight(dest,head)
+                self.assertEqual(validate.call_count,1)
+                self.assertIn('"version": 2',validate.call_args.kwargs["input"])
+                validate.side_effect=subprocess.CalledProcessError(1,["validator"])
+                with self.assertRaisesRegex(ValueError,"rejects cognition"):
+                    cognition_preflight(dest,head)
+                head["headSnapshotId"]=2
+                with self.assertRaisesRegex(ValueError,"exact valid head"):
+                    cognition_preflight(dest,head)
+                self.assertEqual(validate.call_count,2)
+                head["headSnapshotId"]=1
+                del head["data"]["cognition"]
+                cognition_preflight(dest,head)
+                self.assertEqual(validate.call_count,2)
+
     def test_diagnostics_no_secrets(self):
         with tempfile.TemporaryDirectory() as temp:
             with patch.dict(os.environ,{"NEONOCEAN_WORLD_ROOT":temp,"NEONOCEAN_IPC_TOKEN":"secret","NEONOCEAN_PHONE_ADDRESS":"private"}):
