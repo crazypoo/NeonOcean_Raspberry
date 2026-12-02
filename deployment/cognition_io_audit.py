@@ -17,7 +17,7 @@ from services.world_store import MAX_BYTES, WorldStore, validate
 
 
 def measure(store, data, expected_head):
-    raw = validate(data)
+    validate(data)
     section = data.get("cognition")
     page_size = store.db.execute("PRAGMA page_size").fetchone()[0]
     before = store.db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
@@ -38,7 +38,8 @@ def measure(store, data, expected_head):
         raise ValueError("saved head not restored")
     if loaded["data"].get("cognition") != section:
         raise ValueError("cognition wire mismatch")
-    return {"snapshotId": sid, "snapshotBytes": len(raw),
+    stored_bytes = store.db.execute("SELECT length(payload) FROM snapshots WHERE id=?", (sid,)).fetchone()[0]
+    return {"snapshotId": sid, "snapshotBytes": stored_bytes,
             "cognitionBytes": len(canonical(section)) if section is not None else 0,
             "records": sum(len(rows) for rows in section["rows"].values()) if section else 0,
             "residents": len(data["world"]["creatures"]),
@@ -46,15 +47,17 @@ def measure(store, data, expected_head):
             "walBytes": wal_bytes, "walFrames": frames, "pageSize": page_size}
 
 
-def paired_audit(snapshots):
-    if not 2 <= len(snapshots) <= 128:
-        raise ValueError("requires 2 to 128 snapshots")
-    if any(not isinstance(data.get("cognition"), dict) for data in snapshots):
+def paired_audit(snapshots, scratch_parent=None):
+    if not 2 <= len(snapshots) <= 16:
+        raise ValueError("requires 2 to 16 snapshots")
+    if any(not isinstance(data, dict) or not isinstance(data.get("cognition"), dict) for data in snapshots):
         raise ValueError("missing cognition envelope")
+    for data in snapshots:
+        validate(data)
     if not any(data["cognition"]["rows"] for data in snapshots):
         raise ValueError("no cognition memory in input series")
     results = {"baseline": [], "advanced": []}
-    with tempfile.TemporaryDirectory(prefix="neon-cognition-io-") as root:
+    with tempfile.TemporaryDirectory(prefix="neon-cognition-io-", dir=scratch_parent) as root:
         stores = {}
         try:
             for mode in results:
@@ -88,21 +91,22 @@ def paired_audit(snapshots):
             "additionalWalBytes": totals["advanced"]["walBytes"] - totals["baseline"]["walBytes"],
             "walRatio": totals["advanced"]["walBytes"] / totals["baseline"]["walBytes"],
             "exactWireRestored": True, "physicalFlashWritesCertified": False,
-            "productionCadenceCertified": False}
+            "productionCadenceCertified": False,
+            "scratchParent": str(Path(scratch_parent).resolve()) if scratch_parent is not None else tempfile.gettempdir()}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--scratch-parent", type=Path, default=None, help="existing diagnostic directory on the storage being measured")
     parser.add_argument("snapshots", nargs="+", type=Path)
     args = parser.parse_args()
-    if not 2 <= len(args.snapshots) <= 128:
-        parser.error("requires 2 to 128 detached JSON snapshots")
-    data = []
-    for path in args.snapshots:
-        if path.stat().st_size > MAX_BYTES:
-            parser.error("snapshot exceeds size bound")
-        data.append(strict_json(path.read_bytes()))
-    print(json.dumps(paired_audit(data), indent=2, allow_nan=False))
+    if not 2 <= len(args.snapshots) <= 16:
+        parser.error("requires 2 to 16 detached JSON snapshots")
+    sizes = [path.stat().st_size for path in args.snapshots]
+    if any(size > MAX_BYTES for size in sizes) or sum(sizes) > 64 * 1024 * 1024:
+        parser.error("snapshot series exceeds diagnostic input bound")
+    data = [strict_json(path.read_bytes()) for path in args.snapshots]
+    print(json.dumps(paired_audit(data, args.scratch_parent), indent=2, allow_nan=False))
 
 
 if __name__ == "__main__":
