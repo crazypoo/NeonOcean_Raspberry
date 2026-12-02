@@ -1,0 +1,76 @@
+"""Local owner pause latch for supervisor-managed observation only.
+Cannot enable an unprovisioned service or authorize ecological writes.
+"""
+import fcntl
+import json
+import os
+import stat
+import tempfile
+from pathlib import Path
+
+NAME="shared-control-v1.json"
+MAX_REVISION=2147483646
+
+def configured(env):
+    return env.get("NEONOCEAN_SHARED_OBSERVATION")=="1" and bool(env.get("NEONOCEAN_SHARED_POLICY")) and bool(env.get("NEONOCEAN_WORLD_MASTER"))
+
+def read(master):
+    path=Path(master)/NAME
+    try:
+        fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    except FileNotFoundError:
+        return {"version":1,"paused":False,"revision":0}
+    with os.fdopen(fd,"rb") as f:
+        st=os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077 or st.st_nlink!=1 or st.st_size>512:
+            raise ValueError("shared control file")
+        raw=f.read(513)
+    def pairs(items):
+        result={}
+        for k,v in items:
+            if k in result: raise ValueError("shared duplicate control key")
+            result[k]=v
+        return result
+    value=json.loads(raw,object_pairs_hook=pairs)
+    if len(raw)>512 or not isinstance(value,dict) or set(value)!={"version","paused","revision"} or type(value["version"]) is not int or value["version"]!=1 or type(value["paused"]) is not bool or type(value["revision"]) is not int or not 0<=value["revision"]<=MAX_REVISION:
+        raise ValueError("shared control schema")
+    return value
+
+def allowed(master):
+    try: return not read(master)["paused"]
+    except (OSError,ValueError,TypeError,RecursionError): return False
+
+def command(master,cmd,scope,owner,env):
+    if not isinstance(owner,str) or not owner or not configured(env):
+        raise ValueError("shared owner control unavailable")
+    base={"op","worldId","worldEpoch"}
+    if not isinstance(cmd,dict) or cmd.get("op")!="shared_control_v1" or set(cmd) not in (base,base|{"paused","revision"}) or any(type(cmd.get(k)) is not type(v) or cmd[k]!=v for k,v in scope.items()):
+        raise ValueError("shared control scope")
+    root=Path(master)
+    if set(cmd)==base: return {**read(root),**scope,"ecologyWrites":False}
+    if type(cmd["paused"]) is not bool or type(cmd["revision"]) is not int or not 0<=cmd["revision"]<=MAX_REVISION:
+        raise ValueError("shared control request")
+    fd=os.open(root/".shared-control.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW|os.O_NONBLOCK,0o600)
+    try:
+        st=os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077 or st.st_nlink!=1:
+            raise ValueError("shared control lock")
+        fcntl.flock(fd,fcntl.LOCK_EX)
+        current=read(root)
+        if current["revision"]!=cmd["revision"]:
+            raise ValueError("shared control revision changed")
+        if current["paused"]!=cmd["paused"]:
+            if current["revision"]>=MAX_REVISION: raise ValueError("shared control revision exhausted")
+            current={"version":1,"paused":cmd["paused"],"revision":current["revision"]+1}
+            tmpfd,tmp=tempfile.mkstemp(prefix=".shared-control-",dir=root)
+            try:
+                with os.fdopen(tmpfd,"w") as f:
+                    json.dump(current,f,separators=(",",":"));f.flush();os.fsync(f.fileno())
+                os.replace(tmp,root/NAME)
+                dirfd=os.open(root,os.O_RDONLY|os.O_DIRECTORY)
+                try: os.fsync(dirfd)
+                finally: os.close(dirfd)
+            finally:
+                if os.path.exists(tmp): os.unlink(tmp)
+        return {**current,**scope,"ecologyWrites":False}
+    finally: os.close(fd)
