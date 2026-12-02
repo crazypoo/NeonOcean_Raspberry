@@ -953,7 +953,11 @@ func poll_render_suspend() -> void:
 	if next==render_suspended:
 		return
 	render_suspended=next
+	observe_pending_frame.clear()
+	observe_drawn_request.clear()
+	observation_timer=0.0
 	if next:
+		observation.suspend_presentation()
 		close_album_browser()
 		observation_album.cancel()
 		album_draw_meta.clear()
@@ -970,6 +974,8 @@ func poll_render_suspend() -> void:
 		last_tick_positions.clear()
 		current_tick_positions.clear()
 		visual_positions.clear()
+		if render_world!=null:
+			observation.sample(render_world.creatures,0.0)
 		queue_redraw()
 
 func refresh_presentation_transform() -> void:
@@ -1087,6 +1093,8 @@ func write_health() -> void:
 
 func _on_event(event: Dictionary) -> void:
 	if render_suspended:
+		if str(event.type)=="creature.life.death":
+			observation.offer_event(event)
 		return
 	# Death is a factual target exit even when the event decoration is hidden.
 	if str(event.type)=="creature.life.death" or scenes.shows_event(str(event.type)):
