@@ -188,6 +188,47 @@ func witnessed_food_case() -> void:
 	world.cognition.observe_committed(world,teacher,live)
 	check(world.cognition.stats().parentObservations==1,"old food receipt cannot be replayed")
 
+# Check the real world owner cleanup, including the bounded grace interval.
+func memory_cleanup_case() -> void:
+	var world=Sim.new()
+	var spec:Dictionary={"id":"orca","shape":"orca"}
+	var resident:Dictionary={"uuid":"resident","stage":"adult","spec":spec}
+	var removed:Dictionary={"uuid":"removed","stage":"adult","spec":spec}
+	var p:Vector2=Vector2(500,300)
+	world.creatures.append(resident)
+	world.cognition.record(resident,"food",p,1.0,1)
+	world.cognition.record(removed,"visit",p,1.0,1)
+	var audit:Dictionary=world.cognition.memory_audit(world.creatures,400.0)
+	check(audit.valid and audit.countedRecords==2 and audit.orphanRecords==1 and audit.expiredRecords==2,"audit detects pending expiration and orphan cleanup")
+	world.elapsed=400.0
+	world.decision_tick=30
+	world.cognition.begin_tick(world)
+	audit=world.cognition.memory_audit(world.creatures,400.0)
+	check(audit.valid and audit.countedRecords==0 and audit.orphanRecords==0 and audit.expiredRecords==0,"scheduled cleanup releases expired and orphan memory")
+	check(world.cognition.stats().records==0,"cleanup counter matches canonical records")
+
+func guard_priority_case() -> void:
+	var world=Sim.new()
+	var spec:Dictionary={"id":"humpback_whale","shape":"humpback","social":{"organization":{"careMode":"both","careRadius":150.0}}}
+	var parent:Dictionary={"uuid":"parent","spec":spec,"stage":"adult","health":95.0,"energy":80.0,"action":"courtship","pos":Vector2(500,300),"personality":{"parental_care":0.8}}
+	var young:Dictionary={"uuid":"young","spec":spec,"stage":"juvenile","health":95.0,"parents":["parent"],"pos":Vector2(530,300)}
+	var threat:Dictionary={"uuid":"threat","spec":{"id":"orca","shape":"orca"},"health":90.0,"pos":Vector2(550,300)}
+	var live:Dictionary={"parent":parent,"young":young,"threat":threat}
+	world.micro_runtime.enabled=true
+	world.ecology.predation_enabled=true
+	world.ecology.guard_targets["parent"]="young"
+	world.ecology.hunt_targets["threat"]="young"
+	check(Cog.guard_ready(parent),"healthy parent can interrupt discretionary activity")
+	check(world.ecology.active_guard(world,parent,live).get("action")=="guard","active threatened offspring guard")
+	parent.air_risk=true
+	check(world.ecology.active_guard(world,parent,live).is_empty(),"guard cannot override respiratory risk")
+	parent.air_risk=false
+	parent.energy=20.0
+	check(world.ecology.active_guard(world,parent,live).is_empty(),"exhaustion cancels guard")
+	parent.energy=80.0
+	world.ecology.hunt_targets.clear()
+	check(world.ecology.active_guard(world,parent,live).is_empty(),"stale threat cannot retain guard")
+
 func _initialize() -> void:
 	OS.unset_environment("NEONOCEAN_COGNITION")
 	var cognition=Cog.new()
@@ -442,6 +483,8 @@ func _initialize() -> void:
 	social_repair_and_rejoin_case()
 	defeated_hunt_case()
 	witnessed_food_case()
+	memory_cleanup_case()
+	guard_priority_case()
 	OS.set_environment("NEONOCEAN_COGNITION","0")
 	check(not cognition.enabled() and not cognition.record(adult,"food",point,50.0,50),"explicit diagnostic opt-out")
 	OS.unset_environment("NEONOCEAN_COGNITION")
