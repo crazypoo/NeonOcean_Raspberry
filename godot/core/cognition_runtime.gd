@@ -221,6 +221,15 @@ func exploration_score(uid:String,c:Dictionary,region:int,now:float,cost:float,o
 	var caution:float=1.0-curiosity(c)
 	return curiosity(c)*(1.0-familiarity)-0.8*risk+0.1*food+0.08*observed+0.2*caution*habit-0.10*cost+object_bonus*(1.0-familiarity)
 
+# Discretionary movement spends an estimated utility cost, not actual energy.
+# Rest/ordinary steering is the zero incremental-cost alternative. The
+# authoritative life/vitals owner remains responsible for physical debits.
+static func discretionary_energy_cost(energy:float,distance:float) -> float:
+	if not is_finite(energy) or not is_finite(distance) or distance<0.0:
+		return INF
+	var reserve:float=clampf((energy-55.0)/45.0,0.0,1.0)
+	return clampf(distance/36.0,0.0,2.0)*lerpf(0.24,0.02,reserve)
+
 static func inspection_visibility(sample:Dictionary) -> bool:
 	# MICRO light is normalized 0..1; turbidity is an index 1..2.
 	return not sample.is_empty() and float(sample.get("lightIndex",0.0))>=0.2 and float(sample.get("turbidityProxy",2.0))<=1.6
@@ -373,10 +382,11 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 		if path.is_empty():
 			continue
 		_planner_nodes+=int(path.expanded)
-		var score:float=exploration_score(uid,c,region,_clock,float(path.cost),0.12 if candidate.kind in ["object_inspect","peer_play"] else 0.0)
+		var energy_cost:float=discretionary_energy_cost(float(c.energy),p.distance_to(point))
+		var score:float=exploration_score(uid,c,region,_clock,float(path.cost),0.12 if candidate.kind in ["object_inspect","peer_play"] else 0.0)-energy_cost
 		if score>best_score:
 			best_score=score
-			best={"position":point,"kind":candidate.kind,"peer":candidate.get("peer",""),"score":score,"steps":path.steps,"components":{"novelty":novelty,"risk":risk,"food":familiar_food,"observed":learned,"cost":path.cost}}
+			best={"position":point,"kind":candidate.kind,"peer":candidate.get("peer",""),"score":score,"steps":path.steps,"components":{"novelty":novelty,"risk":risk,"food":familiar_food,"observed":learned,"cost":path.cost,"energyCost":energy_cost,"fallbackUtility":0.0}}
 	if best.is_empty():
 		_fallbacks+=1
 		return {}
