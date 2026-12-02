@@ -6,10 +6,11 @@ import json
 import socket
 import ssl
 import subprocess
+import secrets
 import threading
 import time
 from pathlib import Path
-from . import shared_contract as w, shared_tls as tls, shared_discovery as dns, shared_session as session
+from . import shared_contract as w, shared_tls as tls, shared_discovery as dns, shared_session as session, shared_projection as projection
 
 class LockedAdmission:
     def __init__(self):
@@ -39,8 +40,9 @@ def exchange(sock,local,limit,initiator):
     return other
 
 class Server:
-    def __init__(self,root,trust,address,network,descriptor,port=0,ordered=False):
-        self.network=network;self.descriptor=session.descriptor(descriptor);self.ordered=ordered
+    def __init__(self,root,trust,address,network,descriptor,port=0,ordered=False,projection_enabled=False):
+        self.network=network;self.descriptor=session.descriptor(descriptor);self.ordered=ordered;self.projection_enabled=projection_enabled
+        self.activation=secrets.token_hex(32);self.local_frame=None;self.local_deadline=0
         self.context,self.identity=tls.context(root,trust,True);self.trust=trust
         self.gate=LockedAdmission();self.sessions=session.Sessions();self.lock=threading.Lock()
         self.stop=threading.Event();self.slots=threading.BoundedSemaphore(w.MAX_PEERS)
@@ -49,6 +51,18 @@ class Server:
         self.listener.bind((private_endpoint(address,network),port));self.listener.listen(w.MAX_PEERS)
         self.listener.settimeout(.5);self.port=self.listener.getsockname()[1]
         self.accept_window=time.monotonic();self.accept_count=0
+    def update_projection(self,sid,rows):
+        frame=projection.validate({"owner":self.identity[1],"activation":self.activation,"revision":sid,
+            "capacity":projection.RELEASE_RESIDENTS,"rows":rows},self.identity[1],projection.PER_PEER)
+        with self.lock:
+            if self.stop.is_set(): raise ValueError("shared stopped")
+            old=self.local_frame
+            if old and (sid<old["revision"] or (sid==old["revision"] and frame!=old)): raise ValueError("shared local revision regressed")
+            self.local_frame=frame;self.local_deadline=time.monotonic()+8
+    def frame_for(self,agreed):
+        # Called under the server lock; no database access on the TLS thread.
+        if self.local_frame is None or time.monotonic()>=self.local_deadline: raise ValueError("shared local projection stale")
+        return {**self.local_frame,"rows":self.local_frame["rows"][:agreed["maxVisitors"]]}
     def worker(self,raw):
         peer=token=None;secured=None
         try:
@@ -58,7 +72,7 @@ class Server:
                 self.sockets.discard(raw);self.sockets.add(secured)
             if self.stop.is_set(): return
             secured.do_handshake()
-            proof=tls.handshake(secured,self.identity,self.trust,self.gate,initiator=False,enabled=True)
+            proof=tls.handshake(secured,self.identity,self.trust,self.gate,initiator=False,enabled=True,local_offer=w.offer(self.projection_enabled))
             peer=proof["peer"];limit=proof["agreed"]["maxFrameBytes"];lease=proof["agreed"]["leaseSeconds"]
             if self.ordered and peer>=self.identity[1]: raise ValueError("shared connection direction")
             remote=exchange(secured,self.descriptor,limit,False)
@@ -66,16 +80,24 @@ class Server:
                 if self.stop.is_set(): return
                 token=self.sessions.admit(proof,self.descriptor,remote)
             tls.send(secured,{"kind":"ready","session":token,"lease":lease,"ecologyWrites":False},limit)
+            projection_enabled=w.PROJECTION_CAP in proof["agreed"]["capabilities"]
             last_heartbeat=None
             while not self.stop.is_set():
                 msg=tls.receive(secured,limit,timeout=lease)
-                if set(msg)!={"kind","session","sequence"} or msg["kind"] not in ("heartbeat","leave") or msg["session"]!=token: raise ValueError("shared message rejected")
+                fields={"kind","session","sequence"}
+                if projection_enabled and msg.get("kind")=="heartbeat": fields.add("projection")
+                if set(msg)!=fields or msg["kind"] not in ("heartbeat","leave") or msg["session"]!=token: raise ValueError("shared message rejected")
                 now=time.monotonic()
                 if msg["kind"]=="heartbeat" and last_heartbeat is not None and now-last_heartbeat<0.2: raise ValueError("shared heartbeat rate")
                 last_heartbeat=now
-                with self.lock: accepted=self.sessions.heartbeat(peer,token,msg["sequence"])
-                if not accepted: raise ValueError("shared sequence rejected")
-                tls.send(secured,{"kind":"ack","sequence":msg["sequence"]},limit)
+                with self.lock:
+                    accepted=self.sessions.heartbeat(peer,token,msg["sequence"])
+                    if not accepted: raise ValueError("shared sequence rejected")
+                    ack={"kind":"ack","sequence":msg["sequence"]}
+                    if projection_enabled and msg["kind"]=="heartbeat":
+                        projection.accept(self.sessions.rows[peer],msg["projection"],peer,time.monotonic())
+                        ack["projection"]=self.frame_for(proof["agreed"])
+                tls.send(secured,ack,limit)
                 if msg["kind"]=="leave": break
         except (OSError,ValueError,EOFError,TypeError,KeyError,RecursionError): pass
         finally:
