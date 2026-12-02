@@ -15,7 +15,8 @@ class SharedLifecycle:
         except OSError: pass
     def tick(self,allowed=True):
         if not self.enabled: return
-        if not allowed:
+        from services.shared_control import allowed as sharing_allowed
+        if not allowed or not sharing_allowed(self.env["NEONOCEAN_WORLD_MASTER"]):
             self.stop();return
         if self.child is not None:
             if self.child.poll() is None: return
