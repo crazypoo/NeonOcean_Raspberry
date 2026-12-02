@@ -114,29 +114,69 @@ func begin_tick(sim) -> void:
 		if _clock>float(_guided_feed_links[uid].until):
 			_guided_feed_links.erase(uid)
 	if _tick%30==0:
-		var live:Dictionary={}
-		for c in sim.creatures:
-			live[str(c.uuid)]=true
-		for uid in _memory.keys():
-			if not live.has(uid):
-				_record_count-=int(_memory[uid].size())
-				_memory.erase(uid)
+		prune_expired(sim.creatures,_clock)
+
+# Use only after the existing lifecycle owner commits removal/death.
+# No changes to lineage, population, resource or social ownership.
+func forget_resident(uid:String) -> void:
+	if _memory.has(uid):
+		_record_count-=int(_memory[uid].size())
+		_memory.erase(uid)
+		_revision+=1
+	interrupt(uid)
+	for owner in _plans.keys():
+		if str(_plans[owner].get("peer",""))==uid:
+			interrupt(str(owner))
+	for table in [_guide_previous,_guide_motion,_play_motion,_guided_feed_links,_role_motion]:
+		for owner in table.keys():
+			var receipt:Dictionary=table[owner]
+			if owner==uid or str(receipt.get("peer",""))==uid or str(receipt.get("teacher",""))==uid or str(receipt.get("target",""))==uid or str(receipt.get("leader",""))==uid:
+				table.erase(owner)
+	_guide_follow_receipts.erase(uid)
+
+func prune_expired(creatures:Array,now:float) -> void:
+	if not number(now,0.0,1.0e12):
+		return
+	var live:Dictionary={}
+	for c in creatures:
+		live[str(c.uuid)]=true
+	for uid in _memory.keys():
+		if not live.has(uid):
+			forget_resident(str(uid))
+			continue
+		var records:Dictionary=_memory[uid]
+		for key in records.keys():
+			if now-float(records[key].at)>retention(records[key]):
+				records.erase(key)
+				_record_count-=1
 				_revision+=1
-				continue
-			var records:Dictionary=_memory[uid]
-			for key in records.keys():
-				if _clock-float(records[key].at)>retention(records[key]):
-					records.erase(key)
-					_record_count-=1
-					_revision+=1
-			if records.is_empty():
-				_memory.erase(uid)
-		for uid in _plans.keys():
-			if not live.has(uid) or float(_plans[uid].until)<_clock:
-				_plans.erase(uid)
-		for uid in _role_motion.keys():
-			if not live.has(uid) or _clock-float(_role_motion[uid].at)>1.0:
-				_role_motion.erase(uid)
+		if records.is_empty():
+			_memory.erase(uid)
+	for uid in _plans.keys():
+		var plan:Dictionary=_plans[uid]
+		var peer:String=str(plan.get("peer",""))
+		if not live.has(uid) or (not peer.is_empty() and not live.has(peer)) or float(plan.until)<now:
+			interrupt(str(uid))
+	for uid in _role_motion.keys():
+		var receipt:Dictionary=_role_motion[uid]
+		if not live.has(uid) or not live.has(str(receipt.target)) or not live.has(str(receipt.leader)) or now-float(receipt.at)>1.0:
+			_role_motion.erase(uid)
+	for uid in _guided_feed_links.keys():
+		var link:Dictionary=_guided_feed_links[uid]
+		if not live.has(uid) or not live.has(str(link.teacher)) or now>float(link.until):
+			_guided_feed_links.erase(uid)
+
+# Explicit diagnostic reduced-cadence boundary. No new perception frame,
+# no decision quota refresh and no synthetic movement/learning receipts.
+func maintain_without_motion(creatures:Array,now:float) -> void:
+	_plans.clear()
+	_role_motion.clear()
+	_guide_previous.clear()
+	_guide_motion.clear()
+	_guide_follow_receipts.clear()
+	_guided_feed_links.clear()
+	_play_motion.clear()
+	prune_expired(creatures,now)
 
 static func number(v:Variant,lo:float,hi:float) -> bool:
 	return (v is int or v is float) and is_finite(float(v)) and float(v)>=lo and float(v)<=hi
