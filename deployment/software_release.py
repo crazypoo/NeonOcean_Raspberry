@@ -309,10 +309,31 @@ def backup_world_set(root,roots):
     sync_dir(root)
     return records
 
-def cognition_trial_preflight(root,dest,records):
-    """Check every frozen backup against the signed candidate wire reader.
-    No live DB writes, no recovered older head, no renderer compatibility claim.
+def cognition_renderer_preflight(dest,raw,env):
+    """Restore the detached exact head with the candidate Godot reader.
+    A successful headless restore is not a graphical/hardware certificate.
     """
+    dest=Path(dest).resolve()
+    require((dest/"godot/core/ota_cognition_preflight.gd").is_file(),"candidate lacks cognition renderer restore probe")
+    require(isinstance(raw,bytes) and len(raw)<=16*1024*1024,"cognition renderer snapshot size")
+    clean={k:v for k,v in env.items() if not k.startswith("NEONOCEAN_")}
+    with tempfile.TemporaryDirectory(prefix="neonocean-cognition-restore-") as home:
+        clean.update(HOME=home,XDG_DATA_HOME=home+"/data",XDG_CONFIG_HOME=home+"/config",XDG_CACHE_HOME=home+"/cache")
+        path=Path(home)/"snapshot.json"
+        path.write_bytes(raw)
+        try:
+            result=subprocess.run([env.get("GODOT_BIN","godot"),"--headless","--path",str(dest/"godot"),"--script","res://core/ota_cognition_preflight.gd","--",str(path)],
+                                  cwd=dest,env=clean,timeout=60,capture_output=True,text=True,check=True)
+        except (OSError,subprocess.SubprocessError) as exc:
+            raise ValueError("candidate cognition renderer restore failed") from exc
+        output=result.stdout+"\n"+result.stderr
+        require("COGNITION OTA restore: PASS" in result.stdout.splitlines() and not any(marker in output for marker in ("SCRIPT ERROR","Parse Error","ERROR:")),"candidate cognition renderer restore failed")
+
+def cognition_trial_preflight(root,dest,records,env=None):
+    """Check every frozen cognition-bearing backup using both candidate readers.
+    No live DB writes and no recovered older head.
+    """
+    env=os.environ if env is None else env
     for uid,row in records.items():
         if not row["existed"]:
             continue
@@ -327,10 +348,10 @@ def cognition_trial_preflight(root,dest,records):
         raw,digest=head
         require(isinstance(raw,bytes) and len(raw)<=16*1024*1024 and hashlib.sha256(raw).hexdigest()==digest,"trial snapshot head invalid")
         data=json.loads(raw)
-        if data.get("cognition") is None:
+        if data.get("cognition") is None and not any("orca_population_model" in c for c in data.get("world",{}).get("creatures",[]) if isinstance(c,dict)):
             continue
         require((Path(dest)/"services/cognition_contract.py").is_file(),"candidate lacks cognition wire validator")
-        payload=json.dumps({k:data[k] for k in ("cognition","world","ecology")},allow_nan=False)
+        payload=json.dumps({"cognition":data.get("cognition"),"world":data["world"],"ecology":data["ecology"]},allow_nan=False)
         code=("import json,sys;sys.path.insert(0,sys.argv[1]);"
               "from services.cognition_contract import validate;"
               "d=json.load(sys.stdin);validate(d['cognition'],d['world'],d['ecology'])")
@@ -339,6 +360,7 @@ def cognition_trial_preflight(root,dest,records):
                            input=payload,text=True,capture_output=True,check=True,timeout=30)
         except (OSError,subprocess.SubprocessError) as exc:
             raise ValueError("candidate rejects cognition wire schema") from exc
+        cognition_renderer_preflight(dest,raw,env)
 
 def restore_world_set(root,roots,records):
     # Validate every backup before touching any live DB. If power is lost
@@ -455,7 +477,7 @@ def activate_locked(root,world,key,env,world_id="legacy",revision=0,roots=None):
     config_bytes=sum(p.stat().st_size for p in config_paths.values() if p.is_file())
     require(shutil.disk_usage(root).free>=db_bytes*2+config_bytes*2+64*1024*1024,"insufficient world backup space")
     records=backup_world_set(root,roots)
-    cognition_trial_preflight(root,dest,records)
+    cognition_trial_preflight(root,dest,records,env)
     config_records=backup_trial_configs(root,config_paths)
     journal={"old":str(old),"new":str(dest),"oldBuild":old_state.get("current",0),"newBuild":m["build"],"worldExisted":records[world_id]["existed"],"worldId":world_id,"worldRevision":revision,"worldBackups":records,"configBackups":config_records,"configScope":config_scope}
     atomic(root/"trial.json",journal)
