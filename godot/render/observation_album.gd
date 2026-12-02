@@ -7,6 +7,7 @@ const MAX_EVENTS:=32
 const MAX_TIMELINE:=MAX_ENTRIES+MAX_EVENTS
 const MAX_PHOTO:=1048576
 const MAX_THUMB:=131072
+const MAX_READBACK_PIXELS:=2073600
 const MAX_META:=4096
 const COOLDOWN_US:=5000000
 const ROOT:="user://observe-album"
@@ -19,6 +20,9 @@ var last_status:String="idle"
 var slow_readbacks:int=0
 var last_readback_us:int=0
 var next_readback_at:int=0
+var readback_attempts:int=0
+var readback_rejected:int=0
+var readback_max_us:int=0
 
 func request(scope:Dictionary) -> bool:
 	reap()
@@ -52,6 +56,9 @@ func dispose() -> void:
 		last_status=str(worker.wait_to_finish())
 		worker=null
 
+static func valid_readback_size(width:int,height:int) -> bool:
+	return width>0 and height>0 and width<=4096 and height<=4096 and width*height<=MAX_READBACK_PIXELS
+
 func capture(viewport:Viewport,meta:Dictionary,safe:bool) -> void:
 	if not pending:
 		return
@@ -61,17 +68,22 @@ func capture(viewport:Viewport,meta:Dictionary,safe:bool) -> void:
 	if not safe or expired or worker!=null or meta.get("scope")!=wanted:
 		return
 	var texture:ViewportTexture=viewport.get_texture()
-	if texture==null:
+	if texture==null or not valid_readback_size(texture.get_width(),texture.get_height()):
+		readback_rejected+=1
+		last_status="readback_size_budget"
 		return
+	readback_attempts+=1
 	var started:int=Time.get_ticks_usec()
 	var image:Image=texture.get_image()
 	last_readback_us=Time.get_ticks_usec()-started
+	readback_max_us=maxi(readback_max_us,last_readback_us)
 	if last_readback_us>20000:
 		slow_readbacks=mini(3,slow_readbacks+1)
 	else:
 		slow_readbacks=maxi(0,slow_readbacks-1)
 	next_readback_at=Time.get_ticks_usec()+slow_readbacks*10000000
 	if image==null or image.is_empty() or last_readback_us>100000:
+		readback_rejected+=1
 		last_status="readback_unavailable"
 		return
 	worker=Thread.new()
@@ -278,7 +290,7 @@ static func read_timeline_page(root:String,scope:Dictionary,offset:int,prior:Dic
 	if timeline.is_empty():
 		timeline={"available":false,"items":[]}
 		if not repo.is_empty() and not world_root.is_empty():
-			var args:PackedStringArray=["-c","import sys,runpy;sys.path.insert(0,sys.argv.pop(1));runpy.run_module('services.observe_timeline',run_name='__main__')",repo,"--root",world_root]
+			var args:PackedStringArray=["-c","import sys,runpy,signal;signal.alarm(5);sys.path.insert(0,sys.argv.pop(1));runpy.run_module('services.observe_timeline',run_name='__main__')",repo,"--root",world_root]
 			var output:Array=[]
 			var status:int=OS.execute(python,args,output,false)
 			if status==0 and output.size()==1 and str(output[0]).length()<=16384:
