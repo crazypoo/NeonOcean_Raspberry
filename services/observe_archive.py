@@ -63,6 +63,9 @@ def project(db,data,snapshot_id,uid,record):
     migration=migration_history(db,snapshot_id,uid,clock)
     if migration is not None:
         result["migrationHistory"]=migration
+    behavior=behavior_evidence(resident)
+    if behavior is not None:
+        result["behaviorEvidence"]=behavior
     learning=learning_summary(data,uid)
     if learning is not None:
         result["learning"]=learning
@@ -83,6 +86,17 @@ def migration_history(db,sid,uid,clock):
             return None
         items.append({"snapshotId":snapshot,"direction":direction,"recordedAt":stamp,"lifeTime":at,"reason":reason})
     return {"scope":"committed_local_ownership_transfers","complete":False,"items":items}
+
+def behavior_evidence(resident):
+    # Committed action and co-observed facts only. Do not infer motives
+    # from current vitals or claim a historical decision was recorded.
+    if not isinstance(resident,dict): return None
+    action=resident.get("action")
+    allowed=("cruise","anchored","escape","pursuit","surface","retreat","feed","courtship","territory","challenge","follow","guard","scavenge","rest","combat_retreat","combat_rest","defend","intervene")
+    if action not in allowed: return None
+    fields={k:number(resident.get(k),0,100) for k in ("energy","stress","satiety")}
+    if any(v is None for v in fields.values()): return None
+    return {"scope":"committed_action_context","action":action,"causal":False,**fields}
 
 def learning_summary(data,uid):
     # The canonical cognition owner stores bounded, world-local memory.
@@ -175,7 +189,7 @@ def validate_history(cmd,context):
     from .background_events import valid_request_id
     keys={"op","uuid","offset","limit","kind"}
     scope=set(context)
-    allowed=keys|scope|{"snapshotId"}
+    allowed=keys|scope|{"snapshotId","timezone"}
     if set(cmd)-allowed or not keys<=set(cmd) or cmd["op"]!="observe_history_v1":
         raise ValueError("observe history envelope")
     if any(cmd.get(k)!=v or type(cmd.get(k)) is not type(v) for k,v in context.items()):
@@ -188,8 +202,17 @@ def validate_history(cmd,context):
         raise ValueError("observe history page")
     if cmd["kind"] not in ("all",*KINDS):
         raise ValueError("observe history kind")
+    calendar_zone(cmd.get("timezone","UTC"))
     if ("snapshotId" in cmd and (type(cmd["snapshotId"]) is not int or not 0<cmd["snapshotId"]<2**53)) or (off and "snapshotId" not in cmd):
         raise ValueError("observe history snapshot")
+
+def calendar_zone(value):
+    from zoneinfo import ZoneInfo,ZoneInfoNotFoundError
+    import re
+    if not isinstance(value,str) or len(value)>64 or not re.fullmatch(r"[A-Za-z0-9_+\-]+(?:/[A-Za-z0-9_+\-]+)*",value):
+        raise ValueError("observe timezone")
+    try: return ZoneInfo(value)
+    except ZoneInfoNotFoundError as exc: raise ValueError("observe timezone") from exc
 
 def history_page(db,data,sid,cmd,saved_at=None):
     clock=number(data["life"].get("clock"))
@@ -229,13 +252,14 @@ def history_page(db,data,sid,cmd,saved_at=None):
             "kind":kind,"offset":off,"limit":limit,"total":total,"nextOffset":off+len(rows) if off+len(rows)<total else None,
             "events":rows,"lifeClock":clock,"simulationWindows":windows,"historyComplete":False}
     if has_recorded and valid_recorded_at(saved_at) is not None:
-        from datetime import datetime,timezone,timedelta
-        day=datetime.fromtimestamp(saved_at,timezone.utc).replace(hour=0,minute=0,second=0,microsecond=0)
+        from datetime import datetime,timedelta
+        zone=calendar_zone(cmd.get("timezone","UTC"))
+        day=datetime.fromtimestamp(saved_at,zone).replace(hour=0,minute=0,second=0,microsecond=0)
         week=day-timedelta(days=day.weekday()) if day.year>1 else day
         month=day.replace(day=1)
         known=db.execute("SELECT COUNT(*) FROM background_event_outbox WHERE "+where+" AND recorded_at BETWEEN 0 AND ?",(*args,saved_at)).fetchone()[0]
         counts={name:db.execute("SELECT COUNT(*) FROM background_event_outbox WHERE "+where+" AND recorded_at BETWEEN ? AND ?",(*args,start.timestamp(),saved_at)).fetchone()[0] for name,start in (("day",day),("week",week),("month",month))}
-        result["recordedCalendar"]={"timezone":"UTC","basis":"first_retained_commit","asOf":saved_at,"known":known,"unknown":total-known,"counts":counts}
+        result["recordedCalendar"]={"timezone":zone.key,"basis":"first_retained_commit","asOf":saved_at,"known":known,"unknown":total-known,"counts":counts}
     return result
 
 def query_history(root,cmd,context):
