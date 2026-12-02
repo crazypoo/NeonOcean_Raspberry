@@ -82,13 +82,16 @@ static func observe_controls(output:Vector2,orientation:int=0) -> Dictionary:
 	var safe:=safe_canvas(output,orientation)
 	# Integer inward rounding prevents float32 edge overflow of the
 	# last rectangle. Never shrink a hit target below the pixel budget.
-	var keys:Array[String]=["manual","auto","follow","zoom","map"]
+	var keys:Array[String]=["manual","auto","follow","zoom","map","child"]
 	var left:int=ceili(safe.position.x)+1
 	var right:int=floori(safe.end.x)-1
 	var bottom:int=floori(safe.end.y)-1
 	var gap:int=ceili(maxf(12.0,4.0/ratio))
 	var width:int=floori(float(right-left-(keys.size()-1)*gap)/float(keys.size()))
 	var height:int=ceili(maxf(64.0,44.0/ratio))
+	if float(width)*ratio<44.0:
+		keys.pop_back() # Narrow displays retain the original controls and keyboard filter.
+		width=floori(float(right-left-(keys.size()-1)*gap)/float(keys.size()))
 	if float(width)*ratio<44.0 or float(height)>safe.size.y*0.42:
 		return {}
 	var result:Dictionary={}
