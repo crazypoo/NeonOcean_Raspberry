@@ -192,3 +192,32 @@ func current_layout(now:int) -> Dictionary:
 		if now>=int(frame.deadline):
 			return {}
 	return display_layout
+
+# Fixed overview camera for the calibrated physical atlas. This is a
+# presentation-only coordinate system, not a shared ecological world.
+# One uniform scale preserves physical screen proportions and bezel gaps.
+static func atlas_viewport(layout:Dictionary,content:Rect2) -> Dictionary:
+	if layout.is_empty() or not content.position.is_finite() or not content.size.is_finite() or content.size.x<=0.0 or content.size.y<=0.0:
+		return {}
+	var extent:Vector2=layout.extent
+	var scale:float=minf(content.size.x/extent.x,content.size.y/extent.y)
+	var origin:Vector2=content.position+(content.size-extent*scale)*0.5
+	var regions:Dictionary={}
+	for peer in layout.rects:
+		var mm:Rect2=layout.rects[peer]
+		regions[peer]=Rect2(origin+mm.position*scale,mm.size*scale)
+	return regions
+
+static func atlas_point(region:Rect2,position:Vector2) -> Vector2:
+	# No invented cross-boundary movement. Each sample remains in its
+	# authenticated owner's physical region, with its own logical axes.
+	return region.position+Vector2(clampf(position.x/1280.0,0.0,1.0),clampf(position.y/720.0,0.0,1.0))*region.size
+
+func atlas(now:int,content:Rect2) -> Dictionary:
+	var layout:Dictionary=current_layout(now)
+	if layout.is_empty():
+		return {}
+	var regions:Dictionary=atlas_viewport(layout,content)
+	if regions.is_empty():
+		return {}
+	return {"regions":regions,"localPeer":layout.localPeer}
