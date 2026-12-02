@@ -8,7 +8,9 @@ const ORCA_FIELD:String="orca_population_model"
 # Reviewed qualitative references, not numerical tuning sources.
 const SOURCES:Dictionary={
 	"orca":{"url":"https://www.fisheries.noaa.gov/species/killer-whale/science","scope":"Orcinus orca populations","claim":"population-dependent learned hunting tactics and diet","ecotypeSource":"https://www.fisheries.noaa.gov/species/killer-whale"},
-	"dolphin":{"url":"https://pmc.ncbi.nlm.nih.gov/articles/PMC1157020/","scope":"Shark Bay bottlenose dolphin population","claim":"socially transmitted foraging technique"},
+	"dolphin":{"url":"https://pmc.ncbi.nlm.nih.gov/articles/PMC1157020/","scope":"Shark Bay bottlenose dolphin population","claim":"maternal transmission of sponge-tool foraging","followup":"https://pmc.ncbi.nlm.nih.gov/articles/PMC6685002/"},
+	"dolphin_cooperation":{"url":"https://pubmed.ncbi.nlm.nih.gov/15695203/","scope":"Cedar Key Tursiops truncatus feeding groups","claim":"driver and barrier role specialization"},
+	"sperm_whale_culture":{"url":"https://pmc.ncbi.nlm.nih.gov/articles/PMC10776220/","scope":"Physeter macrocephalus cultural clans review","claim":"socially learned vocal traditions; not evidence of simulated food demonstration"},
 	"humpback":{"url":"https://pubmed.ncbi.nlm.nih.gov/23620054/","scope":"one Megaptera novaeangliae population","claim":"social spread of lobtail feeding over years"},
 	"dolphin_play":{"url":"https://pubmed.ncbi.nlm.nih.gov/33890533/","scope":"two captive Tursiops truncatus calves","claim":"solitary and social locomotor, object and bubble play observed; not proof for all dolphins"},
 	"octopus":{"url":"https://pubmed.ncbi.nlm.nih.gov/16893255/","scope":"Octopus vulgaris experiments","claim":"exploration and play-like object interaction after habituation"},
@@ -22,6 +24,10 @@ static func cognition_sources(sid:String,group:String,shape:String) -> Array[Str
 		result.append("orca")
 	elif group=="toothed" and (shape=="dolphin" or sid=="pilot_whale"):
 		result.append("dolphin")
+		if sid in ["dolphin","pacific_white_sided_dolphin","indian_ocean_bottlenose","indian_ocean_humpback_dolphin"]:
+			result.append("dolphin_cooperation")
+	elif sid=="sperm_whale":
+		result.append("sperm_whale_culture")
 	elif group=="baleen":
 		result.append("humpback")
 	elif group=="cephalopod" and shape=="octopus":
@@ -33,6 +39,32 @@ static func cognition_sources(sid:String,group:String,shape:String) -> Array[Str
 	if sid=="dolphin":
 		result.append("dolphin_play")
 	return result
+
+# Context of each source for this particular catalogue resource. A
+# same-species source still applies only to its studied population and
+# behavior, not the entire species or the numerical game coefficients.
+# Generic display names are not verified taxonomic identities.
+static func source_scopes(sid:String,ids:Array[String]) -> Dictionary:
+	var scopes:Dictionary={}
+	for source_id in ids:
+		var applicability:String="taxonomic_analogy"
+		if source_id in ["fish","shark"]:
+			applicability="taxonomic_review_context"
+		elif (sid=="orca" and source_id=="orca") or (sid=="humpback_whale" and source_id=="humpback") or (sid=="sperm_whale" and source_id=="sperm_whale_culture"):
+			applicability="same_species_limited_context"
+		# Dolphin, octopus, common_octopus and Indian Ocean bottlenose
+		# catalogue identities are generic/unresolved. Never upgrade their
+		# research analogy to a verified species match based on display name.
+		scopes[source_id]=applicability
+	return scopes
+
+# Evidence inspection is deliberately separate from the hot-path profile
+# so auditing provenance creates no per-frame additional work.
+static func evidence_for_spec(spec:Dictionary) -> Dictionary:
+	var profile:Dictionary=for_spec(spec)
+	var ids:Array[String]=cognition_sources(str(profile.speciesId),str(profile.classification),str(spec.get("shape","")))
+	var scopes:Dictionary=source_scopes(str(profile.speciesId),ids)
+	return {"speciesId":profile.speciesId,"classification":profile.classification,"sourceScopes":scopes,"reviewStatus":"no_specific_source" if ids.is_empty() else "qualitative_context_reviewed","modelEvidence":"game_approximation","numericCalibration":"not_empirical","independentReview":false}
 
 # Explicit development comparison policy, not a biological identity.
 # Never derive an ecotype from a selected ocean, biome, shape or genome.
