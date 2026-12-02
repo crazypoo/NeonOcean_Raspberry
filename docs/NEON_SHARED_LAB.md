@@ -359,3 +359,45 @@ truncated-tail/tampered-checkpoint rejection. The repository regression
 candidates above were authored but not run. Full repository access via git
 failed DNS again; B09 push workflow query returned no runs. No Godot or
 device acceptance. Do not treat this test as an integrated migration pass.
+
+
+## Batch 11 — calibrated physical layout preview
+
+The optional private layout JSON describes actual display chassis positions,
+active image dimensions, bezel widths and pixel resolutions in current
+orientation. Up to five screens; integer millimetres; bezel order left,
+top, right, bottom; origins are top-left chassis corners in the same
+coordinate system. Chassis must touch along an edge with positive overlap
+and must not overlap; the complete graph must be connected. For example,
+two 160x90 mm active panels with 5 mm bezels on all sides have origins
+[0,0] and [170,0] for horizontal adjacency. Use actual authenticated
+peer fingerprints from local trusted device configuration, never guessed
+identities.
+
+The JSON has exactly version=1 and screens; each screen has peer,
+originMm, activeMm, bezelMm and pixels. Store as owner-only 0600
+outside the repository. Configure NEONOCEAN_SHARED_LAYOUT with its
+absolute path (optional), or use the independent manager's --layout.
+No automatic discovery of physical dimensions or calibration GUI.
+The manager publishes the layout only if the exact live compatible
+projection peer set matches the calibration. Invalid/missing config,
+member loss or an incompatible peer downgrades to ordinary observation.
+The render owner independently validates the normalized rectangles,
+peer set and projection expiry; the existing Shift+F6 panel displays
+the calibrated arrangement and bezel gaps using a uniform preview scale.
+Local panel shows its empty reference region; only remote sample symbols
+are drawn. The normalized point maps a source-local 1280x720 sample
+into its calibrated rectangle; this is NOT a shared physical camera,
+live seam crossing, full-screen scene splicing or synchronized refresh.
+No ecology changes or migration. No new iOS control UI or OTA.
+
+Five actual Python tests passed using exact git-blob-matched copies of
+services/shared_display.py (8a9904a42007fc22956183e40eac860642d87b5c)
+and tests/test_shared_display.py (d6ddeb852804392bb15caea25f4e1a0ecec0018f).
+The pure module uses only standard-library dependencies. This is a
+focused source-level test, not the full repository suite. Godot
+integration cases added but not executed; physical dual/triple-screen
+calibration, render performance and hotplug tests remain pending.
+Run:
+    python3 -m unittest discover -s tests -p 'test_shared_display.py' -v
+    godot --headless --path godot --script res://tests/shared_observation_test.gd
