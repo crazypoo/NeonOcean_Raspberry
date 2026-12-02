@@ -3,6 +3,8 @@ extends RefCounted
 ## automatic deletion of existing memories. The owner thread performs one
 ## public viewport readback; JPEG conversion/thumbnail/disk are worker work.
 const MAX_ENTRIES:=64
+const MAX_EVENTS:=32
+const MAX_TIMELINE:=MAX_ENTRIES+MAX_EVENTS
 const MAX_PHOTO:=1048576
 const MAX_THUMB:=131072
 const MAX_META:=4096
@@ -178,17 +180,15 @@ static func thumbnail_header_ok(data:PackedByteArray) -> bool:
 		i+=length
 	return false
 
-static func read_page(root:String,scope:Dictionary,offset:int) -> Dictionary:
+static func read_page(root:String,scope:Dictionary,offset:int,events:Array=[]) -> Dictionary:
 	var out:Dictionary={"total":0,"offset":0,"status":"empty"}
-	if scope.is_empty() or offset<0 or offset>=MAX_ENTRIES:
+	if scope.is_empty() or offset<0 or offset>=MAX_TIMELINE or events.size()>MAX_EVENTS:
 		return {"status":"invalid"}
 	var parent:=DirAccess.open(root.get_base_dir())
 	if parent==null or parent.is_link(root.get_file()):
 		return {"status":"unavailable"}
 	var dir:=DirAccess.open(root)
-	if dir==null:
-		return out
-	var names:PackedStringArray=dir.get_directories()
+	var names:PackedStringArray=dir.get_directories() if dir!=null else PackedStringArray()
 	if names.size()>MAX_ENTRIES:
 		return {"status":"unavailable"}
 	var records:Array[Dictionary]=[]
@@ -219,8 +219,29 @@ static func read_page(root:String,scope:Dictionary,offset:int) -> Dictionary:
 		var kind:Variant=meta.get("directorEventKind","")
 		if not kind in ["","creature.life.birth","creature.life.arrival","creature.life.brood","creature.life.courtship","creature.life.mutation","creature.territory.claim"]:
 			kind=""
-		records.append({"id":id,"capturedAt":float(at),"lifeClock":float(clock),"mode":mode,"eventKind":kind})
-	records.sort_custom(func(a:Dictionary,b:Dictionary)->bool: return a.capturedAt>b.capturedAt if a.capturedAt!=b.capturedAt else a.id<b.id)
+		records.append({"source":"still","id":id,"capturedAt":float(at),"sortAt":float(at),"lifeClock":float(clock),"mode":mode,"eventKind":kind})
+	for event in events:
+		if not event is Dictionary or event.get("source")!="committed_event":
+			continue
+		var at:Variant=event.get("recordedAt")
+		var clock:Variant=event.get("lifeClock")
+		var kind:Variant=event.get("eventKind")
+		var id:Variant=event.get("id")
+		if not id is String or not id.begins_with("event-") or id.length()>30 or not id.substr(6).is_valid_int():
+			continue
+		if not (clock is int or clock is float) or not is_finite(float(clock)) or float(clock)<0.0:
+			continue
+		if not kind in ["creature.life.birth","creature.life.arrival","creature.life.milestone","creature.life.courtship","creature.life.brood","creature.life.mutation","creature.life.rest","creature.life.sex_change","creature.life.egg_handoff"]:
+			continue
+		if at!=null and (not (at is int or at is float) or not is_finite(float(at)) or float(at)<0.0 or float(at)>253402300799.0):
+			continue
+		records.append({"source":"committed_event","id":id,"recordedAt":at,"sortAt":float(at) if at!=null else -1.0,"lifeClock":float(clock),"eventKind":kind})
+	records.sort_custom(func(a:Dictionary,b:Dictionary)->bool:
+		if a.sortAt!=b.sortAt:
+			return a.sortAt>b.sortAt
+		if a.lifeClock!=b.lifeClock:
+			return a.lifeClock>b.lifeClock
+		return a.id<b.id)
 	out.total=records.size()
 	if records.is_empty():
 		return out
@@ -228,6 +249,9 @@ static func read_page(root:String,scope:Dictionary,offset:int) -> Dictionary:
 	var item:Dictionary=records[index]
 	out.offset=index
 	out.item=item
+	if item.source=="committed_event":
+		out.status="event_only"
+		return out
 	var data:PackedByteArray=bounded_bytes(root.path_join(item.id).path_join("thumb.jpg"),MAX_THUMB)
 	var image:=Image.new()
 	if not thumbnail_header_ok(data) or image.load_jpg_from_buffer(data)!=OK or image.get_width()>192 or image.get_height()>108:
@@ -236,3 +260,22 @@ static func read_page(root:String,scope:Dictionary,offset:int) -> Dictionary:
 	out.status="ready"
 	out.image=image
 	return out
+
+
+# The Python query and file decoding run on the same bounded worker.
+# The read-only committed event snapshot is pinned for the browser session.
+static func read_timeline_page(root:String,scope:Dictionary,offset:int,prior:Dictionary,python:String,repo:String,world_root:String) -> Dictionary:
+	var timeline:Dictionary=prior
+	if timeline.is_empty():
+		timeline={"available":false,"items":[]}
+		if not repo.is_empty() and not world_root.is_empty():
+			var args:PackedStringArray=["-c","import sys,runpy;sys.path.insert(0,sys.argv.pop(1));runpy.run_module('services.observe_timeline',run_name='__main__')",repo,"--root",world_root]
+			var output:Array=[]
+			var status:int=OS.execute(python,args,output,false)
+			if status==0 and output.size()==1 and str(output[0]).length()<=16384:
+				var parsed:Variant=JSON.parse_string(str(output[0]))
+				if parsed is Dictionary and parsed.get("available")==true and parsed.get("items") is Array and parsed.items.size()<=MAX_EVENTS:
+					timeline=parsed
+	var result:Dictionary=read_page(root,scope,offset,timeline.get("items",[]))
+	result["timeline"]=timeline
+	return result
