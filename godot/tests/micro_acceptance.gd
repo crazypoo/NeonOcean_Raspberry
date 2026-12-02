@@ -39,7 +39,7 @@ func _initialize() -> void:
 		push_error("regional generation failed")
 		quit(1)
 		return
-	var opening:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(original,first)))
+	var opening:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(original,first),"",true,true))
 	var sim=Sim.new()
 	if not sim.setup(731,false) or not Snapshot.restore(sim,opening):
 		push_error("regional checkpoint restore failed")
@@ -110,11 +110,11 @@ func _initialize() -> void:
 		if not failed:
 			completed_days+=1
 	if not failed:
-		var saved:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(sim,scenes)))
+		var saved:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(sim,scenes),"",true,true))
 		var restored=Sim.new()
 		check(restored.setup(731,false) and Snapshot.restore(restored,saved),"final checkpoint restoration")
 		if not failed:
-			check(JSON.stringify(restored.cognition.snapshot(restored.creatures))==JSON.stringify(sim.cognition.snapshot(sim.creatures)),"cognition checkpoint round trip")
+			check(restored.cognition.snapshot(restored.creatures)==sim.cognition.snapshot(sim.creatures),"cognition checkpoint round trip")
 			var left:PackedFloat64Array=sim.ecology.habitat.column.packed_spatial()
 			var right:PackedFloat64Array=restored.ecology.habitat.column.packed_spatial()
 			check(left.size()==right.size(),"spatial checkpoint size")

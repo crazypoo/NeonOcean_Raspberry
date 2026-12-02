@@ -37,6 +37,20 @@ func _initialize() -> void:
 	check(cognition.committed_roles([mover],pack,"other",1.0).drive==0,"different prey cannot reuse role")
 	check(cognition.committed_roles([mover],pack,"prey",1.0).drive==1,"matched actual role contribution")
 	check(cognition.committed_roles([mover],pack,"prey",1.0).drive==0,"role receipt consumed once")
+	var intention=Cog.new()
+	var actor:Dictionary=adult.duplicate(true)
+	actor.action="cruise"
+	var destination:Vector2=point+Vector2(10,0)
+	var selected:Dictionary={"position":destination}
+	intention._plans["a"]={"position":destination,"until":5.0}
+	check(not intention.publish_intent(actor,selected,point,point,1.0,1) and intention.stats().interruptedPlans==1,"blocked intent cancelled without experience")
+	intention._plans["a"]={"position":destination,"until":5.0}
+	actor.action="escape"
+	check(not intention.publish_intent(actor,selected,point,destination,2.0,2) and intention.stats().records==0,"emergency cancels plan")
+	actor.action="cruise"
+	intention._plans["a"]={"position":destination,"until":5.0}
+	check(intention.publish_intent(actor,selected,point,destination,3.0,3) and intention.stats().completedPlans==1 and intention.stats().records==1,"committed arrival learns")
+	check(not intention.publish_intent(actor,selected,point,destination,3.0,3) and intention.stats().completedPlans==1,"completed intention consumed once")
 	var all_specs:Array=JSON.parse_string(FileAccess.get_file_as_string("res://data/species.json"))
 	for spec in all_specs:
 		var cfg:Dictionary=Profiles.for_spec(spec)
@@ -87,10 +101,26 @@ func _initialize() -> void:
 	for i in range(120):
 		sim.tick()
 	check(sim.cognition.stats().records<=sim.creatures.size()*8 and sim.cognition.stats().decisions<=16,"live budget")
-	var raw:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(sim,scenes)))
+	# Use the same full-precision serializer as persistence.gd. A value
+	# immediately below 1.0 must not round into an invalid partial clock.
+	var captured:Dictionary=Snapshot.capture(sim,scenes)
+	var raw:Dictionary=JSON.parse_string(JSON.stringify(captured,"",true,true))
+	check(float(raw.life.accumulator)==float(captured.life.accumulator),"production serializer preserves fractional clock")
 	var copy=Sim.new()
-	check(copy.setup(42,false) and Snapshot.restore(copy,raw),"live snapshot")
-	check(copy.cognition.snapshot(copy.creatures)==sim.cognition.snapshot(sim.creatures),"persisted owner")
+	var diagnostic:Dictionary={}
+	check(copy.setup(42,false),"restore target setup")
+	var restored_live:bool=Snapshot.restore(copy,raw,diagnostic)
+	check(restored_live,"live snapshot "+str(diagnostic.get("reason","")))
+	if restored_live:
+		check(copy.cognition.snapshot(copy.creatures)==sim.cognition.snapshot(sim.creatures),"persisted owner")
+		var before:Dictionary=copy.cognition.snapshot(copy.creatures)
+		var bad:Dictionary=raw.duplicate(true)
+		bad.cognition.rows["unknown"]={}
+		check(not Snapshot.restore(copy,bad,diagnostic) and str(diagnostic.get("reason","")).begins_with("cognition_"),"precise rejection at cognition boundary")
+		check(copy.cognition.snapshot(copy.creatures)==before,"failed candidate cannot overwrite live cognition")
+		var old:Dictionary=raw.duplicate(true)
+		old.erase("cognition")
+		check(Snapshot.restore(copy,old,diagnostic) and copy.cognition.stats().records==0,"legacy snapshot does not inherit memory")
 	OS.set_environment("NEONOCEAN_COGNITION","0")
 	check(not cognition.enabled() and not cognition.record(adult,"food",point,50.0,50),"explicit diagnostic opt-out")
 	OS.unset_environment("NEONOCEAN_COGNITION")

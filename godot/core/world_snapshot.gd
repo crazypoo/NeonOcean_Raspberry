@@ -315,12 +315,14 @@ static func valid_tree(value:Variant,depth:int=0) -> bool:
 
 # Prepare once, then publish at a main-thread simulation boundary. No second
 # fallible decode/restore is performed against the live state.
-static func prepare(sim,data:Dictionary,preserve_runtime:bool=false):
+static func prepare(sim,data:Dictionary,preserve_runtime:bool=false,diagnostic:Dictionary={}):
+	diagnostic.clear()
 	if not valid_tree(data):
+		diagnostic["reason"]="invalid_tree"
 		return null
 	var candidate=sim.get_script().new()
 	candidate.bundled_region_specs=sim.bundled_region_specs.duplicate() if OS.get_environment("NEONOCEAN_BACKGROUND_EXPERIMENT")=="1" else sim.bundled_region_specs.duplicate(true)
-	if not restore_in_place(candidate,data.duplicate(true)):
+	if not restore_in_place(candidate,data.duplicate(true),diagnostic):
 		return null
 	# Runtime preferences are controlled by scene/ecology policy files, not the snapshot.
 	for field in ["activity","breeding_rate","competition"]:
@@ -380,8 +382,8 @@ static func adopt(sim,candidate) -> void:
 		sim.bind_native_vitals()
 		sim.bind_native_graph()
 
-static func restore(sim,data: Dictionary) -> bool:
-	var candidate=prepare(sim,data)
+static func restore(sim,data: Dictionary,diagnostic:Dictionary={}) -> bool:
+	var candidate=prepare(sim,data,false,diagnostic)
 	if candidate==null:
 		return false
 	adopt(sim,candidate)
@@ -472,86 +474,113 @@ static func validate_runtime_fields(w:Dictionary,l:Dictionary,e:Dictionary) -> b
 		reserved+=int(brood.count)
 	return w.creatures.size()+reserved<=Capacity.RELEASE_RESIDENTS and l.lineage.size()+reserved<=Capacity.LINEAGE
 
-static func restore_in_place(sim,data: Dictionary) -> bool:
+static func restore_in_place(sim,data: Dictionary,diagnostic:Dictionary={}) -> bool:
 	if data.get("schemaVersion")!=1:
+		diagnostic["reason"]="schema_version_1"
 		return false
 	var profile_version: Variant=data.get("lifeProfileVersion",1)
 	if not (profile_version is int or profile_version is float) or not is_finite(float(profile_version)) or profile_version!=int(profile_version) or profile_version<1 or profile_version>Life.PROFILE_VERSION:
+		diagnostic["reason"]="life_profile_version_2"
 		return false
 	for k in ["world","life","ecology","territory","social","scene"]:
 		if not data.get(k) is Dictionary:
+			diagnostic["reason"]="required_section_3"
 			return false
 	var bootstrap: Variant=data.get("bootstrap",{})
 	if not bootstrap is Dictionary:
+		diagnostic["reason"]="bootstrap_4"
 		return false
 	if not bootstrap.is_empty() and (not bootstrap.get("config") is Dictionary or not bootstrap.get("requestId") is String or not bootstrap.has("modeRevision") or not bootstrap.has("lifetimeRevision")):
+		diagnostic["reason"]="bootstrap_5"
 		return false
 	var w: Dictionary=data.world
 	if w.has("regionLayout") and not Regions.valid_layout(w.regionLayout):
+		diagnostic["reason"]="region_layout_6"
 		return false
 	var l: Dictionary=data.life
 	var e: Dictionary=data.ecology
 	var t: Dictionary=data.territory
 	if not has_fields(w,WORLD_FIELDS+["rng"]) or not has_fields(l,LIFE_FIELDS+["rng"]) or not has_fields(e,ECO_FIELDS) or not has_fields(t,TERRITORY_FIELDS) or not data.social.get("relations") is Dictionary:
+		diagnostic["reason"]="required_fields_7"
 		return false
 	if not w.creatures is Array or w.creatures.size()>Capacity.RELEASE_RESIDENTS or not l.lineage is Dictionary or l.lineage.size()>Capacity.LINEAGE:
+		diagnostic["reason"]="capacity_8"
 		return false
 	if not w.rng is String or not l.rng is String or not w.rng.is_valid_int() or not l.rng.is_valid_int() or str(int(w.rng))!=w.rng or str(int(l.rng))!=l.rng:
+		diagnostic["reason"]="rng_9"
 		return false
 	if not compatible(sim,w,WORLD_FIELDS) or not compatible(sim.life,l,LIFE_FIELDS) or not compatible(sim.ecology,e,ECO_FIELDS) or not compatible(sim.ecology.territory,t,TERRITORY_FIELDS):
+		diagnostic["reason"]="field_types_10"
 		return false
 	if not validate_runtime_fields(w,l,e):
+		diagnostic["reason"]="runtime_fields_11"
 		return false
 	var credit: Variant=l.get("age_credit",l.accumulator)
 	if l.time_scale!=int(l.time_scale) or l.time_scale<1 or l.time_scale>Life.MAX_TIME_SCALE or l.accumulator<0.0 or l.accumulator>=1.0:
+		diagnostic["reason"]="life_clock_12"
 		return false
 	if not (credit is int or credit is float) or not is_finite(float(credit)) or credit<0.0 or credit>float(l.accumulator)*Life.MAX_TIME_SCALE+0.000001:
+		diagnostic["reason"]="life_clock_13"
 		return false
 	if not e.detritus is Array or e.detritus.size()>96:
+		diagnostic["reason"]="detritus_14"
 		return false
 	for item in e.detritus:
 		if not item is Dictionary:
+			diagnostic["reason"]="snapshot_field_15"
 			return false
 		var amount:Variant=item.get("amount")
 		if not (amount is int or amount is float) or not is_finite(float(amount)) or amount<0.0 or amount>25.0:
+			diagnostic["reason"]="numeric_amount_16"
 			return false
 	for brood in l.broods:
 		if not brood is Dictionary:
+			diagnostic["reason"]="brood_17"
 			return false
 		if brood.has("nursery") and (not brood.get("spec") is Dictionary or not brood.nursery in ["ice","shore","deep","freshwater"] or not brood.get("laid") is bool or Life.reproductive_policy({"spec":brood.spec})[1]!=brood.nursery):
+			diagnostic["reason"]="brood_18"
 			return false
 	var seen: Dictionary={}
 	for c in w.creatures:
 		if not c is Dictionary or not c.get("uuid") is String or seen.has(c.uuid) or not l.lineage.has(c.uuid):
+			diagnostic["reason"]="resident_identity_19"
 			return false
 		var acclimation:Variant=c.get("thermal_acclimation",0.0)
 		if not (acclimation is int or acclimation is float) or not is_finite(float(acclimation)) or absf(float(acclimation))>1.5:
+			diagnostic["reason"]="thermal_acclimation_20"
 			return false
 		var load:Variant=c.get("parasite_load",0.0)
 		if not (load is int or load is float) or not is_finite(float(load)) or float(load)<0.0 or float(load)>1.0:
+			diagnostic["reason"]="snapshot_field_21"
 			return false
 		var juvenile:Variant=c.get("parasite_juvenile",0.0)
 		if not (juvenile is int or juvenile is float) or not is_finite(float(juvenile)) or juvenile<0.0 or float(juvenile)+float(load)>1.000001:
+			diagnostic["reason"]="snapshot_field_22"
 			return false
 		for key in ["digest_mass","gut_waste","structural_mass","body_growth_target"]:
 			var amount:Variant=c.get(key,0.0)
 			if not (amount is int or amount is float) or not is_finite(float(amount)) or amount<0.0 or (key=="gut_waste" and amount>25.0) or (key=="structural_mass" and amount>10000.0) or (key=="body_growth_target" and amount>1.0):
+				diagnostic["reason"]="numeric_amount_23"
 				return false
 		var recovery:Variant=c.get("air_recovery",0.0)
 		if not (recovery is int or recovery is float) or not is_finite(float(recovery)) or recovery<0.0 or recovery>float(c.spec.get("physiology",{}).get("recoverySeconds",3.0)):
+			diagnostic["reason"]="air_recovery_24"
 			return false
 		var air:Variant=c.get("air_seconds",0.0)
 		if not (air is int or air is float) or not is_finite(float(air)) or air<0.0 or air>600.0:
+			diagnostic["reason"]="air_seconds_25"
 			return false
 		seen[c.uuid]=true
 	apply_fields(sim,w,WORLD_FIELDS)
 	sim.region_index.clear()
 	if not sim.region_index.sync(sim.creatures):
+		diagnostic["reason"]="region_membership_26"
 		return false
 	sim.region_scheduler.clear()
 	sim.decision_tick=0
 	if w.has("regionRuntime"):
 		if not RegionScheduler.valid_state(w.regionRuntime) or not sim.region_scheduler.restore(w.regionRuntime):
+			diagnostic["reason"]="region_scheduler_27"
 			return false
 		sim.decision_tick=int(w.regionRuntime.tick)
 	# Optional additions retain compatibility with existing schema-1 saves.
@@ -559,9 +588,11 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 	var receipts:Variant=w.get("population_receipts",{})
 	var rev:Variant=w.get("population_revision",0)
 	if not managed is Dictionary or managed.size()>128 or not receipts is Dictionary or receipts.size()>32 or not (rev is int or rev is float) or not is_finite(float(rev)) or rev!=int(rev) or rev<0 or rev>2147483646:
+		diagnostic["reason"]="population_metadata_28"
 		return false
 	var policy:Variant=w.get("habitat_policy","strict")
 	if not policy is String or not sim.HABITAT_POLICIES.has(policy):
+		diagnostic["reason"]="habitat_policy_29"
 		return false
 	sim.habitat_policy=policy
 	sim.ecology.mixing_policy=policy
@@ -570,39 +601,47 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 	for request in receipts:
 		var entry:Variant=receipts[request]
 		if not entry is Dictionary or not entry.get("fingerprint") is Dictionary or not entry.get("reply") is Dictionary:
+			diagnostic["reason"]="snapshot_field_30"
 			return false
 		var fp:Dictionary=entry.fingerprint
 		var reply:Dictionary=entry.reply
 		for value in [fp.get("revision"),reply.get("revision")]:
 			if not (value is int or value is float) or not is_finite(float(value)) or value!=int(value) or value<0 or value>2147483646:
+				diagnostic["reason"]="snapshot_field_31"
 				return false
 		if reply.get("ok")!=true or int(reply.revision)!=int(fp.revision)+1 or int(reply.revision)>int(rev):
+			diagnostic["reason"]="snapshot_field_32"
 			return false
 		fp.revision=int(fp.revision)
 		if fp.has("worldEpoch"):
 			var epoch:Variant=fp.worldEpoch
 			if not fp.get("worldId") is String or not fp.get("ownerHash") is String or fp.ownerHash.length()!=64 or not (epoch is int or epoch is float) or not is_finite(float(epoch)) or epoch!=int(epoch) or epoch<0 or epoch>2147483646:
+				diagnostic["reason"]="snapshot_field_33"
 				return false
 			fp.worldEpoch=int(epoch)
 		reply.revision=int(reply.revision)
 		if fp.get("op")=="population_expand":
 			var expansion:=preload("res://core/scale_expansion.gd").normalize(fp.get("additions"))
 			if expansion.is_empty():
+				diagnostic["reason"]="snapshot_field_34"
 				return false
 			fp.additions=expansion
 			var total:=0
 			for sid in expansion:
 				total+=int(expansion[sid])
 			if not reply.get("affected") is Array or reply.affected.size()!=total:
+				diagnostic["reason"]="snapshot_field_35"
 				return false
 			var unique:Dictionary={}
 			for uid in reply.affected:
 				if not uid is String or uid.length()!=36 or unique.has(uid):
+					diagnostic["reason"]="snapshot_field_36"
 					return false
 				unique[uid]=true
 		if fp.has("count"):
 			var count:Variant=fp.count
 			if not (count is int or count is float) or not is_finite(float(count)) or count!=int(count) or count<1 or count>12:
+				diagnostic["reason"]="snapshot_field_37"
 				return false
 			fp.count=int(count)
 	sim.population_receipts=receipts
@@ -615,23 +654,28 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 	# once a sequence exists, every following event must increase strictly.
 	var sequence: Variant=l.get("event_sequence",0)
 	if not finite_range(sequence,0.0,1e15) or sequence!=int(sequence):
+		diagnostic["reason"]="event_sequence_38"
 		return false
 	var previous_sequence:=0
 	for event in sim.life.events:
 		if event.has("sequence"):
 			var value: Variant=event.sequence
 			if not finite_range(value,1.0,float(sequence)) or value!=int(value) or int(value)<=previous_sequence:
+				diagnostic["reason"]="event_sequence_39"
 				return false
 			previous_sequence=int(value)
 		elif previous_sequence>0:
+			diagnostic["reason"]="event_sequence_40"
 			return false
 	if previous_sequence!=int(sequence):
+		diagnostic["reason"]="event_sequence_41"
 		return false
 	sim.life.event_sequence=int(sequence)
 	# Optional credit preserves the age of a partial tick across saves.
 	sim.life.age_credit=float(l.get("age_credit",sim.life.accumulator))
 	var reproductive:Variant=l.get("reproduction_credit",minf(sim.life.age_credit,sim.life.accumulator*Life.MAX_REPRODUCTION_SCALE))
 	if not finite_range(reproductive,0.0,sim.life.accumulator*Life.MAX_REPRODUCTION_SCALE+0.000001):
+		diagnostic["reason"]="reproduction_credit_42"
 		return false
 	sim.life.reproduction_credit=float(reproductive)
 	if profile_version==1:
@@ -656,23 +700,28 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 	sim.life.rng.state=int(l.rng)
 	if data.has("balance"):
 		if not data.balance is Dictionary or not sim.ecology.balance.restore(data.balance):
+			diagnostic["reason"]="balance_43"
 			return false
 		if not sim.ecology.balance.ledger.restore(data.balance.get("resourceLedger"),sim.ecology.balance.stock_total(),sim.ecology.waste_total()):
+			diagnostic["reason"]="resource_ledger_44"
 			return false
 	else:
 		sim.ecology.balance.reset()
 		sim.ecology.balance.ledger.reset(sim.ecology.balance.stock_total(),sim.ecology.waste_total())
 	if not sim.ecology.balance.restore_oxygen(data.get("balance",{}).get("oxygenFlow"),float(sim.ecology.oxygen)):
+		diagnostic["reason"]="oxygen_ledger_45"
 		return false
 	var body_total:=0.0
 	var balance_data:Dictionary=data.get("balance",{})
 	var recorded_masses:Variant=balance_data.get("bodyShadowMasses")
 	var has_mass_index:bool=balance_data.has("bodyShadowMasses")
 	if has_mass_index and (not recorded_masses is Dictionary or recorded_masses.size()!=sim.creatures.size() or not balance_data.has("bodyShadowCurrent") or not balance_data.get("bodyShadow") is Dictionary):
+		diagnostic["reason"]="body_index_46"
 		return false
 	for c in sim.creatures:
 		var mass:float=sim.ecology.Balance.structural_mass(c)
 		if not finite_range(mass,0.0,10000.0):
+			diagnostic["reason"]="body_mass_47"
 			return false
 		# Freeze legacy fallback at the measured opening, not a future age stage.
 		if has_mass_index:
@@ -680,29 +729,37 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 			# particular a proxy cannot silently discard nonzero raw tissue.
 			var persisted:Variant=c.get("structural_mass")
 			if not finite_range(persisted,0.0,10000.0) or absf(float(persisted)-mass)>maxf(1e-8,mass*1e-12):
+				diagnostic["reason"]="body_mass_48"
 				return false
 			var recorded:Variant=recorded_masses.get(c.uuid)
 			if not finite_range(recorded,0.0,10000.0) or absf(float(recorded)-mass)>maxf(1e-8,mass*1e-12):
+				diagnostic["reason"]="body_index_49"
 				return false
 		c.structural_mass=mass
 		body_total+=mass
 	if has_mass_index:
 		var recorded_total:Variant=balance_data.get("bodyShadowCurrent")
 		if not finite_range(recorded_total,0.0,1000000.0) or absf(float(recorded_total)-body_total)>maxf(1e-8,body_total*1e-12):
+			diagnostic["reason"]="body_total_50"
 			return false
 	if not sim.ecology.balance.body_shadow.restore(balance_data.get("bodyShadow"),body_total):
+		diagnostic["reason"]="body_ledger_51"
 		return false
 	var material:Variant=data.get("balance",{}).get("materialLedger")
 	if not sim.ecology.balance.material.restore(material,sim.creatures,float(sim.ecology.nutrients),sim.ecology.balance.stock_total(),sim.ecology.waste_total()):
+		diagnostic["reason"]="material_ledger_52"
 		return false
 	if bootstrap.has("initialCount"):
 		var initial:Variant=bootstrap.initialCount
 		if not finite_range(initial,1.0,100.0) or initial!=floor(float(initial)) or (bootstrap.get("config",{}).has("initialCount") and initial!=bootstrap.config.initialCount):
+			diagnostic["reason"]="bootstrap_53"
 			return false
 	sim.bootstrap_config=bootstrap.duplicate(true)
 	if not sim.ecology.habitat.restore(data.get("regionalEnvironment"),str(bootstrap.get("config",{}).get("biomeId",""))):
+		diagnostic["reason"]="bootstrap_54"
 		return false
 	if sim.ecology.habitat.vent_enabled!=bool(bootstrap.get("config",{}).get("ventField",false)):
+		diagnostic["reason"]="bootstrap_55"
 		return false
 	if sim.ecology.habitat.active():
 		var regional:Variant=data.get("regionalEnvironment")
@@ -710,6 +767,7 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 		if column is Array and column.is_empty():
 			column=null
 		if not sim.ecology.habitat.column.restore(column,sim.ecology.habitat.bands(),float(sim.ecology.nutrients)):
+			diagnostic["reason"]="water_column_56"
 			return false
 	sim.ecology.sync_region(sim)
 	sim.life.reconcile_reproductive_policy(sim)
@@ -718,6 +776,7 @@ static func restore_in_place(sim,data: Dictionary) -> bool:
 	sim.ecology.pack_targets.clear()
 	sim.ecology.guard_targets.clear()
 	if not sim.cognition.restore(data.get("cognition"),sim.creatures,sim.cognition.clock_for(sim),sim.decision_tick):
+		diagnostic["reason"]="cognition_57"
 		return false
 	sim.world_ready=true
 	return true

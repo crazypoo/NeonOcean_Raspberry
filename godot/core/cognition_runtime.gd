@@ -28,6 +28,8 @@ var _evaluated:int=0
 var _fallbacks:int=0
 var _social_remaining:int=MAX_SOCIAL_OBSERVATIONS
 var _planner_nodes:int=0
+var _plan_completed:int=0
+var _plan_interrupted:int=0
 var _record_count:int=0
 var _revision:int=0
 
@@ -49,6 +51,8 @@ func clear() -> void:
 	_fallbacks=0
 	_social_remaining=MAX_SOCIAL_OBSERVATIONS
 	_planner_nodes=0
+	_plan_completed=0
+	_plan_interrupted=0
 
 static func clock_for(sim) -> float:
 	return maxf(float(sim.elapsed),float(sim.ecology.clock))
@@ -186,8 +190,8 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 				_plans.erase(uid)
 				return {}
 			if p.distance_to(dest)<=5.0:
-				record(c,"visit",p,_clock,tick)
-				_plans.erase(uid)
+				# Already at destination; only the commit path may certify arrival.
+				interrupt(uid)
 				return {}
 			return {"position":dest,"kind":"explore","score":retained.score}
 		_plans.erase(uid)
@@ -224,6 +228,33 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 		return {}
 	_plans[uid]={"position":best.position,"score":best.score,"until":_clock+1.0,"steps":best.steps,"components":best.components}
 	return best
+
+func interrupt(uid:String) -> void:
+	if _plans.has(uid):
+		_plans.erase(uid)
+		_plan_interrupted+=1
+
+# A selected discretionary plan is credited only when the canonical movement
+# actually approaches its destination. Higher-priority actions cancel it.
+func publish_intent(c:Dictionary,selected:Dictionary,opening:Vector2,closing:Vector2,now:float,tick:int) -> bool:
+	var uid:String=str(c.uuid)
+	if selected.is_empty() or c.get("action","")!="cruise" or not enabled():
+		interrupt(uid)
+		return false
+	var plan:Dictionary=_plans.get(uid,{})
+	if plan.is_empty() or selected.get("position")!=plan.position or now>float(plan.until):
+		interrupt(uid)
+		return false
+	var dest:Vector2=plan.position
+	if not opening.is_finite() or not closing.is_finite() or opening.distance_to(dest)-closing.distance_to(dest)<=0.001:
+		interrupt(uid)
+		return false
+	if closing.distance_to(dest)>5.0:
+		return false
+	_plans.erase(uid)
+	_plan_completed+=1
+	record(c,"visit",closing,now,tick)
+	return true
 
 func publish_motion(c:Dictionary,opening:Vector2,closing:Vector2,now:float,tick:int,index:int) -> void:
 	if (index+tick)%30==0 and opening.distance_to(closing)>0.01 and c.get("action","")=="cruise":
@@ -265,7 +296,15 @@ func restore(raw:Variant,creatures:Array,now:float,max_tick:int=MAX_TICK) -> boo
 			if not number(row.get("at"),0.0,now) or not number(row.get("tick"),0,max_tick) or row.tick!=int(row.tick) or not number(row.get("count"),1,255) or row.count!=int(row.count) or not number(row.get("strength"),0.0,1.0):
 				return false
 			count+=1
-		candidate[uid]=records.duplicate(true)
+		var normalized:Dictionary=records.duplicate(true)
+		for key in normalized:
+			var row:Dictionary=normalized[key]
+			row.region=int(row.region)
+			row.tick=int(row.tick)
+			row.count=int(row.count)
+			row.at=float(row.at)
+			row.strength=float(row.strength)
+		candidate[uid]=normalized
 	clear()
 	_memory=candidate
 	_record_count=count
@@ -375,4 +414,4 @@ func summary(c:Dictionary) -> Dictionary:
 	return {"version":1,"tier":profile.tier,"evidence":"game_approximation","enabled":enabled(),"recordCount":int(_memory.get(str(c.uuid),{}).size())}
 
 func stats() -> Dictionary:
-	return {"enabled":enabled(),"residents":_memory.size(),"records":_record_count,"recordLimit":MAX_RESIDENTS*MAX_RECORDS,"decisions":_evaluated,"decisionLimit":MAX_DECISIONS,"fallbacks":_fallbacks,"plans":_plans.size(),"plannerNodes":_planner_nodes,"plannerNodeLimit":MAX_DECISIONS*MAX_CANDIDATES*Planner.MAX_NODES,"socialChecks":MAX_SOCIAL_OBSERVATIONS-_social_remaining,"socialCheckLimit":MAX_SOCIAL_OBSERVATIONS,"roleMotionReceipts":_role_motion.size(),"committedRoleReceipts":_role_commits,"revision":_revision}
+	return {"enabled":enabled(),"residents":_memory.size(),"records":_record_count,"recordLimit":MAX_RESIDENTS*MAX_RECORDS,"decisions":_evaluated,"decisionLimit":MAX_DECISIONS,"fallbacks":_fallbacks,"plans":_plans.size(),"plannerNodes":_planner_nodes,"plannerNodeLimit":MAX_DECISIONS*MAX_CANDIDATES*Planner.MAX_NODES,"socialChecks":MAX_SOCIAL_OBSERVATIONS-_social_remaining,"socialCheckLimit":MAX_SOCIAL_OBSERVATIONS,"completedPlans":_plan_completed,"interruptedPlans":_plan_interrupted,"roleMotionReceipts":_role_motion.size(),"committedRoleReceipts":_role_commits,"revision":_revision}

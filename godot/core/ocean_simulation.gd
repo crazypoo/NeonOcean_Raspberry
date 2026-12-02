@@ -1499,6 +1499,7 @@ func tick(dt: float = STEP) -> void:
 		var desired: Vector2=native_desired[index] if native_desired.size()==n and not Behavior.special_motion(spec) else Behavior.desired(c,elapsed)
 		var cached_goal: Dictionary={}
 		var cognitive_role:Dictionary={}
+		var cognitive_goal:Dictionary={}
 		var goal_checked:=false
 		c.action = "cruise"
 		if anchored:
@@ -1695,7 +1696,7 @@ func tick(dt: float = STEP) -> void:
 			if not micro_goal.is_empty():
 				desired=(Vector2(micro_goal.position)-p).limit_length(speed)
 			elif not habitat_refuges.has(c.uuid):
-				var cognitive_goal:Dictionary=cognition.goal(self,c,index,decision_tick)
+				cognitive_goal=cognition.goal(self,c,index,decision_tick)
 				if not cognitive_goal.is_empty():
 					desired=(Vector2(cognitive_goal.position)-p).limit_length(speed*0.6)
 		# Final priority fence, before shared script/native integration.
@@ -1822,7 +1823,9 @@ func tick(dt: float = STEP) -> void:
 		c.pos = p
 		micro_runtime.publish_motion(c,p)
 		if life.mode!="view":
-			cognition.publish_motion(c,opening_position,p,Cognition.clock_for(self),decision_tick,index)
+			if not lifecycle_fault:
+				cognition.publish_intent(c,cognitive_goal,opening_position,p,Cognition.clock_for(self),decision_tick)
+				cognition.publish_motion(c,opening_position,p,Cognition.clock_for(self),decision_tick,index)
 			if not lifecycle_fault and not cognitive_role.is_empty():
 				cognition.publish_role_motion(c,cognitive_role,opening_position,p,Cognition.clock_for(self))
 		if life.mode!="view" and ecology.environment_enabled:
