@@ -276,6 +276,65 @@ func snapshot(creatures:Array) -> Dictionary:
 			rows[uid]=_memory[uid].duplicate(true)
 	return {"version":1,"rows":rows}
 
+# Version 2 is a JSON-safe, lossless wire representation. Keep the live
+# numerical schema separate, and continue to read old numeric V1 snapshots.
+# Hex strings contain exactly eight bytes of the Godot binary64 encoding;
+# ticks use canonical decimal integers, avoiding JSON numeric conversion.
+static func encode_f64(value:float) -> String:
+	var bytes:PackedByteArray=PackedByteArray()
+	bytes.resize(8)
+	bytes.encode_double(0,value)
+	return bytes.hex_encode()
+
+static func decode_f64(value:Variant) -> Variant:
+	if not value is String or value.length()!=16:
+		return null
+	for ch in value:
+		if not "0123456789abcdef".contains(ch):
+			return null
+	var bytes:PackedByteArray=value.hex_decode()
+	if bytes.size()!=8:
+		return null
+	var result:float=bytes.decode_double(0)
+	return result if is_finite(result) else null
+
+func wire_snapshot(creatures:Array,now:float) -> Dictionary:
+	var state:Dictionary=snapshot(creatures)
+	for records in state.rows.values():
+		for row in records.values():
+			row.at=encode_f64(float(row.at))
+			row.strength=encode_f64(float(row.strength))
+			row.tick=str(int(row.tick))
+	return {"version":2,"clock":encode_f64(now),"rows":state.rows}
+
+static func decode_wire_snapshot(raw:Variant) -> Dictionary:
+	if not raw is Dictionary or raw.size()!=3 or raw.get("version")!=2 or not raw.get("rows") is Dictionary or raw.rows.size()>MAX_RESIDENTS:
+		return {}
+	if not number(decode_f64(raw.get("clock")),0.0,1.0e12):
+		return {}
+	var rows:Dictionary={}
+	for uid in raw.rows:
+		var records:Variant=raw.rows[uid]
+		if not uid is String or not records is Dictionary or records.size()>MAX_RECORDS:
+			return {}
+		var decoded:Dictionary={}
+		for key in records:
+			var row:Variant=records[key]
+			if not row is Dictionary or row.size()!=6:
+				return {}
+			var at:Variant=decode_f64(row.get("at"))
+			var strength_value:Variant=decode_f64(row.get("strength"))
+			var tick:Variant=row.get("tick")
+			if not number(at,0.0,1.0e12) or not number(strength_value,0.0,1.0) or not tick is String or not tick.is_valid_int() or tick.length()>16 or str(int(tick))!=tick or int(tick)<0 or int(tick)>MAX_TICK:
+				return {}
+			var item:Dictionary=row.duplicate(true)
+			item.at=float(at)
+			item.strength=float(strength_value)
+			item.tick=int(tick)
+			decoded[key]=item
+		rows[uid]=decoded
+	return {"version":1,"rows":rows}
+
 # A persisted JSON number can differ by a few double-precision ULPs
 # after Godot's decimal formatter/parser. Compare only the two continuous
 # fields within an explicit rounding envelope; all identity/counter fields,
@@ -334,6 +393,17 @@ func restore(raw:Variant,creatures:Array,now:float,max_tick:int=MAX_TICK) -> boo
 	if raw==null:
 		clear()
 		return true
+	if raw is Dictionary and raw.get("version")==2:
+		var wire_clock:Variant=decode_f64(raw.get("clock"))
+		if not number(wire_clock,0.0,1.0e12):
+			return false
+		# The existing world clock still travels through decimal JSON. Check
+		# its agreement with the exact capture clock before using the latter
+		# as the strict upper bound for persisted experience timestamps.
+		if absf(float(wire_clock)-now)>maxf(1.0e-14,absf(now)*1.0e-14):
+			return false
+		now=float(wire_clock)
+		raw=decode_wire_snapshot(raw)
 	if not raw is Dictionary or raw.size()!=2 or raw.get("version")!=1 or not raw.get("rows") is Dictionary or raw.rows.size()>MAX_RESIDENTS:
 		return false
 	var live:Dictionary={}

@@ -116,8 +116,9 @@ func _initialize() -> void:
 		if not failed:
 			var source_memory:Dictionary=sim.cognition.snapshot(sim.creatures)
 			var actual_memory:Dictionary=restored.cognition.snapshot(restored.creatures)
-			var json_difference:String=sim.cognition.snapshot_difference(source_memory,saved.cognition,true)
-			var owner_difference:String=sim.cognition.snapshot_difference(saved.cognition,actual_memory)
+			var decoded_memory:Dictionary=sim.cognition.decode_wire_snapshot(saved.cognition)
+			var json_difference:String=sim.cognition.snapshot_difference(source_memory,decoded_memory)
+			var owner_difference:String=sim.cognition.snapshot_difference(decoded_memory,actual_memory)
 			check(json_difference.is_empty(),"cognition checkpoint JSON "+json_difference)
 			check(owner_difference.is_empty(),"cognition checkpoint owner "+owner_difference)
 			var left:PackedFloat64Array=sim.ecology.habitat.column.packed_spatial()
