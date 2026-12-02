@@ -297,7 +297,7 @@ func finish_play(sim) -> void:
 		var fresh_b:bool=record(b,"team",b.pos,now,tick)
 		if fresh_a and fresh_b:
 			_play_pairs+=1
-			sim.ecology.social.observe(a,b,"cooperate",float(sim.ecology.clock))
+			sim.ecology.social.observe_committed_cooperation(a,b,float(sim.ecology.clock))
 	_play_motion.clear()
 
 # Reciprocal choices need a common decision opportunity; the ordinary
