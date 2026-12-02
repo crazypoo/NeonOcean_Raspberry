@@ -1509,6 +1509,7 @@ func tick(dt: float = STEP) -> void:
 		var cognitive_role:Dictionary={}
 		var cognitive_goal:Dictionary={}
 		var micro_route_selected:bool=false
+		var routine_migration_selected:bool=false
 		var goal_checked:=false
 		c.action = "cruise"
 		if anchored:
@@ -1720,13 +1721,15 @@ func tick(dt: float = STEP) -> void:
 				desired=(Vector2(cognitive_goal.position)-p).limit_length(speed*0.6)
 			elif not micro_goal.is_empty():
 				micro_route_selected=true
+				routine_migration_selected=micro_goal.get("kind","")=="local_migration"
 				desired=(Vector2(micro_goal.position)-p).limit_length(speed)
 		# Child guidance is a local response to committed parent motion,
 		# subordinate to the current MICRO route and survival priorities.
-		if micro_runtime.enabled and not anchored and not offscreen and not fleeing and not air_due and not resting_on_ice and life.mode!="view" and ecology.environment_enabled and not habitat_refuges.has(c.uuid) and c.action in ["cruise","follow"] and cognitive_goal.is_empty() and not micro_route_selected and c.stage=="juvenile":
+		if micro_runtime.enabled and not anchored and not offscreen and not fleeing and not air_due and not resting_on_ice and life.mode!="view" and ecology.environment_enabled and not habitat_refuges.has(c.uuid) and c.action in ["cruise","follow"] and cognitive_goal.is_empty() and (not micro_route_selected or routine_migration_selected) and c.stage=="juvenile":
 			var follow_guide:Dictionary=cognition.guide_follow_goal(self,c)
 			if not follow_guide.is_empty():
 				cognitive_goal=follow_guide
+				micro_route_selected=false
 				desired=(Vector2(follow_guide.position)-p).limit_length(speed*0.6)
 				c.action="follow"
 		# Final priority fence, before shared script/native integration.
