@@ -42,6 +42,34 @@ class WorldTests(unittest.TestCase):
         self.store.save(old)
         self.assertEqual(self.store.load()["data"]["cognition"],old["cognition"])
 
+    def test_cognition_paired_io_audit(self):
+        import copy, struct
+        from deployment.cognition_io_audit import paired_audit
+        def f64(value): return struct.pack("<d",value).hex()
+        a=sample()
+        a["cognition"]={"version":2,"clock":f64(0.0),"rows":{UID:{"visit:4":{"kind":"visit","region":4,"at":f64(0.0),"tick":"0","count":1,"strength":f64(0.15)}}}}
+        b=copy.deepcopy(a)
+        b["cognition"]["rows"][UID]["visit:4"]["strength"]=f64(0.12345678901234567)
+        original=copy.deepcopy([a,b])
+        result=paired_audit([a,b],self.root)
+        self.assertEqual([a,b],original)
+        self.assertTrue(result["exactWireRestored"])
+        self.assertFalse(result["physicalFlashWritesCertified"])
+        self.assertEqual(result["samples"],2)
+        for mode in ("baseline","advanced"):
+            rows=result["rows"][mode]
+            self.assertEqual(len(rows),2)
+            self.assertGreater(rows[1]["snapshotId"],rows[0]["snapshotId"])
+            for row in rows:
+                self.assertGreater(row["walFrames"],0)
+                self.assertEqual(row["walBytes"],32+row["walFrames"]*(row["pageSize"]+24))
+        self.assertEqual(result["rows"]["baseline"][0]["records"],0)
+        self.assertEqual(result["rows"]["advanced"][0]["records"],1)
+        self.assertGreater(result["rows"]["advanced"][0]["cognitionBytes"],0)
+        self.assertIsNone(self.store.load()) # never wrote the live fixture DB
+        with self.assertRaises(ValueError): paired_audit([a],self.root)
+        with self.assertRaises(ValueError): paired_audit([sample(),sample()],self.root)
+
     def test_cognition_delta_exact_reconstruction(self):
         import copy, struct
         from unittest.mock import patch
