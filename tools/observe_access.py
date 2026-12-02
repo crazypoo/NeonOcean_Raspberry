@@ -80,11 +80,11 @@ def run(root):
     scroll.add(box)
     status=Gtk.Label(label="Waiting for aquarium")
     status.set_line_wrap(True)
-    status.get_accessible().set_name("Aquarium observation status")
+    status.set_selectable(True)
     box.pack_start(status,False,False,0)
     result=Gtk.Label(label="No command sent")
     result.set_line_wrap(True)
-    result.get_accessible().set_name("Observation command result")
+    result.set_selectable(True)
     box.pack_start(result,False,False,0)
     pending=[None,0.0]
     buttons={}
