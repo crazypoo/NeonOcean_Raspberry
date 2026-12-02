@@ -146,16 +146,18 @@ func scene_epoch() -> int:
 func frame_current(sim) -> bool:
 	return enabled and _valid_frame and _tick==int(sim.decision_tick)
 
-func can_detect(sim,observer: Dictionary,target: Dictionary) -> bool:
+# Negative confidence means unavailable, not a positive observation.
+# Preserve the existing pair budget and legacy opt-out semantics.
+func visual_confidence(sim,observer:Dictionary,target:Dictionary) -> float:
 	if not enabled:
-		return true
-	if not _valid_frame or _pair_remaining<=0:
-		return false
+		return 1.0
+	if not frame_current(sim) or _pair_remaining<=0:
+		return -1.0
 	_pair_remaining-=1
 	var p: Vector2 = observer.pos
 	var sample: Dictionary = field(sim,p)
 	if sample.is_empty():
-		return false
+		return -1.0
 	var heading: Vector2 = observer.vel
 	if heading.length_squared()<0.01:
 		heading=Vector2(float(observer.get("dir",1.0)),0.0)
@@ -165,8 +167,14 @@ func can_detect(sim,observer: Dictionary,target: Dictionary) -> bool:
 	for observation in result.get("observations",[]):
 		if observation.uuid==target.uuid and observation.kind=="visual":
 			# Recheck current geometry, not stale cached visibility.
-			return not Micro.blocked(layout,p,target.pos) and p.distance_to(target.pos)<=float(Sense.profile(observer.spec).visualRange)
-	return false
+			if Micro.blocked(layout,p,target.pos) or p.distance_to(target.pos)>float(Sense.profile(observer.spec).visualRange):
+				return -1.0
+			var confidence:float=float(observation.get("confidence",-1.0))
+			return confidence if is_finite(confidence) and confidence>=0.0 and confidence<=1.0 else -1.0
+	return -1.0
+
+func can_detect(sim,observer:Dictionary,target:Dictionary) -> bool:
+	return visual_confidence(sim,observer,target)>=0.0
 
 func allow_pursuit(sim,c: Dictionary,live: Dictionary) -> bool:
 	if not enabled:
