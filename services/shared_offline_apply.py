@@ -176,3 +176,39 @@ def inspect(master,id,key,pins,*,confirm):
         return {"id":id,"role":role,"phase":phase,"head":expected,"prepared":row[8],
                 "receipt":row[5],"peerReceipt":row[7],"quarantined":True}
     return fence.with_stopped_active(master,run)
+
+
+def settle(master,id,key,pins,authority_root,*,confirm,imported=None,acknowledgement=None):
+    """Record final matching receipts outside the world DB, keep quarantine.
+
+    Source receives target import receipt; target receives the source's
+    final acknowledgement. A repeated call returns the same local record.
+    No seal removal, restart permit, or network endpoint is exposed.
+    """
+    from . import shared_settlement as settlement
+    require_confirmation(confirm)
+    root=settlement.external_root(authority_root,master)
+    def run(store,scope):
+        value,m,data,role,row=record(store,id,key,pins,scope)
+        phase="exported" if role=="source" else "imported"
+        if row[4]!=phase: raise ValueError("official transfer not applied")
+        require_floor(store,row[6])
+        current=store.load()
+        if not current or current["recovered"] or current["snapshotId"]!=row[6] or current["headSnapshotId"]!=row[6] or planner.hash_snapshot(current["data"])!=m[role+"After"]:
+            raise ValueError("official settlement head mismatch")
+        verify(value,phase,row[5],pins)
+        verify(value,"prepared" if role=="source" else "exported",row[7],pins)
+        if role=="source":
+            if acknowledgement is not None: raise ValueError("official source settlement arguments")
+            body=settlement.statement(value,row[5],imported)
+            verify(value,"imported",imported,pins)
+            proof=keys.sign(key,settlement.transcript(body)).hex()
+        else:
+            if imported is not None: raise ValueError("official target settlement arguments")
+            verify(value,"prepared",row[8],pins)
+            body=settlement.statement(value,row[7],row[5])
+            proof=acknowledgement
+        entry=settlement.append(root,value[role],body,proof,pins,row[6],m[role+"After"])
+        return {"id":id,"role":role,"settledEvidence":True,"sequence":entry["sequence"],
+                "acknowledgement":proof,"quarantined":True,"resumeAllowed":False}
+    return fence.with_stopped_active(master,run)
