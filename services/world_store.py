@@ -277,7 +277,8 @@ class WorldStore:
             if archive_source is not None and archive_source[0] is not self.db:
                 background_events.restore_history(self.db,archive_source[0],archive_source[2],sid)
             branch_source=recovery[1] if recovery is not None else archive_source[2] if archive_source is not None and archive_source[0] is self.db else None
-            background_events.append(self.db,data,sid,recovery_source=branch_source)
+            background_events.append(self.db,data,sid,recovery_source=branch_source,
+                                     recorded_at=now if archive_source is None and recovery is None else None)
             # Derived samples are committed with the official snapshot. On a
             # branch change, discard the old projection rather than mix histories.
             if archive_source is not None or recovery is not None:
