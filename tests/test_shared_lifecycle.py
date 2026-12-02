@@ -1,0 +1,37 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch,MagicMock
+from deployment.shared_lifecycle import SharedLifecycle
+
+class SharedLifecycleTests(unittest.TestCase):
+    def test_disabled_preserves_independent_lab(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            status=root/"shared-observation-v1.json"
+            status.write_text("{}")
+            manager=SharedLifecycle({},root,root,root)
+            with patch("deployment.shared_lifecycle.subprocess.Popen") as start:
+                manager.tick(True);manager.stop()
+                start.assert_not_called()
+            self.assertTrue(status.exists())
+
+    def test_opt_in_sanitizes_env_and_stops_on_pressure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);now=[0]
+            env={"NEONOCEAN_SHARED_OBSERVATION":"1","NEONOCEAN_WORLD_MASTER":str(root),
+                 "NEONOCEAN_SHARED_POLICY":str(root/"policy"),"NEONOCEAN_IPC_TOKEN":"private",
+                 "NEONOCEAN_OTA_PRIVATE_KEY":"private","PATH":"/usr/bin"}
+            manager=SharedLifecycle(env,root,root,root,lambda:now[0])
+            child=MagicMock();child.pid=321;child.poll.return_value=None
+            with patch("deployment.shared_lifecycle.subprocess.Popen",return_value=child) as start, patch("deployment.shared_lifecycle.os.killpg") as kill:
+                manager.tick(False);start.assert_not_called()
+                manager.tick(True);start.assert_called_once()
+                self.assertEqual(start.call_args.kwargs["env"],{"PATH":"/usr/bin"})
+                self.assertTrue(start.call_args.kwargs["start_new_session"])
+                status=root/"shared-observation-v1.json";status.write_text("{}")
+                manager.tick(False);kill.assert_called_once()
+                self.assertFalse(status.exists())
+                manager.tick(True);self.assertEqual(start.call_count,1)
+                now[0]=30;manager.tick(True);self.assertEqual(start.call_count,2)
+                manager.stop()
