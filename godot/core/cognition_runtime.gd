@@ -15,7 +15,11 @@ const TTL:float=300.0
 const LONG_TTL:float=86400.0
 const REINFORCEMENT_THRESHOLD:int=3
 const MIN_REINFORCEMENT_GAP:float=2.0
-const KINDS:Array[String]=["visit","food","danger","team","observed"]
+const TECHNIQUES:Array[String]=["orca_fish_attack","orca_fish_drive","orca_fish_intercept","orca_mammal_attack","orca_mammal_drive","orca_mammal_intercept","orca_shark_attack","orca_shark_drive","orca_shark_intercept"]
+const KINDS:Array[String]=["visit","food","danger","team","observed","orca_fish_attack","orca_fish_drive","orca_fish_intercept","orca_mammal_attack","orca_mammal_drive","orca_mammal_intercept","orca_shark_attack","orca_shark_drive","orca_shark_intercept"]
+var _technique_practice:int=0
+var _technique_observations:int=0
+var _technique_reassignments:int=0
 var _memory:Dictionary={}
 var _plans:Dictionary={}
 var _role_motion:Dictionary={}
@@ -80,6 +84,9 @@ func clear() -> void:
 	_guided_feed_links.clear()
 	_guided_observations=0
 	_defeated_hunts=0
+	_technique_practice=0
+	_technique_observations=0
+	_technique_reassignments=0
 
 static func clock_for(sim) -> float:
 	return maxf(float(sim.elapsed),float(sim.ecology.clock))
@@ -202,7 +209,7 @@ func can_record(c:Dictionary,kind:String,p:Vector2,now:float,tick:int) -> bool:
 	if not enabled() or not KINDS.has(kind) or not number(now,0.0,1.0e12) or tick<0 or tick>MAX_TICK or not Micro.in_world(p):
 		return false
 	var uid:String=str(c.get("uuid",""))
-	if uid.is_empty() or uid.length()>64 or Profiles.for_spec(c.spec).tier=="response_only":
+	if uid.is_empty() or uid.length()>64 or Profiles.for_spec(c.spec).tier=="response_only" or (kind in TECHNIQUES and c.spec.get("id","")!="orca"):
 		return false
 	if not _memory.has(uid) and _memory.size()>=MAX_RESIDENTS:
 		return false
@@ -841,7 +848,7 @@ func restore(raw:Variant,creatures:Array,now:float,max_tick:int=MAX_TICK) -> boo
 			return false
 		for key in records:
 			var row:Variant=records[key]
-			if not row is Dictionary or row.size()!=6 or not row.get("kind") is String or not KINDS.has(row.kind) or not number(row.get("region"),0,23) or row.region!=int(row.region) or key!=key_for(row.kind,int(row.region)):
+			if not row is Dictionary or row.size()!=6 or not row.get("kind") is String or not KINDS.has(row.kind) or (row.kind in TECHNIQUES and live[uid].spec.get("id","")!="orca") or not number(row.get("region"),0,23) or row.region!=int(row.region) or key!=key_for(row.kind,int(row.region)):
 				return false
 			if not number(row.get("at"),0.0,now) or not number(row.get("tick"),0,max_tick) or row.tick!=int(row.tick) or not number(row.get("count"),1,255) or row.count!=int(row.count) or not number(row.get("strength"),0.0,1.0):
 				return false
@@ -864,7 +871,7 @@ func restore(raw:Variant,creatures:Array,now:float,max_tick:int=MAX_TICK) -> boo
 # Local event observation: the learner must see an actual demonstrator,
 # share its species, and be a child or already-familiar group member.
 # No replay, global cultural broadcast or target identity transfer.
-func observe_committed(sim,teacher:Dictionary,live:Dictionary) -> void:
+func observe_committed(sim,teacher:Dictionary,live:Dictionary,technique:String="") -> void:
 	if not enabled() or not sim.micro_runtime.enabled or not sim.micro_runtime.frame_current(sim) or clock_for(sim)-_clock>1.0 or not bool(Profiles.for_spec(teacher.spec).socialLearning) or teacher.get("stage","") not in ["adult","elder"]:
 		return
 	# Require the exact food receipt already accepted by the canonical
@@ -875,6 +882,11 @@ func observe_committed(sim,teacher:Dictionary,live:Dictionary) -> void:
 	var receipt:Dictionary=_memory.get(str(teacher.uuid),{}).get(key_for("food",Regions.cell(teacher.pos)),{})
 	if receipt.is_empty() or int(receipt.tick)!=int(sim.decision_tick) or float(receipt.at)!=clock_for(sim):
 		return
+	var lesson:Dictionary={}
+	if technique in TECHNIQUES and teacher.spec.id=="orca":
+		lesson=_memory.get(str(teacher.uuid),{}).get(key_for(technique,Regions.cell(teacher.pos)),{})
+		if lesson.is_empty() or int(lesson.tick)!=int(sim.decision_tick) or float(lesson.at)!=clock_for(sim):
+			lesson={}
 	var keys:Array=live.keys()
 	if keys.is_empty():
 		return
@@ -891,6 +903,9 @@ func observe_committed(sim,teacher:Dictionary,live:Dictionary) -> void:
 			if float(edge.get("familiarity",0.0))<15.0:
 				continue
 		if sim.micro_runtime.can_detect(sim,learner,teacher):
+			if not lesson.is_empty() and Profiles.compatible_population_team(teacher,learner) and not bool(learner.get("air_risk",false)) and not bool(learner.get("environment_risk",false)) and not sim.habitat_refuges.has(learner.uuid):
+				if record(learner,technique,learner.pos,clock_for(sim),sim.decision_tick):
+					_technique_observations+=1
 			if record(learner,"observed",learner.pos,clock_for(sim),sim.decision_tick) and related and bool(Profiles.for_spec(teacher.spec).parentDemonstration):
 				_parent_observations+=1
 				var link:Dictionary=_guided_feed_links.get(str(learner.uuid),{})
@@ -934,7 +949,7 @@ func publish_role_motion(c:Dictionary,assignment:Dictionary,opening:Vector2,clos
 	_role_motion[uid]={"role":assignment.role,"target":assignment.target,"leader":assignment.leader,"at":now}
 	return true
 
-func committed_roles(members:Array,pack:Dictionary,target:String,now:float) -> Dictionary:
+func committed_roles(members:Array,pack:Dictionary,target:String,now:float,accepted:Dictionary={}) -> Dictionary:
 	var counts:Dictionary={"attack":0,"drive":0,"intercept":0}
 	for member in members:
 		var uid:String=str(member.uuid)
@@ -943,6 +958,7 @@ func committed_roles(members:Array,pack:Dictionary,target:String,now:float) -> D
 		if observed.is_empty() or planned.is_empty() or observed.target!=target or observed.leader!=planned.get("leader","") or observed.role!=planned.get("role","") or now<float(observed.at) or now-float(observed.at)>1.0:
 			continue
 		counts[observed.role]=int(counts[observed.role])+1
+		accepted[uid]=str(observed.role)
 		_role_motion.erase(uid)
 		_role_commits+=1
 	return counts
@@ -986,6 +1002,67 @@ static func rotating_roles(team:Array[Dictionary],target:Dictionary,clock:float)
 	for i in range(ids.size()):
 		result[ids[(i+offset)%ids.size()]]=role(i,target)
 	return result
+
+# Prey-class and role are bounded simulator proxies for learned hunting
+# techniques. The memory record remains within the existing eight slots.
+static func technique_kind(prey:Dictionary,role_name:String) -> String:
+	var group:String=str(Profiles.for_spec(prey.spec).classification)
+	var category:String=""
+	if group in ["bony_fish","antarctic_fish","seahorse","clown"]:
+		category="fish"
+	elif group in ["pinniped","polar_seal","toothed","baleen","other_mammal"]:
+		category="mammal"
+	elif group=="shark":
+		category="shark"
+	var kind:String="orca_"+category+"_"+role_name
+	return kind if kind in TECHNIQUES else ""
+
+func practice_technique(member:Dictionary,prey:Dictionary,accepted_role:String,now:float,tick:int) -> String:
+	var kind:String=technique_kind(prey,accepted_role)
+	if kind.is_empty() or member.spec.id!="orca" or not record(member,kind,member.pos,now,tick):
+		return ""
+	_technique_practice+=1
+	return kind
+
+func technique_strength(uid:String,kind:String,now:float) -> float:
+	if kind.is_empty():
+		return 0.0
+	var best:float=0.0
+	for row in _memory.get(uid,{}).values():
+		if row.kind==kind:
+			best=maxf(best,effective_strength(row,now))
+	return best
+
+# Preserve role counts and rotation. At most one deterministic improving
+# swap among four members, only with relevant actual learned experience.
+func learned_roles(team:Array[Dictionary],target:Dictionary,clock:float,now:float) -> Dictionary:
+	var roles:Dictionary=rotating_roles(team,target,clock)
+	if roles.is_empty() or not enabled() or team[0].spec.id!="orca":
+		return roles
+	var ids:Array=roles.keys()
+	ids.sort()
+	var best_gain:float=0.05
+	var first:String=""
+	var second:String=""
+	for i in range(ids.size()):
+		for j in range(i+1,ids.size()):
+			var a:String=ids[i]
+			var b:String=ids[j]
+			var ka:String=technique_kind(target,str(roles[a]))
+			var kb:String=technique_kind(target,str(roles[b]))
+			if ka==kb or ka.is_empty() or kb.is_empty():
+				continue
+			var gain:float=technique_strength(a,kb,now)+technique_strength(b,ka,now)-technique_strength(a,ka,now)-technique_strength(b,kb,now)
+			if gain>best_gain:
+				best_gain=gain
+				first=a
+				second=b
+	if not first.is_empty():
+		var role_a:String=roles[first]
+		roles[first]=roles[second]
+		roles[second]=role_a
+		_technique_reassignments+=1
+	return roles
 
 # Guarding is a protective action, not a discretionary hunt. Keep its
 # readiness threshold distinct while respecting immediate survival.
@@ -1067,7 +1144,7 @@ static func role_position(member:Dictionary,target:Dictionary,role_name:String,s
 func memory_audit(creatures:Array,now:float) -> Dictionary:
 	var roster:Dictionary={}
 	for c in creatures:
-		roster[str(c.uuid)]=true
+		roster[str(c.uuid)]=str(c.spec.get("id",""))
 	var counted:int=0
 	var orphans:int=0
 	var expired:int=0
@@ -1081,7 +1158,7 @@ func memory_audit(creatures:Array,now:float) -> Dictionary:
 			orphans+=records.size()
 		for key in records:
 			var row:Dictionary=records[key]
-			if row.size()!=6 or not KINDS.has(str(row.get("kind",""))) or not number(row.get("region"),0,Regions.COLS*Regions.ROWS-1) or float(row.region)!=floorf(float(row.region)) or key!=key_for(str(row.kind),int(row.region)) or not number(row.get("tick"),0,MAX_TICK) or float(row.tick)!=floorf(float(row.tick)) or not number(row.get("count"),1,255) or float(row.count)!=floorf(float(row.count)) or not number(row.get("at"),0.0,now) or not number(row.get("strength"),0.0,1.0):
+			if row.size()!=6 or not KINDS.has(str(row.get("kind",""))) or (row.get("kind","") in TECHNIQUES and roster.get(uid,"")!="orca") or not number(row.get("region"),0,Regions.COLS*Regions.ROWS-1) or float(row.region)!=floorf(float(row.region)) or key!=key_for(str(row.kind),int(row.region)) or not number(row.get("tick"),0,MAX_TICK) or float(row.tick)!=floorf(float(row.tick)) or not number(row.get("count"),1,255) or float(row.count)!=floorf(float(row.count)) or not number(row.get("at"),0.0,now) or not number(row.get("strength"),0.0,1.0):
 				valid=false
 				continue
 			if now-float(row.at)>retention(row):
@@ -1094,4 +1171,4 @@ func summary(c:Dictionary) -> Dictionary:
 	return {"version":1,"tier":profile.tier,"evidence":"game_approximation","enabled":enabled(),"recordCount":int(_memory.get(str(c.uuid),{}).size())}
 
 func stats() -> Dictionary:
-	return {"enabled":enabled(),"residents":_memory.size(),"records":_record_count,"recordLimit":MAX_RESIDENTS*MAX_RECORDS,"decisions":_evaluated,"decisionLimit":MAX_DECISIONS,"fallbacks":_fallbacks,"plans":_plans.size(),"plannerNodes":_planner_nodes,"plannerNodeLimit":MAX_DECISIONS*MAX_CANDIDATES*Planner.MAX_NODES,"socialChecks":MAX_SOCIAL_OBSERVATIONS-_social_remaining,"socialCheckLimit":MAX_SOCIAL_OBSERVATIONS,"completedPlans":_plan_completed,"objectInspections":_object_inspections,"peerPlayPairs":_play_pairs,"parentObservations":_parent_observations,"parentGuides":_parent_guides,"parentFollowSteps":_parent_follow_steps,"guidedObservations":_guided_observations,"defeatedHunts":_defeated_hunts,"interruptedPlans":_plan_interrupted,"roleMotionReceipts":_role_motion.size(),"committedRoleReceipts":_role_commits,"revision":_revision}
+	return {"enabled":enabled(),"residents":_memory.size(),"records":_record_count,"recordLimit":MAX_RESIDENTS*MAX_RECORDS,"decisions":_evaluated,"decisionLimit":MAX_DECISIONS,"fallbacks":_fallbacks,"plans":_plans.size(),"plannerNodes":_planner_nodes,"plannerNodeLimit":MAX_DECISIONS*MAX_CANDIDATES*Planner.MAX_NODES,"socialChecks":MAX_SOCIAL_OBSERVATIONS-_social_remaining,"socialCheckLimit":MAX_SOCIAL_OBSERVATIONS,"completedPlans":_plan_completed,"objectInspections":_object_inspections,"peerPlayPairs":_play_pairs,"parentObservations":_parent_observations,"parentGuides":_parent_guides,"parentFollowSteps":_parent_follow_steps,"guidedObservations":_guided_observations,"defeatedHunts":_defeated_hunts,"interruptedPlans":_plan_interrupted,"roleMotionReceipts":_role_motion.size(),"committedRoleReceipts":_role_commits,"techniquePractice":_technique_practice,"techniqueObservations":_technique_observations,"techniqueReassignments":_technique_reassignments,"revision":_revision}
