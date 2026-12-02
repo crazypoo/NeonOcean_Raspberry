@@ -64,6 +64,9 @@ class Device(Scenes):
         if op=="shared_status_v1":
             if set(cmd)!={"op"} or self.worlds is None: raise ValueError("shared status query")
             from .shared_status import query
+            from .shared_control import configured,allowed
+            if configured(os.environ) and not allowed(self.worlds.root):
+                return {"available":False,"version":1,"ecologyWrites":False}
             context=self.worlds.context()
             runtime=os.getenv("NEONOCEAN_RUNTIME_DIR")
             if not runtime or self.worlds.transitioning() or os.getenv("NEONOCEAN_WORLD_ID",context["worldId"])!=context["worldId"]:
@@ -73,7 +76,8 @@ class Device(Scenes):
                 return {"available":False,"version":1,"ecologyWrites":False}
             return result
         if op=="info":
-            return {"protocol":1,"resourceEngine":".".join(map(str,ENGINE)),"databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":["status","creatures","individual","lineage","events","territories","relations","diagnostics","ocean_catalog","ocean_biomes","ocean_biome","food_web","food_web_extended","food_web_current","food_web_current_interactions","balance_boundary_v2","companions","population_exact_v1","population_filter_v1","observe_history_v1","observe_calendar_zone_v1","scale_roster_v1","observe_roster_v1","display_v2_lan","display_v2_ble","render_ceiling_v2"]+ (["population_capacity_v1","world_delta_v1","population_expand_v1"] if self.engine is not None else [])+ (["world_context_v1","shared_status_v1","observe_camera_v1","population_receipt","world_maintenance_v1","background_policy_v1","background_summary_v1","background_events_v1","world_settings_v1","world_scene_v1","world_feeding_v1","population_companion_v1","launcher_config_guard_v1"] if self.worlds else [])+(["launcher_config_ready_v1"] if os.getenv("NEONOCEAN_LAUNCHER_WORLDSET")=="2" and os.getenv("NEONOCEAN_LAUNCHER_TRIAL_CONFIG")=="1" else [])+(["bootstrap_status","bootstrap_preview","bootstrap_confirm","scale_initial_v1"] if self.bootstrap else [])+(["world_list","world_preview","world_create","world_switch"] if self.worlds else [])}
+            from .shared_control import configured
+            return {"protocol":1,"resourceEngine":".".join(map(str,ENGINE)),"databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":(["shared_control_v1"] if self.worlds is not None and configured(os.environ) else [])+["status","creatures","individual","lineage","events","territories","relations","diagnostics","ocean_catalog","ocean_biomes","ocean_biome","food_web","food_web_extended","food_web_current","food_web_current_interactions","balance_boundary_v2","companions","population_exact_v1","population_filter_v1","observe_history_v1","observe_calendar_zone_v1","scale_roster_v1","observe_roster_v1","display_v2_lan","display_v2_ble","render_ceiling_v2"]+ (["population_capacity_v1","world_delta_v1","population_expand_v1"] if self.engine is not None else [])+ (["world_context_v1","shared_status_v1","observe_camera_v1","population_receipt","world_maintenance_v1","background_policy_v1","background_summary_v1","background_events_v1","world_settings_v1","world_scene_v1","world_feeding_v1","population_companion_v1","launcher_config_guard_v1"] if self.worlds else [])+(["launcher_config_ready_v1"] if os.getenv("NEONOCEAN_LAUNCHER_WORLDSET")=="2" and os.getenv("NEONOCEAN_LAUNCHER_TRIAL_CONFIG")=="1" else [])+(["bootstrap_status","bootstrap_preview","bootstrap_confirm","scale_initial_v1"] if self.bootstrap else [])+(["world_list","world_preview","world_create","world_switch"] if self.worlds else [])}
         if op=="diagnostics":
             from deployment.diagnostics import collect
             result=collect()
