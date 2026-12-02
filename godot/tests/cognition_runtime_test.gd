@@ -129,7 +129,7 @@ func defeated_hunt_case() -> void:
 	world.ecology.combat.goals[defender.uuid]={"target":attacker.uuid,"action":"defend"}
 	var before:float=float(attacker.health)
 	var point:Vector2=attacker.pos
-	var initial_cost:float=world.cognition.hunt_cost(attacker,defender,100.0,3.0)
+	var initial_cost:float=world.cognition.hunt_cost(attacker,{"pos":point},100.0,3.0)
 	world.ecology.combat.resolve(world,live,world.ecology)
 	check(not world.lifecycle_fault and float(attacker.health)<before and not world.ecology.hunt_targets.has(attacker.uuid),"real defensive strike terminates hunt")
 	check(world.ecology.combat.recovering(attacker,3.0),"actual retreat committed")
@@ -140,6 +140,53 @@ func defeated_hunt_case() -> void:
 	check(not world.cognition.record_defeated_hunt(attacker,defender.uuid,before,3.0,world.decision_tick),"duplicate defeat cannot reinforce")
 	check(not world.cognition.record_defeated_hunt(attacker,"",before,6.0,world.decision_tick+1),"no active hunt no failure receipt")
 	check(not world.cognition.record_defeated_hunt(attacker,defender.uuid,float(attacker.health),6.0,world.decision_tick+1),"no damage no danger credit")
+
+# Controlled current-frame perception plus actual accepted food receipt.
+# This is observation learning, not intentional parental instruction.
+func witnessed_food_case() -> void:
+	var world=Sim.new()
+	check(world.setup(42,false),"witness fixture setup")
+	var spec:Dictionary=world.population_definitions()["orca"]
+	var teacher:Dictionary=world._spawn_individual(spec,Vector2(500,300),1.0)
+	var child:Dictionary=world._spawn_individual(spec,Vector2(480,300),1.0)
+	var unseen:Dictionary=world._spawn_individual(spec,Vector2(520,300),1.0)
+	check(not teacher.is_empty() and not child.is_empty() and not unseen.is_empty(),"witness founders")
+	if teacher.is_empty() or child.is_empty() or unseen.is_empty():
+		return
+	# Controlled relationship fixture; do not mutate authoritative lineage.
+	teacher.stage="adult"
+	for learner in [child,unseen]:
+		learner.stage="juvenile"
+		learner.parents=[teacher.uuid]
+		learner.vel=Vector2.RIGHT
+	world.micro_runtime.enabled=true
+	world.micro_runtime.layout=Habitat.geometry({"id":"observation_fixture","decorations":[]})
+	world.micro_runtime._background=Color.WHITE
+	world.ecology.light=1.0
+	world.elapsed=3.0
+	world.decision_tick=1
+	world.micro_runtime.begin_tick(world)
+	world.cognition.begin_tick(world)
+	var live:Dictionary={}
+	for c in world.creatures:
+		live[c.uuid]=c
+	check(world.micro_runtime.frame_current(world) and world.micro_runtime.can_detect(world,child,teacher),"visible current demonstrator")
+	check(not world.micro_runtime.can_detect(world,unseen,teacher),"behind learner is not a visual demonstration")
+	world.cognition.observe_committed(world,teacher,live)
+	check(world.cognition.stats().parentObservations==0,"no observation without accepted food")
+	check(world.cognition.record(teacher,"food",teacher.pos,3.0,1),"accepted demonstrator food")
+	world.cognition.observe_committed(world,teacher,live)
+	check(world.cognition.strength(child.uuid,"observed",Regions.cell(child.pos),3.0)>0.0,"visible offspring learns")
+	check(world.cognition.strength(unseen.uuid,"observed",Regions.cell(unseen.pos),3.0)==0.0,"unseen offspring cannot learn")
+	check(world.cognition.stats().parentObservations==1,"one actual parent observation")
+	world.cognition.observe_committed(world,teacher,live)
+	check(world.cognition.stats().parentObservations==1,"duplicate demonstration cannot reinforce")
+	world.elapsed=6.0
+	world.decision_tick=2
+	world.micro_runtime.begin_tick(world)
+	world.cognition.begin_tick(world)
+	world.cognition.observe_committed(world,teacher,live)
+	check(world.cognition.stats().parentObservations==1,"old food receipt cannot be replayed")
 
 func _initialize() -> void:
 	OS.unset_environment("NEONOCEAN_COGNITION")
@@ -394,6 +441,7 @@ func _initialize() -> void:
 	world_memory_isolation_case()
 	social_repair_and_rejoin_case()
 	defeated_hunt_case()
+	witnessed_food_case()
 	OS.set_environment("NEONOCEAN_COGNITION","0")
 	check(not cognition.enabled() and not cognition.record(adult,"food",point,50.0,50),"explicit diagnostic opt-out")
 	OS.unset_environment("NEONOCEAN_COGNITION")
