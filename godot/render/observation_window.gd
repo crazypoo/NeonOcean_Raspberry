@@ -37,9 +37,11 @@ static func interpolated(previous:Vector2,current:Vector2,alpha:float) -> Vector
 # Render-owned observation. Never store a resident Dictionary reference or
 # call simulation methods. Automatic shots consume committed event notices.
 const DIRECTOR_SCORES={"creature.life.birth":100,"creature.life.arrival":80,"creature.life.brood":70,"creature.life.courtship":60,"creature.life.mutation":50,"creature.territory.claim":40}
+const CHILD_EVENTS: Array[String]=["creature.life.birth","creature.life.arrival","creature.life.brood","creature.life.milestone","creature.life.rest","creature.life.mutation"]
 const DIRECTOR_COOLDOWN:=8.0
 const DIRECTOR_HOLD:=5.0
 const EVENT_TTL:=3.0
+var child_filter:bool=false
 var mode: String="manual"
 var target_uuid: String=""
 var status: String="idle"
@@ -80,6 +82,23 @@ func automatic() -> void:
 	next_shot=clock
 	revision+=1
 
+func allows_decoration(kind:String) -> bool:
+	return not child_filter or kind in CHILD_EVENTS
+
+func set_child_filter(enabled:bool) -> void:
+	if child_filter==enabled:
+		return
+	child_filter=enabled
+	# Drop hidden queued shots and end a hidden automatic shot, but keep
+	# manual/follow selection and factual target departure processing.
+	if not pending.is_empty() and not allows_decoration(str(pending.type)):
+		pending.clear()
+	if mode=="auto" and not last_event.is_empty() and not allows_decoration(last_event):
+		target_uuid=""
+		last_event=""
+		status="waiting"
+	revision+=1
+
 func offer_event(event:Dictionary) -> void:
 	var kind:String=str(event.get("type",""))
 	var uid:String=str(event.get("uuid",""))
@@ -91,7 +110,7 @@ func offer_event(event:Dictionary) -> void:
 		pending.clear()
 		revision+=1
 		return
-	if mode!="auto" or not DIRECTOR_SCORES.has(kind) or uid.is_empty() or uid.length()>128:
+	if mode!="auto" or not allows_decoration(kind) or not DIRECTOR_SCORES.has(kind) or uid.is_empty() or uid.length()>128:
 		return
 	if not event.get("position") is Vector2 or not event.position.is_finite():
 		return
