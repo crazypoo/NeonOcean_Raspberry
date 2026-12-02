@@ -152,12 +152,20 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for arg in ("root","policy","master","repo"): p.add_argument("--"+arg,type=Path,required=True)
     p.add_argument("--runtime",type=Path,help="explicit active private renderer runtime for local observation IPC")
+    p.add_argument("--layout",type=Path,help="optional owner-only physical display calibration JSON")
     args=p.parse_args();owner=Auto(args.root,args.policy,args.master,args.repo)
     if args.runtime is not None: status_ipc.private_root(args.runtime)
     try:
         while True:
             owner.tick()
             current=owner.status()
+            if args.layout is not None and owner.server is not None and "topology" in current:
+                from . import shared_display
+                try:
+                    calibrated=shared_display.preview(shared_display.read_config(args.layout),current["topology"],owner.server.identity[1])
+                    if calibrated is not None: current["displayLayout"]=calibrated
+                except (OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError):
+                    pass # Fall back to normal observation; do not alter ecology.
             if args.runtime is not None:
                 if owner.fence is None: status_ipc.remove(args.runtime)
                 else: status_ipc.publish(args.runtime,owner.fence[1],current)
