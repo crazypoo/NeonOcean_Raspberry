@@ -9,6 +9,13 @@ import json
 import sqlite3
 
 KEY="shared_maintenance_v1"
+SEAL="shared-ownership-seal-v1.json"
+
+def require_unsealed(root):
+    from pathlib import Path
+    path=Path(root)/SEAL
+    if path.exists() or path.is_symlink():
+        raise ValueError("shared ownership seal active; offline recovery required")
 
 def read(db,schema="main"):
     if schema not in ("main","target"): raise ValueError("shared fence schema")
@@ -28,6 +35,7 @@ def require_unreserved(db,schema="main"):
 
 def require_startable(root):
     from pathlib import Path
+    require_unsealed(root)
     path=Path(root)/"world.sqlite3"
     if not path.exists(): return
     from contextlib import closing
@@ -37,6 +45,7 @@ def require_startable(root):
 def reserve(store,intent,manifest,prepare,pins,local_owner,local_epoch):
     """Caller must own master and engine locks. Persists reservation only."""
     from . import shared_transaction as tx, shared_contract as wire
+    require_unsealed(store.root)
     value=tx.intent(intent)
     role="source" if local_owner==value["source"] else "target" if local_owner==value["target"] else None
     if role is None or not wire.hex64(local_epoch) or value[role+"Epoch"]!=local_epoch:
@@ -64,6 +73,7 @@ def cancel(store,txid):
     """Explicit local cancellation of a reservation with no applied effects."""
     from .shared_contract import hex64
     if not hex64(txid): raise ValueError("shared maintenance cancellation identity")
+    require_unsealed(store.root)
     with store.db:
         store.db.execute("BEGIN IMMEDIATE")
         marker=read(store.db)
