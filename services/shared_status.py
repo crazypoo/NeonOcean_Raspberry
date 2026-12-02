@@ -47,7 +47,23 @@ def load(root,scope,now=None):
     value=strict_json(raw)
     if not isinstance(value,dict) or set(value)!={"version","scope","publishedAt","status"} or type(value["version"]) is not int or value["version"]!=1 or value["scope"]!=scope or not projection.number(value["publishedAt"],now-TTL,now):
         raise ValueError("shared IPC scope/freshness")
-    return value["status"]
+    status=value["status"]
+    if not isinstance(status,dict): raise ValueError("shared IPC status")
+    frames=status.get("projections",[])
+    if not isinstance(frames,list) or len(frames)>w.MAX_PEERS: raise ValueError("shared IPC frames")
+    # The mailbox itself lives six seconds, but a visitor may expire sooner.
+    # Never let a phone refresh resurrect a layout after that visitor lease.
+    age_ms=(now-value["publishedAt"])*1000
+    fresh=[]
+    for frame in frames:
+        if not isinstance(frame,dict): raise ValueError("shared IPC frame")
+        remaining=frame.get("remainingMs")
+        if type(remaining) is int and 0<remaining<=5000 and age_ms<remaining:
+            fresh.append(frame)
+    if len(fresh)!=len(frames):
+        status={**status,"projections":fresh}
+        status.pop("displayLayout",None)
+    return status
 
 def summary(status):
     if not isinstance(status,dict) or status.get("ecologyWrites") is not False: raise ValueError("shared status")
