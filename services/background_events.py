@@ -20,6 +20,8 @@ def create(db,schema="main"):
     db.execute("CREATE TABLE IF NOT EXISTS "+table(schema)+"(id INTEGER PRIMARY KEY AUTOINCREMENT,event_key TEXT UNIQUE NOT NULL,snapshot_id INTEGER NOT NULL,kind TEXT NOT NULL,creature TEXT NOT NULL,sequence INTEGER NOT NULL,life_time REAL NOT NULL)")
     if "recorded_at" not in {r[1] for r in db.execute("PRAGMA "+schema+".table_info("+TABLE+")")}:
         db.execute("ALTER TABLE "+table(schema)+" ADD COLUMN recorded_at REAL")
+    if "occurred_at" not in {r[1] for r in db.execute("PRAGMA "+schema+".table_info("+TABLE+")")}:
+        db.execute("ALTER TABLE "+table(schema)+" ADD COLUMN occurred_at REAL")
     db.execute("CREATE INDEX IF NOT EXISTS "+schema+".background_event_identity ON "+TABLE+"(kind,lower(creature),sequence,life_time)")
 
     db.execute("CREATE TABLE IF NOT EXISTS "+schema+".background_event_cursor(singleton INTEGER PRIMARY KEY CHECK(singleton=1),epoch TEXT NOT NULL,floor INTEGER NOT NULL)")
@@ -53,9 +55,10 @@ def restore_history(db,source,source_sid,new_sid):
     rows=[]
     if source.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(TABLE,)).fetchone():
         column="recorded_at" if "recorded_at" in {r[1] for r in source.execute("PRAGMA table_info("+TABLE+")")} else "NULL"
-        rows=source.execute("SELECT event_key,kind,creature,sequence,life_time,"+column+" FROM "+TABLE+" WHERE snapshot_id<=? ORDER BY id DESC LIMIT ?",(source_sid,LIMIT)).fetchall()
+        occurrence="occurred_at" if "occurred_at" in {r[1] for r in source.execute("PRAGMA table_info("+TABLE+")")} else "NULL"
+        rows=source.execute("SELECT event_key,kind,creature,sequence,life_time,"+column+","+occurrence+" FROM "+TABLE+" WHERE snapshot_id<=? ORDER BY id DESC LIMIT ?",(source_sid,LIMIT)).fetchall()
     db.execute("DELETE FROM "+TABLE)
-    for key,kind,uid,seq,at,recorded in reversed(rows):
+    for key,kind,uid,seq,at,recorded,occurred in reversed(rows):
         if not isinstance(key,str) or not re.fullmatch(r"[0-9a-f]{64}",key) or identity(kind,uid,seq,at) is None:
             raise ValueError("invalid backup outbox row")
         # SQLite REAL round-trips integer clock as float. Accept old canonical
@@ -63,7 +66,7 @@ def restore_history(db,source,source_sid,new_sid):
         expected=identity(kind,uid,seq,at)
         if key!=expected and not (float(at).is_integer() and key==identity(kind,uid,seq,int(at))):
             raise ValueError("backup outbox digest")
-        db.execute("INSERT INTO "+TABLE+"(event_key,snapshot_id,kind,creature,sequence,life_time,recorded_at) VALUES(?,?,?,?,?,?,?)",(key,new_sid,kind,uid,seq,at,valid_recorded_at(recorded)))
+        db.execute("INSERT INTO "+TABLE+"(event_key,snapshot_id,kind,creature,sequence,life_time,recorded_at,occurred_at) VALUES(?,?,?,?,?,?,?,?)",(key,new_sid,kind,uid,seq,at,valid_recorded_at(recorded),valid_recorded_at(occurred)))
     trim(db)
     rotate(db)
 
@@ -85,7 +88,10 @@ def append(db,data,sid,recovery_source=None,reset_history=False,schema="main",re
         if key is None: continue
         # Avoid integer/float JSON representation duplicates across restore.
         if db.execute("SELECT 1 FROM "+name+" WHERE kind=? AND lower(creature)=? AND sequence=? AND life_time=?",(kind,uid.lower(),seq,at)).fetchone(): continue
-        db.execute("INSERT OR IGNORE INTO "+name+"(event_key,snapshot_id,kind,creature,sequence,life_time,recorded_at) VALUES(?,?,?,?,?,?,?)",(key,sid,kind,uid.lower(),seq,at,valid_recorded_at(recorded_at)))
+        occurred=valid_recorded_at(event.get("occurred_at"))
+        committed=valid_recorded_at(recorded_at)
+        if occurred is not None and committed is not None and occurred>committed: occurred=None
+        db.execute("INSERT OR IGNORE INTO "+name+"(event_key,snapshot_id,kind,creature,sequence,life_time,recorded_at,occurred_at) VALUES(?,?,?,?,?,?,?,?)",(key,sid,kind,uid.lower(),seq,at,committed,occurred))
     trim(db,schema)
 
 def page(db,world,snapshot,offset,limit):
