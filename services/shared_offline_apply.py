@@ -85,9 +85,9 @@ def stage(master,source,target,value,prepare,pins,key,repo,*,confirm,now=None):
             # Seal first. A crash before the following SQLite commit blocks
             # startup; recovery of that window requires an offline operator.
             seal_create(store.root,seal)
-            store.db.execute("CREATE TABLE IF NOT EXISTS "+TABLE+"(id TEXT PRIMARY KEY,intent BLOB NOT NULL,manifest BLOB NOT NULL,after_body BLOB NOT NULL,prepare TEXT NOT NULL,phase TEXT NOT NULL,receipt TEXT,applied_head INTEGER)")
+            store.db.execute("CREATE TABLE IF NOT EXISTS "+TABLE+"(id TEXT PRIMARY KEY,intent BLOB NOT NULL,manifest BLOB NOT NULL,after_body BLOB NOT NULL,prepare TEXT NOT NULL,phase TEXT NOT NULL,receipt TEXT,applied_head INTEGER,peer_receipt TEXT,prepared_receipt TEXT)")
             receipt=sign(value,"prepared",key,pins) if role=="target" else None
-            store.db.execute("INSERT INTO "+TABLE+" VALUES(?,?,?,?,?,'staged',?,NULL)",(value["id"],tx.canonical(value),tx.canonical(m),raw,prepare,receipt))
+            store.db.execute("INSERT INTO "+TABLE+" VALUES(?,?,?,?,?,'staged',NULL,NULL,NULL,?)",(value["id"],tx.canonical(value),tx.canonical(m),raw,prepare,receipt))
         return {"role":role,"state":"staged","prepared":receipt,"quarantined":True}
     return fence.with_stopped_active(master,run)
 
@@ -96,7 +96,7 @@ def record(store,id,key,pins,scope):
     seal=seal_read(store.root);marker=fence.read(store.db)
     if marker is None or seal.get("id")!=id or seal.get("owner")!=wire.identity(keys.public_key(key)):
         raise ValueError("official seal or identity missing")
-    row=store.db.execute("SELECT intent,manifest,after_body,prepare,phase,receipt,applied_head FROM "+TABLE+" WHERE id=?",(id,)).fetchone()
+    row=store.db.execute("SELECT intent,manifest,after_body,prepare,phase,receipt,applied_head,peer_receipt,prepared_receipt FROM "+TABLE+" WHERE id=?",(id,)).fetchone()
     if row is None: raise ValueError("official stage missing")
     value=tx.intent(json.loads(row[0]));m=json.loads(row[1]);data=json.loads(row[2])
     role=marker["role"];owner=seal["owner"]
@@ -118,12 +118,13 @@ def apply(master,id,key,pins,peer_receipt,*,confirm):
             current=store.load()
             if row[4]==phase:
                 verify(value,phase,row[5],pins)
+                if row[7]!=peer_receipt: raise ValueError("official peer receipt conflict")
                 if current["snapshotId"]!=row[6] or current["headSnapshotId"]!=row[6] or planner.hash_snapshot(current["data"])!=m[role+"After"]:
                     raise ValueError("official applied head mismatch")
                 return {"phase":phase,"receipt":row[5],"head":row[6],"quarantined":True}
             if row[4]!="staged" or not current or current["recovered"] or current["snapshotId"]!=value[role+"Revision"] or current["headSnapshotId"]!=current["snapshotId"] or planner.hash_snapshot(current["data"])!=m[role+"Before"]:
                 raise ValueError("official apply head mismatch")
-            if role=="target": verify(value,"prepared",row[5],pins)
+            if role=="target": verify(value,"prepared",row[8],pins)
             raw=validate(data);digest=hashlib.sha256(raw).hexdigest()
             if digest!=m[role+"After"]: raise ValueError("official payload hash")
             # Mirror the established stopped-world migration writer. Receipt,
@@ -139,7 +140,30 @@ def apply(master,id,key,pins,peer_receipt,*,confirm):
             store.db.execute("DELETE FROM snapshots WHERE id NOT IN (SELECT id FROM snapshots ORDER BY id DESC LIMIT ?)",(RETAIN,))
             snapshot_delta.prune(store.db)
             receipt=sign(value,phase,key,pins)
-            store.db.execute("UPDATE "+TABLE+" SET phase=?,receipt=?,applied_head=? WHERE id=?",(phase,receipt,sid,id))
+            store.db.execute("UPDATE "+TABLE+" SET phase=?,receipt=?,applied_head=?,peer_receipt=? WHERE id=?",(phase,receipt,sid,peer_receipt,id))
             if store.load()["snapshotId"]!=sid: raise ValueError("official post-commit candidate invalid")
         return {"phase":phase,"receipt":receipt,"head":sid,"quarantined":True}
+    return fence.with_stopped_active(master,run)
+
+
+def inspect(master,id,key,pins,*,confirm):
+    """Read/replay durable receipt evidence. Never changes stage or seal."""
+    require_confirmation(confirm)
+    def run(store,scope):
+        value,m,data,role,row=record(store,id,key,pins,scope)
+        current=store.load()
+        phase=row[4]
+        if role=="target": verify(value,"prepared",row[8],pins)
+        if phase=="staged":
+            expected=value[role+"Revision"];digest=m[role+"Before"]
+            if row[5] is not None or row[6] is not None or row[7] is not None: raise ValueError("official staged receipt conflict")
+        elif phase==("exported" if role=="source" else "imported"):
+            expected=row[6];digest=m[role+"After"]
+            verify(value,phase,row[5],pins)
+            verify(value,"prepared" if role=="source" else "exported",row[7],pins)
+        else: raise ValueError("official phase conflict")
+        if not current or current["snapshotId"]!=expected or current["headSnapshotId"]!=expected or planner.hash_snapshot(current["data"])!=digest:
+            raise ValueError("official audit head mismatch")
+        return {"id":id,"role":role,"phase":phase,"head":expected,"prepared":row[8],
+                "receipt":row[5],"peerReceipt":row[7],"quarantined":True}
     return fence.with_stopped_active(master,run)
