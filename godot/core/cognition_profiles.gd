@@ -5,7 +5,7 @@ const Sense=preload("res://core/micro_perception.gd")
 const VERSION:int=1
 # Reviewed qualitative references, not numerical tuning sources.
 const SOURCES:Dictionary={
-	"orca":{"url":"https://www.fisheries.noaa.gov/species/killer-whale/science","scope":"Orcinus orca populations","claim":"population-dependent learned hunting tactics and diet"},
+	"orca":{"url":"https://www.fisheries.noaa.gov/species/killer-whale/science","scope":"Orcinus orca populations","claim":"population-dependent learned hunting tactics and diet","ecotypeSource":"https://www.fisheries.noaa.gov/species/killer-whale"},
 	"dolphin":{"url":"https://pmc.ncbi.nlm.nih.gov/articles/PMC1157020/","scope":"Shark Bay bottlenose dolphin population","claim":"socially transmitted foraging technique"},
 	"humpback":{"url":"https://pubmed.ncbi.nlm.nih.gov/23620054/","scope":"one Megaptera novaeangliae population","claim":"social spread of lobtail feeding over years"},
 	"dolphin_play":{"url":"https://pubmed.ncbi.nlm.nih.gov/33890533/","scope":"two captive Tursiops truncatus calves","claim":"solitary and social locomotor, object and bubble play observed; not proof for all dolphins"},
@@ -31,6 +31,30 @@ static func cognition_sources(sid:String,group:String,shape:String) -> Array[Str
 	if sid=="dolphin":
 		result.append("dolphin_play")
 	return result
+
+# Explicit development comparison policy, not a biological identity.
+# Never derive an ecotype from a selected ocean, biome, shape or genome.
+# A release-default world remains unspecified; the environment override
+# applies only to the diagnostic process and is not a persisted identity.
+static func orca_population_model(spec:Dictionary) -> String:
+	if spec.get("id","")!="orca":
+		return "not_configured"
+	var selected:String=OS.get_environment("NEONOCEAN_ORCA_ECOTYPE")
+	return selected if selected in ["north_pacific_resident","north_pacific_transient","north_pacific_offshore"] else "unspecified"
+
+# Qualitative prey preference proxy; coefficients are gameplay parameters.
+# The canonical food web, habitat and capture owners remain authoritative.
+static func orca_preference_factor(model:String,prey:Dictionary) -> float:
+	var group:String=str(Sense.profile(prey).classification)
+	var fish:bool=group in ["bony_fish","antarctic_fish","seahorse","clown"]
+	var marine_mammal:bool=group in ["pinniped","toothed","baleen","other_mammal"]
+	if model=="north_pacific_resident":
+		return 0.7 if fish else 1.4
+	if model=="north_pacific_transient":
+		return 0.7 if marine_mammal else (1.0 if group=="cephalopod" else 1.4)
+	if model=="north_pacific_offshore":
+		return 0.65 if group=="shark" else (0.85 if fish else 1.4)
+	return 1.0
 
 static func for_spec(spec:Dictionary) -> Dictionary:
 	var sensory:Dictionary=Sense.profile(spec)
@@ -59,6 +83,5 @@ static func for_spec(spec:Dictionary) -> Dictionary:
 		exploration=false
 		cooperation=false
 		social_learning=false
-	# The generic orca resource does not identify an ecotype. Do not
-	# invent resident/transient taxonomy or infer it from location.
-	return {"version":VERSION,"speciesId":sid,"classification":group,"tier":tier,"cooperation":cooperation,"socialLearning":social_learning,"exploration":exploration,"objectInspection":mobile and sid in ["octopus","common_octopus"],"peerPlay":mobile and sid=="dolphin","parentDemonstration":mobile and sid in ["orca","dolphin"],"populationModel":"unspecified" if sid=="orca" else "not_configured","evidence":"game_approximation","sensorySources":sensory.get("sourceIds",[]).duplicate(),"cognitionSources":cognition_sources(sid,group,str(spec.get("shape",""))),"maxRecords":8 if tier!="response_only" else 0}
+	# Generic orca remains unspecified outside an explicit diagnostic policy.
+	return {"version":VERSION,"speciesId":sid,"classification":group,"tier":tier,"cooperation":cooperation,"socialLearning":social_learning,"exploration":exploration,"objectInspection":mobile and sid in ["octopus","common_octopus"],"peerPlay":mobile and sid=="dolphin","parentDemonstration":mobile and sid in ["orca","dolphin"],"populationModel":orca_population_model(spec),"evidence":"game_approximation","sensorySources":sensory.get("sourceIds",[]).duplicate(),"cognitionSources":cognition_sources(sid,group,str(spec.get("shape",""))),"maxRecords":8 if tier!="response_only" else 0}
