@@ -306,6 +306,7 @@ func snapshot(reuse: Dictionary={}) -> Dictionary:
 	# Count identity categories on the exact render publication, independent
 	# of the throttled regional ecology report.
 	reuse["populationCounts"]=sim.Capacity.population_counts(sim.creatures,sim.Ecology.Balance.PROXY_STOCKS)
+	reuse["cognitionObjects"]=sim.micro_runtime.objects.projection()
 	var creatures: Array[Dictionary]=[]
 	if reuse.has("creatures"):
 		creatures=reuse.creatures
