@@ -5,25 +5,25 @@ Original V3 plan, 100 unchanged task IDs. I=implementation candidate; P=partial;
 | ID | Original task | State | Original acceptance | Evidence / gap |
 |---|---|---|---|---|
 | 001 | 独立共享协议命名与版本 | I | 不复用手机控制票据 | Independent versioned wire name and separate capability/identity contract on both clients; no reused BLE ticket |
-| 002 | 设备唯一身份及密钥 | P | 克隆镜像生成新身份 | Pi persistent private Ed25519 identity; cloned image and iOS identity lifecycle pending |
-| 003 | mDNS/DNS-SD 服务发现 | O | 同网自动出现 | Not implemented in this shared-ocean scope |
-| 004 | 最小发现元数据 | I | 无私有数据与凭据 | Exact minimal discovery metadata allowlist implemented; actual mDNS publisher pending |
-| 005 | 签名握手及挑战 | P | 拒绝重放和冒充已知身份 | Actual signing/verification and single-use bounded challenge gate, Swift verifier and fixtures; network handshake pending |
-| 006 | TLS 连接策略 | O | 身份绑定并验证链路 | Not implemented in this shared-ocean scope |
-| 007 | 信任域及受限访客策略 | P | 陌生设备无不可逆写入权 | Explicit pinned peer guest-only proof gate; trust-domain lifecycle and transport ACL pending |
-| 008 | 协议能力与限额协商 | P | 拒绝不支持消息 | Both clients validate bounded offers and negotiate guest observation only; runtime message enforcement pending |
-| 009 | 速率限制与拒绝服务防护 | P | 恶意广播不拖慢本地 | Process-local global/per-peer admission limits and bounded expiring challenges; actual adversarial LAN/load tests pending |
-| 010 | 默认开启及关闭开关 | O | 无需逐次询问且可立即退出 | Not implemented in this shared-ocean scope |
-| 011 | 大洋标识校验 | O | 不同大洋不自动连通 | Not implemented in this shared-ocean scope |
-| 012 | 生境与区域兼容矩阵 | O | 仅开放可达迁徙边界 | Not implemented in this shared-ocean scope |
-| 013 | 引擎与账本版本协商 | O | 模型不一致拒绝完整生态共享 | Not implemented in this shared-ocean scope |
-| 014 | 资源清单与物种能力校验 | O | 不支持物种受限 | Not implemented in this shared-ocean scope |
-| 015 | 生命模式策略协商 | O | 宠物保护不可被覆盖 | Not implemented in this shared-ocean scope |
-| 016 | 模拟时间比例与事件时钟 | O | 异质比例安全处理 | Not implemented in this shared-ocean scope |
-| 017 | 会话状态机 | O | 重复发现只建立一个有效会话 | Not implemented in this shared-ocean scope |
-| 018 | 成员去重及拓扑版本 | O | 2–3 台顺序无关 | Not implemented in this shared-ocean scope |
+| 002 | 设备唯一身份及密钥 | I | 克隆镜像生成新身份 | Pi board-scoped key/certificate namespace and iOS ThisDeviceOnly Keychain identity; physical clone and Keychain tests pending |
+| 003 | mDNS/DNS-SD 服务发现 | P | 同网自动出现 | Avahi publisher and bounded private-subnet browse CLI; automatic discovery loop and actual LAN testing pending |
+| 004 | 最小发现元数据 | I | 无私有数据与凭据 | Exact minimal TXT allowlist enforced in Avahi publication/parser; random instance name, no private metadata |
+| 005 | 签名握手及挑战 | I | 拒绝重放和冒充已知身份 | Bidirectional TLS proof exchange binds fresh single-use challenge and pinned peer; real socketpair regression authored, execution pending |
+| 006 | TLS 连接策略 | P | 身份绑定并验证链路 | Pi lab mutual TLS 1.3 with exact certificate pin and Ed25519 identity binding; supervisor lifecycle and mobile integration pending |
+| 007 | 信任域及受限访客策略 | P | 陌生设备无不可逆写入权 | Explicit offline certificate trust and restricted guest-only message allowlist; automatic trust-domain provisioning and revocation pending |
+| 008 | 协议能力与限额协商 | I | 拒绝不支持消息 | Negotiated bounded capabilities and runtime frame limit, unsupported operations rejected by lab listener; hosted/physical validation pending |
+| 009 | 速率限制与拒绝服务防护 | P | 恶意广播不拖慢本地 | Pre-TLS accept limit, bounded worker slots, proof admission, absolute frame deadline and heartbeat rate guard; adversarial LAN load pending |
+| 010 | 默认开启及关闭开关 | P | 无需逐次询问且可立即退出 | Explicit opt-in standalone service with close path; default-on production preference and immediate supervisor/phone control pending |
+| 011 | 大洋标识校验 | P | 不同大洋不自动连通 | Authenticated descriptor rejects different-ocean sessions; actual deployed descriptor and automatic join pending |
+| 012 | 生境与区域兼容矩阵 | P | 仅开放可达迁徙边界 | Canonical ocean/biome membership; mismatched habitat restricts session to observation; true migration boundary matrix pending |
+| 013 | 引擎与账本版本协商 | P | 模型不一致拒绝完整生态共享 | Engine/ledger mismatch classified restricted; real runtime version projection and complete ecology capability pending |
+| 014 | 资源清单与物种能力校验 | P | 不支持物种受限 | Resource digest mismatch restricted; actual validated resource manifest and species-level mapping pending |
+| 015 | 生命模式策略协商 | P | 宠物保护不可被覆盖 | Pet/view mode sets protective compatibility result; actual cross-device ecology interaction gate pending |
+| 016 | 模拟时间比例与事件时钟 | P | 异质比例安全处理 | Bounded declared clock ratio and mismatch downgrade; actual event clock alignment pending |
+| 017 | 会话状态机 | P | 重复发现只建立一个有效会话 | Unique peer session, fresh tokens and lease lifecycle in lab; repeated mDNS autojoin and topology lifecycle pending |
+| 018 | 成员去重及拓扑版本 | P | 2–3 台顺序无关 | Session membership deduplication and monotonic local revision; distributed topology/version consensus pending |
 | 019 | 协调器选举及 epoch | O | 旧协调器消息不可写入 | Not implemented in this shared-ocean scope |
-| 020 | 心跳与自动加入门禁 | O | 手机离线也能合并 | Not implemented in this shared-ocean scope |
+| 020 | 心跳与自动加入门禁 | P | 手机离线也能合并 | Real lab heartbeat/leave protocol independent of phone; supervisor automated admission pending |
 | 021 | 全局区域标识 | O | 不同设备无冲突 | Not implemented in this shared-ocean scope |
 | 022 | 逻辑坐标拓扑 | O | 区域独立且相邻关系可计算 | Not implemented in this shared-ocean scope |
 | 023 | 区域边界与入口 | O | 跨区位置映射稳定 | Not implemented in this shared-ocean scope |
@@ -64,14 +64,14 @@ Original V3 plan, 100 unchanged task IDs. I=implementation candidate; P=partial;
 | 058 | 在途资源与事务隔离 | O | 断网不双重计入 | Not implemented in this shared-ocean scope |
 | 059 | 五池/六池兼容门禁 | O | 未验收模型不得切换 | Not implemented in this shared-ocean scope |
 | 060 | 多区域守恒测试 | O | 含迁徙、繁殖、死亡和拆分 | Not implemented in this shared-ocean scope |
-| 061 | 网络故障检测 | O | 单调时钟宽限与停止新事务 | Not implemented in this shared-ocean scope |
-| 062 | 主动退出流程 | O | 结清或隔离在途事务 | Not implemented in this shared-ocean scope |
+| 061 | 网络故障检测 | P | 单调时钟宽限与停止新事务 | Monotonic peer heartbeat deadline and connection termination in lab; distributed transaction freeze pending |
+| 062 | 主动退出流程 | P | 结清或隔离在途事务 | Explicit session leave and bounded shutdown path; in-flight ecology transaction settlement pending |
 | 063 | 异常分区拆分流程 | O | 恢复独立非受影响模拟 | Not implemented in this shared-ocean scope |
 | 064 | 原属生物回归策略 | O | 不生成复制实体 | Not implemented in this shared-ocean scope |
 | 065 | 远端副本清理 | O | 过期副本不能触发事件 | Not implemented in this shared-ocean scope |
 | 066 | 未决事务恢复 | O | 保留证据直到安全判定 | Not implemented in this shared-ocean scope |
 | 067 | 快照与日志对账 | O | 旧数据不覆盖新提交 | Not implemented in this shared-ocean scope |
-| 068 | 重连 epoch 及修订验证 | O | 拒绝过期权限 | Not implemented in this shared-ocean scope |
+| 068 | 重连 epoch 及修订验证 | P | 拒绝过期权限 | Fresh per-session token and sequence on reconnect plus local epoch rotation; distributed epoch and authority revision verification pending |
 | 069 | 进程崩溃与断电恢复 | O | 持久化边界经故障注入 | Not implemented in this shared-ocean scope |
 | 070 | 存档迁移与审计工具 | O | 分离后生命历史可追踪 | Not implemented in this shared-ocean scope |
 | 071 | 屏幕物理拓扑模型 | O | 支持上下左右排列 | Not implemented in this shared-ocean scope |
@@ -106,3 +106,5 @@ Original V3 plan, 100 unchanged task IDs. I=implementation candidate; P=partial;
 | 100 | 发布及功能开放门禁 | O | 无未解释严重错误，保留关闭开关 | Not implemented in this shared-ocean scope |
 
 Batch 01: 2 I, 5 P, 93 O, 0 V; weighted 4.5%, verified 0%. Raspberry shared_contract.py (586bd8f, 298dd3a), shared_identity.py (ecd9c07), shared_handshake.py (1e93dfb), tests/test_shared_contract.py (cbf36ff). iOS matching contract (498a6f0), test fixture (23f4c00). Provisional limits 4 peers, 32 visitor projections, 16 KiB message, 15s lease, 10s challenge, 4 requests per peer and 32 globally per 10s. No discovery publication, listener, TLS, automatic joining or resident/ledger mutation yet; default production runtime remains closed, not a change to the eventual default-on user experience. No tests executed in this session, no OTA. Future work must bind signed identity to TLS, provision trusted domains, handle clone identity, and retain visitor-only fallback until actual shared authority and partition recovery gates pass.
+
+Batch 02: 5 I, 17 P, 78 O, 0 V; weighted 13.5%, groups 75/45/0/0/0/0/15/0/0/0. Raspberry TLS (21f2277, f8fb1fb), discovery (73ff519), compatibility/session (41e9401), lab peer server/client (726e775, ecab83d), hardware namespace (83eff32, 6d74067), test fixture (f46ede4), lab runbook (e3e3715); iOS ThisDeviceOnly identity (21593fe). Lab only, manual private subnet and out-of-band public certificate pinning, no automatic production startup, no renderer visitors or ecology writes. Compatibility descriptor currently manually supplied fixture rather than runtime-derived authority. No tests executed in this session, no hosted/device verification, no OTA. Existing production supervisor, paired phone transport and single-world simulation unchanged. Next: actual test execution, supervisor lifecycle and default-on trust-domain discovery, runtime-derived descriptor, distributed topology and visitor projection adapter.
