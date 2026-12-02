@@ -24,14 +24,14 @@ Original scope: creature observation, life archives and nature education. Exactl
 | 019 | Review recorded event sequences | P | Actual still metadata and retained event review; unified chronological album UI pending |
 | 020 | No recording fallback | I | Python event-only projection tests PASS; iOS full hosted acceptance pending |
 | 021 | Real age/size/state growth timeline | P | Actual latest three committed snapshot growth samples with branch, identity, clock and age fences; longer longitudinal record pending |
-| 022 | Learning experience committed summaries | I | Actual validated retained world-local cognition memory counts by kind, no inferred experience or location leak; iOS integration candidate |
+| 022 | Learning experience committed summaries | I | Validated retained world-local cognition memory counts by kind displayed in iOS main fe318b9; hosted acceptance pending |
 | 023 | Migration history separate position/ownership | P | Migration endpoint flags and committed removal time; no full route history |
-| 024 | Incremental family view reuse lineage | P | Existing lineage APIs; incremental history UI pending |
+| 024 | Incremental family view reuse lineage | I | Existing bounded direct-relative navigation and child paging, linked history pages, new iOS world/generation fence and invalidation; hosted acceptance pending |
 | 025 | Traceable behavior explanations | P | Actual retained event and learning kind explanations, no causal inference; specific behavior decision evidence pending |
-| 026 | Science links distinguish model | P | Reuse existing independent science pages alongside explicitly labeled simulated archive |
+| 026 | Science links distinguish model | I | Individual and archived lineage now link independent science pages and cited diet card alongside explicitly labeled simulation archive; hosted acceptance pending |
 | 027 | Day/week/month with timezone/sim clock | P | Retained elapsed simulation 1/7/30-day counts; real calendar occurrence timestamps unavailable |
 | 028 | End of life archival | I | Death and removal distinct, retained age at death and event-only archive |
-| 029 | History pagination/search | I | New fixed-kind filtered, bounded snapshot-fenced history pages; iOS integration pending |
+| 029 | History pagination/search | I | iOS fixed-kind filter and bounded snapshot-fenced paging integrated; new stale-world invalidation and busy reset; hosted acceptance pending |
 | 030 | iOS child-readable privacy-safe content | P | Child-safe actual growth and memory summaries with incomplete-history disclosure; hosted UI and physical acceptance pending |
 | 031 | Night brightness independent ecology clock | V | B05 focused midnight/daylight invalid dim policy PASS, 46891872329; software overlay only |
 | 032 | Screen suspend/resume ecology continues | P | Existing display suspend path; OBSERVE regression pending |
@@ -44,7 +44,7 @@ Original scope: creature observation, life archives and nature education. Exactl
 | 039 | Long-run observation budget | P | Single slot, 5s cooldown, readback guard and worker encoding; physical budget pending |
 | 040 | Physical education iOS 17+ small/large screen | O | Pending actual devices |
 
-Totals: 10 I, 16 P, 1 O, 13 V; weighted implementation index 77.5% (31/40), verified 13/40. Recheck counts mechanically when changing this table. Scope: local Shift+F12 follow nearest camera center, Shift+F11 automatic, Shift+Home manual; existing F12/Home/arrows manual override. No direct ecology writes, new permissions or raw private target data. No screenshot, history archive, night schedule, remote follow or real-device claim. Existing ADAPTATION statuses unchanged.
+Totals: 12 I, 14 P, 1 O, 13 V; weighted implementation index 80% (32/40), verified 13/40. Recheck counts mechanically when changing this table. Scope: local Shift+F12 follow nearest camera center, Shift+F11 automatic, Shift+Home manual; existing F12/Home/arrows manual override. No direct ecology writes, new permissions or raw private target data. No screenshot, history archive, night schedule, remote follow or real-device claim. Existing ADAPTATION statuses unchanged.
 
 
 Batch 02: Batch 01 Raspberry Python 46887536660 PASS; Reference broad in progress at review; iOS hybrid Swift policy 46887642207 PASS, cross-platform 46887641993 FAIL (Raspberry catalogue validation and Xcode evidence script assertion; protocol/renderer step PASS). Add optional observeV1 to existing authenticated individual and lineage record, pin committed SQLite head before reading existing bounded outbox, subject filter and 12 safe kinds-only rows, current age/stage/health/growth projection, explicit living/deceased/migrated/removed/unknown and missing history disclosure. No fabricated longitudinal numeric samples, no raw event payload or partner ID. Tests actual SQLite outbox insert/read, cutoff/privacy/death/migration/censoring; fix camera count after zoom. New code pending execution and matching iOS main. No screenshot or remote action yet. Original 40 items retained. Totals {"I":10,"P":18,"O":12}; 47.5% weighted, 0 verified.
@@ -64,3 +64,6 @@ Batch 08: cd8fbc5 focused OBSERVE step PASS 46894198338 job 143506065209 (parse 
 
 
 Batch 09: 4e0288a, d669e05 and 53b2d53 add explicit offline cleanup-staging preview and apply for generated pending directories inactive for at least 24h. Requires operator to stop the renderer before apply; no automatic eviction, no published album deletion, no unknown files, symlinks or hardlinks; recheck file identity before removal. Regression covers stale partial/empty, recent, unknown, linked and published entries, database preservation and idempotency. Tests added but not executed in this session; no V promotion. 035 P to I; totals {"V":13,"I":10,"P":16,"O":1}, groups 90/85/65/70, weighted 77.5%, verified 13/40. No change to other tasks or ADAPTATION.
+
+
+Batch 10: iOS fe318b9 already integrates retained growth and learning evidence; do not duplicate. iOS cf64194, 64b8503, 4eb1274 fence lineage records and history pages to selected world/generation, reject mismatched lineage stamps, invalidate stale pages and release loading state, keep bounded child paging and direct relative navigation, expose independent education page and cited science card from archived lineage including deceased individuals. Promote 024/026 P to I only, 022/029 remain I, 021/030 remain P. No hosted build or device test executed in this session; previous 035 combined status returned no checks, remains I. Totals {"V":13,"I":12,"P":14,"O":1}, groups 90/85/75/70, weighted 80%, verified 13/40. No change to original task scope or ADAPTATION.
