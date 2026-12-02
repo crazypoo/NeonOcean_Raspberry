@@ -1,0 +1,108 @@
+"""SHARED V1 contract. No listener, discovery publisher or ecology authority.
+A verified signature proves key possession, not trust or permission.
+"""
+import hashlib
+import json
+import re
+import secrets
+import time
+from collections import OrderedDict
+
+SERVICE="_neonshare._tcp"
+VERSION=1
+MAX_PEERS=4
+MAX_VISITORS=32
+MAX_FRAME_BYTES=16384
+LEASE_SECONDS=15
+CAPABILITIES=("observe_v1",)
+HEX64=re.compile(r"[0-9a-f]{64}\Z")
+HEX128=re.compile(r"[0-9a-f]{128}\Z")
+
+def hex64(value):
+    return isinstance(value,str) and HEX64.fullmatch(value) is not None
+
+def identity(public_key):
+    if not isinstance(public_key,bytes) or len(public_key)!=32:
+        raise ValueError("Ed25519 public key")
+    return hashlib.sha256(public_key).hexdigest()
+
+def discovery():
+    # No owner name, world ID, location, resident count, token or control URL.
+    return {"v":"1","role":"guest_observe"}
+
+def validate_discovery(value):
+    if not isinstance(value,dict) or value!=discovery():
+        raise ValueError("shared discovery")
+    return True
+
+def challenge():
+    return secrets.token_hex(32)
+
+def offer():
+    return {"version":VERSION,"capabilities":list(CAPABILITIES),"maxVisitors":MAX_VISITORS,"maxFrameBytes":MAX_FRAME_BYTES,"leaseSeconds":LEASE_SECONDS}
+
+def validate_offer(value):
+    if not isinstance(value,dict) or set(value)!=set(offer()) or type(value["version"]) is not int or value["version"]!=VERSION:
+        raise ValueError("shared version")
+    caps=value["capabilities"]
+    if not isinstance(caps,list) or len(caps)>8 or any(not isinstance(c,str) or len(c)>32 or not re.fullmatch(r"[a-z0-9_]+",c) for c in caps) or len(set(caps))!=len(caps):
+        raise ValueError("shared capabilities")
+    for name,maximum in (("maxVisitors",MAX_VISITORS),("maxFrameBytes",MAX_FRAME_BYTES),("leaseSeconds",LEASE_SECONDS)):
+        if type(value[name]) is not int or not 1<=value[name]<=maximum:
+            raise ValueError("shared limit")
+    if value["maxFrameBytes"]<256:
+        raise ValueError("shared frame limit")
+    return value
+
+def negotiate(local,remote):
+    a,b=validate_offer(local),validate_offer(remote)
+    caps=sorted(set(a["capabilities"])&set(b["capabilities"])&set(CAPABILITIES))
+    if not caps: raise ValueError("no compatible shared capability")
+    return {"version":VERSION,"capabilities":caps,**{k:min(a[k],b[k]) for k in ("maxVisitors","maxFrameBytes","leaseSeconds")}}
+
+def transcript(initiator,responder,initiator_nonce,responder_nonce,signer,agreed):
+    if not all(hex64(x) for x in (initiator,responder,initiator_nonce,responder_nonce,signer)) or initiator==responder or initiator_nonce==responder_nonce or signer not in (initiator,responder):
+        raise ValueError("shared transcript identity")
+    agreed=validate_offer(agreed)
+    if agreed["capabilities"]!=list(CAPABILITIES):
+        raise ValueError("shared transcript capabilities")
+    # Fixed ASCII transcript, signed independently by each endpoint.
+    fields=("NeonOcean-SHARED-V1",initiator,responder,initiator_nonce,responder_nonce,signer,"guest_observe",",".join(agreed["capabilities"]),str(agreed["maxVisitors"]),str(agreed["maxFrameBytes"]),str(agreed["leaseSeconds"]))
+    return "\n".join(fields).encode("ascii")
+
+class Admission:
+    """Bounded process-local anti-replay and rate limit; caller owns one thread.
+    Never evict live nonces to make room for new requests."""
+    def __init__(self,clock=time.monotonic):
+        self.clock=clock
+        self.window=None
+        self.global_count=0
+        self.peers={}
+        self.pending={}
+    def allow(self,peer):
+        if not hex64(peer): return False
+        now=self.clock()
+        if self.window is None or now-self.window>=10:
+            self.window=now;self.global_count=0;self.peers.clear()
+        if self.global_count>=32 or self.peers.get(peer,0)>=4: return False
+        self.global_count+=1;self.peers[peer]=self.peers.get(peer,0)+1
+        return True
+    def issue(self,peer):
+        if not self.allow(peer): raise ValueError("shared rate limit")
+        now=self.clock()
+        self.pending={k:v for k,v in self.pending.items() if v[1]>now}
+        if len(self.pending)>=16: raise ValueError("shared challenge capacity")
+        nonce=challenge()
+        self.pending[nonce]=(peer,now+10)
+        return nonce
+    def consume(self,peer,nonce):
+        if not hex64(peer) or not hex64(nonce): return False
+        value=self.pending.get(nonce)
+        if value is None or value[0]!=peer or self.clock()>=value[1]: return False
+        del self.pending[nonce]
+        return True
+
+def guest_allowed(enabled,peer,public_key,pins):
+    # Same Wi-Fi and self-signed keys alone are never authorization.
+    # Until trust provisioning exists, the runtime must remain closed.
+    return enabled is True and hex64(peer) and identity(public_key)==peer and isinstance(pins,dict) and pins.get(peer)==public_key.hex()
