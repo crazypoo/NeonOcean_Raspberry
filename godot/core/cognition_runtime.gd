@@ -34,6 +34,7 @@ var _object_inspections:int=0
 var _play_motion:Dictionary={}
 var _play_pairs:int=0
 var _parent_observations:int=0
+var _defeated_hunts:int=0
 const MAX_PLAY_CHECKS:int=4
 const MAX_OBJECT_CHECKS:int=8
 var _record_count:int=0
@@ -63,6 +64,7 @@ func clear() -> void:
 	_play_motion.clear()
 	_play_pairs=0
 	_parent_observations=0
+	_defeated_hunts=0
 
 static func clock_for(sim) -> float:
 	return maxf(float(sim.elapsed),float(sim.ecology.clock))
@@ -716,6 +718,17 @@ static func rotating_roles(team:Array[Dictionary],target:Dictionary,clock:float)
 static func hunt_ready(c:Dictionary) -> bool:
 	return float(c.get("energy",0.0))>=35.0 and float(c.get("health",0.0))>=55.0 and float(c.get("stress",100.0))<=70.0 and not bool(c.get("resting",false)) and not bool(c.get("environment_risk",false)) and not bool(c.get("air_risk",false)) and not c.get("action","") in ["escape","surface","retreat","combat_retreat","combat_rest","defend","intervene","nursery"]
 
+# Learn only from an actual defensive strike that ended an active hunt.
+# Mere target loss, distance, or a speculative invitation is not danger.
+# The existing persisted danger memory is the spatial risk signal.
+func record_defeated_hunt(attacker:Dictionary,target_uid:String,health_before:float,now:float,tick:int) -> bool:
+	if target_uid.is_empty() or not is_finite(health_before) or float(attacker.get("health",0.0))<=0.0 or float(attacker.health)>=health_before:
+		return false
+	if not record(attacker,"danger",attacker.pos,now,tick):
+		return false
+	_defeated_hunts+=1
+	return true
+
 func hunt_cost(c:Dictionary,target:Dictionary,distance_sq:float,now:float) -> float:
 	if not enabled() or not is_finite(distance_sq) or distance_sq<0.0:
 		return distance_sq
@@ -765,4 +778,4 @@ func summary(c:Dictionary) -> Dictionary:
 	return {"version":1,"tier":profile.tier,"evidence":"game_approximation","enabled":enabled(),"recordCount":int(_memory.get(str(c.uuid),{}).size())}
 
 func stats() -> Dictionary:
-	return {"enabled":enabled(),"residents":_memory.size(),"records":_record_count,"recordLimit":MAX_RESIDENTS*MAX_RECORDS,"decisions":_evaluated,"decisionLimit":MAX_DECISIONS,"fallbacks":_fallbacks,"plans":_plans.size(),"plannerNodes":_planner_nodes,"plannerNodeLimit":MAX_DECISIONS*MAX_CANDIDATES*Planner.MAX_NODES,"socialChecks":MAX_SOCIAL_OBSERVATIONS-_social_remaining,"socialCheckLimit":MAX_SOCIAL_OBSERVATIONS,"completedPlans":_plan_completed,"objectInspections":_object_inspections,"peerPlayPairs":_play_pairs,"parentObservations":_parent_observations,"interruptedPlans":_plan_interrupted,"roleMotionReceipts":_role_motion.size(),"committedRoleReceipts":_role_commits,"revision":_revision}
+	return {"enabled":enabled(),"residents":_memory.size(),"records":_record_count,"recordLimit":MAX_RESIDENTS*MAX_RECORDS,"decisions":_evaluated,"decisionLimit":MAX_DECISIONS,"fallbacks":_fallbacks,"plans":_plans.size(),"plannerNodes":_planner_nodes,"plannerNodeLimit":MAX_DECISIONS*MAX_CANDIDATES*Planner.MAX_NODES,"socialChecks":MAX_SOCIAL_OBSERVATIONS-_social_remaining,"socialCheckLimit":MAX_SOCIAL_OBSERVATIONS,"completedPlans":_plan_completed,"objectInspections":_object_inspections,"peerPlayPairs":_play_pairs,"parentObservations":_parent_observations,"defeatedHunts":_defeated_hunts,"interruptedPlans":_plan_interrupted,"roleMotionReceipts":_role_motion.size(),"committedRoleReceipts":_role_commits,"revision":_revision}
