@@ -467,6 +467,59 @@ func parent_guidance_case() -> void:
 	child.air_risk=false
 	child.parents=[]
 	check(not Cog.guidance_ready(parent,child),"unrelated resident cannot be guided as offspring")
+	# Controlled previous-frame actual motion receipt and voluntary response.
+	# This fixture is not a spontaneous multi-tick feeding demonstration.
+	world.life.set_mode("pet")
+	world.ecology.environment_enabled=true
+	world.ecology.oxygen=100.0
+	world.world_ready=true
+	parent.pos=Vector2(600,300)
+	parent.vel=Vector2.LEFT
+	parent.action="cruise"
+	child.pos=Vector2(520,300)
+	child.vel=Vector2.RIGHT
+	child.parents=[parent.uuid]
+	child.stress=5.0
+	child.resting=false
+	child.environment_risk=false
+	child.air_risk=false
+	world.live[parent.uuid]=parent
+	world.live[child.uuid]=child
+	world.elapsed=4.0
+	world.decision_tick=31
+	world.micro_runtime.begin_tick(world)
+	world.cognition.begin_tick(world)
+	var selected:Dictionary=world.cognition.guidance_candidate(world,parent,Vector2(0,720),world.micro_runtime.radius(parent),0,31)
+	check(not selected.is_empty(),"parent perceives child before guiding")
+	if selected.is_empty():
+		return
+	check(world.cognition.guide_follow_goal(world,child).is_empty(),"selection alone cannot request follower motion")
+	var opening:Vector2=parent.pos
+	parent.pos=opening+(Vector2(selected.position)-opening).normalized()*2.0
+	world.cognition.publish_guide_motion(parent,selected,opening,parent.pos)
+	check(world.cognition.guide_follow_goal(world,child).is_empty(),"same-tick parent motion is not prior-frame evidence")
+	world.elapsed=4.033333333333
+	world.decision_tick=32
+	world.micro_runtime.begin_tick(world)
+	world.cognition.begin_tick(world)
+	child.air_risk=true
+	check(world.cognition.guide_follow_goal(world,child).is_empty(),"urgent breathing blocks child response")
+	child.air_risk=false
+	var response:Dictionary=world.cognition.guide_follow_goal(world,child)
+	check(response.get("kind")=="guide_follow" and response.get("peer")==parent.uuid,"child responds to actual prior-frame parent movement")
+	if not response.is_empty():
+		var before:Vector2=child.pos
+		child.action="follow"
+		child.pos=before+(Vector2(response.position)-before).normalized()*2.0
+		world.cognition.publish_guide_motion(child,response,before,child.pos)
+		world.cognition.publish_guide_motion(child,response,before,child.pos)
+		check(world.cognition.stats().parentFollowSteps==1,"child movement receipt credited once")
+	check(world.cognition.stats().parentObservations==0 and world.cognition.strength(child.uuid,"observed",Regions.cell(child.pos),world.elapsed)==0.0,"following alone cannot create observed food memory")
+	world.elapsed=4.066666666666
+	world.decision_tick=33
+	world.micro_runtime.begin_tick(world)
+	world.cognition.begin_tick(world)
+	check(world.cognition.guide_follow_goal(world,child).is_empty(),"prior guide movement expires after one response frame")
 
 func _initialize() -> void:
 	OS.unset_environment("NEONOCEAN_COGNITION")
