@@ -45,3 +45,29 @@ def page(cmd,common,creatures,proxy_keys):
     end=min(total,offset+limit)
     return dict(common,version=1,total=total,individualCount=total-proxies,proxyCount=proxies,
                 offset=offset,items=rows[offset:end],nextOffset=end if end<total else None)
+
+
+def observe_page(cmd,common,creatures,proxy_keys):
+    """Observation-only full-population species index or filtered UUID page."""
+    if cmd.get("op")!="observe_roster_v1" or cmd.get("kind") not in ("species","individuals"):
+        raise ValueError("observe roster kind")
+    kind=cmd["kind"]
+    species=cmd.get("species")
+    if ("species" in cmd and (kind!="individuals" or not isinstance(species,str) or not ID.fullmatch(species))):
+        raise ValueError("observe species")
+    base={k:v for k,v in cmd.items() if k not in ("kind","species")}
+    base["op"]="scale_roster_v1"
+    offset,limit=validate(base)
+    if "snapshotId" in base and (base["snapshotId"]!=common["snapshotId"] or base.get("worldId")!=common.get("worldId") or base.get("worldEpoch")!=common.get("worldEpoch")):
+        return {"available":False,"version":1,"error":"snapshot_changed"}
+    # Validate the full roster before filtering, not only matching rows.
+    page(dict(base,offset=0),common,creatures,proxy_keys)
+    if kind=="individuals":
+        chosen=creatures if species is None else [c for c in creatures if c["spec"]["id"]==species]
+        return dict(page(base,common,chosen,proxy_keys),kind=kind,species=species)
+    from collections import Counter
+    counts=Counter(c["spec"]["id"] for c in creatures)
+    rows=[{"species":sid,"count":count} for sid,count in sorted(counts.items())]
+    if offset>len(rows): raise ValueError("observe species offset")
+    end=min(offset+limit,len(rows))
+    return dict(common,version=1,kind=kind,total=len(rows),population=len(creatures),offset=offset,items=rows[offset:end],nextOffset=end if end<len(rows) else None)
