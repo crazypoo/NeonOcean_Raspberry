@@ -27,53 +27,53 @@ Original V3 plan, 100 unchanged task IDs. I=implementation candidate; P=partial;
 | 021 | 全局区域标识 | I | 不同设备无冲突 | B04 global region IDs derive from authenticated owner and per-server activation token carried in real projection envelope; physical multi-device validation pending |
 | 022 | 逻辑坐标拓扑 | P | 区域独立且相邻关系可计算 | B04 live authenticated direct-member topology with logical horizontal adjacency; agreed physical layout and consensus pending |
 | 023 | 区域边界与入口 | P | 跨区位置映射稳定 | Bounded local coordinate-to-observation mapping and stable logical boundaries; ecological entry mapping and migration still disabled |
-| 024 | 深度及生态位映射 | O | 不把生物迁入不适生境 | Not implemented in this shared-ocean scope |
+| 024 | 深度及生态位映射 | P | 不把生物迁入不适生境 | B07 actual habitat readiness/surface and existing modeled whale/orca thermal eligibility; cross-biome depth/eco-niche mapping pending |
 | 025 | 容量与生物密度预算 | P | 按区域真实容量累计 | B04 committed projection declares release capacity and bounded sample limits; density and true regional allocation pending |
-| 026 | 资源池区域所有权 | O | 每个池只有一个权威记账者 | Not implemented in this shared-ocean scope |
-| 027 | 迁徙流量配额 | O | 远端拥塞自动限流 | Not implemented in this shared-ocean scope |
+| 026 | 资源池区域所有权 | P | 每个池只有一个权威记账者 | B07 separate source and destination rehearsal snapshot accounting, signed manifest before/after mass and escrow audit; live authoritative resource pool ownership pending |
+| 027 | 迁徙流量配额 | P | 远端拥塞自动限流 | B07 one unresolved transfer per rehearsal endpoint, 64 history records and 32 MiB staged snapshot budget; actual network congestion/admission and world capacity reservations pending |
 | 028 | 区域加入和删除 | P | 保留成员已有历史 | B04 fresh accepted peer frames add regions; expired/disconnected frames remove them without any world write; reconnect and durable migration acceptance pending |
 | 029 | 跨区可见范围查询 | P | 只发送相关状态 | B04 bounded committed sample exchange; viewport function exists but wire viewport filtering pending |
 | 030 | 拓扑变更回归 | P | 添加第三台不重置世界 | Permutation and third-region stability test fixtures; live two-/three-device regression not executed |
-| 031 | 所有权与位置分离模型 | P | UUID 在跨区时不变 | B05 render-owned independent visitor pool and stable peer/session/UUID interpolation keys; actual resident ownership transfer remains open |
-| 032 | 权威状态修订号 | P | 拒绝旧快照写入 | B05 render IPC per-session sequence and committed revision fences; journal intent binds source/target activation and revisions, no authoritative mutation |
-| 033 | 迁徙资格检查 | P | 生境、模式、负载及资源兼容 | B06 read-only committed snapshot migration preflight validates matching descriptors, natural mode, boundary, habitat/species, water, protected/dependent subject, reproduction, territory, destination identity and capacity; no atomic reservation or permission |
-| 034 | 迁徙开始/结束协议 | P | 幂等事件只提交一次 | B05 signed offline migration intent prepare/prepared/commit/abort evidence state machine; no transport or world apply |
-| 035 | 初始状态快照 | P | 版本、资源及生物状态完整 | B04 optional authenticated bounded full committed visitor samples (UUID/species/position) on heartbeat; full ecological state not transferred |
+| 031 | 所有权与位置分离模型 | P | UUID 在跨区时不变 | B07 isolated dual SQLite rehearsal removes source subject before destination receives signed export, UUID preserved; live authoritative engine ownership and rollback fence pending |
+| 032 | 权威状态修订号 | P | 拒绝旧快照写入 | B07 before/after exact head digest plus signed activation/revision intent; real running engine revision/apply fencing pending |
+| 033 | 迁徙资格检查 | P | 生境、模式、负载及资源兼容 | B07 adds recognized structural mass indices, species thermal limits, surface-access gate and same descriptor restrictions; actual cross-biome policy and atomic reservation pending |
+| 034 | 迁徙开始/结束协议 | P | 幂等事件只提交一次 | B07 isolated durable prepare, debit/export, credit/import and settle receipts; actual network transaction transport and authoritative world apply pending |
+| 035 | 初始状态快照 | P | 版本、资源及生物状态完整 | B07 validated private snapshot copies preserve individual UUID/age/genome/health and reserve mass, signed before/after manifest; live transport/state transfer and privacy policy pending |
 | 036 | 增量同步及序列号 | P | 乱序重复可处理 | B04 sequenced heartbeat full replacement sample, stale/conflicting snapshot rejection; delta protocol pending |
 | 037 | 远端副本插值 | I | 低频同步平滑显示 | B05 independent render-only bounded 750ms interpolation, no extrapolation and large displacement snap; Godot regression authored, execution pending |
 | 038 | 离开边界与进入动画 | O | 屏幕之间自然衔接 | Not implemented in this shared-ocean scope |
-| 039 | 迁徙撤销及超时 | P | 无重复实体及卡死 | B06 known-intent signed decision reconciliation preserves abort/commit conflict fences; real migration timeout/rollback pending |
+| 039 | 迁徙撤销及超时 | P | 无重复实体及卡死 | B07 source-only abort before debit, signed abort replay and no timeout recreation; live rollback/return strategy pending |
 | 040 | 跨设备鱼群及追逐 | O | 保持权威状态和无伤害策略 | Not implemented in this shared-ocean scope |
-| 041 | 跨设备事件信封 | P | 事件 UUID、epoch、修订及签名 | B05 canonical hashed migration intent with source/target epoch/revision, subject and Ed25519 phase signatures; ecological event families and actual transport pending |
-| 042 | 持久化事务日志 | P | prepare/commit/abort 可重放 | B05 private SQLite FULL synchronous durable intent and decision journal; not atomically attached to ecological resource or population state |
-| 043 | 幂等处理与冲突检查 | P | 相同事件不重复执行 | B05 intent ID/digest conflicts, duplicate prepare/receipt/decision idempotence, subject reservation within journal only; actual ecological effect idempotence pending |
+| 041 | 跨设备事件信封 | P | 事件 UUID、epoch、修订及签名 | B07 domain-separated exported/imported proof phases plus signed intent payload manifest; broader ecological event families and actual transport pending |
+| 042 | 持久化事务日志 | P | prepare/commit/abort 可重放 | B07 separate rehearsal SQLite atomic snapshot+phase+receipt transactions; official WorldStore/engine integration pending |
+| 043 | 幂等处理与冲突检查 | P | 相同事件不重复执行 | B07 isolated idempotent debit/credit/settle, conflict and exact-head fences; live world effect idempotence pending |
 | 044 | 跨区投喂事务 | O | 资源扣减和食用记录一致 | Not implemented in this shared-ocean scope |
 | 045 | 跨区觅食与鱼群交互 | O | 避免重复竞争同一食物 | Not implemented in this shared-ocean scope |
 | 046 | 跨区攻防资格 | O | 可信域和模式双重检查 | Not implemented in this shared-ocean scope |
 | 047 | 跨区捕食死亡事务 | O | 死亡唯一且不得复活 | Not implemented in this shared-ocean scope |
 | 048 | 领地与追逐交互 | O | 权限及区域规则正确 | Not implemented in this shared-ocean scope |
 | 049 | 跨区健康事件 | O | 状态影响有界且可审计 | Not implemented in this shared-ocean scope |
-| 050 | 事务故障注入 | P | 丢 ACK、断电、乱序均可恢复 | B05 regression fixtures for lost decision ACK, reopen, duplicate, abort and SQLite rollback; tests not run, no actual fault-injected devices |
+| 050 | 事务故障注入 | P | 丢 ACK、断电、乱序均可恢复 | B07 real snapshot fixture tests authored for injected SQLite failure after head mutation, disconnected database reopen and duplicate credit; no test execution |
 | 051 | 繁殖兼容性检查 | O | 物种及策略匹配 | Not implemented in this shared-ocean scope |
 | 052 | 后代归属规则 | O | 稳定可重放且无重复出生 | Not implemented in this shared-ocean scope |
 | 053 | 亲代及血统引用 | O | 跨设备 UUID 保持 | Not implemented in this shared-ocean scope |
 | 054 | 跨区出生事务 | O | 唯一出生和资源成本 | Not implemented in this shared-ocean scope |
-| 055 | 营养与食物资源转移 | O | 双端账本只记一次 | Not implemented in this shared-ocean scope |
-| 056 | 排泄物及碎屑迁移 | O | 保留物质种类与质量 | Not implemented in this shared-ocean scope |
+| 055 | 营养与食物资源转移 | P | 双端账本只记一次 | B07 copied snapshot digest reserve and gut mass transfer with matching external flux, not live cross-region food stock transfer |
+| 056 | 排泄物及碎屑迁移 | P | 保留物质种类与质量 | B07 gut waste accompanies migrated individual in rehearsal; independent excreta/detritus transport pending |
 | 057 | 洋流跨边界传输 | O | 通量按正式模型积分 | Not implemented in this shared-ocean scope |
-| 058 | 在途资源与事务隔离 | O | 断网不双重计入 | Not implemented in this shared-ocean scope |
-| 059 | 五池/六池兼容门禁 | P | 未验收模型不得切换 | B06 preflight requires identical descriptors and recognized five-pool parallel calibration model; actual ecological transfer and six-pool acceptance pending |
-| 060 | 多区域守恒测试 | O | 含迁徙、繁殖、死亡和拆分 | Not implemented in this shared-ocean scope |
+| 058 | 在途资源与事务隔离 | P | 断网不双重计入 | B07 durable source debit/target credit on isolated lab heads and audit of held digest/gut/body mass while in transit; actual engine/resource isolation pending |
+| 059 | 五池/六池兼容门禁 | P | 未验收模型不得切换 | B07 preflight requires recognized parallel calibration and structural mass index; no switch to six-pool or live ecological transfer |
+| 060 | 多区域守恒测试 | P | 含迁徙、繁殖、死亡和拆分 | B07 audit_pair checks one subject across live copies plus in-transit, three reserve/body mass totals, and authored fault/recovery tests; all-pool migration/birth/death/partition and actual execution pending |
 | 061 | 网络故障检测 | P | 单调时钟宽限与停止新事务 | B06 supervisor stops optional worker on world/renderer/pressure/heartbeat mismatch; production network fault acceptance and transaction freeze pending |
 | 062 | 主动退出流程 | P | 结清或隔离在途事务 | B06 optional worker group stopped and mailbox removed before live handover or shutdown; settlement of ecological transactions pending |
 | 063 | 异常分区拆分流程 | P | 恢复独立非受影响模拟 | B06 independent local simulation retained during optional observation worker stop/pressure/transition; actual merged ecology partition and restoration pending |
-| 064 | 原属生物回归策略 | O | 不生成复制实体 | Not implemented in this shared-ocean scope |
+| 064 | 原属生物回归策略 | P | 不生成复制实体 | B07 rehearsal no timeout recreation after durable source debit and idempotent destination credit; actual return migration and live partition behavior pending |
 | 065 | 远端副本清理 | I | 过期副本不能触发事件 | B05 dedicated render owner VisitorCapacity pool, remaining authenticated TTL reduced by publication age, suppression and expired/absent frame removal, no ecological access; actual Godot/LAN validation pending |
-| 066 | 未决事务恢复 | P | 保留证据直到安全判定 | B06 atomic known-intent signed evidence reconciliation after lost receipt, no inferred decision or applied transfer; network and authoritative recovery pending |
-| 067 | 快照与日志对账 | P | 旧数据不覆盖新提交 | B06 canonical evidence export and monotonic phase reconciliation plus committed snapshot eligibility preview; world/log reconciliation pending |
+| 066 | 未决事务恢复 | P | 保留证据直到安全判定 | B07 durable source export and destination import receipt recovery in independent SQLite copies, source settlement; actual network and authoritative recovery pending |
+| 067 | 快照与日志对账 | P | 旧数据不覆盖新提交 | B07 exact two-lab-head digests, signed evidence, phase and mass reconciliation; live snapshot/transaction log reconciliation pending |
 | 068 | 重连 epoch 及修订验证 | P | 拒绝过期权限 | B05 renderer epoch/session/sequence/revision fences and transaction scope checks; distributed authority fencing pending |
-| 069 | 进程崩溃与断电恢复 | P | 持久化边界经故障注入 | B06 signed reconciliation and supervisor restart regression candidates; actual fault injection/power loss and world atomicity pending |
-| 070 | 存档迁移与审计工具 | P | 分离后生命历史可追踪 | B06 authenticated known-intent evidence export and recovery inspection; audit CLI and authoritative life history pending |
+| 069 | 进程崩溃与断电恢复 | P | 持久化边界经故障注入 | B07 SQLite FULL synchronous atomic lab debit/credit and injected rollback/reopen tests authored; actual execution and physical power-loss/world atomicity pending |
+| 070 | 存档迁移与审计工具 | P | 分离后生命历史可追踪 | B07 audit_pair offline exact-head and signed migration receipt audit; authoritative lifetime history and operator CLI pending |
 | 071 | 屏幕物理拓扑模型 | O | 支持上下左右排列 | Not implemented in this shared-ocean scope |
 | 072 | 屏幕尺寸与边框参数 | O | 物理像素比例校正 | Not implemented in this shared-ocean scope |
 | 073 | 世界到屏幕映射 | O | 相邻边界对应一致 | Not implemented in this shared-ocean scope |
@@ -116,3 +116,5 @@ Batch 04: 9 I, 31 P, 60 O, 0 V; weighted 24.5%, groups 75/60/40/20/0/0/20/0/30/0
 Batch 05: 11 I, 40 P, 49 O, 0 V; weighted 31%, groups 75/60/40/40/20/0/45/0/30/0. Authenticated remaining lease and sequence IPC (2b01878), render-owned independent visitor adapter (f91afa9), optional symbolic remote panel Shift+F6 (5cd8340), signed offline migration intent/decision SQLite journal (ce16584, 59e5840), regression candidates (7e9e7bb, 8df04ef), runbook (7032503). 750ms interpolation, 320 logical pixel snap, max32 projections, max5s authenticated projection lifetime; provisional display parameters, not measured performance. Journal bounded 32 unresolved and 4096 total, signed decisions are never actual applied ownership or world reservations; all entries applied=false, no production transaction endpoint, no ecology writes, no new iOS commits, no OTA. No successful test execution in session, Godot unavailable in local environment, physical and hosted verification pending. Next: actual regression execution, supervisor-managed observation lifecycle, authoritative cross-device migration transaction integration with world snapshots and resource reservations; do not equate signed commit intent with applied migration.
 
 Batch 06: 13 I, 41 P, 46 O, 0 V; weighted 33.5%, groups 85/60/40/45/20/5/50/0/30/0. Opt-in supervisor observation lifecycle and disabled-mode mailbox fix (a9244c9, b37fea4, bc65e2b), signed known-intent evidence reconciliation (ad8ceb6), conservative read-only eligibility preview (6d83d1d), regression candidates (b65b06a, 8c7f877), runbook (8ddf125). No real migration permission, distributed write authority, resource mutation or default-on release. No Python/Godot/Xcode suite executed or physical verification, no OTA. Separately fixed iOS body-type filter translations across all 45 canonical shapes in en/zh-Hans/zh-Hant (0e8f845, 753a08d, c849447, 6d0e965, e62bdbd); coverage checked against protocol shape enum, not a SHARED progress credit. Next: execute regression, implement real distributed ownership and resource reservation transaction with fail-closed recovery, physical two-device validation.
+
+Batch 07: 13 I, 49 P, 38 O, 0 V; weighted 37.5%, groups 85/60/55/45/20/25/55/0/30/0. Reused existing offline pure snapshot transform (8aff100), stricter habitat/thermal/structural gate (c8a2520), bound conservation plan (9a4f4dd, 6021844, 4dbb061), exported/imported signature phases (f56e9a5), isolated dual-DB durable debit/credit rehearsal (7a15469, a0b7166, ec6c9d5, 5083aa6), fault/recovery test fixtures (2744efa, c88786e), runbook (86d6bd4). One unresolved rehearsal transfer per endpoint, 64 records/32 MiB staged data; conservative three-species model, exact descriptor and natural mode. No production WorldStore or transport integration, no actual authoritative migration, no cross-device attack/birth/death or resource stock writer, no iOS changes, no OTA. Prior B06 push workflow lookup returned no runs; no successful test execution or physical acceptance obtained. The isolated lab is not the actual distributed ecology and must not be deployed as a production service. Next: execute new and existing migration regressions, design official per-world reserve/freeze and non-rollbackable export/import fences with actual trusted transport; then integrate and measure on two devices.
