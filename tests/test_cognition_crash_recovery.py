@@ -82,6 +82,17 @@ class CognitionCrashRecovery(unittest.TestCase):
                     self.assertEqual(line, "BEFORE_COMMIT")
                 else:
                     self.assertEqual(line, "AFTER_COMMIT:"+str(head+1))
+                # An independent read-only connection must see exactly the
+                # last committed head while the child is blocked.
+                observer = WorldStore(root, readonly=True)
+                try:
+                    observed = observer.load()
+                    visible_head = head if phase == "before" else head+1
+                    self.assertEqual(observed["snapshotId"], visible_head)
+                    self.assertEqual(observed["headSnapshotId"], visible_head)
+                    self.assertEqual(observed["data"], fixture(RETAIN-1) if phase == "before" else data)
+                finally:
+                    observer.close()
                 child.kill()  # SIGKILL: no cleanup, close or rollback in child
                 self.assertEqual(child.wait(timeout=10), -signal.SIGKILL)
             finally:
@@ -102,14 +113,19 @@ class CognitionCrashRecovery(unittest.TestCase):
             self.assertEqual(hashlib.sha256(raw).hexdigest(), digest)
             self.assertEqual(snapshot_delta.verify(store.db, head), raw)
             self.assertEqual(store.db.execute("SELECT value FROM metadata WHERE key='last_snapshot'").fetchone()[0], str(head))
-            self.assertEqual(store.db.execute("SELECT COUNT(*) FROM snapshots").fetchone()[0], RETAIN)
+            retained = [row[0] for row in store.db.execute("SELECT id FROM snapshots ORDER BY id")]
+            self.assertEqual(retained, list(range(head-RETAIN+1, head+1)))
+            self.assertEqual(store.db.execute("SELECT COUNT(*) FROM snapshot_deltas WHERE target_id NOT IN (SELECT id FROM snapshots) OR base_id NOT IN (SELECT id FROM snapshots)").fetchone()[0], 0)
         finally:
             store.close()
 
     def test_kill_before_and_after_commit(self):
         from unittest.mock import patch
         for phase in ("before", "after"):
-            with self.subTest(phase=phase), tempfile.TemporaryDirectory(prefix="neon-cognition-crash-") as tmp:
+            # A caller may select a test filesystem; always make a fresh
+            # child directory and never use an existing world as the target.
+            parent = os.getenv("NEONOCEAN_COGNITION_CRASH_TEST_PARENT") or None
+            with self.subTest(phase=phase), tempfile.TemporaryDirectory(prefix="neon-cognition-crash-", dir=parent) as tmp:
                 root = Path(tmp)
                 # Fill the retention ring first: interrupted prune, delta
                 # append and last_snapshot metadata must be atomic as well.
