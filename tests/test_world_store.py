@@ -42,6 +42,27 @@ class WorldTests(unittest.TestCase):
         self.store.save(old)
         self.assertEqual(self.store.load()["data"]["cognition"],old["cognition"])
 
+    def test_orca_technique_exact_wire_and_wrong_owner(self):
+        import copy, struct
+        data=sample()
+        data["world"]["creatures"][0]["spec"]["id"]="orca"
+        f64=lambda x: struct.pack("<d",x).hex()
+        row={"kind":"orca_mammal_intercept","region":4,"at":f64(0.0),"tick":"0","count":3,"strength":f64(0.43210987654321)}
+        data["cognition"]={"version":2,"clock":f64(0.0),"rows":{UID:{"orca_mammal_intercept:4":row}}}
+        head=self.store.save(data)
+        self.assertEqual(self.store.load()["data"]["cognition"],data["cognition"])
+        bad=copy.deepcopy(data)
+        bad["world"]["creatures"][0]["spec"]["id"]="dolphin"
+        with self.assertRaisesRegex(ValueError,"cognition technique owner"):
+            self.store.save(bad,expected_head=head)
+        bad=copy.deepcopy(data)
+        bad["cognition"]["rows"][UID]["orca_unknown_intercept:4"]=bad["cognition"]["rows"][UID].pop("orca_mammal_intercept:4")
+        bad["cognition"]["rows"][UID]["orca_unknown_intercept:4"]["kind"]="orca_unknown_intercept"
+        with self.assertRaisesRegex(ValueError,"cognition record identity"):
+            self.store.save(bad,expected_head=head)
+        self.assertEqual(self.store.load()["snapshotId"],head)
+        self.assertEqual(self.store.load()["data"]["cognition"],data["cognition"])
+
     def test_durable_orca_population_label(self):
         import copy
         data=sample()
