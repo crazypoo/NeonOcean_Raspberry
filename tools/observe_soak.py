@@ -12,8 +12,8 @@ def number(x,lo=0):
 def evaluate(samples, *, minimum_seconds=1800, min_fps=20, max_temp=80, max_memory_growth=64*1024*1024):
     failures=[]
     if len(samples)<2: return {"pass":False,"failures":["insufficient samples"]}
-    keys=("timestamp","fps","memoryBytes","temperatureTenths","thermalLevel","memoryLevel","saveErrors","completedSimSteps","droppedSimSeconds")
-    budgets=("readbackAttempts","readbackRejected","readbackMaxUs","browserReads","browserMaxUs","timelineItems","thumbnailPixels")
+    keys=("timestamp","fps","memoryBytes","rssBytes","temperatureTenths","thermalLevel","memoryLevel","saveErrors","completedSimSteps","droppedSimSeconds")
+    budgets=("readbackAttempts","readbackRejected","readbackMaxUs","savedStills","browserReads","browserReady","browserMaxUs","timelineItems","thumbnailPixels")
     for s in samples:
         b=s.get("observation",{}).get("budget",{})
         if any(not number(s.get(k)) for k in keys) or any(not number(b.get(k)) for k in budgets):
@@ -34,17 +34,25 @@ def evaluate(samples, *, minimum_seconds=1800, min_fps=20, max_temp=80, max_memo
     if any(s["temperatureTenths"]<=0 or s["temperatureTenths"]>max_temp*10 or s["thermalLevel"]>0 or s["memoryLevel"]>0 for s in samples):
         failures.append("thermal/memory pressure or unavailable temperature")
     growth=max(s["memoryBytes"] for s in samples)-start["memoryBytes"]
-    if growth>max_memory_growth: failures.append("memory growth")
+    rss_growth=max(s["rssBytes"] for s in samples)-start["rssBytes"]
+    if max(growth,rss_growth)>max_memory_growth: failures.append("memory growth")
     if end["droppedSimSeconds"]-start["droppedSimSeconds"]>duration*.01: failures.append("simulation time lost")
     bb=[s["observation"]["budget"] for s in samples]
     for a,b in zip(bb,bb[1:]):
-        if any(b[k]<a[k] for k in ("readbackAttempts","readbackRejected","readbackMaxUs","browserReads","browserMaxUs")):
+        if any(b[k]<a[k] for k in ("readbackAttempts","readbackRejected","readbackMaxUs","savedStills","browserReads","browserReady","browserMaxUs")):
             failures.append("counter regression");break
-    if bb[-1]["readbackAttempts"]-bb[0]["readbackAttempts"]<3 or bb[-1]["browserReads"]-bb[0]["browserReads"]<3:
+    if bb[-1]["savedStills"]-bb[0]["savedStills"]<3 or bb[-1]["browserReady"]-bb[0]["browserReady"]<3:
         failures.append("insufficient real capture/browser activity")
     if any(b["readbackMaxUs"]>100000 or b["browserMaxUs"]>5500000 or b["timelineItems"]>32 or b["thumbnailPixels"]>192*108 or (b["stillWorker"] and b["browserWorker"]) for b in bb):
         failures.append("observation resource bounds")
-    return {"pass":not failures,"durationSeconds":duration,"samples":len(samples),"p05Fps":p05,"memoryGrowthBytes":growth,"maxTemperatureC":max(s["temperatureTenths"] for s in samples)/10,"failures":failures}
+    return {"pass":not failures,"durationSeconds":duration,"samples":len(samples),"p05Fps":p05,"memoryGrowthBytes":growth,"rssGrowthBytes":rss_growth,"maxTemperatureC":max(s["temperatureTenths"] for s in samples)/10,"failures":failures}
+
+def renderer_rss(pid):
+    if type(pid) is not int or pid<=0: raise ValueError("invalid renderer PID")
+    for line in (Path("/proc")/str(pid)/"status").read_text().splitlines():
+        if line.startswith("VmRSS:"):
+            return int(line.split()[1])*1024
+    raise ValueError("renderer RSS unavailable")
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -64,6 +72,7 @@ def main():
                 value=json.loads(args.health.read_text())
                 stamp=value.get("timestamp")
                 if number(stamp) and abs(time.time()-stamp)<=10 and (not samples or stamp>samples[-1]["timestamp"]):
+                    value["rssBytes"]=renderer_rss(value.get("enginePid"))
                     samples.append(value)
         except (OSError,ValueError,AttributeError): pass
         time.sleep(2)
