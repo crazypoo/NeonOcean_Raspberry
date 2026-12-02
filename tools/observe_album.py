@@ -72,6 +72,41 @@ def delete(root,uid):
         (path/name).unlink()
     path.rmdir()
 
+def cleanup_staging(root, *, apply=False, now=None):
+    """Inspect abandoned staging only; caller must stop the renderer before apply.
+
+    Never evict published entries. Unknown children and symlinks fail closed.
+    A full day of inactivity protects against ordinary interrupted writes.
+    """
+    import stat
+    import time
+    cutoff=(time.time() if now is None else now)-86400
+    cleaned=[]
+    for path in sorted(root_path(root).iterdir()):
+        if not path.name.startswith("pending-") or not ID.fullmatch(path.name[8:]):
+            continue
+        try:
+            info=path.lstat()
+            if not stat.S_ISDIR(info.st_mode) or info.st_mtime>cutoff:
+                continue
+            children=list(path.iterdir())
+            if any(p.name not in FILES for p in children):
+                continue
+            states=[p.lstat() for p in children]
+            if any(not stat.S_ISREG(s.st_mode) or s.st_nlink!=1 or s.st_mtime>cutoff for s in states):
+                continue
+            if apply:
+                # Offline maintenance only; do not run against a live writer.
+                if path.lstat()!=info or any(p.lstat()!=s for p,s in zip(children,states)):
+                    continue
+                for p in children:
+                    p.unlink()
+                path.rmdir()
+            cleaned.append(path.name)
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+    return cleaned
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--root",type=Path,default=DEFAULT)
@@ -79,10 +114,14 @@ def main():
     sub.add_parser("list")
     e=sub.add_parser("export");e.add_argument("id");e.add_argument("destination",type=Path)
     d=sub.add_parser("delete");d.add_argument("id");d.add_argument("--confirm",action="store_true",required=True)
+    c=sub.add_parser("cleanup-staging",help="Preview old interrupted captures; stop the renderer before applying")
+    c.add_argument("--apply-offline",action="store_true",help="Confirm renderer stopped; remove eligible staging directories")
     args=p.parse_args()
     try:
         if args.action=="list": print(json.dumps(listing(args.root),ensure_ascii=False,indent=2))
         elif args.action=="export": export(args.root,args.id,args.destination)
+        elif args.action=="cleanup-staging":
+            print(json.dumps({"applied":args.apply_offline,"staging":cleanup_staging(args.root,apply=args.apply_offline)},indent=2))
         else: delete(args.root,args.id)
     except (ValueError,OSError) as exc:
         p.exit(1,str(exc)+"\n")
