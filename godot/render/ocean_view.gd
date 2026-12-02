@@ -95,6 +95,10 @@ var current_tick_positions: Dictionary={}
 var visual_positions: Dictionary={}
 var interpolate_motion:=true
 const Observation=preload("res://render/observation_window.gd")
+const SharedObservation=preload("res://render/shared_observation.gd")
+var shared_observation=SharedObservation.new()
+var shared_panel_enabled:bool=false
+var shared_panel_rect:=Rect2()
 const DisplayContract=preload("res://render/display_contract.gd")
 const RenderLOD=preload("res://render/scale_render_lod.gd")
 var observation=Observation.new()
@@ -257,6 +261,8 @@ func _process(delta: float) -> void:
 		scope_refresh_at=frame_now+500000
 		scope_cache=foreground_scope()
 	if poll_live_switch():
+		shared_observation.clear()
+		shared_panel_rect=Rect2()
 		queue_redraw()
 		return
 	pairing_timer+=delta
@@ -276,6 +282,7 @@ func _process(delta: float) -> void:
 		poll_render_suspend()
 		poll_observation_control()
 		poll_observe_access()
+		poll_shared_observation()
 	thermal_cache_counter=(thermal_cache_counter+1)%4
 	if not render_suspended and cached_renderer and not creature_cache.failed and (thermal_level<2 or thermal_cache_counter==0):
 		creature_cache.build_one()
@@ -617,6 +624,51 @@ func read_small_json(path: String) -> Dictionary:
 	var data=JSON.parse_string(file.get_as_text())
 	file.close()
 	return data if data is Dictionary else {}
+
+func shared_panel_safe() -> bool:
+	return shared_panel_enabled and live_capture_safe() and not observation.child_filter and not observe_map_open and not debug_visible and not observation_album.pending and observation_album.worker==null and live_capture.lease_id.is_empty() and not live_capture.pending and live_capture.worker==null and not scope_cache.is_empty()
+
+func poll_shared_observation() -> void:
+	if not shared_panel_safe() or runtime_dir.is_empty():
+		shared_observation.hide()
+		shared_panel_rect=Rect2()
+		return
+	if foreground_scope()!=scope_cache:
+		shared_observation.clear()
+		shared_panel_rect=Rect2()
+		return
+	shared_observation.read(runtime_dir.path_join("shared-observation-v1.json"),scope_cache,Time.get_unix_time_from_system(),Time.get_ticks_msec())
+
+func draw_shared_observation(font:Font) -> void:
+	shared_panel_rect=Rect2()
+	if not shared_panel_safe() or not ObservationAlbum.scope_matches(shared_observation.scope,scope_cache):
+		return
+	var rows:Array[Dictionary]=shared_observation.projections(Time.get_ticks_msec())
+	if rows.is_empty():
+		return
+	var peers:Array[String]=[]
+	for row in rows:
+		if not peers.has(row.peer):
+			peers.append(row.peer)
+	peers.sort()
+	var safe:Rect2=DisplayContract.safe_canvas(Vector2(get_window().size),presentation_orientation)
+	var panel:=Rect2(safe.position+Vector2(0,12),Vector2(minf(430.0,safe.size.x*0.43),minf(220.0,safe.size.y*0.34)))
+	shared_panel_rect=panel
+	draw_rect(panel,Color("#0d2d40ee"))
+	hud_text(font,"Remote observation | "+str(rows.size()),Rect2(panel.position,Vector2(panel.size.x,42)),28,Color.WHITE)
+	var content:=Rect2(panel.position+Vector2(8,46),panel.size-Vector2(16,54))
+	var w:float=content.size.x/float(peers.size())
+	for i in range(peers.size()):
+		var region:=Rect2(content.position+Vector2(w*i,0),Vector2(w,content.size.y))
+		draw_rect(region.grow(-2),Color("#164c64"))
+		for row in rows:
+			if row.peer!=peers[i]:
+				continue
+			var p:Vector2=region.position+Vector2(5,5)+Vector2(row.position.x/1280.0,row.position.y/720.0)*(region.size-Vector2(10,10))
+			# Clearly symbolic remote visitor, never an ecological resident.
+			draw_circle(p,5.0,Color("#a2e8ff"))
+			draw_line(p-Vector2(10,4),p-Vector2(4,0),Color("#a2e8ff"),2.0)
+			draw_line(p-Vector2(10,-4),p-Vector2(4,0),Color("#a2e8ff"),2.0)
 
 func poll_observation_control() -> void:
 	var root:String=OS.get_environment("NEONOCEAN_GRAPHICS_ROOT")
@@ -1167,6 +1219,7 @@ func _exit_tree() -> void:
 		RenderingServer.render_loop_enabled=previous_render_loop
 	live_capture.dispose()
 	observation_album.dispose()
+	shared_observation.clear()
 	if album_browser_worker!=null:
 		album_browser_worker.wait_to_finish()
 		album_browser_worker=null
@@ -1280,6 +1333,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Keep existing debug shortcuts: modified keys are presentation only.
 		if event.shift_pressed:
 			match event.keycode:
+				KEY_F6:
+					shared_panel_enabled=not shared_panel_enabled
+					if not shared_panel_enabled:
+						shared_observation.hide()
+						shared_panel_rect=Rect2()
+					queue_redraw()
+					return
 				KEY_F8:
 					if observe_controls_visible():
 						toggle_album_browser()
@@ -1321,6 +1381,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	# The project already emulates mouse from touch. Consume the one
 	# left-button event before simulation synchronization or feeding.
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+		if shared_panel_safe() and shared_panel_rect.has_point(get_global_transform_with_canvas().affine_inverse()*event.position):
+			get_viewport().set_input_as_handled()
+			return
 		if observe_touch(get_global_transform_with_canvas().affine_inverse()*event.position):
 			get_viewport().set_input_as_handled()
 			return
@@ -1652,6 +1715,7 @@ func _draw() -> void:
 		var panel:=Rect2(safe.position+Vector2(0,safe.size.y*0.32),Vector2(safe.size.x,safe.size.y*0.32))
 		draw_rect(panel,Color("#102331"))
 		hud_text(setup_font,hint,panel,40,Color("#b5e8f5"))
+	draw_shared_observation(font)
 	draw_observe_controls(font)
 	draw_pairing()
 	album_public_drawn=not album_browser_open and not album_draw_private and not pairing.get("open",false) and not pairing.get("resetPending",false)
