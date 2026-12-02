@@ -62,6 +62,25 @@ class SharedWorldFenceTests(unittest.TestCase):
             self.assertEqual(other.load()["snapshotId"],old)
             with self.assertRaisesRegex(ValueError,"reservation active"): self.store.restore(backup)
         finally: other.close()
+    def test_software_trial_and_rollback_do_not_replace_reserved_world(self):
+        from deployment import software_release as release
+        release_root=self.root/"release"
+        release_root.mkdir()
+        roots={"legacy":self.master}
+        records=release.backup_world_set(release_root,roots)
+        self.reserve()
+        before=self.store.load()
+        with self.assertRaisesRegex(ValueError,"reservation active"):
+            release.backup_world_set(release_root,roots)
+        with self.assertRaisesRegex(ValueError,"reservation active"):
+            release.restore_world_set(release_root,roots,records)
+        with self.assertRaisesRegex(ValueError,"reservation active"):
+            release.restore_world(self.master,release_root/"trial-worlds"/"legacy.sqlite3",True)
+        self.assertEqual(self.store.load(),before)
+        self.assertIsNotNone(fence.read(self.store.db))
+        self.assertTrue(fence.cancel_active(self.master,self.body["id"]))
+        self.assertIsNone(fence.read(self.store.db))
+
     def test_supervisor_and_engine_lock_admission(self):
         for name in ("supervisor.lock","engine.lock"):
             with (self.master/name).open("a") as lock:
