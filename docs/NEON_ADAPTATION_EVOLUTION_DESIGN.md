@@ -17,3 +17,7 @@ Actual Batch 22 terminal funded birth passed individually on all three backends,
 ## Batch 24
 
 Exact derived variance restore remains red on Batch 23; per-row optional binary64 snapshot projection is now added (no live owner duplication, legacy decimal supported). New report reads native graph checkpoint after authority fence, but actual native numerical genotype ownership remains incomplete. Selection differentials are explicitly observational and separated from causal selection and neutral drift. Second-generation controlled fixture uses real parent eligibility/reservation, funded birth and conservation, not full maturation/gestation. New execution pending. No physical hardware certification or independent scientific review.
+
+## Batch 25
+
+A detached neutral game control is available for bounded on-demand experiments. It samples both parents uniformly with replacement, uses the existing game-trait interpolation, and disables mutation, selection and migration. Its explicitly seeded local RNG never consumes the Life RNG. The cohort size is fixed; interpolation can itself reduce variance, so this is not a population-genetics allele model or an effective population size estimate. Focused tests are authored but not yet executed. The preceding batch's exact cohort restore and controlled birth/death/two-generation gates passed on both Native architectures; reference focused step passed. Full lifecycle/region acceptance, causal selection and independent scientific/physical hardware review remain open.

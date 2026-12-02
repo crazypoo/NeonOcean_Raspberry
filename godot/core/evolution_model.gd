@@ -314,3 +314,29 @@ static func selection_observation(creatures:Array,lineage:Dictionary) -> Diction
 			delta[trait_key]={"livingMinusDead":float(alive)-float(dead) if alive!=null and dead!=null else null,"recordedParentsMinusCohort":float(parent)-float(total) if parent!=null and total!=null else null}
 		result[key]={"samples":sample,"differences":delta}
 	return {"version":VERSION,"evidence":EVIDENCE,"scope":"retained_observational_cohorts","groups":result,"causalSelectionMeasured":false,"neutralDriftMeasured":false}
+
+# Detached finite-population null experiment. Uniform parental sampling with
+# replacement, existing quantitative inheritance, mutation disabled, no fitness,
+# mortality or migration. The interpolation model itself can reduce variance:
+# this is a gameplay null baseline, not an allele-based drift or Ne estimator.
+# Never consumes Life RNG, mutates residents, or runs from the ecology tick.
+static func neutral_drift_control(founders:Array,generations:int,seed:int) -> Dictionary:
+	var n:int=founders.size()
+	if n<2 or n>256 or generations<0 or generations>32:
+		return {"accepted":false,"reason":"bounds"}
+	for genome in founders:
+		if not valid_genome(genome):
+			return {"accepted":false,"reason":"invalid_genome"}
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=seed
+	var current:Array=founders.duplicate(true)
+	var history:Array=[distribution(current)]
+	for generation in range(1,generations+1):
+		var offspring:Array=[]
+		for i in range(n):
+			var a:Dictionary=current[rng.randi_range(0,n-1)]
+			var b:Dictionary=current[rng.randi_range(0,n-1)]
+			offspring.append(inherit(a,b,{},rng,true,0.0))
+		current=offspring
+		history.append(distribution(current))
+	return {"accepted":true,"version":VERSION,"evidence":EVIDENCE,"scope":"detached_uniform_parent_game_null","populationSize":n,"generations":generations,"history":history,"mutationEnabled":false,"selectionEnabled":false,"migrationEnabled":false,"effectivePopulationSizeMeasured":false,"causalSelectionMeasured":false}

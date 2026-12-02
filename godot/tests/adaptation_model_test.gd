@@ -1317,6 +1317,22 @@ func evolution_distribution_case() -> void:
 	var stats:Dictionary=g.distribution([a,b,{"speed":NAN}])
 	check(stats.count==2 and stats.excluded==1 and is_equal_approx(float(stats.traits.speed.mean),1.0) and is_equal_approx(float(stats.traits.speed.variance),0.04),"actual bounded trait distribution")
 	check(g.distribution([]).traits.speed.mean==null,"empty distribution not fabricated")
+	var founders:Array=[a,b]
+	var untouched:Array=founders.duplicate(true)
+	var neutral:Dictionary=g.neutral_drift_control(founders,4,12345)
+	check(neutral.accepted and neutral.history.size()==5 and neutral.history[0]==g.distribution(founders),"neutral control includes opening population")
+	check(neutral==g.neutral_drift_control(founders,4,12345) and founders==untouched,"neutral control exact seed replay and detached founders")
+	check(not neutral.selectionEnabled and not neutral.mutationEnabled and not neutral.migrationEnabled and not neutral.effectivePopulationSizeMeasured,"neutral control excludes selection mutation migration and Ne claims")
+	for generation in neutral.history:
+		check(generation.count==2 and generation.excluded==0,"neutral control constant valid population")
+		for trait_key in g.KEYS:
+			check(float(generation.traits[trait_key].mean)>=float(g.TRAIT_BOUNDS[trait_key][0]) and float(generation.traits[trait_key].mean)<=float(g.TRAIT_BOUNDS[trait_key][1]),"neutral control bounded traits")
+	var fixed:Dictionary=g.neutral_drift_control([a,a],3,7)
+	for generation in fixed.history:
+		check(is_zero_approx(float(generation.traits.speed.variance)) and is_equal_approx(float(generation.traits.speed.mean),0.8),"identical founders stay identical without mutation")
+	check(not g.neutral_drift_control([a],2,1).accepted and not g.neutral_drift_control([a,b],33,1).accepted and not g.neutral_drift_control([a,{"speed":NAN}],2,1).accepted,"neutral control rejects invalid and excessive input")
+	print("ADAPTATION_NEUTRAL_CONTROL "+JSON.stringify({"population":neutral.populationSize,"generations":neutral.generations,"scope":neutral.scope,"causalSelectionMeasured":false}))
+
 	var row:Dictionary={"genome":a.duplicate(true)}
 	g.capture_exact(row,"genome")
 	var decoded:Dictionary=JSON.parse_string(JSON.stringify(row))
