@@ -424,7 +424,7 @@ func finish_play(sim) -> void:
 # nearby offspring toward a recently successful feeding region. No food
 # is created and no learning is credited without actual feeding receipts.
 static func guidance_ready(parent:Dictionary,child:Dictionary) -> bool:
-	return not child.is_empty() and bool(Profiles.for_spec(parent.spec).parentDemonstration) and parent.get("stage","") in ["adult","elder"] and child.get("stage","")=="juvenile" and child.spec.id==parent.spec.id and child.get("parents",[]).has(parent.uuid) and float(parent.get("personality",{}).get("parental_care",0.0))>=0.5 and float(parent.get("energy",0.0))>=75.0 and float(parent.get("health",0.0))>=85.0 and float(parent.get("stress",100.0))<=20.0 and float(child.get("health",0.0))>=75.0 and float(child.get("energy",0.0))>=50.0 and not bool(child.get("air_risk",false)) and not bool(child.get("environment_risk",false)) and child.get("action","") in ["cruise","follow"] and parent.pos.distance_to(child.pos)>=20.0 and parent.pos.distance_to(child.pos)<=90.0
+	return not child.is_empty() and bool(Profiles.for_spec(parent.spec).parentDemonstration) and parent.get("stage","") in ["adult","elder"] and child.get("stage","")=="juvenile" and child.spec.id==parent.spec.id and child.get("parents",[]).has(parent.uuid) and float(parent.get("personality",{}).get("parental_care",0.0))>=0.5 and float(parent.get("energy",0.0))>=75.0 and float(parent.get("health",0.0))>=85.0 and float(parent.get("stress",100.0))<=20.0 and not bool(parent.get("resting",false)) and not bool(parent.get("air_risk",false)) and not bool(parent.get("environment_risk",false)) and not bool(child.get("resting",false)) and float(child.get("stress",100.0))<=35.0 and float(child.get("health",0.0))>=75.0 and float(child.get("energy",0.0))>=50.0 and not bool(child.get("air_risk",false)) and not bool(child.get("environment_risk",false)) and child.get("action","") in ["cruise","follow"] and parent.pos.distance_to(child.pos)>=20.0 and parent.pos.distance_to(child.pos)<=90.0
 
 func guidance_candidate(sim,parent:Dictionary,band:Vector2,body:float,index:int,tick:int) -> Dictionary:
 	if parent.get("stage","") not in ["adult","elder"] or float(parent.get("personality",{}).get("parental_care",0.0))<0.5 or sim.creatures.is_empty():
@@ -446,7 +446,12 @@ func guidance_candidate(sim,parent:Dictionary,band:Vector2,body:float,index:int,
 		best_strength=strength_value
 	if best_region<0:
 		return {}
-	var point:Vector2=p+(Regions.bounds(best_region).get_center()-p).limit_length(36.0)
+	# Aim just inside the remembered cell, rather than diving toward its
+	# center regardless of the current depth. This still uses region-level
+	# memory only, not the location of unseen food.
+	var bounds:Rect2=Regions.bounds(best_region)
+	var entry:Vector2=Vector2(clampf(p.x,bounds.position.x+10.0,bounds.end.x-10.0),clampf(p.y,bounds.position.y+10.0,bounds.end.y-10.0))
+	var point:Vector2=p+(entry-p).limit_length(36.0)
 	if point.y<band.x or point.y>band.y or not Micro.reachable(sim.micro_runtime.layout,p,point,body):
 		return {}
 	for i in range(mini(MAX_PLAY_CHECKS,sim.creatures.size())):
@@ -454,7 +459,7 @@ func guidance_candidate(sim,parent:Dictionary,band:Vector2,body:float,index:int,
 			break
 		_social_remaining-=1
 		var child:Dictionary=sim.creatures[posmod(index+floori(float(tick)/30.0)+i,sim.creatures.size())]
-		if not guidance_ready(parent,child):
+		if not guidance_ready(parent,child) or sim.habitat_refuges.has(child.uuid) or sim.habitat_refuges.has(parent.uuid):
 			continue
 		var confidence:float=sim.micro_runtime.visual_confidence(sim,parent,child)
 		if confidence>=0.0:
@@ -485,12 +490,15 @@ func guide_follow_goal(sim,child:Dictionary) -> Dictionary:
 			continue
 		var body:float=sim.micro_runtime.radius(child)
 		var separation:float=maxf(24.0,body+sim.micro_runtime.radius(parent)+8.0)
-		var delta:Vector2=Vector2(parent.pos)-p
-		if delta.length()<=separation+2.0:
+		# Follow only the prior committed position; never chase a position
+		# changed earlier in the current resident iteration.
+		var committed:Vector2=receipt.position
+		var delta:Vector2=committed-p
+		if not committed.is_finite() or delta.length()<=separation+2.0 or delta.length()>90.0:
 			continue
 		var dest:Vector2=p+delta.normalized()*minf(18.0,delta.length()-separation)
 		var band:Vector2=sim.ecology.habitat.activity_band(child.spec)
-		if dest.y<band.x or dest.y>band.y or not Micro.reachable(sim.micro_runtime.layout,p,dest,body):
+		if dest.y<band.x or dest.y>band.y or dest.distance_to(parent.pos)<separation or not Micro.reachable(sim.micro_runtime.layout,p,dest,body):
 			continue
 		var field:Dictionary=sim.micro_runtime.field(sim,dest)
 		if field.is_empty() or float(field.get("oxygenIndex",0.0))<65.0 or strength(str(child.uuid),"danger",Regions.cell(dest),_clock)>0.1:
@@ -509,6 +517,9 @@ func publish_guide_motion(c:Dictionary,selected:Dictionary,opening:Vector2,closi
 		return
 	var uid:String=str(c.uuid)
 	if selected.kind=="parent_guide" and c.get("action","")=="cruise" and _guide_motion.size()<MAX_DECISIONS:
+		var plan:Dictionary=_plans.get(uid,{})
+		if plan.get("kind")!="parent_guide" or plan.get("position")!=dest or plan.get("peer")!=selected.peer or plan.get("foodRegion")!=selected.get("foodRegion") or float(plan.get("until",-1.0))<_clock:
+			return
 		var food_region:int=int(selected.get("foodRegion",-1))
 		if food_region>=0 and food_region<Regions.COLS*Regions.ROWS:
 			_guide_motion[uid]={"peer":str(selected.peer),"tick":_tick,"position":closing,"foodRegion":food_region}
@@ -530,6 +541,15 @@ static func decision_due(c:Dictionary,index:int,tick:int) -> bool:
 	if c.spec.get("shape","")=="octopus" and bool(Profiles.for_spec(c.spec).objectInspection):
 		return (index+tick)%30==1
 	return (index+tick)%30==0 or (tick%30==0 and play_ready(c))
+
+# Turning toward the destination must not cancel a guide solely because
+# the child is now behind the parent. A prior committed guide and the
+# child's own current perception can maintain the bounded local intent.
+func guide_engaged(sim,parent:Dictionary,child:Dictionary,region:int) -> bool:
+	if sim.micro_runtime.can_detect(sim,parent,child):
+		return true
+	var previous:Dictionary=_guide_previous.get(str(parent.uuid),{})
+	return not previous.is_empty() and previous.peer==child.uuid and int(previous.tick)==_tick-1 and int(previous.foodRegion)==region and sim.micro_runtime.can_detect(sim,child,parent)
 
 func retains_inspection(uid:String) -> bool:
 	return _plans.get(uid,{}).get("kind","") in ["object_inspect","object_grab"]
@@ -603,7 +623,7 @@ func goal(sim,c:Dictionary,index:int,tick:int,social_only:bool=false) -> Diction
 			if retained.get("kind")=="parent_guide":
 				var child:Dictionary=sim.live.get(str(retained.get("peer","")),{})
 				var food_region:int=int(retained.get("foodRegion",-1))
-				if not guidance_ready(c,child) or food_region<0 or strength(uid,"food",food_region,_clock)<0.05 or strength(uid,"danger",food_region,_clock)>0.1 or not sim.micro_runtime.can_detect(sim,c,child):
+				if not guidance_ready(c,child) or sim.habitat_refuges.has(child.uuid) or food_region<0 or strength(uid,"food",food_region,_clock)<0.05 or strength(uid,"danger",food_region,_clock)>0.1 or not guide_engaged(sim,c,child,food_region):
 					interrupt(uid)
 					return {}
 			if retained.get("kind")=="peer_play":
