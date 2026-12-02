@@ -72,3 +72,7 @@ Owner-only Graphics Service 0060 allows live quality, atlas, dynamic resolution 
 
 ## Low-memory boards (up to 2 GiB)
 The Linux supervisor detects MemTotal <= 2 GiB and defaults to six cached poses per creature shape instead of twelve, 640x360 internal render size, adaptive resolution and separate textures (no CPU-backed atlas pages by default). The 30 Hz world simulation, population, AI and persistence are unchanged. Explicit environment settings and saved graphics settings are respected. Set `NEONOCEAN_LOW_MEMORY=0` to disable the reduced pose cache, or `=1` to force it. Health JSON includes `lowMemory` and `cacheFrameStride`. Compare RSS, swap, FPS and dropped simulation seconds on real hardware before declaring a board supported.
+
+## Support the developer · 支持独立开发者 · Apoya el proyecto
+
+Enjoy NeonOcean? A GitHub Star, feedback or a share is always welcome. See [Support NeonOcean / 请开发者喝杯咖啡](SUPPORT.md) for voluntary support information in English, 简体中文, 繁體中文, Español and 閩南語.
