@@ -576,11 +576,14 @@ func plan_hunts(sim, live: Dictionary) -> void:
 		var diet: Array=diet_for(c.spec)
 		for j in grid.nearby(c.pos,180.0):
 			var other: Dictionary=sim.creatures[j]
-			if not diet.has(other.spec.id) or float(other.health)<=0.0 or not combat.can_target(c,other,live) or not eligible_encounter(c,other) or not sim.micro_runtime.can_detect(sim,c,other):
+			if not diet.has(other.spec.id) or float(other.health)<=0.0 or not combat.can_target(c,other,live) or not eligible_encounter(c,other):
+				continue
+			var confidence:float=sim.micro_runtime.visual_confidence(sim,c,other)
+			if confidence<0.0:
 				continue
 			var d: float=c.pos.distance_squared_to(other.pos)
 			if sim.micro_runtime.enabled and sim.cognition.enabled():
-				d=sim.cognition.hunt_cost(c,other,d,sim.cognition.clock_for(sim))
+				d=sim.cognition.hunt_cost(c,other,d,sim.cognition.clock_for(sim))*sim.cognition.confidence_cost(confidence)
 			if d<best:
 				best=d
 				prey=other
