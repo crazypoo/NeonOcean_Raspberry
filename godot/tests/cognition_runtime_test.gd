@@ -121,6 +121,22 @@ func _initialize() -> void:
 	check(Profiles.for_spec(adult.spec).cognitionSources.has("orca"),"cognition source is distinct from sensory evidence")
 	var target:Dictionary={"spec":{"id":"seal","shape":"seal"},"pos":Vector2(550,300),"vel":Vector2.RIGHT}
 	check(Cog.role(0,target)=="attack" and Cog.role(1,target)=="intercept" and Cog.role(2,target)=="drive","distinct role model")
+	var willing:Dictionary={"uuid":"willing","health":95.0,"energy":85.0,"stress":10.0,"action":"cruise"}
+	var other_member:Dictionary=willing.duplicate(true)
+	other_member.uuid="other"
+	check(Cog.accepts_invitation(willing,{"affinity":30.0,"familiarity":30.0},2500.0,2500.0),"local cooperative invitation accepted")
+	check(not Cog.accepts_invitation(willing,{"rivalry":80.0},2500.0,2500.0),"rivalry refuses invitation")
+	check(not Cog.accepts_invitation(willing,{},20000.0,100.0),"better own prey refuses detour")
+	check(Cog.accepts_invitation(willing,{},2500.0,INF),"eligible ally without own prey can join")
+	var rotation_team:Array[Dictionary]=[willing,other_member]
+	var first_roles:Dictionary=Cog.rotating_roles(rotation_team,target,0.0)
+	var later_roles:Dictionary=Cog.rotating_roles(rotation_team,target,8.0)
+	check(first_roles.size()==2 and first_roles==Cog.rotating_roles(rotation_team,target,7.0),"stable role window")
+	check(first_roles.get("other")=="attack" and later_roles.get("willing")=="attack","active attack role rotates")
+	rotation_team.reverse()
+	check(first_roles==Cog.rotating_roles(rotation_team,target,0.0),"rotation independent of input order")
+	willing.energy=20.0
+	check(not Cog.accepts_invitation(willing,{},100.0,INF) and Cog.rotating_roles(rotation_team,target,8.0).is_empty(),"fatigue prevents invitation and rotation")
 	check(Cog.role_position(adult,target,"drive",22.0)!=Cog.role_position(adult,target,"intercept",22.0),"role-specific steering")
 	var mover:Dictionary=adult.duplicate(true)
 	mover.action="pursuit"
