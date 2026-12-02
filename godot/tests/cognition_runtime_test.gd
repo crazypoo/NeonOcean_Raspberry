@@ -692,6 +692,12 @@ func parent_guidance_case() -> void:
 	world.foods.append({"pos":parent.pos,"kind":"meat","age":0.0,"speed":25.0,"used":false})
 	world.tick()
 	check(world.cognition.stats().guidedObservations==1,"later feeding cannot reuse consumed guide link")
+	# Isolated expiration fixture: a transient link is not durable memory.
+	world.cognition._guided_feed_links[str(child.uuid)]={"teacher":str(parent.uuid),"region":Regions.cell(parent.pos),"until":world.elapsed+1.0}
+	world.elapsed+=2.0
+	world.cognition.begin_tick(world)
+	check(not world.cognition._guided_feed_links.has(str(child.uuid)),"expired teaching link cannot be replayed")
+	check(world.cognition.stats().guidedObservations==1,"expiration cannot fabricate an observation")
 
 # Explicit diagnostic comparisons, never infer identity from a world name.
 func orca_ecotype_case() -> void:
