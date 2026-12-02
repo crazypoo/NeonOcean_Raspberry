@@ -438,3 +438,40 @@ and test aafe646a93c5064f75265965373d4f01948c5d6e. New IPC integration
 and iOS decoding tests were authored but not run; GTK/Godot rendering,
 Xcode build, actual devices and physical calibration are unverified.
 No OTA, no production ecological writes, no changes to user data.
+
+
+## Batch 13 — sampled observation events and mobile foreground refresh
+
+The existing shared_status_v1 response optionally contains eventFeed:
+a random scope-local stream identifier and at most eight consecutive
+sampled events. Kinds are members_changed, regions_changed, layout_changed;
+IDs derive from stream and sequence. Only aggregate before/after counts or
+layout availability flags and sampledAt are exposed; no peer fingerprints,
+session tokens, UUIDs, names, or ecological write permissions. The first
+sample establishes a baseline, identical state generates no event, and
+world scope change or unavailable manager resets the stream. Regions may
+change while count stays equal. Events are observations of sampled state,
+not a complete connection history, migration receipts, guaranteed delivery,
+or APNs/PushServer notifications. The manager's two-second loop can miss
+short transitions; restarting loses the in-memory history.
+
+iOS decodes the optional bounded feed without requiring old devices to
+provide it, shows recent observations on the shared status page in
+English, Simplified Chinese and Traditional Chinese, and polls every
+five seconds while the page is visible and the app active. Each read
+uses the existing single-flight query lane; visibility, connection
+generation and world identity fence late results. Background/disappearance
+clears displayed samples and stops scheduled queries. A foreground
+freshness check uses local uptime (12-second threshold, checked on
+poll or render); a new connection generation requires reopening the
+page. No background radio keepalive, guaranteed reconnect, APNs,
+durable event history or remote mutation endpoint is introduced.
+
+Focused Python regression: 4/4 passed (0.001s) on exact Git blob copies
+of services/shared_events.py 156eea4ac725c74b6f279bd0567fe47db086d575
+and tests/test_shared_events.py a9dc398ad125aa4097cbefca3410042c71401c99.
+Run python3 -m unittest discover -s tests -p 'test_shared_events.py' -v.
+The iOS decoder regression is authored, not executed. Previous B12
+push workflow lookup returned no runs; complete integrated suites,
+Xcode, BLE/LAN and physical background/resume tests remain unverified.
+No OTA or production ecological transfer.
