@@ -108,9 +108,18 @@ func local_boundary_case() -> void:
 	var salt:float=h.salinity_at(200.0,35.0)
 	var narrow:Dictionary=fish.duplicate(true)
 	narrow.id="narrow_signed_fixture"
+	# Synthetic signed fixture intentionally spans y=200. The original
+	# cloned clownfish activity band excluded the very point used to define
+	# its narrow intersection; no solver can admit that impossible input.
+	narrow.min_y=130.0
+	narrow.max_y=520.0
 	narrow.habitat={"temperatureC":[low-0.0005,low+0.0005],"salinityPSU":[salt-0.0005,salt+0.0005],"depthMeters":[0.0,11000.0],"biomes":["pacific_reef"]}
+	var witness:Dictionary=h.local_assessment(narrow,narrow.habitat.temperatureC,200.0,27.0,35.0,90.0,0.8)
+	check(witness.hard.is_empty() and witness.risks.is_empty(),"narrow fixture has physical witness")
 	var found:Dictionary=h.best_layer(narrow,narrow.habitat.temperatureC,520.0,27.0,35.0,90.0,0.8,false,true)
 	check(not found.is_empty(),"narrow local intersection between samples")
+	if not found.is_empty():
+		check(found.hard.is_empty() and found.risks.is_empty(),"narrow solver preserves all physical limits")
 	var at_boundary:Dictionary=h.local_assessment(fish,[low,low],200.0,27.0,35.0,90.0,0.8)
 	check(not at_boundary.risks.has("temperature_low") and not at_boundary.risks.has("temperature_high"),"inclusive temperature boundary")
 	var outside:Dictionary=h.local_assessment(fish,[low+0.01,low+1.0],200.0,27.0,35.0,90.0,0.8)
@@ -387,13 +396,22 @@ func _initialize() -> void:
 				check(sim.ecology.balance.regional_birth_room(sim,candidate,1)==0,"strict breeding region fence")
 				sim.habitat_policy="free"
 				sim.ecology.sync_region(sim)
-				var old_stock:float=float(sim.ecology.balance.stocks.zoo)
-				sim.ecology.balance.stocks.zoo=300.0
-				check(sim.ecology.balance.regional_birth_room(sim,candidate,1)==1,"mixed viable breeding with resources")
-				sim.ecology.balance.stocks.zoo=0.0
-				check(sim.ecology.balance.resource_conflict(candidate.spec,candidate.spec),"shared depleted stock competition")
-				check(sim.ecology.balance.regional_birth_room(sim,candidate,1)==0,"mixed breeding stock scarcity")
-				sim.ecology.balance.stocks.zoo=old_stock
+				# Place the hypothetical parent in a genuinely viable layer; do not
+				# widen the habitat or skip the local birth policy to pass a test.
+				var layer:Dictionary=sim.habitat_spawn_layer(candidate.spec,350.0,false,true)
+				check(not layer.is_empty(),"mixed birth fixture viable layer")
+				if not layer.is_empty():
+					candidate.pos=Vector2(640.0,float(layer.y))
+				var balance=sim.ecology.balance
+				var old_stock:float=float(balance.stocks.zoo)
+				balance.grow("zoo",maxf(0.0,300.0-old_stock),true)
+				var room:int=balance.regional_birth_room(sim,candidate,1)
+				var assessment:Dictionary=sim.ecology.habitat.local_assessment(candidate.spec,Balance.thermal_bounds(candidate,"free"),float(candidate.pos.y),sim.ecology.temperature,sim.ecology.salinity,sim.ecology.oxygen,sim.ecology.light)
+				check(room==1,"mixed viable breeding with resources "+str({"resourceRoom":balance.resource_birth_room(sim,candidate,1),"localHard":assessment.hard,"localRisks":assessment.risks,"stock":balance.stocks.zoo,"regionBudget":sim.scale_region_budget_enabled}))
+				balance.take("zoo",float(balance.stocks.zoo),true)
+				check(balance.resource_conflict(candidate.spec,candidate.spec),"shared depleted stock competition")
+				check(balance.regional_birth_room(sim,candidate,1)==0,"mixed breeding stock scarcity")
+				balance.grow("zoo",old_stock,true)
 				sim.habitat_policy="strict"
 				sim.ecology.sync_region(sim)
 			if biome.id=="indian_reef":

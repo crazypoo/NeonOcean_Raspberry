@@ -926,7 +926,7 @@ func update_water(sim) -> void:
 		quality=clampf(quality+0.8-waste_total()*0.035-nutrients*0.012,0.0,100.0)
 	var stressor := maxf(0.0,40.0-oxygen)*0.05+maxf(0.0,45.0-quality)*0.04+maxf(0.0,absf(temperature-24.0)-4.0)*0.12+maxf(0.0,absf(salinity-35.0)-5.0)*0.1
 	sim.habitat_refuges.clear()
-	var adaptation_on:bool=AdaptationExperiment.enabled() and sim.life.mode=="natural"
+	var adaptation_on:bool=AdaptationExperiment.enabled() and sim.life.mode=="natural" and environment_enabled
 	if adaptation_on:
 		adaptation_experiment.begin()
 	elif adaptation_experiment.size()>0:

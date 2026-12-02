@@ -917,8 +917,69 @@ func pressure_runtime_case() -> void:
 	check(completed==54000 and peak>0.0 and final_load<peak and c.genome==opening,"actual pressure and recovery progression")
 	print("ADAPTATION_PRESSURE_RUNTIME "+JSON.stringify({"ticks":completed,"exposureSeconds":600,"recoverySeconds":1200,"peak":peak,"final":final_load,"peakResidual":residual,"fullDayCertified":false}))
 
+# Real read-only cognition integration and mode transitions. Use only the
+# canonical cognition recorder, resident registration and water owner.
+func cognition_mode_boundary_case() -> void:
+	var sim=Sim.new()
+	if not sim.setup(731,false):
+		check(false,"cognition boundary setup")
+		return
+	sim.world_ready=true
+	sim.life.set_mode("natural")
+	sim.habitat_policy="free"
+	var eco=sim.ecology
+	eco.sync_region(sim)
+	eco.balance.set_flags(4)
+	eco.temperature=26.0
+	eco.salinity=35.0
+	var c:Dictionary=sim._register_individual(sim.bundled_region_specs["clownfish"],Vector2(500,450),1.0)
+	if c.is_empty():
+		check(false,"cognition boundary resident")
+		return
+	var uid:String=str(c.uuid)
+	var now:float=Experiment.Cog.clock_for(sim)
+	var region:int=Experiment.Regions.cell(c.pos)
+	check(sim.cognition.record(c,"danger",c.pos,now,sim.decision_tick),"canonical danger record")
+	check(sim.cognition.record(c,"food",c.pos,now,sim.decision_tick),"canonical food record")
+	var before:Dictionary=sim.cognition.snapshot(sim.creatures)
+	var danger:float=sim.cognition.strength(uid,"danger",region,now)
+	var food:float=sim.cognition.strength(uid,"food",region,now)
+	check(danger>0.0 and food>0.0,"actual read-only experience available")
+	eco.update_water(sim)
+	var owner=eco.adaptation_experiment
+	var row:Dictionary=owner.summary(uid)
+	check(not row.is_empty(),"water owner reads existing experience")
+	if not row.is_empty():
+		check(is_equal_approx(float(row.localDanger),danger) and is_equal_approx(float(row.localFood),food) and float(row.avoidanceCandidate)>0.0,"actual cognition inputs consumed")
+		check(row.evidence=="game_approximation" and int(row.version)==Experiment.VERSION,"model disclosure and version")
+	check(sim.cognition.snapshot(sim.creatures)==before,"adaptation cannot mutate cognition memory")
+	# Direct water-phase callers must honor the environment gate just as
+	# normal clock-driven ticks do. Re-enable without carrying stale scores.
+	eco.environment_enabled=false
+	eco.update_water(sim)
+	check(owner.size()==0,"disabled environment clears existing owner")
+	eco.update_water(sim)
+	check(owner.size()==0,"disabled direct water cannot form owner")
+	eco.environment_enabled=true
+	eco.update_water(sim)
+	check(owner.size()==1,"natural environment re-enabled")
+	sim.life.set_mode("pet")
+	eco.update_water(sim)
+	check(owner.size()==0,"pet water cannot retain natural adaptation")
+	sim.life.set_mode("natural")
+	eco.update_water(sim)
+	check(owner.size()==1,"natural owner reforms from current inputs")
+	sim.life.set_mode("view")
+	eco.tick(sim,1.0/30.0)
+	check(owner.size()==0,"view tick clears owner")
+	check(sim.cognition.snapshot(sim.creatures)==before,"mode changes and water reads preserve cognition memory")
+	var gate:Dictionary=eco.balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
+	check(gate.passed and not sim.lifecycle_fault,"cognition and mode boundary conservation")
+	print("ADAPTATION_COGNITION_BOUNDARY "+JSON.stringify({"readOnly":sim.cognition.snapshot(sim.creatures)==before,"danger":danger,"food":food,"ownersInView":owner.size(),"residual":gate.residual,"passed":gate.passed}))
+
 func _initialize() -> void:
 	default_activation_case()
+	cognition_mode_boundary_case()
 	school_ab_case()
 	# The comparison helper restores an empty string (also enabled).
 	OS.unset_environment("NEONOCEAN_ADAPTATION_SOCIAL")
