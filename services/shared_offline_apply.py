@@ -1,0 +1,145 @@
+"""Experimental stopped-world executor. No production admission or network route.
+
+Once staged, the world is quarantined by an external seal. There is
+deliberately no unseal API in this milestone. Use disposable copies only.
+"""
+import hashlib
+import json
+import os
+import stat
+import time
+from pathlib import Path
+from . import shared_world_fence as fence, shared_transfer_plan as planner
+from . import shared_transaction as tx, shared_identity as keys, shared_contract as wire
+from . import background_events, snapshot_delta, observe_growth
+from .world_store import validate, RETAIN
+from .neonpack import sync_dir
+
+CONFIRM="DISPOSABLE_STOPPED_WORLD_ONLY"
+TABLE="shared_offline_apply_v1"
+
+def transcript(value,phase):
+    if phase not in ("prepared","exported","imported"): raise ValueError("official phase")
+    return b"NeonOcean-SHARED-OFFLINE-APPLY-V1\n"+phase.encode("ascii")+b"\n"+tx.digest(value).encode("ascii")
+
+def verify(value,phase,proof,pins):
+    owner=value["source"] if phase=="exported" else value["target"]
+    pub=pins.get(owner)
+    if not isinstance(pub,bytes) or wire.identity(pub)!=owner or not isinstance(proof,str) or not tx.HEX128.fullmatch(proof) or not keys.verify(pub,transcript(value,phase),bytes.fromhex(proof)):
+        raise ValueError("official receipt rejected")
+
+def sign(value,phase,key,pins):
+    proof=keys.sign(key,transcript(value,phase)).hex()
+    verify(value,phase,proof,pins)
+    return proof
+
+def seal_read(root):
+    p=Path(root)/fence.SEAL
+    fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(fd,"rb") as f:
+        st=os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077 or st.st_nlink!=1 or st.st_size>4096:
+            raise ValueError("official seal invalid")
+        raw=f.read(4097)
+    value=json.loads(raw)
+    if len(raw)>4096 or raw!=tx.canonical(value): raise ValueError("official seal invalid")
+    return value
+
+def seal_create(root,marker):
+    p=Path(root)/fence.SEAL
+    fd=os.open(p,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+    with os.fdopen(fd,"wb") as f:
+        f.write(tx.canonical(marker));f.flush();os.fsync(f.fileno())
+    sync_dir(Path(root))
+    # Even a partial write or crash leaves a blocking seal. Never delete it.
+
+def require_confirmation(confirm):
+    if confirm!=CONFIRM: raise ValueError("offline apply is disposable-world only")
+
+def stage(master,source,target,value,prepare,pins,key,repo,*,confirm,now=None):
+    require_confirmation(confirm)
+    value=tx.intent(value);tx.verify(value,"prepare",prepare,pins)
+    owner=wire.identity(keys.public_key(key))
+    role="source" if owner==value["source"] else "target" if owner==value["target"] else None
+    if role is None: raise ValueError("official owner")
+    # Recompute both outputs locally; do not accept an arbitrary peer snapshot
+    # as the intended local replacement.
+    plan=planner.plan(source,target,value["subject"],repo,source_owner=value["source"],
+        target_owner=value["target"],source_epoch=value["sourceEpoch"],target_epoch=value["targetEpoch"],
+        request_id=value["id"],now=now)
+    if not plan.get("candidate") or plan["intent"]!=value: raise ValueError("official plan mismatch")
+    m=plan["manifest"];raw=validate(plan[role+"After"])
+    def run(store,scope):
+        if value[role+"Epoch"]!=fence.maintenance_epoch(scope,owner): raise ValueError("official activation mismatch")
+        marker=fence.read(store.db)
+        expected={"version":1,"id":value["id"],"head":value[role+"Revision"],"digest":m[role+"Before"],
+                  "role":role,"intentDigest":tx.digest(value)}
+        if marker!=expected: raise ValueError("official maintenance reservation required")
+        seal={**expected,"owner":owner,"after":m[role+"After"]}
+        with store.db:
+            store.db.execute("BEGIN IMMEDIATE")
+            current=store.load()
+            if not current or current["snapshotId"]!=expected["head"] or current["headSnapshotId"]!=expected["head"] or current["recovered"] or planner.hash_snapshot(current["data"])!=expected["digest"]:
+                raise ValueError("official stage head changed")
+            fence.require_unsealed(store.root)
+            # Seal first. A crash before the following SQLite commit blocks
+            # startup; recovery of that window requires an offline operator.
+            seal_create(store.root,seal)
+            store.db.execute("CREATE TABLE IF NOT EXISTS "+TABLE+"(id TEXT PRIMARY KEY,intent BLOB NOT NULL,manifest BLOB NOT NULL,after_body BLOB NOT NULL,prepare TEXT NOT NULL,phase TEXT NOT NULL,receipt TEXT,applied_head INTEGER)")
+            receipt=sign(value,"prepared",key,pins) if role=="target" else None
+            store.db.execute("INSERT INTO "+TABLE+" VALUES(?,?,?,?,?,'staged',?,NULL)",(value["id"],tx.canonical(value),tx.canonical(m),raw,prepare,receipt))
+        return {"role":role,"state":"staged","prepared":receipt,"quarantined":True}
+    return fence.with_stopped_active(master,run)
+
+def record(store,id,key,pins,scope):
+    if not wire.hex64(id): raise ValueError("official ID")
+    seal=seal_read(store.root);marker=fence.read(store.db)
+    if marker is None or seal.get("id")!=id or seal.get("owner")!=wire.identity(keys.public_key(key)):
+        raise ValueError("official seal or identity missing")
+    row=store.db.execute("SELECT intent,manifest,after_body,prepare,phase,receipt,applied_head FROM "+TABLE+" WHERE id=?",(id,)).fetchone()
+    if row is None: raise ValueError("official stage missing")
+    value=tx.intent(json.loads(row[0]));m=json.loads(row[1]);data=json.loads(row[2])
+    role=marker["role"];owner=seal["owner"]
+    tx.verify(value,"prepare",row[3],pins)
+    expected={"version":1,"id":id,"head":value[role+"Revision"],"digest":m[role+"Before"],
+              "role":role,"intentDigest":tx.digest(value)}
+    if value["id"]!=id or value[role]!=owner or value[role+"Epoch"]!=fence.maintenance_epoch(scope,owner) or marker!=expected or seal!={**expected,"owner":owner,"after":m[role+"After"]} or hashlib.sha256(tx.canonical(m)).hexdigest()!=value["payloadDigest"] or planner.hash_snapshot(data)!=m[role+"After"]:
+        raise ValueError("official stage evidence mismatch")
+    return value,m,data,role,row
+
+def apply(master,id,key,pins,peer_receipt,*,confirm):
+    require_confirmation(confirm)
+    def run(store,scope):
+        with store.db:
+            store.db.execute("BEGIN IMMEDIATE")
+            value,m,data,role,row=record(store,id,key,pins,scope)
+            phase="exported" if role=="source" else "imported"
+            verify(value,"prepared" if role=="source" else "exported",peer_receipt,pins)
+            current=store.load()
+            if row[4]==phase:
+                verify(value,phase,row[5],pins)
+                if current["snapshotId"]!=row[6] or current["headSnapshotId"]!=row[6] or planner.hash_snapshot(current["data"])!=m[role+"After"]:
+                    raise ValueError("official applied head mismatch")
+                return {"phase":phase,"receipt":row[5],"head":row[6],"quarantined":True}
+            if row[4]!="staged" or not current or current["recovered"] or current["snapshotId"]!=value[role+"Revision"] or current["headSnapshotId"]!=current["snapshotId"] or planner.hash_snapshot(current["data"])!=m[role+"Before"]:
+                raise ValueError("official apply head mismatch")
+            if role=="target": verify(value,"prepared",row[5],pins)
+            raw=validate(data);digest=hashlib.sha256(raw).hexdigest()
+            if digest!=m[role+"After"]: raise ValueError("official payload hash")
+            # Mirror the established stopped-world migration writer. Receipt,
+            # snapshot, history floor and derived history are one transaction.
+            stamp=time.time()
+            sid=store.db.execute("INSERT INTO snapshots(saved_at,payload,digest) VALUES(?,?,?)",(stamp,raw,digest)).lastrowid
+            background_events.append(store.db,data,sid)
+            observe_growth.append(store.db,data,sid,stamp)
+            store.db.execute("CREATE TABLE IF NOT EXISTS observe_migration_history(snapshot_id INTEGER NOT NULL,uid TEXT NOT NULL,direction TEXT NOT NULL,recorded_at REAL NOT NULL,life_clock REAL,reason TEXT NOT NULL,PRIMARY KEY(snapshot_id,uid))")
+            store.db.execute("INSERT INTO observe_migration_history VALUES(?,?,?,?,?,?)",(sid,value["subject"],"departure" if role=="source" else "arrival",stamp,data["life"].get("clock"),"shared_offline"))
+            for k,v in (("last_snapshot",str(sid)),("migration_floor",str(sid))):
+                store.db.execute("INSERT OR REPLACE INTO metadata VALUES(?,?)",(k,v))
+            store.db.execute("DELETE FROM snapshots WHERE id NOT IN (SELECT id FROM snapshots ORDER BY id DESC LIMIT ?)",(RETAIN,))
+            snapshot_delta.prune(store.db)
+            receipt=sign(value,phase,key,pins)
+            store.db.execute("UPDATE "+TABLE+" SET phase=?,receipt=?,applied_head=? WHERE id=?",(phase,receipt,sid,id))
+            if store.load()["snapshotId"]!=sid: raise ValueError("official post-commit candidate invalid")
+        return {"phase":phase,"receipt":receipt,"head":sid,"quarantined":True}
+    return fence.with_stopped_active(master,run)
