@@ -51,8 +51,11 @@ func _initialize() -> void:
 			camera.set_child_filter(false)
 		a.tick()
 		b.tick()
-		camera.sample(b.creatures,0.1)
-		camera.distribution(b.creatures)
+		if i==200:
+			camera.suspend_presentation()
+		if i<200 or i>=400:
+			camera.sample(b.creatures,0.1)
+			camera.distribution(b.creatures)
 		if i%100==99:
 			var left:Dictionary=Snapshot.capture(a,Scenes.new())
 			var right:Dictionary=Snapshot.capture(b,Scenes.new())
