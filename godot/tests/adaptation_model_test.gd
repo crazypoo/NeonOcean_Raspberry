@@ -455,7 +455,129 @@ func water_ab_case() -> void:
 	for key in saved:
 		OS.set_environment(key,saved[key])
 
+func nutrition_recovery_case() -> void:
+	var severe:float=Experiment.nutrition_step(0.0,0.9,10.0,false,10.0)
+	var mild:float=Experiment.nutrition_step(0.0,0.5,60.0,false,10.0)
+	check(severe>mild and mild>0.0,"acute hunger accrues more rapidly")
+	check(Experiment.nutrition_step(0.5,0.0,80.0,false,10.0)==0.5,"unknown food or unsafe environment cannot clear nutritional pressure")
+	var recovered:float=0.5
+	for i in range(2160):
+		recovered=Experiment.nutrition_step(recovered,0.0,80.0,true,10.0)
+	check(is_zero_approx(recovered),"viable nutrition recovery")
+
+# Matched real tick fixture, no altered speed/genome/position after registration.
+# A synthetic prior pressure state is seeded via the normal adaptation owner.
+# Full motion runs at 30 Hz; biological and ecological clocks are not accelerated.
+func motion_trial(active:bool) -> Dictionary:
+	OS.set_environment("NEONOCEAN_ADAPTATION_MOTION","1" if active else "0")
+	var sim=Sim.new()
+	if not sim.setup(731,false):
+		check(false,"motion setup")
+		return {}
+	sim.world_ready=true
+	sim.life.set_mode("natural")
+	sim.life.breeding_enabled=false
+	sim.habitat_policy="free"
+	var eco=sim.ecology
+	eco.sync_region(sim)
+	eco.balance.set_flags(4)
+	eco.predation_enabled=false
+	eco.territory_enabled=false
+	eco.temperature=26.0
+	var c:Dictionary=sim._register_individual(sim.bundled_region_specs["clownfish"],Vector2(500,300),1.0)
+	if c.is_empty():
+		check(false,"motion pilot")
+		return {}
+	var owner=eco.adaptation_experiment
+	for i in range(360):
+		owner.begin()
+		owner.observe(c,true,"free","natural",32,44,80,90,[22,31],[30,40],40,0.0,0.0,10,sim.vitals_kernel,1.0)
+		owner.finish()
+	var opening:Dictionary=c.duplicate(true)
+	var factor:float=owner.cruise_factor(c)
+	check(factor<1.0 if active else factor==1.0,"initial discretionary factor")
+	var distance:float=0.0
+	var ticks:int=0
+	var cruise_ticks:int=0
+	for i in range(120):
+		var previous:Vector2=c.pos
+		var previous_tick:int=sim.decision_tick
+		sim.tick()
+		if sim.lifecycle_fault or sim.decision_tick!=previous_tick+1:
+			check(false,"actual motion tick rejected")
+			break
+		ticks+=1
+		distance+=previous.distance_to(Vector2(c.pos))
+		cruise_ticks+=int(c.action=="cruise")
+	check(ticks==120 and cruise_ticks>0 and distance>0.0,"actual committed cruise motion")
+	check(c.genome==opening.genome and sim.creatures.size()==1,"motion keeps resident identity and genome")
+	var gate:Dictionary=eco.balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
+	check(gate.passed and sim.graph_consistent(),"motion resource and graph gate")
+	return {"distance":distance,"ticks":ticks,"cruiseTicks":cruise_ticks,"factor":factor,"residual":gate.residual,"passed":gate.passed}
+
+# Isolated one-second canonical life settlement from matched inputs; not
+# an invented positive nutrition value or a direct call to the credit model.
+func reserve_trial(active:bool) -> Dictionary:
+	OS.set_environment("NEONOCEAN_ADAPTATION_ALLOCATION","1" if active else "0")
+	var sim=Sim.new()
+	if not sim.setup(731,false):
+		check(false,"reserve setup")
+		return {}
+	sim.world_ready=true
+	sim.life.set_mode("natural")
+	sim.life.breeding_enabled=false
+	sim.habitat_policy="free"
+	var eco=sim.ecology
+	eco.sync_region(sim)
+	eco.balance.set_flags(4)
+	var c:Dictionary=sim._register_individual(sim.bundled_region_specs["seahorse"],Vector2(500,300),1.0)
+	if c.is_empty():
+		check(false,"reserve pilot")
+		return {}
+	Balance.Vitals.set_value(c,Balance.Vitals.ENERGY,65.0,sim.vitals_kernel)
+	Balance.Vitals.set_value(c,Balance.Vitals.SATIETY,75.0,sim.vitals_kernel)
+	c.action="cruise"
+	var owner=eco.adaptation_experiment
+	for i in range(1080):
+		owner.begin()
+		owner.observe(c,true,"free","natural",26,35,80,90,[22,31],[30,40],40,0.0,0.0,10,sim.vitals_kernel,0.0)
+		owner.finish()
+	# Use the canonical external feeding transaction, no arbitrary mass edits.
+	eco.balance.feed(c,1.0,true,eco)
+	var opening:Dictionary=c.duplicate(true)
+	var expected_net:float=minf(0.25,float(c.digest))-Balance.metabolism(c)
+	var expected_credit:float=owner.reserve_credit(c,true,"free","natural",expected_net)
+	check(expected_net>0.0 and (expected_credit>0.0 if active else expected_credit==0.0),"real digest funding")
+	sim.life.step(sim,1.0,0.0)
+	var energy_delta:float=float(c.energy)-float(opening.energy)
+	var satiety_delta:float=float(c.satiety)-float(opening.satiety)
+	check(is_equal_approx(energy_delta,-0.04+expected_credit) and is_equal_approx(satiety_delta,expected_net-expected_credit),"canonical life reserve debit and credit")
+	var gate:Dictionary=eco.balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
+	check(gate.passed and not sim.lifecycle_fault and c.genome==opening.genome,"reserve mass conservation")
+	return {"energyDelta":energy_delta,"satietyDelta":satiety_delta,"credit":expected_credit,"netNutrition":expected_net,"residual":gate.residual,"passed":gate.passed}
+
+func runtime_ab_case() -> void:
+	var saved:Dictionary={}
+	for key in ["NEONOCEAN_ADAPTATION_EXPERIMENT","NEONOCEAN_ADAPTATION_COST","NEONOCEAN_ADAPTATION_PHYSIOLOGY","NEONOCEAN_ADAPTATION_MOTION","NEONOCEAN_ADAPTATION_ALLOCATION","NEONOCEAN_ADAPTATION_SOCIAL","NEONOCEAN_ADAPTATION_FEEDING"]:
+		saved[key]=OS.get_environment(key)
+		OS.set_environment(key,"1" if key in ["NEONOCEAN_ADAPTATION_EXPERIMENT","NEONOCEAN_ADAPTATION_COST"] else "0")
+	var baseline:Dictionary=motion_trial(false)
+	var advanced:Dictionary=motion_trial(true)
+	if not baseline.is_empty() and not advanced.is_empty():
+		check(float(advanced.distance)<float(baseline.distance),"real adaptive cruise reduces travelled distance")
+		print("ADAPTATION_MOTION_AB "+JSON.stringify({"baseline":baseline,"advanced":advanced,"seconds":4,"fullMotionCertified":false}))
+	OS.set_environment("NEONOCEAN_ADAPTATION_MOTION","0")
+	var reserve_base:Dictionary=reserve_trial(false)
+	var reserve_active:Dictionary=reserve_trial(true)
+	if not reserve_base.is_empty() and not reserve_active.is_empty():
+		check(float(reserve_active.energyDelta)>float(reserve_base.energyDelta) and is_equal_approx(float(reserve_active.energyDelta)+float(reserve_active.satietyDelta),float(reserve_base.energyDelta)+float(reserve_base.satietyDelta)),"no extra combined vital-index yield")
+		print("ADAPTATION_RESERVE_AB "+JSON.stringify({"baseline":reserve_base,"advanced":reserve_active,"lifeSteps":1,"physicalEnergyCertified":false}))
+	for key in saved:
+		OS.set_environment(key,saved[key])
+
 func _initialize() -> void:
+	nutrition_recovery_case()
+	runtime_ab_case()
 	recovery_profile_case()
 	water_ab_case()
 	allocation_case()

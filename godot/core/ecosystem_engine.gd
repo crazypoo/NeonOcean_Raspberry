@@ -376,6 +376,8 @@ var social_step_us:=0
 var territory_step_us:=0
 
 func tick(sim, dt: float) -> void:
+	if adaptation_experiment.size()>0 and (not AdaptationExperiment.enabled() or sim.life.mode!="natural" or not environment_enabled):
+		adaptation_experiment.clear()
 	balance_step_us=0
 	combat_step_us=0
 	social_step_us=0

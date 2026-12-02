@@ -88,7 +88,8 @@ func observe(c:Dictionary,canonical:bool,policy:String,mode:String,temperature:f
 	var recover:bool=exposure.canRecover and float(c.health)>=65.0 and float(c.energy)>=50.0 and float(c.satiety)>=55.0 and not bool(c.get("air_risk",false)) and danger<=0.1
 	var load:float=pressure_step(float(previous.get("pressureLoad",0.0)),pressure,recover,dt)
 	var shortage:float=1.0-clampf(supply,0.0,1.0) if is_finite(supply) and supply>=0.0 else 0.0
-	var hunger_load:float=toward(float(previous.get("nutritionLoad",0.0)),maxf(hunger,shortage*0.5),21600.0,dt)
+	var nutrition_recover:bool=recover and float(c.satiety)>=70.0 and is_finite(supply) and supply>=0.75
+	var hunger_load:float=nutrition_step(float(previous.get("nutritionLoad",0.0)),maxf(hunger,shortage*0.5),float(c.satiety),nutrition_recover,dt)
 	var risk:float=clampf(danger,0.0,1.0)
 	var avoidance:float=toward(float(previous.get("avoidanceCandidate",0.0)),risk,3600.0,dt)
 	var foraging:float=toward(float(previous.get("foragingCandidate",0.0)),clampf(food,0.0,1.0)*hunger,3600.0,dt)
@@ -167,7 +168,7 @@ func cruise_factor(c:Dictionary) -> float:
 	var row:Dictionary=_rows.get(str(c.get("uuid","")),{})
 	if row.is_empty() or float(row.localDanger)>0.1:
 		return 1.0
-	return 1.0-0.08*clampf(float(row.pressureLoad),0.0,1.0)
+	return 1.0-0.08*minf(clampf(float(row.pressureLoad),0.0,1.0),Model.capacity(str(c.get("stage","adult")),str(c.get("spec",{}).get("shape","fish"))))
 
 static func cost_enabled() -> bool:
 	return enabled() and OS.get_environment("NEONOCEAN_ADAPTATION_COST")=="1"
@@ -411,6 +412,17 @@ static func pressure_step(current:float,profile:Dictionary,can_recover:bool,dt:f
 		return toward(current,target,600.0 if bool(profile.acute) else 3600.0,dt)
 	# Do not label an energy-depleted, oxygen-starved or threatened resident
 	# recovered just because the originally observed stressor disappeared.
+	if not can_recover:
+		return current
+	return toward(current,target,21600.0,dt)
+
+
+# A severe hunger episode accumulates more rapidly. Recovery is deliberately
+# slower and requires known stage-authorized food availability, not merely
+# disappearance of a measurement. Never alters starvation injury or intake.
+static func nutrition_step(current:float,target:float,satiety:float,can_recover:bool,dt:float) -> float:
+	if target>=current:
+		return toward(current,target,3600.0 if satiety<20.0 else 21600.0,dt)
 	if not can_recover:
 		return current
 	return toward(current,target,21600.0,dt)
