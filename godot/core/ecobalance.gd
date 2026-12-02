@@ -836,7 +836,10 @@ func feed_from_stocks(sim,eco,c:Dictionary,options:Array,demand:float) -> Dictio
 	for key in options:
 		var requested:float=equal if plan.is_empty() else float(plan.shares[key])
 		var caught:float=forage(key,requested)
-		feed(c,caught,false,eco)
+		var bonus:float=0.0
+		if eco.environment_enabled and eco.AdaptationExperiment.allocation_enabled() and options==individual_stock_options(c):
+			bonus=eco.adaptation_experiment.assimilation_bonus(c,sim.bundled_region_specs.get(c.spec.id,{})==c.spec,eco.mixing_policy,sim.life.mode)
+		feed(c,caught,false,eco,bonus,sim.vitals_kernel)
 		taken+=caught
 		# Charge only successful feeding, bounded by proposed shifted effort.
 		if not plan.is_empty() and requested>equal:
@@ -855,7 +858,7 @@ func grow(key: String,amount: float,external:bool=true) -> float:
 	if external:
 		material.add("externalInput",n)
 	return n
-func feed(c: Dictionary,amount: float,external:bool=true,eco=null) -> void:
+func feed(c: Dictionary,amount: float,external:bool=true,eco=null,adaptation_bonus:float=0.0,vitals_kernel=null) -> void:
 	if not is_finite(amount):
 		return
 	var mass:=maxf(0.0,amount)
@@ -865,6 +868,15 @@ func feed(c: Dictionary,amount: float,external:bool=true,eco=null) -> void:
 	var before:=float(c.get("digest",0.0))
 	var efficiency:float=float(c.spec.get("metabolism",{}).get("assimilation",0.75))
 	var assimilated:=minf(mass*efficiency,maxf(0.0,100.0-before)/factor)
+	# Only existing ingestion can fund improved retention. Extra assimilation
+	# is taken out of the same waste stream; charge the actual additional mass.
+	if not external and mass>0.0 and is_finite(adaptation_bonus) and adaptation_bonus>0.0 and is_finite(efficiency) and efficiency>=0.0 and efficiency<=1.0:
+		var improved:float=minf(mass*minf(1.0,efficiency*(1.0+clampf(adaptation_bonus,0.0,0.05))),maxf(0.0,100.0-before)/factor)
+		var extra:float=maxf(0.0,improved-assimilated)
+		var cost:float=extra*0.2
+		if extra>0.0 and float(c.energy)-cost>=50.0:
+			Vitals.adjust(c,Vitals.ENERGY,-cost,vitals_kernel)
+			assimilated=improved
 	Vitals.set_physiology(c,"digest",before+assimilated*factor,physiology_kernel)
 	Vitals.set_physiology(c,"digest_mass",float(c.get("digest_mass",0.0))+assimilated,physiology_kernel)
 	material.add("digestIn",assimilated)

@@ -299,7 +299,64 @@ func stock_feeding_case() -> void:
 	OS.set_environment("NEONOCEAN_ADAPTATION_COST",old_cost)
 	OS.set_environment("NEONOCEAN_ADAPTATION_FEEDING",old_feed)
 
+func allocation_case() -> void:
+	var saved:Dictionary={}
+	for key in ["NEONOCEAN_ADAPTATION_EXPERIMENT","NEONOCEAN_ADAPTATION_COST","NEONOCEAN_ADAPTATION_ALLOCATION","NEONOCEAN_ADAPTATION_SOCIAL","NEONOCEAN_ADAPTATION_FEEDING"]:
+		saved[key]=OS.get_environment(key)
+		OS.set_environment(key,"1" if key!="NEONOCEAN_ADAPTATION_FEEDING" else "0")
+	var sim=Sim.new()
+	check(sim.setup(42,false),"allocation world setup")
+	sim.world_ready=true
+	sim.life.set_mode("natural")
+	sim.habitat_policy="free"
+	sim.ecology.sync_region(sim)
+	var c:Dictionary=sim._register_individual(sim.bundled_region_specs["seahorse"],Vector2(500,300),1.0)
+	check(not c.is_empty(),"allocation pilot registered")
+	if not c.is_empty():
+		var balance=sim.ecology.balance
+		var owner=sim.ecology.adaptation_experiment
+		Balance.Vitals.set_value(c,Balance.Vitals.ENERGY,65.0,sim.vitals_kernel)
+		Balance.Vitals.set_value(c,Balance.Vitals.SATIETY,75.0,sim.vitals_kernel)
+		c.action="cruise"
+		for i in range(1080):
+			owner.begin()
+			owner.observe(c,true,"free","natural",26,35,80,90,[22,31],[30,40],40,0.0,0.0,10,sim.vitals_kernel,0.0)
+			owner.finish()
+		var bonus:float=owner.assimilation_bonus(c,true,"free","natural")
+		check(bonus>0.0 and bonus<=0.05,"bounded assimilation bonus")
+		var credit:float=owner.reserve_credit(c,true,"free","natural",0.2)
+		check(credit>0.0 and credit<=0.02 and owner.reserve_credit(c,true,"free","natural",-0.2)==0.0,"positive receipt only allocation")
+		check(owner.reserve_credit(c,true,"strict","natural",0.2)==0.0 and owner.assimilation_bonus(c,false,"free","natural")==0.0,"allocation policy fences")
+		var opening:Dictionary=c.duplicate(true)
+		var options:Array=Balance.individual_stock_options(c)
+		check(not options.is_empty(),"allocation stage diet")
+		if not options.is_empty():
+			var receipt:Dictionary=balance.feed_from_stocks(sim,sim.ecology,c,options,1.0)
+			var mass:float=float(receipt.get("taken",0.0))
+			var digest_gain:float=float(c.digest_mass)-float(opening.digest_mass)
+			var waste_gain:float=float(c.gut_waste)-float(opening.gut_waste)
+			var efficiency:float=float(c.spec.get("metabolism",{}).get("assimilation",0.75))
+			check(mass>0.0 and digest_gain>mass*efficiency and is_equal_approx(digest_gain+waste_gain,mass),"actual extra retention funded by ingested mass")
+			check(is_equal_approx(float(opening.energy)-float(c.energy),(digest_gain-mass*efficiency)*0.2),"actual retention cost")
+			var gate:Dictionary=balance.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
+			check(gate.passed,"allocation six pool "+str(gate.residual))
+			print("ADAPTATION_ALLOCATION "+JSON.stringify({"taken":mass,"extraRetention":digest_gain-mass*efficiency,"residual":gate.residual,"passed":gate.passed}))
+		for i in range(360):
+			owner.begin()
+			owner.observe(c,true,"free","natural",32,35,80,90,[22,31],[30,40],40,0.8,0.0,10,sim.vitals_kernel)
+			owner.finish()
+		var penalty:float=owner.discretionary_penalty(c,true,"free","natural","explore",0.8)
+		check(penalty>0.0 and penalty<=0.12,"bounded exploration risk penalty")
+		check(owner.discretionary_penalty(c,true,"free","natural","peer_play",0.8)>0.0 and owner.discretionary_penalty(c,true,"free","natural","parent_guide",0.8)==0.0,"discretionary only social scope")
+		check(owner.discretionary_penalty(c,true,"free","natural","explore",0.0)<penalty,"destination danger matters")
+		OS.set_environment("NEONOCEAN_ADAPTATION_SOCIAL","0")
+		OS.set_environment("NEONOCEAN_ADAPTATION_ALLOCATION","0")
+		check(owner.discretionary_penalty(c,true,"free","natural","explore",0.8)==0.0 and owner.assimilation_bonus(c,true,"free","natural")==0.0,"default-off allocation and social")
+	for key in saved:
+		OS.set_environment(key,saved[key])
+
 func _initialize() -> void:
+	allocation_case()
 	stock_feeding_case()
 	directional_salinity_case()
 	hypoxia_effect_case()

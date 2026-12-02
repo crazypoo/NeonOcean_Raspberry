@@ -342,3 +342,49 @@ func food_plan(c:Dictionary,canonical:bool,policy:String,mode:String,options:Arr
 	if moved<=0.000000001 or float(c.energy)-energy_cost<50.0:
 		return {}
 	return {"shares":shares,"requested":demand,"shifted":moved,"energyCost":energy_cost}
+
+
+static func allocation_enabled() -> bool:
+	return cost_enabled() and OS.get_environment("NEONOCEAN_ADAPTATION_ALLOCATION")=="1"
+
+func nutrition_strength(c:Dictionary,canonical:bool,policy:String,mode:String) -> float:
+	if not allocation_enabled() or not canonical or policy not in ["free","fantasy"] or mode!="natural" or c.get("spec",{}).get("id","") not in PILOT_IDS:
+		return 0.0
+	for key in ["health","energy","satiety","stress"]:
+		if not Model.finite_number(c.get(key)):
+			return 0.0
+	if float(c.health)<65.0 or float(c.energy)<50.0 or float(c.satiety)<65.0 or float(c.stress)>35.0 or bool(c.get("environment_risk",false)) or bool(c.get("air_risk",false)) or c.get("action")!="cruise" or bool(c.get("resting",false)):
+		return 0.0
+	var row:Dictionary=_rows.get(str(c.get("uuid","")),{})
+	if row.is_empty() or float(row.localDanger)>0.1:
+		return 0.0
+	return minf(float(row.nutritionLoad),Model.capacity(str(c.get("stage","adult")),str(c.spec.shape)))
+
+# Existing feed transaction can retain a slightly greater fraction of actual
+# food. No alteration of species definitions or native digestion ABI.
+func assimilation_bonus(c:Dictionary,canonical:bool,policy:String,mode:String) -> float:
+	return 0.05*nutrition_strength(c,canonical,policy,mode)
+
+# Only transfer positive net nutrition from the *current* digest receipt.
+# These are game indices; no physical energy or mass conversion is asserted.
+func reserve_credit(c:Dictionary,canonical:bool,policy:String,mode:String,nutrition:float) -> float:
+	if not is_finite(nutrition) or nutrition<=0.0 or float(c.get("energy",100.0))>=72.0 or float(c.get("satiety",0.0))<70.0:
+		return 0.0
+	return nutrition*0.1*nutrition_strength(c,canonical,policy,mode)
+
+static func social_enabled() -> bool:
+	return enabled() and OS.get_environment("NEONOCEAN_ADAPTATION_SOCIAL")=="1"
+
+# Read-only adjustment to an already valid discretionary candidate.
+# No additional candidates, scans, memory mutations or retained-plan rewrites.
+# Parent guidance, object use, urgent motion and other plans are unchanged.
+func discretionary_penalty(c:Dictionary,canonical:bool,policy:String,mode:String,kind:String,danger:float) -> float:
+	if not social_enabled() or not canonical or mode!="natural" or policy not in ["free","fantasy"] or c.get("spec",{}).get("id","") not in PILOT_IDS or kind not in ["explore","peer_play"] or not is_finite(danger):
+		return 0.0
+	if c.get("action")!="cruise" or bool(c.get("environment_risk",false)) or bool(c.get("air_risk",false)) or bool(c.get("resting",false)):
+		return 0.0
+	var row:Dictionary=_rows.get(str(c.get("uuid","")),{})
+	if row.is_empty():
+		return 0.0
+	var capacity:float=Model.capacity(str(c.get("stage","adult")),str(c.spec.shape))
+	return capacity*clampf(0.04*float(row.pressureLoad)+0.08*float(row.avoidanceCandidate)*clampf(danger,0.0,1.0),0.0,0.12)

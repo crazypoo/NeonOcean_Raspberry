@@ -691,6 +691,11 @@ func choose_discretionary(sim,c:Dictionary,index:int,tick:int,social_only:bool,b
 		var bonus:float=0.12*confidence if candidate.kind in ["object_inspect","object_grab","peer_play","parent_guide"] else 0.0
 		var components:Dictionary=exploration_components(uid,c,region,_clock,float(path.cost),bonus)
 		var score:float=float(components.utility)-energy_cost
+		if sim.ecology.AdaptationExperiment.social_enabled():
+			var penalty:float=sim.ecology.adaptation_experiment.discretionary_penalty(c,sim.bundled_region_specs.get(c.spec.id,{})==c.spec,sim.ecology.mixing_policy,sim.life.mode,str(candidate.kind),strength(uid,"danger",region,_clock))
+			if penalty>0.0:
+				components["adaptationPenalty"]=penalty
+				score-=penalty
 		if score>best_score:
 			best_score=score
 			components.merge({"energyCost":energy_cost,"confidence":confidence,"fallbackUtility":0.0,"finalUtility":score})

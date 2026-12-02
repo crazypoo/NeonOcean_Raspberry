@@ -1250,10 +1250,14 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 		var passive:bool=c.spec.food.is_empty() or stock_proxy
 		# Pet mode includes background micro-food; no artificial feeding events or forced births.
 		var nutrition: float=0.12 if passive else -0.025
+		var reserve_credit:float=0.0
 		if stock_proxy:
 			nutrition=sim.ecology.balance.proxy_nutrition(c.spec)
 		elif mode=="natural" and not passive:
 			nutrition=sim.ecology.balance.digest(c,sim.ecology)-Balance.metabolism(c)
+			if sim.ecology.environment_enabled and sim.ecology.AdaptationExperiment.allocation_enabled():
+				reserve_credit=sim.ecology.adaptation_experiment.reserve_credit(c,sim.bundled_region_specs.get(c.spec.id,{})==c.spec,sim.ecology.mixing_policy,mode,nutrition)
+				nutrition-=reserve_credit
 		if mode=="pet" and not passive and float(c.satiety)<72.0:
 			nutrition=0.09
 			# Background micro-food is also ingested organic matter.
@@ -1267,6 +1271,8 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 		elif float(c.energy)>72.0:
 			c.resting = false
 		Vitals.adjust(c,Vitals.ENERGY,0.65 if c.resting or passive or c.action=="combat_rest" else (-0.32 if c.action in ["escape","pursuit","defend","intervene","combat_retreat"] else (0.12 if mode=="pet" and c.action in ["cruise","territory","courtship","follow","combat_rest"] else -0.04)),sim.vitals_kernel)
+		if reserve_credit>0.0:
+			Vitals.adjust(c,Vitals.ENERGY,reserve_credit,sim.vitals_kernel)
 		if float(c.satiety)<12.0 or float(c.stress)>85.0:
 			Health.injury(c,"starvation" if float(c.satiety)<12.0 else "stress",0.002 if mode=="natural" else 0.15,0.0 if natural_death and not c.protected else 1.0,sim.vitals_kernel)
 		elif float(c.satiety)>60.0 and (not sim.ecology.environment_enabled or not bool(c.get("environment_risk",false))) and not bool(c.get("air_risk",false)) and float(c.get("illness",0.0))<=0.0 and float(c.get("parasite_load",0.0))<0.15 and not bool(c.get("fatal_air_deprivation",false)):
