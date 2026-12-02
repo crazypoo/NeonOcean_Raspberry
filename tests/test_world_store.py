@@ -42,6 +42,31 @@ class WorldTests(unittest.TestCase):
         self.store.save(old)
         self.assertEqual(self.store.load()["data"]["cognition"],old["cognition"])
 
+    def test_cognition_delta_exact_reconstruction(self):
+        import copy, struct
+        from unittest.mock import patch
+        from services import snapshot_delta
+        def f64(value): return struct.pack("<d",value).hex()
+        data=sample()
+        data["cognition"]={"version":2,"clock":f64(0.0),"rows":{UID:{"visit:4":{"kind":"visit","region":4,"at":f64(0.0),"tick":"0","count":1,"strength":f64(0.15)}}}}
+        with patch.dict("os.environ",{"NEONOCEAN_BACKGROUND_DELTA_AUDIT":"1"}):
+            first=self.store.save(data)
+            changed=copy.deepcopy(data)
+            changed["cognition"]["rows"][UID]["visit:4"]["strength"]=f64(0.12345678901234567)
+            second=self.store.save(changed)
+            self.assertGreater(second,first)
+            self.assertEqual(self.store.load()["data"]["cognition"],changed["cognition"])
+            expected=self.store.db.execute("SELECT payload FROM snapshots WHERE id=?",(second,)).fetchone()[0]
+            self.assertEqual(snapshot_delta.verify(self.store.db,second),expected)
+            # Simulated damaged payload, not a physical power cut.
+            with self.store.db:
+                self.store.db.execute("UPDATE snapshots SET payload=? WHERE id=?",(b"damaged",second))
+            self.assertEqual(snapshot_delta.reconstruct(self.store.db,second),expected)
+            with self.store.db:
+                self.store.db.execute("UPDATE snapshot_deltas SET payload=? WHERE target_id=?",(b"damaged",second))
+            with self.assertRaises(ValueError):
+                snapshot_delta.reconstruct(self.store.db,second)
+
     def test_renderer_candidate_promotes_only_after_verified_head(self):
         old=self.store.save(sample(80))
         head=self.store.save(sample(75))
