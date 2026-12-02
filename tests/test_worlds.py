@@ -64,6 +64,48 @@ class MultiWorldTests(unittest.TestCase):
             self.assertEqual(self.w.command(cmd)["last"]["state"],"completed")
             self.assertEqual(self.w.snapshot(rid)["data"]["world"]["creatures"][0]["health"],22)
         finally: target.close()
+    def test_cognition_isolation_across_durable_and_live_switch(self):
+        import copy
+        import struct
+        def section(kind, strength):
+            return {"version":2,"clock":struct.pack("<d",0.0).hex(),
+                    "rows":{sample()["world"]["creatures"][0]["uuid"]:{
+                        kind+":4":{"kind":kind,"region":4,"at":struct.pack("<d",0.0).hex(),
+                                   "tick":"0","count":1,"strength":struct.pack("<d",strength).hex()}}}}
+        first=sample(87)
+        first["cognition"]=section("danger",0.8123456789012345)
+        first_head=self.store.save(first)
+        rid=self.create()
+        target=WorldStore(self.w.world_root(rid))
+        try:
+            second=sample(42)
+            second["cognition"]=section("food",0.2123456789012345)
+            second_head=target.save(second)
+            self.w.finish(rid,True)
+            before=self.w.context()
+            cmd={"op":"world_switch","requestId":str(uuid.uuid4()),"revision":self.w.read()["revision"],"worldId":"legacy"}
+            self.w.command(cmd)
+            heads={"legacy":first_head,rid:second_head}
+            self.w.activate_live(rid,cmd,self.w.read()["revision"],heads)
+            self.w.finish("legacy",False)
+            self.assertEqual(self.w.read()["active"],rid)
+            self.assertGreater(self.w.context()["worldEpoch"],before["worldEpoch"])
+            with self.assertRaises(ValueError): self.w.require_context(before)
+            self.assertEqual(self.w.snapshot("legacy")["data"]["cognition"],first["cognition"])
+            self.assertEqual(self.w.snapshot(rid)["data"]["cognition"],second["cognition"])
+            cmd=dict(cmd,requestId=str(uuid.uuid4()),revision=self.w.read()["revision"])
+            self.w.command(cmd)
+            self.assertEqual(self.w.activate(rid),"legacy")
+            self.w.finish("legacy",True)
+            changed=copy.deepcopy(first)
+            changed["cognition"]=section("visit",0.5)
+            self.store.save(changed,expected_head=first_head)
+            self.assertEqual(Worlds(self.root).snapshot(rid)["data"]["cognition"],second["cognition"])
+            self.assertEqual(Worlds(self.root).snapshot("legacy")["data"]["cognition"],changed["cognition"])
+            self.assertEqual(self.w.snapshot(rid)["snapshotId"],second_head)
+        finally:
+            target.close()
+
     def test_context_and_archive_are_revision_fenced(self):
         old=self.w.context()
         rid=self.create()
