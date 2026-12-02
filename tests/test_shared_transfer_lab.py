@@ -182,3 +182,30 @@ class SharedBreedingPreviewTests(unittest.TestCase):
         self.assertFalse(repeated["candidate"])
         self.assertIn("offspring_identity_conflict",repeated["reasons"])
         self.assertIsNone(repeated["proposal"])
+
+    def test_offline_reservation_bridge(self):
+        from services.shared_eligibility import reserve_offspring_preview
+        from services.shared_birth_reservation import Reservations
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            ak,a,ap=keys.device(root/"a")
+            bk,b,bp=keys.device(root/"b")
+            pins={a:ap,b:bp}
+            left=Reservations(root/"left",ak,pins)
+            right=Reservations(root/"right",bk,pins)
+            try:
+                args={"source_owner":a,"target_owner":b,"source_epoch":"1"*64,
+                      "target_epoch":"2"*64,"request_id":"5"*64,"now":1001}
+                before=copy.deepcopy((self.src,self.dst))
+                def reserve(journal):
+                    return reserve_offspring_preview(journal,snapshot(self.src,1),snapshot(self.dst,2),
+                                                    UID,self.OTHER,REPO,**args)
+                x,y=reserve(left),reserve(right)
+                self.assertTrue(x["candidate"],x["reasons"])
+                self.assertEqual(x["proposal"],y["proposal"])
+                self.assertFalse(left.acknowledge(x["proposal"],y["reservationProof"])["birthAllowed"])
+                right.acknowledge(y["proposal"],x["reservationProof"])
+                self.assertEqual(left.status(),right.status())
+                self.assertEqual((self.src,self.dst),before)
+            finally:
+                left.close();right.close()
