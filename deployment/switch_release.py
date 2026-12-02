@@ -3,9 +3,37 @@ import argparse
 import fcntl
 import os
 import subprocess
+import json
+import sys
 from pathlib import Path
 from services.world_store import WorldStore
 import time
+
+def cognition_preflight(dest, head):
+    """Fail closed on an unverified cognition reader before pointer change.
+
+    The destination is an explicitly trusted checkout. This is a wire
+    contract check, not a renderer/world-schema compatibility certificate.
+    """
+    if not head:
+        return
+    if head["snapshotId"] != head["headSnapshotId"]:
+        raise ValueError("release switch requires an exact valid head")
+    data=head["data"]
+    section=data.get("cognition")
+    if section is None:
+        return
+    if not (dest/"services/cognition_contract.py").is_file():
+        raise ValueError("destination lacks cognition wire validator")
+    payload=json.dumps({"cognition":section,"world":data["world"],"ecology":data["ecology"]},allow_nan=False)
+    code=("import json,sys;sys.path.insert(0,sys.argv[1]);"
+          "from services.cognition_contract import validate;"
+          "d=json.load(sys.stdin);validate(d['cognition'],d['world'],d['ecology'])")
+    try:
+        subprocess.run([sys.executable,"-I","-c",code,str(dest)],input=payload,
+                       check=True,timeout=30,capture_output=True,text=True)
+    except (subprocess.SubprocessError,OSError) as exc:
+        raise ValueError("destination rejects cognition wire schema") from exc
 
 def switch(root,world,target=None,rollback=False,godot="godot"):
     root=Path(root)
@@ -28,6 +56,7 @@ def switch(root,world,target=None,rollback=False,godot="godot"):
         if (world/"world.sqlite3").exists():
             store=WorldStore(world)
             try:
+                cognition_preflight(dest,store.load())
                 store.backup(world/("before-release-"+str(time.time_ns())+".sqlite3"))
             finally:
                 store.close()
