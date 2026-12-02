@@ -28,7 +28,11 @@ done
 boundaries=(open)
 if [[ "$days" != 0 ]]; then boundaries=(open semi_open closed); fi
 for boundary in "${boundaries[@]}"; do
-  "$godot_bin" --headless --path godot --script res://tests/micro_acceptance.gd -- --ticks="$ticks" --days="$days" --boundary="$boundary" 2>&1 | tee "$out/$boundary.log"
+  opening=""
+  if [[ -n "${NEONOCEAN_ACCEPTANCE_MATCH_DIR:-}" ]]; then
+    opening="$NEONOCEAN_ACCEPTANCE_MATCH_DIR/$boundary.json"
+  fi
+  NEONOCEAN_ACCEPTANCE_OPENING="$opening" "$godot_bin" --headless --path godot --script res://tests/micro_acceptance.gd -- --ticks="$ticks" --days="$days" --boundary="$boundary" 2>&1 | tee "$out/$boundary.log"
   if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "$out/$boundary.log"; then exit 1; fi
   grep -q 'MICRO regional acceptance: PASS' "$out/$boundary.log"
 done
