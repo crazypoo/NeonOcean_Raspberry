@@ -173,7 +173,7 @@ def validate_history(cmd,context):
     if ("snapshotId" in cmd and (type(cmd["snapshotId"]) is not int or not 0<cmd["snapshotId"]<2**53)) or (off and "snapshotId" not in cmd):
         raise ValueError("observe history snapshot")
 
-def history_page(db,data,sid,cmd):
+def history_page(db,data,sid,cmd,saved_at=None):
     clock=number(data["life"].get("clock"))
     if clock is None:
         return None
@@ -189,20 +189,36 @@ def history_page(db,data,sid,cmd):
     total=db.execute("SELECT COUNT(*) FROM background_event_outbox WHERE "+where,args).fetchone()[0]
     if not 0<=off<=total<=4096:
         raise ValueError("observe history offset")
-    raw=db.execute("SELECT kind,creature,sequence,life_time FROM background_event_outbox WHERE "+where+" ORDER BY id DESC LIMIT ? OFFSET ?",(*args,limit,off)).fetchall()
+    from .background_events import valid_recorded_at
+    has_recorded="recorded_at" in {r[1] for r in db.execute("PRAGMA table_info(background_event_outbox)")}
+    column="recorded_at" if has_recorded else "NULL"
+    raw=db.execute("SELECT kind,creature,sequence,life_time,"+column+" FROM background_event_outbox WHERE "+where+" ORDER BY id DESC LIMIT ? OFFSET ?",(*args,limit,off)).fetchall()
     rows=[]
-    for k,subject,seq,at in raw:
+    for k,subject,seq,at,recorded in raw:
         if identity(k,subject,seq,at) is None or number(at) is None:
             return None
-        rows.append({"kind":k,"sequence":seq,"lifeTime":at})
+        item={"kind":k,"sequence":seq,"lifeTime":at}
+        stamp=valid_recorded_at(recorded)
+        if stamp is not None and valid_recorded_at(saved_at) is not None and stamp<=saved_at:
+            item["recordedAt"]=stamp
+        rows.append(item)
     # This is elapsed simulation-clock activity, not calendar-day events,
     # biological age, or complete lifetime totals. Older events can be pruned.
     windows={}
     for days in (1,7,30):
         windows[str(days)]=db.execute("SELECT COUNT(*) FROM background_event_outbox WHERE "+where+" AND life_time>=?",(*args,max(0,clock-days*86400))).fetchone()[0]
-    return {"version":1,"scope":"retained_committed_simulation","uuid":uid,
+    result={"version":1,"scope":"retained_committed_simulation","uuid":uid,
             "kind":kind,"offset":off,"limit":limit,"total":total,"nextOffset":off+len(rows) if off+len(rows)<total else None,
             "events":rows,"lifeClock":clock,"simulationWindows":windows,"historyComplete":False}
+    if has_recorded and valid_recorded_at(saved_at) is not None:
+        from datetime import datetime,timezone,timedelta
+        day=datetime.fromtimestamp(saved_at,timezone.utc).replace(hour=0,minute=0,second=0,microsecond=0)
+        week=day-timedelta(days=day.weekday()) if day.year>1 else day
+        month=day.replace(day=1)
+        known=db.execute("SELECT COUNT(*) FROM background_event_outbox WHERE "+where+" AND recorded_at BETWEEN 0 AND ?",(*args,saved_at)).fetchone()[0]
+        counts={name:db.execute("SELECT COUNT(*) FROM background_event_outbox WHERE "+where+" AND recorded_at BETWEEN ? AND ?",(*args,start.timestamp(),saved_at)).fetchone()[0] for name,start in (("day",day),("week",week),("month",month))}
+        result["recordedCalendar"]={"timezone":"UTC","basis":"first_retained_commit","asOf":saved_at,"known":known,"unknown":total-known,"counts":counts}
+    return result
 
 def query_history(root,cmd,context):
     from .world_store import WorldStore
@@ -222,7 +238,7 @@ def query_history(root,cmd,context):
         data=snap["data"]
         if uid not in data["life"]["lineage"] and store.archived_lineage(uid,data,sid) is None:
             return {"available":False,"version":1,"error":"unavailable"}
-        page=history_page(store.db,data,sid,cmd)
+        page=history_page(store.db,data,sid,cmd,snap["savedAt"])
         if page is None:
             return {"available":False,"version":1,"error":"unavailable"}
         return dict(page,available=True,snapshotId=sid,savedAt=snap["savedAt"],recovered=False,**context)
