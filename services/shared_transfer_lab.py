@@ -36,6 +36,7 @@ class Lab:
                 id TEXT PRIMARY KEY,intent BLOB NOT NULL,manifest BLOB NOT NULL,
                 after_body BLOB NOT NULL,phase TEXT NOT NULL,receipt TEXT,
                 CHECK(phase IN ('prepared','debited','credited','settled','aborted')))""")
+            self.db.execute("CREATE TABLE IF NOT EXISTS evidence(id TEXT,phase TEXT,proof TEXT NOT NULL,PRIMARY KEY(id,phase))")
             with self.atomic():
                 row=self.db.execute("SELECT owner FROM head WHERE singleton=1").fetchone()
                 if row is None:
@@ -70,11 +71,19 @@ class Lab:
             raise ValueError("lab intent corrupt")
         side="source" if self.local==value["source"] else "target"
         if hash_snapshot(after)!=manifest[side+"After"]: raise ValueError("lab staged snapshot corrupt")
+        proof=self.db.execute("SELECT proof FROM evidence WHERE id=? AND phase='prepare'",(id,)).fetchone()
+        if proof is None: raise ValueError("lab missing prepare proof")
+        tx.verify(value,"prepare",proof[0],self.pins)
         return value,manifest,after,row[3],row[4],side
     def _sign(self,value,phase):
         raw=keys.sign(self.key,tx.transcript(value,phase)).hex()
         tx.verify(value,phase,raw,self.pins)
         return raw
+    def _remember(self,value,phase,proof):
+        tx.verify(value,phase,proof,self.pins)
+        old=self.db.execute("SELECT proof FROM evidence WHERE id=? AND phase=?",(value["id"],phase)).fetchone()
+        if old and old[0]!=proof: raise ValueError("lab evidence conflict")
+        self.db.execute("INSERT OR IGNORE INTO evidence VALUES(?,?,?)",(value["id"],phase,proof))
     def stage(self,plan,source_prepare):
         if not isinstance(plan,dict) or plan.get("candidate") is not True or plan.get("ecologyWrites") is not False:
             raise ValueError("lab requires dry-run plan")
@@ -107,20 +116,25 @@ class Lab:
                 if uid not in ids or incoming!=ids-{uid}: raise ValueError("lab debit population")
             elif uid in ids or incoming!=ids|{uid}: raise ValueError("lab credit population")
             self.db.execute("INSERT INTO transfer VALUES(?,?,?,?,?,NULL)",(value["id"],tx.canonical(value),tx.canonical(manifest),validate(after),"prepared"))
+            self._remember(value,"prepare",source_prepare)
             return "prepared"
     def prepared(self,id):
         value,_,_,phase,_,side=self._record(id)
         if side!="target" or phase not in ("prepared","credited"): raise ValueError("lab target not prepared")
-        return self._sign(value,"prepared")
+        with self.atomic():
+            receipt=self._sign(value,"prepared")
+            self._remember(value,"prepared",receipt)
+            return receipt
     def debit(self,id,target_prepared,source_commit):
         with self.atomic():
             value,m,after,phase,receipt,side=self._record(id)
             if side!="source": raise ValueError("lab debit role")
-            tx.verify(value,"prepared",target_prepared,self.pins);tx.verify(value,"commit",source_commit,self.pins)
+            self._remember(value,"prepared",target_prepared);self._remember(value,"commit",source_commit)
             if phase in ("debited","settled"):
                 tx.verify(value,"exported",receipt,self.pins);return receipt
             if phase!="prepared" or hash_snapshot(self.head())!=m["sourceBefore"]: raise ValueError("lab debit fence")
             receipt=self._sign(value,"exported")
+            self._remember(value,"exported",receipt)
             self._head(after)
             self.db.execute("UPDATE transfer SET phase='debited',receipt=? WHERE id=?",(receipt,id))
             return receipt
@@ -128,11 +142,12 @@ class Lab:
         with self.atomic():
             value,m,after,phase,receipt,side=self._record(id)
             if side!="target": raise ValueError("lab credit role")
-            tx.verify(value,"exported",source_export,self.pins);tx.verify(value,"commit",source_commit,self.pins)
+            self._remember(value,"exported",source_export);self._remember(value,"commit",source_commit)
             if phase=="credited":
                 tx.verify(value,"imported",receipt,self.pins);return receipt
             if phase!="prepared" or hash_snapshot(self.head())!=m["targetBefore"]: raise ValueError("lab credit fence")
             receipt=self._sign(value,"imported")
+            self._remember(value,"imported",receipt)
             self._head(after)
             self.db.execute("UPDATE transfer SET phase='credited',receipt=? WHERE id=?",(receipt,id))
             return receipt
@@ -140,15 +155,22 @@ class Lab:
         with self.atomic():
             value,_,_,phase,_,side=self._record(id)
             if side!="source" or phase not in ("debited","settled"): raise ValueError("lab settle fence")
-            tx.verify(value,"imported",target_import,self.pins)
+            self._remember(value,"imported",target_import)
             self.db.execute("UPDATE transfer SET phase='settled' WHERE id=?",(id,))
             return "settled"
-    def abort(self,id,source_abort):
+    def abort_source(self,id):
         with self.atomic():
-            value,_,_,phase,_,_=self._record(id)
-            tx.verify(value,"abort",source_abort,self.pins)
-            if phase=="aborted": return phase
-            if phase!="prepared": raise ValueError("lab cannot abort applied debit or credit")
+            value,_,_,phase,_,side=self._record(id)
+            if side!="source" or phase not in ("prepared","aborted"): raise ValueError("lab cannot abort applied debit")
+            proof=self._sign(value,"abort")
+            self._remember(value,"abort",proof)
+            self.db.execute("UPDATE transfer SET phase='aborted' WHERE id=?",(id,))
+            return proof
+    def abort_target(self,id,source_abort):
+        with self.atomic():
+            value,_,_,phase,_,side=self._record(id)
+            if side!="target" or phase not in ("prepared","aborted"): raise ValueError("lab cannot abort applied credit")
+            self._remember(value,"abort",source_abort)
             self.db.execute("UPDATE transfer SET phase='aborted' WHERE id=?",(id,))
             return "aborted"
     def status(self,id):
