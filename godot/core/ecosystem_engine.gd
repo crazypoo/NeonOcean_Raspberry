@@ -531,17 +531,37 @@ func plan_guards(sim, live: Dictionary) -> void:
 		return
 	for uid in hunt_targets:
 		var young: Dictionary = live.get(hunt_targets[uid],{})
-		if young.is_empty() or young.stage!="juvenile":
+		var threat:Dictionary=live.get(uid,{})
+		if young.is_empty() or young.stage!="juvenile" or float(young.health)<=0.0 or threat.is_empty() or float(threat.health)<=0.0 or not eligible_encounter(threat,young):
 			continue
 		for parent_id in young.parents:
 			var parent: Dictionary = live.get(parent_id,{})
 			if Social.care_allowed(parent,young,"guard") and parent.pos.distance_to(young.pos)<Social.care_radius(parent,"guard") and float(parent.energy)>30.0 and runtime_region_pair(parent.spec,young.spec):
 				if guard_targets.has(parent_id):
 					continue
+				if sim.cognition.enabled() and sim.micro_runtime.enabled:
+					if not sim.cognition.guard_ready(parent) or not sim.micro_runtime.frame_current(sim) or not sim.micro_runtime.can_detect(sim,parent,threat):
+						continue
 				guard_targets[parent_id]=young.uuid
 				social.observe(parent,young,"family",clock)
 				# Nearby caregiving lowers juvenile stress without granting invulnerability.
 				Vitals.adjust(young,Vitals.STRESS,-float(Social.organization(parent.spec).get("careStressRelief",0.4)),sim.vitals_kernel)
+
+# Recheck the canonical guard target immediately before movement. A stale
+# or unsafe guard assignment cannot override current respiratory/escape needs.
+func active_guard(sim,parent:Dictionary,live:Dictionary) -> Dictionary:
+	if not sim.cognition.enabled() or not sim.micro_runtime.enabled or not predation_enabled or not sim.cognition.guard_ready(parent):
+		return {}
+	var young:Dictionary=live.get(guard_targets.get(parent.uuid,""),{})
+	if young.is_empty() or not Social.care_allowed(parent,young,"guard") or not runtime_region_pair(parent.spec,young.spec) or parent.pos.distance_to(young.pos)>=Social.care_radius(parent,"guard"):
+		return {}
+	for attacker_id in hunt_targets:
+		if hunt_targets[attacker_id]!=young.uuid:
+			continue
+		var threat:Dictionary=live.get(attacker_id,{})
+		if not threat.is_empty() and float(threat.health)>0.0 and not combat.recovering(threat,clock) and eligible_encounter(threat,young):
+			return {"pos":young.pos,"action":"guard"}
+	return {}
 
 func hunt_threshold(sim) -> float:
 	return minf(95.0,sim.life.hunger_threshold()+(10.0 if combat.intensity==3 else 0.0))
