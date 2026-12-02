@@ -8,7 +8,7 @@ from pathlib import Path
 from .worlds import Worlds
 from .world_store import WorldStore
 from .neonpack import ENGINE
-from . import shared_session as session
+from . import shared_session as session, shared_projection as projection
 
 CATALOGS=("ocean_catalog_v1.json","food_web_v1.json","creature_poses_v1.json")
 MAX_CATALOG=4*1024*1024
@@ -67,6 +67,7 @@ def active(master,repo,now=None):
         store.db.execute("BEGIN")
         snapshot=store.load()
         sid,value=project(snapshot,repo,now)
+        rows=projection.sample(snapshot['data'])
     finally: store.close()
     if worlds.transitioning() or worlds.context()!=before: raise ValueError("shared world changed")
-    return {"scope":before,"snapshotId":sid,"descriptor":value}
+    return {"scope":before,"snapshotId":sid,"descriptor":value,"projectionRows":rows}
