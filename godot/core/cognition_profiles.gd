@@ -47,7 +47,7 @@ static func orca_population_model(spec:Dictionary) -> String:
 static func orca_preference_factor(model:String,prey:Dictionary) -> float:
 	var group:String=str(Sense.profile(prey).classification)
 	var fish:bool=group in ["bony_fish","antarctic_fish","seahorse","clown"]
-	var marine_mammal:bool=group in ["pinniped","toothed","baleen","other_mammal"]
+	var marine_mammal:bool=group in ["pinniped","polar_seal","toothed","baleen","other_mammal"]
 	if model=="north_pacific_resident":
 		return 0.7 if fish else 1.4
 	if model=="north_pacific_transient":
