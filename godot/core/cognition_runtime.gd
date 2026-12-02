@@ -723,6 +723,11 @@ static func rotating_roles(team:Array[Dictionary],target:Dictionary,clock:float)
 		result[ids[(i+offset)%ids.size()]]=role(i,target)
 	return result
 
+# Guarding is a protective action, not a discretionary hunt. Keep its
+# readiness threshold distinct while respecting immediate survival.
+static func guard_ready(c:Dictionary) -> bool:
+	return float(c.get("health",0.0))>=50.0 and float(c.get("energy",0.0))>30.0 and not bool(c.get("resting",false)) and not bool(c.get("environment_risk",false)) and not bool(c.get("air_risk",false)) and c.get("action","") not in ["escape","surface","retreat","combat_retreat","combat_rest","nursery"]
+
 static func hunt_ready(c:Dictionary) -> bool:
 	return float(c.get("energy",0.0))>=35.0 and float(c.get("health",0.0))>=55.0 and float(c.get("stress",100.0))<=70.0 and not bool(c.get("resting",false)) and not bool(c.get("environment_risk",false)) and not bool(c.get("air_risk",false)) and not c.get("action","") in ["escape","surface","retreat","combat_retreat","combat_rest","defend","intervene","nursery"]
 
