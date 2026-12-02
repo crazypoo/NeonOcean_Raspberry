@@ -65,6 +65,8 @@ def active(master,repo,now=None):
     store=WorldStore(worlds.world_root(before["worldId"]),readonly=True)
     try:
         store.db.execute("BEGIN")
+        from .shared_world_fence import require_unreserved
+        require_unreserved(store.db)
         snapshot=store.load()
         sid,value=project(snapshot,repo,now)
         rows=projection.sample(snapshot['data'])
