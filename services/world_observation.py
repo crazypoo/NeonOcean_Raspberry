@@ -28,6 +28,18 @@ def read_observation(manifest,runtime=None,now=None):
         if not isinstance(display,dict) or type(display.get("headless")) is not bool: return None
         headless=display["headless"]
         ready=not headless and display.get("renderSuspended") is not True and health.get("frameWorldScope")==scope
-        return {"version":1,**scope,"revision":rev,"frameReady":ready,"headless":headless,"centerX":obs["centerX"],"centerY":obs["centerY"],"zoom":obs["zoom"]}
+        result={"version":1,**scope,"revision":rev,"frameReady":ready,"headless":headless,"centerX":obs["centerX"],"centerY":obs["centerY"],"zoom":obs["zoom"]}
+        # Optional additive readback. Reject malformed summaries rather than
+        # leaking raw renderer/target identity data. Old renderers remain valid.
+        overview=obs.get("overview")
+        if overview is not None:
+            if not isinstance(overview,dict): return None
+            mode,status=overview.get("mode"),overview.get("targetStatus")
+            visible,total=overview.get("visibleCount"),overview.get("totalCount")
+            if mode not in ("manual","follow","auto") or status not in ("idle","tracking","waiting","dead","unavailable"): return None
+            if (mode=="manual" and status not in ("idle","dead","unavailable")) or (mode=="follow" and status!="tracking") or (mode=="auto" and status not in ("tracking","waiting")): return None
+            if type(visible) is not int or type(total) is not int or not 0<=visible<=total<=1000: return None
+            result["overview"]={"mode":mode,"targetStatus":status,"visibleCount":visible,"totalCount":total}
+        return result
     except (OSError,ValueError,TypeError,KeyError,AttributeError):
         return None

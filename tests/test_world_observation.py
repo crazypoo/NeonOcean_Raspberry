@@ -24,3 +24,24 @@ class ObservationScopeTests(unittest.TestCase):
             self.assertIsNone(read(state=dict(manifest,last={"state":"activating"})))
             self.assertIsNone(read(now=106))
             self.assertIsNone(read(dict(health,observation={"revision":2,"centerX":640,"centerY":360,"zoom":99})))
+
+
+    def test_observation_overview_is_bounded_and_redacted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"health.json"
+            manifest={"active":"legacy","revision":7,"activationEpoch":9}
+            scope={"worldId":"legacy","worldEpoch":9}
+            overview={"mode":"follow","targetStatus":"tracking","visibleCount":2,"totalCount":5,"targetUUID":"private"}
+            health={"worldScope":scope,"frameWorldScope":scope,"timestamp":100,"observation":{"revision":2,"centerX":640,"centerY":360,"zoom":2,"overview":overview},"displayV1":{"headless":False}}
+            def read():
+                path.write_text(json.dumps(health))
+                return read_observation(manifest,tmp,101)
+            self.assertEqual(read()["overview"],{"mode":"follow","targetStatus":"tracking","visibleCount":2,"totalCount":5})
+            overview["visibleCount"]=6
+            self.assertIsNone(read())
+            overview["visibleCount"]=2
+            overview["targetStatus"]="dead"
+            self.assertIsNone(read())
+            overview["targetStatus"]="tracking"
+            overview["totalCount"]=True
+            self.assertIsNone(read())

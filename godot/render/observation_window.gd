@@ -32,3 +32,132 @@ func visible(p:Vector2,margin:float=0.0) -> bool:
 static func interpolated(previous:Vector2,current:Vector2,alpha:float) -> Vector2:
 	# Wrapped/teleported coordinates snap; never draw a line across the ocean.
 	return current if previous.distance_squared_to(current)>10000.0 else previous.lerp(current,clampf(alpha,0.0,1.0))
+
+
+# Render-owned observation. Never store a resident Dictionary reference or
+# call simulation methods. Automatic shots consume committed event notices.
+const DIRECTOR_SCORES={"creature.life.birth":100,"creature.life.arrival":80,"creature.life.brood":70,"creature.life.courtship":60,"creature.life.mutation":50,"creature.territory.claim":40}
+const DIRECTOR_COOLDOWN:=8.0
+const DIRECTOR_HOLD:=5.0
+const EVENT_TTL:=3.0
+var mode: String="manual"
+var target_uuid: String=""
+var status: String="idle"
+var clock: float=0.0
+var next_shot: float=0.0
+var hold_until: float=0.0
+var pending: Dictionary={}
+var last_event: String=""
+var total_count: int=0
+var visible_count: int=0
+
+func manual() -> void:
+	if mode!="manual" or not target_uuid.is_empty() or status!="idle":
+		revision+=1
+	mode="manual"
+	target_uuid=""
+	status="idle"
+	pending.clear()
+	last_event=""
+
+func follow(uid:String) -> bool:
+	if uid.is_empty() or uid.length()>128:
+		return false
+	mode="follow"
+	target_uuid=uid
+	status="tracking"
+	pending.clear()
+	last_event=""
+	revision+=1
+	return true
+
+func automatic() -> void:
+	mode="auto"
+	status="waiting"
+	target_uuid=""
+	last_event=""
+	pending.clear()
+	next_shot=clock
+	revision+=1
+
+func offer_event(event:Dictionary) -> void:
+	var kind:String=str(event.get("type",""))
+	var uid:String=str(event.get("uuid",""))
+	if kind=="creature.life.death" and uid==target_uuid and not uid.is_empty():
+		mode="manual"
+		target_uuid=""
+		status="dead"
+		last_event=""
+		pending.clear()
+		revision+=1
+		return
+	if mode!="auto" or not DIRECTOR_SCORES.has(kind) or uid.is_empty() or uid.length()>128:
+		return
+	if not event.get("position") is Vector2 or not event.position.is_finite():
+		return
+	var score:int=int(DIRECTOR_SCORES[kind])
+	if pending.is_empty() or clock-float(pending.at)>EVENT_TTL or score>int(pending.score):
+		pending={"uuid":uid,"type":kind,"score":score,"at":clock}
+
+func nearest(rows:Array,point:Vector2) -> String:
+	if not point.is_finite() or rows.size()>1000:
+		return ""
+	var best:float=INF
+	var uid:String=""
+	for c in rows:
+		if not c is Dictionary or not c.get("pos") is Vector2 or not c.pos.is_finite():
+			continue
+		var id:String=str(c.get("uuid",""))
+		if id.is_empty() or id.length()>128:
+			continue
+		var distance:float=point.distance_squared_to(c.pos)
+		if distance<best or (distance==best and id<uid):
+			best=distance
+			uid=id
+	return uid
+
+func sample(rows:Array,dt:float) -> void:
+	if not is_finite(dt) or dt<0.0 or rows.size()>1000:
+		return
+	clock+=minf(dt,1.0)
+	if mode=="auto":
+		if not pending.is_empty() and clock-float(pending.at)>EVENT_TTL:
+			pending.clear()
+		if clock>=next_shot and not pending.is_empty():
+			target_uuid=str(pending.uuid)
+			last_event=str(pending.type)
+			pending.clear()
+			next_shot=clock+DIRECTOR_COOLDOWN
+			hold_until=clock+DIRECTOR_HOLD
+			status="tracking"
+			revision+=1
+		elif not target_uuid.is_empty() and clock>=hold_until:
+			target_uuid=""
+			status="waiting"
+			revision+=1
+	total_count=rows.size()
+	visible_count=0
+	var target:Variant=null
+	for c in rows:
+		if not c is Dictionary or not c.get("pos") is Vector2 or not c.pos.is_finite():
+			continue
+		if not target_uuid.is_empty() and c.get("uuid")==target_uuid:
+			target=c.pos
+		if visible(c.pos):
+			visible_count+=1
+	if target_uuid.is_empty():
+		return
+	if target==null:
+		target_uuid=""
+		status="unavailable" if mode=="follow" else "waiting"
+		if mode=="follow":
+			mode="manual"
+		revision+=1
+		return
+	var factor:float=maxf(2.0,zoom)
+	var alpha:float=1.0-exp(-4.0*minf(dt,0.25))
+	configure(center.lerp(target,alpha),factor)
+
+func overview() -> Dictionary:
+	# No private target UUID, event text or raw health crosses the wire.
+	return {"mode":mode,"targetStatus":status,"visibleCount":visible_count,"totalCount":total_count}
