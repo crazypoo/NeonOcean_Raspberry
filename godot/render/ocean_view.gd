@@ -113,9 +113,11 @@ var album_browser_open:bool=false
 var album_browser_scope:Dictionary={}
 var album_browser_worker:Thread
 var album_browser_page:Dictionary={}
+var album_browser_timeline:Dictionary={}
 var album_browser_texture:ImageTexture
 var album_private_frame:bool=false
 var album_draw_private:bool=false
+var album_public_drawn:bool=false
 var render_lod=RenderLOD.new()
 var runtime_dir: String=""
 const LiveCapture = preload("res://render/liveview_capture.gd")
@@ -642,16 +644,17 @@ func close_album_browser() -> void:
 	album_browser_open=false
 	album_browser_scope.clear()
 	album_browser_page.clear()
+	album_browser_timeline.clear()
 	album_browser_texture=null
 	queue_redraw()
 
 func request_album_page(offset:int) -> void:
-	if not album_browser_open or album_browser_worker!=null or offset<0 or offset>=ObservationAlbum.MAX_ENTRIES:
+	if not album_browser_open or album_browser_worker!=null or offset<0 or offset>=ObservationAlbum.MAX_TIMELINE:
 		return
 	album_browser_texture=null
 	album_browser_page={"status":"loading"}
 	album_browser_worker=Thread.new()
-	var err:Error=album_browser_worker.start(ObservationAlbum.read_page.bind(ProjectSettings.globalize_path(ObservationAlbum.ROOT),album_browser_scope.duplicate(true),offset))
+	var err:Error=album_browser_worker.start(ObservationAlbum.read_timeline_page.bind(ProjectSettings.globalize_path(ObservationAlbum.ROOT),album_browser_scope.duplicate(true),offset,album_browser_timeline.duplicate(true),persistence.python,persistence.repo,persistence.root))
 	if err!=OK:
 		album_browser_worker=null
 		album_browser_page={"status":"unavailable"}
@@ -666,12 +669,13 @@ func toggle_album_browser() -> void:
 	album_browser_scope=scope_cache.duplicate(true)
 	album_browser_open=true
 	album_private_frame=true
+	album_public_drawn=false
 	observe_map_open=false
 	observe_map_data.clear()
 	request_album_page(0)
 
 func poll_album_browser() -> void:
-	if album_browser_open and (not observe_controls_visible() or observation.child_filter or foreground_scope()!=album_browser_scope or thermal_level!=0 or memory_level!=0 or not live_capture.lease_id.is_empty()):
+	if album_browser_open and (not observe_controls_visible() or observation.child_filter or scope_cache!=album_browser_scope or thermal_level!=0 or memory_level!=0 or not live_capture.lease_id.is_empty()):
 		close_album_browser()
 	if album_browser_worker==null or album_browser_worker.is_alive():
 		return
@@ -679,6 +683,11 @@ func poll_album_browser() -> void:
 	album_browser_worker=null
 	if not album_browser_open or not result is Dictionary:
 		return
+	if foreground_scope()!=album_browser_scope or not observe_controls_visible():
+		close_album_browser()
+		return
+	album_browser_timeline=result.get("timeline",{})
+	result.erase("timeline")
 	var image:Variant=result.get("image")
 	result.erase("image")
 	album_browser_page=result
@@ -701,7 +710,7 @@ func draw_album_browser(font:Font) -> void:
 	draw_rect(rect,Color("#081d2b"))
 	var h:float=rect.size.y/6.0
 	var title:=Rect2(rect.position,Vector2(rect.size.x,h))
-	hud_text(font,"Local album • "+str(album_browser_page.get("status","loading")),title,32,Color.WHITE)
+	hud_text(font,"Local timeline | "+str(album_browser_page.get("status","loading")),title,32,Color.WHITE)
 	var photo:=Rect2(rect.position+Vector2(0,h),Vector2(rect.size.x,rect.size.y-h*3.0))
 	if album_browser_texture!=null:
 		var ratio:float=minf(photo.size.x/float(album_browser_texture.get_width()),photo.size.y/float(album_browser_texture.get_height()))
@@ -709,11 +718,17 @@ func draw_album_browser(font:Font) -> void:
 		draw_texture_rect(album_browser_texture,Rect2(photo.get_center()-extent*0.5,extent),false)
 	var item:Dictionary=album_browser_page.get("item",{})
 	if not item.is_empty():
-		var date:String=Time.get_datetime_string_from_unix_time(int(item.capturedAt)).replace("T"," ")
-		var info:String=date+" UTC | sim "+str(int(item.lifeClock))+"s | "+str(item.mode)
+
+		var is_event:bool=item.get("source")=="committed_event"
+		var stamp:Variant=item.get("recordedAt") if is_event else item.get("capturedAt")
+		var date:String=Time.get_datetime_string_from_unix_time(int(stamp)).replace("T"," ")+" UTC" if stamp!=null else "Date unknown"
+		var info:String=date+" | sim "+str(int(item.lifeClock))+"s"
 		var event:String=str(item.eventKind).trim_prefix("creature.")
+		var context:String=("Committed event (no photo): "+event) if is_event else ("Still | camera context: "+(event if not event.is_empty() else "none"))
+		if is_event:
+			hud_text(font,event,photo,40,Color.WHITE)
 		hud_text(font,info,Rect2(rect.position+Vector2(0,rect.size.y-h*2.0),Vector2(rect.size.x,h*0.5)),24,Color.WHITE)
-		hud_text(font,"Camera context: "+(event if not event.is_empty() else "none"),Rect2(rect.position+Vector2(0,rect.size.y-h*1.5),Vector2(rect.size.x,h*0.5)),24,Color.WHITE)
+		hud_text(font,context,Rect2(rect.position+Vector2(0,rect.size.y-h*1.5),Vector2(rect.size.x,h*0.5)),24,Color.WHITE)
 	var footer:=Rect2(rect.position+Vector2(0,rect.size.y-h),Vector2(rect.size.x,h))
 	var width:float=footer.size.x/3.0
 	var titles:Array[String]=["Previous",str(int(album_browser_page.get("offset",0))+1 if int(album_browser_page.get("total",0))>0 else 0)+"/"+str(album_browser_page.get("total",0))+" Close","Next"]
@@ -985,8 +1000,9 @@ func album_safe() -> bool:
 	return DisplayServer.get_name()!="headless" and live_capture_safe() and not debug_visible and not territory_visible and not scope_cache.is_empty() and foreground_scope()==scope_cache and live_capture.lease_id.is_empty() and not live_capture.pending and live_capture.worker==null
 
 func _presentation_frame_drawn() -> void:
-	if not album_browser_open and not album_draw_private:
+	if not album_browser_open and not album_draw_private and album_public_drawn and not draw_world.is_empty() and draw_world==scope_cache:
 		album_private_frame=false
+	album_public_drawn=false
 	confirm_observe_frame()
 	if observation_album.pending:
 		observation_album.capture(get_viewport(),album_draw_meta,album_safe() and draw_world==scope_cache)
@@ -1268,6 +1284,7 @@ func _draw() -> void:
 	if not initialized or render_world==null or render_suspended:
 		return
 	album_draw_private=false
+	album_public_drawn=false
 	draw_world=scope_cache.duplicate(true)
 	observe_drawn_request.clear()
 	if not observe_pending_frame.is_empty():
@@ -1505,6 +1522,7 @@ func _draw() -> void:
 		hud_text(setup_font,hint,panel,40,Color("#b5e8f5"))
 	draw_observe_controls(font)
 	draw_pairing()
+	album_public_drawn=not album_browser_open and not album_draw_private and not pairing.get("open",false) and not pairing.get("resetPending",false)
 	draw_us=Time.get_ticks_usec()-draw_started
 
 func hud_text(font:Font,value:String,rect:Rect2,wanted:int,tint:Color) -> void:
