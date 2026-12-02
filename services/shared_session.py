@@ -25,6 +25,8 @@ def descriptor(value):
     if type(ratio) is not int or not 1<=ratio<=1000000000: raise ValueError("shared clock ratio")
     return dict(value)
 
+session_descriptor=descriptor
+
 def compatibility(local,remote):
     a,b=descriptor(local),descriptor(remote)
     if a["ocean"]!=b["ocean"]: return {"allowed":False,"reason":"different_ocean","ecologyWrites":False}
@@ -50,12 +52,12 @@ class Sessions:
         if not isinstance(proof,dict) or proof.get("role")!="guest_observe" or not w.hex64(proof.get("peer")):
             raise ValueError("shared authenticated proof required")
         peer=proof["peer"];agreed=w.validate_offer(proof["agreed"])
-        if agreed["capabilities"]!=list(w.CAPABILITIES): raise ValueError("shared capability")
+        if agreed["capabilities"] not in (list(w.CAPABILITIES),list(w.SUPPORTED)): raise ValueError("shared capability")
         if peer in self.rows or len(self.rows)>=w.MAX_PEERS: raise ValueError("shared session busy")
         result=compatibility(local,remote)
         if not result["allowed"]: raise ValueError(result["reason"])
         token=secrets.token_hex(32)
-        self.rows[peer]={"session":token,"sequence":0,"deadline":self.clock()+agreed["leaseSeconds"],"agreed":dict(agreed),"compatibility":result}
+        self.rows[peer]={"session":token,"sequence":0,"deadline":self.clock()+agreed["leaseSeconds"],"agreed":dict(agreed),"compatibility":result,"descriptor":session_descriptor(remote)}
         self.revision+=1
         return token
     def heartbeat(self,peer,session,sequence):
