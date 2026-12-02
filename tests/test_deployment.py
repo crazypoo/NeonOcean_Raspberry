@@ -78,9 +78,14 @@ class DeploymentTests(unittest.TestCase):
                 cognition_preflight(dest,head)
             (dest/"services").mkdir()
             (dest/"services/cognition_contract.py").touch()
-            with patch("deployment.switch_release.subprocess.run") as validate:
+            with patch("deployment.switch_release.subprocess.run") as validate, patch("deployment.switch_release.cognition_renderer_preflight") as renderer:
                 cognition_preflight(dest,head)
                 self.assertEqual(validate.call_count,1)
+                renderer.assert_called_once()
+                renderer.side_effect=ValueError("renderer restore failed")
+                with self.assertRaisesRegex(ValueError,"renderer restore failed"):
+                    cognition_preflight(dest,head)
+                self.assertEqual(validate.call_count,3)
                 self.assertIn('"version": 2',validate.call_args.kwargs["input"])
                 validate.side_effect=subprocess.CalledProcessError(1,["validator"])
                 with self.assertRaisesRegex(ValueError,"rejects cognition"):
@@ -88,7 +93,7 @@ class DeploymentTests(unittest.TestCase):
                 head["headSnapshotId"]=2
                 with self.assertRaisesRegex(ValueError,"exact valid head"):
                     cognition_preflight(dest,head)
-                self.assertEqual(validate.call_count,2)
+                self.assertEqual(validate.call_count,3)
                 head["headSnapshotId"]=1
                 del head["data"]["cognition"]
                 cognition_preflight(dest,head)
