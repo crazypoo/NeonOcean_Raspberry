@@ -122,6 +122,16 @@ func _initialize() -> void:
 	var cognition_peak_orphans:int=0
 	var cognition_peak_expired:int=0
 	var cognition_audit_samples:int=0
+	# Optional separate IO experiment: capture detached full world snapshots
+	# outside tick_us. Additional capture/IO overhead invalidates comparison
+	# of this run's process memory to ordinary non-exporting runs.
+	var io_export:String=OS.get_environment("NEONOCEAN_COGNITION_IO_EXPORT")
+	var io_stride:int=maxi(60,ceili(float(ticks)/12.0))
+	var io_samples:int=0
+	if not io_export.is_empty() and (not DirAccess.dir_exists_absolute(io_export) or not sim.cognition.enabled()):
+		push_error("invalid cognition IO export directory or mode")
+		quit(1)
+		return
 	for frame in range(ticks):
 		if failed:
 			break
@@ -149,6 +159,20 @@ func _initialize() -> void:
 			check(bool(stats.frameValid) and int(stats.fields)<=int(stats.fieldLimit) and int(stats.perception.used)<=int(stats.perception.limit),"MICRO runtime budgets")
 			for c in sim.creatures:
 				check(Vector2(c.pos).is_finite() and Vector2(c.vel).is_finite(),"finite resident")
+		if not failed and not io_export.is_empty() and ((frame+1)%io_stride==0 or frame==ticks-1):
+			var path:String=io_export.path_join("%09d.json" % (frame+1))
+			if FileAccess.file_exists(path):
+				check(false,"refuse to overwrite IO snapshot")
+				break
+			var file:=FileAccess.open(path,FileAccess.WRITE)
+			if file==null:
+				check(false,"cannot export IO snapshot")
+				break
+			file.store_string(JSON.stringify(Snapshot.capture(sim,scenes),"",true,true))
+			var error:int=file.get_error()
+			file.close()
+			check(error==OK,"IO snapshot write")
+			io_samples+=1
 	if ticks>=360:
 		check(received_2d,"2D water transaction actually executed")
 	# Reduced-cadence biological time is reported separately from full motion.
@@ -200,6 +224,6 @@ func _initialize() -> void:
 	samples.sort()
 	var p95:int=samples[int((samples.size()-1)*0.95)] if not samples.is_empty() else -1
 	var final_cognition:Dictionary=sim.cognition.stats()
-	print("MICRO_ACCEPTANCE "+JSON.stringify({"kind":"headless_regional_full_tick_and_optional_reduced_cadence","backend":sim.native_backend,"boundary":boundary,"initialResidents":start_population,"finalResidents":sim.creatures.size(),"openingSHA256":opening_digest,"orcaPopulationPolicy":sim.cognition.Profiles.orca_population_model({"id":"orca"}),"requestedTicks":ticks,"completedTicks":completed,"requestedReducedDays":days,"completedReducedDays":completed_days,"p95Us":p95,"peakGodotMemoryBytes":peak_memory,"maxResidual":maximum_residual,"transportExecuted":received_2d,"cognition":{"enabled":sim.cognition.enabled(),"peakRecords":cognition_peak_records,"peakDecisions":cognition_peak_decisions,"peakPlannerNodes":cognition_peak_nodes,"memoryAuditSamples":cognition_audit_samples,"peakRecordsPerResident":cognition_peak_per_resident,"peakOrphanRecords":cognition_peak_orphans,"peakExpiredRecords":cognition_peak_expired,"completedPlans":final_cognition.completedPlans,"interruptedPlans":final_cognition.interruptedPlans,"objectInspections":final_cognition.objectInspections,"peerPlayPairs":final_cognition.peerPlayPairs,"parentObservations":final_cognition.parentObservations,"parentGuides":final_cognition.parentGuides,"parentFollowSteps":final_cognition.parentFollowSteps,"guidedObservations":final_cognition.guidedObservations,"defeatedHunts":final_cognition.defeatedHunts,"committedRoleReceipts":final_cognition.committedRoleReceipts},"passed":not failed and completed==ticks and completed_days==days,"socialSoak":{"cadence":"reduced_ecology_only","hourlyChecks":social_hourly_checks,"peakEdges":social_peak_edges,"daily":social_days,"fullMotionCertified":false},"physicalRenderCertified":false}))
+	print("MICRO_ACCEPTANCE "+JSON.stringify({"kind":"headless_regional_full_tick_and_optional_reduced_cadence","backend":sim.native_backend,"boundary":boundary,"initialResidents":start_population,"finalResidents":sim.creatures.size(),"openingSHA256":opening_digest,"orcaPopulationPolicy":sim.cognition.Profiles.orca_population_model({"id":"orca"}),"requestedTicks":ticks,"completedTicks":completed,"ioExportSamples":io_samples,"requestedReducedDays":days,"completedReducedDays":completed_days,"p95Us":p95,"peakGodotMemoryBytes":peak_memory,"maxResidual":maximum_residual,"transportExecuted":received_2d,"cognition":{"enabled":sim.cognition.enabled(),"peakRecords":cognition_peak_records,"peakDecisions":cognition_peak_decisions,"peakPlannerNodes":cognition_peak_nodes,"memoryAuditSamples":cognition_audit_samples,"peakRecordsPerResident":cognition_peak_per_resident,"peakOrphanRecords":cognition_peak_orphans,"peakExpiredRecords":cognition_peak_expired,"completedPlans":final_cognition.completedPlans,"interruptedPlans":final_cognition.interruptedPlans,"objectInspections":final_cognition.objectInspections,"peerPlayPairs":final_cognition.peerPlayPairs,"parentObservations":final_cognition.parentObservations,"parentGuides":final_cognition.parentGuides,"parentFollowSteps":final_cognition.parentFollowSteps,"guidedObservations":final_cognition.guidedObservations,"defeatedHunts":final_cognition.defeatedHunts,"committedRoleReceipts":final_cognition.committedRoleReceipts},"passed":not failed and completed==ticks and completed_days==days,"socialSoak":{"cadence":"reduced_ecology_only","hourlyChecks":social_hourly_checks,"peakEdges":social_peak_edges,"daily":social_days,"fullMotionCertified":false},"physicalRenderCertified":false}))
 	print("MICRO regional acceptance: ","FAIL" if failed else "PASS")
 	quit(1 if failed else 0)
