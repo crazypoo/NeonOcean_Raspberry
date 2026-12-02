@@ -60,6 +60,8 @@ var eligible: Array[bool]=[]
 # Decision cadence only; motion, contacts and ecology retain fixed 30Hz ticks.
 var decision_interval:=clampi(int(OS.get_environment("NEONOCEAN_AI_INTERVAL")) if OS.has_environment("NEONOCEAN_AI_INTERVAL") else 3,1,4)
 var decision_tick:=0
+# Current-tick steering evidence; never a decision input.
+var observe_decisions:Dictionary={}
 # Experimental background cached steering only; all motion/physiology ticks remain fixed.
 var background_steering_interval:int=0
 var background_previous_lod:bool=false
@@ -137,6 +139,7 @@ func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
 	region_index.clear()
 	region_scheduler.clear()
 	scale_lod.clear()
+	observe_decisions.clear()
 	scale_lod.enabled=scale_lod_enabled
 	world_ready=spawn_defaults
 	bootstrap_config.clear()
@@ -1538,13 +1541,17 @@ func tick(dt: float = STEP) -> void:
 		var micro_route_selected:bool=false
 		var routine_migration_selected:bool=false
 		var goal_checked:=false
+		var observe_reason:String=""
 		c.action = "cruise"
+		observe_reason=""
 		if anchored:
 			c.action = "anchored"
+			observe_reason="anchored"
 		desired+=Vector2(neighbor.x,neighbor.y)
 		var fleeing: bool=neighbor.z>0.5
 		if fleeing:
 			c.action = "escape"
+			observe_reason="nearby_threat"
 			if shape == "squid" and elapsed - float(c.last_action) > 6.0:
 				c.last_action = elapsed
 				ocean_event.emit({"type":"creature.escape.ink", "id":c.id, "position":p, "text":"*ink*"})
@@ -1566,6 +1573,7 @@ func tick(dt: float = STEP) -> void:
 							cognitive_role={"role":assignment.role,"leader":assignment.leader,"target":observed_target.uuid,"position":role_target}
 				desired=(pursuit_position-p).normalized()*speed*1.3
 				c.action="pursuit"
+				observe_reason="eligible_prey"
 			elif shape!="orca":
 				var pursuit_started:=Time.get_ticks_usec()
 				var target_uuid: String=str(pursuit_cache.get(c.uuid,""))
@@ -1588,6 +1596,7 @@ func tick(dt: float = STEP) -> void:
 				if target_index>=0 and target_index<creatures.size() and float(creatures[target_index].health)>0.0 and ecology.eligible_encounter(c,creatures[target_index]) and ecology.combat.can_target(c,creatures[target_index],live) and micro_runtime.can_detect(self,c,creatures[target_index]):
 					desired=(positions[target_index]-p).normalized()*speed*1.3
 					c.action="pursuit"
+					observe_reason="eligible_prey"
 				pursuit_us+=Time.get_ticks_usec()-pursuit_started
 		# Predictive air seeking, with legacy visual fallback.
 		if profile.breather and (air_due if air_model else fposmod(elapsed + float(c.phase) * 4.0, 28.0) < 6.0) and ecology.habitat.has_surface():
@@ -1595,6 +1604,7 @@ func tick(dt: float = STEP) -> void:
 			if air_model:
 				desired=ecology.habitat.air_velocity(c,speed,current)
 			c.action = "surface"
+			observe_reason="surface_route"
 			if not offscreen and p.y <= (ecology.habitat.SURFACE_Y if ecology.habitat.active() else float(spec.min_y)) + 12.0 and elapsed - float(c.last_action) > 20.0:
 				c.last_action = elapsed
 				ocean_event.emit({"type":"creature.surface", "id":c.id, "position":p, "text":"puff"})
@@ -1603,6 +1613,7 @@ func tick(dt: float = STEP) -> void:
 			var retreat_goal: Dictionary = ecology.territory.goal(c)
 			desired=(Vector2(retreat_goal.pos)-p).limit_length(speed*1.2)
 			c.action="retreat"
+			observe_reason="territory_retreat"
 		var best_index_native: int=-1
 		var target: Dictionary = {}
 		var best := 260.0 * 260.0
@@ -1642,6 +1653,7 @@ func tick(dt: float = STEP) -> void:
 			if not anchored:
 				desired = (fp - p).normalized() * speed * 1.25
 				c.action = "feed"
+				observe_reason="compatible_food"
 			if p.distance_to(fp) < 24.0 * maxf(0.6, float(spec.scale)):
 				target.used = true
 				if extended_backend:
@@ -1668,12 +1680,14 @@ func tick(dt: float = STEP) -> void:
 			if not mate.is_empty():
 				desired = (Vector2(mate.pos)-p).limit_length(speed*0.95)
 				c.action = "courtship"
+				observe_reason="active_pair"
 		# Active contests and seeking a home interrupt non-urgent pursuit, never escape/surface/feeding.
 		if life.mode!="view" and not anchored and not offscreen and not fleeing and c.action in ["cruise","pursuit","courtship"] and ecology.territory_enabled and ecology.territory.PREFERRED.has(shape) and (ecology.territory.engaged(c.uuid) or (c.action!="courtship" and float(c.satiety)>=55.0)):
 			var home_goal: Dictionary=ecology.territory.goal(c)
 			if home_goal.get("action","") in ["territory","challenge"]:
 				desired=(Vector2(home_goal.pos)-p).limit_length(speed*1.15)
 				c.action=home_goal.action
+				observe_reason="territory_goal"
 		if life.mode!="view" and not anchored and not offscreen and c.action=="cruise" and StageDiet.nursing_fraction(c)>0.0:
 			var nursing_mother:=StageDiet.mother(c,live)
 			if not nursing_mother.is_empty():
@@ -1681,6 +1695,7 @@ func tick(dt: float = STEP) -> void:
 				if offset.length_squared()>900.0:
 					desired=offset.limit_length(speed)
 					c.action="follow"
+					observe_reason=""
 		elif life.mode!="view" and not anchored and not offscreen and c.action=="cruise" and c.stage=="juvenile":
 			for parent_id in c.parents:
 				var parent: Dictionary=live.get(parent_id,{})
@@ -1689,6 +1704,7 @@ func tick(dt: float = STEP) -> void:
 					if offset.length_squared()>2025.0:
 						desired=offset.limit_length(speed)
 						c.action="follow"
+						observe_reason=""
 					break
 		if life.mode!="view" and not anchored and not offscreen and c.action=="cruise":
 			var local_goal: Dictionary=cached_goal if goal_checked else ecology.steering(c,live)
@@ -1698,6 +1714,7 @@ func tick(dt: float = STEP) -> void:
 				var offset: Vector2 = Vector2(local_goal.pos)-p
 				desired=offset.limit_length(speed)
 				c.action=local_goal.action
+				observe_reason=""
 		# A current parental guard outranks discretionary pursuit or courtship,
 		# but not feeding, retreat, respiratory or environmental emergencies.
 		if hunting and not anchored and not offscreen and not fleeing and not air_due and not habitat_refuges.has(c.uuid) and c.action in ["cruise","pursuit","courtship","follow","scavenge","territory","guard"]:
@@ -1705,11 +1722,13 @@ func tick(dt: float = STEP) -> void:
 			if not guard.is_empty():
 				desired=(Vector2(guard.pos)-p).limit_length(speed)
 				c.action="guard"
+				observe_reason="parental_guard"
 		if hunting and not anchored and not offscreen and not fleeing and not air_due and c.action!="surface" and shape in Ecology.Combat.LARGE:
 			var combat_goal:Dictionary=ecology.combat.goal(c,live,ecology.clock)
 			if not combat_goal.is_empty():
 				desired=(Vector2(combat_goal.pos)-p).limit_length(speed*1.3)
 				c.action=combat_goal.action
+				observe_reason="combat_goal"
 				fleeing=c.action=="combat_retreat"
 				if c.action=="combat_rest":
 					desired*=0.2
@@ -1718,6 +1737,7 @@ func tick(dt: float = STEP) -> void:
 			if not nursery.is_empty():
 				desired=(Vector2(nursery.pos)-p).limit_length(speed)
 				c.action="nursery"
+				observe_reason="nursery_goal"
 		var resting_on_ice:bool=false
 		if c.action=="cruise" and ecology.habitat.active() and not anchored and life.mode!="view" and ecology.environment_enabled:
 			var migration:float=ecology.habitat.seasonal_goal(c)
@@ -1735,6 +1755,7 @@ func tick(dt: float = STEP) -> void:
 			var target_y:float=float(habitat_refuges[c.uuid])
 			desired.y=clampf((target_y-p.y)*0.6-current.y,-speed,speed)
 			c.action="cruise"
+			observe_reason=""
 		# Experimental local choices never supersede immediate escape, air or nursery.
 		if micro_runtime.enabled and not anchored and not offscreen and not fleeing and not air_due and not refuge_due and not resting_on_ice and c.action=="cruise" and life.mode!="view" and ecology.environment_enabled:
 			var micro_goal: Dictionary = micro_runtime.goal(self,c,index,decision_tick)
@@ -1760,10 +1781,12 @@ func tick(dt: float = STEP) -> void:
 				micro_route_selected=false
 				desired=(Vector2(follow_guide.position)-p).limit_length(speed*0.6)
 				c.action="follow"
+				observe_reason=""
 		# Final priority fence, before shared script/native integration.
 		if air_due:
 			desired=ecology.habitat.air_velocity(c,speed,current)
 			c.action="surface"
+			observe_reason="air_due"
 			fleeing=false
 			resting_on_ice=false
 		# Refuges keep the ordinary cruise action for compatibility; that is
@@ -1893,6 +1916,8 @@ func tick(dt: float = STEP) -> void:
 					p.y=ice_limit
 					v.y=maxf(0.0,v.y)
 		c.pos = p
+		if not observe_reason.is_empty():
+			observe_decisions[str(c.uuid)]={"action":str(c.action),"reason":observe_reason,"tick":decision_tick}
 		if adaptation_factor<1.0 and not lifecycle_fault:
 			ecology.adaptation_experiment.settle_cruise(c,adaptation_factor,opening_position,p,local_dt,vitals_kernel)
 		micro_runtime.publish_motion(c,p)
