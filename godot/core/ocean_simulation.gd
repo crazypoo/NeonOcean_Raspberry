@@ -8,6 +8,7 @@ var visitor_capacity=Visitors.new()
 const MicroRuntime=preload("res://core/micro_runtime.gd")
 var micro_runtime=MicroRuntime.new()
 const Cognition=preload("res://core/cognition_runtime.gd")
+const CognitionProfiles=preload("res://core/cognition_profiles.gd")
 var cognition=Cognition.new()
 var graph_kernel=null
 var lifecycle_fault:=false
@@ -494,6 +495,11 @@ func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[]
 		return {}
 	var old_world_rng:int=rng.state
 	var c := {"id": next_id, "spec": spec, "pos": pos, "vel": Vector2.ZERO if Behavior.ANCHORED.has(spec.shape) else Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 82.0, "last_expression": -10.0, "offscreen_dt": 0.0, "last_action": -100.0, "action": "cruise"}
+	if spec.get("id","")=="orca":
+		var founder_model:String=OS.get_environment("NEONOCEAN_ORCA_FOUNDER_MODEL")
+		# Keep legacy process-only comparison separate from explicit saved labels.
+		if not parents.is_empty() or not founder_model.is_empty():
+			c[CognitionProfiles.ORCA_FIELD]=CognitionProfiles.initial_population_model(spec,parents,creatures,founder_model)
 	var founder_variant:bool=not world_ready and bootstrap_config.get("config",{}).has("initialCount") and parents.is_empty()
 	if founder_variant:
 		# Deterministic bounded variation before native registration.
