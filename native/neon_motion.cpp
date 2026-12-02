@@ -118,6 +118,7 @@ protected:
         ClassDB::bind_method(D_METHOD("graph_verify"),&NeonMotionKernel::graph_verify);
         ClassDB::bind_method(D_METHOD("graph_verify_roots","roots"),&NeonMotionKernel::graph_verify_roots);
         ClassDB::bind_method(D_METHOD("graph_read","domain"),&NeonMotionKernel::graph_read);
+        ClassDB::bind_method(D_METHOD("hereditary_resident","id","species"),&NeonMotionKernel::hereditary_resident);
         ClassDB::bind_method(D_METHOD("vent_initialize_commit","opening","enable","biome"),&NeonMotionKernel::vent_initialize_commit);
         ClassDB::bind_method(D_METHOD("bed_commit","projection","candidate"),&NeonMotionKernel::bed_commit);
         ClassDB::bind_method(D_METHOD("vent_recharge_commit","opening","dt"),&NeonMotionKernel::vent_recharge_commit);
@@ -919,6 +920,16 @@ public:
             Variant b=roots.get("bed",Variant());
             if(b.get_type()!=Variant::DICTIONARY||!bed_valid(Dictionary(b)))return false;
         }
+        // A candidate graph bind / unified world restore is also a write
+        // boundary. Do not trust versioned gestations merely because the
+        // caller supplied a whole replacement root rather than a command.
+        const Dictionary lineage=roots["lineage"];
+        const Array broods=roots["broods"];
+        for(int i=0;i<broods.size();++i){
+            Variant item=broods[i];
+            if(item.get_type()!=Variant::DICTIONARY)return false;
+            if(!hereditary_sources(Dictionary(item),lineage))return false;
+        }
         return true;
     }
     bool graph_bind(const Dictionary &roots,const Ref<RandomNumberGenerator> &world_random,const Ref<RandomNumberGenerator> &life_random){
@@ -1363,6 +1374,19 @@ public:
             Array a=value;for(int i=0;i<a.size();++i)freeze_projection(a[i]);
             a.make_read_only();
         }
+    }
+    Dictionary hereditary_resident(const String &id,const String &species)const{
+        if(!graph_ready||graph_fault||id.is_empty()||species.is_empty())return Dictionary();
+        Dictionary lineage=graph_roots["lineage"];
+        Variant raw=lineage.get(id,Variant());
+        if(raw.get_type()!=Variant::DICTIONARY)return Dictionary();
+        Dictionary row=raw;
+        if(row.get("species_id",Variant())!=Variant(species)||row.get("death_at",Variant()).get_type()!=Variant::NIL||row.get("removed_at",Variant()).get_type()!=Variant::NIL||!hereditary_genome(row.get("genome",Variant())))return Dictionary();
+        // Publish only a detached immutable genotype, not a mutable row
+        // or a second numerical owner. No full graph copy for a read.
+        Dictionary result=Dictionary(row["genome"]).duplicate(true);
+        freeze_projection(result);
+        return result;
     }
     Variant graph_read(const String &domain){
         const int slot=domain=="bed"?15:graph_domain(domain);

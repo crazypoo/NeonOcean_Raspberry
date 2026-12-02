@@ -569,6 +569,17 @@ func lifecycle_resource_case() -> bool:
 			return false
 		reservation=sim.life._broods[-1]
 	var private_before:Dictionary=sim.graph_kernel.graph_checkpoint()
+	var root_candidate:Dictionary=sim._graph_binding_roots().duplicate(true)
+	root_candidate.broods[0].genome_a=forged.genome_a.duplicate(true)
+	# A rejected whole-root bind cannot replace the currently active
+	# graph, consume RNG, or affect the material transaction.
+	if sim.graph_kernel.graph_bind(root_candidate,sim.rng,sim.life.rng) or sim.graph_kernel.graph_checkpoint()!=private_before or not sim.graph_consistent() or balance.state()!=material_before:
+		push_error("native whole-root bind accepted forged hereditary source")
+		return false
+	var canonical:Dictionary=sim.graph_kernel.hereditary_resident(str(a.uuid),str(spec.id))
+	if not canonical.is_read_only() or not sim.life.Genetics.equal_genome(canonical,a.genome) or not sim.graph_kernel.hereditary_resident(str(a.uuid),"unknown_species").is_empty():
+		push_error("native direct hereditary projection mismatch")
+		return false
 	var forged_genome:Dictionary=forged.genome_a
 	var actual_row:Dictionary=sim.life._lineage[a.uuid]
 	var forged_row:Dictionary=actual_row.duplicate(true)
@@ -597,6 +608,9 @@ func lifecycle_resource_case() -> bool:
 		return false
 	sim.life.record_death(sim,child,"fixture")
 	sim.creatures.erase(child)
+	if not sim.graph_kernel.hereditary_resident(str(child.uuid),str(spec.id)).is_empty():
+		push_error("dead lineage published as a live genotype")
+		return false
 	if sim.life.deaths!=1 or sim.life.lineage[child.uuid].death_at==null or sim.life.events[-1].type!="creature.life.death" or sim.vitals_kernel.vitals_commit(str(child.uuid),0,float(child.health),0,0.0,0.0)>=0.0 or not material_conserved(sim):
 		return false
 	# A detached view edit must never modify the native-private owner.

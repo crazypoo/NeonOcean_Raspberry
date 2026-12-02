@@ -844,14 +844,19 @@ func phenotype_snapshot(sim,c:Dictionary) -> Dictionary:
 	# A phenotype is a detached projection, not authority to override the
 	# registered genome. Check the current graph owner before reporting.
 	# This is an on-demand diagnostic only, never a per-tick graph scan.
-	var source:Dictionary=lineage
-	if graph_kernel!=null and graph_kernel.has_method("graph_active") and graph_kernel.graph_active():
-		var checkpoint:Dictionary=sim.native_graph_checkpoint()
-		if not checkpoint.get("lineage") is Dictionary:
+	var species:String=str(c.get("spec",{}).get("id",""))
+	var authoritative:Dictionary={}
+	if graph_kernel!=null and graph_kernel.has_method("graph_active") and graph_kernel.graph_active() and graph_kernel.has_method("hereditary_resident"):
+		authoritative=graph_kernel.hereditary_resident(str(c.uuid),species)
+	else:
+		# Legacy Native ABI and reference use the existing immutable read
+		# gateway. Never source a genotype from a caller's mutable copy.
+		var registered:Variant=lineage.get(c.uuid)
+		if not registered is Dictionary or registered.get("death_at")!=null or registered.get("removed_at")!=null or registered.get("species_id")!=species:
 			return {}
-		source=checkpoint.lineage
-	var registered:Variant=source.get(c.uuid)
-	if not registered is Dictionary or registered.get("death_at")!=null or registered.get("removed_at")!=null or registered.get("species_id")!=c.get("spec",{}).get("id") or not Genetics.equal_genome(registered.get("genome"),c.genome):
+		if registered.get("genome") is Dictionary:
+			authoritative=registered.genome
+	if not Genetics.equal_genome(authoritative,c.genome):
 		return {}
 	var growth:float=size_factor(c)
 	var movement:float=motion_factor(c)
@@ -860,7 +865,7 @@ func phenotype_snapshot(sim,c:Dictionary) -> Dictionary:
 	# Read the canonical expression functions; never apply the modifier twice.
 	# Thermal offset is the actual reversible owner value in degrees Celsius,
 	# not a new tolerance, allele, or environmental color mutation.
-	return {"version":Genetics.VERSION,"evidence":Genetics.EVIDENCE,"genotype":c.genome.duplicate(true),"expressed":{"sizeFactor":growth,"color":"#"+color_for(c).to_html(false),"baseMotionFactor":movement,"thermalOffset":Balance.thermal_offset(c),"stage":c.stage},"expressionModifiers":{"growthRatio":growth/inherited_size,"stageRestMotionRatio":movement/inherited_speed,"thermalOffsetC":Balance.thermal_offset(c)},"acquired":sim.ecology.adaptation_experiment.summary(str(c.uuid)),"inheritableFields":Genetics.KEYS.duplicate()}
+	return {"version":Genetics.VERSION,"evidence":Genetics.EVIDENCE,"genotype":authoritative.duplicate(true),"expressed":{"sizeFactor":growth,"color":"#"+color_for(c).to_html(false),"baseMotionFactor":movement,"thermalOffset":Balance.thermal_offset(c),"stage":c.stage},"expressionModifiers":{"growthRatio":growth/inherited_size,"stageRestMotionRatio":movement/inherited_speed,"thermalOffsetC":Balance.thermal_offset(c)},"acquired":sim.ecology.adaptation_experiment.summary(str(c.uuid)),"inheritableFields":Genetics.KEYS.duplicate()}
 
 # On-demand reporting must not use stale detached GDScript graph views.
 # Native authority is checked at the existing graph fence. No extra scan

@@ -38,7 +38,7 @@ jobs:
         if: ${{ !cancelled() && steps.parse_gate.outcome == 'success' }}
         run: |
           set -euo pipefail
-          NEONOCEAN_ADAPTATION_FIXTURE=/tmp/adaptation-midgestation.json NEONOCEAN_NATIVE=0 Godot_v4.3-stable_linux.x86_64 --headless --path godot --script res://tests/adaptation_model_test.gd 2>&1 | tee /tmp/adaptation-model.log
+          NEONOCEAN_ADAPTATION_FULL_MATURATION=1 NEONOCEAN_ADAPTATION_FIXTURE=/tmp/adaptation-midgestation.json NEONOCEAN_NATIVE=0 Godot_v4.3-stable_linux.x86_64 --headless --path godot --script res://tests/adaptation_model_test.gd 2>&1 | tee /tmp/adaptation-model.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/adaptation-model.log; then exit 1; fi
           grep -q 'ADAPTATION foundation and thermal model: PASS' /tmp/adaptation-model.log
       - name: ADAPTATION actual SQLite candidate restore regression

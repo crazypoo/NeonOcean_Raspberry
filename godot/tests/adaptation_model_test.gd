@@ -1647,6 +1647,49 @@ func evolution_second_full_generation(sim,first_child:Dictionary,spec:Dictionary
 	var genetics=sim.life.Genetics
 	var first_id:String=str(first_child.uuid)
 	var first_genome:Dictionary=first_child.genome.duplicate(true)
+	var full_maturation:bool=OS.get_environment("NEONOCEAN_ADAPTATION_FULL_MATURATION")=="1"
+	var maturation_steps:int=0
+	var maturation_residual:float=0.0
+	if full_maturation:
+		# This is the actual G1 child from the prior complete gestation.
+		# No age/stage jump, offline-age compensation or direct vital reset.
+		# Life scale 365 is already supported; food is ledger-funded at
+		# the existing deterministic support cadence. Reproduction stays
+		# disabled until this maturation stage finishes.
+		var maturity:float=float(sim.life.profile(first_child)[1])
+		var initial_age:float=float(first_child.age_seconds)
+		var age_scale:float=365.0
+		var expected_steps:int=ceili((maturity-initial_age)/age_scale)
+		if initial_age!=0.0 or first_child.stage!="juvenile" or expected_steps<=1 or expected_steps>50000:
+			check(false,"full maturation valid newborn opening")
+			return
+		sim.life.time_scale=int(age_scale)
+		for i in range(expected_steps):
+			if i%10==0:
+				balance.step(sim,eco)
+			if i%60==0:
+				for resident in sim.creatures:
+					if float(resident.get("digest",0.0))<20.0:
+						balance.feed(resident,0.5,true,eco)
+			sim.life.step(sim,age_scale,0.0)
+			maturation_steps+=1
+			if sim.lifecycle_fault or sim.life.deaths!=0 or sim.life.births!=1 or not sim.life.lineage.has(first_id):
+				check(false,"full maturation unexpected lifecycle outcome at "+str(i))
+				return
+			if i%600==0 or i==expected_steps-1:
+				var material_gate:Dictionary=balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
+				maturation_residual=maxf(maturation_residual,absf(float(material_gate.residual)))
+				if not material_gate.passed or not sim.graph_consistent() or not genetics.equal_genome(first_child.genome,first_genome):
+					check(false,"full maturation conservation or genome at "+str(i))
+					return
+			if i<expected_steps-1 and first_child.stage!="juvenile":
+				check(false,"full maturation early adult stage")
+				return
+		if first_child.stage!="adult" or float(first_child.age_seconds)<maturity or float(first_child.age_seconds)>=maturity+age_scale:
+			check(false,"full maturation authored adult boundary")
+			return
+		sim.life.time_scale=int(sim.life.MAX_REPRODUCTION_SCALE)
+		print("ADAPTATION_EVOLUTION_FULL_MATURATION "+JSON.stringify({"steps":maturation_steps,"initialAge":initial_age,"finalAge":first_child.age_seconds,"authoredMaturity":maturity,"maximumResidual":maturation_residual,"passed":true,"controlledFeeding":true,"directAgeOverride":false}))
 	var newcomer:Dictionary=sim._spawn_individual(spec,Vector2(550,300),1.0,[],{},0,true,true)
 	if newcomer.is_empty():
 		check(false,"second full generation independent immigrant")
@@ -1658,8 +1701,9 @@ func evolution_second_full_generation(sim,first_child:Dictionary,spec:Dictionary
 	father.sex="male"
 	for resident in [mother,father]:
 		sim.life.update_lineage_field(str(resident.uuid),"sex",str(resident.sex))
-		resident.age_seconds=float(sim.life.profile(resident)[1])*1.2
-		resident.stage="adult"
+		if not full_maturation or resident.uuid!=first_id:
+			resident.age_seconds=float(sim.life.profile(resident)[1])*1.2
+			resident.stage="adult"
 		resident.cooldown_until=0.0
 		resident.action="cruise"
 		Balance.Vitals.set_value(resident,Balance.Vitals.HEALTH,95.0,sim.vitals_kernel)
@@ -1714,7 +1758,7 @@ func evolution_second_full_generation(sim,first_child:Dictionary,spec:Dictionary
 	check(sim.life.deaths==1 and sim.life.lineage[first_id].get("death_at")!=null and report.cohorts["neon_fish:1"].deaths==1 and report.cohorts["neon_fish:2"].birthsWithParents==1,"second generation natural age death and retained ancestry")
 	check(selection.groups["neon_fish:1"].samples.offspringWeightedParents.count==1 and selection.groups["neon_fish:0"].samples.offspringWeightedParents.count==3,"actual two-generation reproductive contribution accounting")
 	check(final_gate.passed and sim.graph_consistent() and not sim.lifecycle_fault,"second generation post-death conservation")
-	print("ADAPTATION_EVOLUTION_TWO_FULL_GENERATIONS "+JSON.stringify({"births":sim.life.births,"deaths":sim.life.deaths,"secondGestationTicks":steps,"maximumPeriodicResidual":maximum_residual,"finalResidual":final_gate.residual,"passed":final_gate.passed,"controlledMaturation":true,"controlledAgeOpening":true,"causalEcologicalSelectionMeasured":false}))
+	print("ADAPTATION_EVOLUTION_TWO_FULL_GENERATIONS "+JSON.stringify({"births":sim.life.births,"deaths":sim.life.deaths,"secondGestationTicks":steps,"maximumPeriodicResidual":maximum_residual,"finalResidual":final_gate.residual,"passed":final_gate.passed,"controlledMaturation":not full_maturation,"maturationSteps":maturation_steps,"maturationMaximumResidual":maturation_residual,"controlledAgeOpening":true,"causalEcologicalSelectionMeasured":false}))
 
 func evolution_distribution_case() -> void:
 	var g=Sim.Life.Genetics
