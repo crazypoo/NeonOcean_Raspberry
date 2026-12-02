@@ -106,3 +106,61 @@ class SharedTransferLabTests(unittest.TestCase):
             self.assertEqual(b.head(),self.dst)
             self.assertEqual(audit_pair(a,b,self.txid)["liveCopies"],1)
         finally: a.close();b.close()
+
+
+class SharedBreedingPreviewTests(unittest.TestCase):
+    OTHER="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    PARENT="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+
+    def setUp(self):
+        self.src,self.dst=data(True),data(True)
+        c=self.dst["world"]["creatures"][0]
+        c["uuid"]=self.OTHER
+        row=self.dst["life"]["lineage"].pop(UID)
+        row["uuid"]=self.OTHER
+        self.dst["life"]["lineage"][self.OTHER]=row
+        self.dst["balance"]["bodyShadowMasses"]={self.OTHER:12.5}
+        for d,sex in ((self.src,"male"),(self.dst,"female")):
+            d["life"]["breeding_enabled"]=True
+            c=d["world"]["creatures"][0]
+            c.update(sex=sex,parents=[],stage="adult",protected=False,health=90,
+                     satiety=80,energy=80,stress=10,brooding=False,partner_uuid="",
+                     action="cruise",cooldown_until=0,reproductive_ready_at=0,breeding_age_until=0)
+            d["life"]["lineage"][c["uuid"]]["sex"]=sex
+
+    def preview(self):
+        from services.shared_eligibility import breeding_preview
+        return breeding_preview(snapshot(self.src,1),snapshot(self.dst,2),UID,self.OTHER,REPO,now=1001)
+
+    def test_breeding_prerequisites_never_authorize_birth(self):
+        before=copy.deepcopy((self.src,self.dst))
+        p=self.preview()
+        self.assertTrue(p["candidate"],p["reasons"])
+        self.assertFalse(p["breedingAllowed"])
+        self.assertFalse(p["ecologyWrites"])
+        self.assertEqual((self.src,self.dst),before)
+        self.dst["life"]["breeding_enabled"]=False
+        self.assertIn("breeding_disabled",self.preview()["reasons"])
+        self.dst["life"]["breeding_enabled"]=True
+        self.dst["world"]["creatures"][0]["stress"]=60
+        self.assertIn("parent_not_ready",self.preview()["reasons"])
+
+    def test_known_cross_world_parent_refs_reject_half_siblings(self):
+        for d in (self.src,self.dst):
+            c=d["world"]["creatures"][0]
+            c["parents"]=[self.PARENT]
+            d["life"]["lineage"][c["uuid"]]["parents"]=[self.PARENT]
+            d["life"]["lineage"][self.PARENT]={"uuid":self.PARENT,"parents":[],"children":[UID,self.OTHER],"species_id":"humpback_whale","removed_at":1}
+        self.assertIn("close_relative",self.preview()["reasons"])
+
+    def test_ancestry_requires_matching_retained_records(self):
+        from services.shared_eligibility import _known_ancestors
+        c={"parents":[self.PARENT]}
+        local={UID:{"uuid":UID,"parents":[self.PARENT]}}
+        with self.assertRaisesRegex(ValueError,"missing"):
+            _known_ancestors(UID,c,local,{})
+        other={self.PARENT:{"uuid":self.PARENT,"parents":[]}}
+        self.assertEqual(_known_ancestors(UID,c,local,other),{self.PARENT})
+        local[self.PARENT]={"uuid":self.PARENT,"parents":[self.OTHER]}
+        with self.assertRaisesRegex(ValueError,"conflict"):
+            _known_ancestors(UID,c,local,other)
