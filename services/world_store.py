@@ -16,7 +16,7 @@ from pathlib import Path
 from .neonpack import canonical, strict_json, atomic_json
 from .life_contract import validate_life_extensions, validate_life_summary
 
-from . import capacity_contract as capacity
+from . import capacity_contract as capacity, shared_world_fence
 from . import background_events, snapshot_delta, cognition_contract, adaptation_contract, evolution_contract, observe_growth
 
 SCHEMA=2
@@ -226,6 +226,9 @@ class WorldStore:
         now=time.time() if now is None else now
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
+            shared_world_fence.require_unreserved(self.db)
+            if archive_source is not None and archive_source[0] is not self.db:
+                shared_world_fence.require_unreserved(archive_source[0])
             data=dict(data)
             if expected_head is not None:
                 if type(expected_head) is not int or expected_head<=0 or initial or recovery is not None or archive_source is not None:
@@ -376,6 +379,7 @@ class WorldStore:
             raise ValueError("repair forbidden during software trial")
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
+            shared_world_fence.require_unreserved(self.db)
             raw,digest=self.exact_head_repair_candidate(expected_head)
             self.db.execute("UPDATE snapshots SET payload=? WHERE id=? AND digest=?",(raw,expected_head,digest))
             if self.load()["snapshotId"]!=expected_head: raise ValueError("repair validation failed")
@@ -420,12 +424,14 @@ class WorldStore:
         os.chmod(dest,0o600)
         return str(dest)
     def restore(self,source):
+        shared_world_fence.require_unreserved(self.db)
         if self.db.execute("SELECT 1 FROM metadata WHERE key='migration_floor'").fetchone():
             raise ValueError("coordinated multi-world recovery required after migration")
         source=Path(source).resolve()
         if source==self.path.resolve():
             raise ValueError("backup must differ from live database")
         with sqlite3.connect(source.as_uri()+"?mode=ro",uri=True) as db:
+            shared_world_fence.require_unreserved(db)
             rows=db.execute("SELECT id,payload,digest FROM snapshots ORDER BY id DESC").fetchall()
             for sid,raw,digest in rows:
                 if len(raw)<=MAX_BYTES and hashlib.sha256(raw).hexdigest()==digest:
@@ -434,9 +440,11 @@ class WorldStore:
                     return self.save(data,archive_source=(db,data.get("archiveEpoch"),sid))
         raise ValueError("no valid backup snapshot")
     def reset(self):
-        if self.db.execute("SELECT 1 FROM metadata WHERE key='migration_floor'").fetchone():
-            raise ValueError("coordinated multi-world reset required after migration")
         with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            shared_world_fence.require_unreserved(self.db)
+            if self.db.execute("SELECT 1 FROM metadata WHERE key='migration_floor'").fetchone():
+                raise ValueError("coordinated multi-world reset required after migration")
             self.db.execute("DELETE FROM snapshots")
             self.db.execute("DELETE FROM lineage_archive")
             self.db.execute("DELETE FROM background_event_outbox")
