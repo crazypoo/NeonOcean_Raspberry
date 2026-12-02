@@ -16,6 +16,21 @@ from .shared_transaction import canonical
 TABLE = "shared_birth_fenced_v1"
 
 
+def transcript(value, owner):
+    # A detached journal proof must never be mistaken for a fenced head.
+    return birth.transcript(value, owner).replace(
+        b"NeonOcean-SHARED-BIRTH-RESERVE-V1\n",
+        b"NeonOcean-SHARED-BIRTH-FENCED-V1\n", 1)
+
+
+def verify(value, owner, proof, pins):
+    pub = pins.get(owner)
+    if (not isinstance(pub, bytes) or identity(pub) != owner
+            or not isinstance(proof, str) or not birth.SIG.fullmatch(proof)
+            or not keys.verify(pub, transcript(value, owner), bytes.fromhex(proof))):
+        raise ValueError("shared birth fenced proof")
+
+
 def stage(master, source, target, value, key, pins, repo, *, confirm, now=None):
     offline.require_confirmation(confirm)
     value = birth.checked(value)
@@ -70,14 +85,14 @@ def stage(master, source, target, value, key, pins, repo, *, confirm, now=None):
                 if len(rows) != 1 or rows[0][:2] != (body["requestId"], canonical(value)):
                     raise ValueError("shared birth fenced row missing or conflicting")
                 proof = rows[0][2]
-                birth.verify(value, owner, proof, pins)
+                verify(value, owner, proof, pins)
             else:
                 if table_exists and store.db.execute("SELECT 1 FROM " + TABLE + " LIMIT 1").fetchone():
                     raise ValueError("shared birth fence row without seal")
                 # Seal before signing: any interruption keeps startup closed.
                 offline.seal_create(store.root, marker)
-                proof = keys.sign(key, birth.transcript(value, owner)).hex()
-                birth.verify(value, owner, proof, pins)
+                proof = keys.sign(key, transcript(value, owner)).hex()
+                verify(value, owner, proof, pins)
                 store.db.execute("CREATE TABLE IF NOT EXISTS " + TABLE +
                                  "(request TEXT PRIMARY KEY,proposal BLOB NOT NULL,proof TEXT NOT NULL)")
                 store.db.execute("INSERT INTO " + TABLE + " VALUES(?,?,?)",
