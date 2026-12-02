@@ -64,3 +64,36 @@ class SharedDisplayTests(unittest.TestCase):
             p.write_text(json.dumps(value))
             link=p.with_name("link");link.symlink_to(p)
             with self.assertRaises(OSError): d.read_config(link)
+
+    def test_atomic_save_and_revision_conflict(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"layout.json"
+            first=config(screen(A,[0,0]),screen(B,[170,0]))
+            original=d.save_config(p,first,None)
+            self.assertEqual(d.read_config(p),first)
+            self.assertEqual(p.stat().st_mode&0o777,0o600)
+            second=config(screen(A,[0,0]),screen(B,[0,100]))
+            changed=d.save_config(p,second,original["revision"])
+            self.assertNotEqual(changed["revision"],original["revision"])
+            with self.assertRaises(ValueError): d.save_config(p,first,original["revision"])
+            self.assertEqual(d.read_config(p),second)
+            with self.assertRaises(ValueError): d.save_config(p,config(screen(A,[0,0]),screen(B,[1,0])),changed["revision"])
+            self.assertEqual(d.read_config(p),second)
+            link=p.with_name("link");link.symlink_to(p)
+            with self.assertRaises(OSError): d.save_config(link,first,changed["revision"])
+            self.assertEqual(d.read_config(p),second)
+
+    def test_redacted_preview_rejects_overlap_and_unknown_local(self):
+        cfg=config(screen(A,[0,0]),screen(B,[170,0]))
+        raw=d.preview(cfg,topology(A,B),A)
+        result=d.redacted_preview(raw)
+        self.assertEqual(set(result),{"extent","screens"})
+        self.assertEqual(sum(s["local"] for s in result["screens"]),1)
+        self.assertNotIn(A,json.dumps(result))
+        self.assertNotIn(B,json.dumps(result))
+        bad=copy.deepcopy(raw);bad["localPeer"]=C
+        with self.assertRaises(ValueError): d.redacted_preview(bad)
+        bad=copy.deepcopy(raw);bad["screens"][1]["rect"]=bad["screens"][0]["rect"]
+        with self.assertRaises(ValueError): d.redacted_preview(bad)
+        bad=copy.deepcopy(raw);bad["screens"][0]["rect"][2]=float("inf")
+        with self.assertRaises(ValueError): d.redacted_preview(bad)
