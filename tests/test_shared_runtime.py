@@ -118,3 +118,21 @@ class SharedRuntimeTests(unittest.TestCase):
                 manager.scan_tick("192.168.1.2",network,24)
                 self.assertEqual(connect.call_count,1)
                 self.assertIsNone(manager.scan)
+
+    def test_discovery_failure_does_not_close_existing_session(self):
+        import threading
+        import ipaddress
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            manager=shared_auto.Auto(tmp,tmp,tmp,tmp)
+            server=SimpleNamespace(stop=threading.Event(),port=18543)
+            manager.server=server
+            network=ipaddress.IPv4Network("192.168.1.0/24")
+            with patch.object(shared_auto.dns,"browse",side_effect=OSError("unavailable")), patch.object(manager,"connect_candidate") as connect:
+                manager.scan_tick("192.168.1.2",network,10)
+                manager.scan[0].join(1)
+                self.assertFalse(manager.scan[0].is_alive())
+                manager.scan_tick("192.168.1.2",network,12)
+                self.assertIs(manager.server,server)
+                connect.assert_called_once_with(server,"192.168.1.2",[],12)
