@@ -455,7 +455,7 @@ func guide_follow_goal(sim,child:Dictionary) -> Dictionary:
 
 # Called after canonical movement; no food or observed memory is granted.
 func publish_guide_motion(c:Dictionary,selected:Dictionary,opening:Vector2,closing:Vector2) -> void:
-	if not enabled() or not opening.is_finite() or not closing.is_finite() or selected.get("kind") not in ["parent_guide","guide_follow"]:
+	if not enabled() or not opening.is_finite() or not closing.is_finite() or c.get("pos")!=closing or selected.get("kind") not in ["parent_guide","guide_follow"]:
 		return
 	var dest:Vector2=selected.position
 	if opening.distance_to(dest)-closing.distance_to(dest)<=0.001 or str(selected.get("peer","")).is_empty():
@@ -854,7 +854,7 @@ func observe_committed(sim,teacher:Dictionary,live:Dictionary) -> void:
 			if record(learner,"observed",learner.pos,clock_for(sim),sim.decision_tick) and related and bool(Profiles.for_spec(teacher.spec).parentDemonstration):
 				_parent_observations+=1
 				var link:Dictionary=_guided_feed_links.get(str(learner.uuid),{})
-				if not link.is_empty() and link.teacher==teacher.uuid and int(link.region)==Regions.cell(teacher.pos) and clock_for(sim)<=float(link.until):
+				if not link.is_empty() and link.teacher==teacher.uuid and int(link.region)==Regions.cell(teacher.pos) and clock_for(sim)<=float(link.until) and not bool(learner.get("air_risk",false)) and not bool(learner.get("environment_risk",false)) and not sim.habitat_refuges.has(learner.uuid):
 					_guided_observations+=1
 					_guided_feed_links.erase(str(learner.uuid))
 
