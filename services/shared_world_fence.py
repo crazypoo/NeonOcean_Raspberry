@@ -97,8 +97,8 @@ def with_stopped_active(master,operation):
     from .worlds import Worlds
     from .world_store import WorldStore
     root=Path(master)
-    release=os.getenv("NEONOCEAN_RELEASE_ROOT")
-    if release and (Path(release)/"trial.json").exists(): raise ValueError("shared maintenance forbidden during software trial")
+    release=Path(os.getenv("NEONOCEAN_RELEASE_ROOT") or Path.home()/".local/share/neonocean-release")
+    if (release/"trial.json").exists(): raise ValueError("shared maintenance forbidden during software trial")
     if not (root/"world.sqlite3").exists() and not (root/"worlds-v1.json").exists():
         raise ValueError("shared maintenance requires existing world master")
     with (root/"supervisor.lock").open("a") as master_lock:
