@@ -1182,7 +1182,14 @@ func visitor_cognition_isolation_case() -> void:
 		return
 	var scenes=Scenes.new()
 	scenes.start(world)
-	var local:Dictionary=world.creatures[0]
+	var local:Dictionary={}
+	for resident in world.creatures:
+		if world.cognition.can_record(resident,"food",resident.pos,world.cognition.clock_for(world),world.decision_tick):
+			local=resident
+			break
+	check(not local.is_empty(),"visitor fixture requires cognition-eligible resident")
+	if local.is_empty():
+		return
 	var uid:String=str(local.uuid)
 	var now:float=world.cognition.clock_for(world)
 	check(world.cognition.record(local,"food",local.pos,now,world.decision_tick),"local visitor-collision memory")
