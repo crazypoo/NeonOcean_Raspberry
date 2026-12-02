@@ -120,6 +120,7 @@ var album_draw_private:bool=false
 var album_public_drawn:bool=false
 var observe_keyboard_mode:bool=false
 var observe_focus_key:String=""
+var album_focus_index:int=1
 var album_browser_started_us:int=0
 var album_browser_last_us:int=0
 var album_browser_max_us:int=0
@@ -675,6 +676,7 @@ func toggle_album_browser() -> void:
 		return
 	album_browser_scope=scope_cache.duplicate(true)
 	album_browser_open=true
+	album_focus_index=1
 	album_private_frame=true
 	album_public_drawn=false
 	observe_map_open=false
@@ -749,6 +751,8 @@ func draw_album_browser(font:Font) -> void:
 		var cell:=Rect2(footer.position+Vector2(i*width,0),Vector2(width,h))
 		draw_rect(cell.grow(-1.0),Color("#18465a"))
 		hud_text(font,titles[i],cell,30,Color.WHITE)
+		if observe_keyboard_mode and i==album_focus_index:
+			draw_rect(cell.grow(-3.0),Color("#fff3a3"),false,6.0)
 
 func observe_touch(point:Vector2) -> bool:
 	if not observe_controls_visible():
@@ -1196,6 +1200,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			album_step(-1)
 		elif event.keycode==KEY_RIGHT:
 			album_step(1)
+		elif observe_keyboard_mode and event.keycode==KEY_TAB:
+			album_focus_index=posmod(album_focus_index+(-1 if event.shift_pressed else 1),3)
+			queue_redraw()
+		elif observe_keyboard_mode and event.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:
+			if album_focus_index==1:
+				close_album_browser()
+			else:
+				album_step(-1 if album_focus_index==0 else 1)
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo and observation_keyboard(event):
