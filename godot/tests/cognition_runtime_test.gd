@@ -47,6 +47,51 @@ func hidden_air_case() -> void:
 	check(world.cognition.stats().interruptedPlans==1,"actual emergency cancellation, not scene invalidation")
 	check(world.cognition.stats().completedPlans==0,"no speculative arrival credit")
 
+# Retained MICRO routes must not overwrite an authoritative refuge.
+# Run the actual simulation tick with a controlled refuge request.
+func refuge_priority_case() -> void:
+	var world=Sim.new()
+	check(world.setup(92,false),"refuge fixture setup")
+	world.bootstrap_config={"config":{"biomeId":"arctic_ice"}}
+	world.ecology.sync_region(world)
+	world.world_ready=true
+	world.life.set_mode("natural")
+	world.life.time_scale=1
+	world.scale_lod_enabled=false
+	world.ecology.environment_enabled=true
+	world.ecology.predation_enabled=false
+	world.ecology.balance.migration_enabled=false
+	var h=world.ecology.habitat
+	var env:Dictionary=h.profile.environment
+	world.ecology.temperature=(float(env.temperatureC[0])+float(env.temperatureC[1]))*0.5
+	world.ecology.salinity=(float(env.salinityPSU[0])+float(env.salinityPSU[1]))*0.5
+	world.ecology.oxygen=90.0
+	var seal:Dictionary=world._spawn_individual(world.population_definitions()["ringed_seal"],Vector2(500.0,300.0),1.0)
+	check(not seal.is_empty(),"refuge founder")
+	if seal.is_empty():
+		return
+	seal.air_seconds=0.0
+	seal.energy=95.0
+	seal.satiety=95.0
+	seal.health=95.0
+	seal.vel=Vector2.ZERO
+	seal.protected=true
+	world.micro_runtime.enabled=true
+	world.micro_runtime.layout=Habitat.geometry({"id":"refuge_fixture","decorations":[]})
+	var uid:String=str(seal.uuid)
+	var opening:Vector2=seal.pos
+	world.habitat_refuges[uid]=opening.y-70.0
+	world.micro_runtime._routes[uid]={"waypoints":[opening+Vector2(0,50)],"expires":180}
+	world.cognition._scene_epoch=world.micro_runtime.scene_epoch()
+	world.cognition._plans[uid]={"position":opening+Vector2(0,50),"until":5.0}
+	check(not h.needs_air(seal),"refuge is independent of respiratory emergency")
+	world.tick()
+	check(not world.lifecycle_fault and world.habitat_refuges.has(uid),"active refuge survives first motion tick")
+	check(float(seal.pos.y)<opening.y,"refuge moves toward safer depth rather than opposing route")
+	check(world.micro_runtime._routes.has(uid),"refuge bypasses rather than consumes discretionary route")
+	check(not world.cognition._plans.has(uid) and world.cognition.stats().interruptedPlans==1,"refuge cancels retained cognition plan")
+	check(world.cognition.stats().completedPlans==0 and world.cognition.stats().records==0,"refuge is not discretionary arrival or visit evidence")
+
 # Two actual simulation owner instances, with overlapping resident IDs to
 # ensure an accidental shared dictionary cannot hide behind UUID uniqueness.
 func world_memory_isolation_case() -> void:
@@ -873,6 +918,7 @@ func _initialize() -> void:
 		old.erase("cognition")
 		check(Snapshot.restore(copy,old,diagnostic) and copy.cognition.stats().records==0,"legacy snapshot does not inherit memory")
 	hidden_air_case()
+	refuge_priority_case()
 	world_memory_isolation_case()
 	social_repair_and_rejoin_case()
 	defeated_hunt_case()
