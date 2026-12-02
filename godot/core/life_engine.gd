@@ -394,6 +394,8 @@ var events: Array[Dictionary]:
 var event_sequence: int=0
 # Enabled only after durable runtime initialization, not deterministic fixtures or offline catch-up.
 var observe_wall_time:bool=false
+# Presentation-only receipt map, never a field in the authoritative event graph.
+var observe_event_times:Dictionary={}
 const MAX_EVENTS := 512
 
 # Explicit command entry points; never expose the writable nested row.
@@ -417,6 +419,7 @@ func reset(seed_value: int) -> void:
 	_lineage.clear()
 	_events.clear()
 	event_sequence=0
+	observe_event_times.clear()
 	native_age_revision=-1
 	native_age_committed.clear()
 	native_age_ids.clear()
@@ -754,8 +757,6 @@ func prepare_event(kind:String,c:Dictionary,label:String,extra:Dictionary={}) ->
 	var event := {"type":kind, "id":c.id, "uuid":c.uuid, "position":c.pos, "text":label, "life_time":clock}
 	event.merge(extra,true)
 	event.sequence=event_sequence+1
-	if observe_wall_time:
-		event.occurred_at=Time.get_unix_time_from_system()
 	return event
 
 func publish_event(sim,event:Dictionary,graph_committed:bool=false) -> void:
@@ -766,6 +767,10 @@ func publish_event(sim,event:Dictionary,graph_committed:bool=false) -> void:
 		Graph.append(graph_kernel,"events",_events,event.duplicate(true))
 		if _events.size()>MAX_EVENTS:
 			Graph.remove_at(graph_kernel,"events",_events,0)
+	if observe_wall_time:
+		observe_event_times[str(event_sequence)]={"uuid":event.uuid,"kind":event.type,"lifeTime":event.life_time,"occurredAt":Time.get_unix_time_from_system()}
+		if observe_event_times.size()>MAX_EVENTS:
+			observe_event_times.erase(observe_event_times.keys()[0])
 	sim.ocean_event.emit(event)
 
 func emit(sim, kind: String, c: Dictionary, label: String, extra: Dictionary = {}) -> void:
