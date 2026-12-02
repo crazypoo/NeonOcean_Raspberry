@@ -1,0 +1,148 @@
+"""Offline transaction protocol foundation; not a migration executor.
+
+The journal records intent and decision evidence only. It never changes a
+world, creature, resource pool or ecological ownership. A COMMIT decision
+is not an applied ownership transfer. Production peers cannot invoke it.
+"""
+import hashlib
+import json
+import re
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+from . import shared_contract as wire, shared_identity as identity
+from .scale_roster import UUID, ID
+
+MAX_ROWS=4096
+MAX_UNRESOLVED=32
+MAX_REV=2**53-1
+HEX128=re.compile(r"[0-9a-f]{128}\Z")
+FIELDS={"version","kind","id","source","target","sourceEpoch","targetEpoch","sourceRevision","targetRevision","subject","species","payloadDigest"}
+DECISIONS=("commit","abort")
+
+def canonical(value):
+    return json.dumps(value,sort_keys=True,separators=(",",":"),ensure_ascii=True,allow_nan=False).encode("ascii")
+
+def intent(value):
+    if not isinstance(value,dict) or set(value)!=FIELDS or type(value["version"]) is not int or value["version"]!=1 or value["kind"]!="migration_intent":
+        raise ValueError("shared transaction schema")
+    for k in ("id","source","target","sourceEpoch","targetEpoch","payloadDigest"):
+        if not wire.hex64(value[k]): raise ValueError("shared transaction identity")
+    if value["source"]==value["target"]: raise ValueError("shared same owner")
+    for k in ("sourceRevision","targetRevision"):
+        if type(value[k]) is not int or not 1<=value[k]<=MAX_REV: raise ValueError("shared transaction revision")
+    if not isinstance(value["subject"],str) or not UUID.fullmatch(value["subject"]) or not isinstance(value["species"],str) or not ID.fullmatch(value["species"]):
+        raise ValueError("shared transaction subject")
+    return dict(value)
+
+def digest(value):
+    return hashlib.sha256(canonical(intent(value))).hexdigest()
+
+def transcript(value,phase):
+    if phase not in ("prepare","prepared",*DECISIONS): raise ValueError("shared transaction phase")
+    return b"NeonOcean-SHARED-TX-V1\n"+phase.encode("ascii")+b"\n"+digest(value).encode("ascii")
+
+def verify(value,phase,signature,pins):
+    owner=value["target"] if phase=="prepared" else value["source"]
+    if not isinstance(signature,str) or not HEX128.fullmatch(signature) or not isinstance(pins,dict):
+        raise ValueError("shared transaction signature")
+    pub=pins.get(owner)
+    if not isinstance(pub,bytes) or len(pub)!=32 or wire.identity(pub)!=owner or not identity.verify(pub,transcript(value,phase),bytes.fromhex(signature)):
+        raise ValueError("shared transaction proof")
+
+class Journal:
+    def __init__(self,root,pins,local):
+        if not wire.hex64(local) or not isinstance(pins,dict) or not 1<=len(pins)<=wire.MAX_PEERS+1: raise ValueError("shared journal trust")
+        self.root=identity.private_dir(root)
+        self.local=local;self.pins=dict(pins)
+        path=self.root/"shared-transactions-v1.sqlite3"
+        if path.is_symlink(): raise ValueError("shared journal path")
+        self.db=sqlite3.connect(path,timeout=2,isolation_level=None)
+        try:
+            self.db.execute("PRAGMA journal_mode=DELETE")
+            self.db.execute("PRAGMA synchronous=FULL")
+            self.db.execute("PRAGMA busy_timeout=2000")
+            self.db.execute("""CREATE TABLE IF NOT EXISTS intents(
+                id TEXT PRIMARY KEY,digest TEXT NOT NULL,subject TEXT NOT NULL,
+                source TEXT NOT NULL,target TEXT NOT NULL,body BLOB NOT NULL,
+                prepare TEXT NOT NULL,prepared TEXT,decision TEXT,
+                decision_proof TEXT,CHECK(decision IN ('commit','abort') OR decision IS NULL))""")
+            self.db.execute("CREATE INDEX IF NOT EXISTS pending_subject ON intents(source,subject,decision)")
+        except Exception:
+            self.db.close();raise
+    def close(self): self.db.close()
+    @contextmanager
+    def atomic(self):
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            yield
+            self.db.commit()
+        except BaseException:
+            self.db.rollback();raise
+    def _row(self,txid):
+        return self.db.execute("SELECT digest,body,prepare,prepared,decision,decision_proof FROM intents WHERE id=?",(txid,)).fetchone()
+    def _scope(self,value,local_epoch,local_revision):
+        role="source" if self.local==value["source"] else "target" if self.local==value["target"] else None
+        if role is None or value[role+"Epoch"]!=local_epoch or value[role+"Revision"]!=local_revision:
+            raise ValueError("shared journal local activation or revision")
+    def prepare(self,value,signature,*,local_epoch,local_revision):
+        value=intent(value)
+        self._scope(value,local_epoch,local_revision)
+        verify(value,"prepare",signature,self.pins)
+        mark=digest(value)
+        with self.atomic():
+            old=self._row(value["id"])
+            if old:
+                if old[0]!=mark or old[2]!=signature: raise ValueError("shared transaction ID conflict")
+                return old[4] or ("prepared" if old[3] else "prepare")
+            total,pending=self.db.execute("SELECT COUNT(*),COALESCE(SUM(decision IS NULL OR decision='commit'),0) FROM intents").fetchone()
+            # COMMIT remains reserved until an eventual authoritative apply
+            # protocol exists. Never evict or time out ambiguous decisions.
+            if total>=MAX_ROWS or pending>=MAX_UNRESOLVED: raise ValueError("shared transaction capacity")
+            if self.db.execute("SELECT 1 FROM intents WHERE source=? AND subject=? AND (decision IS NULL OR decision='commit')",(value["source"],value["subject"])).fetchone():
+                raise ValueError("shared subject reserved")
+            self.db.execute("INSERT INTO intents(id,digest,subject,source,target,body,prepare) VALUES(?,?,?,?,?,?,?)",
+                            (value["id"],mark,value["subject"],value["source"],value["target"],canonical(value),signature))
+            return "prepare"
+    def acknowledge(self,txid,signature):
+        with self.atomic():
+            old=self._row(txid)
+            if old is None: raise ValueError("shared unknown transaction")
+            value=intent(json.loads(old[1]))
+            verify(value,"prepared",signature,self.pins)
+            if old[4]=="abort": raise ValueError("shared aborted transaction")
+            if old[3] and old[3]!=signature: raise ValueError("shared prepare receipt conflict")
+            if not old[3]:
+                self.db.execute("UPDATE intents SET prepared=? WHERE id=?",(signature,txid))
+            return old[4] or "prepared"
+    def decide(self,txid,decision,signature):
+        if decision not in DECISIONS: raise ValueError("shared decision")
+        with self.atomic():
+            old=self._row(txid)
+            if old is None: raise ValueError("shared unknown transaction")
+            value=intent(json.loads(old[1]))
+            verify(value,decision,signature,self.pins)
+            if old[4]:
+                if old[4]!=decision or old[5]!=signature: raise ValueError("shared terminal decision conflict")
+                return decision
+            if decision=="commit" and old[3] is None: raise ValueError("shared missing target prepare receipt")
+            self.db.execute("UPDATE intents SET decision=?,decision_proof=? WHERE id=?",(decision,signature,txid))
+            return decision
+    def unresolved(self):
+        # COMMIT is never reported as applied. Only a signed abort resolves
+        # this journal's reserved intent, not an engine reservation.
+        return [{"id":r[0],"digest":r[1],"state":r[2] or ("prepared" if r[3] else "prepare"),
+                 "applied":False} for r in self.db.execute("SELECT id,digest,decision,prepared FROM intents WHERE decision IS NULL OR decision='commit' ORDER BY id LIMIT ?",(MAX_UNRESOLVED,))]
+    def audit(self):
+        result=[]
+        for txid,body,prepare,prepared,decision,proof,mark in self.db.execute("SELECT id,body,prepare,prepared,decision,decision_proof,digest FROM intents ORDER BY id LIMIT ?",(MAX_ROWS+1,)):
+            value=intent(json.loads(body))
+            if txid!=value["id"] or mark!=digest(value): raise ValueError("shared journal digest mismatch")
+            verify(value,"prepare",prepare,self.pins)
+            if prepared: verify(value,"prepared",prepared,self.pins)
+            if decision:
+                if decision=="commit" and not prepared: raise ValueError("shared journal missing receipt")
+                verify(value,decision,proof,self.pins)
+            result.append({"id":txid,"digest":mark,"state":decision or ("prepared" if prepared else "prepare"),"applied":False})
+        if len(result)>MAX_ROWS: raise ValueError("shared journal capacity")
+        return result
