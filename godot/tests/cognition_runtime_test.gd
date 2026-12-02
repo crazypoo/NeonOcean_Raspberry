@@ -37,11 +37,14 @@ func hidden_air_case() -> void:
 	seal.protected=true
 	var opening:Vector2=seal.pos
 	check(opening.x< -250.0 and h.needs_air(seal),"hidden and urgent before tick")
+	# Match the current epoch so the test cannot pass merely because begin_tick clears stale scene plans.
+	world.cognition._scene_epoch=world.micro_runtime.scene_epoch()
 	world.cognition._plans[str(seal.uuid)]={"position":opening+Vector2(36.0,0.0),"until":5.0}
 	world.tick()
 	check(not world.lifecycle_fault and seal.action=="surface","hidden urgent animal surfaces on first tick")
 	check(float(seal.offscreen_dt)==0.0,"hidden urgent animal does not defer movement")
 	check(not world.cognition._plans.has(str(seal.uuid)),"respiratory priority cancels pending discretionary plan")
+	check(world.cognition.stats().interruptedPlans==1,"actual emergency cancellation, not scene invalidation")
 	check(world.cognition.stats().completedPlans==0,"no speculative arrival credit")
 
 func _initialize() -> void:
