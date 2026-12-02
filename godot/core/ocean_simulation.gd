@@ -1477,6 +1477,8 @@ func tick(dt: float = STEP) -> void:
 		var local_dt: float = dt
 		var air_model:bool=profile.breather and life.mode!="view" and ecology.environment_enabled and ecology.habitat.air_enabled(spec)
 		var air_due:bool=air_model and ecology.habitat.has_surface() and ecology.habitat.needs_air(c)
+		var neighbor:Vector3=neighbor_solver.results[index]
+		var refuge_due:bool=life.mode!="view" and ecology.environment_enabled and habitat_refuges.has(c.uuid)
 		# Camera is never an input. Experimental tiers may defer only the
 		# old hidden-margin movement path; urgent individuals are full cadence.
 		var offscreen: bool = not Behavior.visible(p, 250.0)
@@ -1490,7 +1492,7 @@ func tick(dt: float = STEP) -> void:
 		# Likewise keep an already selected environmental refuge on the full path.
 		# View mode retains its presentation-only cadence; no cognition switch
 		# can disable the authoritative physiology or refuge owner.
-		if life.mode!="view" and (air_due or (ecology.environment_enabled and habitat_refuges.has(c.uuid))):
+		if life.mode!="view" and (air_due or refuge_due or neighbor.z>0.5):
 			offscreen=false
 		if offscreen:
 			c.offscreen_dt += dt
@@ -1511,7 +1513,6 @@ func tick(dt: float = STEP) -> void:
 		c.action = "cruise"
 		if anchored:
 			c.action = "anchored"
-		var neighbor: Vector3=neighbor_solver.results[index]
 		desired+=Vector2(neighbor.x,neighbor.y)
 		var fleeing: bool=neighbor.z>0.5
 		if fleeing:
@@ -1676,7 +1677,7 @@ func tick(dt: float = STEP) -> void:
 			if not guard.is_empty():
 				desired=(Vector2(guard.pos)-p).limit_length(speed)
 				c.action="guard"
-		if hunting and not anchored and not offscreen and c.action!="surface" and shape in Ecology.Combat.LARGE:
+		if hunting and not anchored and not offscreen and not fleeing and not air_due and c.action!="surface" and shape in Ecology.Combat.LARGE:
 			var combat_goal:Dictionary=ecology.combat.goal(c,live,ecology.clock)
 			if not combat_goal.is_empty():
 				desired=(Vector2(combat_goal.pos)-p).limit_length(speed*1.3)
@@ -1707,12 +1708,12 @@ func tick(dt: float = STEP) -> void:
 			desired.y=clampf((target_y-p.y)*0.6-current.y,-speed,speed)
 			c.action="cruise"
 		# Experimental local choices never supersede immediate escape, air or nursery.
-		if micro_runtime.enabled and not anchored and not offscreen and not fleeing and not air_due and not resting_on_ice and c.action=="cruise" and life.mode!="view" and ecology.environment_enabled:
+		if micro_runtime.enabled and not anchored and not offscreen and not fleeing and not air_due and not refuge_due and not resting_on_ice and c.action=="cruise" and life.mode!="view" and ecology.environment_enabled:
 			var micro_goal: Dictionary = micro_runtime.goal(self,c,index,decision_tick)
 			if not micro_goal.is_empty():
 				micro_route_selected=true
 				desired=(Vector2(micro_goal.position)-p).limit_length(speed)
-			elif not habitat_refuges.has(c.uuid):
+			else:
 				cognitive_goal=cognition.goal(self,c,index,decision_tick)
 				if not cognitive_goal.is_empty():
 					desired=(Vector2(cognitive_goal.position)-p).limit_length(speed*0.6)
@@ -1730,6 +1731,13 @@ func tick(dt: float = STEP) -> void:
 			c.action="surface"
 			fleeing=false
 			resting_on_ice=false
+		# Refuges keep the ordinary cruise action for compatibility; that is
+		# not evidence of discretionary exploration or an accepted role.
+		var suppress_cognition:bool=air_due or refuge_due or fleeing or resting_on_ice or micro_route_selected
+		if suppress_cognition:
+			cognition.interrupt(str(c.uuid))
+			cognitive_goal={}
+			cognitive_role={}
 		if c.action in ["cruise","anchored","courtship","territory","challenge","scavenge","guard","follow"]:
 			desired *= Life.motion_factor(c)
 		behavior_us+=Time.get_ticks_usec()-behavior_started
@@ -1848,7 +1856,7 @@ func tick(dt: float = STEP) -> void:
 		c.pos = p
 		micro_runtime.publish_motion(c,p)
 		if life.mode!="view":
-			if not lifecycle_fault:
+			if not lifecycle_fault and not suppress_cognition:
 				cognition.publish_intent(c,cognitive_goal,opening_position,p,Cognition.clock_for(self),decision_tick)
 				cognition.publish_play_motion(c,cognitive_goal,opening_position,p)
 				cognition.publish_guide_motion(c,cognitive_goal,opening_position,p)
