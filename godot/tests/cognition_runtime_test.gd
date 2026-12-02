@@ -1107,6 +1107,19 @@ func _initialize() -> void:
 	for spec in all_specs:
 		var cfg:Dictionary=Profiles.for_spec(spec)
 		check(cfg.version==1 and cfg.evidence=="game_approximation" and cfg.speciesId==spec.id,"versioned catalogue cognitive policy "+str(spec.id))
+		var evidence:Dictionary=Profiles.evidence_for_spec(spec)
+		check(evidence.speciesId==spec.id and evidence.classification==cfg.classification and evidence.modelEvidence=="game_approximation" and evidence.numericCalibration=="not_empirical" and not evidence.independentReview,"honest scientific scope "+str(spec.id))
+		check(evidence.sourceScopes.size()==cfg.cognitionSources.size(),"all references scoped "+str(spec.id))
+		for source_id in cfg.cognitionSources:
+			check(Profiles.SOURCES.has(source_id) and evidence.sourceScopes.has(source_id),"reference resolved "+str(spec.id))
+			check(evidence.sourceScopes.get(source_id) in ["same_species_limited_context","taxonomic_analogy","taxonomic_review_context"],"valid evidence scope "+str(spec.id))
+			if evidence.sourceScopes.get(source_id)=="same_species_limited_context":
+				check([["orca","orca"],["humpback_whale","humpback"],["sperm_whale","sperm_whale_culture"]].has([spec.id,source_id]),"same species source not extrapolated "+str(spec.id))
+		check((evidence.reviewStatus=="no_specific_source")==cfg.cognitionSources.is_empty(),"missing evidence stated "+str(spec.id))
+	check(Profiles.source_scopes("blue_whale",["humpback"]).humpback=="taxonomic_analogy","humpback research not generalized as blue whale research")
+	check(Profiles.source_scopes("dolphin",["dolphin","dolphin_play","dolphin_cooperation"]).dolphin=="taxonomic_analogy","generic dolphin identity not treated as verified Tursiops")
+	check(Profiles.source_scopes("common_octopus",["octopus"]).octopus=="taxonomic_analogy","generic octopus identity not treated as verified Octopus vulgaris")
+	check(Profiles.source_scopes("sperm_whale",["sperm_whale_culture"]).sperm_whale_culture=="same_species_limited_context","sperm whale source is species context, not simulated behavior proof")
 	check(Profiles.for_spec({"id":"marine_diatoms","shape":"phyto"}).tier=="response_only","non-neural response")
 	check(cognition.record(adult,"food",point,1.0,1),"actual receipt")
 	check(not cognition.record(adult,"food",point,1.0,1),"duplicate receipt")
