@@ -4,6 +4,8 @@ No automatic production supervisor installation and no ecological writes."""
 import argparse
 import ipaddress
 import json
+import os
+import stat
 import socket
 import sqlite3
 import subprocess
@@ -15,8 +17,12 @@ from . import shared_runtime as runtime, shared_peer as peer, shared_session as 
 from .neonpack import strict_json
 
 def read_policy(path):
-    if path.stat().st_size>32768: raise ValueError("shared policy size")
-    raw=path.read_bytes()
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(fd,"rb") as f:
+        st=os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077 or st.st_size>32768:
+            raise ValueError("shared policy permissions/size")
+        raw=f.read(32769)
     if len(raw)>32768: raise ValueError("shared policy size")
     value=strict_json(raw)
     if not isinstance(value,dict) or set(value)!={"enabled","address","network","port","certificates"} or type(value["enabled"]) is not bool:
@@ -33,15 +39,16 @@ def read_policy(path):
 class Auto:
     def __init__(self,root,policy,master,repo):
         self.root=Path(root);self.policy=Path(policy);self.master=Path(master);self.repo=Path(repo)
-        self.server=None;self.listener=None;self.outbound=None;self.context=None
+        self.server=None;self.listener=None;self.outbound={};self.context=None
         self.fence=None;self.next_scan=0;self.cooldown={};self.cursor=0
     def close(self):
         server=self.server
         self.server=None;self.fence=None;self.cooldown.clear()
         if server is not None: server.close()
-        for worker in (self.listener,self.outbound):
-            if worker is not None: worker.join(timeout=6)
-        self.listener=None;self.outbound=None
+        deadline=time.monotonic()+6
+        for worker in [self.listener,*self.outbound.values()]:
+            if worker is not None: worker.join(timeout=max(0,deadline-time.monotonic()))
+        self.listener=None;self.outbound={};self.next_scan=0
     def open(self,policy,address,net,committed):
         trust=tls.Trust(policy["certificates"])
         self.context,self.identity=tls.context(self.root,trust,False)
@@ -106,7 +113,8 @@ class Auto:
             if self.fence!=fence or self.listener is None or not self.listener.is_alive():
                 self.close();self.open(cfg,address,net,committed);self.fence=fence
             now=time.monotonic()
-            if now<self.next_scan or (self.outbound is not None and self.outbound.is_alive()): return
+            self.outbound={k:v for k,v in self.outbound.items() if v.is_alive()}
+            if now<self.next_scan or len(self.outbound)>=w.MAX_PEERS: return
             self.next_scan=now+5
             server=self.server
             candidates=dns.browse(net)
@@ -116,10 +124,10 @@ class Auto:
             # repeatedly picking the lexically first untrusted endpoint.
             for row in candidates[self.cursor%len(candidates):]+candidates[:self.cursor%len(candidates)] if candidates else []:
                 endpoint=(row["address"],row["port"])
-                if endpoint==(address,server.port) or endpoint in self.cooldown: continue
+                if endpoint==(address,server.port) or endpoint in self.cooldown or endpoint in self.outbound: continue
                 self.cooldown[endpoint]=now+20;self.cursor+=1
-                self.outbound=threading.Thread(target=self.connect,args=(server,self.context,self.identity,*endpoint),daemon=True)
-                self.outbound.start();break
+                worker=threading.Thread(target=self.connect,args=(server,self.context,self.identity,*endpoint),daemon=True)
+                self.outbound[endpoint]=worker;worker.start();break
         except (ValueError,OSError,sqlite3.Error,TypeError,KeyError,AttributeError,OverflowError,RecursionError,subprocess.SubprocessError):
             self.close()
     def status(self):
