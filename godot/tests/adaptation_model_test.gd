@@ -45,7 +45,7 @@ func shadow_case() -> void:
 	owner.begin()
 	owner.observe(c,true,"free","natural",26,41,80,90,[22,31],[30,40],40,0,0,10)
 	owner.finish()
-	check(owner.size()==0,"default-off shadow gate")
+	check(owner.size()==0,"explicit shadow opt-out")
 	OS.set_environment("NEONOCEAN_ADAPTATION_EXPERIMENT",previous)
 
 func snapshot_case() -> void:
@@ -105,7 +105,7 @@ func snapshot_case() -> void:
 		model.begin()
 		model.observe(example,true,"free","natural",32,42,80,90,[22,31],[30,40],40,0,0,10)
 		model.finish()
-	check(model.cruise_factor(example)==1.0,"motion separate default-off gate")
+	check(model.cruise_factor(example)==1.0,"explicit motion opt-out")
 	OS.set_environment("NEONOCEAN_ADAPTATION_MOTION","1")
 	check(model.cruise_factor(example)<1.0 and model.cruise_factor(example)>=0.92,"bounded discretionary throttle")
 	example.action="escape"
@@ -296,7 +296,7 @@ func stock_feeding_case() -> void:
 		check(gate.passed,"six pool after adaptive feeding "+str(gate.residual))
 		print("ADAPTATION_FEEDING "+JSON.stringify({"taken":receipt.taken,"energyCost":receipt.energyCost,"residual":gate.residual,"passed":gate.passed}))
 	OS.set_environment("NEONOCEAN_ADAPTATION_FEEDING","0")
-	check(owner.food_plan(c,true,"free","natural",options,balance.stocks,1.0).is_empty(),"default-off feeding")
+	check(owner.food_plan(c,true,"free","natural",options,balance.stocks,1.0).is_empty(),"explicit feeding opt-out")
 	OS.set_environment("NEONOCEAN_ADAPTATION_EXPERIMENT",old)
 	OS.set_environment("NEONOCEAN_ADAPTATION_COST",old_cost)
 	OS.set_environment("NEONOCEAN_ADAPTATION_FEEDING",old_feed)
@@ -353,7 +353,7 @@ func allocation_case() -> void:
 		check(owner.discretionary_penalty(c,true,"free","natural","explore",0.0)<penalty,"destination danger matters")
 		OS.set_environment("NEONOCEAN_ADAPTATION_SOCIAL","0")
 		OS.set_environment("NEONOCEAN_ADAPTATION_ALLOCATION","0")
-		check(owner.discretionary_penalty(c,true,"free","natural","explore",0.8)==0.0 and owner.assimilation_bonus(c,true,"free","natural")==0.0,"default-off allocation and social")
+		check(owner.discretionary_penalty(c,true,"free","natural","explore",0.8)==0.0 and owner.assimilation_bonus(c,true,"free","natural")==0.0,"explicit allocation and social opt-out")
 	for key in saved:
 		OS.set_environment(key,saved[key])
 
@@ -629,7 +629,81 @@ func behavior_fences_case() -> void:
 	for key in saved:
 		OS.set_environment(key,saved[key])
 
+# Default activation is tested with the actual variables absent, not set to 1.
+func default_activation_case() -> void:
+	for key in Experiment.FEATURE_FLAGS:
+		OS.unset_environment(key)
+	check(Experiment.enabled() and Experiment.cost_enabled() and Experiment.physiology_enabled() and Experiment.motion_enabled() and Experiment.feeding_enabled() and Experiment.allocation_enabled() and Experiment.social_enabled(),"all seven adaptation features default on")
+	OS.set_environment("NEONOCEAN_ADAPTATION_COST","0")
+	check(Experiment.enabled() and not Experiment.cost_enabled() and not Experiment.physiology_enabled() and not Experiment.feeding_enabled() and not Experiment.allocation_enabled() and Experiment.motion_enabled() and Experiment.social_enabled(),"explicit cost opt-out preserves dependency fences")
+	OS.unset_environment("NEONOCEAN_ADAPTATION_COST")
+	OS.set_environment("NEONOCEAN_ADAPTATION_EXPERIMENT","0")
+	check(not Experiment.enabled() and not Experiment.cost_enabled() and not Experiment.physiology_enabled() and not Experiment.motion_enabled() and not Experiment.feeding_enabled() and not Experiment.allocation_enabled() and not Experiment.social_enabled(),"explicit global opt-out")
+	OS.unset_environment("NEONOCEAN_ADAPTATION_EXPERIMENT")
+
+# Combined unconfigured default-on world: actual motion, life and ecology
+# clocks at ordinary cadence. This is a short smoke, not a full-day soak.
+# No direct resident mass, health or prior adaptation score seeding.
+func default_runtime_case() -> void:
+	var sim=Sim.new()
+	if not sim.setup(731,false):
+		check(false,"default runtime setup")
+		return
+	var scenes=Scenes.new()
+	scenes.start(sim)
+	sim.micro_runtime.configure(scenes)
+	sim.world_ready=true
+	sim.life.set_mode("natural")
+	sim.life.breeding_enabled=false
+	sim.habitat_policy="free"
+	var eco=sim.ecology
+	eco.sync_region(sim)
+	eco.balance.set_flags(4)
+	eco.predation_enabled=false
+	eco.territory_enabled=false
+	eco.temperature=26.0
+	eco.salinity=35.0
+	var opening:Dictionary={}
+	var species:Array=["clownfish","neon_fish","seahorse"]
+	for i in range(species.size()):
+		var spec:Dictionary=sim.bundled_region_specs[species[i]]
+		var resident:Dictionary=sim._register_individual(spec,Vector2(350+i*200,(float(spec.min_y)+float(spec.max_y))*0.5),1.0)
+		if resident.is_empty():
+			check(false,"default runtime pilot registration")
+			return
+		opening[resident.uuid]=resident.genome.duplicate(true)
+	var completed:int=0
+	var peak_owners:int=0
+	var peak_residual:float=0.0
+	for i in range(900):
+		var before:int=sim.decision_tick
+		sim.tick()
+		if sim.lifecycle_fault or sim.decision_tick!=before+1:
+			check(false,"default runtime actual committed tick "+str(i))
+			break
+		completed+=1
+		peak_owners=maxi(peak_owners,eco.adaptation_experiment.size())
+		if i%150==149:
+			var gate:Dictionary=eco.balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
+			peak_residual=maxf(peak_residual,absf(float(gate.residual)))
+			check(gate.passed and sim.graph_consistent(),"default runtime resource gate "+str(i))
+			var stats:Dictionary=sim.cognition.stats()
+			check(int(stats.decisions)<=int(stats.decisionLimit) and int(stats.plannerNodes)<=int(stats.plannerNodeLimit) and int(stats.socialChecks)<=int(stats.socialCheckLimit),"default runtime cognition budgets")
+			for resident in sim.creatures:
+				check(opening.has(resident.uuid) and opening[resident.uuid]==resident.genome,"default runtime genome/identity")
+	check(completed==900 and peak_owners==3 and sim.creatures.size()==3,"default runtime actual owner formation")
+	var wire:Dictionary=eco.adaptation_experiment.wire_snapshot(sim.creatures,sim.bundled_region_specs)
+	var restored=Experiment.new()
+	var restored_ok:bool=restored.restore(JSON.parse_string(JSON.stringify(wire)),sim.creatures,sim.bundled_region_specs) and Experiment.wire_equal(wire,restored.wire_snapshot(sim.creatures,sim.bundled_region_specs))
+	check(restored_ok,"default runtime exact optional state restore")
+	print("ADAPTATION_DEFAULT_RUNTIME "+JSON.stringify({"ticks":completed,"seconds":30,"lifeClock":sim.life.clock,"ecologyClock":eco.clock,"peakOwners":peak_owners,"peakResidual":peak_residual,"exactRestore":restored_ok,"allFlagsDefaultOn":true,"releaseCertified":false}))
+
 func _initialize() -> void:
+	default_activation_case()
+	default_runtime_case()
+	# Isolate prior A/B fixtures from the new runtime defaults.
+	for key in Experiment.FEATURE_FLAGS:
+		OS.set_environment(key,"0")
 	behavior_fences_case()
 	nutrition_recovery_case()
 	runtime_ab_case()

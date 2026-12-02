@@ -1,5 +1,5 @@
 extends RefCounted
-## Per-world experimental owner; optional costs use the existing vital gateway.
+## Per-world default-on development owner; explicit 0 opts out. Costs use the existing vital gateway.
 ## Never changes canonical habitat admission, cognition memory, genome, RNG or material pools.
 ## Reconstructed each water update from the actual local resident roster.
 const Model=preload("res://core/adaptation_model.gd")
@@ -9,13 +9,14 @@ const Vitals=preload("res://core/vital_state.gd")
 const SCORE_KEYS:Array[String]=["saltCandidate","oxygenCandidate","pressureLoad","nutritionLoad","avoidanceCandidate","foragingCandidate","localDanger","localFood"]
 const VERSION:int=2
 const DIRECTION_KEY:String="saltDirection"
+const FEATURE_FLAGS:Array[String]=["NEONOCEAN_ADAPTATION_EXPERIMENT","NEONOCEAN_ADAPTATION_COST","NEONOCEAN_ADAPTATION_PHYSIOLOGY","NEONOCEAN_ADAPTATION_MOTION","NEONOCEAN_ADAPTATION_FEEDING","NEONOCEAN_ADAPTATION_ALLOCATION","NEONOCEAN_ADAPTATION_SOCIAL"]
 const MAX_ROWS:int=1000
 const PILOT_IDS:Array[String]=["clownfish","neon_fish","seahorse"]
 var _rows:Dictionary={}
 var _next:Dictionary={}
 
 static func enabled() -> bool:
-	return OS.get_environment("NEONOCEAN_ADAPTATION_EXPERIMENT")=="1"
+	return OS.get_environment("NEONOCEAN_ADAPTATION_EXPERIMENT")!="0"
 
 func clear() -> void:
 	_rows.clear()
@@ -153,7 +154,7 @@ func restore(raw:Variant,creatures:Array,canonical:Dictionary) -> bool:
 	return true
 
 static func motion_enabled() -> bool:
-	return enabled() and OS.get_environment("NEONOCEAN_ADAPTATION_MOTION")=="1"
+	return enabled() and OS.get_environment("NEONOCEAN_ADAPTATION_MOTION")!="0"
 
 # Only an optional modest throttle of discretionary cruise, never a new
 # goal or tolerance. Caller excludes survival/feeding/micro/cognition routes.
@@ -171,7 +172,7 @@ func cruise_factor(c:Dictionary) -> float:
 	return 1.0-0.08*minf(clampf(float(row.pressureLoad),0.0,1.0),Model.capacity(str(c.get("stage","adult")),str(c.get("spec",{}).get("shape","fish"))))
 
 static func cost_enabled() -> bool:
-	return enabled() and OS.get_environment("NEONOCEAN_ADAPTATION_COST")=="1"
+	return enabled() and OS.get_environment("NEONOCEAN_ADAPTATION_COST")!="0"
 
 # Game vital indices only; not a physical energy/mass unit. No direct
 # edits to digest, material, tissue, food stocks or health.
@@ -209,7 +210,7 @@ static func wire_equal(left:Variant,right:Variant) -> bool:
 	return true
 
 static func physiology_enabled() -> bool:
-	return cost_enabled() and OS.get_environment("NEONOCEAN_ADAPTATION_PHYSIOLOGY")=="1"
+	return cost_enabled() and OS.get_environment("NEONOCEAN_ADAPTATION_PHYSIOLOGY")!="0"
 
 # Only reduce the injury amount, never the canonical stress, risk, habitat
 # threshold or oxygen index. The existing health owner settles the injury.
@@ -300,7 +301,7 @@ func salinity_injury_factor(c:Dictionary,canonical:bool,policy:String,mode:Strin
 
 
 static func feeding_enabled() -> bool:
-	return cost_enabled() and OS.get_environment("NEONOCEAN_ADAPTATION_FEEDING")=="1"
+	return cost_enabled() and OS.get_environment("NEONOCEAN_ADAPTATION_FEEDING")!="0"
 
 # A detached proposal for the existing stock-forage transaction. Shares
 # conserve total requested food; no new stock or diet permissions.
@@ -347,7 +348,7 @@ func food_plan(c:Dictionary,canonical:bool,policy:String,mode:String,options:Arr
 
 
 static func allocation_enabled() -> bool:
-	return cost_enabled() and OS.get_environment("NEONOCEAN_ADAPTATION_ALLOCATION")=="1"
+	return cost_enabled() and OS.get_environment("NEONOCEAN_ADAPTATION_ALLOCATION")!="0"
 
 func nutrition_strength(c:Dictionary,canonical:bool,policy:String,mode:String) -> float:
 	if not allocation_enabled() or not canonical or policy not in ["free","fantasy"] or mode!="natural" or c.get("spec",{}).get("id","") not in PILOT_IDS:
@@ -375,7 +376,7 @@ func reserve_credit(c:Dictionary,canonical:bool,policy:String,mode:String,nutrit
 	return nutrition*0.1*nutrition_strength(c,canonical,policy,mode)
 
 static func social_enabled() -> bool:
-	return enabled() and OS.get_environment("NEONOCEAN_ADAPTATION_SOCIAL")=="1"
+	return enabled() and OS.get_environment("NEONOCEAN_ADAPTATION_SOCIAL")!="0"
 
 # Read-only adjustment to an already valid discretionary candidate.
 # No additional candidates, scans, memory mutations or retained-plan rewrites.

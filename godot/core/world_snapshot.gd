@@ -261,7 +261,7 @@ static func capture(sim,scenes) -> Dictionary:
 					weights.append(float(checkpoint.waterSpatial[i*8+x]))
 				regional_state.waterColumn[i].horizontalWeights=weights
 	var snapshot:Dictionary={"cognition":sim.cognition.wire_snapshot(sim.creatures,sim.cognition.clock_for(sim)),"regionalEnvironment":regional_state,"bootstrap":sim.bootstrap_config.duplicate(true),"schemaVersion":1,"lifeProfileVersion":Life.PROFILE_VERSION,"archiveCandidates":archive_candidates(sim),"balance":balance_state,"foodWeb":{},"foodWebRevision":sim.ecology.FoodWeb.REVISION,"world":world,"life":life,"ecology":ecology_state,"territory":territory_state,"combat":{"strikes":sim.ecology.combat.strikes,"defenses":sim.ecology.combat.defenses,"interventions":sim.ecology.combat.interventions},"social":{"relations":encode(graph.get("social",sim.ecology.social.relations))},"scene":{"active":scenes.active.get("id","mixed_ocean"),"key":scenes.last_key,"manual":scenes.manual_id}}
-	if sim.ecology.AdaptationExperiment.enabled():
+	if sim.ecology.AdaptationExperiment.enabled() and sim.life.mode=="natural" and sim.ecology.environment_enabled:
 		snapshot["adaptation"]=sim.ecology.adaptation_experiment.wire_snapshot(sim.creatures,sim.bundled_region_specs)
 	return snapshot
 
@@ -790,6 +790,8 @@ static func restore_in_place(sim,data: Dictionary,diagnostic:Dictionary={}) -> b
 	if not sim.ecology.adaptation_experiment.restore(data.get("adaptation"),sim.creatures,sim.bundled_region_specs):
 		diagnostic["reason"]="adaptation_owner_or_schema"
 		return false
+	if sim.life.mode!="natural" or not sim.ecology.environment_enabled:
+		sim.ecology.adaptation_experiment.clear()
 	sim.world_ready=true
 	return true
 
