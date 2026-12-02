@@ -6,6 +6,7 @@ const Experiment=preload("res://core/adaptation_experiment.gd")
 const Snapshot=preload("res://core/world_snapshot.gd")
 const Scenes=preload("res://core/scene_engine.gd")
 var failed:bool=false
+var full_gestation_baseline:Dictionary={}
 func check(ok:bool,label:String) -> void:
 	if not ok:
 		failed=true
@@ -1411,7 +1412,7 @@ func evolution_capacity_case() -> void:
 # Drive the existing ten-second resource scheduler, not the direct
 # immigration registration API. Follow the actual migrant into a funded
 # descendant using the canonical conception and birth transactions.
-func evolution_migration_case(full_gestation:bool=false) -> void:
+func evolution_migration_case(full_gestation:bool=false,resume_checkpoint:bool=false) -> void:
 	var sim=Sim.new()
 	if not sim.setup(941,false):
 		check(false,"migration evolution setup")
@@ -1482,6 +1483,7 @@ func evolution_migration_case(full_gestation:bool=false) -> void:
 	var brood:Dictionary=sim.life.broods[0]
 	check(genetics.valid_parent_sources(brood,sim.life.lineage),"migrant parent exact source")
 	var gestation_ticks:int=0
+	var checkpoint_remaining:float=-1.0
 	var original_duration:float=float(brood.get("remaining_biological",0.0))
 	if full_gestation:
 		# Exercise the entire authored biological duration at the supported
@@ -1505,6 +1507,46 @@ func evolution_migration_case(full_gestation:bool=false) -> void:
 						balance.feed(resident,0.5,true,eco)
 			sim.life.step(sim,scale,scale)
 			gestation_ticks+=1
+			if resume_checkpoint and gestation_ticks==floori(float(steps)*0.5):
+				# Real capture -> JSON -> candidate validation -> adoption on
+				# the live world. Continue the existing reserved gestation.
+				var pending:Dictionary=sim.life.broods[0]
+				checkpoint_remaining=float(pending.remaining_biological)
+				var saved_parents:Array=pending.parents.duplicate()
+				var saved_a:Dictionary=pending.genome_a.duplicate(true)
+				var saved_b:Dictionary=pending.genome_b.duplicate(true)
+				var saved_life_rng:int=sim.life.rng.state
+				var saved_world_rng:int=sim.rng.state
+				var saved_clock:float=sim.life.clock
+				var founder_id:String=str(founder.uuid)
+				var migrant_id:String=str(migrant.uuid)
+				var scene=Scenes.new()
+				var wire:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(sim,scene),"",true,true))
+				check(wire.life.broods.size()==1 and wire.life.broods[0].has("genome_aF64") and wire.life.broods[0].has("genome_bF64"),"midgestation exact parent wire")
+				var diagnostic:Dictionary={}
+				if not Snapshot.restore(sim,wire,diagnostic):
+					check(false,"midgestation actual adoption "+str(diagnostic))
+					return
+				eco=sim.ecology
+				balance=eco.balance
+				founder={}
+				migrant={}
+				for resident in sim.creatures:
+					if resident.uuid==founder_id:
+						founder=resident
+					elif resident.uuid==migrant_id:
+						migrant=resident
+				if founder.is_empty() or migrant.is_empty() or sim.life.broods.size()!=1:
+					check(false,"midgestation restore identity and single reservation")
+					return
+				a=founder if founder.sex=="female" else migrant
+				b=migrant if founder.sex=="female" else founder
+				var resumed:Dictionary=sim.life.broods[0]
+				check(float(resumed.remaining_biological)==checkpoint_remaining and checkpoint_remaining>0.0 and float(sim.life.clock)==saved_clock and sim.life.reserved_count()==1,"midgestation exact countdown and reservation")
+				check(resumed.parents==saved_parents and genetics.equal_genome(resumed.genome_a,saved_a) and genetics.equal_genome(resumed.genome_b,saved_b) and genetics.valid_parent_sources(resumed,sim.life.lineage),"midgestation exact genetic sources")
+				check(founder.genome.is_read_only() and migrant.genome.is_read_only() and sim.life.rng.state==saved_life_rng and sim.rng.state==saved_world_rng,"midgestation RNG and immutable resident views")
+				var restored_gate:Dictionary=balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
+				check(restored_gate.passed and sim.graph_consistent() and not sim.lifecycle_fault,"midgestation restored six-pool and graph")
 			if i<steps-1 and (sim.life.births!=0 or sim.life.reserved_count()!=1):
 				check(false,"complete gestation must not deliver or lose reservation early")
 				return
@@ -1528,7 +1570,14 @@ func evolution_migration_case(full_gestation:bool=false) -> void:
 	check(report.cohorts["neon_fish:0"].origins.immigration==1 and report.cohorts["neon_fish:1"].birthsWithParents==1,"actual gene-flow cohort accounting")
 	var gate:Dictionary=balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
 	check(gate.passed and sim.graph_consistent() and not sim.lifecycle_fault,"scheduled migration and descendant six-pool conservation")
-	print("ADAPTATION_EVOLUTION_MIGRATION "+JSON.stringify({"scheduledArrivals":balance.immigrants,"descendants":sim.life.births,"residual":gate.residual,"passed":gate.passed,"terminalGestation":not full_gestation,"fullGestationTicks":gestation_ticks,"authoredDuration":original_duration}))
+	if full_gestation:
+		var outcome:Dictionary={"uuid":child.uuid,"parents":child.parents.duplicate(),"generation":child.generation,"genome":child.genome.duplicate(true),"births":sim.life.births,"clock":sim.life.clock,"lifeRng":str(sim.life.rng.state),"worldRng":str(sim.rng.state)}
+		if resume_checkpoint:
+			check(checkpoint_remaining>0.0 and not full_gestation_baseline.is_empty(),"midgestation comparison has uninterrupted baseline")
+			check(outcome==full_gestation_baseline,"midgestation resume exact hereditary outcome and RNG: "+JSON.stringify({"baseline":full_gestation_baseline,"resumed":outcome}) if outcome!=full_gestation_baseline else "midgestation resume exact hereditary outcome and RNG")
+		else:
+			full_gestation_baseline=outcome
+	print("ADAPTATION_EVOLUTION_MIGRATION "+JSON.stringify({"scheduledArrivals":balance.immigrants,"descendants":sim.life.births,"residual":gate.residual,"passed":gate.passed,"terminalGestation":not full_gestation,"fullGestationTicks":gestation_ticks,"authoredDuration":original_duration,"checkpointRestored":resume_checkpoint,"checkpointRemaining":checkpoint_remaining}))
 
 func evolution_distribution_case() -> void:
 	var g=Sim.Life.Genetics
@@ -1602,6 +1651,7 @@ func _initialize() -> void:
 	evolution_capacity_case()
 	evolution_migration_case()
 	evolution_migration_case(true)
+	evolution_migration_case(true,true)
 	foundation_contract_case()
 	thermal_owner_audit_case()
 	check(is_equal_approx(Experiment.rhythm_load(0.0,0.0),0.5) and is_zero_approx(Experiment.rhythm_load(43200.0,0.0)),"day and night rhythm")
