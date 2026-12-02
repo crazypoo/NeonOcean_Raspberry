@@ -6,6 +6,8 @@ is not an applied ownership transfer. Production peers cannot invoke it.
 """
 import hashlib
 import json
+import os
+import stat
 import re
 import sqlite3
 from contextlib import contextmanager
@@ -56,7 +58,12 @@ class Journal:
         self.root=identity.private_dir(root)
         self.local=local;self.pins=dict(pins)
         path=self.root/"shared-transactions-v1.sqlite3"
-        if path.is_symlink(): raise ValueError("shared journal path")
+        fd=os.open(path,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW|os.O_NONBLOCK,0o600)
+        try:
+            st=os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077 or st.st_nlink!=1:
+                raise ValueError("shared journal path")
+        finally: os.close(fd)
         self.db=sqlite3.connect(path,timeout=2,isolation_level=None)
         try:
             self.db.execute("PRAGMA journal_mode=DELETE")
