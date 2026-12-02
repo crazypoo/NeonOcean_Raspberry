@@ -337,10 +337,17 @@ def _move_locked(root,source,target,uid,request_id,seasonal_window=None):
             for schema,data in (("main",a),("target",b)):
                 data.pop("commitJournal",None) # old engine checkpoint is not a migration delta
                 payload=validate(data)
-                cur=db.execute("INSERT INTO "+schema+".snapshots(saved_at,payload,digest) VALUES(?,?,?)",(time.time(),payload,hashlib.sha256(payload).hexdigest()))
+                recorded_at=time.time()
+                cur=db.execute("INSERT INTO "+schema+".snapshots(saved_at,payload,digest) VALUES(?,?,?)",(recorded_at,payload,hashlib.sha256(payload).hexdigest()))
                 sid=cur.lastrowid
                 background_events.create(db,schema)
                 background_events.append(db,data,sid,schema=schema)
+                # A separate derived ownership receipt is atomic with BOTH
+                # snapshots. Local movement never inserts into this ledger.
+                db.execute("CREATE TABLE IF NOT EXISTS "+schema+".observe_migration_history(snapshot_id INTEGER NOT NULL,uid TEXT NOT NULL,direction TEXT NOT NULL,recorded_at REAL NOT NULL,life_clock REAL NOT NULL,reason TEXT NOT NULL,PRIMARY KEY(snapshot_id,uid))")
+                db.execute("INSERT INTO "+schema+".observe_migration_history VALUES(?,?,?,?,?,?)",(sid,uid,"departure" if schema=="main" else "arrival",recorded_at,data["life"].get("clock",0),"seasonal" if automatic else "manual"))
+                db.execute("DELETE FROM "+schema+".observe_migration_history WHERE rowid IN (SELECT rowid FROM "+schema+".observe_migration_history ORDER BY snapshot_id DESC LIMIT -1 OFFSET 4096)")
+
                 for k,v in (("last_snapshot",str(sid)),("migration_floor",str(sid)),(key,receipt)):
                     db.execute("INSERT OR REPLACE INTO "+schema+".metadata VALUES(?,?)",(k,v))
                 db.execute("DELETE FROM "+schema+".snapshots WHERE id NOT IN (SELECT id FROM "+schema+".snapshots ORDER BY id DESC LIMIT ?)",(RETAIN,))
