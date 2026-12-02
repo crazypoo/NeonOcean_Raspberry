@@ -2,7 +2,7 @@
 
 Baseline 37ab5df: COGNITION runtime PASS on Godot, Native x86_64 and ARM64; Python protocol/OTA PASS. User reported physical Pi cognition fixture PASS at b4377e9. New code after 37ab5df is pending CI. Individual labels are conservative engineering assessment against V3, not CI's per-task certification. V = focused behavior/contract evidence at baseline (not whole group gate); I = implementation present, dedicated acceptance incomplete; P = partial; O = outstanding. No group release gates certified. Progress indicator = (V + I + 0.5 P)/80, equal task weighting and half credit for partial; not a measured time estimate or formal closure rate. Strict release acceptance cannot be inferred from this index.
 
-Totals: 25 V, 23 I, 29 P, 3 O; weighted implementation index 78.1%.
+Totals: 25 V, 25 I, 27 P, 3 O; weighted implementation index 79.375% (63.5/80).
 
 | Task | Status | Evidence / remaining gap |
 |---|---|---|
@@ -29,7 +29,7 @@ Totals: 25 V, 23 I, 29 P, 3 O; weighted implementation index 78.1%.
 | COGNITION-021 | I | Utility components available for selected plans; full demand trace incomplete. |
 | COGNITION-022 | V | Emergency cancels intent fixture. |
 | COGNITION-023 | I | Retained target and interruption; live switching-rate test missing. |
-| COGNITION-024 | P | Bounded node search; independent wall-clock deadline missing. |
+| COGNITION-024 | I | Node/action caps plus cooperative monotonic 2 ms per-search deadline (61969f4); target hardware timing and deterministic replay still pending. |
 | COGNITION-025 | I | Safety, depth, oxygen and symbolic requirements. |
 | COGNITION-026 | V | Blocked, interrupted and consumed intent receipts tested. |
 | COGNITION-027 | P | Current MICRO perception gates; confidence not integrated across action graph. |
@@ -81,10 +81,12 @@ Totals: 25 V, 23 I, 29 P, 3 O; weighted implementation index 78.1%.
 | COGNITION-073 | P | Age and parent receipt logic; live offspring learning unverified. |
 | COGNITION-074 | P | Independent profile and inspection fixture; sustained behavior scenario missing. |
 | COGNITION-075 | P | 200-identity bounded synthetic fixture; live pressure and memory stability unverified. |
-| COGNITION-076 | P | Node exhaustion safe fallback; wall-time injection absent. |
+| COGNITION-076 | I | Node exhaustion fixture plus injected advancing-clock timeout and zero-budget regression (59f507f); new Godot/Native execution pending. |
 | COGNITION-077 | O | No dedicated offscreen emergency decision fixture. |
 | COGNITION-078 | O | No multi-day social acceptance result. |
 | COGNITION-079 | P | Scope-labeled references; full independent scientific review absent. |
 | COGNITION-080 | O | No real 200-resident hardware gate result. |
 
 Separate blockers: reference life-clock soak 2 failures; Native birth/death graph failures in both architectures; regional matrix totals, intersection and mixed breeding regression. Latest changes include shared scheduling opportunity for voluntary peer motion, life-clock residual correction, and parent-observation counters. New changes do not inherit PASS automatically. No changes to C++ or iOS this batch. Actual 200-resident and physical power-loss evidence required.
+
+Batch 8: monotonic per-search deadline and injectable clock regression are implemented; this is a cooperative fence, not hard preemption or a global tick deadline. The 2 ms ceiling is provisional pending real Pi profiling. Node and action limits remain authoritative; timeout returns no plan and existing steering continues. No new test PASS or release gate claimed.
