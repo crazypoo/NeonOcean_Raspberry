@@ -634,7 +634,7 @@ func plan_hunts(sim, live: Dictionary) -> void:
 		var advanced:bool=sim.cognition.supports_team(sim,leader)
 		var roles:Dictionary={}
 		if advanced:
-			roles=sim.cognition.rotating_roles(team,target,clock)
+			roles=sim.cognition.learned_roles(team,target,clock,sim.cognition.clock_for(sim))
 			if roles.size()!=team.size():
 				continue
 		for i in range(team.size()):
@@ -757,15 +757,27 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 		# has completed. It never initiates resource or relationship writes.
 		if not sim.lifecycle_fault:
 			var extra:Dictionary={"target":prey.uuid,"cooperative":members.size()>1,"predatorSpecies":predator.spec.id,"preySpecies":prey.spec.id,"edgeKind":FoodWeb.edge_kind(predator.spec,prey.spec)}
+			var accepted_roles:Dictionary={}
 			if sim.cognition.supports_team(sim,predator) and members.size()>1:
-				extra["cognitionRoles"]=sim.cognition.committed_roles(members,pack_targets,str(prey.uuid),sim.cognition.clock_for(sim))
+				extra["cognitionRoles"]=sim.cognition.committed_roles(members,pack_targets,str(prey.uuid),sim.cognition.clock_for(sim),accepted_roles)
 			sim.life.emit(sim,"creature.eco.capture",predator,"Team!" if members.size()>1 else "Chomp!",extra)
 			if float(prey.health)>0.0:
 				sim.cognition.record(prey,"danger",prey.pos,sim.cognition.clock_for(sim),sim.decision_tick)
+			# Only completed food-crediting captures with at least two actual
+			# matching role receipts can reinforce a cooperative technique.
+			# Practice all participants before any local social observation.
+			var techniques:Dictionary={}
+			var food_credited:bool=sim.life.mode!="natural" or (lethal and float(prey.health)<=0.0) or (grazing and FoodWeb.producer(prey.spec))
+			if food_credited and accepted_roles.size()>=2:
+				for member in members:
+					if accepted_roles.has(member.uuid):
+						var technique:String=sim.cognition.practice_technique(member,prey,str(accepted_roles[member.uuid]),sim.cognition.clock_for(sim),sim.decision_tick)
+						if not technique.is_empty():
+							techniques[member.uuid]=technique
 			for member in members:
-				if sim.life.mode!="natural" or (lethal and float(prey.health)<=0.0) or (grazing and FoodWeb.producer(prey.spec)):
+				if food_credited:
 					if sim.cognition.record(member,"food",member.pos,sim.cognition.clock_for(sim),sim.decision_tick):
-						sim.cognition.observe_committed(sim,member,live)
+						sim.cognition.observe_committed(sim,member,live,str(techniques.get(member.uuid,"")))
 				if members.size()>1:
 					sim.cognition.record(member,"team",member.pos,sim.cognition.clock_for(sim),sim.decision_tick)
 					if sim.cognition.supports_team(sim,predator) and member.uuid!=predator.uuid:
