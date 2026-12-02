@@ -832,6 +832,8 @@ func feed_from_stocks(sim,eco,c:Dictionary,options:Array,demand:float) -> Dictio
 			plan=eco.adaptation_experiment.food_plan(c,sim.bundled_region_specs.get(c.spec.id,{})==c.spec,eco.mixing_policy,sim.life.mode,options,stocks,demand)
 	var taken:float=0.0
 	var shifted_taken:float=0.0
+	# Reserve the maximum proposed forage debit before allowing any extra retention.
+	var reserved_energy:float=0.0 if plan.is_empty() else float(plan.energyCost)
 	var equal:float=demand/float(options.size())
 	for key in options:
 		var requested:float=equal if plan.is_empty() else float(plan.shares[key])
@@ -839,7 +841,7 @@ func feed_from_stocks(sim,eco,c:Dictionary,options:Array,demand:float) -> Dictio
 		var bonus:float=0.0
 		if eco.environment_enabled and eco.AdaptationExperiment.allocation_enabled() and options==individual_stock_options(c):
 			bonus=eco.adaptation_experiment.assimilation_bonus(c,sim.bundled_region_specs.get(c.spec.id,{})==c.spec,eco.mixing_policy,sim.life.mode)
-		feed(c,caught,false,eco,bonus,sim.vitals_kernel)
+		feed(c,caught,false,eco,bonus,sim.vitals_kernel,50.0+reserved_energy)
 		taken+=caught
 		# Charge only successful feeding, bounded by proposed shifted effort.
 		if not plan.is_empty() and requested>equal:
@@ -858,7 +860,7 @@ func grow(key: String,amount: float,external:bool=true) -> float:
 	if external:
 		material.add("externalInput",n)
 	return n
-func feed(c: Dictionary,amount: float,external:bool=true,eco=null,adaptation_bonus:float=0.0,vitals_kernel=null) -> void:
+func feed(c: Dictionary,amount: float,external:bool=true,eco=null,adaptation_bonus:float=0.0,vitals_kernel=null,adaptation_energy_floor:float=50.0) -> void:
 	if not is_finite(amount):
 		return
 	var mass:=maxf(0.0,amount)
@@ -874,7 +876,7 @@ func feed(c: Dictionary,amount: float,external:bool=true,eco=null,adaptation_bon
 		var improved:float=minf(mass*minf(1.0,efficiency*(1.0+clampf(adaptation_bonus,0.0,0.05))),maxf(0.0,100.0-before)/factor)
 		var extra:float=maxf(0.0,improved-assimilated)
 		var cost:float=extra*0.2
-		if extra>0.0 and float(c.energy)-cost>=50.0:
+		if extra>0.0 and float(c.energy)-cost>=maxf(50.0,adaptation_energy_floor):
 			Vitals.adjust(c,Vitals.ENERGY,-cost,vitals_kernel)
 			assimilated=improved
 	Vitals.set_physiology(c,"digest",before+assimilated*factor,physiology_kernel)

@@ -283,6 +283,11 @@ func stock_feeding_case() -> void:
 		var baseline:Dictionary=c.duplicate(true)
 		var unauthorized:Dictionary=balance.feed_from_stocks(sim,sim.ecology,c,["forage"],1.0)
 		check(unauthorized.is_empty() and balance.stocks==opening,"unauthorized diet cannot debit inventory")
+		var juvenile:Dictionary=c.duplicate(true)
+		juvenile.stage="juvenile"
+		check(Balance.individual_stock_options(juvenile)==["zoo"],"juvenile seahorse cannot use adult krill diet")
+		check(balance.feed_from_stocks(sim,sim.ecology,juvenile,options,1.0).is_empty() and balance.stocks==opening,"stale adult diet rejected before any debit")
+		check(balance.feed_from_stocks(sim,sim.ecology,c,["zoo","zoo"],1.0).is_empty() and balance.stocks==opening,"duplicate diet rejected before any debit")
 		var before_gate:Dictionary=balance.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
 		check(before_gate.passed,"six pool opening "+str(before_gate.residual))
 		var receipt:Dictionary=balance.feed_from_stocks(sim,sim.ecology,c,options,1.0)
@@ -642,7 +647,7 @@ func default_activation_case() -> void:
 	OS.unset_environment("NEONOCEAN_ADAPTATION_EXPERIMENT")
 
 # Combined unconfigured default-on world: actual motion, life and ecology
-# clocks at ordinary cadence. This is a short smoke, not a full-day soak.
+# clocks at ordinary cadence. Ten-minute controlled run, not a full-day soak.
 # No direct resident mass, health or prior adaptation score seeding.
 func default_runtime_case() -> void:
 	var sim=Sim.new()
@@ -675,7 +680,7 @@ func default_runtime_case() -> void:
 	var completed:int=0
 	var peak_owners:int=0
 	var peak_residual:float=0.0
-	for i in range(900):
+	for i in range(18000):
 		var before:int=sim.decision_tick
 		sim.tick()
 		if sim.lifecycle_fault or sim.decision_tick!=before+1:
@@ -683,7 +688,7 @@ func default_runtime_case() -> void:
 			break
 		completed+=1
 		peak_owners=maxi(peak_owners,eco.adaptation_experiment.size())
-		if i%150==149:
+		if i%300==299:
 			var gate:Dictionary=eco.balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
 			peak_residual=maxf(peak_residual,absf(float(gate.residual)))
 			check(gate.passed and sim.graph_consistent(),"default runtime resource gate "+str(i))
@@ -691,12 +696,82 @@ func default_runtime_case() -> void:
 			check(int(stats.decisions)<=int(stats.decisionLimit) and int(stats.plannerNodes)<=int(stats.plannerNodeLimit) and int(stats.socialChecks)<=int(stats.socialCheckLimit),"default runtime cognition budgets")
 			for resident in sim.creatures:
 				check(opening.has(resident.uuid) and opening[resident.uuid]==resident.genome,"default runtime genome/identity")
-	check(completed==900 and peak_owners==3 and sim.creatures.size()==3,"default runtime actual owner formation")
+	check(completed==18000 and peak_owners==3 and sim.creatures.size()==3 and absf(float(sim.life.clock)-600.0)<0.001 and absf(float(eco.clock)-600.0)<0.21,"default runtime ten-minute committed clocks and owner formation")
 	var wire:Dictionary=eco.adaptation_experiment.wire_snapshot(sim.creatures,sim.bundled_region_specs)
 	var restored=Experiment.new()
 	var restored_ok:bool=restored.restore(JSON.parse_string(JSON.stringify(wire)),sim.creatures,sim.bundled_region_specs) and Experiment.wire_equal(wire,restored.wire_snapshot(sim.creatures,sim.bundled_region_specs))
 	check(restored_ok,"default runtime exact optional state restore")
-	print("ADAPTATION_DEFAULT_RUNTIME "+JSON.stringify({"ticks":completed,"seconds":30,"lifeClock":sim.life.clock,"ecologyClock":eco.clock,"peakOwners":peak_owners,"peakResidual":peak_residual,"exactRestore":restored_ok,"allFlagsDefaultOn":true,"releaseCertified":false}))
+	print("ADAPTATION_DEFAULT_RUNTIME "+JSON.stringify({"ticks":completed,"seconds":600,"lifeClock":sim.life.clock,"ecologyClock":eco.clock,"peakOwners":peak_owners,"peakResidual":peak_residual,"exactRestore":restored_ok,"allFlagsDefaultOn":true,"releaseCertified":false}))
+
+# Controlled oxygen supply using the real oxygen ledger, not raw index writes.
+# One hour equivalent water-phase exposure; formation is seeded through the
+# owner to isolate the actual injury feedback from unrelated life events.
+func oxygen_trial(active:bool) -> Dictionary:
+	OS.set_environment("NEONOCEAN_ADAPTATION_PHYSIOLOGY","1" if active else "0")
+	var sim=Sim.new()
+	if not sim.setup(731,false):
+		check(false,"oxygen trial setup")
+		return {}
+	sim.world_ready=true
+	sim.life.set_mode("natural")
+	sim.habitat_policy="free"
+	sim.ecology.sync_region(sim)
+	var eco=sim.ecology
+	eco.balance.set_flags(4)
+	eco.aeration=0.0
+	var c:Dictionary=sim._register_individual(sim.bundled_region_specs["clownfish"],Vector2(500,300),1.0)
+	if c.is_empty():
+		check(false,"oxygen trial pilot")
+		return {}
+	var thermal:Array=Balance.thermal_bounds(c,"strict")
+	var salt:Array=eco.habitat.habitat_profile(c.spec,thermal).salinityPSU
+	eco.temperature=(float(thermal[0])+float(thermal[1]))*0.5
+	eco.salinity=(float(salt[0])+float(salt[1]))*0.5
+	var minimum:float=eco.habitat.water_oxygen_min(c.spec)
+	var target:float=minimum-2.5
+	check(target>=25.0,"oxygen pilot mild interval")
+	var owner=eco.adaptation_experiment
+	for i in range(4321):
+		owner.begin()
+		owner.observe(c,true,"free","natural",eco.temperature,eco.salinity,target,95.0,thermal,salt,minimum,0.0,0.0,10,sim.vitals_kernel,1.0)
+		owner.finish()
+	var applied:int=0
+	var opening_energy:float=float(c.energy)
+	for i in range(360):
+		var delta:float=target-float(eco.oxygen)
+		eco.balance.oxygen_adjust(eco,delta,"aeration" if delta>=0.0 else "respiration")
+		eco.update_water(sim)
+		var row:Dictionary=owner.summary(str(c.uuid))
+		if row.is_empty():
+			check(false,"oxygen owner missing")
+			return {}
+		applied+=int(bool(row.effectApplied))
+		check(bool(c.environment_risk) and float(c.health)>65.0 and not sim.lifecycle_fault,"actual mild hypoxia and viable state")
+	var damage:float=float(c.health_history.damage.get("hypoxia",0.0))
+	var cost:float=opening_energy-float(c.energy)
+	check(damage>0.0 and applied==(360 if active else 0),"actual hypoxia effect count")
+	eco.balance.oxygen_adjust(eco,minimum-10.0-float(eco.oxygen),"respiration")
+	var before:float=float(c.health_history.damage.get("hypoxia",0.0))
+	eco.update_water(sim)
+	var acute:float=float(c.health_history.damage.get("hypoxia",0.0))-before
+	check(acute>0.0 and not bool(owner.summary(str(c.uuid)).effectApplied),"severe hypoxia no relief")
+	var gate:Dictionary=eco.balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
+	check(gate.passed and sim.graph_consistent(),"oxygen trial resource and graph gate")
+	return {"damage":damage,"energyCost":cost,"applied":applied,"acute":acute,"residual":gate.residual}
+
+func oxygen_ab_case() -> void:
+	var saved:Dictionary={}
+	for key in Experiment.FEATURE_FLAGS:
+		saved[key]=OS.get_environment(key)
+		OS.set_environment(key,"1" if key in ["NEONOCEAN_ADAPTATION_EXPERIMENT","NEONOCEAN_ADAPTATION_COST"] else "0")
+	var baseline:Dictionary=oxygen_trial(false)
+	var advanced:Dictionary=oxygen_trial(true)
+	if not baseline.is_empty() and not advanced.is_empty():
+		check(float(advanced.damage)<float(baseline.damage) and float(advanced.damage)>=0.9*float(baseline.damage)-0.000001,"actual bounded hypoxia attenuation")
+		check(float(advanced.energyCost)>float(baseline.energyCost) and is_equal_approx(float(advanced.acute),float(baseline.acute)),"paid effect, unchanged acute shock")
+		print("ADAPTATION_OXYGEN_AB "+JSON.stringify({"baseline":baseline,"advanced":advanced,"seconds":3600,"controlledWaterOnly":true}))
+	for key in saved:
+		OS.set_environment(key,saved[key])
 
 func _initialize() -> void:
 	default_activation_case()
@@ -709,6 +784,7 @@ func _initialize() -> void:
 	runtime_ab_case()
 	recovery_profile_case()
 	water_ab_case()
+	oxygen_ab_case()
 	allocation_case()
 	stock_feeding_case()
 	directional_salinity_case()
