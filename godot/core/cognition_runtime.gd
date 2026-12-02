@@ -470,7 +470,16 @@ static func decision_due(c:Dictionary,index:int,tick:int) -> bool:
 func retains_inspection(uid:String) -> bool:
 	return _plans.get(uid,{}).get("kind","")=="object_inspect"
 
-func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
+# Routine migration and social choice share the normal motion owner.
+# Do not reopen arbitrary exploration when a MICRO migration route exists.
+func social_migration_window(c:Dictionary,index:int,tick:int) -> bool:
+	if c.spec.get("id","") not in ["orca","dolphin"]:
+		return false
+	if _plans.get(str(c.uuid),{}).get("kind","")=="parent_guide":
+		return true
+	return (tick%30==0 and play_ready(c)) or (c.get("stage","") in ["adult","elder"] and decision_due(c,index,tick))
+
+func goal(sim,c:Dictionary,index:int,tick:int,social_only:bool=false) -> Dictionary:
 	if not enabled() or not sim.micro_runtime.enabled or not sim.micro_runtime.frame_current(sim) or not sim.ecology.environment_enabled or sim.life.mode=="view":
 		return {}
 	var uid:String=str(c.uuid)
@@ -499,6 +508,8 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 			interrupt(uid)
 	if _plans.has(uid):
 		var retained:Dictionary=_plans[uid]
+		if social_only and retained.get("kind","explore")!="parent_guide":
+			return {}
 		var dest:Vector2=retained.position
 		if float(retained.until)>=_clock and dest.y>=band.x and dest.y<=band.y and Micro.reachable(sim.micro_runtime.layout,p,dest,radius):
 			var retained_field:Dictionary=sim.micro_runtime.field(sim,dest)
@@ -573,6 +584,8 @@ func goal(sim,c:Dictionary,index:int,tick:int) -> Dictionary:
 			best={"position":point,"kind":candidate.kind,"peer":candidate.get("peer",""),"featureId":candidate.get("featureId",""),"foodRegion":candidate.get("foodRegion",-1),"score":score,"steps":path.steps,"components":components,"retained":false}
 	if best.is_empty():
 		_fallbacks+=1
+		return {}
+	if social_only and best.kind not in ["peer_play","parent_guide"]:
 		return {}
 	if best.kind=="peer_play":
 		return best
