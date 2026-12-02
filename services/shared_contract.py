@@ -57,6 +57,7 @@ def negotiate(local,remote):
     a,b=validate_offer(local),validate_offer(remote)
     caps=sorted(set(a["capabilities"])&set(b["capabilities"])&set(SUPPORTED))
     if "observe_v1" not in caps: raise ValueError("no compatible shared capability")
+    if min(a["maxFrameBytes"],b["maxFrameBytes"])<4096 and PROJECTION_CAP in caps: caps.remove(PROJECTION_CAP)
     return {"version":VERSION,"capabilities":caps,**{k:min(a[k],b[k]) for k in ("maxVisitors","maxFrameBytes","leaseSeconds")}}
 
 def transcript(initiator,responder,initiator_nonce,responder_nonce,signer,agreed):
