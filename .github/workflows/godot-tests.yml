@@ -34,6 +34,15 @@ jobs:
       - name: BOOT Godot 4.3 all-script parse gate
         id: parse_gate
         run: python3 -m deployment.boot_guard --godot Godot_v4.3-stable_linux.x86_64
+      - name: OBSERVE camera and local album regression
+        if: ${{ !cancelled() && steps.parse_gate.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          for test in display_contract_test observation_album_test; do
+            Godot_v4.3-stable_linux.x86_64 --headless --path godot --script "res://tests/$test.gd" 2>&1 | tee "/tmp/observe-$test.log"
+            if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "/tmp/observe-$test.log"; then exit 1; fi
+            grep -q 'PASS' "/tmp/observe-$test.log"
+          done
       - name: ADAPTATION foundation and thermal regression
         if: ${{ !cancelled() && steps.parse_gate.outcome == 'success' }}
         run: |

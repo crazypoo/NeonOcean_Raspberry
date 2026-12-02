@@ -1,0 +1,48 @@
+extends SceneTree
+const Album=preload("res://render/observation_album.gd")
+var failures:=0
+func check(ok:bool,label:String) -> void:
+	if not ok:
+		failures+=1
+		push_error(label)
+func _initialize() -> void:
+	var root:String=OS.get_user_data_dir().path_join("observe-test-"+Crypto.new().generate_random_bytes(8).hex_encode())
+	var image:=Image.create(1280,720,false,Image.FORMAT_RGB8)
+	image.fill(Color.CORNFLOWER_BLUE)
+	var meta:Dictionary={"scope":{"worldId":"legacy","worldEpoch":2},"capturedAt":100.0,"lifeClock":20.0,"cameraMode":"follow","cameraTargetUUID":"fixture","directorEventKind":"","cameraRevision":1}
+	var job:=Thread.new()
+	var started:Error=job.start(Album.write_entry.bind(root,image,meta))
+	check(started==OK,"album worker started")
+	if started!=OK:
+		quit(1)
+		return
+	var receipt:Variant=job.wait_to_finish()
+	check(receipt=="saved","album worker published")
+	var dir:=DirAccess.open(root)
+	if dir==null or dir.get_directories().size()!=1:
+		check(false,"album single atomic entry")
+		quit(1)
+		return
+	var id:String=dir.get_directories()[0]
+	var path:String=root.path_join(id)
+	var photo:=Image.load_from_file(path.path_join("photo.jpg"))
+	var thumb:=Image.load_from_file(path.path_join("thumb.jpg"))
+	check(photo!=null and photo.get_width()==768 and photo.get_height()==432,"bounded still")
+	check(thumb!=null and thumb.get_width()==192 and thumb.get_height()==108,"worker thumbnail")
+	var stored:Variant=JSON.parse_string(FileAccess.get_file_as_string(path.path_join("metadata.json")))
+	check(stored is Dictionary and stored.get("entryId")==id and stored.get("cameraTargetUUID")=="fixture" and stored.get("scope",{}).get("worldEpoch")==2 and stored.get("lifeClock")==20.0,"frame association")
+	for i in range(Album.MAX_ENTRIES-1):
+		var name:String="%032x" % (i+1)
+		DirAccess.make_dir_absolute(root.path_join(name))
+	check(Album.write_entry(root,Image.create(8,8,false,Image.FORMAT_RGB8),meta)=="album_full","hard quota rejects without eviction")
+	for name in dir.get_directories():
+		Album.discard(root.path_join(name))
+	DirAccess.remove_absolute(root)
+	var state=Album.new()
+	check(state.request({"worldId":"legacy","worldEpoch":2}),"explicit request")
+	check(not state.request({"worldId":"legacy","worldEpoch":2}),"single slot")
+	state.cancel()
+	check(not state.pending and state.last_status=="cancelled","scope cancel")
+	if failures==0:
+		print("OBSERVE local album: PASS")
+	quit(0 if failures==0 else 1)
