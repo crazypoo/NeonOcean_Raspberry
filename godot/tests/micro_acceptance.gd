@@ -4,11 +4,33 @@ const Sim=preload("res://core/ocean_simulation.gd")
 const Scenes=preload("res://core/scene_engine.gd")
 const Bootstrap=preload("res://core/world_bootstrap.gd")
 const Snapshot=preload("res://core/world_snapshot.gd")
+const Social=preload("res://core/social_engine.gd")
 var failed:bool=false
 func check(ok:bool,label:String) -> void:
 	if not ok:
 		failed=true
 		push_error(label)
+# Reduced-cadence social evidence is intentionally not full-motion
+# cognition evidence. Inspect the canonical graph without modifying it.
+func social_sample(sim) -> Dictionary:
+	var edges:Dictionary=sim.ecology.social.relations
+	var interactions:int=0
+	var rivalry_total:float=0.0
+	var valid:bool=edges.size()<=Social.MAX_RELATIONS
+	for key in edges:
+		var edge:Dictionary=edges[key]
+		for field in ["familiarity","rivalry","affinity","last_seen"]:
+			var value:float=float(edge.get(field,NAN))
+			valid=valid and is_finite(value)
+		valid=valid and float(edge.get("familiarity",-1.0))>=0.0 and float(edge.get("familiarity",101.0))<=100.0
+		valid=valid and float(edge.get("rivalry",-1.0))>=0.0 and float(edge.get("rivalry",101.0))<=100.0
+		valid=valid and absf(float(edge.get("affinity",101.0)))<=100.0
+		valid=valid and float(edge.get("last_seen",-1.0))>=0.0 and float(edge.get("last_seen",INF))<=float(sim.ecology.clock)+0.000001
+		valid=valid and int(edge.get("interactions",-1))>=0
+		interactions+=int(edge.get("interactions",0))
+		rivalry_total+=float(edge.get("rivalry",0.0))
+	return {"valid":valid,"edges":edges.size(),"retainedEdgeInteractions":interactions,"meanRivalry":rivalry_total/maxf(1.0,float(edges.size())),"groupHints":sim.ecology.social.group_targets.size(),"clock":sim.ecology.clock}
+
 func _initialize() -> void:
 	var ticks:int=3600
 	var days:int=0
@@ -92,6 +114,9 @@ func _initialize() -> void:
 		check(received_2d,"2D water transaction actually executed")
 	# Reduced-cadence biological time is reported separately from full motion.
 	var completed_days:int=0
+	var social_days:Array[Dictionary]=[]
+	var social_peak_edges:int=0
+	var social_hourly_checks:int=0
 	for day in range(days):
 		if failed:
 			break
@@ -103,12 +128,19 @@ func _initialize() -> void:
 				var gate:Dictionary=b.six_pool_gate(sim.creatures,sim.ecology.nutrients,sim.ecology.waste_total())
 				maximum_residual=maxf(maximum_residual,absf(float(gate.residual)))
 				check(bool(gate.passed) and not sim.lifecycle_fault and sim.graph_consistent(),"hourly conservation")
+				var social_report:Dictionary=social_sample(sim)
+				check(bool(social_report.valid),"hourly social graph bounds and finite state")
+				social_peak_edges=maxi(social_peak_edges,int(social_report.edges))
+				social_hourly_checks+=1
 				if boundary=="open":
 					check(not sim.creatures.is_empty(),"open world retains living residents")
 				if failed:
 					break
 		if not failed:
 			completed_days+=1
+			var daily:Dictionary=social_sample(sim)
+			daily["day"]=completed_days
+			social_days.append(daily)
 	if not failed:
 		var saved:Dictionary=JSON.parse_string(JSON.stringify(Snapshot.capture(sim,scenes),"",true,true))
 		var restored=Sim.new()
@@ -128,6 +160,6 @@ func _initialize() -> void:
 				check(absf(left[i]-right[i])<0.00000001,"spatial checkpoint weight")
 	samples.sort()
 	var p95:int=samples[int((samples.size()-1)*0.95)] if not samples.is_empty() else -1
-	print("MICRO_ACCEPTANCE "+JSON.stringify({"kind":"headless_regional_full_tick_and_optional_reduced_cadence","backend":sim.native_backend,"boundary":boundary,"initialResidents":start_population,"finalResidents":sim.creatures.size(),"requestedTicks":ticks,"completedTicks":completed,"requestedReducedDays":days,"completedReducedDays":completed_days,"p95Us":p95,"peakGodotMemoryBytes":peak_memory,"maxResidual":maximum_residual,"transportExecuted":received_2d,"cognition":{"enabled":sim.cognition.enabled(),"peakRecords":cognition_peak_records,"peakDecisions":cognition_peak_decisions,"peakPlannerNodes":cognition_peak_nodes},"passed":not failed and completed==ticks and completed_days==days,"physicalRenderCertified":false}))
+	print("MICRO_ACCEPTANCE "+JSON.stringify({"kind":"headless_regional_full_tick_and_optional_reduced_cadence","backend":sim.native_backend,"boundary":boundary,"initialResidents":start_population,"finalResidents":sim.creatures.size(),"requestedTicks":ticks,"completedTicks":completed,"requestedReducedDays":days,"completedReducedDays":completed_days,"p95Us":p95,"peakGodotMemoryBytes":peak_memory,"maxResidual":maximum_residual,"transportExecuted":received_2d,"cognition":{"enabled":sim.cognition.enabled(),"peakRecords":cognition_peak_records,"peakDecisions":cognition_peak_decisions,"peakPlannerNodes":cognition_peak_nodes},"passed":not failed and completed==ticks and completed_days==days,"socialSoak":{"cadence":"reduced_ecology_only","hourlyChecks":social_hourly_checks,"peakEdges":social_peak_edges,"daily":social_days,"fullMotionCertified":false},"physicalRenderCertified":false}))
 	print("MICRO regional acceptance: ","FAIL" if failed else "PASS")
 	quit(1 if failed else 0)
