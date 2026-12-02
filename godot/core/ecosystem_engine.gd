@@ -413,7 +413,7 @@ func step(sim, dt: float = STEP) -> void:
 	var combat_started:=Time.get_ticks_usec()
 	if predation_enabled and combat.intensity>0:
 		plan_hunts(sim,live)
-		combat.plan(live,self)
+		combat.plan(live,self,sim)
 		plan_guards(sim,live)
 		combat.resolve(sim,live,self)
 		resolve_hunts(sim,live)
