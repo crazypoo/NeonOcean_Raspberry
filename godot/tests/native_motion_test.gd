@@ -587,6 +587,9 @@ func lifecycle_resource_case() -> bool:
 	if sim.graph_kernel.graph_mutate("lineage",actual_row,0,"genome",forged_genome) or sim.graph_kernel.graph_mutate("lineage",actual_row.genome,0,"speed",forged_genome.speed) or sim.graph_kernel.graph_mutate("lineage",sim.life._lineage,0,a.uuid,forged_row):
 		push_error("generic lineage writer accepted genetic overwrite")
 		return false
+	if sim.graph_kernel.graph_mutate("lineage",actual_row,0,"generation",3) or sim.graph_kernel.graph_mutate("lineage",actual_row,0,"species_id","unknown_species") or sim.graph_kernel.graph_mutate("lineage",actual_row.parents,2,null,b.uuid):
+		push_error("generic lineage writer accepted identity or ancestry overwrite")
+		return false
 	if sim.graph_kernel.graph_mutate("broods",reservation,0,"genome_a",forged_genome) or sim.graph_kernel.graph_mutate("broods",reservation,1,"geneticsVersion",null) or sim.graph_kernel.graph_mutate("broods",reservation.parents,7,null,null):
 		push_error("generic brood writer accepted hereditary source edit")
 		return false

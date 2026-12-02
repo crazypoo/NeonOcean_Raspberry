@@ -1046,7 +1046,16 @@ public:
         if(!hereditary_genome(old_row.get("genome",Variant())))return true;
         if(replacement.get_type()!=Variant::DICTIONARY)return false;
         Dictionary next=replacement;
-        return hereditary_equal(old_row["genome"],next.get("genome",Variant()));
+        if(!hereditary_equal(old_row["genome"],next.get("genome",Variant())))return false;
+        // A valid genome without its original lineage identity is not an
+        // authoritative source. Legacy missing metadata stays compatible.
+        for(auto field:{"uuid","species_id","parents","origin","born_at"})
+            if(old_row.has(field)&&(!next.has(field)||old_row[field]!=next[field]))return false;
+        if(old_row.has("generation")){
+            double before=0,after=0;
+            if(!hereditary_integer(old_row["generation"],0,1000000,before)||!hereditary_integer(next.get("generation",Variant()),0,1000000,after)||before!=after)return false;
+        }
+        return true;
     }
     bool hereditary_graph_write(const String &domain,const Variant &canonical,int op,const Variant &key,const Variant &value){
         if(domain=="lineage"&&canonical.get_type()==Variant::DICTIONARY){
@@ -1067,12 +1076,26 @@ public:
             if(hereditary_genome(canonical))return false;
             if(hereditary_genome(row.get("genome",Variant()))){
                 if(op==7)return false;
-                if((op==0||op==1)&&key==String("genome"))
-                    return op==0&&hereditary_equal(row["genome"],value);
-                if(op==6&&value.get_type()==Variant::DICTIONARY){
-                    Dictionary changes=value;
-                    if(changes.has("genome")&&!hereditary_equal(row["genome"],changes["genome"]))return false;
+                if(op==0||op==1||op==6){
+                    Dictionary proposed=row.duplicate(true);
+                    if(op==0)proposed[key]=value;
+                    else if(op==1)proposed.erase(key);
+                    else if(value.get_type()==Variant::DICTIONARY)proposed.merge(Dictionary(value),true);
+                    else return false;
+                    if(!preserved_genome(row,proposed))return false;
                 }
+            }
+        }
+        if(domain=="lineage"&&canonical.get_type()==Variant::ARRAY){
+            // A direct command on a bound parent list must not change
+            // ancestry even when it does not replace the containing row.
+            Dictionary lineage=graph_roots["lineage"];
+            Array keys=lineage.keys();
+            for(int i=0;i<keys.size();++i){
+                Variant item=lineage[keys[i]];
+                if(item.get_type()!=Variant::DICTIONARY)continue;
+                Dictionary row=item;
+                if(hereditary_genome(row.get("genome",Variant()))&&row.has("parents")&&UtilityFunctions::is_same(row["parents"],canonical))return false;
             }
         }
         if(domain=="broods"){

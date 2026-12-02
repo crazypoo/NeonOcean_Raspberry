@@ -1760,6 +1760,107 @@ func evolution_second_full_generation(sim,first_child:Dictionary,spec:Dictionary
 	check(final_gate.passed and sim.graph_consistent() and not sim.lifecycle_fault,"second generation post-death conservation")
 	print("ADAPTATION_EVOLUTION_TWO_FULL_GENERATIONS "+JSON.stringify({"births":sim.life.births,"deaths":sim.life.deaths,"secondGestationTicks":steps,"maximumPeriodicResidual":maximum_residual,"finalResidual":final_gate.residual,"passed":final_gate.passed,"controlledMaturation":not full_maturation,"maturationSteps":maturation_steps,"maturationMaximumResidual":maturation_residual,"controlledAgeOpening":true,"causalEcologicalSelectionMeasured":false}))
 
+# Matched reproductive opportunity intervention through the actual
+# nearest-eligible-partner scheduler. Genotypes are fixed before registration;
+# only which male is near is changed. This measures a game opportunity
+# effect, NOT selection for speed or an empirical fitness coefficient.
+func evolution_courtship_arm(high_near:bool) -> Dictionary:
+	var sim=Sim.new()
+	if not sim.setup(957,false):
+		check(false,"matched courtship setup")
+		return {}
+	sim.world_ready=true
+	sim.life.set_mode("natural")
+	sim.habitat_policy="free"
+	var eco=sim.ecology
+	eco.sync_region(sim)
+	eco.predation_enabled=false
+	eco.temperature=26.0
+	eco.salinity=35.0
+	eco.oxygen=90.0
+	eco.quality=95.0
+	var balance=eco.balance
+	balance.set_flags(4)
+	var spec:Dictionary=sim.bundled_region_specs["neon_fish"]
+	var maternal:Dictionary={"hue":0.0,"size":1.0,"speed":1.0,"boldness":0.5,"mutated":false}
+	var low:Dictionary=maternal.duplicate(true)
+	var high:Dictionary=maternal.duplicate(true)
+	low.speed=0.8
+	high.speed=1.2
+	var mother:Dictionary=sim._register_individual(spec,Vector2(500,300),1.0,[],maternal)
+	var low_male:Dictionary=sim._register_individual(spec,Vector2(900 if high_near else 520,300),-1.0,[],low)
+	var high_male:Dictionary=sim._register_individual(spec,Vector2(520 if high_near else 900,300),-1.0,[],high)
+	if mother.is_empty() or low_male.is_empty() or high_male.is_empty():
+		check(false,"matched courtship registration")
+		return {}
+	mother.sex="female"
+	low_male.sex="male"
+	high_male.sex="male"
+	for resident in [mother,low_male,high_male]:
+		sim.life.update_lineage_field(str(resident.uuid),"sex",str(resident.sex))
+		resident.cooldown_until=0.0
+		resident.action="cruise"
+		Balance.Vitals.set_value(resident,Balance.Vitals.HEALTH,95.0,sim.vitals_kernel)
+		Balance.Vitals.set_value(resident,Balance.Vitals.SATIETY,95.0,sim.vitals_kernel)
+		Balance.Vitals.set_value(resident,Balance.Vitals.ENERGY,95.0,sim.vitals_kernel)
+		Balance.Vitals.set_value(resident,Balance.Vitals.STRESS,0.0,sim.vitals_kernel)
+		balance.feed(resident,8.0,true,eco)
+	balance.grow("zoo",300.0,true)
+	sim.life.mutation_rate=0.0
+	var selected:Dictionary=high_male if high_near else low_male
+	var rejected:Dictionary=low_male if high_near else high_male
+	check(sim.region_index.sync(sim.creatures) and sim.graph_consistent(),"matched courtship opening")
+	# No direct start_brood, reservation rewrite or terminal time override.
+	sim.life.step(sim,1.0,0.0)
+	if sim.life.pairs.size()!=1 or sim.life.pairs[0].a!=mother.uuid or sim.life.pairs[0].b!=selected.uuid:
+		check(false,"actual nearest eligible courtship selection")
+		return {}
+	for i in range(5):
+		sim.life.step(sim,1.0,0.0)
+	if sim.life.broods.size()!=1 or sim.life.broods[0].parents!=[mother.uuid,selected.uuid] or not sim.life.Genetics.valid_parent_sources(sim.life.broods[0],sim.life.lineage):
+		check(false,"actual courtship creates versioned conception")
+		return {}
+	sim.life.breeding_enabled=false
+	var brood:Dictionary=sim.life.broods[0]
+	var count:int=int(brood.count)
+	var scale:float=sim.life.MAX_REPRODUCTION_SCALE
+	var steps:int=ceili(float(brood.remaining_biological)/scale)
+	if count<1 or steps<=1 or steps>10000:
+		check(false,"matched courtship full gestation bounds")
+		return {}
+	for i in range(steps):
+		if i%10==0:
+			balance.step(sim,eco)
+		if i%60==0:
+			for resident in sim.creatures:
+				if float(resident.get("digest",0.0))<20.0:
+					balance.feed(resident,0.5,true,eco)
+		sim.life.step(sim,scale,scale)
+		if i<steps-1 and (sim.life.births!=0 or sim.life.reserved_count()!=count):
+			check(false,"matched courtship early delivery or reservation loss")
+			return {}
+	if sim.life.births!=count or sim.life.reserved_count()!=0:
+		check(false,"matched courtship complete funded delivery")
+		return {}
+	for resident in sim.creatures:
+		if int(resident.generation)==1:
+			check(resident.parents==[mother.uuid,selected.uuid] and float(resident.genome.speed)>=minf(1.0,float(selected.genome.speed)) and float(resident.genome.speed)<=maxf(1.0,float(selected.genome.speed)),"matched offspring source and inherited interval")
+	var selection:Dictionary=sim.life.selection_report(sim)
+	var cohort:Dictionary=selection.groups["neon_fish:0"]
+	var mean:float=float(cohort.samples.offspringWeightedParents.traits.speed.mean)
+	var gate:Dictionary=balance.six_pool_gate(sim.creatures,eco.nutrients,eco.waste_total())
+	check(cohort.samples.offspringWeightedParents.count==2*count and sim.life.lineage[rejected.uuid].children.is_empty(),"matched actual parent contribution denominator")
+	check(gate.passed and sim.graph_consistent() and not sim.lifecycle_fault,"matched courtship conservation")
+	return {"births":count,"gestationTicks":steps,"parentSpeedMean":mean,"residual":gate.residual,"passed":gate.passed}
+
+func evolution_courtship_case() -> void:
+	var low:Dictionary=evolution_courtship_arm(false)
+	var high:Dictionary=evolution_courtship_arm(true)
+	if low.is_empty() or high.is_empty():
+		return
+	check(is_equal_approx(float(low.parentSpeedMean),0.9) and is_equal_approx(float(high.parentSpeedMean),1.1),"actual location-mediated contribution difference")
+	print("ADAPTATION_MATCHED_COURTSHIP "+JSON.stringify({"lowNear":low,"highNear":high,"intervention":"mate_spatial_opportunity","traitCausalSelectionMeasured":false,"controlledFood":true}))
+
 func evolution_distribution_case() -> void:
 	var g=Sim.Life.Genetics
 	var a:Dictionary={"hue":0.0,"size":0.8,"speed":0.8,"boldness":0.2,"mutated":false}
@@ -1840,6 +1941,7 @@ func _initialize() -> void:
 	evolution_migration_case()
 	evolution_migration_case(true)
 	evolution_migration_case(true,true)
+	evolution_courtship_case()
 	foundation_contract_case()
 	thermal_owner_audit_case()
 	check(is_equal_approx(Experiment.rhythm_load(0.0,0.0),0.5) and is_zero_approx(Experiment.rhythm_load(43200.0,0.0)),"day and night rhythm")
