@@ -41,6 +41,20 @@ func _initialize() -> void:
 	check(calibrated.ingest(JSON.parse_string(JSON.stringify(sample)),scope,120.0,20000),"accept calibrated IPC")
 	var mapped:Dictionary=calibrated.current_layout(20000)
 	check(not mapped.is_empty() and mapped.rects.size()==2 and mapped.localPeer==local_peer,"calibrated peer set")
+	var wide:Dictionary=calibrated.atlas(20000,Rect2(0,0,1000,500))
+	var tall:Dictionary=calibrated.atlas(20000,Rect2(0,0,500,1000))
+	check(not wide.is_empty() and not tall.is_empty(),"calibrated atlas adapts to aspect ratio")
+	if not wide.is_empty() and not tall.is_empty():
+		var left:Rect2=wide.regions[local_peer]
+		var right:Rect2=wide.regions[remote_peer]
+		var narrow:Rect2=tall.regions[local_peer]
+		check(is_equal_approx(left.size.x,440.0) and is_equal_approx(left.size.y,460.0),"uniform physical overview scale")
+		check(is_equal_approx(right.position.x-left.end.x,80.0),"physical bezel gap preserved")
+		check(is_equal_approx(narrow.size.x,left.size.x*0.5) and is_equal_approx(narrow.size.y,left.size.y*0.5),"portrait preserves proportions")
+		check(Adapter.atlas_point(left,Vector2(640,360)).is_equal_approx(left.get_center()),"local logical center maps to region center")
+		check(Adapter.atlas_point(right,Vector2(1280,720)).is_equal_approx(right.end),"remote edge stays in source region")
+	check(calibrated.atlas(20000,Rect2()).is_empty(),"zero canvas falls back")
+	check(calibrated.atlas(25000,Rect2(0,0,1000,500)).is_empty(),"expired peer clears fullscreen atlas")
 	check(calibrated.current_layout(25000).is_empty(),"expired member clears layout")
 	var bad:Dictionary=sample.duplicate(true)
 	bad.publishedAt=121
