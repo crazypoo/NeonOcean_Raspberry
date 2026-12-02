@@ -346,6 +346,9 @@ static func adopt(sim,candidate) -> void:
 	sim.life=candidate.life
 	sim.ecology=candidate.ecology
 	sim.cognition=candidate.cognition
+	# Loose props are scene-local transient objects, never restored from a
+	# previous world or copied across an adoption boundary.
+	sim.micro_runtime.objects.configure(sim.micro_runtime.layout)
 	sim.rng.state=candidate.rng.state
 	sim.population_managed=candidate.population_managed
 	sim.population_revision=candidate.population_revision
