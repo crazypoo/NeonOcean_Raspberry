@@ -521,6 +521,31 @@ func parent_guidance_case() -> void:
 	world.cognition.begin_tick(world)
 	check(world.cognition.guide_follow_goal(world,child).is_empty(),"prior guide movement expires after one response frame")
 
+# Explicit diagnostic comparisons, never infer identity from a world name.
+func orca_ecotype_case() -> void:
+	var had_override:bool=OS.has_environment("NEONOCEAN_ORCA_ECOTYPE")
+	var previous:String=OS.get_environment("NEONOCEAN_ORCA_ECOTYPE")
+	var orca:Dictionary={"uuid":"orca_policy_fixture","stage":"adult","spec":{"id":"orca","shape":"orca"}}
+	var salmon:Dictionary={"spec":{"id":"chum_salmon","shape":"fish"},"pos":Vector2(500,300)}
+	var seal:Dictionary={"spec":{"id":"ringed_seal","shape":"seal"},"pos":Vector2(500,300)}
+	var shark:Dictionary={"spec":{"id":"shark","shape":"shark"},"pos":Vector2(500,300)}
+	var cognition=Cog.new()
+	OS.unset_environment("NEONOCEAN_ORCA_ECOTYPE")
+	check(Profiles.orca_population_model(orca.spec)=="unspecified" and cognition.hunt_cost(orca,salmon,100.0,1.0)==100.0,"default generic orca cost unchanged")
+	OS.set_environment("NEONOCEAN_ORCA_ECOTYPE","north_pacific_resident")
+	check(cognition.hunt_cost(orca,salmon,100.0,1.0)<cognition.hunt_cost(orca,seal,100.0,1.0),"resident policy prefers fish at equal distance")
+	OS.set_environment("NEONOCEAN_ORCA_ECOTYPE","north_pacific_transient")
+	check(cognition.hunt_cost(orca,seal,100.0,1.0)<cognition.hunt_cost(orca,salmon,100.0,1.0),"transient policy prefers marine mammals")
+	OS.set_environment("NEONOCEAN_ORCA_ECOTYPE","north_pacific_offshore")
+	check(cognition.hunt_cost(orca,shark,100.0,1.0)<cognition.hunt_cost(orca,salmon,100.0,1.0) and cognition.hunt_cost(orca,salmon,100.0,1.0)<cognition.hunt_cost(orca,seal,100.0,1.0),"offshore policy prefers sharks and fish")
+	check(Profiles.orca_population_model({"id":"dolphin","shape":"dolphin"})=="not_configured","override does not classify other species")
+	OS.set_environment("NEONOCEAN_ORCA_ECOTYPE","invalid")
+	check(Profiles.orca_population_model(orca.spec)=="unspecified" and cognition.hunt_cost(orca,salmon,100.0,1.0)==100.0,"invalid policy falls back to generic behavior")
+	if had_override:
+		OS.set_environment("NEONOCEAN_ORCA_ECOTYPE",previous)
+	else:
+		OS.unset_environment("NEONOCEAN_ORCA_ECOTYPE")
+
 func _initialize() -> void:
 	OS.unset_environment("NEONOCEAN_COGNITION")
 	var cognition=Cog.new()
@@ -544,7 +569,7 @@ func _initialize() -> void:
 	check(Planner.inspect_plan(36.0,Planner.MAX_NODES,450,advancing_clock).is_empty(),"wall-clock deadline during action expansion returns no intent")
 	check(clock_step[0]>=500,"deadline fixture advances after search admission")
 	check(Planner.inspect_plan(36.0,Planner.MAX_NODES,0,stable_clock).is_empty(),"zero wall-clock budget rejected")
-	check(Profiles.for_spec(adult.spec).populationModel=="unspecified","no fabricated orca ecotype")
+	check(Profiles.for_spec(adult.spec).populationModel==Profiles.orca_population_model(adult.spec),"explicit population policy only")
 	check(not Profiles.for_spec({"id":"octopus","shape":"octopus"}).cooperation,"independent octopus")
 	check(Profiles.for_spec({"id":"common_octopus","shape":"octopus"}).objectInspection,"octopus object inspection allowed")
 	check(Cog.inspection_visibility({"lightIndex":0.4,"turbidityProxy":1.3}),"normalized visibility")
@@ -788,6 +813,7 @@ func _initialize() -> void:
 	matched_utility_replay_case()
 	reciprocal_play_case()
 	parent_guidance_case()
+	orca_ecotype_case()
 	OS.set_environment("NEONOCEAN_COGNITION","0")
 	check(not cognition.enabled() and not cognition.record(adult,"food",point,50.0,50),"explicit diagnostic opt-out")
 	OS.unset_environment("NEONOCEAN_COGNITION")
