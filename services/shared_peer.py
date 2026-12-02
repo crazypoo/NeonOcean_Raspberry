@@ -39,8 +39,8 @@ def exchange(sock,local,limit,initiator):
     return other
 
 class Server:
-    def __init__(self,root,trust,address,network,descriptor,port=0):
-        self.network=network;self.descriptor=session.descriptor(descriptor)
+    def __init__(self,root,trust,address,network,descriptor,port=0,ordered=False):
+        self.network=network;self.descriptor=session.descriptor(descriptor);self.ordered=ordered
         self.context,self.identity=tls.context(root,trust,True);self.trust=trust
         self.gate=LockedAdmission();self.sessions=session.Sessions();self.lock=threading.Lock()
         self.stop=threading.Event();self.slots=threading.BoundedSemaphore(w.MAX_PEERS)
@@ -53,14 +53,18 @@ class Server:
         peer=token=None;secured=None
         try:
             raw.settimeout(3)
-            secured=self.context.wrap_socket(raw,server_side=True)
+            secured=self.context.wrap_socket(raw,server_side=True,do_handshake_on_connect=False)
             with self.lock:
                 self.sockets.discard(raw);self.sockets.add(secured)
             if self.stop.is_set(): return
+            secured.do_handshake()
             proof=tls.handshake(secured,self.identity,self.trust,self.gate,initiator=False,enabled=True)
             peer=proof["peer"];limit=proof["agreed"]["maxFrameBytes"];lease=proof["agreed"]["leaseSeconds"]
+            if self.ordered and peer>=self.identity[1]: raise ValueError("shared connection direction")
             remote=exchange(secured,self.descriptor,limit,False)
-            with self.lock: token=self.sessions.admit(proof,self.descriptor,remote)
+            with self.lock:
+                if self.stop.is_set(): return
+                token=self.sessions.admit(proof,self.descriptor,remote)
             tls.send(secured,{"kind":"ready","session":token,"lease":lease,"ecologyWrites":False},limit)
             last_heartbeat=None
             while not self.stop.is_set():
@@ -120,7 +124,9 @@ class Server:
                 sock.close()
             workers=list(self.workers)
             self.sessions.clear()
-        for worker in workers: worker.join(timeout=3)
+        deadline=time.monotonic()+3
+        for worker in workers:
+            if worker is not threading.current_thread(): worker.join(timeout=max(0,deadline-time.monotonic()))
 
 def probe(root,trust,address,network,port,descriptor,beats=3):
     if type(beats) is not int or not 0<=beats<=60: raise ValueError("shared probe count")
