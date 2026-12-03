@@ -427,7 +427,7 @@ class ReleaseTests(unittest.TestCase):
             'import os,json,sys\nfrom pathlib import Path\np=Path(os.environ["NEONOCEAN_RELEASE_ROOT"])/"software-state.json"\nd=json.loads(p.read_text())\nif d.get("phase")==8: sys.exit(0)\nd.update(phase=3,candidate=1)\np.write_text(json.dumps(d))\nsys.exit(75)\n')
         child='import os,time,sys\nfrom pathlib import Path\n'
         if success:
-            child+='Path(os.environ["NEONOCEAN_LAUNCH_READY"]).touch()\ntime.sleep(0.8)\n'
+            child+='p=Path(os.environ["NEONOCEAN_RELEASE_ROOT"])/"child-authority.log"\nwith p.open("a") as f: f.write(os.environ.get("NEONOCEAN_SHARED_STABLE_RUNTIME","trial")+"\\n")\nif os.environ.get("NEONOCEAN_SHARED_STABLE_RUNTIME")=="1": sys.exit(0)\nPath(os.environ["NEONOCEAN_LAUNCH_READY"]).touch()\ntime.sleep(5)\n'
         else:
             child+='sys.exit(1)\n'
         self.make_bundle(extra={"deployment/supervisor.py":child.encode()})
@@ -444,6 +444,8 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(result["phase"],r.INSTALLED if success else r.ROLLED_BACK)
         self.assertEqual(result["current"],1 if success else 0)
         self.assertFalse((self.root/"trial.json").exists())
+        if success:
+            self.assertEqual((self.root/"child-authority.log").read_text().splitlines(),["trial","1"])
 
     def test_repository_default_release_configuration(self):
         key,url=r.software_config({},self.tmp.name)
