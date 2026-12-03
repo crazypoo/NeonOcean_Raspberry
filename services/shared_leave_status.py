@@ -88,8 +88,9 @@ def summarize(root,scope,peer_pins):
         # adoption. Once resident history is cold, report total retained
         # generations separately from the bounded live transaction window.
         from . import shared_resource_archive as archive
-        if archive.present(store.db,archive.RESIDENT_TABLE):
-            result["retainedResidentEvents"]=len(v2.latest_resident_events(log))
+        retained_residents=len(v2.latest_resident_events(log))
+        if archive.present(store.db,archive.RESIDENT_TABLE) or retained_residents>v2.MAX_EVENTS:
+            result["retainedResidentEvents"]=retained_residents
         if len(peer_breakdown)>1 or "resourceBreakdown" in result or "retainedResidentEvents" in result:
             result["peerBreakdown"]=peer_breakdown
         return result
