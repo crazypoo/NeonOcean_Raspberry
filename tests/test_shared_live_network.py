@@ -94,11 +94,21 @@ class SharedLiveNetworkTests(unittest.TestCase):
                 except OSError: pass
         self.wait_for(lambda:low.status()["members"]==high.status()["members"]==0)
         self.wait_for(lambda:all(not t.is_alive() for t in low.outbound.values()))
-        low.outbound.clear();low.cooldown.clear()
-        low.server.update_projection(2,[])
-        high.server.update_projection(2,[])
-        low.connect_candidate(low.server,"127.0.0.1",target,time.monotonic())
-        self.wait_for(lambda:low.status()["members"]==high.status()["members"]==1)
+        # A lease may disappear before the receiving TLS worker finishes.
+        # Wait for actual socket/worker cleanup on both sides. Exercise the
+        # production candidate reaper and retry scheduler, not a manual
+        # removal of a live session or a relaxation of admission limits.
+        self.wait_for(lambda:not high.server.workers and not high.server.pending_sources)
+        low.cooldown.clear()  # first retry immediately, subsequent use real cooldown
+        deadline=time.monotonic()+25
+        revision=2
+        while time.monotonic()<deadline and not (low.status()["members"]==high.status()["members"]==1):
+            low.server.update_projection(revision,[])
+            high.server.update_projection(revision,[])
+            revision+=1
+            low.connect_candidate(low.server,"127.0.0.1",target,time.monotonic())
+            time.sleep(.1)
+        self.assertEqual((low.status()["members"],high.status()["members"]),(1,1),"autonomous reconnect deadline")
         with low.server.lock:
             self.assertNotEqual(low.server.sessions.rows[high.identity[1]]["session"],token)
         self.assertFalse(low.status()["ecologyWrites"])
