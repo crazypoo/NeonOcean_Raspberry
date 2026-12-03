@@ -332,13 +332,79 @@ def require_no_shared_reservation(path):
             require(not db.execute("SELECT 1 FROM metadata WHERE key='shared_maintenance_v1'").fetchone(),
                     "shared maintenance reservation active; cancel offline before software trial or recovery")
 
-def backup_world_set(root,roots):
+def v2_code_only_requested(roots,env):
+    """Explicit bounded pilot: one legacy V2 world, no legacy seal or hold."""
+    if env.get("NEONOCEAN_SHARED_OTA_CODE_ONLY")!="1" or env.get("NEONOCEAN_LAUNCHER_SHARED_CODE_ONLY")!="1":
+        return False
+    if set(roots)!={"legacy"}: return False
+    world=Path(roots["legacy"]);directory=shared_external_fence(world).parent
+    marker=directory/"v2.json"
+    if not marker.is_file() or marker.is_symlink(): return False
+    require(not (world/"shared-ownership-seal-v1.json").exists() and not (world/"shared-ownership-seal-v1.json").is_symlink(),"shared legacy seal active")
+    require(not (directory/"hold.json").exists() and not (directory/"hold.json").is_symlink(),"shared legacy hold active")
+    st=directory.lstat()
+    require(stat.S_ISDIR(st.st_mode) and st.st_uid==os.getuid() and not st.st_mode&0o077,"shared V2 directory invalid")
+    require((world/"world.sqlite3").is_file() and not (world/"world.sqlite3").is_symlink(),"shared V2 DB missing")
+    return True
+
+def v2_reader_anchor(repo,world,database):
+    """Run trusted installed or signature-verified candidate reader, not imports
+    from the replaceable release in the stable launcher process.
+    """
+    repo=Path(repo).resolve(strict=True);world=Path(world).resolve(strict=True)
+    database=Path(database).resolve(strict=True)
+    require((repo/"services/shared_v2_store.py").is_file(),"candidate lacks V2 ownership reader")
+    code=("import sys,sqlite3,json;from pathlib import Path;"
+          "sys.path.insert(0,sys.argv[1]);from services.shared_v2_store import ota_anchor;"
+          "db=sqlite3.connect(Path(sys.argv[3]).as_uri()+'?mode=ro',uri=True);"
+          "db.execute('BEGIN');print(json.dumps(ota_anchor(Path(sys.argv[2]),db),sort_keys=True,separators=(',',':')));db.close()")
+    try:
+        result=subprocess.run([sys.executable,"-I","-B","-c",code,str(repo),str(world),str(database)],
+                              capture_output=True,text=True,check=True,timeout=30)
+        value=json.loads(result.stdout)
+    except (OSError,subprocess.SubprocessError,ValueError) as exc:
+        raise ValueError("shared V2 reader rejected live authority") from exc
+    require(isinstance(value,dict) and value.get("version")==1 and set(value) in
+            ({"version","scope","checkpoint","receipts"},{"version","scope","checkpoint","receipts","cancellations"})
+            and len(canonical(value))<=24000,"shared V2 anchor shape or budget")
+    cp=value["checkpoint"]
+    require(isinstance(cp,dict) and set(cp)=={"version","enrollmentDigest","head","digest","journalDigest"}
+            and cp["version"]==2 and type(cp["head"]) is int and cp["head"]>0
+            and all(isinstance(v,str) and re.fullmatch(r"[0-9a-f]{64}",v) for v in (value["scope"],cp["enrollmentDigest"],cp["digest"],cp["journalDigest"]))
+            and isinstance(value["receipts"],dict) and isinstance(value.get("cancellations",{}),dict),"shared V2 checkpoint shape")
+    return value
+
+def require_v2_monotonic_trial(before,after):
+    require(before["scope"]==after["scope"] and before["receipts"]==after["receipts"]
+            and before.get("cancellations",{})==after.get("cancellations",{})
+            and before["checkpoint"]["enrollmentDigest"]==after["checkpoint"]["enrollmentDigest"]
+            and before["checkpoint"]["journalDigest"]==after["checkpoint"]["journalDigest"]
+            and after["checkpoint"]["head"]>=before["checkpoint"]["head"]
+            and (after["checkpoint"]["head"]!=before["checkpoint"]["head"] or after["checkpoint"]["digest"]==before["checkpoint"]["digest"]),
+            "shared V2 trial changed ownership or rewound head")
+
+def validate_v2_trial_locked(root,world,j,roots):
+    require(set(roots)=={"legacy"} and j["worldId"]=="legacy" and roots["legacy"]==Path(world),"shared V2 trial world set changed")
+    backup=Path(root)/"trial-worlds"/"legacy.sqlite3"
+    require(backup.is_file() and not backup.is_symlink() and file_digest(backup)==j["worldBackups"]["legacy"]["sha256"],
+            "shared V2 frozen backup digest mismatch")
+    live=Path(world)/"world.sqlite3"
+    old=v2_reader_anchor(j["old"],world,live)
+    new=v2_reader_anchor(j["new"],world,live)
+    require(old==new,"shared V2 trial readers disagree")
+    require_v2_monotonic_trial(j["sharedCodeOnlyAnchor"],old)
+    return old
+
+def backup_world_set(root,roots,*,v2_code_only=False):
     # Stage the entire set before the trial journal is published. A crash
     # before publication cannot change the active release pointer or any DB.
     root=Path(root)
     destination=root/"trial-worlds"
     require(not (root/"trial.json").exists(),"unresolved trial")
-    for world in roots.values(): require_no_shared_reservation(Path(world)/"world.sqlite3")
+    if v2_code_only:
+        require(set(roots)=={"legacy"},"shared V2 backup world set")
+    else:
+        for world in roots.values(): require_no_shared_reservation(Path(world)/"world.sqlite3")
     if destination.exists():
         require(destination.is_dir() and not destination.is_symlink(),"backup directory invalid")
         shutil.rmtree(destination)
@@ -521,7 +587,8 @@ def preflight_space(root,roots,env):
     require(master is not None,"legacy world root missing")
     # Advisory rejection before the running engine is asked to shut down.
     # The stable launcher repeats this under all world locks at activation.
-    for world_root in roots.values(): require_no_shared_reservation(Path(world_root)/"world.sqlite3")
+    if not v2_code_only_requested(roots,env):
+        for world_root in roots.values(): require_no_shared_reservation(Path(world_root)/"world.sqlite3")
     paths=trial_config_paths(master,roots,env)
     database_bytes=sum(p.stat().st_size for folder in roots.values() for p in (folder/"world.sqlite3",folder/"world.sqlite3-wal") if p.is_file())
     config_bytes=sum(p.stat().st_size for p in paths.values() if p.is_file())
@@ -553,7 +620,11 @@ def activate_locked(root,world,key,env,world_id="legacy",revision=0,roots=None):
     require(old_state.get("phase")==QUEUED,"no queued release")
     # Reject escrow and other retained authority before extracting or smoking a candidate.
     roots=roots or {world_id:Path(world)}
-    for world_root in roots.values(): require_no_shared_reservation(Path(world_root)/"world.sqlite3")
+    code_only=v2_code_only_requested(roots,env)
+    if code_only:
+        anchor=v2_reader_anchor(old,world,Path(world)/"world.sqlite3")
+    else:
+        for world_root in roots.values(): require_no_shared_reservation(Path(world_root)/"world.sqlite3")
     state(root,phase=INSTALLING,error=0)
     releases=root/"releases"
     releases.mkdir(exist_ok=True)
@@ -580,10 +651,15 @@ def activate_locked(root,world,key,env,world_id="legacy",revision=0,roots=None):
     db_bytes=sum(p.stat().st_size for world_root in roots.values() for p in (world_root/"world.sqlite3",world_root/"world.sqlite3-wal") if p.is_file())
     config_bytes=sum(p.stat().st_size for p in config_paths.values() if p.is_file())
     require(shutil.disk_usage(root).free>=db_bytes*2+config_bytes*2+64*1024*1024,"insufficient world backup space")
-    records=backup_world_set(root,roots)
+    records=backup_world_set(root,roots,v2_code_only=code_only)
+    if code_only:
+        backup=root/"trial-worlds"/"legacy.sqlite3"
+        require(v2_reader_anchor(old,world,backup)==anchor and v2_reader_anchor(dest,world,backup)==anchor
+                and v2_reader_anchor(old,world,Path(world)/"world.sqlite3")==anchor,"shared V2 frozen candidate mismatch")
     cognition_trial_preflight(root,dest,records,env)
     config_records=backup_trial_configs(root,config_paths)
     journal={"old":str(old),"new":str(dest),"oldBuild":old_state.get("current",0),"newBuild":m["build"],"worldExisted":records[world_id]["existed"],"worldId":world_id,"worldRevision":revision,"worldBackups":records,"configBackups":config_records,"configScope":config_scope}
+    if code_only: journal["sharedCodeOnlyAnchor"]=anchor
     atomic(root/"trial.json",journal)
     state(root,phase=TRIAL,highest=m["build"],candidate=m["build"])
     point(root/"previous",old)
@@ -614,7 +690,12 @@ def rollback_locked(root,world,roots=None,env=None):
     if not j: return
     # On interrupted activation, the pointer may still be old and world unmodified.
     if (root/"current").resolve(strict=True)==Path(j["new"]):
-        if "worldBackups" in j:
+        if "sharedCodeOnlyAnchor" in j:
+            # Code-only rollback intentionally retains the latest ecological
+            # saves, configuration and authoritative external checkpoint.
+            # Rewinding either SQLite or the retained head is forbidden.
+            validate_v2_trial_locked(root,world,j,roots or {"legacy":Path(world)})
+        elif "worldBackups" in j:
             scoped_roots=roots or {j["worldId"]:Path(world)}
             configs=trial_config_paths(scoped_roots.get("legacy",Path(world)),scoped_roots,env if env is not None else os.environ)
             if "configBackups" in j:
@@ -681,6 +762,7 @@ def launch(root,ble):
     env["NEONOCEAN_LAUNCHER_WORLDSET"]="2"
     env["NEONOCEAN_LAUNCHER_TRIAL_CONFIG"]="1"
     env["NEONOCEAN_LAUNCHER_COGNITION_RESTORE"]="1"
+    env["NEONOCEAN_LAUNCHER_SHARED_CODE_ONLY"]="1"
     env["NEONOCEAN_WORLD_ROOT"]=str(world)
     stopping=False
     child=None
@@ -706,7 +788,11 @@ def launch(root,ble):
                 ready=Path(tmp)/"ready"
                 env["NEONOCEAN_LAUNCH_READY"]=str(ready)
                 args=[sys.executable,"-m","deployment.supervisor"]+(["--ble"] if ble else [])
-                child=subprocess.Popen(args,cwd=dest,env=env,start_new_session=True)
+                child_env=env.copy()
+                if trial:
+                    for name in ("NEONOCEAN_SHARED_OBSERVATION","NEONOCEAN_SHARED_V2_OBSERVATION","NEONOCEAN_SHARED_V2_FRAME"):
+                        child_env[name]="0"
+                child=subprocess.Popen(args,cwd=dest,env=child_env,start_new_session=True)
                 deadline=time.monotonic()+75
                 committed_restart=False
                 while child.poll() is None and not stopping:
