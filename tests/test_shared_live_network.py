@@ -231,6 +231,9 @@ class SharedLiveNetworkTests(unittest.TestCase):
                 self.assertLessEqual(len(server.pending_sources),1)
                 self.assertLessEqual(server.accept_count,4)
                 self.assertEqual(len(server.sessions.rows),0)
+            # Keep snapshot age independent of CI socket scheduling.
+            low.server.update_projection(2,[])
+            high.server.update_projection(2,[])
             low.connect_candidate(low.server,"127.0.0.1",[{"address":"127.0.0.1","port":server.port}],time.monotonic())
             self.wait_for(lambda:low.status()["members"]==high.status()["members"]==1)
             self.assertFalse(high.status()["ecologyWrites"])
