@@ -370,3 +370,43 @@ def reconcile(master,id,key,pins,*,confirm,peer_receipt=None):
     if phase in ("aborted","abort_acknowledged"):
         return abort(master,id,key,pins,confirm=confirm,source_abort=proof)
     return {"phase":"waiting","role":role,"quarantined":True,"resumeAllowed":False}
+
+
+def watch_source(master,id,key,pins,*,confirm,max_wait=600):
+    """Explicit owner-side bounded timeout worker; no guest/network service.
+
+    Releases all world/engine locks between polls. A failed or unavailable
+    peer cannot cause a target-side cancellation. The source's persisted
+    deadline, not this worker's wait budget, determines cancellation.
+    """
+    require_confirmation(confirm)
+    if type(max_wait) is not int or not 0<=max_wait<=600:
+        raise ValueError("official timeout watch budget")
+    if inspect(master,id,key,pins,confirm=confirm)["role"]!="source":
+        raise ValueError("official timeout watch source only")
+    end=time.monotonic()+max_wait
+    while True:
+        result=reconcile(master,id,key,pins,confirm=confirm)
+        if result["phase"]!="waiting": return result
+        remaining=end-time.monotonic()
+        if remaining<=0: return result
+        time.sleep(min(1,remaining))
+
+def main():
+    import argparse
+    p=argparse.ArgumentParser(description="Explicit disposable stopped-world source timeout worker")
+    p.add_argument("--master",type=Path,required=True)
+    p.add_argument("--id",required=True)
+    p.add_argument("--key",type=Path,required=True,help="existing local device signing key")
+    p.add_argument("--peer-public-key",required=True,help="already trusted target raw Ed25519 public key, 64 hex characters")
+    p.add_argument("--confirm",required=True)
+    p.add_argument("--max-wait",type=int,default=600)
+    args=p.parse_args()
+    require_confirmation(args.confirm)
+    if not wire.hex64(args.peer_public_key): p.error("target public key must be 64 lowercase hex characters")
+    local=keys.public_key(args.key);peer=bytes.fromhex(args.peer_public_key)
+    pins={wire.identity(local):local,wire.identity(peer):peer}
+    if len(pins)!=2: p.error("distinct local and target keys required")
+    print(json.dumps(watch_source(args.master,args.id,args.key,pins,confirm=args.confirm,max_wait=args.max_wait),sort_keys=True))
+
+if __name__=="__main__": main()
