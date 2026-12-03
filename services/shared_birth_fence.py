@@ -32,6 +32,15 @@ def verify(value, owner, proof, pins):
         raise ValueError("shared birth fenced proof")
 
 
+def require_unarchived_child(store, value):
+    # A pruned lineage is still a previously allocated identity. Check the
+    # local durable archive across epochs on BOTH independently fenced peers,
+    # before signing a reservation and again when consuming its evidence.
+    child=value["body"]["childUUID"]
+    if store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(child,)).fetchone():
+        raise ValueError("shared birth archived offspring identity conflict")
+
+
 def stage(master, source, target, value, key, pins, repo, *, confirm, now=None):
     offline.require_confirmation(confirm)
     value = birth.checked(value)
@@ -74,6 +83,7 @@ def stage(master, source, target, value, key, pins, repo, *, confirm, now=None):
                 request_id=body["requestId"], now=now)
             if not preview["candidate"] or preview["proposal"] != value:
                 raise ValueError("shared birth fence plan mismatch")
+            require_unarchived_child(store,value)
             marker = {"version": 1, "kind": "shared_birth_fenced_v1", "owner": owner,
                       "id": body["requestId"], "head": own["revision"], "digest": own["headDigest"],
                       "proposalDigest": value["digest"], "epoch": epoch}
@@ -141,6 +151,7 @@ def _evidence(store, scope, request, key, pins):
     raw, digest = store.db.execute("SELECT payload,digest FROM snapshots WHERE id=?", (own["revision"],)).fetchone()
     if hashlib.sha256(raw).hexdigest() != digest or digest != own["headDigest"]:
         raise ValueError("shared birth fence payload")
+    require_unarchived_child(store,value)
     verify(value, owner, rows[0][2], pins)
     # Separate table preserves compatibility with already-staged B25 rows.
     table = fence.BIRTH_PEER_TABLE

@@ -138,6 +138,43 @@ class SharedBirthFenceTests(unittest.TestCase):
             birth.inspect(self.mother,rid,self.mk,self.pins,confirm=offline.CONFIRM)
         with self.assertRaisesRegex(ValueError,"fenced proof"): self.stage()
 
+    def archive_child(self,root):
+        # Inject an already-pruned historical archive row, independent of the
+        # current snapshot. A valid historical UUID must never be reallocated.
+        import hashlib
+        from services.world_store import canonical
+        uid=self.value["body"]["childUUID"]
+        payload=canonical({"uuid":uid,"parents":[],"children":[],"removed_at":1})
+        with sqlite3.connect(root/"world.sqlite3") as db:
+            db.execute("INSERT INTO lineage_archive VALUES(?,?,?,?,?)",
+                       ("prior-epoch",uid,1,payload,hashlib.sha256(payload).hexdigest()))
+
+    def test_archived_child_identity_rejected_on_both_owners_before_seal(self):
+        for i,(root,key) in enumerate(((self.mother,self.mk),(self.father,self.fk))):
+            self.archive_child(root)
+            with self.assertRaisesRegex(ValueError,"archived offspring identity conflict"):
+                self.stage(root,key)
+            self.assertFalse((root/fence.SEAL).exists())
+            store=WorldStore(root)
+            try:
+                self.assertEqual(store.load(),self.snapshots[i])
+                self.assertIsNone(store.db.execute("SELECT 1 FROM sqlite_master WHERE name=?",(birth.TABLE,)).fetchone())
+            finally: store.close()
+
+    def test_archived_child_blocks_existing_receipt_and_peer_acknowledgement(self):
+        self.stage()
+        peer=self.stage(self.father,self.fk)
+        self.archive_child(self.mother)
+        rid=self.value["body"]["requestId"]
+        with self.assertRaisesRegex(ValueError,"archived offspring identity conflict"):
+            birth.inspect(self.mother,rid,self.mk,self.pins,confirm=offline.CONFIRM)
+        with self.assertRaisesRegex(ValueError,"archived offspring identity conflict"):
+            birth.acknowledge(self.mother,rid,self.mk,self.pins,peer["proof"],confirm=offline.CONFIRM)
+        with self.assertRaisesRegex(ValueError,"seal active"):
+            fence.require_startable(self.mother)
+        with sqlite3.connect(self.mother/"world.sqlite3") as db:
+            self.assertIsNone(db.execute("SELECT 1 FROM sqlite_master WHERE name=?",(fence.BIRTH_PEER_TABLE,)).fetchone())
+
     def test_lost_seal_blocks_start_save_reset_and_ota(self):
         from deployment.software_release import require_no_shared_reservation
         self.stage()

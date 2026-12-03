@@ -114,6 +114,21 @@ def breeding_preview(source,target,source_uid,target_uid,repo,now=None):
         reasons.add("breeding_disabled")
     if any(validate_body_index(d) is None or d["balance"].get("boundaryMode")!="open" for d in (src,dst)):
         reasons.add("resource_boundary")
+    # Necessary global water and habitat bounds for the built-in humpback
+    # pilot. Local depth-band physiology and season still belong to the
+    # authoritative native breeding engine; this is not a birth permit.
+    for descriptor,data in ((a,src),(b,dst)):
+        e=data["ecology"]
+        temp=e.get("temperature")
+        lo,hi=THERMAL["humpback_whale"]
+        if (e.get("environment_enabled") is not True or not _finite_at_least(e,"oxygen",40)
+                or not _finite_at_least(e,"quality",45) or type(temp) not in (int,float)
+                or not math.isfinite(temp) or not lo<=temp<=hi):
+            reasons.add("breeding_water_conditions")
+        biome=query({"op":"ocean_biome","biomeId":descriptor["biome"]})["biome"]
+        if (not biome["runtime"]["ready"] or not biome["runtime"]["surfaceAccess"]
+                or "humpback_whale" not in set(biome["seedPopulation"])|set(biome["availableSpecies"])|set(biome["visitorSpecies"])):
+            reasons.add("breeding_habitat_incompatible")
     owners=[]
     for d,peer_data,uid in ((src,dst,source_uid),(dst,src,target_uid)):
         c=next((row for row in d["world"]["creatures"] if row["uuid"]==uid),None)

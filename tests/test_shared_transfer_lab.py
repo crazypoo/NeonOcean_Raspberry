@@ -146,6 +146,22 @@ class SharedBreedingPreviewTests(unittest.TestCase):
         self.dst["world"]["creatures"][0]["stress"]=60
         self.assertIn("parent_not_ready",self.preview()["reasons"])
 
+    def test_breeding_rejects_unfit_water_on_either_owner(self):
+        for data in (self.src,self.dst):
+            for field,value in (("oxygen",39),("quality",44),("temperature",29),("environment_enabled",False)):
+                with self.subTest(field=field,owner="source" if data is self.src else "target"):
+                    e=data["ecology"]
+                    old=e[field]
+                    e[field]=value
+                    try:
+                        before=copy.deepcopy((self.src,self.dst))
+                        result=self.preview()
+                        self.assertIn("breeding_water_conditions",result["reasons"])
+                        self.assertFalse(result["candidate"])
+                        self.assertEqual((self.src,self.dst),before)
+                    finally: e[field]=old
+        self.assertTrue(self.preview()["candidate"])
+
     def test_known_cross_world_parent_refs_reject_half_siblings(self):
         for d in (self.src,self.dst):
             c=d["world"]["creatures"][0]
