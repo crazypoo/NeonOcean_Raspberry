@@ -48,7 +48,10 @@ def configure_runtime(env,authority):
         env.setdefault("NEONOCEAN_SHARED_V2_FRAME","1")
 
 def configured(env):
-    return env.get("NEONOCEAN_SHARED_OBSERVATION")=="1" and bool(env.get("NEONOCEAN_SHARED_POLICY")) and bool(env.get("NEONOCEAN_WORLD_MASTER"))
+    # Recheck the stable-launch boundary at the owner command/status entry,
+    # even if a caller inherited explicit flags before configure_runtime ran.
+    return (managed_runtime_allowed(env) and env.get("NEONOCEAN_SHARED_OBSERVATION")=="1"
+            and bool(env.get("NEONOCEAN_SHARED_POLICY")) and bool(env.get("NEONOCEAN_WORLD_MASTER")))
 
 def read(master):
     path=Path(master)/NAME
