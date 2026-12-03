@@ -19,7 +19,7 @@ def event_id(kind,request):
 
 def make(kind,debited,pins,receipt=None):
     _,b=resource.read_debit(debited,pins)
-    value={"id":event_id(kind,b["id"]),"kind":kind,"subject":"resource:"+b["id"],
+    value={"id":event_id(kind,b["id"]),"kind":kind,"subject":"resource:"+event_id(kind,b["id"]),
            "debit":debited,"receipt":receipt,
            "pins":{uid:pins[uid].hex() for uid in (b["source"],b["target"])}}
     verify(value)
@@ -38,7 +38,7 @@ def verify(value):
         if wire.identity(pub)!=uid: raise ValueError("resource journal pin identity")
         pins[uid]=pub
     proof,b=resource.read_debit(value["debit"],pins)
-    if set(pins)!={b["source"],b["target"]} or value["id"]!=event_id(value["kind"],b["id"]) or value["subject"]!="resource:"+b["id"]:
+    if set(pins)!={b["source"],b["target"]} or value["id"]!=event_id(value["kind"],b["id"]) or value["subject"]!="resource:"+value["id"]:
         raise ValueError("resource journal identity")
     if value["kind"]=="resource_debit":
         if value["receipt"] is not None: raise ValueError("resource journal debit receipt")
