@@ -70,24 +70,37 @@ def bind_owner(value,b,pins,auth):
         raise ValueError("resource journal local scope")
 
 
-def verify_history(records,auth):
-    """Audit persisted local role and settle-to-debit linkage on every load."""
-    groups={}
-    for value in records:
-        b,_,pins=verify(value)
-        bind_owner(value,b,pins,auth)
-        groups.setdefault(b["id"],{})[value["kind"]]=value
+def add_history(groups,value,auth):
+    """Keep only compact, verified evidence digests for each transaction.
+
+    Full signature validation happens before projection. A terminal row
+    must bind the same signed debit and peer pins as its original debit.
+    """
+    body,_,pins=verify(value)
+    bind_owner(value,body,pins,auth)
+    group=groups.setdefault(body["id"],{})
+    kind=value["kind"]
+    if kind in group: raise ValueError("resource journal duplicate history role")
+    group[kind]=(cap.hash_value(value["debit"]),cap.hash_value(value["pins"]))
+
+
+def verify_groups(groups):
     for group in groups.values():
         debit=group.get("resource_debit");credit=group.get("resource_credit");settled=group.get("resource_settle")
         cancelled=group.get("resource_cancel");refused=group.get("resource_refuse");refund=group.get("resource_refund")
         if cancelled is not None and len(group)!=1: raise ValueError("resource journal cancelled conflict")
-        if credit is not None and len(group)!=1 or refused is not None and len(group)!=1:
+        if (credit is not None or refused is not None) and len(group)!=1:
             raise ValueError("resource journal mixed role")
         if settled is not None and refund is not None: raise ValueError("resource journal terminal conflict")
         for terminal in (settled,refund):
-            if terminal is not None and (debit is None or terminal["debit"]!=debit["debit"] or terminal["pins"]!=debit["pins"]):
+            if terminal is not None and (debit is None or terminal!=debit):
                 raise ValueError("resource journal terminal without debit")
 
+
+def verify_history(records,auth):
+    groups={}
+    for value in records: add_history(groups,value,auth)
+    verify_groups(groups)
 
 
 def existing(db,kind,request):
