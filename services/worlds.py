@@ -90,6 +90,10 @@ class Worlds:
             return self.context()
 
     def commit(self,d):
+        # All manifest writes advance the activation epoch, including
+        # unrelated name/policy edits. Preserve a pending authority scope.
+        from .shared_world_fence import require_activation_ready
+        require_activation_ready(self.world_root(self.read()["active"]))
         epoch=d.get("activationEpoch",d["revision"])
         if d["revision"]>=2147483646 or epoch>=2147483646: raise ValueError("world revision exhausted")
         d["revision"]+=1
