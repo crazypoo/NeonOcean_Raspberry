@@ -566,3 +566,17 @@ class SharedV2StoreTests(unittest.TestCase):
                 self.assertFalse(self.read(self.src)["data"]["world"]["creatures"])
             finally:
                 for server,thread in listeners: server.close();thread.join(7)
+
+    def test_select_offer_automatically_chooses_eligible_founder_without_world_write(self):
+        before=[self.read(self.src),self.read(self.dst)]
+        selected=v2.select_offer(self.dst,self.bk,self.a,before[0],self.id,REPO,
+                               confirmation=self.confirm,now=1001)
+        self.assertEqual(selected["targetSnapshot"],before[1])
+        self.assertEqual(selected["offer"]["body"]["subject"],UID)
+        self.assertEqual(selected["offer"]["body"]["targetActivation"],v2.target_activation(self.dst))
+        self.assertEqual([self.read(self.src),self.read(self.dst)],before)
+        protected=deepcopy(before[0])
+        protected["data"]["world"]["creatures"][0]["protected"]=True
+        self.assertIsNone(v2.select_offer(self.dst,self.bk,self.a,protected,self.id,REPO,
+                                         confirmation=self.confirm,now=1001))
+        self.assertEqual([self.read(self.src),self.read(self.dst)],before)
