@@ -18,6 +18,7 @@ from . import shared_contract as wire
 from .world_store import validate, MAX_BYTES
 
 KEY="shared_independent_release_v1"
+IN_TRANSIT="independent_release_in_transit"
 
 def location(root):
     from deployment.software_release import shared_external_fence
@@ -125,7 +126,7 @@ def guard(root,db,*,replay=False):
         keys.private_dir(path.parent)
         envelope=settlement.private_read(path)
         body=envelope["body"]
-        if set(body)!={"version","kind","intent","role","phase","head","digest","localPublic","peerPublic","localReceipt","peerReceipt","holdDigest"} or type(body["version"]) is not int or body["version"]!=1 or body["kind"]!="independent_release":
+        if set(body)!={"version","kind","intent","role","phase","head","digest","localPublic","peerPublic","localReceipt","peerReceipt","holdDigest"} or type(body["version"]) is not int or body["version"]!=1 or body["kind"] not in ("independent_release",IN_TRANSIT):
             raise ValueError("shared release fields")
         value=tx.intent(body["intent"])
         role=body["role"]
@@ -146,6 +147,9 @@ def guard(root,db,*,replay=False):
         remote_phase={("source","exported"):"imported",("target","imported"):"exported",
                       ("source","aborted"):"abort_acknowledged",("target","abort_acknowledged"):"aborted"}.get((role,phase))
         if remote_phase is None: raise ValueError("shared release phase")
+        if body["kind"]==IN_TRANSIT:
+            if role!="source" or phase!="exported": raise ValueError("shared in-transit release role")
+            remote_phase="prepared"
         pins={value[role]:pub,value[other]:peer}
         offline.verify(value,phase,body["localReceipt"],pins)
         if not (role=="source" and phase=="aborted" and body["peerReceipt"] is None):
@@ -165,7 +169,7 @@ def guard(root,db,*,replay=False):
         row=db.execute("SELECT phase,receipt,applied_head,peer_receipt FROM "+fence.APPLY_TABLE+" WHERE id=?",(value["id"],)).fetchone()
         if not row or row[0]!=phase or row[1]!=body["localReceipt"] or row[2]!=(body["head"] if phase in ("exported","imported") else None):
             raise ValueError("shared release database outcome mismatch")
-        if role=="target" and row[3]!=body["peerReceipt"]:
+        if (role=="target" or body["kind"]==IN_TRANSIT) and row[3]!=body["peerReceipt"]:
             raise ValueError("shared release database peer mismatch")
         anchor=db.execute("SELECT payload,digest FROM snapshots WHERE id=?",(body["head"],)).fetchone()
         if not anchor or anchor[1]!=body["digest"] or hashlib.sha256(anchor[0]).hexdigest()!=anchor[1]:
@@ -187,19 +191,28 @@ def guard(root,db,*,replay=False):
     except (KeyError,TypeError,AttributeError,OSError) as exc:
         raise ValueError("shared release evidence missing or invalid") from exc
 
-def release(master,id,key,pins,peer_receipt,*,confirm):
+def release(master,id,key,pins,peer_receipt,*,confirm,in_transit=False):
     """Issue a one-shot permit after matching terminal evidence.
     Source-only pre-debit abort needs no target acknowledgement: its
     immutable local abort decision prevents any valid export receipt.
+    An explicitly opted-in exported source can resume with its exact
+    durable export and target prepared proof; the migrant stays in transit.
     Every other phase requires both terminal receipts.
     A crash before external publication leaves the world quarantined.
     """
     offline.require_confirmation(confirm)
+    if type(in_transit) is not bool or (in_transit and peer_receipt is not None):
+        raise ValueError("shared in-transit release flag")
     def run(store,scope):
         if present(store.root):
             body=guard(store.root,store.db)
             if body["intent"]["id"]!=id or body["localPublic"]!=keys.public_key(key).hex():
                 raise ValueError("shared release replay conflict")
+            if body["kind"]==IN_TRANSIT:
+                if not in_transit and peer_receipt is not None:
+                    record_delivery(store.root,body,peer_receipt)
+                return body
+            if in_transit: raise ValueError("shared release already issued")
             if body["peerReceipt"]!=peer_receipt:
                 if body["role"]!="source" or body["phase"]!="aborted":
                     raise ValueError("shared release replay conflict")
@@ -216,9 +229,15 @@ def release(master,id,key,pins,peer_receipt,*,confirm):
             remote_phase={("source","exported"):"imported",("target","imported"):"exported",
                           ("source","aborted"):"abort_acknowledged",("target","abort_acknowledged"):"aborted"}.get((role,phase))
             if remote_phase is None: raise ValueError("shared release requires terminal outcome")
+            if in_transit:
+                if role!="source" or phase!="exported": raise ValueError("shared in-transit release requires committed export")
+                remote_phase="prepared"
+                peer_receipt_for_body=row[7]
+            else:
+                peer_receipt_for_body=peer_receipt
             offline.verify(value,phase,row[5],pins)
-            if not (role=="source" and phase=="aborted" and peer_receipt is None):
-                offline.verify(value,remote_phase,peer_receipt,pins)
+            if not (role=="source" and phase=="aborted" and peer_receipt_for_body is None):
+                offline.verify(value,remote_phase,peer_receipt_for_body,pins)
             if role=="target" and row[7]!=peer_receipt:
                 raise ValueError("shared release peer receipt mismatch")
             authority.decision(master,value,key,row[3],pins,phase,row[7],create=False)
@@ -232,9 +251,9 @@ def release(master,id,key,pins,peer_receipt,*,confirm):
             path=location(store.root)
             hold=settlement.private_read(path.with_name("hold.json"))
             other="target" if role=="source" else "source"
-            body={"version":1,"kind":"independent_release","intent":value,"role":role,
+            body={"version":1,"kind":IN_TRANSIT if in_transit else "independent_release","intent":value,"role":role,
                   "phase":phase,"head":head,"digest":digest,"localPublic":keys.public_key(key).hex(),
-                  "peerPublic":pins[value[other]].hex(),"localReceipt":row[5],"peerReceipt":peer_receipt,
+                  "peerPublic":pins[value[other]].hex(),"localReceipt":row[5],"peerReceipt":peer_receipt_for_body,
                   "holdDigest":hashlib.sha256(tx.canonical(hold)).hexdigest()}
             no_resurrection(current["data"],body)
             envelope=authority._signed(body,key)
@@ -259,3 +278,26 @@ def recover_pending(root):
         if candidate is None: return None
         return store.save(candidate["data"],now=candidate["now"],expected_head=candidate["previous"],_shared_replay=True)
     finally: store.close()
+
+
+def delivery_record(root,body):
+    """Late delivery evidence never changes the release or current head."""
+    if body["kind"]!=IN_TRANSIT: raise ValueError("shared delivery requires in-transit release")
+    path=location(root).with_name("delivery.json")
+    if not path.exists() and not path.is_symlink(): return None
+    record=settlement.private_read(path)
+    expected=delivery_value(body,record["receipt"])
+    if record!=expected: raise ValueError("shared delivery evidence mismatch")
+    return record
+
+def delivery_value(body,receipt):
+    value=body["intent"]
+    pins={value["source"]:bytes.fromhex(body["localPublic"]),value["target"]:bytes.fromhex(body["peerPublic"])}
+    offline.verify(value,"imported",receipt,pins)
+    return {"version":1,"kind":"delivery_acknowledged","releaseBodyDigest":hashlib.sha256(tx.canonical(body)).hexdigest(),"receipt":receipt}
+
+def record_delivery(root,body,receipt):
+    # Caller has validated the retained release and current head. The only
+    # new effect is an immutable, verified receipt outside the world DB.
+    if body["kind"]!=IN_TRANSIT: raise ValueError("shared delivery requires in-transit release")
+    return settlement.put_once(location(root).parent,"delivery.json",delivery_value(body,receipt))
