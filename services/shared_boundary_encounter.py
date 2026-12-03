@@ -174,3 +174,40 @@ def breeding_target(source,target,actor_uid,repo,*,side,now=None,required=None):
         if eligibility.breeding_preview(source,target,actor_uid,uid,repo,now)["candidate"]:
             return uid
     return None
+
+
+def breeding_receiver_ready(snapshot,offer,repo,now=None):
+    """Current target-only admission fence for a signed rendezvous.
+
+    A mate leaving the seam or entering an active brood prevents a new
+    debit, but cannot invalidate a previously committed escrow.
+    """
+    from . import capacity_contract as capacity
+    from .world_migration import THERMAL
+    _,desc=runtime.project(snapshot,repo,now)
+    d=snapshot["data"];life=d["life"];eco=d["ecology"]
+    if desc!=offer["descriptor"] or desc["mode"]!="natural" or not life.get("breeding_enabled") or d["balance"]["boundaryMode"]!="open" or not eco.get("environment_enabled"):
+        return False
+    mate=resident(d,offer["breedingTarget"])
+    if mate["spec"]["id"]!="humpback_whale" or mate.get("sex")!="female": return False
+    x,_=point(mate["pos"])
+    if (offer["entrySide"]=="left" and x>115) or (offer["entrySide"]=="right" and x<1165): return False
+    if (mate.get("brooding") is not False or mate.get("partner_uuid")!=""
+            or mate.get("action") not in ("cruise","idle")
+            or not all(eligibility._finite_at_least(mate,k,n) for k,n in (("health",75),("satiety",70),("energy",50)))
+            or not eligibility._finite_at_least(mate,"stress",0) or mate["stress"]>=60
+            or not eligibility._finite_at_least(mate,"cooldown_until",0)
+            or not eligibility._finite_at_least(mate,"reproductive_ready_at",0)
+            or not eligibility._finite_at_least(life,"clock",max(mate["cooldown_until"],mate["reproductive_ready_at"]))
+            or not eligibility._finite_at_least(mate,"breeding_age_until",0)
+            or not eligibility._finite_at_least(mate,"age_seconds",mate["breeding_age_until"])):
+        return False
+    if not eligibility._finite_at_least(eco,"quality",50) or not eligibility._finite_at_least(eco,"oxygen",45) or not THERMAL["humpback_whale"][0]<=eco["temperature"]<=THERMAL["humpback_whale"][1]:
+        return False
+    uid=mate["uuid"]
+    if any(uid in p.get("parents",[]) or uid in (p.get("a"),p.get("b"),p.get("carrier")) for p in life["pairs"]+life["broods"]):
+        return False
+    if any(c["uuid"]==offer["subject"] for c in d["world"]["creatures"]) or offer["subject"] in life["lineage"]:
+        return False
+    reserved=sum(runtime.whole(p["count"],1,capacity.RELEASE_RESIDENTS) for p in life["pairs"]+life["broods"])
+    return capacity.admits(len(d["world"]["creatures"]),reserved,len(life["lineage"]),amount=2)
