@@ -118,7 +118,9 @@ func ingest(value:Variant,expected:Dictionary,wall:float,now:int) -> bool:
 			return false
 		for row in safe:
 			var key:String=entry.peer+":"+entry.session+":"+row.uuid
-			var prior:Dictionary=visual.get(key,{})
+			# Never interpolate across a manager restart, expired lease or
+			# replacement session. An expired visual is not a live visitor.
+			var prior:Dictionary=visual.get(key,{}) if not old.is_empty() and now<int(old.deadline) and old.session==entry.session else {}
 			var from:Vector2=row.position if prior.is_empty() else point(prior,now)
 			# Snap large displacements; no invented crossing or extrapolation.
 			if from.distance_to(row.position)>320.0:
