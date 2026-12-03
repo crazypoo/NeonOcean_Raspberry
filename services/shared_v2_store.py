@@ -469,6 +469,16 @@ def validate_save(db,data,event):
     if len(log)>=MAX_EVENTS or any(event["id"]==r[0] for r in log):
         raise ValueError("v2 subject or transaction already used")
     from . import shared_resource_journal as resource
+    # A committed resource debit must always have a reserved settlement
+    # slot. All other event types, including resident migration, respect it.
+    pending=0
+    if any(r[1]=="resource_debit" for r in log):
+        for (raw,) in db.execute("SELECT payload FROM "+TABLE+" WHERE kind='resource_debit'"):
+            row=json.loads(raw);b,_,_=resource.verify(row)
+            if resource.existing(db,"resource_settle",b["id"]) is None: pending+=1
+    delta=1 if event["kind"]=="resource_debit" else -1 if event["kind"]=="resource_settle" else 0
+    if len(log)+1+pending+delta>MAX_EVENTS:
+        raise ValueError("v2 journal capacity reserved for committed resource settlements")
     if event["kind"] in resource.KINDS:
         no_resurrection(data,log)
         resource.validate_event(db,current,data,event)
