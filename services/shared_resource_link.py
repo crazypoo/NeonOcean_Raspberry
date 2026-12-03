@@ -159,6 +159,24 @@ class Endpoint:
             raise ValueError("resource link admission changed")
         return result
 
+    def candidate_available(self,direction):
+        """Read-only preflight avoids repeatedly sending a known-invalid frame.
+        The engine still recomputes all checks against the actual commit head.
+        """
+        self.require_policy()
+        worlds=Worlds(self.master)
+        store=WorldStore(worlds.world_root(self.scope["worldId"]),readonly=True)
+        try:
+            store.db.execute("BEGIN")
+            auth=v2.owner_scope(store,self.scope,self.key)
+            if auth["scope"]!=self.offer[self.role+"Scope"]: raise ValueError("resource preflight scope")
+            snap=store.load()
+            resource.current(snap,self.repo,self.offer,time.time())
+            resource.candidate(snap["data"],self.offer,direction)
+            return True
+        except (ValueError,KeyError): return False
+        finally: store.close()
+
     def request(self,kind):
         return {"kind":kind,"id":self.id,"offerDigest":cap.hash_value(self.offered)}
 
@@ -267,6 +285,9 @@ def tick(endpoint,address,port,runtime):
         if mailbox.exists():
             pending=frame.read_private(mailbox,frame.REQUEST_LIMIT)
             if pending!={"kind":"resource_debit","offer":endpoint.offered}: return False
+        if not endpoint.candidate_available("debit"):
+            lease.unlink(missing_ok=True)
+            return False
         proof=endpoint.probe_admission(address,port)
         endpoint.require_policy()
         if shared_control.read(endpoint.master)!=control: return False
@@ -282,12 +303,17 @@ def tick(endpoint,address,port,runtime):
         if proof["body"]["offer"]!=endpoint.offered or offer!=endpoint.offer:
             raise ValueError("resource link debit offer mismatch")
         refuse_enabled=resource.is_automatic(offer) or getattr(endpoint,"refuse_expired",False)
-        request={"kind":"resource_refuse" if refuse_enabled and time.time()>=offer["expiresAt"]+resource.REFUSAL_GRACE else "resource_credit","debit":proof}
+        if endpoint.candidate_available("credit"):
+            request={"kind":"resource_credit","debit":proof}
+        elif refuse_enabled and time.time()>=offer["expiresAt"]+resource.REFUSAL_GRACE:
+            request={"kind":"resource_refuse","debit":proof}
+        else: return False
     elif endpoint.role=="source" and phase=="in_transit":
         try:
             resource.read_credit(state["debit"],proof,endpoint.pins)
         except ValueError:
             resource.read_refusal(state["debit"],proof,endpoint.pins)
+            if not endpoint.candidate_available("refund"): return False
             request={"kind":"resource_refund","debit":state["debit"],"refusal":proof}
         else:
             request={"kind":"resource_settle","debit":state["debit"],"receipt":proof}
