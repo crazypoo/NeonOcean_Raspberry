@@ -223,7 +223,17 @@ def authorize_generation(db,kind,offer,local_scope,*,source_scope=None):
     verify_return_pair(previous,kind,offer,local_scope,source_scope=source_scope)
     return cap.generation(offer)
 
-def return_offer(master,key,source,subject,id,repo,*,confirmation,now=None):
+def target_activation(master,scope=None):
+    from .worlds import Worlds
+    from . import shared_control
+    worlds=Worlds(master)
+    current=worlds.context()
+    control=shared_control.read(master)
+    if worlds.transitioning() or control["paused"] or (scope is not None and scope!=current):
+        raise ValueError("v2 target activation unavailable")
+    return cap.validate_activation({**current,"controlRevision":control["revision"]})
+
+def return_offer(master,key,source,subject,id,repo,*,confirmation,now=None,bind_activation=False):
     """Explicit original-owner return offer, never a unilateral resurrection."""
     confirm(confirmation)
     from .worlds import Worlds
@@ -242,9 +252,9 @@ def return_offer(master,key,source,subject,id,repo,*,confirmation,now=None):
         if old["kind"]!="export" or prior["target"]!=source:
             raise ValueError("v2 return original owner binding")
         result=cap.offer(store.load(),repo,key,enrollment["scope"],source,subject,id,now,
-            return_of=cap.next_reference(old["capsule"]))
+            return_of=cap.next_reference(old["capsule"]),target_activation=target_activation(master,scope) if bind_activation else None)
     finally: store.close()
-    if worlds.context()!=scope or worlds.transitioning(): raise ValueError("v2 target scope changed")
+    if worlds.context()!=scope or worlds.transitioning() or (bind_activation and result["body"]["targetActivation"]!=target_activation(master,scope)): raise ValueError("v2 target scope changed")
     return result
 
 def enroll(master,key,*,confirmation):
@@ -354,7 +364,7 @@ def owner_scope(store,scope,key):
         raise ValueError("v2 local owner scope")
     return body
 
-def offer(master,key,source,subject,id,repo,*,confirmation,now=None):
+def offer(master,key,source,subject,id,repo,*,confirmation,now=None,bind_activation=False):
     """Read-only target offer: no target reservation or snapshot lock persists."""
     confirm(confirmation)
     from .worlds import Worlds
@@ -367,9 +377,9 @@ def offer(master,key,source,subject,id,repo,*,confirmation,now=None):
         enrollment=owner_scope(store,scope,key)
         if store.db.execute("SELECT 1 FROM "+TABLE+" WHERE id=? OR subject=?",(id,subject)).fetchone() or store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(subject,)).fetchone():
             raise ValueError("v2 target subject already used")
-        result=cap.offer(store.load(),repo,key,enrollment["scope"],source,subject,id,now)
+        result=cap.offer(store.load(),repo,key,enrollment["scope"],source,subject,id,now,target_activation=target_activation(master,scope) if bind_activation else None)
     finally: store.close()
-    if worlds.context()!=scope or worlds.transitioning(): raise ValueError("v2 target scope changed")
+    if worlds.context()!=scope or worlds.transitioning() or (bind_activation and result["body"]["targetActivation"]!=target_activation(master,scope)): raise ValueError("v2 target scope changed")
     return result
 
 def existing(db,id,kind):
