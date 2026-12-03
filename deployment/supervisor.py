@@ -109,10 +109,9 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     from services.shared_world_fence import require_startable
     try:
-        from services.shared_independent_release import recover_pending
+        from services.shared_independent_release import recover_pending, recover_terminal_publication
         from services.shared_v2_store import recover_pending as recover_v2
-        from services.shared_birth_release import recover_publication as recover_birth_publication
-        recover_birth_publication(world)  # existing terminal permit only
+        recover_terminal_publication(world)  # exact committed resource or birth permit only
         recover_v2(world)
         recover_pending(world)  # engine lock held; exact retained candidate only
         released=require_startable(world,independent_release=True)

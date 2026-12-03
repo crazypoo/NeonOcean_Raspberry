@@ -101,11 +101,18 @@ def require_activation_ready(root):
             db.execute("BEGIN")
             v2.guard(root,db,replay=True)
         return
-    if not release.present(root) or not path.is_file():
+    if not path.is_file():
         return require_startable(root)
     with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=1)) as db:
         db.execute("BEGIN")
-        release.guard(root,db,replay=True)
+        if release.present(root):
+            release.guard(root,db,replay=True)
+            return
+        if release.unpublished_terminal(root,db) is not None:
+            # Activation may proceed to the engine-lock-owned recovery.
+            # No publication or world mutation occurs in this preflight.
+            return
+    return require_startable(root)
 
 def reserve(store,intent,manifest,prepare,pins,local_owner,local_epoch):
     """Caller must own master and engine locks. Persists reservation only."""

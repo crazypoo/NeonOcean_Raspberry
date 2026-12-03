@@ -366,3 +366,75 @@ def recover_terminal_release(master,id,key,pins,*,confirm,resume_in_transit=Fals
     if choice is None: return None
     proof,in_transit=choice
     return release(master,id,key,pins,proof,confirm=confirm,in_transit=in_transit)
+
+
+def unpublished_terminal(root,db):
+    """Read-only preflight for an already committed, unpublished terminal permit."""
+    if present(root):
+        return None
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='metadata'").fetchone():
+        return None
+    row=db.execute("SELECT value FROM metadata WHERE key=?",(KEY,)).fetchone()
+    if row is None:
+        return None
+    envelope=json.loads(row[0])
+    if not isinstance(envelope,dict) or not isinstance(envelope.get("body"),dict):
+        raise ValueError("shared unpublished permit")
+    kind=envelope["body"].get("kind")
+    if kind=="birth_independent_release":
+        from . import shared_birth_release as birth
+        body=birth.guard(root,db,envelope,publication=True)
+    elif kind=="resource_independent_release":
+        from . import shared_resource_release as resource
+        body=resource.guard(root,db,envelope,publication=True)
+    else:
+        return None
+    path=checkpoint_path(root)
+    if path.exists() or path.is_symlink():
+        if not checkpoint_matches(settlement.private_read(path),envelope,body["head"],body["digest"]):
+            raise ValueError("shared unpublished terminal checkpoint conflict")
+    return envelope
+
+
+def publish_terminal(root,db,envelope):
+    """Publish only an already committed permit. Caller owns the engine lock."""
+    if present(root):
+        if settlement.private_read(location(root))!=envelope:
+            raise ValueError("shared terminal publication conflict")
+        return guard(root,db)
+    if unpublished_terminal(root,db)!=envelope:
+        raise ValueError("shared terminal permit not committed")
+    body=envelope["body"]
+    path=location(root)
+    settlement.put_once(path.parent,"head.json",checkpoint_value(envelope,body["head"],body["digest"]))
+    # The full type-specific preflight checks the exact DB anchor, retained
+    # settlement, and now the exact external checkpoint before publication.
+    if unpublished_terminal(root,db)!=envelope:
+        raise ValueError("shared terminal publication changed")
+    settlement.put_once(path.parent,path.name,envelope)
+    return guard(root,db)
+
+
+def recover_terminal_publication(root):
+    """Finish committed publication at startup; no new signature or transfer."""
+    from .world_store import WorldStore
+    root=Path(root)
+    if present(root) or not (root/"world.sqlite3").is_file():
+        return None
+    reader=WorldStore(root,readonly=True)
+    try:
+        reader.db.execute("BEGIN")
+        if unpublished_terminal(root,reader.db) is None:
+            return None
+    finally:
+        reader.close()
+    store=WorldStore(root)
+    try:
+        with store.db:
+            store.db.execute("BEGIN IMMEDIATE")
+            envelope=unpublished_terminal(root,store.db)
+            if envelope is None:
+                return None
+            return publish_terminal(root,store.db,envelope)
+    finally:
+        store.close()

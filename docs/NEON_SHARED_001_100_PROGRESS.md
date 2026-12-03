@@ -342,3 +342,8 @@ B71 2fb92fc atomic GTK editor/test/CI commit extracts actual widget construction
 ## B98 evidence refresh (2026-12-03)
 
 B96 Python and existing Native shared steps passed; B97 integration was blocked at Python compilation by an unterminated fixture dictionary key. 1f1ab3a repairs the syntax, with new CI still pending at review. B98 also explicitly rejects birth/resource independent permits in legacy migration terminal lifecycle and delivery paths; these are separate authority kinds, not migration intents. No V/I/P/O upgrades without full original acceptance. Full 40 V, 59 P, 1 O; software weighted 70.20%, strict 40.40%; 046–060 weighted 53.33%, strict 6.67%. Remaining P0: formal birth activation acceptance, live repeatable ecological transactions, actual cross-owner combat/death, live resource exchange, automatic trusted-group lifecycle, iOS full app and device acceptance. No OTA publication.
+
+
+## B109 consolidated implementation mode (2026-12-04)
+
+Owner requested concentrated development before consolidated acceptance. Existing CI and release gates remain intact; individual results are not a prerequisite for the next development batch. B109 unifies resource/birth terminal publication and read-only activation preflight, preserving durable evidence and strict engine lock ownership. Adds bounded native gestation batch continuation with exact external checkpoint replay and terminal stop. Still stopped-world execution, not live multi-owner gestation. No acceptance-grade upgrades without evidence. Primary remaining architecture: repeatable live resource/birth transactions under a common authority, trusted multi-peer scheduling, actual autonomous ecology frames, iOS integration and physical acceptance. No OTA publication.

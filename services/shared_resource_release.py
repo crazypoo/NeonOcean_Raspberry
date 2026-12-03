@@ -16,7 +16,7 @@ from .world_store import validate
 KIND="resource_independent_release"
 
 
-def guard(root,db,envelope,*,replay=False):
+def guard(root,db,envelope,*,replay=False,publication=False):
     body=envelope["body"]
     if (set(body)!={"version","kind","proposal","role","phase","head","digest","localPublic",
                      "peerPublic","settlement","holdDigest"} or type(body["version"]) is not int
@@ -80,6 +80,10 @@ def guard(root,db,envelope,*,replay=False):
     data=json.loads(head[1])
     if validate(data)!=head[1]: raise ValueError("resource release payload")
     require_inventory(data)
+    if publication:
+        if head[0]!=body["head"] or head[2]!=body["digest"]:
+            raise ValueError("resource release unpublished head changed")
+        return body
     checkpoint=settlement.private_read(release.checkpoint_path(root))
     if not release.checkpoint_matches(checkpoint,envelope,head[0],head[2]):
         if not replay: raise ValueError("resource release latest head mismatch")
@@ -119,7 +123,5 @@ def issue(master,request,key,pins,*,confirm):
             old=store.db.execute("SELECT value FROM metadata WHERE key=?",(release.KEY,)).fetchone()
             if old is not None and old!=(encoded,): raise ValueError("resource release anchor conflict")
             store.db.execute("INSERT OR REPLACE INTO metadata VALUES(?,?)",(release.KEY,encoded))
-        settlement.put_once(path.parent,"head.json",release.checkpoint_value(envelope,body["head"],body["digest"]))
-        settlement.put_once(path.parent,path.name,envelope)
-        return release.guard(store.root,store.db)
+        return release.publish_terminal(store.root,store.db,envelope)
     return fence.with_stopped_active(master,run)

@@ -189,3 +189,54 @@ def advance(master,request,key,pins,repo,godot_bin,*,expected_sequence,ticks,con
             save(after,receipt)
             return receipt
     return fence.with_stopped_active(master,operation)
+
+
+def advance_batch(master,request,key,pins,repo,godot_bin,*,max_steps=8,ticks=300,confirm):
+    """Advance a committed maternal candidate in bounded native batches.
+
+    Each step is an independently recoverable checkpoint; the service never
+    holds a lock across the whole batch and never skips biological frames.
+    Terminal outcomes stop immediately. Callers can resume with no manually
+    managed sequence; this is still an isolated stopped-world executor.
+    """
+    offline.require_confirmation(confirm)
+    if type(max_steps) is not int or not 1<=max_steps<=32 or type(ticks) is not int or not 30<=ticks<=300:
+        raise ValueError("shared gestation batch budget")
+    def opening(store,scope):
+        with store.db:
+            store.db.execute("BEGIN")
+            plan,role,path,_=parent.committed(store,scope,request,key,pins)
+            if role!="mother":
+                raise ValueError("shared gestation batch owner")
+            row=None
+            if store.db.execute("SELECT 1 FROM sqlite_master WHERE name=?",(TABLE,)).fetchone():
+                rows=store.db.execute("SELECT request,payload,receipt FROM "+TABLE+" LIMIT 2").fetchall()
+                if len(rows)!=1 or rows[0][0]!=request:
+                    raise ValueError("shared gestation batch record")
+                row=rows[0]
+            local=json.loads(row[2]) if row else None
+            data=json.loads(row[1]) if row else None
+            seq=verify_record(data,local,plan,pins)["sequence"] if row else 0
+            checkpoint=path/"birth-gestation-progress.json"
+            if checkpoint.exists() or checkpoint.is_symlink():
+                ext=read_external(checkpoint,plan,pins)
+                eb=ext["receipt"]["body"]
+                if eb["sequence"]==seq+1:
+                    # advance verifies the exact previous payload and replays
+                    # the pending durable step using its original tick count.
+                    return seq,eb["ticks"],None
+                if eb["sequence"]!=seq or ext["receipt"]!=local or ext["data"]!=data:
+                    raise ValueError("shared gestation batch checkpoint mismatch")
+            elif seq:
+                raise ValueError("shared gestation batch checkpoint missing")
+            terminal=local if local and local["body"]["state"] in ("born","lost") else None
+            return seq,ticks,terminal
+    last=None
+    for _ in range(max_steps):
+        seq,step_ticks,terminal=fence.with_stopped_active(master,opening)
+        if terminal is not None:
+            return terminal
+        last=advance(master,request,key,pins,repo,godot_bin,expected_sequence=seq,ticks=step_ticks,confirm=confirm)
+        if last["body"]["state"] in ("born","lost"):
+            return last
+    return last

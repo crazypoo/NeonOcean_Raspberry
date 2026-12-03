@@ -192,34 +192,9 @@ def issue(master,request,key,pins,*,confirm):
 
 
 def publish_committed(root,db,envelope):
-    """Finish the existing committed permit, without minting a signature."""
-    body=guard(root,db,envelope,publication=True)
-    path=release.location(root)
-    settlement.put_once(path.parent,"head.json",release.checkpoint_value(envelope,body["head"],body["digest"]))
-    guard(root,db,envelope)
-    settlement.put_once(path.parent,path.name,envelope)
-    return release.guard(root,db)
+    return release.publish_terminal(root,db,envelope)
 
 
 def recover_publication(root):
-    """Engine-lock owner only. Finish the exact committed terminal permit."""
-    from pathlib import Path
-    from .world_store import WorldStore
-    root=Path(root)
-    if release.present(root) or not (root/"world.sqlite3").is_file():
-        return None
-    store=WorldStore(root)
-    try:
-        with store.db:
-            store.db.execute("BEGIN IMMEDIATE")
-            row=store.db.execute("SELECT value FROM metadata WHERE key=?",(release.KEY,)).fetchone()
-            if row is None:
-                return None
-            envelope=json.loads(row[0])
-            if not isinstance(envelope,dict) or not isinstance(envelope.get("body"),dict):
-                raise ValueError("shared birth unpublished permit")
-            if envelope["body"].get("kind")!=KIND:
-                return None
-            return publish_committed(root,store.db,envelope)
-    finally:
-        store.close()
+    # Compatibility entry point retained for existing callers.
+    return release.recover_terminal_publication(root)
