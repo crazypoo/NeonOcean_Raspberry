@@ -383,15 +383,16 @@ def require_v2_monotonic_trial(before,after):
             and (after["checkpoint"]["head"]!=before["checkpoint"]["head"] or after["checkpoint"]["digest"]==before["checkpoint"]["digest"]),
             "shared V2 trial changed ownership or rewound head")
 
-def validate_v2_trial_locked(root,world,j,roots):
+def validate_v2_trial_locked(root,world,j,roots,*,both=True):
     require(set(roots)=={"legacy"} and j["worldId"]=="legacy" and roots["legacy"]==Path(world),"shared V2 trial world set changed")
     backup=Path(root)/"trial-worlds"/"legacy.sqlite3"
     require(backup.is_file() and not backup.is_symlink() and file_digest(backup)==j["worldBackups"]["legacy"]["sha256"],
             "shared V2 frozen backup digest mismatch")
     live=Path(world)/"world.sqlite3"
     old=v2_reader_anchor(j["old"],world,live)
-    new=v2_reader_anchor(j["new"],world,live)
-    require(old==new,"shared V2 trial readers disagree")
+    if both:
+        new=v2_reader_anchor(j["new"],world,live)
+        require(old==new,"shared V2 trial readers disagree")
     require_v2_monotonic_trial(j["sharedCodeOnlyAnchor"],old)
     return old
 
@@ -694,7 +695,7 @@ def rollback_locked(root,world,roots=None,env=None):
             # Code-only rollback intentionally retains the latest ecological
             # saves, configuration and authoritative external checkpoint.
             # Rewinding either SQLite or the retained head is forbidden.
-            validate_v2_trial_locked(root,world,j,roots or {"legacy":Path(world)})
+            validate_v2_trial_locked(root,world,j,roots or {"legacy":Path(world)},both=False)
         elif "worldBackups" in j:
             scoped_roots=roots or {j["worldId"]:Path(world)}
             configs=trial_config_paths(scoped_roots.get("legacy",Path(world)),scoped_roots,env if env is not None else os.environ)
@@ -715,8 +716,23 @@ def rollback_locked(root,world,roots=None,env=None):
     if failed.parent==root/"releases" and failed.name.isdecimal() and failed.is_dir() and not failed.is_symlink():
         shutil.rmtree(failed)
 
-def commit(root,j):
+def commit(root,j,world=None):
     root=Path(root)
+    if "sharedCodeOnlyAnchor" in j and read(root/"committed.json").get("build")!=j["newBuild"]:
+        require(world is not None,"shared V2 commit requires stopped world")
+        import fcntl
+        master=Path(world)
+        with (master/"supervisor.lock").open("a") as supervisor,(master/"worlds.lock").open("a") as worlds:
+            fcntl.flock(supervisor,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            fcntl.flock(worlds,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            roots=trial_roots(master)
+            uid,revision,selected=trial_world(master)
+            require(uid==j["worldId"] and revision==j["worldRevision"],"shared V2 trial manifest changed")
+            require(set(roots)=={"legacy"},"shared V2 trial world set changed")
+            with (selected/"engine.lock").open("a") as engine:
+                fcntl.flock(engine,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                validate_v2_trial_locked(root,selected,j,roots)
+                atomic(root/"committed.json",{"build":j["newBuild"]})
     # Durable commit marker: after this, restart recovery must not restore the old world.
     atomic(root/"committed.json",{"build":j["newBuild"]})
     state(root,phase=INSTALLED,current=j["newBuild"],candidate=0,highest=j["newBuild"],error=0)
@@ -797,17 +813,27 @@ def launch(root,ble):
                 committed_restart=False
                 while child.poll() is None and not stopping:
                     if trial and ready.exists():
-                        commit(root,trial)
-                        trial=None
                         # The trial was launched without stable sharing authority.
                         # Restart only after durable release commit, never promote
                         # a running trial process in place or rerun activation.
-                        committed_restart=True
                         child.terminate()
                         try: child.wait(timeout=30)
                         except subprocess.TimeoutExpired:
                             os.killpg(child.pid,signal.SIGKILL)
                             child.wait()
+                        # Reap all descendants before validating the final shared
+                        # head and publishing the durable commit marker.
+                        try: os.killpg(child.pid,signal.SIGKILL)
+                        except ProcessLookupError: pass
+                        if not stopping:
+                            try:
+                                commit(root,trial,world)
+                                trial=None
+                                committed_restart=True
+                            except Exception as exc:
+                                print("NeonOcean trial commit rejected:",type(exc).__name__,str(exc)[:200],flush=True)
+                                if read(root/"committed.json").get("build")==trial["newBuild"]:
+                                    raise
                         break
                     if trial and time.monotonic()>deadline:
                         child.terminate()
