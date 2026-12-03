@@ -222,6 +222,23 @@ class Endpoint:
             if self.role!="source": raise ValueError("v2 snapshot publisher role")
             source_snapshot_reply(self,sock,request)
             return
+        if request=={**self.request(),"kind":"escrow_cancelled_v2"}:
+            if self.role!="source" or self.state()["phase"]!="cancelled":
+                raise ValueError("v2 cancellation not terminal")
+            worlds=Worlds(self.master)
+            root=worlds.world_root(self.scope["worldId"])
+            store=WorldStore(root,readonly=True)
+            try:
+                store.db.execute("BEGIN")
+                enrollment=v2.owner_scope(store,self.scope,self.key)
+                proof=v2.cancelled_offer(root,enrollment,self.offered,self.pins)
+                if proof is None or v2.existing(store.db,self.id,"export") is not None:
+                    raise ValueError("v2 cancellation evidence conflict")
+            finally: store.close()
+            self.require_policy()
+            if Worlds(self.master).context()!=self.scope: raise ValueError("v2 cancellation scope changed")
+            tls.send(sock,proof,4096)
+            return
         if request=={**self.request(),"kind":"escrow_delivered_v2"}:
             if self.role!="source": raise ValueError("v2 delivery acknowledgement role")
             state=self.state()
@@ -302,6 +319,29 @@ class Endpoint:
         self.require_policy()
         if Worlds(self.master).context()!=self.scope: raise ValueError("v2 delivery world activation changed")
         cap.verify_admission(proof,self.offered,self.pins,nonce)
+        return proof
+
+    def confirm_cancelled(self,address,port):
+        """Obtain signed, durable source no-debit refusal; not a timeout guess."""
+        from .shared_contract import hex64
+        if self.role!="target" or self.state()["phase"]!="waiting":
+            raise ValueError("v2 cancellation confirmation unavailable")
+        self.require_policy()
+        address=peer.private_endpoint(address,self.network)
+        if type(port) is not int or not 1<=port<=65535: raise ValueError("v2 delivery port")
+        with socket.create_connection((address,port),timeout=3) as raw:
+            with self.client_ctx.wrap_socket(raw,server_hostname=None) as sock:
+                self.authenticate(sock)
+                self.require_policy()
+                tls.send(sock,{**self.request(),"kind":"escrow_cancelled_v2"},2048)
+                proof=tls.receive(sock,4096)
+        body=cap.verify("cancelled_before_debit",proof,self.remote,self.pins)
+        if (not isinstance(body,dict) or set(body)!={"version","id","offerDigest","sourceScope"}
+                or type(body["version"]) is not int or body["version"]!=2 or body["id"]!=self.id
+                or body["offerDigest"]!=cap.hash_value(self.offered) or not hex64(body["sourceScope"])):
+            raise ValueError("v2 cancelled proof binding")
+        self.require_policy()
+        if self.state()["phase"]!="waiting": raise ValueError("v2 cancellation target changed")
         return proof
 
     def confirm_delivered(self,address,port):
