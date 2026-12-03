@@ -79,6 +79,14 @@ def prepare(store,request,key,pins,repo,base,now):
         raise ValueError("v2 frame head changed")
     if not isinstance(request,dict): raise ValueError("v2 frame request")
     kind=request.get("kind")
+    from . import shared_resource_journal as resource
+    if kind in resource.KINDS:
+        if os.environ.get("NEONOCEAN_SHARED_RESOURCE_FRAME")!="1":
+            raise ValueError("resource frame opt-in required")
+        activation=v2.target_activation(control_master(store.root))
+        after,event=resource.prepare(store,request,key,pins,repo,enrollment,now,activation)
+        if after is not None: v2.validate_save(store.db,after,event)
+        return after,event
     if kind=="cancel_expired" and set(request)=={"kind","offer"}:
         offered=request["offer"];o=cap.read_offer(offered,pins)
         if now<o["expiresAt"]: raise ValueError("v2 offer not expired")
@@ -172,7 +180,7 @@ def publish_export_lease(runtime,offer,scope,revision,*,proof=None,pins=None):
     value={"version":2,"offerDigest":cap.hash_value(offer),"scope":scope,
            "controlRevision":revision,"observed":time.monotonic()}
     if proof is not None:
-        cap.verify_admission(proof,offer,pins)
+        verify_export_admission(proof,offer,pins)
         value["proof"]=proof
     elif "targetActivation" in offer["body"]: raise ValueError("v2 signed admission proof required")
     atomic_private(runtime/EXPORT_LEASE,tx.canonical(value))
@@ -183,7 +191,7 @@ def export_lease_valid(runtime,offer,scope,revision,pins=None):
         stamp=value["observed"]
         fields={"version","offerDigest","scope","controlRevision","observed"}
         if "proof" in value:
-            cap.verify_admission(value["proof"],offer,pins)
+            verify_export_admission(value["proof"],offer,pins)
         elif "targetActivation" in offer["body"]: return False
         return (set(value) in (fields,fields|{"proof"})
                 and type(value["version"]) is int and value["version"]==2
@@ -194,7 +202,17 @@ def export_lease_valid(runtime,offer,scope,revision,pins=None):
     except (ValueError,OSError,TypeError,KeyError,AttributeError,RecursionError):
         return False
 
+def verify_export_admission(proof,offer,pins):
+    if "rows" in offer["body"]:
+        from . import shared_resource_v2 as resource
+        return resource.verify_admission(proof,offer,pins)
+    return cap.verify_admission(proof,offer,pins)
+
+
 def managed_export_allowed(runtime,event,scope,revision,pins):
+    if event["kind"]=="resource_debit":
+        offered=event["debit"]["body"]["offer"]
+        return export_lease_valid(runtime,offered,scope,revision,pins)
     if not os.environ.get("NEONOCEAN_RELEASE_ROOT") or event["kind"]!="export": return True
     offered=event["capsule"]["body"]["offer"]
     return "targetActivation" in offered["body"] and export_lease_valid(runtime,offered,scope,revision,pins)
@@ -228,6 +246,12 @@ def reject_before_commit(runtime,base,detail,error="precommit_expired"):
     atomic_private(runtime/"v2-frame-result.json",tx.canonical(result))
     return result
 
+def debit_expired(event,now):
+    if event["kind"]=="resource_debit":
+        return now>=event["debit"]["body"]["offer"]["body"]["expiresAt"]
+    return event["kind"]=="export" and now>=event["capsule"]["body"]["offer"]["body"]["expiresAt"]
+
+
 def commit(root,runtime,config,base,repo):
     key,pins=context(root,runtime,config)
     request=read_private(runtime/"v2-frame-request.json",REQUEST_LIMIT)
@@ -242,7 +266,7 @@ def commit(root,runtime,config,base,repo):
         if data!=value["data"] or event!=value["event"]: raise ValueError("v2 frame candidate changed")
         if data is not None or event["kind"]=="cancel_expired":
             # Recheck deadline at actual debit, not only candidate preparation.
-            if event["kind"]=="export" and time.time()>=event["capsule"]["body"]["offer"]["body"]["expiresAt"]:
+            if debit_expired(event,time.time()):
                 return reject_before_commit(runtime,base,"v2 frame offer expired before commit")
             from . import shared_control
             try: master=control_master(root)
@@ -258,7 +282,7 @@ def commit(root,runtime,config,base,repo):
                     return reject_before_commit(runtime,base,"stale activation or owner control revision","precommit_paused")
                 if not managed_export_allowed(runtime,event,scope,control["revision"],pins):
                     return reject_before_commit(runtime,base,"peer lease expired","precommit_paused")
-                if event["kind"]=="export" and time.time()>=event["capsule"]["body"]["offer"]["body"]["expiresAt"]:
+                if debit_expired(event,time.time()):
                     return reject_before_commit(runtime,base,"v2 frame offer expired before commit")
                 if event["kind"]=="cancel_expired":
                     if time.time()<request["offer"]["body"]["expiresAt"]:
