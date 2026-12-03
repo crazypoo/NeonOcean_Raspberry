@@ -127,9 +127,21 @@ def ota_anchor(root,db):
     cp=settlement.private_read(path/"v2-head.json")
     expected=checkpoint(enrollment,sid,digest,journal)
     if not matches(cp,expected): raise ValueError("v2 OTA checkpoint mismatch")
-    receipts={}
+    receipts={};cancellations={}
     for entry in path.iterdir():
         if entry.name in ("v2.json","v2-head.json","v2-pending.json"): continue
+        if entry.name.startswith("v2-cancelled-offer-") and entry.name.endswith(".json"):
+            id=entry.name.removeprefix("v2-cancelled-offer-").removesuffix(".json")
+            if not wire.hex64(id) or db.execute("SELECT 1 FROM "+TABLE+" WHERE id=?",(id,)).fetchone():
+                raise ValueError("v2 OTA cancellation identity")
+            proof=settlement.private_read(entry)
+            body=cap.verify("cancelled_before_debit",proof,authority["owner"],{authority["owner"]:bytes.fromhex(authority["public"])})
+            if (not isinstance(body,dict) or set(body)!={"version","id","offerDigest","sourceScope"}
+                    or type(body["version"]) is not int or body["version"]!=2 or body["id"]!=id
+                    or body["sourceScope"]!=authority["scope"] or not wire.hex64(body["offerDigest"])):
+                raise ValueError("v2 OTA cancellation binding")
+            cancellations[id]=cap.hash_value(proof)
+            continue
         if not entry.name.startswith("v2-delivery-") or not entry.name.endswith(".json"):
             raise ValueError("v2 OTA unknown external evidence")
         id=entry.name.removeprefix("v2-delivery-").removesuffix(".json")
@@ -142,12 +154,13 @@ def ota_anchor(root,db):
         if body!={"version":2,"id":id,"capsuleDigest":cap.hash_value(event["capsule"]),"targetScope":offer["targetScope"]}:
             raise ValueError("v2 OTA delivery receipt binding")
         receipts[id]=cap.hash_value(receipt)
-    return {"version":1,"scope":authority["scope"],"checkpoint":expected,"receipts":receipts}
+    return {"version":1,"scope":authority["scope"],"checkpoint":expected,"receipts":receipts,"cancellations":cancellations}
 
 def require_ota_ownership_unchanged(before,after):
     """Ordinary trial saves may advance the head, never the ownership ledger."""
     if (before["version"]!=1 or after["version"]!=1 or before["scope"]!=after["scope"]
             or before["receipts"]!=after["receipts"]
+            or before.get("cancellations",{})!=after.get("cancellations",{})
             or before["checkpoint"]["enrollmentDigest"]!=after["checkpoint"]["enrollmentDigest"]
             or before["checkpoint"]["journalDigest"]!=after["checkpoint"]["journalDigest"]
             or after["checkpoint"]["head"]<before["checkpoint"]["head"]):
