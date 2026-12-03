@@ -125,7 +125,12 @@ func ingest(value:Variant,expected:Dictionary,wall:float,now:int) -> bool:
 			# Snap large displacements; no invented crossing or extrapolation.
 			if from.distance_to(row.position)>320.0:
 				from=row.position
-			next_visual[key]={"from":from,"to":row.position,"at":now,"species":row.species,"peer":entry.peer}
+			# Only a new authenticated sample near an edge fades in; never
+			# fabricate a trajectory, carry a visitor across epochs, or retain
+			# a departed/revoked projection for an exit animation.
+			var edge:bool=minf(minf(row.position.x,1280.0-row.position.x),minf(row.position.y,720.0-row.position.y))<=48.0
+			var entered:int=int(prior.get("entered",now if edge else now-350))
+			next_visual[key]={"from":from,"to":row.position,"at":now,"entered":entered,"species":row.species,"peer":entry.peer}
 	pool=next_pool
 	frames=next_frames
 	visual=next_visual
@@ -147,7 +152,9 @@ func projections(now:int) -> Array[Dictionary]:
 			continue
 		var key:String=row.peer+":"+str(frame.session)+":"+row.uuid
 		if visual.has(key):
-			result.append({"peer":row.peer,"species":row.species,"position":point(visual[key],now)})
+			var item:Dictionary=visual[key]
+			var alpha:float=smoothstep(0.0,1.0,clampf(float(now-int(item.entered))/350.0,0.0,1.0))
+			result.append({"peer":row.peer,"species":row.species,"position":point(item,now),"alpha":alpha})
 	return result
 
 
