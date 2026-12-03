@@ -11,21 +11,25 @@ def calibration_fixture(body=0.0, digest=0.0, gut=0.0, mineral=0.0):
     # and tolerances; not a claim of real Godot science acceptance.
     material={"digestOpening":digest,"gutOpening":gut,"mineralOpening":mineral,
               "digestIn":0,"gutIn":0,"mineralIn":0,"digestOut":0,"gutOut":0,"mineralOut":0,
-              "externalInput":0,"externalOutput":0,"totalOpening":digest+gut+mineral}
-    structural=dict.fromkeys(("founders","births","growth","immigration","shrinkage","deaths","removals","emigration","explicitDeathExport"),0)
+              "externalInput":0,"externalOutput":0,"bodyInput":0,"totalOpening":digest+gut+mineral}
+    structural=dict.fromkeys(("founders","births","growth","immigration","shrinkage","deaths","removals","emigration","explicitDeathExport","digestFunding","parentTransfer","unfundedBirth","recycledShrinkage","predationTransfer","carcassTransfer"),0)
     structural["opening"]=body
     total=body+digest+gut+mineral
     gate=dict.fromkeys(("input","output","residual","poolMaxResidual","stockResidual","detritusResidual","fiveResidual","bodyResidual","transferMismatch","unclassifiedGrowth","unclassifiedShrinkage","unclassifiedDeath","explicitDeathExport"),0)
     gate.update(mode="parallel_calibration",passed=True,opening=total,current=total,tolerance=.005,bodyTolerance=.002,poolTolerance=.002,
                 poolChecks={k:{"residual":0,"tolerance":t} for k,t in (("digest",.002),("gut",.002),("mineral",.002),("stock",.001),("detritus",.001),("five",.005))})
-    return {"materialLedger":material,"resourceLedger":{"stockAdded":0,"detritusAdded":0},"bodyShadow":structural,"bodyShadowCurrent":body,"sixPoolGate":gate}
+    return {"materialLedger":material,
+            "resourceLedger":dict.fromkeys(("stockOpening","stockAdded","stockRemoved","detritusOpening","detritusAdded","detritusScavenged","detritusMineralized","detritusOverflow"),0),
+            "stocks":dict.fromkeys(("phyto","zoo","krill","seaweed","forage","benthos"),0),
+            "bodyShadow":structural,"bodyShadowCurrent":body,"bodyShadowMasses":{},"sixPoolGate":gate}
 
 
 class SharedRuntimeTests(unittest.TestCase):
     def fixture(self):
         return {"snapshotId":5,"headSnapshotId":5,"savedAt":1000,"recovered":False,
                 "data":{"bootstrap":{"config":{"oceanId":"atlantic","biomeId":"atlantic_shelf"}},
-                        "world":{"installed_specs":{}},
+                        "world":{"installed_specs":{},"creatures":[]},
+                        "ecology":{"nutrients":0,"detritus":[]},
                         "life":{"mode":"pet","time_scale":10},
                         "balance":calibration_fixture(),
                         "lifeProfileVersion":1,"foodWebRevision":1}}
@@ -174,3 +178,30 @@ class SharedRuntimeTests(unittest.TestCase):
             with self.assertRaises(ValueError): runtime.project(bad,root,1001)
             bad=copy.deepcopy(base);del bad["data"]["balance"]["sixPoolGate"]["passed"]
             with self.assertRaises(ValueError): runtime.project(bad,root,1001)
+
+
+    def test_inventory_drift_rejected_even_with_unchanged_passed_receipt(self):
+        import copy
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);catalog=root/"godot"/"data";catalog.mkdir(parents=True)
+            for name in runtime.CATALOGS: (catalog/name).write_text("{}")
+            base=self.fixture()
+            runtime.project(base,root,1001)
+            for edit in ("stock","mineral","detritus","body","funding","transfer","net_zero_stock_mineral"):
+                with self.subTest(edit=edit):
+                    bad=copy.deepcopy(base)
+                    d=bad["data"];b=d["balance"]
+                    if edit=="stock": b["stocks"]["krill"]=1
+                    elif edit=="mineral": d["ecology"]["nutrients"]=.014
+                    elif edit=="detritus": d["ecology"]["detritus"]=[{"amount":1}]
+                    elif edit=="body": b["bodyShadowMasses"]["orphan"]=1
+                    elif edit=="funding": b["bodyShadow"]["digestFunding"]=1
+                    elif edit=="transfer": b["materialLedger"]["bodyInput"]=1
+                    else:
+                        d["ecology"]["nutrients"]=.014
+                        b["materialLedger"]["mineralOpening"]=2
+                        b["materialLedger"]["totalOpening"]=2
+                        b["sixPoolGate"]["opening"]=2
+                        b["sixPoolGate"]["current"]=2
+                        b["stocks"]["krill"]=1
+                    with self.assertRaises(ValueError): runtime.project(bad,root,1001)
