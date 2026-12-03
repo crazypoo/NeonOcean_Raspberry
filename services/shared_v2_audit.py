@@ -47,8 +47,18 @@ def inspect(master,peer_pins):
         snapshot=store.load()
         live={r["uuid"] for r in snapshot["data"]["world"]["creatures"]}
         lineage=snapshot["data"]["life"]["lineage"]
-        rows=[];health=[]
+        from . import shared_resource_journal as resource
+        rows=[];health=[];resource_rows=[]
         for id,kind,uid,digest,*generation in log:
+            if kind in resource.KINDS:
+                raw=store.db.execute("SELECT payload FROM "+v2.TABLE+" WHERE id=?",(id,)).fetchone()[0]
+                event=json.loads(raw)
+                body,_,historical=resource.verify(event)
+                if any(pins.get(peer)!=pub for peer,pub in historical.items()):
+                    raise ValueError("v2 resource historical peer pin unavailable")
+                resource_rows.append({"id":id,"request":body["id"],"kind":kind,
+                    "resourceKind":body["kind"],"mass":body["mass"],"digest":digest})
+                continue
             event=v2.existing(store.db,id,kind)
             capsule=event["capsule"];body,o=cap.read_capsule(capsule,pins)
             source=kind in ("export","refund")
@@ -89,6 +99,7 @@ def inspect(master,peer_pins):
                 "head":anchor["checkpoint"]["head"],"journalDigest":anchor["checkpoint"]["journalDigest"],
                 "events":rows,"subjects":subjects,"healthEvidence":health,"cancelledOffers":sorted(anchor["cancellations"]),
                 "writes":False,"recoveryAllowed":False}
+        if resource_rows: result["resourceEvents"]=resource_rows
     finally: store.close()
     if worlds.context()!=scope or worlds.transitioning(): raise ValueError("v2 audit activation changed")
     return result
