@@ -74,6 +74,34 @@ class SharedLifecycleTests(unittest.TestCase):
                 manager.tick()
                 self.assertEqual(start.call_count,2)
 
+    def test_fast_pause_resume_revokes_previous_worker_and_control_revision(self):
+        from services import shared_control
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);now=[0]
+            env={"NEONOCEAN_SHARED_OBSERVATION":"1","NEONOCEAN_WORLD_MASTER":str(root),
+                 "NEONOCEAN_SHARED_POLICY":str(root/"policy")}
+            scope={"worldId":"legacy","worldEpoch":7}
+            manager=SharedLifecycle(env,root,root,root,lambda:now[0])
+            child=MagicMock();child.pid=321;child.poll.return_value=None
+            opening=shared_control.read(root)
+            def change(paused,revision):
+                shared_control.command(root,{"op":"shared_control_v1",**scope,
+                    "paused":paused,"revision":revision},scope,"owner",env)
+            with patch("deployment.shared_lifecycle.subprocess.Popen",return_value=child) as start, patch("deployment.shared_lifecycle.os.killpg") as kill:
+                manager.tick()
+                self.assertTrue(shared_control.revision_allowed(root,opening))
+                status=root/"shared-observation-v1.json";status.write_text("{}")
+                change(True,0);change(False,1)
+                self.assertTrue(shared_control.allowed(root))
+                self.assertFalse(shared_control.revision_allowed(root,opening))
+                manager.tick()
+                kill.assert_called_once()
+                self.assertFalse(status.exists())
+                self.assertEqual(start.call_count,1)
+                now[0]=31;manager.tick()
+                self.assertEqual(start.call_count,2)
+                self.assertEqual(manager.opening_control,shared_control.read(root))
+
     def test_failed_start_clears_old_status_and_respects_cooldown(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);now=[0]

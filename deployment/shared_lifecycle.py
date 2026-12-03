@@ -8,19 +8,23 @@ from pathlib import Path
 class SharedLifecycle:
     def __init__(self,env,repo,runtime,base,clock=time.monotonic):
         self.env=dict(env);self.repo=Path(repo);self.runtime=Path(runtime);self.base=Path(base)
-        self.clock=clock;self.child=None;self.next_start=0
+        self.clock=clock;self.child=None;self.next_start=0;self.opening_control=None
         self.enabled=env.get("NEONOCEAN_SHARED_OBSERVATION")=="1" and bool(env.get("NEONOCEAN_WORLD_MASTER")) and bool(env.get("NEONOCEAN_SHARED_POLICY"))
     def remove_status(self):
         try: (self.runtime/"shared-observation-v1.json").unlink(missing_ok=True)
         except OSError: pass
     def tick(self,allowed=True):
         if not self.enabled: return
-        from services.shared_control import allowed as sharing_allowed
-        if not allowed or not sharing_allowed(self.env["NEONOCEAN_WORLD_MASTER"]):
+        from services import shared_control
+        try: control=shared_control.read(self.env["NEONOCEAN_WORLD_MASTER"])
+        except (OSError,ValueError,TypeError,RecursionError):
+            self.stop();return
+        if not allowed or control["paused"]:
             self.stop();return
         if self.child is not None:
-            if self.child.poll() is None: return
+            if self.child.poll() is None and self.opening_control==control: return
             self.stop()
+            if self.child is not None: return
         now=self.clock()
         if now<self.next_start: return
         self.next_start=now+30
@@ -38,6 +42,7 @@ class SharedLifecycle:
             child_env["NEONOCEAN_SHARED_V2_OBSERVATION"]="1"
         # A new worker must not inherit the previous worker's published lease.
         self.remove_status()
+        self.opening_control=control
         try: self.child=subprocess.Popen(cmd,cwd=self.repo,env=child_env,start_new_session=True,stdout=subprocess.DEVNULL)
         except OSError: self.remove_status()
     def stop(self):

@@ -237,9 +237,11 @@ def main():
     worlds=Worlds(a.master)
     if worlds.world_root(worlds.context()["worldId"]).resolve()!=a.world.resolve(): raise ValueError("v2 delivery active world")
     opening_scope=worlds.context()
+    opening_control=shared_control.read(a.master)
+    if opening_control["paused"]: raise ValueError("v2 delivery paused")
     original_cfg=cfg
     def policy_guard():
-        return (shared_control.allowed(a.master) and shared_control.managed_runtime_allowed(os.environ) and frame.policy_allowed(a.frame_config)
+        return (shared_control.revision_allowed(a.master,opening_control) and shared_control.managed_runtime_allowed(os.environ) and frame.policy_allowed(a.frame_config)
                 and worlds.context()==opening_scope and not worlds.transitioning()
                 and config(a.delivery_config)[0]==original_cfg and settlement.private_read(a.frame_config)==fc)
     if "discoverOfferPath" in cfg and Path(cfg["discoverOfferPath"]).resolve() in (a.delivery_config.resolve(),a.frame_config.resolve()):

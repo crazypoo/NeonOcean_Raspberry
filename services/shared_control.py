@@ -76,6 +76,11 @@ def allowed(master):
     try: return not read(master)["paused"]
     except (OSError,ValueError,TypeError,RecursionError): return False
 
+def revision_allowed(master,opening):
+    """A pause/resume cycle revokes the original worker authority, even if now enabled."""
+    try: return not opening["paused"] and read(master)==opening
+    except (OSError,ValueError,TypeError,KeyError,RecursionError): return False
+
 from contextlib import contextmanager
 
 @contextmanager
