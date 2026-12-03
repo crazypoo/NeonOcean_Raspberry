@@ -713,7 +713,10 @@ class SharedV2StoreTests(unittest.TestCase):
     def test_code_only_ota_multiworld_rollback_retains_all_heads(self):
         self.run_code_only_ota_fixture(True)
 
-    def run_code_only_ota_fixture(self,multi):
+    def test_code_only_ota_mixed_world_rollback_retains_both_heads(self):
+        self.run_code_only_ota_fixture(True,mixed=True)
+
+    def run_code_only_ota_fixture(self,multi,*,mixed=False):
         import hashlib
         import subprocess
         import zipfile
@@ -737,7 +740,7 @@ class SharedV2StoreTests(unittest.TestCase):
             try: store.save(data(False),now=1000)
             finally: store.close()
             release.atomic(worlds.path,manifest)
-            v2.enroll(self.src,self.ak,confirmation=self.confirm)
+            if not mixed: v2.enroll(self.src,self.ak,confirmation=self.confirm)
             manifest["active"]="legacy"
             release.atomic(worlds.path,manifest)
         # Sign a fixture bundle containing actual candidate Python readers and
@@ -767,6 +770,7 @@ class SharedV2StoreTests(unittest.TestCase):
             journal=release.activate(release_root,self.src,public,env)
         if multi:
             self.assertEqual(set(journal["sharedCodeOnlyAnchors"]),{"legacy",uid})
+            self.assertEqual(bool(journal["sharedCodeOnlyAnchors"][uid].get("ordinary")),mixed)
             self.save(other,lambda d:d["world"].update(elapsed=245),1004)
             other_latest=self.read(other)
         else: self.assertIn("sharedCodeOnlyAnchor",journal)
