@@ -120,7 +120,7 @@ def prepare(store,request,key,pins,repo,base,now):
         if prior is None or prior["capsule"]!=capsule: raise ValueError("v2 refund source export missing")
         delivery=v2.directory(store.root)/("v2-delivery-"+o["id"]+".json")
         if delivery.exists() or delivery.is_symlink(): raise ValueError("v2 refund already delivered")
-        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,refusal=proof)
+        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,returning=bool(cap.generation(o)),refusal=proof)
     elif kind=="import" and set(request)=={"kind","capsule"}:
         capsule=request["capsule"];body,o=cap.read_capsule(capsule,pins)
         old=v2.existing(store.db,o["id"],"import")

@@ -56,7 +56,7 @@ def events(db):
         generation=cap.generation(value["capsule"]["body"]["offer"]["body"])
         if kind in ("refusal","refund"):
             verify_terminal_event(value)
-            if kind=="refund": generation=1
+            if kind=="refund": generation+=1
         summary.append([id,kind,uid,digest,generation] if generation else [id,kind,uid,digest])
     subjects={}
     for row in summary:
@@ -69,11 +69,13 @@ def events(db):
             first,second=records[left[0]],records[right[0]]
             body=second["capsule"]["body"];offer=body["offer"]["body"]
             if second["kind"]=="refund":
-                if first["kind"]!="export" or first["capsule"]!=second["capsule"] or len(chain)!=2:
+                if first["kind"]!="export" or first["capsule"]!=second["capsule"] or right!=chain[-1]:
                     raise ValueError("v2 refund journal chain")
-            elif first["kind"] in ("refusal","refund") or second["kind"]=="refusal":
+            elif first["kind"] in ("refusal","refund"):
                 raise ValueError("v2 terminal migration chain")
-            else: verify_return_pair(first,second["kind"],offer,body["sourceScope"] if second["kind"]=="export" else offer["targetScope"],source_scope=body["sourceScope"])
+            else:
+                kind="import" if second["kind"]=="refusal" else second["kind"]
+                verify_return_pair(first,kind,offer,body["sourceScope"] if kind=="export" else offer["targetScope"],source_scope=body["sourceScope"])
     return summary
 
 def checkpoint(envelope,sid,digest,log):
@@ -382,12 +384,12 @@ def validate_save(db,data,event):
         verify_terminal_event(event)
         if event["kind"]=="refund":
             previous=existing(db,offer["id"],"export")
-            if previous is None or previous["capsule"]!=event["capsule"] or sum(r[2]==event["subject"] for r in log)!=1:
+            generation=cap.generation(offer)
+            if previous is None or previous["capsule"]!=event["capsule"] or latest_roles(log).get(event["subject"])!=(generation,"export"):
                 raise ValueError("v2 refund source ownership")
-            returning=1
+            returning=generation+1
         else:
-            if any(r[2]==event["subject"] for r in log): raise ValueError("v2 refusal subject conflict")
-            returning=0
+            returning=authorize_generation(db,"import",offer,offer["targetScope"],source_scope=body["sourceScope"])
     else:
         if event["id"]!=offer["id"] or event["subject"]!=offer["subject"]:
             raise ValueError("v2 event identity binding")
@@ -614,7 +616,7 @@ def import_resident(master,key,pins,capsule,repo,*,confirmation,now=None):
 
 
 def refuse_resident(master,key,pins,capsule,*,confirmation,now=None):
-    """Explicit target refusal of first-generation escrow, durably committed.
+    """Explicit target refusal of escrow at its current generation, durably committed.
     The same journal transaction prevents all later imports of this capsule.
     """
     confirm(confirmation);body,o=cap.read_capsule(capsule,pins)
@@ -651,7 +653,7 @@ def refund_resident(master,key,pins,capsule,proof,repo,*,confirmation,now=None):
         delivery=directory(store.root)/("v2-delivery-"+o["id"]+".json")
         if delivery.exists() or delivery.is_symlink(): raise ValueError("v2 refund already delivered")
         current=store.load()
-        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,refusal=proof)
+        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,returning=bool(cap.generation(o)),refusal=proof)
         store.save(after,now=now,expected_head=current["snapshotId"],_v2_event=event)
         return proof
     return fence.with_stopped_active(master,run)

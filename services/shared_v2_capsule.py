@@ -197,7 +197,7 @@ def refusal_body(capsule):
 
 def verify_refusal(capsule,proof,pins):
     body,o=read_capsule(capsule,pins)
-    if generation(o)!=0 or verify("refused",proof,o["target"],pins)!=refusal_body(capsule):
+    if verify("refused",proof,o["target"],pins)!=refusal_body(capsule):
         raise ValueError("v2 refund refusal binding")
     return proof
 

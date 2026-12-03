@@ -1229,3 +1229,31 @@ class SharedV2StoreTests(unittest.TestCase):
                 self.assertEqual(audit["subjects"][0]["localStatus"],"live" if i==owner else "departed")
         self.assertEqual(len(capsules),4)
         self.assertEqual(cap.generation(capsules[-1][1]["body"]["offer"]["body"]),3)
+
+    def test_later_generation_refusal_refund_requires_latest_export_and_preserves_history(self):
+        from services.shared_v2_audit import inspect
+        original=self.offer();out=self.export(original);receipt=self.arrival(out)
+        self.save(self.src,lambda d:d["world"].update(elapsed=300),1004)
+        self.save(self.dst,lambda d:d["world"].update(elapsed=301),1004)
+        target=self.read(self.src)
+        offered=v2.return_offer(self.src,self.ak,self.b,UID,"5"*64,REPO,confirmation=self.confirm,now=1005)
+        capsule=v2.export(self.dst,self.bk,self.pins,offered,target,REPO,confirmation=self.confirm,now=1005)
+        proof=v2.refuse_resident(self.src,self.ak,self.pins,capsule,confirmation=self.confirm,now=1006)
+        self.assertEqual(v2.refuse_resident(self.src,self.ak,self.pins,capsule,confirmation=self.confirm,now=1007),proof)
+        with self.assertRaises(ValueError):
+            v2.import_resident(self.src,self.ak,self.pins,capsule,REPO,confirmation=self.confirm,now=1007)
+        # A refusal from the wrong transaction cannot settle this escrow.
+        with self.assertRaises(ValueError):
+            v2.refund_resident(self.dst,self.bk,self.pins,out,proof,REPO,confirmation=self.confirm,now=1007)
+        self.assertEqual(v2.refund_resident(self.dst,self.bk,self.pins,capsule,proof,REPO,confirmation=self.confirm,now=1007),proof)
+        after=[self.read(self.src),self.read(self.dst)]
+        self.assertEqual(v2.refund_resident(self.dst,self.bk,self.pins,capsule,proof,REPO,confirmation=self.confirm,now=1008),proof)
+        self.assertEqual(self.arrival(out,1008),receipt)
+        self.assertEqual([self.read(self.src),self.read(self.dst)],after)
+        self.assertFalse(after[0]["data"]["world"]["creatures"])
+        self.assertEqual(after[1]["data"]["world"]["creatures"][0]["uuid"],UID)
+        self.assertEqual(plan.totals(after[1]["data"]),{"digest":2,"gut":3,"body":12.5})
+        self.assertEqual(inspect(self.src,self.pins)["subjects"][0]["lastRole"],"refusal")
+        self.assertEqual(inspect(self.dst,self.pins)["subjects"][0],{"uuid":UID,"generation":2,"lastRole":"refund","localStatus":"live"})
+        with self.assertRaisesRegex(ValueError,"terminal refund"):
+            v2.return_offer(self.src,self.ak,self.b,UID,"6"*64,REPO,confirmation=self.confirm,now=1009)
