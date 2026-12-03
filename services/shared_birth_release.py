@@ -234,7 +234,7 @@ def settle_and_release(master,request,key,pins,terminal,*,role,confirm,ack=None)
         if role=="father":
             recorded=outcome.accept(master,request,key,pins,terminal,confirm=confirm)
         else:
-            recorded=outcome.export(master,request,key,pins,confirm=confirm,ack=ack)
+            recorded=outcome.export(master,request,key,pins,confirm=confirm,ack=ack,expected_terminal=terminal)
         if not recorded["settled"] or recorded["outcome"]!=terminal or (ack is not None and recorded["ack"]!=ack):
             raise ValueError("shared birth terminal exchange not settled")
     body=check(issue(master,request,key,pins,confirm=confirm))
