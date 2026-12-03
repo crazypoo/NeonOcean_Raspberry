@@ -208,6 +208,24 @@ class Auto:
                 base.update(projection.export(self.server.sessions,self.server.local_frame,self.server.descriptor,time.monotonic()))
             return base
 
+class CycleMetrics:
+    """Bounded local diagnostics, not renderer FPS or hardware temperature."""
+    def __init__(self,clock=time.monotonic,cpu=time.process_time):
+        from collections import deque
+        self.clock=clock;self.cpu=cpu;self.samples=deque(maxlen=120)
+        self.overruns=0
+    def begin(self): return self.clock(),self.cpu()
+    def finish(self,start):
+        wall=max(0,int((self.clock()-start[0])*1000))
+        cpu=max(0,int((self.cpu()-start[1])*1000))
+        self.samples.append((wall,cpu))
+        if wall>2000: self.overruns+=1
+        walls=sorted(x[0] for x in self.samples)
+        index=(95*len(walls)+99)//100-1
+        return {"version":1,"samples":len(walls),"cycleMs":wall,"cpuMs":cpu,
+                "p95CycleMs":walls[index],"maxCycleMs":walls[-1],"overruns":self.overruns,
+                "cadenceDegraded":wall>2000}
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for arg in ("root","policy","master","repo"): p.add_argument("--"+arg,type=Path,required=True)
@@ -216,9 +234,11 @@ def main():
     args=p.parse_args();owner=Auto(args.root,args.policy,args.master,args.repo)
     if args.runtime is not None: status_ipc.private_root(args.runtime)
     events=shared_events.Events()
+    metrics=CycleMetrics()
     try:
         while True:
             cycle_started=time.monotonic()
+            measured=metrics.begin()
             owner.tick()
             current=owner.status()
             if args.layout is not None and owner.server is not None and "topology" in current:
@@ -230,6 +250,8 @@ def main():
                     pass # Fall back to normal observation; do not alter ecology.
             feed=events.sample(owner.fence[1] if owner.fence is not None else None,status_ipc.summary(current))
             if feed is not None: current["eventFeed"]=feed
+            # Private runtime only; status summary intentionally omits metrics.
+            current["localPerformance"]=metrics.finish(measured)
             if args.runtime is not None:
                 if owner.fence is None: status_ipc.remove(args.runtime)
                 else: status_ipc.publish(args.runtime,owner.fence[1],current)
