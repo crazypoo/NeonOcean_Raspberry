@@ -492,7 +492,7 @@ class SharedV2StoreTests(unittest.TestCase):
         self.save(self.src,lambda d:d["world"].update(elapsed=201),1002)
         with closing(sqlite3.connect((self.src/"world.sqlite3").resolve().as_uri()+"?mode=ro",uri=True)) as db:
             self.assertTrue(v2.require_ota_ownership_unchanged(record["anchor"],v2.ota_anchor(self.src,db)))
-        self.export(before_offer)
+        v2.export(self.src,self.ak,self.pins,before_offer,self.before[1],REPO,confirmation=self.confirm,now=1003)
         with closing(sqlite3.connect((self.src/"world.sqlite3").resolve().as_uri()+"?mode=ro",uri=True)) as db:
             with self.assertRaisesRegex(ValueError,"ownership changed"):
                 v2.require_ota_ownership_unchanged(record["anchor"],v2.ota_anchor(self.src,db))
