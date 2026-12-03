@@ -218,7 +218,7 @@ class SharedV2StoreTests(unittest.TestCase):
         self.save(self.src,lambda d:None,stamp)
         self.save(self.dst,lambda d:None,stamp)
         target=self.read(self.dst)
-        offered=v2.offer(self.dst,self.bk,self.a,UID,self.id,REPO,confirmation=self.confirm,now=stamp+0.01)
+        offered=v2.offer(self.dst,self.bk,self.a,UID,self.id,REPO,confirmation=self.confirm,now=stamp+0.01,bind_activation=True)
         request={"kind":"export","offer":offered,"targetSnapshot":target}
         runtime=self.root/"frame-runtime";runtime.mkdir(mode=0o700)
         cfg=self.root/"frame-config.json"
@@ -275,12 +275,14 @@ class SharedV2StoreTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"fresh peer lease"):
                     frame.plan(self.src,runtime,cfg,base["snapshotId"],REPO)
                 current_scope=Worlds(self.src).context()
-                frame.publish_export_lease(runtime,offered,current_scope,2)
+                proof=cap.signed("admission",{"version":2,"id":self.id,"offerDigest":cap.hash_value(offered),"nonce":"1"*64,
+                    "activation":offered["body"]["targetActivation"]},self.bk)
+                frame.publish_export_lease(runtime,offered,current_scope,2,proof=proof,pins=self.pins)
                 frame.plan(self.src,runtime,cfg,base["snapshotId"],REPO)
                 with patch.object(frame.time,"monotonic",return_value=time.monotonic()+7):
                     self.assertEqual(frame.commit(self.src,runtime,cfg,base["snapshotId"],REPO)["error"],"precommit_paused")
                 self.assertEqual(self.read(self.src),base)
-                frame.publish_export_lease(runtime,offered,current_scope,2)
+                frame.publish_export_lease(runtime,offered,current_scope,2,proof=proof,pins=self.pins)
                 frame.plan(self.src,runtime,cfg,base["snapshotId"],REPO)
                 import fcntl
                 fd=os.open(policy.parent/".shared-trust-edit.lock",os.O_CREAT|os.O_RDWR,0o600)
