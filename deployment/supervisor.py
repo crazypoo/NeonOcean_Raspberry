@@ -116,6 +116,17 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
         released=require_startable(world,independent_release=True)
         if released is not None: env["NEONOCEAN_SHARED_INDEPENDENT_RELEASE"]="1"
         else: env.pop("NEONOCEAN_SHARED_INDEPENDENT_RELEASE",None)
+        # Default on for an already enrolled, explicitly provisioned V2
+        # independent session only. Preserve operator opt-out and the
+        # managed-release fence; never auto-enroll an existing world.
+        if (released is not None and released.get("kind")=="resident_escrow_v2"
+                and env.get("NEONOCEAN_MANAGED_RELEASE")!="1"
+                and not env.get("NEONOCEAN_RELEASE_ROOT")):
+            if env.get("NEONOCEAN_SHARED_V2_FRAME_CONFIG"):
+                env.setdefault("NEONOCEAN_SHARED_V2_FRAME","1")
+            if env.get("NEONOCEAN_SHARED_POLICY"):
+                env.setdefault("NEONOCEAN_SHARED_OBSERVATION","1")
+                env.setdefault("NEONOCEAN_SHARED_V2_OBSERVATION","1")
     except BaseException:
         lock.close();raise
     try:
