@@ -216,6 +216,12 @@ def run(args,key,pins,fc):
         initial=configurations(args.delivery_config,args.frame_config)
         peer=next(iter(set(pins)-{owner}))
         lanes=[(peer,kind,cfg,net,fc,pins) for kind,(cfg,net) in zip(("resident","resource"),initial[1:])]
+    # Re-read canonical configs, not OpenSSL certificates and identity
+    # keys, on every TLS handler and scheduling step. Retain resolved paths
+    # as well as exact values so symlink retargeting cannot change a lane.
+    config_paths=[Path(row["config"]) for row in raw["lanes"]] if grouped else [Path(raw[name]) for name in ("residentConfig","resourceConfig")]
+    opening_paths=tuple(p.resolve() for p in config_paths)
+    opening_configs=tuple(lane[2] for lane in lanes)
     worlds=Worlds(args.master);scope=worlds.context()
     control=shared_control.read(args.master)
     if control["paused"] or worlds.world_root(scope["worldId"]).resolve()!=args.world.resolve():
@@ -227,8 +233,9 @@ def run(args,key,pins,fc):
                     or not shared_control.managed_runtime_allowed(os.environ) or not frame.policy_allowed(args.frame_config)
                     or worlds.context()!=scope or worlds.transitioning() or frame.read_config(args.frame_config)!=fc):
                 return False
-            current=group_configurations(args.delivery_config,args.frame_config,fc,pins) if grouped else configurations(args.delivery_config,args.frame_config)
-            return current==initial
+            return (frame.read_private(args.delivery_config,32768)==raw
+                and tuple(p.resolve() for p in config_paths)==opening_paths
+                and tuple(delivery.config(p)[0] for p in config_paths)==opening_configs)
         except ERRORS: return False
     signal.signal(signal.SIGTERM,lambda *_:stop.set())
     signal.signal(signal.SIGINT,lambda *_:stop.set())
