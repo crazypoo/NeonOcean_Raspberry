@@ -959,6 +959,10 @@ class SharedV2StoreTests(unittest.TestCase):
         from services.shared_independent_release import atomic_private
         from deployment.shared_v2_delivery import advance_completed_cycle
         offered=self.offer();capsule=self.export(offered)
+        # Emulate the running engine flushing the current head before the
+        # refund frame. Preserve the ancient offer for expiry coverage.
+        import time
+        self.save(self.src,lambda d:None,time.time())
         certs=[tls.certificate(self.root/x)[3].read_text() for x in ("a","b")]
         net=ipaddress.IPv4Network("192.168.1.0/24")
         source=link.Endpoint(self.src,self.root/"a",tls.Trust([certs[1]]),offered,net,REPO,confirmation=self.confirm)
