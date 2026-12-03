@@ -390,6 +390,15 @@ class SharedOfflineApplyTests(unittest.TestCase):
                 for _ in range(RETAIN+2):
                     head=store.save(before["data"],expected_head=head)
                 self.assertEqual(store.load()["snapshotId"],head)
+                count=store.db.execute("SELECT count(*) FROM observe_migration_history").fetchone()[0]
+                if path==self.source:
+                    self.assertEqual(self.run_apply(path,key,prepared),out)
+                else:
+                    self.assertEqual(self.run_apply(path,key,out["receipt"]),inc)
+                self.assertEqual(store.load()["snapshotId"],head)
+                self.assertEqual(store.db.execute("SELECT count(*) FROM observe_migration_history").fetchone()[0],count)
+                self.assertFalse(self.inspect(path,key)["quarantined"])
+                self.assertEqual(self.inspect(path,key)["head"],permit["head"])
                 self.assertEqual(permit,release.release(path,self.id,key,self.pins,proof,confirm=self.confirm))
                 self.assertEqual(permit,fence.require_startable(path,independent_release=True))
                 self.assertIsNotNone(store.db.execute("SELECT id FROM snapshots WHERE id=?",(permit["head"],)).fetchone())
@@ -418,7 +427,14 @@ class SharedOfflineApplyTests(unittest.TestCase):
             self.assertEqual(permit,fence.require_startable(path,independent_release=True))
             with self.assertRaises(ValueError): require_no_shared_reservation(path/"world.sqlite3")
             store=WorldStore(path)
-            try: store.save(original["data"],expected_head=permit["head"])
+            try:
+                head=store.save(original["data"],expected_head=permit["head"])
+                if path==self.source:
+                    self.assertEqual(apply.abort(path,self.id,key,self.pins,confirm=self.confirm),out)
+                else:
+                    self.assertEqual(apply.abort(path,self.id,key,self.pins,confirm=self.confirm,source_abort=out["receipt"]),inc)
+                self.assertEqual(store.load()["snapshotId"],head)
+                self.assertFalse(self.inspect(path,key)["quarantined"])
             finally: store.close()
             # Corrupt the independent permit: no fallback to an old save.
             release.location(path).write_bytes(b'{}')
