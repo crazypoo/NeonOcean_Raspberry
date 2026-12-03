@@ -564,12 +564,14 @@ class SharedOfflineApplyTests(unittest.TestCase):
         prepared=self.stage()
         expires=authority.deadline(self.source,self.value,self.ak,self.prepare,self.pins)
         with patch.object(apply.time,"time",return_value=expires-1):
-            self.assertEqual(apply.reconcile(self.source,self.id,self.ak,self.pins,confirm=self.confirm)["phase"],"waiting")
+            self.assertEqual(apply.watch_source(self.source,self.id,self.ak,self.pins,confirm=self.confirm,max_wait=0)["phase"],"waiting")
+            with self.assertRaisesRegex(ValueError,"watch source only"):
+                apply.watch_source(self.target,self.id,self.bk,self.pins,confirm=self.confirm,max_wait=0)
         with patch.object(apply.time,"time",return_value=expires+1):
             self.assertEqual(apply.reconcile(self.target,self.id,self.bk,self.pins,confirm=self.confirm)["phase"],"waiting")
             with self.assertRaisesRegex(ValueError,"source timeout"):
                 self.run_apply(self.source,self.ak,prepared)
-            aborted=apply.reconcile(self.source,self.id,self.ak,self.pins,confirm=self.confirm)
+            aborted=apply.watch_source(self.source,self.id,self.ak,self.pins,confirm=self.confirm,max_wait=0)
             self.assertEqual(aborted["phase"],"aborted")
             self.assertEqual(aborted,apply.reconcile(self.source,self.id,self.ak,self.pins,confirm=self.confirm))
             with self.assertRaises(ValueError):
