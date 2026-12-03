@@ -79,6 +79,10 @@ class Worlds:
         # manifest CAS revision: the stable OTA trial journal pins that revision.
         with self.locked():
             d=self.read()
+            # Do not invalidate a staged transaction's maintenance epoch
+            # merely because the supervisor attempted a restart.
+            from .shared_world_fence import require_activation_ready
+            require_activation_ready(self.world_root(d["active"]))
             epoch=d.get("activationEpoch",d["revision"])
             if epoch>=2147483646: raise ValueError("world activation epoch exhausted")
             d["activationEpoch"]=epoch+1
