@@ -98,7 +98,7 @@ class SharedEngineRestoreTests(unittest.TestCase):
             row={"kind":"live","carrier":mother["uuid"],"parents":[mother["uuid"],father],"generation":max(mother["generation"],dad["generation"])+1,
                  "count":1,"spec":mother["spec"],"genome_a":genes,"genome_b":paternal_genes,"geneticsVersion":1,
                  "pos":mother["pos"],"remaining_biological":duration,"due":data["life"]["clock"]+duration,
-                 "sharedGestation":{father":father,"generation":dad["generation"],"genome":paternal_genes,"childUUID":child,"planDigest":cap.hash_value(full_plan)}}
+                 "sharedGestation":{"father":father,"generation":dad["generation"],"genome":paternal_genes,"childUUID":child,"planDigest":cap.hash_value(full_plan)}}
             for target,key in ((row,"genome_a"),(row,"genome_b"),(row["sharedGestation"],"genome")):
                 target[key+"F64"]={trait:struct.pack("<d",target[key][trait]).hex() for trait in BOUNDS}
             (root/"input.json").write_text(json.dumps({"data":data,"brood":row},allow_nan=False))
