@@ -49,13 +49,17 @@ def require_no_apply(db,schema="main"):
 def require_unreserved(db,schema="main"):
     require_no_birth(db,schema)
     require_no_apply(db,schema)
+    if db.execute("SELECT 1 FROM "+schema+".sqlite_master WHERE name='shared_resident_escrow_v2'").fetchone():
+        raise ValueError("shared v2 enrollment active; coordinated recovery required")
     if read(db,schema) is not None:
         raise ValueError("shared maintenance reservation active; explicit offline cancellation required")
 
 def engine_guard(root,db):
     # Narrow exception for one-shot independent simulation only. All
     # administrative, migration, reset and OTA guards stay strict.
-    from . import shared_independent_release as release
+    from . import shared_independent_release as release, shared_v2_store as v2
+    if v2.present(root):
+        return v2.guard(root,db)
     if release.present(root):
         return release.guard(root,db)
     require_unsealed(root)
@@ -85,8 +89,13 @@ def require_activation_ready(root):
     """
     from pathlib import Path
     from contextlib import closing
-    from . import shared_independent_release as release
+    from . import shared_independent_release as release, shared_v2_store as v2
     path=Path(root)/"world.sqlite3"
+    if v2.present(root) and path.is_file():
+        with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=1)) as db:
+            db.execute("BEGIN")
+            v2.guard(root,db,replay=True)
+        return
     if not release.present(root) or not path.is_file():
         return require_startable(root)
     with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=1)) as db:
