@@ -420,3 +420,34 @@ class SharedV2StoreTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"exported resident"):
                 store.save(after[0]["data"],expected_head=after[1]["snapshotId"])
         finally: store.close()
+
+    def test_provisioned_export_requires_fresh_peer_lease_and_exact_snapshot(self):
+        import ipaddress
+        import time
+        from services import shared_v2_link as link, shared_tls as tls, shared_v2_frame as frame, shared_transaction as tx, shared_control
+        from services.shared_independent_release import atomic_private
+        from deployment.shared_v2_delivery import queue_provisioned_export
+        stamp=time.time()
+        self.save(self.src,lambda d:None,stamp)
+        self.save(self.dst,lambda d:None,stamp)
+        snapshot=self.read(self.dst)
+        offer=v2.offer(self.dst,self.bk,self.a,UID,self.id,REPO,confirmation=self.confirm,now=stamp)
+        endpoint=link.Endpoint(self.src,self.root/"a",tls.Trust([tls.certificate(self.root/"b")[3].read_text()]),offer,
+            ipaddress.IPv4Network("192.168.1.0/24"),REPO,confirmation=self.confirm)
+        runtime=self.root/"auto-runtime";runtime.mkdir(mode=0o700)
+        path=self.root/"target-snapshot.json"
+        atomic_private(path,tx.canonical(snapshot))
+        config={"offer":offer,"targetSnapshotPath":str(path)}
+        control=shared_control.read(self.src)
+        self.assertFalse(queue_provisioned_export(endpoint,config,runtime,control))
+        frame.publish_export_lease(runtime,offer,endpoint.scope,control["revision"])
+        bad=deepcopy(snapshot);bad["data"]["world"]["elapsed"]+=1
+        atomic_private(path,tx.canonical(bad))
+        with self.assertRaisesRegex(ValueError,"snapshot mismatch"):
+            queue_provisioned_export(endpoint,config,runtime,control)
+        atomic_private(path,tx.canonical(snapshot))
+        self.assertTrue(queue_provisioned_export(endpoint,config,runtime,control))
+        self.assertFalse(queue_provisioned_export(endpoint,config,runtime,control))
+        self.assertEqual(frame.read_private(runtime/"v2-frame-request.json",frame.REQUEST_LIMIT),
+            {"kind":"export","offer":offer,"targetSnapshot":snapshot})
+        self.assertEqual(self.read(self.src)["data"]["world"]["creatures"][0]["uuid"],UID)
