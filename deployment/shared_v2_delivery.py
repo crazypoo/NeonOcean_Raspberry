@@ -22,7 +22,7 @@ from services import shared_control
 def config(path):
     cfg=settlement.private_read(path)
     required={"version","network","address","port","peerAddress","peerPort"}
-    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath","selectSourceSnapshotPath","selectedBundlePath","cycleOffers"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
+    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath","selectSourceSnapshotPath","selectedBundlePath","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
         raise ValueError("v2 delivery config")
     net=ipaddress.IPv4Network(cfg["network"],strict=True)
     for k in ("address","peerAddress"): link.peer.private_endpoint(cfg[k],net)
@@ -31,7 +31,7 @@ def config(path):
     if (cfg["address"],cfg["port"])==(cfg["peerAddress"],cfg["peerPort"]): raise ValueError("v2 self endpoint")
     if "targetSnapshotPath" in cfg and (not isinstance(cfg["targetSnapshotPath"],str) or not Path(cfg["targetSnapshotPath"]).is_absolute()):
         raise ValueError("v2 local target snapshot path")
-    for flag in ("publishTargetSnapshot","fetchTargetSnapshot","cycleOffers"):
+    for flag in ("publishTargetSnapshot","fetchTargetSnapshot","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot"):
         if flag in cfg and type(cfg[flag]) is not bool: raise ValueError("v2 snapshot distribution flag")
     if cfg.get("publishTargetSnapshot") and (not (cfg.get("targetSnapshotPath") or cfg.get("selectedBundlePath")) or cfg.get("fetchTargetSnapshot")):
         raise ValueError("v2 snapshot distribution role")
@@ -43,13 +43,17 @@ def config(path):
         value=cfg["discoverOfferPath"]
         if not isinstance(value,str) or not Path(value).is_absolute() or not cfg.get("fetchTargetSnapshot"):
             raise ValueError("v2 discovery cache configuration")
-    if ("selectSourceSnapshotPath" in cfg)!=("selectedBundlePath" in cfg):
+    if ("selectSourceSnapshotPath" in cfg or cfg.get("fetchSourceSnapshot"))!=("selectedBundlePath" in cfg):
         raise ValueError("v2 selection cache configuration")
+    if cfg.get("fetchSourceSnapshot") and "selectSourceSnapshotPath" in cfg:
+        raise ValueError("v2 source snapshot provider ambiguous")
+    if cfg.get("publishSourceSnapshot") and ("discoverOfferPath" not in cfg or cfg.get("fetchSourceSnapshot")):
+        raise ValueError("v2 source publisher role")
     if "selectedBundlePath" in cfg:
         if not cfg.get("publishTargetSnapshot") or cfg.get("targetSnapshotPath") or cfg.get("fetchTargetSnapshot"):
             raise ValueError("v2 selection publisher role")
         for name in ("selectSourceSnapshotPath","selectedBundlePath"):
-            if not isinstance(cfg[name],str) or not Path(cfg[name]).is_absolute():
+            if name in cfg and (not isinstance(cfg[name],str) or not Path(cfg[name]).is_absolute()):
                 raise ValueError("v2 selection path")
     if cfg.get("cycleOffers") and not ("selectedBundlePath" in cfg or "discoverOfferPath" in cfg):
         raise ValueError("v2 offer cycling requires durable cache")
@@ -103,7 +107,7 @@ def advance_completed_cycle(endpoint,cfg,net,fc,phase):
         return True
     return False
 
-def resolve_selected_bundle(master,cfg,key,pins,repo,confirmation,policy_guard):
+def resolve_selected_bundle(master,cfg,key,pins,repo,confirmation,policy_guard,*,source_fetch=None):
     """One durable owner-local selection, before any network publication."""
     import tempfile
     import secrets
@@ -115,7 +119,7 @@ def resolve_selected_bundle(master,cfg,key,pins,repo,confirmation,policy_guard):
         bundle=frame.read_private(path,link.OFFER_BUNDLE_LIMIT)
     except FileNotFoundError:
         source=next(iter(set(pins)-{wire.identity(keys.public_key(key))}))
-        snapshot=frame.read_private(Path(cfg["selectSourceSnapshotPath"]),frame.REQUEST_LIMIT)
+        snapshot=source_fetch() if source_fetch is not None else frame.read_private(Path(cfg["selectSourceSnapshotPath"]),frame.REQUEST_LIMIT)
         bundle=v2.select_offer(master,key,source,snapshot,secrets.token_hex(32),repo,confirmation=confirmation)
         if bundle is None: raise ValueError("v2 no eligible candidate")
         if not policy_guard(): raise ValueError("v2 sharing paused")
@@ -150,6 +154,21 @@ def resolve_offer(cfg,net,fc,policy_guard):
     if not policy_guard(): raise ValueError("v2 sharing paused")
     settlement.put_once(path.parent,path.name,offered)
     return offered
+
+def resolve_bootstrap_offer(master,cfg,net,fc,policy_guard):
+    if not cfg.get("publishSourceSnapshot") or Path(cfg["discoverOfferPath"]).exists():
+        return resolve_offer(cfg,net,fc,policy_guard)
+    endpoint=link.SnapshotEndpoint(master,fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,policy_guard)
+    listener=link.Listener(endpoint,cfg["address"],cfg["port"])
+    thread=threading.Thread(target=listener.serve,daemon=True);thread.start()
+    try:
+        deadline=time.monotonic()+25
+        while time.monotonic()<deadline and policy_guard():
+            try: return resolve_offer(cfg,net,fc,policy_guard)
+            except (OSError,EOFError,ValueError): time.sleep(1)
+        raise ValueError("v2 bootstrap offer unavailable")
+    finally:
+        listener.close();thread.join(7)
 
 def queue_provisioned_export(endpoint,cfg,runtime,control):
     """Only owner-provided or explicitly enabled pinned escrow snapshots.
@@ -201,14 +220,18 @@ def main():
     repo=Path(__file__).resolve().parents[1]
     if "selectedBundlePath" in cfg:
         path=Path(cfg["selectedBundlePath"]).resolve()
-        if path in (a.delivery_config.resolve(),a.frame_config.resolve(),Path(cfg["selectSourceSnapshotPath"]).resolve()):
+        reserved=[a.delivery_config.resolve(),a.frame_config.resolve()]
+        if "selectSourceSnapshotPath" in cfg: reserved.append(Path(cfg["selectSourceSnapshotPath"]).resolve())
+        if path in reserved:
             raise ValueError("v2 selection cache overlaps configuration")
-        selected=resolve_selected_bundle(a.master,cfg,key,pins,repo,fc["confirmation"],policy_guard)
+        source_fetch=(lambda:link.fetch_source_snapshot(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"])) if cfg.get("fetchSourceSnapshot") else None
+        selected=resolve_selected_bundle(a.master,cfg,key,pins,repo,fc["confirmation"],policy_guard,source_fetch=source_fetch)
         cfg={**cfg,"offer":selected["offer"]}
     else:
-        cfg={**cfg,"offer":resolve_offer(cfg,net,fc,policy_guard)}
+        cfg={**cfg,"offer":resolve_bootstrap_offer(a.master,cfg,net,fc,policy_guard)}
     e=link.Endpoint(a.master,fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),cfg["offer"],net,Path(__file__).resolve().parents[1],confirmation=fc["confirmation"])
     e.policy_guard=policy_guard
+    e.publish_source_snapshot=bool(cfg.get("publishSourceSnapshot"))
     if e.key!=key or e.pins!=pins: raise ValueError("v2 delivery frame owner binding")
     if cfg.get("publishTargetSnapshot"):
         if e.role!="target": raise ValueError("v2 snapshot publisher role")
