@@ -201,3 +201,52 @@ class SharedLiveNetworkTests(unittest.TestCase):
             after=o.status()["topology"]
             self.assertEqual([r["id"] for r in after["regions"]],ids[:2])
             self.assertNotEqual(after["revision"],topologies[0]["revision"])
+
+
+    def test_unverified_source_flood_preserves_other_peer_admission(self):
+        a,b=self.manager(self.a,self.at,descriptor()),self.manager(self.b,self.bt,descriptor())
+        low,high=sorted((a,b),key=lambda x:x.identity[1])
+        server=high.server
+        attackers=[]
+        try:
+            # Distinct loopback source addresses exercise real TCP admission.
+            # No certificate/identity is accepted from the idle flood source.
+            for _ in range(24):
+                raw=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
+                raw.settimeout(.5)
+                attackers.append(raw)
+                raw.bind(("127.0.0.2",0))
+                try: raw.connect(("127.0.0.1",server.port))
+                except OSError: pass
+            self.wait_for(lambda:server.source_counts.get("127.0.0.2",0)>0)
+            with server.lock:
+                self.assertLessEqual(server.source_counts.get("127.0.0.2",0),4)
+                self.assertLessEqual(len(server.pending_sources),1)
+                self.assertLessEqual(server.accept_count,4)
+                self.assertEqual(len(server.sessions.rows),0)
+            low.connect_candidate(low.server,"127.0.0.1",[{"address":"127.0.0.1","port":server.port}],time.monotonic())
+            self.wait_for(lambda:low.status()["members"]==high.status()["members"]==1)
+            self.assertFalse(high.status()["ecologyWrites"])
+            with server.lock:
+                self.assertIn(low.identity[1],server.sessions.rows)
+                self.assertLessEqual(server.accept_count,5)
+        finally:
+            for raw in attackers: raw.close()
+        self.wait_for(lambda:"127.0.0.2" not in server.pending_sources)
+        self.assertEqual(high.status()["members"],1)
+
+    def test_model_mode_and_clock_mismatch_stays_observation_only(self):
+        a=self.manager(self.a,self.at,descriptor())
+        b=self.manager(self.b,self.bt,descriptor(engine="2.1",ledger="five",resourceDigest="b"*64,mode="pet",clockRatio=10))
+        low,high=sorted((a,b),key=lambda x:x.identity[1])
+        low.connect_candidate(low.server,"127.0.0.1",[{"address":"127.0.0.1","port":high.server.port}],time.monotonic())
+        self.wait_for(lambda:low.status()["members"]==high.status()["members"]==1)
+        for owner,remote in ((a,b),(b,a)):
+            with owner.server.lock:
+                row=owner.server.sessions.rows[remote.identity[1]]
+                result=row["compatibility"]
+                self.assertEqual(result["reason"],"restricted_compatibility")
+                self.assertEqual(result["differences"],["engine","ledger","resourceDigest","mode","clockRatio"])
+                self.assertTrue(result["petProtection"])
+                self.assertFalse(result["ecologyWrites"])
+            self.assertFalse(owner.status()["ecologyWrites"])
