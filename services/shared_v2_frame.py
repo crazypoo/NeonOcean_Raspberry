@@ -1,0 +1,140 @@
+"""Local owner mailbox for V2 frame-boundary transactions.
+
+The Godot main thread drains its save worker and flushes the current state,
+prepares a detached native-compatible candidate, then asks this helper to
+commit exactly that candidate. No network entry, no remote request writer.
+Only explicit disposable enrolled foreground sessions are supported.
+"""
+import argparse
+import hashlib
+import json
+import math
+import os
+import stat
+import time
+from pathlib import Path
+from . import shared_v2_store as v2, shared_v2_capsule as cap
+from . import shared_identity as keys, shared_tls as tls, shared_transaction as tx
+from . import shared_settlement as settlement
+from .shared_independent_release import atomic_private
+from .world_store import WorldStore, MAX_BYTES, validate
+
+REQUEST_LIMIT=MAX_BYTES+cap.LIMIT+16384
+PLAN_LIMIT=MAX_BYTES+cap.LIMIT*2+32768
+
+def read_private(path,limit):
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(fd,"rb") as f:
+        st=os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077 or st.st_nlink!=1 or st.st_size>limit:
+            raise ValueError("v2 frame file permissions or budget")
+        raw=f.read(limit+1)
+    value=json.loads(raw)
+    if len(raw)>limit or raw!=tx.canonical(value): raise ValueError("v2 frame canonical file")
+    return value
+
+def context(root,runtime,config):
+    if os.environ.get("NEONOCEAN_SHARED_V2_FRAME")!="1" or os.environ.get("NEONOCEAN_MANAGED_RELEASE")=="1" or os.environ.get("NEONOCEAN_RELEASE_ROOT"):
+        raise ValueError("v2 frame disposable opt-in required")
+    if str(Path(os.environ["NEONOCEAN_RUNTIME_DIR"]).resolve())!=str(runtime.resolve()):
+        raise ValueError("v2 frame runtime binding")
+    keys.private_dir(runtime)
+    if Path(os.environ["NEONOCEAN_SHARED_V2_FRAME_CONFIG"]).resolve()!=config.resolve():
+        raise ValueError("v2 frame config binding")
+    cfg=settlement.private_read(config)
+    if set(cfg)!={"version","confirmation","identityRoot","peerCertificate","worldRoot"} or type(cfg["version"]) is not int or cfg["version"]!=2 or str(root.resolve())!=cfg["worldRoot"] or not Path(cfg["identityRoot"]).is_absolute():
+        raise ValueError("v2 frame config schema")
+    v2.confirm(cfg["confirmation"])
+    key,owner,pub=keys.device(cfg["identityRoot"])
+    trust=tls.Trust([cfg["peerCertificate"]])
+    if owner in trust.pins: raise ValueError("v2 frame self peer")
+    return key,{owner:pub,**{k:bytes.fromhex(v) for k,v in trust.pins.items()}}
+
+def prepare(store,request,key,pins,repo,base,now):
+    enrollment=v2.guard(store.root,store.db)
+    if enrollment["public"]!=keys.public_key(key).hex(): raise ValueError("v2 frame owner")
+    current=store.load()
+    if current["snapshotId"]!=base or current["headSnapshotId"]!=base or current["recovered"]:
+        raise ValueError("v2 frame head changed")
+    if not isinstance(request,dict): raise ValueError("v2 frame request")
+    kind=request.get("kind")
+    if kind=="export" and set(request)=={"kind","offer","targetSnapshot"}:
+        offered=request["offer"];o=cap.read_offer(offered,pins)
+        old=v2.existing(store.db,o["id"],"export")
+        if old is not None:
+            if old["capsule"]["body"]["offer"]!=offered: raise ValueError("v2 frame export conflict")
+            return None,old
+        after,capsule=cap.debit(current,request["targetSnapshot"],offered,key,pins,enrollment["scope"],repo,now)
+        event={"id":o["id"],"kind":"export","subject":o["subject"],"capsule":capsule,"receipt":None}
+    elif kind=="import" and set(request)=={"kind","capsule"}:
+        capsule=request["capsule"];body,o=cap.read_capsule(capsule,pins)
+        old=v2.existing(store.db,o["id"],"import")
+        if old is not None:
+            if old["capsule"]!=capsule: raise ValueError("v2 frame import conflict")
+            return None,old
+        if store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(o["subject"],)).fetchone():
+            raise ValueError("v2 archived subject conflict")
+        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now)
+        receipt=cap.signed("imported",{"version":2,"id":o["id"],"capsuleDigest":cap.hash_value(capsule),"targetScope":o["targetScope"]},key)
+        event={"id":o["id"],"kind":"import","subject":o["subject"],"capsule":capsule,"receipt":receipt}
+    else: raise ValueError("v2 frame request kind")
+    v2.validate_save(store.db,after,event)
+    return after,event
+
+def plan(root,runtime,config,base,repo,now=None):
+    key,pins=context(root,runtime,config)
+    request=read_private(runtime/"v2-frame-request.json",REQUEST_LIMIT)
+    stamp=time.time() if now is None else now
+    store=WorldStore(root,readonly=True)
+    try:
+        store.db.execute("BEGIN")
+        data,event=prepare(store,request,key,pins,repo,base,stamp)
+    finally: store.close()
+    # The uncommitted signature remains in this private local candidate.
+    # The TLS listener only reads committed journal rows.
+    value={"version":2,"base":base,"stamp":stamp,"requestDigest":cap.hash_value(request),"data":data,"event":event}
+    raw=tx.canonical(value)
+    if len(raw)>PLAN_LIMIT: raise ValueError("v2 frame plan budget")
+    atomic_private(runtime/"v2-frame-plan.json",raw)
+    return value
+
+def commit(root,runtime,config,base,repo):
+    key,pins=context(root,runtime,config)
+    request=read_private(runtime/"v2-frame-request.json",REQUEST_LIMIT)
+    value=read_private(runtime/"v2-frame-plan.json",PLAN_LIMIT)
+    if set(value)!={"version","base","stamp","requestDigest","data","event"} or type(value["version"]) is not int or value["version"]!=2 or value["base"]!=base or value["requestDigest"]!=cap.hash_value(request):
+        raise ValueError("v2 frame plan binding")
+    if type(value["stamp"]) not in (int,float) or not math.isfinite(value["stamp"]) or not 0<=time.time()-value["stamp"]<=30:
+        raise ValueError("v2 frame plan expired")
+    store=WorldStore(root)
+    try:
+        data,event=prepare(store,request,key,pins,repo,base,value["stamp"])
+        if data!=value["data"] or event!=value["event"]: raise ValueError("v2 frame candidate changed")
+        if data is not None:
+            # Recheck deadline at actual debit, not only candidate preparation.
+            if event["kind"]=="export" and time.time()>=event["capsule"]["body"]["offer"]["body"]["expiresAt"]:
+                raise ValueError("v2 frame offer expired before commit")
+            sid=store.save(data,expected_head=base,_v2_event=event)
+        else: sid=base
+        result={"version":2,"ok":True,"base":base,"snapshotId":sid,"id":event["id"],"changed":data is not None}
+        atomic_private(runtime/"v2-frame-result.json",tx.canonical(result))
+        return result
+    finally: store.close()
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("operation",choices=["plan","commit"])
+    p.add_argument("--root",type=Path,required=True)
+    p.add_argument("--runtime",type=Path,required=True)
+    p.add_argument("--config",type=Path,required=True)
+    p.add_argument("--head",type=int,required=True)
+    a=p.parse_args();repo=Path(__file__).resolve().parents[1]
+    if a.operation=="plan":
+        # Rejection here cannot have applied an ecological transaction.
+        try: plan(a.root,a.runtime,a.config,a.head,repo)
+        except (ValueError,KeyError,TypeError,OSError,AttributeError) as exc:
+            atomic_private(a.runtime/"v2-frame-result.json",tx.canonical({"version":2,"ok":False,"error":"plan_rejected"}))
+            return
+    else: commit(a.root,a.runtime,a.config,a.head,repo)
+
+if __name__=="__main__": main()
