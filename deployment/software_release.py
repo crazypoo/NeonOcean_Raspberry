@@ -333,20 +333,63 @@ def require_no_shared_reservation(path):
                     "shared maintenance reservation active; cancel offline before software trial or recovery")
 
 def v2_code_only_requested(roots,env):
-    """Explicit code-only trial for a fully enrolled, bounded V2 world set."""
+    """Explicit code-only trial for a bounded world set with V2 authority."""
     if env.get("NEONOCEAN_SHARED_OTA_CODE_ONLY")!="1" or env.get("NEONOCEAN_LAUNCHER_SHARED_CODE_ONLY")!="1":
         return False
     if not roots or len(roots)>32: return False
+    enrolled=False
     for world in roots.values():
         world=Path(world);directory=shared_external_fence(world).parent
         marker=directory/"v2.json"
-        if not marker.is_file() or marker.is_symlink(): return False
+        if not marker.is_file() or marker.is_symlink():
+            require_no_shared_reservation(world/"world.sqlite3")
+            require((world/"world.sqlite3").is_file() and not (world/"world.sqlite3").is_symlink(),"ordinary world DB missing")
+            continue
+        enrolled=True
         require(not (world/"shared-ownership-seal-v1.json").exists() and not (world/"shared-ownership-seal-v1.json").is_symlink(),"shared legacy seal active")
         require(not (directory/"hold.json").exists() and not (directory/"hold.json").is_symlink(),"shared legacy hold active")
         st=directory.lstat()
         require(stat.S_ISDIR(st.st_mode) and st.st_uid==os.getuid() and not st.st_mode&0o077,"shared V2 directory invalid")
         require((world/"world.sqlite3").is_file() and not (world/"world.sqlite3").is_symlink(),"shared V2 DB missing")
-    return True
+    return enrolled
+
+def ordinary_reader_anchor(repo,world,database):
+    """Use actual old/candidate WorldStore readers without running migrations."""
+    require_no_shared_reservation(Path(world)/"world.sqlite3")
+    require_no_shared_reservation(database)
+    code="""import hashlib,json,sqlite3,sys
+from pathlib import Path
+sys.path.insert(0,sys.argv[1])
+from services.world_store import WorldStore,SCHEMA
+s=WorldStore.__new__(WorldStore)
+s.root=Path(sys.argv[2]);s.path=Path(sys.argv[3])
+s.db=sqlite3.connect(s.path.as_uri()+'?mode=ro',uri=True)
+try:
+    s.db.execute('PRAGMA query_only=ON')
+    s.db.execute('BEGIN')
+    schema=s.db.execute('PRAGMA user_version').fetchone()[0]
+    if schema>SCHEMA or s.db.execute('PRAGMA quick_check').fetchone()!=('ok',): raise ValueError('ordinary DB schema/integrity')
+    snap=s.load()
+    if not snap or snap['snapshotId']!=snap['headSnapshotId'] or snap['recovered']: raise ValueError('ordinary DB head')
+    raw,digest=s.db.execute('SELECT payload,digest FROM snapshots WHERE id=?',(snap['snapshotId'],)).fetchone()
+    if hashlib.sha256(raw).hexdigest()!=digest: raise ValueError('ordinary DB digest')
+    print(json.dumps({'ordinary':True,'head':snap['snapshotId'],'digest':digest,'schema':schema},sort_keys=True))
+finally: s.close()
+"""
+    try:
+        result=subprocess.run([sys.executable,"-I","-B","-c",code,str(Path(repo).resolve(strict=True)),str(Path(world).resolve(strict=True)),str(Path(database).resolve(strict=True))],capture_output=True,text=True,check=True,timeout=30)
+        value=json.loads(result.stdout)
+    except (OSError,subprocess.SubprocessError,ValueError) as exc:
+        raise ValueError("ordinary OTA reader rejected live head") from exc
+    require(isinstance(value,dict) and set(value)=={"ordinary","head","digest","schema"} and value["ordinary"] is True
+            and type(value["head"]) is int and value["head"]>0 and type(value["schema"]) is int and value["schema"]>=0
+            and isinstance(value["digest"],str) and re.fullmatch(r"[0-9a-f]{64}",value["digest"]),"ordinary OTA anchor shape")
+    return value
+
+def world_reader_anchor(repo,world,database):
+    marker=shared_external_fence(world).parent/"v2.json"
+    if marker.is_file() and not marker.is_symlink(): return v2_reader_anchor(repo,world,database)
+    return ordinary_reader_anchor(repo,world,database)
 
 def v2_reader_anchor(repo,world,database):
     """Run trusted installed or signature-verified candidate reader, not imports
@@ -437,12 +480,18 @@ def validate_v2_trial_locked(root,world,j,roots,*,both=True):
     result={}
     for uid,path in roots.items():
         live=Path(path)/"world.sqlite3"
-        recover_v2_trial_save_locked(j["old"],path,anchors[uid])
-        old=v2_reader_anchor(j["old"],path,live)
-        if both:
-            new=v2_reader_anchor(j["new"],path,live)
-            require(old==new,"shared V2 trial readers disagree")
-        require_v2_monotonic_trial(anchors[uid],old)
+        anchor=anchors[uid]
+        if anchor.get("ordinary") is True:
+            old=ordinary_reader_anchor(j["old"],path,live)
+            require(old["head"]>=anchor["head"] and (old["head"]!=anchor["head"] or old["digest"]==anchor["digest"]),"ordinary trial head rewind")
+            if both: require(ordinary_reader_anchor(j["new"],path,live)==old,"ordinary trial readers disagree")
+        else:
+            recover_v2_trial_save_locked(j["old"],path,anchor)
+            old=v2_reader_anchor(j["old"],path,live)
+            if both:
+                new=v2_reader_anchor(j["new"],path,live)
+                require(old==new,"shared V2 trial readers disagree")
+            require_v2_monotonic_trial(anchor,old)
         result[uid]=old
     return result
 
@@ -673,8 +722,9 @@ def activate_locked(root,world,key,env,world_id="legacy",revision=0,roots=None):
     roots=roots or {world_id:Path(world)}
     code_only=v2_code_only_requested(roots,env)
     if code_only:
-        anchors={uid:v2_reader_anchor(old,path,Path(path)/"world.sqlite3") for uid,path in roots.items()}
-        require(len({a["scope"] for a in anchors.values()})==len(anchors),"shared V2 duplicate authority scope")
+        anchors={uid:world_reader_anchor(old,path,Path(path)/"world.sqlite3") for uid,path in roots.items()}
+        scopes=[a["scope"] for a in anchors.values() if not a.get("ordinary")]
+        require(len(set(scopes))==len(scopes),"shared V2 duplicate authority scope")
     else:
         for world_root in roots.values(): require_no_shared_reservation(Path(world_root)/"world.sqlite3")
     state(root,phase=INSTALLING,error=0)
@@ -708,8 +758,8 @@ def activate_locked(root,world,key,env,world_id="legacy",revision=0,roots=None):
         for uid,path in roots.items():
             backup=root/"trial-worlds"/(uid+".sqlite3")
             anchor=anchors[uid]
-            require(v2_reader_anchor(old,path,backup)==anchor and v2_reader_anchor(dest,path,backup)==anchor
-                    and v2_reader_anchor(old,path,Path(path)/"world.sqlite3")==anchor,"shared V2 frozen candidate mismatch")
+            require(world_reader_anchor(old,path,backup)==anchor and world_reader_anchor(dest,path,backup)==anchor
+                    and world_reader_anchor(old,path,Path(path)/"world.sqlite3")==anchor,"shared V2 frozen candidate mismatch")
     cognition_trial_preflight(root,dest,records,env)
     config_records=backup_trial_configs(root,config_paths)
     journal={"old":str(old),"new":str(dest),"oldBuild":old_state.get("current",0),"newBuild":m["build"],"worldExisted":records[world_id]["existed"],"worldId":world_id,"worldRevision":revision,"worldBackups":records,"configBackups":config_records,"configScope":config_scope}
