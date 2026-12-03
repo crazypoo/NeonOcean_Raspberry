@@ -12,6 +12,7 @@ from pathlib import Path
 from . import shared_world_fence as fence, shared_transfer_plan as planner
 from . import shared_transaction as tx, shared_identity as keys, shared_contract as wire
 from . import background_events, snapshot_delta, observe_growth
+from . import shared_migration_authority as authority
 from .world_store import validate, RETAIN
 from .neonpack import sync_dir
 
@@ -100,11 +101,14 @@ def stage(master,source,target,value,prepare,pins,key,repo,*,confirm,now=None):
                     verify(value,"prepared",row[8],pins)
                 elif row[8] is not None:
                     raise ValueError("official source prepared receipt conflict")
+                if authority.pending(master,value,key,prepare,pins) is not None:
+                    raise ValueError("shared migration authority already decided")
                 return {"role":role,"state":"staged","prepared":row[8],"quarantined":True}
             # Seal first. A crash before SQLite commit blocks startup.
             # Never create another stage if orphaned database evidence exists.
             if store.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(TABLE,)).fetchone() and store.db.execute("SELECT 1 FROM "+TABLE+" LIMIT 1").fetchone():
                 raise ValueError("official stage evidence without seal")
+            authority.claim(master,value,key,prepare,pins)
             seal_create(store.root,seal)
             store.db.execute("CREATE TABLE IF NOT EXISTS "+TABLE+"(id TEXT PRIMARY KEY,intent BLOB NOT NULL,manifest BLOB NOT NULL,after_body BLOB NOT NULL,prepare TEXT NOT NULL,phase TEXT NOT NULL,receipt TEXT,applied_head INTEGER,peer_receipt TEXT,prepared_receipt TEXT)")
             receipt=sign(value,"prepared",key,pins) if role=="target" else None
@@ -146,6 +150,7 @@ def apply(master,id,key,pins,peer_receipt,*,confirm):
             if row[4]==phase:
                 verify(value,phase,row[5],pins)
                 if row[7]!=peer_receipt: raise ValueError("official peer receipt conflict")
+                authority.decision(master,value,key,row[3],pins,phase,peer_receipt,create=False)
                 require_floor(store,row[6])
                 if not current or current["recovered"] or current["snapshotId"]!=row[6] or current["headSnapshotId"]!=row[6] or planner.hash_snapshot(current["data"])!=m[role+"After"]:
                     raise ValueError("official applied head mismatch")
@@ -155,6 +160,8 @@ def apply(master,id,key,pins,peer_receipt,*,confirm):
             if role=="target": verify(value,"prepared",row[8],pins)
             raw=validate(data);digest=hashlib.sha256(raw).hexdigest()
             if digest!=m[role+"After"]: raise ValueError("official payload hash")
+            # Persist the chosen outcome outside SQLite before the mutation.
+            authority.decision(master,value,key,row[3],pins,phase,peer_receipt,create=True)
             # Mirror the established stopped-world migration writer. Receipt,
             # snapshot, history floor and derived history are one transaction.
             stamp=time.time()
@@ -201,8 +208,11 @@ def inspect(master,id,key,pins,*,confirm):
         else: raise ValueError("official phase conflict")
         if not current or current["recovered"] or current["snapshotId"]!=expected or current["headSnapshotId"]!=expected or planner.hash_snapshot(current["data"])!=digest:
             raise ValueError("official audit head mismatch")
+        retained=authority.pending(master,value,key,row[3],pins)
+        if phase!="staged" and retained!=phase:
+            raise ValueError("shared migration authority missing or conflicting")
         return {"id":id,"role":role,"phase":phase,"head":expected,"prepared":row[8],
-                "receipt":row[5],"peerReceipt":row[7],"quarantined":True}
+                "receipt":row[5],"peerReceipt":row[7],"quarantined":True,"retainedDecision":retained}
     return fence.with_stopped_active(master,run)
 
 
@@ -226,6 +236,7 @@ def settle(master,id,key,pins,authority_root,*,confirm,imported=None,acknowledge
             raise ValueError("official settlement head mismatch")
         verify(value,phase,row[5],pins)
         verify(value,"prepared" if role=="source" else "exported",row[7],pins)
+        authority.decision(master,value,key,row[3],pins,phase,row[7],create=False)
         if role=="source":
             if acknowledgement is not None: raise ValueError("official source settlement arguments")
             body=settlement.statement(value,row[5],imported)
@@ -274,10 +285,12 @@ def abort(master,id,key,pins,*,confirm,source_abort=None):
             if row[4]==phase:
                 verify(value,phase,row[5],pins)
                 if row[7]!=source_abort: raise ValueError("official abort proof conflict")
+                authority.decision(master,value,key,row[3],pins,phase,source_abort,create=False)
                 receipt=row[5]
             else:
                 if row[5] is not None or row[7] is not None:
                     raise ValueError("official abort staged receipt conflict")
+                authority.decision(master,value,key,row[3],pins,phase,source_abort,create=True)
                 receipt=sign(value,phase,key,pins)
                 store.db.execute("UPDATE "+TABLE+" SET phase=?,receipt=?,peer_receipt=? WHERE id=?",
                                  (phase,receipt,source_abort,id))
