@@ -35,20 +35,20 @@ def verify(kind,envelope,owner,pins):
         raise ValueError("v2 capsule signature")
     return envelope["body"]
 
-def scope(owner,world_id):
-    if not wire.hex64(owner) or not isinstance(world_id,str) or not (world_id=="legacy" or UUID.fullmatch(world_id)):
+def scope(owner,world_id,path_digest):
+    if not wire.hex64(owner) or not wire.hex64(path_digest) or not isinstance(world_id,str) or not (world_id=="legacy" or UUID.fullmatch(world_id)):
         raise ValueError("v2 world identity")
-    return hash_value({"owner":owner,"world":world_id})
+    return hash_value({"owner":owner,"world":world_id,"pathDigest":path_digest})
 
-def offer(snapshot,repo,key,world_id,source,subject,id,now=None):
+def offer(snapshot,repo,key,world_scope,source,subject,id,now=None):
     owner=wire.identity(keys.public_key(key))
-    if not all(wire.hex64(v) for v in (source,id)) or source==owner or not isinstance(subject,str) or not UUID.fullmatch(subject):
+    if not all(wire.hex64(v) for v in (source,id,world_scope)) or source==owner or not isinstance(subject,str) or not UUID.fullmatch(subject):
         raise ValueError("v2 offer identity")
     sid,desc=runtime.project(snapshot,repo,now)
     data=snapshot["data"]
     if subject in data["life"]["lineage"]: raise ValueError("v2 destination identity")
     return signed("offer",{"version":2,"id":id,"source":source,"target":owner,
-        "targetScope":scope(owner,world_id),"subject":subject,"head":sid,
+        "targetScope":world_scope,"subject":subject,"head":sid,
         "headDigest":plan.hash_snapshot(data),"descriptor":desc},key)
 
 def read_offer(envelope,pins):
@@ -82,22 +82,22 @@ def recheck_receipt(before,after,moved,direction):
     b["sixPoolGate"]=g
     require_inventory(after)
 
-def debit(source,target,offered,key,pins,world_id,repo,now=None):
+def debit(source,target,offered,key,pins,world_scope,repo,now=None):
     """Return detached candidate and signed capsule; caller MUST commit
     both atomically before releasing the capsule to another owner."""
     o=read_offer(offered,pins);owner=wire.identity(keys.public_key(key))
-    if owner!=o["source"]: raise ValueError("v2 source owner")
+    if owner!=o["source"] or not wire.hex64(world_scope): raise ValueError("v2 source owner")
     if target["snapshotId"]!=o["head"] or plan.hash_snapshot(target["data"])!=o["headDigest"]:
         raise ValueError("v2 offered snapshot changed")
     sid,desc=runtime.project(source,repo,now)
     if desc!=o["descriptor"]: raise ValueError("v2 source descriptor")
     p=plan.plan(source,target,o["subject"],repo,source_owner=owner,target_owner=o["target"],
-        source_epoch=scope(owner,world_id),target_epoch=o["targetScope"],request_id=o["id"],now=now)
+        source_epoch=world_scope,target_epoch=o["targetScope"],request_id=o["id"],now=now)
     if not p["candidate"]: raise ValueError("v2 source eligibility: "+",".join(p["reasons"]))
     data=source["data"];uid=o["subject"]
     c=next(c for c in data["world"]["creatures"] if c["uuid"]==uid)
     moved=p["manifest"]["moved"]
-    body={"version":2,"offer":offered,"sourceScope":scope(owner,world_id),
+    body={"version":2,"offer":offered,"sourceScope":world_scope,
           "sourceHead":sid,"sourceDigest":plan.hash_snapshot(data),
           "creature":deepcopy(c),"lineage":deepcopy(data["life"]["lineage"][uid]),
           "visual":deepcopy(data["world"].get("visuals",{}).get(uid)),
@@ -126,10 +126,10 @@ def read_capsule(capsule,pins):
         raise ValueError("v2 escrow dependent resident")
     return body,o
 
-def credit(snapshot,capsule,key,pins,world_id,repo,now=None):
+def credit(snapshot,capsule,key,pins,world_scope,repo,now=None):
     body,o=read_capsule(capsule,pins)
     owner=wire.identity(keys.public_key(key))
-    if owner!=o["target"] or scope(owner,world_id)!=o["targetScope"]:
+    if owner!=o["target"] or world_scope!=o["targetScope"]:
         raise ValueError("v2 target scope")
     sid,desc=runtime.project(snapshot,repo,now)
     if desc!=o["descriptor"]: raise ValueError("v2 target descriptor changed")
