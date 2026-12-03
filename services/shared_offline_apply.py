@@ -109,6 +109,7 @@ def stage(master,source,target,value,prepare,pins,key,repo,*,confirm,now=None):
             if store.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(TABLE,)).fetchone() and store.db.execute("SELECT 1 FROM "+TABLE+" LIMIT 1").fetchone():
                 raise ValueError("official stage evidence without seal")
             authority.claim(master,value,key,prepare,pins)
+            authority.hold(store.root,seal,key,create=True)
             seal_create(store.root,seal)
             store.db.execute("CREATE TABLE IF NOT EXISTS "+TABLE+"(id TEXT PRIMARY KEY,intent BLOB NOT NULL,manifest BLOB NOT NULL,after_body BLOB NOT NULL,prepare TEXT NOT NULL,phase TEXT NOT NULL,receipt TEXT,applied_head INTEGER,peer_receipt TEXT,prepared_receipt TEXT)")
             receipt=sign(value,"prepared",key,pins) if role=="target" else None
@@ -131,6 +132,7 @@ def record(store,id,key,pins,scope):
               "role":role,"intentDigest":tx.digest(value)}
     if value["id"]!=id or value[role]!=owner or value[role+"Epoch"]!=fence.maintenance_epoch(scope,owner) or marker!=expected or seal!={**expected,"owner":owner,"after":m[role+"After"]} or hashlib.sha256(tx.canonical(m)).hexdigest()!=value["payloadDigest"] or planner.hash_snapshot(data)!=m[role+"After"]:
         raise ValueError("official stage evidence mismatch")
+    authority.hold(store.root,seal,key,create=False)
     return value,m,data,role,row
 
 def require_floor(store,head):
