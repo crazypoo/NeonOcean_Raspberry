@@ -759,3 +759,32 @@ class SharedV2StoreTests(unittest.TestCase):
         self.assertEqual(release.read(release_root/"software-state.json")["phase"],release.ROLLED_BACK)
         self.assertEqual(self.export(self.offer()),capsule)
 
+    def test_source_snapshot_bootstrap_selects_without_local_source_file(self):
+        import ipaddress
+        import threading
+        import time
+        from services import shared_v2_link as link, shared_tls as tls
+        from deployment.shared_v2_delivery import resolve_selected_bundle
+        stamp=time.time()
+        self.save(self.src,lambda d:None,stamp)
+        self.save(self.dst,lambda d:None,stamp)
+        certs=[tls.certificate(self.root/x)[3].read_text() for x in ("a","b")]
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        source=link.SnapshotEndpoint(self.src,self.root/"a",tls.Trust([certs[1]]),net,lambda:True)
+        with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+            listener=link.Listener(source,"127.0.0.1",0)
+            worker=threading.Thread(target=listener.serve,daemon=True);worker.start()
+            def fetch():
+                return link.fetch_source_snapshot(self.root/"b",tls.Trust([certs[0]]),net,"127.0.0.1",listener.port)
+            try:
+                before=self.read(self.src)
+                self.assertEqual(fetch(),before)
+                cfg={"selectedBundlePath":str(self.root/"network-selected.json")}
+                selected=resolve_selected_bundle(self.dst,cfg,self.bk,self.pins,REPO,self.confirm,lambda:True,source_fetch=fetch)
+                self.assertEqual(selected["offer"]["body"]["subject"],UID)
+                self.assertEqual(self.read(self.src),before)
+                source.policy_guard=lambda:False
+                with self.assertRaises((OSError,EOFError,ValueError)): fetch()
+                # Persisted offers remain recoverable without refreshing snapshots.
+                self.assertEqual(resolve_selected_bundle(self.dst,cfg,self.bk,self.pins,REPO,self.confirm,lambda:True,source_fetch=fetch),selected)
+            finally: listener.close();worker.join(7)
