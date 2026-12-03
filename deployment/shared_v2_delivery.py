@@ -1,0 +1,64 @@
+"""One explicitly provisioned V2 offer, automatic TLS delivery to idle frame.
+
+Supervisor-owned subprocess. No phone IPC or write-enabled peer protocol.
+No discovery of new offers, auto export, or production default.
+"""
+import argparse
+import ipaddress
+import os
+import signal
+import sqlite3
+import threading
+import time
+from pathlib import Path
+from services import shared_v2_frame as frame, shared_v2_link as link
+from services import shared_v2_store as v2, shared_settlement as settlement, shared_tls as tls
+from services.worlds import Worlds
+
+def config(path):
+    cfg=settlement.private_read(path)
+    if not isinstance(cfg,dict) or set(cfg)!={"version","offer","network","address","port","peerAddress","peerPort"} or type(cfg["version"]) is not int or cfg["version"]!=2:
+        raise ValueError("v2 delivery config")
+    net=ipaddress.IPv4Network(cfg["network"],strict=True)
+    for k in ("address","peerAddress"): link.peer.private_endpoint(cfg[k],net)
+    for k in ("port","peerPort"):
+        if type(cfg[k]) is not int or not 1<=cfg[k]<=65535: raise ValueError("v2 delivery port")
+    if (cfg["address"],cfg["port"])==(cfg["peerAddress"],cfg["peerPort"]): raise ValueError("v2 self endpoint")
+    return cfg,net
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("--master",type=Path,required=True)
+    p.add_argument("--world",type=Path,required=True)
+    p.add_argument("--runtime",type=Path,required=True)
+    p.add_argument("--frame-config",type=Path,required=True)
+    p.add_argument("--delivery-config",type=Path,required=True)
+    a=p.parse_args()
+    key,pins=frame.context(a.world,a.runtime,a.frame_config)
+    fc=settlement.private_read(a.frame_config)
+    cfg,net=config(a.delivery_config)
+    worlds=Worlds(a.master)
+    if worlds.world_root(worlds.context()["worldId"]).resolve()!=a.world.resolve(): raise ValueError("v2 delivery active world")
+    e=link.Endpoint(a.master,fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),cfg["offer"],net,Path(__file__).resolve().parents[1],confirmation=fc["confirmation"])
+    if e.key!=key or e.pins!=pins: raise ValueError("v2 delivery frame owner binding")
+    stop=threading.Event()
+    signal.signal(signal.SIGTERM,lambda *_:stop.set())
+    signal.signal(signal.SIGINT,lambda *_:stop.set())
+    server=None;worker=None
+    try:
+        while not stop.is_set():
+            if config(a.delivery_config)[0]!=cfg or settlement.private_read(a.frame_config)!=fc or worlds.world_root(worlds.context()["worldId"]).resolve()!=a.world.resolve() or worlds.transitioning(): return
+            if server is None or not worker.is_alive():
+                if server is not None: server.close();worker.join(7)
+                server=None
+                try:
+                    server=link.Listener(e,cfg["address"],cfg["port"])
+                    worker=threading.Thread(target=server.serve,daemon=True);worker.start()
+                except OSError: pass
+            try: e.tick(cfg["peerAddress"],cfg["peerPort"],frame_runtime=a.runtime)
+            except (OSError,EOFError,ValueError,sqlite3.Error): pass
+            stop.wait(2)
+    finally:
+        if server is not None: server.close();worker.join(7)
+
+if __name__=="__main__": main()
