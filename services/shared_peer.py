@@ -72,6 +72,16 @@ class Server:
                 self.sockets.discard(raw);self.sockets.add(secured)
             if self.stop.is_set(): return
             secured.do_handshake()
+            # TLS has already verified certificate possession and the CA pin.
+            # Drop reverse-direction and already-connected peers before
+            # spending single-use application challenge/rate-limit capacity.
+            identified,_=self.trust.identify(secured.getpeercert(binary_form=True))
+            if identified==self.identity[1] or (self.ordered and identified>=self.identity[1]):
+                raise ValueError("shared connection direction")
+            with self.lock:
+                self.sessions.expire()
+                if self.stop.is_set() or identified in self.sessions.rows:
+                    return
             proof=tls.handshake(secured,self.identity,self.trust,self.gate,initiator=False,enabled=True,local_offer=w.offer(self.projection_enabled,delta=True))
             peer=proof["peer"];limit=proof["agreed"]["maxFrameBytes"];lease=proof["agreed"]["leaseSeconds"]
             if self.ordered and peer>=self.identity[1]: raise ValueError("shared connection direction")
