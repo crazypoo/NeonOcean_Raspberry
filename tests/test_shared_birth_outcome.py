@@ -98,3 +98,38 @@ class SharedBirthOutcomeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 outcome.advance_and_export("master","request","key",{},"repo","godot",confirm=None)
             advance.assert_not_called()
+
+
+    def test_terminal_exchange_resume_and_replay(self):
+        from unittest.mock import patch
+        from services import shared_birth_release as release
+        args=("master","request","key",{})
+        confirm=outcome.offline.CONFIRM
+        terminal={"signed":"outcome"};ack={"signed":"ack"}
+        body={"kind":release.KIND,"plan":{"request":"request"},"role":"father",
+              "localPublic":"ab","outcome":terminal,"ack":ack,"head":3,"digest":"digest"}
+        with patch.object(release.keys,"public_key",return_value=bytes.fromhex("ab")), \
+             patch.object(release.fence,"with_stopped_active",return_value=None) as existing, \
+             patch.object(outcome,"accept",return_value={"settled":True,"outcome":terminal,"ack":ack}) as accept, \
+             patch.object(outcome,"export") as export, \
+             patch.object(release,"issue",return_value=body) as issue:
+            result=release.settle_and_release(*args,terminal,role="father",confirm=confirm)
+            self.assertEqual(result["ack"],ack)
+            self.assertTrue(result["resumeAllowed"])
+            self.assertFalse(result["ecologyWrites"])
+            accept.assert_called_once_with(*args,terminal,confirm=confirm)
+            issue.assert_called_once_with(*args,confirm=confirm)
+            export.assert_not_called()
+            existing.return_value=body
+            self.assertEqual(result,release.settle_and_release(*args,terminal,role="father",confirm=confirm))
+            accept.assert_called_once()
+            existing.return_value=None
+            body["role"]="mother"
+            export.return_value={"settled":True,"outcome":terminal,"ack":ack}
+            result=release.settle_and_release(*args,terminal,role="mother",confirm=confirm,ack=ack)
+            export.assert_called_once_with(*args,confirm=confirm,ack=ack,expected_terminal=terminal)
+            self.assertEqual(result["role"],"mother")
+            with self.assertRaises(ValueError):
+                release.settle_and_release(*args,terminal,role="mother",confirm=confirm)
+            with self.assertRaises(ValueError):
+                release.settle_and_release(*args,terminal,role="father",confirm=confirm,ack=ack)
