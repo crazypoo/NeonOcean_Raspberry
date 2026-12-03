@@ -52,10 +52,17 @@ class Auto:
         for worker in [self.listener,*self.outbound.values()]:
             if worker is not None: worker.join(timeout=max(0,deadline-time.monotonic()))
         self.listener=None;self.outbound={};self.next_scan=0
+    def policy_matches(self,expected):
+        try:
+            current,_,_=read_policy(self.policy)
+            return current["enabled"] and current==expected
+        except (OSError,ValueError,TypeError,KeyError,RecursionError):
+            return False
     def open(self,policy,address,net,committed):
         trust=tls.Trust(policy["certificates"])
         self.context,self.identity=tls.context(self.root,trust,False)
-        self.server=peer.Server(self.root,trust,address,net,committed["descriptor"],policy["port"],ordered=True,projection_enabled=True)
+        self.server=peer.Server(self.root,trust,address,net,committed["descriptor"],policy["port"],ordered=True,projection_enabled=True,
+                                policy_guard=lambda:self.policy_matches(policy))
         self.server.update_projection(committed["snapshotId"],committed["projectionRows"])
         server=self.server
         self.listener=threading.Thread(target=server.serve,kwargs={"advertise":True},daemon=True)
@@ -74,7 +81,9 @@ class Auto:
             with server.lock:
                 server.sockets.discard(raw);server.sockets.add(secured)
                 if server.stop.is_set(): return
+            server.require_policy()
             secured.do_handshake()
+            server.require_policy()
             remote_id,_=server.trust.identify(secured.getpeercert(binary_form=True))
             if identity[1]>=remote_id: return
             with server.lock:
@@ -88,6 +97,7 @@ class Auto:
                 raise ValueError("shared ready")
             with server.lock:
                 if server.stop.is_set(): return
+                server.require_policy()
                 local_token=server.sessions.admit(proof,server.descriptor,other)
             seq=0;last_sent=None
             while not server.stop.is_set():
@@ -97,9 +107,11 @@ class Auto:
                 if extended:
                     with server.lock: full=server.frame_for(proof["agreed"])
                     msg["projection"]=projection.encode(full,last_sent,proof["agreed"])
+                server.require_policy()
                 tls.send(secured,msg,limit)
                 if extended: last_sent=full
                 ack=tls.receive(secured,limit)
+                server.require_policy()
                 if set(ack)!=({"kind","sequence","projection"} if extended else {"kind","sequence"}) or ack["kind"]!="ack" or type(ack["sequence"]) is not int or ack["sequence"]!=seq: raise ValueError("shared ack")
                 with server.lock:
                     if not server.sessions.heartbeat(remote_id,local_token,seq): return
@@ -118,7 +130,12 @@ class Auto:
             cfg,address,net=read_policy(self.policy)
             if not cfg["enabled"]:
                 self.close();return
+            # Revoke old trust before any potentially slow world-store read.
+            if self.server is not None and (self.fence is None or cfg!=self.fence[0]):
+                self.close()
             committed=runtime.active(self.master,self.repo)
+            if not self.policy_matches(cfg):
+                self.close();return
             # Snapshot ID changes on every save; only scope and descriptor
             # changes invalidate the session, not normal simulation progress.
             fence=(cfg,committed["scope"],committed["descriptor"])
