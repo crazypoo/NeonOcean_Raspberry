@@ -148,3 +148,27 @@ def accept(master,request,key,pins,outcome,*,confirm):
             ack=cap.signed(ACK,statement(plan,outcome),key)
             return record(store,path,plan,role,outcome,ack,pins)
     return fence.with_stopped_active(master,run)
+
+
+def advance_and_export(master,request,key,pins,repo,godot_bin,*,max_steps=8,ticks=300,confirm):
+    """Drive a bounded maternal gestation batch and publish its terminal outcome.
+
+    Restarting after a completed native checkpoint or an interrupted outcome
+    publication reuses the existing signed evidence. A nonterminal batch
+    never creates an outcome, clears quarantine, or authorizes a world resume.
+    Paternal acknowledgement and active-store release remain separate.
+    """
+    offline.require_confirmation(confirm)
+    receipt=progress.advance_batch(master,request,key,pins,repo,godot_bin,
+        max_steps=max_steps,ticks=ticks,confirm=confirm)
+    state=receipt["body"]["state"]
+    if state in ("born","lost"):
+        terminal=export(master,request,key,pins,confirm=confirm)
+        if terminal["outcome"]["body"]["progress"]!=receipt:
+            raise ValueError("shared birth outcome batch checkpoint changed")
+        return {"state":state,"progress":receipt,**terminal}
+    if state not in ("gestating","mature"):
+        raise ValueError("shared birth outcome batch state")
+    return {"state":state,"progress":receipt,"outcome":None,"ack":None,
+            "settled":False,"remoteReference":None,"resumeAllowed":False,
+            "ecologyWrites":False}
