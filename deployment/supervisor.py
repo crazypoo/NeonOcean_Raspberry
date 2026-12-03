@@ -195,7 +195,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                             and released is not None and released.get("kind")=="resident_escrow_v2"
                             and shared_allowed(worlds.root if worlds is not None else world)
                             and (v2_delivery is None or v2_delivery.poll() is not None)):
-                        allowed_keys={"PATH","HOME","USER","LOGNAME","LANG","LC_ALL","TZ","NEONOCEAN_RUNTIME_DIR","NEONOCEAN_WORLD_MASTER","NEONOCEAN_SHARED_V2_FRAME","NEONOCEAN_SHARED_V2_FRAME_CONFIG","NEONOCEAN_SHARED_POLICY","NEONOCEAN_MANAGED_RELEASE","NEONOCEAN_RELEASE_ROOT","NEONOCEAN_SHARED_STABLE_RUNTIME"}
+                        allowed_keys={"PATH","HOME","USER","LOGNAME","LANG","LC_ALL","TZ","NEONOCEAN_RUNTIME_DIR","NEONOCEAN_WORLD_MASTER","NEONOCEAN_SHARED_V2_FRAME","NEONOCEAN_SHARED_V2_FRAME_CONFIG","NEONOCEAN_SHARED_RESOURCE_FRAME","NEONOCEAN_SHARED_POLICY","NEONOCEAN_MANAGED_RELEASE","NEONOCEAN_RELEASE_ROOT","NEONOCEAN_SHARED_STABLE_RUNTIME"}
                         child_env={k:v for k,v in env.items() if k in allowed_keys or k.startswith("LC_")}
                         try:
                             v2_delivery=subprocess.Popen([env.get("NEONOCEAN_PYTHON","python3"),"-m","deployment.shared_v2_delivery",
