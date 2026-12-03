@@ -1,0 +1,170 @@
+"""Typed resource escrow protocol for owner-local frame candidates.
+
+Only a target-signed invitation and a committed donor debit can authorize
+credit. Signatures are evidence, not a transport or a world writer.
+The journal must publish a proof only after its snapshot commit.
+"""
+import math
+import time
+from . import shared_v2_capsule as cap, shared_contract as wire, shared_identity as keys
+from . import shared_stock_plan as stock, shared_detritus_plan as organic, shared_boundary_flux as flux
+from . import shared_runtime as runtime
+from .shared_transfer_plan import hash_snapshot, close
+from .shared_transaction import MAX_REV
+
+DOMAIN="resource-v2-"
+KINDS=("stock","organic","mineral")
+OFFER_SECONDS=120
+
+
+def owner(key):
+    return wire.identity(keys.public_key(key))
+
+
+def payload(kind,rows,source_index):
+    if type(source_index) is not int or source_index not in (0,1) or not isinstance(rows,list):
+        raise ValueError("resource v2 payload direction")
+    if kind=="stock":
+        if not 1<=len(rows)<=stock.MAX_REQUESTS: raise ValueError("resource v2 stock budget")
+        result=sorted((stock.request(r) for r in rows),key=lambda r:r["id"])
+        if len({r["id"] for r in result})!=len(result): raise ValueError("resource v2 duplicate stock")
+        mass=math.fsum(r["amount"] for r in result)
+    elif kind=="organic":
+        if not 1<=len(rows)<=16: raise ValueError("resource v2 particle budget")
+        result=[]
+        for r in rows:
+            if not isinstance(r,dict) or set(r)!={"index","kind","amount","before","arrival"}:
+                raise ValueError("resource v2 particle fields")
+            expected=organic.particle(r["before"],r["index"],source_index)
+            if r!=expected: raise ValueError("resource v2 particle binding")
+            result.append(expected)
+        result.sort(key=lambda r:r["index"])
+        if len({r["index"] for r in result})!=len(result): raise ValueError("resource v2 duplicate particle")
+        mass=math.fsum(r["amount"] for r in result)
+    elif kind=="mineral":
+        if not 1<=len(rows)<=8: raise ValueError("resource v2 mineral budget")
+        result=[];seen=set()
+        for r in rows:
+            if not isinstance(r,dict) or set(r)!={"id","minDepth","maxDepth","amount"}:
+                raise ValueError("resource v2 mineral fields")
+            ident=r["id"]
+            top=flux.number(r["minDepth"],0,12000);bottom=flux.number(r["maxDepth"],0,12000)
+            amount=flux.number(r["amount"],0,100*flux.MAX_FRACTION)
+            if not isinstance(ident,str) or not 1<=len(ident)<=64 or ident in seen or bottom<=top or (result and top!=result[-1]["maxDepth"]):
+                raise ValueError("resource v2 band geometry")
+            seen.add(ident);result.append({"id":ident,"minDepth":top,"maxDepth":bottom,"amount":amount})
+        if math.fsum(r["amount"] for r in result)>100*flux.MAX_FRACTION+1e-10:
+            raise ValueError("resource v2 mineral fraction")
+        mass=math.fsum(r["amount"] for r in result)/stock.SCALE
+    else: raise ValueError("resource v2 kind")
+    if not math.isfinite(mass) or mass<=0: raise ValueError("resource v2 empty transfer")
+    return result,mass
+
+
+def read_offer(proof,pins):
+    b=proof["body"]
+    fields={"version","id","kind","source","target","sourceScope","targetScope","sourceIndex","rows","mass","descriptor","targetActivation","issuedAt","expiresAt"}
+    if not isinstance(b,dict) or set(b)!=fields or type(b["version"]) is not int or b["version"]!=2:
+        raise ValueError("resource v2 offer fields")
+    if not all(wire.hex64(b[k]) for k in ("id","source","target","sourceScope","targetScope")) or b["source"]==b["target"]:
+        raise ValueError("resource v2 offer identity")
+    rows,mass=payload(b["kind"],b["rows"],b["sourceIndex"])
+    if rows!=b["rows"] or type(b["mass"]) not in (float,int) or mass!=b["mass"]:
+        raise ValueError("resource v2 offer payload")
+    from .shared_session import descriptor
+    if descriptor(b["descriptor"])!=b["descriptor"] or b["descriptor"]["mode"]!="natural":
+        raise ValueError("resource v2 descriptor")
+    cap.validate_activation(b["targetActivation"])
+    if any(type(b[k]) not in (int,float) or not math.isfinite(b[k]) or b[k]<0 for k in ("issuedAt","expiresAt")) or b["expiresAt"]!=b["issuedAt"]+OFFER_SECONDS:
+        raise ValueError("resource v2 offer clock")
+    return cap.verify(DOMAIN+"offer",proof,b["target"],pins)
+
+
+def candidate(data,b,direction):
+    if b["kind"]=="stock":
+        result=stock.local_candidate(data,b["rows"],direction=direction)
+    elif b["kind"]=="organic":
+        result=organic.local_candidate(data,b["rows"],source_index=b["sourceIndex"],direction=direction)
+    elif b["kind"]=="mineral":
+        result=flux.local_candidate(data,b["rows"],source_index=b["sourceIndex"],direction=direction)
+    else: raise ValueError("resource v2 candidate kind")
+    if not close(result["mass"],b["mass"]): raise ValueError("resource v2 candidate mass")
+    return result["data"]
+
+
+def offer(snapshot,repo,key,pins,*,source,source_scope,target_scope,activation,id,kind,rows,source_index,now=None):
+    stamp=time.time() if now is None else now
+    _,desc=runtime.project(snapshot,repo,stamp)
+    normalized,mass=payload(kind,rows,source_index)
+    b={"version":2,"id":id,"kind":kind,"source":source,"target":owner(key),
+       "sourceScope":source_scope,"targetScope":target_scope,"targetActivation":activation,
+       "sourceIndex":source_index,"rows":normalized,"mass":mass,"descriptor":desc,
+       "issuedAt":stamp,"expiresAt":stamp+OFFER_SECONDS}
+    result=cap.signed(DOMAIN+"offer",b,key)
+    read_offer(result,pins)
+    candidate(snapshot["data"],b,"credit")
+    return result
+
+
+def current(snapshot,repo,b,now):
+    sid,desc=runtime.project(snapshot,repo,now)
+    if desc!=b["descriptor"]: raise ValueError("resource v2 incompatible current descriptor")
+    return sid
+
+
+def transition(snapshot,after):
+    return {"head":snapshot["snapshotId"],"before":hash_snapshot(snapshot["data"]),"after":hash_snapshot(after)}
+
+
+def check_transition(value):
+    if (not isinstance(value,dict) or set(value)!={"head","before","after"}
+            or type(value["head"]) is not int or not 1<=value["head"]<=MAX_REV
+            or not all(wire.hex64(value[k]) for k in ("before","after")) or value["before"]==value["after"]):
+        raise ValueError("resource v2 transition")
+    return value
+
+
+def debit(snapshot,repo,key,pins,offered,scope,*,now=None):
+    stamp=time.time() if now is None else now
+    b=read_offer(offered,pins)
+    if owner(key)!=b["source"] or scope!=b["sourceScope"] or not b["issuedAt"]-cap.CLOCK_SKEW<=stamp<b["expiresAt"]:
+        raise ValueError("resource v2 debit admission")
+    current(snapshot,repo,b,stamp)
+    after=candidate(snapshot["data"],b,"debit")
+    proof=cap.signed(DOMAIN+"debit",{"version":2,"offer":offered,"transition":transition(snapshot,after)},key)
+    read_debit(proof,pins)
+    return after,proof
+
+
+def read_debit(proof,pins):
+    p=proof["body"]
+    if not isinstance(p,dict) or set(p)!={"version","offer","transition"} or type(p["version"]) is not int or p["version"]!=2:
+        raise ValueError("resource v2 debit fields")
+    b=read_offer(p["offer"],pins)
+    check_transition(p["transition"])
+    cap.verify(DOMAIN+"debit",proof,b["source"],pins)
+    return p,b
+
+
+def credit(snapshot,repo,key,pins,debited,scope,*,activation,now=None):
+    stamp=time.time() if now is None else now
+    _,b=read_debit(debited,pins)
+    if owner(key)!=b["target"] or scope!=b["targetScope"] or activation!=b["targetActivation"]:
+        raise ValueError("resource v2 credit admission")
+    current(snapshot,repo,b,stamp)
+    after=candidate(snapshot["data"],b,"credit")
+    receipt=cap.signed(DOMAIN+"credit",{"version":2,"id":b["id"],"debitDigest":cap.hash_value(debited),
+        "transition":transition(snapshot,after)},key)
+    read_credit(debited,receipt,pins)
+    return after,receipt
+
+
+def read_credit(debited,receipt,pins):
+    _,b=read_debit(debited,pins)
+    p=cap.verify(DOMAIN+"credit",receipt,b["target"],pins)
+    if (not isinstance(p,dict) or set(p)!={"version","id","debitDigest","transition"}
+            or type(p["version"]) is not int or p["version"]!=2 or p["id"]!=b["id"]
+            or p["debitDigest"]!=cap.hash_value(debited)):
+        raise ValueError("resource v2 credit binding")
+    check_transition(p["transition"])
+    return p
