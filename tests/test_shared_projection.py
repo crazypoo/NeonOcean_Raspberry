@@ -82,3 +82,58 @@ class SharedProjectionTests(unittest.TestCase):
         self.assertEqual(len(expired["topology"]["regions"]),1)
         sessions.remove(REMOTE,token)
         self.assertEqual(sessions.status()["members"],0)
+
+
+    def test_delta_negotiation_and_reconstruction(self):
+        extended=wire.offer(True,delta=True)
+        agreed=wire.negotiate(extended,extended)
+        self.assertIn(wire.DELTA_CAP,agreed["capabilities"])
+        self.assertEqual(wire.negotiate(extended,wire.offer(True)),wire.offer(True))
+        self.assertEqual(wire.negotiate(extended,wire.offer()),wire.offer())
+        self.assertNotIn(wire.DELTA_CAP,wire.negotiate(extended,dict(extended,maxFrameBytes=512))["capabilities"])
+        self.assertEqual(wire.negotiate(extended,dict(extended,capabilities=["observe_v1",wire.DELTA_CAP]))["capabilities"],["observe_v1"])
+        full=frame()
+        full["rows"]=[{"uuid":f"{i:08x}-1234-4234-8234-123456789abc","species":"orca","position":[100.,200.]} for i in range(8)]
+        row={"agreed":agreed,"deadline":20}
+        self.assertEqual(projection.encode(full,None,agreed),full)
+        projection.accept(row,full,REMOTE,0)
+        next_frame=copy.deepcopy(full)
+        next_frame["revision"]=5
+        next_frame["rows"].pop(0)
+        next_frame["rows"][0]["position"]=[111.,222.]
+        delta=projection.encode(next_frame,full,agreed)
+        self.assertEqual(delta["baseRevision"],4)
+        self.assertEqual(len(delta["upsert"]),1)
+        self.assertEqual(len(delta["removed"]),1)
+        self.assertLess(len(json.dumps(delta)),len(json.dumps(next_frame)))
+        self.assertEqual(projection.accept(row,delta,REMOTE,1),next_frame)
+        self.assertEqual(projection.encode(next_frame,full,wire.offer(True)),next_frame)
+        unchanged=projection.encode(next_frame,next_frame,agreed)
+        self.assertEqual(unchanged["baseRevision"],5)
+        self.assertEqual(projection.accept(row,unchanged,REMOTE,2),next_frame)
+        self.assertEqual(row["projectionDeadline"],7)
+
+    def test_delta_rejects_missing_base_replay_and_partial_mutation(self):
+        agreed=wire.offer(True,delta=True)
+        full=frame()
+        row={"agreed":agreed,"deadline":20}
+        delta={"owner":REMOTE,"activation":ACTIVATION,"capacity":100,"revision":5,
+               "baseRevision":4,"removed":[],"upsert":[]}
+        with self.assertRaises(ValueError): projection.accept(row,delta,REMOTE,0)
+        projection.accept(row,full,REMOTE,0)
+        original=copy.deepcopy(row)
+        bad=[dict(delta,baseRevision=3),dict(delta,revision=3),dict(delta,activation="e"*64),
+             dict(delta,removed=[UID,UID]),dict(delta,removed=["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"]),
+             dict(delta,removed=[UID],upsert=[dict(full["rows"][0],position=[1,2])]),
+             dict(delta,upsert=[dict(full["rows"][0],position=[float("nan"),0])]),
+             dict(delta,revision=4,removed=[UID]),dict(delta,extra=True)]
+        for value in bad:
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError): projection.accept(row,value,REMOTE,1)
+                self.assertEqual(row,original)
+        legacy={"agreed":wire.offer(True),"deadline":20,"projection":full}
+        with self.assertRaises(ValueError): projection.accept(legacy,delta,REMOTE,1)
+        projection.accept(row,delta,REMOTE,1)
+        with self.assertRaises(ValueError): projection.accept(row,delta,REMOTE,2)
+        self.assertEqual(row["projection"]["revision"],5)
+        self.assertEqual(row["projectionDeadline"],6)
