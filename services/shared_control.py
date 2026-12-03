@@ -28,10 +28,11 @@ def managed_runtime_allowed(env):
 
 def configure_runtime(env,authority):
     """Defaults never create enrollment, certificates or sharing policy."""
-    if not authority or authority.get("kind")!="resident_escrow_v2" or not managed_runtime_allowed(env):
-        return
+    if not managed_runtime_allowed(env): return
     if env.get("NEONOCEAN_SHARED_POLICY"):
         env.setdefault("NEONOCEAN_SHARED_OBSERVATION","1")
+    if not authority or authority.get("kind")!="resident_escrow_v2": return
+    if env.get("NEONOCEAN_SHARED_POLICY"):
         env.setdefault("NEONOCEAN_SHARED_V2_OBSERVATION","1")
     if env.get("NEONOCEAN_SHARED_V2_FRAME_CONFIG") and (env.get("NEONOCEAN_SHARED_POLICY") or not env.get("NEONOCEAN_RELEASE_ROOT")):
         env.setdefault("NEONOCEAN_SHARED_V2_FRAME","1")
@@ -68,25 +69,35 @@ def allowed(master):
 from contextlib import contextmanager
 
 @contextmanager
-def transaction_admission(master):
-    """Serialize a bounded local commit against an owner pause.
+def transaction_admission(master,policy_path=None):
+    """Serialize a local commit against owner pause and trust-policy edits.
 
-    Busy/corrupt control state fails closed before any world mutation.
-    The lock is never held during a network operation or candidate planning.
+    Busy/corrupt state fails closed before any world mutation. Neither lock
+    is held during network IO or detached candidate planning.
     """
-    fd=None
+    fd=policy_fd=None
     admitted=False
+    def valid_lock(handle):
+        st=os.fstat(handle)
+        return stat.S_ISREG(st.st_mode) and st.st_uid==os.getuid() and not st.st_mode&0o077 and st.st_nlink==1
     try:
         fd=os.open(Path(master)/".shared-control.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW|os.O_NONBLOCK,0o600)
-        st=os.fstat(fd)
-        if stat.S_ISREG(st.st_mode) and st.st_uid==os.getuid() and not st.st_mode&0o077 and st.st_nlink==1:
+        if valid_lock(fd):
             fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
-            admitted=allowed(master)
+            if policy_path:
+                # Same file as the supported trust-policy CAS editor.
+                policy_fd=os.open(Path(policy_path).parent/".shared-trust-edit.lock",
+                    os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW|os.O_NONBLOCK,0o600)
+                if valid_lock(policy_fd):
+                    fcntl.flock(policy_fd,fcntl.LOCK_SH|fcntl.LOCK_NB)
+                    admitted=allowed(master)
+            else: admitted=allowed(master)
     except OSError:
         pass
     try:
         yield admitted
     finally:
+        if policy_fd is not None: os.close(policy_fd)
         if fd is not None: os.close(fd)
 
 def command(master,cmd,scope,owner,env):
