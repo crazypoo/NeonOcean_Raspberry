@@ -132,17 +132,25 @@ def control_context(root):
 EXPORT_LEASE="v2-export-lease.json"
 EXPORT_LEASE_SECONDS=6
 
-def publish_export_lease(runtime,offer,scope,revision):
+def publish_export_lease(runtime,offer,scope,revision,*,proof=None,pins=None):
     # Local owner worker only, after a successful mutually authenticated pull.
     value={"version":2,"offerDigest":cap.hash_value(offer),"scope":scope,
            "controlRevision":revision,"observed":time.monotonic()}
+    if proof is not None:
+        cap.verify_admission(proof,offer,pins)
+        value["proof"]=proof
+    elif "targetActivation" in offer["body"]: raise ValueError("v2 signed admission proof required")
     atomic_private(runtime/EXPORT_LEASE,tx.canonical(value))
 
-def export_lease_valid(runtime,offer,scope,revision):
+def export_lease_valid(runtime,offer,scope,revision,pins=None):
     try:
-        value=read_private(runtime/EXPORT_LEASE,2048)
+        value=read_private(runtime/EXPORT_LEASE,4096)
         stamp=value["observed"]
-        return (set(value)=={"version","offerDigest","scope","controlRevision","observed"}
+        fields={"version","offerDigest","scope","controlRevision","observed"}
+        if "proof" in value:
+            cap.verify_admission(value["proof"],offer,pins)
+        elif "targetActivation" in offer["body"]: return False
+        return (set(value) in (fields,fields|{"proof"})
                 and type(value["version"]) is int and value["version"]==2
                 and value["offerDigest"]==cap.hash_value(offer) and value["scope"]==scope
                 and type(value["controlRevision"]) is int and value["controlRevision"]==revision
@@ -151,9 +159,9 @@ def export_lease_valid(runtime,offer,scope,revision):
     except (ValueError,OSError,TypeError,KeyError,AttributeError,RecursionError):
         return False
 
-def managed_export_allowed(runtime,event,scope,revision):
+def managed_export_allowed(runtime,event,scope,revision,pins):
     if not os.environ.get("NEONOCEAN_RELEASE_ROOT") or event["kind"]!="export": return True
-    return export_lease_valid(runtime,event["capsule"]["body"]["offer"],scope,revision)
+    return export_lease_valid(runtime,event["capsule"]["body"]["offer"],scope,revision,pins)
 
 def plan(root,runtime,config,base,repo,now=None):
     key,pins=context(root,runtime,config)
@@ -166,7 +174,7 @@ def plan(root,runtime,config,base,repo,now=None):
     try:
         store.db.execute("BEGIN")
         data,event=prepare(store,request,key,pins,repo,base,stamp)
-        if data is not None and not managed_export_allowed(runtime,event,scope,control["revision"]):
+        if data is not None and not managed_export_allowed(runtime,event,scope,control["revision"],pins):
             raise ValueError("v2 fresh peer lease required")
     finally: store.close()
     # The uncommitted signature remains in this private local candidate.
@@ -212,7 +220,7 @@ def commit(root,runtime,config,base,repo):
                     return reject_before_commit(runtime,base,"world activation changed","precommit_paused")
                 if scope!=value["scope"] or control["revision"]!=value["controlRevision"]:
                     return reject_before_commit(runtime,base,"stale activation or owner control revision","precommit_paused")
-                if not managed_export_allowed(runtime,event,scope,control["revision"]):
+                if not managed_export_allowed(runtime,event,scope,control["revision"],pins):
                     return reject_before_commit(runtime,base,"peer lease expired","precommit_paused")
                 if event["kind"]=="export" and time.time()>=event["capsule"]["body"]["offer"]["body"]["expiresAt"]:
                     return reject_before_commit(runtime,base,"v2 frame offer expired before commit")
