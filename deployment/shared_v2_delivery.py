@@ -89,6 +89,8 @@ def main():
                 state=e.state()
                 if e.role=="source" and state["phase"]=="waiting":
                     control=shared_control.read(a.master)
+                    if os.environ.get("NEONOCEAN_RELEASE_ROOT") and "targetActivation" not in e.offer:
+                        raise ValueError("v2 managed offer must bind target activation")
                     proof=e.probe_admission(cfg["peerAddress"],cfg["peerPort"])
                     if not e.policy_guard() or worlds.context()!=e.scope or shared_control.read(a.master)!=control:
                         raise ValueError("v2 lease scope changed")
