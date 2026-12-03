@@ -33,7 +33,7 @@ def stock_summary(endpoint,nonce):
         stamp=time.time()
         _,desc=shared_runtime.project(snapshot,endpoint.repo,stamp)
         stock.reconcile(snapshot["data"])
-        count,pending=v2.resource_capacity(v2.events(store.db,verify_resources=False))
+        count,pending=v2.resource_capacity(v2.events(store.db,verify_resources=False),store.db)
         # Do not induce a target to publish an invitation if the donor
         # cannot retain both its debit and eventual terminal event.
         if count+pending+2>v2.MAX_RESOURCE_EVENTS or pending>=v2.MAX_RESOURCE_PENDING:
@@ -134,7 +134,7 @@ class Endpoint:
                 activation=v2.target_activation(self.master,self.scope)
                 now=time.time()
                 snapshot=store.load()
-                count,pending=v2.resource_capacity(v2.events(store.db,verify_resources=False))
+                count,pending=v2.resource_capacity(v2.events(store.db,verify_resources=False),store.db)
                 if count+pending>=v2.MAX_RESOURCE_EVENTS:
                     raise ValueError("resource target history capacity")
                 resource.current(snapshot,self.repo,self.offer,now)
