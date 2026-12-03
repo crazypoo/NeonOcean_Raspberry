@@ -44,6 +44,7 @@ class Endpoint:
         worlds=Worlds(self.master);scope=worlds.context()
         if worlds.transitioning(): raise ValueError("terminal world transitioning")
         root=worlds.world_root(scope["worldId"])
+        delivery_pending=None
         if release.present(root):
             # Read-only while independent engine is running. A concurrent
             # checkpoint/SQLite publication can fail closed; retry later.
@@ -54,6 +55,8 @@ class Endpoint:
                 if body["intent"]!=self.value or body["role"]!=self.role or body["localPublic"]!=self.pins[self.owner].hex() or body["peerPublic"]!=self.pins[self.remote].hex():
                     raise ValueError("terminal release binding")
                 phase,proof=body["phase"],body["localReceipt"]
+                if body["kind"]==release.IN_TRANSIT:
+                    delivery_pending=release.delivery_record(root,body) is None
             finally: store.close()
             released=True
         else:
@@ -70,7 +73,9 @@ class Endpoint:
         if phase=="staged": proof=None
         elif phase in PHASES[self.role]: offline.verify(self.value,phase,proof,self.pins)
         else: raise ValueError("terminal local phase")
-        return {"phase":phase,"receipt":proof,"released":released}
+        state={"phase":phase,"receipt":proof,"released":released}
+        if delivery_pending is not None: state["deliveryPending"]=delivery_pending
+        return state
 
     def authenticate(self,sock):
         owner,pub=self.trust.identify(sock.getpeercert(binary_form=True))
@@ -132,8 +137,23 @@ class Endpoint:
         else: raise ValueError("terminal remote phase")
         return result
 
-    def tick(self,address=None,port=None,*,auto_export=False):
+    def acknowledge_delivery(self,proof):
+        worlds=Worlds(self.master);scope=worlds.context()
+        if worlds.transitioning(): raise ValueError("terminal world transitioning")
+        root=worlds.world_root(scope["worldId"])
+        store=WorldStore(root,readonly=True)
+        try:
+            store.db.execute("BEGIN")
+            body=release.guard(root,store.db)
+            if body["intent"]!=self.value or body["role"]!="source" or worlds.context()!=scope or worlds.transitioning():
+                raise ValueError("terminal delivery scope")
+            release.record_delivery(root,body,proof)
+        finally: store.close()
+
+    def tick(self,address=None,port=None,*,auto_export=False,resume_in_transit=False):
         """Local owner tick. Network failures never invent a decision."""
+        if type(auto_export) is not bool or type(resume_in_transit) is not bool: raise ValueError("terminal owner flags")
+        if resume_in_transit and self.role!="source": raise ValueError("terminal in-transit source only")
         state=self.state()
         if not state["released"]:
             # Reconcile local durable witness or source timeout before dial.
@@ -142,8 +162,17 @@ class Endpoint:
             if self.role=="source" and state["phase"]=="aborted":
                 release.release(self.master,self.id,self.key,self.pins,None,confirm=self.confirm)
                 state=self.state()
-        if state["released"] or address is None: return state
-        if type(auto_export) is not bool: raise ValueError("terminal auto export flag")
+            elif self.role=="source" and state["phase"]=="exported" and resume_in_transit:
+                release.release(self.master,self.id,self.key,self.pins,None,confirm=self.confirm,in_transit=True)
+                state=self.state()
+        if address is None: return state
+        if state["released"]:
+            if state.get("deliveryPending"):
+                try: remote=self.pull(address,port)
+                except (OSError,EOFError): return state
+                if remote["phase"]=="imported": self.acknowledge_delivery(remote["receipt"])
+                return self.state()
+            return state
         if auto_export and self.role=="source" and state["phase"]=="staged":
             try: prepared=self.pull_prepared(address,port)
             except (OSError,EOFError): return state
