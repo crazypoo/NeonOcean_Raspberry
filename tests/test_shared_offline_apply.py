@@ -633,3 +633,100 @@ class SharedOfflineApplyTests(unittest.TestCase):
         self.assertFalse(path.exists())
         self.assertEqual(self.read(self.source),self.snapshots[0])
         self.assertEqual(apply.abort(self.source,self.id,self.ak,self.pins,confirm=self.confirm)["phase"],"aborted")
+
+
+    def terminal_endpoints(self):
+        import ipaddress
+        from services import shared_tls as tls, shared_terminal_link as link
+        ac=tls.certificate(self.root/"identity-a")[3]
+        bc=tls.certificate(self.root/"identity-b")[3]
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        a=link.Endpoint(self.source,self.root/"identity-a",tls.Trust([bc.read_text()]),self.value,net,confirm=self.confirm)
+        b=link.Endpoint(self.target,self.root/"identity-b",tls.Trust([ac.read_text()]),self.value,net,confirm=self.confirm)
+        return a,b
+
+    def terminal_listener(self,endpoint):
+        import threading
+        from services import shared_terminal_link as link
+        server=link.Listener(endpoint,"127.0.0.1",0)
+        thread=threading.Thread(target=server.serve,daemon=True)
+        thread.start()
+        def close():
+            server.close();thread.join(7)
+        self.addCleanup(close)
+        return server,close
+
+    def test_terminal_link_timeout_partition_source_resumes_before_target_reconnect(self):
+        import fcntl
+        from unittest.mock import patch
+        from services import shared_migration_authority as authority
+        from services import shared_terminal_link as link
+        prepared=self.stage()
+        a,b=self.terminal_endpoints()
+        expires=authority.deadline(self.source,self.value,self.ak,self.prepare,self.pins)
+        with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+            listener,close=self.terminal_listener(a)
+            self.assertEqual(b.tick("127.0.0.1",listener.port)["phase"],"staged")
+            close()
+            with patch.object(apply.time,"time",return_value=expires+1):
+                self.assertEqual(b.tick("127.0.0.1",listener.port)["phase"],"staged")
+                result=a.tick("127.0.0.1",listener.port)
+                self.assertEqual(result["phase"],"aborted")
+                self.assertTrue(result["released"])
+            # Source is now independently running (supervisor and engine
+            # locks held), not available to the stopped-world inspector.
+            with (self.source/"supervisor.lock").open("a") as supervisor,(self.source/"engine.lock").open("a") as engine:
+                fcntl.flock(supervisor,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                fcntl.flock(engine,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                store=WorldStore(self.source)
+                try:
+                    original=store.load()
+                    head=store.save(original["data"],expected_head=original["snapshotId"])
+                    listener2,_=self.terminal_listener(a)
+                    resumed=b.tick("127.0.0.1",listener2.port)
+                    self.assertEqual(resumed["phase"],"abort_acknowledged")
+                    self.assertTrue(resumed["released"])
+                    self.assertEqual(b.tick("127.0.0.1",listener2.port),resumed)
+                    self.assertEqual(store.load()["snapshotId"],head)
+                    self.assertEqual(self.read(self.target)["data"],self.snapshots[1]["data"])
+                    self.assertEqual(store.load()["data"],self.snapshots[0]["data"])
+                finally: store.close()
+
+    def test_terminal_link_export_reconnect_acks_once_and_rejects_wrong_protocol(self):
+        import socket
+        from unittest.mock import patch
+        from services import shared_terminal_link as link, shared_tls as tls
+        prepared=self.stage()
+        a,b=self.terminal_endpoints()
+        out=self.run_apply(self.source,self.ak,prepared)
+        with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+            server,_=self.terminal_listener(a)
+            # Same pinned peer certificate, wrong protocol or transaction
+            # still cannot get a receipt, let alone execute a mutation.
+            ctx,_=tls.context(self.root/"identity-b",b.trust,False)
+            with socket.create_connection(("127.0.0.1",server.port),timeout=3) as raw:
+                with ctx.wrap_socket(raw,server_hostname=None) as sock:
+                    with self.assertRaises((OSError,EOFError)):
+                        tls.send(sock,b.request(),link.LIMIT)
+                        tls.receive(sock,link.LIMIT)
+            with socket.create_connection(("127.0.0.1",server.port),timeout=3) as raw:
+                with b.client_ctx.wrap_socket(raw,server_hostname=None) as sock:
+                    tls.send(sock,{**b.request(),"id":"0"*64},link.LIMIT)
+                    with self.assertRaises((OSError,EOFError)): tls.receive(sock,link.LIMIT)
+            self.assertEqual(a.state()["phase"],"exported")
+            self.assertFalse(a.state()["released"])
+            self.assertEqual(b.state()["phase"],"staged")
+            imported=b.tick("127.0.0.1",server.port)
+            self.assertEqual(imported["phase"],"imported")
+            self.assertTrue(imported["released"])
+            target,_=self.terminal_listener(b)
+            released=a.tick("127.0.0.1",target.port)
+            self.assertTrue(released["released"])
+            self.assertEqual(released["receipt"],out["receipt"])
+            heads=[self.read(path)["snapshotId"] for path in (self.source,self.target)]
+            for _ in range(2):
+                self.assertEqual(a.tick("127.0.0.1",target.port),released)
+                self.assertEqual(b.tick("127.0.0.1",server.port),imported)
+            self.assertEqual([self.read(path)["snapshotId"] for path in (self.source,self.target)],heads)
+            self.assertEqual(self.read(self.source)["data"]["world"]["creatures"],[])
+            self.assertEqual(self.read(self.target)["data"]["world"]["creatures"][0]["uuid"],UID)
