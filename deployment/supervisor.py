@@ -109,6 +109,8 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     from services.shared_world_fence import require_startable
     try:
+        from services.shared_independent_release import recover_pending
+        recover_pending(world)  # engine lock held; exact retained candidate only
         released=require_startable(world,independent_release=True)
         if released is not None: env["NEONOCEAN_SHARED_INDEPENDENT_RELEASE"]="1"
         else: env.pop("NEONOCEAN_SHARED_INDEPENDENT_RELEASE",None)
