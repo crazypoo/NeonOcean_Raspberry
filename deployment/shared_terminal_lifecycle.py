@@ -6,12 +6,14 @@ No production migration initiation or automatic trust/discovery.
 """
 import ipaddress
 import sqlite3
+import subprocess
 import threading
 import time
 from pathlib import Path
 from services import shared_offline_apply as offline, shared_world_fence as fence
 from services import shared_terminal_link as link, shared_tls as tls
 from services import shared_settlement as settlement, shared_transaction as tx
+from services import shared_discovery as dns, shared_independent_release as release
 from services.worlds import Worlds
 
 FIELDS={"version","confirm","worldId","identityRoot","intent","peerCertificate",
@@ -26,10 +28,15 @@ def configuration(path,world_id):
         raise ValueError("terminal lifecycle identity path")
     tx.intent(value["intent"])
     net=ipaddress.IPv4Network(value["network"],strict=True)
-    for name in ("address","peerAddress"):
-        link.peer.private_endpoint(value[name],net)
-    for name in ("port","peerPort"):
-        if type(value[name]) is not int or not 1<=value[name]<=65535:
+    link.peer.private_endpoint(value["address"],net)
+    if type(value["port"]) is not int or not 1<=value["port"]<=65535:
+        raise ValueError("terminal lifecycle port")
+    if value["peerAddress"]=="auto":
+        if type(value["peerPort"]) is not int or value["peerPort"]!=0:
+            raise ValueError("terminal automatic discovery port")
+    else:
+        link.peer.private_endpoint(value["peerAddress"],net)
+        if type(value["peerPort"]) is not int or not 1<=value["peerPort"]<=65535:
             raise ValueError("terminal lifecycle port")
     if (value["address"],value["port"])==(value["peerAddress"],value["peerPort"]):
         raise ValueError("terminal lifecycle self endpoint")
@@ -45,6 +52,7 @@ class TerminalLifecycle:
         self.listener=None
         self.listener_thread=None
         self.failure=None
+        self.publisher=None;self.next_publish=0;self.cursor=0
         self.background_stop=threading.Event();self.background_worker=None
 
     def __enter__(self):
@@ -55,6 +63,13 @@ class TerminalLifecycle:
                 raise ValueError("terminal lifecycle requires disposable developer session")
             self.world_id=self.worlds.context()["worldId"]
             self.config,net=configuration(self.path,self.world_id)
+            # A crash after external checkpoint publication but before SQL
+            # commit must be recovered before Endpoint.state reads the head.
+            # The existing stopped-owner guard provides both locks.
+            root=self.worlds.world_root(self.world_id)
+            if release.present(root):
+                fence.with_stopped_active(self.worlds.root,
+                    lambda store,scope: release.recover_pending(store.root))
             self.endpoint=link.Endpoint(self.worlds.root,self.config["identityRoot"],
                 tls.Trust([self.config["peerCertificate"]]),self.config["intent"],net,
                 confirm=self.config["confirm"])
@@ -80,7 +95,44 @@ class TerminalLifecycle:
         except BaseException:
             self.close();raise
 
+    def stop_publisher(self):
+        publisher=self.publisher;self.publisher=None
+        if publisher is not None:
+            if publisher.poll() is None: publisher.terminate()
+            try: publisher.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                publisher.kill();publisher.wait(timeout=1)
+
+    def publish(self):
+        if self.listener is None or self.listener_thread is None or not self.listener_thread.is_alive():
+            self.stop_publisher();return
+        if self.publisher is not None and self.publisher.poll() is None: return
+        if time.monotonic()<self.next_publish: return
+        self.next_publish=time.monotonic()+10
+        self.stop_publisher()
+        try: self.publisher=dns.publish(self.listener.port,terminal=True)
+        except (OSError,ValueError,subprocess.SubprocessError): pass
+
+    def cycle(self):
+        # Always process local timeout/retained evidence before DNS or dial.
+        state=self.endpoint.tick()
+        if state["released"]: return state
+        if self.config["peerAddress"]!="auto":
+            return self.endpoint.tick(self.config["peerAddress"],self.config["peerPort"])
+        # Untrusted candidates only. No identities, intent IDs or receipts
+        # in discovery. A single bounded probe per cycle; exact TLS pin
+        # and canonical intent binding still required for any effect.
+        candidates=dns.browse(self.endpoint.network,terminal=True)
+        local=(self.config["address"],self.config["port"])
+        endpoints=[(row["address"],row["port"]) for row in candidates
+                   if (row["address"],row["port"])!=local]
+        if not endpoints: return state
+        address,port=endpoints[self.cursor%len(endpoints)]
+        self.cursor+=1
+        return self.endpoint.tick(address,port)
+
     def close_listener(self):
+        self.stop_publisher()
         if self.listener is not None:
             self.listener.close()
             self.listener=None
@@ -110,8 +162,9 @@ class TerminalLifecycle:
                         # irreversible timeout decision. Retry the bind later.
                         self.close_listener()
                 try:
-                    self.endpoint.tick(self.config["peerAddress"],self.config["peerPort"])
-                except (OSError,EOFError,ValueError,sqlite3.Error):
+                    self.publish()
+                    self.cycle()
+                except (OSError,EOFError,ValueError,sqlite3.Error,subprocess.SubprocessError):
                     # Fail closed and retry; no new authority based on network
                     # errors, busy locks, or mismatched external evidence.
                     pass
