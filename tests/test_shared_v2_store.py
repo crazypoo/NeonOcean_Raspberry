@@ -231,6 +231,16 @@ class SharedV2StoreTests(unittest.TestCase):
             base=self.read(self.src)
             prepared=frame.plan(self.src,runtime,cfg,base["snapshotId"],REPO)
             self.assertEqual(self.read(self.src),base)
+            # A certified expired plan has not attempted any authoritative
+            # write. The source may continue local saves without quarantine.
+            with patch.object(frame.time,"time",return_value=prepared["stamp"]+31):
+                rejected=frame.commit(self.src,runtime,cfg,base["snapshotId"],REPO)
+            self.assertEqual(rejected["error"],"precommit_expired")
+            self.assertFalse(rejected["ok"])
+            self.assertEqual(rejected["base"],base["snapshotId"])
+            self.assertEqual(self.read(self.src),base)
+            self.assertEqual(fence.require_startable(self.src,independent_release=True)["kind"],"resident_escrow_v2")
+
             # An intervening fenced save invalidates the candidate.
             head=self.save(self.src,lambda d:d["world"].update(elapsed=200),time.time())
             with self.assertRaisesRegex(ValueError,"head changed"):
