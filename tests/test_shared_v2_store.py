@@ -100,3 +100,92 @@ class SharedV2StoreTests(unittest.TestCase):
         with sqlite3.connect(old) as a,sqlite3.connect(self.src/"world.sqlite3") as b:a.backup(b)
         with self.assertRaises(ValueError): fence.require_startable(self.src,independent_release=True)
         with self.assertRaises(ValueError): fence.with_stopped_active(self.src,lambda store,scope:v2.recover_pending(store.root))
+
+
+    def test_v2_tls_delivery_during_source_engine_lock_and_target_busy_retry(self):
+        import fcntl
+        import ipaddress
+        import threading
+        from services import shared_v2_link as link, shared_tls as tls
+        with (self.dst/"supervisor.lock").open("a") as supervisor,(self.dst/"engine.lock").open("a") as engine:
+            fcntl.flock(supervisor,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            fcntl.flock(engine,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            o=self.offer()
+        a=link.Endpoint(self.src,self.root/"a",tls.Trust([tls.certificate(self.root/"b")[3].read_text()]),o,ipaddress.IPv4Network("192.168.1.0/24"),REPO,confirmation=self.confirm)
+        b=link.Endpoint(self.dst,self.root/"b",tls.Trust([tls.certificate(self.root/"a")[3].read_text()]),o,a.network,REPO,confirmation=self.confirm)
+        self.assertEqual(a.state()["phase"],"waiting")
+        capsule=self.export(o)
+        listeners=[];threads=[]
+        def serve(endpoint):
+            listener=link.Listener(endpoint,"127.0.0.1",0)
+            listeners.append(listener)
+            thread=threading.Thread(target=listener.serve,daemon=True)
+            threads.append(thread);thread.start()
+            return listener
+        try:
+            with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+                source=serve(a)
+                with (self.src/"supervisor.lock").open("a") as supervisor,(self.src/"engine.lock").open("a") as engine:
+                    fcntl.flock(supervisor,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                    fcntl.flock(engine,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                    source_head=self.save(self.src,lambda d:d["world"].update(elapsed=161),1002)
+                    with (self.dst/"engine.lock").open("a") as target_engine:
+                        fcntl.flock(target_engine,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                        before=self.read(self.dst)
+                        with self.assertRaises(OSError): b.tick("127.0.0.1",source.port,now=1003)
+                        self.assertEqual(self.read(self.dst),before)
+                    self.save(self.dst,lambda d:d["world"].update(elapsed=181),1002)
+                    self.assertEqual(b.tick("127.0.0.1",source.port,now=1003)["phase"],"imported")
+                    arrived=self.read(self.dst)
+                    target=serve(b)
+                    self.assertEqual(a.state()["phase"],"in_transit")
+                    self.assertEqual(a.tick("127.0.0.1",target.port)["phase"],"delivered")
+                    self.assertEqual(a.tick("127.0.0.1",target.port)["phase"],"delivered")
+                    self.assertEqual(a.state()["capsule"],capsule)
+                    self.assertEqual(self.read(self.src)["snapshotId"],source_head)
+                    self.assertEqual(self.read(self.dst),arrived)
+        finally:
+            for listener in listeners: listener.close()
+            for thread in threads: thread.join(7)
+
+    def test_distinct_world_with_same_device_key_cannot_import_capsule(self):
+        o=self.offer();capsule=self.export(o)
+        other=self.root/"other-target"
+        store=WorldStore(other)
+        try: store.save(data(False),now=1000)
+        finally: store.close()
+        enrollment=v2.enroll(other,self.bk,confirmation=self.confirm)
+        self.assertNotEqual(enrollment["scope"],o["body"]["targetScope"])
+        before=self.read(other)
+        with self.assertRaisesRegex(ValueError,"target scope"):
+            v2.import_resident(other,self.bk,self.pins,capsule,REPO,confirmation=self.confirm,now=1001)
+        self.assertEqual(self.read(other),before)
+        self.arrival(capsule)
+
+    def test_multiple_distinct_residents_use_same_enrolled_worlds(self):
+        from test_shared_runtime import calibration_fixture
+        src=self.root/"multi-source";dst=self.root/"multi-target"
+        d=data(True)
+        second="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        creature=deepcopy(d["world"]["creatures"][0]);creature.update(uuid=second,id=2)
+        d["world"]["creatures"].append(creature);d["world"]["next_id"]=3
+        row=deepcopy(d["life"]["lineage"][UID]);row["uuid"]=second;d["life"]["lineage"][second]=row
+        d["balance"].update(calibration_fixture(body=25,digest=4,gut=6,mineral=d["ecology"]["nutrients"]/.014))
+        d["balance"]["bodyShadowMasses"]={UID:12.5,second:12.5}
+        for root,key,snapshot in ((src,self.ak,d),(dst,self.bk,data(False))):
+            store=WorldStore(root)
+            try: store.save(snapshot,now=1000)
+            finally: store.close()
+            v2.enroll(root,key,confirmation=self.confirm)
+        for i,uid in enumerate((UID,second)):
+            target=self.read(dst);now=1001+i
+            o=v2.offer(dst,self.bk,self.a,uid,str(i+1)*64,REPO,confirmation=self.confirm,now=now)
+            c=v2.export(src,self.ak,self.pins,o,target,REPO,confirmation=self.confirm,now=now)
+            v2.import_resident(dst,self.bk,self.pins,c,REPO,confirmation=self.confirm,now=now)
+        self.assertEqual(self.read(src)["data"]["world"]["creatures"],[])
+        self.assertEqual({c["uuid"] for c in self.read(dst)["data"]["world"]["creatures"]},{UID,second})
+        self.assertEqual(plan.totals(self.read(dst)["data"]),{"digest":4,"gut":6,"body":25})
+        for root in (src,dst):
+            store=WorldStore(root,readonly=True)
+            try: self.assertEqual(len(v2.events(store.db)),2)
+            finally: store.close()
