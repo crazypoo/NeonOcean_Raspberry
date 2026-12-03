@@ -519,6 +519,9 @@ def preflight_space(root,roots,env):
     root=Path(root)
     master=roots.get("legacy")
     require(master is not None,"legacy world root missing")
+    # Advisory rejection before the running engine is asked to shut down.
+    # The stable launcher repeats this under all world locks at activation.
+    for world_root in roots.values(): require_no_shared_reservation(Path(world_root)/"world.sqlite3")
     paths=trial_config_paths(master,roots,env)
     database_bytes=sum(p.stat().st_size for folder in roots.values() for p in (folder/"world.sqlite3",folder/"world.sqlite3-wal") if p.is_file())
     config_bytes=sum(p.stat().st_size for p in paths.values() if p.is_file())
