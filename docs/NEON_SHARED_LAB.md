@@ -722,3 +722,44 @@ The actual Godot disposable migration integration now delivers export and
 import receipts over this link, intentionally loses the target listener
 before acknowledgement, retries, then restores/ticks/flushes both worlds.
 The supported one-shot path is not yet a distributed live ecology.
+
+
+## Batch 45 — supervisor-owned recovery and unaffected-world continuation
+
+The supervisor now preflights the retained world authority before renewing
+the activation epoch. Manifest commits are similarly fenced while an
+unreleased stage exists. Failed launches or unrelated metadata edits must
+not invalidate the original signed maintenance epoch. A released world
+with an exact pending save may proceed to the existing engine-lock replay.
+
+For explicitly prepared **disposable developer worlds only**, the existing
+supervisor can own the terminal worker rather than requiring a separate
+CLI process. Set `NEONOCEAN_SHARED_TERMINAL_CONFIG` to an owner-private
+(0600), canonical JSON configuration file with these exact fields:
+`version` (1), `confirm` (existing disposable confirmation string),
+`worldId` (current active ID), `identityRoot` (absolute existing identity
+directory), `intent` (the already staged canonical intent object),
+`peerCertificate` (the previously pinned PEM string), `network`
+(private IPv4 subnet), `address` and `port` (local endpoint),
+`peerAddress` and `peerPort` (pinned remote endpoint).
+Write canonical JSON using `shared_transaction.canonical`. Do not put
+private keys in this file. The supervisor retries within a bounded
+600-second startup wait without holding the master lock. After release,
+it retains the read-only terminal listener during independent rendering.
+A temporarily unavailable bind address does not prevent local timeout
+processing. A changed or removed configuration stops the worker; it
+does not silently adopt new trust or a new intent. Managed releases and
+OTA remain excluded. This does not initiate live migration.
+
+Optional `NEONOCEAN_SHARED_PENDING_BACKGROUND=1` uses the existing
+experimental background admission policy during that wait. At most one
+other initialized, continue-policy, unfenced world is admitted under
+its own engine lock and memory/disk gates. An isolated Godot background
+context executes bounded chunks (10 seconds by default) and flushes via
+its strict current-head persistence; the active migration world's
+snapshot and epoch remain untouched. The extra context retires before
+foreground launch. This is reduced/bounded background service, not
+real-time multiworld capacity certification, and no extra context is
+admitted if memory/disk or existing background exclusions prohibit it.
+It does not clear a prepared target's quarantine if its source is
+permanently unavailable.
