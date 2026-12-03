@@ -87,5 +87,18 @@ func _initialize() -> void:
 	missing.status.displayLayout.screens[1].peer="f".repeat(64)
 	check(calibrated.ingest(missing,scope,122.0,22000),"unknown layout peer fallback")
 	check(calibrated.current_layout(22000).is_empty(),"reject foreign layout peer")
+	var entrance=Adapter.new()
+	check(entrance.ingest(packet(300,1,1,12),scope,300.0,30000),"edge arrival")
+	check(entrance.projections(30000)[0].alpha==0.0,"edge starts transparent")
+	check(is_equal_approx(entrance.projections(30175)[0].alpha,0.5),"edge bounded fade")
+	check(entrance.ingest(packet(300.2,2,2,24),scope,300.2,30200),"edge new revision")
+	check(entrance.projections(30350)[0].alpha==1.0,"new frame does not restart fade")
+	var revoked:Dictionary=packet(301,3,3,24)
+	revoked.status.members=0
+	revoked.status.projections=[]
+	check(entrance.ingest(revoked,scope,301.0,31000),"edge peer leaves")
+	check(entrance.projections(31000).is_empty(),"departure clears without ghost")
+	check(entrance.ingest(packet(302,4,4,100),scope,302.0,32000),"interior sample")
+	check(entrance.projections(32000)[0].alpha==1.0,"interior never invents edge entrance")
 	print("SHARED render-only observation: ", "PASS" if failures==0 else "FAIL")
 	quit(0 if failures==0 else 1)
