@@ -65,7 +65,7 @@ def scope(owner,world_id,path_digest):
         raise ValueError("v2 world identity")
     return hash_value({"owner":owner,"world":world_id,"pathDigest":path_digest})
 
-def offer(snapshot,repo,key,world_scope,source,subject,id,now=None,*,return_of=None,target_activation=None,entry_side=None,archived_tombstone=None,pursuit_target=None):
+def offer(snapshot,repo,key,world_scope,source,subject,id,now=None,*,return_of=None,target_activation=None,entry_side=None,archived_tombstone=None,pursuit_target=None,breeding_target=None):
     owner=wire.identity(keys.public_key(key))
     if not all(wire.hex64(v) for v in (source,id,world_scope)) or source==owner or not isinstance(subject,str) or not UUID.fullmatch(subject):
         raise ValueError("v2 offer identity")
@@ -93,6 +93,10 @@ def offer(snapshot,repo,key,world_scope,source,subject,id,now=None,*,return_of=N
         if entry_side is None or return_of is not None or not isinstance(pursuit_target,str) or not UUID.fullmatch(pursuit_target) or pursuit_target==subject:
             raise ValueError("v2 pursuit target binding")
         body["pursuitTarget"]=pursuit_target
+    if breeding_target is not None:
+        if entry_side is None or return_of is not None or pursuit_target is not None or not isinstance(breeding_target,str) or not UUID.fullmatch(breeding_target) or breeding_target==subject:
+            raise ValueError("v2 breeding target binding")
+        body["breedingTarget"]=breeding_target
     return signed("offer",body,key)
 
 def validate_activation(value):
@@ -105,7 +109,7 @@ def validate_activation(value):
 def read_offer(envelope,pins):
     body=envelope["body"]
     fields={"version","id","source","target","targetScope","subject","head","headDigest","headSavedAt","issuedAt","expiresAt","descriptor"}
-    if not fields<=set(body) or set(body)-fields-{"returnOf","targetActivation","entrySide","pursuitTarget"} or type(body["version"]) is not int or body["version"]!=2 or not all(wire.hex64(body[k]) for k in ("id","source","target","targetScope","headDigest")) or body["source"]==body["target"] or not isinstance(body["subject"],str) or not UUID.fullmatch(body["subject"]) or type(body["head"]) is not int or not 1<=body["head"]<=tx.MAX_REV:
+    if not fields<=set(body) or set(body)-fields-{"returnOf","targetActivation","entrySide","pursuitTarget","breedingTarget"} or type(body["version"]) is not int or body["version"]!=2 or not all(wire.hex64(body[k]) for k in ("id","source","target","targetScope","headDigest")) or body["source"]==body["target"] or not isinstance(body["subject"],str) or not UUID.fullmatch(body["subject"]) or type(body["head"]) is not int or not 1<=body["head"]<=tx.MAX_REV:
         raise ValueError("v2 offer fields")
     if any(type(body[k]) not in (int,float) or not math.isfinite(body[k]) or body[k]<0 for k in ("headSavedAt","issuedAt","expiresAt")) or body["expiresAt"]!=body["issuedAt"]+OFFER_SECONDS or not 0<=body["issuedAt"]-body["headSavedAt"]<=120:
         raise ValueError("v2 offer clock binding")
@@ -116,6 +120,8 @@ def read_offer(envelope,pins):
     if "entrySide" in body and (body["entrySide"] not in ("left","right") or "targetActivation" not in body): raise ValueError("v2 entry side or activation")
     if "pursuitTarget" in body and ("entrySide" not in body or "returnOf" in body or not isinstance(body["pursuitTarget"],str) or not UUID.fullmatch(body["pursuitTarget"]) or body["pursuitTarget"]==body["subject"]):
         raise ValueError("v2 pursuit target binding")
+    if "breedingTarget" in body and ("entrySide" not in body or "returnOf" in body or "pursuitTarget" in body or not isinstance(body["breedingTarget"],str) or not UUID.fullmatch(body["breedingTarget"]) or body["breedingTarget"]==body["subject"]):
+        raise ValueError("v2 breeding target binding")
     from .shared_session import descriptor
     if descriptor(body["descriptor"])!=body["descriptor"]: raise ValueError("v2 offer descriptor")
     return verify("offer",envelope,body["target"],pins)
@@ -196,6 +202,10 @@ def debit(source,target,offered,key,pins,world_scope,repo,now=None,*,returning=F
         from .shared_boundary_encounter import pursuit_target
         if pursuit_target(source,target,uid,repo,side=o["entrySide"],now=now,required=o["pursuitTarget"])!=o["pursuitTarget"]:
             raise ValueError("v2 pursuit no longer eligible")
+    if "breedingTarget" in o:
+        from .shared_boundary_encounter import breeding_target
+        if breeding_target(source,target,uid,repo,side=o["entrySide"],now=now,required=o["breedingTarget"])!=o["breedingTarget"]:
+            raise ValueError("v2 breeding rendezvous no longer eligible")
     moved=p["manifest"]["moved"]
     body={"version":2,"offer":offered,"sourceScope":world_scope,
           "sourceHead":sid,"sourceDigest":plan.hash_snapshot(data),
@@ -227,6 +237,8 @@ def read_capsule(capsule,pins):
     if "entrySide" in o: entry_position(c,o["entrySide"])
     if "pursuitTarget" in o and (c["spec"]["id"]!="orca" or c["satiety"]>=80 or c.get("action") not in ("cruise","pursuit")):
         raise ValueError("v2 pursuit capsule actor")
+    if "breedingTarget" in o and (c["spec"]["id"]!="humpback_whale" or c.get("sex")!="male"):
+        raise ValueError("v2 breeding capsule actor")
     return body,o
 
 def refusal_body(capsule):
