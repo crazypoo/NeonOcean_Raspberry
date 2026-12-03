@@ -412,6 +412,41 @@ def require_life_continuity(db,current,data,log,event):
         if uid in after or (new is not None and not same(new)) or (new is None and not same(archived)):
             raise ValueError("v2 migrated death evidence changed")
 
+def require_migration_isolation(current,data,event):
+    """A resident escrow is not a second ecology tick or stock transaction.
+
+    Even an internally balanced candidate must not change unrelated residents,
+    material stocks, or cumulative counters outside the exact signed debit/credit.
+    """
+    from .shared_transfer_plan import close
+    uid=event["subject"]
+    old,new=current["balance"],data["balance"]
+    def others(snapshot):
+        return {c["uuid"]:c for c in snapshot["world"]["creatures"] if c["uuid"]!=uid}
+    if others(current)!=others(data):
+        raise ValueError("v2 migration unrelated resident changed")
+    if (old["stocks"]!=new["stocks"] or old["resourceLedger"]!=new["resourceLedger"]
+            or current["ecology"]["detritus"]!=data["ecology"]["detritus"]
+            or current["ecology"]["nutrients"]!=data["ecology"]["nutrients"]):
+        raise ValueError("v2 migration unrelated resource changed")
+    moved=event["capsule"]["body"]["mass"]
+    incoming=event["kind"] in ("import","refund")
+    direction="In" if incoming else "Out"
+    expected_material={k+direction:moved[k] for k in ("digest","gut")}
+    expected_material["externalInput" if incoming else "externalOutput"]=moved["digest"]+moved["gut"]
+    expected_body={"immigration" if incoming else "emigration":moved["body"]}
+    for field,expected in (("materialLedger",expected_material),("bodyShadow",expected_body)):
+        before,after=old[field],new[field]
+        if set(before)!=set(after) or not set(expected)<=set(before):
+            raise ValueError("v2 migration ledger fields changed")
+        for key,value in before.items():
+            if key in expected:
+                if not close(after[key],value+expected[key]):
+                    raise ValueError("v2 migration ledger delta "+key)
+            elif after[key]!=value:
+                raise ValueError("v2 migration unrelated ledger changed "+key)
+
+
 def validate_save(db,data,event):
     log=events(db)
     current=json.loads(head(db)[1])
@@ -454,6 +489,7 @@ def validate_save(db,data,event):
     a,b=totals(current),totals(data);m=event["capsule"]["body"]["mass"]
     sign=0 if event["kind"]=="refusal" else (1 if event["kind"] in ("import","refund") else -1)
     if any(not close(b[k]-a[k],sign*m[k]) for k in POOLS): raise ValueError("v2 event conservation")
+    if event["kind"]!="refusal": require_migration_isolation(current,data,event)
 
 def append(db,event,sid,data,stamp):
     if event is None: return

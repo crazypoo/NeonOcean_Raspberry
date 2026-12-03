@@ -66,6 +66,52 @@ class SharedV2StoreTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"exported resident"):
                 s.save(self.before[0]["data"],expected_head=s.load()["snapshotId"])
         finally: s.close()
+    def test_migration_storage_rejects_balanced_unrelated_resource_and_counter_changes(self):
+        from services.shared_ledger_gate import require_inventory
+        offered=self.offer()
+        reader=WorldStore(self.src,readonly=True)
+        try: scope=v2.guard(self.src,reader.db)["scope"]
+        finally: reader.close()
+        candidate,capsule=cap.debit(self.before[0],self.before[1],offered,self.ak,self.pins,scope,REPO,1001)
+        event={"id":self.id,"kind":"export","subject":UID,"capsule":capsule,"receipt":None}
+        before=self.read(self.src)
+        store=WorldStore(self.src)
+        try:
+            v2.validate_save(store.db,candidate,event)
+            # Opposite external flux increments cancel and keep total mass
+            # balanced, but do not belong to this signed migration.
+            changed=deepcopy(candidate)
+            m=changed["balance"]["materialLedger"]
+            m["externalInput"]+=1;m["externalOutput"]+=1
+            g=changed["balance"]["sixPoolGate"]
+            g["input"]+=1;g["output"]+=1
+            require_inventory(changed)
+            with self.assertRaisesRegex(ValueError,"migration (ledger delta|unrelated ledger changed)"):
+                store.save(changed,now=1001,expected_head=before["snapshotId"],_v2_event=event)
+            self.assertEqual(store.load(),before)
+            # Move mineral to stock with balanced local counters. Total
+            # resident reserve mass and the five-pool total are unchanged.
+            changed=deepcopy(candidate)
+            bal=changed["balance"];eco=changed["ecology"]
+            eco["nutrients"]-=.014;bal["stocks"]["krill"]+=1
+            bal["materialLedger"]["mineralOut"]+=1
+            bal["resourceLedger"]["stockAdded"]+=1
+            require_inventory(changed)
+            with self.assertRaisesRegex(ValueError,"unrelated resource changed"):
+                store.save(changed,now=1001,expected_head=before["snapshotId"],_v2_event=event)
+            self.assertEqual(store.load(),before)
+            self.assertEqual(v2.events(store.db),[])
+        finally: store.close()
+        self.assertEqual(self.export(offered),capsule)
+
+    def test_migration_isolation_rejects_unrelated_resident_change(self):
+        current=deepcopy(self.before[0]["data"])
+        after=deepcopy(current)
+        after["world"]["creatures"][0]["health"]-=1
+        event={"subject":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","kind":"import"}
+        with self.assertRaisesRegex(ValueError,"unrelated resident changed"):
+            v2.require_migration_isolation(current,after,event)
+
     def test_unsuitable_target_stays_in_transit_and_forgery_is_rejected(self):
         o=self.offer();c=self.export(o)
         self.save(self.dst,lambda d:d["ecology"].update(temperature=40),1002)
