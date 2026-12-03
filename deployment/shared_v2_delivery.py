@@ -107,7 +107,7 @@ def retire_completed_cache(path,expected,offer,proof,replacement=None):
     if archive.exists() or archive.is_symlink():
         if frame.read_private(archive,limit)!=record: raise ValueError("v2 completed cache archive conflict")
     else:
-        if sum(1 for _ in history.iterdir())>=v2.MAX_EVENTS: raise ValueError("v2 completed cache history full")
+        # Retain complete terminal invitation history; no fixed lifetime count cap.
         atomic_private(archive,tx.canonical(record))
     if replacement is None:
         path.unlink()
