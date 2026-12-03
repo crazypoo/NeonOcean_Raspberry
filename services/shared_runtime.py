@@ -45,8 +45,8 @@ def project(snapshot,repo,now=None):
     if type(stamp) not in (int,float) or not math.isfinite(stamp) or not 0<=now-stamp<=120:
         raise ValueError("shared stale snapshot")
     data=snapshot["data"];cfg=data["bootstrap"]["config"];life=data["life"]
-    from .shared_ledger_gate import require_calibration
-    ledger=require_calibration(data["balance"])
+    from .shared_ledger_gate import require_inventory
+    ledger=require_inventory(data)
     life_profile=whole(data["lifeProfileVersion"],1,65535)
     food_revision=whole(data["foodWebRevision"],1,65535)
     value=session.descriptor({"ocean":cfg["oceanId"],"biome":cfg["biomeId"],
