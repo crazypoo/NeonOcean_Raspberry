@@ -32,6 +32,12 @@ func generate(root:String,organic:bool=false,birth_pair:bool=false,pursuit_pair:
 			if whale.is_empty():
 				return false
 			Vitals.set_value(whale,Vitals.SATIETY,60.0,sim.vitals_kernel)
+			# Controlled opening hunger only. No mass is created or removed.
+			# A new founder has an empty digestive mass reserve.
+			if float(whale.digest_mass)!=0.0:
+				push_error("shared feeding founder reserve not empty")
+				return false
+			Vitals.set_physiology(whale,"digest",0.0,sim.ecology.balance.physiology_kernel)
 			whale.action="cruise"
 			if not save_json(root.path_join("feeding-subject.json"),{"uuid":whale.uuid}):
 				return false
@@ -188,9 +194,19 @@ func pursuit_capture(root:String) -> bool:
 	for resident in sim.creatures:
 		positions.append(resident.pos)
 	sim.ecology.grid.rebuild(positions)
+	# Match the ordinary tick order: perception consumes only a current
+	# micro frame, including the current heading and spatial index.
+	actor.vel=Vector2.RIGHT*maxf(1.0,actor.vel.length())
+	actor.dir=1.0
+	if sim.micro_runtime.enabled:
+		sim.micro_runtime.begin_tick(sim)
+		if not sim.micro_runtime.frame_current(sim):
+			push_error("shared capture perception frame unavailable")
+			return false
+	sim.cognition.begin_tick(sim)
 	sim.ecology.plan_hunts(sim,live)
 	if sim.ecology.hunt_targets.get(actor.uuid,"")!=prey.uuid:
-		push_error("shared capture autonomous target selection")
+		push_error("shared capture autonomous target selection selected="+str(sim.ecology.hunt_targets.get(actor.uuid,""))+" wanted="+str(prey.uuid)+" distance="+str(actor.pos.distance_to(prey.pos))+" perception="+str(sim.micro_runtime.frame_current(sim)))
 		return false
 	sim.ecology.resolve_hunts(sim,live)
 	var injured:float=float(prey.health)
@@ -247,15 +263,18 @@ func feeding_consume(root:String) -> bool:
 	var balance=sim.ecology.balance
 	var options:Array=balance.individual_stock_options(whale)
 	if options!=["krill"]:
+		push_error("shared feeding native stage diet "+str(options))
 		return false
 	var demand:float=clampf(2.5-float(whale.digest),0.0,2.5)*maxf(0.5,sqrt(balance.biomass(whale)))/8.0
 	var opening:float=float(balance.stocks.krill)
 	var opening_head:int=persistence.fenced_head
 	var result:Dictionary=balance.feed_from_stocks(sim,sim.ecology,whale,options,demand)
 	if result.is_empty() or float(result.taken)<=0.0 or absf(opening-float(balance.stocks.krill)-float(result.taken))>0.000001:
+		push_error("shared feeding native forage demand="+str(demand)+" result="+str(result))
 		return false
 	var captured:Dictionary=Snapshot.capture(sim,scenes)
 	if captured.is_empty() or not captured.balance.sixPoolGate.passed or not partition_native_ready(sim) or not persistence.flush() or persistence.fenced_head<=opening_head:
+		push_error("shared feeding durable inventory head="+str(persistence.fenced_head)+" stage="+persistence.shared_v2_error)
 		return false
 	return save_json(root.path_join("feeding-result.json"),{"head":persistence.fenced_head,"taken":result.taken,"uuid":whale.uuid})
 

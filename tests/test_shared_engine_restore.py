@@ -444,7 +444,7 @@ class SharedEngineRestoreTests(unittest.TestCase):
         self.resource_escrow_engine_restore(True)
 
     @unittest.skipUnless(os.environ.get("NEONOCEAN_SHARED_PARTITION_NATIVE")=="1","actual native engine required")
-    def test_actual_feeding_escrow_engine_restore(self):
+    def test_actual_native_feeding_restore(self):
         self.resource_escrow_engine_restore(True,feeding_supply=True)
 
     def test_actual_detritus_escrow_engine_restore(self):
