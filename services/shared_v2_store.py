@@ -196,12 +196,20 @@ def owner_scope(store,scope,key):
 def offer(master,key,source,subject,id,repo,*,confirmation,now=None):
     """Read-only target offer: no target reservation or snapshot lock persists."""
     confirm(confirmation)
-    def run(store,scope):
+    from .worlds import Worlds
+    from .world_store import WorldStore
+    worlds=Worlds(master);scope=worlds.context()
+    if worlds.transitioning(): raise ValueError("v2 target transitioning")
+    store=WorldStore(worlds.world_root(scope["worldId"]),readonly=True)
+    try:
+        store.db.execute("BEGIN")
         owner_scope(store,scope,key)
-        if store.db.execute("SELECT 1 FROM "+TABLE+" WHERE id=? OR subject=?",(id,subject)).fetchone():
+        if store.db.execute("SELECT 1 FROM "+TABLE+" WHERE id=? OR subject=?",(id,subject)).fetchone() or store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(subject,)).fetchone():
             raise ValueError("v2 target subject already used")
-        return cap.offer(store.load(),repo,key,scope["worldId"],source,subject,id,now)
-    return fence.with_stopped_active(master,run)
+        result=cap.offer(store.load(),repo,key,scope["worldId"],source,subject,id,now)
+    finally: store.close()
+    if worlds.context()!=scope or worlds.transitioning(): raise ValueError("v2 target scope changed")
+    return result
 
 def existing(db,id,kind):
     row=db.execute("SELECT payload FROM "+TABLE+" WHERE id=?",(id,)).fetchone()
