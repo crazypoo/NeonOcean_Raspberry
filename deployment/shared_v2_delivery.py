@@ -467,11 +467,13 @@ def main():
     p.add_argument("--delivery-config",type=Path,required=True)
     a=p.parse_args()
     key,pins=frame.context(a.world,a.runtime,a.frame_config)
-    fc=settlement.private_read(a.frame_config)
-    raw=settlement.private_read(a.delivery_config)
-    if isinstance(raw,dict) and ("residentConfig" in raw or "resourceConfig" in raw):
+    fc=frame.read_config(a.frame_config)
+    raw=frame.read_private(a.delivery_config,32768)
+    if isinstance(raw,dict) and ("residentConfig" in raw or "resourceConfig" in raw or "lanes" in raw):
         from deployment import shared_combined_delivery
         return shared_combined_delivery.run(a,key,pins,fc)
+    if "peerCertificate" not in fc or len(pins)!=2:
+        raise ValueError("multiple pinned peers require group delivery configuration")
     cfg,net=config(a.delivery_config)
     worlds=Worlds(a.master)
     if worlds.world_root(worlds.context()["worldId"]).resolve()!=a.world.resolve(): raise ValueError("v2 delivery active world")
@@ -482,7 +484,7 @@ def main():
     def policy_guard():
         return (shared_control.revision_allowed(a.master,opening_control) and shared_control.managed_runtime_allowed(os.environ) and frame.policy_allowed(a.frame_config)
                 and worlds.context()==opening_scope and not worlds.transitioning()
-                and config(a.delivery_config)[0]==original_cfg and settlement.private_read(a.frame_config)==fc)
+                and config(a.delivery_config)[0]==original_cfg and frame.read_config(a.frame_config)==fc)
     if set(cfg)&{"resourceOffer","resourceDiscoverPath","resourceAutoTargetPath"}:
         if os.environ.get("NEONOCEAN_SHARED_RESOURCE_FRAME")!="1":
             raise ValueError("resource delivery frame opt-in required")
@@ -552,7 +554,7 @@ def main():
     try:
         while not stop.is_set():
             if not e.policy_guard(): return
-            if config(a.delivery_config)[0]!=original_cfg or settlement.private_read(a.frame_config)!=fc or worlds.context()!=e.scope or worlds.world_root(worlds.context()["worldId"]).resolve()!=a.world.resolve() or worlds.transitioning(): return
+            if config(a.delivery_config)[0]!=original_cfg or frame.read_config(a.frame_config)!=fc or worlds.context()!=e.scope or worlds.world_root(worlds.context()["worldId"]).resolve()!=a.world.resolve() or worlds.transitioning(): return
             if server is None or not worker.is_alive():
                 if server is not None: server.close();worker.join(7)
                 server=None
