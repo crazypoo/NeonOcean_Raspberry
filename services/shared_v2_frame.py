@@ -95,6 +95,32 @@ def prepare(store,request,key,pins,repo,base,now):
         returning=v2.authorize_generation(store.db,"export",o,enrollment["scope"])
         after,capsule=cap.debit(current,request["targetSnapshot"],offered,key,pins,enrollment["scope"],repo,now,returning=bool(returning))
         event={"id":o["id"],"kind":"export","subject":o["subject"],"capsule":capsule,"receipt":None}
+    elif kind=="refuse" and set(request)=={"kind","capsule"}:
+        capsule=request["capsule"];body,o=cap.read_capsule(capsule,pins)
+        if enrollment["owner"]!=o["target"] or enrollment["scope"]!=o["targetScope"]:
+            raise ValueError("v2 refusal target scope")
+        old=v2.existing(store.db,o["id"],"refusal")
+        if old is not None:
+            if old["capsule"]!=capsule: raise ValueError("v2 refusal replay conflict")
+            return None,old
+        proof=cap.signed("refused",cap.refusal_body(capsule),key)
+        event=v2.terminal_event("refusal",capsule,proof,pins)
+        after=current["data"]
+    elif kind=="refund" and set(request)=={"kind","capsule","proof"}:
+        capsule=request["capsule"];body,o=cap.read_capsule(capsule,pins)
+        proof=cap.verify_refusal(capsule,request["proof"],pins)
+        if enrollment["owner"]!=o["source"] or enrollment["scope"]!=body["sourceScope"]:
+            raise ValueError("v2 refund source scope")
+        event=v2.terminal_event("refund",capsule,proof,pins)
+        old=v2.existing(store.db,event["id"],"refund")
+        if old is not None:
+            if old!=event: raise ValueError("v2 refund replay conflict")
+            return None,old
+        prior=v2.existing(store.db,o["id"],"export")
+        if prior is None or prior["capsule"]!=capsule: raise ValueError("v2 refund source export missing")
+        delivery=v2.directory(store.root)/("v2-delivery-"+o["id"]+".json")
+        if delivery.exists() or delivery.is_symlink(): raise ValueError("v2 refund already delivered")
+        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,refusal=proof)
     elif kind=="import" and set(request)=={"kind","capsule"}:
         capsule=request["capsule"];body,o=cap.read_capsule(capsule,pins)
         old=v2.existing(store.db,o["id"],"import")
