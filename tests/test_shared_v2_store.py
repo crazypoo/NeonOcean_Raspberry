@@ -672,3 +672,37 @@ class SharedV2StoreTests(unittest.TestCase):
             v2.cancel_uncommitted_offer(self.src,self.ak,self.pins,replacement,confirmation=self.confirm)
         self.assertFalse(self.read(self.src)["data"]["world"]["creatures"])
         self.assertEqual(self.arrival(capsule)["body"]["id"],"2"*64)
+
+    def test_completed_cycle_requires_source_durable_receipt_and_preserves_cache(self):
+        import ipaddress
+        import threading
+        from services import shared_v2_link as link, shared_tls as tls, shared_transaction as tx
+        from services.shared_independent_release import atomic_private
+        from deployment.shared_v2_delivery import advance_completed_cycle
+        offered=self.offer()
+        capsule=self.export(offered)
+        receipt=self.arrival(capsule)
+        certs=[tls.certificate(self.root/x)[3].read_text() for x in ("a","b")]
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        source=link.Endpoint(self.src,self.root/"a",tls.Trust([certs[1]]),offered,net,REPO,confirmation=self.confirm)
+        target=link.Endpoint(self.dst,self.root/"b",tls.Trust([certs[0]]),offered,net,REPO,confirmation=self.confirm)
+        bundle={"offer":offered,"targetSnapshot":self.before[1]}
+        path=self.root/"cycle-bundle.json";atomic_private(path,tx.canonical(bundle))
+        with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+            listener=link.Listener(source,"127.0.0.1",0)
+            worker=threading.Thread(target=listener.serve,daemon=True);worker.start()
+            cfg={"cycleOffers":True,"selectedBundlePath":str(path),"peerAddress":"127.0.0.1","peerPort":listener.port}
+            try:
+                with self.assertRaises((OSError,EOFError,ValueError)):
+                    advance_completed_cycle(target,cfg,net,{},"imported")
+                self.assertTrue(path.exists())
+                source.state(ack=receipt)
+                self.assertTrue(advance_completed_cycle(target,cfg,net,{},"imported"))
+                self.assertFalse(path.exists())
+                archive=path.parent/(path.name+".history")/(self.id+".json")
+                from services import shared_v2_frame as frame
+                record=frame.read_private(archive,link.OFFER_BUNDLE_LIMIT+cap.LIMIT+8192)
+                self.assertEqual(record["cache"],bundle)
+                self.assertEqual(cap.verify("delivered",record["proof"],self.a,self.pins)["receiptDigest"],cap.hash_value(receipt))
+                self.assertEqual(self.arrival(capsule),receipt)
+            finally: listener.close();worker.join(7)
