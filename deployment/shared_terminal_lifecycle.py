@@ -68,8 +68,12 @@ class TerminalLifecycle:
             # The existing stopped-owner guard provides both locks.
             root=self.worlds.world_root(self.world_id)
             if release.present(root):
-                fence.with_stopped_active(self.worlds.root,
-                    lambda store,scope: release.recover_pending(store.root))
+                def recover(store,scope):
+                    body,_=release.guard(store.root,store.db,replay=True)
+                    if body["intent"]!=self.config["intent"] or scope["worldId"]!=self.world_id:
+                        raise ValueError("terminal lifecycle recovery binding")
+                    return release.recover_pending(store.root)
+                fence.with_stopped_active(self.worlds.root,recover)
             self.endpoint=link.Endpoint(self.worlds.root,self.config["identityRoot"],
                 tls.Trust([self.config["peerCertificate"]]),self.config["intent"],net,
                 confirm=self.config["confirm"])
@@ -162,7 +166,7 @@ class TerminalLifecycle:
                         # irreversible timeout decision. Retry the bind later.
                         self.close_listener()
                 try:
-                    self.publish()
+                    if self.config["peerAddress"]=="auto": self.publish()
                     self.cycle()
                 except (OSError,EOFError,ValueError,sqlite3.Error,subprocess.SubprocessError):
                     # Fail closed and retry; no new authority based on network
