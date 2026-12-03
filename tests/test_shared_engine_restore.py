@@ -216,11 +216,24 @@ class SharedEngineRestoreTests(unittest.TestCase):
                 with self.assertRaises(ValueError): fence.require_startable(path)
             self.assertGreater(permits[0]["head"],opening[0]["snapshotId"])
             self.assertEqual(permits[1]["head"],opening[1]["snapshotId"])
-            env.pop("NEONECEAN_SHARED_GESTATION_DIR",None)
-            env.pop("NEONECEAN_SHARED_GESTATION_BIRTH",None)
-            env["NEONECEAN_SHARED_RESTORE_PHASE"]="resume"
-            for _ in range(2):
+            env.pop("NEONOCEAN_SHARED_GESTATION_DIR",None)
+            env.pop("NEONOCEAN_SHARED_GESTATION_BIRTH",None)
+            env["NEONOCEAN_SHARED_RESTORE_PHASE"]="resume"
+            env["NEONOCEAN_SHARED_INDEPENDENT_RELEASE"]="1"
+            previous=[p["head"] for p in permits]
+            for restart in range(2):
+                for name in ("source","target"):
+                    (root/f"resume-{name}.json").unlink(missing_ok=True)
                 run("res://tests/shared_world_restore_test.gd")
+                for i,name in enumerate(("source","target")):
+                    result=json.loads((root/f"resume-{name}.json").read_text())
+                    self.assertEqual(Path(result["root"]).resolve(),worlds[i].resolve())
+                    self.assertEqual(result["base"],previous[i])
+                    self.assertGreater(result["head"],previous[i])
+                    previous[i]=result["head"]
+                    reopened=WorldStore(worlds[i],readonly=True)
+                    try: self.assertEqual(reopened.load()["snapshotId"],previous[i])
+                    finally: reopened.close()
             for i,path in enumerate(worlds):
                 store=WorldStore(path)
                 try:

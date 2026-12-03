@@ -90,12 +90,23 @@ func resume_pair(root:String,names:Array=["source","target"]) -> bool:
 		scenes.start(sim)
 		var persistence=Persistence.new()
 		if not persistence.start(sim,scenes,root.path_join(name),false,false,true):
-			push_error("shared independent resume rejected "+name)
+			push_error("shared independent resume rejected "+name+" stage="+persistence.shared_v2_error)
+			return false
+		var opening_head:int=persistence.fenced_head
+		var opening_elapsed:float=sim.elapsed
+		if opening_head<=0 or not persistence.restored or not sim.world_ready or not partition_native_ready(sim):
+			push_error("shared independent resume missing actual world "+name+" head="+str(opening_head))
 			return false
 		for i in range(10):
 			sim.tick()
-		if not persistence.flush():
-			push_error("shared independent resumed save rejected "+name)
+		if sim.elapsed<=opening_elapsed or sim.lifecycle_fault or not sim.graph_consistent() or not persistence.flush() or persistence.fenced_head<=opening_head:
+			push_error("shared independent resumed save rejected "+name+" head="+str(opening_head)+" current="+str(persistence.fenced_head)+" stage="+persistence.shared_v2_error)
+			return false
+		var saved:Dictionary=persistence.read_candidate()
+		if int(saved.get("snapshotId",0))!=persistence.fenced_head or int(saved.get("headSnapshotId",0))!=persistence.fenced_head:
+			push_error("shared independent readback rejected "+name)
+			return false
+		if not save_json(root.path_join("resume-"+name+".json"),{"base":opening_head,"head":persistence.fenced_head,"elapsed":sim.elapsed,"root":persistence.root}):
 			return false
 	return true
 

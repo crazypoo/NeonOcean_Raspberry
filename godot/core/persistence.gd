@@ -50,6 +50,11 @@ func start(simulation,scene_engine,world_root:Variant=null,allow_offline:bool=tr
 		failed=true
 		return false
 	if raw.is_empty():
+		# A strict continuation must never initialize an empty world.
+		if strict_head:
+			failed=true
+			shared_v2_error="strict_head_missing"
+			return false
 		sim.life.observe_wall_time=true
 		return true
 	var head:int=int(raw.get("headSnapshotId",raw.get("snapshotId",0)))
@@ -91,6 +96,10 @@ func start(simulation,scene_engine,world_root:Variant=null,allow_offline:bool=tr
 			failed=true
 			return false
 	Snapshot.adopt(sim,candidate)
+	if strict_head and (not sim.world_ready or sim.lifecycle_fault or not sim.graph_consistent()):
+		failed=true
+		shared_v2_error="strict_head_adoption_failed"
+		return false
 	sim.life.observe_wall_time=false
 	sim.life.observe_event_times.clear()
 	fenced_head=int(raw.snapshotId) if strict_head else 0
@@ -255,6 +264,10 @@ func flush() -> bool:
 	if not enabled or failed:
 		return not enabled
 	if not sim.world_ready:
+		if strict_head:
+			failed=true
+			shared_v2_error="strict_head_not_ready"
+			return false
 		return true
 	reap(true)
 	if failed: return false
