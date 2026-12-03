@@ -494,10 +494,10 @@ class Endpoint:
         if frame_runtime is not None:
             import time
             from .shared_v2_frame import enqueue
-            # Explicit target-local policy, first-generation only. An expiry
-            # alone does not restore anything at the source; the refusal must
-            # first commit in the target journal at its frame boundary.
-            expired=refuse_expired and cap.generation(o)==0 and time.time()>=o["expiresAt"]
+            # Explicit target-local policy. An expiry alone does not restore
+            # anything at the source; the refusal must first commit in the
+            # target journal at its frame boundary for this exact generation.
+            expired=refuse_expired and time.time()>=o["expiresAt"]
             enqueue(Path(frame_runtime),{"kind":"refuse" if expired else "import","capsule":payload})
             return state
         # Only local explicit tick is authorized to credit. Busy engine or

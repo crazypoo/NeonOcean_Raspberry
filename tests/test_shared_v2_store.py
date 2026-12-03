@@ -952,6 +952,12 @@ class SharedV2StoreTests(unittest.TestCase):
         self.assertEqual([self.read(self.src),self.read(self.dst)],before)
 
     def test_frame_refusal_refund_and_terminal_cycle(self):
+        self.run_frame_refusal_cycle(False)
+
+    def test_later_generation_frame_refusal_refund_and_terminal_cycle(self):
+        self.run_frame_refusal_cycle(True)
+
+    def run_frame_refusal_cycle(self,later):
         import os
         import ipaddress
         import threading
@@ -959,21 +965,30 @@ class SharedV2StoreTests(unittest.TestCase):
         from services.shared_independent_release import atomic_private
         from deployment.shared_v2_delivery import advance_completed_cycle
         offered=self.offer();capsule=self.export(offered)
+        worlds=(self.src,self.dst);names=("a","b");opening=self.before[1]
+        if later:
+            self.arrival(capsule)
+            self.save(self.src,lambda d:d["world"].update(elapsed=300),1004)
+            self.save(self.dst,lambda d:d["world"].update(elapsed=301),1004)
+            opening=self.read(self.src)
+            offered=v2.return_offer(self.src,self.ak,self.b,UID,"5"*64,REPO,confirmation=self.confirm,now=1005)
+            capsule=v2.export(self.dst,self.bk,self.pins,offered,opening,REPO,confirmation=self.confirm,now=1005)
+            worlds=(self.dst,self.src);names=("b","a")
         # Emulate the running engine flushing the current head before the
         # refund frame. Preserve the ancient offer for expiry coverage.
         import time
-        self.save(self.src,lambda d:None,time.time())
-        certs=[tls.certificate(self.root/x)[3].read_text() for x in ("a","b")]
+        self.save(worlds[0],lambda d:None,time.time())
+        certs=[tls.certificate(self.root/x)[3].read_text() for x in names]
         net=ipaddress.IPv4Network("192.168.1.0/24")
-        source=link.Endpoint(self.src,self.root/"a",tls.Trust([certs[1]]),offered,net,REPO,confirmation=self.confirm)
-        target=link.Endpoint(self.dst,self.root/"b",tls.Trust([certs[0]]),offered,net,REPO,confirmation=self.confirm)
-        bundle={"offer":offered,"targetSnapshot":self.before[1]}
+        source=link.Endpoint(worlds[0],self.root/names[0],tls.Trust([certs[1]]),offered,net,REPO,confirmation=self.confirm)
+        target=link.Endpoint(worlds[1],self.root/names[1],tls.Trust([certs[0]]),offered,net,REPO,confirmation=self.confirm)
+        bundle={"offer":offered,"targetSnapshot":opening}
         path=self.root/"refund-bundle.json";atomic_private(path,tx.canonical(bundle))
         def apply(index,request):
-            world=(self.src,self.dst)[index];base=self.read(world)["snapshotId"]
+            world=worlds[index];base=self.read(world)["snapshotId"]
             runtime=self.root/("refund-runtime-"+str(index));runtime.mkdir(mode=0o700,exist_ok=True)
             cfg=self.root/("refund-config-"+str(index)+".json")
-            atomic_private(cfg,tx.canonical({"version":2,"confirmation":self.confirm,"identityRoot":str(self.root/("a","b")[index]),"peerCertificate":certs[1-index],"worldRoot":str(world)}))
+            atomic_private(cfg,tx.canonical({"version":2,"confirmation":self.confirm,"identityRoot":str(self.root/names[index]),"peerCertificate":certs[1-index],"worldRoot":str(world)}))
             env={"NEONOCEAN_SHARED_V2_FRAME":"1","NEONOCEAN_RUNTIME_DIR":str(runtime),"NEONOCEAN_SHARED_V2_FRAME_CONFIG":str(cfg)}
             with patch.dict(os.environ,env,clear=True):
                 self.assertTrue(frame.enqueue(runtime,request))
@@ -983,9 +998,9 @@ class SharedV2StoreTests(unittest.TestCase):
                 self.assertEqual(self.read(world)["snapshotId"],result["snapshotId"])
                 (runtime/"v2-frame-request.json").unlink()
                 return candidate,result
-        before=self.read(self.dst)
+        before=self.read(worlds[1])
         # Explicit policy chooses refusal rather than ordinary import of an
-        # expired, already committed first-generation capsule.
+        # expired, already committed capsule at the current generation.
         probe_runtime=self.root/"refusal-probe-runtime";probe_runtime.mkdir(mode=0o700)
         with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
             listener=link.Listener(source,"127.0.0.1",0)
@@ -997,7 +1012,7 @@ class SharedV2StoreTests(unittest.TestCase):
                 target.tick("127.0.0.1",listener.port,frame_runtime=probe_runtime,refuse_expired=True)
                 request=frame.read_private(probe_runtime/"v2-frame-request.json",frame.REQUEST_LIMIT)
                 self.assertEqual(request,{"kind":"refuse","capsule":capsule})
-                self.assertEqual(self.read(self.dst),before)
+                self.assertEqual(self.read(worlds[1]),before)
             finally:listener.close();thread.join(7)
         candidate,result=apply(1,request)
         self.assertEqual(candidate["data"],before["data"])
@@ -1012,7 +1027,7 @@ class SharedV2StoreTests(unittest.TestCase):
                     advance_completed_cycle(target,cycle,net,{},"refused")
                 proof=source.fetch_refusal("127.0.0.1",listeners[1].port)
                 apply(0,{"kind":"refund","capsule":capsule,"proof":proof})
-                home=self.read(self.src)
+                home=self.read(worlds[0])
                 self.assertEqual(source.state()["phase"],"refunded")
                 self.assertEqual(home["data"]["world"]["creatures"][0]["uuid"],UID)
                 self.assertEqual(plan.totals(home["data"]),{"digest":2,"gut":3,"body":12.5})
@@ -1020,7 +1035,7 @@ class SharedV2StoreTests(unittest.TestCase):
                 self.assertFalse(path.exists())
                 candidate,result=apply(0,{"kind":"refund","capsule":capsule,"proof":proof})
                 self.assertIsNone(candidate["data"]);self.assertFalse(result["changed"])
-                self.assertEqual(self.read(self.src),home)
+                self.assertEqual(self.read(worlds[0]),home)
             finally:
                 for listener,t in zip(listeners,threads): listener.close();t.join(7)
 
