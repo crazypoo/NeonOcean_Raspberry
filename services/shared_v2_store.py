@@ -492,6 +492,25 @@ def cancelled_offer(root,enrollment,offered,pins):
         raise ValueError("v2 cancellation evidence binding")
     return proof
 
+def prepare_cancel(store,enrollment,key,pins,offered):
+    """Caller owns the engine boundary; validate the exact no-debit state."""
+    o=cap.read_offer(offered,pins)
+    if o["source"]!=enrollment["owner"]: raise ValueError("v2 cancellation source binding")
+    if existing(store.db,o["id"],"export") is not None:
+        raise ValueError("v2 committed export requires bilateral settlement")
+    old=cancelled_offer(store.root,enrollment,offered,pins)
+    if old is not None: return old
+    path=directory(store.root)
+    if sum(1 for p in path.glob("v2-cancelled-offer-*.json"))>=MAX_EVENTS:
+        raise ValueError("v2 cancellation evidence capacity")
+    return cap.signed("cancelled_before_debit",{"version":2,"id":o["id"],"offerDigest":cap.hash_value(offered),
+                     "sourceScope":enrollment["scope"]},key)
+
+def persist_cancel(store,enrollment,key,pins,offered,proof):
+    expected=prepare_cancel(store,enrollment,key,pins,offered)
+    if expected!=proof: raise ValueError("v2 cancellation candidate changed")
+    return settlement.put_once(directory(store.root),"v2-cancelled-offer-"+offered["body"]["id"]+".json",proof)
+
 def cancel_uncommitted_offer(master,key,pins,offered,*,confirmation):
     """Cancel an exact offer under the same stopped-world locks as debit.
 
@@ -503,14 +522,8 @@ def cancel_uncommitted_offer(master,key,pins,offered,*,confirmation):
     o=cap.read_offer(offered,pins)
     def run(store,scope):
         enrollment=owner_scope(store,scope,key)
-        if o["source"]!=enrollment["owner"]: raise ValueError("v2 cancellation source binding")
-        if existing(store.db,o["id"],"export") is not None:
-            raise ValueError("v2 committed export requires bilateral settlement")
-        old=cancelled_offer(store.root,enrollment,offered,pins)
-        if old is not None: return old
-        proof=cap.signed("cancelled_before_debit",{"version":2,"id":o["id"],"offerDigest":cap.hash_value(offered),
-                        "sourceScope":enrollment["scope"]},key)
-        return settlement.put_once(directory(store.root),"v2-cancelled-offer-"+o["id"]+".json",proof)
+        proof=prepare_cancel(store,enrollment,key,pins,offered)
+        return persist_cancel(store,enrollment,key,pins,offered,proof)
     return fence.with_stopped_active(master,run)
 
 def export(master,key,pins,offered,target_snapshot,repo,*,confirmation,now=None):
