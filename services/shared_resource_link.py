@@ -18,6 +18,56 @@ ALPN="neonocean-resource-v2"
 LIMIT=cap.LIMIT+4096
 
 
+def stock_summary(endpoint,nonce):
+    """Minimal signed stock inventory, no residents or full snapshot."""
+    from . import shared_runtime, shared_stock_plan as stock, shared_contract as wire
+    endpoint.require_policy()
+    if not wire.hex64(nonce): raise ValueError("resource inventory nonce")
+    worlds=Worlds(endpoint.master)
+    root=worlds.world_root(endpoint.scope["worldId"])
+    store=WorldStore(root,readonly=True)
+    try:
+        store.db.execute("BEGIN")
+        auth=v2.owner_scope(store,endpoint.scope,endpoint.key)
+        snapshot=store.load()
+        stamp=time.time()
+        _,desc=shared_runtime.project(snapshot,endpoint.repo,stamp)
+        stock.reconcile(snapshot["data"])
+        result=cap.signed("resource-v2-inventory",{"version":2,"source":endpoint.owner,"target":endpoint.remote,
+            "nonce":nonce,"sourceScope":auth["scope"],"descriptor":desc,
+            "stocks":{k:stock.number(snapshot["data"]["balance"]["stocks"][k],stock.LIMIT) for k in stock.TRANSPORT}},endpoint.key)
+    finally: store.close()
+    endpoint.require_policy()
+    return result
+
+
+class InventoryEndpoint:
+    """Bootstrap donor listener while no resource invitation has arrived."""
+    def __init__(self,master,identity_root,trust,network,repo,policy_guard):
+        self.master=Path(master);self.repo=Path(repo);self.network=network
+        self.trust=trust;self.policy_guard=policy_guard
+        self.server_ctx,local=tls.context(identity_root,trust,True)
+        self.key,self.owner,pub=local
+        if len(trust.pins)!=1 or self.owner in trust.pins: raise ValueError("resource inventory peer pin")
+        self.remote=next(iter(trust.pins))
+        self.pins={self.owner:pub,self.remote:bytes.fromhex(trust.pins[self.remote])}
+        self.scope=Worlds(self.master).context()
+        self.server_ctx.set_alpn_protocols([ALPN])
+    def require_policy(self):
+        worlds=Worlds(self.master)
+        if not self.policy_guard() or worlds.transitioning() or worlds.context()!=self.scope:
+            raise ValueError("resource inventory policy changed")
+    def handle(self,sock):
+        self.require_policy()
+        owner,pub=self.trust.identify(sock.getpeercert(binary_form=True))
+        if owner!=self.remote or pub!=self.pins[self.remote] or sock.selected_alpn_protocol()!=ALPN:
+            raise ValueError("resource inventory TLS binding")
+        req=tls.receive(sock,2048)
+        if not isinstance(req,dict) or req!={"kind":"resource_stock_inventory_v2","source":self.owner,"target":self.remote,"nonce":req.get("nonce")}:
+            raise ValueError("resource inventory request")
+        tls.send(sock,stock_summary(self,req["nonce"]),LIMIT)
+
+
 class Endpoint:
     def __init__(self,master,identity_root,trust,offered,network,repo,*,confirmation,policy_guard):
         v2.confirm(confirmation)
@@ -92,7 +142,15 @@ class Endpoint:
     def handle(self,sock):
         self.require_policy();self.authenticate(sock)
         req=tls.receive(sock,2048)
-        if req=={"kind":"resource_offer_discovery_v2","source":self.remote,"target":self.owner}:
+        if isinstance(req,dict) and req=={"kind":"resource_stock_inventory_v2","source":self.owner,"target":self.remote,"nonce":req.get("nonce")}:
+            if self.role!="source" or not getattr(self,"publish_inventory",False): raise ValueError("resource inventory disabled")
+            reply=stock_summary(self,req["nonce"])
+        elif req==self.request("resource_settled_v2"):
+            state=self.state()
+            if self.role!="source" or state["phase"]!="settled": raise ValueError("resource settlement unavailable")
+            reply=cap.signed("resource-v2-settled",{"version":2,"id":self.id,"offerDigest":cap.hash_value(self.offered),
+                "receiptDigest":cap.hash_value(state["receipt"])},self.key)
+        elif req=={"kind":"resource_offer_discovery_v2","source":self.remote,"target":self.owner}:
             # Expired invitations may still identify committed escrow. The
             # donor checks expiry before debit; discovery is not admission.
             if self.role!="target": raise ValueError("resource link discovery role")
@@ -126,6 +184,15 @@ class Endpoint:
         nonce=secrets.token_hex(32)
         proof=self.pull(address,port,{**self.request("resource_admission_v2"),"nonce":nonce})
         resource.verify_admission(proof,self.offered,self.pins,nonce)
+        return proof
+
+    def confirm_settled(self,address,port):
+        state=self.state()
+        if self.role!="target" or state["phase"]!="credited": raise ValueError("resource target not credited")
+        proof=self.pull(address,port,self.request("resource_settled_v2"))
+        expected={"version":2,"id":self.id,"offerDigest":cap.hash_value(self.offered),"receiptDigest":cap.hash_value(state["receipt"])}
+        if cap.verify("resource-v2-settled",proof,self.remote,self.pins)!=expected or self.state()!=state:
+            raise ValueError("resource settlement confirmation binding")
         return proof
 
     def fetch(self,address,port):
@@ -195,3 +262,29 @@ def discover(identity_root,trust,network,address,port):
     if (b["source"],b["target"])!=(owner,remote):
         raise ValueError("resource discovered offer role")
     return offered
+
+
+def fetch_inventory(identity_root,trust,network,address,port):
+    from . import shared_stock_plan as stock, shared_contract as wire
+    from .shared_session import descriptor
+    ctx,local=tls.context(identity_root,trust,False)
+    _,owner,pub=local
+    if len(trust.pins)!=1 or owner in trust.pins: raise ValueError("resource inventory peer pin")
+    remote=next(iter(trust.pins));pins={owner:pub,remote:bytes.fromhex(trust.pins[remote])}
+    ctx.set_alpn_protocols([ALPN]);address=peer.private_endpoint(address,network)
+    if type(port) is not int or not 1<=port<=65535: raise ValueError("resource inventory port")
+    nonce=secrets.token_hex(32)
+    with socket.create_connection((address,port),timeout=3) as raw:
+        with ctx.wrap_socket(raw,server_hostname=None) as sock:
+            identity,remote_pub=trust.identify(sock.getpeercert(binary_form=True))
+            if identity!=remote or remote_pub!=pins[remote] or sock.selected_alpn_protocol()!=ALPN:
+                raise ValueError("resource inventory TLS binding")
+            tls.send(sock,{"kind":"resource_stock_inventory_v2","source":remote,"target":owner,"nonce":nonce},2048)
+            proof=tls.receive(sock,LIMIT)
+    b=cap.verify("resource-v2-inventory",proof,remote,pins)
+    if (set(b)!={"version","source","target","nonce","sourceScope","descriptor","stocks"} or type(b["version"]) is not int or b["version"]!=2
+            or (b["source"],b["target"],b["nonce"])!=(remote,owner,nonce) or not wire.hex64(b["sourceScope"])
+            or descriptor(b["descriptor"])!=b["descriptor"] or set(b["stocks"])!=set(stock.TRANSPORT)):
+        raise ValueError("resource inventory proof binding")
+    for value in b["stocks"].values(): stock.number(value,stock.LIMIT)
+    return b
