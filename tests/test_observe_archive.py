@@ -132,6 +132,32 @@ class ObserveArchiveTests(unittest.TestCase):
         self.assertFalse(out["complete"])
         self.assertEqual(out["items"],[{"snapshotId":1,"direction":"arrival","recordedAt":1000,"lifeTime":20,"reason":"manual"}])
 
+    def test_shared_migration_evidence_is_separate_and_correlated(self):
+        from services.shared_transaction import canonical
+        self.db.execute("CREATE TABLE observe_migration_history(snapshot_id INTEGER,uid TEXT,direction TEXT,recorded_at REAL,life_clock REAL,reason TEXT)")
+        self.db.execute("CREATE TABLE shared_offline_apply_v1(id TEXT,intent BLOB,phase TEXT,receipt TEXT,applied_head INTEGER)")
+        self.db.executemany("INSERT INTO observe_migration_history VALUES(?,?,?,?,?,?)",[
+            (1,UID,"arrival",1000,20,"manual"),(1,UID,"departure",1100,25,"shared_offline"),
+            (2,UID,"arrival",1200,30,"shared_offline"),(1,OTHER,"arrival",1300,30,"shared_offline")])
+        body={"version":1,"kind":"migration_intent","id":"1"*64,"source":"2"*64,"target":"3"*64,
+              "sourceEpoch":"4"*64,"targetEpoch":"5"*64,"sourceRevision":1,"targetRevision":1,
+              "subject":UID,"species":"neon_fish","payloadDigest":"6"*64}
+        self.db.execute("INSERT INTO shared_offline_apply_v1 VALUES(?,?,?,?,?)",
+                        (body["id"],canonical(body),"exported","a"*128,1))
+        out=self.read()
+        self.assertEqual([r["reason"] for r in out["migrationHistory"]["items"]],["manual"])
+        self.assertEqual(out["sharedMigrationHistory"],{"scope":"disposable_shared_ownership_transfers",
+            "complete":False,"items":[{"snapshotId":1,"direction":"departure","recordedAt":1100,
+            "lifeTime":25,"reason":"shared_offline"}]})
+        self.db.execute("UPDATE shared_offline_apply_v1 SET phase='staged'")
+        self.assertNotIn("sharedMigrationHistory",self.read())
+        self.assertEqual(len(self.read()["migrationHistory"]["items"]),1)
+        self.db.execute("UPDATE shared_offline_apply_v1 SET phase='exported',intent=?",
+                        (canonical(dict(body,subject=OTHER)),))
+        self.assertNotIn("sharedMigrationHistory",self.read())
+        self.db.execute("DELETE FROM shared_offline_apply_v1")
+        self.assertNotIn("sharedMigrationHistory",self.read())
+
     def test_selected_steering_receipt_requires_current_tick_and_exact_action(self):
         self.c.update(action="feed",energy=50,stress=10,satiety=45)
         self.data["world"]["regionRuntime"]={"tick":42}
