@@ -78,10 +78,18 @@ def query(master,scope,env):
         pins={}
         path=env.get("NEONOCEAN_SHARED_V2_FRAME_CONFIG")
         if path:
-            cfg=settlement.private_read(Path(path))
+            from . import shared_v2_frame as frame
+            cfg=frame.read_config(Path(path))
             if cfg["worldRoot"]!=str(root.resolve()): raise ValueError("v2 leave configuration scope")
-            trust=tls.Trust([cfg["peerCertificate"]])
-            pins={peer:bytes.fromhex(pub) for peer,pub in trust.pins.items()}
+            trust=tls.Trust(frame.certificates(cfg))
+            if env.get("NEONOCEAN_SHARED_POLICY"):
+                from .shared_auto import read_policy
+                policy,_,_=read_policy(Path(env["NEONOCEAN_SHARED_POLICY"]))
+                allowed=set(policy["certificates"]) if policy["enabled"] else set()
+                trust_certs=[pem for pem in frame.certificates(cfg) if pem in allowed]
+                if not trust_certs: trust=None
+                else: trust=tls.Trust(trust_certs)
+            pins={peer:bytes.fromhex(pub) for peer,pub in trust.pins.items()} if trust is not None else {}
         result=summarize(root,scope,pins)
         if worlds.context()!=scope or worlds.transitioning(): raise ValueError("v2 leave activation changed")
         return result
