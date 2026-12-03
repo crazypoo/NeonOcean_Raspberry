@@ -1,0 +1,121 @@
+"""Explicit V2 delivery for an existing signed target offer.
+
+Separate mutual TLS ALPN, read-only listener and bounded capsule frames.
+Network queries never initiate a debit, enroll a world or mutate ecology.
+Only a locally invoked target tick may acquire stopped-engine locks for credit.
+"""
+import socket
+from pathlib import Path
+from . import shared_v2_capsule as cap, shared_v2_store as v2
+from . import shared_tls as tls, shared_peer as peer, shared_settlement as settlement
+from .shared_terminal_link import Listener
+from .worlds import Worlds
+from .world_store import WorldStore
+
+ALPN="neonocean-escrow-v2"
+LIMIT=cap.LIMIT+4096
+
+def verify_receipt(receipt,capsule,offer,pins):
+    expected={"version":2,"id":offer["id"],"capsuleDigest":cap.hash_value(capsule),"targetScope":offer["targetScope"]}
+    if cap.verify("imported",receipt,offer["target"],pins)!=expected:
+        raise ValueError("v2 delivery receipt binding")
+    return receipt
+
+class Endpoint:
+    def __init__(self,master,identity_root,trust,offered,network,repo,*,confirmation):
+        v2.confirm(confirmation)
+        self.master=Path(master);self.repo=Path(repo);self.network=network
+        self.trust=trust;self.confirmation=confirmation
+        self.server_ctx,local=tls.context(identity_root,trust,True)
+        self.client_ctx,other=tls.context(identity_root,trust,False)
+        if local!=other: raise ValueError("v2 local TLS identity changed")
+        self.key,self.owner,pub=local
+        if len(trust.pins)!=1 or self.owner in trust.pins: raise ValueError("v2 exact peer pin")
+        self.remote=next(iter(trust.pins))
+        self.pins={self.owner:pub,self.remote:bytes.fromhex(trust.pins[self.remote])}
+        self.offer=cap.read_offer(offered,self.pins);self.offered=offered
+        if {self.offer["source"],self.offer["target"]}!={self.owner,self.remote}: raise ValueError("v2 offer peer")
+        self.role="source" if self.owner==self.offer["source"] else "target"
+        self.id=self.offer["id"]
+        self.scope=Worlds(self.master).context()["worldId"]
+        for ctx in (self.server_ctx,self.client_ctx): ctx.set_alpn_protocols([ALPN])
+        self.state()
+
+    def state(self,ack=None):
+        worlds=Worlds(self.master);scope=worlds.context()
+        if scope["worldId"]!=self.scope or worlds.transitioning(): raise ValueError("v2 delivery world changed")
+        root=worlds.world_root(self.scope)
+        store=WorldStore(root,readonly=True)
+        try:
+            store.db.execute("BEGIN")
+            body=v2.owner_scope(store,scope,self.key)
+            if self.role=="target" and body["scope"]!=self.offer["targetScope"]: raise ValueError("v2 delivery target scope")
+            event=v2.existing(store.db,self.id,"export" if self.role=="source" else "import")
+            if event is None:
+                if ack is not None: raise ValueError("v2 delivery missing export")
+                result={"phase":"waiting","capsule":None,"receipt":None}
+            else:
+                capsule=event["capsule"]
+                payload,o=cap.read_capsule(capsule,self.pins)
+                if payload["offer"]!=self.offered: raise ValueError("v2 delivery offer conflict")
+                if self.role=="source":
+                    if payload["sourceScope"]!=body["scope"]: raise ValueError("v2 delivery source scope")
+                    name="v2-delivery-"+self.id+".json";path=v2.directory(root)/name
+                    if ack is not None:
+                        verify_receipt(ack,capsule,o,self.pins)
+                        settlement.put_once(path.parent,name,ack)
+                    receipt=settlement.private_read(path) if path.exists() or path.is_symlink() else None
+                    if receipt is not None: verify_receipt(receipt,capsule,o,self.pins)
+                    result={"phase":"delivered" if receipt else "in_transit","capsule":capsule,"receipt":receipt}
+                else:
+                    if ack is not None: raise ValueError("v2 target cannot acknowledge delivery")
+                    receipt=verify_receipt(event["receipt"],capsule,o,self.pins)
+                    result={"phase":"imported","capsule":None,"receipt":receipt}
+        finally: store.close()
+        if worlds.context()!=scope or worlds.transitioning(): raise ValueError("v2 delivery world changed")
+        return result
+
+    def authenticate(self,sock):
+        owner,pub=self.trust.identify(sock.getpeercert(binary_form=True))
+        if owner!=self.remote or pub!=self.pins[self.remote] or sock.selected_alpn_protocol()!=ALPN:
+            raise ValueError("v2 delivery TLS binding")
+
+    def request(self):
+        return {"kind":"escrow_query_v2","id":self.id,"digest":cap.hash_value(self.offered)}
+
+    def handle(self,sock):
+        self.authenticate(sock)
+        if tls.receive(sock,2048)!=self.request(): raise ValueError("v2 delivery request binding")
+        state=self.state()
+        # Source serves only its committed escrow; target serves only its
+        # committed receipt. Neither side exposes a world snapshot.
+        payload=state["capsule"] if self.role=="source" else state["receipt"]
+        tls.send(sock,{**self.request(),"kind":"escrow_result_v2","payload":payload},LIMIT)
+
+    def pull(self,address,port):
+        address=peer.private_endpoint(address,self.network)
+        if type(port) is not int or not 1<=port<=65535: raise ValueError("v2 delivery port")
+        with socket.create_connection((address,port),timeout=3) as raw:
+            with self.client_ctx.wrap_socket(raw,server_hostname=None) as sock:
+                self.authenticate(sock)
+                tls.send(sock,self.request(),2048)
+                result=tls.receive(sock,LIMIT)
+        if set(result)!={"kind","id","digest","payload"} or result["kind"]!="escrow_result_v2" or result["id"]!=self.id or result["digest"]!=cap.hash_value(self.offered):
+            raise ValueError("v2 delivery response binding")
+        return result["payload"]
+
+    def tick(self,address=None,port=None,*,now=None):
+        state=self.state()
+        if address is None or state["phase"] in ("delivered","imported") or (self.role=="source" and state["phase"]=="waiting"):
+            return state
+        try: payload=self.pull(address,port)
+        except (OSError,EOFError): return state
+        if payload is None: return state
+        if self.role=="source":
+            return self.state(ack=payload)
+        body,o=cap.read_capsule(payload,self.pins)
+        if body["offer"]!=self.offered: raise ValueError("v2 delivery capsule mismatch")
+        # Only local explicit tick is authorized to credit. Busy engine or
+        # unsuitable current environment can be retried without a debit.
+        v2.import_resident(self.master,self.key,self.pins,payload,self.repo,confirmation=self.confirmation,now=now)
+        return self.state()
