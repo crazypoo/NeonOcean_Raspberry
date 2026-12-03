@@ -132,6 +132,11 @@ class SharedEngineRestoreTests(unittest.TestCase):
             funding=mother["structural_mass"]+mother["digest_mass"]-actual_mother["structural_mass"]-actual_mother["digest_mass"]
             self.assertAlmostEqual(funding,calf["structural_mass"],places=6)
             self.assertAlmostEqual(data["balance"]["sixPoolGate"]["current"],delivered["balance"]["sixPoolGate"]["current"],places=6)
+            from services.shared_birth_outcome import project
+            remote=project(delivered,{**plan,"species":"humpback_whale"},"born")
+            self.assertEqual(remote["uuid"],child)
+            self.assertEqual(remote["genome"],exact_genome(calf,"genome"))
+            self.assertEqual(remote["parents"],row["parents"])
 
     def test_actual_engine_migration_restore(self):
         with tempfile.TemporaryDirectory() as tmp:

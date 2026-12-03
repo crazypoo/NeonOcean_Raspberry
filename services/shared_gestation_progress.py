@@ -18,6 +18,7 @@ from . import shared_settlement as settlement, shared_independent_release as rel
 from . import evolution_contract as genetics
 from .shared_ledger_gate import require_inventory
 from .shared_transaction import canonical
+from .shared_transfer_plan import hash_snapshot
 from .world_store import MAX_BYTES
 
 TABLE=fence.GESTATION_PROGRESS_TABLE
@@ -144,7 +145,7 @@ def advance(master,request,key,pins,repo,godot_bin,*,expected_sequence,ticks,con
             candidate=settlement.private_read(path/"birth-maternal-candidate.json")
             if (settlement.private_read(path/"birth-native-gestation.json")!=initial or proof["request"]!=request
                     or proof["childUUID"]!=plan["childUUID"] or proof["candidateDigest"]!=cap.hash_value(candidate)
-                    or proof["headDigest"]!=cap.hash_value(store.load()["data"]) or proof["snapshotDigest"]!=digest(raw)):
+                    or proof["headDigest"]!=hash_snapshot(store.load()["data"]) or proof["snapshotDigest"]!=digest(raw)):
                 raise ValueError("shared gestation initial anchor")
             data=json.loads(raw);require_inventory(data)
             sequence=0;last=None

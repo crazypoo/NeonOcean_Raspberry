@@ -17,6 +17,7 @@ BIRTH_PEER_TABLE="shared_birth_fenced_peer_v1"
 GESTATION_TABLE="shared_gestation_commit_v1"
 NATIVE_GESTATION_TABLE="shared_native_gestation_candidate_v1"
 GESTATION_PROGRESS_TABLE="shared_gestation_progress_v1"
+BIRTH_OUTCOME_TABLE="shared_birth_outcome_v1"
 
 def require_unsealed(root):
     from pathlib import Path
@@ -40,7 +41,7 @@ def read(db,schema="main"):
 
 def require_no_birth(db,schema="main"):
     if schema not in ("main","target"): raise ValueError("shared fence schema")
-    if db.execute("SELECT 1 FROM "+schema+".sqlite_master WHERE name IN (?,?,?,?,?)",(BIRTH_TABLE,BIRTH_PEER_TABLE,GESTATION_TABLE,NATIVE_GESTATION_TABLE,GESTATION_PROGRESS_TABLE)).fetchone():
+    if db.execute("SELECT 1 FROM "+schema+".sqlite_master WHERE name IN (?,?,?,?,?,?)",(BIRTH_TABLE,BIRTH_PEER_TABLE,GESTATION_TABLE,NATIVE_GESTATION_TABLE,GESTATION_PROGRESS_TABLE,BIRTH_OUTCOME_TABLE)).fetchone():
         # A birth fence table is only ever created as part of a stage.
         # Empty/corrupt evidence must also block after seal loss.
         raise ValueError("shared birth reservation active; offline recovery required")
