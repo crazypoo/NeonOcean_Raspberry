@@ -365,6 +365,7 @@ class SharedEngineRestoreTests(unittest.TestCase):
             target=link.Endpoint(paths[1],identity[1],tls.Trust([certificates[0]]),offer,net,REPO,confirmation=v2.CONFIRM)
             processes=[];listeners=[];threads=[];streams=[]
             serial=[0,0]
+            release=root/"committed-release";release.mkdir(mode=0o700)
             def send(index,action):
                 atomic_private(runtimes[index]/f"partition-command-{serial[index]}",action.encode())
             def advance():
@@ -396,13 +397,29 @@ class SharedEngineRestoreTests(unittest.TestCase):
                     config=root/f"partition-config-{i}.json"
                     atomic_private(config,tx.canonical({"version":2,"confirmation":v2.CONFIRM,
                         "identityRoot":str(identity[i]),"peerCertificate":certificates[1-i],"worldRoot":str(paths[i])}))
+                    policy=root/f"partition-policy-{i}.json"
+                    atomic_private(policy,tx.canonical({"enabled":True,"address":f"192.168.1.{i+2}","network":"192.168.1.0/24","port":47832,"certificates":[certificates[1-i]]}))
                     stream=(root/f"partition-engine-{i}.log").open("w+");streams.append(stream)
                     processes.append(subprocess.Popen(command,env={**env,"NEONOCEAN_SHARED_RESTORE_PHASE":("partition_source","partition_target")[i],
                         "NEONOCEAN_SHARED_V2_FRAME":"1","NEONOCEAN_SHARED_V2_FRAME_CONFIG":str(config),
-                        "NEONOCEAN_RUNTIME_DIR":str(runtimes[i])},stdout=stream,stderr=subprocess.STDOUT))
+                        "NEONOCEAN_RUNTIME_DIR":str(runtimes[i]),"NEONOCEAN_MANAGED_RELEASE":"1",
+                        "NEONOCEAN_RELEASE_ROOT":str(release),"NEONOCEAN_SHARED_STABLE_RUNTIME":"1",
+                        "NEONOCEAN_SHARED_POLICY":str(policy)},stdout=stream,stderr=subprocess.STDOUT))
                 opening=advance()
                 self.assertTrue(frame.enqueue(runtimes[0],{"kind":"export","offer":offer,"targetSnapshot":target_open}))
-                exported=advance()
+                rejected=advance()
+                self.assertEqual(set(rejected[0]["ids"]),set(opening[0]["ids"]))
+                self.assertEqual(source.state()["phase"],"waiting")
+                with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+                    admission=listen(target)
+                    self.assertIsNone(source.pull("127.0.0.1",admission.port))
+                    frame.publish_export_lease(runtimes[0],offer,source.scope,0)
+                    from deployment.shared_v2_delivery import queue_provisioned_export
+                    target_file=root/"signed-target.json"
+                    atomic_private(target_file,tx.canonical(target_open))
+                    self.assertTrue(queue_provisioned_export(source,{"offer":offer,"targetSnapshotPath":str(target_file)},runtimes[0],{"paused":False,"revision":0}))
+                    exported=advance()
+                    admission.close();threads[-1].join(7)
                 self.assertEqual(set(exported[0]["ids"]),set(opening[0]["ids"])-{uid})
                 self.assertEqual(set(exported[1]["ids"]),set(opening[1]["ids"]))
                 self.assertEqual(source.state()["phase"],"in_transit")
@@ -447,8 +464,12 @@ class SharedEngineRestoreTests(unittest.TestCase):
                     returned_offer=v2.return_offer(paths[0],ak,b,uid,"8"*64,REPO,confirmation=v2.CONFIRM)
                     returning_source=link.Endpoint(paths[1],identity[1],tls.Trust([certificates[0]]),returned_offer,net,REPO,confirmation=v2.CONFIRM)
                     returning_target=link.Endpoint(paths[0],identity[0],tls.Trust([certificates[1]]),returned_offer,net,REPO,confirmation=v2.CONFIRM)
+                    return_admission=listen(returning_target)
+                    self.assertIsNone(returning_source.pull("127.0.0.1",return_admission.port))
+                    frame.publish_export_lease(runtimes[1],returned_offer,returning_source.scope,0)
                     self.assertTrue(frame.enqueue(runtimes[1],{"kind":"export","offer":returned_offer,"targetSnapshot":return_open}))
                     away=advance()
+                    return_admission.close();threads[-1].join(7)
                     self.assertNotIn(uid,away[0]["ids"])
                     self.assertNotIn(uid,away[1]["ids"])
                     self.assertEqual(returning_source.state()["phase"],"in_transit")
