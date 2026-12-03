@@ -113,8 +113,13 @@ class Endpoint:
             if row is not None:
                 if row["debit"]["body"]["offer"]!=self.offered or row["pins"]!={k:v.hex() for k,v in self.pins.items()}:
                     raise ValueError("resource link retained offer conflict")
+            terminal=journal.existing(store.db,"resource_cancel" if self.role=="source" else "resource_refuse",self.id)
+            if terminal is not None:
+                retained=terminal["debit"] if self.role=="source" else terminal["debit"]["body"]["offer"]
+                if retained!=self.offered or terminal["pins"]!={k:v.hex() for k,v in self.pins.items()}:
+                    raise ValueError("resource terminal offer conflict")
             if admission:
-                if self.role!="target" or row is not None:
+                if self.role!="target" or row is not None or terminal is not None:
                     raise ValueError("resource link admission already consumed")
                 activation=v2.target_activation(self.master,self.scope)
                 now=time.time()
@@ -123,14 +128,18 @@ class Endpoint:
                 resource.check_auto_policy(snapshot["data"],self.offer,"admission")
                 resource.candidate(snapshot["data"],self.offer,"credit")
                 result=resource.admission(self.offered,self.key,self.pins,activation,nonce,now=now)
+            elif terminal is not None:
+                result={"phase":"cancelled" if self.role=="source" else "refused",
+                        "debit":None if self.role=="source" else terminal["debit"],"receipt":terminal["receipt"]}
             elif row is None:
                 result={"phase":"waiting","debit":None,"receipt":None}
             elif self.role=="target":
                 result={"phase":"credited","debit":row["debit"],"receipt":row["receipt"]}
             else:
                 settled=journal.existing(store.db,"resource_settle",self.id)
-                result={"phase":"settled" if settled is not None else "in_transit",
-                        "debit":row["debit"],"receipt":settled["receipt"] if settled else None}
+                refunded=journal.existing(store.db,"resource_refund",self.id)
+                result={"phase":"settled" if settled is not None else ("refunded" if refunded is not None else "in_transit"),
+                        "debit":row["debit"],"receipt":settled["receipt"] if settled else (refunded["receipt"] if refunded else None)}
         finally: store.close()
         self.require_policy()
         if admission and v2.target_activation(self.master,self.scope)!=activation:
@@ -146,6 +155,14 @@ class Endpoint:
         if isinstance(req,dict) and req=={"kind":"resource_stock_inventory_v2","source":self.owner,"target":self.remote,"nonce":req.get("nonce")}:
             if self.role!="source" or not getattr(self,"publish_inventory",False): raise ValueError("resource inventory disabled")
             reply=stock_summary(self,req["nonce"])
+        elif req==self.request("resource_cancelled_v2"):
+            state=self.state()
+            if self.role!="source" or state["phase"]!="cancelled": raise ValueError("resource cancellation unavailable")
+            reply=state["receipt"]
+        elif req==self.request("resource_refunded_v2"):
+            state=self.state()
+            if self.role!="source" or state["phase"]!="refunded": raise ValueError("resource refund unavailable")
+            reply=state["receipt"]
         elif req==self.request("resource_settled_v2"):
             state=self.state()
             if self.role!="source" or state["phase"]!="settled": raise ValueError("resource settlement unavailable")
@@ -187,6 +204,21 @@ class Endpoint:
         resource.verify_admission(proof,self.offered,self.pins,nonce)
         return proof
 
+    def confirm_cancelled(self,address,port):
+        if self.role!="target" or self.state()["phase"]!="waiting": raise ValueError("resource target cancellation unavailable")
+        proof=self.pull(address,port,self.request("resource_cancelled_v2"))
+        resource.read_cancel(self.offered,proof,self.pins)
+        if self.state()["phase"]!="waiting": raise ValueError("resource target changed")
+        return proof
+
+    def confirm_refunded(self,address,port):
+        state=self.state()
+        if self.role!="target" or state["phase"]!="refused": raise ValueError("resource target refusal unavailable")
+        proof=self.pull(address,port,self.request("resource_refunded_v2"))
+        resource.read_refund(state["debit"],proof,self.pins)
+        if proof["refusal"]!=state["receipt"] or self.state()!=state: raise ValueError("resource refund confirmation mismatch")
+        return proof
+
     def confirm_settled(self,address,port):
         state=self.state()
         if self.role!="target" or state["phase"]!="credited": raise ValueError("resource target not credited")
@@ -212,7 +244,9 @@ def tick(endpoint,address,port,runtime):
     if endpoint.role=="source" and phase=="waiting":
         if time.time()>=endpoint.offer["expiresAt"]:
             lease.unlink(missing_ok=True)
-            return False
+            if mailbox.exists(): return False
+            endpoint.require_policy()
+            return frame.enqueue(runtime,{"kind":"resource_cancel","offer":endpoint.offered})
         control=shared_control.read(endpoint.master)
         if control["paused"]: return False
         if mailbox.exists():
@@ -225,17 +259,22 @@ def tick(endpoint,address,port,runtime):
         if mailbox.exists(): return False
         return frame.enqueue(runtime,{"kind":"resource_debit","offer":endpoint.offered})
     lease.unlink(missing_ok=True)
-    if mailbox.exists() or phase in ("credited","settled"): return False
+    if mailbox.exists() or phase in ("credited","settled","cancelled","refused","refunded"): return False
     proof=endpoint.fetch(address,port)
     if proof is None: return False
     if endpoint.role=="target" and phase=="waiting":
         _,offer=resource.read_debit(proof,endpoint.pins)
         if proof["body"]["offer"]!=endpoint.offered or offer!=endpoint.offer:
             raise ValueError("resource link debit offer mismatch")
-        request={"kind":"resource_credit","debit":proof}
+        request={"kind":"resource_refuse" if offer.get("autoStock") and time.time()>=offer["expiresAt"]+resource.REFUSAL_GRACE else "resource_credit","debit":proof}
     elif endpoint.role=="source" and phase=="in_transit":
-        resource.read_credit(state["debit"],proof,endpoint.pins)
-        request={"kind":"resource_settle","debit":state["debit"],"receipt":proof}
+        try:
+            resource.read_credit(state["debit"],proof,endpoint.pins)
+        except ValueError:
+            resource.read_refusal(state["debit"],proof,endpoint.pins)
+            request={"kind":"resource_refund","debit":state["debit"],"refusal":proof}
+        else:
+            request={"kind":"resource_settle","debit":state["debit"],"receipt":proof}
     else: return False
     endpoint.require_policy()
     if endpoint.state()!=state: return False
