@@ -412,12 +412,14 @@ class SharedEngineRestoreTests(unittest.TestCase):
                 self.assertEqual(source.state()["phase"],"waiting")
                 with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
                     admission=listen(target)
+                    target.bundle_provider=lambda:{"offer":offer,"targetSnapshot":target_open}
+                    discovered=link.discover_offer(identity[0],tls.Trust([certificates[1]]),net,"127.0.0.1",admission.port)
+                    self.assertEqual(discovered,offer)
                     proof=source.probe_admission("127.0.0.1",admission.port)
                     frame.publish_export_lease(runtimes[0],offer,source.scope,0,proof=proof,pins=source.pins)
                     from deployment.shared_v2_delivery import queue_provisioned_export
-                    target_file=root/"signed-target.json"
-                    atomic_private(target_file,tx.canonical(target_open))
-                    self.assertTrue(queue_provisioned_export(source,{"offer":offer,"targetSnapshotPath":str(target_file)},runtimes[0],{"paused":False,"revision":0}))
+                    self.assertTrue(queue_provisioned_export(source,{"offer":offer,"fetchTargetSnapshot":True,
+                        "peerAddress":"127.0.0.1","peerPort":admission.port},runtimes[0],{"paused":False,"revision":0}))
                     exported=advance()
                     admission.close();threads[-1].join(7)
                 self.assertEqual(set(exported[0]["ids"]),set(opening[0]["ids"])-{uid})
