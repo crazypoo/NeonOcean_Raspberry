@@ -282,6 +282,13 @@ class SharedV2StoreTests(unittest.TestCase):
                 self.assertEqual(self.read(self.src),base)
                 frame.publish_export_lease(runtime,offered,current_scope,2)
                 frame.plan(self.src,runtime,cfg,base["snapshotId"],REPO)
+                import fcntl
+                fd=os.open(policy.parent/".shared-trust-edit.lock",os.O_CREAT|os.O_RDWR,0o600)
+                try:
+                    fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                    self.assertEqual(frame.commit(self.src,runtime,cfg,base["snapshotId"],REPO)["error"],"precommit_paused")
+                    self.assertEqual(self.read(self.src),base)
+                finally: os.close(fd)
                 atomic_private(policy,tx.canonical({"enabled":False,"address":"192.168.1.2",
                     "network":"192.168.1.0/24","port":47832,"certificates":[]}))
                 self.assertEqual(frame.commit(self.src,runtime,cfg,base["snapshotId"],REPO)["error"],"precommit_paused")
@@ -351,3 +358,19 @@ class SharedV2StoreTests(unittest.TestCase):
                     self.assertEqual(frame.read_private(runtime/"v2-frame-request.json",frame.REQUEST_LIMIT),request)
                     self.assertEqual(self.read(self.dst),before)
             finally: server.close();thread.join(7)
+
+    def test_return_without_new_ownership_generation_cannot_recreate_original(self):
+        offer=self.offer();capsule=self.export(offer);receipt=self.arrival(capsule)
+        self.save(self.src,lambda d:d["world"].update(elapsed=200),1004)
+        self.save(self.dst,lambda d:d["world"].update(elapsed=201),1004)
+        before=[self.read(self.src),self.read(self.dst)]
+        Worlds(self.src).renew_activation()
+        Worlds(self.dst).renew_activation()
+        # A return requires a new bilateral ownership generation, not a
+        # local resurrection or reuse of the original import receipt.
+        with self.assertRaisesRegex(ValueError,"subject already used"):
+            v2.offer(self.src,self.ak,self.b,UID,"4"*64,REPO,confirmation=self.confirm,now=1005)
+        self.assertEqual(self.arrival(capsule,1005),receipt)
+        self.assertEqual([self.read(self.src),self.read(self.dst)],before)
+        self.assertNotIn(UID,{c["uuid"] for c in before[0]["data"]["world"]["creatures"]})
+        self.assertIn(UID,{c["uuid"] for c in before[1]["data"]["world"]["creatures"]})
