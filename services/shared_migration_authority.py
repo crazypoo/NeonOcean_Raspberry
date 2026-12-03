@@ -76,8 +76,8 @@ def decision(master,value,key,prepare,pins,phase,peer,*,create):
         raise ValueError("shared migration authority decision conflict")
 
 
-def pending(master,value,key,prepare,pins):
-    """Inspect a retained witness even when SQLite still shows staged."""
+def pending_evidence(master,value,key,prepare,pins):
+    """Inspect the exact retained decision, including its verified peer proof."""
     root,owner=_claim(master,value,key,prepare,pins,False)
     path=root/_name(value,"decision")
     if not path.exists() and not path.is_symlink():
@@ -85,7 +85,12 @@ def pending(master,value,key,prepare,pins):
     envelope=settlement.private_read(path)
     body=envelope["body"]
     decision(master,value,key,prepare,pins,body["phase"],body["peerProof"],create=False)
-    return body["phase"]
+    return body
+
+
+def pending(master,value,key,prepare,pins):
+    body=pending_evidence(master,value,key,prepare,pins)
+    return None if body is None else body["phase"]
 
 
 def hold(world,seal,key,*,create):
@@ -104,3 +109,36 @@ def hold(world,seal,key,*,create):
         settlement.put_once(root,path.name,expected)
     if settlement.private_read(path)!=expected:
         raise ValueError("shared external quarantine evidence mismatch")
+
+
+def deadline(master,value,key,prepare,pins,*,create=False,seconds=120):
+    """Immutable local source deadline; target cannot infer abort from time.
+
+    Wall clock is deliberately not a remote timestamp. Clock correction
+    backward delays timeout; correction forward may cancel an undecided
+    source, but cannot reverse an already retained export decision.
+    """
+    import time
+    import math
+    root,owner=_claim(master,value,key,prepare,pins,False)
+    if owner!=value["source"]: raise ValueError("shared deadline source only")
+    name=_name(value,"deadline")
+    path=root/name
+    if create and not path.exists() and not path.is_symlink():
+        if type(seconds) is not int or not 10<=seconds<=600:
+            raise ValueError("shared deadline bounds")
+        stamp=time.time()
+        settlement.put_once(root,name,_signed({"version":1,"kind":"source_deadline",
+            "intent":value,"owner":owner,"started":stamp,"seconds":seconds},key))
+    if not path.exists() and not path.is_symlink():
+        return None # legacy staged test data has no automatic timeout
+    envelope=settlement.private_read(path);body=envelope["body"]
+    if (set(body)!={"version","kind","intent","owner","started","seconds"}
+            or body["version"]!=1 or body["kind"]!="source_deadline"
+            or body["intent"]!=value or body["owner"]!=owner
+            or type(body["started"]) not in (int,float) or not math.isfinite(body["started"])
+            or type(body["seconds"]) is not int or not 10<=body["seconds"]<=600
+            or envelope!=_signed(body,key)):
+        raise ValueError("shared deadline evidence invalid")
+    if create and seconds!=body["seconds"]: raise ValueError("shared deadline replay conflict")
+    return body["started"]+body["seconds"]
