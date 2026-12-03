@@ -30,6 +30,8 @@ def parse(raw,network):
         ip=fields[7]
         if not private_ipv4(ip) or ipaddress.IPv4Address(ip) not in network or not re.fullmatch(r"[0-9]{1,5}",fields[8]):
             continue
+        if ipaddress.IPv4Address(ip) in (network.network_address,network.broadcast_address):
+            continue
         port=int(fields[8])
         if not 1<=port<=65535: continue
         if fields[9] not in ('"role=guest_observe" "v=1"','"v=1" "role=guest_observe"'):
@@ -67,4 +69,5 @@ def publish(port):
     if type(port) is not int or not 1<=port<=65535: raise ValueError("shared port")
     if not shutil.which("avahi-publish-service"): return None
     # Random instance per process; no stable identity or aquarium metadata.
-    return subprocess.Popen(["avahi-publish-service","NeonShare-"+w.challenge()[:12],w.SERVICE,str(port),"v=1","role=guest_observe"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    txt=[key+"="+value for key,value in w.discovery().items()]
+    return subprocess.Popen(["avahi-publish-service","NeonShare-"+w.challenge()[:12],w.SERVICE,str(port),*txt],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
