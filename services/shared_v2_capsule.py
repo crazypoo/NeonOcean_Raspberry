@@ -43,25 +43,35 @@ def scope(owner,world_id,path_digest):
         raise ValueError("v2 world identity")
     return hash_value({"owner":owner,"world":world_id,"pathDigest":path_digest})
 
-def offer(snapshot,repo,key,world_scope,source,subject,id,now=None):
+def offer(snapshot,repo,key,world_scope,source,subject,id,now=None,*,return_of=None):
     owner=wire.identity(keys.public_key(key))
     if not all(wire.hex64(v) for v in (source,id,world_scope)) or source==owner or not isinstance(subject,str) or not UUID.fullmatch(subject):
         raise ValueError("v2 offer identity")
     stamp=time.time() if now is None else now
     sid,desc=runtime.project(snapshot,repo,stamp)
     data=snapshot["data"]
-    if subject in data["life"]["lineage"]: raise ValueError("v2 destination identity")
-    return signed("offer",{"version":2,"id":id,"source":source,"target":owner,
+    tombstone=data["life"]["lineage"].get(subject)
+    if return_of is None and tombstone is not None: raise ValueError("v2 destination identity")
+    if return_of is not None and (not tombstone or tombstone.get("removed_at") is None or tombstone.get("death_at") is not None or tombstone.get("migration_to")!=source):
+        raise ValueError("v2 return tombstone")
+    body={"version":2,"id":id,"source":source,"target":owner,
         "targetScope":world_scope,"subject":subject,"head":sid,
         "headDigest":plan.hash_snapshot(data),"headSavedAt":snapshot["savedAt"],
-        "issuedAt":stamp,"expiresAt":stamp+OFFER_SECONDS,"descriptor":desc},key)
+        "issuedAt":stamp,"expiresAt":stamp+OFFER_SECONDS,"descriptor":desc}
+    if return_of is not None: body["returnOf"]=return_of
+    return signed("offer",body,key)
 
 def read_offer(envelope,pins):
     body=envelope["body"]
-    if set(body)!={"version","id","source","target","targetScope","subject","head","headDigest","headSavedAt","issuedAt","expiresAt","descriptor"} or type(body["version"]) is not int or body["version"]!=2 or not all(wire.hex64(body[k]) for k in ("id","source","target","targetScope","headDigest")) or body["source"]==body["target"] or not isinstance(body["subject"],str) or not UUID.fullmatch(body["subject"]) or type(body["head"]) is not int or not 1<=body["head"]<=tx.MAX_REV:
+    fields={"version","id","source","target","targetScope","subject","head","headDigest","headSavedAt","issuedAt","expiresAt","descriptor"}
+    if set(body) not in (fields,fields|{"returnOf"}) or type(body["version"]) is not int or body["version"]!=2 or not all(wire.hex64(body[k]) for k in ("id","source","target","targetScope","headDigest")) or body["source"]==body["target"] or not isinstance(body["subject"],str) or not UUID.fullmatch(body["subject"]) or type(body["head"]) is not int or not 1<=body["head"]<=tx.MAX_REV:
         raise ValueError("v2 offer fields")
     if any(type(body[k]) not in (int,float) or not math.isfinite(body[k]) or body[k]<0 for k in ("headSavedAt","issuedAt","expiresAt")) or body["expiresAt"]!=body["issuedAt"]+OFFER_SECONDS or not 0<=body["issuedAt"]-body["headSavedAt"]<=120:
         raise ValueError("v2 offer clock binding")
+    if "returnOf" in body:
+        prior=body["returnOf"]
+        if not isinstance(prior,dict) or set(prior)!={"id","capsuleDigest"} or not all(wire.hex64(v) for v in prior.values()) or prior["id"]==body["id"]:
+            raise ValueError("v2 return generation")
     from .shared_session import descriptor
     if descriptor(body["descriptor"])!=body["descriptor"]: raise ValueError("v2 offer descriptor")
     return verify("offer",envelope,body["target"],pins)
@@ -89,10 +99,11 @@ def recheck_receipt(before,after,moved,direction):
     b["sixPoolGate"]=g
     require_inventory(after)
 
-def debit(source,target,offered,key,pins,world_scope,repo,now=None):
+def debit(source,target,offered,key,pins,world_scope,repo,now=None,*,returning=False):
     """Return detached candidate and signed capsule; caller MUST commit
     both atomically before releasing the capsule to another owner."""
     o=read_offer(offered,pins);owner=wire.identity(keys.public_key(key))
+    if returning!=("returnOf" in o): raise ValueError("v2 return authorization")
     if owner!=o["source"] or not wire.hex64(world_scope): raise ValueError("v2 source owner")
     stamp=time.time() if now is None else now
     if type(stamp) not in (int,float) or not math.isfinite(stamp) or not o["issuedAt"]-CLOCK_SKEW<=stamp<o["expiresAt"]:
@@ -102,7 +113,7 @@ def debit(source,target,offered,key,pins,world_scope,repo,now=None):
     sid,desc=runtime.project(source,repo,now)
     if desc!=o["descriptor"]: raise ValueError("v2 source descriptor")
     p=plan.plan(source,target,o["subject"],repo,source_owner=owner,target_owner=o["target"],
-        source_epoch=world_scope,target_epoch=o["targetScope"],request_id=o["id"],now=now)
+        source_epoch=world_scope,target_epoch=o["targetScope"],request_id=o["id"],now=now,returning=returning)
     if not p["candidate"]: raise ValueError("v2 source eligibility: "+",".join(p["reasons"]))
     data=source["data"];uid=o["subject"]
     c=next(c for c in data["world"]["creatures"] if c["uuid"]==uid)
@@ -136,8 +147,9 @@ def read_capsule(capsule,pins):
         raise ValueError("v2 escrow dependent resident")
     return body,o
 
-def credit(snapshot,capsule,key,pins,world_scope,repo,now=None):
+def credit(snapshot,capsule,key,pins,world_scope,repo,now=None,*,returning=False):
     body,o=read_capsule(capsule,pins)
+    if returning!=("returnOf" in o): raise ValueError("v2 return authorization")
     owner=wire.identity(keys.public_key(key))
     if owner!=o["target"] or world_scope!=o["targetScope"]:
         raise ValueError("v2 target scope")
@@ -151,7 +163,10 @@ def credit(snapshot,capsule,key,pins,world_scope,repo,now=None):
         raise ValueError("v2 target habitat")
     if l["mode"]!="natural" or b["boundaryMode"]!="open" or not e["environment_enabled"] or e["quality"]<50 or e["oxygen"]<45 or not THERMAL[species][0]<=e["temperature"]<=THERMAL[species][1]:
         raise ValueError("v2 target water or policy")
-    if uid in l["lineage"] or any(x["uuid"]==uid for x in w["creatures"]): raise ValueError("v2 target duplicate subject")
+    tombstone=l["lineage"].get(uid)
+    if any(x["uuid"]==uid for x in w["creatures"]) or (tombstone is not None and not returning): raise ValueError("v2 target duplicate subject")
+    if returning and (not tombstone or tombstone.get("removed_at") is None or tombstone.get("death_at") is not None or tombstone.get("migration_to")!=o["source"] or tombstone.get("children")):
+        raise ValueError("v2 return tombstone")
     reserved=sum(runtime.whole(p["count"],1,capacity.RELEASE_RESIDENTS) for p in l["pairs"]+l["broods"])
     if not capacity.admits(len(w["creatures"]),reserved,len(l["lineage"])) or int(w["next_id"])>=2147483646 or int(w.get("population_revision",0))>=2147483646:
         raise ValueError("v2 target capacity")
@@ -167,6 +182,7 @@ def credit(snapshot,capsule,key,pins,world_scope,repo,now=None):
     w["creatures"].append(c)
     row=deepcopy(body["lineage"]);row.pop("migration_to",None);row.pop("age_at_removal",None)
     row.update(migration_from=o["source"],removed_at=None);l["lineage"][uid]=row
+    if returning: data["archiveCandidates"]=[x for x in data.get("archiveCandidates",[]) if x!=uid]
     if isinstance(body["visual"],dict): w.setdefault("visuals",{})[uid]=deepcopy(body["visual"])
     w["population_revision"]=int(w.get("population_revision",0))+1;w["population_receipts"]={}
     for k in ("currentTrophicCandidates","currentInteractionCandidates"): w.pop(k,None)
