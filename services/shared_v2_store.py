@@ -188,6 +188,46 @@ def backup_ota_candidate(master,backup,*,confirmation):
             raise
     return fence.with_stopped_active(master,run)
 
+def verify_ota_reader(master,backup,record,candidate_repo,*,confirmation):
+    """Validate a previously signature-verified candidate reader on frozen DB.
+
+    Caller supplies an extracted, already verified release directory.
+    The stopped-world locks and external anchor must still match. This
+    is a reader compatibility gate, not release activation or rollback.
+    """
+    confirm(confirmation)
+    import subprocess
+    import sys
+    import sqlite3
+    from contextlib import closing
+    from deployment.software_release import file_digest
+    backup=Path(backup).resolve(strict=True)
+    candidate=Path(candidate_repo).resolve(strict=True)
+    if not (candidate/"services/shared_v2_store.py").is_file():
+        raise ValueError("v2 OTA candidate lacks ownership reader")
+    if not isinstance(record,dict) or set(record)!={"anchor","sha256"} or file_digest(backup)!=record["sha256"]:
+        raise ValueError("v2 OTA backup digest mismatch")
+    def run(store,scope):
+        before=ota_anchor(store.root,store.db)
+        if before!=record["anchor"]: raise ValueError("v2 OTA frozen anchor changed")
+        with closing(sqlite3.connect(backup.as_uri()+"?mode=ro",uri=True)) as db:
+            if ota_anchor(store.root,db)!=before: raise ValueError("v2 OTA backup anchor mismatch")
+        code=("import sys,sqlite3,json;from pathlib import Path;"
+              "sys.path.insert(0,sys.argv[1]);"
+              "from services.shared_v2_store import ota_anchor;"
+              "db=sqlite3.connect(Path(sys.argv[3]).as_uri()+'?mode=ro',uri=True);"
+              "print(json.dumps(ota_anchor(Path(sys.argv[2]),db),sort_keys=True,separators=(',',':')));db.close()")
+        try:
+            result=subprocess.run([sys.executable,"-I","-B","-c",code,str(candidate),str(store.root.resolve()),str(backup)],
+                                  capture_output=True,text=True,check=True,timeout=30)
+            observed=json.loads(result.stdout)
+        except (OSError,subprocess.SubprocessError,ValueError) as exc:
+            raise ValueError("v2 OTA candidate rejects ownership schema") from exc
+        if observed!=before or ota_anchor(store.root,store.db)!=before or file_digest(backup)!=record["sha256"]:
+            raise ValueError("v2 OTA candidate anchor mismatch")
+        return True
+    return fence.with_stopped_active(master,run)
+
 def latest_roles(log):
     roles={}
     for row in log:
