@@ -17,7 +17,21 @@ def summarize(root,scope,peer_pins):
         anchor=v2.ota_anchor(root,store.db)
         log=v2.events(store.db)
         pending=verified=refunded=unverified=0
+        from . import shared_resource_journal as resource
         for id,kind,_,_,*generation in log:
+            if kind=="resource_debit":
+                import json
+                raw=store.db.execute("SELECT payload FROM "+v2.TABLE+" WHERE id=?",(id,)).fetchone()[0]
+                event=json.loads(raw)
+                body,_,historical=resource.verify(event)
+                terminal=resource.existing(store.db,"resource_settle",body["id"])
+                if terminal is None:
+                    pending+=1
+                elif any(pins.get(peer)!=pub for peer,pub in historical.items()):
+                    unverified+=1
+                else:
+                    verified+=1
+                continue
             if kind!="export": continue
             event=v2.existing(store.db,id,kind)
             capsule=event["capsule"]
