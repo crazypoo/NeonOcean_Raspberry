@@ -751,11 +751,23 @@ class SharedV2StoreTests(unittest.TestCase):
         latest=self.read(self.src)
         self.assertGreater(latest["snapshotId"],before["snapshotId"])
         self.assertFalse(latest["data"]["world"]["creatures"])
-        # A failed candidate may be rolled back to the old executable, never
-        # to the old SQLite snapshot or ownership checkpoint.
+        # Simulate power loss after the exact ordinary save was published to
+        # the external checkpoint but before the SQLite transaction committed.
+        real=v2.advance
+        def interrupted(*args):
+            real(*args);raise OSError("trial interrupted after external publication")
+        with patch.object(v2,"advance",side_effect=interrupted):
+            with self.assertRaises(OSError):
+                self.save(self.src,lambda d:d["world"].update(elapsed=260),1005)
+        self.assertEqual(self.read(self.src),latest)
+        # Recovery must finish the exact pending save, then roll back only
+        # the executable. It must never restore the pre-trial SQLite file.
         release.rollback(release_root,self.src)
         self.assertEqual((release_root/"current").resolve(),REPO.resolve())
-        self.assertEqual(self.read(self.src),latest)
+        recovered=self.read(self.src)
+        self.assertGreater(recovered["snapshotId"],latest["snapshotId"])
+        self.assertEqual(recovered["data"]["world"]["elapsed"],260)
+        self.assertFalse(recovered["data"]["world"]["creatures"])
         self.assertFalse((release_root/"trial.json").exists())
         self.assertEqual(release.read(release_root/"software-state.json")["phase"],release.ROLLED_BACK)
         self.assertEqual(self.export(offered),capsule)
