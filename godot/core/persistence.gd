@@ -380,11 +380,22 @@ func shared_v2_frame() -> bool:
 			DirAccess.remove_absolute(plan_path)
 			return false
 		# Do not preserve old per-resident hunt caches across transfer.
-		candidate=Snapshot.prepare(sim,raw.data)
+		var diagnostic:Dictionary={}
+		candidate=Snapshot.prepare(sim,raw.data,false,diagnostic)
 		if candidate==null:
+			shared_v2_error="candidate_invalid "+str(diagnostic.get("reason","unknown"))
 			DirAccess.remove_absolute(request)
 			DirAccess.remove_absolute(plan_path)
 			return false
+		# The detached candidate crosses two JSON parsers. Permit only a
+		# sub-nanosecond representation error, never a real clock rollback.
+		# Check before commit; retain the live monotonic clock at adoption.
+		if not is_finite(candidate.elapsed) or absf(candidate.elapsed-sim.elapsed)>0.000000001:
+			shared_v2_error="candidate_clock_mismatch live="+str(sim.elapsed)+" candidate="+str(candidate.elapsed)
+			DirAccess.remove_absolute(request)
+			DirAccess.remove_absolute(plan_path)
+			return false
+		candidate.elapsed=maxf(candidate.elapsed,sim.elapsed)
 	shared_v2_error="commit_invoke"
 	if not invoke_v2_frame("commit",runtime,config,base):
 		# Commit may have succeeded before the result was published.
