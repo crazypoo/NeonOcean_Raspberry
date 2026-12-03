@@ -148,6 +148,8 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
         from deployment.shared_lifecycle import SharedLifecycle
         shared=SharedLifecycle(env,repo,runtime,base)
         next_shared=0.0
+        v2_delivery=None
+        next_v2_delivery=0.0
         try:
             try: background.acquire()
             except (OSError,ValueError,sqlite3.Error):
@@ -178,6 +180,25 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
             next_thermal=0.0
             next_migration=started+300.0
             while not stopping:
+                # Only an explicitly provisioned disposable V2 frame session
+                # may start the separate read-only delivery worker.
+                if time.monotonic()>=next_v2_delivery:
+                    next_v2_delivery=time.monotonic()+10
+                    if (env.get("NEONOCEAN_SHARED_V2_FRAME")=="1"
+                            and env.get("NEONOCEAN_SHARED_V2_FRAME_CONFIG")
+                            and env.get("NEONOCEAN_SHARED_V2_DELIVERY_CONFIG")
+                            and env.get("NEONOCEAN_MANAGED_RELEASE")!="1"
+                            and not env.get("NEONOCEAN_RELEASE_ROOT")
+                            and released is not None and released.get("kind")=="resident_escrow_v2"
+                            and (v2_delivery is None or v2_delivery.poll() is not None)):
+                        allowed_keys={"PATH","HOME","USER","LOGNAME","LANG","LC_ALL","TZ","NEONOCEAN_RUNTIME_DIR","NEONOCEAN_SHARED_V2_FRAME","NEONOCEAN_SHARED_V2_FRAME_CONFIG"}
+                        child_env={k:v for k,v in env.items() if k in allowed_keys or k.startswith("LC_")}
+                        try:
+                            v2_delivery=subprocess.Popen([env.get("NEONOCEAN_PYTHON","python3"),"-m","deployment.shared_v2_delivery",
+                                "--master",str(worlds.root if worlds is not None else world),"--world",str(world),"--runtime",runtime,
+                                "--frame-config",env["NEONOCEAN_SHARED_V2_FRAME_CONFIG"],"--delivery-config",env["NEONOCEAN_SHARED_V2_DELIVERY_CONFIG"]],
+                                cwd=repo,env=child_env)
+                        except OSError: pass
                 if time.monotonic()>=next_shared:
                     next_shared=time.monotonic()+2
                     # Readiness, pressure and transitions fence the optional worker.
@@ -350,6 +371,11 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                     break
                 time.sleep(.25)
         finally:
+            if v2_delivery is not None and v2_delivery.poll() is None:
+                v2_delivery.terminate()
+                try: v2_delivery.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    v2_delivery.kill();v2_delivery.wait()
             shared.stop()
             if env.get("NEONOCEAN_PHYSICAL_DISPLAY_CONTROL")=="1":
                 try: (Path(env["NEONOCEAN_GRAPHICS_ROOT"])/"physical-guardian.json").unlink(missing_ok=True)
