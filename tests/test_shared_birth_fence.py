@@ -225,7 +225,7 @@ class SharedBirthFenceTests(unittest.TestCase):
         rid=self.value["body"]["requestId"]
         def prepare():
             return birth.engine_prepare(self.mother,rid,self.mk,self.pins,lab.REPO,"godot",confirm=offline.CONFIRM)
-        with patch("subprocess.run") as launch:
+        with patch.object(birth,"run_engine") as launch:
             with self.assertRaisesRegex(ValueError,"dual fenced"): prepare()
             launch.assert_not_called()
         birth.acknowledge(self.mother,rid,self.mk,self.pins,peer["proof"],confirm=offline.CONFIRM)
@@ -237,7 +237,7 @@ class SharedBirthFenceTests(unittest.TestCase):
             self.assertEqual(value["uuid"],self.value["body"]["mother"]["uuid"])
             (root/"result.json").write_text(json.dumps(check))
             return subprocess.CompletedProcess(args,0,"")
-        with patch("subprocess.run",side_effect=engine):
+        with patch.object(birth,"run_engine",side_effect=engine):
             result=prepare()
             self.assertEqual(result,prepare())
             self.assertFalse(result["birthAllowed"])
@@ -247,3 +247,41 @@ class SharedBirthFenceTests(unittest.TestCase):
         store=WorldStore(self.mother)
         try: self.assertEqual(store.load(),self.snapshots[0])
         finally: store.close()
+
+
+    def test_engine_pair_canonical_persistent_and_rejects_wrong_role(self):
+        import json
+        import subprocess
+        from services import shared_v2_capsule as cap
+        a=self.stage();b=self.stage(self.father,self.fk)
+        rid=self.value["body"]["requestId"]
+        for root,key,proof in ((self.mother,self.mk,b["proof"]),(self.father,self.fk,a["proof"])):
+            birth.acknowledge(root,rid,key,self.pins,proof,confirm=offline.CONFIRM)
+        def engine(args,**kwargs):
+            path=Path(kwargs["env"]["NEONOCEAN_SHARED_BIRTH_CHECK_DIR"])
+            (path/"result.json").write_text(json.dumps({"eligible":True,"reasons":[],"reserve":3,
+                "tissue":2,"gestationSeconds":25000000}))
+            return subprocess.CompletedProcess(args,0,"")
+        with patch.object(birth,"run_engine",side_effect=engine):
+            proofs=[birth.engine_prepare(root,rid,key,self.pins,lab.REPO,"godot",confirm=offline.CONFIRM)["proof"]
+                    for root,key in ((self.mother,self.mk),(self.father,self.fk))]
+        def pair(root,key,peer=None):
+            return birth.pair_engine_ready(root,rid,key,self.pins,peer,confirm=offline.CONFIRM)
+        with self.assertRaises(ValueError): pair(self.mother,self.mk)
+        with self.assertRaises(ValueError): pair(self.mother,self.mk,proofs[0])
+        wrong=dict(proofs[1]["body"],head=999)
+        with self.assertRaises(ValueError): pair(self.mother,self.mk,cap.signed("birth-engine-ready-v1",wrong,self.fk))
+        wrong=dict(proofs[1]["body"],check={**proofs[1]["body"]["check"],"gestationSeconds":1})
+        with self.assertRaisesRegex(ValueError,"gestation mismatch"):
+            pair(self.mother,self.mk,cap.signed("birth-engine-ready-v1",wrong,self.fk))
+        x=pair(self.mother,self.mk,proofs[1]);y=pair(self.father,self.fk,proofs[0])
+        self.assertEqual(x,y)
+        self.assertEqual(x,pair(self.mother,self.mk))
+        self.assertEqual(x,pair(self.father,self.fk))
+        self.assertFalse(x["birthAllowed"])
+        self.assertFalse(x["ecologyWrites"])
+        self.assertFalse(x["resumeAllowed"])
+        for i,root in enumerate((self.mother,self.father)):
+            store=WorldStore(root)
+            try: self.assertEqual(store.load(),self.snapshots[i])
+            finally: store.close()

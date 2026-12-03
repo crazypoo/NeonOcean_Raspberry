@@ -15,6 +15,35 @@ REPO=Path(__file__).resolve().parents[1]
 
 @unittest.skipUnless(os.environ.get("NEONOCEAN_RUN_SHARED_RESTORE")=="1","actual Godot disposable world fixture required")
 class SharedEngineRestoreTests(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get("NEONOCEAN_SHARED_PARTITION_NATIVE")=="1","actual native engine required")
+    def test_actual_birth_engine_preflight(self):
+        from services.shared_birth_fence import checked_engine_result
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            env={**os.environ,"NEONOCEAN_NATIVE":"1","NEONOCEAN_REQUIRE_NATIVE":"1",
+                 "NEONOCEAN_SHARED_RESTORE_DIR":tmp,"NEONOCEAN_SHARED_RESTORE_PHASE":"generate"}
+            def run(script,env):
+                result=subprocess.run([os.environ["GODOT_BIN"],"--headless","--path",str(REPO/"godot"),
+                    "--script",script],env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=120)
+                self.assertEqual(result.returncode,0,result.stdout)
+                self.assertNotIn("SCRIPT ERROR",result.stdout)
+                self.assertNotIn("ERROR:",result.stdout)
+            run("res://tests/shared_world_restore_test.gd",env)
+            data=json.loads((root/"before-0.json").read_text())
+            require_inventory(data)
+            parent=next(c for c in data["world"]["creatures"] if c["spec"]["id"]=="humpback_whale")
+            # A real exact snapshot must be rejected for the opposite sex.
+            role="father" if parent["sex"]=="female" else "mother"
+            payload=json.dumps({"data":data,"uuid":parent["uuid"],"role":role},allow_nan=False)
+            (root/"input.json").write_text(payload)
+            env["NEONOCEAN_SHARED_BIRTH_CHECK_DIR"]=tmp
+            run("res://core/shared_birth_preflight.gd",env)
+            result=checked_engine_result(json.loads((root/"result.json").read_text()))
+            self.assertFalse(result["eligible"])
+            self.assertIn("parent",result["reasons"])
+            self.assertAlmostEqual(result["gestationSeconds"],31557600*11/12)
+            self.assertEqual((root/"input.json").read_text(),payload)
+
     def test_actual_engine_migration_restore(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)

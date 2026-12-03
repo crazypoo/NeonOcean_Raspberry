@@ -7,6 +7,8 @@ blocking ownership seal. No native birth, funding, unseal or network API.
 from pathlib import Path
 import hashlib
 import json
+import math
+from subprocess import run as run_engine
 from . import shared_world_fence as fence, shared_offline_apply as offline
 from . import shared_birth_reservation as birth, shared_identity as keys
 from . import shared_eligibility as eligibility, shared_migration_authority as authority
@@ -215,7 +217,6 @@ def engine_prepare(master,request,key,pins,repo,godot_bin,*,confirm):
 
     A signed readiness observation is not a conception or funding permit.
     """
-    import math
     import os
     import subprocess
     import tempfile
@@ -240,19 +241,13 @@ def engine_prepare(master,request,key,pins,repo,godot_bin,*,confirm):
                 (root/"input.json").write_bytes(canonical({"data":current["data"],"uuid":endpoint["uuid"],"role":role}))
                 env={**os.environ,"NEONOCEAN_NATIVE":"1","NEONOCEAN_REQUIRE_NATIVE":"1",
                      "NEONOCEAN_SHARED_BIRTH_CHECK_DIR":temporary}
-                result=subprocess.run([str(godot_bin),"--headless","--path",str(Path(repo)/"godot"),
+                result=run_engine([str(godot_bin),"--headless","--path",str(Path(repo)/"godot"),
                     "--script","res://core/shared_birth_preflight.gd"],env=env,
                     stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=120)
                 if result.returncode or "SCRIPT ERROR" in result.stdout or "ERROR:" in result.stdout:
                     raise ValueError("shared birth engine preflight failed")
                 check=json.loads((root/"result.json").read_text())
-            fields={"eligible","reasons","reserve","tissue","gestationSeconds"}
-            if (not isinstance(check,dict) or set(check)!=fields or type(check["eligible"]) is not bool
-                    or not isinstance(check["reasons"],list) or any(not isinstance(r,str) for r in check["reasons"])
-                    or check["eligible"]!=(not check["reasons"])
-                    or any(type(check[k]) not in (int,float) or not math.isfinite(check[k]) or not 0<=check[k]<=1e12
-                           for k in ("reserve","tissue","gestationSeconds"))):
-                raise ValueError("shared birth engine receipt schema")
+            check=checked_engine_result(check)
             observation={"version":1,"request":request,"proposalDigest":value["digest"],
                          "owner":owner,"role":role,"head":endpoint["revision"],
                          "headDigest":endpoint["headDigest"],"check":check}
@@ -265,4 +260,80 @@ def engine_prepare(master,request,key,pins,repo,godot_bin,*,confirm):
                 raise ValueError("shared birth engine receipt binding")
             settlement.put_once(path,"birth-engine-ready.json",envelope)
             return {"observation":observation,"proof":envelope,"birthAllowed":False,"ecologyWrites":False}
+    return fence.with_stopped_active(master,run)
+
+
+def checked_engine_result(check):
+    fields={"eligible","reasons","reserve","tissue","gestationSeconds"}
+    if (not isinstance(check,dict) or set(check)!=fields or type(check["eligible"]) is not bool
+            or not isinstance(check["reasons"],list) or any(not isinstance(r,str) for r in check["reasons"])
+            or check["eligible"]!=(not check["reasons"])
+            or any(type(check[k]) not in (int,float) or not math.isfinite(check[k]) or not 0<=check[k]<=1e12
+                   for k in ("reserve","tissue","gestationSeconds"))
+            or check["gestationSeconds"]<=0):
+        raise ValueError("shared birth engine receipt schema")
+    return check
+
+
+def verify_engine_ready(value,role,envelope,pins):
+    from . import shared_v2_capsule as cap
+    value=birth.checked(value)
+    if role not in ("mother","father"): raise ValueError("shared birth engine role")
+    body=value["body"];end=body[role]
+    obs=cap.verify("birth-engine-ready-v1",envelope,end["owner"],pins)
+    if not isinstance(obs,dict) or set(obs)!={"version","request","proposalDigest","owner","role","head","headDigest","check"}:
+        raise ValueError("shared birth engine observation schema")
+    expected={"version":1,"request":body["requestId"],"proposalDigest":value["digest"],
+              "owner":end["owner"],"role":role,"head":end["revision"],"headDigest":end["headDigest"]}
+    if any(obs[k]!=v for k,v in expected.items()) or not checked_engine_result(obs["check"])["eligible"]:
+        raise ValueError("shared birth engine observation binding")
+    return obs
+
+
+def pair_engine_ready(master,request,key,pins,peer_ready=None,*,confirm):
+    """Retain both exact-head observations in canonical maternal/paternal order.
+
+    Immutable evidence can be recovered without contacting the peer again.
+    This is not a gestation commit: no reserved mass, brood or child exists.
+    """
+    from . import shared_settlement as settlement
+    from deployment.software_release import shared_external_fence
+    offline.require_confirmation(confirm)
+    def run(store,scope):
+        with store.db:
+            store.db.execute("BEGIN IMMEDIATE")
+            value,owner,peer,local,remote=_evidence(store,scope,request,key,pins)
+            if remote is None or offline.seal_read(store.root).get("externalQuarantine") is not True:
+                raise ValueError("shared birth requires dual fenced receipts and external quarantine")
+            path=shared_external_fence(store.root).parent
+            body=value["body"]
+            role="mother" if owner==body["mother"]["owner"] else "father"
+            other="father" if role=="mother" else "mother"
+            local_ready=settlement.private_read(path/"birth-engine-ready.json")
+            verify_engine_ready(value,role,local_ready,pins)
+            pair_path=path/"birth-engine-pair.json"
+            if pair_path.exists() or pair_path.is_symlink():
+                retained=settlement.private_read(pair_path)
+                if not isinstance(retained,dict) or set(retained)!={"version","proposalDigest","mother","father","gestationSeconds"}:
+                    raise ValueError("shared birth engine pair schema")
+                if retained[role]!=local_ready or (peer_ready is not None and retained[other]!=peer_ready):
+                    raise ValueError("shared birth engine pair conflict")
+                incoming=retained[other]
+            else:
+                if peer_ready is None: raise ValueError("shared birth peer engine evidence required")
+                retained=None
+                incoming=peer_ready
+            receipts={role:local_ready,other:incoming}
+            mother=verify_engine_ready(value,"mother",receipts["mother"],pins)
+            father=verify_engine_ready(value,"father",receipts["father"],pins)
+            duration=mother["check"]["gestationSeconds"]
+            if duration!=father["check"]["gestationSeconds"]:
+                raise ValueError("shared birth engine gestation mismatch")
+            record={"version":1,"proposalDigest":value["digest"],**receipts,"gestationSeconds":duration}
+            if retained is not None and record!=retained:
+                raise ValueError("shared birth engine pair conflict")
+            settlement.put_once(path,pair_path.name,record)
+            return {"requestId":request,"state":"dual_engine_ready","pair":record,
+                    "childUUID":body["childUUID"],"childOwner":body["childOwner"],
+                    "birthAllowed":False,"ecologyWrites":False,"resumeAllowed":False}
     return fence.with_stopped_active(master,run)
