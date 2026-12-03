@@ -555,3 +555,63 @@ class SharedOfflineApplyTests(unittest.TestCase):
         self.assertEqual(final["data"],candidate)
         self.assertEqual(final["savedAt"],1234)
         self.assertIsNone(fence.with_stopped_active(self.target,lambda store,scope:release.recover_pending(store.root)))
+
+
+    def test_source_timeout_reconcile_never_guesses_target_outcome(self):
+        from unittest.mock import patch
+        from services import shared_migration_authority as authority
+        from services import shared_independent_release as release
+        prepared=self.stage()
+        expires=authority.deadline(self.source,self.value,self.ak,self.prepare,self.pins)
+        with patch.object(apply.time,"time",return_value=expires-1):
+            self.assertEqual(apply.reconcile(self.source,self.id,self.ak,self.pins,confirm=self.confirm)["phase"],"waiting")
+        with patch.object(apply.time,"time",return_value=expires+1):
+            self.assertEqual(apply.reconcile(self.target,self.id,self.bk,self.pins,confirm=self.confirm)["phase"],"waiting")
+            with self.assertRaisesRegex(ValueError,"source timeout"):
+                self.run_apply(self.source,self.ak,prepared)
+            aborted=apply.reconcile(self.source,self.id,self.ak,self.pins,confirm=self.confirm)
+            self.assertEqual(aborted["phase"],"aborted")
+            self.assertEqual(aborted,apply.reconcile(self.source,self.id,self.ak,self.pins,confirm=self.confirm))
+            with self.assertRaises(ValueError):
+                release.release(self.source,self.id,self.ak,self.pins,prepared,confirm=self.confirm)
+            # Simulate the restored link delivering the actual signed outcome.
+            ack=apply.reconcile(self.target,self.id,self.bk,self.pins,confirm=self.confirm,peer_receipt=aborted["receipt"])
+            self.assertEqual(ack["phase"],"abort_acknowledged")
+            for path,key,proof,original in ((self.source,self.ak,ack["receipt"],self.snapshots[0]),(self.target,self.bk,aborted["receipt"],self.snapshots[1])):
+                permit=release.release(path,self.id,key,self.pins,proof,confirm=self.confirm)
+                self.assertEqual(self.read(path)["data"],original["data"])
+                self.assertEqual(fence.require_startable(path,independent_release=True),permit)
+
+    def test_timeout_replays_export_witness_instead_of_reversing_ownership(self):
+        from unittest.mock import patch
+        from services import shared_migration_authority as authority
+        prepared=self.stage()
+        expires=authority.deadline(self.source,self.value,self.ak,self.prepare,self.pins)
+        with sqlite3.connect(self.source/"world.sqlite3") as db:
+            db.execute("CREATE TRIGGER fail_timeout_export BEFORE UPDATE ON "+apply.TABLE+
+                       " WHEN NEW.phase='exported' BEGIN SELECT RAISE(ABORT,'fault'); END")
+        with self.assertRaises(sqlite3.IntegrityError): self.run_apply(self.source,self.ak,prepared)
+        with sqlite3.connect(self.source/"world.sqlite3") as db:
+            db.execute("DROP TRIGGER fail_timeout_export")
+        with patch.object(apply.time,"time",return_value=expires+1):
+            exported=apply.reconcile(self.source,self.id,self.ak,self.pins,confirm=self.confirm)
+            self.assertEqual(exported["phase"],"exported")
+            self.assertEqual(apply.reconcile(self.target,self.id,self.bk,self.pins,confirm=self.confirm)["phase"],"waiting")
+            imported=apply.reconcile(self.target,self.id,self.bk,self.pins,confirm=self.confirm,peer_receipt=exported["receipt"])
+            self.assertEqual(imported["phase"],"imported")
+            self.assertEqual(self.read(self.source)["data"]["world"]["creatures"],[])
+            self.assertEqual(self.read(self.target)["data"]["world"]["creatures"][0]["uuid"],UID)
+            with self.assertRaises(ValueError): apply.abort(self.source,self.id,self.ak,self.pins,confirm=self.confirm)
+
+    def test_missing_deadline_rejects_fresh_export_without_resetting_timer(self):
+        from services import shared_migration_authority as authority
+        prepared=self.stage()
+        path=authority.root_for(self.source,self.ak)/authority._name(self.value,"deadline")
+        path.unlink()
+        with self.assertRaisesRegex(ValueError,"deadline missing"):
+            self.run_apply(self.source,self.ak,prepared)
+        with self.assertRaisesRegex(ValueError,"deadline missing"):
+            apply.stage(self.source,*self.snapshots,self.value,self.prepare,self.pins,self.ak,REPO,confirm=self.confirm,now=1001)
+        self.assertFalse(path.exists())
+        self.assertEqual(self.read(self.source),self.snapshots[0])
+        self.assertEqual(apply.abort(self.source,self.id,self.ak,self.pins,confirm=self.confirm)["phase"],"aborted")
