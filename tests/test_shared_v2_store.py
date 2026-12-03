@@ -1004,3 +1004,70 @@ class SharedV2StoreTests(unittest.TestCase):
                 self.assertEqual(self.read(self.src),home)
             finally:
                 for listener,t in zip(listeners,threads): listener.close();t.join(7)
+
+    def test_two_delivery_processes_bootstrap_and_migrate_without_phone(self):
+        import os
+        import socket
+        import subprocess
+        import sys
+        import time
+        from services import shared_v2_frame as frame, shared_tls as tls, shared_transaction as tx
+        from services.shared_independent_release import atomic_private
+        stamp=time.time()
+        self.save(self.src,lambda d:None,stamp);self.save(self.dst,lambda d:None,stamp)
+        certificates=[tls.certificate(self.root/x)[3].read_text() for x in ("a","b")]
+        sockets=[socket.socket(),socket.socket()]
+        try:
+            for s in sockets:s.bind(("127.0.0.1",0))
+            ports=[s.getsockname()[1] for s in sockets]
+        finally:
+            for s in sockets:s.close()
+        workers=[];settings=[]
+        # Loopback-only fixture substitution for the private-LAN address
+        # classifier. Real TLS, subprocess entry point, durable cache and
+        # frame writer remain unchanged.
+        entry="import runpy;from services import shared_peer as p;p.private_endpoint=lambda address,network: address if address=='127.0.0.1' else (_ for _ in ()).throw(ValueError('loopback fixture'));runpy.run_module('deployment.shared_v2_delivery',run_name='__main__')"
+        try:
+            for i,world in enumerate((self.src,self.dst)):
+                runtime=self.root/("process-runtime-"+str(i));runtime.mkdir(mode=0o700)
+                fc=self.root/("process-frame-"+str(i)+".json");dc=self.root/("process-delivery-"+str(i)+".json")
+                atomic_private(fc,tx.canonical({"version":2,"confirmation":self.confirm,"identityRoot":str(self.root/("a","b")[i]),"peerCertificate":certificates[1-i],"worldRoot":str(world)}))
+                common={"version":2,"network":"127.0.0.0/24","address":"127.0.0.1","port":ports[i],"peerAddress":"127.0.0.1","peerPort":ports[1-i],"cycleOffers":False}
+                role={"discoverOfferPath":str(self.root/"process-offer.json"),"publishSourceSnapshot":True,"fetchTargetSnapshot":True} if i==0 else {"selectedBundlePath":str(self.root/"process-bundle.json"),"fetchSourceSnapshot":True,"publishTargetSnapshot":True}
+                atomic_private(dc,tx.canonical({**common,**role}))
+                env={k:v for k,v in os.environ.items() if not k.startswith("NEONOCEAN_")}
+                env.update(NEONOCEAN_SHARED_V2_FRAME="1",NEONOCEAN_RUNTIME_DIR=str(runtime),NEONOCEAN_SHARED_V2_FRAME_CONFIG=str(fc))
+                settings.append((world,runtime,fc,dc,env))
+            def start(i):
+                world,runtime,fc,dc,env=settings[i]
+                log=(self.root/("process-"+str(i)+".log")).open("ab")
+                try:return subprocess.Popen([sys.executable,"-c",entry,"--master",str(world),"--world",str(world),"--runtime",str(runtime),"--frame-config",str(fc),"--delivery-config",str(dc)],cwd=REPO,env=env,stdout=log,stderr=subprocess.STDOUT)
+                finally:log.close()
+            workers=[start(0),start(1)]
+            deadline=time.monotonic()+45
+            while time.monotonic()<deadline:
+                for i,(world,runtime,fc,dc,env) in enumerate(settings):
+                    if workers[i].poll() is not None: workers[i]=start(i)
+                    request=runtime/"v2-frame-request.json"
+                    if request.exists():
+                        base=self.read(world)["snapshotId"]
+                        with patch.dict(os.environ,env,clear=True):
+                            frame.plan(world,runtime,fc,base,REPO)
+                            result=frame.commit(world,runtime,fc,base,REPO)
+                        request.unlink()
+                        self.assertTrue(result["ok"])
+                if (not self.read(self.src)["data"]["world"]["creatures"] and
+                        len(self.read(self.dst)["data"]["world"]["creatures"])==1):
+                    offer=frame.read_private(self.root/"process-offer.json",frame.REQUEST_LIMIT)
+                    if (v2.directory(self.src)/("v2-delivery-"+offer["body"]["id"]+".json")).exists():break
+                time.sleep(.1)
+            else: self.fail("automatic delivery deadline: "+str([(self.root/("process-"+str(i)+".log")).read_text()[-1500:] for i in range(2)]))
+            self.assertEqual(self.read(self.dst)["data"]["world"]["creatures"][0]["uuid"],UID)
+            self.assertEqual(plan.totals(self.read(self.dst)["data"]),{"digest":2,"gut":3,"body":12.5})
+            self.assertEqual(plan.totals(self.read(self.src)["data"]),{"digest":0,"gut":0,"body":0})
+        finally:
+            for worker in workers:
+                if worker.poll() is None:worker.terminate()
+            for worker in workers:
+                try:worker.wait(timeout=8)
+                except subprocess.TimeoutExpired:worker.kill();worker.wait()
