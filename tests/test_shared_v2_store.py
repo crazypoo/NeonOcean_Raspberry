@@ -1161,3 +1161,27 @@ class SharedV2StoreTests(unittest.TestCase):
             finally:
                 for raw in attackers:raw.close()
                 listener.close();thread.join(7)
+
+    def test_authoritative_debit_denies_model_mode_clock_and_resource_mismatch(self):
+        from services import shared_runtime as runtime
+        from shutil import copyfile
+        before=[self.read(self.src),self.read(self.dst)]
+        # Construct genuine signed offers from a different committed target
+        # descriptor, rather than corrupting a signature to test admission.
+        mutations=(("mode",lambda d:d["life"].update(mode="pet")),
+                   ("clock",lambda d:d["life"].update(time_scale=7)),
+                   ("model",lambda d:d.update(foodWebRevision=2)))
+        for name,mutate in mutations:
+            with self.subTest(name=name):
+                altered=deepcopy(before[1]);mutate(altered["data"])
+                offered=cap.offer(altered,REPO,self.bk,cap.scope(self.b,"legacy",v2.directory(self.dst).name.removeprefix(".neonocean-shared-quarantine-")),self.a,UID,self.id,1001)
+                with self.assertRaisesRegex(ValueError,"source descriptor"):
+                    v2.export(self.src,self.ak,self.pins,offered,altered,REPO,confirmation=self.confirm,now=1001)
+                self.assertEqual([self.read(self.src),self.read(self.dst)],before)
+        repo=self.root/"other-resources";folder=repo/"godot"/"data";folder.mkdir(parents=True)
+        for name in runtime.CATALOGS:copyfile(REPO/"godot"/"data"/name,folder/name)
+        path=folder/runtime.CATALOGS[0];path.write_bytes(path.read_bytes()+b"\n")
+        offered=v2.offer(self.dst,self.bk,self.a,UID,self.id,repo,confirmation=self.confirm,now=1001)
+        with self.assertRaisesRegex(ValueError,"source descriptor"):
+            v2.export(self.src,self.ak,self.pins,offered,before[1],REPO,confirmation=self.confirm,now=1001)
+        self.assertEqual([self.read(self.src),self.read(self.dst)],before)
