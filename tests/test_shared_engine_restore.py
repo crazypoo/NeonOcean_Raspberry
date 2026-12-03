@@ -81,9 +81,9 @@ class SharedEngineRestoreTests(unittest.TestCase):
             self.assertEqual(worlds.context(),scope)
             self.assertEqual(worlds.snapshot("legacy"),snapshots[0])
             self.assertEqual(apply.inspect(paths[0],value["id"],ak,pins,confirm=apply.CONFIRM)["phase"],"staged")
-            exported=apply.apply(paths[0],value["id"],ak,pins,staged["prepared"],confirm=apply.CONFIRM)
-            # Actual terminal receipt network round trip, not direct
-            # in-process delivery. Initial stage and export remain local.
+            # Both existing owners are staged. The explicit local source
+            # opt-in obtains the prepared receipt through real TLS, then
+            # all subsequent decisions and releases use the same transport.
             import ipaddress
             import threading
             from unittest.mock import patch
@@ -93,7 +93,7 @@ class SharedEngineRestoreTests(unittest.TestCase):
             net=ipaddress.IPv4Network("192.168.1.0/24")
             source=link.Endpoint(paths[0],root/"identity-a",tls.Trust([bc.read_text()]),value,net,confirm=apply.CONFIRM)
             target=link.Endpoint(paths[1],root/"identity-b",tls.Trust([ac.read_text()]),value,net,confirm=apply.CONFIRM)
-            # Before peer reconnection, exported source remains fenced.
+            self.assertEqual(source.state()["phase"],"staged")
             self.assertFalse(source.state()["released"])
             self.assertEqual(target.state()["phase"],"staged")
             with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
@@ -104,6 +104,10 @@ class SharedEngineRestoreTests(unittest.TestCase):
                         listeners.append(listener)
                         thread=threading.Thread(target=listener.serve,daemon=True)
                         threads.append(thread);thread.start()
+                    self.assertEqual(source.tick("127.0.0.1",listeners[1].port)["phase"],"staged")
+                    exported=source.tick("127.0.0.1",listeners[1].port,auto_export=True)
+                    self.assertEqual(exported["phase"],"exported")
+                    self.assertFalse(exported["released"])
                     imported=target.tick("127.0.0.1",listeners[0].port)
                     self.assertEqual(imported["phase"],"imported")
                     self.assertTrue(imported["released"])
