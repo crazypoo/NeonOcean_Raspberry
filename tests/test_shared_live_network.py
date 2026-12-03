@@ -275,7 +275,8 @@ class SharedLiveNetworkTests(unittest.TestCase):
             for store in stores: self.addCleanup(store.close)
             initial=[data(True),data(False)]
             for owner,store,snapshot in zip((low,high),stores,initial):
-                sid=store.save(snapshot)
+                first=store.save(snapshot)
+                sid=store.save(snapshot,expected_head=first)
                 owner.server.update_projection(sid,projection.sample(snapshot))
             proxy=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
             proxy.bind(("127.0.0.1",0));proxy.listen(1);proxy.settimeout(5)
@@ -294,7 +295,7 @@ class SharedLiveNetworkTests(unittest.TestCase):
                                     if not partition.is_set():
                                         (outgoing if src is incoming else incoming).sendall(block)
                 except OSError as exc:
-                    if not done.is_set(): errors.append(str(exc))
+                    if not done.is_set() and not partition.is_set(): errors.append(str(exc))
             port=proxy.getsockname()[1]
             worker=threading.Thread(target=bridge,daemon=True);worker.start()
             self.addCleanup(lambda:(done.set(),worker.join(6)))
