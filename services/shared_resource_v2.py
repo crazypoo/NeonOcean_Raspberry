@@ -102,7 +102,7 @@ def check_auto_policy(data,b,direction):
 def candidate(data,b,direction):
     if direction=="debit": check_auto_policy(data,b,direction)
     if b["kind"]=="stock":
-        result=stock.local_candidate(data,b["rows"],direction=direction)
+        result=stock.local_candidate(data,b["rows"],direction="credit" if direction=="refund" else direction)
     elif b["kind"]=="organic":
         result=organic.local_candidate(data,b["rows"],source_index=b["sourceIndex"],direction=direction)
     elif b["kind"]=="mineral":
@@ -236,13 +236,13 @@ def read_cancel(offered,proof,pins):
 
 def refuse(debited,key,pins,scope,now):
     _,b=read_debit(debited,pins)
-    if b["kind"]!="stock" or owner(key)!=b["target"] or scope!=b["targetScope"] or now<b["expiresAt"]+REFUSAL_GRACE:
+    if owner(key)!=b["target"] or scope!=b["targetScope"] or now<b["expiresAt"]+REFUSAL_GRACE:
         raise ValueError("resource refusal admission")
     return cap.signed(DOMAIN+"refuse",{"id":b["id"],"debitDigest":cap.hash_value(debited)},key)
 
 def read_refusal(debited,proof,pins):
     _,b=read_debit(debited,pins)
-    if b["kind"]!="stock" or cap.verify(DOMAIN+"refuse",proof,b["target"],pins)!={"id":b["id"],"debitDigest":cap.hash_value(debited)}:
+    if cap.verify(DOMAIN+"refuse",proof,b["target"],pins)!={"id":b["id"],"debitDigest":cap.hash_value(debited)}:
         raise ValueError("resource refusal binding")
     return b
 
@@ -251,7 +251,7 @@ def refund(snapshot,repo,key,pins,debited,refusal,scope,now):
     if owner(key)!=b["source"] or scope!=b["sourceScope"]:
         raise ValueError("resource refund scope")
     current(snapshot,repo,b,now)
-    after=candidate(snapshot["data"],b,"credit")
+    after=candidate(snapshot["data"],b,"refund")
     proof=cap.signed(DOMAIN+"refund",{"id":b["id"],"refusalDigest":cap.hash_value(refusal),
         "transition":transition(snapshot,after)},key)
     return after,{"refusal":refusal,"refund":proof}
