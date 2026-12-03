@@ -763,3 +763,47 @@ real-time multiworld capacity certification, and no extra context is
 admitted if memory/disk or existing background exclusions prohibit it.
 It does not clear a prepared target's quarantine if its source is
 permanently unavailable.
+
+
+## Batch 46 — discovery, restart and prepared-stage automatic export
+
+For the same explicit disposable terminal configuration, set
+`peerAddress` to `"auto"` and `peerPort` to 0 on both owners to use
+bounded DNS-SD terminal discovery. Keep the configured local private
+IPv4 address, subnet and listen port. The separate
+`_neonterminal._tcp` service advertises only a random instance name,
+protocol version and terminal-query role; it does not advertise device
+IDs, world IDs, intent IDs, receipts or private data. Discovery is an
+untrusted address hint, not authorization. All existing TLS pins,
+transaction digest and signature checks remain mandatory. A missed
+browse or changed peer endpoint cannot prevent local timeout
+reconciliation. Both owners need Avahi for actual DNS-SD; explicit
+static peer configuration remains supported and does not advertise
+this service. Local interface/subnet changes still require local
+configuration; no automatic trust or remote configuration changes.
+
+Optional `autoExport: true` on the **source only** authorizes one
+already staged, exact local intent to obtain the target's existing
+signed prepared receipt over a separate read-only query and invoke
+the same local offline executor. Default false preserves manual export.
+Neither discovery nor the query creates a new stage, modifies the
+snapshot, or grants a guest write capability. The source rechecks its
+retained decision and deadline inside the existing apply transaction.
+Without a valid prepared receipt or after pre-debit timeout it cannot
+export. Subsequent terminal receipt exchange and independent release
+follow the existing rules. This is not live-engine migration.
+
+On restarting with a retained independent release, the supervisor
+lifecycle validates the configured exact intent and replays an
+interrupted candidate under the stopped-world locks BEFORE initializing
+the terminal endpoint. This avoids a startup cycle in which endpoint
+head validation rejected the very pending save that the engine startup
+was supposed to recover. Corrupt or unrelated candidates remain blocked.
+
+The new discovery regression uses mocked Avahi browse/publication
+outputs with actual TLS loopback, not physical Avahi/Wi-Fi. The
+supervisor still needs an explicit local config and already staged
+worlds. Production/managed release admission, repeat migration,
+running-engine mutation, and permanently unavailable prepared peer
+resolution remain unsupported. Existing physical acceptance gates
+are unchanged.
