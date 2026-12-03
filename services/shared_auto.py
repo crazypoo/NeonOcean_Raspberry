@@ -144,7 +144,7 @@ class Auto:
             else:
                 self.server.update_projection(committed["snapshotId"],committed["projectionRows"])
             now=time.monotonic()
-            self.outbound={k:v for k,v in self.outbound.items() if v.is_alive()}
+            self.reap_outbound()
             self.scan_tick(address,net,now)
         except (ValueError,OSError,sqlite3.Error,TypeError,KeyError,AttributeError,OverflowError,RecursionError,subprocess.SubprocessError):
             self.close()
@@ -174,8 +174,18 @@ class Auto:
         try: worker.start()
         except RuntimeError:
             self.scan=None # Preserve existing sessions; retry after cooldown.
+    def reap_outbound(self):
+        # Retain cooldowns independently of the worker's lifetime. Finished
+        # attempts must never occupy a discovery slot or prevent a later
+        # retry, including when a scan completes between manager ticks.
+        for endpoint,worker in list(self.outbound.items()):
+            if not worker.is_alive():
+                worker.join(timeout=0)
+                self.outbound.pop(endpoint,None)
+
     def connect_candidate(self,server,address,candidates,now):
         if server is not self.server or server.stop.is_set(): return
+        self.reap_outbound()
         self.cooldown={k:v for k,v in self.cooldown.items() if v>now}
         if len(self.cooldown)>=32 or not candidates: return
         start=self.cursor%len(candidates)
