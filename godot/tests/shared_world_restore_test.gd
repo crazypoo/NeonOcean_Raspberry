@@ -83,10 +83,10 @@ func resume_pair(root:String,names:Array=["source","target"]) -> bool:
 func _initialize() -> void:
 	var root:=OS.get_environment("NEONOCEAN_SHARED_RESTORE_DIR")
 	var phase:=OS.get_environment("NEONOCEAN_SHARED_RESTORE_PHASE")
-	if root.is_empty() or not DirAccess.dir_exists_absolute(root) or phase not in ["generate","restore","resume","resume_source"]:
+	if root.is_empty() or not DirAccess.dir_exists_absolute(root) or phase not in ["generate","restore","resume","resume_source","resume_target"]:
 		push_error("shared disposable fixture parameters")
 		quit(1)
 		return
-	var ok:bool=generate(root) if phase=="generate" else (restore_pair(root) if phase=="restore" else resume_pair(root,["source"] if phase=="resume_source" else ["source","target"]))
+	var ok:bool=generate(root) if phase=="generate" else (restore_pair(root) if phase=="restore" else resume_pair(root,["source"] if phase=="resume_source" else (["target"] if phase=="resume_target" else ["source","target"])))
 	print("SHARED actual engine migration "+phase+": "+("PASS" if ok else "FAIL"))
 	quit(0 if ok else 1)
