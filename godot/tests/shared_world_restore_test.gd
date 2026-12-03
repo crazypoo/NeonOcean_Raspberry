@@ -112,6 +112,13 @@ func frame_transaction(root:String,name:String) -> bool:
 		return false
 	return true
 
+# A native-required partition test must never silently pass on GDScript.
+func partition_native_ready(sim) -> bool:
+	if OS.get_environment("NEONOCEAN_SHARED_PARTITION_NATIVE")!="1":
+		return true
+	var kernel=sim.native_motion.kernel
+	return sim.native_motion.active() and sim.native_backend!="gdscript" and kernel!=null and sim.vitals_kernel==kernel and sim.graph_kernel==kernel and sim.resident_motion_enabled and sim.ecology.environment_kernel==kernel and sim.ecology.balance.stock_kernel==kernel and sim.ecology.balance.material.native_kernel==kernel
+
 # Two concurrently running disposable engines; the test driver advances each
 # at explicit local barriers so network loss cannot be confused with restart.
 func partition_session(root:String,name:String) -> bool:
@@ -123,6 +130,9 @@ func partition_session(root:String,name:String) -> bool:
 	scenes.start(sim)
 	var persistence=Persistence.new()
 	if not persistence.start(sim,scenes,root.path_join(name),false,false,true):
+		return false
+	if not partition_native_ready(sim):
+		push_error("SHARED partition native authority missing at startup "+name)
 		return false
 	var runtime:=OS.get_environment("NEONOCEAN_RUNTIME_DIR")
 	var serial:int=0
@@ -146,6 +156,9 @@ func partition_session(root:String,name:String) -> bool:
 		if persistence.failed or not sim.world_ready or sim.elapsed<before or before<=elapsed or not sim.graph_consistent() or not persistence.flush() or persistence.fenced_head<=head:
 			push_error("SHARED partition continuation "+name+" stage="+persistence.shared_v2_error)
 			return false
+		if not partition_native_ready(sim):
+			push_error("SHARED partition native authority missing after boundary "+name)
+			return false
 		var snapshot:Dictionary=Snapshot.capture(sim,scenes)
 		if snapshot.is_empty() or not snapshot.balance.sixPoolGate.passed:
 			return false
@@ -153,7 +166,7 @@ func partition_session(root:String,name:String) -> bool:
 		for resident in sim.creatures:
 			ids.append(resident.uuid)
 		var out:=runtime.path_join("partition-result-"+str(serial)+".json")
-		if not save_json(out+".tmp",{"head":persistence.fenced_head,"elapsed":sim.elapsed,"ids":ids,"revision":persistence.shared_v2_revision}):
+		if not save_json(out+".tmp",{"head":persistence.fenced_head,"elapsed":sim.elapsed,"ids":ids,"revision":persistence.shared_v2_revision,"backend":sim.native_backend}):
 			return false
 		if DirAccess.rename_absolute(out+".tmp",out)!=OK:
 			return false
