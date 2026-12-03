@@ -424,3 +424,62 @@ class SharedOfflineApplyTests(unittest.TestCase):
             release.location(path).write_bytes(b'{}')
             with self.assertRaises(ValueError):
                 fence.require_startable(path,independent_release=True)
+
+
+    def test_released_latest_head_blocks_post_release_rollback_and_same_revision_edit(self):
+        from services import shared_independent_release as release
+        prepared=self.stage()
+        out=self.run_apply(self.source,self.ak,prepared)
+        inc=self.run_apply(self.target,self.bk,out["receipt"])
+        permit=release.release(self.target,self.id,self.bk,self.pins,out["receipt"],confirm=self.confirm)
+        store=WorldStore(self.target)
+        try:
+            old=self.root/"released-old.sqlite3"
+            store.backup(old)
+            head=store.save(store.load()["data"],expected_head=permit["head"])
+            self.assertGreater(head,permit["head"])
+            self.assertEqual(fence.require_startable(self.target,independent_release=True),permit)
+            latest=self.root/"released-latest.sqlite3"
+            store.backup(latest)
+            # A valid, self-consistent same-revision edit is not the retained head.
+            import hashlib,json
+            from services.world_store import validate
+            changed=store.load()["data"]
+            changed["world"]["elapsed"]+=1
+            raw=validate(changed)
+            with store.db:
+                store.db.execute("UPDATE snapshots SET payload=?,digest=? WHERE id=?",(raw,hashlib.sha256(raw).hexdigest(),head))
+            with self.assertRaisesRegex(ValueError,"latest external head mismatch"):
+                fence.require_startable(self.target,independent_release=True)
+        finally: store.close()
+        with sqlite3.connect(old) as previous,sqlite3.connect(self.target/"world.sqlite3") as db:
+            previous.backup(db)
+        with self.assertRaisesRegex(ValueError,"latest external head mismatch"):
+            fence.require_startable(self.target,independent_release=True)
+        with sqlite3.connect(latest) as current,sqlite3.connect(self.target/"world.sqlite3") as db:
+            current.backup(db)
+        self.assertEqual(fence.require_startable(self.target,independent_release=True),permit)
+
+    def test_released_head_publication_failure_before_commit_fails_closed(self):
+        from services import shared_independent_release as release
+        from unittest.mock import patch
+        prepared=self.stage()
+        out=apply.abort(self.source,self.id,self.ak,self.pins,confirm=self.confirm)
+        inc=apply.abort(self.target,self.id,self.bk,self.pins,source_abort=out["receipt"],confirm=self.confirm)
+        permit=release.release(self.source,self.id,self.ak,self.pins,inc["receipt"],confirm=self.confirm)
+        store=WorldStore(self.source)
+        try:
+            data=store.load()["data"]
+            real=release.advance_checkpoint
+            def interrupted(*args):
+                real(*args)
+                raise OSError("simulated failure after external publication")
+            with patch.object(release,"advance_checkpoint",side_effect=interrupted):
+                with self.assertRaises(OSError):
+                    store.save(data,expected_head=permit["head"])
+            self.assertEqual(store.load()["snapshotId"],permit["head"])
+            with self.assertRaisesRegex(ValueError,"latest external head mismatch"):
+                fence.require_startable(self.source,independent_release=True)
+            with self.assertRaisesRegex(ValueError,"latest external head mismatch"):
+                store.save(data,expected_head=permit["head"])
+        finally: store.close()
