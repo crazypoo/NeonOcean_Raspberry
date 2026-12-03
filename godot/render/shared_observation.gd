@@ -11,6 +11,7 @@ var manager_epoch:String=""
 var frames:Dictionary={}
 var visual:Dictionary={}
 var display_layout:Dictionary={}
+var control_revision:int=-1
 
 static func integral(value:Variant,lo:int,hi:int) -> bool:
 	return (value is int or value is float) and is_finite(float(value)) and float(value)>=float(lo) and float(value)<=float(hi) and floorf(float(value))==float(value)
@@ -31,6 +32,7 @@ func clear() -> void:
 	frames.clear()
 	visual.clear()
 	display_layout.clear()
+	control_revision=-1
 
 func hide() -> void:
 	# Keep watermark on temporary modal/thermal suppression; never revive
@@ -39,7 +41,24 @@ func hide() -> void:
 	visual.clear()
 	display_layout.clear()
 
-func read(path:String,expected:Dictionary,wall:float,now:int) -> bool:
+# Presentation-only check of the owner-local pause latch. The Python
+# transaction gate remains authoritative; invalid input only hides visitors.
+static func owner_revision(master:String) -> int:
+	if master.is_empty() or not DirAccess.dir_exists_absolute(master):
+		return -2
+	var path:String=master.path_join("shared-control-v1.json")
+	if not FileAccess.file_exists(path):
+		return 0
+	var file:=FileAccess.open(path,FileAccess.READ)
+	if file==null or file.get_length()>512:
+		return -2
+	var value:Variant=JSON.parse_string(file.get_as_text())
+	file.close()
+	if not value is Dictionary or value.size()!=3 or not integral(value.get("version"),1,1) or not value.get("paused") is bool or not integral(value.get("revision"),0,2147483646):
+		return -2
+	return -2 if value.paused else int(value.revision)
+
+func read(path:String,expected:Dictionary,wall:float,now:int,revision:int=-1) -> bool:
 	if path.is_empty() or not FileAccess.file_exists(path):
 		hide()
 		return false
@@ -49,15 +68,23 @@ func read(path:String,expected:Dictionary,wall:float,now:int) -> bool:
 		return false
 	var value:Variant=JSON.parse_string(f.get_as_text())
 	f.close()
-	return ingest(value,expected,wall,now)
+	return ingest(value,expected,wall,now,revision)
 
-func ingest(value:Variant,expected:Dictionary,wall:float,now:int) -> bool:
+func ingest(value:Variant,expected:Dictionary,wall:float,now:int,revision:int=-1) -> bool:
 	if not Album.scope_matches(scope,expected):
 		clear()
 		scope=expected.duplicate(true)
 	if not value is Dictionary or not Album.scope_matches(value.get("scope"),expected) or not integral(value.get("version"),1,1):
 		hide()
 		return false
+	var status:Variant=value.get("status")
+	if revision<-1 or (revision>=0 and (not status is Dictionary or not integral(status.get("controlRevision"),revision,revision))):
+		hide()
+		return false
+	if revision!=control_revision:
+		clear()
+		scope=expected.duplicate(true)
+		control_revision=revision
 	var stamp:Variant=value.get("publishedAt")
 	if not (stamp is int or stamp is float) or not is_finite(float(stamp)) or float(stamp)>wall or wall-float(stamp)>6.0:
 		hide()
@@ -68,7 +95,6 @@ func ingest(value:Variant,expected:Dictionary,wall:float,now:int) -> bool:
 	if float(stamp)==published:
 		pool.expire(now)
 		return true
-	var status:Variant=value.get("status")
 	if not status is Dictionary or status.get("ecologyWrites")!=false or not hex64(status.get("epoch")) or not integral(status.get("members"),0,4):
 		hide()
 		return false

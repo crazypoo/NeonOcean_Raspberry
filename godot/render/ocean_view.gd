@@ -657,7 +657,10 @@ func poll_shared_observation() -> void:
 		shared_observation.clear()
 		shared_panel_rect=Rect2()
 		return
-	shared_observation.read(runtime_dir.path_join("shared-observation-v1.json"),scope_cache,Time.get_unix_time_from_system(),Time.get_ticks_msec())
+	var revision:int=-1
+	if OS.get_environment("NEONOCEAN_SHARED_OBSERVATION")=="1" and not OS.get_environment("NEONOCEAN_SHARED_POLICY").is_empty():
+		revision=SharedObservation.owner_revision(OS.get_environment("NEONOCEAN_WORLD_MASTER"))
+	shared_observation.read(runtime_dir.path_join("shared-observation-v1.json"),scope_cache,Time.get_unix_time_from_system(),Time.get_ticks_msec(),revision)
 
 func draw_shared_observation(font:Font) -> void:
 	shared_panel_rect=Rect2()

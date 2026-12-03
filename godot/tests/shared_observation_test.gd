@@ -113,5 +113,20 @@ func _initialize() -> void:
 	local_samples[0].school=true
 	seam_regions.remote=Rect2(700,0,400,400)
 	check(Adapter.boundary_school_links(seam_regions,"local",local_samples,remote_samples).is_empty(),"no remote gap bridge")
+	var controlled=Adapter.new()
+	var before_pause:Dictionary=packet(400,1,1,100)
+	before_pause.status.controlRevision=0
+	check(controlled.ingest(before_pause,scope,400.0,40000,0),"current owner revision")
+	check(controlled.projections(40000).size()==1,"current revision visible")
+	check(not controlled.ingest(before_pause,scope,400.1,40100,-2),"paused or invalid latch rejects frame")
+	check(controlled.projections(40100).is_empty(),"pause hides projection")
+	check(not controlled.ingest(before_pause,scope,400.2,40200,2),"fast resume rejects prior revision")
+	check(not controlled.ingest(packet(400.3,2,2,150),scope,400.3,40300,2),"missing revision fails closed")
+	var after_resume:Dictionary=packet(400.4,1,1,250)
+	after_resume.status.controlRevision=2
+	check(controlled.ingest(after_resume,scope,400.4,40400,2),"new owner revision accepted")
+	check(controlled.projections(40400).size()==1 and controlled.projections(40400)[0].position.x==250.0,"no interpolation from revoked projection")
+	check(not controlled.ingest(before_pause,scope,400.5,40500,2),"old mailbox cannot return")
+	check(controlled.projections(40500).is_empty(),"old mailbox leaves no ghost")
 	print("SHARED render-only observation: ", "PASS" if failures==0 else "FAIL")
 	quit(0 if failures==0 else 1)
