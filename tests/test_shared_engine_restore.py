@@ -46,7 +46,8 @@ class SharedEngineRestoreTests(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("NEONOCEAN_SHARED_PARTITION_NATIVE")=="1","actual native engine required")
     def test_actual_birth_engine_preflight_shared_reservation(self):
-        from services.evolution_contract import exact_genome
+        import struct
+        from services.evolution_contract import exact_genome, BOUNDS
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
             env={**os.environ,"NEONOCEAN_NATIVE":"1","NEONOCEAN_REQUIRE_NATIVE":"1",
@@ -71,6 +72,8 @@ class SharedEngineRestoreTests(unittest.TestCase):
                  "count":1,"spec":mother["spec"],"genome_a":genes,"genome_b":genes,"geneticsVersion":1,
                  "pos":mother["pos"],"remaining_biological":duration,"due":data["life"]["clock"]+duration,
                  "sharedGestation":{"father":father,"generation":0,"genome":genes,"childUUID":child,"planDigest":"a"*64}}
+            for target,key in ((row,"genome_a"),(row,"genome_b"),(row["sharedGestation"],"genome")):
+                target[key+"F64"]={trait:struct.pack("<d",target[key][trait]).hex() for trait in BOUNDS}
             (root/"input.json").write_text(json.dumps({"data":data,"brood":row},allow_nan=False))
             env["NEONOCEAN_SHARED_GESTATION_DIR"]=tmp
             run("res://core/shared_gestation_materialize.gd")
@@ -81,7 +84,11 @@ class SharedEngineRestoreTests(unittest.TestCase):
             held=[b for b in after["life"]["broods"] if b.get("sharedGestation")]
             self.assertEqual(len(held),1)
             self.assertEqual(held[0]["parents"],row["parents"])
-            self.assertEqual(held[0]["sharedGestation"],row["sharedGestation"])
+            for k in ("father","generation","childUUID","planDigest"):
+                self.assertEqual(held[0]["sharedGestation"][k],row["sharedGestation"][k])
+            self.assertEqual(exact_genome(held[0]["sharedGestation"],"genome"),genes)
+            self.assertEqual(exact_genome(held[0],"genome_a"),genes)
+            self.assertEqual(exact_genome(held[0],"genome_b"),genes)
             self.assertEqual(held[0]["remaining_biological"],duration)
             self.assertTrue(next(c for c in after["world"]["creatures"] if c["uuid"]==mother["uuid"])["brooding"])
             self.assertAlmostEqual(data["balance"]["sixPoolGate"]["current"],after["balance"]["sixPoolGate"]["current"],places=6)

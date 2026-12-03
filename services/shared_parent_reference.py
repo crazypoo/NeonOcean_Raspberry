@@ -149,11 +149,15 @@ def prepare_maternal(master,request,key,pins,father_reference=None,*,confirm):
 
 def native_brood(candidate):
     """Translate a signed maternal candidate into an engine-held brood."""
+    import struct
     body=candidate["body"]
     row=deepcopy(body["broodCandidate"])
     f=body["fatherReference"]["body"]
     row["sharedGestation"]={"father":f["endpoint"]["uuid"],"generation":f["generation"],
                             "genome":f["genome"],"childUUID":body["childUUID"],"planDigest":body["planDigest"]}
+    # Godot JSON decimal encoding must not round a remote genetic source.
+    for target,key in ((row,"genome_a"),(row,"genome_b"),(row["sharedGestation"],"genome")):
+        target[key+"F64"]={trait:struct.pack("<d",target[key][trait]).hex() for trait in genetics.BOUNDS}
     return row
 
 
@@ -218,8 +222,14 @@ def materialize_native(master,request,key,pins,repo,godot_bin,*,confirm):
                 raise ValueError("shared native gestation mass changed")
             if {c["uuid"] for c in before["world"]["creatures"]}!={c["uuid"] for c in after["world"]["creatures"]}:
                 raise ValueError("shared native gestation population changed")
-            held=[b for b in after["life"]["broods"] if b.get("sharedGestation")==row["sharedGestation"]]
-            if len(held)!=1 or held[0]["parents"]!=row["parents"] or held[0]["count"]!=1 or held[0]["remaining_biological"]!=row["remaining_biological"]:
+            held=[b for b in after["life"]["broods"] if isinstance(b.get("sharedGestation"),dict) and b["sharedGestation"].get("childUUID")==plan["childUUID"]]
+            expected_remote=row["sharedGestation"]
+            if (len(held)!=1 or held[0]["parents"]!=row["parents"] or held[0]["count"]!=1
+                    or held[0]["remaining_biological"]!=row["remaining_biological"]
+                    or genetics.exact_genome(held[0],"genome_a")!=genetics.exact_genome(row,"genome_a")
+                    or genetics.exact_genome(held[0],"genome_b")!=genetics.exact_genome(row,"genome_b")
+                    or genetics.exact_genome(held[0]["sharedGestation"],"genome")!=genetics.exact_genome(expected_remote,"genome")
+                    or any(held[0]["sharedGestation"].get(k)!=expected_remote[k] for k in ("father","generation","childUUID","planDigest"))):
                 raise ValueError("shared native gestation missing reservation")
             if store.load()!=current: raise ValueError("shared native gestation head changed")
             raw=canonical(after)

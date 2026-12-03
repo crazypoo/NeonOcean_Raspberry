@@ -1709,7 +1709,7 @@ func nursery_goal(c:Dictionary,eco) -> Dictionary:
 
 
 func stage_shared_gestation(sim,brood:Dictionary) -> bool:
-	if OS.get_environment("NEONOCEAN_SHARED_GESTATION_DIR").is_empty() or mode!="natural" or graph_kernel==null or not graph_kernel.graph_active() or not brood.has("sharedGestation") or not Genetics.valid_parent_sources(brood,_lineage):
+	if OS.get_environment("NEONOCEAN_SHARED_GESTATION_DIR").is_empty() or mode!="natural" or not breeding_enabled or graph_kernel==null or not graph_kernel.graph_active() or not graph_kernel.has_method("scale_reserve") or not brood.has("sharedGestation") or not Genetics.valid_parent_sources(brood,_lineage):
 		return false
 	var mother:Dictionary={}
 	for resident in sim.creatures:

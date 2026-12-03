@@ -3,6 +3,7 @@ extends SceneTree
 const Sim=preload("res://core/ocean_simulation.gd")
 const Snapshot=preload("res://core/world_snapshot.gd")
 const Scenes=preload("res://core/scene_engine.gd")
+const Genetics=preload("res://core/evolution_model.gd")
 
 func native_ready(sim) -> bool:
 	var kernel=sim.native_motion.kernel
@@ -10,22 +11,32 @@ func native_ready(sim) -> bool:
 
 func materialize(input:Dictionary) -> Dictionary:
 	var sim=Sim.new()
-	if not sim.setup(731,false) or not Snapshot.restore(sim,input.data) or not native_ready(sim):
+	var diagnostic:Dictionary={}
+	if not sim.setup(731,false) or not Snapshot.restore(sim,input.data,diagnostic) or not native_ready(sim):
+		push_error("shared gestation opening restore: "+str(diagnostic))
 		return {}
 	var row:Dictionary=Snapshot.decode(input.brood)
+	if not Genetics.restore_exact(row,"genome_a") or not Genetics.restore_exact(row,"genome_b") or not row.get("sharedGestation") is Dictionary or not Genetics.restore_exact(row.sharedGestation,"genome"):
+		push_error("shared gestation exact parent genome")
+		return {}
 	if not sim.life.stage_shared_gestation(sim,row):
+		push_error("shared gestation native reservation rejected")
 		return {}
 	if sim.life.stage_shared_gestation(sim,row) or not native_ready(sim):
+		push_error("shared gestation duplicate reservation or graph authority")
 		return {}
 	var scenes=Scenes.new()
 	var captured:Dictionary=Snapshot.capture(sim,scenes)
 	if captured.is_empty() or not captured.balance.sixPoolGate.passed:
+		push_error("shared gestation captured ledger")
 		return {}
 	var restored=Sim.new()
-	if not restored.setup(732,false) or not Snapshot.restore(restored,captured.duplicate(true)) or not native_ready(restored):
+	if not restored.setup(732,false) or not Snapshot.restore(restored,captured.duplicate(true),diagnostic) or not native_ready(restored):
+		push_error("shared gestation restored graph: "+str(diagnostic))
 		return {}
 	var recaptured:Dictionary=Snapshot.capture(restored,scenes)
 	if recaptured.is_empty() or not recaptured.balance.sixPoolGate.passed:
+		push_error("shared gestation recaptured ledger")
 		return {}
 	return recaptured
 
