@@ -227,6 +227,67 @@ def queue_provisioned_export(endpoint,cfg,runtime,control):
         return False
     return frame.enqueue(runtime,{"kind":"export","offer":cfg["offer"],"targetSnapshot":snapshot})
 
+def delivery_step(endpoint,cfg,net,fc,runtime,worlds):
+    """One bounded owner-worker cycle; authoritative writes remain frame-owned.
+
+    Resolve existing escrow before admitting another offer. A busy mailbox
+    does not trigger another native candidate or target snapshot download.
+    Receipt retrieval is independent of the mailbox, because it only records
+    evidence of an already committed remote import.
+    """
+    lease=runtime/frame.EXPORT_LEASE
+    mailbox=runtime/"v2-frame-request.json"
+    try:
+        if not endpoint.policy_guard() or worlds.context()!=endpoint.scope:
+            lease.unlink(missing_ok=True)
+            return False
+        state=endpoint.state()
+        phase=state["phase"]
+        address,port=cfg["peerAddress"],cfg["peerPort"]
+        if endpoint.role=="source" and phase=="waiting":
+            control=shared_control.read(endpoint.master)
+            if control["paused"]:
+                lease.unlink(missing_ok=True)
+                return False
+            if time.time()>=endpoint.offer["expiresAt"]:
+                lease.unlink(missing_ok=True)
+                if not mailbox.exists() and endpoint.policy_guard():
+                    frame.enqueue(runtime,{"kind":"cancel_expired","offer":cfg["offer"]})
+                return False
+            if mailbox.exists():
+                # A pending export still requires a fresh lease at commit;
+                # renew only the current offer, without downloading again.
+                pending=frame.read_private(mailbox,frame.REQUEST_LIMIT)
+                if pending.get("kind")!="export" or pending.get("offer")!=cfg["offer"]:
+                    lease.unlink(missing_ok=True)
+                    return False
+            if os.environ.get("NEONOCEAN_RELEASE_ROOT") and "targetActivation" not in endpoint.offer:
+                raise ValueError("v2 managed offer must bind target activation")
+            proof=endpoint.probe_admission(address,port)
+            if not endpoint.policy_guard() or worlds.context()!=endpoint.scope or shared_control.read(endpoint.master)!=control:
+                raise ValueError("v2 lease scope changed")
+            frame.publish_export_lease(runtime,cfg["offer"],endpoint.scope,control["revision"],proof=proof,pins=endpoint.pins)
+            if not mailbox.exists():
+                queue_provisioned_export(endpoint,cfg,runtime,control)
+            return False
+        lease.unlink(missing_ok=True)
+        if endpoint.role=="source" and phase=="in_transit":
+            # Prefer a committed import receipt over attempting a refund.
+            state=endpoint.tick(address,port,frame_runtime=runtime,refuse_expired=False)
+            if state["phase"]=="in_transit" and cfg.get("refundRefused") and not mailbox.exists():
+                try: proof=endpoint.fetch_refusal(address,port)
+                except (OSError,EOFError,ValueError): proof=None
+                if proof is not None and endpoint.policy_guard() and endpoint.state()==state:
+                    frame.enqueue(runtime,{"kind":"refund","capsule":state["capsule"],"proof":proof})
+        elif endpoint.role=="target" and phase=="waiting" and not mailbox.exists():
+            endpoint.tick(address,port,frame_runtime=runtime,refuse_expired=bool(cfg.get("refuseExpiredEscrow")))
+        if not mailbox.exists() and endpoint.policy_guard():
+            return advance_completed_cycle(endpoint,cfg,net,fc,endpoint.state()["phase"])
+        return False
+    except (OSError,EOFError,ValueError,sqlite3.Error,TypeError,KeyError,AttributeError):
+        lease.unlink(missing_ok=True)
+        return False
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--master",type=Path,required=True)
@@ -292,39 +353,8 @@ def main():
                     server=link.Listener(e,cfg["address"],cfg["port"],peer_address=cfg["peerAddress"])
                     worker=threading.Thread(target=server.serve,daemon=True);worker.start()
                 except OSError: pass
-            # Refresh a local, short-lived lease only while the source has
-            # not committed its debit. No network action writes world state.
-            lease=a.runtime/frame.EXPORT_LEASE
-            try:
-                state=e.state()
-                if e.role=="source" and state["phase"]=="waiting":
-                    control=shared_control.read(a.master)
-                    if time.time()>=e.offer["expiresAt"]:
-                        lease.unlink(missing_ok=True)
-                        frame.enqueue(a.runtime,{"kind":"cancel_expired","offer":cfg["offer"]})
-                        stop.wait(2)
-                        continue
-                    if os.environ.get("NEONOCEAN_RELEASE_ROOT") and "targetActivation" not in e.offer:
-                        raise ValueError("v2 managed offer must bind target activation")
-                    proof=e.probe_admission(cfg["peerAddress"],cfg["peerPort"])
-                    if not e.policy_guard() or worlds.context()!=e.scope or shared_control.read(a.master)!=control:
-                        raise ValueError("v2 lease scope changed")
-                    frame.publish_export_lease(a.runtime,cfg["offer"],e.scope,control["revision"],proof=proof,pins=e.pins)
-                    queue_provisioned_export(e,cfg,a.runtime,control)
-                else:
-                    lease.unlink(missing_ok=True)
-                    if e.role=="source" and state["phase"]=="in_transit" and cfg.get("refundRefused"):
-                        # A locally enabled refund may use only an actual durable
-                        # refusal, never an unreachable or unsuitable peer alone.
-                        try: proof=e.fetch_refusal(cfg["peerAddress"],cfg["peerPort"])
-                        except (OSError,EOFError,ValueError): proof=None
-                        if proof is not None and e.policy_guard() and e.state()==state:
-                            frame.enqueue(a.runtime,{"kind":"refund","capsule":state["capsule"],"proof":proof})
-                    e.tick(cfg["peerAddress"],cfg["peerPort"],frame_runtime=a.runtime,refuse_expired=bool(cfg.get("refuseExpiredEscrow")))
-                    if not (a.runtime/"v2-frame-request.json").exists() and advance_completed_cycle(e,cfg,net,fc,e.state()["phase"]):
-                        return
-            except (OSError,EOFError,ValueError,sqlite3.Error,TypeError,KeyError):
-                lease.unlink(missing_ok=True)
+            if delivery_step(e,cfg,net,fc,a.runtime,worlds):
+                return
             stop.wait(2)
     finally:
         (a.runtime/frame.EXPORT_LEASE).unlink(missing_ok=True)
