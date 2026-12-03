@@ -106,7 +106,7 @@ def pursuit_target(source,target,actor_uid,repo,*,side,now=None,required=None):
     src,dst=source["data"],target["data"]
     actor=resident(src,actor_uid)
     eco=src["ecology"]
-    if (actor["spec"]["id"]!="orca" or actor.get("satiety",100)>=90
+    if (actor["spec"]["id"]!="orca" or actor.get("satiety",100)>=80
             or actor.get("action") not in ("cruise","pursuit")
             or actor_uid in eco.get("hunt_cooldown",{})
             or actor.get("combat_recover_until",0)>eco.get("clock",0)):

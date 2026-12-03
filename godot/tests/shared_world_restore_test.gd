@@ -4,6 +4,7 @@ const Sim=preload("res://core/ocean_simulation.gd")
 const Scenes=preload("res://core/scene_engine.gd")
 const Bootstrap=preload("res://core/world_bootstrap.gd")
 const Snapshot=preload("res://core/world_snapshot.gd")
+const Vitals=preload("res://core/vital_state.gd")
 
 func save_json(path:String,body:Dictionary) -> bool:
 	var file=FileAccess.open(path,FileAccess.WRITE)
@@ -27,7 +28,6 @@ func generate(root:String,organic:bool=false,birth_pair:bool=false,pursuit_pair:
 		sim.world_ready=true
 		sim.ecology.balance.set_flags(5)
 		if pursuit_pair:
-			var Vitals=preload("res://core/vital_state.gd")
 			var sid:String="orca" if i==0 else "seal"
 			var subject:Dictionary=sim._spawn_individual(sim.bundled_region_specs[sid],Vector2(1250 if i==0 else 30,250),1.0)
 			if subject.is_empty():
@@ -35,7 +35,7 @@ func generate(root:String,organic:bool=false,birth_pair:bool=false,pursuit_pair:
 				return false
 			Vitals.set_value(subject,Vitals.HEALTH,95.0,sim.vitals_kernel)
 			Vitals.set_value(subject,Vitals.ENERGY,90.0,sim.vitals_kernel)
-			Vitals.set_value(subject,Vitals.SATIETY,80.0,sim.vitals_kernel)
+			Vitals.set_value(subject,Vitals.SATIETY,70.0 if i==0 else 95.0,sim.vitals_kernel)
 			Vitals.set_value(subject,Vitals.STRESS,0.0,sim.vitals_kernel)
 			subject.action="cruise"
 			sim.ecology.predation_enabled=true
@@ -126,6 +126,78 @@ func resume_pair(root:String,names:Array=["source","target"]) -> bool:
 		if not save_json(root.path_join("resume-"+name+".json"),{"base":opening_head,"head":persistence.fenced_head,"elapsed":sim.elapsed,"root":persistence.root}):
 			return false
 	return true
+
+# Controlled local encounter fixture after real ownership transfer. No
+# production health or attack bypass, and no remote resident materialization.
+func pursuit_capture(root:String) -> bool:
+	var Persistence=preload("res://core/persistence.gd")
+	var sim=Sim.new()
+	if not sim.setup(953,false):
+		return false
+	var scenes=Scenes.new()
+	scenes.start(sim)
+	var persistence=Persistence.new()
+	if not persistence.start(sim,scenes,root.path_join("target"),false,false,true) or not persistence.restored or not partition_native_ready(sim):
+		push_error("shared capture opening restore")
+		return false
+	var request:Variant=JSON.parse_string(FileAccess.get_file_as_string(root.path_join("pursuit-capture.json")))
+	if not request is Dictionary:
+		return false
+	var live:Dictionary={}
+	for resident in sim.creatures:
+		live[resident.uuid]=resident
+	var actor:Dictionary=live.get(request.actor,{})
+	var prey:Dictionary=live.get(request.prey,{})
+	if actor.is_empty() or prey.is_empty() or actor.spec.id!="orca" or prey.spec.id!="seal" or sim.life.mode!="natural" or prey.protected:
+		push_error("shared capture local identities")
+		return false
+	# Explicit fixture contact and vital setup, not simulated natural pursuit
+	# duration. Native resolve_hunts still checks habitat, diet, reach and
+	# authority and executes the same health/material/death transaction.
+	sim.ecology.sync_region(sim)
+	sim.ecology.predation_enabled=true
+	sim.ecology.lethal_predation=true
+	sim.ecology.combat.intensity=2
+	actor.pos=Vector2(40,250)
+	prey.pos=Vector2(45,250)
+	actor.action="cruise"
+	prey.action="cruise"
+	Vitals.set_value(actor,Vitals.HEALTH,100.0,sim.vitals_kernel)
+	Vitals.set_value(actor,Vitals.ENERGY,90.0,sim.vitals_kernel)
+	Vitals.set_value(actor,Vitals.SATIETY,70.0,sim.vitals_kernel)
+	Vitals.set_value(prey,Vitals.HEALTH,100.0,sim.vitals_kernel)
+	var opening_deaths:int=sim.life.deaths
+	var opening_head:int=persistence.fenced_head
+	sim.ecology.hunt_targets.clear()
+	sim.ecology.pack_targets.clear()
+	sim.ecology.hunt_cooldown.erase(actor.uuid)
+	sim.ecology.hunt_targets[actor.uuid]=prey.uuid
+	sim.ecology.resolve_hunts(sim,live)
+	var injured:float=float(prey.health)
+	if injured>=100.0 or injured<=0.0 or sim.life.deaths!=opening_deaths or sim.lifecycle_fault:
+		push_error("shared capture nonlethal injury")
+		return false
+	var injury:Dictionary=Snapshot.capture(sim,scenes)
+	if injury.is_empty() or not injury.balance.sixPoolGate.passed or not persistence.flush():
+		push_error("shared capture injury inventory/save")
+		return false
+	# A second controlled encounter begins with a weakened prey. The native
+	# executor, not the test, transfers carcass and digest resources.
+	Vitals.set_value(prey,Vitals.HEALTH,0.1,sim.vitals_kernel)
+	sim.ecology.hunt_cooldown.erase(actor.uuid)
+	sim.ecology.hunt_targets[actor.uuid]=prey.uuid
+	sim.ecology.resolve_hunts(sim,live)
+	if sim.lifecycle_fault or sim.life.deaths!=opening_deaths+1 or sim.life.lineage[prey.uuid].get("death_cause")!="predation" or live.has(prey.uuid):
+		push_error("shared capture atomic death")
+		return false
+	if not sim.region_index.sync(sim.creatures) or not sim.graph_consistent() or not partition_native_ready(sim):
+		push_error("shared capture owner graph")
+		return false
+	var terminal:Dictionary=Snapshot.capture(sim,scenes)
+	if terminal.is_empty() or not terminal.balance.sixPoolGate.passed or not persistence.flush() or persistence.fenced_head<=opening_head:
+		push_error("shared capture terminal inventory/save")
+		return false
+	return save_json(root.path_join("pursuit-capture-result.json"),{"injured":injured,"deaths":sim.life.deaths,"head":persistence.fenced_head})
 
 func frame_transaction(root:String,name:String) -> bool:
 	var Persistence=preload("res://core/persistence.gd")
@@ -223,7 +295,7 @@ func partition_session(root:String,name:String) -> bool:
 func _initialize() -> void:
 	var root:=OS.get_environment("NEONOCEAN_SHARED_RESTORE_DIR")
 	var phase:=OS.get_environment("NEONOCEAN_SHARED_RESTORE_PHASE")
-	if root.is_empty() or not DirAccess.dir_exists_absolute(root) or phase not in ["generate","generate_organic","generate_birth","generate_pursuit","restore","mineral_restore","resume","resume_source","resume_target","frame_source","frame_target","partition_source","partition_target"]:
+	if root.is_empty() or not DirAccess.dir_exists_absolute(root) or phase not in ["generate","generate_organic","generate_birth","generate_pursuit","pursuit_capture","restore","mineral_restore","resume","resume_source","resume_target","frame_source","frame_target","partition_source","partition_target"]:
 		push_error("shared disposable fixture parameters")
 		quit(1)
 		return
@@ -238,6 +310,8 @@ func _initialize() -> void:
 		ok=generate(root,false,true)
 	elif phase=="generate_pursuit":
 		ok=generate(root,false,false,true)
+	elif phase=="pursuit_capture":
+		ok=pursuit_capture(root)
 	elif phase=="mineral_restore":
 		ok=restore_pair(root,true)
 	else:

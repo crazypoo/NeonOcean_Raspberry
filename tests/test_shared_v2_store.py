@@ -1629,6 +1629,7 @@ class SharedV2StoreTests(unittest.TestCase):
             store=WorldStore(path)
             try:
                 snapshot["data"]["world"]["creatures"][0]["action"]="cruise"
+                snapshot["data"]["world"]["creatures"][0]["satiety"]=70
                 store.save(snapshot["data"],now=1000)
             finally: store.close()
             v2.enroll(path,key,confirmation=self.confirm)
@@ -1650,7 +1651,7 @@ class SharedV2StoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"pursuit"):
             v2.export(source,self.ak,self.pins,offered,selected["targetSnapshot"],REPO,confirmation=self.confirm,now=1001)
         self.assertEqual([self.read(source),self.read(target)],blocked)
-        self.save(source,lambda d:d["world"]["creatures"][0].update(satiety=80),1001)
+        self.save(source,lambda d:d["world"]["creatures"][0].update(satiety=70),1001)
         capsule=v2.export(source,self.ak,self.pins,offered,selected["targetSnapshot"],REPO,confirmation=self.confirm,now=1001)
         self.assertEqual(self.read(source)["data"]["world"]["creatures"],[])
         prey=deepcopy(self.read(target)["data"]["world"]["creatures"][0])

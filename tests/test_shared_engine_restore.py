@@ -931,8 +931,20 @@ class SharedEngineRestoreTests(unittest.TestCase):
                 require_inventory(arrived[i]["data"])
                 self.assertAlmostEqual(arrived[i]["data"]["balance"]["sixPoolGate"]["current"]-
                     before[i]["data"]["balance"]["sixPoolGate"]["current"],sign*moved,places=6)
-            # Actual production persistence restores native authority and
-            # continues local behavior, without a forced remote strike.
+            # Exercise ordinary native injury and atomic predation after
+            # ownership transfer, using explicit contact/health fixtures.
+            (root/"pursuit-capture.json").write_text(json.dumps({"actor":actor,"prey":prey}))
+            run("pursuit_capture")
+            result=json.loads((root/"pursuit-capture-result.json").read_text())
+            self.assertGreater(result["injured"],0)
+            self.assertLess(result["injured"],100)
+            captured=read(paths[1]);require_inventory(captured["data"])
+            self.assertEqual(captured["snapshotId"],result["head"])
+            self.assertEqual(captured["data"]["life"]["lineage"][prey]["death_cause"],"predation")
+            self.assertEqual(captured["data"]["life"]["deaths"],arrived[1]["data"]["life"]["deaths"]+1)
+            self.assertNotIn(prey,{c["uuid"] for c in captured["data"]["world"]["creatures"]})
+            self.assertAlmostEqual(captured["data"]["balance"]["sixPoolGate"]["current"],arrived[1]["data"]["balance"]["sixPoolGate"]["current"],places=6)
+            self.assertEqual(read(paths[0]),arrived[0])
             run("resume")
             for i,path in enumerate(paths):
                 current=read(path)

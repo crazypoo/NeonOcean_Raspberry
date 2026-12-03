@@ -225,7 +225,7 @@ def read_capsule(capsule,pins):
     if c.get("protected") or c.get("favorite") or c.get("companion_name") or c.get("stage")!="adult" or c.get("brooding") or c.get("partner_uuid") or c.get("health",0)<75 or c.get("energy",0)<50 or c.get("satiety",0)<60:
         raise ValueError("v2 escrow dependent resident")
     if "entrySide" in o: entry_position(c,o["entrySide"])
-    if "pursuitTarget" in o and (c["spec"]["id"]!="orca" or c["satiety"]>=90 or c.get("action") not in ("cruise","pursuit")):
+    if "pursuitTarget" in o and (c["spec"]["id"]!="orca" or c["satiety"]>=80 or c.get("action") not in ("cruise","pursuit")):
         raise ValueError("v2 pursuit capsule actor")
     return body,o
 
