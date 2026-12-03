@@ -115,6 +115,11 @@ class SharedLifecycleTests(unittest.TestCase):
             self.assertEqual(disabled["NEONOCEAN_SHARED_V2_FRAME"],"0")
             self.assertEqual(disabled["NEONOCEAN_SHARED_OBSERVATION"],"0")
             self.assertEqual(disabled["NEONOCEAN_SHARED_V2_OBSERVATION"],"0")
+            global_off={**base,"NEONOCEAN_SHARED_STABLE_RUNTIME":"1","NEONOCEAN_SHARED_OBSERVATION":"0",
+                        "NEONOCEAN_SHARED_V2_FRAME":"1","NEONOCEAN_SHARED_V2_OBSERVATION":"1"}
+            shared_control.configure_runtime(global_off,auth)
+            self.assertEqual(global_off["NEONOCEAN_SHARED_V2_FRAME"],"0")
+            self.assertEqual(global_off["NEONOCEAN_SHARED_V2_OBSERVATION"],"0")
             unprovisioned={"NEONOCEAN_SHARED_STABLE_RUNTIME":"1"}
             shared_control.configure_runtime(unprovisioned,auth)
             self.assertNotIn("NEONOCEAN_SHARED_V2_FRAME",unprovisioned)
