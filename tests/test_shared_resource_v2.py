@@ -115,3 +115,73 @@ class SharedResourceV2Tests(unittest.TestCase):
         self.assertEqual(event["kind"],"resource_debit")
         self.assertEqual(self.read(self.src)["data"]["balance"]["stocks"]["krill"],85)
         self.assertIsNone(v2.recover_pending(self.src))
+
+
+    def test_tls_delivery_uses_committed_proofs_and_local_mailbox(self):
+        import ipaddress
+        import os
+        import threading
+        import time
+        from services import shared_resource_link as link, shared_tls as tls
+        from services import shared_v2_frame as frame, shared_transaction as tx
+        from services.shared_terminal_link import Listener
+        from services.shared_independent_release import atomic_private
+        stamp=time.time()
+        for root in (self.src,self.dst):
+            store=WorldStore(root)
+            try:
+                old=store.load();store.save(old["data"],now=stamp,expected_head=old["snapshotId"])
+            finally: store.close()
+        offered=resource.offer(self.read(self.dst),REPO,self.bk,self.pins,source=self.a,
+            source_scope=self.scopes[self.src],target_scope=self.scopes[self.dst],activation=self.activation,
+            id=self.id,kind="stock",rows=[{"id":"b"*64,"stock":"krill","amount":15}],
+            source_index=0,now=stamp)
+        endpoints=[];runtimes=[];configs=[]
+        for root,identity,remote in ((self.src,"a","b"),(self.dst,"b","a")):
+            cert=tls.certificate(self.root/remote)[3].read_text()
+            endpoint=link.Endpoint(root,self.root/identity,tls.Trust([cert]),offered,
+                ipaddress.IPv4Network("192.168.1.0/24"),REPO,confirmation=v2.CONFIRM,policy_guard=lambda:True)
+            endpoints.append(endpoint)
+            runtime=self.root/(identity+"-runtime");runtime.mkdir(mode=0o700);runtimes.append(runtime)
+            config=self.root/(identity+"-frame.json");configs.append(config)
+            atomic_private(config,tx.canonical({"version":2,"confirmation":v2.CONFIRM,
+                "identityRoot":str(self.root/identity),"peerCertificate":cert,"worldRoot":str(root)}))
+        a,b=endpoints
+        listeners=[];threads=[]
+        def apply_frame(i):
+            root=(self.src,self.dst)[i]
+            runtime=runtimes[i];config=configs[i]
+            env={"NEONOCEAN_SHARED_V2_FRAME":"1","NEONOCEAN_SHARED_RESOURCE_FRAME":"1",
+                 "NEONOCEAN_RUNTIME_DIR":str(runtime),"NEONOCEAN_SHARED_V2_FRAME_CONFIG":str(config)}
+            with patch.dict(os.environ,env,clear=True):
+                base=self.read(root)["snapshotId"]
+                frame.plan(root,runtime,config,base,REPO)
+                receipt=frame.commit(root,runtime,config,base,REPO)
+                self.assertTrue(receipt["ok"])
+            (runtime/"v2-frame-request.json").unlink()
+        try:
+            with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+                for endpoint in endpoints:
+                    listener=Listener(endpoint,"127.0.0.1",0);listeners.append(listener)
+                    thread=threading.Thread(target=listener.serve,daemon=True);threads.append(thread);thread.start()
+                source,target=listeners
+                before=self.read(self.src)
+                self.assertTrue(link.tick(a,"127.0.0.1",target.port,runtimes[0]))
+                self.assertEqual(self.read(self.src),before)
+                self.assertIsNone(b.fetch("127.0.0.1",source.port))
+                apply_frame(0)
+                self.assertEqual(a.state()["phase"],"in_transit")
+                self.assertTrue(link.tick(b,"127.0.0.1",source.port,runtimes[1]))
+                self.assertFalse(link.tick(b,"127.0.0.1",source.port,runtimes[1]))
+                self.assertIsNone(a.fetch("127.0.0.1",target.port))
+                apply_frame(1)
+                self.assertEqual(b.state()["phase"],"credited")
+                self.assertTrue(link.tick(a,"127.0.0.1",target.port,runtimes[0]))
+                apply_frame(0)
+                self.assertEqual(a.state()["phase"],"settled")
+                self.assertFalse(link.tick(a,"127.0.0.1",target.port,runtimes[0]))
+                self.assertEqual(self.read(self.src)["data"]["balance"]["stocks"]["krill"],85)
+                self.assertEqual(self.read(self.dst)["data"]["balance"]["stocks"]["krill"],35)
+        finally:
+            for listener in listeners: listener.close()
+            for thread in threads: thread.join(7)
