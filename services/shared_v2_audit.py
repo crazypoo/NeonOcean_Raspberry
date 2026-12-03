@@ -8,6 +8,23 @@ from .shared_v2_link import verify_receipt
 from .world_store import WorldStore
 from .worlds import Worlds
 
+HEALTH_CAUSES=frozenset(("heat","cold","salinity","hypoxia","water_quality","starvation","disease","predation","combat","air_deprivation","stress","acclimation","acidification","age"))
+
+def health_history(row):
+    """Same bounded cause vocabulary/counters as native/reference Health."""
+    import math
+    h=row.get("health_history")
+    if h is None: return None
+    if not isinstance(h,dict) or set(h)!={"damage","burden","recovery","last"}:
+        raise ValueError("v2 health evidence shape")
+    for key,limit in (("damage",1e9),("burden",100)):
+        values=h[key]
+        if not isinstance(values,dict) or set(values)-HEALTH_CAUSES or any(type(v) not in (int,float) or not math.isfinite(v) or not 0<=v<=limit for v in values.values()):
+            raise ValueError("v2 health evidence counter")
+    if type(h["recovery"]) not in (int,float) or not math.isfinite(h["recovery"]) or not 0<=h["recovery"]<=1e9 or h["last"] not in HEALTH_CAUSES|{""}:
+        raise ValueError("v2 health evidence recovery")
+    return h
+
 def inspect(master,peer_pins):
     """Require all historical peer keys; a missing pin is not a valid audit.
 
@@ -30,7 +47,7 @@ def inspect(master,peer_pins):
         snapshot=store.load()
         live={r["uuid"] for r in snapshot["data"]["world"]["creatures"]}
         lineage=snapshot["data"]["life"]["lineage"]
-        rows=[]
+        rows=[];health=[]
         for id,kind,uid,digest,*generation in log:
             event=v2.existing(store.db,id,kind)
             capsule=event["capsule"];body,o=cap.read_capsule(capsule,pins)
@@ -44,6 +61,8 @@ def inspect(master,peer_pins):
                 receipt=settlement.private_read(v2.directory(root)/("v2-delivery-"+id+".json"))
                 verify_receipt(receipt,capsule,o,pins)
                 if cap.hash_value(receipt)!=anchor["receipts"][id]: raise ValueError("v2 audit receipt changed")
+            history=health_history(body["creature"])
+            if history is not None: health.append({"uuid":uid,"kind":kind,"eventId":id,"history":history})
             rows.append({"id":id,"kind":kind,"subject":uid,"generation":generation[0] if generation else 0,
                          "digest":digest,"capsuleDigest":cap.hash_value(capsule),"deliveryConfirmed":delivered})
         subjects=[]
@@ -61,10 +80,14 @@ def inspect(master,peer_pins):
                         raise ValueError("v2 audit archived lineage integrity")
             status="live" if uid in live else ("dead" if row and row.get("death_at") is not None else ("departed" if role=="export" else ("refused" if role=="refusal" else "not_live")))
             subjects.append({"uuid":uid,"generation":generation,"lastRole":role,"localStatus":status})
+            current=next((r for r in snapshot["data"]["world"]["creatures"] if r["uuid"]==uid),None)
+            history=health_history(current if current is not None else row or {})
+            if history is not None:
+                health.append({"uuid":uid,"kind":"current" if current is not None else "lineage","head":snapshot["snapshotId"],"history":history})
         if v2.ota_anchor(root,store.db)!=anchor: raise ValueError("v2 audit evidence changed")
         result={"version":1,"worldId":scope["worldId"],"worldEpoch":scope["worldEpoch"],
                 "head":anchor["checkpoint"]["head"],"journalDigest":anchor["checkpoint"]["journalDigest"],
-                "events":rows,"subjects":subjects,"cancelledOffers":sorted(anchor["cancellations"]),
+                "events":rows,"subjects":subjects,"healthEvidence":health,"cancelledOffers":sorted(anchor["cancellations"]),
                 "writes":False,"recoveryAllowed":False}
     finally: store.close()
     if worlds.context()!=scope or worlds.transitioning(): raise ValueError("v2 audit activation changed")

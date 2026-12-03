@@ -1306,3 +1306,20 @@ class SharedV2StoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"death evidence"):
             self.save(self.dst,lambda d:d["life"]["lineage"].update({UID:deepcopy(live["life"]["lineage"][UID])}),1008)
         self.assertEqual(self.read(self.dst),saved)
+
+    def test_health_history_is_carried_and_audited_without_cross_owner_damage(self):
+        from services.shared_v2_audit import inspect,health_history
+        history={"damage":{"combat":3.0},"burden":{"combat":2.0},"recovery":1.0,"last":"combat"}
+        self.save(self.src,lambda d:d["world"]["creatures"][0].update(health_history=deepcopy(history)),1001)
+        offer=self.offer()
+        capsule=v2.export(self.src,self.ak,self.pins,offer,self.before[1],REPO,confirmation=self.confirm,now=1002)
+        self.arrival(capsule)
+        self.assertEqual(self.read(self.dst)["data"]["world"]["creatures"][0]["health_history"],history)
+        before=[self.read(self.src),self.read(self.dst)]
+        a,b=(inspect(path,self.pins) for path in (self.src,self.dst))
+        self.assertEqual(a["healthEvidence"][0]["history"],history)
+        self.assertEqual([x["kind"] for x in b["healthEvidence"]],["import","current"])
+        self.assertTrue(all(x["history"]==history for x in b["healthEvidence"]))
+        self.assertEqual([self.read(self.src),self.read(self.dst)],before)
+        with self.assertRaisesRegex(ValueError,"counter"):
+            health_history({"health_history":{**history,"burden":{"combat":101}}})
