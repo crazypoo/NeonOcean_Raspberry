@@ -141,3 +141,22 @@ class SharedTransportTests(unittest.TestCase):
                 x.close();server.close();worker.join(timeout=12);y.close()
             self.assertFalse(worker.is_alive())
             self.assertEqual(server.sessions.status()["members"],0)
+
+
+    def test_terminal_discovery_privacy_and_protocol_isolation(self):
+        from unittest.mock import patch
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        def row(ip,service=dns.TERMINAL_SERVICE,txt='"role=terminal_query" "v=1"'):
+            return f"=;eth0;IPv4;anonymous;{service};local;host.local;{ip};18544;{txt}"
+        raw="\n".join([row("192.168.1.9"),row("192.168.1.9"),row("192.168.1.0"),row("192.168.1.255"),
+                      row("192.168.2.9"),row("8.8.8.8"),
+                      row("192.168.1.3",txt='"v=1" "role=terminal_query" "id=private"'),
+                      row("192.168.1.4",service=wire.SERVICE,txt='"v=1" "role=guest_observe"')]).encode()
+        self.assertEqual(dns.parse(raw,net,terminal=True),[{"address":"192.168.1.9","port":18544}])
+        self.assertEqual(dns.parse(raw,net),[{"address":"192.168.1.4","port":18544}])
+        with patch.object(dns.shutil,"which",return_value="/usr/bin/avahi-publish-service"),patch.object(dns.subprocess,"Popen") as launch:
+            dns.publish(18544,terminal=True)
+            argv=launch.call_args.args[0]
+            self.assertEqual(argv[2:],[dns.TERMINAL_SERVICE,"18544","role=terminal_query","v=1"])
+            self.assertTrue(argv[1].startswith("NeonTerminal-"))
+        with self.assertRaises(ValueError): dns.parse(b"x"*32769,net,terminal=True)
