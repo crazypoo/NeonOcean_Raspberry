@@ -466,6 +466,40 @@ def existing(db,id,kind):
     if event["kind"]!=kind: raise ValueError("v2 transaction role conflict")
     return event
 
+def cancelled_offer(root,enrollment,offered,pins):
+    """An immutable local refusal of a not-yet-debited source offer."""
+    o=cap.read_offer(offered,pins)
+    if o["source"]!=enrollment["owner"]: raise ValueError("v2 cancellation source binding")
+    path=directory(root)/("v2-cancelled-offer-"+o["id"]+".json")
+    try: proof=settlement.private_read(path)
+    except FileNotFoundError: return None
+    expected={"version":2,"id":o["id"],"offerDigest":cap.hash_value(offered),
+              "sourceScope":enrollment["scope"]}
+    if cap.verify("cancelled_before_debit",proof,o["source"],pins)!=expected:
+        raise ValueError("v2 cancellation evidence binding")
+    return proof
+
+def cancel_uncommitted_offer(master,key,pins,offered,*,confirmation):
+    """Cancel an exact offer under the same stopped-world locks as debit.
+
+    Committed exports cannot be cancelled here. Pending external checkpoint
+    recovery must finish first; never replace a committed capsule with a
+    cancellation or restore a resident based on a network timeout.
+    """
+    confirm(confirmation)
+    o=cap.read_offer(offered,pins)
+    def run(store,scope):
+        enrollment=owner_scope(store,scope,key)
+        if o["source"]!=enrollment["owner"]: raise ValueError("v2 cancellation source binding")
+        if existing(store.db,o["id"],"export") is not None:
+            raise ValueError("v2 committed export requires bilateral settlement")
+        old=cancelled_offer(store.root,enrollment,offered,pins)
+        if old is not None: return old
+        proof=cap.signed("cancelled_before_debit",{"version":2,"id":o["id"],"offerDigest":cap.hash_value(offered),
+                        "sourceScope":enrollment["scope"]},key)
+        return settlement.put_once(directory(store.root),"v2-cancelled-offer-"+o["id"]+".json",proof)
+    return fence.with_stopped_active(master,run)
+
 def export(master,key,pins,offered,target_snapshot,repo,*,confirmation,now=None):
     """Debit only the current source. No export proof is returned before COMMIT."""
     confirm(confirmation);o=cap.read_offer(offered,pins)
@@ -475,6 +509,8 @@ def export(master,key,pins,offered,target_snapshot,repo,*,confirmation,now=None)
         if old is not None:
             if old["capsule"]["body"]["offer"]!=offered: raise ValueError("v2 export replay conflict")
             return old["capsule"]
+        if cancelled_offer(store.root,enrollment,offered,pins) is not None:
+            raise ValueError("v2 offer cancelled before debit")
         current=store.load()
         returning=authorize_generation(store.db,"export",o,enrollment["scope"])
         after,capsule=cap.debit(current,target_snapshot,offered,key,pins,enrollment["scope"],repo,now,returning=bool(returning))
