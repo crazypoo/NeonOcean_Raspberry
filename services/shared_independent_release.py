@@ -303,3 +303,52 @@ def record_delivery(root,body,receipt):
     # new effect is an immutable, verified receipt outside the world DB.
     if body["kind"]!=IN_TRANSIT: raise ValueError("shared delivery requires in-transit release")
     return settlement.put_once(location(root).parent,"delivery.json",delivery_value(body,receipt))
+
+
+def recover_terminal_release(master,id,key,pins,*,confirm,resume_in_transit=False):
+    """Finish a locally committed terminal outcome without a fresh network read.
+
+    A target already imported/abort-acknowledged has the verified source
+    proof in the same SQLite transaction as its terminal receipt. A source
+    with a committed release anchor has its original signed peer proof
+    there even if external publication was interrupted. Never infer a
+    terminal outcome from elapsed time or a prepared proof alone.
+    """
+    offline.require_confirmation(confirm)
+    if type(resume_in_transit) is not bool:
+        raise ValueError("shared terminal release recovery flag")
+    def choose(store,scope):
+        if present(store.root):
+            body=guard(store.root,store.db)
+            if body["intent"]["id"]!=id or body["localPublic"]!=keys.public_key(key).hex():
+                raise ValueError("shared terminal release recovery scope")
+            return None
+        value,m,data,role,row=offline.record(store,id,key,pins,scope)
+        phase=row[4]
+        saved=store.db.execute("SELECT value FROM metadata WHERE key=?",(KEY,)).fetchone()
+        if saved is not None:
+            envelope=json.loads(saved[0])
+            body=verify_envelope(envelope,keys.public_key(key))
+            if (tx.canonical(envelope).decode("ascii")!=saved[0]
+                    or body.get("intent")!=value or body.get("role")!=role
+                    or body.get("phase")!=phase or body.get("localReceipt")!=row[5]
+                    or body.get("kind") not in ("independent_release",IN_TRANSIT)):
+                raise ValueError("shared retained release publication conflict")
+            # release() reconstructs the whole envelope from current exact
+            # terminal evidence and rejects any byte mismatch with the anchor.
+            in_transit=body["kind"]==IN_TRANSIT
+            return (None if in_transit else body["peerReceipt"],in_transit)
+        if phase=="staged": return None
+        if role=="target" and phase in ("imported","abort_acknowledged"):
+            return row[7],False
+        if role=="source" and phase=="aborted":
+            return None,False
+        if role=="source" and phase=="exported" and resume_in_transit:
+            return None,True
+        if phase=="exported" and role=="source":
+            return None
+        raise ValueError("shared terminal release recovery phase")
+    choice=fence.with_stopped_active(master,choose)
+    if choice is None: return None
+    proof,in_transit=choice
+    return release(master,id,key,pins,proof,confirm=confirm,in_transit=in_transit)
