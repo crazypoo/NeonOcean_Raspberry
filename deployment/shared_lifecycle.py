@@ -33,6 +33,8 @@ class SharedLifecycle:
         # Do not inherit BLE/OTA secrets or engine mutation flags.
         allowed_env={"PATH","HOME","USER","LOGNAME","LANG","LC_ALL","XDG_RUNTIME_DIR","DBUS_SESSION_BUS_ADDRESS","TZ"}
         child_env={k:v for k,v in self.env.items() if k in allowed_env or k.startswith("LC_")}
+        if self.env.get("NEONOCEAN_SHARED_V2_OBSERVATION")=="1" and self.env.get("NEONOCEAN_MANAGED_RELEASE")!="1" and not self.env.get("NEONOCEAN_RELEASE_ROOT"):
+            child_env["NEONOCEAN_SHARED_V2_OBSERVATION"]="1"
         # A new worker must not inherit the previous worker's published lease.
         self.remove_status()
         try: self.child=subprocess.Popen(cmd,cwd=self.repo,env=child_env,start_new_session=True,stdout=subprocess.DEVNULL)
