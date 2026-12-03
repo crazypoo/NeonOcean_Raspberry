@@ -367,7 +367,8 @@ def retire_resource_offer(path,offered,proof,replacement=None):
     if archive.exists() or archive.is_symlink():
         if frame.read_private(archive,limit)!=record: raise ValueError("resource archive conflict")
     else:
-        if sum(1 for _ in history.iterdir())>=v2.MAX_RESOURCE_EVENTS: raise ValueError("resource archive capacity")
+        # Terminal invitation history is immutable; disk capacity, not the
+        # active escrow budget, bounds this retained evidence.
         atomic_private(archive,tx.canonical(record))
     if replacement is None:
         path.unlink();settlement.sync_dir(path.parent)
