@@ -133,6 +133,48 @@ class SharedBreedingPreviewTests(unittest.TestCase):
         from services.shared_eligibility import breeding_preview
         return breeding_preview(snapshot(self.src,1),snapshot(self.dst,2),UID,self.OTHER,REPO,now=1001)
 
+    def test_breeding_rendezvous_commits_native_eligible_resident_only(self):
+        from services import shared_v2_store as v2, shared_v2_capsule as cap
+        from services.shared_boundary_encounter import breeding_target
+        from services.world_store import WorldStore
+        self.src["world"]["creatures"][0]["pos"]={"$vec2":[1250,220]}
+        self.dst["world"]["creatures"][0]["pos"]={"$vec2":[30,220]}
+        self.assertEqual(breeding_target(snapshot(self.src,1),snapshot(self.dst,2),UID,REPO,side="left",now=1001),self.OTHER)
+        self.assertIsNone(breeding_target(snapshot(self.src,1),snapshot(self.dst,2),UID,REPO,side="right",now=1001))
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);src=root/"source";dst=root/"target"
+            ak,aid,ap=keys.device(root/"a");bk,bid,bp=keys.device(root/"b")
+            pins={aid:ap,bid:bp}
+            for path,value,key in ((src,self.src,ak),(dst,self.dst,bk)):
+                store=WorldStore(path)
+                try: store.save(value,now=1000)
+                finally: store.close()
+                v2.enroll(path,key,confirmation=v2.CONFIRM)
+            def read(path):
+                store=WorldStore(path,readonly=True)
+                try: return store.load()
+                finally: store.close()
+            source=read(src)
+            selected=v2.select_offer(dst,bk,aid,source,"b"*64,REPO,confirmation=v2.CONFIRM,now=1001,entry_side="left",breeding_only=True)
+            self.assertEqual(selected["offer"]["body"]["breedingTarget"],self.OTHER)
+            bad=copy.deepcopy(selected["offer"])
+            bad["body"]["breedingTarget"]="f"*8+"-ffff-4fff-8fff-"+"f"*12
+            with self.assertRaises(ValueError): cap.read_offer(bad,pins)
+            body=bad["body"]
+            before=read(src)
+            with self.assertRaises(ValueError):
+                v2.export(src,ak,pins,cap.signed("offer",body,bk),selected["targetSnapshot"],REPO,confirmation=v2.CONFIRM,now=1001)
+            self.assertEqual(read(src),before)
+            capsule=v2.export(src,ak,pins,selected["offer"],selected["targetSnapshot"],REPO,confirmation=v2.CONFIRM,now=1001)
+            receipt=v2.import_resident(dst,bk,pins,capsule,REPO,confirmation=v2.CONFIRM,now=1002)
+            self.assertEqual(v2.import_resident(dst,bk,pins,capsule,REPO,confirmation=v2.CONFIRM,now=1003),receipt)
+            arrived=read(dst)["data"]
+            self.assertEqual({c["uuid"] for c in arrived["world"]["creatures"]},{UID,self.OTHER})
+            self.assertEqual(arrived["life"]["pairs"],self.dst["life"]["pairs"])
+            self.assertEqual(arrived["life"]["broods"],self.dst["life"]["broods"])
+            self.assertEqual(read(src)["data"]["world"]["creatures"],[])
+            self.assertEqual(planner.totals(arrived),{"digest":4,"gut":6,"body":25})
+
     def test_breeding_prerequisites_never_authorize_birth(self):
         before=copy.deepcopy((self.src,self.dst))
         p=self.preview()
