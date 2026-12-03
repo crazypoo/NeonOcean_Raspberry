@@ -177,6 +177,12 @@ class Endpoint:
             store.db.execute("BEGIN")
             body=v2.owner_scope(store,scope,self.key)
             if self.role=="target" and body["scope"]!=self.offer["targetScope"]: raise ValueError("v2 delivery target scope")
+            row=store.db.execute("SELECT kind FROM "+v2.TABLE+" WHERE id=?",(self.id,)).fetchone()
+            if self.role=="target" and row==("refusal",):
+                event=v2.existing(store.db,self.id,"refusal")
+                if event["capsule"]["body"]["offer"]!=self.offered: raise ValueError("v2 refusal offer conflict")
+                if ack is not None: raise ValueError("v2 refusal cannot accept receipt")
+                return {"phase":"refused","capsule":None,"receipt":v2.verify_terminal_event(event)}
             event=v2.existing(store.db,self.id,"export" if self.role=="source" else "import")
             if event is None:
                 if ack is not None: raise ValueError("v2 delivery missing export")
@@ -188,6 +194,10 @@ class Endpoint:
                 if payload["offer"]!=self.offered: raise ValueError("v2 delivery offer conflict")
                 if self.role=="source":
                     if payload["sourceScope"]!=body["scope"]: raise ValueError("v2 delivery source scope")
+                    refund=v2.existing(store.db,v2.refund_id(capsule),"refund")
+                    if refund is not None:
+                        if ack is not None: raise ValueError("v2 refunded export cannot accept receipt")
+                        return {"phase":"refunded","capsule":None,"receipt":v2.verify_terminal_event(refund)}
                     name="v2-delivery-"+self.id+".json";path=v2.directory(root)/name
                     if ack is not None:
                         verify_receipt(ack,capsule,o,self.pins)
@@ -221,6 +231,14 @@ class Endpoint:
         if isinstance(request,dict) and request.get("kind")=="escrow_source_snapshot_v2":
             if self.role!="source": raise ValueError("v2 snapshot publisher role")
             source_snapshot_reply(self,sock,request)
+            return
+        if request=={**self.request(),"kind":"escrow_refused_v2"}:
+            state=self.state()
+            if self.role!="target" or state["phase"]!="refused":
+                raise ValueError("v2 target refusal unavailable")
+            self.require_policy()
+            if Worlds(self.master).context()!=self.scope: raise ValueError("v2 refusal scope changed")
+            tls.send(sock,state["receipt"],4096)
             return
         if request=={**self.request(),"kind":"escrow_cancelled_v2"}:
             if self.role!="source" or self.state()["phase"]!="cancelled":
@@ -306,7 +324,7 @@ class Endpoint:
         state=self.state()
         # Source serves only its committed escrow; target serves only its
         # committed receipt. Neither side exposes a world snapshot.
-        payload=state["capsule"] if self.role=="source" else state["receipt"]
+        payload=state["capsule"] if self.role=="source" else (state["receipt"] if state["phase"]=="imported" else None)
         self.require_policy()
         if Worlds(self.master).context()!=self.scope: raise ValueError("v2 delivery world activation changed")
         tls.send(sock,{**self.request(),"kind":"escrow_result_v2","payload":payload},LIMIT)
@@ -331,6 +349,23 @@ class Endpoint:
         if Worlds(self.master).context()!=self.scope: raise ValueError("v2 delivery world activation changed")
         cap.verify_admission(proof,self.offered,self.pins,nonce)
         return proof
+
+    def fetch_refusal(self,address,port):
+        """Retrieve exact committed refusal for explicit owner-local refund."""
+        state=self.state()
+        if self.role!="source" or state["phase"]!="in_transit":
+            raise ValueError("v2 refund source unavailable")
+        self.require_policy()
+        address=peer.private_endpoint(address,self.network)
+        if type(port) is not int or not 1<=port<=65535: raise ValueError("v2 refusal port")
+        with socket.create_connection((address,port),timeout=3) as raw:
+            with self.client_ctx.wrap_socket(raw,server_hostname=None) as sock:
+                self.authenticate(sock)
+                tls.send(sock,{**self.request(),"kind":"escrow_refused_v2"},2048)
+                proof=tls.receive(sock,4096)
+        self.require_policy()
+        if self.state()!=state: raise ValueError("v2 refund source changed")
+        return cap.verify_refusal(state["capsule"],proof,self.pins)
 
     def confirm_cancelled(self,address,port):
         """Obtain signed, durable source no-debit refusal; not a timeout guess."""
@@ -412,7 +447,7 @@ class Endpoint:
     def tick(self,address=None,port=None,*,now=None,frame_runtime=None):
         state=self.state()
         if not self.policy_guard(): return state
-        if address is None or state["phase"] in ("delivered","imported","cancelled") or (self.role=="source" and state["phase"]=="waiting"):
+        if address is None or state["phase"] in ("delivered","imported","cancelled","refused","refunded") or (self.role=="source" and state["phase"]=="waiting"):
             return state
         try: payload=self.pull(address,port)
         except (OSError,EOFError): return state
