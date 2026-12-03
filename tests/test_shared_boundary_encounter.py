@@ -1,0 +1,60 @@
+import unittest
+from copy import deepcopy
+from services.shared_boundary_encounter import preview
+from test_shared_transfer_lab import data,snapshot,REPO,UID
+
+OTHER="12345678-1234-4234-8234-123456789abd"
+
+class BoundaryEncounterTests(unittest.TestCase):
+    def pair(self,kind):
+        a,b=data(True),data(True)
+        x,y=a["world"]["creatures"][0],b["world"]["creatures"][0]
+        y["uuid"]=OTHER
+        b["life"]["lineage"][OTHER]=b["life"]["lineage"].pop(UID)
+        b["life"]["lineage"][OTHER]["uuid"]=OTHER
+        b["balance"]["bodyShadowMasses"][OTHER]=b["balance"]["bodyShadowMasses"].pop(UID)
+        species=("orca","humpback_whale") if kind=="pursuit" else ("common_octopus","common_octopus")
+        for d,c,s,p in ((a,x,species[0],[1240,300]),(b,y,species[1],[30,300])):
+            c["spec"]["id"]=s
+            c["spec"]["shape"]="octopus" if kind=="territory" else "orca" if s=="orca" else "humpback"
+            c["pos"]={"$vec2":p}
+            d["life"]["lineage"][c["uuid"]]["species_id"]=s
+            d["ecology"]["predation_enabled"]=True
+        if kind=="territory":
+            b["territory"]["sites"]=[{"id":"cave_edge","owner":OTHER,"kind":"cave","pos":{"$vec2":[40,300]},"radius":80,"source":"","away_since":-1}]
+        return snapshot(a,1),snapshot(b,2)
+
+    def test_pursuit_candidate_preserves_both_heads_and_rejects_protected(self):
+        a,b=self.pair("pursuit");before=deepcopy((a,b))
+        p=preview(a,b,UID,OTHER,REPO,kind="pursuit",now=1001)
+        self.assertTrue(p["candidate"],p["reasons"])
+        self.assertEqual(p["distance"],70)
+        self.assertFalse(p["ecologyWrites"]);self.assertFalse(p["damageAllowed"])
+        self.assertEqual((a,b),before)
+        b["data"]["world"]["creatures"][0]["protected"]=True
+        with self.assertRaisesRegex(ValueError,"protected"):
+            preview(a,b,UID,OTHER,REPO,kind="pursuit",now=1001)
+
+    def test_territory_requires_existing_edge_site_owner_and_preference(self):
+        a,b=self.pair("territory");before=deepcopy((a,b))
+        p=preview(a,b,UID,OTHER,REPO,kind="territory",site_id="cave_edge",now=1001)
+        self.assertTrue(p["candidate"],p["reasons"])
+        self.assertFalse(p["territoryTransferAllowed"])
+        self.assertFalse(p["handoffCandidate"]) # octopus not in the migration pilot
+        self.assertEqual((a,b),before)
+        b["data"]["territory"]["sites"][0]["kind"]="weed"
+        p=preview(a,b,UID,OTHER,REPO,kind="territory",site_id="cave_edge",now=1001)
+        self.assertIn("shelter_incompatible",p["reasons"])
+        b["data"]["territory"]["sites"][0]["owner"]=""
+        self.assertIn("territory_owner_unavailable",preview(a,b,UID,OTHER,REPO,kind="territory",site_id="cave_edge",now=1001)["reasons"])
+
+    def test_wrong_edge_and_disabled_predation_never_grant_candidate(self):
+        a,b=self.pair("pursuit")
+        a["data"]["world"]["creatures"][0]["pos"]={"$vec2":[10,300]}
+        b["data"]["ecology"]["predation_enabled"]=False
+        p=preview(a,b,UID,OTHER,REPO,kind="pursuit",now=1001)
+        self.assertIn("outside_facing_boundary",p["reasons"])
+        self.assertIn("predation_disabled",p["reasons"])
+        self.assertFalse(p["handoffCandidate"])
+        with self.assertRaisesRegex(ValueError,"stale snapshot"):
+            preview(a,b,UID,OTHER,REPO,kind="pursuit",now=1201)
