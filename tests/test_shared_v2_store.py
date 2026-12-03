@@ -789,3 +789,53 @@ class SharedV2StoreTests(unittest.TestCase):
                 # Persisted offers remain recoverable without refreshing snapshots.
                 self.assertEqual(resolve_selected_bundle(self.dst,cfg,self.bk,self.pins,REPO,self.confirm,lambda:True,source_fetch=fetch),selected)
             finally: listener.close();worker.join(7)
+
+    def test_expired_frame_cancellation_allows_proved_target_rotation_without_debit(self):
+        import os
+        import time
+        import threading
+        import ipaddress
+        from services import shared_v2_frame as frame, shared_v2_link as link, shared_tls as tls, shared_transaction as tx
+        from services.shared_independent_release import atomic_private
+        from deployment.shared_v2_delivery import advance_completed_cycle
+        offered=self.offer();before=[self.read(self.src),self.read(self.dst)]
+        certs=[tls.certificate(self.root/x)[3].read_text() for x in ("a","b")]
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        source=link.Endpoint(self.src,self.root/"a",tls.Trust([certs[1]]),offered,net,REPO,confirmation=self.confirm)
+        target=link.Endpoint(self.dst,self.root/"b",tls.Trust([certs[0]]),offered,net,REPO,confirmation=self.confirm)
+        path=self.root/"expired-bundle.json"
+        bundle={"offer":offered,"targetSnapshot":before[1]}
+        atomic_private(path,tx.canonical(bundle))
+        runtime=self.root/"cancel-runtime";runtime.mkdir(mode=0o700)
+        cfg=self.root/"cancel-frame.json"
+        atomic_private(cfg,tx.canonical({"version":2,"confirmation":self.confirm,"identityRoot":str(self.root/"a"),
+            "peerCertificate":certs[1],"worldRoot":str(self.src)}))
+        env={"NEONOCEAN_SHARED_V2_FRAME":"1","NEONOCEAN_RUNTIME_DIR":str(runtime),"NEONOCEAN_SHARED_V2_FRAME_CONFIG":str(cfg)}
+        with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+            listener=link.Listener(source,"127.0.0.1",0)
+            thread=threading.Thread(target=listener.serve,daemon=True);thread.start()
+            cycle={"cycleOffers":True,"selectedBundlePath":str(path),"peerAddress":"127.0.0.1","peerPort":listener.port}
+            try:
+                with self.assertRaises((OSError,EOFError,ValueError)):
+                    advance_completed_cycle(target,cycle,net,{},"waiting")
+                self.assertTrue(path.exists())
+                with patch.dict(os.environ,env,clear=True):
+                    self.assertTrue(frame.enqueue(runtime,{"kind":"cancel_expired","offer":offered}))
+                    with self.assertRaisesRegex(ValueError,"not expired"):
+                        frame.plan(self.src,runtime,cfg,before[0]["snapshotId"],REPO,now=1002)
+                    plan_result=frame.plan(self.src,runtime,cfg,before[0]["snapshotId"],REPO)
+                    self.assertIsNone(plan_result["data"])
+                    self.assertEqual(source.state()["phase"],"waiting")
+                    result=frame.commit(self.src,runtime,cfg,before[0]["snapshotId"],REPO)
+                    self.assertTrue(result["ok"]);self.assertFalse(result["changed"])
+                    self.assertEqual(result["snapshotId"],before[0]["snapshotId"])
+                    self.assertEqual(frame.commit(self.src,runtime,cfg,before[0]["snapshotId"],REPO),result)
+                self.assertEqual(source.state()["phase"],"cancelled")
+                self.assertTrue(advance_completed_cycle(target,cycle,net,{},"waiting"))
+                self.assertFalse(path.exists())
+                archive=path.parent/(path.name+".history")/(self.id+".json")
+                self.assertEqual(frame.read_private(archive,link.OFFER_BUNDLE_LIMIT+cap.LIMIT+8192)["cache"],bundle)
+                self.assertEqual([self.read(self.src),self.read(self.dst)],before)
+                with self.assertRaisesRegex(ValueError,"cancelled before debit"):
+                    self.export(offered)
+            finally: listener.close();thread.join(7)
