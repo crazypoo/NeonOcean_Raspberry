@@ -104,7 +104,7 @@ class Endpoint:
             raise ValueError("v2 delivery response binding")
         return result["payload"]
 
-    def tick(self,address=None,port=None,*,now=None):
+    def tick(self,address=None,port=None,*,now=None,frame_runtime=None):
         state=self.state()
         if address is None or state["phase"] in ("delivered","imported") or (self.role=="source" and state["phase"]=="waiting"):
             return state
@@ -115,6 +115,10 @@ class Endpoint:
             return self.state(ack=payload)
         body,o=cap.read_capsule(payload,self.pins)
         if body["offer"]!=self.offered: raise ValueError("v2 delivery capsule mismatch")
+        if frame_runtime is not None:
+            from .shared_v2_frame import enqueue
+            enqueue(Path(frame_runtime),{"kind":"import","capsule":payload})
+            return state
         # Only local explicit tick is authorized to credit. Busy engine or
         # unsuitable current environment can be retried without a debit.
         v2.import_resident(self.master,self.key,self.pins,payload,self.repo,confirmation=self.confirmation,now=now)
