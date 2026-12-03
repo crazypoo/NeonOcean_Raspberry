@@ -260,3 +260,78 @@ class SharedLiveNetworkTests(unittest.TestCase):
                 self.assertTrue(result["petProtection"])
                 self.assertFalse(result["ecologyWrites"])
             self.assertFalse(owner.status()["ecologyWrites"])
+
+
+    def test_silent_tcp_partition_preserves_independent_world_saves_and_reconnects(self):
+        import select
+        from services.world_store import WorldStore
+        from services import shared_projection as projection
+        from test_shared_transfer_lab import data, UID
+        # Shorter negotiated lease for CI; real TLS and heartbeat code.
+        with patch.object(wire,"LEASE_SECONDS",3):
+            a,b=self.manager(self.a,self.at,descriptor()),self.manager(self.b,self.bt,descriptor())
+            low,high=sorted((a,b),key=lambda x:x.identity[1])
+            stores=[WorldStore(self.root/"world-a"),WorldStore(self.root/"world-b")]
+            for store in stores: self.addCleanup(store.close)
+            initial=[data(True),data(False)]
+            for owner,store,snapshot in zip((low,high),stores,initial):
+                sid=store.save(snapshot)
+                owner.server.update_projection(sid,projection.sample(snapshot))
+            proxy=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
+            proxy.bind(("127.0.0.1",0));proxy.listen(1);proxy.settimeout(5)
+            partition=threading.Event();done=threading.Event()
+            errors=[]
+            def bridge():
+                try:
+                    with proxy:
+                        incoming,_=proxy.accept()
+                        with incoming,socket.create_connection(("127.0.0.1",high.server.port),timeout=3) as outgoing:
+                            while not done.is_set():
+                                ready,_,_=select.select([incoming,outgoing],[],[],.05)
+                                for src in ready:
+                                    block=src.recv(65536)
+                                    if not block: return
+                                    if not partition.is_set():
+                                        (outgoing if src is incoming else incoming).sendall(block)
+                except OSError as exc:
+                    if not done.is_set(): errors.append(str(exc))
+            port=proxy.getsockname()[1]
+            worker=threading.Thread(target=bridge,daemon=True);worker.start()
+            self.addCleanup(lambda:(done.set(),worker.join(6)))
+            low.connect_candidate(low.server,"127.0.0.1",[{"address":"127.0.0.1","port":port}],time.monotonic())
+            self.wait_for(lambda:low.status()["members"]==high.status()["members"]==1)
+            self.wait_for(lambda:all(len(o.status().get("projections",[]))==1 for o in (low,high)))
+            with low.server.lock: token=low.server.sessions.rows[high.identity[1]]["session"]
+            self.assertEqual(high.status()["projections"][0]["rows"][0]["uuid"],UID)
+            # Drop bytes silently, without actively shutting down either TLS peer.
+            partition.set()
+            heads=[]
+            for owner,store in zip((low,high),stores):
+                old=store.load();snapshot=old["data"];snapshot["world"]["elapsed"]+=1
+                head=store.save(snapshot,expected_head=old["snapshotId"])
+                heads.append(head)
+                owner.server.update_projection(head,projection.sample(snapshot))
+            self.wait_for(lambda:low.status()["state"]==high.status()["state"]=="independent")
+            self.wait_for(lambda:all(not t.is_alive() for t in low.outbound.values()))
+            for owner,store,head in zip((low,high),stores,heads):
+                status=owner.status()
+                self.assertEqual(status["members"],0)
+                self.assertEqual(status.get("projections",[]),[])
+                self.assertFalse(status["ecologyWrites"])
+                self.assertEqual(store.load()["snapshotId"],head)
+                self.assertEqual(len(store.load()["data"]["world"]["creatures"]),1 if owner is low else 0)
+                old=store.load();snapshot=old["data"];snapshot["world"]["elapsed"]+=1
+                new=store.save(snapshot,expected_head=head)
+                owner.server.update_projection(new,projection.sample(snapshot))
+            done.set();worker.join(5)
+            self.assertFalse(errors,errors)
+            # Reconnect directly; a new lease does not replay the old replica.
+            low.outbound.clear()
+            low.connect_candidate(low.server,"127.0.0.1",[{"address":"127.0.0.1","port":high.server.port}],time.monotonic())
+            self.wait_for(lambda:low.status()["members"]==high.status()["members"]==1)
+            self.wait_for(lambda:len(high.status().get("projections",[]))==1)
+            with low.server.lock:
+                self.assertNotEqual(low.server.sessions.rows[high.identity[1]]["session"],token)
+            self.assertEqual(high.status()["projections"][0]["rows"][0]["uuid"],UID)
+            self.assertEqual(stores[0].load()["data"]["world"]["creatures"][0]["uuid"],UID)
+            self.assertEqual(stores[1].load()["data"]["world"]["creatures"],[])
