@@ -359,7 +359,7 @@ class SharedEngineRestoreTests(unittest.TestCase):
                 finally: store.close()
                 v2.enroll(paths[i],key,confirmation=v2.CONFIRM)
             target_open=read(1)
-            offer=v2.offer(paths[1],bk,a,uid,"7"*64,REPO,confirmation=v2.CONFIRM)
+            offer=v2.offer(paths[1],bk,a,uid,"7"*64,REPO,confirmation=v2.CONFIRM,bind_activation=True)
             net=ipaddress.IPv4Network("192.168.1.0/24")
             source=link.Endpoint(paths[0],identity[0],tls.Trust([certificates[1]]),offer,net,REPO,confirmation=v2.CONFIRM)
             target=link.Endpoint(paths[1],identity[1],tls.Trust([certificates[0]]),offer,net,REPO,confirmation=v2.CONFIRM)
@@ -412,8 +412,8 @@ class SharedEngineRestoreTests(unittest.TestCase):
                 self.assertEqual(source.state()["phase"],"waiting")
                 with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
                     admission=listen(target)
-                    self.assertIsNone(source.pull("127.0.0.1",admission.port))
-                    frame.publish_export_lease(runtimes[0],offer,source.scope,0)
+                    proof=source.probe_admission("127.0.0.1",admission.port)
+                    frame.publish_export_lease(runtimes[0],offer,source.scope,0,proof=proof,pins=source.pins)
                     from deployment.shared_v2_delivery import queue_provisioned_export
                     target_file=root/"signed-target.json"
                     atomic_private(target_file,tx.canonical(target_open))
@@ -461,12 +461,12 @@ class SharedEngineRestoreTests(unittest.TestCase):
                     # committed escrow. Reverse roles on the same two running
                     # engines; no restoration of a stale original snapshot.
                     return_open=read(0)
-                    returned_offer=v2.return_offer(paths[0],ak,b,uid,"8"*64,REPO,confirmation=v2.CONFIRM)
+                    returned_offer=v2.return_offer(paths[0],ak,b,uid,"8"*64,REPO,confirmation=v2.CONFIRM,bind_activation=True)
                     returning_source=link.Endpoint(paths[1],identity[1],tls.Trust([certificates[0]]),returned_offer,net,REPO,confirmation=v2.CONFIRM)
                     returning_target=link.Endpoint(paths[0],identity[0],tls.Trust([certificates[1]]),returned_offer,net,REPO,confirmation=v2.CONFIRM)
                     return_admission=listen(returning_target)
-                    self.assertIsNone(returning_source.pull("127.0.0.1",return_admission.port))
-                    frame.publish_export_lease(runtimes[1],returned_offer,returning_source.scope,0)
+                    proof=returning_source.probe_admission("127.0.0.1",return_admission.port)
+                    frame.publish_export_lease(runtimes[1],returned_offer,returning_source.scope,0,proof=proof,pins=returning_source.pins)
                     self.assertTrue(frame.enqueue(runtimes[1],{"kind":"export","offer":returned_offer,"targetSnapshot":return_open}))
                     away=advance()
                     return_admission.close();threads[-1].join(7)
