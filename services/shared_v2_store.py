@@ -47,13 +47,16 @@ def events(db):
     if len(rows)>MAX_EVENTS: raise ValueError("v2 journal capacity")
     records={};summary=[]
     for id,kind,uid,raw,digest in rows:
-        if kind not in ("export","import") or not wire.hex64(id) or len(raw)>cap.LIMIT*2 or sha(raw)!=digest:
+        if kind not in ("export","import","refusal","refund") or not wire.hex64(id) or len(raw)>cap.LIMIT*2 or sha(raw)!=digest:
             raise ValueError("v2 journal integrity")
         value=json.loads(raw)
         if tx.canonical(value)!=raw or set(value)!={"id","kind","subject","capsule","receipt"} or (value["id"],value["kind"],value["subject"])!=(id,kind,uid):
             raise ValueError("v2 journal record")
         records[id]=value
         generation=cap.generation(value["capsule"]["body"]["offer"]["body"])
+        if kind in ("refusal","refund"):
+            verify_terminal_event(value)
+            if kind=="refund": generation=1
         summary.append([id,kind,uid,digest,generation] if generation else [id,kind,uid,digest])
     subjects={}
     for row in summary:
@@ -65,7 +68,12 @@ def events(db):
         for left,right in zip(chain,chain[1:]):
             first,second=records[left[0]],records[right[0]]
             body=second["capsule"]["body"];offer=body["offer"]["body"]
-            verify_return_pair(first,second["kind"],offer,body["sourceScope"] if second["kind"]=="export" else offer["targetScope"],source_scope=body["sourceScope"])
+            if second["kind"]=="refund":
+                if first["kind"]!="export" or first["capsule"]!=second["capsule"] or len(chain)!=2:
+                    raise ValueError("v2 refund journal chain")
+            elif first["kind"] in ("refusal","refund") or second["kind"]=="refusal":
+                raise ValueError("v2 terminal migration chain")
+            else: verify_return_pair(first,second["kind"],offer,body["sourceScope"] if second["kind"]=="export" else offer["targetScope"],source_scope=body["sourceScope"])
     return summary
 
 def checkpoint(envelope,sid,digest,log):
@@ -251,7 +259,7 @@ def latest_roles(log):
 
 def no_resurrection(data,log):
     live={c["uuid"] for c in data["world"]["creatures"]}
-    if any(kind=="export" and uid in live for uid,(_,kind) in latest_roles(log).items()):
+    if any(kind in ("export","refusal") and uid in live for uid,(_,kind) in latest_roles(log).items()):
         raise ValueError("v2 exported resident cannot return")
 
 def verify_return_pair(previous,kind,offer,local_scope,*,source_scope=None):
@@ -272,6 +280,7 @@ def authorize_generation(db,kind,offer,local_scope,*,source_scope=None):
         if rows: raise ValueError("v2 subject or transaction already used")
         return False
     if not rows: raise ValueError("v2 return ownership generation unavailable")
+    if any(json.loads(row[0])["kind"] in ("refund","refusal") for row in rows): raise ValueError("v2 terminal refund subject")
     previous=max((json.loads(row[0]) for row in rows),key=lambda event:cap.generation(event["capsule"]["body"]["offer"]["body"]))
     verify_return_pair(previous,kind,offer,local_scope,source_scope=source_scope)
     return cap.generation(offer)
@@ -300,6 +309,7 @@ def return_offer(master,key,source,subject,id,repo,*,confirmation,now=None,bind_
         rows=store.db.execute("SELECT payload FROM "+TABLE+" WHERE subject=?",(subject,)).fetchall()
         if not rows or store.db.execute("SELECT 1 FROM "+TABLE+" WHERE id=?",(id,)).fetchone():
             raise ValueError("v2 return ownership generation unavailable")
+        if any(json.loads(row[0])["kind"] in ("refund","refusal") for row in rows): raise ValueError("v2 terminal refund subject")
         old=max((json.loads(row[0]) for row in rows),key=lambda event:cap.generation(event["capsule"]["body"]["offer"]["body"]))
         prior=old["capsule"]["body"]["offer"]["body"]
         if old["kind"]!="export" or prior["target"]!=source:
@@ -338,6 +348,29 @@ def enroll(master,key,*,confirmation):
         return guard(store.root,store.db)
     return fence.with_stopped_active(master,run)
 
+def refund_id(capsule):
+    return cap.hash_value({"kind":"refund","capsuleDigest":cap.hash_value(capsule)})
+
+def verify_terminal_event(event):
+    capsule=event["capsule"];offer=capsule["body"]["offer"]["body"]
+    receipt=event["receipt"]
+    if not isinstance(receipt,dict) or set(receipt)!={"proof","targetPublic","sourcePublic"}:
+        raise ValueError("v2 terminal receipt shape")
+    pins={offer["target"]:bytes.fromhex(receipt["targetPublic"]),offer["source"]:bytes.fromhex(receipt["sourcePublic"])}
+    cap.verify_refusal(capsule,receipt["proof"],pins)
+    expected=refund_id(capsule) if event["kind"]=="refund" else offer["id"]
+    if event["id"]!=expected or event["subject"]!=offer["subject"]:
+        raise ValueError("v2 terminal event binding")
+    return receipt["proof"]
+
+def terminal_event(kind,capsule,proof,pins):
+    offer=capsule["body"]["offer"]["body"]
+    event={"id":refund_id(capsule) if kind=="refund" else offer["id"],"kind":kind,
+           "subject":offer["subject"],"capsule":capsule,
+           "receipt":{"proof":proof,"targetPublic":pins[offer["target"]].hex(),"sourcePublic":pins[offer["source"]].hex()}}
+    verify_terminal_event(event)
+    return event
+
 def validate_save(db,data,event):
     log=events(db)
     if event is None:
@@ -345,9 +378,20 @@ def validate_save(db,data,event):
     if len(log)>=MAX_EVENTS or any(event["id"]==r[0] for r in log):
         raise ValueError("v2 subject or transaction already used")
     body=event["capsule"]["body"];offer=body["offer"]["body"]
-    if event["id"]!=offer["id"] or event["subject"]!=offer["subject"]:
-        raise ValueError("v2 event identity binding")
-    returning=authorize_generation(db,event["kind"],offer,body["sourceScope"] if event["kind"]=="export" else offer["targetScope"],source_scope=body["sourceScope"])
+    if event["kind"] in ("refund","refusal"):
+        verify_terminal_event(event)
+        if event["kind"]=="refund":
+            previous=existing(db,offer["id"],"export")
+            if previous is None or previous["capsule"]!=event["capsule"] or sum(r[2]==event["subject"] for r in log)!=1:
+                raise ValueError("v2 refund source ownership")
+            returning=1
+        else:
+            if any(r[2]==event["subject"] for r in log): raise ValueError("v2 refusal subject conflict")
+            returning=0
+    else:
+        if event["id"]!=offer["id"] or event["subject"]!=offer["subject"]:
+            raise ValueError("v2 event identity binding")
+        returning=authorize_generation(db,event["kind"],offer,body["sourceScope"] if event["kind"]=="export" else offer["targetScope"],source_scope=body["sourceScope"])
     prospective=[event["id"],event["kind"],event["subject"],""]+([returning] if returning else [])
     no_resurrection(data,log+[prospective])
     current=json.loads(head(db)[1])
@@ -355,21 +399,23 @@ def validate_save(db,data,event):
     after={c["uuid"] for c in data["world"]["creatures"]};uid=event["subject"]
     if event["kind"]=="export":
         if uid not in before or after!=before-{uid}: raise ValueError("v2 export population")
-    elif event["kind"]=="import":
+    elif event["kind"] in ("import","refund"):
         if uid in before or after!=before|{uid}: raise ValueError("v2 import population")
+    elif event["kind"]=="refusal":
+        if uid in before or data!=current: raise ValueError("v2 refusal must preserve ecology")
     else: raise ValueError("v2 event kind")
     from .shared_ledger_gate import require_inventory
     from .shared_transfer_plan import totals,close,POOLS
     require_inventory(current);require_inventory(data)
     a,b=totals(current),totals(data);m=event["capsule"]["body"]["mass"]
-    sign=1 if event["kind"]=="import" else -1
+    sign=0 if event["kind"]=="refusal" else (1 if event["kind"] in ("import","refund") else -1)
     if any(not close(b[k]-a[k],sign*m[k]) for k in POOLS): raise ValueError("v2 event conservation")
 
 def append(db,event,sid,data,stamp):
     if event is None: return
     raw=tx.canonical(event)
     if len(raw)>cap.LIMIT*2: raise ValueError("v2 journal event size")
-    if "returnOf" in event["capsule"]["body"]["offer"]["body"]:
+    if event["kind"]=="refund" or "returnOf" in event["capsule"]["body"]["offer"]["body"]:
         # Migrate the legacy UNIQUE(subject) table inside the same SQLite
         # transaction as the first return and retained checkpoint publication.
         # Old readers reject the second subject record rather than resurrect it.
@@ -380,6 +426,7 @@ def append(db,event,sid,data,stamp):
             db.execute("INSERT INTO "+TABLE+" SELECT * FROM "+TABLE+"_legacy")
             db.execute("DROP TABLE "+TABLE+"_legacy")
     db.execute("INSERT INTO "+TABLE+" VALUES(?,?,?,?,?)",(event["id"],event["kind"],event["subject"],raw,sha(raw)))
+    if event["kind"]=="refusal": return
     db.execute("CREATE TABLE IF NOT EXISTS observe_migration_history(snapshot_id INTEGER NOT NULL,uid TEXT NOT NULL,direction TEXT NOT NULL,recorded_at REAL NOT NULL,life_clock REAL,reason TEXT NOT NULL,PRIMARY KEY(snapshot_id,uid))")
     db.execute("INSERT INTO observe_migration_history VALUES(?,?,?,?,?,?)",(sid,event["subject"],"departure" if event["kind"]=="export" else "arrival",stamp,data["life"].get("clock"),"shared_v2"))
     db.execute("INSERT OR REPLACE INTO metadata VALUES('migration_floor',?)",(str(sid),))
@@ -563,4 +610,48 @@ def import_resident(master,key,pins,capsule,repo,*,confirmation,now=None):
         event={"id":o["id"],"kind":"import","subject":o["subject"],"capsule":capsule,"receipt":receipt}
         store.save(after,now=now,expected_head=current["snapshotId"],_v2_event=event)
         return receipt
+    return fence.with_stopped_active(master,run)
+
+
+def refuse_resident(master,key,pins,capsule,*,confirmation,now=None):
+    """Explicit target refusal of first-generation escrow, durably committed.
+    The same journal transaction prevents all later imports of this capsule.
+    """
+    confirm(confirmation);body,o=cap.read_capsule(capsule,pins)
+    def run(store,scope):
+        enrollment=owner_scope(store,scope,key)
+        if enrollment["owner"]!=o["target"] or enrollment["scope"]!=o["targetScope"]:
+            raise ValueError("v2 refusal target scope")
+        old=existing(store.db,o["id"],"refusal")
+        if old is not None:
+            if old["capsule"]!=capsule: raise ValueError("v2 refusal replay conflict")
+            return verify_terminal_event(old)
+        proof=cap.signed("refused",cap.refusal_body(capsule),key)
+        event=terminal_event("refusal",capsule,proof,pins)
+        current=store.load()
+        store.save(current["data"],now=now,expected_head=current["snapshotId"],_v2_event=event)
+        return proof
+    return fence.with_stopped_active(master,run)
+
+def refund_resident(master,key,pins,capsule,proof,repo,*,confirmation,now=None):
+    """Restore the exact escrow only after a signed durable target refusal."""
+    confirm(confirmation);body,o=cap.read_capsule(capsule,pins)
+    cap.verify_refusal(capsule,proof,pins)
+    def run(store,scope):
+        enrollment=owner_scope(store,scope,key)
+        if enrollment["owner"]!=o["source"] or enrollment["scope"]!=body["sourceScope"]:
+            raise ValueError("v2 refund source scope")
+        event=terminal_event("refund",capsule,proof,pins)
+        old=existing(store.db,event["id"],"refund")
+        if old is not None:
+            if old!=event: raise ValueError("v2 refund replay conflict")
+            return verify_terminal_event(old)
+        prior=existing(store.db,o["id"],"export")
+        if prior is None or prior["capsule"]!=capsule: raise ValueError("v2 refund source export missing")
+        delivery=directory(store.root)/("v2-delivery-"+o["id"]+".json")
+        if delivery.exists() or delivery.is_symlink(): raise ValueError("v2 refund already delivered")
+        current=store.load()
+        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,refusal=proof)
+        store.save(after,now=now,expected_head=current["snapshotId"],_v2_event=event)
+        return proof
     return fence.with_stopped_active(master,run)
