@@ -8,12 +8,14 @@ import hashlib
 import json
 import os
 import tempfile
+import stat
+import math
 from pathlib import Path
 from . import shared_offline_apply as offline, shared_world_fence as fence
 from . import shared_migration_authority as authority, shared_identity as keys
 from . import shared_settlement as settlement, shared_transaction as tx
 from . import shared_contract as wire
-from .world_store import validate
+from .world_store import validate, MAX_BYTES
 
 KEY="shared_independent_release_v1"
 
@@ -49,31 +51,70 @@ def checkpoint_value(envelope,head,digest):
     return {"version":1,"releaseDigest":hashlib.sha256(tx.canonical(envelope)).hexdigest(),
             "head":head,"digest":digest}
 
-def advance_checkpoint(root,db,body,previous,next_head,digest):
-    """Called last in the SQLite write transaction, before COMMIT.
-
-    Publish the external revision first. A failed commit may quarantine
-    the world, but can never make an older DB eligible again. This is
-    owner-private rollback evidence, not a hardware monotonic counter.
-    """
-    envelope=settlement.private_read(location(root))
-    if envelope["body"]!=body or type(next_head) is not int or next_head<=previous or not wire.hex64(digest):
-        raise ValueError("shared release checkpoint transition")
-    path=checkpoint_path(root)
-    old=settlement.private_read(path)
-    if old["head"]!=previous or old!=checkpoint_value(envelope,previous,old["digest"]):
-        raise ValueError("shared release checkpoint conflict")
-    value=checkpoint_value(envelope,next_head,digest)
+def atomic_private(path,raw):
     fd,name=tempfile.mkstemp(prefix=".head-",dir=path.parent)
     try:
         with os.fdopen(fd,"wb") as stream:
-            stream.write(tx.canonical(value));stream.flush();os.fsync(stream.fileno())
+            stream.write(raw);stream.flush();os.fsync(stream.fileno())
         os.replace(name,path)
         settlement.sync_dir(path.parent)
     finally:
         Path(name).unlink(missing_ok=True)
 
-def guard(root,db):
+def pending_path(root):
+    return location(root).with_name("pending-save.json")
+
+def read_pending(root,checkpoint,envelope,head):
+    """Read only the exact candidate committed to the retained checkpoint."""
+    path=pending_path(root)
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(fd,"rb") as stream:
+        st=os.fstat(stream.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077 or st.st_nlink!=1 or st.st_size>MAX_BYTES+8192:
+            raise ValueError("shared release pending file")
+        raw=stream.read(MAX_BYTES+8193)
+    if len(raw)>MAX_BYTES+8192 or hashlib.sha256(raw).hexdigest()!=checkpoint.get("pendingDigest"):
+        raise ValueError("shared release pending digest mismatch")
+    value=json.loads(raw)
+    if raw!=tx.canonical(value) or set(value)!={"version","previous","previousDigest","head","digest","releaseDigest","now","deltaAudit","data"} or value["version"]!=1:
+        raise ValueError("shared release pending schema")
+    if (type(value["previous"]) is not int or value["previous"]!=head[0] or value["previousDigest"]!=head[2]
+            or type(value["head"]) is not int or value["head"]<=head[0]
+            or any(value[k]!=checkpoint[k] for k in ("head","digest","releaseDigest"))
+            or type(value["now"]) not in (float,int) or not math.isfinite(value["now"])
+            or type(value["deltaAudit"]) is not bool
+            or hashlib.sha256(validate(value["data"])).hexdigest()!=value["digest"]):
+        raise ValueError("shared release pending transition mismatch")
+    no_resurrection(value["data"],envelope["body"])
+    return value
+
+def checkpoint_matches(checkpoint,envelope,head,digest):
+    base=checkpoint_value(envelope,head,digest)
+    if checkpoint==base: return True
+    return (set(checkpoint)==set(base)|{"pendingDigest"}
+            and wire.hex64(checkpoint["pendingDigest"])
+            and all(checkpoint[k]==v for k,v in base.items()))
+
+def advance_checkpoint(root,db,body,previous,next_head,digest,raw,now,delta_audit):
+    """Persist the exact candidate before advancing external authority."""
+    envelope=settlement.private_read(location(root))
+    if envelope["body"]!=body or type(next_head) is not int or next_head<=previous or not wire.hex64(digest):
+        raise ValueError("shared release checkpoint transition")
+    path=checkpoint_path(root)
+    old=settlement.private_read(path)
+    if not checkpoint_matches(old,envelope,previous,old["digest"]):
+        raise ValueError("shared release checkpoint conflict")
+    value=checkpoint_value(envelope,next_head,digest)
+    candidate={"version":1,"previous":previous,"previousDigest":old["digest"],**{k:value[k] for k in ("head","digest","releaseDigest")},
+               "now":now,"deltaAudit":delta_audit,"data":json.loads(raw)}
+    encoded=tx.canonical(candidate)
+    if len(encoded)>MAX_BYTES+8192 or hashlib.sha256(raw).hexdigest()!=digest:
+        raise ValueError("shared release pending budget or digest")
+    atomic_private(pending_path(root),encoded)
+    value["pendingDigest"]=hashlib.sha256(encoded).hexdigest()
+    atomic_private(path,tx.canonical(value))
+
+def guard(root,db,*,replay=False):
     """Require retained independent release plus exact DB anchor and current head.
     Caller holds engine lock or the database write transaction."""
     root=Path(root)
@@ -132,8 +173,11 @@ def guard(root,db):
         if not head or head[0]<body["head"] or hashlib.sha256(head[1]).hexdigest()!=head[2] or db.execute("SELECT value FROM metadata WHERE key='last_snapshot'").fetchone()!=(str(head[0]),):
             raise ValueError("shared release current head mismatch")
         checkpoint=settlement.private_read(checkpoint_path(root))
-        if checkpoint!=checkpoint_value(envelope,head[0],head[2]):
-            raise ValueError("shared release latest external head mismatch")
+        if not checkpoint_matches(checkpoint,envelope,head[0],head[2]):
+            if not replay: raise ValueError("shared release latest external head mismatch")
+            candidate=read_pending(root,checkpoint,envelope,head)
+            return body,candidate
+        if replay: return body,None
         data=json.loads(head[1])
         if validate(data)!=head[1]: raise ValueError("shared release current payload")
         no_resurrection(data,body)
@@ -189,3 +233,15 @@ def release(master,id,key,pins,peer_receipt,*,confirm):
         settlement.put_once(path.parent,path.name,envelope)
         return guard(store.root,store.db)
     return fence.with_stopped_active(master,run)
+
+
+def recover_pending(root):
+    """Engine-lock owner only. Replay a retained exact candidate, never a rollback."""
+    from .world_store import WorldStore
+    if not present(root): return None
+    store=WorldStore(root)
+    try:
+        body,candidate=guard(root,store.db,replay=True)
+        if candidate is None: return None
+        return store.save(candidate["data"],now=candidate["now"],expected_head=candidate["previous"],_shared_replay=True)
+    finally: store.close()
