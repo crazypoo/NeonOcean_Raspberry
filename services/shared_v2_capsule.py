@@ -190,14 +190,29 @@ def read_capsule(capsule,pins):
         raise ValueError("v2 escrow dependent resident")
     return body,o
 
-def credit(snapshot,capsule,key,pins,world_scope,repo,now=None,*,returning=False):
+def refusal_body(capsule):
+    body=capsule["body"];o=body["offer"]["body"]
+    return {"version":2,"id":o["id"],"capsuleDigest":hash_value(capsule),
+            "sourceScope":body["sourceScope"],"targetScope":o["targetScope"]}
+
+def verify_refusal(capsule,proof,pins):
+    body,o=read_capsule(capsule,pins)
+    if generation(o)!=0 or verify("refused",proof,o["target"],pins)!=refusal_body(capsule):
+        raise ValueError("v2 refund refusal binding")
+    return proof
+
+def credit(snapshot,capsule,key,pins,world_scope,repo,now=None,*,returning=False,refusal=None):
     body,o=read_capsule(capsule,pins)
     if returning!=("returnOf" in o): raise ValueError("v2 return authorization")
     owner=wire.identity(keys.public_key(key))
-    if owner!=o["target"] or world_scope!=o["targetScope"]:
+    refund=refusal is not None
+    if refund:
+        verify_refusal(capsule,refusal,pins)
+        if owner!=o["source"] or world_scope!=body["sourceScope"]: raise ValueError("v2 refund source scope")
+    elif owner!=o["target"] or world_scope!=o["targetScope"]:
         raise ValueError("v2 target scope")
     sid,desc=runtime.project(snapshot,repo,now)
-    if desc!=o["descriptor"]: raise ValueError("v2 target descriptor changed")
+    if not refund and desc!=o["descriptor"]: raise ValueError("v2 target descriptor changed")
     before=snapshot["data"];uid=o["subject"];data=deepcopy(before)
     w,l,e,b=data["world"],data["life"],data["ecology"],data["balance"]
     c=deepcopy(body["creature"]);species=c["spec"]["id"]
@@ -207,8 +222,8 @@ def credit(snapshot,capsule,key,pins,world_scope,repo,now=None,*,returning=False
     if l["mode"]!="natural" or b["boundaryMode"]!="open" or not e["environment_enabled"] or e["quality"]<50 or e["oxygen"]<45 or not THERMAL[species][0]<=e["temperature"]<=THERMAL[species][1]:
         raise ValueError("v2 target water or policy")
     tombstone=l["lineage"].get(uid)
-    if any(x["uuid"]==uid for x in w["creatures"]) or (tombstone is not None and not returning): raise ValueError("v2 target duplicate subject")
-    if returning and (not tombstone or tombstone.get("removed_at") is None or tombstone.get("death_at") is not None or tombstone.get("migration_to")!=o["source"] or tombstone.get("children")):
+    if any(x["uuid"]==uid for x in w["creatures"]) or (tombstone is not None and not (returning or refund)): raise ValueError("v2 target duplicate subject")
+    if (returning or refund) and (not tombstone or tombstone.get("removed_at") is None or tombstone.get("death_at") is not None or tombstone.get("migration_to")!=(o["target"] if refund else o["source"]) or tombstone.get("children")):
         raise ValueError("v2 return tombstone")
     reserved=sum(runtime.whole(p["count"],1,capacity.RELEASE_RESIDENTS) for p in l["pairs"]+l["broods"])
     if not capacity.admits(len(w["creatures"]),reserved,len(l["lineage"])) or int(w["next_id"])>=2147483646 or int(w.get("population_revision",0))>=2147483646:
@@ -224,8 +239,10 @@ def credit(snapshot,capsule,key,pins,world_scope,repo,now=None,*,returning=False
     w["next_id"]=c["id"]+1
     w["creatures"].append(c)
     row=deepcopy(body["lineage"]);row.pop("migration_to",None);row.pop("age_at_removal",None)
-    row.update(migration_from=o["source"],removed_at=None);l["lineage"][uid]=row
-    if returning: data["archiveCandidates"]=[x for x in data.get("archiveCandidates",[]) if x!=uid]
+    row["removed_at"]=None
+    if not refund: row["migration_from"]=o["source"]
+    l["lineage"][uid]=row
+    if returning or refund: data["archiveCandidates"]=[x for x in data.get("archiveCandidates",[]) if x!=uid]
     if isinstance(body["visual"],dict): w.setdefault("visuals",{})[uid]=deepcopy(body["visual"])
     w["population_revision"]=int(w.get("population_revision",0))+1;w["population_receipts"]={}
     for k in ("currentTrophicCandidates","currentInteractionCandidates"): w.pop(k,None)
