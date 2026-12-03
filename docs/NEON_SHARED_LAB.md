@@ -630,3 +630,51 @@ and does not automatically decide a timed-out network migration or partition
 a live shared ecology. Earlier experimental releases without a checkpoint
 remain blocked, not silently initialized. Physical power-loss testing and
 actual network integration remain required.
+
+
+## Batch 43 — source timeout and silent observation partition
+
+New disposable source stages retain a signed, immutable local deadline
+(default 120 seconds; explicit bound 10–600 seconds). It is independent of
+the supplied snapshot age and cannot be renewed by replaying a stage.
+A missing deadline blocks fresh export; an old experimental stage can
+still be explicitly aborted, or replay a retained decision. Wall-clock
+correction can delay or accelerate cancellation of an undecided source,
+but cannot reverse a retained export decision. Target never treats its
+own timeout as evidence of source abort.
+
+The explicit local owner worker can be invoked using:
+
+```sh
+python3 -m services.shared_offline_apply --master <disposable-world-master> \
+  --id <transaction-id> --key <existing-local-private-key-path> \
+  --peer-public-key <trusted-target-raw-ed25519-public-key-hex> \
+  --confirm DISPOSABLE_STOPPED_WORLD_ONLY --max-wait 600 --resume-on-abort
+```
+
+It releases all locks between bounded polling attempts. The optional
+resume flag issues an independent source permit only after an irreversible
+pre-debit source abort; it does not start Godot, install a service, or
+authorize a new migration. Source export still requires the signed target
+import receipt for release. Target release always needs the appropriate
+signed source receipt. On reconnection the owner can deliver the actual
+source terminal receipt to `reconcile(..., peer_receipt=...)` on the target.
+Neither observation traffic nor a guest can perform that operation.
+A late target acknowledgement cannot change an existing source abort
+permit or its current checkpoint. This is a narrow exception to the
+earlier bilateral-only abort release design; all other release phases
+retain bilateral evidence requirements.
+
+The actual observation manager reports independent when its last
+authenticated lease expires. A loopback TCP relay regression drops
+encrypted bytes without deliberately sending FIN/RST, exercises real
+TLS and lease expiry with a shorter CI lease, verifies independent local
+WorldStore commits and no replica ownership writes, and reconnects with
+a new session token. This does not enable production shared ecology.
+The source owner worker is explicitly invoked, not installed as a
+default daemon; signed terminal receipts still require an owner-supplied
+transport. A prepared target whose source is permanently unreachable
+cannot safely choose an outcome. Actual shared-ecology partition,
+repeated migration and physical Wi-Fi/engine power-loss tests remain
+unimplemented. No automatic release of an already exported source on
+timeout, no arbitrary force-abort, and no OTA change.
