@@ -131,7 +131,10 @@ def pursuit_target(source,target,actor_uid,repo,*,side,now=None,required=None):
         if distance<=EDGE: candidates.append((distance,uid))
     for _,uid in sorted(candidates)[:8]:
         try:
-            checked=preview(source,target,actor_uid,uid,repo,kind="pursuit",side=side,now=now)
+            # preview accepts geographically ordered left/right heads, not
+            # source/target order. A right entry starts in the right world.
+            left,right=(source,target) if side=="left" else (target,source)
+            checked=preview(left,right,actor_uid,uid,repo,kind="pursuit",side=side,now=now)
         except ValueError:
             continue
         if checked["handoffCandidate"]: return uid

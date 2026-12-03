@@ -174,7 +174,16 @@ func pursuit_capture(root:String) -> bool:
 	sim.ecology.hunt_targets.clear()
 	sim.ecology.pack_targets.clear()
 	sim.ecology.hunt_cooldown.erase(actor.uuid)
-	sim.ecology.hunt_targets[actor.uuid]=prey.uuid
+	# Use the production planner to select the first victim. The fixture
+	# sets opening contact, but never injects the first hunt target.
+	var positions:Array[Vector2]=[]
+	for resident in sim.creatures:
+		positions.append(resident.pos)
+	sim.ecology.grid.rebuild(positions)
+	sim.ecology.plan_hunts(sim,live)
+	if sim.ecology.hunt_targets.get(actor.uuid,"")!=prey.uuid:
+		push_error("shared capture autonomous target selection")
+		return false
 	sim.ecology.resolve_hunts(sim,live)
 	var injured:float=float(prey.health)
 	if injured>=100.0 or injured<=0.0 or sim.life.deaths!=opening_deaths or sim.lifecycle_fault:

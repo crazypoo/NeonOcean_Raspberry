@@ -1670,3 +1670,41 @@ class SharedV2StoreTests(unittest.TestCase):
         self.assertEqual(rows[UID]["action"],"cruise")
         for path in (source,target): require_inventory(self.read(path)["data"])
         self.assertEqual(plan.totals(arrived["data"]),{"digest":4,"gut":6,"body":25})
+
+
+    def test_reverse_pursuit_real_store_handoff(self):
+        from test_shared_boundary_encounter import BoundaryEncounterTests, OTHER
+        from services import shared_boundary_encounter as encounter
+        from services.shared_ledger_gate import require_inventory
+        a,b=BoundaryEncounterTests().pair("pursuit")
+        actor=a["data"]["world"]["creatures"][0];prey=b["data"]["world"]["creatures"][0]
+        actor.update(pos={"$vec2":[40,300]},satiety=70,action="cruise")
+        prey["spec"].update(id="seal",shape="seal")
+        prey["pos"]={"$vec2":[1250,300]}
+        b["data"]["life"]["lineage"][OTHER]["species_id"]="seal"
+        self.assertEqual(encounter.pursuit_target(a,b,UID,REPO,side="right",now=1001),OTHER)
+        self.assertIsNone(encounter.pursuit_target(a,b,UID,REPO,side="left",now=1001))
+        source,target=self.root/"reverse-source",self.root/"reverse-target"
+        for path,key,value in ((source,self.ak,a),(target,self.bk,b)):
+            store=WorldStore(path)
+            try: store.save(value["data"],now=1000)
+            finally: store.close()
+            v2.enroll(path,key,confirmation=self.confirm)
+        before=[self.read(source),self.read(target)]
+        selected=v2.select_offer(target,self.bk,self.a,before[0],self.id,REPO,
+            confirmation=self.confirm,now=1001,entry_side="right",pursuit_only=True)
+        self.assertIsNotNone(selected)
+        self.assertEqual(selected["offer"]["body"]["pursuitTarget"],OTHER)
+        self.assertEqual(selected["offer"]["body"]["entrySide"],"right")
+        capsule=v2.export(source,self.ak,self.pins,selected["offer"],selected["targetSnapshot"],REPO,
+            confirmation=self.confirm,now=1001)
+        receipt=v2.import_resident(target,self.bk,self.pins,capsule,REPO,confirmation=self.confirm,now=1002)
+        after=[self.read(source),self.read(target)]
+        self.assertEqual(v2.import_resident(target,self.bk,self.pins,capsule,REPO,confirmation=self.confirm,now=1003),receipt)
+        self.assertEqual([self.read(source),self.read(target)],after)
+        self.assertFalse(after[0]["data"]["world"]["creatures"])
+        rows={c["uuid"]:c for c in after[1]["data"]["world"]["creatures"]}
+        self.assertEqual(rows[UID]["pos"]["$vec2"],[1256.0,300])
+        self.assertEqual(rows[OTHER],before[1]["data"]["world"]["creatures"][0])
+        for value in after: require_inventory(value["data"])
+        self.assertEqual(plan.totals(after[1]["data"]),{"digest":4,"gut":6,"body":25})
