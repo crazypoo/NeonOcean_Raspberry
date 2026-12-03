@@ -138,6 +138,80 @@ class MineralEscrowTests(unittest.TestCase):
         self.assertEqual(before,[self.read(i) for i in range(2)])
 
 
+    def test_local_stock_candidates_recheck_current_receiver_without_source_snapshot(self):
+        from services import shared_stock_plan as stock
+        def world(mass,used=0):
+            d=data(False);b=d["balance"]
+            for k in stock.RESOURCE: b["resourceLedger"].setdefault(k,0)
+            for k in stock.MATERIAL: b["materialLedger"].setdefault(k,0)
+            b["stocks"]["krill"]=mass
+            b["resourceLedger"]["stockOpening"]+=mass
+            b["materialLedger"]["totalOpening"]+=mass
+            b["sixPoolGate"]["opening"]+=mass
+            b["sixPoolGate"]["current"]+=mass
+            b.update(stockImported=0,importWindow=int(d["ecology"]["clock"]/3600),importUsed=used)
+            return d
+        src,dst=world(100),world(20)
+        rows=[{"id":"b"*64,"stock":"krill","amount":15},
+              {"id":"a"*64,"stock":"krill","amount":25}]
+        original=deepcopy((src,dst))
+        debit=stock.local_candidate(src,rows,direction="debit")
+        credit=stock.local_candidate(dst,rows,direction="credit")
+        self.assertEqual(debit,stock.local_candidate(src,list(reversed(rows)),direction="debit"))
+        self.assertEqual(debit["mass"],40)
+        self.assertEqual(credit["data"]["balance"]["stocks"]["krill"],60)
+        self.assertEqual(debit["data"]["balance"]["stocks"]["krill"],60)
+        self.assertAlmostEqual(sum(v["balance"]["sixPoolGate"]["current"] for v in original),
+            sum(v["data"]["balance"]["sixPoolGate"]["current"] for v in (debit,credit)))
+        for crowded in (world(980),world(20,3590)):
+            copy=deepcopy(crowded)
+            with self.assertRaises(ValueError): stock.local_candidate(crowded,rows,direction="credit")
+            self.assertEqual(crowded,copy)
+        with self.assertRaises(ValueError): stock.local_candidate(src,[rows[0],rows[0]],direction="debit")
+        with self.assertRaises(ValueError): stock.local_candidate(world(20),rows,direction="debit")
+        self.assertEqual((src,dst),original)
+        for result in (debit,credit):
+            require_inventory(result["data"])
+            self.assertFalse(result["ecologyWrites"])
+
+    def test_local_organic_candidates_bind_original_particle_and_recheck_target_capacity(self):
+        from services import shared_detritus_plan as organic
+        def world(particles):
+            d=data(False);b=d["balance"]
+            d["ecology"]["detritus"]=deepcopy(particles)
+            mass=sum(p["amount"] for p in particles)
+            b["resourceLedger"]["detritusOpening"]+=mass
+            b["materialLedger"]["totalOpening"]+=mass
+            b["sixPoolGate"]["opening"]+=mass
+            b["sixPoolGate"]["current"]+=mass
+            return d
+        item={"kind":"feces","amount":3,"pos":{"$vec2":[1250,250]}}
+        other={"kind":"detritus","amount":2,"pos":{"$vec2":[600,350]}}
+        src,dst=world([item]),world([other])
+        before=deepcopy((src,dst))
+        rows=[organic.particle(item,0,0)]
+        debit=organic.local_candidate(src,rows,source_index=0,direction="debit")
+        credit=organic.local_candidate(dst,rows,source_index=0,direction="credit")
+        self.assertEqual(debit["data"]["ecology"]["detritus"],[])
+        self.assertEqual(credit["data"]["ecology"]["detritus"],[other,rows[0]["arrival"]])
+        self.assertAlmostEqual(sum(v["balance"]["sixPoolGate"]["current"] for v in before),
+            sum(v["data"]["balance"]["sixPoolGate"]["current"] for v in (debit,credit)))
+        with self.assertRaises(ValueError):
+            organic.local_candidate(world([other]),rows,source_index=0,direction="debit")
+        altered=deepcopy(rows);altered[0]["arrival"]["pos"]["$vec2"][0]=100
+        with self.assertRaises(ValueError):
+            organic.local_candidate(dst,altered,source_index=0,direction="credit")
+        with self.assertRaises(ValueError):
+            organic.local_candidate(dst,rows+rows,source_index=0,direction="credit")
+        crowded=world([other]*organic.MAX_PARTICLES)
+        with self.assertRaises(ValueError):
+            organic.local_candidate(crowded,rows,source_index=0,direction="credit")
+        self.assertEqual((src,dst),before)
+        for result in (debit,credit):
+            require_inventory(result["data"])
+            self.assertFalse(result["ecologyWrites"])
+
+
     def test_stock_batch_persistent_arbitration_and_settlement(self):
         from services import shared_stock_plan as stock
         for i,w in enumerate(self.worlds):
