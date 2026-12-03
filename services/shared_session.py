@@ -52,7 +52,8 @@ class Sessions:
         if not isinstance(proof,dict) or proof.get("role")!="guest_observe" or not w.hex64(proof.get("peer")):
             raise ValueError("shared authenticated proof required")
         peer=proof["peer"];agreed=w.validate_offer(proof["agreed"])
-        if agreed["capabilities"] not in (list(w.CAPABILITIES),list(w.SUPPORTED)): raise ValueError("shared capability")
+        if agreed["capabilities"] not in (list(w.CAPABILITIES),list(w.SUPPORTED),list(w.EXTENDED)): raise ValueError("shared capability")
+        if w.PROJECTION_CAP in agreed["capabilities"] and agreed["maxFrameBytes"]<4096: raise ValueError("shared projection frame budget")
         if peer in self.rows or len(self.rows)>=w.MAX_PEERS: raise ValueError("shared session busy")
         result=compatibility(local,remote)
         if not result["allowed"]: raise ValueError(result["reason"])
