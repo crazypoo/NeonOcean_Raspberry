@@ -383,12 +383,53 @@ def require_v2_monotonic_trial(before,after):
             and (after["checkpoint"]["head"]!=before["checkpoint"]["head"] or after["checkpoint"]["digest"]==before["checkpoint"]["digest"]),
             "shared V2 trial changed ownership or rewound head")
 
+def recover_v2_trial_save_locked(repo,world,anchor):
+    """Use the installed old reader to recover ONLY an exact ordinary save.
+
+    The launcher holds supervisor, manifest and engine locks. A retained
+    migration candidate is not an ordinary trial save and must never be
+    replayed merely to enable software rollback.
+    """
+    repo=Path(repo).resolve(strict=True);world=Path(world).resolve(strict=True)
+    code="""import json,sqlite3,sys
+from pathlib import Path
+sys.path.insert(0,sys.argv[1])
+from services import shared_v2_store as v
+world=Path(sys.argv[2])
+anchor=json.load(sys.stdin)
+db=sqlite3.connect((world/'world.sqlite3').as_uri()+'?mode=ro',uri=True)
+try:
+    db.execute('BEGIN')
+    authority,pending=v.guard(world,db,replay=True)
+    if authority['scope']!=anchor['scope']:
+        raise ValueError('trial scope mismatch')
+    if pending is not None:
+        if pending['event'] is not None:
+            raise ValueError('trial pending ownership transaction')
+        for point in (pending['previous'],pending['next']):
+            for field in ('enrollmentDigest','journalDigest'):
+                if point[field]!=anchor['checkpoint'][field]:
+                    raise ValueError('trial pending ownership mismatch')
+        if pending['previous']['head']<anchor['checkpoint']['head'] or (pending['previous']['head']==anchor['checkpoint']['head'] and pending['previous']['digest']!=anchor['checkpoint']['digest']):
+            raise ValueError('trial pending head rewind')
+finally:
+    db.close()
+if pending is not None:
+    v.recover_pending(world)
+"""
+    try:
+        subprocess.run([sys.executable,"-I","-B","-c",code,str(repo),str(world)],
+                       input=json.dumps(anchor),text=True,capture_output=True,check=True,timeout=45)
+    except (OSError,subprocess.SubprocessError) as exc:
+        raise ValueError("shared V2 trial pending save recovery refused") from exc
+
 def validate_v2_trial_locked(root,world,j,roots,*,both=True):
     require(set(roots)=={"legacy"} and j["worldId"]=="legacy" and roots["legacy"]==Path(world),"shared V2 trial world set changed")
     backup=Path(root)/"trial-worlds"/"legacy.sqlite3"
     require(backup.is_file() and not backup.is_symlink() and file_digest(backup)==j["worldBackups"]["legacy"]["sha256"],
             "shared V2 frozen backup digest mismatch")
     live=Path(world)/"world.sqlite3"
+    recover_v2_trial_save_locked(j["old"],world,j["sharedCodeOnlyAnchor"])
     old=v2_reader_anchor(j["old"],world,live)
     if both:
         new=v2_reader_anchor(j["new"],world,live)
