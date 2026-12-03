@@ -198,7 +198,7 @@ class SharedOfflineApplyTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"seal active"): fence.require_startable(root)
         self.assertFalse(target["resumeAllowed"])
 
-    def test_abort_rejected_after_export_and_rollback_on_write_fault(self):
+    def test_abort_decision_survives_sqlite_write_fault(self):
         prepared=self.stage()
         with sqlite3.connect(self.source/"world.sqlite3") as db:
             db.execute("CREATE TRIGGER fail_abort BEFORE UPDATE ON "+apply.TABLE+
@@ -209,6 +209,15 @@ class SharedOfflineApplyTests(unittest.TestCase):
         self.assertEqual(self.read(self.source),self.snapshots[0])
         with sqlite3.connect(self.source/"world.sqlite3") as db:
             db.execute("DROP TRIGGER fail_abort")
+        self.assertEqual(self.inspect(self.source,self.ak)["retainedDecision"],"aborted")
+        with self.assertRaisesRegex(ValueError,"immutable conflict"):
+            self.run_apply(self.source,self.ak,prepared)
+        result=apply.abort(self.source,self.id,self.ak,self.pins,confirm=self.confirm)
+        self.assertEqual(result["phase"],"aborted")
+        self.assertEqual(self.read(self.source),self.snapshots[0])
+
+    def test_abort_rejected_after_export(self):
+        prepared=self.stage()
         exported=self.run_apply(self.source,self.ak,prepared)
         with self.assertRaisesRegex(ValueError,"abort after ownership transfer"):
             apply.abort(self.source,self.id,self.ak,self.pins,confirm=self.confirm)
@@ -235,3 +244,56 @@ class SharedOfflineApplyTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"migration evidence active"): action()
             self.assertEqual(store.load(),self.snapshots[0])
         finally: store.close()
+
+
+    def test_external_export_decision_survives_staged_sqlite_rollback(self):
+        prepared=self.stage()
+        saved=self.root/"staged.sqlite3"
+        store=WorldStore(self.source)
+        try: store.backup(saved)
+        finally: store.close()
+        exported=self.run_apply(self.source,self.ak,prepared)
+        imported=self.run_apply(self.target,self.bk,exported["receipt"])
+        # Restore only the world DB into its disposable test location.
+        # The independent device identity authority and seals are retained.
+        with sqlite3.connect(saved) as old, sqlite3.connect(self.source/"world.sqlite3") as db:
+            old.backup(db)
+        state=self.inspect(self.source,self.ak)
+        self.assertEqual(state["phase"],"staged")
+        self.assertEqual(state["retainedDecision"],"exported")
+        with self.assertRaisesRegex(ValueError,"immutable conflict"):
+            apply.abort(self.source,self.id,self.ak,self.pins,confirm=self.confirm)
+        retry=self.run_apply(self.source,self.ak,prepared)
+        self.assertEqual(retry["receipt"],exported["receipt"])
+        self.assertEqual(self.read(self.source)["data"]["world"]["creatures"],[])
+        self.assertEqual(self.read(self.target)["data"]["world"]["creatures"][0]["uuid"],UID)
+        self.assertEqual(imported,self.run_apply(self.target,self.bk,retry["receipt"]))
+        with self.assertRaisesRegex(ValueError,"seal active"):
+            fence.require_startable(self.source)
+
+    def test_retained_claim_rejects_second_intent_for_same_subject(self):
+        from services import shared_migration_authority as authority
+        self.stage()
+        changed=dict(self.value,id="9"*64)
+        proof=keys.sign(self.ak,tx.transcript(changed,"prepare")).hex()
+        with self.assertRaisesRegex(ValueError,"immutable conflict"):
+            authority.claim(self.source,changed,self.ak,proof,self.pins)
+        self.assertIsNone(self.inspect(self.source,self.ak)["retainedDecision"])
+
+    def test_external_abort_decision_survives_staged_sqlite_rollback(self):
+        prepared=self.stage()
+        saved=self.root/"staged-abort.sqlite3"
+        store=WorldStore(self.source)
+        try: store.backup(saved)
+        finally: store.close()
+        aborted=apply.abort(self.source,self.id,self.ak,self.pins,confirm=self.confirm)
+        target=apply.abort(self.target,self.id,self.bk,self.pins,confirm=self.confirm,source_abort=aborted["receipt"])
+        with sqlite3.connect(saved) as old, sqlite3.connect(self.source/"world.sqlite3") as db:
+            old.backup(db)
+        self.assertEqual(self.inspect(self.source,self.ak)["retainedDecision"],"aborted")
+        with self.assertRaisesRegex(ValueError,"immutable conflict"):
+            self.run_apply(self.source,self.ak,prepared)
+        self.assertEqual(aborted,apply.abort(self.source,self.id,self.ak,self.pins,confirm=self.confirm))
+        self.assertEqual(target,apply.abort(self.target,self.id,self.bk,self.pins,confirm=self.confirm,source_abort=aborted["receipt"]))
+        self.assertEqual(self.read(self.source),self.snapshots[0])
+        self.assertEqual(self.read(self.target),self.snapshots[1])
