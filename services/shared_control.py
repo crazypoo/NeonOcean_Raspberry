@@ -11,6 +11,31 @@ from pathlib import Path
 NAME="shared-control-v1.json"
 MAX_REVISION=2147483646
 
+def managed_runtime_allowed(env):
+    """Committed stable launch only; old launchers and OTA trials fail closed."""
+    managed=env.get("NEONOCEAN_MANAGED_RELEASE")=="1"
+    release=env.get("NEONOCEAN_RELEASE_ROOT")
+    if not managed and not release: return True
+    if not managed or not release or env.get("NEONOCEAN_SHARED_STABLE_RUNTIME")!="1":
+        return False
+    root=Path(release)
+    if not root.is_absolute() or not root.is_dir(): return False
+    try:
+        (root/"trial.json").lstat()
+    except FileNotFoundError: return True
+    except OSError: return False
+    return False
+
+def configure_runtime(env,authority):
+    """Defaults never create enrollment, certificates or sharing policy."""
+    if not authority or authority.get("kind")!="resident_escrow_v2" or not managed_runtime_allowed(env):
+        return
+    if env.get("NEONOCEAN_SHARED_POLICY"):
+        env.setdefault("NEONOCEAN_SHARED_OBSERVATION","1")
+        env.setdefault("NEONOCEAN_SHARED_V2_OBSERVATION","1")
+    if env.get("NEONOCEAN_SHARED_V2_FRAME_CONFIG") and (env.get("NEONOCEAN_SHARED_POLICY") or not env.get("NEONOCEAN_RELEASE_ROOT")):
+        env.setdefault("NEONOCEAN_SHARED_V2_FRAME","1")
+
 def configured(env):
     return env.get("NEONOCEAN_SHARED_OBSERVATION")=="1" and bool(env.get("NEONOCEAN_SHARED_POLICY")) and bool(env.get("NEONOCEAN_WORLD_MASTER"))
 
