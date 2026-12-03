@@ -53,15 +53,20 @@ def events(db,*,verify_resources=True):
     already hold the verified writer transaction). Full audit rechecks all
     resource signatures. Never trust unanchored digest projections alone.
     """
-    rows=db.execute("SELECT id,kind,subject,payload,digest FROM "+TABLE+" ORDER BY id LIMIT ?",(MAX_EVENTS+MAX_RESOURCE_EVENTS+1,))
+    from . import shared_resource_archive as archive
+    rows=archive.logical_rows(db,TABLE)
     resident_count=resource_count=0
     from . import shared_resource_journal as resource
-    records={};summary=[];resources={};resource_auth=None
-    for id,kind,uid,raw,digest in rows:
+    records={};summary=[];resources={};resource_auth=None;cold_groups={};previous=None
+    for id,kind,uid,raw,digest,cold in rows:
+        if previous==id: raise ValueError("v2 duplicate retained journal id")
+        previous=id
+        if cold and kind not in resource.KINDS: raise ValueError("v2 archive kind")
         if kind not in ("export","import","refusal","refund",*resource.KINDS) or not wire.hex64(id) or len(raw)>cap.LIMIT*2 or sha(raw)!=digest:
             raise ValueError("v2 journal integrity")
         if kind in resource.KINDS:
-            resource_count+=1
+            if cold: archive.project(cold_groups,id,kind,uid,raw)
+            else: resource_count+=1
             if resource_count>MAX_RESOURCE_EVENTS or uid!="resource:"+id:
                 raise ValueError("v2 resource journal capacity or identity")
             if verify_resources:
@@ -87,6 +92,7 @@ def events(db,*,verify_resources=True):
     for row in summary:
         if row[1] not in resource.KINDS:
             subjects.setdefault(row[2],[]).append(row)
+    archive.verify_closed(cold_groups)
     if resources: resource.verify_groups(resources)
     for group in subjects.values():
         chain=sorted(group,key=lambda row:row[4] if len(row)==5 else 0)
@@ -479,10 +485,15 @@ def latest_resident_events(log):
     return [r for r in log if r[1] in ("export","import","refusal","refund")]
 
 
-def resource_capacity(log):
+def resource_capacity(log,db=None):
     """Count exact anchored history and reserve terminal slots without
     re-verifying every historical signature during each engine save."""
     from . import shared_resource_journal as resource
+    if db is not None:
+        from . import shared_resource_archive as archive
+        count,pending=archive.active_counts(db,TABLE)
+        if not 0<=pending<=MAX_RESOURCE_PENDING: raise ValueError("v2 resource unresolved capacity")
+        return count,pending
     counts={}
     for row in log:
         if row[1] in resource.KINDS: counts[row[1]]=counts.get(row[1],0)+1
@@ -503,7 +514,7 @@ def validate_save(db,data,event):
         raise ValueError("v2 subject or transaction already used")
     from . import shared_resource_journal as resource
     if event["kind"] in resource.KINDS:
-        count,pending=resource_capacity(log)
+        count,pending=resource_capacity(log,db)
         delta=1 if event["kind"]=="resource_debit" else -1 if event["kind"] in ("resource_settle","resource_refund") else 0
         if count+1+pending+delta>MAX_RESOURCE_EVENTS or pending+delta>MAX_RESOURCE_PENDING or pending+delta<0:
             raise ValueError("v2 resource journal capacity reserved for committed resource settlements")
@@ -690,8 +701,10 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
     return result
 
 def existing(db,id,kind):
-    row=db.execute("SELECT payload FROM "+TABLE+" WHERE id=?",(id,)).fetchone()
+    from . import shared_resource_archive as archive
+    row=archive.lookup(db,TABLE,id)
     if row is None: return None
+    if sha(row[0])!=row[1]: raise ValueError("v2 retained journal payload digest")
     event=json.loads(row[0])
     if event["kind"]!=kind: raise ValueError("v2 transaction role conflict")
     return event
