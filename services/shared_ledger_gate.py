@@ -68,3 +68,67 @@ def require_calibration(balance):
     except (KeyError,TypeError,AttributeError,OverflowError) as exc:
         raise ValueError("shared ledger calibration evidence missing or invalid") from exc
     return "five-parallel-six-calibration"
+
+
+def require_inventory(data):
+    """Recompute the actual saved five/six-pool arithmetic at admission.
+
+    The six-pool model remains a diagnostic; this is not an engine switch.
+    A previously passed receipt is insufficient if inventory changed.
+    """
+    from .world_migration import validate_body_index
+    try:
+        balance=data["balance"]
+        require_calibration(balance)
+        g=balance["sixPoolGate"];m=balance["materialLedger"]
+        r=balance["resourceLedger"];b=balance["bodyShadow"]
+        index=validate_body_index(data)
+        if index is None: raise ValueError("shared ledger structural index missing")
+        body=sum(nonnegative(v) for v in index.values())
+        rows=data["world"]["creatures"];eco=data["ecology"]
+        stocks=balance["stocks"]
+        if set(stocks)!={"phyto","zoo","krill","seaweed","forage","benthos"}:
+            raise ValueError("shared ledger stock inventory")
+        if any(not 0<=nonnegative(v)<=1000 for v in stocks.values()):
+            raise ValueError("shared ledger stock capacity")
+        nutrients=nonnegative(eco["nutrients"])
+        if nutrients>100: raise ValueError("shared ledger mineral capacity")
+        amounts={"digest":sum(nonnegative(c.get("digest_mass",0)) for c in rows),
+                 "gut":sum(nonnegative(c.get("gut_waste",0)) for c in rows),
+                 "mineral":nutrients/.014,
+                 "stock":sum(float(stocks[k]) for k in ("phyto","zoo","krill","seaweed","forage","benthos")),
+                 "detritus":sum(nonnegative(row["amount"]) for row in eco["detritus"])}
+        five_total=sum(amounts.values())
+        amounts["five"]=five_total
+        expected={k:nonnegative(m[k+"Opening"])+nonnegative(m[k+"In"])-nonnegative(m[k+"Out"])
+                  for k in ("digest","gut","mineral")}
+        expected["stock"]=nonnegative(r["stockOpening"])+nonnegative(r["stockAdded"])-nonnegative(r["stockRemoved"])
+        expected["detritus"]=nonnegative(r["detritusOpening"])+nonnegative(r["detritusAdded"])-sum(nonnegative(r[k]) for k in ("detritusScavenged","detritusMineralized","detritusOverflow"))
+        expected["five"]=nonnegative(m["totalOpening"])+nonnegative(m["externalInput"])-nonnegative(m["externalOutput"])
+        for k in COMPONENTS:
+            actual_res=amounts[k]-expected[k]
+            receipt=g["poolChecks"][k]
+            if abs(actual_res)>min(receipt["tolerance"],g["tolerance"]):
+                raise ValueError("shared ledger inventory residual "+k)
+            same(actual_res,finite(receipt["residual"]))
+        # Same external-boundary equations as six_pool_gate in ecobalance.gd;
+        # never include the unclassified growth/shrink/death residual as flux.
+        growth=nonnegative(b["births"])+nonnegative(b["growth"])-sum(nonnegative(b[k]) for k in ("digestFunding","parentTransfer","unfundedBirth"))
+        shrink=nonnegative(b["shrinkage"])-nonnegative(b["parentTransfer"])-nonnegative(b["recycledShrinkage"])
+        death=nonnegative(b["deaths"])-nonnegative(b["predationTransfer"])-nonnegative(b["carcassTransfer"])-nonnegative(b["explicitDeathExport"])
+        transfer=nonnegative(m["bodyInput"])-sum(nonnegative(b[k]) for k in ("predationTransfer","carcassTransfer","recycledShrinkage"))
+        for key,actual in (("unclassifiedGrowth",growth),("unclassifiedShrinkage",shrink),("unclassifiedDeath",death),("transferMismatch",transfer)):
+            same(actual,finite(g[key]))
+            if abs(actual)>min(g["bodyTolerance"],g["tolerance"]):
+                raise ValueError("shared ledger unclassified inventory flux")
+        incoming=nonnegative(m["externalInput"])-sum(nonnegative(b[k]) for k in ("predationTransfer","carcassTransfer","recycledShrinkage"))+sum(nonnegative(b[k]) for k in ("founders","immigration","unfundedBirth"))
+        outgoing=nonnegative(m["externalOutput"])-nonnegative(b["digestFunding"])+sum(nonnegative(b[k]) for k in ("removals","emigration","explicitDeathExport"))
+        for key,actual in (("opening",nonnegative(m["totalOpening"])+nonnegative(b["opening"])),("input",incoming),("output",outgoing),("current",five_total+body)):
+            same(actual,finite(g[key]))
+        residual=five_total+body-(nonnegative(m["totalOpening"])+nonnegative(b["opening"])+incoming-outgoing)
+        same(residual,finite(g["residual"]))
+        if abs(residual)>g["tolerance"]:
+            raise ValueError("shared ledger six-pool inventory residual")
+    except (KeyError,TypeError,AttributeError,OverflowError) as exc:
+        raise ValueError("shared ledger inventory evidence missing or invalid") from exc
+    return "five-parallel-six-calibration"
