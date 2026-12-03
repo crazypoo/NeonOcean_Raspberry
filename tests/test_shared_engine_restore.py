@@ -875,7 +875,7 @@ class SharedEngineRestoreTests(unittest.TestCase):
 
 
     @unittest.skipUnless(os.environ.get("NEONOCEAN_SHARED_PARTITION_NATIVE")=="1","actual native engine required")
-    def test_actual_pursuit_escrow_engine_restore(self):
+    def test_actual_pursuit_native_capture_restore(self):
         from services import shared_v2_store as v2
         from services import shared_boundary_encounter as encounter
         import time
@@ -896,7 +896,7 @@ class SharedEngineRestoreTests(unittest.TestCase):
                 finally: store.close()
             run("generate_pursuit")
             paths=[root/"source",root/"target"]
-            devices=[keys.device(root/"pursuit-owner-"+str(i)) for i in range(2)]
+            devices=[keys.device(root/f"pursuit-owner-{i}") for i in range(2)]
             pins={owner:pub for _,owner,pub in devices}
             ids=[json.loads((root/f"pursuit-{i}.json").read_text())["uuid"] for i in range(2)]
             stamp=time.time()
@@ -938,9 +938,16 @@ class SharedEngineRestoreTests(unittest.TestCase):
             result=json.loads((root/"pursuit-capture-result.json").read_text())
             self.assertGreater(result["injured"],0)
             self.assertLess(result["injured"],100)
+            injury=json.loads((root/"pursuit-injury.json").read_text())
+            self.assertEqual(injury["health"],result["injured"])
+            self.assertGreater(injury["history"]["damage"]["predation"],0)
+            self.assertGreater(injury["head"],arrived[1]["snapshotId"])
+            self.assertGreater(result["head"],injury["head"])
             captured=read(paths[1]);require_inventory(captured["data"])
             self.assertEqual(captured["snapshotId"],result["head"])
-            self.assertEqual(captured["data"]["life"]["lineage"][prey]["death_cause"],"predation")
+            terminal=captured["data"]["life"]["lineage"][prey]
+            self.assertEqual(terminal["death_cause"],"predation")
+            self.assertGreaterEqual(terminal["health_history"]["damage"]["predation"],injury["history"]["damage"]["predation"])
             self.assertEqual(captured["data"]["life"]["deaths"],arrived[1]["data"]["life"]["deaths"]+1)
             self.assertNotIn(prey,{c["uuid"] for c in captured["data"]["world"]["creatures"]})
             self.assertAlmostEqual(captured["data"]["balance"]["sixPoolGate"]["current"],arrived[1]["data"]["balance"]["sixPoolGate"]["current"],places=6)

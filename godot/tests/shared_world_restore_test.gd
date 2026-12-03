@@ -158,8 +158,11 @@ func pursuit_capture(root:String) -> bool:
 	sim.ecology.predation_enabled=true
 	sim.ecology.lethal_predation=true
 	sim.ecology.combat.intensity=2
-	actor.pos=Vector2(40,250)
-	prey.pos=Vector2(45,250)
+	# Preserve the actual habitat-selected depth from the signed arrival.
+	# The local fixture only arranges contact within the same water band.
+	var depth:float=clampf(float(actor.pos.y),maxf(float(actor.spec.min_y),float(prey.spec.min_y)),minf(float(actor.spec.max_y),float(prey.spec.max_y)))
+	actor.pos=Vector2(40,depth)
+	prey.pos=Vector2(45,depth)
 	actor.action="cruise"
 	prey.action="cruise"
 	Vitals.set_value(actor,Vitals.HEALTH,100.0,sim.vitals_kernel)
@@ -178,8 +181,11 @@ func pursuit_capture(root:String) -> bool:
 		push_error("shared capture nonlethal injury")
 		return false
 	var injury:Dictionary=Snapshot.capture(sim,scenes)
-	if injury.is_empty() or not injury.balance.sixPoolGate.passed or not persistence.flush():
+	if injury.is_empty() or not injury.balance.sixPoolGate.passed or not persistence.flush() or persistence.fenced_head<=opening_head:
 		push_error("shared capture injury inventory/save")
+		return false
+	var injury_head:int=persistence.fenced_head
+	if not save_json(root.path_join("pursuit-injury.json"),{"head":injury_head,"health":injured,"history":prey.get("health_history",{})}):
 		return false
 	# A second controlled encounter begins with a weakened prey. The native
 	# executor, not the test, transfers carcass and digest resources.
@@ -194,7 +200,7 @@ func pursuit_capture(root:String) -> bool:
 		push_error("shared capture owner graph")
 		return false
 	var terminal:Dictionary=Snapshot.capture(sim,scenes)
-	if terminal.is_empty() or not terminal.balance.sixPoolGate.passed or not persistence.flush() or persistence.fenced_head<=opening_head:
+	if terminal.is_empty() or not terminal.balance.sixPoolGate.passed or not persistence.flush() or persistence.fenced_head<=injury_head:
 		push_error("shared capture terminal inventory/save")
 		return false
 	return save_json(root.path_join("pursuit-capture-result.json"),{"injured":injured,"deaths":sim.life.deaths,"head":persistence.fenced_head})
