@@ -228,7 +228,7 @@ class WorldStore:
             self.db.execute("BEGIN IMMEDIATE")
             released=shared_world_fence.engine_guard(self.root,self.db)
             if released is not None:
-                if initial or recovery is not None or archive_source is not None:
+                if expected_head is None or initial or recovery is not None or archive_source is not None:
                     raise ValueError("shared independent release forbids branch restore")
                 from .shared_independent_release import no_resurrection
                 no_resurrection(data,released)
