@@ -99,11 +99,31 @@ def advance_completed_cycle(endpoint,cfg,net,fc,phase):
         if not endpoint.policy_guard() or endpoint.state()!=state: return False
         retire_completed_cache(path,bundle,endpoint.offered,proof)
         return True
-    if endpoint.role=="source" and phase=="delivered" and "discoverOfferPath" in cfg:
+    if endpoint.role=="target" and phase=="waiting" and "selectedBundlePath" in cfg:
+        # Cancellation is proved by the source; expiry alone is never evidence.
+        proof=endpoint.confirm_cancelled(cfg["peerAddress"],cfg["peerPort"])
+        path=Path(cfg["selectedBundlePath"])
+        bundle=frame.read_private(path,link.OFFER_BUNDLE_LIMIT)
+        link.validate_bundle(bundle,endpoint.offered,endpoint.pins)
+        if not endpoint.policy_guard() or endpoint.state()!=state: return False
+        retire_completed_cache(path,bundle,endpoint.offered,proof)
+        return True
+    if endpoint.role=="source" and phase in ("delivered","cancelled") and "discoverOfferPath" in cfg:
         replacement=link.discover_offer(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"])
         if replacement["body"]["id"]==endpoint.id: return False
         if not endpoint.policy_guard() or endpoint.state()!=state: return False
-        retire_completed_cache(Path(cfg["discoverOfferPath"]),endpoint.offered,endpoint.offered,state["receipt"],replacement)
+        proof=state["receipt"]
+        if phase=="cancelled":
+            from services.world_store import WorldStore
+            root=Worlds(endpoint.master).world_root(endpoint.scope["worldId"])
+            store=WorldStore(root,readonly=True)
+            try:
+                store.db.execute("BEGIN")
+                enrollment=v2.owner_scope(store,endpoint.scope,endpoint.key)
+                proof=v2.cancelled_offer(root,enrollment,endpoint.offered,endpoint.pins)
+            finally: store.close()
+            if proof is None: raise ValueError("v2 missing cancellation proof")
+        retire_completed_cache(Path(cfg["discoverOfferPath"]),endpoint.offered,endpoint.offered,proof,replacement)
         return True
     return False
 
@@ -264,6 +284,11 @@ def main():
                 state=e.state()
                 if e.role=="source" and state["phase"]=="waiting":
                     control=shared_control.read(a.master)
+                    if time.time()>=e.offer["expiresAt"]:
+                        lease.unlink(missing_ok=True)
+                        frame.enqueue(a.runtime,{"kind":"cancel_expired","offer":cfg["offer"]})
+                        stop.wait(2)
+                        continue
                     if os.environ.get("NEONOCEAN_RELEASE_ROOT") and "targetActivation" not in e.offer:
                         raise ValueError("v2 managed offer must bind target activation")
                     proof=e.probe_admission(cfg["peerAddress"],cfg["peerPort"])
