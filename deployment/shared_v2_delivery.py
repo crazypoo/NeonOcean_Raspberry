@@ -55,6 +55,10 @@ def config(path):
         for name in ("selectSourceSnapshotPath","selectedBundlePath"):
             if name in cfg and (not isinstance(cfg[name],str) or not Path(cfg[name]).is_absolute()):
                 raise ValueError("v2 selection path")
+    # Explicit opt-in to live source exchange already authorizes a repeating
+    # configured pair. Preserve the operator's explicit one-shot choice.
+    if cfg.get("publishSourceSnapshot") or cfg.get("fetchSourceSnapshot"):
+        cfg.setdefault("cycleOffers",True)
     if cfg.get("cycleOffers") and not ("selectedBundlePath" in cfg or "discoverOfferPath" in cfg):
         raise ValueError("v2 offer cycling requires durable cache")
     return cfg,net
@@ -109,7 +113,7 @@ def advance_completed_cycle(endpoint,cfg,net,fc,phase):
         retire_completed_cache(path,bundle,endpoint.offered,proof)
         return True
     if endpoint.role=="source" and phase in ("delivered","cancelled") and "discoverOfferPath" in cfg:
-        replacement=link.discover_offer(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"])
+        replacement=link.discover_offer(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"],accept_expired=True)
         if replacement["body"]["id"]==endpoint.id: return False
         if not endpoint.policy_guard() or endpoint.state()!=state: return False
         proof=state["receipt"]
@@ -170,7 +174,7 @@ def resolve_offer(cfg,net,fc,policy_guard):
     if not policy_guard(): raise ValueError("v2 sharing paused")
     try: return settlement.private_read(path)
     except FileNotFoundError: pass
-    offered=link.discover_offer(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"])
+    offered=link.discover_offer(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"],accept_expired=bool(cfg.get("cycleOffers")))
     if not policy_guard(): raise ValueError("v2 sharing paused")
     settlement.put_once(path.parent,path.name,offered)
     return offered
