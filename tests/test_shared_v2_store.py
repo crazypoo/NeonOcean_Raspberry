@@ -980,7 +980,22 @@ class SharedV2StoreTests(unittest.TestCase):
                 (runtime/"v2-frame-request.json").unlink()
                 return candidate,result
         before=self.read(self.dst)
-        candidate,result=apply(1,{"kind":"refuse","capsule":capsule})
+        # Explicit policy chooses refusal rather than ordinary import of an
+        # expired, already committed first-generation capsule.
+        probe_runtime=self.root/"refusal-probe-runtime";probe_runtime.mkdir(mode=0o700)
+        with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+            listener=link.Listener(source,"127.0.0.1",0)
+            thread=threading.Thread(target=listener.serve,daemon=True);thread.start()
+            try:
+                target.tick("127.0.0.1",listener.port,frame_runtime=probe_runtime)
+                self.assertEqual(frame.read_private(probe_runtime/"v2-frame-request.json",frame.REQUEST_LIMIT)["kind"],"import")
+                (probe_runtime/"v2-frame-request.json").unlink()
+                target.tick("127.0.0.1",listener.port,frame_runtime=probe_runtime,refuse_expired=True)
+                request=frame.read_private(probe_runtime/"v2-frame-request.json",frame.REQUEST_LIMIT)
+                self.assertEqual(request,{"kind":"refuse","capsule":capsule})
+                self.assertEqual(self.read(self.dst),before)
+            finally:listener.close();thread.join(7)
+        candidate,result=apply(1,request)
         self.assertEqual(candidate["data"],before["data"])
         self.assertEqual(target.state()["phase"],"refused")
         with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
