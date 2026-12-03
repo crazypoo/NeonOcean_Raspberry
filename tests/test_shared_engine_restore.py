@@ -201,3 +201,63 @@ class SharedEngineRestoreTests(unittest.TestCase):
                 self.assertEqual(identities(resumed["data"]),identities(restored[i]))
                 require_inventory(resumed["data"])
                 self.assertEqual(fence.require_startable(path,independent_release=True),permits[i])
+
+
+    def test_actual_v2_resident_escrow_latest_target(self):
+        from services import shared_v2_store as v2
+        import time
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            def godot(phase):
+                result=subprocess.run([os.environ["GODOT_BIN"],"--headless","--path",str(REPO/"godot"),
+                    "--script","res://tests/shared_world_restore_test.gd"],env={**os.environ,
+                    "NEONOCEAN_NATIVE":"0","NEONOCEAN_SHARED_RESTORE_DIR":tmp,
+                    "NEONOCEAN_SHARED_RESTORE_PHASE":phase},stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
+                    text=True,timeout=120)
+                self.assertEqual(result.returncode,0,result.stdout)
+                self.assertNotIn("SCRIPT ERROR",result.stdout)
+                self.assertNotIn("ERROR:",result.stdout)
+            godot("generate")
+            source,target=root/"source",root/"target"
+            before=[json.loads((root/f"before-{i}.json").read_text()) for i in range(2)]
+            ak,a,ap=keys.device(root/"identity-a");bk,b,bp=keys.device(root/"identity-b")
+            pins={a:ap,b:bp};confirm=v2.CONFIRM
+            def read(path):
+                store=WorldStore(path,readonly=True)
+                try: return store.load()
+                finally: store.close()
+            def ids(d): return {c["uuid"] for c in d["world"]["creatures"]}
+            for path,key,d in zip((source,target),(ak,bk),before):
+                store=WorldStore(path)
+                try: store.save(d)
+                finally: store.close()
+                v2.enroll(path,key,confirmation=confirm)
+            original=read(target)
+            uid=next(c["uuid"] for c in before[0]["world"]["creatures"] if c["spec"]["id"]=="humpback_whale")
+            offered=v2.offer(target,bk,a,uid,"8"*64,REPO,confirmation=confirm)
+            # Target runs before export and again while migrant in transit.
+            godot("resume_target")
+            capsule=v2.export(source,ak,pins,offered,original,REPO,confirmation=confirm)
+            exported=read(source)
+            self.assertEqual(ids(exported["data"]),ids(before[0])-{uid})
+            require_inventory(exported["data"])
+            godot("resume_source")
+            godot("resume_target")
+            current=read(target)
+            self.assertGreater(current["snapshotId"],offered["body"]["head"])
+            self.assertGreater(current["data"]["world"]["elapsed"],original["data"]["world"]["elapsed"])
+            receipt=v2.import_resident(target,bk,pins,capsule,REPO,confirmation=confirm)
+            arrived=read(target)
+            self.assertEqual(ids(arrived["data"]),ids(current["data"])|{uid})
+            self.assertEqual(arrived["data"]["world"]["elapsed"],current["data"]["world"]["elapsed"])
+            require_inventory(arrived["data"])
+            self.assertAlmostEqual(arrived["data"]["balance"]["sixPoolGate"]["current"]-current["data"]["balance"]["sixPoolGate"]["current"],sum(capsule["body"]["mass"].values()),places=6)
+            self.assertEqual(v2.import_resident(target,bk,pins,capsule,REPO,confirmation=confirm),receipt)
+            self.assertEqual(read(target),arrived)
+            godot("resume")
+            for path in (source,target):
+                final=read(path)
+                require_inventory(final["data"])
+                self.assertIsNotNone(fence.require_startable(path,independent_release=True))
+            self.assertNotIn(uid,ids(read(source)["data"]))
+            self.assertIn(uid,ids(read(target)["data"]))
