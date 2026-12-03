@@ -425,3 +425,70 @@ class SharedResourceV2Tests(unittest.TestCase):
         _,before=flux.cells({"data":d});_,after=flux.cells(result)
         self.assertAlmostEqual(after[0][0]-before[0][0],.05)
         self.assertAlmostEqual(after[0][-1],before[0][-1])
+
+
+    def test_three_automatic_resource_classes_share_one_settlement_journal(self):
+        from services import shared_resource_auto as auto, shared_runtime, shared_boundary_flux as flux
+        from services.shared_leave_status import summarize
+        item={"kind":"feces","amount":2,"pos":{"$vec2":[1250,250]}}
+        for root in (self.src,self.dst):
+            store=WorldStore(root)
+            try:
+                before=store.load();d=deepcopy(before["data"])
+                n=d["ecology"]["nutrients"]
+                d["regionalEnvironment"].update(clock=0,seasonal=0,event="",waterColumn=[
+                    {"id":"surface","minDepth":0,"maxDepth":100,"nutrients":n,"horizontalWeights":[.125]*8}])
+                if root==self.src:
+                    d["ecology"]["detritus"]=[deepcopy(item)]
+                    b=d["balance"]
+                    b["resourceLedger"]["detritusOpening"]+=2
+                    b["materialLedger"]["totalOpening"]+=2
+                    b["sixPoolGate"]["opening"]+=2
+                    b["sixPoolGate"]["current"]+=2
+                store.save(d,now=1000,expected_head=before["snapshotId"])
+            finally: store.close()
+        opening=sum(self.read(root)["data"]["balance"]["sixPoolGate"]["current"] for root in (self.src,self.dst))
+        stamp=1001
+        for expected in ("stock","organic","mineral"):
+            donor=self.read(self.src)
+            source_data=donor["data"]
+            _,desc=shared_runtime.project(donor,REPO,stamp)
+            inventory={"source":self.a,"target":self.b,"sourceScope":self.scopes[self.src],
+                "descriptor":desc,"stocks":{k:source_data["balance"]["stocks"][k] for k in stock.TRANSPORT},
+                "boundary":auto.boundary_inventory(source_data,0)}
+            offered=auto.select(self.dst,self.bk,self.pins,REPO,inventory,source_index=0,now=stamp,boundary=True)
+            self.assertIsNotNone(offered)
+            self.assertEqual(offered["body"]["kind"],expected)
+            self.assertTrue(resource.is_automatic(offered["body"]))
+            debit=self.apply(self.src,self.ak,{"kind":"resource_debit","offer":offered},stamp)
+            credit=self.apply(self.dst,self.bk,{"kind":"resource_credit","debit":debit["debit"]},stamp+1)
+            self.apply(self.src,self.ak,{"kind":"resource_settle","debit":debit["debit"],"receipt":credit["receipt"]},stamp+2)
+            stamp+=3
+            for root in (self.src,self.dst): require_inventory(self.read(root)["data"])
+            self.assertAlmostEqual(opening,sum(self.read(root)["data"]["balance"]["sixPoolGate"]["current"] for root in (self.src,self.dst)))
+        status=summarize(self.src,Worlds(self.src).context(),self.pins)
+        self.assertEqual(status["verifiedDeliveries"],3)
+        self.assertEqual(status["historyCapacity"],v2.MAX_EVENTS+v2.MAX_RESOURCE_EVENTS)
+        self.assertEqual({k:v["delivered"] for k,v in status["resourceBreakdown"].items()},
+            {"stock":1,"organic":1,"mineral":1})
+        untrusted=summarize(self.src,Worlds(self.src).context(),{})
+        self.assertEqual(untrusted["pendingExports"],3)
+        self.assertEqual(untrusted["unverifiedReceipts"],3)
+
+    def test_automatic_boundary_direction_and_receiver_opt_in(self):
+        from services import shared_resource_auto as auto
+        d=deepcopy(self.read(self.src)["data"])
+        d["regionalEnvironment"].update(clock=0,seasonal=0,event="")
+        n=d["ecology"]["nutrients"]
+        d["regionalEnvironment"]["waterColumn"]=[{"id":"surface","minDepth":0,"maxDepth":100,
+            "nutrients":n,"horizontalWeights":[.125]*8}]
+        self.assertGreater(resource.boundary_fraction(d,0),0)
+        self.assertEqual(resource.boundary_fraction(d,1),0)
+        view=auto.boundary_inventory(d,0)
+        self.assertEqual(auto.validate_boundary(view,0),view)
+        with self.assertRaises(ValueError): auto.validate_boundary(view,1)
+        d["regionalEnvironment"]["clock"]=43200
+        self.assertEqual(resource.boundary_fraction(d,0),0)
+        self.assertGreater(resource.boundary_fraction(d,1),0)
+        d["regionalEnvironment"]["event"]="storm"
+        self.assertEqual(auto.boundary_inventory(d,1),{"sourceIndex":1,"organic":[],"mineral":[]})
