@@ -103,7 +103,7 @@ def require_inventory(data):
         expected={k:nonnegative(m[k+"Opening"])+nonnegative(m[k+"In"])-nonnegative(m[k+"Out"])
                   for k in ("digest","gut","mineral")}
         expected["stock"]=nonnegative(r["stockOpening"])+nonnegative(r["stockAdded"])-nonnegative(r["stockRemoved"])
-        expected["detritus"]=nonnegative(r["detritusOpening"])+nonnegative(r["detritusAdded"])-sum(nonnegative(r[k]) for k in ("detritusScavenged","detritusMineralized","detritusOverflow"))
+        expected["detritus"]=nonnegative(r["detritusOpening"])+nonnegative(r["detritusAdded"])-sum(nonnegative(r[k]) for k in ("detritusScavenged","detritusMineralized","detritusOverflow"))-nonnegative(r.get("detritusExported",0))
         expected["five"]=nonnegative(m["totalOpening"])+nonnegative(m["externalInput"])-nonnegative(m["externalOutput"])
         for k in COMPONENTS:
             actual_res=amounts[k]-expected[k]

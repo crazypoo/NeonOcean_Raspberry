@@ -1432,7 +1432,7 @@ func six_pool_gate(creatures:Array,nutrients:float,waste:float) -> Dictionary:
 		pool_checks[key]={"residual":delta,"tolerance":maxf(0.002,float(five[key+"In"])*1e-8)}
 	var resource:Dictionary=ledger.snapshot()
 	var stock_residual:=stock_total()-(float(resource.stockOpening)+float(resource.stockAdded)-float(resource.stockRemoved))
-	var waste_residual:=waste-(float(resource.detritusOpening)+float(resource.detritusAdded)-float(resource.detritusScavenged)-float(resource.detritusMineralized)-float(resource.detritusOverflow))
+	var waste_residual:=waste-(float(resource.detritusOpening)+float(resource.detritusAdded)-float(resource.detritusScavenged)-float(resource.detritusMineralized)-float(resource.detritusOverflow)-float(resource.get("detritusExported",0.0)))
 	var errors:Array=[residual,float(five.residual),float(body.residual),float(shadow.transferMismatch),float(shadow.unclassifiedGrowth),float(shadow.unclassifiedShrinkage),unclassified_death,stock_residual,waste_residual]
 	pool_checks["stock"]={"residual":stock_residual,"tolerance":maxf(0.001,float(resource.stockAdded)*1e-8)}
 	pool_checks["detritus"]={"residual":waste_residual,"tolerance":maxf(0.001,float(resource.detritusAdded)*1e-8)}

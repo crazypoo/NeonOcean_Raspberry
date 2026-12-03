@@ -22,12 +22,24 @@ TABLE=fence.MINERAL_TABLE
 DOMAIN="mineral-escrow-v1-"
 
 
-def proposal(left,right,repo,flow,dt,*,owners,epochs,request,now=None,stock_requests=None):
+def proposal(left,right,repo,flow,dt,*,owners,epochs,request,now=None,stock_requests=None,detritus_index=None):
     if (not isinstance(owners,(list,tuple)) or not isinstance(epochs,(list,tuple))
             or len(owners)!=2 or len(epochs)!=2 or owners[0]==owners[1]
             or not all(wire.hex64(x) for x in (*owners,*epochs,request))):
         raise ValueError("mineral escrow identity")
-    if stock_requests is None:
+    if stock_requests is not None and detritus_index is not None:
+        raise ValueError("resource escrow ambiguous kind")
+    if detritus_index is not None:
+        from . import shared_detritus_plan as detritus
+        if type(flow) not in (int,float) or flow not in (-1,1) or type(dt) not in (int,float) or dt!=0:
+            raise ValueError("detritus escrow direction")
+        src,dst=(left,right) if flow>0 else (right,left)
+        moved=detritus.prepare(src,dst,detritus_index,repo,source_index=0 if flow>0 else 1,now=now)
+        x,y=moved["sourceAfter"],moved["targetAfter"]
+        p={"leftAfter":x if flow>0 else y,"rightAfter":y if flow>0 else x}
+        mass=moved["moved"]
+        extra={"resourceKind":"organic_particle","particle":moved["particle"]}
+    elif stock_requests is None:
         p=flux.prepare(left,right,repo,flow,dt,now=now)
         mass=p["movedMineralMass"]
         extra={}
@@ -100,9 +112,9 @@ def exact(store,head,digest):
     return current
 
 
-def stage(master,left,right,repo,flow,dt,key,pins,*,owners,epochs,request,confirm,now=None,stock_requests=None):
+def stage(master,left,right,repo,flow,dt,key,pins,*,owners,epochs,request,confirm,now=None,stock_requests=None,detritus_index=None):
     offline.require_confirmation(confirm)
-    body,candidates=proposal(left,right,repo,flow,dt,owners=owners,epochs=epochs,request=request,now=now,stock_requests=stock_requests)
+    body,candidates=proposal(left,right,repo,flow,dt,owners=owners,epochs=epochs,request=request,now=now,stock_requests=stock_requests,detritus_index=detritus_index)
     index=owner_index(body,key,pins)
     end=body["ends"][index]
     seal=marker(body,index)
@@ -115,7 +127,7 @@ def stage(master,left,right,repo,flow,dt,key,pins,*,owners,epochs,request,confir
             current=exact(store,end["head"],end["before"])
             # Substitute the actual local head, never the supplied copy.
             args=[left,right];args[index]=current
-            actual,outputs=proposal(*args,repo,flow,dt,owners=owners,epochs=epochs,request=request,now=now,stock_requests=stock_requests)
+            actual,outputs=proposal(*args,repo,flow,dt,owners=owners,epochs=epochs,request=request,now=now,stock_requests=stock_requests,detritus_index=detritus_index)
             if actual!=body or validate(outputs[index])!=raw:
                 raise ValueError("mineral escrow proposal mismatch")
             path=Path(store.root)/fence.SEAL
@@ -347,3 +359,10 @@ def stage_stock(master,left,right,repo,requests,key,pins,*,source_index,owners,e
     return stage(master,left,right,repo,1 if source_index==0 else -1,0,key,pins,
                  owners=owners,epochs=epochs,request=request,confirm=confirm,now=now,
                  stock_requests=requests)
+
+
+def stage_detritus(master,left,right,repo,index,key,pins,*,source_index,owners,epochs,request,confirm,now=None):
+    if type(source_index) is not int or source_index not in (0,1) or type(index) is not int:
+        raise ValueError("detritus escrow identity")
+    return stage(master,left,right,repo,1 if source_index==0 else -1,0,key,pins,
+                 owners=owners,epochs=epochs,request=request,confirm=confirm,now=now,detritus_index=index)

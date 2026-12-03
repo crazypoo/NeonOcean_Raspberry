@@ -29,7 +29,7 @@ def number(value, maximum=1e15):
 
 
 def ledger(value, fields):
-    if not isinstance(value, dict) or set(value) != fields:
+    if not isinstance(value, dict) or (set(value) != fields and not (fields==RESOURCE and set(value)==fields|{"detritusExported"})):
         raise ValueError("shared stock ledger schema")
     return {k: number(v) for k, v in value.items()}
 
@@ -55,7 +55,7 @@ def reconcile(data):
             raise ValueError("shared stock conservation")
     require(stock, r["stockOpening"] + r["stockAdded"] - r["stockRemoved"], max(.001, r["stockAdded"]*1e-8))
     require(detritus, r["detritusOpening"] + r["detritusAdded"] - r["detritusScavenged"] -
-            r["detritusMineralized"] - r["detritusOverflow"], max(.001, r["detritusAdded"]*1e-8))
+            r["detritusMineralized"] - r["detritusOverflow"] - r.get("detritusExported",0), max(.001, r["detritusAdded"]*1e-8))
     for k, actual in pools.items():
         require(actual, m[k+"Opening"] + m[k+"In"] - m[k+"Out"], max(.002, m[k+"In"]*1e-8))
     require(total, m["totalOpening"] + m["externalInput"] - m["externalOutput"], max(.005, m["externalInput"]*1e-8))

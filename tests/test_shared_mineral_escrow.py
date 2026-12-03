@@ -183,3 +183,41 @@ class MineralEscrowTests(unittest.TestCase):
             require_inventory(after[i]["data"])
             for k in ("world","life","ecology","regionalEnvironment"):
                 self.assertEqual(after[i]["data"][k],self.before[i]["data"][k])
+
+
+    def test_detritus_particle_preserves_kind_and_explicit_export(self):
+        store=WorldStore(self.worlds[0])
+        try:
+            d=store.load()["data"]
+            d["ecology"]["detritus"]=[{"kind":"feces","amount":3,"pos":{"$vec2":[1250,250]}}]
+            b=d["balance"]
+            b["resourceLedger"]["detritusOpening"]+=3
+            b["materialLedger"]["totalOpening"]+=3
+            b["sixPoolGate"]["opening"]+=3
+            b["sixPoolGate"]["current"]+=3
+            store.save(d,now=1000)
+        finally: store.close()
+        self.before=[self.read(i) for i in range(2)]
+        def stage(i,index=0):
+            return escrow.stage_detritus(self.worlds[i],*self.before,REPO,index,self.keys[i],self.pins,
+                source_index=0,owners=self.owners,epochs=self.epochs,request=self.request,
+                confirm=offline.CONFIRM,now=1001)
+        with self.assertRaises(ValueError): stage(0,1)
+        a=stage(0);b=stage(1)
+        self.assertEqual(a["body"],b["body"])
+        self.assertEqual(a["body"]["particle"]["kind"],"feces")
+        debit=self.apply(0,b["prepared"])
+        self.assertEqual(self.read(0)["data"]["ecology"]["detritus"],[])
+        self.assertEqual(self.read(1),self.before[1])
+        credit=self.apply(1,debit["receipt"])
+        self.assertEqual(credit,self.apply(1,debit["receipt"]))
+        ack=self.settle(0,credit["receipt"])
+        self.assertTrue(self.settle(1,ack["settlement"])["settled"])
+        x,y=[self.read(i)["data"] for i in range(2)]
+        self.assertEqual(y["ecology"]["detritus"],[{"kind":"feces","amount":3,"pos":{"$vec2":[24.0,250.0]}}])
+        self.assertEqual(x["balance"]["resourceLedger"]["detritusExported"],3)
+        for k in ("detritusScavenged","detritusMineralized","detritusOverflow"):
+            self.assertEqual(x["balance"]["resourceLedger"][k],self.before[0]["data"]["balance"]["resourceLedger"][k])
+        for d in (x,y): require_inventory(d)
+        self.assertAlmostEqual(x["balance"]["sixPoolGate"]["current"]+y["balance"]["sixPoolGate"]["current"],
+            sum(s["data"]["balance"]["sixPoolGate"]["current"] for s in self.before))
