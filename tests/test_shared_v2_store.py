@@ -1277,3 +1277,32 @@ class SharedV2StoreTests(unittest.TestCase):
             db.execute("UPDATE lineage_archive SET digest='bad' WHERE uuid=?",(UID,))
         with self.assertRaisesRegex(ValueError,"archived lineage integrity"):
             inspect(self.src,self.pins)
+
+    def test_migrated_death_is_irreversible_through_archive_and_replay(self):
+        from services.shared_v2_audit import inspect
+        capsule=self.export(self.offer());receipt=self.arrival(capsule)
+        live=deepcopy(self.read(self.dst)["data"])
+        def die(d):
+            d["world"]["creatures"]=[]
+            d["life"]["lineage"][UID].update(death_at=123,death_cause="predation",age_at_death=315576000)
+            d["archiveCandidates"]=[UID]
+        self.save(self.dst,die,1004)
+        dead=self.read(self.dst)
+        with self.assertRaisesRegex(ValueError,"resurrection"):
+            self.save(self.dst,lambda d:d.update(deepcopy(live)),1005)
+        with self.assertRaisesRegex(ValueError,"death evidence"):
+            self.save(self.dst,lambda d:d["life"]["lineage"][UID].update(death_cause="age"),1005)
+        self.assertEqual(self.read(self.dst),dead)
+        def prune(d):
+            d["archiveCandidates"]=[]
+            del d["life"]["lineage"][UID]
+        self.save(self.dst,prune,1006)
+        saved=self.read(self.dst)
+        self.assertEqual(inspect(self.dst,self.pins)["subjects"][0]["localStatus"],"dead")
+        self.assertEqual(self.arrival(capsule,1007),receipt)
+        self.assertEqual(self.read(self.dst),saved)
+        with self.assertRaisesRegex(ValueError,"resurrection"):
+            self.save(self.dst,lambda d:d.update(deepcopy(live)),1008)
+        with self.assertRaisesRegex(ValueError,"death evidence"):
+            self.save(self.dst,lambda d:d["life"]["lineage"].update({UID:deepcopy(live["life"]["lineage"][UID])}),1008)
+        self.assertEqual(self.read(self.dst),saved)

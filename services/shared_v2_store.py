@@ -373,8 +373,46 @@ def terminal_event(kind,capsule,proof,pins):
     verify_terminal_event(event)
     return event
 
+def require_life_continuity(db,current,data,log,event):
+    """A migrated subject cannot be re-created by an ordinary engine save.
+
+    Keep the authoritative death record through lineage pruning. A native
+    death remains local to the current owner; this is not remote damage.
+    """
+    old_rows=current["life"]["lineage"];new_rows=data["life"]["lineage"]
+    before={c["uuid"] for c in current["world"]["creatures"]}
+    after={c["uuid"] for c in data["world"]["creatures"]}
+    new_arrival=event["subject"] if event and event["kind"] in ("import","refund") else None
+    epoch=current.get("archiveEpoch")
+    for uid,(_,role) in latest_roles(log).items():
+        old=old_rows.get(uid);new=new_rows.get(uid)
+        if uid in after and uid not in before and uid!=new_arrival:
+            raise ValueError("v2 migrated resident resurrection")
+        if uid in after and new and new.get("death_at") is not None:
+            raise ValueError("v2 dead resident cannot be live")
+        if uid in before and uid not in after and (not new or (new.get("death_at") is None and new.get("removed_at") is None)):
+            raise ValueError("v2 migrated resident disappearance without lineage")
+        if role not in ("import","refund"): continue
+        archived=None
+        if isinstance(epoch,str):
+            row=db.execute("SELECT payload,digest FROM lineage_archive WHERE epoch=? AND uuid=?",(epoch,uid)).fetchone()
+            if row:
+                if sha(row[0])!=row[1]: raise ValueError("v2 migrated lineage archive integrity")
+                archived=json.loads(row[0])
+                if not isinstance(archived,dict) or archived.get("uuid")!=uid:
+                    raise ValueError("v2 migrated lineage archive identity")
+        dead=old if old and old.get("death_at") is not None else archived if archived and archived.get("death_at") is not None else None
+        if dead is None: continue
+        fields=("death_at","death_cause","age_at_death","health_history")
+        def same(row):
+            return row is not None and all(row.get(k)==dead.get(k) for k in fields)
+        if uid in after or (new is not None and not same(new)) or (new is None and not same(archived)):
+            raise ValueError("v2 migrated death evidence changed")
+
 def validate_save(db,data,event):
     log=events(db)
+    current=json.loads(head(db)[1])
+    require_life_continuity(db,current,data,log,event)
     if event is None:
         no_resurrection(data,log);return
     if len(log)>=MAX_EVENTS or any(event["id"]==r[0] for r in log):
@@ -396,7 +434,6 @@ def validate_save(db,data,event):
         returning=authorize_generation(db,event["kind"],offer,body["sourceScope"] if event["kind"]=="export" else offer["targetScope"],source_scope=body["sourceScope"])
     prospective=[event["id"],event["kind"],event["subject"],""]+([returning] if returning else [])
     no_resurrection(data,log+[prospective])
-    current=json.loads(head(db)[1])
     before={c["uuid"] for c in current["world"]["creatures"]}
     after={c["uuid"] for c in data["world"]["creatures"]};uid=event["subject"]
     if event["kind"]=="export":
