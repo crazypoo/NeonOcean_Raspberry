@@ -297,6 +297,8 @@ def require_no_shared_reservation(path):
     with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=2)) as db:
         require(not db.execute("SELECT 1 FROM sqlite_master WHERE name IN ('shared_birth_fenced_v1','shared_birth_fenced_peer_v1')").fetchone(),
                 "shared birth reservation active; offline recovery required")
+        require(not db.execute("SELECT 1 FROM sqlite_master WHERE name='shared_offline_apply_v1'").fetchone(),
+                "shared migration evidence active; offline recovery required")
         if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='metadata'").fetchone():
             require(not db.execute("SELECT 1 FROM metadata WHERE key='shared_maintenance_v1'").fetchone(),
                     "shared maintenance reservation active; cancel offline before software trial or recovery")
