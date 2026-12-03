@@ -318,3 +318,39 @@ class SharedResourceV2Tests(unittest.TestCase):
         self.assertEqual(self.read(self.src)["data"]["balance"]["stocks"]["krill"],100)
         self.assertEqual(self.read(self.dst)["data"]["balance"]["stocks"]["krill"],20)
         for root in (self.src,self.dst): require_inventory(self.read(root)["data"])
+
+
+    def test_resource_history_outlives_resident_budget_and_keeps_checkpoint_binding(self):
+        from services import shared_v2_capsule as cap, shared_transaction as tx
+        offered=self.offered()
+        now=offered["body"]["expiresAt"]
+        before=self.read(self.src)
+        # A reduced resident limit exercises the same separate counters
+        # without requiring hundreds of full native snapshot fixtures.
+        with patch.object(v2,"MAX_EVENTS",1),patch.object(v2,"MAX_RESOURCE_EVENTS",4):
+            for i in range(4):
+                body={**offered["body"],"id":format(i+100,"064x")}
+                invitation=cap.signed(resource.DOMAIN+"offer",body,self.bk)
+                event=self.apply(self.src,self.ak,{"kind":"resource_cancel","offer":invitation},now)
+                self.assertEqual(event["kind"],"resource_cancel")
+            store=WorldStore(self.src)
+            try:
+                log=v2.events(store.db)
+                self.assertEqual(v2.events(store.db,verify_resources=False),log)
+                self.assertEqual(v2.resource_capacity(log),(4,0))
+                self.assertEqual(v2.latest_resident_events(log),[])
+                self.assertTrue(v2.guard(self.src,store.db))
+                self.assertEqual(store.load()["data"],before["data"])
+                # Updating both the row and its local digest must not be
+                # enough to forge the externally retained checkpoint.
+                id=log[0][0]
+                raw=store.db.execute("SELECT payload FROM "+v2.TABLE+" WHERE id=?",(id,)).fetchone()[0]
+                import json
+                row=json.loads(raw)
+                row["receipt"]["proof"]="0"*128
+                altered=tx.canonical(row)
+                with store.db:
+                    store.db.execute("UPDATE "+v2.TABLE+" SET payload=?,digest=? WHERE id=?",(altered,v2.sha(altered),id))
+                with self.assertRaises(ValueError): v2.guard(self.src,store.db)
+                with self.assertRaises(ValueError): v2.events(store.db)
+            finally: store.close()
