@@ -1,0 +1,246 @@
+"""Opt-in V2 authoritative WorldStore integration.
+
+Enrollment is deliberately limited to disposable worlds. Ordinary saves
+continue with CAS and external latest-head evidence. Each debit/credit
+is a short stopped-engine transaction; waiting for the network never
+holds the world lock. V1 and older launchers fail closed on enrollment.
+"""
+import hashlib
+import json
+import math
+import os
+import stat
+import time
+from pathlib import Path
+from . import shared_v2_capsule as cap, shared_transaction as tx, shared_contract as wire
+from . import shared_identity as keys, shared_settlement as settlement, shared_world_fence as fence
+from .shared_independent_release import atomic_private
+from .world_store import validate, MAX_BYTES
+from deployment.software_release import shared_external_fence
+
+CONFIRM="DISPOSABLE_RESIDENT_ESCROW_V2_ONLY"
+KEY="shared_resident_escrow_v2"
+TABLE="shared_resident_escrow_v2"
+MAX_EVENTS=128
+PENDING_LIMIT=MAX_BYTES+cap.LIMIT*2+16384
+
+def confirm(value):
+    if value!=CONFIRM: raise ValueError("v2 disposable owner confirmation")
+
+def directory(root):
+    return shared_external_fence(root).parent
+
+def present(root):
+    p=directory(root)/"v2.json"
+    return p.exists() or p.is_symlink()
+
+def sha(raw): return hashlib.sha256(raw).hexdigest()
+
+def head(db):
+    row=db.execute("SELECT id,payload,digest FROM snapshots ORDER BY id DESC LIMIT 1").fetchone()
+    if not row or sha(row[1])!=row[2] or validate(json.loads(row[1]))!=row[1] or db.execute("SELECT value FROM metadata WHERE key='last_snapshot'").fetchone()!=(str(row[0]),):
+        raise ValueError("v2 invalid current head")
+    return row
+
+def events(db):
+    rows=db.execute("SELECT id,kind,subject,payload,digest FROM "+TABLE+" ORDER BY id LIMIT ?",(MAX_EVENTS+1,)).fetchall()
+    if len(rows)>MAX_EVENTS: raise ValueError("v2 journal capacity")
+    seen=set();summary=[]
+    for id,kind,uid,raw,digest in rows:
+        if kind not in ("export","import") or not wire.hex64(id) or uid in seen or len(raw)>cap.LIMIT*2 or sha(raw)!=digest:
+            raise ValueError("v2 journal integrity")
+        value=json.loads(raw)
+        if tx.canonical(value)!=raw or set(value)!={"id","kind","subject","capsule","receipt"} or (value["id"],value["kind"],value["subject"])!=(id,kind,uid):
+            raise ValueError("v2 journal record")
+        seen.add(uid);summary.append([id,kind,uid,digest])
+    return summary
+
+def checkpoint(envelope,sid,digest,log):
+    return {"version":2,"enrollmentDigest":cap.hash_value(envelope),"head":sid,"digest":digest,"journalDigest":cap.hash_value(log)}
+
+def matches(value,base):
+    return value==base or (isinstance(value,dict) and set(value)==set(base)|{"pendingDigest"} and wire.hex64(value["pendingDigest"]) and all(value[k]==v for k,v in base.items()))
+
+def read_pending(root,cp,base):
+    fd=os.open(directory(root)/"v2-pending.json",os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(fd,"rb") as f:
+        s=os.fstat(f.fileno())
+        if not stat.S_ISREG(s.st_mode) or s.st_uid!=os.getuid() or s.st_mode&0o077 or s.st_nlink!=1 or s.st_size>PENDING_LIMIT:
+            raise ValueError("v2 pending file")
+        raw=f.read(PENDING_LIMIT+1)
+    if len(raw)>PENDING_LIMIT or sha(raw)!=cp.get("pendingDigest"): raise ValueError("v2 pending digest")
+    v=json.loads(raw)
+    if tx.canonical(v)!=raw or set(v)!={"previous","next","data","event","now","deltaAudit"} or v["previous"]!=base or not matches(cp,v["next"]) or v["next"]["head"]<=base["head"] or sha(validate(v["data"]))!=v["next"]["digest"] or type(v["now"]) not in (int,float) or not math.isfinite(v["now"]) or type(v["deltaAudit"]) is not bool:
+        raise ValueError("v2 pending transition")
+    return v
+
+def guard(root,db,*,replay=False):
+    """Validate exact current world and journal, never read an older branch."""
+    try:
+        path=directory(root)
+        keys.private_dir(path)
+        envelope=settlement.private_read(path/"v2.json");body=envelope["body"]
+        if set(body)!={"version","kind","owner","public","scope","worldId","pathDigest"} or type(body["version"]) is not int or body["version"]!=2 or body["kind"]!="resident_escrow_v2" or body["pathDigest"]!=path.name.removeprefix(".neonocean-shared-quarantine-") or body["scope"]!=cap.scope(body["owner"],body["worldId"]):
+            raise ValueError("v2 enrollment binding")
+        pub=bytes.fromhex(body["public"])
+        cap.verify("enroll",envelope,body["owner"],{body["owner"]:pub})
+        if db.execute("SELECT value FROM metadata WHERE key=?",(KEY,)).fetchone()!=(tx.canonical(envelope).decode("ascii"),):
+            raise ValueError("v2 enrollment database missing")
+        fence.require_no_birth(db);fence.require_no_apply(db)
+        if fence.read(db) is not None: raise ValueError("v2 legacy reservation conflict")
+        sid,raw,digest=head(db);log=events(db)
+        no_resurrection(json.loads(raw),log)
+        base=checkpoint(envelope,sid,digest,log)
+        cp=settlement.private_read(path/"v2-head.json")
+        if matches(cp,base): return (body,None) if replay else body
+        if replay: return body,read_pending(root,cp,base)
+        raise ValueError("v2 latest external head mismatch")
+    except (KeyError,TypeError,AttributeError,OSError) as exc:
+        raise ValueError("v2 evidence missing or invalid") from exc
+
+def no_resurrection(data,log):
+    live={c["uuid"] for c in data["world"]["creatures"]}
+    if any(kind=="export" and uid in live for _,kind,uid,_ in log):
+        raise ValueError("v2 exported resident cannot return")
+
+def enroll(master,key,*,confirmation):
+    confirm(confirmation)
+    def run(store,scope):
+        if present(store.root):
+            body=guard(store.root,store.db)
+            if body["public"]!=keys.public_key(key).hex() or body["worldId"]!=scope["worldId"]:
+                raise ValueError("v2 enrollment identity conflict")
+            return body
+        fence.require_unsealed(store.root);fence.require_unreserved(store.db)
+        pub=keys.public_key(key);owner=wire.identity(pub)
+        path=directory(store.root)
+        body={"version":2,"kind":"resident_escrow_v2","owner":owner,"public":pub.hex(),
+              "scope":cap.scope(owner,scope["worldId"]),"worldId":scope["worldId"],
+              "pathDigest":path.name.removeprefix(".neonocean-shared-quarantine-")}
+        envelope=cap.signed("enroll",body,key)
+        with store.db:
+            store.db.execute("BEGIN IMMEDIATE")
+            sid,raw,digest=head(store.db)
+            # Permanent path-derived barrier recognized by the existing
+            # stable launcher before any new engine authority is published.
+            path.mkdir(mode=0o700);settlement.sync_dir(path.parent)
+            store.db.execute("CREATE TABLE "+TABLE+"(id TEXT PRIMARY KEY,kind TEXT NOT NULL,subject TEXT NOT NULL UNIQUE,payload BLOB NOT NULL,digest TEXT NOT NULL)")
+            store.db.execute("INSERT INTO metadata VALUES(?,?)",(KEY,tx.canonical(envelope).decode("ascii")))
+            settlement.put_once(path,"v2-head.json",checkpoint(envelope,sid,digest,[]))
+            settlement.put_once(path,"v2.json",envelope)
+        return guard(store.root,store.db)
+    return fence.with_stopped_active(master,run)
+
+def validate_save(db,data,event):
+    log=events(db);no_resurrection(data,log)
+    if event is None: return
+    if len(log)>=MAX_EVENTS or any(event["id"]==r[0] or event["subject"]==r[2] for r in log):
+        raise ValueError("v2 subject or transaction already used")
+    current=json.loads(head(db)[1])
+    before={c["uuid"] for c in current["world"]["creatures"]}
+    after={c["uuid"] for c in data["world"]["creatures"]};uid=event["subject"]
+    if event["kind"]=="export":
+        if uid not in before or after!=before-{uid}: raise ValueError("v2 export population")
+    elif event["kind"]=="import":
+        if uid in before or after!=before|{uid}: raise ValueError("v2 import population")
+    else: raise ValueError("v2 event kind")
+    from .shared_ledger_gate import require_inventory
+    from .shared_transfer_plan import totals,close,POOLS
+    require_inventory(current);require_inventory(data)
+    a,b=totals(current),totals(data);m=event["capsule"]["body"]["mass"]
+    sign=1 if event["kind"]=="import" else -1
+    if any(not close(b[k]-a[k],sign*m[k]) for k in POOLS): raise ValueError("v2 event conservation")
+
+def append(db,event,sid,data,stamp):
+    if event is None: return
+    raw=tx.canonical(event)
+    if len(raw)>cap.LIMIT*2: raise ValueError("v2 journal event size")
+    db.execute("INSERT INTO "+TABLE+" VALUES(?,?,?,?,?)",(event["id"],event["kind"],event["subject"],raw,sha(raw)))
+    db.execute("CREATE TABLE IF NOT EXISTS observe_migration_history(snapshot_id INTEGER NOT NULL,uid TEXT NOT NULL,direction TEXT NOT NULL,recorded_at REAL NOT NULL,life_clock REAL,reason TEXT NOT NULL,PRIMARY KEY(snapshot_id,uid))")
+    db.execute("INSERT INTO observe_migration_history VALUES(?,?,?,?,?,?)",(sid,event["subject"],"departure" if event["kind"]=="export" else "arrival",stamp,data["life"].get("clock"),"shared_v2"))
+    db.execute("INSERT OR REPLACE INTO metadata VALUES('migration_floor',?)",(str(sid),))
+
+def advance(root,db,previous,sid,digest,raw,now,delta_audit,event,candidate):
+    path=directory(root);envelope=settlement.private_read(path/"v2.json")
+    old=settlement.private_read(path/"v2-head.json")
+    new=checkpoint(envelope,sid,digest,events(db))
+    if candidate is not None:
+        if new!=candidate["next"] or not matches(old,new): raise ValueError("v2 replay result mismatch")
+        guard(root,db);return
+    base={k:v for k,v in old.items() if k!="pendingDigest"}
+    if base["head"]!=previous or base["enrollmentDigest"]!=new["enrollmentDigest"] or sid<=previous:
+        raise ValueError("v2 checkpoint transition")
+    pending={"previous":base,"next":new,"data":json.loads(raw),"event":event,"now":now,"deltaAudit":delta_audit}
+    encoded=tx.canonical(pending)
+    if len(encoded)>PENDING_LIMIT: raise ValueError("v2 pending budget")
+    atomic_private(path/"v2-pending.json",encoded)
+    atomic_private(path/"v2-head.json",tx.canonical({**new,"pendingDigest":sha(encoded)}))
+
+def recover_pending(root):
+    """Caller owns engine lock; exact replay uses common atomic writer."""
+    from .world_store import WorldStore
+    if not present(root): return None
+    store=WorldStore(root)
+    try:
+        body,candidate=guard(root,store.db,replay=True)
+        if candidate is None: return None
+        return store.save(candidate["data"],now=candidate["now"],expected_head=candidate["previous"]["head"],_v2_event=candidate["event"],_v2_replay=True)
+    finally: store.close()
+
+def owner_scope(store,scope,key):
+    body=guard(store.root,store.db)
+    if body["public"]!=keys.public_key(key).hex() or body["worldId"]!=scope["worldId"]:
+        raise ValueError("v2 local owner scope")
+    return body
+
+def offer(master,key,source,subject,id,repo,*,confirmation,now=None):
+    """Read-only target offer: no target reservation or snapshot lock persists."""
+    confirm(confirmation)
+    def run(store,scope):
+        owner_scope(store,scope,key)
+        if store.db.execute("SELECT 1 FROM "+TABLE+" WHERE id=? OR subject=?",(id,subject)).fetchone():
+            raise ValueError("v2 target subject already used")
+        return cap.offer(store.load(),repo,key,scope["worldId"],source,subject,id,now)
+    return fence.with_stopped_active(master,run)
+
+def existing(db,id,kind):
+    row=db.execute("SELECT payload FROM "+TABLE+" WHERE id=?",(id,)).fetchone()
+    if row is None: return None
+    event=json.loads(row[0])
+    if event["kind"]!=kind: raise ValueError("v2 transaction role conflict")
+    return event
+
+def export(master,key,pins,offered,target_snapshot,repo,*,confirmation,now=None):
+    """Debit only the current source. No export proof is returned before COMMIT."""
+    confirm(confirmation);o=cap.read_offer(offered,pins)
+    def run(store,scope):
+        owner_scope(store,scope,key)
+        old=existing(store.db,o["id"],"export")
+        if old is not None:
+            if old["capsule"]["body"]["offer"]!=offered: raise ValueError("v2 export replay conflict")
+            return old["capsule"]
+        current=store.load()
+        after,capsule=cap.debit(current,target_snapshot,offered,key,pins,scope["worldId"],repo,now)
+        event={"id":o["id"],"kind":"export","subject":o["subject"],"capsule":capsule,"receipt":None}
+        store.save(after,now=now,expected_head=current["snapshotId"],_v2_event=event)
+        return capsule
+    return fence.with_stopped_active(master,run)
+
+def import_resident(master,key,pins,capsule,repo,*,confirmation,now=None):
+    """Credit to the latest target head, or leave the capsule in transit."""
+    confirm(confirmation);body,o=cap.read_capsule(capsule,pins)
+    def run(store,scope):
+        owner_scope(store,scope,key)
+        old=existing(store.db,o["id"],"import")
+        if old is not None:
+            if old["capsule"]!=capsule: raise ValueError("v2 import replay conflict")
+            return old["receipt"]
+        if store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(o["subject"],)).fetchone():
+            raise ValueError("v2 archived subject conflict")
+        current=store.load()
+        after=cap.credit(current,capsule,key,pins,scope["worldId"],repo,now)
+        receipt=cap.signed("imported",{"version":2,"id":o["id"],"capsuleDigest":cap.hash_value(capsule),"targetScope":o["targetScope"]},key)
+        event={"id":o["id"],"kind":"import","subject":o["subject"],"capsule":capsule,"receipt":receipt}
+        store.save(after,now=now,expected_head=current["snapshotId"],_v2_event=event)
+        return receipt
+    return fence.with_stopped_active(master,run)
