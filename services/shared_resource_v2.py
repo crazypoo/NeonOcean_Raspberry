@@ -20,6 +20,10 @@ AUTO_LOW=25.0
 AUTO_RESERVE=50.0
 AUTO_BATCH=4.0
 AUTO_MIN=1.0
+AUTO_ORGANIC_COUNT=4
+AUTO_ORGANIC_MASS=4.0
+AUTO_MINERAL_STEP=1.0
+AUTO_MINERAL_MIN=.001
 
 
 def owner(key):
@@ -69,7 +73,7 @@ def payload(kind,rows,source_index):
 def read_offer(proof,pins):
     b=proof["body"]
     fields={"version","id","kind","source","target","sourceScope","targetScope","sourceIndex","rows","mass","descriptor","targetActivation","issuedAt","expiresAt"}
-    if not isinstance(b,dict) or set(b) not in (fields,fields|{"autoStock"}) or type(b["version"]) is not int or b["version"]!=2:
+    if not isinstance(b,dict) or set(b) not in (fields,fields|{"autoStock"},fields|{"autoBoundary"}) or type(b["version"]) is not int or b["version"]!=2:
         raise ValueError("resource v2 offer fields")
     if not all(wire.hex64(b[k]) for k in ("id","source","target","sourceScope","targetScope")) or b["source"]==b["target"]:
         raise ValueError("resource v2 offer identity")
@@ -77,6 +81,13 @@ def read_offer(proof,pins):
     if "autoStock" in b and (b["autoStock"] is not True or b["kind"]!="stock" or mass>AUTO_BATCH
             or any(r["amount"]<AUTO_MIN for r in rows)):
         raise ValueError("resource automatic stock budget")
+    if "autoBoundary" in b:
+        if b["autoBoundary"] is not True or b["kind"] not in ("organic","mineral"):
+            raise ValueError("resource automatic boundary policy")
+        if b["kind"]=="organic" and (len(rows)>AUTO_ORGANIC_COUNT or mass>AUTO_ORGANIC_MASS):
+            raise ValueError("resource automatic organic budget")
+        if b["kind"]=="mineral" and (mass<AUTO_MINERAL_MIN or math.fsum(r["amount"] for r in rows)>100*min(flux.MAX_FRACTION,4.5*AUTO_MINERAL_STEP/flux.CELL_STEP)+1e-10):
+            raise ValueError("resource automatic mineral budget")
     if rows!=b["rows"] or type(b["mass"]) not in (float,int) or mass!=b["mass"]:
         raise ValueError("resource v2 offer payload")
     from .shared_session import descriptor
@@ -88,7 +99,41 @@ def read_offer(proof,pins):
     return cap.verify(DOMAIN+"offer",proof,b["target"],pins)
 
 
+def is_automatic(body):
+    return body.get("autoStock") is True or body.get("autoBoundary") is True
+
+
+def boundary_fraction(data,source_index):
+    """Quiet-water reference direction from persisted regional clock.
+
+    Storms are deferred: their intensity and scene modifiers are not fully
+    represented by this projection. One reference step, not elapsed wall
+    time or a claim of native current parity.
+    """
+    organic.require_boundary(data)
+    region=data["regionalEnvironment"]
+    if region.get("event")=="storm": return 0.0
+    clock=stock.number(region["clock"])
+    season=flux.number(region["seasonal"],-1,1)
+    flow=math.cos((clock%86400)/86400*math.tau)*(2.5+abs(season)*2.0)
+    if (source_index==0 and flow<=0) or (source_index==1 and flow>=0): return 0.0
+    return min(flux.MAX_FRACTION,abs(flow)*AUTO_MINERAL_STEP/flux.CELL_STEP)
+
+
 def check_auto_policy(data,b,direction):
+    if b.get("autoBoundary"):
+        organic.require_boundary(data)
+        if direction=="debit":
+            fraction=boundary_fraction(data,b["sourceIndex"])
+            if fraction<=0: raise ValueError("resource automatic boundary current changed")
+            if b["kind"]=="mineral":
+                geometry,grid=flux.cells({"data":data})
+                cell=flux.COLUMNS-1 if b["sourceIndex"]==0 else 0
+                if len(geometry)!=len(b["rows"]) or any(
+                    (row["id"],row["minDepth"],row["maxDepth"])!=band or row["amount"]>values[cell]*fraction+1e-10
+                    for row,band,values in zip(b["rows"],geometry,grid)):
+                    raise ValueError("resource automatic mineral current budget")
+        return
     if not b.get("autoStock"): return
     balances=data["balance"]["stocks"];amounts={}
     for row in b["rows"]: amounts[row["stock"]]=amounts.get(row["stock"],0)+row["amount"]
@@ -112,8 +157,8 @@ def candidate(data,b,direction):
     return result["data"]
 
 
-def offer(snapshot,repo,key,pins,*,source,source_scope,target_scope,activation,id,kind,rows,source_index,now=None,auto_stock=False):
-    if type(auto_stock) is not bool: raise ValueError("resource automatic policy")
+def offer(snapshot,repo,key,pins,*,source,source_scope,target_scope,activation,id,kind,rows,source_index,now=None,auto_stock=False,auto_boundary=False):
+    if type(auto_stock) is not bool or type(auto_boundary) is not bool or (auto_stock and auto_boundary): raise ValueError("resource automatic policy")
     stamp=time.time() if now is None else now
     _,desc=runtime.project(snapshot,repo,stamp)
     normalized,mass=payload(kind,rows,source_index)
@@ -122,6 +167,7 @@ def offer(snapshot,repo,key,pins,*,source,source_scope,target_scope,activation,i
        "sourceIndex":source_index,"rows":normalized,"mass":mass,"descriptor":desc,
        "issuedAt":stamp,"expiresAt":stamp+OFFER_SECONDS}
     if auto_stock: b["autoStock"]=True
+    if auto_boundary: b["autoBoundary"]=True
     result=cap.signed(DOMAIN+"offer",b,key)
     read_offer(result,pins)
     check_auto_policy(snapshot["data"],b,"admission")
