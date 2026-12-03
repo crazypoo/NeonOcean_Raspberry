@@ -209,16 +209,34 @@ def control_master(root):
         raise ValueError("v2 frame control scope")
     return master
 
-def policy_allowed(config,env=os.environ):
+def allowed_certificates(config,env=os.environ):
+    """Return exactly the configured certificates still authorized locally."""
     from .shared_auto import read_policy
-    path=env.get("NEONOCEAN_SHARED_POLICY")
-    if not path: return not env.get("NEONOCEAN_RELEASE_ROOT")
     try:
-        cfg=read_config(config)
+        cfg=read_config(config);configured=set(certificates(cfg))
+        path=env.get("NEONOCEAN_SHARED_POLICY")
+        if not path: return configured if not env.get("NEONOCEAN_RELEASE_ROOT") else set()
         policy,_,_=read_policy(Path(path))
-        return policy["enabled"] and set(certificates(cfg))<=set(policy["certificates"])
+        return configured & set(policy["certificates"]) if policy["enabled"] else set()
     except (ValueError,OSError,KeyError,TypeError,RecursionError):
-        return False
+        return set()
+
+
+def policy_allowed(config,env=os.environ,*,peer=None):
+    approved=allowed_certificates(config,env)
+    if not approved: return False
+    if peer is None: return True
+    try: return peer in tls.Trust(sorted(approved)).pins
+    except (ValueError,OSError,TypeError,KeyError): return False
+
+
+def remote_peer(key,pins):
+    from .shared_contract import identity
+    owner=identity(keys.public_key(key))
+    peers=set(pins)-{owner}
+    if len(peers)!=1: raise ValueError("v2 frame bilateral peer")
+    return next(iter(peers))
+
 
 def control_context(root):
     from . import shared_control
@@ -274,10 +292,10 @@ def managed_export_allowed(runtime,event,scope,revision,pins):
 def plan(root,runtime,config,base,repo,now=None):
     key,pins=context(root,runtime,config)
     scope,control=control_context(root)
-    if control["paused"] or not policy_allowed(config):
-        raise ValueError("v2 sharing paused or policy denied")
     request=read_private(runtime/"v2-frame-request.json",REQUEST_LIMIT)
     pins=bilateral_pins(request,key,pins)
+    if control["paused"] or not policy_allowed(config,peer=remote_peer(key,pins)):
+        raise ValueError("v2 sharing paused or peer policy denied")
     stamp=time.time() if now is None else now
     store=WorldStore(root,readonly=True)
     try:
@@ -338,7 +356,7 @@ def commit(root,runtime,config,base,repo):
             except (ValueError,OSError):
                 return reject_before_commit(runtime,base,"world activation changed","precommit_paused")
             with shared_control.transaction_admission(master,os.environ.get("NEONOCEAN_SHARED_POLICY")) as admitted:
-                if not admitted or not policy_allowed(config):
+                if not admitted or not policy_allowed(config,peer=remote_peer(key,pins)):
                     return reject_before_commit(runtime,base,"sharing paused, policy denied or control busy","precommit_paused")
                 try: scope,control=control_context(root)
                 except (ValueError,OSError):
