@@ -165,6 +165,13 @@ class SharedResourceV2Tests(unittest.TestCase):
                     listener=Listener(endpoint,"127.0.0.1",0);listeners.append(listener)
                     thread=threading.Thread(target=listener.serve,daemon=True);threads.append(thread);thread.start()
                 source,target=listeners
+                from deployment.shared_v2_delivery import resolve_resource_offer
+                cache=self.root/"resource-cache"/"offer.json"
+                config={"resourceDiscoverPath":str(cache),"peerAddress":"127.0.0.1","peerPort":target.port}
+                fc={"identityRoot":str(self.root/"a"),"peerCertificate":tls.certificate(self.root/"b")[3].read_text()}
+                self.assertEqual(resolve_resource_offer(config,a.network,fc,lambda:True),offered)
+                with patch.object(link,"discover",side_effect=AssertionError("retained offer must be reused")):
+                    self.assertEqual(resolve_resource_offer(config,a.network,fc,lambda:True),offered)
                 before=self.read(self.src)
                 self.assertTrue(link.tick(a,"127.0.0.1",target.port,runtimes[0]))
                 self.assertEqual(self.read(self.src),before)
