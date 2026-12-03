@@ -222,13 +222,29 @@ class WorldStore:
             self.db.execute("PRAGMA user_version="+str(version))
     def close(self):
         self.db.close()
-    def save(self,data,now=None,archive_source=None,initial=False,recovery=None,expected_head=None,_shared_replay=False):
+    def save(self,data,now=None,archive_source=None,initial=False,recovery=None,expected_head=None,_shared_replay=False,_v2_event=None,_v2_replay=False):
         now=time.time() if now is None else now
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             candidate=None
             delta_audit=os.getenv("NEONOCEAN_BACKGROUND_DELTA_AUDIT")=="1"
-            if _shared_replay:
+            from . import shared_v2_store as v2
+            v2_body=None;v2_candidate=None
+            if v2.present(self.root):
+                if _shared_replay: raise ValueError("v2 cannot replay v1")
+                released=None
+                if _v2_replay:
+                    v2_body,v2_candidate=v2.guard(self.root,self.db,replay=True)
+                    if v2_candidate is None or data!=v2_candidate["data"] or now!=v2_candidate["now"] or expected_head!=v2_candidate["previous"]["head"] or _v2_event!=v2_candidate["event"]:
+                        raise ValueError("v2 exact pending save required")
+                    delta_audit=v2_candidate["deltaAudit"]
+                else: v2_body=v2.guard(self.root,self.db)
+                if expected_head is None or initial or recovery is not None or archive_source is not None or self.load()["recovered"]:
+                    raise ValueError("v2 requires current fenced save")
+                v2.validate_save(self.db,data,_v2_event)
+            elif _v2_event is not None or _v2_replay:
+                raise ValueError("v2 enrollment required")
+            elif _shared_replay:
                 from .shared_independent_release import guard
                 released,candidate=guard(self.root,self.db,replay=True)
                 if candidate is None or data!=candidate["data"] or now!=candidate["now"] or expected_head!=candidate["previous"]:
@@ -283,8 +299,9 @@ class WorldStore:
                     archive_source=(self.db,previous["data"].get("archiveEpoch"),previous["snapshotId"])
             row=self.db.execute("SELECT value FROM metadata WHERE key='archive_epoch'").fetchone()
             epoch=uuid.uuid4().hex if archive_source is not None or not row else row[0]
-            if candidate is not None and not row and "archiveCandidates" in data:
-                epoch=candidate["data"]["archiveEpoch"]
+            replay_candidate=candidate if candidate is not None else v2_candidate
+            if replay_candidate is not None and not row and "archiveCandidates" in data:
+                epoch=replay_candidate["data"]["archiveEpoch"]
             if "archiveCandidates" in data or archive_source is not None:
                 data["archiveEpoch"]=epoch
                 self.db.execute("INSERT OR REPLACE INTO metadata VALUES('archive_epoch',?)",(epoch,))
@@ -326,6 +343,9 @@ class WorldStore:
             if recovery is not None:
                 self.db.execute("INSERT OR REPLACE INTO metadata VALUES('recovery_floor',?)",(str(sid),))
                 self.db.execute("INSERT OR REPLACE INTO metadata VALUES('renderer_recovery',?)",(json.dumps({"from":recovery[1],"head":recovery[0],"promoted":sid},sort_keys=True),))
+            if v2_body is not None:
+                v2.append(self.db,_v2_event,sid,data,now)
+                v2.advance(self.root,self.db,expected_head,sid,digest,raw,now,delta_audit,_v2_event,v2_candidate)
             if released is not None:
                 from .shared_independent_release import advance_checkpoint
                 if candidate is not None:
