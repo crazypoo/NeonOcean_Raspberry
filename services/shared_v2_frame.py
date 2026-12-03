@@ -79,6 +79,11 @@ def prepare(store,request,key,pins,repo,base,now):
         raise ValueError("v2 frame head changed")
     if not isinstance(request,dict): raise ValueError("v2 frame request")
     kind=request.get("kind")
+    if kind=="cancel_expired" and set(request)=={"kind","offer"}:
+        offered=request["offer"];o=cap.read_offer(offered,pins)
+        if now<o["expiresAt"]: raise ValueError("v2 offer not expired")
+        proof=v2.prepare_cancel(store,enrollment,key,pins,offered)
+        return None,{"id":o["id"],"kind":"cancel_expired","proof":proof}
     if kind=="export" and set(request)=={"kind","offer","targetSnapshot"}:
         offered=request["offer"];o=cap.read_offer(offered,pins)
         old=v2.existing(store.db,o["id"],"export")
@@ -207,7 +212,7 @@ def commit(root,runtime,config,base,repo):
     try:
         data,event=prepare(store,request,key,pins,repo,base,value["stamp"])
         if data!=value["data"] or event!=value["event"]: raise ValueError("v2 frame candidate changed")
-        if data is not None:
+        if data is not None or event["kind"]=="cancel_expired":
             # Recheck deadline at actual debit, not only candidate preparation.
             if event["kind"]=="export" and time.time()>=event["capsule"]["body"]["offer"]["body"]["expiresAt"]:
                 return reject_before_commit(runtime,base,"v2 frame offer expired before commit")
@@ -227,7 +232,14 @@ def commit(root,runtime,config,base,repo):
                     return reject_before_commit(runtime,base,"peer lease expired","precommit_paused")
                 if event["kind"]=="export" and time.time()>=event["capsule"]["body"]["offer"]["body"]["expiresAt"]:
                     return reject_before_commit(runtime,base,"v2 frame offer expired before commit")
-                sid=store.save(data,expected_head=base,_v2_event=event)
+                if event["kind"]=="cancel_expired":
+                    if time.time()<request["offer"]["body"]["expiresAt"]:
+                        return reject_before_commit(runtime,base,"v2 expiry clock changed")
+                    enrollment=v2.guard(store.root,store.db)
+                    v2.persist_cancel(store,enrollment,key,pins,request["offer"],event["proof"])
+                    sid=base
+                else:
+                    sid=store.save(data,expected_head=base,_v2_event=event)
         else: sid=base
         result={"version":2,"ok":True,"base":base,"snapshotId":sid,"id":event["id"],"changed":data is not None}
         atomic_private(runtime/"v2-frame-result.json",tx.canonical(result))
