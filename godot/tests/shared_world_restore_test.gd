@@ -13,7 +13,7 @@ func save_json(path:String,body:Dictionary) -> bool:
 	file.close()
 	return true
 
-func generate(root:String) -> bool:
+func generate(root:String,organic:bool=false) -> bool:
 	for i in range(2):
 		var sim=Sim.new()
 		if not sim.setup(731+i,false):
@@ -32,6 +32,9 @@ func generate(root:String) -> bool:
 				push_error("shared restore fixture migrant")
 				return false
 			sim.ecology.balance.feed(migrant,1.0,true,sim.ecology)
+		if organic and i==0:
+			sim.ecology.add_waste(Vector2(1250,250),3.0,"feces")
+			sim.ecology.add_waste(Vector2(1240,350),4.0,"detritus")
 		var data:Dictionary=Snapshot.capture(sim,scenes)
 		if data.is_empty() or not data.balance.sixPoolGate.passed or data.balance.boundaryMode!="open":
 			push_error("shared restore fixture opening ledger")
@@ -192,7 +195,7 @@ func partition_session(root:String,name:String) -> bool:
 func _initialize() -> void:
 	var root:=OS.get_environment("NEONOCEAN_SHARED_RESTORE_DIR")
 	var phase:=OS.get_environment("NEONOCEAN_SHARED_RESTORE_PHASE")
-	if root.is_empty() or not DirAccess.dir_exists_absolute(root) or phase not in ["generate","restore","mineral_restore","resume","resume_source","resume_target","frame_source","frame_target","partition_source","partition_target"]:
+	if root.is_empty() or not DirAccess.dir_exists_absolute(root) or phase not in ["generate","generate_organic","restore","mineral_restore","resume","resume_source","resume_target","frame_source","frame_target","partition_source","partition_target"]:
 		push_error("shared disposable fixture parameters")
 		quit(1)
 		return
@@ -201,6 +204,8 @@ func _initialize() -> void:
 		ok=partition_session(root,"source" if phase=="partition_source" else "target")
 	elif phase=="frame_source" or phase=="frame_target":
 		ok=frame_transaction(root,"source" if phase=="frame_source" else "target")
+	elif phase=="generate_organic":
+		ok=generate(root,true)
 	elif phase=="mineral_restore":
 		ok=restore_pair(root,true)
 	else:

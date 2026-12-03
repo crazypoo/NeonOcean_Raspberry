@@ -221,3 +221,43 @@ class MineralEscrowTests(unittest.TestCase):
         for d in (x,y): require_inventory(d)
         self.assertAlmostEqual(x["balance"]["sixPoolGate"]["current"]+y["balance"]["sixPoolGate"]["current"],
             sum(s["data"]["balance"]["sixPoolGate"]["current"] for s in self.before))
+
+
+    def test_detritus_batch_is_atomic_and_order_independent(self):
+        from services import shared_detritus_plan as organic
+        store=WorldStore(self.worlds[0])
+        try:
+            d=store.load()["data"]
+            d["ecology"]["detritus"]=[{"kind":"feces","amount":3,"pos":{"$vec2":[1250,250]}},
+                {"kind":"detritus","amount":4,"pos":{"$vec2":[1240,350]}},
+                {"kind":"detritus","amount":2,"pos":{"$vec2":[600,350]}}]
+            b=d["balance"]
+            b["resourceLedger"]["detritusOpening"]+=9
+            b["materialLedger"]["totalOpening"]+=9
+            b["sixPoolGate"]["opening"]+=9
+            b["sixPoolGate"]["current"]+=9
+            store.save(d,now=1000)
+        finally: store.close()
+        self.before=[self.read(i) for i in range(2)]
+        def stage(i,indices):
+            return escrow.stage_detritus_batch(self.worlds[i],*self.before,REPO,indices,self.keys[i],self.pins,
+                source_index=0,owners=self.owners,epochs=self.epochs,request=self.request,
+                confirm=offline.CONFIRM,now=1001)
+        for invalid in ([0,0],[0,2],[0,3],[],[True]):
+            with self.assertRaises(ValueError): stage(0,invalid)
+        self.assertEqual([self.read(i) for i in range(2)],self.before)
+        fence.require_startable(self.worlds[0])
+        a=stage(0,[1,0]);b=stage(1,[0,1])
+        self.assertEqual(a["body"],b["body"])
+        self.assertEqual(a["body"]["mass"],7)
+        self.assertEqual([p["kind"] for p in a["body"]["particles"]],["feces","detritus"])
+        debit=self.apply(0,b["prepared"])
+        self.assertEqual(len(self.read(0)["data"]["ecology"]["detritus"]),1)
+        credit=self.apply(1,debit["receipt"])
+        self.assertEqual(credit,self.apply(1,debit["receipt"]))
+        ack=self.settle(0,credit["receipt"])
+        self.assertTrue(self.settle(1,ack["settlement"])["settled"])
+        x,y=[self.read(i)["data"] for i in range(2)]
+        self.assertEqual(x["balance"]["resourceLedger"]["detritusExported"],7)
+        self.assertEqual([r["amount"] for r in y["ecology"]["detritus"]],[3,4])
+        for data in (x,y): require_inventory(data)

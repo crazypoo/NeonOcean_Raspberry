@@ -209,7 +209,10 @@ class SharedEngineRestoreTests(unittest.TestCase):
     def test_actual_stock_escrow_engine_restore(self):
         self.resource_escrow_engine_restore(True)
 
-    def resource_escrow_engine_restore(self,stock_transfer):
+    def test_actual_detritus_escrow_engine_restore(self):
+        self.resource_escrow_engine_restore(False,organic=True)
+
+    def resource_escrow_engine_restore(self,stock_transfer,organic=False):
         """Commit real engine-generated inventory; recapture under the selected backend.
 
         Keep the production world sealed. This test restores only detached
@@ -232,7 +235,7 @@ class SharedEngineRestoreTests(unittest.TestCase):
                 self.assertNotIn("SCRIPT ERROR",result.stdout)
                 self.assertNotIn("ERROR:",result.stdout)
                 self.assertIn("SHARED actual engine migration "+phase+": PASS",result.stdout)
-            godot("generate")
+            godot("generate_organic" if organic else "generate")
             before=[json.loads((root/f"before-{i}.json").read_text()) for i in range(2)]
             worlds=[root/"source",root/"target"]
             identities=[keys.device(root/f"mineral-identity-{i}") for i in range(2)]
@@ -251,7 +254,15 @@ class SharedEngineRestoreTests(unittest.TestCase):
             opening=[read(i) for i in range(2)]
             epochs=[fence.maintenance_epoch(Worlds(w).context(),o) for w,o in zip(worlds,owners)]
             request="c"*64
-            if stock_transfer:
+            if organic:
+                indices=[i for i,row in enumerate(opening[0]["data"]["ecology"]["detritus"])
+                         if row["kind"] in ("feces","detritus") and row["pos"]["$vec2"][0]>=1165]
+                self.assertEqual(len(indices),2)
+                stages=[mineral.stage_detritus_batch(w,*opening,REPO,indices,identities[i][0],pins,source_index=0,
+                            owners=owners,epochs=epochs,request=request,confirm=apply.CONFIRM,now=1001)
+                        for i,w in enumerate(worlds)]
+                self.assertAlmostEqual(stages[0]["body"]["mass"],7)
+            elif stock_transfer:
                 rows=[]
                 for n,k in enumerate(("phyto","zoo","krill"),1):
                     available=min(opening[0]["data"]["balance"]["stocks"][k],
@@ -298,6 +309,13 @@ class SharedEngineRestoreTests(unittest.TestCase):
                                            expected["balance"]["materialLedger"][key],places=6)
                 for k,value in expected["balance"]["stocks"].items():
                     self.assertAlmostEqual(actual["balance"]["stocks"][k],value,places=7)
+                if organic:
+                    self.assertEqual(actual["ecology"]["detritus"],expected["ecology"]["detritus"])
+                    for key in ("detritusAdded","detritusScavenged","detritusMineralized","detritusOverflow","detritusExported"):
+                        self.assertAlmostEqual(actual["balance"]["resourceLedger"].get(key,0),
+                                               expected["balance"]["resourceLedger"].get(key,0),places=6)
+                    self.assertAlmostEqual(next_tick["balance"]["resourceLedger"].get("detritusExported",0),
+                                           expected["balance"]["resourceLedger"].get("detritusExported",0),places=6)
                 for k in ("stockAdded","stockRemoved"):
                     self.assertAlmostEqual(actual["balance"]["resourceLedger"][k],expected["balance"]["resourceLedger"][k],places=6)
                 for k in ("stockImported","importWindow","importUsed"):
