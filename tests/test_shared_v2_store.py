@@ -1396,3 +1396,49 @@ class SharedV2StoreTests(unittest.TestCase):
         v2.refund_resident(self.src,self.ak,self.pins,capsule,proof,REPO,confirmation=self.confirm,now=1003)
         self.assertEqual(summarize(self.src,Worlds(self.src).context(),self.pins),
             {"available":True,"pendingExports":0,"verifiedDeliveries":0,"refundedExports":1,"unverifiedReceipts":0})
+
+    def test_paused_source_keeps_committed_capsule_and_requires_new_worker_revision(self):
+        import ipaddress
+        import threading
+        from services import shared_control, shared_v2_link as link, shared_tls as tls
+        from services.shared_leave_status import summarize
+        offered=self.offer();capsule=self.export(offered)
+        certs=[tls.certificate(self.root/x)[3].read_text() for x in ("a","b")]
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        target=link.Endpoint(self.dst,self.root/"b",tls.Trust([certs[0]]),offered,net,REPO,confirmation=self.confirm)
+        scope=Worlds(self.src).context()
+        env={"NEONOCEAN_SHARED_OBSERVATION":"1","NEONOCEAN_WORLD_MASTER":str(self.src),"NEONOCEAN_SHARED_POLICY":"test"}
+        def change(paused,revision):
+            return shared_control.command(self.src,{"op":"shared_control_v1",**scope,"paused":paused,"revision":revision},scope,"owner",env)
+        def source():
+            endpoint=link.Endpoint(self.src,self.root/"a",tls.Trust([certs[1]]),offered,net,REPO,confirmation=self.confirm)
+            opening=shared_control.read(self.src)
+            endpoint.policy_guard=lambda:shared_control.revision_allowed(self.src,opening)
+            return endpoint
+        old=source()
+        before=[self.read(self.src),self.read(self.dst)]
+        def pull(endpoint,expect):
+            with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+                listener=link.Listener(endpoint,"127.0.0.1",0)
+                thread=threading.Thread(target=listener.serve,daemon=True);thread.start()
+                try:
+                    if expect:
+                        return target.pull("127.0.0.1",listener.port)
+                    with self.assertRaises((OSError,EOFError,ValueError)):
+                        target.pull("127.0.0.1",listener.port)
+                finally: listener.close();thread.join(7)
+        change(True,0)
+        pull(old,False)
+        self.assertEqual(summarize(self.src,scope,self.pins)["pendingExports"],1)
+        self.assertEqual([self.read(self.src),self.read(self.dst)],before)
+        change(False,1)
+        pull(old,False)
+        fresh=source()
+        self.assertEqual(pull(fresh,True),capsule)
+        receipt=self.arrival(capsule)
+        self.assertEqual(fresh.state(ack=receipt)["phase"],"delivered")
+        after=[self.read(self.src),self.read(self.dst)]
+        self.assertEqual(self.arrival(capsule,1004),receipt)
+        self.assertEqual([self.read(self.src),self.read(self.dst)],after)
+        self.assertEqual(summarize(self.src,scope,self.pins)["pendingExports"],0)
+        self.assertEqual(after[1]["data"]["world"]["creatures"][0]["uuid"],UID)
