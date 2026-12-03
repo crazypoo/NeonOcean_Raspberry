@@ -140,6 +140,16 @@ def require_floor(store,head):
     if type(head) is not int or head<=0 or row!=(str(head),):
         raise ValueError("official migration floor mismatch")
 
+def released_terminal(store,value,role,row):
+    """Read retained terminal result even after independent saves advance."""
+    from . import shared_independent_release as release
+    if not release.present(store.root): return None
+    body=release.guard(store.root,store.db)
+    if (body["intent"]!=value or body["role"]!=role or body["phase"]!=row[4]
+            or body["localReceipt"]!=row[5]):
+        raise ValueError("official released terminal evidence conflict")
+    return body
+
 def apply(master,id,key,pins,peer_receipt,*,confirm):
     require_confirmation(confirm)
     def run(store,scope):
@@ -154,6 +164,8 @@ def apply(master,id,key,pins,peer_receipt,*,confirm):
                 if row[7]!=peer_receipt: raise ValueError("official peer receipt conflict")
                 authority.decision(master,value,key,row[3],pins,phase,peer_receipt,create=False)
                 require_floor(store,row[6])
+                if released_terminal(store,value,role,row) is not None:
+                    return {"phase":phase,"receipt":row[5],"head":row[6],"quarantined":True}
                 if not current or current["recovered"] or current["snapshotId"]!=row[6] or current["headSnapshotId"]!=row[6] or planner.hash_snapshot(current["data"])!=m[role+"After"]:
                     raise ValueError("official applied head mismatch")
                 return {"phase":phase,"receipt":row[5],"head":row[6],"quarantined":True}
@@ -208,13 +220,14 @@ def inspect(master,id,key,pins,*,confirm):
             verify(value,phase,row[5],pins)
             verify(value,"prepared" if role=="source" else "exported",row[7],pins)
         else: raise ValueError("official phase conflict")
-        if not current or current["recovered"] or current["snapshotId"]!=expected or current["headSnapshotId"]!=expected or planner.hash_snapshot(current["data"])!=digest:
+        released=released_terminal(store,value,role,row) if phase!="staged" else None
+        if released is None and (not current or current["recovered"] or current["snapshotId"]!=expected or current["headSnapshotId"]!=expected or planner.hash_snapshot(current["data"])!=digest):
             raise ValueError("official audit head mismatch")
         retained=authority.pending(master,value,key,row[3],pins)
         if phase!="staged" and retained!=phase:
             raise ValueError("shared migration authority missing or conflicting")
         return {"id":id,"role":role,"phase":phase,"head":expected,"prepared":row[8],
-                "receipt":row[5],"peerReceipt":row[7],"quarantined":True,"retainedDecision":retained}
+                "receipt":row[5],"peerReceipt":row[7],"quarantined":released is None,"retainedDecision":retained}
     return fence.with_stopped_active(master,run)
 
 
@@ -279,6 +292,12 @@ def abort(master,id,key,pins,*,confirm,source_abort=None):
                 raise ValueError("official abort after ownership transfer forbidden")
             current=store.load()
             head=value[role+"Revision"]
+            if row[4]==phase and released_terminal(store,value,role,row) is not None:
+                verify(value,phase,row[5],pins)
+                if row[7]!=source_abort: raise ValueError("official abort proof conflict")
+                authority.decision(master,value,key,row[3],pins,phase,source_abort,create=False)
+                return {"phase":phase,"receipt":row[5],"head":head,"quarantined":True,
+                        "resumeAllowed":False,"ecologyWrites":False}
             if (not current or current["recovered"] or current["snapshotId"]!=head
                     or current["headSnapshotId"]!=head or planner.hash_snapshot(current["data"])!=m[role+"Before"]):
                 raise ValueError("official abort head mismatch")
