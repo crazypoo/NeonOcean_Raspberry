@@ -261,3 +261,59 @@ class SharedEngineRestoreTests(unittest.TestCase):
                 self.assertIsNotNone(fence.require_startable(path,independent_release=True))
             self.assertNotIn(uid,ids(read(source)["data"]))
             self.assertIn(uid,ids(read(target)["data"]))
+
+
+    def test_actual_v2_frame_boundary_no_engine_restart(self):
+        from services import shared_v2_store as v2, shared_tls as tls
+        from services.shared_independent_release import atomic_private
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            def godot(phase,env=None):
+                result=subprocess.run([os.environ["GODOT_BIN"],"--headless","--path",str(REPO/"godot"),
+                    "--script","res://tests/shared_world_restore_test.gd"],env={**os.environ,
+                    "NEONOCEAN_NATIVE":"0","NEONOCEAN_SHARED_RESTORE_DIR":tmp,
+                    "NEONOCEAN_SHARED_RESTORE_PHASE":phase,**(env or {})},
+                    stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=120)
+                self.assertEqual(result.returncode,0,result.stdout)
+                self.assertNotIn("SCRIPT ERROR",result.stdout)
+                self.assertNotIn("ERROR:",result.stdout)
+            godot("generate")
+            paths=[root/"source",root/"target"]
+            identities=[keys.device(root/"identity-a"),keys.device(root/"identity-b")]
+            ak,a,ap=identities[0];bk,b,bp=identities[1]
+            pins={a:ap,b:bp}
+            before=[json.loads((root/f"before-{i}.json").read_text()) for i in range(2)]
+            for path,(key,_,_),data in zip(paths,identities,before):
+                store=WorldStore(path)
+                try: store.save(data)
+                finally: store.close()
+                v2.enroll(path,key,confirmation=v2.CONFIRM)
+            uid=next(c["uuid"] for c in before[0]["world"]["creatures"] if c["spec"]["id"]=="humpback_whale")
+            def read(path):
+                store=WorldStore(path,readonly=True)
+                try: return store.load()
+                finally: store.close()
+            def frame(index,request):
+                path=paths[index];runtime=root/f"runtime-{index}";runtime.mkdir(mode=0o700)
+                config=root/f"config-{index}.json"
+                identity=root/("identity-a" if index==0 else "identity-b")
+                peer=root/("identity-b" if index==0 else "identity-a")
+                atomic_private(config,tx.canonical({"version":2,"confirmation":v2.CONFIRM,
+                    "identityRoot":str(identity),"peerCertificate":tls.certificate(peer)[3].read_text(),"worldRoot":str(path)}))
+                atomic_private(runtime/"v2-frame-request.json",tx.canonical(request))
+                godot("frame_source" if index==0 else "frame_target",{"NEONOCEAN_SHARED_V2_FRAME":"1","NEONOCEAN_SHARED_V2_FRAME_CONFIG":str(config),"NEONOCEAN_RUNTIME_DIR":str(runtime)})
+                receipt=json.loads((runtime/"v2-frame-result.json").read_text())
+                self.assertTrue(receipt["ok"])
+                self.assertTrue(receipt["changed"])
+                self.assertGreater(read(path)["snapshotId"],receipt["snapshotId"])
+            original=read(paths[1])
+            offer=v2.offer(paths[1],bk,a,uid,"6"*64,REPO,confirmation=v2.CONFIRM)
+            frame(0,{"kind":"export","offer":offer,"targetSnapshot":original})
+            store=WorldStore(paths[0],readonly=True)
+            try: capsule=v2.existing(store.db,"6"*64,"export")["capsule"]
+            finally: store.close()
+            frame(1,{"kind":"import","capsule":capsule})
+            final=[read(p) for p in paths]
+            for x in final: require_inventory(x["data"])
+            self.assertNotIn(uid,{c["uuid"] for c in final[0]["data"]["world"]["creatures"]})
+            self.assertIn(uid,{c["uuid"] for c in final[1]["data"]["world"]["creatures"]})
