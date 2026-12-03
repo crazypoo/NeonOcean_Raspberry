@@ -22,13 +22,17 @@ from services import shared_control
 def config(path):
     cfg=settlement.private_read(path)
     required={"version","network","address","port","peerAddress","peerPort"}
-    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath","selectSourceSnapshotPath","selectedBundlePath","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers","entrySide","pursuitOnly"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
+    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"resourceOffer","offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath","selectSourceSnapshotPath","selectedBundlePath","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers","entrySide","pursuitOnly"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
         raise ValueError("v2 delivery config")
     net=ipaddress.IPv4Network(cfg["network"],strict=True)
     for k in ("address","peerAddress"): link.peer.private_endpoint(cfg[k],net)
     for k in ("port","peerPort"):
         if type(cfg[k]) is not int or not 1<=cfg[k]<=65535: raise ValueError("v2 delivery port")
     if (cfg["address"],cfg["port"])==(cfg["peerAddress"],cfg["peerPort"]): raise ValueError("v2 self endpoint")
+    if "resourceOffer" in cfg:
+        if set(cfg)!=required|{"resourceOffer"} or not isinstance(cfg["resourceOffer"],dict):
+            raise ValueError("resource delivery configuration must be exclusive")
+        return cfg,net
     if "targetSnapshotPath" in cfg and (not isinstance(cfg["targetSnapshotPath"],str) or not Path(cfg["targetSnapshotPath"]).is_absolute()):
         raise ValueError("v2 local target snapshot path")
     for flag in ("publishTargetSnapshot","fetchTargetSnapshot","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers","pursuitOnly"):
@@ -288,6 +292,27 @@ def delivery_step(endpoint,cfg,net,fc,runtime,worlds):
         lease.unlink(missing_ok=True)
         return False
 
+def run_resource(endpoint,cfg,runtime):
+    """Use the same supervisor-owned process and single frame mailbox."""
+    from services import shared_resource_link
+    stop=threading.Event()
+    signal.signal(signal.SIGTERM,lambda *_:stop.set())
+    signal.signal(signal.SIGINT,lambda *_:stop.set())
+    server=link.Listener(endpoint,cfg["address"],cfg["port"],peer_address=cfg["peerAddress"])
+    worker=threading.Thread(target=server.serve,daemon=True)
+    worker.start()
+    try:
+        while not stop.is_set() and worker.is_alive() and endpoint.policy_guard():
+            try:
+                shared_resource_link.tick(endpoint,cfg["peerAddress"],cfg["peerPort"],runtime)
+            except (OSError,EOFError,ValueError,sqlite3.Error,TypeError,KeyError,AttributeError):
+                (runtime/frame.EXPORT_LEASE).unlink(missing_ok=True)
+            stop.wait(2)
+    finally:
+        (runtime/frame.EXPORT_LEASE).unlink(missing_ok=True)
+        server.close();worker.join(7)
+
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--master",type=Path,required=True)
@@ -309,6 +334,15 @@ def main():
         return (shared_control.revision_allowed(a.master,opening_control) and shared_control.managed_runtime_allowed(os.environ) and frame.policy_allowed(a.frame_config)
                 and worlds.context()==opening_scope and not worlds.transitioning()
                 and config(a.delivery_config)[0]==original_cfg and settlement.private_read(a.frame_config)==fc)
+    if "resourceOffer" in cfg:
+        if os.environ.get("NEONOCEAN_SHARED_RESOURCE_FRAME")!="1":
+            raise ValueError("resource delivery frame opt-in required")
+        from services import shared_resource_link
+        endpoint=shared_resource_link.Endpoint(a.master,fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),
+            cfg["resourceOffer"],net,Path(__file__).resolve().parents[1],confirmation=fc["confirmation"],policy_guard=policy_guard)
+        if endpoint.key!=key or endpoint.pins!=pins or endpoint.scope!=opening_scope:
+            raise ValueError("resource delivery frame binding")
+        return run_resource(endpoint,cfg,a.runtime)
     if "discoverOfferPath" in cfg and Path(cfg["discoverOfferPath"]).resolve() in (a.delivery_config.resolve(),a.frame_config.resolve()):
         raise ValueError("v2 discovery cache overlaps configuration")
     repo=Path(__file__).resolve().parents[1]
