@@ -71,7 +71,7 @@ def require_startable(root,*,independent_release=False):
     from contextlib import closing
     with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=1)) as db:
         if independent_release:
-            engine_guard(root,db)
+            return engine_guard(root,db)
         else:
             require_unsealed(root)
             require_unreserved(db)
