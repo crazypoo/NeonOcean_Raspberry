@@ -240,6 +240,22 @@ class SharedV2StoreTests(unittest.TestCase):
             self.assertEqual(rejected["base"],base["snapshotId"])
             self.assertEqual(self.read(self.src),base)
             self.assertEqual(fence.require_startable(self.src,independent_release=True)["kind"],"resident_escrow_v2")
+            # Closing sharing between plan and commit cannot debit a resident.
+            from services import shared_control
+            scope=Worlds(self.src).context()
+            control_env={"NEONOCEAN_SHARED_OBSERVATION":"1","NEONOCEAN_WORLD_MASTER":str(self.src),
+                         "NEONOCEAN_SHARED_POLICY":str(cfg)}
+            def pause(value,revision):
+                return shared_control.command(self.src,{"op":"shared_control_v1",**scope,
+                    "paused":value,"revision":revision},scope,"owner",control_env)
+            pause(True,0)
+            blocked=frame.commit(self.src,runtime,cfg,base["snapshotId"],REPO)
+            self.assertEqual(blocked["error"],"precommit_paused")
+            self.assertEqual(self.read(self.src),base)
+            with self.assertRaisesRegex(ValueError,"sharing paused"):
+                frame.plan(self.src,runtime,cfg,base["snapshotId"],REPO)
+            pause(False,1)
+
 
             # An intervening fenced save invalidates the candidate.
             head=self.save(self.src,lambda d:d["world"].update(elapsed=200),time.time())
@@ -273,6 +289,10 @@ class SharedV2StoreTests(unittest.TestCase):
                 with (self.dst/"engine.lock").open("a") as lock:
                     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
                     before=self.read(self.dst)
+                    b.policy_guard=lambda:False
+                    self.assertEqual(b.tick("127.0.0.1",server.port,frame_runtime=runtime)["phase"],"waiting")
+                    self.assertFalse((runtime/"v2-frame-request.json").exists())
+                    b.policy_guard=lambda:True
                     self.assertEqual(b.tick("127.0.0.1",server.port,frame_runtime=runtime)["phase"],"waiting")
                     request=frame.read_private(runtime/"v2-frame-request.json",frame.REQUEST_LIMIT)
                     self.assertEqual(request,{"kind":"import","capsule":c})
