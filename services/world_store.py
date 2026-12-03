@@ -226,8 +226,14 @@ class WorldStore:
         now=time.time() if now is None else now
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
-            shared_world_fence.require_unsealed(self.root)
-            shared_world_fence.require_unreserved(self.db)
+            released=shared_world_fence.engine_guard(self.root,self.db)
+            if released is not None:
+                if initial or recovery is not None or archive_source is not None:
+                    raise ValueError("shared independent release forbids branch restore")
+                from .shared_independent_release import no_resurrection
+                no_resurrection(data,released)
+                if self.load()["recovered"]:
+                    raise ValueError("shared independent release requires current head")
             if archive_source is not None and archive_source[0] is not self.db:
                 shared_world_fence.require_unreserved(archive_source[0])
             data=dict(data)
@@ -298,7 +304,12 @@ class WorldStore:
             for uid in data.get("archiveCandidates",[]):
                 payload=canonical(data["life"]["lineage"][uid])
                 self.db.execute("INSERT INTO lineage_archive VALUES(?,?,?,?,?) ON CONFLICT(epoch,uuid) DO UPDATE SET payload=excluded.payload,digest=excluded.digest,snapshot_id=MIN(lineage_archive.snapshot_id,excluded.snapshot_id)",(epoch,uid,sid,payload,hashlib.sha256(payload).hexdigest()))
-            self.db.execute("DELETE FROM snapshots WHERE id NOT IN (SELECT id FROM snapshots ORDER BY id DESC LIMIT ?)",(RETAIN,))
+            if released is None:
+                self.db.execute("DELETE FROM snapshots WHERE id NOT IN (SELECT id FROM snapshots ORDER BY id DESC LIMIT ?)",(RETAIN,))
+            else:
+                # Keep the exact externally signed terminal anchor even
+                # after ordinary bounded snapshot retention has advanced.
+                self.db.execute("DELETE FROM snapshots WHERE id<>? AND id NOT IN (SELECT id FROM snapshots ORDER BY id DESC LIMIT ?)",(released["head"],RETAIN))
             snapshot_delta.prune(self.db)
             self.db.execute("INSERT OR REPLACE INTO metadata VALUES('last_snapshot',?)",(str(sid),))
             if recovery is not None:
