@@ -49,6 +49,16 @@ def inspect(master,peer_pins):
         subjects=[]
         for uid,(generation,role) in sorted(v2.latest_roles(log).items()):
             row=lineage.get(uid)
+            # Current lineage always takes precedence over archived history:
+            # a returned resident may legitimately retain an old archive row.
+            if row is None:
+                epoch=snapshot["data"].get("archiveEpoch")
+                archived=store.db.execute("SELECT 1 FROM lineage_archive WHERE epoch=? AND uuid=? AND snapshot_id<=?",
+                    (epoch,uid,snapshot["snapshotId"])).fetchone() if isinstance(epoch,str) else None
+                if archived is not None:
+                    row=store.archived_lineage(uid,snapshot["data"],snapshot["snapshotId"])
+                    if not isinstance(row,dict) or row.get("uuid")!=uid:
+                        raise ValueError("v2 audit archived lineage integrity")
             status="live" if uid in live else ("dead" if row and row.get("death_at") is not None else ("departed" if role=="export" else ("refused" if role=="refusal" else "not_live")))
             subjects.append({"uuid":uid,"generation":generation,"lastRole":role,"localStatus":status})
         if v2.ota_anchor(root,store.db)!=anchor: raise ValueError("v2 audit evidence changed")
