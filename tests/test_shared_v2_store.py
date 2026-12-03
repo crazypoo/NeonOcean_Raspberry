@@ -1708,3 +1708,47 @@ class SharedV2StoreTests(unittest.TestCase):
         self.assertEqual(rows[OTHER],before[1]["data"]["world"]["creatures"][0])
         for value in after: require_inventory(value["data"])
         self.assertEqual(plan.totals(after[1]["data"]),{"digest":4,"gut":6,"body":25})
+
+
+    def test_resident_cold_history_keeps_return_generation_and_ota_digest(self):
+        from services import shared_resource_archive as archive, shared_settlement as settlement
+        offered=self.offer();capsule=self.export(offered)
+        receipt=self.arrival(capsule)
+        # The source keeps an unresolved export active until a verified
+        # delivery receipt exists; the target's import can be cold.
+        with patch.object(archive,"RESIDENT_THRESHOLD",1):
+            self.save(self.src,lambda d:None,1004)
+            self.save(self.dst,lambda d:None,1004)
+            store=WorldStore(self.src,readonly=True)
+            try:
+                self.assertEqual(v2.resident_active_count(store.db),1)
+                self.assertFalse(archive.present(store.db,archive.RESIDENT_TABLE))
+            finally: store.close()
+            from services.shared_v2_link import verify_receipt
+            verify_receipt(receipt,capsule,offered["body"],self.pins)
+            settlement.put_once(v2.directory(self.src),"v2-delivery-"+self.id+".json",receipt)
+            store=WorldStore(self.src)
+            try:
+                anchor=v2.ota_anchor(self.src,store.db);log=v2.events(store.db)
+                store.db.execute("BEGIN IMMEDIATE")
+                self.assertEqual(archive.compact_residents(store.db,v2.TABLE,self.src),1)
+                self.assertEqual(v2.events(store.db),log)
+                self.assertEqual(v2.ota_anchor(self.src,store.db),anchor)
+                store.db.rollback()
+                self.assertEqual(v2.resident_active_count(store.db),1)
+            finally: store.close()
+            self.save(self.src,lambda d:None,1005)
+            source_open=self.read(self.src)
+            return_offer=v2.return_offer(self.src,self.ak,self.b,UID,"4"*64,REPO,confirmation=self.confirm,now=1006)
+            returned=v2.export(self.dst,self.bk,self.pins,return_offer,source_open,REPO,confirmation=self.confirm,now=1006)
+            v2.import_resident(self.src,self.ak,self.pins,returned,REPO,confirmation=self.confirm,now=1007)
+            self.save(self.src,lambda d:None,1008)
+            self.assertEqual(self.arrival(capsule,1008),receipt)
+            self.assertEqual([c["uuid"] for c in self.read(self.src)["data"]["world"]["creatures"]],[UID])
+            store=WorldStore(self.src,readonly=True)
+            try:
+                self.assertEqual(v2.latest_roles(v2.events(store.db))[UID],(1,"import"))
+                self.assertEqual(v2.resident_active_count(store.db),0)
+                self.assertEqual(v2.retained_kind(store.db,self.id),"export")
+                self.assertEqual(len(list(v2.resident_subject_payloads(store.db,UID))),2)
+            finally: store.close()
