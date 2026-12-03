@@ -1338,3 +1338,27 @@ class SharedV2StoreTests(unittest.TestCase):
         self.assertEqual([self.read(self.src),self.read(self.dst)],before)
         with self.assertRaisesRegex(ValueError,"counter"):
             health_history({"health_history":{**history,"burden":{"combat":101}}})
+
+    def test_automatic_return_selection_binds_latest_prior_owner_and_preserves_ledger(self):
+        original=self.offer();capsule=self.export(original);self.arrival(capsule)
+        before=[self.read(self.src),self.read(self.dst)]
+        id="7"*64
+        self.assertIsNone(v2.select_offer(self.src,self.ak,self.b,before[1],id,REPO,confirmation=self.confirm,now=1004))
+        self.assertIsNone(v2.select_offer(self.src,self.ak,"0"*64,before[1],id,REPO,confirmation=self.confirm,now=1004,allow_returns=True))
+        selected=v2.select_offer(self.src,self.ak,self.b,before[1],id,REPO,confirmation=self.confirm,now=1004,allow_returns=True)
+        offered=selected["offer"]
+        self.assertEqual(offered["body"]["returnOf"],cap.next_reference(capsule))
+        self.assertEqual(offered["body"]["targetActivation"],v2.target_activation(self.src))
+        self.assertEqual([self.read(self.src),self.read(self.dst)],before)
+        returned=v2.export(self.dst,self.bk,self.pins,offered,selected["targetSnapshot"],REPO,confirmation=self.confirm,now=1004)
+        v2.import_resident(self.src,self.ak,self.pins,returned,REPO,confirmation=self.confirm,now=1005)
+        after=[self.read(self.src),self.read(self.dst)]
+        self.assertEqual(after[0]["data"]["world"]["creatures"][0]["uuid"],UID)
+        self.assertFalse(after[1]["data"]["world"]["creatures"])
+        self.assertEqual(plan.totals(after[0]["data"]),{"digest":2,"gut":3,"body":12.5})
+        self.assertEqual(plan.totals(after[1]["data"]),{"digest":0,"gut":0,"body":0})
+        # The current original destination may now issue generation 2;
+        # an old source snapshot cannot authorize a debit from an empty owner.
+        second=v2.select_offer(self.dst,self.bk,self.a,after[0],"8"*64,REPO,confirmation=self.confirm,now=1006,allow_returns=True)
+        self.assertEqual(second["offer"]["body"]["returnOf"],cap.next_reference(returned))
+        self.assertEqual([self.read(self.src),self.read(self.dst)],after)

@@ -523,10 +523,10 @@ def offer(master,key,source,subject,id,repo,*,confirmation,now=None,bind_activat
     if worlds.context()!=scope or worlds.transitioning() or (bind_activation and result["body"]["targetActivation"]!=target_activation(master,scope)): raise ValueError("v2 target scope changed")
     return result
 
-def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=None):
+def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=None,allow_returns=False):
     """Owner-local automatic selection against an exact private source snapshot.
 
-    Only selects a previously unused eligible founder. Returns a signed
+    Selects unused eligible founders, or explicitly enabled prior-owner returns. Returns a signed
     activation-bound offer and the exact target snapshot in one consistent
     read transaction. No remote snapshot retrieval, export or enrollment.
     """
@@ -549,10 +549,20 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
         # prevents competing workers from choosing different subjects.
         for resident in sorted(source_snapshot["data"]["world"]["creatures"],key=lambda row:row["uuid"]):
             uid=resident["uuid"]
-            if store.db.execute("SELECT 1 FROM "+TABLE+" WHERE subject=?",(uid,)).fetchone() or store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(uid,)).fetchone():
+            previous=[json.loads(r[0]) for r in store.db.execute("SELECT payload FROM "+TABLE+" WHERE subject=?",(uid,))]
+            reference=None
+            if previous:
+                if not allow_returns or any(e["kind"] in ("refusal","refund") for e in previous): continue
+                old=max(previous,key=lambda e:cap.generation(e["capsule"]["body"]["offer"]["body"]))
+                prior=old["capsule"]["body"]["offer"]["body"]
+                row=target["data"]["life"]["lineage"].get(uid)
+                if old["kind"]!="export" or prior["target"]!=source or cap.generation(prior)>=cap.MAX_GENERATION or not row or row.get("migration_to")!=source:
+                    continue
+                reference=cap.next_reference(old["capsule"])
+            elif store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(uid,)).fetchone():
                 continue
-            if not preview(source_snapshot,target,uid,repo,now)["candidate"]: continue
-            offered=cap.offer(target,repo,key,enrollment["scope"],source,uid,id,now,target_activation=activation)
+            if not preview(source_snapshot,target,uid,repo,now,returning=reference is not None)["candidate"]: continue
+            offered=cap.offer(target,repo,key,enrollment["scope"],source,uid,id,now,return_of=reference,target_activation=activation)
             result={"offer":offered,"targetSnapshot":target}
             break
         else: result=None

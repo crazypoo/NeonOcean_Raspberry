@@ -22,7 +22,7 @@ from services import shared_control
 def config(path):
     cfg=settlement.private_read(path)
     required={"version","network","address","port","peerAddress","peerPort"}
-    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath","selectSourceSnapshotPath","selectedBundlePath","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
+    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath","selectSourceSnapshotPath","selectedBundlePath","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
         raise ValueError("v2 delivery config")
     net=ipaddress.IPv4Network(cfg["network"],strict=True)
     for k in ("address","peerAddress"): link.peer.private_endpoint(cfg[k],net)
@@ -31,7 +31,7 @@ def config(path):
     if (cfg["address"],cfg["port"])==(cfg["peerAddress"],cfg["peerPort"]): raise ValueError("v2 self endpoint")
     if "targetSnapshotPath" in cfg and (not isinstance(cfg["targetSnapshotPath"],str) or not Path(cfg["targetSnapshotPath"]).is_absolute()):
         raise ValueError("v2 local target snapshot path")
-    for flag in ("publishTargetSnapshot","fetchTargetSnapshot","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow"):
+    for flag in ("publishTargetSnapshot","fetchTargetSnapshot","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers"):
         if flag in cfg and type(cfg[flag]) is not bool: raise ValueError("v2 snapshot distribution flag")
     if cfg.get("publishTargetSnapshot") and (not (cfg.get("targetSnapshotPath") or cfg.get("selectedBundlePath")) or cfg.get("fetchTargetSnapshot")):
         raise ValueError("v2 snapshot distribution role")
@@ -61,6 +61,8 @@ def config(path):
         cfg.setdefault("cycleOffers",True)
     if cfg.get("cycleOffers") and not ("selectedBundlePath" in cfg or "discoverOfferPath" in cfg):
         raise ValueError("v2 offer cycling requires durable cache")
+    if cfg.get("returnOffers") and "selectedBundlePath" not in cfg:
+        raise ValueError("v2 return selection role")
     return cfg,net
 
 def retire_completed_cache(path,expected,offer,proof,replacement=None):
@@ -145,7 +147,7 @@ def resolve_selected_bundle(master,cfg,key,pins,repo,confirmation,policy_guard,*
     except FileNotFoundError:
         source=next(iter(set(pins)-{wire.identity(keys.public_key(key))}))
         snapshot=source_fetch() if source_fetch is not None else frame.read_private(Path(cfg["selectSourceSnapshotPath"]),frame.REQUEST_LIMIT)
-        bundle=v2.select_offer(master,key,source,snapshot,secrets.token_hex(32),repo,confirmation=confirmation)
+        bundle=v2.select_offer(master,key,source,snapshot,secrets.token_hex(32),repo,confirmation=confirmation,allow_returns=bool(cfg.get("returnOffers")))
         if bundle is None: raise ValueError("v2 no eligible candidate")
         if not policy_guard(): raise ValueError("v2 sharing paused")
         raw=tx.canonical(bundle)
