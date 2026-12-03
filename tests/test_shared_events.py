@@ -47,3 +47,46 @@ class SharedEventsTests(unittest.TestCase):
             with self.assertRaises(ValueError): e.validate(bad)
         bad=copy.deepcopy(feed);bad["events"][1]["sequence"]=3
         with self.assertRaises(ValueError): e.validate(bad)
+
+
+    def test_device_shared_status_legacy_current_and_fail_closed_readback(self):
+        import os
+        import tempfile
+        import time
+        from pathlib import Path
+        from unittest.mock import patch
+        from services.device import Device
+        from services.worlds import Worlds
+        from services import shared_status
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            master=root/"world";master.mkdir()
+            runtime=root/"runtime";runtime.mkdir(mode=0o700)
+            device=Device(master);device.worlds=Worlds(master)
+            scope=device.worlds.context()
+            cmd={"op":"shared_status_v1"}
+            unavailable={"available":False,"version":1,"ecologyWrites":False}
+            with patch.dict(os.environ,{"NEONOCEAN_RUNTIME_DIR":str(runtime),"NEONOCEAN_WORLD_ID":"legacy"},clear=True):
+                self.assertEqual(device.command(cmd),unavailable)
+                legacy={"members":1,"ecologyWrites":False}
+                shared_status.publish(runtime,scope,legacy)
+                expected={"available":True,"version":1,"state":"observation_only",
+                          "members":1,"visitors":0,"visitorLimit":32,"regions":[],"ecologyWrites":False}
+                self.assertEqual(device.command(cmd),expected)
+                events=e.Events();events.sample(scope,state(),100)
+                feed=events.sample(scope,state(1),101)
+                shared_status.publish(runtime,scope,dict(legacy,eventFeed=feed))
+                current=device.command(cmd)
+                self.assertEqual(current,{**expected,"eventFeed":feed})
+                # Legacy decoder ignores the newly optional field.
+                self.assertEqual({k:current[k] for k in expected},expected)
+                shared_status.publish(runtime,scope,dict(legacy,eventFeed={"events":[]}))
+                self.assertEqual(device.command(cmd),expected)
+                shared_status.publish(runtime,scope,dict(legacy,ecologyWrites=True))
+                self.assertEqual(device.command(cmd),unavailable)
+                shared_status.publish(runtime,scope,legacy,now=time.time()-8)
+                self.assertEqual(device.command(cmd),unavailable)
+                shared_status.publish(runtime,dict(scope,worldEpoch=scope["worldEpoch"]+1),legacy)
+                self.assertEqual(device.command(cmd),unavailable)
+                with self.assertRaises(ValueError):
+                    device.command(dict(cmd,ecologyWrites=True))
