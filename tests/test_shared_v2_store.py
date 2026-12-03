@@ -587,3 +587,64 @@ class SharedV2StoreTests(unittest.TestCase):
         self.assertIsNone(v2.select_offer(self.dst,self.bk,self.a,protected,self.id,REPO,
                                          confirmation=self.confirm,now=1001))
         self.assertEqual([self.read(self.src),self.read(self.dst)],before)
+
+    def test_automatic_selected_offer_discovery_snapshot_and_restart_cache(self):
+        import ipaddress
+        import threading
+        import time
+        from services import shared_v2_link as link, shared_tls as tls, shared_v2_frame as frame
+        from services import shared_transaction as tx, shared_control
+        from services.shared_independent_release import atomic_private
+        from deployment.shared_v2_delivery import resolve_selected_bundle, resolve_offer, queue_provisioned_export
+        stamp=time.time()
+        self.save(self.src,lambda d:None,stamp)
+        self.save(self.dst,lambda d:None,stamp)
+        opening=[self.read(self.src),self.read(self.dst)]
+        source_snapshot=self.root/"source-snapshot.json"
+        atomic_private(source_snapshot,tx.canonical(opening[0]))
+        selected_cfg={"selectSourceSnapshotPath":str(source_snapshot),
+                      "selectedBundlePath":str(self.root/"selected-bundle.json")}
+        bundle=resolve_selected_bundle(self.dst,selected_cfg,self.bk,self.pins,REPO,self.confirm,lambda:True)
+        self.assertEqual(bundle["offer"]["body"]["subject"],UID)
+        self.assertEqual(bundle,resolve_selected_bundle(self.dst,selected_cfg,self.bk,self.pins,REPO,self.confirm,lambda:True))
+        certificates=[tls.certificate(self.root/x)[3].read_text() for x in ("a","b")]
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        target=link.Endpoint(self.dst,self.root/"b",tls.Trust([certificates[0]]),bundle["offer"],net,REPO,confirmation=self.confirm)
+        runtime=self.root/"discovery-runtime";runtime.mkdir(mode=0o700)
+        with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+            listener=link.Listener(target,"127.0.0.1",0)
+            worker=threading.Thread(target=listener.serve,daemon=True);worker.start()
+            try:
+                fc={"identityRoot":str(self.root/"a"),"peerCertificate":certificates[1]}
+                cfg={"discoverOfferPath":str(self.root/"discovered-offer.json"),"fetchTargetSnapshot":True,
+                     "peerAddress":"127.0.0.1","peerPort":listener.port}
+                with self.assertRaises((OSError,EOFError,ValueError)):
+                    resolve_offer(cfg,net,fc,lambda:True)
+                self.assertFalse(Path(cfg["discoverOfferPath"]).exists())
+                target.bundle_provider=lambda:bundle
+                offered=resolve_offer(cfg,net,fc,lambda:True)
+                self.assertEqual(offered,bundle["offer"])
+                source=link.Endpoint(self.src,self.root/"a",tls.Trust([certificates[1]]),offered,net,REPO,confirmation=self.confirm)
+                proof=source.probe_admission("127.0.0.1",listener.port)
+                control=shared_control.read(self.src)
+                frame.publish_export_lease(runtime,offered,source.scope,control["revision"],proof=proof,pins=self.pins)
+                cfg["offer"]=offered
+                damaged=deepcopy(bundle);damaged["targetSnapshot"]["data"]["world"]["elapsed"]+=1
+                target.bundle_provider=lambda:damaged
+                with self.assertRaises((OSError,EOFError,ValueError)):
+                    queue_provisioned_export(source,cfg,runtime,control)
+                self.assertFalse((runtime/"v2-frame-request.json").exists())
+                target.bundle_provider=lambda:bundle
+                self.assertTrue(queue_provisioned_export(source,cfg,runtime,control))
+                self.assertEqual(frame.read_private(runtime/"v2-frame-request.json",frame.REQUEST_LIMIT),
+                    {"kind":"export","offer":offered,"targetSnapshot":opening[1]})
+                self.assertFalse(queue_provisioned_export(source,cfg,runtime,control))
+                self.assertEqual([self.read(self.src),self.read(self.dst)],opening)
+                # Restart reuses exact durable offer, even if network is down.
+                listener.close();worker.join(7)
+                cfg.pop("offer")
+                self.assertEqual(resolve_offer(cfg,net,fc,lambda:True),offered)
+                with self.assertRaisesRegex(ValueError,"paused"):
+                    resolve_offer(cfg,net,fc,lambda:False)
+            finally:
+                listener.close();worker.join(7)
