@@ -45,6 +45,17 @@ class SharedEngineRestoreTests(unittest.TestCase):
                     with_store.save(data,now=1000)
                     snapshots.append(with_store.load())
                 finally: with_store.close()
+            # A separate local world can continue while the active world
+            # remains fenced. Prepare it BEFORE the migration epoch is signed.
+            other_id="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+            worlds=Worlds(paths[0])
+            with worlds.locked():
+                manifest=worlds.read()
+                manifest["worlds"][other_id]={"id":other_id,"config":before[1]["bootstrap"]["config"],"backgroundPolicy":"continue"}
+                worlds.commit(manifest)
+            other_store=WorldStore(worlds.world_root(other_id))
+            try: other_head=other_store.save(before[1],now=1000)
+            finally: other_store.close()
             ak,a,ap=keys.device(root/"identity-a")
             bk,b,bp=keys.device(root/"identity-b")
             pins={a:ap,b:bp}
@@ -57,6 +68,19 @@ class SharedEngineRestoreTests(unittest.TestCase):
                 fence.reserve_active(path,value,plan["manifest"],proof,pins,owner)
             for path,key in zip(paths,(ak,bk)):
                 staged=apply.stage(path,*snapshots,value,proof,pins,key,REPO,confirm=apply.CONFIRM,now=1001)
+            from deployment.shared_pending_background import run_chunk
+            scope=worlds.context()
+            self.assertRaises(ValueError,fence.require_startable,paths[0])
+            background_env={k:v for k,v in os.environ.items() if k in ("HOME","PATH","GODOT_BIN")}
+            background_env.update(NEONOCEAN_BACKGROUND_EXPERIMENT="1",NEONOCEAN_SHARED_PENDING_BACKGROUND="1",NEONOCEAN_NATIVE="0",NEONOCEAN_OTA_ROOT=str(root/"ota"))
+            receipt=run_chunk(worlds,"legacy",background_env,seconds=1)
+            self.assertIsNotNone(receipt)
+            self.assertEqual(receipt["id"],other_id)
+            self.assertGreater(receipt["head"],other_head)
+            self.assertGreater(receipt["ticks"],0)
+            self.assertEqual(worlds.context(),scope)
+            self.assertEqual(worlds.snapshot("legacy"),snapshots[0])
+            self.assertEqual(apply.inspect(paths[0],value["id"],ak,pins,confirm=apply.CONFIRM)["phase"],"staged")
             exported=apply.apply(paths[0],value["id"],ak,pins,staged["prepared"],confirm=apply.CONFIRM)
             # Actual terminal receipt network round trip, not direct
             # in-process delivery. Initial stage and export remain local.
