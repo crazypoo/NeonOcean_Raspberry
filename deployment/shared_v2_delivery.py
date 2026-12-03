@@ -22,7 +22,7 @@ from services import shared_control
 def config(path):
     cfg=settlement.private_read(path)
     required={"version","network","address","port","peerAddress","peerPort"}
-    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath","selectSourceSnapshotPath","selectedBundlePath","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
+    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath","selectSourceSnapshotPath","selectedBundlePath","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
         raise ValueError("v2 delivery config")
     net=ipaddress.IPv4Network(cfg["network"],strict=True)
     for k in ("address","peerAddress"): link.peer.private_endpoint(cfg[k],net)
@@ -31,7 +31,7 @@ def config(path):
     if (cfg["address"],cfg["port"])==(cfg["peerAddress"],cfg["peerPort"]): raise ValueError("v2 self endpoint")
     if "targetSnapshotPath" in cfg and (not isinstance(cfg["targetSnapshotPath"],str) or not Path(cfg["targetSnapshotPath"]).is_absolute()):
         raise ValueError("v2 local target snapshot path")
-    for flag in ("publishTargetSnapshot","fetchTargetSnapshot","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused"):
+    for flag in ("publishTargetSnapshot","fetchTargetSnapshot","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow"):
         if flag in cfg and type(cfg[flag]) is not bool: raise ValueError("v2 snapshot distribution flag")
     if cfg.get("publishTargetSnapshot") and (not (cfg.get("targetSnapshotPath") or cfg.get("selectedBundlePath")) or cfg.get("fetchTargetSnapshot")):
         raise ValueError("v2 snapshot distribution role")
@@ -267,6 +267,8 @@ def main():
             return {"offer":cfg["offer"],"targetSnapshot":frame.read_private(Path(cfg["targetSnapshotPath"]),frame.REQUEST_LIMIT)}
         e.bundle_provider=approved_bundle
     if cfg.get("fetchTargetSnapshot") and e.role!="source": raise ValueError("v2 snapshot fetcher role")
+    if cfg.get("refundRefused") and e.role!="source": raise ValueError("v2 refund policy role")
+    if cfg.get("refuseExpiredEscrow") and e.role!="target": raise ValueError("v2 refusal policy role")
     stop=threading.Event()
     signal.signal(signal.SIGTERM,lambda *_:stop.set())
     signal.signal(signal.SIGINT,lambda *_:stop.set())
@@ -310,7 +312,7 @@ def main():
                         except (OSError,EOFError,ValueError): proof=None
                         if proof is not None and e.policy_guard() and e.state()==state:
                             frame.enqueue(a.runtime,{"kind":"refund","capsule":state["capsule"],"proof":proof})
-                    e.tick(cfg["peerAddress"],cfg["peerPort"],frame_runtime=a.runtime)
+                    e.tick(cfg["peerAddress"],cfg["peerPort"],frame_runtime=a.runtime,refuse_expired=bool(cfg.get("refuseExpiredEscrow")))
                     if not (a.runtime/"v2-frame-request.json").exists() and advance_completed_cycle(e,cfg,net,fc,e.state()["phase"]):
                         return
             except (OSError,EOFError,ValueError,sqlite3.Error,TypeError,KeyError):
