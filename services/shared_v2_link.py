@@ -477,7 +477,7 @@ class Endpoint:
             raise ValueError("v2 delivery response binding")
         return result["payload"]
 
-    def tick(self,address=None,port=None,*,now=None,frame_runtime=None):
+    def tick(self,address=None,port=None,*,now=None,frame_runtime=None,refuse_expired=False):
         state=self.state()
         if not self.policy_guard(): return state
         if address is None or state["phase"] in ("delivered","imported","cancelled","refused","refunded") or (self.role=="source" and state["phase"]=="waiting"):
@@ -492,8 +492,13 @@ class Endpoint:
         body,o=cap.read_capsule(payload,self.pins)
         if body["offer"]!=self.offered: raise ValueError("v2 delivery capsule mismatch")
         if frame_runtime is not None:
+            import time
             from .shared_v2_frame import enqueue
-            enqueue(Path(frame_runtime),{"kind":"import","capsule":payload})
+            # Explicit target-local policy, first-generation only. An expiry
+            # alone does not restore anything at the source; the refusal must
+            # first commit in the target journal at its frame boundary.
+            expired=refuse_expired and cap.generation(o)==0 and time.time()>=o["expiresAt"]
+            enqueue(Path(frame_runtime),{"kind":"refuse" if expired else "import","capsule":payload})
             return state
         # Only local explicit tick is authorized to credit. Busy engine or
         # unsuitable current environment can be retried without a debit.
