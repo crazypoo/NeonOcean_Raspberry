@@ -50,7 +50,8 @@ def select(master,key,pins,repo,inventory,*,source_index,now=None):
         snapshot=store.load()
         _,desc=runtime.project(snapshot,repo,stamp)
         if desc!=inventory["descriptor"] or desc["mode"]!="natural": return None
-        if len(v2.events(store.db))>=v2.MAX_EVENTS-1: return None
+        count,pending=v2.resource_capacity(v2.events(store.db,verify_resources=False))
+        if count+pending>=v2.MAX_RESOURCE_EVENTS: return None
         id=secrets.token_hex(32)
         rows=choose(snapshot["data"],inventory["stocks"],id)
         result=None if rows is None else resource.offer(snapshot,repo,key,pins,
