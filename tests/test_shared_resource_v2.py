@@ -492,3 +492,52 @@ class SharedResourceV2Tests(unittest.TestCase):
         self.assertGreater(resource.boundary_fraction(d,1),0)
         d["regionalEnvironment"]["event"]="storm"
         self.assertEqual(auto.boundary_inventory(d,1),{"sourceIndex":1,"organic":[],"mineral":[]})
+
+
+    def test_terminal_archive_preserves_checkpoint_and_duplicate_replay(self):
+        from services import shared_resource_archive as archive, shared_v2_capsule as cap
+        offered=self.offered()
+        stamp=1001
+        debit=self.apply(self.src,self.ak,{"kind":"resource_debit","offer":offered},stamp)
+        credit=self.apply(self.dst,self.bk,{"kind":"resource_credit","debit":debit["debit"]},stamp+1)
+        settle_request={"kind":"resource_settle","debit":debit["debit"],"receipt":credit["receipt"]}
+        settled=self.apply(self.src,self.ak,settle_request,stamp+2)
+        store=WorldStore(self.src)
+        try:
+            old=store.load()
+            before=v2.events(store.db)
+            # Representation-only compaction in a rolled-back transaction.
+            with patch.object(archive,"ACTIVE_THRESHOLD",2):
+                store.db.execute("BEGIN IMMEDIATE")
+                self.assertEqual(archive.compact(store.db,v2.TABLE),2)
+                self.assertEqual(v2.events(store.db),before)
+                self.assertTrue(v2.guard(self.src,store.db))
+                self.assertEqual(journal.existing(store.db,"resource_debit",self.id),debit)
+                store.db.rollback()
+                self.assertFalse(archive.present(store.db))
+                store.save(old["data"],now=stamp+3,expected_head=old["snapshotId"])
+            self.assertTrue(archive.present(store.db))
+            self.assertEqual(v2.events(store.db),before)
+            self.assertEqual(v2.resource_capacity(before,store.db),(0,0))
+            self.assertEqual(journal.existing(store.db,"resource_settle",self.id),settled)
+        finally: store.close()
+        self.assertEqual(self.apply(self.src,self.ak,settle_request,stamp+4),settled)
+        self.assertEqual(self.apply(self.src,self.ak,{"kind":"resource_debit","offer":offered},stamp+4),debit)
+        # A new transaction may proceed despite the retained archive.
+        next_body={**offered["body"],"id":"9"*64,"issuedAt":stamp+4,"expiresAt":stamp+4+resource.OFFER_SECONDS}
+        next_offer=cap.signed(resource.DOMAIN+"offer",next_body,self.bk)
+        next_debit=self.apply(self.src,self.ak,{"kind":"resource_debit","offer":next_offer},stamp+4)
+        store=WorldStore(self.src)
+        try:
+            before=v2.events(store.db)
+            with patch.object(archive,"ACTIVE_THRESHOLD",1):
+                store.db.execute("BEGIN IMMEDIATE")
+                self.assertEqual(archive.compact(store.db,v2.TABLE),0)
+                store.db.rollback()
+            self.assertEqual(v2.resource_capacity(before,store.db),(1,1))
+            self.assertEqual(journal.existing(store.db,"resource_debit","9"*64),next_debit)
+            # Corrupted compressed bytes cannot be hidden under the old digest.
+            with store.db:
+                store.db.execute("UPDATE "+archive.TABLE+" SET payload=? WHERE id=?",(b"broken",debit["id"]))
+            with self.assertRaises(ValueError): v2.guard(self.src,store.db)
+        finally: store.close()
