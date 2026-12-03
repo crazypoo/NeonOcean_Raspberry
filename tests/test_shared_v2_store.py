@@ -255,7 +255,40 @@ class SharedV2StoreTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"sharing paused"):
                 frame.plan(self.src,runtime,cfg,base["snapshotId"],REPO)
             pause(False,1)
+            self.assertEqual(frame.commit(self.src,runtime,cfg,base["snapshotId"],REPO)["error"],"precommit_paused")
+            self.assertEqual(self.read(self.src),base)
+            # An activation renewal invalidates even a freshly prepared plan.
+            frame.plan(self.src,runtime,cfg,base["snapshotId"],REPO)
+            Worlds(self.src).renew_activation()
+            self.assertEqual(frame.commit(self.src,runtime,cfg,base["snapshotId"],REPO)["error"],"precommit_paused")
+            self.assertEqual(self.read(self.src),base)
 
+            # A managed runtime requires pinned policy and a fresh local
+            # monotonic peer lease before preparing or committing a debit.
+            release=self.root/"release";release.mkdir(mode=0o700)
+            policy=self.root/"policy.json"
+            atomic_private(policy,tx.canonical({"enabled":True,"address":"192.168.1.2","network":"192.168.1.0/24",
+                "port":47832,"certificates":[tls.certificate(self.root/"b")[3].read_text()]}))
+            managed={"NEONOCEAN_MANAGED_RELEASE":"1","NEONOCEAN_RELEASE_ROOT":str(release),
+                     "NEONOCEAN_SHARED_STABLE_RUNTIME":"1","NEONOCEAN_SHARED_POLICY":str(policy)}
+            with patch.dict(os.environ,managed):
+                with self.assertRaisesRegex(ValueError,"fresh peer lease"):
+                    frame.plan(self.src,runtime,cfg,base["snapshotId"],REPO)
+                current_scope=Worlds(self.src).context()
+                frame.publish_export_lease(runtime,offered,current_scope,2)
+                frame.plan(self.src,runtime,cfg,base["snapshotId"],REPO)
+                with patch.object(frame.time,"monotonic",return_value=time.monotonic()+7):
+                    self.assertEqual(frame.commit(self.src,runtime,cfg,base["snapshotId"],REPO)["error"],"precommit_paused")
+                self.assertEqual(self.read(self.src),base)
+                frame.publish_export_lease(runtime,offered,current_scope,2)
+                frame.plan(self.src,runtime,cfg,base["snapshotId"],REPO)
+                atomic_private(policy,tx.canonical({"enabled":False,"address":"192.168.1.2",
+                    "network":"192.168.1.0/24","port":47832,"certificates":[]}))
+                self.assertEqual(frame.commit(self.src,runtime,cfg,base["snapshotId"],REPO)["error"],"precommit_paused")
+                self.assertEqual(self.read(self.src),base)
+                (release/"trial.json").write_text("{}")
+                with self.assertRaisesRegex(ValueError,"runtime admission"):
+                    frame.context(self.src,runtime,cfg)
 
             # An intervening fenced save invalidates the candidate.
             head=self.save(self.src,lambda d:d["world"].update(elapsed=200),time.time())
@@ -272,6 +305,24 @@ class SharedV2StoreTests(unittest.TestCase):
             self.assertFalse(repeated["changed"])
             self.assertEqual(repeated["snapshotId"],result["snapshotId"])
         self.arrival(prepared["event"]["capsule"],time.time())
+
+    def test_delivery_epoch_rejects_old_endpoint_but_retains_committed_capsule(self):
+        import ipaddress
+        from services import shared_v2_link as link, shared_tls as tls
+        offer=self.offer();capsule=self.export(offer)
+        trust=tls.Trust([tls.certificate(self.root/"b")[3].read_text()])
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        def endpoint():
+            return link.Endpoint(self.src,self.root/"a",trust,offer,net,REPO,confirmation=self.confirm)
+        old=endpoint()
+        self.assertEqual(old.state()["capsule"],capsule)
+        before=self.read(self.src)
+        Worlds(self.src).renew_activation()
+        with self.assertRaisesRegex(ValueError,"activation changed"):
+            old.state()
+        self.assertEqual(endpoint().state()["capsule"],capsule)
+        self.assertEqual(self.read(self.src),before)
+
 
     def test_frame_delivery_queues_without_acquiring_target_engine_lock(self):
         import fcntl
