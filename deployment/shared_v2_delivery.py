@@ -22,7 +22,7 @@ from services import shared_control
 def config(path):
     cfg=settlement.private_read(path)
     required={"version","network","address","port","peerAddress","peerPort"}
-    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath","selectSourceSnapshotPath","selectedBundlePath","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
+    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath","selectSourceSnapshotPath","selectedBundlePath","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
         raise ValueError("v2 delivery config")
     net=ipaddress.IPv4Network(cfg["network"],strict=True)
     for k in ("address","peerAddress"): link.peer.private_endpoint(cfg[k],net)
@@ -31,7 +31,7 @@ def config(path):
     if (cfg["address"],cfg["port"])==(cfg["peerAddress"],cfg["peerPort"]): raise ValueError("v2 self endpoint")
     if "targetSnapshotPath" in cfg and (not isinstance(cfg["targetSnapshotPath"],str) or not Path(cfg["targetSnapshotPath"]).is_absolute()):
         raise ValueError("v2 local target snapshot path")
-    for flag in ("publishTargetSnapshot","fetchTargetSnapshot","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot"):
+    for flag in ("publishTargetSnapshot","fetchTargetSnapshot","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused"):
         if flag in cfg and type(cfg[flag]) is not bool: raise ValueError("v2 snapshot distribution flag")
     if cfg.get("publishTargetSnapshot") and (not (cfg.get("targetSnapshotPath") or cfg.get("selectedBundlePath")) or cfg.get("fetchTargetSnapshot")):
         raise ValueError("v2 snapshot distribution role")
@@ -95,8 +95,9 @@ def advance_completed_cycle(endpoint,cfg,net,fc,phase):
     if not cfg.get("cycleOffers") or not endpoint.policy_guard(): return False
     state=endpoint.state()
     if state["phase"]!=phase: return False
-    if endpoint.role=="target" and phase=="imported" and "selectedBundlePath" in cfg:
-        proof=endpoint.confirm_delivered(cfg["peerAddress"],cfg["peerPort"])
+    if endpoint.role=="target" and phase in ("imported","refused") and "selectedBundlePath" in cfg:
+        confirm=endpoint.confirm_delivered if phase=="imported" else endpoint.confirm_refunded
+        proof=confirm(cfg["peerAddress"],cfg["peerPort"])
         path=Path(cfg["selectedBundlePath"])
         bundle=frame.read_private(path,link.OFFER_BUNDLE_LIMIT)
         link.validate_bundle(bundle,endpoint.offered,endpoint.pins)
@@ -112,7 +113,7 @@ def advance_completed_cycle(endpoint,cfg,net,fc,phase):
         if not endpoint.policy_guard() or endpoint.state()!=state: return False
         retire_completed_cache(path,bundle,endpoint.offered,proof)
         return True
-    if endpoint.role=="source" and phase in ("delivered","cancelled") and "discoverOfferPath" in cfg:
+    if endpoint.role=="source" and phase in ("delivered","cancelled","refunded") and "discoverOfferPath" in cfg:
         replacement=link.discover_offer(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"],accept_expired=True)
         if replacement["body"]["id"]==endpoint.id: return False
         if not endpoint.policy_guard() or endpoint.state()!=state: return False
@@ -302,6 +303,13 @@ def main():
                     queue_provisioned_export(e,cfg,a.runtime,control)
                 else:
                     lease.unlink(missing_ok=True)
+                    if e.role=="source" and state["phase"]=="in_transit" and cfg.get("refundRefused"):
+                        # A locally enabled refund may use only an actual durable
+                        # refusal, never an unreachable or unsuitable peer alone.
+                        try: proof=e.fetch_refusal(cfg["peerAddress"],cfg["peerPort"])
+                        except (OSError,EOFError,ValueError): proof=None
+                        if proof is not None and e.policy_guard() and e.state()==state:
+                            frame.enqueue(a.runtime,{"kind":"refund","capsule":state["capsule"],"proof":proof})
                     e.tick(cfg["peerAddress"],cfg["peerPort"],frame_runtime=a.runtime)
                     if not (a.runtime/"v2-frame-request.json").exists() and advance_completed_cycle(e,cfg,net,fc,e.state()["phase"]):
                         return
