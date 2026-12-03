@@ -138,3 +138,66 @@ class SharedLiveNetworkTests(unittest.TestCase):
         payload="\n".join([row("192.168.1.2",good),row("192.168.1.0",good),row("192.168.1.255",good),
                            row("192.168.1.3",good+' "owner=private"'),row("192.168.1.4",good+' "v=1"')]).encode()
         self.assertEqual(dns.parse(payload,self.net),[{"address":"192.168.1.2","port":18543}])
+
+
+    def test_owner_revocation_stops_existing_tls_and_new_admission(self):
+        import json
+        from services import shared_trust_policy as policy
+        a,b=self.manager(self.a,self.at,descriptor()),self.manager(self.b,self.bt,descriptor())
+        low,high=sorted((a,b),key=lambda x:x.identity[1])
+        # Private owner policy file controls the actual server guard.
+        pem=next(iter(high.server.trust.certificates.values()))[1]
+        path=high.server.identity[0].parent/"trust-policy.json"
+        cfg={"enabled":True,"address":"192.168.1.2","network":"192.168.1.0/24",
+             "port":high.server.port,"certificates":[pem]}
+        path.write_text(json.dumps(cfg));path.chmod(0o600)
+        high.policy=path
+        high.server.policy_guard=lambda:high.policy_matches(cfg)
+        target=[{"address":"127.0.0.1","port":high.server.port}]
+        low.connect_candidate(low.server,"127.0.0.1",target,time.monotonic())
+        self.wait_for(lambda:low.status()["members"]==high.status()["members"]==1)
+        old=policy.inspect(path)
+        self.assertEqual(old["peers"],[low.identity[1]])
+        new=policy.change(path,old["revision"],"revoke",peer=low.identity[1])
+        self.assertFalse(new["enabled"])
+        self.assertEqual(new["peers"],[])
+        # No manager tick: the live worker itself must stop on its next beat.
+        self.wait_for(lambda:low.status()["members"]==high.status()["members"]==0)
+        self.wait_for(lambda:all(not t.is_alive() for t in low.outbound.values()))
+        worker=threading.Thread(target=low.connect,args=(low.server,low.context,low.identity,"127.0.0.1",high.server.port),daemon=True)
+        worker.start();worker.join(5)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(high.status()["members"],0)
+        self.assertFalse(high.status()["ecologyWrites"])
+        with self.assertRaisesRegex(ValueError,"conflict"):
+            policy.change(path,old["revision"],"grant",certificate=pem)
+        granted=policy.change(path,new["revision"],"grant",certificate=pem)
+        self.assertFalse(granted["enabled"]) # Grant never silently enables sharing.
+        self.assertEqual(granted["peers"],[low.identity[1]])
+        self.assertEqual(path.stat().st_mode&0o777,0o600)
+        self.assertEqual(policy.inspect(path),granted)
+
+    def test_three_node_full_mesh_has_same_region_ids_and_topology_revision(self):
+        from itertools import combinations
+        identities=[tls.certificate(p) for p in (self.a,self.b,self.c)]
+        owners=[]
+        for i,root in enumerate((self.a,self.b,self.c)):
+            trust=tls.Trust([row[3].read_text() for j,row in enumerate(identities) if i!=j])
+            owners.append(self.manager(root,trust,descriptor()))
+        owners.sort(key=lambda x:x.identity[1])
+        for low,high in reversed(list(combinations(owners,2))):
+            low.connect_candidate(low.server,"127.0.0.1",[{"address":"127.0.0.1","port":high.server.port}],time.monotonic())
+        self.wait_for(lambda:all(o.status()["members"]==2 and len(o.status().get("projections",[]))==2 for o in owners))
+        topologies=[o.status()["topology"] for o in owners]
+        self.assertEqual(topologies,[topologies[0]]*3)
+        ids=[r["id"] for r in topologies[0]["regions"]]
+        self.assertEqual(len(set(ids)),3)
+        self.assertEqual([r["peer"] for r in topologies[0]["regions"]],[o.identity[1] for o in owners])
+        self.assertFalse(topologies[0]["ecologyWrites"])
+        self.assertTrue(all(not e["migrationAllowed"] for e in topologies[0]["edges"]))
+        owners[-1].close()
+        self.wait_for(lambda:all(o.status()["members"]==1 for o in owners[:2]))
+        for o in owners[:2]:
+            after=o.status()["topology"]
+            self.assertEqual([r["id"] for r in after["regions"]],ids[:2])
+            self.assertNotEqual(after["revision"],topologies[0]["revision"])
