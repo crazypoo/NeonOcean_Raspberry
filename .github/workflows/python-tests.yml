@@ -52,3 +52,15 @@ jobs:
           sudo systemctl start dbus avahi-daemon
       - name: SHARED-003 actual DNS-SD discovery and authenticated session
         run: PYTHONPATH=.:tests python3 tests/shared_avahi_acceptance.py
+
+  shared-gtk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install actual GTK3 and virtual display
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-gi python3-gi-cairo gir1.2-gtk-3.0 xvfb xauth
+      - name: SHARED-077 actual calibration editor software acceptance
+        run: PYTHONPATH=.:tests xvfb-run -a /usr/bin/python3 tests/shared_gtk_acceptance.py
