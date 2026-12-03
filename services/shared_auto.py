@@ -80,7 +80,7 @@ class Auto:
             with server.lock:
                 server.sessions.expire()
                 if remote_id in server.sessions.rows: return
-            proof=tls.handshake(secured,identity,server.trust,server.gate,initiator=True,enabled=True,local_offer=w.offer(server.projection_enabled))
+            proof=tls.handshake(secured,identity,server.trust,server.gate,initiator=True,enabled=True,local_offer=w.offer(server.projection_enabled,delta=True))
             limit=proof["agreed"]["maxFrameBytes"]
             other=peer.exchange(secured,server.descriptor,limit,True)
             ready=tls.receive(secured,limit)
@@ -89,14 +89,16 @@ class Auto:
             with server.lock:
                 if server.stop.is_set(): return
                 local_token=server.sessions.admit(proof,server.descriptor,other)
-            seq=0
+            seq=0;last_sent=None
             while not server.stop.is_set():
                 seq+=1
                 msg={"kind":"heartbeat","session":ready["session"],"sequence":seq}
                 extended=w.PROJECTION_CAP in proof["agreed"]["capabilities"]
                 if extended:
-                    with server.lock: msg["projection"]=server.frame_for(proof["agreed"])
+                    with server.lock: full=server.frame_for(proof["agreed"])
+                    msg["projection"]=projection.encode(full,last_sent,proof["agreed"])
                 tls.send(secured,msg,limit)
+                if extended: last_sent=full
                 ack=tls.receive(secured,limit)
                 if set(ack)!=({"kind","sequence","projection"} if extended else {"kind","sequence"}) or ack["kind"]!="ack" or type(ack["sequence"]) is not int or ack["sequence"]!=seq: raise ValueError("shared ack")
                 with server.lock:
