@@ -873,3 +873,33 @@ class SharedOfflineApplyTests(unittest.TestCase):
                 self.assertGreater(actual["snapshotId"],permit["head"])
                 self.assertEqual(lifecycle.endpoint.state()["receipt"],out["receipt"])
                 self.assertIsNone(release.recover_pending(self.source))
+
+
+    def test_terminal_auto_export_requires_local_opt_in_and_valid_prepared_proof(self):
+        from unittest.mock import patch
+        from services import shared_terminal_link as link
+        self.stage()
+        a,b=self.terminal_endpoints()
+        with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+            server,_=self.terminal_listener(b)
+            source,_=self.terminal_listener(a)
+            self.assertEqual(a.tick("127.0.0.1",server.port)["phase"],"staged")
+            self.assertEqual(a.pull_prepared("127.0.0.1",server.port),self.inspect(self.target,self.bk)["prepared"])
+            with patch.object(b,"handle",side_effect=lambda sock: (
+                b.authenticate(sock),link.tls.receive(sock,link.LIMIT),
+                link.tls.send(sock,{**b.request(),"kind":"terminal_prepared_result_v1","receipt":"0"*128},link.LIMIT))):
+                with self.assertRaises(ValueError):
+                    a.tick("127.0.0.1",server.port,auto_export=True)
+            self.assertEqual(a.state()["phase"],"staged")
+            self.assertEqual(self.read(self.source),self.snapshots[0])
+            self.assertEqual(a.tick("127.0.0.1",server.port,auto_export=True)["phase"],"exported")
+            self.assertFalse(a.state()["released"])
+            self.assertTrue(b.tick("127.0.0.1",source.port)["released"])
+            self.assertTrue(a.tick("127.0.0.1",server.port,auto_export=True)["released"])
+            heads=[self.read(path)["snapshotId"] for path in (self.source,self.target)]
+            for _ in range(2):
+                a.tick("127.0.0.1",server.port,auto_export=True)
+                b.tick("127.0.0.1",source.port)
+            self.assertEqual([self.read(path)["snapshotId"] for path in (self.source,self.target)],heads)
+            self.assertEqual(self.read(self.source)["data"]["world"]["creatures"],[])
+            self.assertEqual(self.read(self.target)["data"]["world"]["creatures"][0]["uuid"],UID)
