@@ -576,6 +576,20 @@ class SharedOfflineApplyTests(unittest.TestCase):
             self.assertEqual(aborted,apply.reconcile(self.source,self.id,self.ak,self.pins,confirm=self.confirm))
             with self.assertRaises(ValueError):
                 release.release(self.source,self.id,self.ak,self.pins,prepared,confirm=self.confirm)
+            # The source can resume after its irreversible pre-debit abort
+            # while the target is still unreachable and quarantined.
+            resumed=apply.watch_source(self.source,self.id,self.ak,self.pins,confirm=self.confirm,max_wait=0,resume_on_abort=True)
+            self.assertTrue(resumed["resumeAllowed"])
+            self.assertFalse(resumed["quarantined"])
+            permit=release.release(self.source,self.id,self.ak,self.pins,None,confirm=self.confirm)
+            self.assertEqual(fence.require_startable(self.source,independent_release=True),permit)
+            with self.assertRaises(ValueError): fence.require_startable(self.target,independent_release=True)
+            store=WorldStore(self.source)
+            try:
+                head=store.save(store.load()["data"],expected_head=permit["head"])
+                self.assertGreater(head,permit["head"])
+            finally: store.close()
+            with self.assertRaises(ValueError): self.run_apply(self.source,self.ak,prepared)
             # Simulate the restored link delivering the actual signed outcome.
             ack=apply.reconcile(self.target,self.id,self.bk,self.pins,confirm=self.confirm,peer_receipt=aborted["receipt"])
             self.assertEqual(ack["phase"],"abort_acknowledged")
@@ -598,6 +612,8 @@ class SharedOfflineApplyTests(unittest.TestCase):
         with patch.object(apply.time,"time",return_value=expires+1):
             exported=apply.reconcile(self.source,self.id,self.ak,self.pins,confirm=self.confirm)
             self.assertEqual(exported["phase"],"exported")
+            from services import shared_independent_release as release
+            with self.assertRaises(ValueError): release.release(self.source,self.id,self.ak,self.pins,None,confirm=self.confirm)
             self.assertEqual(apply.reconcile(self.target,self.id,self.bk,self.pins,confirm=self.confirm)["phase"],"waiting")
             imported=apply.reconcile(self.target,self.id,self.bk,self.pins,confirm=self.confirm,peer_receipt=exported["receipt"])
             self.assertEqual(imported["phase"],"imported")
