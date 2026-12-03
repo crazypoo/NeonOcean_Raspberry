@@ -1090,3 +1090,45 @@ class SharedV2StoreTests(unittest.TestCase):
             for worker in workers:
                 try:worker.wait(timeout=8)
                 except subprocess.TimeoutExpired:worker.kill();worker.wait()
+
+    def test_owner_audit_verifies_history_signatures_and_local_refund_without_mutation(self):
+        from services.shared_v2_audit import inspect
+        capsule=self.export(self.offer())
+        before=[self.read(self.src),self.read(self.dst)]
+        audit=inspect(self.src,self.pins)
+        self.assertEqual(audit["subjects"],[{"uuid":UID,"generation":0,"lastRole":"export","localStatus":"departed"}])
+        self.assertFalse(audit["events"][0]["deliveryConfirmed"])
+        self.assertFalse(audit["writes"]);self.assertFalse(audit["recoveryAllowed"])
+        with self.assertRaisesRegex(ValueError,"signature"):
+            inspect(self.src,{})
+        self.assertEqual([self.read(self.src),self.read(self.dst)],before)
+        proof=v2.refuse_resident(self.dst,self.bk,self.pins,capsule,confirmation=self.confirm,now=1002)
+        v2.refund_resident(self.src,self.ak,self.pins,capsule,proof,REPO,confirmation=self.confirm,now=1003)
+        before=[self.read(self.src),self.read(self.dst)]
+        source,target=(inspect(path,self.pins) for path in (self.src,self.dst))
+        self.assertEqual(source["subjects"],[{"uuid":UID,"generation":1,"lastRole":"refund","localStatus":"live"}])
+        self.assertEqual(target["subjects"],[{"uuid":UID,"generation":0,"lastRole":"refusal","localStatus":"refused"}])
+        self.assertEqual(len(source["events"]),2)
+        self.assertEqual([self.read(self.src),self.read(self.dst)],before)
+        plain=self.root/"ordinary"
+        s=WorldStore(plain)
+        try: s.save(data(False),now=1000)
+        finally:s.close()
+        with self.assertRaisesRegex(ValueError,"requires enrollment"): inspect(plain,{})
+        self.assertFalse(v2.directory(plain).exists())
+
+    def test_owner_audit_validates_delivery_receipt_signature(self):
+        import ipaddress
+        from services import shared_v2_link as link, shared_tls as tls
+        from services.shared_v2_audit import inspect
+        from services.shared_independent_release import atomic_private
+        from services.shared_transaction import canonical
+        offer=self.offer();capsule=self.export(offer);receipt=self.arrival(capsule)
+        source=link.Endpoint(self.src,self.root/"a",tls.Trust([tls.certificate(self.root/"b")[3].read_text()]),offer,
+                             ipaddress.IPv4Network("192.168.1.0/24"),REPO,confirmation=self.confirm)
+        self.assertEqual(source.state(ack=receipt)["phase"],"delivered")
+        self.assertTrue(inspect(self.src,self.pins)["events"][0]["deliveryConfirmed"])
+        path=v2.directory(self.src)/("v2-delivery-"+self.id+".json")
+        bad=deepcopy(receipt);bad["proof"]="0"*128
+        atomic_private(path,canonical(bad))
+        with self.assertRaisesRegex(ValueError,"signature"): inspect(self.src,self.pins)
