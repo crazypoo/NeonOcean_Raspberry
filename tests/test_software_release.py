@@ -68,6 +68,21 @@ class ReleaseTests(unittest.TestCase):
         self.make_bundle(extra={"services/.hidden":b"bad"})
         with self.assertRaises(ValueError): r.verify_bundle(self.bundle,self.pub)
 
+    def test_shared_external_fence_rejects_ota_before_candidate_work(self):
+        self.queue()
+        path=r.shared_external_fence(self.world)
+        path.parent.mkdir(mode=0o700)
+        with patch.object(r,"verify_bundle") as verify,patch.object(r,"smoke") as smoke:
+            with self.assertRaisesRegex(ValueError,"retained external quarantine"):
+                r.activate(self.root,self.world,self.pub,dict(os.environ))
+            verify.assert_not_called()
+            smoke.assert_not_called()
+        self.assertEqual((self.root/"current").resolve(),self.old)
+        self.assertFalse((self.root/"trial.json").exists())
+        self.assertEqual(r.read(self.root/"software-state.json")["phase"],r.QUEUED)
+        with sqlite3.connect(self.world/"world.sqlite3") as db:
+            self.assertEqual(db.execute("SELECT id FROM fish").fetchall(),[(7,)])
+
     def test_failed_smoke_does_not_switch(self):
         self.queue()
         with patch.object(r,"smoke",side_effect=ValueError("bad smoke")):
