@@ -888,3 +888,44 @@ class SharedV2StoreTests(unittest.TestCase):
             finally:
                 listener.close();thread.join(7)
                 target_listener.close();target_thread.join(7)
+
+    def test_signed_bilateral_refusal_refund_preserves_original_resident(self):
+        offered=self.offer();capsule=self.export(offered)
+        self.save(self.src,lambda d:d["world"].update(elapsed=200),1002)
+        self.save(self.dst,lambda d:d["world"].update(elapsed=201),1002)
+        before=[self.read(self.src),self.read(self.dst)]
+        bad=cap.signed("refused",cap.refusal_body(capsule),self.ak)
+        with self.assertRaises(ValueError):
+            v2.refund_resident(self.src,self.ak,self.pins,capsule,bad,REPO,confirmation=self.confirm,now=1003)
+        self.assertEqual([self.read(self.src),self.read(self.dst)],before)
+        proof=v2.refuse_resident(self.dst,self.bk,self.pins,capsule,confirmation=self.confirm,now=1003)
+        target=self.read(self.dst)
+        self.assertEqual(target["data"],before[1]["data"])
+        self.assertEqual(v2.refuse_resident(self.dst,self.bk,self.pins,capsule,confirmation=self.confirm,now=1004),proof)
+        with self.assertRaisesRegex(ValueError,"role conflict"):
+            self.arrival(capsule,1004)
+        self.assertEqual(self.read(self.dst),target)
+        self.assertEqual(v2.refund_resident(self.src,self.ak,self.pins,capsule,proof,REPO,confirmation=self.confirm,now=1004),proof)
+        home=self.read(self.src)
+        self.assertEqual(home["data"]["world"]["creatures"][0]["uuid"],UID)
+        self.assertEqual(home["data"]["world"]["elapsed"],200)
+        self.assertEqual(plan.totals(home["data"]),{"digest":2,"gut":3,"body":12.5})
+        self.assertEqual(plan.totals(target["data"]),{"digest":0,"gut":0,"body":0})
+        self.assertEqual(v2.refund_resident(self.src,self.ak,self.pins,capsule,proof,REPO,confirmation=self.confirm,now=1005),proof)
+        self.assertEqual(self.read(self.src),home)
+        for path in (self.src,self.dst):
+            Worlds(path).renew_activation()
+            store=WorldStore(path,readonly=True)
+            try: v2.guard(path,store.db)
+            finally: store.close()
+        with self.assertRaisesRegex(ValueError,"terminal refund"):
+            v2.return_offer(self.src,self.ak,self.b,UID,"4"*64,REPO,confirmation=self.confirm,now=1005)
+        with self.assertRaisesRegex(ValueError,"role conflict"):
+            self.arrival(capsule,1005)
+
+    def test_imported_capsule_cannot_be_refused(self):
+        capsule=self.export(self.offer());self.arrival(capsule)
+        before=[self.read(self.src),self.read(self.dst)]
+        with self.assertRaisesRegex(ValueError,"role conflict"):
+            v2.refuse_resident(self.dst,self.bk,self.pins,capsule,confirmation=self.confirm,now=1004)
+        self.assertEqual([self.read(self.src),self.read(self.dst)],before)
