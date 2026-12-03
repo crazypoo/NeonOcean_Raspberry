@@ -148,7 +148,8 @@ def guard(root,db,*,replay=False):
         if remote_phase is None: raise ValueError("shared release phase")
         pins={value[role]:pub,value[other]:peer}
         offline.verify(value,phase,body["localReceipt"],pins)
-        offline.verify(value,remote_phase,body["peerReceipt"],pins)
+        if not (role=="source" and phase=="aborted" and body["peerReceipt"] is None):
+            offline.verify(value,remote_phase,body["peerReceipt"],pins)
         if type(body["head"]) is not int or body["head"]<=0 or not wire.hex64(body["digest"]):
             raise ValueError("shared release anchor")
         if body["digest"]!=seal["after" if phase in ("exported","imported") else "digest"]:
@@ -187,15 +188,24 @@ def guard(root,db,*,replay=False):
         raise ValueError("shared release evidence missing or invalid") from exc
 
 def release(master,id,key,pins,peer_receipt,*,confirm):
-    """Issue the one-shot local permit only after both terminal receipts.
+    """Issue a one-shot permit after matching terminal evidence.
+    Source-only pre-debit abort needs no target acknowledgement: its
+    immutable local abort decision prevents any valid export receipt.
+    Every other phase requires both terminal receipts.
     A crash before external publication leaves the world quarantined.
     """
     offline.require_confirmation(confirm)
     def run(store,scope):
         if present(store.root):
             body=guard(store.root,store.db)
-            if body["intent"]["id"]!=id or body["localPublic"]!=keys.public_key(key).hex() or body["peerReceipt"]!=peer_receipt:
+            if body["intent"]["id"]!=id or body["localPublic"]!=keys.public_key(key).hex():
                 raise ValueError("shared release replay conflict")
+            if body["peerReceipt"]!=peer_receipt:
+                if body["role"]!="source" or body["phase"]!="aborted" or body["peerReceipt"] is not None:
+                    raise ValueError("shared release replay conflict")
+                # A late target acknowledgement does not replace the signed
+                # source permit or its latest-head checkpoint.
+                offline.verify(body["intent"],"abort_acknowledged",peer_receipt,pins)
             return body
         with store.db:
             store.db.execute("BEGIN IMMEDIATE")
@@ -205,7 +215,8 @@ def release(master,id,key,pins,peer_receipt,*,confirm):
                           ("source","aborted"):"abort_acknowledged",("target","abort_acknowledged"):"aborted"}.get((role,phase))
             if remote_phase is None: raise ValueError("shared release requires terminal outcome")
             offline.verify(value,phase,row[5],pins)
-            offline.verify(value,remote_phase,peer_receipt,pins)
+            if not (role=="source" and phase=="aborted" and peer_receipt is None):
+                offline.verify(value,remote_phase,peer_receipt,pins)
             if role=="target" and row[7]!=peer_receipt:
                 raise ValueError("shared release peer receipt mismatch")
             authority.decision(master,value,key,row[3],pins,phase,row[7],create=False)
