@@ -27,6 +27,7 @@ var durable_journal:Dictionary={}
 var pending_journal:Dictionary={}
 var fenced_head:int=0
 var strict_head:bool=false
+var shared_v2_revision:int=0
 func start(simulation,scene_engine,world_root:Variant=null,allow_offline:bool=true,introduce_legacy:bool=true,require_head:bool=false) -> bool:
 	sim=simulation
 	scenes=scene_engine
@@ -320,6 +321,7 @@ func mutate_population(raw:Dictionary) -> Dictionary:
 		sim.world_ready=false
 		return {"ok":false,"error":"save_uncertain"}
 	Snapshot.adopt(sim,candidate)
+	if strict_head: fenced_head=int(result.snapshotId)
 	durable_journal={}
 	last_saved=float(result.at)
 	prune_archived(result.get("archived",[]))
@@ -388,6 +390,7 @@ func shared_v2_frame() -> bool:
 		return false
 	if changed:
 		Snapshot.adopt(sim,candidate)
+		shared_v2_revision+=1
 		fenced_head=int(receipt.snapshotId)
 		durable_journal={}
 		pending_journal={}
