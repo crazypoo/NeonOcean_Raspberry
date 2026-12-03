@@ -1,0 +1,73 @@
+extends SceneTree
+## Disposable reference-engine fixture only; never starts an installed world.
+const Sim=preload("res://core/ocean_simulation.gd")
+const Scenes=preload("res://core/scene_engine.gd")
+const Bootstrap=preload("res://core/world_bootstrap.gd")
+const Snapshot=preload("res://core/world_snapshot.gd")
+
+func save_json(path:String,body:Dictionary) -> bool:
+	var file=FileAccess.open(path,FileAccess.WRITE)
+	if file==null:
+		return false
+	file.store_string(JSON.stringify(body,"",true,true))
+	file.close()
+	return true
+
+func generate(root:String) -> bool:
+	for i in range(2):
+		var sim=Sim.new()
+		if not sim.setup(731+i,false):
+			return false
+		var scenes=Scenes.new()
+		scenes.start(sim)
+		var record={"schemaVersion":1,"requestId":"00000000-0000-4000-8000-000000000731","modeRevision":0,"lifetimeRevision":0,"config":{"catalogVersion":1,"oceanId":"atlantic","biomeId":"atlantic_shelf","mode":"natural","timeScale":1,"acceptProvisional":true}}
+		if not Bootstrap.generate(sim,scenes,record):
+			push_error("shared restore fixture bootstrap")
+			return false
+		sim.world_ready=true
+		sim.ecology.balance.set_flags(5)
+		if i==0:
+			var migrant:Dictionary=sim._spawn_individual(sim.bundled_region_specs["humpback_whale"],Vector2(600,250),1.0)
+			if migrant.is_empty():
+				push_error("shared restore fixture migrant")
+				return false
+			sim.ecology.balance.feed(migrant,1.0,true,sim.ecology)
+		var data:Dictionary=Snapshot.capture(sim,scenes)
+		if data.is_empty() or not data.balance.sixPoolGate.passed or data.balance.boundaryMode!="open":
+			push_error("shared restore fixture opening ledger")
+			return false
+		if not save_json(root.path_join("before-"+str(i)+".json"),data):
+			return false
+	return true
+
+func restore_pair(root:String) -> bool:
+	for i in range(2):
+		var raw:Variant=JSON.parse_string(FileAccess.get_file_as_string(root.path_join("after-"+str(i)+".json")))
+		if not raw is Dictionary:
+			return false
+		var sim=Sim.new()
+		if not sim.setup(901+i,false):
+			return false
+		var diagnostic:Dictionary={}
+		if not Snapshot.restore(sim,raw,diagnostic):
+			push_error("shared actual engine restore rejected "+str(i)+" "+str(diagnostic))
+			return false
+		var scenes=Scenes.new()
+		var captured:Dictionary=Snapshot.capture(sim,scenes)
+		if captured.is_empty() or not captured.balance.sixPoolGate.passed:
+			push_error("shared actual engine restore ledger "+str(i))
+			return false
+		if not save_json(root.path_join("restored-"+str(i)+".json"),captured):
+			return false
+	return true
+
+func _initialize() -> void:
+	var root:=OS.get_environment("NEONOCEAN_SHARED_RESTORE_DIR")
+	var phase:=OS.get_environment("NEONOCEAN_SHARED_RESTORE_PHASE")
+	if root.is_empty() or not DirAccess.dir_exists_absolute(root) or phase not in ["generate","restore"]:
+		push_error("shared disposable fixture parameters")
+		quit(1)
+		return
+	var ok:bool=generate(root) if phase=="generate" else restore_pair(root)
+	print("SHARED actual engine migration "+phase+": "+("PASS" if ok else "FAIL"))
+	quit(0 if ok else 1)
