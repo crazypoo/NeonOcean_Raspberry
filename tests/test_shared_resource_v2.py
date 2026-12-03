@@ -270,3 +270,51 @@ class SharedResourceV2Tests(unittest.TestCase):
             self.assertTrue(delivery.advance_resource_cycle(source,cfg,None,fc,runtime))
         self.assertEqual(delivery.cache_resource_offer(src,offered),next_offer)
         self.assertTrue((src.parent/(src.name+".history")/(self.id+".json")).exists())
+
+
+    def test_expired_resource_cancel_blocks_later_debit_and_preserves_mass(self):
+        offered=self.offered()
+        before=self.read(self.src)
+        request={"kind":"resource_cancel","offer":offered}
+        with self.assertRaises(ValueError): self.apply(self.src,self.ak,request,1001)
+        self.assertEqual(self.read(self.src),before)
+        now=offered["body"]["expiresAt"]
+        cancelled=self.apply(self.src,self.ak,request,now)
+        self.assertEqual(self.apply(self.src,self.ak,request,now+1),cancelled)
+        resource.read_cancel(offered,cancelled["receipt"],self.pins)
+        self.assertEqual(self.read(self.src)["data"],before["data"])
+        # Even a clock rewind cannot turn a retained cancellation into debit.
+        store=WorldStore(self.src)
+        try:
+            current=store.load()
+            _,proof=resource.debit(before,REPO,self.ak,self.pins,offered,self.scopes[self.src],now=1001)
+            event=journal.make("resource_debit",proof,self.pins)
+            with self.assertRaisesRegex(ValueError,"conflict"):
+                v2.validate_save(store.db,current["data"],event)
+        finally: store.close()
+
+    def test_stock_refusal_refund_is_exclusive_and_idempotent(self):
+        offered=self.offered()
+        initial=[self.read(root) for root in (self.src,self.dst)]
+        debit=self.apply(self.src,self.ak,{"kind":"resource_debit","offer":offered},1001)
+        request={"kind":"resource_refuse","debit":debit["debit"]}
+        with self.assertRaises(ValueError): self.apply(self.dst,self.bk,request,1002)
+        now=offered["body"]["expiresAt"]+resource.REFUSAL_GRACE
+        # Keep both committed heads fresh, just as the running engines do.
+        for root in (self.src,self.dst):
+            store=WorldStore(root)
+            try:
+                old=store.load();store.save(old["data"],now=now,expected_head=old["snapshotId"])
+            finally: store.close()
+        refused=self.apply(self.dst,self.bk,request,now)
+        self.assertEqual(self.apply(self.dst,self.bk,request,now+1),refused)
+        self.assertEqual(self.read(self.dst)["data"],initial[1]["data"])
+        with self.assertRaisesRegex(ValueError,"conflict"):
+            self.apply(self.dst,self.bk,{"kind":"resource_credit","debit":debit["debit"]},now)
+        refund_request={"kind":"resource_refund","debit":debit["debit"],"refusal":refused["receipt"]}
+        returned=self.apply(self.src,self.ak,refund_request,now)
+        self.assertEqual(self.apply(self.src,self.ak,refund_request,now+1),returned)
+        resource.read_refund(debit["debit"],returned["receipt"],self.pins)
+        self.assertEqual(self.read(self.src)["data"]["balance"]["stocks"]["krill"],100)
+        self.assertEqual(self.read(self.dst)["data"]["balance"]["stocks"]["krill"],20)
+        for root in (self.src,self.dst): require_inventory(self.read(root)["data"])
