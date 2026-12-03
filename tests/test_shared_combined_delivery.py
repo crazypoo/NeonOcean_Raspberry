@@ -87,3 +87,28 @@ class CombinedDeliveryTests(unittest.TestCase):
         group["lanes"][1]["peer"]="c"*64
         atomic_private(self.parent,tx.canonical(group))
         with self.assertRaises(ValueError): combined.group_configurations(self.parent,self.frame,fc,all_pins)
+
+
+    def test_revoking_one_peer_preserves_other_bilateral_authority(self):
+        from services import shared_tls as tls, shared_identity as keys
+        from services import shared_v2_store as v2
+        _,a,_=keys.device(self.root/"a")
+        _,b,_=keys.device(self.root/"b")
+        ap,bp=[tls.certificate(self.root/peer)[3].read_text() for peer in ("a","b")]
+        cfg={"version":2,"confirmation":v2.CONFIRM,"identityRoot":str(self.root/"owner"),
+            "worldRoot":str(self.root/"world"),"peerCertificates":[ap,bp]}
+        atomic_private(self.frame,tx.canonical(cfg))
+        policy=self.root/"policy.json"
+        raw={"enabled":True,"address":"192.168.1.10","network":"192.168.1.0/24","port":5000,"certificates":[ap,bp]}
+        env={"NEONOCEAN_SHARED_POLICY":str(policy)}
+        atomic_private(policy,tx.canonical(raw))
+        self.assertTrue(frame.policy_allowed(self.frame,env,peer=a))
+        self.assertTrue(frame.policy_allowed(self.frame,env,peer=b))
+        raw["certificates"]=[bp]
+        atomic_private(policy,tx.canonical(raw))
+        self.assertTrue(frame.policy_allowed(self.frame,env))
+        self.assertFalse(frame.policy_allowed(self.frame,env,peer=a))
+        self.assertTrue(frame.policy_allowed(self.frame,env,peer=b))
+        raw["enabled"]=False
+        atomic_private(policy,tx.canonical(raw))
+        self.assertFalse(frame.policy_allowed(self.frame,env))
