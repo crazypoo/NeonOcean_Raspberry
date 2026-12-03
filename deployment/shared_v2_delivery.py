@@ -3,7 +3,8 @@
 Supervisor-owned subprocess. No phone IPC or write-enabled peer protocol.
 Optional local provisioned target snapshot enables automatic export of one signed offer.
 Optional owner-approved target snapshot distribution over pinned escrow TLS.
-No automatic trust enrollment or discovery of new offer IDs.
+Discover one published offer on a configured trusted peer; persist it before debit.
+No automatic trust enrollment or unrestricted LAN snapshot discovery.
 """
 import argparse
 import ipaddress
@@ -20,8 +21,8 @@ from services import shared_control
 
 def config(path):
     cfg=settlement.private_read(path)
-    required={"version","offer","network","address","port","peerAddress","peerPort"}
-    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
+    required={"version","network","address","port","peerAddress","peerPort"}
+    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
         raise ValueError("v2 delivery config")
     net=ipaddress.IPv4Network(cfg["network"],strict=True)
     for k in ("address","peerAddress"): link.peer.private_endpoint(cfg[k],net)
@@ -36,7 +37,31 @@ def config(path):
         raise ValueError("v2 snapshot distribution role")
     if cfg.get("fetchTargetSnapshot") and cfg.get("targetSnapshotPath"):
         raise ValueError("v2 snapshot source ambiguous")
+    if ("offer" in cfg)==("discoverOfferPath" in cfg):
+        raise ValueError("v2 exactly one offer source")
+    if "discoverOfferPath" in cfg:
+        value=cfg["discoverOfferPath"]
+        if not isinstance(value,str) or not Path(value).is_absolute() or not cfg.get("fetchTargetSnapshot"):
+            raise ValueError("v2 discovery cache configuration")
     return cfg,net
+
+def resolve_offer(cfg,net,fc,policy_guard):
+    """Persist a discovered offer before the worker may queue a debit.
+
+    Never replace a previously persisted offer on expiry: a committed
+    in-transit capsule may still need exactly that offer after restart.
+    """
+    if "offer" in cfg: return cfg["offer"]
+    from services import shared_identity as keys
+    path=Path(cfg["discoverOfferPath"])
+    keys.private_dir(path.parent)
+    if not policy_guard(): raise ValueError("v2 sharing paused")
+    try: return settlement.private_read(path)
+    except FileNotFoundError: pass
+    offered=link.discover_offer(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"])
+    if not policy_guard(): raise ValueError("v2 sharing paused")
+    settlement.put_once(path.parent,path.name,offered)
+    return offered
 
 def queue_provisioned_export(endpoint,cfg,runtime,control):
     """Only owner-provided or explicitly enabled pinned escrow snapshots.
@@ -77,13 +102,21 @@ def main():
     cfg,net=config(a.delivery_config)
     worlds=Worlds(a.master)
     if worlds.world_root(worlds.context()["worldId"]).resolve()!=a.world.resolve(): raise ValueError("v2 delivery active world")
+    opening_scope=worlds.context()
+    def policy_guard():
+        return (shared_control.allowed(a.master) and shared_control.managed_runtime_allowed(os.environ) and frame.policy_allowed(a.frame_config)
+                and worlds.context()==opening_scope and not worlds.transitioning())
+    original_cfg=cfg
+    if "discoverOfferPath" in cfg and Path(cfg["discoverOfferPath"]).resolve() in (a.delivery_config.resolve(),a.frame_config.resolve()):
+        raise ValueError("v2 discovery cache overlaps configuration")
+    cfg={**cfg,"offer":resolve_offer(cfg,net,fc,policy_guard)}
     e=link.Endpoint(a.master,fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),cfg["offer"],net,Path(__file__).resolve().parents[1],confirmation=fc["confirmation"])
-    e.policy_guard=lambda: (shared_control.allowed(a.master) and shared_control.managed_runtime_allowed(os.environ) and frame.policy_allowed(a.frame_config))
+    e.policy_guard=policy_guard
     if e.key!=key or e.pins!=pins: raise ValueError("v2 delivery frame owner binding")
     if cfg.get("publishTargetSnapshot"):
         if e.role!="target": raise ValueError("v2 snapshot publisher role")
         def approved_bundle():
-            if config(a.delivery_config)[0]!=cfg: raise ValueError("v2 snapshot configuration changed")
+            if config(a.delivery_config)[0]!=original_cfg: raise ValueError("v2 snapshot configuration changed")
             return {"offer":cfg["offer"],"targetSnapshot":frame.read_private(Path(cfg["targetSnapshotPath"]),frame.REQUEST_LIMIT)}
         e.bundle_provider=approved_bundle
     if cfg.get("fetchTargetSnapshot") and e.role!="source": raise ValueError("v2 snapshot fetcher role")
@@ -94,7 +127,7 @@ def main():
     try:
         while not stop.is_set():
             if not e.policy_guard(): return
-            if config(a.delivery_config)[0]!=cfg or settlement.private_read(a.frame_config)!=fc or worlds.context()!=e.scope or worlds.world_root(worlds.context()["worldId"]).resolve()!=a.world.resolve() or worlds.transitioning(): return
+            if config(a.delivery_config)[0]!=original_cfg or settlement.private_read(a.frame_config)!=fc or worlds.context()!=e.scope or worlds.world_root(worlds.context()["worldId"]).resolve()!=a.world.resolve() or worlds.transitioning(): return
             if server is None or not worker.is_alive():
                 if server is not None: server.close();worker.join(7)
                 server=None
