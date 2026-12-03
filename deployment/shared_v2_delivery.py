@@ -2,7 +2,8 @@
 
 Supervisor-owned subprocess. No phone IPC or write-enabled peer protocol.
 Optional local provisioned target snapshot enables automatic export of one signed offer.
-No discovery of new offers or automatic trust enrollment.
+Optional owner-approved target snapshot distribution over pinned escrow TLS.
+No automatic trust enrollment or discovery of new offer IDs.
 """
 import argparse
 import ipaddress
@@ -20,7 +21,7 @@ from services import shared_control
 def config(path):
     cfg=settlement.private_read(path)
     required={"version","offer","network","address","port","peerAddress","peerPort"}
-    if not isinstance(cfg,dict) or set(cfg) not in (required,required|{"targetSnapshotPath"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
+    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
         raise ValueError("v2 delivery config")
     net=ipaddress.IPv4Network(cfg["network"],strict=True)
     for k in ("address","peerAddress"): link.peer.private_endpoint(cfg[k],net)
@@ -29,24 +30,36 @@ def config(path):
     if (cfg["address"],cfg["port"])==(cfg["peerAddress"],cfg["peerPort"]): raise ValueError("v2 self endpoint")
     if "targetSnapshotPath" in cfg and (not isinstance(cfg["targetSnapshotPath"],str) or not Path(cfg["targetSnapshotPath"]).is_absolute()):
         raise ValueError("v2 local target snapshot path")
+    for flag in ("publishTargetSnapshot","fetchTargetSnapshot"):
+        if flag in cfg and type(cfg[flag]) is not bool: raise ValueError("v2 snapshot distribution flag")
+    if cfg.get("publishTargetSnapshot") and (not cfg.get("targetSnapshotPath") or cfg.get("fetchTargetSnapshot")):
+        raise ValueError("v2 snapshot distribution role")
+    if cfg.get("fetchTargetSnapshot") and cfg.get("targetSnapshotPath"):
+        raise ValueError("v2 snapshot source ambiguous")
     return cfg,net
 
 def queue_provisioned_export(endpoint,cfg,runtime,control):
-    """Only owner-provided private snapshots, never fetched through guest TLS.
+    """Only owner-provided or explicitly enabled pinned escrow snapshots.
     A matching signed offer and fresh lease authorize a single mailbox request;
     the engine repeats all eligibility and authority checks before committing.
     """
     from services import shared_v2_capsule as cap, shared_transfer_plan as plan
     path=cfg.get("targetSnapshotPath")
-    if not path or endpoint.role!="source" or control["paused"] or not endpoint.policy_guard():
+    if (not path and not cfg.get("fetchTargetSnapshot")) or endpoint.role!="source" or control["paused"] or not endpoint.policy_guard():
         return False
     offer=endpoint.offer
     if time.time()>=offer["expiresAt"] or not frame.export_lease_valid(runtime,cfg["offer"],endpoint.scope,control["revision"],endpoint.pins):
         return False
-    snapshot=frame.read_private(Path(path),frame.REQUEST_LIMIT)
-    if (snapshot["snapshotId"]!=offer["head"] or snapshot["savedAt"]!=offer["headSavedAt"]
-            or plan.hash_snapshot(snapshot["data"])!=offer["headDigest"]):
-        raise ValueError("v2 provisioned target snapshot mismatch")
+    if (runtime/"v2-frame-request.json").exists(): return False
+    if path:
+        snapshot=frame.read_private(Path(path),frame.REQUEST_LIMIT)
+        if (snapshot["snapshotId"]!=offer["head"] or snapshot["savedAt"]!=offer["headSavedAt"]
+                or plan.hash_snapshot(snapshot["data"])!=offer["headDigest"]):
+            raise ValueError("v2 provisioned target snapshot mismatch")
+    else:
+        bundle=endpoint.fetch_bundle(cfg["peerAddress"],cfg["peerPort"])
+        snapshot=link.validate_bundle(bundle,cfg["offer"],endpoint.pins)
+    if not frame.export_lease_valid(runtime,cfg["offer"],endpoint.scope,control["revision"],endpoint.pins): return False
     if not endpoint.policy_guard() or Worlds(endpoint.master).context()!=endpoint.scope:
         return False
     return frame.enqueue(runtime,{"kind":"export","offer":cfg["offer"],"targetSnapshot":snapshot})
@@ -67,6 +80,13 @@ def main():
     e=link.Endpoint(a.master,fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),cfg["offer"],net,Path(__file__).resolve().parents[1],confirmation=fc["confirmation"])
     e.policy_guard=lambda: (shared_control.allowed(a.master) and shared_control.managed_runtime_allowed(os.environ) and frame.policy_allowed(a.frame_config))
     if e.key!=key or e.pins!=pins: raise ValueError("v2 delivery frame owner binding")
+    if cfg.get("publishTargetSnapshot"):
+        if e.role!="target": raise ValueError("v2 snapshot publisher role")
+        def approved_bundle():
+            if config(a.delivery_config)[0]!=cfg: raise ValueError("v2 snapshot configuration changed")
+            return {"offer":cfg["offer"],"targetSnapshot":frame.read_private(Path(cfg["targetSnapshotPath"]),frame.REQUEST_LIMIT)}
+        e.bundle_provider=approved_bundle
+    if cfg.get("fetchTargetSnapshot") and e.role!="source": raise ValueError("v2 snapshot fetcher role")
     stop=threading.Event()
     signal.signal(signal.SIGTERM,lambda *_:stop.set())
     signal.signal(signal.SIGINT,lambda *_:stop.set())
