@@ -349,3 +349,66 @@ class SharedBirthFenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"birth reservation active"): fence.require_startable(self.mother)
         with self.assertRaisesRegex(ValueError,"birth reservation active"):
             require_no_shared_reservation(self.mother/"world.sqlite3")
+
+
+    def test_exact_parent_references_and_maternal_brood_candidate(self):
+        import json
+        import subprocess
+        from services import shared_gestation_commit as gestation, shared_parent_reference as reference
+        from services import shared_v2_capsule as cap
+        # Legacy diagnostic fixtures have only size; install complete immutable
+        # game genomes in both resident and lineage before the exact-head seal.
+        self.snapshots=[]
+        for i,root in enumerate((self.mother,self.father)):
+            store=WorldStore(root)
+            try:
+                data=store.load()["data"];c=data["world"]["creatures"][0]
+                genome={"hue":0.0,"size":1.0+i*.1,"speed":1.0,"boldness":.4,"mutated":False}
+                c.update(genome=genome,generation=0,pos={"$vec2":[600,250]})
+                data["life"]["lineage"][c["uuid"]].update(genome=genome,generation=0)
+                store.save(data,now=1000);self.snapshots.append(store.load())
+            finally: store.close()
+        self.value=offspring_preview(*self.snapshots,lab.SharedBreedingPreviewTests.OTHER,lab.UID,lab.REPO,**self.args)["proposal"]
+        a=self.stage();b=self.stage(self.father,self.fk)
+        rid=self.value["body"]["requestId"]
+        for root,key,proof in ((self.mother,self.mk,b["proof"]),(self.father,self.fk,a["proof"])):
+            birth.acknowledge(root,rid,key,self.pins,proof,confirm=offline.CONFIRM)
+        def engine(args,**kwargs):
+            path=Path(kwargs["env"]["NEONOCEAN_SHARED_BIRTH_CHECK_DIR"])
+            (path/"result.json").write_text(json.dumps({"eligible":True,"reasons":[],"reserve":3,
+                "tissue":2,"gestationSeconds":25000000}))
+            return subprocess.CompletedProcess(args,0,"")
+        with patch.object(birth,"run_engine",side_effect=engine):
+            proofs=[birth.engine_prepare(root,rid,key,self.pins,lab.REPO,"godot",confirm=offline.CONFIRM)["proof"]
+                    for root,key in ((self.mother,self.mk),(self.father,self.fk))]
+        birth.pair_engine_ready(self.mother,rid,self.mk,self.pins,proofs[1],confirm=offline.CONFIRM)
+        birth.pair_engine_ready(self.father,rid,self.fk,self.pins,proofs[0],confirm=offline.CONFIRM)
+        father=gestation.commit(self.father,rid,self.fk,self.pins,confirm=offline.CONFIRM)
+        mother=gestation.commit(self.mother,rid,self.mk,self.pins,father["localProof"],confirm=offline.CONFIRM)
+        def export(root,key):
+            return reference.export_parent(root,rid,key,self.pins,confirm=offline.CONFIRM)
+        with self.assertRaisesRegex(ValueError,"dual gestation"): export(self.father,self.fk)
+        gestation.acknowledge(self.father,rid,self.fk,self.pins,mother["localProof"],confirm=offline.CONFIRM)
+        m=export(self.mother,self.mk);f=export(self.father,self.fk)
+        self.assertEqual(f,export(self.father,self.fk))
+        def candidate(peer=None):
+            return reference.prepare_maternal(self.mother,rid,self.mk,self.pins,peer,confirm=offline.CONFIRM)
+        with self.assertRaises(ValueError): candidate()
+        with self.assertRaises(ValueError): candidate(m)
+        wrong=cap.signed(reference.DOMAIN,{**f["body"],"planDigest":"a"*64},self.fk)
+        with self.assertRaises(ValueError): candidate(wrong)
+        result=candidate(f);body=result["body"];brood=body["broodCandidate"]
+        self.assertEqual(result,candidate())
+        self.assertEqual(result,candidate(f))
+        self.assertEqual(brood["parents"],[self.value["body"]["mother"]["uuid"],self.value["body"]["father"]["uuid"]])
+        self.assertEqual(brood["genome_a"],m["body"]["genome"])
+        self.assertEqual(brood["genome_b"],f["body"]["genome"])
+        self.assertEqual(brood["remaining_biological"],25000000)
+        self.assertEqual(body["childUUID"],self.value["body"]["childUUID"])
+        self.assertFalse(body["nativeApplyAllowed"])
+        self.assertFalse(body["birthAllowed"])
+        self.assertFalse(body["ecologyWrites"])
+        for i,root in enumerate((self.mother,self.father)):
+            store=WorldStore(root)
+            try: self.assertEqual(store.load(),self.snapshots[i])
+            finally: store.close()
