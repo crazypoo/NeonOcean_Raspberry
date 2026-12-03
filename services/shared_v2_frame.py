@@ -85,6 +85,8 @@ def prepare(store,request,key,pins,repo,base,now):
         if old is not None:
             if old["capsule"]["body"]["offer"]!=offered: raise ValueError("v2 frame export conflict")
             return None,old
+        if v2.cancelled_offer(store.root,enrollment,offered,pins) is not None:
+            raise ValueError("v2 offer cancelled before debit")
         returning=v2.authorize_generation(store.db,"export",o,enrollment["scope"])
         after,capsule=cap.debit(current,request["targetSnapshot"],offered,key,pins,enrollment["scope"],repo,now,returning=bool(returning))
         event={"id":o["id"],"kind":"export","subject":o["subject"],"capsule":capsule,"receipt":None}
