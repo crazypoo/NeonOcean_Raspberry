@@ -297,3 +297,68 @@ class SharedOfflineApplyTests(unittest.TestCase):
         self.assertEqual(target,apply.abort(self.target,self.id,self.bk,self.pins,confirm=self.confirm,source_abort=aborted["receipt"]))
         self.assertEqual(self.read(self.source),self.snapshots[0])
         self.assertEqual(self.read(self.target),self.snapshots[1])
+
+
+    def test_external_hold_blocks_restored_pretransaction_world_master(self):
+        from deployment.software_release import shared_external_fence
+        from services import shared_runtime
+        import shutil
+        before=self.root/"pretransaction.sqlite3"
+        store=WorldStore(self.source)
+        try: store.backup(before)
+        finally: store.close()
+        prepared=self.stage()
+        exported=self.run_apply(self.source,self.ak,prepared)
+        self.run_apply(self.target,self.bk,exported["receipt"])
+        hold=shared_external_fence(self.source)
+        self.assertTrue(hold.is_file())
+        self.assertNotIn(self.source.resolve(),hold.parents)
+        # Roll back the ENTIRE disposable master, including SQLite,
+        # seal, metadata, history and any intra-master marker.
+        shutil.rmtree(self.source)
+        self.source.mkdir()
+        shutil.copyfile(before,self.source/"world.sqlite3")
+        self.assertEqual(self.read(self.source),self.snapshots[0])
+        for action in (lambda:fence.require_startable(self.source),
+                       lambda:require_no_shared_reservation(self.source/"world.sqlite3"),
+                       lambda:shared_runtime.active(self.source,REPO,now=1001),
+                       lambda:Worlds(self.source).durable_head("legacy")):
+            with self.assertRaisesRegex(ValueError,"retained external quarantine"): action()
+        store=WorldStore(self.source)
+        try:
+            for action in (lambda:store.save(self.snapshots[0]["data"]),store.reset):
+                with self.assertRaisesRegex(ValueError,"retained external quarantine"): action()
+        finally: store.close()
+        self.assertEqual(self.read(self.target)["data"]["world"]["creatures"][0]["uuid"],UID)
+        self.assertEqual(self.read(self.source),self.snapshots[0])
+
+    def test_external_hold_corruption_rejects_execution(self):
+        from deployment.software_release import shared_external_fence
+        prepared=self.stage()
+        path=shared_external_fence(self.source)
+        path.write_bytes(b'{}')
+        with self.assertRaisesRegex(ValueError,"external quarantine evidence mismatch"):
+            self.run_apply(self.source,self.ak,prepared)
+        self.assertEqual(self.read(self.source),self.snapshots[0])
+        with self.assertRaisesRegex(ValueError,"seal active"):
+            fence.require_startable(self.source)
+
+    def test_instance_hold_is_outside_master_and_partial_directory_blocks(self):
+        from deployment.software_release import shared_external_fence
+        instance=self.root/"multi"/"instances"/"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"/"world"
+        instance.mkdir(parents=True)
+        marker=shared_external_fence(instance)
+        self.assertEqual(marker.parent.parent,self.root)
+        self.assertNotEqual(marker,shared_external_fence(self.root/"multi"))
+        marker.parent.mkdir(mode=0o700)
+        # No SQLite, no seal, and no completed hold file: interruption
+        # still blocks launch of the instance without blocking legacy.
+        with self.assertRaisesRegex(ValueError,"retained external quarantine"):
+            fence.require_startable(instance)
+        with self.assertRaisesRegex(ValueError,"retained external quarantine"):
+            require_no_shared_reservation(instance/"world.sqlite3")
+        fence.require_startable(self.root/"multi")
+        marker.parent.rmdir()
+        marker.parent.symlink_to(self.root/"missing")
+        with self.assertRaisesRegex(ValueError,"invalid external quarantine"):
+            fence.require_startable(instance)
