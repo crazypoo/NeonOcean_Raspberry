@@ -890,6 +890,9 @@ class SharedV2StoreTests(unittest.TestCase):
                 target_listener.close();target_thread.join(7)
 
     def test_signed_bilateral_refusal_refund_preserves_original_resident(self):
+        import ipaddress
+        import threading
+        from services import shared_v2_link as link, shared_tls as tls
         offered=self.offer();capsule=self.export(offered)
         self.save(self.src,lambda d:d["world"].update(elapsed=200),1002)
         self.save(self.dst,lambda d:d["world"].update(elapsed=201),1002)
@@ -905,7 +908,21 @@ class SharedV2StoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"role conflict"):
             self.arrival(capsule,1004)
         self.assertEqual(self.read(self.dst),target)
+        certs=[tls.certificate(self.root/x)[3].read_text() for x in ("a","b")]
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        source=link.Endpoint(self.src,self.root/"a",tls.Trust([certs[1]]),offered,net,REPO,confirmation=self.confirm)
+        target_endpoint=link.Endpoint(self.dst,self.root/"b",tls.Trust([certs[0]]),offered,net,REPO,confirmation=self.confirm)
+        self.assertEqual(target_endpoint.state()["phase"],"refused")
+        with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+            listener=link.Listener(target_endpoint,"127.0.0.1",0)
+            thread=threading.Thread(target=listener.serve,daemon=True);thread.start()
+            try:
+                self.assertIsNone(source.pull("127.0.0.1",listener.port))
+                proof=source.fetch_refusal("127.0.0.1",listener.port)
+            finally: listener.close();thread.join(7)
         self.assertEqual(v2.refund_resident(self.src,self.ak,self.pins,capsule,proof,REPO,confirmation=self.confirm,now=1004),proof)
+        self.assertEqual(source.state()["phase"],"refunded")
+        self.assertIsNone(source.state()["capsule"])
         home=self.read(self.src)
         self.assertEqual(home["data"]["world"]["creatures"][0]["uuid"],UID)
         self.assertEqual(home["data"]["world"]["elapsed"],200)
