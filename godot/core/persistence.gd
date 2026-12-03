@@ -405,6 +405,13 @@ func shared_v2_frame() -> bool:
 		return false
 	shared_v2_error="commit_receipt"
 	var receipt:Variant=JSON.parse_string(FileAccess.get_file_as_string(result_path))
+	# A helper-certified pre-write expiry is safe to abandon. Any missing,
+	# inconsistent or post-write receipt still fences the whole local head.
+	if receipt is Dictionary and receipt.get("version")==2 and receipt.get("ok")==false and receipt.get("error")=="precommit_expired" and int(receipt.get("base",0))==base:
+		shared_v2_error="precommit_expired"
+		DirAccess.remove_absolute(request)
+		DirAccess.remove_absolute(plan_path)
+		return false
 	if not receipt is Dictionary or receipt.get("version")!=2 or receipt.get("ok")!=true or receipt.get("changed")!=changed or int(receipt.get("base",0))!=base or (int(receipt.get("snapshotId",0))<=base if changed else int(receipt.get("snapshotId",0))!=base):
 		failed=true
 		sim.world_ready=false
