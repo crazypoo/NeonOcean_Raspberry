@@ -21,9 +21,9 @@ FIELDS={"version","confirm","worldId","identityRoot","intent","peerCertificate",
 
 def configuration(path,world_id):
     value=settlement.private_read(path)
-    if not isinstance(value,dict) or set(value)-{"autoExport"}!=FIELDS or type(value["version"]) is not int or value["version"]!=1 or value["worldId"]!=world_id:
+    if not isinstance(value,dict) or set(value)-{"autoExport","resumeInTransit"}!=FIELDS or type(value["version"]) is not int or value["version"]!=1 or value["worldId"]!=world_id:
         raise ValueError("terminal lifecycle config scope")
-    if type(value.get("autoExport",False)) is not bool: raise ValueError("terminal lifecycle auto export flag")
+    if any(type(value.get(k,False)) is not bool for k in ("autoExport","resumeInTransit")): raise ValueError("terminal lifecycle owner flags")
     offline.require_confirmation(value["confirm"])
     if not isinstance(value["identityRoot"],str) or not Path(value["identityRoot"]).is_absolute():
         raise ValueError("terminal lifecycle identity path")
@@ -78,8 +78,8 @@ class TerminalLifecycle:
             self.endpoint=link.Endpoint(self.worlds.root,self.config["identityRoot"],
                 tls.Trust([self.config["peerCertificate"]]),self.config["intent"],net,
                 confirm=self.config["confirm"])
-            if self.config.get("autoExport",False) and self.endpoint.role!="source":
-                raise ValueError("terminal lifecycle auto export source only")
+            if any(self.config.get(k,False) for k in ("autoExport","resumeInTransit")) and self.endpoint.role!="source":
+                raise ValueError("terminal lifecycle owner flags source only")
             self.worker=threading.Thread(target=self.run,daemon=True)
             self.worker.start()
             if self.env.get("NEONOCEAN_SHARED_PENDING_BACKGROUND")=="1":
@@ -122,10 +122,11 @@ class TerminalLifecycle:
 
     def cycle(self):
         # Always process local timeout/retained evidence before DNS or dial.
-        state=self.endpoint.tick()
-        if state["released"]: return state
+        in_transit=self.config.get("resumeInTransit",False)
+        state=self.endpoint.tick(resume_in_transit=in_transit)
+        if state["released"] and not state.get("deliveryPending"): return state
         if self.config["peerAddress"]!="auto":
-            return self.endpoint.tick(self.config["peerAddress"],self.config["peerPort"],auto_export=self.config.get("autoExport",False))
+            return self.endpoint.tick(self.config["peerAddress"],self.config["peerPort"],auto_export=self.config.get("autoExport",False),resume_in_transit=in_transit)
         # Untrusted candidates only. No identities, intent IDs or receipts
         # in discovery. A single bounded probe per cycle; exact TLS pin
         # and canonical intent binding still required for any effect.
@@ -136,7 +137,7 @@ class TerminalLifecycle:
         if not endpoints: return state
         address,port=endpoints[self.cursor%len(endpoints)]
         self.cursor+=1
-        return self.endpoint.tick(address,port,auto_export=self.config.get("autoExport",False))
+        return self.endpoint.tick(address,port,auto_export=self.config.get("autoExport",False),resume_in_transit=in_transit)
 
     def close_listener(self):
         self.stop_publisher()
