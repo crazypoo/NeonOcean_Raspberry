@@ -688,6 +688,27 @@ def refuse_resident(master,key,pins,capsule,*,confirmation,now=None):
         return proof
     return fence.with_stopped_active(master,run)
 
+def refund_archive_tombstone(store,current,capsule):
+    """Resolve a pruned departure only from the current owner's durable archive.
+
+    The exact committed export, latest generation and signed refusal still
+    have to pass the normal refund checks. An archive is not a new authority.
+    """
+    o=capsule["body"]["offer"]["body"]
+    uid=o["subject"]
+    if uid in current["data"]["life"]["lineage"]:
+        return None
+    if latest_roles(events(store.db)).get(uid)!=(cap.generation(o),"export"):
+        raise ValueError("v2 refund source ownership")
+    row=store.archived_lineage(uid,current["data"],current["snapshotId"])
+    if (not isinstance(row,dict) or row.get("uuid")!=uid
+            or row.get("species_id")!=capsule["body"]["lineage"]["species_id"]
+            or row.get("removed_at") is None or row.get("death_at") is not None
+            or row.get("migration_to")!=o["target"] or row.get("children") or row.get("parents")):
+        raise ValueError("v2 refund archived departure unavailable")
+    return row
+
+
 def refund_resident(master,key,pins,capsule,proof,repo,*,confirmation,now=None):
     """Restore the exact escrow only after a signed durable target refusal."""
     confirm(confirmation);body,o=cap.read_capsule(capsule,pins)
@@ -706,7 +727,8 @@ def refund_resident(master,key,pins,capsule,proof,repo,*,confirmation,now=None):
         delivery=directory(store.root)/("v2-delivery-"+o["id"]+".json")
         if delivery.exists() or delivery.is_symlink(): raise ValueError("v2 refund already delivered")
         current=store.load()
-        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,returning=bool(cap.generation(o)),refusal=proof)
+        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,returning=bool(cap.generation(o)),refusal=proof,
+                         refund_tombstone=refund_archive_tombstone(store,current,capsule))
         store.save(after,now=now,expected_head=current["snapshotId"],_v2_event=event)
         return proof
     return fence.with_stopped_active(master,run)

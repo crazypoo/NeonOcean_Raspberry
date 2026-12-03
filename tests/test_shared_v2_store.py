@@ -944,6 +944,37 @@ class SharedV2StoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"role conflict"):
             self.arrival(capsule,1005)
 
+    def prune_refund_departure(self,root,now):
+        self.save(root,lambda d:d.update(archiveCandidates=[UID]),now)
+        def prune(d):
+            d["archiveCandidates"]=[]
+            del d["life"]["lineage"][UID]
+        self.save(root,prune,now+1)
+        self.assertNotIn(UID,self.read(root)["data"]["life"]["lineage"])
+
+    def test_signed_refund_after_departure_archived_preserves_mass_and_replay(self):
+        capsule=self.export(self.offer())
+        self.prune_refund_departure(self.src,1002)
+        proof=v2.refuse_resident(self.dst,self.bk,self.pins,capsule,confirmation=self.confirm,now=1004)
+        self.assertEqual(v2.refund_resident(self.src,self.ak,self.pins,capsule,proof,REPO,confirmation=self.confirm,now=1005),proof)
+        home=self.read(self.src);target=self.read(self.dst)
+        self.assertEqual(home["data"]["world"]["creatures"][0]["uuid"],UID)
+        self.assertEqual(plan.totals(home["data"]),{"digest":2,"gut":3,"body":12.5})
+        self.assertFalse(target["data"]["world"]["creatures"])
+        self.assertEqual(v2.refund_resident(self.src,self.ak,self.pins,capsule,proof,REPO,confirmation=self.confirm,now=1006),proof)
+        self.assertEqual([self.read(self.src),self.read(self.dst)],[home,target])
+
+    def test_refund_rejects_corrupt_archived_departure_without_writes(self):
+        capsule=self.export(self.offer())
+        self.prune_refund_departure(self.src,1002)
+        proof=v2.refuse_resident(self.dst,self.bk,self.pins,capsule,confirmation=self.confirm,now=1004)
+        with sqlite3.connect(self.src/"world.sqlite3") as db:
+            db.execute("UPDATE lineage_archive SET digest=? WHERE uuid=?",("0"*64,UID))
+        before=[self.read(self.src),self.read(self.dst)]
+        with self.assertRaisesRegex(ValueError,"archived departure unavailable"):
+            v2.refund_resident(self.src,self.ak,self.pins,capsule,proof,REPO,confirmation=self.confirm,now=1005)
+        self.assertEqual([self.read(self.src),self.read(self.dst)],before)
+
     def test_imported_capsule_cannot_be_refused(self):
         capsule=self.export(self.offer());self.arrival(capsule)
         before=[self.read(self.src),self.read(self.dst)]
@@ -977,7 +1008,7 @@ class SharedV2StoreTests(unittest.TestCase):
         # Emulate the running engine flushing the current head before the
         # refund frame. Preserve the ancient offer for expiry coverage.
         import time
-        self.save(worlds[0],lambda d:None,time.time())
+        self.prune_refund_departure(worlds[0],time.time()-2)
         certs=[tls.certificate(self.root/x)[3].read_text() for x in names]
         net=ipaddress.IPv4Network("192.168.1.0/24")
         source=link.Endpoint(worlds[0],self.root/names[0],tls.Trust([certs[1]]),offered,net,REPO,confirmation=self.confirm)

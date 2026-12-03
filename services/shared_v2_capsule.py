@@ -224,7 +224,7 @@ def verify_refusal(capsule,proof,pins):
         raise ValueError("v2 refund refusal binding")
     return proof
 
-def credit(snapshot,capsule,key,pins,world_scope,repo,now=None,*,returning=False,refusal=None):
+def credit(snapshot,capsule,key,pins,world_scope,repo,now=None,*,returning=False,refusal=None,refund_tombstone=None):
     body,o=read_capsule(capsule,pins)
     if returning!=("returnOf" in o): raise ValueError("v2 return authorization")
     owner=wire.identity(keys.public_key(key))
@@ -245,6 +245,10 @@ def credit(snapshot,capsule,key,pins,world_scope,repo,now=None,*,returning=False
     if l["mode"]!="natural" or b["boundaryMode"]!="open" or not e["environment_enabled"] or e["quality"]<50 or e["oxygen"]<45 or not THERMAL[species][0]<=e["temperature"]<=THERMAL[species][1]:
         raise ValueError("v2 target water or policy")
     tombstone=l["lineage"].get(uid)
+    if refund_tombstone is not None:
+        if not refund or tombstone is not None or refund_tombstone.get("uuid")!=uid:
+            raise ValueError("v2 archived refund tombstone binding")
+        tombstone=refund_tombstone
     if any(x["uuid"]==uid for x in w["creatures"]) or (tombstone is not None and not (returning or refund)): raise ValueError("v2 target duplicate subject")
     if (returning or refund) and (not tombstone or tombstone.get("removed_at") is None or tombstone.get("death_at") is not None or tombstone.get("migration_to")!=(o["target"] if refund else o["source"]) or tombstone.get("children")):
         raise ValueError("v2 return tombstone")
