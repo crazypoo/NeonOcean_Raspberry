@@ -1132,3 +1132,32 @@ class SharedV2StoreTests(unittest.TestCase):
         bad=deepcopy(receipt);bad["proof"]="0"*128
         atomic_private(path,canonical(bad))
         with self.assertRaisesRegex(ValueError,"signature"): inspect(self.src,self.pins)
+
+    def test_configured_escrow_listener_rejects_other_lan_sources_before_tls(self):
+        import ipaddress
+        import socket
+        import threading
+        from services import shared_v2_link as link, shared_tls as tls
+        offered=self.offer();capsule=self.export(offered)
+        certs=[tls.certificate(self.root/x)[3].read_text() for x in ("a","b")]
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        source=link.Endpoint(self.src,self.root/"a",tls.Trust([certs[1]]),offered,net,REPO,confirmation=self.confirm)
+        target=link.Endpoint(self.dst,self.root/"b",tls.Trust([certs[0]]),offered,net,REPO,confirmation=self.confirm)
+        before=[self.read(self.src),self.read(self.dst)]
+        attackers=[]
+        with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+            listener=link.Listener(source,"127.0.0.1",0,peer_address="127.0.0.1")
+            thread=threading.Thread(target=listener.serve,daemon=True);thread.start()
+            try:
+                for _ in range(12):
+                    raw=socket.socket();raw.settimeout(.5);attackers.append(raw)
+                    raw.bind(("127.0.0.2",0))
+                    try:raw.connect(("127.0.0.1",listener.port))
+                    except OSError:pass
+                # Unauthorized idle TCP sockets must not occupy the only
+                # escrow TLS worker. Actual pinned mutual TLS still applies.
+                self.assertEqual(target.pull("127.0.0.1",listener.port),capsule)
+                self.assertEqual([self.read(self.src),self.read(self.dst)],before)
+            finally:
+                for raw in attackers:raw.close()
+                listener.close();thread.join(7)
