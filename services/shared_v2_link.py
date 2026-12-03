@@ -38,14 +38,14 @@ class Endpoint:
         if {self.offer["source"],self.offer["target"]}!={self.owner,self.remote}: raise ValueError("v2 offer peer")
         self.role="source" if self.owner==self.offer["source"] else "target"
         self.id=self.offer["id"]
-        self.scope=Worlds(self.master).context()["worldId"]
+        self.scope=Worlds(self.master).context()
         for ctx in (self.server_ctx,self.client_ctx): ctx.set_alpn_protocols([ALPN])
         self.state()
 
     def state(self,ack=None):
         worlds=Worlds(self.master);scope=worlds.context()
-        if scope["worldId"]!=self.scope or worlds.transitioning(): raise ValueError("v2 delivery world changed")
-        root=worlds.world_root(self.scope)
+        if scope!=self.scope or worlds.transitioning(): raise ValueError("v2 delivery world activation changed")
+        root=worlds.world_root(self.scope["worldId"])
         store=WorldStore(root,readonly=True)
         try:
             store.db.execute("BEGIN")
@@ -96,7 +96,8 @@ class Endpoint:
         # committed receipt. Neither side exposes a world snapshot.
         payload=state["capsule"] if self.role=="source" else state["receipt"]
         self.require_policy()
-        tls.send(sock,{**self.request(),"kind":"escrow_result_v2","payload":payload},LIMIT)
+        if Worlds(self.master).context()!=self.scope: raise ValueError("v2 delivery world activation changed")
+        tls.send(sock,{**self.request(),"kind":"escrow_result_v2","payload":payload},LIMIT"
 
     def pull(self,address,port):
         self.require_policy()
@@ -121,6 +122,7 @@ class Endpoint:
         except (OSError,EOFError): return state
         if payload is None: return state
         self.require_policy()
+        if Worlds(self.master).context()!=self.scope: raise ValueError("v2 delivery world activation changed")
         if self.role=="source":
             return self.state(ack=payload)
         body,o=cap.read_capsule(payload,self.pins)
