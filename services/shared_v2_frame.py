@@ -131,7 +131,8 @@ def prepare(store,request,key,pins,repo,base,now):
         returning=v2.authorize_generation(store.db,"import",o,enrollment["scope"],source_scope=body["sourceScope"])
         if not returning and store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(o["subject"],)).fetchone():
             raise ValueError("v2 archived subject conflict")
-        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,returning=bool(returning))
+        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,returning=bool(returning),
+                         return_tombstone=v2.return_archive_tombstone(store,current,o) if returning else None)
         receipt=cap.signed("imported",{"version":2,"id":o["id"],"capsuleDigest":cap.hash_value(capsule),"targetScope":o["targetScope"]},key)
         event={"id":o["id"],"kind":"import","subject":o["subject"],"capsule":capsule,"receipt":receipt}
     else: raise ValueError("v2 frame request kind")

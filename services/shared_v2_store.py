@@ -316,8 +316,11 @@ def return_offer(master,key,source,subject,id,repo,*,confirmation,now=None,bind_
         prior=old["capsule"]["body"]["offer"]["body"]
         if old["kind"]!="export" or prior["target"]!=source:
             raise ValueError("v2 return original owner binding")
-        result=cap.offer(store.load(),repo,key,enrollment["scope"],source,subject,id,now,
-            return_of=cap.next_reference(old["capsule"]),target_activation=target_activation(master,scope) if bind_activation else None)
+        current=store.load()
+        archived=departure_archive_tombstone(store,current,old["capsule"],operation="return")
+        result=cap.offer(current,repo,key,enrollment["scope"],source,subject,id,now,
+            return_of=cap.next_reference(old["capsule"]),target_activation=target_activation(master,scope) if bind_activation else None,
+            archived_tombstone=archived)
     finally: store.close()
     if worlds.context()!=scope or worlds.transitioning() or (bind_activation and result["body"]["targetActivation"]!=target_activation(master,scope)): raise ValueError("v2 target scope changed")
     return result
@@ -552,12 +555,19 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
             uid=resident["uuid"]
             previous=[json.loads(r[0]) for r in store.db.execute("SELECT payload FROM "+TABLE+" WHERE subject=?",(uid,))]
             reference=None
+            archived=None
             if previous:
                 if not allow_returns or any(e["kind"] in ("refusal","refund") for e in previous): continue
                 old=max(previous,key=lambda e:cap.generation(e["capsule"]["body"]["offer"]["body"]))
                 prior=old["capsule"]["body"]["offer"]["body"]
-                row=target["data"]["life"]["lineage"].get(uid)
-                if old["kind"]!="export" or prior["target"]!=source or cap.generation(prior)>=cap.MAX_GENERATION or not row or row.get("migration_to")!=source:
+                if old["kind"]!="export" or prior["target"]!=source or cap.generation(prior)>=cap.MAX_GENERATION:
+                    continue
+                try:
+                    archived=departure_archive_tombstone(store,target,old["capsule"],operation="return")
+                except ValueError:
+                    continue
+                row=target["data"]["life"]["lineage"].get(uid) or archived
+                if not row or row.get("migration_to")!=source or row.get("death_at") is not None or row.get("removed_at") is None or row.get("children") or row.get("parents"):
                     continue
                 reference=cap.next_reference(old["capsule"])
             elif store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(uid,)).fetchone():
@@ -566,7 +576,7 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
             if entry_side is not None:
                 try: cap.entry_position(resident,entry_side)
                 except ValueError: continue
-            offered=cap.offer(target,repo,key,enrollment["scope"],source,uid,id,now,return_of=reference,target_activation=activation,entry_side=entry_side)
+            offered=cap.offer(target,repo,key,enrollment["scope"],source,uid,id,now,return_of=reference,target_activation=activation,entry_side=entry_side,archived_tombstone=archived)
             result={"offer":offered,"targetSnapshot":target}
             break
         else: result=None
@@ -660,7 +670,8 @@ def import_resident(master,key,pins,capsule,repo,*,confirmation,now=None):
         if not returning and store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(o["subject"],)).fetchone():
             raise ValueError("v2 archived subject conflict")
         current=store.load()
-        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,returning=bool(returning))
+        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,returning=bool(returning),
+                         return_tombstone=return_archive_tombstone(store,current,o) if returning else None)
         receipt=cap.signed("imported",{"version":2,"id":o["id"],"capsuleDigest":cap.hash_value(capsule),"targetScope":o["targetScope"]},key)
         event={"id":o["id"],"kind":"import","subject":o["subject"],"capsule":capsule,"receipt":receipt}
         store.save(after,now=now,expected_head=current["snapshotId"],_v2_event=event)
@@ -688,25 +699,36 @@ def refuse_resident(master,key,pins,capsule,*,confirmation,now=None):
         return proof
     return fence.with_stopped_active(master,run)
 
-def refund_archive_tombstone(store,current,capsule):
-    """Resolve a pruned departure only from the current owner's durable archive.
+def departure_archive_tombstone(store,current,capsule,*,operation):
+    """Resolve a pruned departure from the owner archive, not remote input.
 
-    The exact committed export, latest generation and signed refusal still
-    have to pass the normal refund checks. An archive is not a new authority.
+    The caller binds the exact committed export and normal signed return or
+    refusal. The archive cannot independently authorize a new resident.
     """
     o=capsule["body"]["offer"]["body"]
     uid=o["subject"]
     if uid in current["data"]["life"]["lineage"]:
         return None
     if latest_roles(events(store.db)).get(uid)!=(cap.generation(o),"export"):
-        raise ValueError("v2 refund source ownership")
+        raise ValueError("v2 "+operation+" source ownership")
     row=store.archived_lineage(uid,current["data"],current["snapshotId"])
     if (not isinstance(row,dict) or row.get("uuid")!=uid
             or row.get("species_id")!=capsule["body"]["lineage"]["species_id"]
             or row.get("removed_at") is None or row.get("death_at") is not None
             or row.get("migration_to")!=o["target"] or row.get("children") or row.get("parents")):
-        raise ValueError("v2 refund archived departure unavailable")
+        raise ValueError("v2 "+operation+" archived departure unavailable")
     return row
+
+
+def refund_archive_tombstone(store,current,capsule):
+    return departure_archive_tombstone(store,current,capsule,operation="refund")
+
+
+def return_archive_tombstone(store,current,offer):
+    prior=existing(store.db,offer["returnOf"]["id"],"export")
+    if prior is None or cap.next_reference(prior["capsule"])!=offer["returnOf"]:
+        raise ValueError("v2 return prior export binding")
+    return departure_archive_tombstone(store,current,prior["capsule"],operation="return")
 
 
 def refund_resident(master,key,pins,capsule,proof,repo,*,confirmation,now=None):

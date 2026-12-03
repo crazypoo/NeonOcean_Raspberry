@@ -975,6 +975,63 @@ class SharedV2StoreTests(unittest.TestCase):
             v2.refund_resident(self.src,self.ak,self.pins,capsule,proof,REPO,confirmation=self.confirm,now=1005)
         self.assertEqual([self.read(self.src),self.read(self.dst)],before)
 
+    def test_return_after_departure_archive_pruned_via_stopped_and_frame_paths(self):
+        import os
+        import time
+        from services import shared_v2_frame as frame, shared_tls as tls, shared_transaction as tx
+        from services.shared_independent_release import atomic_private
+        original=self.export(self.offer());self.arrival(original)
+        self.prune_refund_departure(self.src,1004)
+        before=[self.read(self.src),self.read(self.dst)]
+        explicit=v2.return_offer(self.src,self.ak,self.b,UID,"5"*64,REPO,confirmation=self.confirm,now=1006,bind_activation=True)
+        selected=v2.select_offer(self.src,self.ak,self.b,before[1],"5"*64,REPO,confirmation=self.confirm,now=1006,allow_returns=True)
+        self.assertEqual(selected["offer"],explicit)
+        self.assertEqual(selected["targetSnapshot"],before[0])
+        self.assertEqual(explicit["body"]["headDigest"],plan.hash_snapshot(before[0]["data"]))
+        returned=v2.export(self.dst,self.bk,self.pins,explicit,selected["targetSnapshot"],REPO,confirmation=self.confirm,now=1006)
+        receipt=v2.import_resident(self.src,self.ak,self.pins,returned,REPO,confirmation=self.confirm,now=1007)
+        self.assertEqual(v2.import_resident(self.src,self.ak,self.pins,returned,REPO,confirmation=self.confirm,now=1008),receipt)
+        # The next ownership generation returns through the live frame API.
+        stamp=time.time()
+        self.prune_refund_departure(self.dst,stamp-2)
+        self.save(self.src,lambda d:None,stamp-1)
+        selection=v2.select_offer(self.dst,self.bk,self.a,self.read(self.src),"6"*64,REPO,confirmation=self.confirm,now=stamp,allow_returns=True)
+        self.assertEqual(selection["offer"]["body"]["returnOf"],cap.next_reference(returned))
+        capsule=v2.export(self.src,self.ak,self.pins,selection["offer"],selection["targetSnapshot"],REPO,confirmation=self.confirm,now=stamp)
+        runtime=self.root/"archived-return-runtime";runtime.mkdir(mode=0o700)
+        cfg=self.root/"archived-return-config.json"
+        atomic_private(cfg,tx.canonical({"version":2,"confirmation":self.confirm,"identityRoot":str(self.root/"b"),
+            "peerCertificate":tls.certificate(self.root/"a")[3].read_text(),"worldRoot":str(self.dst)}))
+        env={"NEONOCEAN_SHARED_V2_FRAME":"1","NEONOCEAN_RUNTIME_DIR":str(runtime),"NEONOCEAN_SHARED_V2_FRAME_CONFIG":str(cfg)}
+        with patch.dict(os.environ,env,clear=True):
+            self.assertTrue(frame.enqueue(runtime,{"kind":"import","capsule":capsule}))
+            base=self.read(self.dst)["snapshotId"]
+            candidate=frame.plan(self.dst,runtime,cfg,base,REPO)
+            self.assertEqual(candidate["data"]["world"]["creatures"][0]["uuid"],UID)
+            result=frame.commit(self.dst,runtime,cfg,base,REPO)
+            self.assertTrue(result["ok"])
+        home=self.read(self.dst);away=self.read(self.src)
+        self.assertEqual(home["data"]["world"]["creatures"][0]["uuid"],UID)
+        self.assertEqual(plan.totals(home["data"]),{"digest":2,"gut":3,"body":12.5})
+        self.assertEqual(plan.totals(away["data"]),{"digest":0,"gut":0,"body":0})
+        self.assertEqual(v2.import_resident(self.dst,self.bk,self.pins,capsule,REPO,confirmation=self.confirm,now=stamp+1),
+                         candidate["event"]["receipt"])
+        self.assertEqual([self.read(self.dst),self.read(self.src)],[home,away])
+
+    def test_return_archive_corruption_blocks_offer_and_credit(self):
+        original=self.export(self.offer());self.arrival(original)
+        self.prune_refund_departure(self.src,1004)
+        selection=v2.select_offer(self.src,self.ak,self.b,self.read(self.dst),"5"*64,REPO,confirmation=self.confirm,now=1006,allow_returns=True)
+        returned=v2.export(self.dst,self.bk,self.pins,selection["offer"],selection["targetSnapshot"],REPO,confirmation=self.confirm,now=1006)
+        with sqlite3.connect(self.src/"world.sqlite3") as db:
+            db.execute("UPDATE lineage_archive SET digest=? WHERE uuid=?",("0"*64,UID))
+        before=[self.read(self.src),self.read(self.dst)]
+        with self.assertRaisesRegex(ValueError,"archived departure unavailable"):
+            v2.return_offer(self.src,self.ak,self.b,UID,"6"*64,REPO,confirmation=self.confirm,now=1007)
+        with self.assertRaisesRegex(ValueError,"archived departure unavailable"):
+            v2.import_resident(self.src,self.ak,self.pins,returned,REPO,confirmation=self.confirm,now=1007)
+        self.assertEqual([self.read(self.src),self.read(self.dst)],before)
+
     def test_imported_capsule_cannot_be_refused(self):
         capsule=self.export(self.offer());self.arrival(capsule)
         before=[self.read(self.src),self.read(self.dst)]
