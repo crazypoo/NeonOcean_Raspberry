@@ -86,67 +86,91 @@ def preview(left,right,repo,flow_x,dt,*,now=None):
             "beforeTotal":before,"afterTotal":after,"leftCells":lc,"rightCells":rc}
 
 
-def prepare(left,right,repo,flow_x,dt,*,now=None):
-    """Construct exact ledger-compatible candidate heads for one face.
+def local_candidate(data,bands,*,source_index,direction):
+    """Apply a bounded, exact band payload to the current local facing cell.
 
-    Index units are converted to mineral mass using the engine's existing
-    nutrient scale. No reservation, signed authority, database write or
-    native restore is implied. Never publish these as committed snapshots.
+    This is a pure candidate, not a debit proof or an authorization to
+    credit. The caller must retain exact signed mass in durable escrow.
     """
     from .shared_ledger_gate import require_inventory
     from .shared_stock_plan import SCALE
+    if (type(source_index) is not int or source_index not in (0,1)
+            or direction not in ("debit","credit") or not isinstance(bands,list)):
+        raise ValueError("shared boundary local identity")
+    if (data["balance"]["boundaryMode"]!="open" or data["ecology"]["environment_enabled"] is not True
+            or data["life"]["mode"]!="natural"):
+        raise ValueError("shared boundary closed or disabled")
+    require_inventory(data)
+    geometry,grid=cells({"data":data})
+    if len(bands)!=len(geometry):
+        raise ValueError("shared boundary band count")
+    amounts=[]
+    for row,band in zip(bands,geometry):
+        if not isinstance(row,dict) or set(row)!={"id","minDepth","maxDepth","amount"} or (row["id"],row["minDepth"],row["maxDepth"])!=band:
+            raise ValueError("shared boundary band binding")
+        amounts.append(number(row["amount"],0,100*MAX_FRACTION))
+    moved=math.fsum(amounts)/SCALE
+    credit=direction=="credit";sign=1 if credit else -1
+    cell=(0 if source_index==0 else COLUMNS-1) if credit else (COLUMNS-1 if source_index==0 else 0)
+    after=deepcopy(data)
+    if moved==0:
+        return {"data":after,"mass":0,"direction":direction,"ecologyWrites":False}
+    if credit:
+        if math.fsum(x for row in grid for x in row)+math.fsum(amounts)>100+1e-8:
+            raise ValueError("shared boundary receiver capacity")
+    elif any(amount>row[cell]*MAX_FRACTION+1e-10 for row,amount in zip(grid,amounts)):
+        raise ValueError("shared boundary donor cell fraction")
+    for row,amount in zip(grid,amounts):
+        row[cell]+=sign*amount
+    if any(x<0 or not math.isfinite(x) for row in grid for x in row):
+        raise ValueError("shared boundary local cell underflow")
+    column=after["regionalEnvironment"]["waterColumn"]
+    for row,values in zip(column,grid):
+        total=math.fsum(values)
+        row["nutrients"]=total
+        if total>0:
+            row["horizontalWeights"]=[value/total for value in values]
+    total=math.fsum(row["nutrients"] for row in column)
+    if not 0<=total<=100:
+        raise ValueError("shared boundary candidate capacity")
+    after["ecology"]["nutrients"]=total
+    balance=after["balance"];ledger=balance["materialLedger"]
+    ledger["mineralIn" if credit else "mineralOut"]+=moved
+    ledger["externalInput" if credit else "externalOutput"]+=moved
+    gate=balance["sixPoolGate"]
+    gate["current"]+=sign*moved
+    gate["input" if credit else "output"]+=moved
+    gate["residual"]=gate["current"]-(gate["opening"]+gate["input"]-gate["output"])
+    gate["tolerance"]=max(.005,max(abs(gate["input"]),abs(gate["output"]))*1e-8)
+    gate["poolChecks"]["mineral"]["tolerance"]=max(.002,ledger["mineralIn"]*1e-8)
+    gate["poolTolerance"]=max(gate["poolChecks"][k]["tolerance"] for k in ("digest","gut","mineral"))
+    gate["poolChecks"]["five"]["tolerance"]=max(.005,ledger["externalInput"]*1e-8)
+    balance.pop("sixPoolShadow",None);after.pop("commitJournal",None)
+    require_inventory(after);validate(after)
+    _,actual=cells({"data":after})
+    if any(not plan.close(x,y) for actual_row,wanted_row in zip(actual,grid) for x,y in zip(actual_row,wanted_row)):
+        raise ValueError("shared boundary candidate spatial mismatch")
+    if not plan.close((total-data["ecology"]["nutrients"])/SCALE,sign*moved):
+        raise ValueError("shared boundary candidate mineral delta")
+    return {"data":after,"mass":moved,"direction":direction,"ecologyWrites":False}
+
+
+def prepare(left,right,repo,flow_x,dt,*,now=None):
+    """Construct exact ledger-compatible candidate heads for one face."""
     proposal=preview(left,right,repo,flow_x,dt,now=now)
+    source_index=0 if proposal["direction"]=="left_to_right" else 1
+    geometry,_=cells(left)
+    bands=[{"id":ident,"minDepth":top,"maxDepth":bottom,"amount":row["amount"]}
+           for (ident,top,bottom),row in zip(geometry,proposal["bands"])]
     candidates=[]
-    moved=proposal["movedNutrientIndex"]/SCALE
-    forward=proposal["direction"]=="left_to_right"
-    for label,snapshot,grid,sign in (("left",left,proposal["leftCells"],-1 if forward else 1),
-                                      ("right",right,proposal["rightCells"],1 if forward else -1)):
-        before=snapshot["data"]
-        require_inventory(before)
-        after=deepcopy(before)
-        if moved==0:
-            candidates.append(after)
-            continue
-        column=after["regionalEnvironment"]["waterColumn"]
-        for row,values in zip(column,grid):
-            total=math.fsum(values)
-            row["nutrients"]=total
-            if total>0:
-                row["horizontalWeights"]=[value/total for value in values]
-            # Zero-mass bands retain their original normalized weights.
-        total=math.fsum(row["nutrients"] for row in column)
-        if not 0<=total<=100:
-            raise ValueError("shared boundary candidate capacity")
-        after["ecology"]["nutrients"]=total
-        balance=after["balance"]
-        ledger=balance["materialLedger"]
-        direction="In" if sign>0 else "Out"
-        ledger["mineral"+direction]+=moved
-        ledger["externalInput" if sign>0 else "externalOutput"]+=moved
-        gate=balance["sixPoolGate"]
-        gate["current"]+=sign*moved
-        gate["input" if sign>0 else "output"]+=moved
-        gate["residual"]=gate["current"]-(gate["opening"]+gate["input"]-gate["output"])
-        gate["tolerance"]=max(.005,max(abs(gate["input"]),abs(gate["output"]))*1e-8)
-        gate["poolChecks"]["mineral"]["tolerance"]=max(.002,ledger["mineralIn"]*1e-8)
-        gate["poolTolerance"]=max(gate["poolChecks"][k]["tolerance"] for k in ("digest","gut","mineral"))
-        gate["poolChecks"]["five"]["tolerance"]=max(.005,ledger["externalInput"]*1e-8)
-        # Preserve pre-existing residuals and all unrelated ledger counters.
-        # Obsolete derived snapshots must be regenerated by the engine.
-        balance.pop("sixPoolShadow",None)
-        after.pop("commitJournal",None)
-        require_inventory(after)
-        validate(after)
-        _,actual=cells({"data":after})
-        if any(not plan.close(x,y) for actual_row,wanted_row in zip(actual,grid) for x,y in zip(actual_row,wanted_row)):
-            raise ValueError("shared boundary candidate spatial mismatch")
-        if not plan.close((total-before["ecology"]["nutrients"])/SCALE,sign*moved):
-            raise ValueError("shared boundary candidate mineral delta")
-        candidates.append(after)
+    for i,snapshot in enumerate((left,right)):
+        result=local_candidate(snapshot["data"],bands,source_index=source_index,
+            direction="debit" if i==source_index else "credit")
+        candidates.append(result["data"])
     x,y=candidates
     if not plan.close(left["data"]["balance"]["sixPoolGate"]["current"]+right["data"]["balance"]["sixPoolGate"]["current"],
                       x["balance"]["sixPoolGate"]["current"]+y["balance"]["sixPoolGate"]["current"]):
         raise ValueError("shared boundary candidate pair conservation")
-    return {**proposal,"leftAfter":x,"rightAfter":y,"movedMineralMass":moved,
+    return {**proposal,"leftAfter":x,"rightAfter":y,"movedMineralMass":result["mass"],
             "leftAfterDigest":plan.hash_snapshot(x),"rightAfterDigest":plan.hash_snapshot(y),
             "applyAllowed":False,"nativeRestoreVerified":False}
