@@ -407,8 +407,8 @@ func shared_v2_frame() -> bool:
 	var receipt:Variant=JSON.parse_string(FileAccess.get_file_as_string(result_path))
 	# A helper-certified pre-write expiry is safe to abandon. Any missing,
 	# inconsistent or post-write receipt still fences the whole local head.
-	if receipt is Dictionary and receipt.get("version")==2 and receipt.get("ok")==false and receipt.get("error")=="precommit_expired" and int(receipt.get("base",0))==base:
-		shared_v2_error="precommit_expired"
+	if receipt is Dictionary and receipt.get("version")==2 and receipt.get("ok")==false and receipt.get("error") in ["precommit_expired","precommit_paused"] and int(receipt.get("base",0))==base:
+		shared_v2_error=str(receipt.error)
 		DirAccess.remove_absolute(request)
 		DirAccess.remove_absolute(plan_path)
 		return false
