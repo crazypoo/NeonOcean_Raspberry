@@ -86,7 +86,7 @@ def prepare(store,request,key,pins,repo,base,now):
             if old["capsule"]["body"]["offer"]!=offered: raise ValueError("v2 frame export conflict")
             return None,old
         returning=v2.authorize_generation(store.db,"export",o,enrollment["scope"])
-        after,capsule=cap.debit(current,request["targetSnapshot"],offered,key,pins,enrollment["scope"],repo,now,returning=returning)
+        after,capsule=cap.debit(current,request["targetSnapshot"],offered,key,pins,enrollment["scope"],repo,now,returning=bool(returning))
         event={"id":o["id"],"kind":"export","subject":o["subject"],"capsule":capsule,"receipt":None}
     elif kind=="import" and set(request)=={"kind","capsule"}:
         capsule=request["capsule"];body,o=cap.read_capsule(capsule,pins)
@@ -97,7 +97,7 @@ def prepare(store,request,key,pins,repo,base,now):
         returning=v2.authorize_generation(store.db,"import",o,enrollment["scope"],source_scope=body["sourceScope"])
         if not returning and store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(o["subject"],)).fetchone():
             raise ValueError("v2 archived subject conflict")
-        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,returning=returning)
+        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,returning=bool(returning))
         receipt=cap.signed("imported",{"version":2,"id":o["id"],"capsuleDigest":cap.hash_value(capsule),"targetScope":o["targetScope"]},key)
         event={"id":o["id"],"kind":"import","subject":o["subject"],"capsule":capsule,"receipt":receipt}
     else: raise ValueError("v2 frame request kind")
