@@ -184,7 +184,7 @@ def resolve_bootstrap_offer(master,cfg,net,fc,policy_guard):
     if not cfg.get("publishSourceSnapshot") or Path(cfg["discoverOfferPath"]).exists():
         return resolve_offer(cfg,net,fc,policy_guard)
     endpoint=link.SnapshotEndpoint(master,fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,policy_guard)
-    listener=link.Listener(endpoint,cfg["address"],cfg["port"])
+    listener=link.Listener(endpoint,cfg["address"],cfg["port"],peer_address=cfg["peerAddress"])
     thread=threading.Thread(target=listener.serve,daemon=True);thread.start()
     try:
         deadline=time.monotonic()+25
@@ -281,7 +281,7 @@ def main():
                 if server is not None: server.close();worker.join(7)
                 server=None
                 try:
-                    server=link.Listener(e,cfg["address"],cfg["port"])
+                    server=link.Listener(e,cfg["address"],cfg["port"],peer_address=cfg["peerAddress"])
                     worker=threading.Thread(target=server.serve,daemon=True);worker.start()
                 except OSError: pass
             # Refresh a local, short-lived lease only while the source has
