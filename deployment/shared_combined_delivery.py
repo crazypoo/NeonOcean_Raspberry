@@ -50,6 +50,83 @@ def configurations(path,frame_path):
     return raw,(resident,rnet),(resources,xnet)
 
 
+def group_configurations(path,frame_path,fc,pins):
+    """Explicit owner-configured topology. Every lane has one pinned peer.
+
+    Each local/remote endpoint and durable invitation cache belongs to one
+    lane. No LAN-discovered identity is promoted to mutation authority.
+    """
+    from services import shared_contract as wire, shared_identity as keys
+    raw=frame.read_private(path,32768)
+    if (not isinstance(raw,dict) or set(raw)!={"version","lanes"} or type(raw["version"]) is not int
+            or raw["version"]!=2 or not isinstance(raw["lanes"],list)
+            or not 1<=len(raw["lanes"])<=wire.MAX_PEERS*2):
+        raise ValueError("shared group configuration")
+    trust=tls.Trust(frame.certificates(fc))
+    owner=wire.identity(keys.device(fc["identityRoot"])[2])
+    if owner in trust.pins or set(pins)!={owner,*trust.pins}:
+        raise ValueError("shared group trust binding")
+    reserved={Path(path).resolve(),Path(frame_path).resolve()}
+    if len(reserved)!=2: raise ValueError("shared group config overlap")
+    seen=set();local_endpoints=set();remote_endpoints=set();lanes=[]
+    common_network=None;common_address=None
+    for row in raw["lanes"]:
+        if (not isinstance(row,dict) or set(row)!={"peer","kind","config"} or row["peer"] not in trust.pins
+                or row["kind"] not in ("resident","resource") or not isinstance(row["config"],str)
+                or not Path(row["config"]).is_absolute()):
+            raise ValueError("shared group lane")
+        identity=(row["peer"],row["kind"])
+        if identity in seen: raise ValueError("shared group duplicate lane")
+        seen.add(identity)
+        cfg_path=Path(row["config"]).resolve()
+        if cfg_path in reserved: raise ValueError("shared group configuration overlap")
+        reserved.add(cfg_path)
+        cfg,net=delivery.config(cfg_path)
+        if bool(set(cfg)&RESOURCE_KEYS)!=(row["kind"]=="resource"):
+            raise ValueError("shared group lane kind mismatch")
+        if common_network is None: common_network=net;common_address=cfg["address"]
+        if net!=common_network or cfg["address"]!=common_address:
+            raise ValueError("shared group local network mismatch")
+        local=(cfg["address"],cfg["port"]);remote=(cfg["peerAddress"],cfg["peerPort"])
+        if local in local_endpoints or remote in remote_endpoints:
+            raise ValueError("shared group duplicate endpoint")
+        local_endpoints.add(local);remote_endpoints.add(remote)
+        for name in PATH_KEYS:
+            if name in cfg:
+                p=Path(cfg[name]).resolve()
+                if p in reserved: raise ValueError("shared group cache path overlap")
+                reserved.add(p)
+        peer=row["peer"];pem=trust.certificates[peer][1]
+        lane_fc={k:v for k,v in fc.items() if k not in ("peerCertificate","peerCertificates")}
+        lane_fc["peerCertificate"]=pem
+        lane_pins={owner:pins[owner],peer:pins[peer]}
+        lanes.append((peer,row["kind"],cfg,net,lane_fc,lane_pins))
+    return raw,lanes
+
+
+def request_lane(runtime,owner,lanes,active,next_index):
+    """A pending mailbox belongs to the exact offer, not just resource kind.
+
+    If its peer is reconnecting, hold the lease/queue until the engine
+    consumes or rejects the request. Never renew another peer's debit.
+    """
+    try: request=frame.read_private(Path(runtime)/"v2-frame-request.json",frame.REQUEST_LIMIT)
+    except FileNotFoundError:
+        for step in range(len(lanes)):
+            index=(next_index+step)%len(lanes)
+            if index in active: return index
+        return None
+    from services import shared_resource_journal
+    offered=frame.request_offer(request);b=offered["body"]
+    if owner not in (b["source"],b["target"]): return None
+    peer=b["target"] if b["source"]==owner else b["source"]
+    kind="resource" if request["kind"] in shared_resource_journal.KINDS else "resident"
+    for index,(remote,lane_kind,*_) in enumerate(lanes):
+        if (remote,lane_kind)==(peer,kind) and index in active and active[index][0].offered==offered:
+            return index
+    return None
+
+
 def prepare_resident(master,cfg,net,fc,key,pins,repo,guard):
     if not guard(): raise ValueError("combined resident policy")
     if "selectedBundlePath" in cfg:
@@ -109,7 +186,7 @@ def mailbox_lane(runtime):
     from services import shared_resource_journal
     kind=request.get("kind")
     if kind in shared_resource_journal.KINDS: return 1
-    if kind in ("export","import","refusal","refund","cancel_expired"): return 0
+    if kind in ("export","import","refuse","refund","cancel_expired"): return 0
     # Unknown commands never let either lane invalidate someone else's lease.
     return -1
 
@@ -126,8 +203,19 @@ def choose_lane(runtime,active,next_index):
 def run(args,key,pins,fc):
     if os.environ.get("NEONOCEAN_SHARED_RESOURCE_FRAME")!="1":
         raise ValueError("combined resource frame opt-in required")
-    initial=configurations(args.delivery_config,args.frame_config)
-    raw,resident,resources=initial
+    from services import shared_contract as wire, shared_identity as keys
+    owner=wire.identity(keys.public_key(key))
+    raw=frame.read_private(args.delivery_config,32768)
+    grouped="lanes" in raw
+    if grouped:
+        initial=group_configurations(args.delivery_config,args.frame_config,fc,pins)
+        lanes=initial[1]
+    else:
+        if "peerCertificate" not in fc or len(pins)!=2:
+            raise ValueError("legacy combined config requires one peer")
+        initial=configurations(args.delivery_config,args.frame_config)
+        peer=next(iter(set(pins)-{owner}))
+        lanes=[(peer,kind,cfg,net,fc,pins) for kind,(cfg,net) in zip(("resident","resource"),initial[1:])]
     worlds=Worlds(args.master);scope=worlds.context()
     control=shared_control.read(args.master)
     if control["paused"] or worlds.world_root(scope["worldId"]).resolve()!=args.world.resolve():
@@ -135,18 +223,18 @@ def run(args,key,pins,fc):
     stop=threading.Event()
     def guard():
         try:
-            return (not stop.is_set() and shared_control.revision_allowed(args.master,control)
-                and shared_control.managed_runtime_allowed(os.environ) and frame.policy_allowed(args.frame_config)
-                and worlds.context()==scope and not worlds.transitioning()
-                and settlement.private_read(args.frame_config)==fc
-                and configurations(args.delivery_config,args.frame_config)==initial)
+            if (stop.is_set() or not shared_control.revision_allowed(args.master,control)
+                    or not shared_control.managed_runtime_allowed(os.environ) or not frame.policy_allowed(args.frame_config)
+                    or worlds.context()!=scope or worlds.transitioning() or frame.read_config(args.frame_config)!=fc):
+                return False
+            current=group_configurations(args.delivery_config,args.frame_config,fc,pins) if grouped else configurations(args.delivery_config,args.frame_config)
+            return current==initial
         except ERRORS: return False
     signal.signal(signal.SIGTERM,lambda *_:stop.set())
     signal.signal(signal.SIGINT,lambda *_:stop.set())
     repo=Path(__file__).resolve().parents[1]
-    lanes=(resident,resources);preparers=(prepare_resident,prepare_resources)
     active={};futures={};next_index=0
-    pool=concurrent.futures.ThreadPoolExecutor(max_workers=2,thread_name_prefix="shared-bootstrap")
+    pool=concurrent.futures.ThreadPoolExecutor(max_workers=min(4,len(lanes)),thread_name_prefix="shared-bootstrap")
     def close_lane(i):
         entry=active.pop(i,None)
         if entry is not None:
@@ -154,11 +242,12 @@ def run(args,key,pins,fc):
             server.close();worker.join(7)
     try:
         while guard():
-            for i,(cfg,net) in enumerate(lanes):
+            for i,(peer,kind,cfg,net,lane_fc,lane_pins) in enumerate(lanes):
                 if i in active and not active[i][3].is_alive(): close_lane(i)
                 if i in active: continue
                 if i not in futures:
-                    futures[i]=pool.submit(preparers[i],args.master,cfg,net,fc,key,pins,repo,guard)
+                    prepare=prepare_resident if kind=="resident" else prepare_resources
+                    futures[i]=pool.submit(prepare,args.master,cfg,net,lane_fc,key,lane_pins,repo,guard)
                     continue
                 future=futures[i]
                 if not future.done(): continue
@@ -167,30 +256,30 @@ def run(args,key,pins,fc):
                     prepared=future.result()
                     if prepared is None or not guard(): continue
                     endpoint,active_cfg=prepared
-                    if endpoint.key!=key or endpoint.pins!=pins or endpoint.scope!=scope:
+                    if endpoint.key!=key or endpoint.pins!=lane_pins or endpoint.scope!=scope:
                         raise ValueError("combined lane frame binding")
                     server=link.Listener(endpoint,cfg["address"],cfg["port"],peer_address=cfg["peerAddress"])
                     worker=threading.Thread(target=server.serve,daemon=True)
                     worker.start()
                     active[i]=(endpoint,active_cfg,server,worker)
                 except ERRORS: continue
-            # Exactly one scheduler step per loop. A pending frame belongs
-            # to its originating lane until the engine has removed it.
-            try: i=choose_lane(args.runtime,active,next_index)
+            try: i=request_lane(args.runtime,owner,lanes,active,next_index)
             except ERRORS: i=None
             if i is not None:
                 endpoint,cfg,_,_=active[i]
-                net=lanes[i][1]
+                _,kind,_,net,lane_fc,_=lanes[i]
                 try:
-                    if i==0:
-                        rotate=delivery.delivery_step(endpoint,cfg,net,fc,args.runtime,worlds)
+                    if kind=="resident":
+                        rotate=delivery.delivery_step(endpoint,cfg,net,lane_fc,args.runtime,worlds)
                     else:
                         resource_link.tick(endpoint,cfg["peerAddress"],cfg["peerPort"],args.runtime)
-                        rotate=delivery.advance_resource_cycle(endpoint,cfg,net,fc,args.runtime)
+                        rotate=delivery.advance_resource_cycle(endpoint,cfg,net,lane_fc,args.runtime)
                     if rotate: close_lane(i)
                 except ERRORS:
                     (args.runtime/frame.EXPORT_LEASE).unlink(missing_ok=True)
-                if mailbox_lane(args.runtime) is None: next_index=1-i
+                # Move the cursor even when a request was queued: pending
+                # routing takes precedence, then the next lane gets a turn.
+                next_index=(i+1)%len(lanes)
             stop.wait(1)
     finally:
         stop.set()
