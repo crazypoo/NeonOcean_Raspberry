@@ -1257,3 +1257,23 @@ class SharedV2StoreTests(unittest.TestCase):
         self.assertEqual(inspect(self.dst,self.pins)["subjects"][0],{"uuid":UID,"generation":2,"lastRole":"refund","localStatus":"live"})
         with self.assertRaisesRegex(ValueError,"terminal refund"):
             v2.return_offer(self.src,self.ak,self.b,UID,"6"*64,REPO,confirmation=self.confirm,now=1009)
+
+    def test_owner_audit_departed_lineage_archive_is_checked_after_pruning(self):
+        from services.shared_v2_audit import inspect
+        capsule=self.export(self.offer())
+        self.arrival(capsule)
+        def archive(d): d["archiveCandidates"]=[UID]
+        self.save(self.src,archive,1004)
+        def prune(d):
+            d["archiveCandidates"]=[]
+            del d["life"]["lineage"][UID]
+        self.save(self.src,prune,1005)
+        before=[self.read(self.src),self.read(self.dst)]
+        self.assertNotIn(UID,before[0]["data"]["life"]["lineage"])
+        report=inspect(self.src,self.pins)
+        self.assertEqual(report["subjects"][0]["localStatus"],"departed")
+        self.assertEqual([self.read(self.src),self.read(self.dst)],before)
+        with sqlite3.connect(self.src/"world.sqlite3") as db:
+            db.execute("UPDATE lineage_archive SET digest='bad' WHERE uuid=?",(UID,))
+        with self.assertRaisesRegex(ValueError,"archived lineage integrity"):
+            inspect(self.src,self.pins)
