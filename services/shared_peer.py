@@ -136,9 +136,10 @@ class Server:
             if secured is not None: secured.close()
             raw.close();self.slots.release()
     def serve(self,advertise=False):
-        publisher=dns.publish(self.port) if advertise else None
+        publisher=dns.Publisher(self.port) if advertise else None
         try:
             while not self.stop.is_set():
+                if publisher is not None: publisher.tick()
                 try: raw,addr=self.listener.accept()
                 except socket.timeout: continue
                 except OSError:
@@ -171,11 +172,7 @@ class Server:
                         raw.close();self.slots.release()
         finally:
             self.close()
-            if publisher is not None:
-                publisher.terminate()
-                try: publisher.wait(timeout=2)
-                except subprocess.TimeoutExpired:
-                    publisher.kill();publisher.wait(timeout=2)
+            if publisher is not None: publisher.close()
     def close(self):
         self.stop.set();self.listener.close()
         with self.lock:

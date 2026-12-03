@@ -37,3 +37,18 @@ jobs:
         uses: ./.github/actions/ci-evidence
         with:
           phase: finish
+
+  shared-avahi:
+    # Actual Avahi/D-Bus and private-interface TLS on a single Linux host.
+    # Separate from ordinary Python tests, not a physical Wi-Fi claim.
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install and start local Avahi
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y avahi-daemon avahi-utils
+          sudo systemctl start dbus avahi-daemon
+      - name: SHARED-003 actual DNS-SD discovery and authenticated session
+        run: PYTHONPATH=.:tests python3 tests/shared_avahi_acceptance.py

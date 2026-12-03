@@ -160,3 +160,26 @@ class SharedTransportTests(unittest.TestCase):
             self.assertEqual(argv[2:],[dns.TERMINAL_SERVICE,"18544","role=terminal_query","v=1"])
             self.assertTrue(argv[1].startswith("NeonTerminal-"))
         with self.assertRaises(ValueError): dns.parse(b"x"*32769,net,terminal=True)
+
+    def test_discovery_publisher_retries_crash_without_duplicate_or_busy_loop(self):
+        from unittest.mock import MagicMock,patch
+        clock=[0]
+        dead=MagicMock();dead.poll.return_value=1
+        live=MagicMock();live.poll.return_value=None
+        lifecycle=dns.Publisher(18543,clock=lambda:clock[0])
+        with patch.object(dns,"publish",side_effect=[OSError("avahi absent"),dead,live]) as publish:
+            lifecycle.tick()
+            clock[0]=9;lifecycle.tick()
+            self.assertEqual(publish.call_count,1)
+            clock[0]=10;lifecycle.tick()
+            clock[0]=19;lifecycle.tick()
+            self.assertEqual(publish.call_count,2)
+            clock[0]=20;lifecycle.tick()
+            dead.wait.assert_called_once_with(timeout=0)
+            self.assertIs(lifecycle.child,live)
+            clock[0]=100;lifecycle.tick()
+            self.assertEqual(publish.call_count,3)
+            lifecycle.close()
+            live.terminate.assert_called_once()
+            live.wait.assert_called_once_with(timeout=2)
+            self.assertIsNone(lifecycle.child)

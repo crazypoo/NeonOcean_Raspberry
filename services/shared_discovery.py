@@ -75,3 +75,31 @@ def publish(port,*,terminal=False):
     # Random instance per process; no stable identity or aquarium metadata.
     txt=["role=terminal_query","v=1"] if terminal else [key+"="+value for key,value in w.discovery().items()]
     return subprocess.Popen(["avahi-publish-service",("NeonTerminal-" if terminal else "NeonShare-")+w.challenge()[:12],TERMINAL_SERVICE if terminal else w.SERVICE,str(port),*txt],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+
+class Publisher:
+    """Best-effort Avahi advertisement with bounded retries; never grants trust."""
+    def __init__(self,port,*,clock=time.monotonic):
+        self.port=port;self.clock=clock;self.child=None;self.next_attempt=0
+    def close(self):
+        child=self.child
+        if child is None: return
+        try:
+            if child.poll() is None:
+                child.terminate()
+                try: child.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    child.kill();child.wait(timeout=2)
+            else: child.wait(timeout=0)
+        except (OSError,subprocess.SubprocessError):
+            # Do not spawn another instance if the old one cannot be reaped.
+            return
+        self.child=None
+    def tick(self):
+        if self.child is not None and self.child.poll() is None: return
+        now=self.clock()
+        if now<self.next_attempt: return
+        self.next_attempt=now+10
+        self.close()
+        if self.child is not None: return
+        try: self.child=publish(self.port)
+        except (OSError,ValueError,subprocess.SubprocessError): pass
