@@ -28,6 +28,7 @@ var pending_journal:Dictionary={}
 var fenced_head:int=0
 var strict_head:bool=false
 var shared_v2_revision:int=0
+var shared_v2_error:String=""
 func start(simulation,scene_engine,world_root:Variant=null,allow_offline:bool=true,introduce_legacy:bool=true,require_head:bool=false) -> bool:
 	sim=simulation
 	scenes=scene_engine
@@ -83,8 +84,10 @@ func start(simulation,scene_engine,world_root:Variant=null,allow_offline:bool=tr
 			failed=true
 			return false
 		raw=promoted
-		candidate=Snapshot.prepare(sim,raw.data)
+		var diagnostic:Dictionary={}
+		candidate=Snapshot.prepare(sim,raw.data,false,diagnostic)
 		if candidate==null:
+			shared_v2_error="candidate_invalid "+str(diagnostic.get("reason","unknown"))
 			failed=true
 			return false
 	Snapshot.adopt(sim,candidate)
@@ -335,6 +338,7 @@ func mutate_population(raw:Dictionary) -> Dictionary:
 # explicitly enabled V2 candidate. The worker is drained before capture.
 # The private owner mailbox is not a BLE/phone/peer command endpoint.
 func shared_v2_frame() -> bool:
+	shared_v2_error="disabled_or_not_ready"
 	if not enabled or failed or not strict_head or not sim.world_ready or OS.get_environment("NEONOCEAN_SHARED_V2_FRAME")!="1" or OS.get_environment("NEONOCEAN_MANAGED_RELEASE")=="1" or OS.has_environment("NEONOCEAN_RELEASE_ROOT"):
 		return false
 	var runtime:=OS.get_environment("NEONOCEAN_RUNTIME_DIR")
@@ -348,17 +352,21 @@ func shared_v2_frame() -> bool:
 	var plan_path:=runtime.path_join("v2-frame-plan.json")
 	DirAccess.remove_absolute(result_path)
 	DirAccess.remove_absolute(plan_path)
+	shared_v2_error="flush"
 	if not flush():
 		return false
 	var base:=fenced_head
+	shared_v2_error="plan_invoke"
 	if not invoke_v2_frame("plan",runtime,config,base):
 		# No transaction has been committed by plan.
 		DirAccess.remove_absolute(request)
 		return false
+	shared_v2_error="plan_rejected"
 	if FileAccess.file_exists(result_path):
 		# A rejected plan has no ecological side effect.
 		DirAccess.remove_absolute(request)
 		return false
+	shared_v2_error="plan_schema"
 	var raw:Variant=JSON.parse_string(FileAccess.get_file_as_string(plan_path))
 	if not raw is Dictionary or raw.get("version")!=2 or int(raw.get("base",0))!=base or not raw.has("data"):
 		DirAccess.remove_absolute(request)
@@ -377,12 +385,14 @@ func shared_v2_frame() -> bool:
 			DirAccess.remove_absolute(request)
 			DirAccess.remove_absolute(plan_path)
 			return false
+	shared_v2_error="commit_invoke"
 	if not invoke_v2_frame("commit",runtime,config,base):
 		# Commit may have succeeded before the result was published.
 		# Never resume an older in-memory world on an uncertain result.
 		failed=true
 		sim.world_ready=false
 		return false
+	shared_v2_error="commit_receipt"
 	var receipt:Variant=JSON.parse_string(FileAccess.get_file_as_string(result_path))
 	if not receipt is Dictionary or receipt.get("version")!=2 or receipt.get("ok")!=true or receipt.get("changed")!=changed or int(receipt.get("base",0))!=base or (int(receipt.get("snapshotId",0))<=base if changed else int(receipt.get("snapshotId",0))!=base):
 		failed=true
@@ -400,6 +410,7 @@ func shared_v2_frame() -> bool:
 		sim.life.observe_event_times.clear()
 	DirAccess.remove_absolute(request)
 	DirAccess.remove_absolute(plan_path)
+	shared_v2_error=""
 	return true
 
 func invoke_v2_frame(op:String,runtime:String,config:String,base:int) -> bool:
