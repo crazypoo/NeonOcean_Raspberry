@@ -48,7 +48,7 @@ def local_candidate(data,particles,*,source_index,direction):
     never interpreted as target indices. All-or-nothing, no input mutation.
     """
     if (type(source_index) is not int or source_index not in (0,1)
-            or direction not in ("debit","credit") or not isinstance(particles,list)
+            or direction not in ("debit","credit","refund") or not isinstance(particles,list)
             or not 1<=len(particles)<=16):
         raise ValueError("shared detritus local identity")
     require_boundary(data);require_inventory(data)
@@ -65,11 +65,13 @@ def local_candidate(data,particles,*,source_index,direction):
     if len(set(indices))!=len(indices):
         raise ValueError("shared detritus duplicate index")
     after=deepcopy(data);rows=after["ecology"]["detritus"]
-    credit=direction=="credit";sign=1 if credit else -1
+    credit=direction in ("credit","refund");sign=1 if credit else -1
     if credit:
         if len(rows)+len(verified)>MAX_PARTICLES:
             raise ValueError("shared detritus target capacity")
-        rows.extend(deepcopy(p["arrival"]) for p in verified)
+        # Refund restores the original donor seam position, not the
+        # opposite sea\'s arrival geometry or a stale particle index.
+        rows.extend(deepcopy(p["before"] if direction=="refund" else p["arrival"]) for p in verified)
     else:
         if any(i>=len(rows) or rows[i]!=p["before"] for i,p in zip(indices,verified)):
             raise ValueError("shared detritus source particle changed")
