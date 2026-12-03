@@ -11,13 +11,16 @@ from . import shared_transaction as tx, shared_v2_capsule as cap
 from . import shared_resource_journal as resource
 
 TABLE="shared_resource_archive_v1"
+RESIDENT_TABLE="shared_resident_archive_v1"
+RESIDENT_KINDS=("export","import","refusal","refund")
+RESIDENT_THRESHOLD=64
 ACTIVE_THRESHOLD=512
 MAX_BATCH=128
 MAX_RAW=cap.LIMIT*2
 
 
-def present(db):
-    return db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(TABLE,)).fetchone() is not None
+def present(db,table=TABLE):
+    return db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(table,)).fetchone() is not None
 
 
 def unpack(payload):
@@ -38,15 +41,76 @@ def logical_rows(db,active_table):
     select="SELECT id,kind,subject,payload,digest,0 AS cold FROM "+active_table
     if present(db):
         select+=" UNION ALL SELECT id,kind,subject,payload,digest,1 AS cold FROM "+TABLE
+    if present(db,RESIDENT_TABLE):
+        select+=" UNION ALL SELECT id,kind,subject,payload,digest,2 AS cold FROM "+RESIDENT_TABLE
     for id,kind,subject,payload,digest,cold in db.execute(select+" ORDER BY id"):
-        yield id,kind,subject,unpack(payload) if cold else payload,digest,bool(cold)
+        yield id,kind,subject,unpack(payload) if cold else payload,digest,cold
 
 
 def lookup(db,active_table,id):
     active=db.execute("SELECT payload,digest FROM "+active_table+" WHERE id=?",(id,)).fetchone()
     cold=db.execute("SELECT payload,digest FROM "+TABLE+" WHERE id=?",(id,)).fetchone() if present(db) else None
-    if active is not None and cold is not None: raise ValueError("resource archive duplicate id")
-    return active if cold is None else (unpack(cold[0]),cold[1])
+    resident=db.execute("SELECT payload,digest FROM "+RESIDENT_TABLE+" WHERE id=?",(id,)).fetchone() if present(db,RESIDENT_TABLE) else None
+    found=[row for row in (active,cold,resident) if row is not None]
+    if len(found)>1: raise ValueError("archive duplicate id")
+    if not found: return None
+    return active if active is not None else (unpack(found[0][0]),found[0][1])
+
+
+def subject_payloads(db,active_table,subject):
+    """Resident generation checks must include compressed predecessor rows."""
+    from .shared_v2_store import sha
+    rows=list(db.execute("SELECT payload,digest FROM "+active_table+" WHERE subject=?",(subject,)))
+    if present(db,RESIDENT_TABLE):
+        rows.extend((unpack(raw),digest) for raw,digest in db.execute(
+            "SELECT payload,digest FROM "+RESIDENT_TABLE+" WHERE subject=?",(subject,)))
+    for raw,digest in rows:
+        if sha(raw)!=digest: raise ValueError("resident history digest")
+        yield raw
+
+
+def compact_residents(db,active_table,root):
+    """Archive accepted/refused/returned arrivals and settled departures.
+    
+    A source departure without a matching durable receipt or refund remains
+    active. Historical generations remain part of the same logical journal
+    and are consulted for every return and anti-resurrection decision.
+    """
+    if not db.in_transaction: raise ValueError("resident archive requires writer transaction")
+    from . import shared_v2_store as v2, shared_settlement as settlement
+    marks=",".join("?" for _ in RESIDENT_KINDS)
+    count=db.execute("SELECT COUNT(*) FROM "+active_table+" WHERE kind IN ("+marks+")",RESIDENT_KINDS).fetchone()[0]
+    if count<RESIDENT_THRESHOLD: return 0
+    selected=[]
+    for id,kind,subject,raw,digest in db.execute("SELECT id,kind,subject,payload,digest FROM "+active_table+" WHERE kind IN ("+marks+") ORDER BY id",RESIDENT_KINDS):
+        if len(raw)>MAX_RAW or v2.sha(raw)!=digest: raise ValueError("resident archive source digest")
+        event=json.loads(raw)
+        if tx.canonical(event)!=raw or (event["id"],event["kind"],event["subject"])!=(id,kind,subject):
+            raise ValueError("resident archive row")
+        if kind=="export":
+            capsule=event["capsule"];offer=capsule["body"]["offer"]["body"]
+            refund=v2.existing(db,v2.refund_id(capsule),"refund")
+            if refund is not None:
+                if refund["capsule"]!=capsule: raise ValueError("resident archive refund mismatch")
+                v2.verify_terminal_event(refund)
+            else:
+                try: receipt=settlement.private_read(v2.directory(root)/("v2-delivery-"+id+".json"))
+                except FileNotFoundError: continue
+                if receipt.get("body")!={"version":2,"id":id,"capsuleDigest":cap.hash_value(capsule),"targetScope":offer["targetScope"]}:
+                    raise ValueError("resident archive receipt binding")
+        if kind in ("refund","refusal"): v2.verify_terminal_event(event)
+        selected.append((id,kind,subject,raw,digest))
+        if len(selected)>=MAX_BATCH: break
+    if not selected: return 0
+    db.execute("CREATE TABLE IF NOT EXISTS "+RESIDENT_TABLE+"(id TEXT PRIMARY KEY,kind TEXT NOT NULL,subject TEXT NOT NULL,payload BLOB NOT NULL,digest TEXT NOT NULL)")
+    db.execute("CREATE INDEX IF NOT EXISTS shared_resident_archive_subject ON "+RESIDENT_TABLE+"(subject)")
+    for id,kind,subject,raw,digest in selected:
+        packed=zlib.compress(raw,level=6)
+        if unpack(packed)!=raw: raise ValueError("resident archive round trip")
+        db.execute("INSERT INTO "+RESIDENT_TABLE+" VALUES(?,?,?,?,?)",(id,kind,subject,packed,digest))
+        if db.execute("DELETE FROM "+active_table+" WHERE id=? AND digest=?",(id,digest)).rowcount!=1:
+            raise ValueError("resident archive source changed")
+    return len(selected)
 
 
 def project(groups,id,kind,subject,raw):
