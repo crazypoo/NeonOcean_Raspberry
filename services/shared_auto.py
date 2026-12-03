@@ -15,7 +15,7 @@ from pathlib import Path
 from . import shared_contract as w, shared_tls as tls, shared_discovery as dns
 from . import shared_runtime as runtime, shared_peer as peer, shared_session as session, shared_projection as projection
 from .neonpack import strict_json
-from . import shared_status as status_ipc, shared_events
+from . import shared_status as status_ipc, shared_events, shared_control
 
 def read_policy(path):
     fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
@@ -44,6 +44,7 @@ class Auto:
         self.fence=None;self.next_scan=0;self.cooldown={};self.cursor=0
         # Only one browse thread, including across policy/world changes.
         self.scan=None
+        self.opening_control=None
     def close(self):
         server=self.server
         self.server=None;self.fence=None;self.cooldown.clear()
@@ -53,6 +54,7 @@ class Auto:
             if worker is not None: worker.join(timeout=max(0,deadline-time.monotonic()))
         self.listener=None;self.outbound={};self.next_scan=0
     def policy_matches(self,expected):
+        if self.opening_control is not None and not shared_control.revision_allowed(self.master,self.opening_control): return False
         try:
             current,_,_=read_policy(self.policy)
             return current["enabled"] and current==expected
@@ -235,11 +237,13 @@ def main():
     if args.runtime is not None: status_ipc.private_root(args.runtime)
     events=shared_events.Events()
     metrics=CycleMetrics()
+    owner.opening_control=shared_control.read(args.master)
     try:
-        while True:
+        while shared_control.revision_allowed(args.master,owner.opening_control):
             cycle_started=time.monotonic()
             measured=metrics.begin()
             owner.tick()
+            if not shared_control.revision_allowed(args.master,owner.opening_control): break
             current=owner.status()
             if args.layout is not None and owner.server is not None and "topology" in current:
                 from . import shared_display
@@ -252,6 +256,8 @@ def main():
             if feed is not None: current["eventFeed"]=feed
             # Private runtime only; status summary intentionally omits metrics.
             current["localPerformance"]=metrics.finish(measured)
+            current["controlRevision"]=owner.opening_control["revision"]
+            if not shared_control.revision_allowed(args.master,owner.opening_control): break
             if args.runtime is not None:
                 if owner.fence is None: status_ipc.remove(args.runtime)
                 else: status_ipc.publish(args.runtime,owner.fence[1],current)

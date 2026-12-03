@@ -102,6 +102,35 @@ class SharedLifecycleTests(unittest.TestCase):
                 self.assertEqual(start.call_count,2)
                 self.assertEqual(manager.opening_control,shared_control.read(root))
 
+    def test_worker_revision_prevents_stale_phone_status_after_fast_resume(self):
+        from services import shared_auto,shared_control,shared_status
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            scope={"worldId":"legacy","worldEpoch":7}
+            env={"NEONOCEAN_SHARED_OBSERVATION":"1","NEONOCEAN_WORLD_MASTER":str(root),
+                 "NEONOCEAN_SHARED_POLICY":"policy"}
+            worker=shared_auto.Auto(root,root/"policy",root,root)
+            worker.opening_control=shared_control.read(root)
+            status={"members":0,"ecologyWrites":False,"controlRevision":0}
+            shared_status.publish(root,scope,status,now=100)
+            self.assertTrue(shared_status.query(root,scope,now=101,control_revision=0)["available"])
+            policy={"enabled":True}
+            with patch.object(shared_auto,"read_policy",return_value=(policy,None,None)):
+                self.assertTrue(worker.policy_matches(policy))
+                for paused,revision in ((True,0),(False,1)):
+                    shared_control.command(root,{"op":"shared_control_v1",**scope,"paused":paused,"revision":revision},scope,"owner",env)
+                self.assertFalse(worker.policy_matches(policy))
+                self.assertFalse(shared_status.query(root,scope,now=101,control_revision=2)["available"])
+                # A status with no revision is only acceptable for callers
+                # which have not configured the owner-control protocol.
+                shared_status.publish(root,scope,{"members":0,"ecologyWrites":False},now=101)
+                self.assertFalse(shared_status.query(root,scope,now=102,control_revision=2)["available"])
+                self.assertTrue(shared_status.query(root,scope,now=102)["available"])
+                worker.opening_control=shared_control.read(root)
+                self.assertTrue(worker.policy_matches(policy))
+                shared_status.publish(root,scope,{**status,"controlRevision":2},now=102)
+                self.assertTrue(shared_status.query(root,scope,now=103,control_revision=2)["available"])
+
     def test_failed_start_clears_old_status_and_respects_cooldown(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);now=[0]

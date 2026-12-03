@@ -64,15 +64,19 @@ class Device(Scenes):
         if op=="shared_status_v1":
             if set(cmd)!={"op"} or self.worlds is None: raise ValueError("shared status query")
             from .shared_status import query
-            from .shared_control import configured,allowed
-            if configured(os.environ) and not allowed(self.worlds.root):
-                return {"available":False,"version":1,"ecologyWrites":False}
+            from .shared_control import configured,read,revision_allowed
+            control=None
+            if configured(os.environ):
+                try: control=read(self.worlds.root)
+                except (OSError,ValueError,TypeError,RecursionError):
+                    return {"available":False,"version":1,"ecologyWrites":False}
+                if control["paused"]: return {"available":False,"version":1,"ecologyWrites":False}
             context=self.worlds.context()
             runtime=os.getenv("NEONOCEAN_RUNTIME_DIR")
             if not runtime or self.worlds.transitioning() or os.getenv("NEONOCEAN_WORLD_ID",context["worldId"])!=context["worldId"]:
                 return {"available":False,"version":1,"ecologyWrites":False}
-            result=query(runtime,context)
-            if self.worlds.transitioning() or self.worlds.context()!=context:
+            result=query(runtime,context,control_revision=control["revision"] if control is not None else None)
+            if self.worlds.transitioning() or self.worlds.context()!=context or (control is not None and not revision_allowed(self.worlds.root,control)):
                 return {"available":False,"version":1,"ecologyWrites":False}
             return result
         if op=="info":

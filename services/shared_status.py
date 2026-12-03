@@ -99,7 +99,11 @@ def summary(status):
         except (ValueError,TypeError,KeyError,AttributeError): pass
     return result
 
-def query(root,scope,now=None):
-    try: return summary(load(root,scope,now))
+def query(root,scope,now=None,*,control_revision=None):
+    try:
+        status=load(root,scope,now)
+        if control_revision is not None and (type(status.get("controlRevision")) is not int or status["controlRevision"]!=control_revision):
+            raise ValueError("shared IPC control revision changed")
+        return summary(status)
     except (OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError):
         return {"available":False,"version":1,"ecologyWrites":False}
