@@ -412,14 +412,41 @@ class SharedV2StoreTests(unittest.TestCase):
                 self.assertEqual(sum(len(row)==5 for row in rows),1)
             finally: store.close()
             Worlds(path).renew_activation()
-        with self.assertRaisesRegex(ValueError,"generation unavailable"):
-            v2.return_offer(self.dst,self.bk,self.a,UID,"5"*64,REPO,confirmation=self.confirm,now=1009)
         # Reject copying the returned resident back into the departed world.
         store=WorldStore(self.dst)
         try:
             with self.assertRaisesRegex(ValueError,"exported resident"):
                 store.save(after[0]["data"],expected_head=after[1]["snapshotId"])
         finally: store.close()
+        # A second round trip uses a contiguous digest-bound generation chain.
+        # The current owner can never accept an invitation referencing an
+        # older historical generation, even when both signatures are valid.
+        third=v2.return_offer(self.dst,self.bk,self.a,UID,"5"*64,REPO,confirmation=self.confirm,now=1009)
+        self.assertEqual(third["body"]["returnOf"],{"id":return_id,"capsuleDigest":cap.hash_value(returned),"generation":2})
+        forged=deepcopy(third["body"]);forged["returnOf"]=deepcopy(offered["body"]["returnOf"])
+        with self.assertRaisesRegex(ValueError,"generation binding"):
+            v2.export(self.src,self.ak,self.pins,cap.signed("offer",forged,self.bk),after[1],REPO,confirmation=self.confirm,now=1009)
+        again=v2.export(self.src,self.ak,self.pins,third,after[1],REPO,confirmation=self.confirm,now=1009)
+        self.arrival(again,1010)
+        self.assertEqual(v2.import_resident(self.src,self.ak,self.pins,returned,REPO,confirmation=self.confirm,now=1010),receipt)
+        self.assertFalse(self.read(self.src)["data"]["world"]["creatures"])
+        fourth_target=self.read(self.src)
+        fourth=v2.return_offer(self.src,self.ak,self.b,UID,"6"*64,REPO,confirmation=self.confirm,now=1011)
+        self.assertEqual(fourth["body"]["returnOf"]["generation"],3)
+        home=v2.export(self.dst,self.bk,self.pins,fourth,fourth_target,REPO,confirmation=self.confirm,now=1011)
+        v2.import_resident(self.src,self.ak,self.pins,home,REPO,confirmation=self.confirm,now=1012)
+        latest=[self.read(self.src),self.read(self.dst)]
+        self.assertEqual(latest[0]["data"]["world"]["creatures"][0]["uuid"],UID)
+        self.assertFalse(latest[1]["data"]["world"]["creatures"])
+        self.assertEqual(plan.totals(latest[0]["data"]),{"digest":2,"gut":3,"body":12.5})
+        self.assertEqual(plan.totals(latest[1]["data"]),{"digest":0,"gut":0,"body":0})
+        for path in (self.src,self.dst):
+            store=WorldStore(path,readonly=True)
+            try:
+                v2.guard(path,store.db)
+                self.assertEqual(sorted(r[4] if len(r)==5 else 0 for r in v2.events(store.db)),[0,1,2,3])
+            finally: store.close()
+            Worlds(path).renew_activation()
 
     def test_provisioned_export_requires_fresh_peer_lease_and_exact_snapshot(self):
         import ipaddress
