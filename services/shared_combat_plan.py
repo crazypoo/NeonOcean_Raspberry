@@ -85,8 +85,9 @@ def transcript(body,owner):
     return b"NeonOcean-SHARED-COMBAT-PREVIEW-V1\n"+owner.encode("ascii")+b"\n"+hashlib.sha256(canonical(body)).hexdigest().encode("ascii")
 
 
-def verify_pair(result, proofs, pins, *, trusted_owners):
-    """Only checks bilateral offline evidence; never grants attack authority."""
+def verify_pair(source, target, attacker, victim, repo, proofs, pins, *, trusted_owners, **context):
+    """Recompute the exact candidate before checking bilateral offline evidence."""
+    result=preview(source,target,attacker,victim,repo,**context)
     if not result.get("candidate") or result.get("attackAllowed") is not False or result.get("ecologyWrites") is not False:
         raise ValueError("shared combat candidate required")
     body=result["body"]
