@@ -22,16 +22,18 @@ from services import shared_control
 def config(path):
     cfg=settlement.private_read(path)
     required={"version","network","address","port","peerAddress","peerPort"}
-    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"resourceOffer","resourceDiscoverPath","resourceAutoTargetPath","resourceSourceIndex","resourceCycle","offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath","selectSourceSnapshotPath","selectedBundlePath","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers","entrySide","pursuitOnly"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
+    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"resourceOffer","resourceDiscoverPath","resourceAutoTargetPath","resourceSourceIndex","resourceCycle","resourceRefuseExpired","offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath","selectSourceSnapshotPath","selectedBundlePath","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers","entrySide","pursuitOnly"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
         raise ValueError("v2 delivery config")
     net=ipaddress.IPv4Network(cfg["network"],strict=True)
     for k in ("address","peerAddress"): link.peer.private_endpoint(cfg[k],net)
     for k in ("port","peerPort"):
         if type(cfg[k]) is not int or not 1<=cfg[k]<=65535: raise ValueError("v2 delivery port")
     if (cfg["address"],cfg["port"])==(cfg["peerAddress"],cfg["peerPort"]): raise ValueError("v2 self endpoint")
-    if set(cfg)&{"resourceOffer","resourceDiscoverPath","resourceAutoTargetPath","resourceSourceIndex","resourceCycle"}:
+    if set(cfg)&{"resourceOffer","resourceDiscoverPath","resourceAutoTargetPath","resourceSourceIndex","resourceCycle","resourceRefuseExpired"}:
         extras=set(cfg)-required
-        if extras=={"resourceOffer"} and isinstance(cfg["resourceOffer"],dict):
+        if "resourceRefuseExpired" in cfg and type(cfg["resourceRefuseExpired"]) is not bool:
+            raise ValueError("resource refusal policy flag")
+        if extras in ({"resourceOffer"},{"resourceOffer","resourceRefuseExpired"}) and isinstance(cfg["resourceOffer"],dict):
             return cfg,net
         if (extras in ({"resourceDiscoverPath"},{"resourceDiscoverPath","resourceCycle"})
                 and isinstance(cfg["resourceDiscoverPath"],str) and Path(cfg["resourceDiscoverPath"]).is_absolute()
@@ -496,6 +498,9 @@ def main():
             raise ValueError("resource cycle requires automatic stock offer")
         if endpoint.key!=key or endpoint.pins!=pins or endpoint.scope!=opening_scope:
             raise ValueError("resource delivery frame binding")
+        if cfg.get("resourceRefuseExpired") and endpoint.role!="target":
+            raise ValueError("resource refusal policy requires target role")
+        endpoint.refuse_expired=bool(cfg.get("resourceRefuseExpired"))
         endpoint.publish_inventory=bool(cfg.get("resourceCycle"))
         return run_resource(endpoint,cfg,a.runtime,net,fc)
     if "discoverOfferPath" in cfg and Path(cfg["discoverOfferPath"]).resolve() in (a.delivery_config.resolve(),a.frame_config.resolve()):
