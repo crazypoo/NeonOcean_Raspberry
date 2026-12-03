@@ -315,6 +315,9 @@ class WorldStore:
             if recovery is not None:
                 self.db.execute("INSERT OR REPLACE INTO metadata VALUES('recovery_floor',?)",(str(sid),))
                 self.db.execute("INSERT OR REPLACE INTO metadata VALUES('renderer_recovery',?)",(json.dumps({"from":recovery[1],"head":recovery[0],"promoted":sid},sort_keys=True),))
+            if released is not None:
+                from .shared_independent_release import advance_checkpoint
+                advance_checkpoint(self.root,self.db,released,expected_head,sid,digest)
         return sid
     def archived_lineage(self,uid,data,snapshot_id):
         epoch=data.get("archiveEpoch")
