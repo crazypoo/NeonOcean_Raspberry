@@ -87,9 +87,9 @@ def stage(master, source, target, value, key, pins, repo, *, confirm, now=None):
                 if len(rows) != 1 or rows[0][:2] != (body["requestId"], canonical(value)):
                     raise ValueError("shared birth fenced row missing or conflicting")
                 proof = rows[0][2]
-                verify(value, owner, proof, pins)
+                _evidence(store, scope, body["requestId"], key, pins)
             else:
-                if table_exists and store.db.execute("SELECT 1 FROM " + TABLE + " LIMIT 1").fetchone():
+                if table_exists or store.db.execute("SELECT 1 FROM sqlite_master WHERE name=?", (fence.BIRTH_PEER_TABLE,)).fetchone():
                     raise ValueError("shared birth fence row without seal")
                 # Seal before signing: any interruption keeps startup closed.
                 offline.seal_create(store.root, marker)
@@ -141,7 +141,7 @@ def _evidence(store, scope, request, key, pins):
         raise ValueError("shared birth fence payload")
     verify(value, owner, rows[0][2], pins)
     # Separate table preserves compatibility with already-staged B25 rows.
-    table = "shared_birth_fenced_peer_v1"
+    table = fence.BIRTH_PEER_TABLE
     remote = None
     if store.db.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table,)).fetchone():
         receipts = store.db.execute("SELECT request,proof FROM " + table + " LIMIT 2").fetchall()
