@@ -35,8 +35,8 @@ class SharedLiveNetworkTests(unittest.TestCase):
         self.bt=tls.Trust([ac.read_text()])
         self.ct=tls.Trust([bc.read_text()])
 
-    def listener(self,root,trust,desc):
-        server=peer.Server(root,trust,"127.0.0.1",self.net,desc,ordered=True,projection_enabled=True)
+    def listener(self,root,trust,desc,address="127.0.0.1"):
+        server=peer.Server(root,trust,address,self.net,desc,ordered=True,projection_enabled=True)
         server.update_projection(1,[])
         thread=threading.Thread(target=server.serve,daemon=True)
         thread.start()
@@ -46,8 +46,8 @@ class SharedLiveNetworkTests(unittest.TestCase):
         self.addCleanup(cleanup)
         return server,thread
 
-    def manager(self,root,trust,desc):
-        server,thread=self.listener(root,trust,desc)
+    def manager(self,root,trust,desc,address="127.0.0.1"):
+        server,thread=self.listener(root,trust,desc,address)
         owner=auto.Auto(root,root,root,root)
         owner.server,owner.listener=server,thread
         owner.context,owner.identity=tls.context(root,trust,False)
@@ -181,12 +181,19 @@ class SharedLiveNetworkTests(unittest.TestCase):
         from itertools import combinations
         identities=[tls.certificate(p) for p in (self.a,self.b,self.c)]
         owners=[]
+        # Distinct IPs reflect the actual private LAN device model; retain
+        # simultaneous dials rather than serializing around the source cap.
+        self.loopback.stop()
+        distinct=patch.object(peer,"private_endpoint",side_effect=lambda address,network:address)
+        distinct.start();self.addCleanup(distinct.stop)
         for i,root in enumerate((self.a,self.b,self.c)):
             trust=tls.Trust([row[3].read_text() for j,row in enumerate(identities) if i!=j])
-            owners.append(self.manager(root,trust,descriptor()))
+            owners.append(self.manager(root,trust,descriptor(),address=f"127.0.0.{i+1}"))
         owners.sort(key=lambda x:x.identity[1])
         for low,high in reversed(list(combinations(owners,2))):
-            low.connect_candidate(low.server,"127.0.0.1",[{"address":"127.0.0.1","port":high.server.port}],time.monotonic())
+            address=low.server.listener.getsockname()[0]
+            target=high.server.listener.getsockname()[0]
+            low.connect_candidate(low.server,address,[{"address":target,"port":high.server.port}],time.monotonic())
         self.wait_for(lambda:all(o.status()["members"]==2 and len(o.status().get("projections",[]))==2 for o in owners))
         topologies=[o.status()["topology"] for o in owners]
         self.assertEqual(topologies,[topologies[0]]*3)
