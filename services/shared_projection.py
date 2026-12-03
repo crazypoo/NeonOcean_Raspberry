@@ -1,5 +1,6 @@
 """Authenticated-link observation projection, never an ecological resident."""
 import math
+import json
 import time
 from . import shared_contract as w, shared_topology as topo
 from .capacity_contract import RELEASE_RESIDENTS, PROXY_STOCKS
@@ -45,10 +46,58 @@ def validate(frame,owner,limit):
         seen.add(uid);safe.append({"uuid":uid,"species":species,"position":list(pos)})
     return {**frame,"rows":safe}
 
+def encode(frame,previous,agreed):
+    """Per-link delta only against the last successfully sent full state."""
+    if previous is None or w.DELTA_CAP not in agreed["capabilities"]:
+        return frame
+    if any(frame[k]!=previous[k] for k in ("owner","activation","capacity")) or frame["revision"]<previous["revision"]:
+        return frame
+    current={r["uuid"]:r for r in frame["rows"]}
+    old={r["uuid"]:r for r in previous["rows"]}
+    if list(current)!=sorted(current) or list(old)!=sorted(old):
+        return frame
+    removed=sorted(old.keys()-current.keys())
+    changed=[current[k] for k in sorted(current) if current[k]!=old.get(k)]
+    delta={k:frame[k] for k in ("owner","activation","capacity","revision")}
+    delta.update(baseRevision=previous["revision"],removed=removed,upsert=changed)
+    def size(value):
+        return len(json.dumps(value,separators=(",",":"),allow_nan=False).encode())
+    return delta if size(delta)<size(frame) else frame
+
+
+def expand(frame,previous,owner,agreed):
+    if not isinstance(frame,dict) or "baseRevision" not in frame:
+        return validate(frame,owner,agreed["maxVisitors"])
+    if w.DELTA_CAP not in agreed["capabilities"] or previous is None:
+        raise ValueError("shared delta not negotiated or missing base")
+    if set(frame)!={"owner","activation","capacity","revision","baseRevision","removed","upsert"}:
+        raise ValueError("shared delta fields")
+    if (type(frame["baseRevision"]) is not int or frame["baseRevision"]!=previous["revision"]
+            or any(frame[k]!=previous[k] for k in ("owner","activation","capacity"))
+            or type(frame["revision"]) is not int or frame["revision"]<previous["revision"]):
+        raise ValueError("shared delta base mismatch")
+    header={k:frame[k] for k in ("owner","activation","capacity","revision")}
+    changed=validate({**header,"rows":frame["upsert"]},owner,agreed["maxVisitors"])["rows"]
+    removed=frame["removed"]
+    old={r["uuid"]:r for r in previous["rows"]}
+    if (not isinstance(removed,list) or len(removed)>PER_PEER
+            or any(not isinstance(v,str) or not UUID.fullmatch(v) or v not in old for v in removed)
+            or removed!=sorted(set(removed))):
+        raise ValueError("shared delta removals")
+    ids=[r["uuid"] for r in changed]
+    if ids!=sorted(ids) or any(k in removed for k in ids) or any(old.get(r["uuid"])==r for r in changed):
+        raise ValueError("shared delta changes")
+    if frame["revision"]==previous["revision"] and (removed or changed):
+        raise ValueError("shared delta conflicting revision")
+    for uid in removed: del old[uid]
+    for r in changed: old[r["uuid"]]=r
+    return validate({**header,"rows":[old[k] for k in sorted(old)]},owner,agreed["maxVisitors"])
+
+
 def accept(row,frame,owner,now):
     if w.PROJECTION_CAP not in row["agreed"]["capabilities"]: raise ValueError("shared projection not negotiated")
-    fresh=validate(frame,owner,row["agreed"]["maxVisitors"])
     old=row.get("projection")
+    fresh=expand(frame,old,owner,row["agreed"])
     if old is not None:
         if old["activation"]!=fresh["activation"] or fresh["revision"]<old["revision"] or (fresh["revision"]==old["revision"] and old!=fresh):
             raise ValueError("shared stale or conflicting projection")
