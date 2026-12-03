@@ -903,3 +903,60 @@ class SharedOfflineApplyTests(unittest.TestCase):
             self.assertEqual([self.read(path)["snapshotId"] for path in (self.source,self.target)],heads)
             self.assertEqual(self.read(self.source)["data"]["world"]["creatures"],[])
             self.assertEqual(self.read(self.target)["data"]["world"]["creatures"][0]["uuid"],UID)
+
+
+    def test_exported_source_continues_without_import_ack_and_reconciles_while_running(self):
+        import fcntl
+        from unittest.mock import patch
+        from services import shared_independent_release as release, shared_terminal_link as link
+        self.stage()
+        a,b=self.terminal_endpoints()
+        with self.assertRaises(ValueError):
+            release.release(self.source,self.id,self.ak,self.pins,None,confirm=self.confirm,in_transit=True)
+        with self.assertRaises(ValueError):
+            release.release(self.target,self.id,self.bk,self.pins,None,confirm=self.confirm,in_transit=True)
+        with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+            listener,close=self.terminal_listener(b)
+            self.assertEqual(a.tick("127.0.0.1",listener.port,auto_export=True)["phase"],"exported")
+            close()
+            # The source has irrevocably debited its resident but the target
+            # has not imported. No receipt or timeout can bring it back.
+            self.assertFalse(a.tick()["released"])
+            waiting=a.tick(resume_in_transit=True)
+            self.assertTrue(waiting["released"])
+            self.assertTrue(waiting["deliveryPending"])
+            self.assertEqual(b.state()["phase"],"staged")
+            with self.assertRaises(ValueError): fence.require_startable(self.target,independent_release=True)
+            permit=fence.require_startable(self.source,independent_release=True)
+            self.assertEqual(permit["kind"],release.IN_TRANSIT)
+            with self.assertRaises(ValueError): apply.abort(self.source,self.id,self.ak,self.pins,confirm=self.confirm)
+            with self.assertRaises(ValueError): a.acknowledge_delivery("0"*128)
+            self.assertIsNone(release.delivery_record(self.source,permit))
+            with (self.source/"supervisor.lock").open("a") as supervisor,(self.source/"engine.lock").open("a") as engine:
+                fcntl.flock(supervisor,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                fcntl.flock(engine,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                store=WorldStore(self.source)
+                try:
+                    old=store.load();data=old["data"]
+                    data["world"]["elapsed"]+=1
+                    head=store.save(data,expected_head=old["snapshotId"])
+                    self.assertEqual(store.load()["data"]["world"]["creatures"],[])
+                    with self.assertRaisesRegex(ValueError,"exported resident cannot return"):
+                        store.save(self.snapshots[0]["data"],expected_head=head)
+                    source,_=self.terminal_listener(a)
+                    imported=b.tick("127.0.0.1",source.port)
+                    self.assertTrue(imported["released"])
+                    target,_=self.terminal_listener(b)
+                    acknowledged=a.tick("127.0.0.1",target.port)
+                    self.assertFalse(acknowledged["deliveryPending"])
+                    self.assertEqual(a.tick("127.0.0.1",target.port),acknowledged)
+                    self.assertEqual(release.delivery_record(self.source,permit)["receipt"],imported["receipt"])
+                    self.assertEqual(store.load()["snapshotId"],head)
+                    self.assertEqual(fence.require_startable(self.source,independent_release=True),permit)
+                    self.assertEqual(self.read(self.target)["data"]["world"]["creatures"][0]["uuid"],UID)
+                finally: store.close()
+            # A new endpoint after supervisor restart reads the same immutable
+            # delivery record; neither the release nor the head is replaced.
+            restarted,_=self.terminal_endpoints()
+            self.assertFalse(restarted.state()["deliveryPending"])
+            self.assertEqual(restarted.state()["receipt"],waiting["receipt"])
