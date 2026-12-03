@@ -1,0 +1,76 @@
+"""Owner-local read-only V2 migration audit. Never a network API or recovery command."""
+import argparse
+import json
+from pathlib import Path
+from . import shared_v2_store as v2, shared_v2_capsule as cap
+from . import shared_tls as tls, shared_settlement as settlement
+from .shared_v2_link import verify_receipt
+from .world_store import WorldStore
+from .worlds import Worlds
+
+def inspect(master,peer_pins):
+    """Require all historical peer keys; a missing pin is not a valid audit.
+
+    The retained latest-head guard and actual signature checks are distinct:
+    a matching digest alone does not authenticate a remote receipt.
+    """
+    worlds=Worlds(master);scope=worlds.context()
+    if worlds.transitioning(): raise ValueError("v2 audit world transitioning")
+    root=worlds.world_root(scope["worldId"])
+    store=WorldStore(root,readonly=True)
+    try:
+        store.db.execute("BEGIN")
+        authority=v2.guard(root,store.db)
+        if authority["worldId"]!=scope["worldId"]: raise ValueError("v2 audit world binding")
+        owner=authority["owner"]
+        pins={**peer_pins,owner:bytes.fromhex(authority["public"])}
+        anchor=v2.ota_anchor(root,store.db)
+        log=v2.events(store.db)
+        snapshot=store.load()
+        live={r["uuid"] for r in snapshot["data"]["world"]["creatures"]}
+        lineage=snapshot["data"]["life"]["lineage"]
+        rows=[]
+        for id,kind,uid,digest,*generation in log:
+            event=v2.existing(store.db,id,kind)
+            capsule=event["capsule"];body,o=cap.read_capsule(capsule,pins)
+            source=kind in ("export","refund")
+            if (o["source"] if source else o["target"])!=owner or (body["sourceScope"] if source else o["targetScope"])!=authority["scope"]:
+                raise ValueError("v2 audit event authority binding")
+            if kind=="import": verify_receipt(event["receipt"],capsule,o,pins)
+            if kind in ("refund","refusal"): cap.verify_refusal(capsule,v2.verify_terminal_event(event),pins)
+            delivered=id in anchor["receipts"]
+            if delivered:
+                receipt=settlement.private_read(v2.directory(root)/("v2-delivery-"+id+".json"))
+                verify_receipt(receipt,capsule,o,pins)
+                if cap.hash_value(receipt)!=anchor["receipts"][id]: raise ValueError("v2 audit receipt changed")
+            rows.append({"id":id,"kind":kind,"subject":uid,"generation":generation[0] if generation else 0,
+                         "digest":digest,"capsuleDigest":cap.hash_value(capsule),"deliveryConfirmed":delivered})
+        subjects=[]
+        for uid,(generation,role) in sorted(v2.latest_roles(log).items()):
+            row=lineage.get(uid)
+            status="live" if uid in live else ("dead" if row and row.get("death_at") is not None else ("departed" if role=="export" else ("refused" if role=="refusal" else "not_live")))
+            subjects.append({"uuid":uid,"generation":generation,"lastRole":role,"localStatus":status})
+        if v2.ota_anchor(root,store.db)!=anchor: raise ValueError("v2 audit evidence changed")
+        result={"version":1,"worldId":scope["worldId"],"worldEpoch":scope["worldEpoch"],
+                "head":anchor["checkpoint"]["head"],"journalDigest":anchor["checkpoint"]["journalDigest"],
+                "events":rows,"subjects":subjects,"cancelledOffers":sorted(anchor["cancellations"]),
+                "writes":False,"recoveryAllowed":False}
+    finally: store.close()
+    if worlds.context()!=scope or worlds.transitioning(): raise ValueError("v2 audit activation changed")
+    return result
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--master",type=Path,required=True)
+    parser.add_argument("--peer-cert",type=Path,action="append",default=[])
+    args=parser.parse_args()
+    if len(args.peer_cert)>8: parser.error("too many historical peer certificates")
+    certs=[]
+    for path in args.peer_cert:
+        with path.open("rb") as stream: raw=stream.read(8193)
+        if len(raw)>8192: parser.error("certificate budget")
+        certs.append(raw.decode("ascii"))
+    pins={k:bytes.fromhex(v) for k,v in tls.Trust(certs).pins.items()} if certs else {}
+    print(json.dumps(inspect(args.master,pins),sort_keys=True,separators=(",",":")))
+
+if __name__=="__main__": main()
