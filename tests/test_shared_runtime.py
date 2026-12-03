@@ -63,6 +63,25 @@ class SharedRuntimeTests(unittest.TestCase):
         self.assertEqual(topology.visible(t["regions"],[1279,0,2,100]),[r["id"] for r in t["regions"][:2]])
         with self.assertRaises(ValueError): topology.topology([rows[0],rows[0]],"a"*64)
         with self.assertRaises(ValueError): topology.position(t["regions"][0],1281,0)
+    def test_bounded_local_worker_metrics_record_degraded_cadence_not_phone_data(self):
+        from services import shared_status
+        wall=[0.0];cpu=[0.0]
+        metrics=shared_auto.CycleMetrics(lambda:wall[0],lambda:cpu[0])
+        for _ in range(130):
+            start=metrics.begin();wall[0]+=0.125;cpu[0]+=0.0625
+            result=metrics.finish(start)
+        self.assertEqual(result["samples"],120)
+        self.assertEqual(result["p95CycleMs"],125)
+        self.assertEqual(result["maxCycleMs"],125)
+        self.assertFalse(result["cadenceDegraded"])
+        start=metrics.begin();wall[0]+=3;cpu[0]+=1
+        result=metrics.finish(start)
+        self.assertEqual(result["overruns"],1)
+        self.assertEqual(result["cycleMs"],3000)
+        self.assertEqual(result["cpuMs"],1000)
+        self.assertTrue(result["cadenceDegraded"])
+        self.assertNotIn("localPerformance",shared_status.summary({"members":0,"ecologyWrites":False,"localPerformance":result}))
+
     def test_policy_permissions_and_explicit_private_network(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/"policy.json"
