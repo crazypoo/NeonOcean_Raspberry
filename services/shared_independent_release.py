@@ -201,11 +201,13 @@ def release(master,id,key,pins,peer_receipt,*,confirm):
             if body["intent"]["id"]!=id or body["localPublic"]!=keys.public_key(key).hex():
                 raise ValueError("shared release replay conflict")
             if body["peerReceipt"]!=peer_receipt:
-                if body["role"]!="source" or body["phase"]!="aborted" or body["peerReceipt"] is not None:
+                if body["role"]!="source" or body["phase"]!="aborted":
                     raise ValueError("shared release replay conflict")
                 # A late target acknowledgement does not replace the signed
-                # source permit or its latest-head checkpoint.
-                offline.verify(body["intent"],"abort_acknowledged",peer_receipt,pins)
+                # source permit or its latest-head checkpoint. An owner can
+                # also re-read the source abort permit without resupplying it.
+                if peer_receipt is not None:
+                    offline.verify(body["intent"],"abort_acknowledged",peer_receipt,pins)
             return body
         with store.db:
             store.db.execute("BEGIN IMMEDIATE")
