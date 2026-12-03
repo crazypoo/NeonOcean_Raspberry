@@ -99,7 +99,7 @@ func frame_transaction(root:String,name:String) -> bool:
 	persistence.poll(0.1)
 	var expect:int=-1 if name=="source" else 1
 	if persistence.failed or not sim.world_ready or sim.creatures.size()!=opening+expect or sim.elapsed<before:
-		push_error("shared V2 frame adoption failed "+name)
+		push_error("shared V2 frame adoption failed "+name+" stage="+persistence.shared_v2_error+" opening="+str(opening)+" current="+str(sim.creatures.size())+" ready="+str(sim.world_ready)+" failed="+str(persistence.failed)+" result="+FileAccess.get_file_as_string(OS.get_environment("NEONOCEAN_RUNTIME_DIR").path_join("v2-frame-result.json")))
 		return false
 	var head:int=persistence.fenced_head
 	for i in range(10):
