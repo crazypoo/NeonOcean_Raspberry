@@ -222,6 +222,56 @@ static func atlas_point(region:Rect2,position:Vector2) -> Vector2:
 	# authenticated owner's physical region, with its own logical axes.
 	return region.position+Vector2(clampf(position.x/1280.0,0.0,1.0),clampf(position.y/720.0,0.0,1.0))*region.size
 
+# Read-only grouping cue on the calibrated overview. It does not steer
+# either animal, grant remote authority, or assert a real social bond.
+# Local sample must be an existing schooling species in the current renderer.
+static func boundary_school_links(regions:Dictionary,local_peer:String,local_samples:Array,remote_samples:Array) -> Array[Dictionary]:
+	var links:Array[Dictionary]=[]
+	if not regions.has(local_peer) or local_samples.size()>32 or remote_samples.size()>32:
+		return links
+	var home:Rect2=regions[local_peer]
+	if home.size.x<=0.0 or home.size.y<=0.0:
+		return links
+	for local in local_samples:
+		if local.get("school")!=true or not local.get("species") is String or not local.get("position") is Vector2:
+			continue
+		var lp:Vector2=local.position
+		if not lp.is_finite() or lp.x<0.0 or lp.x>1280.0 or lp.y<0.0 or lp.y>720.0:
+			continue
+		var best:Dictionary={}
+		var best_distance:float=INF
+		for remote in remote_samples:
+			var peer:String=str(remote.get("peer",""))
+			if peer==local_peer or not regions.has(peer) or remote.get("species")!=local.species or not remote.get("position") is Vector2:
+				continue
+			var rp:Vector2=remote.position
+			var area:Rect2=regions[peer]
+			if not rp.is_finite() or rp.x<0.0 or rp.x>1280.0 or rp.y<0.0 or rp.y>720.0 or area.size.x<=0.0 or area.size.y<=0.0:
+				continue
+			var p:Vector2=atlas_point(home,lp)
+			var q:Vector2=atlas_point(area,rp)
+			var gap:float=minf(home.size.x,area.size.x)*0.2
+			var adjacent:bool=false
+			# Only face-to-face edge samples. Do not bridge diagonal screens
+			# or a large blank area in the calibrated display.
+			if area.position.x>=home.end.x-0.001 and area.position.x-home.end.x<=gap:
+				adjacent=lp.x>=1165.0 and rp.x<=115.0 and p.y>=area.position.y and p.y<=area.end.y and q.y>=home.position.y and q.y<=home.end.y
+			elif home.position.x>=area.end.x-0.001 and home.position.x-area.end.x<=gap:
+				adjacent=lp.x<=115.0 and rp.x>=1165.0 and p.y>=area.position.y and p.y<=area.end.y and q.y>=home.position.y and q.y<=home.end.y
+			if not adjacent:
+				continue
+			var distance:float=absf(p.y-q.y)
+			var threshold:float=minf(home.size.y,area.size.y)*115.0/720.0
+			if distance>threshold or distance>=best_distance:
+				continue
+			best_distance=distance
+			best={"from":p,"to":q,"alpha":clampf(float(remote.get("alpha",1.0)),0.0,1.0),"ecologyWrites":false}
+		if not best.is_empty():
+			links.append(best)
+			if links.size()>=16:
+				break
+	return links
+
 func atlas(now:int,content:Rect2) -> Dictionary:
 	var layout:Dictionary=current_layout(now)
 	if layout.is_empty():

@@ -733,16 +733,24 @@ func draw_shared_atlas(font:Font,now:int,rows:Array[Dictionary]) -> bool:
 	# Bounded symbolic samples; never export or mutate local render state.
 	var local_region:Rect2=regions[atlas.localPeer]
 	var count:int=mini(render_world.creatures.size(),32)
+	var local_samples:Array=[]
 	for i in range(count):
 		var resident:Dictionary=render_world.creatures[i]
 		var p:Vector2=visual_positions.get(resident.uuid,resident.pos)
 		if p.is_finite():
 			draw_atlas_sample(local_region,p,Color("#c2edc0"))
+			local_samples.append({"position":p,"species":str(resident.spec.id),"school":bool(resident.spec.get("school",false))})
 	for row in rows:
 		if regions.has(row.peer):
 			var tint:=Color("#a2e8ff")
 			tint.a=clampf(float(row.get("alpha",1.0)),0.0,1.0)
 			draw_atlas_sample(regions[row.peer],row.position,tint)
+	# Nearby conspecific samples on facing edges can be visually associated
+	# without inventing a shared school or a pursuit trajectory.
+	for link in SharedObservation.boundary_school_links(regions,atlas.localPeer,local_samples,rows):
+		var cue:=Color("#a2e8ff")
+		cue.a=0.25*float(link.alpha)
+		draw_dashed_line(link.from,link.to,cue,1.0,5.0)
 	hud_text(font,"Local sample: "+str(count)+" | Remote sample: "+str(rows.size())+" | Shift+F7: exit",Rect2(safe.position+Vector2(0,safe.size.y-34),Vector2(safe.size.x,34)),22,Color("#b5e8f5"))
 	return true
 

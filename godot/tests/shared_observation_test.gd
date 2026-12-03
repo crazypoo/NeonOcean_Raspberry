@@ -100,5 +100,18 @@ func _initialize() -> void:
 	check(entrance.projections(31000).is_empty(),"departure clears without ghost")
 	check(entrance.ingest(packet(302,4,4,100),scope,302.0,32000),"interior sample")
 	check(entrance.projections(32000)[0].alpha==1.0,"interior never invents edge entrance")
+	var seam_regions:Dictionary={"local":Rect2(0,0,400,400),"remote":Rect2(420,0,400,400)}
+	var local_samples:Array=[{"species":"atlantic_herring","school":true,"position":Vector2(1250,360)}]
+	var remote_samples:Array=[{"peer":"remote","species":"atlantic_herring","position":Vector2(20,370),"alpha":0.5}]
+	var links:Array[Dictionary]=Adapter.boundary_school_links(seam_regions,"local",local_samples,remote_samples)
+	check(links.size()==1 and links[0].ecologyWrites==false and links[0].alpha==0.5,"bounded same-species seam cue")
+	remote_samples[0].position=Vector2(20,700)
+	check(Adapter.boundary_school_links(seam_regions,"local",local_samples,remote_samples).is_empty(),"no distant edge link")
+	remote_samples[0].position=Vector2(20,370)
+	local_samples[0].school=false
+	check(Adapter.boundary_school_links(seam_regions,"local",local_samples,remote_samples).is_empty(),"non-schooling sample excluded")
+	local_samples[0].school=true
+	seam_regions.remote=Rect2(700,0,400,400)
+	check(Adapter.boundary_school_links(seam_regions,"local",local_samples,remote_samples).is_empty(),"no remote gap bridge")
 	print("SHARED render-only observation: ", "PASS" if failures==0 else "FAIL")
 	quit(0 if failures==0 else 1)
