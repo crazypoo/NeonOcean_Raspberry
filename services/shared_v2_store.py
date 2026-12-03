@@ -111,6 +111,82 @@ def guard(root,db,*,replay=False):
     except (KeyError,TypeError,AttributeError,OSError) as exc:
         raise ValueError("v2 evidence missing or invalid") from exc
 
+def ota_anchor(root,db):
+    """Read-only exact ownership anchor for a frozen SQLite backup.
+
+    The existing guard verifies enrollment signature, retained external head,
+    current journal and anti-resurrection invariant. This does NOT grant OTA
+    activation or allow a caller to rewind the authoritative checkpoint.
+    Caller holds the stopped-world locks for any backup operation.
+    """
+    authority=guard(root,db)
+    sid,raw,digest=head(db)
+    journal=events(db)
+    path=directory(root)
+    enrollment=settlement.private_read(path/"v2.json")
+    cp=settlement.private_read(path/"v2-head.json")
+    expected=checkpoint(enrollment,sid,digest,journal)
+    if not matches(cp,expected): raise ValueError("v2 OTA checkpoint mismatch")
+    receipts={}
+    for entry in path.iterdir():
+        if entry.name in ("v2.json","v2-head.json","v2-pending.json"): continue
+        if not entry.name.startswith("v2-delivery-") or not entry.name.endswith(".json"):
+            raise ValueError("v2 OTA unknown external evidence")
+        id=entry.name.removeprefix("v2-delivery-").removesuffix(".json")
+        if not wire.hex64(id): raise ValueError("v2 OTA delivery identity")
+        event=existing(db,id,"export")
+        if event is None: raise ValueError("v2 OTA delivery without export")
+        receipt=settlement.private_read(entry)
+        body=receipt.get("body",{})
+        offer=event["capsule"]["body"]["offer"]["body"]
+        if body!={"version":2,"id":id,"capsuleDigest":cap.hash_value(event["capsule"]),"targetScope":offer["targetScope"]}:
+            raise ValueError("v2 OTA delivery receipt binding")
+        receipts[id]=cap.hash_value(receipt)
+    return {"version":1,"scope":authority["scope"],"checkpoint":expected,"receipts":receipts}
+
+def require_ota_ownership_unchanged(before,after):
+    """Ordinary trial saves may advance the head, never the ownership ledger."""
+    if (before["version"]!=1 or after["version"]!=1 or before["scope"]!=after["scope"]
+            or before["receipts"]!=after["receipts"]
+            or before["checkpoint"]["enrollmentDigest"]!=after["checkpoint"]["enrollmentDigest"]
+            or before["checkpoint"]["journalDigest"]!=after["checkpoint"]["journalDigest"]
+            or after["checkpoint"]["head"]<before["checkpoint"]["head"]):
+        raise ValueError("v2 OTA ownership changed; rollback prohibited")
+    return True
+
+def backup_ota_candidate(master,backup,*,confirmation):
+    """Prepare an exact, private SQLite backup and matching external anchor.
+
+    No release pointer, external head or running-world state is changed.
+    The returned anchor is a prerequisite, not authority to restore it.
+    """
+    confirm(confirmation)
+    import sqlite3
+    from contextlib import closing
+    from deployment.software_release import file_digest
+    backup=Path(backup)
+    if backup.exists() or backup.is_symlink(): raise ValueError("v2 OTA backup already exists")
+    keys.private_dir(backup.parent)
+    def run(store,scope):
+        before=ota_anchor(store.root,store.db)
+        # Never stage a backup in the live world or retained evidence directory.
+        resolved=backup.resolve()
+        if resolved.is_relative_to(store.root.resolve()) or resolved.is_relative_to(directory(store.root).resolve()):
+            raise ValueError("v2 OTA backup path overlaps authority")
+        fd=os.open(backup,os.O_CREAT|os.O_EXCL|os.O_WRONLY|os.O_NOFOLLOW,0o600);os.close(fd)
+        try:
+            store.backup(backup)
+            with closing(sqlite3.connect(backup.resolve().as_uri()+"?mode=ro",uri=True)) as db:
+                if db.execute("PRAGMA quick_check").fetchone()!=("ok",): raise ValueError("v2 OTA backup integrity")
+                if ota_anchor(store.root,db)!=before: raise ValueError("v2 OTA backup anchor mismatch")
+            with backup.open("rb") as stream: os.fsync(stream.fileno())
+            settlement.sync_dir(backup.parent)
+            return {"anchor":before,"sha256":file_digest(backup)}
+        except BaseException:
+            backup.unlink(missing_ok=True)
+            raise
+    return fence.with_stopped_active(master,run)
+
 def latest_roles(log):
     roles={}
     for row in log:
