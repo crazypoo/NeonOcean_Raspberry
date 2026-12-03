@@ -43,7 +43,7 @@ def config(path):
         value=cfg["discoverOfferPath"]
         if not isinstance(value,str) or not Path(value).is_absolute() or not cfg.get("fetchTargetSnapshot"):
             raise ValueError("v2 discovery cache configuration")
-    if ("selectSourceSnapshotPath" in cfg or cfg.get("fetchSourceSnapshot"))!=("selectedBundlePath" in cfg):
+    if ("selectSourceSnapshotPath" in cfg or bool(cfg.get("fetchSourceSnapshot")))!=("selectedBundlePath" in cfg):
         raise ValueError("v2 selection cache configuration")
     if cfg.get("fetchSourceSnapshot") and "selectSourceSnapshotPath" in cfg:
         raise ValueError("v2 source snapshot provider ambiguous")
