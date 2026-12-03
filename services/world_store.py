@@ -241,6 +241,9 @@ class WorldStore:
                 else: v2_body=v2.guard(self.root,self.db)
                 if expected_head is None or initial or recovery is not None or archive_source is not None or self.load()["recovered"]:
                     raise ValueError("v2 requires current fenced save")
+                # Compact only terminal resource groups inside this same CAS transaction.
+                from . import shared_resource_archive as resource_archive
+                resource_archive.compact(self.db,v2.TABLE)
                 v2.validate_save(self.db,data,_v2_event)
             elif _v2_event is not None or _v2_replay:
                 raise ValueError("v2 enrollment required")
