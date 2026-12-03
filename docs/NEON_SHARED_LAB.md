@@ -599,3 +599,34 @@ launchers are not protected by this version. Earlier staged test data without
 the new hold remains quarantined; do not silently synthesize missing evidence.
 Other worlds' path-specific holds are independent. No production defaults
 or automatic unseal have changed.
+
+
+## Batch 40–42 — disposable independent continuation and exact recovery
+
+After both terminal receipts, the one-shot independent release binds the
+local terminal snapshot, both public keys and the retained hold. Current
+foreground engine startup and exact revision saves can continue under that
+permit. Reset, arbitrary restore, second migration, OTA, and production
+shared ecology remain forbidden. The terminal anchor is retained despite
+normal snapshot pruning. The source may not reintroduce the exported UUID.
+
+Each subsequent save persists one bounded owner-private pending candidate
+outside the world master, then publishes a latest-head checkpoint (revision,
+digest and pending-candidate digest) before committing SQLite. The
+supervisor, while owning the engine lock, can replay only the matching
+candidate from its exact predecessor, with its original timestamp and delta
+audit setting, using the same atomic WorldStore writer. If SQLite already
+matches the checkpoint, recovery is a no-op. A candidate written before
+checkpoint publication does not authorize an effect. Missing/corrupt
+candidate or unrelated predecessor leaves startup blocked. Keep the
+external directory private; it holds actual world contents, not just
+metadata. The extra retained candidate is bounded by the snapshot size
+limit plus 8192 bytes. No remote read route is added.
+
+A retained checkpoint can reject rollback of the world alone; it is not a
+hardware monotonic counter and cannot protect restoring the entire host
+including external evidence. The design covers one pending independent save
+and does not automatically decide a timed-out network migration or partition
+a live shared ecology. Earlier experimental releases without a checkpoint
+remain blocked, not silently initialized. Physical power-loss testing and
+actual network integration remain required.
