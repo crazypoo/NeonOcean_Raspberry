@@ -708,10 +708,21 @@ def launch(root,ble):
                 args=[sys.executable,"-m","deployment.supervisor"]+(["--ble"] if ble else [])
                 child=subprocess.Popen(args,cwd=dest,env=env,start_new_session=True)
                 deadline=time.monotonic()+75
+                committed_restart=False
                 while child.poll() is None and not stopping:
                     if trial and ready.exists():
                         commit(root,trial)
                         trial=None
+                        # The trial was launched without stable sharing authority.
+                        # Restart only after durable release commit, never promote
+                        # a running trial process in place or rerun activation.
+                        committed_restart=True
+                        child.terminate()
+                        try: child.wait(timeout=30)
+                        except subprocess.TimeoutExpired:
+                            os.killpg(child.pid,signal.SIGKILL)
+                            child.wait()
+                        break
                     if trial and time.monotonic()>deadline:
                         child.terminate()
                         try: child.wait(timeout=30)
@@ -733,6 +744,8 @@ def launch(root,ble):
             if trial:
                 rollback(root,world)
                 trial=None
+                continue
+            if committed_restart:
                 continue
             if code!=RESTART:
                 return code if code>=0 else 1
