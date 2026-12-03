@@ -80,3 +80,21 @@ class SharedEngineRestoreTests(unittest.TestCase):
                                    sum(d["balance"]["sixPoolGate"]["current"] for d in restored),places=6)
             for path in paths:
                 with self.assertRaises(ValueError): fence.require_startable(path)
+
+            # Release only after both authoritative terminal receipts.
+            # Keep original seals, external holds and DB history.
+            from services import shared_independent_release as release
+            permits=[]
+            for path,key,proof in ((paths[0],ak,imported["receipt"]),(paths[1],bk,exported["receipt"])):
+                permits.append(release.release(path,value["id"],key,pins,proof,confirm=apply.CONFIRM))
+                self.assertEqual(fence.require_startable(path,independent_release=True),permits[-1])
+            godot("resume")
+            for i,path in enumerate(paths):
+                store=WorldStore(path,readonly=True)
+                try: resumed=store.load()
+                finally: store.close()
+                self.assertGreater(resumed["snapshotId"],permits[i]["head"])
+                self.assertFalse(resumed["recovered"])
+                self.assertEqual(identities(resumed["data"]),identities(restored[i]))
+                require_inventory(resumed["data"])
+                self.assertEqual(fence.require_startable(path,independent_release=True),permits[i])
