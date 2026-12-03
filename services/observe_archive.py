@@ -6,6 +6,7 @@ of absence. Only presentation-safe fixed event kinds and numeric times leave
 the server; no free-form text, partner identity or raw payload.
 """
 import math
+import json
 from .background_events import identity
 
 KINDS=("creature.life.birth","creature.life.arrival","creature.life.milestone",
@@ -63,6 +64,9 @@ def project(db,data,snapshot_id,uid,record):
     migration=migration_history(db,snapshot_id,uid,clock)
     if migration is not None:
         result["migrationHistory"]=migration
+    shared=migration_history(db,snapshot_id,uid,clock,shared=True)
+    if shared is not None:
+        result["sharedMigrationHistory"]=shared
     from .observe_migration import read as read_route
     route=read_route(db,snapshot_id,uid)
     if route is not None: result["migrationRoute"]=route
@@ -77,20 +81,41 @@ def project(db,data,snapshot_id,uid,record):
     return result
 
 
-def migration_history(db,sid,uid,clock):
+def migration_history(db,sid,uid,clock,*,shared=False):
     # Only committed ownership transactions from this database; do not read
     # other worlds, raw coordinates, or reconstruct an unrecorded journey.
     if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='observe_migration_history'").fetchone():
         return None
-    rows=db.execute("SELECT snapshot_id,direction,recorded_at,life_clock,reason FROM observe_migration_history WHERE uid=? AND snapshot_id<=? ORDER BY snapshot_id DESC LIMIT 12",(uid,sid)).fetchall()
+    # Keep the legacy history independent: older clients reject shared_offline.
+    filter_sql="reason=\'shared_offline\'" if shared else "reason!=\'shared_offline\'"
+    rows=db.execute("SELECT snapshot_id,direction,recorded_at,life_clock,reason FROM observe_migration_history WHERE uid=? AND snapshot_id<=? AND "+filter_sql+" ORDER BY snapshot_id DESC LIMIT 12",(uid,sid)).fetchall()
+    if shared and not rows: return None
+    if shared and not db.execute("SELECT 1 FROM sqlite_master WHERE type=\'table\' AND name=\'shared_offline_apply_v1\'").fetchone(): return None
     items=[]
     for snapshot,direction,stamp,at,reason in rows:
-        if not 0<snapshot<2**53 or direction not in ("arrival","departure") or reason not in ("manual","seasonal") or number(stamp,0,253402300799) is None:
+        allowed=("shared_offline",) if shared else ("manual","seasonal")
+        if type(snapshot) is not int or not 0<snapshot<2**53 or direction not in ("arrival","departure") or reason not in allowed or number(stamp,0,253402300799) is None:
             return None
         if at is not None and number(at,0,clock) is None:
             return None
+        if items and snapshot>=items[-1]["snapshotId"]: return None
+        if shared:
+            # This is recorded disposable-world evidence, not proof of live
+            # migration or settlement. Correlate with the committed apply row;
+            # never export identity, signatures, raw snapshots or peer data.
+            from .shared_transaction import intent, canonical, HEX128
+            evidence=db.execute("SELECT id,intent,phase,receipt FROM shared_offline_apply_v1 WHERE applied_head=? LIMIT 2",(snapshot,)).fetchall()
+            if len(evidence)!=1: return None
+            eid,raw,phase,proof=evidence[0]
+            try:
+                body=intent(json.loads(raw))
+                if canonical(body)!=raw or body["id"]!=eid or body["subject"]!=uid: return None
+                if phase!=("exported" if direction=="departure" else "imported"): return None
+                if not isinstance(proof,str) or not HEX128.fullmatch(proof): return None
+            except (ValueError,TypeError): return None
         items.append({"snapshotId":snapshot,"direction":direction,"recordedAt":stamp,"lifeTime":at,"reason":reason})
-    return {"scope":"committed_local_ownership_transfers","complete":False,"items":items}
+    return {"scope":"disposable_shared_ownership_transfers" if shared else "committed_local_ownership_transfers",
+            "complete":False,"items":items}
 
 def behavior_evidence(resident):
     # Committed action and co-observed facts only. Do not infer motives
