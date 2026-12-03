@@ -64,6 +64,8 @@ def sign(body,phase,key):
 
 
 def verify(body,phase,proof,pins):
+    if phase not in ("prepared","debited","credited"):
+        raise ValueError("mineral escrow proof phase")
     index=body["source"] if phase=="debited" else 1-body["source"]
     if cap.verify(DOMAIN+phase,proof,body["ends"][index]["owner"],pins)!=proof_body(body,phase):
         raise ValueError("mineral escrow proof binding")
@@ -193,4 +195,130 @@ def apply(master,request,key,pins,peer_proof,*,confirm):
                              (outcome,tx.canonical(result),tx.canonical(peer_proof),sid,request))
             exact(store,sid,end["after"])
         return {"phase":outcome,"receipt":result,"head":sid,"quarantined":True}
+    return fence.with_stopped_active(master,run)
+
+
+def retained_decision(store,body,index,key,pins):
+    path=shared_external_fence(store.root).parent/"mineral-decision.json"
+    try:
+        envelope=settlement.private_read(path)
+    except FileNotFoundError:
+        return None
+    end=body["ends"][index]
+    value=cap.verify(DOMAIN+"decision",envelope,end["owner"],pins)
+    phase="debited" if index==body["source"] else "credited"
+    if (not isinstance(value,dict) or set(value)!={"marker","phase","peer"}
+            or value["marker"]!=marker(body,index) or value["phase"]!=phase):
+        raise ValueError("mineral escrow retained decision mismatch")
+    verify(body,"prepared" if phase=="debited" else "debited",value["peer"],pins)
+    return value
+
+
+def settlement_proof(body,debit,credit,key):
+    statement={"request":body["request"],"proposalDigest":cap.hash_value(body),
+               "debit":debit,"credit":credit}
+    return cap.signed(DOMAIN+"settled",statement,key)
+
+
+def verify_settlement(body,envelope,pins):
+    value=cap.verify(DOMAIN+"settled",envelope,body["ends"][body["source"]]["owner"],pins)
+    if (not isinstance(value,dict) or set(value)!={"request","proposalDigest","debit","credit"}
+            or value["request"]!=body["request"] or value["proposalDigest"]!=cap.hash_value(body)):
+        raise ValueError("mineral escrow settlement binding")
+    verify(body,"debited",value["debit"],pins)
+    verify(body,"credited",value["credit"],pins)
+    return value
+
+
+def audit(store,scope,request,key,pins):
+    body,index,raw,phase,prepared,receipt,peer,head=record(store,scope,key,pins,request)
+    end=body["ends"][index]
+    source=index==body["source"]
+    outcome="debited" if source else "credited"
+    decision=retained_decision(store,body,index,key,pins)
+    root=shared_external_fence(store.root).parent
+    terminal=root/"mineral-settled.json"
+    acknowledged=None
+    result=None
+    if phase=="staged":
+        if any(v is not None for v in (receipt,peer,head)):
+            raise ValueError("mineral escrow staged evidence conflict")
+        exact(store,end["head"],end["before"])
+        if terminal.exists() or terminal.is_symlink():
+            raise ValueError("mineral escrow settlement ahead of local head")
+    elif phase==outcome:
+        if decision is None or peer!=tx.canonical(decision["peer"]) or receipt is None:
+            raise ValueError("mineral escrow committed decision mismatch")
+        exact(store,head,end["after"])
+        if store.db.execute("SELECT value FROM metadata WHERE key='migration_floor'").fetchone()!=(str(head),):
+            raise ValueError("mineral escrow floor mismatch")
+        result=json.loads(receipt)
+        verify(body,phase,result,pins)
+        if terminal.exists() or terminal.is_symlink():
+            acknowledged=settlement.private_read(terminal)
+            evidence=verify_settlement(body,acknowledged,pins)
+            if (source and evidence["debit"]!=result) or (not source and
+                    (evidence["credit"]!=result or evidence["debit"]!=decision["peer"])):
+                raise ValueError("mineral escrow settlement local receipt mismatch")
+    else:
+        raise ValueError("mineral escrow phase conflict")
+    return {"body":body,"role":"source" if source else "target","phase":phase,
+            "prepared":prepared,"receipt":result,"head":end["head"] if head is None else head,
+            "pendingDecision":decision if phase=="staged" else None,
+            "settlement":acknowledged,"settled":acknowledged is not None,
+            "quarantined":True,"resumeAllowed":False}
+
+
+def inspect(master,request,key,pins,*,confirm):
+    """Audit local head, external decision and retained proofs without mutation."""
+    offline.require_confirmation(confirm)
+    def run(store,scope):
+        with store.db:
+            store.db.execute("BEGIN IMMEDIATE")
+            return audit(store,scope,request,key,pins)
+    return fence.with_stopped_active(master,run)
+
+
+def recover(master,request,key,pins,*,confirm):
+    """Retry only an already retained, authenticated decision.
+
+    No new remote input, deadline inference or unilateral resource refund.
+    apply reacquires the locks and independently rechecks all evidence.
+    """
+    state=inspect(master,request,key,pins,confirm=confirm)
+    decision=state["pendingDecision"]
+    if decision is not None:
+        apply(master,request,key,pins,decision["peer"],confirm=confirm)
+        return inspect(master,request,key,pins,confirm=confirm)
+    return state
+
+
+def settle(master,request,key,pins,peer_proof,*,confirm):
+    """Source retains target credit then target retains source acknowledgement.
+
+    This closes the signed evidence exchange, not native restore or release.
+    Both local worlds stay sealed even after settlement.
+    """
+    offline.require_confirmation(confirm)
+    def run(store,scope):
+        with store.db:
+            store.db.execute("BEGIN IMMEDIATE")
+            state=audit(store,scope,request,key,pins)
+            body=state["body"]
+            source=state["role"]=="source"
+            if state["phase"]!=("debited" if source else "credited"):
+                raise ValueError("mineral escrow settlement requires committed local head")
+            if source:
+                verify(body,"credited",peer_proof,pins)
+                acknowledgement=settlement_proof(body,state["receipt"],peer_proof,key)
+                verify_settlement(body,acknowledgement,pins)
+            else:
+                acknowledgement=peer_proof
+                evidence=verify_settlement(body,acknowledgement,pins)
+                decision=retained_decision(store,body,1-body["source"],key,pins)
+                if evidence["credit"]!=state["receipt"] or evidence["debit"]!=decision["peer"]:
+                    raise ValueError("mineral escrow settlement local receipt mismatch")
+            root=shared_external_fence(store.root).parent
+            settlement.put_once(root,"mineral-settled.json",acknowledgement)
+            return audit(store,scope,request,key,pins)
     return fence.with_stopped_active(master,run)
