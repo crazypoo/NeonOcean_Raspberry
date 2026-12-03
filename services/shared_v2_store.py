@@ -63,7 +63,7 @@ def events(db):
         if len(original)!=1 or len(returns)>1: raise ValueError("v2 journal generation integrity")
         if returns:
             first,second=records[original[0][0]],records[returns[0][0]]
-            verify_return_pair(first,second["kind"],second["capsule"]["body"]["offer"]["body"],second["capsule"]["body"]["sourceScope"] if second["kind"]=="export" else second["capsule"]["body"]["offer"]["body"]["targetScope"])
+            verify_return_pair(first,second["kind"],second["capsule"]["body"]["offer"]["body"],second["capsule"]["body"]["sourceScope"] if second["kind"]=="export" else second["capsule"]["body"]["offer"]["body"]["targetScope"],source_scope=second["capsule"]["body"]["sourceScope"])
     return summary
 
 def checkpoint(envelope,sid,digest,log):
@@ -122,25 +122,26 @@ def no_resurrection(data,log):
     if any(kind=="export" and uid in live for uid,(_,kind) in latest_roles(log).items()):
         raise ValueError("v2 exported resident cannot return")
 
-def verify_return_pair(previous,kind,offer,local_scope):
+def verify_return_pair(previous,kind,offer,local_scope,*,source_scope=None):
     prior=previous["capsule"]["body"];old=prior["offer"]["body"]
     ref=offer.get("returnOf")
     if ("returnOf" in old or ref!={"id":previous["id"],"capsuleDigest":cap.hash_value(previous["capsule"])}
             or previous["subject"]!=offer["subject"] or previous["kind"]==kind
             or (offer["source"],offer["target"])!=(old["target"],old["source"])
             or offer["targetScope"]!=prior["sourceScope"]
+            or (source_scope is not None and source_scope!=old["targetScope"])
             or local_scope!=(old["targetScope"] if kind=="export" else prior["sourceScope"])):
         raise ValueError("v2 return ownership generation binding")
     return True
 
-def authorize_generation(db,kind,offer,local_scope):
+def authorize_generation(db,kind,offer,local_scope,*,source_scope=None):
     rows=db.execute("SELECT payload FROM "+TABLE+" WHERE subject=?",(offer["subject"],)).fetchall()
     if "returnOf" not in offer:
         if rows: raise ValueError("v2 subject or transaction already used")
         return False
     if len(rows)!=1: raise ValueError("v2 return ownership generation unavailable")
     previous=json.loads(rows[0][0])
-    return verify_return_pair(previous,kind,offer,local_scope)
+    return verify_return_pair(previous,kind,offer,local_scope,source_scope=source_scope)
 
 def return_offer(master,key,source,subject,id,repo,*,confirmation,now=None):
     """Explicit original-owner return offer, never a unilateral resurrection."""
@@ -200,7 +201,9 @@ def validate_save(db,data,event):
     if len(log)>=MAX_EVENTS or any(event["id"]==r[0] for r in log):
         raise ValueError("v2 subject or transaction already used")
     body=event["capsule"]["body"];offer=body["offer"]["body"]
-    returning=authorize_generation(db,event["kind"],offer,body["sourceScope"] if event["kind"]=="export" else offer["targetScope"])
+    if event["id"]!=offer["id"] or event["subject"]!=offer["subject"]:
+        raise ValueError("v2 event identity binding")
+    returning=authorize_generation(db,event["kind"],offer,body["sourceScope"] if event["kind"]=="export" else offer["targetScope"],source_scope=body["sourceScope"])
     prospective=[event["id"],event["kind"],event["subject"],""]+([1] if returning else [])
     no_resurrection(data,log+[prospective])
     current=json.loads(head(db)[1])
@@ -321,7 +324,7 @@ def import_resident(master,key,pins,capsule,repo,*,confirmation,now=None):
         if old is not None:
             if old["capsule"]!=capsule: raise ValueError("v2 import replay conflict")
             return old["receipt"]
-        returning=authorize_generation(store.db,"import",o,enrollment["scope"])
+        returning=authorize_generation(store.db,"import",o,enrollment["scope"],source_scope=body["sourceScope"])
         if not returning and store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(o["subject"],)).fetchone():
             raise ValueError("v2 archived subject conflict")
         current=store.load()
