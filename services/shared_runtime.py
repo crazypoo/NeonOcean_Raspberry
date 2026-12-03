@@ -55,18 +55,22 @@ def project(snapshot,repo,now=None):
         "mode":life["mode"],"clockRatio":whole(life["time_scale"],1,1000000000)})
     return sid,value
 
-def active(master,repo,now=None):
+def active(master,repo,now=None,*,allow_v2=False):
     worlds=Worlds(master)
     before=worlds.context()
     if worlds.transitioning(): raise ValueError("shared world transitioning")
-    from .shared_world_fence import require_unsealed
+    from .shared_world_fence import require_unsealed, require_unreserved
+    from . import shared_v2_store as v2
     root=worlds.world_root(before["worldId"])
-    require_unsealed(root)
+    enrolled=v2.present(root)
+    if not enrolled or not allow_v2: require_unsealed(root)
     store=WorldStore(root,readonly=True)
     try:
         store.db.execute("BEGIN")
-        from .shared_world_fence import require_unreserved
-        require_unreserved(store.db)
+        if enrolled and allow_v2:
+            authority=v2.guard(root,store.db)
+            if authority["worldId"]!=before["worldId"]: raise ValueError("shared v2 projection scope")
+        else: require_unreserved(store.db)
         snapshot=store.load()
         sid,value=project(snapshot,repo,now)
         rows=projection.sample(snapshot['data'])
