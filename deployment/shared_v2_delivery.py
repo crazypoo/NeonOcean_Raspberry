@@ -41,7 +41,7 @@ def queue_provisioned_export(endpoint,cfg,runtime,control):
     if not path or endpoint.role!="source" or control["paused"] or not endpoint.policy_guard():
         return False
     offer=endpoint.offer
-    if time.time()>=offer["expiresAt"] or not frame.export_lease_valid(runtime,cfg["offer"],endpoint.scope,control["revision"]):
+    if time.time()>=offer["expiresAt"] or not frame.export_lease_valid(runtime,cfg["offer"],endpoint.scope,control["revision"],endpoint.pins):
         return False
     snapshot=frame.read_private(Path(path),frame.REQUEST_LIMIT)
     if (snapshot["snapshotId"]!=offer["head"] or snapshot["savedAt"]!=offer["headSavedAt"]
@@ -89,11 +89,10 @@ def main():
                 state=e.state()
                 if e.role=="source" and state["phase"]=="waiting":
                     control=shared_control.read(a.master)
-                    if e.pull(cfg["peerAddress"],cfg["peerPort"]) is not None:
-                        raise ValueError("v2 unexpected pre-export receipt")
+                    proof=e.probe_admission(cfg["peerAddress"],cfg["peerPort"])
                     if not e.policy_guard() or worlds.context()!=e.scope or shared_control.read(a.master)!=control:
                         raise ValueError("v2 lease scope changed")
-                    frame.publish_export_lease(a.runtime,cfg["offer"],e.scope,control["revision"])
+                    frame.publish_export_lease(a.runtime,cfg["offer"],e.scope,control["revision"],proof=proof,pins=e.pins)
                     queue_provisioned_export(e,cfg,a.runtime,control)
                 else:
                     lease.unlink(missing_ok=True)
