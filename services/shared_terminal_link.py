@@ -159,12 +159,12 @@ class Endpoint:
             # Reconcile local durable witness or source timeout before dial.
             offline.reconcile(self.master,self.id,self.key,self.pins,confirm=self.confirm)
             state=self.state()
-            if self.role=="source" and state["phase"]=="aborted":
-                release.release(self.master,self.id,self.key,self.pins,None,confirm=self.confirm)
-                state=self.state()
-            elif self.role=="source" and state["phase"]=="exported" and resume_in_transit:
-                release.release(self.master,self.id,self.key,self.pins,None,confirm=self.confirm,in_transit=True)
-                state=self.state()
+            # Terminal proof already committed locally is sufficient to
+            # finish release, even if the peer has disappeared meanwhile.
+            if state["phase"]!="staged":
+                recovered=release.recover_terminal_release(self.master,self.id,self.key,self.pins,
+                    confirm=self.confirm,resume_in_transit=resume_in_transit)
+                if recovered is not None: state=self.state()
         if address is None: return state
         if state["released"]:
             if state.get("deliveryPending"):
