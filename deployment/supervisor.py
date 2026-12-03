@@ -108,7 +108,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
     lock=(world/"engine.lock").open("a")
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     from services.shared_world_fence import require_startable
-    try: require_startable(world)
+    try: require_startable(world,independent_release=True)
     except BaseException:
         lock.close();raise
     try:
