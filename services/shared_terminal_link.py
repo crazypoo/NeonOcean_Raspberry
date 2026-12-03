@@ -82,19 +82,46 @@ class Endpoint:
 
     def handle(self,sock):
         self.authenticate(sock)
-        if tls.receive(sock,LIMIT)!=self.request(): raise ValueError("terminal query binding")
+        query=tls.receive(sock,LIMIT)
+        if query=={**self.request(),"kind":"terminal_prepared_query_v1"}:
+            # Read only: the remote owner has already signed the canonical
+            # intent and staged this exact transaction locally.
+            if self.role!="target": raise ValueError("terminal prepared role")
+            state=self.state()
+            proof=None
+            if state["phase"]=="staged":
+                info=offline.inspect(self.master,self.id,self.key,self.pins,confirm=self.confirm)
+                if info["phase"]=="staged":
+                    proof=info["prepared"]
+                    offline.verify(self.value,"prepared",proof,self.pins)
+            tls.send(sock,{**self.request(),"kind":"terminal_prepared_result_v1",
+                           "receipt":proof},LIMIT)
+            return
+        if query!=self.request(): raise ValueError("terminal query binding")
         state=self.state()
         tls.send(sock,{**self.request(),"kind":"terminal_result_v1",
                        "phase":state["phase"],"receipt":state["receipt"]},LIMIT)
 
-    def pull(self,address,port):
+    def exchange(self,address,port,query):
         address=peer.private_endpoint(address,self.network)
         if type(port) is not int or not 1<=port<=65535: raise ValueError("terminal port")
         with socket.create_connection((address,port),timeout=3) as raw:
             with self.client_ctx.wrap_socket(raw,server_hostname=None) as sock:
                 self.authenticate(sock)
-                tls.send(sock,self.request(),LIMIT)
-                result=tls.receive(sock,LIMIT)
+                tls.send(sock,query,LIMIT)
+                return tls.receive(sock,LIMIT)
+
+    def pull_prepared(self,address,port):
+        if self.role!="source": raise ValueError("terminal prepared source only")
+        result=self.exchange(address,port,{**self.request(),"kind":"terminal_prepared_query_v1"})
+        if set(result)!={"kind","id","digest","receipt"} or result["kind"]!="terminal_prepared_result_v1" or result["id"]!=self.id or result["digest"]!=tx.digest(self.value):
+            raise ValueError("terminal prepared response binding")
+        proof=result["receipt"]
+        if proof is not None: offline.verify(self.value,"prepared",proof,self.pins)
+        return proof
+
+    def pull(self,address,port):
+        result=self.exchange(address,port,self.request())
         if set(result)!={"kind","id","digest","phase","receipt"} or result["kind"]!="terminal_result_v1" or result["id"]!=self.id or result["digest"]!=tx.digest(self.value):
             raise ValueError("terminal response binding")
         phase,proof=result["phase"],result["receipt"]
@@ -105,7 +132,7 @@ class Endpoint:
         else: raise ValueError("terminal remote phase")
         return result
 
-    def tick(self,address=None,port=None):
+    def tick(self,address=None,port=None,*,auto_export=False):
         """Local owner tick. Network failures never invent a decision."""
         state=self.state()
         if not state["released"]:
@@ -116,6 +143,15 @@ class Endpoint:
                 release.release(self.master,self.id,self.key,self.pins,None,confirm=self.confirm)
                 state=self.state()
         if state["released"] or address is None: return state
+        if type(auto_export) is not bool: raise ValueError("terminal auto export flag")
+        if auto_export and self.role=="source" and state["phase"]=="staged":
+            try: prepared=self.pull_prepared(address,port)
+            except (OSError,EOFError): return state
+            if prepared is not None:
+                # Local explicit authorization only. apply rechecks the
+                # immutable deadline and retained decision under its locks.
+                offline.apply(self.master,self.id,self.key,self.pins,prepared,confirm=self.confirm)
+            return self.state()
         try: remote=self.pull(address,port)
         except (OSError,EOFError): return state
         phase,proof=remote["phase"],remote["receipt"]
