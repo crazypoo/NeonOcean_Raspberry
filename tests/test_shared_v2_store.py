@@ -946,3 +946,57 @@ class SharedV2StoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"role conflict"):
             v2.refuse_resident(self.dst,self.bk,self.pins,capsule,confirmation=self.confirm,now=1004)
         self.assertEqual([self.read(self.src),self.read(self.dst)],before)
+
+    def test_frame_refusal_refund_and_terminal_cycle(self):
+        import os
+        import ipaddress
+        import threading
+        from services import shared_v2_frame as frame, shared_v2_link as link, shared_tls as tls, shared_transaction as tx
+        from services.shared_independent_release import atomic_private
+        from deployment.shared_v2_delivery import advance_completed_cycle
+        offered=self.offer();capsule=self.export(offered)
+        certs=[tls.certificate(self.root/x)[3].read_text() for x in ("a","b")]
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        source=link.Endpoint(self.src,self.root/"a",tls.Trust([certs[1]]),offered,net,REPO,confirmation=self.confirm)
+        target=link.Endpoint(self.dst,self.root/"b",tls.Trust([certs[0]]),offered,net,REPO,confirmation=self.confirm)
+        bundle={"offer":offered,"targetSnapshot":self.before[1]}
+        path=self.root/"refund-bundle.json";atomic_private(path,tx.canonical(bundle))
+        def apply(index,request):
+            world=(self.src,self.dst)[index];base=self.read(world)["snapshotId"]
+            runtime=self.root/("refund-runtime-"+str(index));runtime.mkdir(mode=0o700,exist_ok=True)
+            cfg=self.root/("refund-config-"+str(index)+".json")
+            atomic_private(cfg,tx.canonical({"version":2,"confirmation":self.confirm,"identityRoot":str(self.root/("a","b")[index]),"peerCertificate":certs[1-index],"worldRoot":str(world)}))
+            env={"NEONOCEAN_SHARED_V2_FRAME":"1","NEONOCEAN_RUNTIME_DIR":str(runtime),"NEONOCEAN_SHARED_V2_FRAME_CONFIG":str(cfg)}
+            with patch.dict(os.environ,env,clear=True):
+                self.assertTrue(frame.enqueue(runtime,request))
+                candidate=frame.plan(world,runtime,cfg,base,REPO)
+                result=frame.commit(world,runtime,cfg,base,REPO)
+                self.assertTrue(result["ok"])
+                self.assertEqual(self.read(world)["snapshotId"],result["snapshotId"])
+                (runtime/"v2-frame-request.json").unlink()
+                return candidate,result
+        before=self.read(self.dst)
+        candidate,result=apply(1,{"kind":"refuse","capsule":capsule})
+        self.assertEqual(candidate["data"],before["data"])
+        self.assertEqual(target.state()["phase"],"refused")
+        with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+            listeners=[link.Listener(x,"127.0.0.1",0) for x in (source,target)]
+            threads=[threading.Thread(target=x.serve,daemon=True) for x in listeners]
+            for t in threads:t.start()
+            try:
+                cycle={"cycleOffers":True,"selectedBundlePath":str(path),"peerAddress":"127.0.0.1","peerPort":listeners[0].port}
+                with self.assertRaises((OSError,EOFError,ValueError)):
+                    advance_completed_cycle(target,cycle,net,{},"refused")
+                proof=source.fetch_refusal("127.0.0.1",listeners[1].port)
+                apply(0,{"kind":"refund","capsule":capsule,"proof":proof})
+                home=self.read(self.src)
+                self.assertEqual(source.state()["phase"],"refunded")
+                self.assertEqual(home["data"]["world"]["creatures"][0]["uuid"],UID)
+                self.assertEqual(plan.totals(home["data"]),{"digest":2,"gut":3,"body":12.5})
+                self.assertTrue(advance_completed_cycle(target,cycle,net,{},"refused"))
+                self.assertFalse(path.exists())
+                candidate,result=apply(0,{"kind":"refund","capsule":capsule,"proof":proof})
+                self.assertIsNone(candidate["data"]);self.assertFalse(result["changed"])
+                self.assertEqual(self.read(self.src),home)
+            finally:
+                for listener,t in zip(listeners,threads): listener.close();t.join(7)
