@@ -129,6 +129,9 @@ class Endpoint:
                 activation=v2.target_activation(self.master,self.scope)
                 now=time.time()
                 snapshot=store.load()
+                count,pending=v2.resource_capacity(v2.events(store.db,verify_resources=False))
+                if count+pending>=v2.MAX_RESOURCE_EVENTS:
+                    raise ValueError("resource target history capacity")
                 resource.current(snapshot,self.repo,self.offer,now)
                 resource.check_auto_policy(snapshot["data"],self.offer,"admission")
                 resource.candidate(snapshot["data"],self.offer,"credit")
@@ -271,7 +274,8 @@ def tick(endpoint,address,port,runtime):
         _,offer=resource.read_debit(proof,endpoint.pins)
         if proof["body"]["offer"]!=endpoint.offered or offer!=endpoint.offer:
             raise ValueError("resource link debit offer mismatch")
-        request={"kind":"resource_refuse" if offer.get("autoStock") and time.time()>=offer["expiresAt"]+resource.REFUSAL_GRACE else "resource_credit","debit":proof}
+        refuse_enabled=offer.get("autoStock") or getattr(endpoint,"refuse_expired",False)
+        request={"kind":"resource_refuse" if refuse_enabled and time.time()>=offer["expiresAt"]+resource.REFUSAL_GRACE else "resource_credit","debit":proof}
     elif endpoint.role=="source" and phase=="in_transit":
         try:
             resource.read_credit(state["debit"],proof,endpoint.pins)
