@@ -1,0 +1,168 @@
+"""Pinned TLS delivery for an explicitly provisioned resource offer.
+
+The listener serves only a local admission challenge or a committed journal
+proof. The local worker queues requests; only the active engine frame may
+commit an ecological mutation. No snapshots, remote writes, or timeout refunds.
+"""
+import secrets
+import socket
+import time
+from pathlib import Path
+from . import shared_resource_v2 as resource, shared_resource_journal as journal
+from . import shared_v2_capsule as cap, shared_v2_store as v2, shared_v2_frame as frame
+from . import shared_tls as tls, shared_peer as peer, shared_control
+from .worlds import Worlds
+from .world_store import WorldStore
+
+ALPN="neonocean-resource-v2"
+LIMIT=cap.LIMIT+4096
+
+
+class Endpoint:
+    def __init__(self,master,identity_root,trust,offered,network,repo,*,confirmation,policy_guard):
+        v2.confirm(confirmation)
+        self.master=Path(master);self.repo=Path(repo);self.network=network
+        self.trust=trust;self.policy_guard=policy_guard
+        self.server_ctx,local=tls.context(identity_root,trust,True)
+        self.client_ctx,other=tls.context(identity_root,trust,False)
+        if local!=other: raise ValueError("resource link TLS identity changed")
+        self.key,self.owner,pub=local
+        if len(trust.pins)!=1 or self.owner in trust.pins: raise ValueError("resource link exact peer pin")
+        self.remote=next(iter(trust.pins))
+        self.pins={self.owner:pub,self.remote:bytes.fromhex(trust.pins[self.remote])}
+        self.offered=offered;self.offer=resource.read_offer(offered,self.pins)
+        if {self.offer["source"],self.offer["target"]}!={self.owner,self.remote}:
+            raise ValueError("resource link offer peer")
+        self.id=self.offer["id"]
+        self.role="source" if self.owner==self.offer["source"] else "target"
+        self.scope=Worlds(self.master).context()
+        for ctx in (self.server_ctx,self.client_ctx): ctx.set_alpn_protocols([ALPN])
+        self.state()
+
+    def require_policy(self):
+        worlds=Worlds(self.master)
+        if not self.policy_guard() or worlds.context()!=self.scope or worlds.transitioning():
+            raise ValueError("resource link policy or activation changed")
+
+    def authenticate(self,sock):
+        owner,pub=self.trust.identify(sock.getpeercert(binary_form=True))
+        if owner!=self.remote or pub!=self.pins[self.remote] or sock.selected_alpn_protocol()!=ALPN:
+            raise ValueError("resource link TLS binding")
+
+    def state(self,*,admission=False,nonce=None):
+        self.require_policy()
+        worlds=Worlds(self.master);root=worlds.world_root(self.scope["worldId"])
+        store=WorldStore(root,readonly=True)
+        try:
+            store.db.execute("BEGIN")
+            auth=v2.owner_scope(store,self.scope,self.key)
+            if auth["scope"]!=self.offer[self.role+"Scope"]:
+                raise ValueError("resource link enrolled scope")
+            kind="resource_debit" if self.role=="source" else "resource_credit"
+            row=journal.existing(store.db,kind,self.id)
+            if row is not None:
+                if row["debit"]["body"]["offer"]!=self.offered or row["pins"]!={k:v.hex() for k,v in self.pins.items()}:
+                    raise ValueError("resource link retained offer conflict")
+            if admission:
+                if self.role!="target" or row is not None:
+                    raise ValueError("resource link admission already consumed")
+                activation=v2.target_activation(self.master,self.scope)
+                now=time.time()
+                snapshot=store.load()
+                resource.current(snapshot,self.repo,self.offer,now)
+                resource.candidate(snapshot["data"],self.offer,"credit")
+                result=resource.admission(self.offered,self.key,self.pins,activation,nonce,now=now)
+            elif row is None:
+                result={"phase":"waiting","debit":None,"receipt":None}
+            elif self.role=="target":
+                result={"phase":"credited","debit":row["debit"],"receipt":row["receipt"]}
+            else:
+                settled=journal.existing(store.db,"resource_settle",self.id)
+                result={"phase":"settled" if settled is not None else "in_transit",
+                        "debit":row["debit"],"receipt":settled["receipt"] if settled else None}
+        finally: store.close()
+        self.require_policy()
+        if admission and v2.target_activation(self.master,self.scope)!=activation:
+            raise ValueError("resource link admission changed")
+        return result
+
+    def request(self,kind):
+        return {"kind":kind,"id":self.id,"offerDigest":cap.hash_value(self.offered)}
+
+    def handle(self,sock):
+        self.require_policy();self.authenticate(sock)
+        req=tls.receive(sock,2048)
+        if req==self.request("resource_query_v2"):
+            state=self.state()
+            payload=state["debit"] if self.role=="source" else state["receipt"]
+            reply={**self.request("resource_result_v2"),"payload":payload}
+        elif isinstance(req,dict) and req=={**self.request("resource_admission_v2"),"nonce":req.get("nonce")}:
+            reply=self.state(admission=True,nonce=req["nonce"])
+        else: raise ValueError("resource link request binding")
+        self.require_policy()
+        tls.send(sock,reply,LIMIT)
+
+    def pull(self,address,port,request):
+        self.require_policy()
+        address=peer.private_endpoint(address,self.network)
+        if type(port) is not int or not 1<=port<=65535: raise ValueError("resource link port")
+        with socket.create_connection((address,port),timeout=3) as raw:
+            with self.client_ctx.wrap_socket(raw,server_hostname=None) as sock:
+                self.authenticate(sock);self.require_policy()
+                tls.send(sock,request,2048)
+                result=tls.receive(sock,LIMIT)
+        self.require_policy()
+        return result
+
+    def probe_admission(self,address,port):
+        if self.role!="source" or self.state()["phase"]!="waiting":
+            raise ValueError("resource link source admission unavailable")
+        nonce=secrets.token_hex(32)
+        proof=self.pull(address,port,{**self.request("resource_admission_v2"),"nonce":nonce})
+        resource.verify_admission(proof,self.offered,self.pins,nonce)
+        return proof
+
+    def fetch(self,address,port):
+        result=self.pull(address,port,self.request("resource_query_v2"))
+        if not isinstance(result,dict) or result!={**self.request("resource_result_v2"),"payload":result.get("payload")}:
+            raise ValueError("resource link result binding")
+        return result["payload"]
+
+
+def tick(endpoint,address,port,runtime):
+    """One local scheduling step, with a single bounded frame mailbox."""
+    runtime=Path(runtime);mailbox=runtime/"v2-frame-request.json"
+    lease=runtime/frame.EXPORT_LEASE
+    endpoint.require_policy()
+    state=endpoint.state();phase=state["phase"]
+    if endpoint.role=="source" and phase=="waiting":
+        if time.time()>=endpoint.offer["expiresAt"]:
+            lease.unlink(missing_ok=True)
+            return False
+        control=shared_control.read(endpoint.master)
+        if control["paused"]: return False
+        if mailbox.exists():
+            pending=frame.read_private(mailbox,frame.REQUEST_LIMIT)
+            if pending!={"kind":"resource_debit","offer":endpoint.offered}: return False
+        proof=endpoint.probe_admission(address,port)
+        endpoint.require_policy()
+        if shared_control.read(endpoint.master)!=control: return False
+        frame.publish_export_lease(runtime,endpoint.offered,endpoint.scope,control["revision"],proof=proof,pins=endpoint.pins)
+        if mailbox.exists(): return False
+        return frame.enqueue(runtime,{"kind":"resource_debit","offer":endpoint.offered})
+    lease.unlink(missing_ok=True)
+    if mailbox.exists() or phase in ("credited","settled"): return False
+    proof=endpoint.fetch(address,port)
+    if proof is None: return False
+    if endpoint.role=="target" and phase=="waiting":
+        _,offer=resource.read_debit(proof,endpoint.pins)
+        if proof["body"]["offer"]!=endpoint.offered or offer!=endpoint.offer:
+            raise ValueError("resource link debit offer mismatch")
+        request={"kind":"resource_credit","debit":proof}
+    elif endpoint.role=="source" and phase=="in_transit":
+        resource.read_credit(state["debit"],proof,endpoint.pins)
+        request={"kind":"resource_settle","debit":state["debit"],"receipt":proof}
+    else: return False
+    endpoint.require_policy()
+    if endpoint.state()!=state: return False
+    return frame.enqueue(runtime,request)
