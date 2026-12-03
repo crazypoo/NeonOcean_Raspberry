@@ -65,7 +65,7 @@ def scope(owner,world_id,path_digest):
         raise ValueError("v2 world identity")
     return hash_value({"owner":owner,"world":world_id,"pathDigest":path_digest})
 
-def offer(snapshot,repo,key,world_scope,source,subject,id,now=None,*,return_of=None):
+def offer(snapshot,repo,key,world_scope,source,subject,id,now=None,*,return_of=None,target_activation=None):
     owner=wire.identity(keys.public_key(key))
     if not all(wire.hex64(v) for v in (source,id,world_scope)) or source==owner or not isinstance(subject,str) or not UUID.fullmatch(subject):
         raise ValueError("v2 offer identity")
@@ -81,18 +81,27 @@ def offer(snapshot,repo,key,world_scope,source,subject,id,now=None,*,return_of=N
         "headDigest":plan.hash_snapshot(data),"headSavedAt":snapshot["savedAt"],
         "issuedAt":stamp,"expiresAt":stamp+OFFER_SECONDS,"descriptor":desc}
     if return_of is not None: body["returnOf"]=return_of
+    if target_activation is not None: body["targetActivation"]=validate_activation(target_activation)
     return signed("offer",body,key)
+
+def validate_activation(value):
+    if (not isinstance(value,dict) or set(value)!={"worldId","worldEpoch","controlRevision"}
+            or not isinstance(value["worldId"],str) or not (value["worldId"]=="legacy" or UUID.fullmatch(value["worldId"]))
+            or any(type(value[k]) is not int or not 0<=value[k]<=2147483646 for k in ("worldEpoch","controlRevision"))):
+        raise ValueError("v2 target activation")
+    return value
 
 def read_offer(envelope,pins):
     body=envelope["body"]
     fields={"version","id","source","target","targetScope","subject","head","headDigest","headSavedAt","issuedAt","expiresAt","descriptor"}
-    if set(body) not in (fields,fields|{"returnOf"}) or type(body["version"]) is not int or body["version"]!=2 or not all(wire.hex64(body[k]) for k in ("id","source","target","targetScope","headDigest")) or body["source"]==body["target"] or not isinstance(body["subject"],str) or not UUID.fullmatch(body["subject"]) or type(body["head"]) is not int or not 1<=body["head"]<=tx.MAX_REV:
+    if not fields<=set(body) or set(body)-fields-{"returnOf","targetActivation"} or type(body["version"]) is not int or body["version"]!=2 or not all(wire.hex64(body[k]) for k in ("id","source","target","targetScope","headDigest")) or body["source"]==body["target"] or not isinstance(body["subject"],str) or not UUID.fullmatch(body["subject"]) or type(body["head"]) is not int or not 1<=body["head"]<=tx.MAX_REV:
         raise ValueError("v2 offer fields")
     if any(type(body[k]) not in (int,float) or not math.isfinite(body[k]) or body[k]<0 for k in ("headSavedAt","issuedAt","expiresAt")) or body["expiresAt"]!=body["issuedAt"]+OFFER_SECONDS or not 0<=body["issuedAt"]-body["headSavedAt"]<=120:
         raise ValueError("v2 offer clock binding")
     if "returnOf" in body:
         if body["returnOf"] is None: raise ValueError("v2 return generation")
         generation(body)
+    if "targetActivation" in body: validate_activation(body["targetActivation"])
     from .shared_session import descriptor
     if descriptor(body["descriptor"])!=body["descriptor"]: raise ValueError("v2 offer descriptor")
     return verify("offer",envelope,body["target"],pins)
