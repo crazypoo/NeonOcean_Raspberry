@@ -72,7 +72,7 @@ class Server:
                 self.sockets.discard(raw);self.sockets.add(secured)
             if self.stop.is_set(): return
             secured.do_handshake()
-            proof=tls.handshake(secured,self.identity,self.trust,self.gate,initiator=False,enabled=True,local_offer=w.offer(self.projection_enabled))
+            proof=tls.handshake(secured,self.identity,self.trust,self.gate,initiator=False,enabled=True,local_offer=w.offer(self.projection_enabled,delta=True))
             peer=proof["peer"];limit=proof["agreed"]["maxFrameBytes"];lease=proof["agreed"]["leaseSeconds"]
             if self.ordered and peer>=self.identity[1]: raise ValueError("shared connection direction")
             remote=exchange(secured,self.descriptor,limit,False)
@@ -81,7 +81,7 @@ class Server:
                 token=self.sessions.admit(proof,self.descriptor,remote)
             tls.send(secured,{"kind":"ready","session":token,"lease":lease,"ecologyWrites":False},limit)
             projection_enabled=w.PROJECTION_CAP in proof["agreed"]["capabilities"]
-            last_heartbeat=None
+            last_heartbeat=None;last_sent=None
             while not self.stop.is_set():
                 msg=tls.receive(secured,limit,timeout=lease)
                 fields={"kind","session","sequence"}
@@ -96,8 +96,10 @@ class Server:
                     ack={"kind":"ack","sequence":msg["sequence"]}
                     if projection_enabled and msg["kind"]=="heartbeat":
                         projection.accept(self.sessions.rows[peer],msg["projection"],peer,time.monotonic())
-                        ack["projection"]=self.frame_for(proof["agreed"])
+                        full=self.frame_for(proof["agreed"])
+                        ack["projection"]=projection.encode(full,last_sent,proof["agreed"])
                 tls.send(secured,ack,limit)
+                if projection_enabled and msg["kind"]=="heartbeat": last_sent=full
                 if msg["kind"]=="leave": break
         except (OSError,ValueError,EOFError,TypeError,KeyError,RecursionError): pass
         finally:
