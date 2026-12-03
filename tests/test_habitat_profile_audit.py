@@ -72,6 +72,7 @@ class HabitatProfileAudit(unittest.TestCase):
         self.assertEqual(len(biomes),15)
         self.assertEqual(set(rows),{s["id"] for s in species})
         counts=dict(strict=0,free=0,fantasy=0)
+        strict_pairs=set()
         no_recommendation=[]
         cases=0
         for spec in species:
@@ -94,6 +95,8 @@ class HabitatProfileAudit(unittest.TestCase):
                 relaxed=baseline_layer(spec,bm,row,True)
                 strict=member and fit
                 counts["strict"]+=strict
+                if strict:
+                    strict_pairs.add(sid+"/"+bm["id"])
                 counts["free"]+=fit
                 counts["fantasy"]+=relaxed
                 self.assertTrue(not strict or fit)
@@ -105,7 +108,23 @@ class HabitatProfileAudit(unittest.TestCase):
             if not recommendations:
                 no_recommendation.append(sid)
         self.assertEqual(cases,5400)
-        self.assertEqual(counts,dict(strict=256,free=692,fantasy=1621))
+        reference=json.loads((ROOT/"tests"/"fixtures"/"regional_admission_reference_v1.json").read_text())
+        historical=reference["baselineStrictPairs"]
+        additions=reference["addedStrictPairs"]
+        self.assertEqual(len(historical),249)
+        self.assertEqual(len(set(historical)),249)
+        self.assertEqual(len(additions),7)
+        self.assertFalse(set(historical)&set(additions))
+        self.assertEqual(strict_pairs,set(historical)|set(additions))
+        self.assertEqual(counts,reference["expectedTotals"])
+        self.assertEqual(reference["expectedTotals"],dict(strict=256,free=692,fantasy=1621))
+        catalog=data("ocean_catalog_v1.json")
+        for pair,source in additions.items():
+            sid,biome_id=pair.split("/")
+            biome=next(b for b in biomes if b["id"]==biome_id)
+            self.assertIn(source,biome["sourceIds"],pair)
+            self.assertTrue(catalog["sources"][source].startswith("https://"),pair)
+            self.assertIn(sid,regions[biome_id],pair)
         self.assertEqual(no_recommendation,[])
         coel=rows["west_indian_ocean_coelacanth"]
         self.assertEqual(coel["depthMeters"],[150,700])

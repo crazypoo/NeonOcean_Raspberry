@@ -76,10 +76,21 @@ func matrix_case(cat) -> void:
 					checks+=1
 	check(checks==5400,"full 120 x 15 x 3 matrix")
 	strict_pairs.sort()
-	# Preserve the frozen threshold; emit exact admitted identity pairs for
-	# historical comparison and independent scientific review.
+	# Keep the historical 249 identities plus the explicit MASTER-031
+	# additions frozen. An equal total with different identities must fail.
 	print("REGIONAL_STRICT_ADMISSIONS "+JSON.stringify(strict_pairs))
-	check(counts=={"strict":249,"free":692,"fantasy":1621},"reference matrix totals")
+	var reference:Variant=JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/regional_admission_reference_v1.json"))
+	check(reference is Dictionary,"reference matrix fixture")
+	if reference is Dictionary:
+		var expected:Array[String]=[]
+		for pair in reference.baselineStrictPairs:
+			expected.append(str(pair))
+		for pair in reference.addedStrictPairs:
+			expected.append(str(pair))
+		expected.sort()
+		check(reference.baselineStrictPairs.size()==249 and reference.addedStrictPairs.size()==7,"reference matrix historical delta")
+		check(strict_pairs==expected,"reference matrix strict identity set")
+		check(counts==reference.expectedTotals,"reference matrix totals")
 	print("habitat matrix cases: ",checks," admitted ",counts)
 func local_boundary_case() -> void:
 	var sim=Sim.new()
