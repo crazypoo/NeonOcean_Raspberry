@@ -362,3 +362,65 @@ class SharedOfflineApplyTests(unittest.TestCase):
         marker.parent.symlink_to(self.root/"missing")
         with self.assertRaisesRegex(ValueError,"invalid external quarantine"):
             fence.require_startable(instance)
+
+
+    def test_bilateral_release_retains_anchor_and_allows_only_current_engine_saves(self):
+        from services import shared_independent_release as release
+        from services.world_store import RETAIN
+        prepared=self.stage()
+        with self.assertRaises(ValueError):
+            release.release(self.source,self.id,self.ak,self.pins,prepared,confirm=self.confirm)
+        out=self.run_apply(self.source,self.ak,prepared)
+        inc=self.run_apply(self.target,self.bk,out["receipt"])
+        for path,key,proof in ((self.source,self.ak,inc["receipt"]),(self.target,self.bk,out["receipt"])):
+            store=WorldStore(path)
+            before=self.read(path)
+            try:
+                saved=self.root/(path.name+"-unreleased.sqlite3")
+                store.backup(saved)
+                permit=release.release(path,self.id,key,self.pins,proof,confirm=self.confirm)
+                self.assertEqual(permit["head"],before["snapshotId"])
+                self.assertEqual(permit,fence.require_startable(path,independent_release=True))
+                with self.assertRaises(ValueError): fence.require_startable(path)
+                with self.assertRaises(ValueError): require_no_shared_reservation(path/"world.sqlite3")
+                with self.assertRaises(ValueError): store.reset()
+                with self.assertRaises(ValueError): store.restore(saved)
+                with self.assertRaises(ValueError): store.save(before["data"])
+                head=before["snapshotId"]
+                for _ in range(RETAIN+2):
+                    head=store.save(before["data"],expected_head=head)
+                self.assertEqual(store.load()["snapshotId"],head)
+                self.assertEqual(permit,release.release(path,self.id,key,self.pins,proof,confirm=self.confirm))
+                self.assertEqual(permit,fence.require_startable(path,independent_release=True))
+                self.assertIsNotNone(store.db.execute("SELECT id FROM snapshots WHERE id=?",(permit["head"],)).fetchone())
+                with self.assertRaises(ValueError): store.save(before["data"],expected_head=before["snapshotId"])
+                if path==self.source:
+                    with self.assertRaisesRegex(ValueError,"exported resident cannot return"):
+                        store.save(self.snapshots[0]["data"],expected_head=head)
+            finally: store.close()
+            # Replacing the database with its pre-release backup cannot use
+            # the retained external permission to restart an older branch.
+            with sqlite3.connect(saved) as old,sqlite3.connect(path/"world.sqlite3") as db:
+                old.backup(db)
+            with self.assertRaisesRegex(ValueError,"database anchor missing"):
+                fence.require_startable(path,independent_release=True)
+
+    def test_abort_release_requires_both_terminal_receipts(self):
+        from services import shared_independent_release as release
+        prepared=self.stage()
+        out=apply.abort(self.source,self.id,self.ak,self.pins,confirm=self.confirm)
+        with self.assertRaises(ValueError):
+            release.release(self.source,self.id,self.ak,self.pins,prepared,confirm=self.confirm)
+        inc=apply.abort(self.target,self.id,self.bk,self.pins,source_abort=out["receipt"],confirm=self.confirm)
+        for path,key,proof,original in ((self.source,self.ak,inc["receipt"],self.snapshots[0]),(self.target,self.bk,out["receipt"],self.snapshots[1])):
+            permit=release.release(path,self.id,key,self.pins,proof,confirm=self.confirm)
+            self.assertEqual(self.read(path)["data"],original["data"])
+            self.assertEqual(permit,fence.require_startable(path,independent_release=True))
+            with self.assertRaises(ValueError): require_no_shared_reservation(path/"world.sqlite3")
+            store=WorldStore(path)
+            try: store.save(original["data"],expected_head=permit["head"])
+            finally: store.close()
+            # Corrupt the independent permit: no fallback to an old save.
+            release.location(path).write_bytes(b'{}')
+            with self.assertRaises(ValueError):
+                fence.require_startable(path,independent_release=True)
