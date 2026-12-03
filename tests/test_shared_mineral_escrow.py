@@ -136,3 +136,50 @@ class MineralEscrowTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.recover(0)
         with self.assertRaises(ValueError): self.settle(0,target["prepared"])
         self.assertEqual(before,[self.read(i) for i in range(2)])
+
+
+    def test_stock_batch_persistent_arbitration_and_settlement(self):
+        from services import shared_stock_plan as stock
+        for i,w in enumerate(self.worlds):
+            store=WorldStore(w)
+            try:
+                d=store.load()["data"];b=d["balance"]
+                for k in stock.RESOURCE: b["resourceLedger"].setdefault(k,0)
+                for k in stock.MATERIAL: b["materialLedger"].setdefault(k,0)
+                mass=100 if i==0 else 20
+                b["stocks"]["krill"]=mass
+                b["resourceLedger"]["stockOpening"]+=mass
+                b["materialLedger"]["totalOpening"]+=mass
+                b["sixPoolGate"]["opening"]+=mass
+                b["sixPoolGate"]["current"]+=mass
+                b.update(stockImported=0,importWindow=0,importUsed=0)
+                store.save(d,now=1000)
+            finally: store.close()
+        self.before=[self.read(i) for i in range(2)]
+        requests=[{"id":"b"*64,"stock":"krill","amount":70},
+                  {"id":"a"*64,"stock":"krill","amount":60}]
+        def stage(i,rows):
+            return escrow.stage_stock(self.worlds[i],*self.before,REPO,rows,self.keys[i],self.pins,
+                source_index=0,owners=self.owners,epochs=self.epochs,request=self.request,
+                confirm=offline.CONFIRM,now=1001)
+        a=stage(0,requests);b=stage(1,list(reversed(requests)))
+        self.assertEqual(a["body"],b["body"])
+        self.assertEqual(a["body"]["resourceKind"],"water_column_stock")
+        self.assertEqual(a["body"]["mass"],60)
+        self.assertEqual(a["body"]["receipts"][1]["reason"],"insufficient_source")
+        with self.assertRaises(ValueError): self.stage(0)
+        debit=self.apply(0,b["prepared"])
+        self.assertEqual(self.read(0)["data"]["balance"]["stocks"]["krill"],40)
+        self.assertEqual(self.read(1),self.before[1])
+        credit=self.apply(1,debit["receipt"])
+        self.assertEqual(credit,self.apply(1,debit["receipt"]))
+        self.assertEqual(self.read(1)["data"]["balance"]["stocks"]["krill"],80)
+        ack=self.settle(0,credit["receipt"])
+        self.assertTrue(self.settle(1,ack["settlement"])["settled"])
+        after=[self.read(i) for i in range(2)]
+        self.assertAlmostEqual(sum(s["data"]["balance"]["sixPoolGate"]["current"] for s in self.before),
+                               sum(s["data"]["balance"]["sixPoolGate"]["current"] for s in after))
+        for i in range(2):
+            require_inventory(after[i]["data"])
+            for k in ("world","life","ecology","regionalEnvironment"):
+                self.assertEqual(after[i]["data"][k],self.before[i]["data"][k])

@@ -88,7 +88,7 @@ jobs:
           NEONOCEAN_SHARED_PARTITION_NATIVE: '1'
           NEONOCEAN_NATIVE: '1'
           NEONOCEAN_REQUIRE_NATIVE: '1'
-        run: python3 -m unittest discover -s tests -p 'test_shared_engine_restore.py' -k test_actual_mineral_escrow_engine_restore -v
+        run: python3 -m unittest discover -s tests -p 'test_shared_engine_restore.py' -k escrow_engine_restore -v
       - name: MICRO regional Native acceptance smoke
         run: |
           set -euo pipefail

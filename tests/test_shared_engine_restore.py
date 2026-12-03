@@ -204,6 +204,12 @@ class SharedEngineRestoreTests(unittest.TestCase):
 
 
     def test_actual_mineral_escrow_engine_restore(self):
+        self.resource_escrow_engine_restore(False)
+
+    def test_actual_stock_escrow_engine_restore(self):
+        self.resource_escrow_engine_restore(True)
+
+    def resource_escrow_engine_restore(self,stock_transfer):
         """Commit real engine-generated inventory; recapture under the selected backend.
 
         Keep the production world sealed. This test restores only detached
@@ -245,9 +251,20 @@ class SharedEngineRestoreTests(unittest.TestCase):
             opening=[read(i) for i in range(2)]
             epochs=[fence.maintenance_epoch(Worlds(w).context(),o) for w,o in zip(worlds,owners)]
             request="c"*64
-            stages=[mineral.stage(w,*opening,REPO,32,1,identities[i][0],pins,
-                        owners=owners,epochs=epochs,request=request,confirm=apply.CONFIRM,now=1001)
-                    for i,w in enumerate(worlds)]
+            if stock_transfer:
+                rows=[]
+                for n,k in enumerate(("phyto","zoo","krill"),1):
+                    available=min(opening[0]["data"]["balance"]["stocks"][k],
+                                  1000-opening[1]["data"]["balance"]["stocks"][k])
+                    self.assertGreater(available,.002)
+                    rows.append({"id":str(n)*64,"stock":k,"amount":min(1,available/2)})
+                stages=[mineral.stage_stock(w,*opening,REPO,rows,identities[i][0],pins,source_index=0,
+                            owners=owners,epochs=epochs,request=request,confirm=apply.CONFIRM,now=1001)
+                        for i,w in enumerate(worlds)]
+            else:
+                stages=[mineral.stage(w,*opening,REPO,32,1,identities[i][0],pins,
+                            owners=owners,epochs=epochs,request=request,confirm=apply.CONFIRM,now=1001)
+                        for i,w in enumerate(worlds)]
             self.assertEqual(stages[0]["body"],stages[1]["body"])
             def commit(i,proof):
                 return mineral.apply(worlds[i],request,identities[i][0],pins,proof,confirm=apply.CONFIRM)
@@ -279,6 +296,12 @@ class SharedEngineRestoreTests(unittest.TestCase):
                 for key in ("mineralIn","mineralOut","externalInput","externalOutput"):
                     self.assertAlmostEqual(actual["balance"]["materialLedger"][key],
                                            expected["balance"]["materialLedger"][key],places=6)
+                for k,value in expected["balance"]["stocks"].items():
+                    self.assertAlmostEqual(actual["balance"]["stocks"][k],value,places=7)
+                for k in ("stockAdded","stockRemoved"):
+                    self.assertAlmostEqual(actual["balance"]["resourceLedger"][k],expected["balance"]["resourceLedger"][k],places=6)
+                for k in ("stockImported","importWindow","importUsed"):
+                    self.assertAlmostEqual(actual["balance"][k],expected["balance"][k],places=6)
                 self.assertGreater(next_tick["world"]["elapsed"],actual["world"]["elapsed"])
                 with self.assertRaises(ValueError):
                     fence.require_startable(worlds[i],independent_release=True)

@@ -91,7 +91,8 @@ def batch(source, target, requests):
     clock = number(y["ecology"]["clock"])
     window = int(clock / 3600)
     prior = b.get("importWindow")
-    if type(prior) is not int or prior < 0 or prior > window:
+    if (type(prior) not in (int,float) or not math.isfinite(prior)
+            or not 0 <= prior <= window or prior != int(prior)):
         raise ValueError("shared stock import window")
     used = number(b["importUsed"], IMPORT_LIMIT) if prior == window else 0.0
     # Validate even a historical counter rather than masking corruption.
@@ -142,3 +143,35 @@ def plan(source, target, requests, repo, now=None):
     # Do not serialize them as authoritative heads or use them for engine restore.
     return {**result, "sourceRevision": left, "targetRevision": right, "before": before,
             "applyAllowed": False}
+
+
+def prepare(source,target,requests,repo,now=None):
+    """Build inventory-validated stock candidates for fenced escrow."""
+    from .shared_ledger_gate import require_inventory
+    from .world_store import validate
+    from .shared_transfer_plan import close, hash_snapshot
+    p=plan(source,target,requests,repo,now=now)
+    mass=p["moved"]
+    if mass<=0:
+        raise ValueError("shared stock no accepted transfer")
+    for label,snapshot,sign in (("source",source,-1),("target",target,1)):
+        before=snapshot["data"]
+        after=p[label+"After"]
+        require_inventory(before)
+        b=after["balance"];m=b["materialLedger"];r=b["resourceLedger"];g=b["sixPoolGate"]
+        g["current"]+=sign*mass
+        g["input" if sign>0 else "output"]+=mass
+        g["residual"]=g["current"]-(g["opening"]+g["input"]-g["output"])
+        g["tolerance"]=max(.005,max(abs(g["input"]),abs(g["output"]))*1e-8)
+        g["poolChecks"]["stock"]["tolerance"]=max(.001,r["stockAdded"]*1e-8)
+        g["poolChecks"]["five"]["tolerance"]=max(.005,m["externalInput"]*1e-8)
+        b.pop("sixPoolShadow",None)
+        after.pop("commitJournal",None)
+        require_inventory(after)
+        validate(after)
+        if not close(g["current"]-before["balance"]["sixPoolGate"]["current"],sign*mass):
+            raise ValueError("shared stock candidate mass delta")
+        if any(after[k]!=before[k] for k in ("world","life","ecology","regionalEnvironment")):
+            raise ValueError("shared stock unrelated state changed")
+        p[label+"AfterDigest"]=hash_snapshot(after)
+    return p

@@ -1,4 +1,5 @@
-"""One-shot, explicitly disposable mineral escrow. No live network or resume API.
+"""One-shot, explicitly disposable mineral and water-column stock escrow.
+No live network or resume API.
 
 Both owners independently recompute exact candidate snapshots under their
 engine locks. External quarantine and immutable decision survive a world-only
@@ -21,16 +22,29 @@ TABLE=fence.MINERAL_TABLE
 DOMAIN="mineral-escrow-v1-"
 
 
-def proposal(left,right,repo,flow,dt,*,owners,epochs,request,now=None):
+def proposal(left,right,repo,flow,dt,*,owners,epochs,request,now=None,stock_requests=None):
     if (not isinstance(owners,(list,tuple)) or not isinstance(epochs,(list,tuple))
             or len(owners)!=2 or len(epochs)!=2 or owners[0]==owners[1]
             or not all(wire.hex64(x) for x in (*owners,*epochs,request))):
         raise ValueError("mineral escrow identity")
-    p=flux.prepare(left,right,repo,flow,dt,now=now)
-    if p["movedMineralMass"]<=0:
+    if stock_requests is None:
+        p=flux.prepare(left,right,repo,flow,dt,now=now)
+        mass=p["movedMineralMass"]
+        extra={}
+    else:
+        from . import shared_stock_plan as stock
+        if type(flow) not in (int,float) or flow not in (-1,1) or type(dt) not in (int,float) or dt!=0:
+            raise ValueError("stock escrow direction")
+        src,dst=(left,right) if flow>0 else (right,left)
+        moved=stock.prepare(src,dst,stock_requests,repo,now=now)
+        x,y=moved["sourceAfter"],moved["targetAfter"]
+        p={"leftAfter":x if flow>0 else y,"rightAfter":y if flow>0 else x}
+        mass=moved["moved"]
+        extra={"resourceKind":"water_column_stock","receipts":moved["receipts"]}
+    if mass<=0:
         raise ValueError("mineral escrow empty transfer")
     body={"version":1,"request":request,"source":0 if flow>0 else 1,
-          "mass":p["movedMineralMass"],"ends":[]}
+          "mass":mass,"ends":[],**extra}
     candidates=[]
     for i,(label,snap) in enumerate((("left",left),("right",right))):
         candidate=p[label+"After"]
@@ -86,9 +100,9 @@ def exact(store,head,digest):
     return current
 
 
-def stage(master,left,right,repo,flow,dt,key,pins,*,owners,epochs,request,confirm,now=None):
+def stage(master,left,right,repo,flow,dt,key,pins,*,owners,epochs,request,confirm,now=None,stock_requests=None):
     offline.require_confirmation(confirm)
-    body,candidates=proposal(left,right,repo,flow,dt,owners=owners,epochs=epochs,request=request,now=now)
+    body,candidates=proposal(left,right,repo,flow,dt,owners=owners,epochs=epochs,request=request,now=now,stock_requests=stock_requests)
     index=owner_index(body,key,pins)
     end=body["ends"][index]
     seal=marker(body,index)
@@ -101,7 +115,7 @@ def stage(master,left,right,repo,flow,dt,key,pins,*,owners,epochs,request,confir
             current=exact(store,end["head"],end["before"])
             # Substitute the actual local head, never the supplied copy.
             args=[left,right];args[index]=current
-            actual,outputs=proposal(*args,repo,flow,dt,owners=owners,epochs=epochs,request=request,now=now)
+            actual,outputs=proposal(*args,repo,flow,dt,owners=owners,epochs=epochs,request=request,now=now,stock_requests=stock_requests)
             if actual!=body or validate(outputs[index])!=raw:
                 raise ValueError("mineral escrow proposal mismatch")
             path=Path(store.root)/fence.SEAL
@@ -322,3 +336,14 @@ def settle(master,request,key,pins,peer_proof,*,confirm):
             settlement.put_once(root,"mineral-settled.json",acknowledgement)
             return audit(store,scope,request,key,pins)
     return fence.with_stopped_active(master,run)
+
+
+def stage_stock(master,left,right,repo,requests,key,pins,*,source_index,owners,epochs,request,confirm,now=None):
+    """Typed stock batch, mutually exclusive with mineral escrow."""
+    if type(source_index) is not int or source_index not in (0,1):
+        raise ValueError("stock escrow source index")
+    if not isinstance(requests,list):
+        raise ValueError("stock escrow requests")
+    return stage(master,left,right,repo,1 if source_index==0 else -1,0,key,pins,
+                 owners=owners,epochs=epochs,request=request,confirm=confirm,now=now,
+                 stock_requests=requests)
