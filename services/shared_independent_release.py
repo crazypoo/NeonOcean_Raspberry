@@ -286,6 +286,8 @@ def delivery_record(root,body):
     path=location(root).with_name("delivery.json")
     if not path.exists() and not path.is_symlink(): return None
     record=settlement.private_read(path)
+    if not isinstance(record,dict) or set(record)!={"version","kind","releaseBodyDigest","receipt"} or type(record["version"]) is not int or record["version"]!=1:
+        raise ValueError("shared delivery evidence shape")
     expected=delivery_value(body,record["receipt"])
     if record!=expected: raise ValueError("shared delivery evidence mismatch")
     return record
