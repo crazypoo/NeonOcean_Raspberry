@@ -46,3 +46,18 @@ class SharedBirthOutcomeTests(unittest.TestCase):
                 db.execute("DROP TABLE "+outcome.TABLE)
                 self.assertEqual(done,outcome.record(store,path,plan,"mother",proof,None,pins))
                 self.assertFalse(done["resumeAllowed"])
+
+
+    def test_release_continuation_rejects_remote_child_and_unfinished_brood(self):
+        from unittest.mock import patch
+        from services import shared_birth_release as release
+        plan={"childUUID":"child","mother":{"uuid":"mother"},"father":{"uuid":"father"},"species":"humpback_whale"}
+        body={"plan":plan,"role":"father","outcome":{"body":{"progress":{"body":{"state":"born"}}}}}
+        data={"world":{"creatures":[{"uuid":"father"}]},"life":{"lineage":{},"broods":[]}}
+        with patch.object(release,"require_inventory"):
+            release.require_continuation(data,body)
+            data["world"]["creatures"].append({"uuid":"child"})
+            with self.assertRaises(ValueError): release.require_continuation(data,body)
+            data["world"]["creatures"].pop()
+            data["life"]["broods"].append({"sharedGestation":{"childUUID":"child"}})
+            with self.assertRaises(ValueError): release.require_continuation(data,body)
