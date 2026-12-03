@@ -6,6 +6,7 @@ blocking ownership seal. No native birth, funding, unseal or network API.
 """
 from pathlib import Path
 import hashlib
+import json
 from . import shared_world_fence as fence, shared_offline_apply as offline
 from . import shared_birth_reservation as birth, shared_identity as keys
 from . import shared_eligibility as eligibility
@@ -13,7 +14,7 @@ from .shared_contract import identity
 from .shared_transfer_plan import hash_snapshot
 from .shared_transaction import canonical
 
-TABLE = "shared_birth_fenced_v1"
+TABLE = fence.BIRTH_TABLE
 
 
 def transcript(value, owner):
@@ -62,7 +63,8 @@ def stage(master, source, target, value, key, pins, repo, *, confirm, now=None):
                                            (own["revision"],)).fetchone()
             if hashlib.sha256(raw).hexdigest() != digest or digest != own["headDigest"]:
                 raise ValueError("shared birth fence payload")
-            fence.require_unreserved(store.db)
+            if fence.read(store.db) is not None:
+                raise ValueError("shared maintenance reservation active")
             local_mother = own == body["mother"]
             a, b = (current, target) if local_mother else (source, current)
             preview = eligibility.offspring_preview(a, b, body["mother"]["uuid"], body["father"]["uuid"], repo,
@@ -99,4 +101,86 @@ def stage(master, source, target, value, key, pins, repo, *, confirm, now=None):
                                  (body["requestId"], canonical(value), proof))
         return {"requestId": body["requestId"], "proof": proof, "quarantined": True,
                 "birthAllowed": False, "ecologyWrites": False, "resumeAllowed": False}
+    return fence.with_stopped_active(master, run)
+
+
+def _evidence(store, scope, request, key, pins):
+    from .shared_contract import hex64
+    if not hex64(request):
+        raise ValueError("shared birth fenced request")
+    owner = identity(keys.public_key(key))
+    if fence.read(store.db) is not None:
+        raise ValueError("shared maintenance reservation active")
+    seal = offline.seal_read(store.root)
+    if not store.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (TABLE,)).fetchone():
+        raise ValueError("shared birth fenced row missing")
+    rows = store.db.execute("SELECT request,proposal,proof FROM " + TABLE + " LIMIT 2").fetchall()
+    if len(rows) != 1 or rows[0][0] != request:
+        raise ValueError("shared birth fenced row missing or conflicting")
+    value = birth.checked(json.loads(rows[0][1]))
+    if canonical(value) != rows[0][1] or value["body"]["requestId"] != request:
+        raise ValueError("shared birth fenced payload mismatch")
+    body = value["body"]
+    own, other = ((body["mother"], body["father"]) if body["mother"]["owner"] == owner
+                  else (body["father"], body["mother"]))
+    epoch = fence.maintenance_epoch(scope, owner)
+    if own["owner"] != owner or own["epoch"] != epoch:
+        raise ValueError("shared birth fenced epoch")
+    expected = {"version":1,"kind":"shared_birth_fenced_v1","owner":owner,
+                "id":request,"head":own["revision"],"digest":own["headDigest"],
+                "proposalDigest":value["digest"],"epoch":epoch}
+    if seal != expected:
+        raise ValueError("shared birth fence seal conflict")
+    current = store.load()
+    if (not current or current["recovered"] is not False
+            or current["snapshotId"] != own["revision"] or current["headSnapshotId"] != own["revision"]
+            or hash_snapshot(current["data"]) != own["headDigest"]):
+        raise ValueError("shared birth fence head")
+    raw, digest = store.db.execute("SELECT payload,digest FROM snapshots WHERE id=?", (own["revision"],)).fetchone()
+    if hashlib.sha256(raw).hexdigest() != digest or digest != own["headDigest"]:
+        raise ValueError("shared birth fence payload")
+    verify(value, owner, rows[0][2], pins)
+    # Separate table preserves compatibility with already-staged B25 rows.
+    table = "shared_birth_fenced_peer_v1"
+    remote = None
+    if store.db.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table,)).fetchone():
+        receipts = store.db.execute("SELECT request,proof FROM " + table + " LIMIT 2").fetchall()
+        if len(receipts) != 1 or receipts[0][0] != request:
+            raise ValueError("shared birth peer evidence mismatch")
+        remote = receipts[0][1]
+        verify(value, other["owner"], remote, pins)
+    return value, owner, other["owner"], rows[0][2], remote
+
+
+def _status(value, local, remote):
+    return {"requestId":value["body"]["requestId"],"proposalDigest":value["digest"],
+            "state":"dual_fenced" if remote is not None else "local_fenced",
+            "proof":local,"peerProof":remote,"quarantined":True,
+            "birthAllowed":False,"ecologyWrites":False,"resumeAllowed":False}
+
+
+def inspect(master, request, key, pins, *, confirm):
+    """Read durable evidence even after snapshot freshness expires."""
+    offline.require_confirmation(confirm)
+    def run(store, scope):
+        value, _, _, local, remote = _evidence(store, scope, request, key, pins)
+        return _status(value, local, remote)
+    return fence.with_stopped_active(master, run)
+
+
+def acknowledge(master, request, key, pins, peer_proof, *, confirm):
+    """Persist the peer's independently fenced receipt, never execute birth."""
+    offline.require_confirmation(confirm)
+    def run(store, scope):
+        with store.db:
+            store.db.execute("BEGIN IMMEDIATE")
+            value, _, peer, local, remote = _evidence(store, scope, request, key, pins)
+            verify(value, peer, peer_proof, pins)
+            if remote is not None:
+                if remote != peer_proof:
+                    raise ValueError("shared birth peer receipt conflict")
+            else:
+                store.db.execute("CREATE TABLE shared_birth_fenced_peer_v1(request TEXT PRIMARY KEY,proof TEXT NOT NULL)")
+                store.db.execute("INSERT INTO shared_birth_fenced_peer_v1 VALUES(?,?)",(request,peer_proof))
+            return _status(value, local, peer_proof)
     return fence.with_stopped_active(master, run)
