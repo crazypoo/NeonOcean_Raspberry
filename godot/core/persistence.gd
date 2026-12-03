@@ -329,10 +329,88 @@ func mutate_population(raw:Dictionary) -> Dictionary:
 				sim.ocean_event.emit({"type":"creature.life.arrival","uuid":creature.uuid,"position":creature.pos,"text":str(creature.spec.get("displayName",""))})
 	return reply
 
+# Only the foreground engine's idle frame boundary can publish this
+# explicitly enabled V2 candidate. The worker is drained before capture.
+# The private owner mailbox is not a BLE/phone/peer command endpoint.
+func shared_v2_frame() -> bool:
+	if not enabled or failed or not strict_head or not sim.world_ready or OS.get_environment("NEONOCEAN_SHARED_V2_FRAME")!="1" or OS.get_environment("NEONOCEAN_MANAGED_RELEASE")=="1" or OS.has_environment("NEONOCEAN_RELEASE_ROOT"):
+		return false
+	var runtime:=OS.get_environment("NEONOCEAN_RUNTIME_DIR")
+	var config:=OS.get_environment("NEONOCEAN_SHARED_V2_FRAME_CONFIG")
+	if runtime.is_empty() or config.is_empty():
+		return false
+	var request:=runtime.path_join("v2-frame-request.json")
+	if not FileAccess.file_exists(request):
+		return false
+	var result_path:=runtime.path_join("v2-frame-result.json")
+	var plan_path:=runtime.path_join("v2-frame-plan.json")
+	DirAccess.remove_absolute(result_path)
+	DirAccess.remove_absolute(plan_path)
+	if not flush():
+		return false
+	var base:=fenced_head
+	if not invoke_v2_frame("plan",runtime,config,base):
+		# No transaction has been committed by plan.
+		DirAccess.remove_absolute(request)
+		return false
+	if FileAccess.file_exists(result_path):
+		# A rejected plan has no ecological side effect.
+		DirAccess.remove_absolute(request)
+		return false
+	var raw:Variant=JSON.parse_string(FileAccess.get_file_as_string(plan_path))
+	if not raw is Dictionary or raw.get("version")!=2 or int(raw.get("base",0))!=base or not raw.has("data"):
+		DirAccess.remove_absolute(request)
+		DirAccess.remove_absolute(plan_path)
+		return false
+	var candidate=null
+	var changed:bool=raw.data!=null
+	if changed:
+		if not raw.data is Dictionary:
+			DirAccess.remove_absolute(request)
+			DirAccess.remove_absolute(plan_path)
+			return false
+		# Do not preserve old per-resident hunt caches across transfer.
+		candidate=Snapshot.prepare(sim,raw.data)
+		if candidate==null:
+			DirAccess.remove_absolute(request)
+			DirAccess.remove_absolute(plan_path)
+			return false
+	if not invoke_v2_frame("commit",runtime,config,base):
+		# Commit may have succeeded before the result was published.
+		# Never resume an older in-memory world on an uncertain result.
+		failed=true
+		sim.world_ready=false
+		return false
+	var receipt:Variant=JSON.parse_string(FileAccess.get_file_as_string(result_path))
+	if not receipt is Dictionary or receipt.get("version")!=2 or receipt.get("ok")!=true or receipt.get("changed")!=changed or int(receipt.get("base",0))!=base or (int(receipt.get("snapshotId",0))<=base if changed else int(receipt.get("snapshotId",0))!=base):
+		failed=true
+		sim.world_ready=false
+		return false
+	if changed:
+		Snapshot.adopt(sim,candidate)
+		fenced_head=int(receipt.snapshotId)
+		durable_journal={}
+		pending_journal={}
+		last_saved=Time.get_unix_time_from_system()
+		prune_archived(raw.data.get("archiveCandidates",[]) if raw.data.has("archiveEpoch") else [])
+		sim.life.observe_wall_time=true
+		sim.life.observe_event_times.clear()
+	DirAccess.remove_absolute(request)
+	DirAccess.remove_absolute(plan_path)
+	return true
+
+func invoke_v2_frame(op:String,runtime:String,config:String,base:int) -> bool:
+	var output:Array=[]
+	var args:PackedStringArray=["-c","import sys,runpy;sys.path.insert(0,sys.argv.pop(1));runpy.run_module('services.shared_v2_frame',run_name='__main__')",repo,op,"--root",root,"--runtime",runtime,"--config",config,"--head",str(base)]
+	return OS.execute(python,args,output,true)==0
+
 func poll(delta: float) -> void:
 	if not enabled or not sim.world_ready:
 		return
 	reap()
+	if strict_head and OS.get_environment("NEONOCEAN_SHARED_V2_FRAME")=="1":
+		shared_v2_frame()
+		if failed: return
 	if queued and worker==null:
 		save()
 	timer+=delta
