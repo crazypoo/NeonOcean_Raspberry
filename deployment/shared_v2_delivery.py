@@ -22,7 +22,7 @@ from services import shared_control
 def config(path):
     cfg=settlement.private_read(path)
     required={"version","network","address","port","peerAddress","peerPort"}
-    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"resourceOffer","resourceDiscoverPath","resourceAutoTargetPath","resourceSourceIndex","resourceCycle","resourceRefuseExpired","resourceBoundary","offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath","selectSourceSnapshotPath","selectedBundlePath","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers","entrySide","pursuitOnly"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
+    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"resourceOffer","resourceDiscoverPath","resourceAutoTargetPath","resourceSourceIndex","resourceCycle","resourceRefuseExpired","resourceBoundary","offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath","selectSourceSnapshotPath","selectedBundlePath","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers","entrySide","pursuitOnly","breedingOnly","allowBreedingHandoff"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
         raise ValueError("v2 delivery config")
     net=ipaddress.IPv4Network(cfg["network"],strict=True)
     for k in ("address","peerAddress"): link.peer.private_endpoint(cfg[k],net)
@@ -50,7 +50,7 @@ def config(path):
         raise ValueError("resource delivery configuration must be exclusive")
     if "targetSnapshotPath" in cfg and (not isinstance(cfg["targetSnapshotPath"],str) or not Path(cfg["targetSnapshotPath"]).is_absolute()):
         raise ValueError("v2 local target snapshot path")
-    for flag in ("publishTargetSnapshot","fetchTargetSnapshot","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers","pursuitOnly"):
+    for flag in ("publishTargetSnapshot","fetchTargetSnapshot","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers","pursuitOnly","breedingOnly","allowBreedingHandoff"):
         if flag in cfg and type(cfg[flag]) is not bool: raise ValueError("v2 snapshot distribution flag")
     if cfg.get("publishTargetSnapshot") and (not (cfg.get("targetSnapshotPath") or cfg.get("selectedBundlePath")) or cfg.get("fetchTargetSnapshot")):
         raise ValueError("v2 snapshot distribution role")
@@ -86,6 +86,10 @@ def config(path):
         raise ValueError("v2 entry side selection role")
     if cfg.get("pursuitOnly") and ("entrySide" not in cfg or "selectedBundlePath" not in cfg or cfg.get("returnOffers")):
         raise ValueError("v2 pursuit selection requires first-transfer seam")
+    if cfg.get("breedingOnly") and ("entrySide" not in cfg or "selectedBundlePath" not in cfg or cfg.get("returnOffers") or cfg.get("pursuitOnly")):
+        raise ValueError("v2 breeding selection requires first-transfer seam")
+    if cfg.get("allowBreedingHandoff") and not (cfg.get("targetSnapshotPath") or cfg.get("fetchTargetSnapshot")):
+        raise ValueError("v2 breeding donor requires target snapshot")
     return cfg,net
 
 def retire_completed_cache(path,expected,offer,proof,replacement=None):
@@ -170,7 +174,7 @@ def resolve_selected_bundle(master,cfg,key,pins,repo,confirmation,policy_guard,*
     except FileNotFoundError:
         source=next(iter(set(pins)-{wire.identity(keys.public_key(key))}))
         snapshot=source_fetch() if source_fetch is not None else frame.read_private(Path(cfg["selectSourceSnapshotPath"]),frame.REQUEST_LIMIT)
-        bundle=v2.select_offer(master,key,source,snapshot,secrets.token_hex(32),repo,confirmation=confirmation,allow_returns=bool(cfg.get("returnOffers")),entry_side=cfg.get("entrySide"),pursuit_only=bool(cfg.get("pursuitOnly")))
+        bundle=v2.select_offer(master,key,source,snapshot,secrets.token_hex(32),repo,confirmation=confirmation,allow_returns=bool(cfg.get("returnOffers")),entry_side=cfg.get("entrySide"),pursuit_only=bool(cfg.get("pursuitOnly")),breeding_only=bool(cfg.get("breedingOnly")))
         if bundle is None: raise ValueError("v2 no eligible candidate")
         if not policy_guard(): raise ValueError("v2 sharing paused")
         raw=tx.canonical(bundle)
@@ -230,6 +234,7 @@ def queue_provisioned_export(endpoint,cfg,runtime,control):
     if (not path and not cfg.get("fetchTargetSnapshot")) or endpoint.role!="source" or control["paused"] or not endpoint.policy_guard():
         return False
     offer=endpoint.offer
+    if "breedingTarget" in offer and not cfg.get("allowBreedingHandoff"): return False
     if time.time()>=offer["expiresAt"] or not frame.export_lease_valid(runtime,cfg["offer"],endpoint.scope,control["revision"],endpoint.pins):
         return False
     if (runtime/"v2-frame-request.json").exists(): return False
