@@ -41,7 +41,7 @@ def main():
     worlds=Worlds(a.master)
     if worlds.world_root(worlds.context()["worldId"]).resolve()!=a.world.resolve(): raise ValueError("v2 delivery active world")
     e=link.Endpoint(a.master,fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),cfg["offer"],net,Path(__file__).resolve().parents[1],confirmation=fc["confirmation"])
-    e.policy_guard=lambda: shared_control.allowed(a.master)
+    e.policy_guard=lambda: (shared_control.allowed(a.master) and shared_control.managed_runtime_allowed(os.environ) and frame.policy_allowed(a.frame_config))
     if e.key!=key or e.pins!=pins: raise ValueError("v2 delivery frame owner binding")
     stop=threading.Event()
     signal.signal(signal.SIGTERM,lambda *_:stop.set())
@@ -49,8 +49,8 @@ def main():
     server=None;worker=None
     try:
         while not stop.is_set():
-            if not shared_control.allowed(a.master): return
-            if config(a.delivery_config)[0]!=cfg or settlement.private_read(a.frame_config)!=fc or worlds.world_root(worlds.context()["worldId"]).resolve()!=a.world.resolve() or worlds.transitioning(): return
+            if not e.policy_guard(): return
+            if config(a.delivery_config)[0]!=cfg or settlement.private_read(a.frame_config)!=fc or worlds.context()!=e.scope or worlds.world_root(worlds.context()["worldId"]).resolve()!=a.world.resolve() or worlds.transitioning(): return
             if server is None or not worker.is_alive():
                 if server is not None: server.close();worker.join(7)
                 server=None
@@ -58,10 +58,26 @@ def main():
                     server=link.Listener(e,cfg["address"],cfg["port"])
                     worker=threading.Thread(target=server.serve,daemon=True);worker.start()
                 except OSError: pass
-            try: e.tick(cfg["peerAddress"],cfg["peerPort"],frame_runtime=a.runtime)
-            except (OSError,EOFError,ValueError,sqlite3.Error): pass
+            # Refresh a local, short-lived lease only while the source has
+            # not committed its debit. No network action writes world state.
+            lease=a.runtime/frame.EXPORT_LEASE
+            try:
+                state=e.state()
+                if e.role=="source" and state["phase"]=="waiting":
+                    control=shared_control.read(a.master)
+                    if e.pull(cfg["peerAddress"],cfg["peerPort"]) is not None:
+                        raise ValueError("v2 unexpected pre-export receipt")
+                    if not e.policy_guard() or worlds.context()!=e.scope or shared_control.read(a.master)!=control:
+                        raise ValueError("v2 lease scope changed")
+                    frame.publish_export_lease(a.runtime,cfg["offer"],e.scope,control["revision"])
+                else:
+                    lease.unlink(missing_ok=True)
+                    e.tick(cfg["peerAddress"],cfg["peerPort"],frame_runtime=a.runtime)
+            except (OSError,EOFError,ValueError,sqlite3.Error,TypeError,KeyError):
+                lease.unlink(missing_ok=True)
             stop.wait(2)
     finally:
+        (a.runtime/frame.EXPORT_LEASE).unlink(missing_ok=True)
         if server is not None: server.close();worker.join(7)
 
 if __name__=="__main__": main()
