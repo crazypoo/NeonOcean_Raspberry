@@ -175,7 +175,8 @@ def backup_ota_candidate(master,backup,*,confirmation):
             raise ValueError("v2 OTA backup path overlaps authority")
         fd=os.open(backup,os.O_CREAT|os.O_EXCL|os.O_WRONLY|os.O_NOFOLLOW,0o600);os.close(fd)
         try:
-            store.backup(backup)
+            with closing(sqlite3.connect(backup)) as target:
+                store.db.backup(target)
             with closing(sqlite3.connect(backup.resolve().as_uri()+"?mode=ro",uri=True)) as db:
                 if db.execute("PRAGMA quick_check").fetchone()!=("ok",): raise ValueError("v2 OTA backup integrity")
                 if ota_anchor(store.root,db)!=before: raise ValueError("v2 OTA backup anchor mismatch")
