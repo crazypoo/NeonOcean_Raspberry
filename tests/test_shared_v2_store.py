@@ -810,7 +810,8 @@ class SharedV2StoreTests(unittest.TestCase):
         from services import shared_v2_frame as frame, shared_v2_link as link, shared_tls as tls, shared_transaction as tx
         from services.shared_independent_release import atomic_private
         from deployment.shared_v2_delivery import advance_completed_cycle
-        offered=self.offer();before=[self.read(self.src),self.read(self.dst)]
+        offered=v2.offer(self.dst,self.bk,self.a,UID,self.id,REPO,confirmation=self.confirm,now=1001,bind_activation=True)
+        before=[self.read(self.src),self.read(self.dst)]
         certs=[tls.certificate(self.root/x)[3].read_text() for x in ("a","b")]
         net=ipaddress.IPv4Network("192.168.1.0/24")
         source=link.Endpoint(self.src,self.root/"a",tls.Trust([certs[1]]),offered,net,REPO,confirmation=self.confirm)
@@ -818,6 +819,7 @@ class SharedV2StoreTests(unittest.TestCase):
         path=self.root/"expired-bundle.json"
         bundle={"offer":offered,"targetSnapshot":before[1]}
         atomic_private(path,tx.canonical(bundle))
+        target.bundle_provider=lambda:bundle
         runtime=self.root/"cancel-runtime";runtime.mkdir(mode=0o700)
         cfg=self.root/"cancel-frame.json"
         atomic_private(cfg,tx.canonical({"version":2,"confirmation":self.confirm,"identityRoot":str(self.root/"a"),
@@ -826,8 +828,15 @@ class SharedV2StoreTests(unittest.TestCase):
         with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
             listener=link.Listener(source,"127.0.0.1",0)
             thread=threading.Thread(target=listener.serve,daemon=True);thread.start()
+            target_listener=link.Listener(target,"127.0.0.1",0)
+            target_thread=threading.Thread(target=target_listener.serve,daemon=True);target_thread.start()
             cycle={"cycleOffers":True,"selectedBundlePath":str(path),"peerAddress":"127.0.0.1","peerPort":listener.port}
             try:
+                with self.assertRaises((OSError,EOFError,ValueError)):
+                    link.discover_offer(self.root/"a",tls.Trust([certs[1]]),net,"127.0.0.1",target_listener.port)
+                self.assertEqual(link.discover_offer(self.root/"a",tls.Trust([certs[1]]),net,"127.0.0.1",target_listener.port,accept_expired=True),offered)
+                with self.assertRaises((OSError,EOFError,ValueError)):
+                    source.fetch_bundle("127.0.0.1",target_listener.port)
                 with self.assertRaises((OSError,EOFError,ValueError)):
                     advance_completed_cycle(target,cycle,net,{},"waiting")
                 self.assertTrue(path.exists())
@@ -850,4 +859,6 @@ class SharedV2StoreTests(unittest.TestCase):
                 self.assertEqual([self.read(self.src),self.read(self.dst)],before)
                 with self.assertRaisesRegex(ValueError,"cancelled before debit"):
                     self.export(offered)
-            finally: listener.close();thread.join(7)
+            finally:
+                listener.close();thread.join(7)
+                target_listener.close();target_thread.join(7)
