@@ -8,7 +8,7 @@ from .ocean_catalog import query
 from .scale_roster import UUID
 from .world_migration import THERMAL, validate_body_index
 
-def preview(source,target,uid,repo,now=None):
+def preview(source,target,uid,repo,now=None,*,returning=False):
     if not isinstance(uid,str) or not UUID.fullmatch(uid): raise ValueError("shared subject")
     source_sid,a=runtime.project(source,repo,now)
     target_sid,b=runtime.project(target,repo,now)
@@ -48,7 +48,8 @@ def preview(source,target,uid,repo,now=None):
             reasons.append("active_reproduction")
         if any(uid in (s.get("owner"),s.get("source")) for s in src["territory"]["sites"]):
             reasons.append("active_territory")
-    if uid in dst["life"]["lineage"] or any(c["uuid"]==uid for c in dst["world"]["creatures"]):
+    tombstone=dst["life"]["lineage"].get(uid)
+    if any(c["uuid"]==uid for c in dst["world"]["creatures"]) or (tombstone is not None and not (returning and tombstone.get("removed_at") is not None and tombstone.get("death_at") is None and not tombstone.get("children"))):
         reasons.append("destination_identity_conflict")
     reserved=sum(runtime.whole(p["count"],1,capacity.RELEASE_RESIDENTS) for p in dst["life"]["pairs"]+dst["life"]["broods"])
     if not capacity.admits(len(dst["world"]["creatures"]),reserved,len(dst["life"]["lineage"])):
