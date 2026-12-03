@@ -274,6 +274,8 @@ class SharedLiveNetworkTests(unittest.TestCase):
             stores=[WorldStore(self.root/"world-a"),WorldStore(self.root/"world-b")]
             for store in stores: self.addCleanup(store.close)
             initial=[data(True),data(False)]
+            # Minimal migration fixture has no render coordinates by default.
+            initial[0]["world"]["creatures"][0]["pos"]={"$vec2":[600,250]}
             for owner,store,snapshot in zip((low,high),stores,initial):
                 first=store.save(snapshot)
                 sid=store.save(snapshot,expected_head=first)
