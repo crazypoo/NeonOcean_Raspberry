@@ -57,8 +57,9 @@ def seal_create(root,marker):
 def require_confirmation(confirm):
     if confirm!=CONFIRM: raise ValueError("offline apply is disposable-world only")
 
-def stage(master,source,target,value,prepare,pins,key,repo,*,confirm,now=None):
+def stage(master,source,target,value,prepare,pins,key,repo,*,confirm,now=None,timeout_seconds=120):
     require_confirmation(confirm)
+    if type(timeout_seconds) is not int or not 10<=timeout_seconds<=600: raise ValueError("official timeout bounds")
     value=tx.intent(value);tx.verify(value,"prepare",prepare,pins)
     owner=wire.identity(keys.public_key(key))
     role="source" if owner==value["source"] else "target" if owner==value["target"] else None
@@ -101,6 +102,9 @@ def stage(master,source,target,value,prepare,pins,key,repo,*,confirm,now=None):
                     verify(value,"prepared",row[8],pins)
                 elif row[8] is not None:
                     raise ValueError("official source prepared receipt conflict")
+                if role=="source":
+                    # A retry cannot extend an already published deadline.
+                    authority.deadline(master,value,key,prepare,pins,create=True,seconds=timeout_seconds)
                 if authority.pending(master,value,key,prepare,pins) is not None:
                     raise ValueError("shared migration authority already decided")
                 return {"role":role,"state":"staged","prepared":row[8],"quarantined":True}
@@ -109,6 +113,7 @@ def stage(master,source,target,value,prepare,pins,key,repo,*,confirm,now=None):
             if store.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(TABLE,)).fetchone() and store.db.execute("SELECT 1 FROM "+TABLE+" LIMIT 1").fetchone():
                 raise ValueError("official stage evidence without seal")
             authority.claim(master,value,key,prepare,pins)
+            if role=="source": authority.deadline(master,value,key,prepare,pins,create=True,seconds=timeout_seconds)
             authority.hold(store.root,seal,key,create=True)
             seal_create(store.root,seal)
             store.db.execute("CREATE TABLE IF NOT EXISTS "+TABLE+"(id TEXT PRIMARY KEY,intent BLOB NOT NULL,manifest BLOB NOT NULL,after_body BLOB NOT NULL,prepare TEXT NOT NULL,phase TEXT NOT NULL,receipt TEXT,applied_head INTEGER,peer_receipt TEXT,prepared_receipt TEXT)")
@@ -174,6 +179,11 @@ def apply(master,id,key,pins,peer_receipt,*,confirm):
             if role=="target": verify(value,"prepared",row[8],pins)
             raw=validate(data);digest=hashlib.sha256(raw).hexdigest()
             if digest!=m[role+"After"]: raise ValueError("official payload hash")
+            if role=="source":
+                retained=authority.pending(master,value,key,row[3],pins)
+                expires=authority.deadline(master,value,key,row[3],pins)
+                if retained is None and expires is not None and time.time()>=expires:
+                    raise ValueError("official source timeout; reconcile before export")
             # Persist the chosen outcome outside SQLite before the mutation.
             authority.decision(master,value,key,row[3],pins,phase,peer_receipt,create=True)
             # Mirror the established stopped-world migration writer. Receipt,
@@ -318,3 +328,42 @@ def abort(master,id,key,pins,*,confirm,source_abort=None):
             return {"phase":phase,"receipt":receipt,"head":head,"quarantined":True,
                     "resumeAllowed":False,"ecologyWrites":False}
     return fence.with_stopped_active(master,run)
+
+
+def reconcile(master,id,key,pins,*,confirm,peer_receipt=None):
+    """One owner-side maintenance tick: replay retained decision or time out
+    an undecided source. Target waits for authenticated source outcome.
+    Never lets the guest observation service run this operation.
+    """
+    require_confirmation(confirm)
+    def choose(store,scope):
+        value,m,data,role,row=record(store,id,key,pins,scope)
+        witness=authority.pending_evidence(master,value,key,row[3],pins)
+        if witness is not None:
+            if row[4] not in ("staged",witness["phase"]):
+                raise ValueError("official reconcile decision conflict")
+            if peer_receipt is not None and peer_receipt!=witness["peerProof"]:
+                raise ValueError("official reconcile peer conflict")
+            return role,witness["phase"],witness["peerProof"]
+        if row[4]!="staged": raise ValueError("official reconcile missing witness")
+        if role=="source":
+            expires=authority.deadline(master,value,key,row[3],pins)
+            if expires is not None and time.time()>=expires:
+                return role,"aborted",None
+            return role,"waiting",None
+        if peer_receipt is not None:
+            # A target may not choose an outcome on the basis of time alone.
+            for remote_phase,phase in (("aborted","abort_acknowledged"),("exported","imported")):
+                try: verify(value,remote_phase,peer_receipt,pins)
+                except ValueError: continue
+                return role,phase,peer_receipt
+            raise ValueError("official reconcile receipt rejected")
+        return role,"waiting",None
+    role,phase,proof=fence.with_stopped_active(master,choose)
+    # A competing caller can win between locks. The immutable decision
+    # checked by apply/abort rejects any contradictory outcome.
+    if phase in ("exported","imported"):
+        return apply(master,id,key,pins,proof,confirm=confirm)
+    if phase in ("aborted","abort_acknowledged"):
+        return abort(master,id,key,pins,confirm=confirm,source_abort=proof)
+    return {"phase":"waiting","role":role,"quarantined":True,"resumeAllowed":False}
