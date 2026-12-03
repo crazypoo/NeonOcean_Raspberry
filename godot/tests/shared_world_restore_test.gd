@@ -75,7 +75,7 @@ func resume_pair(root:String) -> bool:
 			return false
 		for i in range(10):
 			sim.tick()
-		if not persistence.save():
+		if not persistence.flush():
 			push_error("shared independent resumed save rejected "+name)
 			return false
 	return true
