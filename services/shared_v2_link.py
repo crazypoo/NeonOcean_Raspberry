@@ -14,6 +14,22 @@ from .world_store import WorldStore
 
 ALPN="neonocean-escrow-v2"
 LIMIT=cap.LIMIT+4096
+# Only the dedicated escrow ALPN and an explicitly provisioned peer may
+# request this one approved snapshot. Guest observation never exposes it.
+from .world_store import MAX_BYTES
+OFFER_BUNDLE_LIMIT=MAX_BYTES+cap.LIMIT+16384
+
+def validate_bundle(bundle,offered,pins):
+    from .shared_transfer_plan import hash_snapshot
+    from .world_store import validate
+    offer=cap.read_offer(offered,pins)
+    if not isinstance(bundle,dict) or set(bundle)!={"offer","targetSnapshot"} or bundle["offer"]!=offered:
+        raise ValueError("v2 offer bundle binding")
+    snapshot=bundle["targetSnapshot"]
+    if not isinstance(snapshot,dict) or snapshot.get("snapshotId")!=offer["head"] or snapshot.get("savedAt")!=offer["headSavedAt"] or hash_snapshot(snapshot["data"])!=offer["headDigest"]:
+        raise ValueError("v2 offer bundle snapshot mismatch")
+    validate(snapshot["data"])
+    return snapshot
 
 def verify_receipt(receipt,capsule,offer,pins):
     expected={"version":2,"id":offer["id"],"capsuleDigest":cap.hash_value(capsule),"targetScope":offer["targetScope"]}
@@ -27,6 +43,7 @@ class Endpoint:
         self.master=Path(master);self.repo=Path(repo);self.network=network
         self.trust=trust;self.confirmation=confirmation
         self.policy_guard=lambda:True
+        self.bundle_provider=None
         self.server_ctx,local=tls.context(identity_root,trust,True)
         self.client_ctx,other=tls.context(identity_root,trust,False)
         if local!=other: raise ValueError("v2 local TLS identity changed")
@@ -91,6 +108,19 @@ class Endpoint:
         self.require_policy()
         self.authenticate(sock)
         request=tls.receive(sock,2048)
+        if request=={**self.request(),"kind":"escrow_bundle_v2"}:
+            if self.role!="target" or self.bundle_provider is None or self.state()["phase"]!="waiting":
+                raise ValueError("v2 offer bundle unavailable")
+            import time
+            if time.time()>=self.offer["expiresAt"] or "targetActivation" not in self.offer or v2.target_activation(self.master,self.scope)!=self.offer["targetActivation"]:
+                raise ValueError("v2 stale offer bundle")
+            bundle=self.bundle_provider()
+            validate_bundle(bundle,self.offered,self.pins)
+            self.require_policy()
+            if v2.target_activation(self.master,self.scope)!=self.offer["targetActivation"]:
+                raise ValueError("v2 offer bundle activation changed")
+            tls.send(sock,bundle,OFFER_BUNDLE_LIMIT)
+            return
         if isinstance(request,dict) and request.get("kind")=="escrow_admission_v2":
             from .shared_contract import hex64
             nonce=request.get("nonce")
@@ -137,6 +167,24 @@ class Endpoint:
         if Worlds(self.master).context()!=self.scope: raise ValueError("v2 delivery world activation changed")
         cap.verify_admission(proof,self.offered,self.pins,nonce)
         return proof
+
+    def fetch_bundle(self,address,port):
+        import time
+        if self.role!="source" or self.state()["phase"]!="waiting" or time.time()>=self.offer["expiresAt"] or "targetActivation" not in self.offer:
+            raise ValueError("v2 offer bundle source unavailable")
+        self.require_policy()
+        address=peer.private_endpoint(address,self.network)
+        if type(port) is not int or not 1<=port<=65535: raise ValueError("v2 delivery port")
+        with socket.create_connection((address,port),timeout=3) as raw:
+            with self.client_ctx.wrap_socket(raw,server_hostname=None) as sock:
+                self.authenticate(sock)
+                self.require_policy()
+                tls.send(sock,{**self.request(),"kind":"escrow_bundle_v2"},2048)
+                bundle=tls.receive(sock,OFFER_BUNDLE_LIMIT)
+        self.require_policy()
+        if Worlds(self.master).context()!=self.scope: raise ValueError("v2 delivery world activation changed")
+        validate_bundle(bundle,self.offered,self.pins)
+        return bundle
 
     def pull(self,address,port):
         self.require_policy()
