@@ -118,6 +118,13 @@ def plan(root,runtime,config,base,repo,now=None):
     atomic_private(runtime/"v2-frame-plan.json",raw)
     return value
 
+def reject_before_commit(runtime,base,detail):
+    # Only call before any authoritative write has been attempted.
+    # The engine may keep the already-flushed head and retry independently.
+    result={"version":2,"ok":False,"base":base,"error":"precommit_expired","detail":detail}
+    atomic_private(runtime/"v2-frame-result.json",tx.canonical(result))
+    return result
+
 def commit(root,runtime,config,base,repo):
     key,pins=context(root,runtime,config)
     request=read_private(runtime/"v2-frame-request.json",REQUEST_LIMIT)
@@ -125,7 +132,7 @@ def commit(root,runtime,config,base,repo):
     if set(value)!={"version","base","stamp","requestDigest","data","event"} or type(value["version"]) is not int or value["version"]!=2 or value["base"]!=base or value["requestDigest"]!=cap.hash_value(request):
         raise ValueError("v2 frame plan binding")
     if type(value["stamp"]) not in (int,float) or not math.isfinite(value["stamp"]) or not 0<=time.time()-value["stamp"]<=30:
-        raise ValueError("v2 frame plan expired")
+        return reject_before_commit(runtime,base,"v2 frame plan expired")
     store=WorldStore(root)
     try:
         data,event=prepare(store,request,key,pins,repo,base,value["stamp"])
@@ -133,7 +140,7 @@ def commit(root,runtime,config,base,repo):
         if data is not None:
             # Recheck deadline at actual debit, not only candidate preparation.
             if event["kind"]=="export" and time.time()>=event["capsule"]["body"]["offer"]["body"]["expiresAt"]:
-                raise ValueError("v2 frame offer expired before commit")
+                return reject_before_commit(runtime,base,"v2 frame offer expired before commit")
             sid=store.save(data,expected_head=base,_v2_event=event)
         else: sid=base
         result={"version":2,"ok":True,"base":base,"snapshotId":sid,"id":event["id"],"changed":data is not None}
