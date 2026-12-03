@@ -52,7 +52,7 @@ class Endpoint:
             try:
                 store.db.execute("BEGIN")
                 body=release.guard(root,store.db)
-                if body["intent"]!=self.value or body["role"]!=self.role or body["localPublic"]!=self.pins[self.owner].hex() or body["peerPublic"]!=self.pins[self.remote].hex():
+                if body.get("kind") not in ("independent_release",release.IN_TRANSIT) or body.get("intent")!=self.value or body["role"]!=self.role or body["localPublic"]!=self.pins[self.owner].hex() or body["peerPublic"]!=self.pins[self.remote].hex():
                     raise ValueError("terminal release binding")
                 phase,proof=body["phase"],body["localReceipt"]
                 if body["kind"]==release.IN_TRANSIT:
@@ -145,7 +145,7 @@ class Endpoint:
         try:
             store.db.execute("BEGIN")
             body=release.guard(root,store.db)
-            if body["intent"]!=self.value or body["role"]!="source" or worlds.context()!=scope or worlds.transitioning():
+            if body.get("kind")!=release.IN_TRANSIT or body.get("intent")!=self.value or body["role"]!="source" or worlds.context()!=scope or worlds.transitioning():
                 raise ValueError("terminal delivery scope")
             release.record_delivery(root,body,proof)
         finally: store.close()

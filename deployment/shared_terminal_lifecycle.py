@@ -71,7 +71,7 @@ class TerminalLifecycle:
             if release.present(root):
                 def recover(store,scope):
                     body,_=release.guard(store.root,store.db,replay=True)
-                    if body["intent"]!=self.config["intent"] or scope["worldId"]!=self.world_id:
+                    if body.get("kind") not in ("independent_release",release.IN_TRANSIT) or body.get("intent")!=self.config["intent"] or scope["worldId"]!=self.world_id:
                         raise ValueError("terminal lifecycle recovery binding")
                     return release.recover_pending(store.root)
                 fence.with_stopped_active(self.worlds.root,recover)
