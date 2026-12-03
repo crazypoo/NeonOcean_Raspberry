@@ -14,6 +14,7 @@ from pathlib import Path
 from services import shared_v2_frame as frame, shared_v2_link as link
 from services import shared_v2_store as v2, shared_settlement as settlement, shared_tls as tls
 from services.worlds import Worlds
+from services import shared_control
 
 def config(path):
     cfg=settlement.private_read(path)
@@ -40,6 +41,7 @@ def main():
     worlds=Worlds(a.master)
     if worlds.world_root(worlds.context()["worldId"]).resolve()!=a.world.resolve(): raise ValueError("v2 delivery active world")
     e=link.Endpoint(a.master,fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),cfg["offer"],net,Path(__file__).resolve().parents[1],confirmation=fc["confirmation"])
+    e.policy_guard=lambda: shared_control.allowed(a.master)
     if e.key!=key or e.pins!=pins: raise ValueError("v2 delivery frame owner binding")
     stop=threading.Event()
     signal.signal(signal.SIGTERM,lambda *_:stop.set())
@@ -47,6 +49,7 @@ def main():
     server=None;worker=None
     try:
         while not stop.is_set():
+            if not shared_control.allowed(a.master): return
             if config(a.delivery_config)[0]!=cfg or settlement.private_read(a.frame_config)!=fc or worlds.world_root(worlds.context()["worldId"]).resolve()!=a.world.resolve() or worlds.transitioning(): return
             if server is None or not worker.is_alive():
                 if server is not None: server.close();worker.join(7)
