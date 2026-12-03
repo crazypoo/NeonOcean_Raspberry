@@ -1,0 +1,64 @@
+"""Owner-only pause status. Read-only, never settles or reclaims escrow."""
+from pathlib import Path
+import sqlite3
+from . import shared_v2_store as v2, shared_v2_capsule as cap, shared_settlement as settlement, shared_tls as tls
+from .shared_v2_link import verify_receipt
+from .world_store import WorldStore
+from .worlds import Worlds
+
+def summarize(root,scope,peer_pins):
+    """Bound to the exact retained head. Unverified receipts remain unresolved."""
+    store=WorldStore(root,readonly=True)
+    try:
+        store.db.execute("BEGIN")
+        auth=v2.guard(root,store.db)
+        if auth["worldId"]!=scope["worldId"]: raise ValueError("v2 leave scope")
+        pins={**peer_pins,auth["owner"]:bytes.fromhex(auth["public"])}
+        anchor=v2.ota_anchor(root,store.db)
+        log=v2.events(store.db)
+        pending=verified=refunded=unverified=0
+        for id,kind,_,_,*generation in log:
+            if kind!="export": continue
+            event=v2.existing(store.db,id,kind)
+            capsule=event["capsule"]
+            if v2.existing(store.db,v2.refund_id(capsule),"refund") is not None:
+                refunded+=1
+                continue
+            if id in anchor["receipts"]:
+                try:
+                    body,offer=cap.read_capsule(capsule,pins)
+                    if body["sourceScope"]!=auth["scope"] or offer["source"]!=auth["owner"]:
+                        raise ValueError("v2 leave authority")
+                    receipt=settlement.private_read(v2.directory(root)/("v2-delivery-"+id+".json"))
+                    if cap.hash_value(receipt)!=anchor["receipts"][id]: raise ValueError("v2 leave receipt changed")
+                    verify_receipt(receipt,capsule,offer,pins)
+                except (ValueError,OSError,TypeError,KeyError):
+                    unverified+=1
+                else:
+                    verified+=1
+                    continue
+            pending+=1
+        if v2.ota_anchor(root,store.db)!=anchor: raise ValueError("v2 leave evidence changed")
+        return {"available":True,"pendingExports":pending,"verifiedDeliveries":verified,
+                "refundedExports":refunded,"unverifiedReceipts":unverified}
+    finally: store.close()
+
+def query(master,scope,env):
+    """Never report an unavailable/corrupt V2 ledger as settled."""
+    try:
+        worlds=Worlds(master)
+        if worlds.context()!=scope or worlds.transitioning(): raise ValueError("v2 leave activation")
+        root=worlds.world_root(scope["worldId"])
+        if not v2.present(root): return None
+        pins={}
+        path=env.get("NEONOCEAN_SHARED_V2_FRAME_CONFIG")
+        if path:
+            cfg=settlement.private_read(Path(path))
+            if cfg["worldRoot"]!=str(root.resolve()): raise ValueError("v2 leave configuration scope")
+            trust=tls.Trust([cfg["peerCertificate"]])
+            pins={peer:bytes.fromhex(pub) for peer,pub in trust.pins.items()}
+        result=summarize(root,scope,pins)
+        if worlds.context()!=scope or worlds.transitioning(): raise ValueError("v2 leave activation changed")
+        return result
+    except (OSError,ValueError,TypeError,KeyError,AttributeError,sqlite3.Error,RecursionError):
+        return {"available":False}

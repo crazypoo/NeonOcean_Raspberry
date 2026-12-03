@@ -183,7 +183,11 @@ class Scenes:
             with self.worlds.locked():
                 self.worlds.require_context(cmd,os.getenv("NEONOCEAN_WORLD_ID"))
                 context=self.worlds.context()
-                return command(self.worlds.root,cmd,context,owner,os.environ)
+                result=command(self.worlds.root,cmd,context,owner,os.environ)
+                from .shared_leave_status import query
+                escrow=query(self.worlds.root,context,os.environ)
+                if escrow is not None: result["escrow"]=escrow
+                return result
         if op in ("observe_camera_v1","observe_camera_status_v1"):
             # Only the authenticated scene lane may invoke this operation;
             # member bindings cannot use scene_control / scene_data.

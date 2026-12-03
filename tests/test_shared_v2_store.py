@@ -1362,3 +1362,37 @@ class SharedV2StoreTests(unittest.TestCase):
         second=v2.select_offer(self.dst,self.bk,self.a,after[0],"8"*64,REPO,confirmation=self.confirm,now=1006,allow_returns=True)
         self.assertEqual(second["offer"]["body"]["returnOf"],cap.next_reference(returned))
         self.assertEqual([self.read(self.src),self.read(self.dst)],after)
+
+    def test_owner_leave_status_retains_unsettled_export_and_verifies_receipt(self):
+        from services.shared_leave_status import summarize,query
+        from services import shared_control, shared_v2_link as link, shared_tls as tls
+        import ipaddress
+        scope=Worlds(self.src).context()
+        capsule=self.export(self.offer())
+        before=[self.read(self.src),self.read(self.dst)]
+        self.assertEqual(summarize(self.src,scope,self.pins),{"available":True,"pendingExports":1,
+            "verifiedDeliveries":0,"refundedExports":0,"unverifiedReceipts":0})
+        env={"NEONOCEAN_SHARED_OBSERVATION":"1","NEONOCEAN_SHARED_WORLD_MASTER":str(self.src),
+             "NEONOCEAN_WORLD_MASTER":str(self.src),"NEONOCEAN_SHARED_POLICY":"test"}
+        paused=shared_control.command(self.src,{"op":"shared_control_v1",**scope,"paused":True,"revision":0},scope,"owner",env)
+        self.assertTrue(paused["paused"])
+        self.assertEqual(query(self.src,scope,env)["pendingExports"],1)
+        self.assertEqual([self.read(self.src),self.read(self.dst)],before)
+        receipt=self.arrival(capsule)
+        source=link.Endpoint(self.src,self.root/"a",tls.Trust([tls.certificate(self.root/"b")[3].read_text()]),
+                             capsule["body"]["offer"],ipaddress.IPv4Network("192.168.1.0/24"),REPO,confirmation=self.confirm)
+        source.state(ack=receipt)
+        self.assertEqual(summarize(self.src,scope,self.pins)["verifiedDeliveries"],1)
+        self.assertEqual(summarize(self.src,scope,self.pins)["pendingExports"],0)
+        # Without the historical peer pin the receipt is not confirmed.
+        self.assertEqual(query(self.src,scope,env)["unverifiedReceipts"],1)
+        self.assertEqual(query(self.src,scope,env)["pendingExports"],1)
+        self.assertEqual(query(self.src,{**scope,"worldEpoch":scope["worldEpoch"]+1},env),{"available":False})
+
+    def test_owner_leave_status_counts_committed_refund_not_pending(self):
+        from services.shared_leave_status import summarize
+        capsule=self.export(self.offer())
+        proof=v2.refuse_resident(self.dst,self.bk,self.pins,capsule,confirmation=self.confirm,now=1002)
+        v2.refund_resident(self.src,self.ak,self.pins,capsule,proof,REPO,confirmation=self.confirm,now=1003)
+        self.assertEqual(summarize(self.src,Worlds(self.src).context(),self.pins),
+            {"available":True,"pendingExports":0,"verifiedDeliveries":0,"refundedExports":1,"unverifiedReceipts":0})
