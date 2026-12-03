@@ -412,3 +412,13 @@ class SharedBirthFenceTests(unittest.TestCase):
             store=WorldStore(root)
             try: self.assertEqual(store.load(),self.snapshots[i])
             finally: store.close()
+
+
+    def test_orphan_native_gestation_candidate_blocks_start_and_ota(self):
+        from deployment.software_release import require_no_shared_reservation
+        with sqlite3.connect(self.mother/"world.sqlite3") as db:
+            db.execute("CREATE TABLE "+fence.NATIVE_GESTATION_TABLE+"(request TEXT)")
+        with self.assertRaisesRegex(ValueError,"birth reservation active"):
+            fence.require_startable(self.mother)
+        with self.assertRaisesRegex(ValueError,"birth reservation active"):
+            require_no_shared_reservation(self.mother/"world.sqlite3")

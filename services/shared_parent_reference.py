@@ -187,7 +187,7 @@ def materialize_native(master,request,key,pins,repo,godot_bin,*,confirm):
             if projection(current["data"],plan,"mother")!=m:
                 raise ValueError("shared native gestation stale mother")
             row=native_brood(candidate)
-            table="shared_native_gestation_candidate_v1"
+            table=fence.NATIVE_GESTATION_TABLE
             exists=store.db.execute("SELECT 1 FROM sqlite_master WHERE name=?",(table,)).fetchone()
             if exists:
                 rows=store.db.execute("SELECT request,payload,receipt FROM "+table+" LIMIT 2").fetchall()
@@ -196,7 +196,10 @@ def materialize_native(master,request,key,pins,repo,godot_bin,*,confirm):
                 if settlement.private_read(path/"birth-native-gestation.json")!=receipt:
                     raise ValueError("shared native gestation receipt mismatch")
                 value=cap.verify("birth-native-gestation-v1",receipt,plan["childOwner"],pins)
-                if value.get("snapshotDigest")!=hashlib.sha256(raw).hexdigest() or value.get("candidateDigest")!=cap.hash_value(candidate):
+                if (value.get("snapshotDigest")!=hashlib.sha256(raw).hexdigest() or value.get("candidateDigest")!=cap.hash_value(candidate)
+                        or value.get("request")!=request or value.get("childUUID")!=plan["childUUID"]
+                        or value.get("headDigest")!=hash_snapshot(current["data"]) or value.get("nativeCandidate") is not True
+                        or any(value.get(k) is not False for k in ("birthAllowed","resumeAllowed","ecologyWrites"))):
                     raise ValueError("shared native gestation digest")
                 return receipt
             with tempfile.TemporaryDirectory(prefix="neonocean-gestation-") as temporary:

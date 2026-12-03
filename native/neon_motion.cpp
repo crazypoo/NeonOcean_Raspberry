@@ -517,7 +517,7 @@ public:
         return true;
     }
     static bool hereditary_sources(const Dictionary &brood,const Dictionary &lineage){
-        if(!brood.has("geneticsVersion"))return true;
+        if(!brood.has("geneticsVersion"))return !brood.has("sharedGestation");
         double version=0,generation=0;
         if(!hereditary_integer(brood["geneticsVersion"],1,1,version)||!hereditary_integer(brood.get("generation",Variant()),1,1000000,generation))return false;
         Variant raw=brood.get("parents",Variant()),raw_spec=brood.get("spec",Variant());
@@ -531,7 +531,7 @@ public:
         if(shared){
             Variant r=brood["sharedGestation"];
             double count=0,rg=0;
-            if(r.get_type()!=Variant::DICTIONARY||parents.size()!=2||species!=String("humpback_whale")||brood.get("kind",Variant())!=String("live")||brood.get("carrier",Variant())!=parents[0]||!hereditary_integer(brood.get("count",Variant()),1,1,count))return false;
+            if(r.get_type()!=Variant::DICTIONARY||parents.size()!=2||Variant(parents[0]).get_type()!=Variant::STRING||Variant(parents[1]).get_type()!=Variant::STRING||species!=String("humpback_whale")||brood.get("kind",Variant())!=String("live")||brood.get("carrier",Variant())!=parents[0]||!hereditary_integer(brood.get("count",Variant()),1,1,count))return false;
             remote=r;
             if(remote.size()!=5||remote.get("father",Variant())!=parents[1]||lineage.has(parents[1])||!hereditary_integer(remote.get("generation",Variant()),0,generation-1,rg)||!hereditary_equal(remote.get("genome",Variant()),brood["genome_b"]))return false;
             for(auto key:{"childUUID","planDigest"})if(remote.get(key,Variant()).get_type()!=Variant::STRING)return false;
