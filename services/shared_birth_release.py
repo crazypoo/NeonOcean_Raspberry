@@ -198,3 +198,46 @@ def publish_committed(root,db,envelope):
 def recover_publication(root):
     # Compatibility entry point retained for existing callers.
     return release.recover_terminal_publication(root)
+
+
+def settle_and_release(master,request,key,pins,terminal,*,role,confirm,ack=None):
+    """Complete the local half of a stopped-world terminal birth exchange.
+
+    Father receives the signed maternal outcome, durably acknowledges it,
+    and may independently resume. Mother must receive that acknowledgement
+    before publishing her release. A retry after local publication uses the
+    retained signed permit, even if normal simulation has advanced.
+    This API does not discover peers or grant live distributed authority.
+    """
+    offline.require_confirmation(confirm)
+    if role not in ("mother","father") or (role=="mother" and ack is None) or (role=="father" and ack is not None):
+        raise ValueError("shared birth terminal exchange role")
+    public=keys.public_key(key).hex()
+
+    def check(body):
+        if (body.get("kind")!=KIND or body["plan"]["request"]!=request
+                or body["role"]!=role or body["localPublic"]!=public
+                or body["outcome"]!=terminal or (ack is not None and body["ack"]!=ack)):
+            raise ValueError("shared birth terminal exchange conflict")
+        return body
+
+    def existing(store,scope):
+        with store.db:
+            store.db.execute("BEGIN")
+            if release.present(store.root):
+                return check(release.guard(store.root,store.db))
+            envelope=release.unpublished_terminal(store.root,store.db)
+            return check(envelope["body"]) if envelope is not None else None
+
+    previous=fence.with_stopped_active(master,existing)
+    if previous is None:
+        if role=="father":
+            recorded=outcome.accept(master,request,key,pins,terminal,confirm=confirm)
+        else:
+            recorded=outcome.export(master,request,key,pins,confirm=confirm,ack=ack)
+        if not recorded["settled"] or recorded["outcome"]!=terminal or (ack is not None and recorded["ack"]!=ack):
+            raise ValueError("shared birth terminal exchange not settled")
+    body=check(issue(master,request,key,pins,confirm=confirm))
+    return {"role":role,"outcome":body["outcome"],"ack":body["ack"],
+            "head":body["head"],"digest":body["digest"],
+            "settled":True,"resumeAllowed":True,"ecologyWrites":False}
