@@ -182,7 +182,9 @@ class Endpoint:
                 event=v2.existing(store.db,self.id,"refusal")
                 if event["capsule"]["body"]["offer"]!=self.offered: raise ValueError("v2 refusal offer conflict")
                 if ack is not None: raise ValueError("v2 refusal cannot accept receipt")
-                return {"phase":"refused","capsule":None,"receipt":v2.verify_terminal_event(event)}
+                proof=v2.verify_terminal_event(event)
+                if worlds.context()!=scope or worlds.transitioning(): raise ValueError("v2 delivery world changed")
+                return {"phase":"refused","capsule":None,"receipt":proof}
             event=v2.existing(store.db,self.id,"export" if self.role=="source" else "import")
             if event is None:
                 if ack is not None: raise ValueError("v2 delivery missing export")
@@ -197,7 +199,9 @@ class Endpoint:
                     refund=v2.existing(store.db,v2.refund_id(capsule),"refund")
                     if refund is not None:
                         if ack is not None: raise ValueError("v2 refunded export cannot accept receipt")
-                        return {"phase":"refunded","capsule":None,"receipt":v2.verify_terminal_event(refund)}
+                        proof=v2.verify_terminal_event(refund)
+                        if worlds.context()!=scope or worlds.transitioning(): raise ValueError("v2 delivery world changed")
+                        return {"phase":"refunded","capsule":None,"receipt":proof}
                     name="v2-delivery-"+self.id+".json";path=v2.directory(root)/name
                     if ack is not None:
                         verify_receipt(ack,capsule,o,self.pins)
