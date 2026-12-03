@@ -222,11 +222,20 @@ class WorldStore:
             self.db.execute("PRAGMA user_version="+str(version))
     def close(self):
         self.db.close()
-    def save(self,data,now=None,archive_source=None,initial=False,recovery=None,expected_head=None):
+    def save(self,data,now=None,archive_source=None,initial=False,recovery=None,expected_head=None,_shared_replay=False):
         now=time.time() if now is None else now
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
-            released=shared_world_fence.engine_guard(self.root,self.db)
+            candidate=None
+            delta_audit=os.getenv("NEONOCEAN_BACKGROUND_DELTA_AUDIT")=="1"
+            if _shared_replay:
+                from .shared_independent_release import guard
+                released,candidate=guard(self.root,self.db,replay=True)
+                if candidate is None or data!=candidate["data"] or now!=candidate["now"] or expected_head!=candidate["previous"]:
+                    raise ValueError("shared release exact pending save required")
+                delta_audit=candidate["deltaAudit"]
+            else:
+                released=shared_world_fence.engine_guard(self.root,self.db)
             if released is not None:
                 if expected_head is None or initial or recovery is not None or archive_source is not None:
                     raise ValueError("shared independent release forbids branch restore")
@@ -274,15 +283,17 @@ class WorldStore:
                     archive_source=(self.db,previous["data"].get("archiveEpoch"),previous["snapshotId"])
             row=self.db.execute("SELECT value FROM metadata WHERE key='archive_epoch'").fetchone()
             epoch=uuid.uuid4().hex if archive_source is not None or not row else row[0]
+            if candidate is not None and not row and "archiveCandidates" in data:
+                epoch=candidate["data"]["archiveEpoch"]
             if "archiveCandidates" in data or archive_source is not None:
                 data["archiveEpoch"]=epoch
                 self.db.execute("INSERT OR REPLACE INTO metadata VALUES('archive_epoch',?)",(epoch,))
-            base=None if os.getenv("NEONOCEAN_BACKGROUND_DELTA_AUDIT")!="1" or initial or recovery is not None or archive_source is not None else self.db.execute("SELECT id,payload,digest FROM snapshots ORDER BY id DESC LIMIT 1").fetchone()
+            base=None if not delta_audit or initial or recovery is not None or archive_source is not None else self.db.execute("SELECT id,payload,digest FROM snapshots ORDER BY id DESC LIMIT 1").fetchone()
             raw=validate(data)
             digest=hashlib.sha256(raw).hexdigest()
             cur=self.db.execute("INSERT INTO snapshots(saved_at,payload,digest) VALUES(?,?,?)",(now,raw,digest))
             sid=cur.lastrowid
-            if os.getenv("NEONOCEAN_BACKGROUND_DELTA_AUDIT")=="1":
+            if delta_audit:
                 snapshot_delta.append(self.db,base,sid,raw,digest)
             if archive_source is not None and archive_source[0] is not self.db:
                 background_events.restore_history(self.db,archive_source[0],archive_source[2],sid)
@@ -317,7 +328,13 @@ class WorldStore:
                 self.db.execute("INSERT OR REPLACE INTO metadata VALUES('renderer_recovery',?)",(json.dumps({"from":recovery[1],"head":recovery[0],"promoted":sid},sort_keys=True),))
             if released is not None:
                 from .shared_independent_release import advance_checkpoint
-                advance_checkpoint(self.root,self.db,released,expected_head,sid,digest)
+                if candidate is not None:
+                    if sid!=candidate["head"] or digest!=candidate["digest"]:
+                        raise ValueError("shared release exact replay head mismatch")
+                    from .shared_independent_release import guard
+                    guard(self.root,self.db)
+                else:
+                    advance_checkpoint(self.root,self.db,released,expected_head,sid,digest,raw,now,delta_audit)
         return sid
     def archived_lineage(self,uid,data,snapshot_id):
         epoch=data.get("archiveEpoch")
