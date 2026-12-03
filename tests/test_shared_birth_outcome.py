@@ -61,3 +61,40 @@ class SharedBirthOutcomeTests(unittest.TestCase):
             data["world"]["creatures"].pop()
             data["life"]["broods"].append({"sharedGestation":{"childUUID":"child"}})
             with self.assertRaises(ValueError): release.require_continuation(data,body)
+
+
+    def test_batch_exports_only_terminal_checkpoint(self):
+        from unittest.mock import patch
+        args=("master","request","key",{},"repo","godot")
+        confirm=outcome.offline.CONFIRM
+        with patch.object(progress,"advance_batch") as advance, patch.object(outcome,"export") as publish:
+            for state in ("gestating","mature"):
+                receipt={"body":{"state":state}}
+                advance.return_value=receipt
+                result=outcome.advance_and_export(*args,max_steps=3,ticks=60,confirm=confirm)
+                advance.assert_called_with(*args,max_steps=3,ticks=60,confirm=confirm)
+                self.assertEqual(result["progress"],receipt)
+                self.assertIsNone(result["outcome"])
+                self.assertFalse(result["resumeAllowed"])
+                self.assertFalse(result["ecologyWrites"])
+                publish.assert_not_called()
+            for state in ("born","lost"):
+                receipt={"body":{"state":state}}
+                advance.return_value=receipt
+                terminal={"outcome":{"body":{"progress":receipt}},"ack":None,
+                          "settled":False,"resumeAllowed":False,"ecologyWrites":False}
+                publish.return_value=terminal
+                result=outcome.advance_and_export(*args,confirm=confirm)
+                self.assertEqual(result["state"],state)
+                self.assertEqual(result["outcome"],terminal["outcome"])
+                publish.assert_called_with(*args[:4],confirm=confirm)
+            publish.return_value={"outcome":{"body":{"progress":{"body":{"state":"born"}}}}}
+            with self.assertRaisesRegex(ValueError,"checkpoint changed"):
+                outcome.advance_and_export(*args,confirm=confirm)
+
+    def test_batch_rejects_unconfirmed_execution(self):
+        from unittest.mock import patch
+        with patch.object(progress,"advance_batch") as advance:
+            with self.assertRaises(ValueError):
+                outcome.advance_and_export("master","request","key",{},"repo","godot",confirm=None)
+            advance.assert_not_called()
