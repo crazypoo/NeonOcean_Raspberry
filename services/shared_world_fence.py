@@ -19,6 +19,8 @@ def require_unsealed(root):
     path=Path(root)/SEAL
     if path.exists() or path.is_symlink():
         raise ValueError("shared ownership seal active; offline recovery required")
+    from deployment.software_release import require_shared_external_clear
+    require_shared_external_clear(root)
 
 def read(db,schema="main"):
     if schema not in ("main","target"): raise ValueError("shared fence schema")
