@@ -60,6 +60,91 @@ def discover_offer(identity_root,trust,network,address,port):
         raise ValueError("v2 discovered offer scope or expiry")
     return offered
 
+def source_snapshot_reply(endpoint,sock,request):
+    """Dedicated owner-enabled aquarium snapshot publication; no device data."""
+    from .shared_contract import hex64
+    from .shared_transfer_plan import hash_snapshot
+    nonce=request.get("nonce")
+    if (not getattr(endpoint,"publish_source_snapshot",False) or not hex64(nonce)
+            or request!={"kind":"escrow_source_snapshot_v2","source":endpoint.owner,"target":endpoint.remote,"nonce":nonce}):
+        raise ValueError("v2 source snapshot request binding")
+    endpoint.require_policy()
+    activation=v2.target_activation(endpoint.master,endpoint.scope)
+    worlds=Worlds(endpoint.master)
+    root=worlds.world_root(endpoint.scope["worldId"])
+    store=WorldStore(root,readonly=True)
+    try:
+        store.db.execute("BEGIN")
+        enrollment=v2.owner_scope(store,endpoint.scope,endpoint.key)
+        snapshot=store.load()
+        proof=cap.signed("source_snapshot",{"version":2,"source":endpoint.owner,"target":endpoint.remote,
+            "nonce":nonce,"activation":activation,"sourceScope":enrollment["scope"],"head":snapshot["snapshotId"],
+            "savedAt":snapshot["savedAt"],"digest":hash_snapshot(snapshot["data"])},endpoint.key)
+    finally: store.close()
+    endpoint.require_policy()
+    if v2.target_activation(endpoint.master,endpoint.scope)!=activation:
+        raise ValueError("v2 source snapshot activation changed")
+    tls.send(sock,{"snapshot":snapshot,"proof":proof},OFFER_BUNDLE_LIMIT)
+
+class SnapshotEndpoint:
+    """Bootstrap source publishes its own latest validated aquarium snapshot."""
+    def __init__(self,master,identity_root,trust,network,policy_guard):
+        self.master=Path(master);self.network=network;self.trust=trust;self.policy_guard=policy_guard
+        self.server_ctx,local=tls.context(identity_root,trust,True)
+        self.key,self.owner,pub=local
+        if len(trust.pins)!=1 or self.owner in trust.pins: raise ValueError("v2 exact peer pin")
+        self.remote=next(iter(trust.pins))
+        self.pins={self.owner:pub,self.remote:bytes.fromhex(trust.pins[self.remote])}
+        self.scope=Worlds(self.master).context()
+        self.server_ctx.set_alpn_protocols([ALPN])
+        self.publish_source_snapshot=True
+
+    def require_policy(self):
+        if not self.policy_guard(): raise ValueError("v2 sharing paused")
+
+    def handle(self,sock):
+        self.require_policy()
+        owner,pub=self.trust.identify(sock.getpeercert(binary_form=True))
+        if owner!=self.remote or pub!=self.pins[self.remote] or sock.selected_alpn_protocol()!=ALPN:
+            raise ValueError("v2 snapshot TLS binding")
+        source_snapshot_reply(self,sock,tls.receive(sock,2048))
+
+def fetch_source_snapshot(identity_root,trust,network,address,port):
+    import secrets
+    import time
+    from .shared_transfer_plan import hash_snapshot
+    from .world_store import validate
+    ctx,local=tls.context(identity_root,trust,False)
+    key,owner,pub=local
+    if len(trust.pins)!=1 or owner in trust.pins: raise ValueError("v2 exact peer pin")
+    remote=next(iter(trust.pins))
+    pins={owner:pub,remote:bytes.fromhex(trust.pins[remote])}
+    ctx.set_alpn_protocols([ALPN])
+    address=peer.private_endpoint(address,network)
+    if type(port) is not int or not 1<=port<=65535: raise ValueError("v2 snapshot port")
+    nonce=secrets.token_hex(32)
+    with socket.create_connection((address,port),timeout=3) as raw:
+        with ctx.wrap_socket(raw,server_hostname=None) as sock:
+            identified,remote_pub=trust.identify(sock.getpeercert(binary_form=True))
+            if identified!=remote or remote_pub!=pins[remote] or sock.selected_alpn_protocol()!=ALPN:
+                raise ValueError("v2 snapshot TLS binding")
+            tls.send(sock,{"kind":"escrow_source_snapshot_v2","source":remote,"target":owner,"nonce":nonce},2048)
+            reply=tls.receive(sock,OFFER_BUNDLE_LIMIT)
+    if set(reply)!={"snapshot","proof"}: raise ValueError("v2 source snapshot envelope")
+    snapshot=reply["snapshot"]
+    body=cap.verify("source_snapshot",reply["proof"],remote,pins)
+    from .shared_contract import hex64
+    if (set(body)!={"version","source","target","nonce","activation","sourceScope","head","savedAt","digest"}
+            or type(body["version"]) is not int or body["version"]!=2 or body["source"]!=remote or body["target"]!=owner
+            or body["nonce"]!=nonce or not hex64(body["sourceScope"])
+            or body["head"]!=snapshot.get("snapshotId") or body["savedAt"]!=snapshot.get("savedAt")
+            or body["digest"]!=hash_snapshot(snapshot["data"])
+            or not 0<=time.time()-body["savedAt"]<=120):
+        raise ValueError("v2 source snapshot proof binding or expiry")
+    cap.validate_activation(body["activation"])
+    validate(snapshot["data"])
+    return snapshot
+
 class Endpoint:
     def __init__(self,master,identity_root,trust,offered,network,repo,*,confirmation):
         v2.confirm(confirmation)
@@ -67,6 +152,7 @@ class Endpoint:
         self.trust=trust;self.confirmation=confirmation
         self.policy_guard=lambda:True
         self.bundle_provider=None
+        self.publish_source_snapshot=False
         self.server_ctx,local=tls.context(identity_root,trust,True)
         self.client_ctx,other=tls.context(identity_root,trust,False)
         if local!=other: raise ValueError("v2 local TLS identity changed")
@@ -132,6 +218,10 @@ class Endpoint:
         self.require_policy()
         self.authenticate(sock)
         request=tls.receive(sock,2048)
+        if isinstance(request,dict) and request.get("kind")=="escrow_source_snapshot_v2":
+            if self.role!="source": raise ValueError("v2 snapshot publisher role")
+            source_snapshot_reply(self,sock,request)
+            return
         if request=={**self.request(),"kind":"escrow_delivered_v2"}:
             if self.role!="source": raise ValueError("v2 delivery acknowledgement role")
             state=self.state()
