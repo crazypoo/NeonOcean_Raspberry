@@ -45,16 +45,13 @@ def project(snapshot,repo,now=None):
     if type(stamp) not in (int,float) or not math.isfinite(stamp) or not 0<=now-stamp<=120:
         raise ValueError("shared stale snapshot")
     data=snapshot["data"];cfg=data["bootstrap"]["config"];life=data["life"]
-    gate=data["balance"].get("sixPoolGate",{})
-    # Do not label the diagnostic six-pool shadow as the authoritative ledger.
-    # The current committed schema exposes the parallel calibration mode.
-    if not isinstance(gate,dict) or gate.get("mode")!="parallel_calibration" or not isinstance(data["balance"].get("materialLedger"),dict):
-        raise ValueError("shared ledger model not established")
+    from .shared_ledger_gate import require_calibration
+    ledger=require_calibration(data["balance"])
     life_profile=whole(data["lifeProfileVersion"],1,65535)
     food_revision=whole(data["foodWebRevision"],1,65535)
     value=session.descriptor({"ocean":cfg["oceanId"],"biome":cfg["biomeId"],
         "engine":".".join(map(str,ENGINE))+"-l"+str(life_profile)+"-f"+str(food_revision),
-        "ledger":"five-parallel-six-calibration","resourceDigest":resource_digest(data,repo),
+        "ledger":ledger,"resourceDigest":resource_digest(data,repo),
         "mode":life["mode"],"clockRatio":whole(life["time_scale"],1,1000000000)})
     return sid,value
 
