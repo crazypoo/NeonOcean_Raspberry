@@ -63,6 +63,7 @@ def stage(master, source, target, value, key, pins, repo, *, confirm, now=None):
                                            (own["revision"],)).fetchone()
             if hashlib.sha256(raw).hexdigest() != digest or digest != own["headDigest"]:
                 raise ValueError("shared birth fence payload")
+            fence.require_no_apply(store.db)
             if fence.read(store.db) is not None:
                 raise ValueError("shared maintenance reservation active")
             local_mother = own == body["mother"]
@@ -109,6 +110,7 @@ def _evidence(store, scope, request, key, pins):
     if not hex64(request):
         raise ValueError("shared birth fenced request")
     owner = identity(keys.public_key(key))
+    fence.require_no_apply(store.db)
     if fence.read(store.db) is not None:
         raise ValueError("shared maintenance reservation active")
     seal = offline.seal_read(store.root)
