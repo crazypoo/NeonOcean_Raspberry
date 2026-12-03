@@ -804,3 +804,72 @@ class SharedOfflineApplyTests(unittest.TestCase):
             with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as probe:
                 probe.settimeout(.5)
                 self.assertNotEqual(probe.connect_ex(("127.0.0.1",port)),0)
+
+
+    def test_terminal_auto_discovery_retries_moved_peer_and_local_timeout_without_dns(self):
+        from unittest.mock import patch
+        from deployment.shared_terminal_lifecycle import TerminalLifecycle
+        from services import shared_terminal_link as link, shared_migration_authority as authority
+        self.stage()
+        a,b=self.terminal_endpoints()
+        expires=authority.deadline(self.source,self.value,self.ak,self.prepare,self.pins)
+        source=TerminalLifecycle({},Worlds(self.source))
+        target=TerminalLifecycle({},Worlds(self.target))
+        for lifecycle,endpoint,address in ((source,a,"192.168.1.2"),(target,b,"192.168.1.3")):
+            lifecycle.endpoint=endpoint
+            lifecycle.config={"peerAddress":"auto","peerPort":0,"address":address,"port":18544}
+        with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+            listener,close=self.terminal_listener(a)
+            old_port=listener.port
+            close()
+            with patch("deployment.shared_terminal_lifecycle.dns.browse",return_value=[]),patch.object(apply.time,"time",return_value=expires+1):
+                self.assertTrue(source.cycle()["released"])
+                self.assertFalse(target.cycle()["released"])
+            listener2,_=self.terminal_listener(a)
+            with patch("deployment.shared_terminal_lifecycle.dns.browse",side_effect=[
+                [{"address":"192.168.1.3","port":18544},{"address":"192.168.1.2","port":old_port}],
+                [{"address":"192.168.1.9","port":listener2.port}]]):
+                self.assertFalse(target.cycle()["released"])
+                result=target.cycle()
+                self.assertTrue(result["released"])
+                self.assertEqual(result["phase"],"abort_acknowledged")
+                self.assertEqual(target.cycle(),result)
+            self.assertEqual(self.read(self.source)["data"],self.snapshots[0]["data"])
+            self.assertEqual(self.read(self.target)["data"],self.snapshots[1]["data"])
+
+    def test_supervisor_terminal_restart_replays_pending_save_before_endpoint_read(self):
+        import socket
+        from unittest.mock import patch
+        from deployment.shared_terminal_lifecycle import TerminalLifecycle
+        from services import shared_independent_release as release, shared_terminal_link as link, shared_tls as tls
+        self.stage()
+        out=apply.abort(self.source,self.id,self.ak,self.pins,confirm=self.confirm)
+        permit=release.release(self.source,self.id,self.ak,self.pins,None,confirm=self.confirm)
+        store=WorldStore(self.source)
+        try:
+            candidate=store.load()["data"]
+            candidate["world"]["elapsed"]+=3
+            real=release.advance_checkpoint
+            def interrupted(*args):
+                real(*args)
+                raise OSError("after durable external publication")
+            with patch.object(release,"advance_checkpoint",side_effect=interrupted):
+                with self.assertRaises(OSError): store.save(candidate,now=1235,expected_head=permit["head"])
+        finally: store.close()
+        with self.assertRaises(ValueError): fence.require_startable(self.source,independent_release=True)
+        with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as temp:
+            temp.bind(("127.0.0.1",0));port=temp.getsockname()[1]
+        cfg={"version":1,"confirm":self.confirm,"worldId":"legacy","identityRoot":str(self.root/"identity-a"),
+             "intent":self.value,"peerCertificate":tls.certificate(self.root/"identity-b")[3].read_text(),
+             "network":"192.168.1.0/24","address":"192.168.1.2","port":port,"peerAddress":"auto","peerPort":0}
+        path=self.root/"terminal-restart.json"
+        path.write_bytes(tx.canonical(cfg));path.chmod(0o600)
+        with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"),patch("deployment.shared_terminal_lifecycle.dns.publish",return_value=None):
+            with TerminalLifecycle({"NEONOCEAN_SHARED_TERMINAL_CONFIG":str(path)},Worlds(self.source),startup_budget=2) as lifecycle:
+                self.assertTrue(lifecycle.endpoint.state()["released"])
+                actual=self.read(self.source)
+                self.assertEqual(actual["data"],candidate)
+                self.assertEqual(actual["savedAt"],1235)
+                self.assertGreater(actual["snapshotId"],permit["head"])
+                self.assertEqual(lifecycle.endpoint.state()["receipt"],out["receipt"])
+                self.assertIsNone(release.recover_pending(self.source))
