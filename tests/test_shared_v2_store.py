@@ -189,3 +189,21 @@ class SharedV2StoreTests(unittest.TestCase):
             store=WorldStore(root,readonly=True)
             try: self.assertEqual(len(v2.events(store.db)),2)
             finally: store.close()
+
+
+    def test_offer_timeout_never_blocks_target_or_reverses_committed_escrow(self):
+        offered=self.offer()
+        before=self.read(self.src)
+        with self.assertRaisesRegex(ValueError,"offer expired"):
+            v2.export(self.src,self.ak,self.pins,offered,self.before[1],REPO,confirmation=self.confirm,now=offered["body"]["expiresAt"])
+        self.assertEqual(self.read(self.src),before)
+        forged=deepcopy(self.before[1]);forged["savedAt"]=1001
+        with self.assertRaisesRegex(ValueError,"offered snapshot changed"):
+            v2.export(self.src,self.ak,self.pins,offered,forged,REPO,confirmation=self.confirm,now=1001)
+        c=self.export(offered)
+        self.save(self.dst,lambda d:d["world"].update(elapsed=300),1200)
+        self.assertEqual(v2.export(self.src,self.ak,self.pins,offered,self.before[1],REPO,confirmation=self.confirm,now=1201),c)
+        self.arrival(c,1201)
+        self.assertEqual(self.read(self.src)["data"]["world"]["creatures"],[])
+        self.assertEqual(self.read(self.dst)["data"]["world"]["creatures"][0]["uuid"],UID)
+        self.assertEqual(self.read(self.dst)["data"]["world"]["elapsed"],300)
