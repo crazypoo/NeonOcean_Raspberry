@@ -468,6 +468,10 @@ def main():
     a=p.parse_args()
     key,pins=frame.context(a.world,a.runtime,a.frame_config)
     fc=settlement.private_read(a.frame_config)
+    raw=settlement.private_read(a.delivery_config)
+    if isinstance(raw,dict) and ("residentConfig" in raw or "resourceConfig" in raw):
+        from deployment import shared_combined_delivery
+        return shared_combined_delivery.run(a,key,pins,fc)
     cfg,net=config(a.delivery_config)
     worlds=Worlds(a.master)
     if worlds.world_root(worlds.context()["worldId"]).resolve()!=a.world.resolve(): raise ValueError("v2 delivery active world")
