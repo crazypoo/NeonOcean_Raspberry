@@ -324,6 +324,16 @@ class SharedEngineRestoreTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     fence.require_startable(worlds[i],independent_release=True)
             self.assertEqual([read(i) for i in range(2)],terminals)
+            from services import shared_resource_release as resource
+            permits=[resource.issue(w,request,identities[i][0],pins,confirm=apply.CONFIRM)
+                     for i,w in enumerate(worlds)]
+            godot("resume")
+            for i,w in enumerate(worlds):
+                resumed=read(i)
+                self.assertGreater(resumed["snapshotId"],terminals[i]["snapshotId"])
+                require_inventory(resumed["data"])
+                self.assertEqual(fence.require_startable(w,independent_release=True),permits[i])
+                with self.assertRaises(ValueError): fence.require_startable(w)
 
 
     def test_actual_v2_resident_escrow_latest_target(self):

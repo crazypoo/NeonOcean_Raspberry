@@ -261,3 +261,34 @@ class MineralEscrowTests(unittest.TestCase):
         self.assertEqual(x["balance"]["resourceLedger"]["detritusExported"],7)
         self.assertEqual([r["amount"] for r in y["ecology"]["detritus"]],[3,4])
         for data in (x,y): require_inventory(data)
+
+
+    def test_settled_resource_independent_release_retains_rollback_barrier(self):
+        from services import shared_resource_release as resource, shared_independent_release as release
+        from copy import deepcopy
+        def issue(i):
+            return resource.issue(self.worlds[i],self.request,self.keys[i],self.pins,confirm=offline.CONFIRM)
+        self.stage(0);target=self.stage(1)
+        with self.assertRaises(ValueError): issue(0)
+        debit=self.apply(0,target["prepared"]);credit=self.apply(1,debit["receipt"])
+        with self.assertRaises(ValueError): issue(1)
+        ack=self.settle(0,credit["receipt"])
+        self.settle(1,ack["settlement"])
+        for i in range(2):
+            permit=issue(i)
+            self.assertEqual(permit,issue(i))
+            self.assertEqual(fence.require_startable(self.worlds[i],independent_release=True),permit)
+            with self.assertRaises(ValueError): fence.require_startable(self.worlds[i])
+            with self.assertRaises(ValueError): require_no_shared_reservation(self.worlds[i]/"world.sqlite3")
+            store=WorldStore(self.worlds[i])
+            try:
+                opening=store.load();data=deepcopy(opening["data"])
+                with self.assertRaises(ValueError): store.save(data)
+                sid=store.save(data,expected_head=opening["snapshotId"])
+                self.assertGreater(sid,opening["snapshotId"])
+                self.assertEqual(release.guard(store.root,store.db),permit)
+                with store.db:
+                    store.db.execute("DELETE FROM snapshots WHERE id=?",(sid,))
+                    store.db.execute("UPDATE metadata SET value=? WHERE key='last_snapshot'",(str(opening["snapshotId"]),))
+                with self.assertRaises(ValueError): release.guard(store.root,store.db)
+            finally: store.close()

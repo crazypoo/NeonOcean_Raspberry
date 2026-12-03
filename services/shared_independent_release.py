@@ -40,6 +40,10 @@ def verify_envelope(envelope,pub):
     return envelope["body"]
 
 def no_resurrection(data,body):
+    if body.get("kind")=="resource_independent_release":
+        from .shared_ledger_gate import require_inventory
+        require_inventory(data)
+        return
     if body["role"]=="source" and body["phase"]=="exported":
         uid=body["intent"]["subject"]
         if any(c["uuid"]==uid for c in data["world"]["creatures"]):
@@ -126,6 +130,9 @@ def guard(root,db,*,replay=False):
         keys.private_dir(path.parent)
         envelope=settlement.private_read(path)
         body=envelope["body"]
+        if body.get("kind")=="resource_independent_release":
+            from . import shared_resource_release as resource
+            return resource.guard(root,db,envelope,replay=replay)
         if set(body)!={"version","kind","intent","role","phase","head","digest","localPublic","peerPublic","localReceipt","peerReceipt","holdDigest"} or type(body["version"]) is not int or body["version"]!=1 or body["kind"] not in ("independent_release",IN_TRANSIT):
             raise ValueError("shared release fields")
         value=tx.intent(body["intent"])
@@ -206,7 +213,7 @@ def release(master,id,key,pins,peer_receipt,*,confirm,in_transit=False):
     def run(store,scope):
         if present(store.root):
             body=guard(store.root,store.db)
-            if body["intent"]["id"]!=id or body["localPublic"]!=keys.public_key(key).hex():
+            if body.get("kind")=="resource_independent_release" or body["intent"]["id"]!=id or body["localPublic"]!=keys.public_key(key).hex():
                 raise ValueError("shared release replay conflict")
             if body["kind"]==IN_TRANSIT:
                 if not in_transit and peer_receipt is not None:

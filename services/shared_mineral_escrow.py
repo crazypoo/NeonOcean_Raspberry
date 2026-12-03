@@ -1,5 +1,5 @@
 """One-shot, explicitly disposable mineral and water-column stock escrow.
-No live network or resume API.
+No live network API. Independent continuation requires a separate signed permit.
 
 Both owners independently recompute exact candidate snapshots under their
 engine locks. External quarantine and immutable decision survive a world-only
