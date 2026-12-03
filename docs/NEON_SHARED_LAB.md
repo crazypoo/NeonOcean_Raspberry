@@ -552,3 +552,27 @@ manager scheduling and renderer/remote lease expiry can delay visible
 separation. Do not use a manual policy change to settle an ecological
 transaction. No production default-on or irreversible cross-device write
 is introduced.
+
+
+## Batch 34 — independent migration outcome witness
+
+New disposable official migration stages require a private authority directory
+`shared-migration-authority-v1` beside the local device signing key and
+outside the world master. The key directory and this authority must be
+retained together when restoring or copying a world database. Each owner
+retains one signed immutable claim per subject and one immutable decision,
+written and directory-synced before SQLite effect/abort commit. A failed
+SQLite commit may therefore leave a decision to retry; it must not be
+interpreted as permission to choose the opposite outcome. Inspect exposes
+`retainedDecision` separately from the database phase. A staged database
+restored from an older backup can replay only the original outcome and
+matching peer proof. Existing pre-B34 staged data without this claim is
+not silently upgraded by apply/abort/settle. Keep it quarantined.
+
+This is a conservative disposable-world protocol, not a rollback-proof
+hardware authority: it cannot protect simultaneous rollback/loss of the
+key-side evidence and world files, a copied identity key in another
+authority directory, or a malicious owner. Claims are not reusable even
+after abort. No automatic claim cleanup, safe unseal, real engine resume,
+network apply endpoint, production ecology writes or return migration.
+Do not remove files to force an opposite decision or restart.
