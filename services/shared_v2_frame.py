@@ -54,8 +54,9 @@ def enqueue(runtime,request):
     finally: Path(temp).unlink(missing_ok=True)
 
 def context(root,runtime,config):
-    if os.environ.get("NEONOCEAN_SHARED_V2_FRAME")!="1" or os.environ.get("NEONOCEAN_MANAGED_RELEASE")=="1" or os.environ.get("NEONOCEAN_RELEASE_ROOT"):
-        raise ValueError("v2 frame disposable opt-in required")
+    from .shared_control import managed_runtime_allowed
+    if os.environ.get("NEONOCEAN_SHARED_V2_FRAME")!="1" or not managed_runtime_allowed(os.environ):
+        raise ValueError("v2 frame runtime admission required")
     if str(Path(os.environ["NEONOCEAN_RUNTIME_DIR"]).resolve())!=str(runtime.resolve()):
         raise ValueError("v2 frame runtime binding")
     keys.private_dir(runtime)
@@ -109,11 +110,28 @@ def control_master(root):
         raise ValueError("v2 frame control scope")
     return master
 
+def policy_allowed(config,env=os.environ):
+    from .shared_auto import read_policy
+    path=env.get("NEONOCEAN_SHARED_POLICY")
+    if not path: return not env.get("NEONOCEAN_RELEASE_ROOT")
+    try:
+        cfg=settlement.private_read(config)
+        policy,_,_=read_policy(Path(path))
+        return policy["enabled"] and cfg["peerCertificate"] in policy["certificates"]
+    except (ValueError,OSError,KeyError,TypeError,RecursionError):
+        return False
+
+def control_context(root):
+    from . import shared_control
+    from .worlds import Worlds
+    master=control_master(root)
+    return Worlds(master).context(),shared_control.read(master)
+
 def plan(root,runtime,config,base,repo,now=None):
     key,pins=context(root,runtime,config)
-    from . import shared_control
-    if not shared_control.allowed(control_master(root)):
-        raise ValueError("v2 sharing paused")
+    scope,control=control_context(root)
+    if control["paused"] or not policy_allowed(config):
+        raise ValueError("v2 sharing paused or policy denied")
     request=read_private(runtime/"v2-frame-request.json",REQUEST_LIMIT)
     stamp=time.time() if now is None else now
     store=WorldStore(root,readonly=True)
@@ -123,7 +141,7 @@ def plan(root,runtime,config,base,repo,now=None):
     finally: store.close()
     # The uncommitted signature remains in this private local candidate.
     # The TLS listener only reads committed journal rows.
-    value={"version":2,"base":base,"stamp":stamp,"requestDigest":cap.hash_value(request),"data":data,"event":event}
+    value={"version":2,"base":base,"stamp":stamp,"requestDigest":cap.hash_value(request),"data":data,"event":event,"scope":scope,"controlRevision":control["revision"]}
     raw=tx.canonical(value)
     if len(raw)>PLAN_LIMIT: raise ValueError("v2 frame plan budget")
     atomic_private(runtime/"v2-frame-plan.json",raw)
@@ -140,7 +158,7 @@ def commit(root,runtime,config,base,repo):
     key,pins=context(root,runtime,config)
     request=read_private(runtime/"v2-frame-request.json",REQUEST_LIMIT)
     value=read_private(runtime/"v2-frame-plan.json",PLAN_LIMIT)
-    if set(value)!={"version","base","stamp","requestDigest","data","event"} or type(value["version"]) is not int or value["version"]!=2 or value["base"]!=base or value["requestDigest"]!=cap.hash_value(request):
+    if set(value)!={"version","base","stamp","requestDigest","data","event","scope","controlRevision"} or type(value["version"]) is not int or value["version"]!=2 or value["base"]!=base or value["requestDigest"]!=cap.hash_value(request):
         raise ValueError("v2 frame plan binding")
     if type(value["stamp"]) not in (int,float) or not math.isfinite(value["stamp"]) or not 0<=time.time()-value["stamp"]<=30:
         return reject_before_commit(runtime,base,"v2 frame plan expired")
@@ -155,8 +173,13 @@ def commit(root,runtime,config,base,repo):
             from . import shared_control
             master=control_master(root)
             with shared_control.transaction_admission(master) as admitted:
-                if not admitted:
-                    return reject_before_commit(runtime,base,"sharing paused or control busy","precommit_paused")
+                if not admitted or not policy_allowed(config):
+                    return reject_before_commit(runtime,base,"sharing paused, policy denied or control busy","precommit_paused")
+                try: scope,control=control_context(root)
+                except (ValueError,OSError):
+                    return reject_before_commit(runtime,base,"world activation changed","precommit_paused")
+                if scope!=value["scope"] or control["revision"]!=value["controlRevision"]:
+                    return reject_before_commit(runtime,base,"stale activation or owner control revision","precommit_paused")
                 if event["kind"]=="export" and time.time()>=event["capsule"]["body"]["offer"]["body"]["expiresAt"]:
                     return reject_before_commit(runtime,base,"v2 frame offer expired before commit")
                 sid=store.save(data,expected_head=base,_v2_event=event)
