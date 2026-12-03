@@ -412,9 +412,11 @@ def require_life_continuity(db,current,data,log,event):
 def validate_save(db,data,event):
     log=events(db)
     current=json.loads(head(db)[1])
-    require_life_continuity(db,current,data,log,event)
     if event is None:
-        no_resurrection(data,log);return
+        # Preserve the original exported/refused resident rejection contract.
+        no_resurrection(data,log)
+    require_life_continuity(db,current,data,log,event)
+    if event is None: return
     if len(log)>=MAX_EVENTS or any(event["id"]==r[0] for r in log):
         raise ValueError("v2 subject or transaction already used")
     body=event["capsule"]["body"];offer=body["offer"]["body"]
