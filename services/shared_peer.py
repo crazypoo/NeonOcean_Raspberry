@@ -52,6 +52,7 @@ class Server:
         self.listener.bind((private_endpoint(address,network),port));self.listener.listen(w.MAX_PEERS)
         self.listener.settimeout(.5);self.port=self.listener.getsockname()[1]
         self.accept_window=time.monotonic();self.accept_count=0
+        self.source_counts={};self.pending_sources=set()
     def require_policy(self):
         if self.stop.is_set() or (self.policy_guard is not None and not self.policy_guard()):
             raise ValueError("shared trust policy changed")
@@ -67,7 +68,7 @@ class Server:
         # Called under the server lock; no database access on the TLS thread.
         if self.local_frame is None or time.monotonic()>=self.local_deadline: raise ValueError("shared local projection stale")
         return {**self.local_frame,"rows":self.local_frame["rows"][:agreed["maxVisitors"]]}
-    def worker(self,raw):
+    def worker(self,raw,source=None):
         peer=token=None;secured=None
         try:
             raw.settimeout(3)
@@ -96,6 +97,8 @@ class Server:
                 if self.stop.is_set(): return
                 self.require_policy()
                 token=self.sessions.admit(proof,self.descriptor,remote)
+                if source is not None:
+                    self.pending_sources.discard(source);source=None
             self.require_policy()
             tls.send(secured,{"kind":"ready","session":token,"lease":lease,"ecologyWrites":False},limit)
             projection_enabled=w.PROJECTION_CAP in proof["agreed"]["capabilities"]
@@ -129,6 +132,7 @@ class Server:
                 self.sockets.discard(raw)
                 if secured is not None: self.sockets.discard(secured)
                 self.workers.discard(threading.current_thread())
+                if source is not None: self.pending_sources.discard(source)
             if secured is not None: secured.close()
             raw.close();self.slots.release()
     def serve(self,advertise=False):
@@ -141,21 +145,29 @@ class Server:
                     if self.stop.is_set(): break
                     raise
                 now=time.monotonic()
-                if now-self.accept_window>=10: self.accept_window=now;self.accept_count=0
-                self.accept_count+=1
+                if now-self.accept_window>=10:
+                    self.accept_window=now;self.accept_count=0;self.source_counts.clear()
                 try: private_endpoint(addr[0],self.network)
                 except ValueError: raw.close();continue
-                if self.accept_count>16 or not self.slots.acquire(False):
-                    raw.close();continue
+                source=addr[0]
                 with self.lock:
                     if self.stop.is_set():
-                        raw.close();self.slots.release();break
+                        raw.close();break
+                    # Do not spend global handshake quota on rejected traffic.
+                    # A single unauthenticated LAN address can hold only one
+                    # pending handshake and start at most four per window.
+                    if (source in self.pending_sources or self.source_counts.get(source,0)>=4
+                            or self.accept_count>=16 or not self.slots.acquire(False)):
+                        raw.close();continue
+                    self.accept_count+=1
+                    self.source_counts[source]=self.source_counts.get(source,0)+1
+                    self.pending_sources.add(source)
                     self.sockets.add(raw)
-                    worker=threading.Thread(target=self.worker,args=(raw,),daemon=True)
+                    worker=threading.Thread(target=self.worker,args=(raw,source),daemon=True)
                     self.workers.add(worker)
                     try: worker.start()
                     except RuntimeError:
-                        self.workers.discard(worker);self.sockets.discard(raw)
+                        self.workers.discard(worker);self.sockets.discard(raw);self.pending_sources.discard(source)
                         raw.close();self.slots.release()
         finally:
             self.close()
