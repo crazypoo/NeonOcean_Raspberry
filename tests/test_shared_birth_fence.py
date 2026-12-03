@@ -422,3 +422,12 @@ class SharedBirthFenceTests(unittest.TestCase):
             fence.require_startable(self.mother)
         with self.assertRaisesRegex(ValueError,"birth reservation active"):
             require_no_shared_reservation(self.mother/"world.sqlite3")
+
+
+    def test_orphan_gestation_progress_blocks_start_and_ota(self):
+        from deployment.software_release import require_no_shared_reservation
+        with sqlite3.connect(self.mother/"world.sqlite3") as db:
+            db.execute("CREATE TABLE "+fence.GESTATION_PROGRESS_TABLE+"(request TEXT)")
+        with self.assertRaisesRegex(ValueError,"birth reservation active"): fence.require_startable(self.mother)
+        with self.assertRaisesRegex(ValueError,"birth reservation active"):
+            require_no_shared_reservation(self.mother/"world.sqlite3")

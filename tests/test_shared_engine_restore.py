@@ -92,6 +92,24 @@ class SharedEngineRestoreTests(unittest.TestCase):
             self.assertEqual(held[0]["remaining_biological"],duration)
             self.assertTrue(next(c for c in after["world"]["creatures"] if c["uuid"]==mother["uuid"])["brooding"])
             self.assertAlmostEqual(data["balance"]["sixPoolGate"]["current"],after["balance"]["sixPoolGate"]["current"],places=6)
+            # Continue the saved, genuinely immature brood through real
+            # simulation frames; no caller-supplied biological elapsed time.
+            from services.shared_gestation_progress import validate_step
+            plan={"childUUID":child,"mother":{"uuid":mother["uuid"]},"father":{"uuid":father}}
+            env["NEONOCEAN_SHARED_GESTATION_BIRTH"]="1"
+            (root/"input.json").write_text(json.dumps({"data":after,"childUUID":child,"ticks":90},allow_nan=False))
+            run("res://core/shared_gestation_advance.gd")
+            advanced=json.loads((root/"result.json").read_text())
+            state,remaining=validate_step(after,advanced,plan,90)
+            self.assertEqual(state,"gestating")
+            self.assertLess(remaining,duration)
+            self.assertNotIn(child,advanced["life"]["lineage"])
+            (root/"input.json").write_text(json.dumps({"data":advanced,"childUUID":child,"ticks":90},allow_nan=False))
+            run("res://core/shared_gestation_advance.gd")
+            resumed=json.loads((root/"result.json").read_text())
+            state,next_remaining=validate_step(advanced,resumed,plan,90)
+            self.assertEqual(state,"gestating")
+            self.assertLess(next_remaining,remaining)
             # The detached fixture represents an already mature conception.
             # The delivery worker itself never shortens a biological countdown.
             env["NEONOCEAN_SHARED_GESTATION_BIRTH"]="1"

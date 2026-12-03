@@ -322,7 +322,7 @@ def require_no_shared_reservation(path):
     require_shared_external_clear(path.parent)
     if not path.exists(): return
     with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=2)) as db:
-        require(not db.execute("SELECT 1 FROM sqlite_master WHERE name IN ('shared_birth_fenced_v1','shared_birth_fenced_peer_v1','shared_gestation_commit_v1','shared_native_gestation_candidate_v1')").fetchone(),
+        require(not db.execute("SELECT 1 FROM sqlite_master WHERE name IN ('shared_birth_fenced_v1','shared_birth_fenced_peer_v1','shared_gestation_commit_v1','shared_native_gestation_candidate_v1','shared_gestation_progress_v1')").fetchone(),
                 "shared birth reservation active; offline recovery required")
         require(not db.execute("SELECT 1 FROM sqlite_master WHERE name='shared_resident_escrow_v2'").fetchone(),
                 "shared v2 enrollment active; coordinated recovery required")

@@ -1,0 +1,190 @@
+"""Bounded, recoverable native continuation of a sealed maternal candidate.
+
+The activity snapshot is NOT installed into WorldStore. Actual engine frames
+advance its biological clock, and mature delivery uses the native atomic birth.
+An external signed checkpoint is published before the local SQLite commit.
+"""
+import hashlib
+import json
+import math
+import os
+import stat
+import subprocess
+import tempfile
+from pathlib import Path
+from . import shared_parent_reference as parent, shared_world_fence as fence
+from . import shared_offline_apply as offline, shared_v2_capsule as cap
+from . import shared_settlement as settlement, shared_independent_release as release
+from . import evolution_contract as genetics
+from .shared_ledger_gate import require_inventory
+from .shared_transaction import canonical
+from .world_store import MAX_BYTES
+
+TABLE=fence.GESTATION_PROGRESS_TABLE
+DOMAIN="birth-native-progress-v1"
+
+
+def digest(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def held(data,child):
+    rows=[b for b in data["life"]["broods"] if b.get("sharedGestation",{}).get("childUUID")==child]
+    if len(rows)>1: raise ValueError("shared gestation duplicate reservation")
+    return rows[0] if rows else None
+
+
+def validate_step(before,after,plan,ticks):
+    if type(ticks) is not int or not 30<=ticks<=300:
+        raise ValueError("shared gestation tick budget")
+    require_inventory(before);require_inventory(after)
+    child=plan["childUUID"];mother=plan["mother"]["uuid"];father=plan["father"]["uuid"]
+    a=held(before,child);b=held(after,child)
+    if a is None or child in before["life"]["lineage"] or a["parents"]!=[mother,father]:
+        raise ValueError("shared gestation opening reservation")
+    if any(r["uuid"]==father for r in after["world"]["creatures"]) or father in after["life"]["lineage"]:
+        raise ValueError("shared gestation paternal ownership")
+    if not math.isclose(after["world"]["elapsed"]-before["world"]["elapsed"],ticks/30,rel_tol=0,abs_tol=1e-6):
+        raise ValueError("shared gestation elapsed clock")
+    life=after["life"];previous=before["life"]
+    delta=life["clock"]+life["accumulator"]-previous["clock"]-previous["accumulator"]
+    if not math.isclose(delta,ticks/30,rel_tol=0,abs_tol=1e-6) or life["mode"]!="natural" or life["time_scale"]!=previous["time_scale"]:
+        raise ValueError("shared gestation biological clock")
+    remain=a["remaining_biological"]
+    maximum=(ticks/30+1)*min(previous["time_scale"],30)
+    if b is not None:
+        r=b["remaining_biological"]
+        if (child in life["lineage"] or b["parents"]!=a["parents"] or b["count"]!=1
+                or b["generation"]!=a["generation"] or b["spec"]!=a["spec"]
+                or not 0<=r<=remain or remain-r>maximum+1e-6
+                or (remain>0 and r>=remain)
+                or not any(c["uuid"]==mother and c["brooding"] for c in after["world"]["creatures"])):
+            raise ValueError("shared gestation progress reservation")
+        for k in ("genome_a","genome_b"):
+            if genetics.exact_genome(a,k)!=genetics.exact_genome(b,k): raise ValueError("shared gestation genetic change")
+        ar=a["sharedGestation"];br=b["sharedGestation"]
+        if any(ar[k]!=br[k] for k in ("father","generation","childUUID","planDigest")) or genetics.exact_genome(ar,"genome")!=genetics.exact_genome(br,"genome"):
+            raise ValueError("shared gestation paternal change")
+        return ("mature" if r==0 else "gestating"),r
+    row=life["lineage"].get(child)
+    calves=[c for c in after["world"]["creatures"] if c["uuid"]==child]
+    if row is not None:
+        if (remain>maximum+1e-6 or len(calves)!=1 or row["parents"]!=[mother,father]
+                or row["generation"]!=a["generation"] or calves[0]["parents"]!=row["parents"]
+                or child not in life["lineage"][mother]["children"]):
+            raise ValueError("shared gestation terminal birth")
+        return "born",0
+    # A lost carrier cannot silently erase a reservation. Preserve only
+    # an actual engine death and brood-loss event, not an inferred outcome.
+    carrier=life["lineage"].get(mother,{})
+    events=life.get("events",[])
+    if (carrier.get("death_at") is None or any(c["uuid"]==mother for c in after["world"]["creatures"])
+            or not any(e.get("type")=="creature.life.brood_loss" and e.get("parents")==[mother,father] for e in events)):
+        raise ValueError("shared gestation unexplained loss")
+    return "lost",None
+
+
+def run_engine(data,child,ticks,repo,godot_bin):
+    with tempfile.TemporaryDirectory(prefix="neonocean-gestation-progress-") as tmp:
+        root=Path(tmp)
+        (root/"input.json").write_bytes(canonical({"data":data,"childUUID":child,"ticks":ticks}))
+        env={**os.environ,"NEONOCEAN_NATIVE":"1","NEONOCEAN_REQUIRE_NATIVE":"1",
+             "NEONOCEAN_SHARED_GESTATION_DIR":tmp,"NEONOCEAN_SHARED_GESTATION_BIRTH":"1"}
+        proc=subprocess.run([str(godot_bin),"--headless","--path",str(Path(repo)/"godot"),
+            "--script","res://core/shared_gestation_advance.gd"],env=env,
+            stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=120)
+        if proc.returncode or "SCRIPT ERROR" in proc.stdout or "ERROR:" in proc.stdout:
+            raise ValueError("shared gestation engine progress rejected: "+proc.stdout[-2000:])
+        raw=(root/"result.json").read_bytes()
+        if len(raw)>MAX_BYTES: raise ValueError("shared gestation payload budget")
+        return json.loads(raw)
+
+
+def read_external(path,plan,pins):
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(fd,"rb") as stream:
+        st=os.fstat(stream.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077 or st.st_nlink!=1 or st.st_size>MAX_BYTES+8192:
+            raise ValueError("shared gestation checkpoint file")
+        raw=stream.read(MAX_BYTES+8193)
+    record=json.loads(raw)
+    if len(raw)>MAX_BYTES+8192 or canonical(record)!=raw or set(record)!={"data","receipt"}:
+        raise ValueError("shared gestation checkpoint schema")
+    verify_record(record["data"],record["receipt"],plan,pins)
+    return record
+
+
+def verify_record(data,receipt,plan,pins):
+    body=cap.verify(DOMAIN,receipt,plan["childOwner"],pins)
+    if (set(body)!={"version","request","planDigest","childUUID","sequence","previousDigest","snapshotDigest","ticks","state","remaining"}
+            or body["version"]!=1 or body["request"]!=plan["request"] or body["planDigest"]!=cap.hash_value(plan)
+            or body["childUUID"]!=plan["childUUID"] or type(body["sequence"]) is not int or body["sequence"]<1
+            or type(body["ticks"]) is not int or not 30<=body["ticks"]<=300
+            or body["state"] not in ("gestating","mature","born","lost")
+            or body["snapshotDigest"]!=digest(canonical(data))):
+        raise ValueError("shared gestation progress receipt")
+    require_inventory(data)
+    return body
+
+
+def advance(master,request,key,pins,repo,godot_bin,*,expected_sequence,ticks,confirm):
+    offline.require_confirmation(confirm)
+    if type(expected_sequence) is not int or expected_sequence<0 or type(ticks) is not int or not 30<=ticks<=300:
+        raise ValueError("shared gestation progress request")
+    def operation(store,scope):
+        with store.db:
+            store.db.execute("BEGIN IMMEDIATE")
+            plan,role,path,_=parent.committed(store,scope,request,key,pins)
+            if role!="mother": raise ValueError("shared gestation progress owner")
+            root=store.db.execute("SELECT request,payload,receipt FROM "+fence.NATIVE_GESTATION_TABLE+" LIMIT 2").fetchall()
+            if len(root)!=1 or root[0][0]!=request:
+                raise ValueError("shared gestation missing native candidate")
+            raw=root[0][1];initial=json.loads(root[0][2])
+            proof=cap.verify("birth-native-gestation-v1",initial,plan["childOwner"],pins)
+            candidate=settlement.private_read(path/"birth-maternal-candidate.json")
+            if (settlement.private_read(path/"birth-native-gestation.json")!=initial or proof["request"]!=request
+                    or proof["childUUID"]!=plan["childUUID"] or proof["candidateDigest"]!=cap.hash_value(candidate)
+                    or proof["headDigest"]!=cap.hash_value(store.load()["data"]) or proof["snapshotDigest"]!=digest(raw)):
+                raise ValueError("shared gestation initial anchor")
+            data=json.loads(raw);require_inventory(data)
+            sequence=0;last=None
+            exists=store.db.execute("SELECT 1 FROM sqlite_master WHERE name=?",(TABLE,)).fetchone()
+            if exists:
+                rows=store.db.execute("SELECT request,payload,receipt FROM "+TABLE+" LIMIT 2").fetchall()
+                if len(rows)!=1 or rows[0][0]!=request: raise ValueError("shared gestation progress record")
+                data=json.loads(rows[0][1]);last=json.loads(rows[0][2])
+                body=verify_record(data,last,plan,pins);sequence=body["sequence"]
+            checkpoint=path/"birth-gestation-progress.json"
+            if checkpoint.exists() or checkpoint.is_symlink():
+                ext=read_external(checkpoint,plan,pins);eb=ext["receipt"]["body"]
+                if eb["sequence"]==sequence+1:
+                    # Recover the exact externally committed candidate after
+                    # SQLite rollback; do not tick or debit again.
+                    if eb["previousDigest"]!=digest(canonical(data)) or validate_step(data,ext["data"],plan,eb["ticks"])!=(eb["state"],eb["remaining"]):
+                        raise ValueError("shared gestation pending transition")
+                    data,last,sequence=ext["data"],ext["receipt"],eb["sequence"]
+                elif eb["sequence"]!=sequence or ext["receipt"]!=last or ext["data"]!=data:
+                    raise ValueError("shared gestation checkpoint rollback")
+            elif sequence:
+                raise ValueError("shared gestation checkpoint missing")
+            def save(data,receipt):
+                store.db.execute("CREATE TABLE IF NOT EXISTS "+TABLE+"(request TEXT PRIMARY KEY,payload BLOB NOT NULL,receipt BLOB NOT NULL)")
+                store.db.execute("INSERT OR REPLACE INTO "+TABLE+" VALUES(?,?,?)",(request,canonical(data),canonical(receipt)))
+            if last is not None and sequence==expected_sequence+1 and last["body"]["ticks"]==ticks:
+                save(data,last);return last
+            if sequence!=expected_sequence or (last is not None and last["body"]["state"] in ("born","lost")):
+                raise ValueError("shared gestation sequence or terminal")
+            after=run_engine(data,plan["childUUID"],ticks,repo,godot_bin)
+            state,remaining=validate_step(data,after,plan,ticks)
+            payload=canonical(after)
+            value={"version":1,"request":request,"planDigest":cap.hash_value(plan),"childUUID":plan["childUUID"],
+                   "sequence":sequence+1,"previousDigest":digest(canonical(data)),"snapshotDigest":digest(payload),
+                   "ticks":ticks,"state":state,"remaining":remaining}
+            receipt=cap.signed(DOMAIN,value,key)
+            verify_record(after,receipt,plan,pins)
+            encoded=canonical({"data":after,"receipt":receipt})
+            if len(encoded)>MAX_BYTES+8192: raise ValueError("shared gestation checkpoint budget")
+            release.atomic_private(checkpoint,encoded)
+            save(after,receipt)
+            return receipt
+    return fence.with_stopped_active(master,operation)
