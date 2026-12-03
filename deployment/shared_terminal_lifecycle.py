@@ -45,6 +45,7 @@ class TerminalLifecycle:
         self.listener=None
         self.listener_thread=None
         self.failure=None
+        self.background_stop=threading.Event();self.background_worker=None
 
     def __enter__(self):
         if self.path is None: return self
@@ -59,6 +60,9 @@ class TerminalLifecycle:
                 confirm=self.config["confirm"])
             self.worker=threading.Thread(target=self.run,daemon=True)
             self.worker.start()
+            if self.env.get("NEONOCEAN_SHARED_PENDING_BACKGROUND")=="1":
+                self.background_worker=threading.Thread(target=self.background_wait,daemon=True)
+                self.background_worker.start()
             end=time.monotonic()+self.startup_budget
             # No master/engine lock held here. The maintenance worker can
             # complete the exact staged transaction before engine activation.
@@ -68,6 +72,7 @@ class TerminalLifecycle:
                     raise ValueError("terminal lifecycle world changed")
                 try:
                     fence.require_activation_ready(self.worlds.world_root(self.world_id))
+                    self.stop_background()
                     return self
                 except (OSError,ValueError,sqlite3.Error):
                     if time.monotonic()>=end: raise ValueError("terminal lifecycle startup pending")
@@ -114,8 +119,32 @@ class TerminalLifecycle:
         finally:
             self.close_listener()
 
+    def background_wait(self):
+        import subprocess
+        from .shared_pending_background import run_chunk
+        while not self.background_stop.is_set():
+            try:
+                fence.require_activation_ready(self.worlds.world_root(self.world_id))
+                return
+            except (OSError,ValueError,sqlite3.Error): pass
+            try: run_chunk(self.worlds,self.world_id,self.env)
+            except (OSError,ValueError,sqlite3.Error,subprocess.SubprocessError):
+                # A failed background context never blocks the terminal worker
+                # or authorizes an affected world to resume.
+                return
+            self.background_stop.wait(2)
+
+    def stop_background(self):
+        self.background_stop.set()
+        if self.background_worker is not None:
+            self.background_worker.join(60)
+            if self.background_worker.is_alive():
+                raise ValueError("pending background ownership not retired")
+            self.background_worker=None
+
     def close(self):
         self.stop_event.set()
+        self.stop_background()
         if self.worker is not None: self.worker.join(20)
 
     def __exit__(self,*exc):
