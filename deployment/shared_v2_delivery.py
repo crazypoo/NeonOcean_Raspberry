@@ -1,7 +1,8 @@
 """One explicitly provisioned V2 offer, automatic TLS delivery to idle frame.
 
 Supervisor-owned subprocess. No phone IPC or write-enabled peer protocol.
-No discovery of new offers, auto export, or production default.
+Optional local provisioned target snapshot enables automatic export of one signed offer.
+No discovery of new offers or automatic trust enrollment.
 """
 import argparse
 import ipaddress
@@ -18,14 +19,37 @@ from services import shared_control
 
 def config(path):
     cfg=settlement.private_read(path)
-    if not isinstance(cfg,dict) or set(cfg)!={"version","offer","network","address","port","peerAddress","peerPort"} or type(cfg["version"]) is not int or cfg["version"]!=2:
+    required={"version","offer","network","address","port","peerAddress","peerPort"}
+    if not isinstance(cfg,dict) or set(cfg) not in (required,required|{"targetSnapshotPath"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
         raise ValueError("v2 delivery config")
     net=ipaddress.IPv4Network(cfg["network"],strict=True)
     for k in ("address","peerAddress"): link.peer.private_endpoint(cfg[k],net)
     for k in ("port","peerPort"):
         if type(cfg[k]) is not int or not 1<=cfg[k]<=65535: raise ValueError("v2 delivery port")
     if (cfg["address"],cfg["port"])==(cfg["peerAddress"],cfg["peerPort"]): raise ValueError("v2 self endpoint")
+    if "targetSnapshotPath" in cfg and (not isinstance(cfg["targetSnapshotPath"],str) or not Path(cfg["targetSnapshotPath"]).is_absolute()):
+        raise ValueError("v2 local target snapshot path")
     return cfg,net
+
+def queue_provisioned_export(endpoint,cfg,runtime,control):
+    """Only owner-provided private snapshots, never fetched through guest TLS.
+    A matching signed offer and fresh lease authorize a single mailbox request;
+    the engine repeats all eligibility and authority checks before committing.
+    """
+    from services import shared_v2_capsule as cap, shared_transfer_plan as plan
+    path=cfg.get("targetSnapshotPath")
+    if not path or endpoint.role!="source" or control["paused"] or not endpoint.policy_guard():
+        return False
+    offer=endpoint.offer
+    if time.time()>=offer["expiresAt"] or not frame.export_lease_valid(runtime,cfg["offer"],endpoint.scope,control["revision"]):
+        return False
+    snapshot=frame.read_private(Path(path),frame.REQUEST_LIMIT)
+    if (snapshot["snapshotId"]!=offer["head"] or snapshot["savedAt"]!=offer["headSavedAt"]
+            or plan.hash_snapshot(snapshot["data"])!=offer["headDigest"]):
+        raise ValueError("v2 provisioned target snapshot mismatch")
+    if not endpoint.policy_guard() or Worlds(endpoint.master).context()!=endpoint.scope:
+        return False
+    return frame.enqueue(runtime,{"kind":"export","offer":cfg["offer"],"targetSnapshot":snapshot})
 
 def main():
     p=argparse.ArgumentParser()
@@ -70,6 +94,7 @@ def main():
                     if not e.policy_guard() or worlds.context()!=e.scope or shared_control.read(a.master)!=control:
                         raise ValueError("v2 lease scope changed")
                     frame.publish_export_lease(a.runtime,cfg["offer"],e.scope,control["revision"])
+                    queue_provisioned_export(e,cfg,a.runtime,control)
                 else:
                     lease.unlink(missing_ok=True)
                     e.tick(cfg["peerAddress"],cfg["peerPort"],frame_runtime=a.runtime)
