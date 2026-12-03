@@ -61,13 +61,32 @@ func restore_pair(root:String) -> bool:
 			return false
 	return true
 
+func resume_pair(root:String) -> bool:
+	var Persistence=preload("res://core/persistence.gd")
+	for name in ["source","target"]:
+		var sim=Sim.new()
+		if not sim.setup(950,false):
+			return false
+		var scenes=Scenes.new()
+		scenes.start(sim)
+		var persistence=Persistence.new()
+		if not persistence.start(sim,scenes,root.path_join(name),false,false,true):
+			push_error("shared independent resume rejected "+name)
+			return false
+		for i in range(10):
+			sim.tick()
+		if not persistence.save():
+			push_error("shared independent resumed save rejected "+name)
+			return false
+	return true
+
 func _initialize() -> void:
 	var root:=OS.get_environment("NEONOCEAN_SHARED_RESTORE_DIR")
 	var phase:=OS.get_environment("NEONOCEAN_SHARED_RESTORE_PHASE")
-	if root.is_empty() or not DirAccess.dir_exists_absolute(root) or phase not in ["generate","restore"]:
+	if root.is_empty() or not DirAccess.dir_exists_absolute(root) or phase not in ["generate","restore","resume"]:
 		push_error("shared disposable fixture parameters")
 		quit(1)
 		return
-	var ok:bool=generate(root) if phase=="generate" else restore_pair(root)
+	var ok:bool=generate(root) if phase=="generate" else (restore_pair(root) if phase=="restore" else resume_pair(root))
 	print("SHARED actual engine migration "+phase+": "+("PASS" if ok else "FAIL"))
 	quit(0 if ok else 1)
