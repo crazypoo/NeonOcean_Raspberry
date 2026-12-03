@@ -97,7 +97,7 @@ class Endpoint:
         payload=state["capsule"] if self.role=="source" else state["receipt"]
         self.require_policy()
         if Worlds(self.master).context()!=self.scope: raise ValueError("v2 delivery world activation changed")
-        tls.send(sock,{**self.request(),"kind":"escrow_result_v2","payload":payload},LIMIT"
+        tls.send(sock,{**self.request(),"kind":"escrow_result_v2","payload":payload},LIMIT)
 
     def pull(self,address,port):
         self.require_policy()
