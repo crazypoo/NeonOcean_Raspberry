@@ -287,12 +287,39 @@ def restore_trial_configs(root,paths,records):
         finally:
             Path(tmp).unlink(missing_ok=True)
 
+def shared_external_fence(root):
+    """Stable path outside the world master, including instance worlds.
+
+    Presence is a quarantine barrier, not a restart credential. Keep this
+    derivation identical for stable launcher and application world guards.
+    """
+    root=Path(root).resolve()
+    master=root
+    if (root.name=="world" and root.parent.parent.name=="instances"
+            and re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",root.parent.name)):
+        master=root.parent.parent.parent
+    digest=hashlib.sha256(os.fsencode(str(root))).hexdigest()
+    return master.parent/(".neonocean-shared-quarantine-"+digest)/"hold.json"
+
+def require_shared_external_clear(root):
+    path=shared_external_fence(root)
+    # Invalid directory, symlink, or unreadable path must fail closed.
+    try:
+        st=path.parent.lstat()
+    except FileNotFoundError:
+        return
+    require(stat.S_ISDIR(st.st_mode) and st.st_uid==os.getuid() and not st.st_mode&0o077,
+            "shared migration evidence active; invalid external quarantine")
+    # Even a directory created before hold publication is a barrier.
+    raise ValueError("shared migration evidence active; retained external quarantine")
+
 def require_no_shared_reservation(path):
     """Stable launcher is standalone; recognize fence presence without
     importing replaceable application code. Unknown/corrupt markers block."""
     path=Path(path)
     seal=path.parent/"shared-ownership-seal-v1.json"
     require(not (seal.exists() or seal.is_symlink()),"shared ownership seal active; offline recovery required")
+    require_shared_external_clear(path.parent)
     if not path.exists(): return
     with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=2)) as db:
         require(not db.execute("SELECT 1 FROM sqlite_master WHERE name IN ('shared_birth_fenced_v1','shared_birth_fenced_peer_v1')").fetchone(),
