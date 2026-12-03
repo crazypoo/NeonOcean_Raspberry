@@ -40,6 +40,30 @@ def allowed(master):
     try: return not read(master)["paused"]
     except (OSError,ValueError,TypeError,RecursionError): return False
 
+from contextlib import contextmanager
+
+@contextmanager
+def transaction_admission(master):
+    """Serialize a bounded local commit against an owner pause.
+
+    Busy/corrupt control state fails closed before any world mutation.
+    The lock is never held during a network operation or candidate planning.
+    """
+    fd=None
+    admitted=False
+    try:
+        fd=os.open(Path(master)/".shared-control.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW|os.O_NONBLOCK,0o600)
+        st=os.fstat(fd)
+        if stat.S_ISREG(st.st_mode) and st.st_uid==os.getuid() and not st.st_mode&0o077 and st.st_nlink==1:
+            fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            admitted=allowed(master)
+    except OSError:
+        pass
+    try:
+        yield admitted
+    finally:
+        if fd is not None: os.close(fd)
+
 def command(master,cmd,scope,owner,env):
     if not isinstance(owner,str) or not owner or not configured(env):
         raise ValueError("shared owner control unavailable")
