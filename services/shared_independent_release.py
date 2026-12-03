@@ -172,16 +172,17 @@ def guard(root,db,*,replay=False):
         head=db.execute("SELECT id,payload,digest FROM snapshots ORDER BY id DESC LIMIT 1").fetchone()
         if not head or head[0]<body["head"] or hashlib.sha256(head[1]).hexdigest()!=head[2] or db.execute("SELECT value FROM metadata WHERE key='last_snapshot'").fetchone()!=(str(head[0]),):
             raise ValueError("shared release current head mismatch")
+        data=json.loads(head[1])
+        if validate(data)!=head[1]: raise ValueError("shared release current payload")
+        no_resurrection(data,body)
         checkpoint=settlement.private_read(checkpoint_path(root))
         if not checkpoint_matches(checkpoint,envelope,head[0],head[2]):
             if not replay: raise ValueError("shared release latest external head mismatch")
             candidate=read_pending(root,checkpoint,envelope,head)
+            if not checkpoint_matches(checkpoint,envelope,candidate["head"],candidate["digest"]):
+                raise ValueError("shared release pending checkpoint mismatch")
             return body,candidate
-        if replay: return body,None
-        data=json.loads(head[1])
-        if validate(data)!=head[1]: raise ValueError("shared release current payload")
-        no_resurrection(data,body)
-        return body
+        return (body,None) if replay else body
     except (KeyError,TypeError,AttributeError,OSError) as exc:
         raise ValueError("shared release evidence missing or invalid") from exc
 
