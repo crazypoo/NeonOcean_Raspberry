@@ -440,6 +440,32 @@ class SharedEngineRestoreTests(unittest.TestCase):
                         self.assertGreater(final[i]["elapsed"],replay[i]["elapsed"])
                         self.assertEqual(set(final[i]["ids"]),set(replay[i]["ids"]))
                     self.assertFalse(set(final[0]["ids"])&set(final[1]["ids"]))
+                    # A fresh signed return offer references the original
+                    # committed escrow. Reverse roles on the same two running
+                    # engines; no restoration of a stale original snapshot.
+                    return_open=read(0)
+                    returned_offer=v2.return_offer(paths[0],ak,b,uid,"8"*64,REPO,confirmation=v2.CONFIRM)
+                    returning_source=link.Endpoint(paths[1],identity[1],tls.Trust([certificates[0]]),returned_offer,net,REPO,confirmation=v2.CONFIRM)
+                    returning_target=link.Endpoint(paths[0],identity[0],tls.Trust([certificates[1]]),returned_offer,net,REPO,confirmation=v2.CONFIRM)
+                    self.assertTrue(frame.enqueue(runtimes[1],{"kind":"export","offer":returned_offer,"targetSnapshot":return_open}))
+                    away=advance()
+                    self.assertNotIn(uid,away[0]["ids"])
+                    self.assertNotIn(uid,away[1]["ids"])
+                    self.assertEqual(returning_source.state()["phase"],"in_transit")
+                    returning_listener=listen(returning_source)
+                    self.assertEqual(returning_target.tick("127.0.0.1",returning_listener.port,frame_runtime=runtimes[0])["phase"],"waiting")
+                    home=advance()
+                    self.assertEqual(set(home[0]["ids"]),set(opening[0]["ids"]))
+                    self.assertEqual(set(home[1]["ids"]),set(opening[1]["ids"]))
+                    for i in range(2):
+                        self.assertGreater(home[i]["elapsed"],away[i]["elapsed"])
+                    # Old first-generation capsule remains harmless after return.
+                    self.assertTrue(frame.enqueue(runtimes[1],{"kind":"import","capsule":source.state()["capsule"]}))
+                    old_replay=advance()
+                    self.assertEqual(old_replay[1]["revision"],home[1]["revision"])
+                    self.assertEqual(set(old_replay[1]["ids"]),set(home[1]["ids"]))
+                    receipt_listener=listen(returning_target)
+                    self.assertEqual(returning_source.tick("127.0.0.1",receipt_listener.port)["phase"],"delivered")
                 for i in range(2): send(i,"stop")
                 for p in processes: self.assertEqual(p.wait(timeout=10),0)
             finally:
