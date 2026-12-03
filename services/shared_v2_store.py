@@ -475,8 +475,8 @@ def validate_save(db,data,event):
     if any(r[1]=="resource_debit" for r in log):
         for (raw,) in db.execute("SELECT payload FROM "+TABLE+" WHERE kind='resource_debit'"):
             row=json.loads(raw);b,_,_=resource.verify(row)
-            if resource.existing(db,"resource_settle",b["id"]) is None: pending+=1
-    delta=1 if event["kind"]=="resource_debit" else -1 if event["kind"]=="resource_settle" else 0
+            if resource.existing(db,"resource_settle",b["id"]) is None and resource.existing(db,"resource_refund",b["id"]) is None: pending+=1
+    delta=1 if event["kind"]=="resource_debit" else -1 if event["kind"] in ("resource_settle","resource_refund") else 0
     if len(log)+1+pending+delta>MAX_EVENTS:
         raise ValueError("v2 journal capacity reserved for committed resource settlements")
     if event["kind"] in resource.KINDS:
