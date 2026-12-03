@@ -236,6 +236,16 @@ class Endpoint:
             if self.role!="source": raise ValueError("v2 snapshot publisher role")
             source_snapshot_reply(self,sock,request)
             return
+        if request=={**self.request(),"kind":"escrow_refunded_v2"}:
+            state=self.state()
+            if self.role!="source" or state["phase"]!="refunded":
+                raise ValueError("v2 refund not committed")
+            proof=cap.signed("refunded",{"version":2,"id":self.id,"offerDigest":cap.hash_value(self.offered),
+                "refusalDigest":cap.hash_value(state["receipt"])},self.key)
+            self.require_policy()
+            if Worlds(self.master).context()!=self.scope: raise ValueError("v2 refund scope changed")
+            tls.send(sock,proof,4096)
+            return
         if request=={**self.request(),"kind":"escrow_refused_v2"}:
             state=self.state()
             if self.role!="target" or state["phase"]!="refused":
@@ -352,6 +362,25 @@ class Endpoint:
         self.require_policy()
         if Worlds(self.master).context()!=self.scope: raise ValueError("v2 delivery world activation changed")
         cap.verify_admission(proof,self.offered,self.pins,nonce)
+        return proof
+
+    def confirm_refunded(self,address,port):
+        state=self.state()
+        if self.role!="target" or state["phase"]!="refused": raise ValueError("v2 refund confirmation unavailable")
+        self.require_policy()
+        address=peer.private_endpoint(address,self.network)
+        if type(port) is not int or not 1<=port<=65535: raise ValueError("v2 refund port")
+        with socket.create_connection((address,port),timeout=3) as raw:
+            with self.client_ctx.wrap_socket(raw,server_hostname=None) as sock:
+                self.authenticate(sock)
+                self.require_policy()
+                tls.send(sock,{**self.request(),"kind":"escrow_refunded_v2"},2048)
+                proof=tls.receive(sock,4096)
+        expected={"version":2,"id":self.id,"offerDigest":cap.hash_value(self.offered),
+                  "refusalDigest":cap.hash_value(state["receipt"])}
+        if cap.verify("refunded",proof,self.remote,self.pins)!=expected: raise ValueError("v2 refunded proof binding")
+        self.require_policy()
+        if self.state()!=state: raise ValueError("v2 refund target changed")
         return proof
 
     def fetch_refusal(self,address,port):
