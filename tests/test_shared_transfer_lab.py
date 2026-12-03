@@ -16,9 +16,10 @@ def data(populated):
     d["foodWebRevision"]=1
     mass=12.5 if populated else 0
     if populated: d["world"]["creatures"][0]["structural_mass"]=mass
-    d["balance"].update(boundaryMode="open",sixPoolGate={"mode":"parallel_calibration"},
-                        bodyShadowMasses={UID:mass} if populated else {},
-                        bodyShadowCurrent=mass,bodyShadow={"opening":mass,"immigration":0,"emigration":0})
+    from test_shared_runtime import calibration_fixture
+    d["balance"].update(calibration_fixture(body=mass,digest=2 if populated else 0,
+                        gut=3 if populated else 0,mineral=d["ecology"]["nutrients"]/.014))
+    d["balance"].update(boundaryMode="open",bodyShadowMasses={UID:mass} if populated else {})
     return d
 
 def snapshot(value,sid):
