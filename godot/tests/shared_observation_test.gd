@@ -32,6 +32,27 @@ func _initialize() -> void:
 	check(adapter.ingest(packet(104,4,7,220),scope,105.0,8000),"duplicate after modal does not revive")
 	check(adapter.projections(8000).is_empty(),"hidden visitor remains hidden")
 	check(not adapter.ingest(packet(104,4,7,220),scope,111.0,14000),"stale mailbox")
+	# Old visual data must not drive a new owner generation or an expired
+	# visitor, even if its UUID and session string happen to be reused.
+	var boundary=Adapter.new()
+	check(boundary.ingest(packet(200,1,1,100),scope,200.0,1000),"boundary initial")
+	check(boundary.ingest(packet(201,2,2,200),scope,201.0,2000),"boundary interpolation")
+	check(boundary.projections(2375)[0].position.x==150.0,"ordinary interpolation preserved")
+	check(boundary.ingest(packet(207,3,3,250),scope,207.0,8000),"new sample after old expiry")
+	check(boundary.projections(8000)[0].position.x==250.0,"expired visitor never interpolates")
+	var restarted:Dictionary=packet(208,1,1,300)
+	restarted.status.epoch="d".repeat(64)
+	check(boundary.ingest(restarted,scope,208.0,9000),"new manager generation")
+	check(boundary.projections(9000)[0].position.x==300.0,"manager generation never interpolates old projection")
+	var jump:Dictionary=packet(209,2,2,1000)
+	jump.status.epoch=restarted.status.epoch
+	check(boundary.ingest(jump,scope,209.0,10000),"large movement")
+	check(boundary.projections(10000)[0].position.x==1000.0,"large displacement snaps")
+	var absent:Dictionary=packet(210,3,3,1000)
+	absent.status.members=0
+	absent.status.projections=[]
+	check(boundary.ingest(absent,scope,210.0,11000),"departed peer")
+	check(boundary.projections(11000).is_empty(),"departure removes visual immediately")
 	var calibrated=Adapter.new()
 	var sample:Dictionary=packet(120,1,4,100)
 	var local_peer:String="d".repeat(64)
