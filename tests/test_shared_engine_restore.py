@@ -108,18 +108,33 @@ class SharedEngineRestoreTests(unittest.TestCase):
                     exported=source.tick("127.0.0.1",listeners[1].port,auto_export=True)
                     self.assertEqual(exported["phase"],"exported")
                     self.assertFalse(exported["released"])
+                    # Partition BEFORE target import. Source may resume only
+                    # with the explicitly enabled in-transit permit.
+                    listeners[1].close();threads[1].join(7)
+                    self.assertFalse(source.tick("127.0.0.1",listeners[1].port)["released"])
+                    waiting=source.tick(resume_in_transit=True)
+                    self.assertTrue(waiting["released"])
+                    self.assertTrue(waiting["deliveryPending"])
+                    terminal_source=worlds.snapshot("legacy")
+                    self.assertEqual(target.state()["phase"],"staged")
+                    godot("resume_source")
+                    current_source=worlds.snapshot("legacy")
+                    self.assertGreater(current_source["snapshotId"],terminal_source["snapshotId"])
+                    self.assertEqual(identities(current_source["data"]),ids[0]-{uid})
+                    require_inventory(current_source["data"])
+                    self.assertEqual(Worlds(paths[1]).snapshot("legacy"),snapshots[1])
+                    self.assertTrue(source.tick("127.0.0.1",listeners[1].port)["deliveryPending"])
                     imported=target.tick("127.0.0.1",listeners[0].port)
                     self.assertEqual(imported["phase"],"imported")
                     self.assertTrue(imported["released"])
-                    # Drop the target listener before the source learns the
-                    # ACK. The source must stay fenced until a fresh query.
-                    listeners[1].close();threads[1].join(7)
-                    self.assertFalse(source.tick("127.0.0.1",listeners[1].port)["released"])
                     retry=link.Listener(target,"127.0.0.1",0)
                     listeners.append(retry)
                     thread=threading.Thread(target=retry.serve,daemon=True)
                     threads.append(thread);thread.start()
-                    self.assertTrue(source.tick("127.0.0.1",retry.port)["released"])
+                    acknowledged=source.tick("127.0.0.1",retry.port)
+                    self.assertTrue(acknowledged["released"])
+                    self.assertFalse(acknowledged["deliveryPending"])
+                    self.assertEqual(worlds.snapshot("legacy"),current_source)
                     self.assertEqual(target.tick("127.0.0.1",listeners[0].port),imported)
                 finally:
                     for listener in listeners: listener.close()
@@ -128,6 +143,9 @@ class SharedEngineRestoreTests(unittest.TestCase):
                 store=WorldStore(path,readonly=True)
                 try: after=store.load()["data"]
                 finally: store.close()
+                # Verify exact transfer conservation at terminal snapshots,
+                # before independent ticks introduce normal ecological flux.
+                if i==0: after=terminal_source["data"]
                 (root/f"after-{i}.json").write_text(json.dumps(after,allow_nan=False))
             godot("restore")
             restored=[json.loads((root/f"restored-{i}.json").read_text()) for i in range(2)]
