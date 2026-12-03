@@ -6,6 +6,17 @@ NeonOcean Raspberry Pi is a local-first virtual ocean built for Raspberry Pi. It
 
 This repository is the project homepage, not the installation manual. Start with [Installation & operations](docs/INSTALL.md) when you are ready to run it.
 
+## Support NeonOcean · 请开发者喝杯咖啡 · Invítame a un café
+
+**CNY 25 / 人民币 25 元 · Voluntary support / 自愿赞助**
+
+| WeChat Pay · 微信支付 | Alipay · 支付宝 |
+| :---: | :---: |
+| <a href="wechat-pay.png"><img src="wechat-pay.png" width="240" alt="WeChat Pay — CNY 25"></a> | <a href="alipay.jpg"><img src="alipay.jpg" width="240" alt="Alipay — CNY 25"></a> |
+| [Open original QR](wechat-pay.png) | [Open original QR](alipay.jpg) |
+
+感谢支持独立开发。多謝你支持獨立開發。Gracias por apoyar el desarrollo independiente。贊助是自願的，毋是使用本專案的條件。请使用对应 App 扫描二维码，并在付款前核对收款人和金额。完整多语种说明见 [SUPPORT.md](SUPPORT.md)。
+
 ## English
 
 NeonOcean Raspberry Pi is an independently developed virtual ocean for Raspberry Pi 4B (8 GB), Godot 4.3+ and Raspberry Pi OS 64-bit Desktop.
