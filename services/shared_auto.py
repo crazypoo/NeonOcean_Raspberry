@@ -54,6 +54,7 @@ class Auto:
             if worker is not None: worker.join(timeout=max(0,deadline-time.monotonic()))
         self.listener=None;self.outbound={};self.next_scan=0
     def policy_matches(self,expected):
+        if not shared_control.managed_runtime_allowed(os.environ): return False
         if self.opening_control is not None and not shared_control.revision_allowed(self.master,self.opening_control): return False
         try:
             current,_,_=read_policy(self.policy)
@@ -129,6 +130,8 @@ class Auto:
             server.slots.release()
     def tick(self):
         try:
+            if not shared_control.managed_runtime_allowed(os.environ):
+                self.close();return
             cfg,address,net=read_policy(self.policy)
             if not cfg["enabled"]:
                 self.close();return
@@ -239,11 +242,11 @@ def main():
     metrics=CycleMetrics()
     owner.opening_control=shared_control.read(args.master)
     try:
-        while shared_control.revision_allowed(args.master,owner.opening_control):
+        while shared_control.managed_runtime_allowed(os.environ) and shared_control.revision_allowed(args.master,owner.opening_control):
             cycle_started=time.monotonic()
             measured=metrics.begin()
             owner.tick()
-            if not shared_control.revision_allowed(args.master,owner.opening_control): break
+            if not shared_control.managed_runtime_allowed(os.environ) or not shared_control.revision_allowed(args.master,owner.opening_control): break
             current=owner.status()
             if args.layout is not None and owner.server is not None and "topology" in current:
                 from . import shared_display
@@ -257,7 +260,7 @@ def main():
             # Private runtime only; status summary intentionally omits metrics.
             current["localPerformance"]=metrics.finish(measured)
             current["controlRevision"]=owner.opening_control["revision"]
-            if not shared_control.revision_allowed(args.master,owner.opening_control): break
+            if not shared_control.managed_runtime_allowed(os.environ) or not shared_control.revision_allowed(args.master,owner.opening_control): break
             if args.runtime is not None:
                 if owner.fence is None: status_ipc.remove(args.runtime)
                 else: status_ipc.publish(args.runtime,owner.fence[1],current)

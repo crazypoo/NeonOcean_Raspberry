@@ -16,6 +16,8 @@ class SharedLifecycle:
     def tick(self,allowed=True):
         if not self.enabled: return
         from services import shared_control
+        if not shared_control.managed_runtime_allowed(self.env):
+            self.stop();return
         try: control=shared_control.read(self.env["NEONOCEAN_WORLD_MASTER"])
         except (OSError,ValueError,TypeError,RecursionError):
             self.stop();return
@@ -35,7 +37,8 @@ class SharedLifecycle:
         if self.env.get("NEONOCEAN_SHARED_LAYOUT"):
             cmd.extend(("--layout",self.env["NEONOCEAN_SHARED_LAYOUT"]))
         # Do not inherit BLE/OTA secrets or engine mutation flags.
-        allowed_env={"PATH","HOME","USER","LOGNAME","LANG","LC_ALL","XDG_RUNTIME_DIR","DBUS_SESSION_BUS_ADDRESS","TZ"}
+        allowed_env={"PATH","HOME","USER","LOGNAME","LANG","LC_ALL","XDG_RUNTIME_DIR","DBUS_SESSION_BUS_ADDRESS","TZ",
+                     "NEONOCEAN_MANAGED_RELEASE","NEONOCEAN_RELEASE_ROOT","NEONOCEAN_SHARED_STABLE_RUNTIME"}
         child_env={k:v for k,v in self.env.items() if k in allowed_env or k.startswith("LC_")}
         from services.shared_control import managed_runtime_allowed
         if self.env.get("NEONOCEAN_SHARED_V2_OBSERVATION")=="1" and managed_runtime_allowed(self.env):

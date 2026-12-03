@@ -90,7 +90,15 @@ func matrix_case(cat) -> void:
 		expected.sort()
 		check(reference.baselineStrictPairs.size()==249 and reference.addedStrictPairs.size()==7,"reference matrix historical delta")
 		check(strict_pairs==expected,"reference matrix strict identity set")
-		check(counts==reference.expectedTotals,"reference matrix totals")
+		# Godot JSON parses numeric values as floats; compare each exact
+		# integral value rather than Variant dictionary type equality.
+		var totals:Variant=reference.expectedTotals
+		check(totals is Dictionary,"reference matrix totals schema")
+		if totals is Dictionary:
+			check(totals.size()==counts.size(),"reference matrix totals keys")
+			for policy in counts:
+				var expected_count:Variant=totals.get(policy)
+				check((expected_count is float or expected_count is int) and float(expected_count)==float(counts[policy]),"reference matrix total "+policy)
 	print("habitat matrix cases: ",checks," admitted ",counts)
 func local_boundary_case() -> void:
 	var sim=Sim.new()

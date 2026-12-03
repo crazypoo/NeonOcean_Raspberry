@@ -36,6 +36,47 @@ class SharedLifecycleTests(unittest.TestCase):
                 now[0]=30;manager.tick(True);self.assertEqual(start.call_count,2)
                 manager.stop()
 
+    def test_managed_trial_revokes_running_observation_and_blocks_restart(self):
+        import os
+        from services import shared_auto,shared_control
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);release=root/"release";release.mkdir();now=[0]
+            env={"NEONOCEAN_SHARED_OBSERVATION":"1","NEONOCEAN_WORLD_MASTER":str(root),
+                 "NEONOCEAN_SHARED_POLICY":str(root/"policy"),"NEONOCEAN_MANAGED_RELEASE":"1",
+                 "NEONOCEAN_RELEASE_ROOT":str(release),"NEONOCEAN_SHARED_STABLE_RUNTIME":"1",
+                 "NEONOCEAN_IPC_TOKEN":"private","NEONOCEAN_SHARED_V2_OBSERVATION":"1"}
+            manager=SharedLifecycle(env,root,root,root,lambda:now[0])
+            child=MagicMock();child.pid=321;child.poll.return_value=None
+            with patch("deployment.shared_lifecycle.subprocess.Popen",return_value=child) as start, patch("deployment.shared_lifecycle.os.killpg") as kill:
+                manager.tick()
+                start.assert_called_once()
+                inherited=start.call_args.kwargs["env"]
+                self.assertNotIn("NEONOCEAN_IPC_TOKEN",inherited)
+                self.assertTrue(shared_control.managed_runtime_allowed(inherited))
+                worker=shared_auto.Auto(root,root/"policy",root,root)
+                worker.opening_control=shared_control.read(root)
+                policy={"enabled":True}
+                with patch.dict(os.environ,inherited,clear=True), patch.object(shared_auto,"read_policy",return_value=(policy,None,None)) as read_policy:
+                    self.assertTrue(worker.policy_matches(policy))
+                    (release/"trial.json").write_text("{}")
+                    self.assertFalse(worker.policy_matches(policy))
+                    with patch.object(worker,"close") as close:
+                        read_policy.reset_mock()
+                        worker.tick()
+                        close.assert_called_once()
+                        read_policy.assert_not_called()
+                status=root/"shared-observation-v1.json";status.write_text("{}")
+                now[0]=31;manager.tick()
+                kill.assert_called_once()
+                self.assertFalse(status.exists())
+                self.assertIsNone(manager.child)
+                now[0]=62;manager.tick()
+                start.assert_called_once()
+                (release/"trial.json").unlink()
+                manager.tick()
+                self.assertEqual(start.call_count,2)
+                manager.stop()
+
     def test_owner_pause_resume_and_corrupt_latch_gate_worker(self):
         from services import shared_control
         with tempfile.TemporaryDirectory() as tmp:
