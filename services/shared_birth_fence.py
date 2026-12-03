@@ -9,7 +9,7 @@ import hashlib
 import json
 from . import shared_world_fence as fence, shared_offline_apply as offline
 from . import shared_birth_reservation as birth, shared_identity as keys
-from . import shared_eligibility as eligibility
+from . import shared_eligibility as eligibility, shared_migration_authority as authority
 from .shared_contract import identity
 from .shared_transfer_plan import hash_snapshot
 from .shared_transaction import canonical
@@ -90,7 +90,8 @@ def stage(master, source, target, value, key, pins, repo, *, confirm, now=None):
             path = Path(store.root) / fence.SEAL
             table_exists = store.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (TABLE,)).fetchone()
             if path.exists() or path.is_symlink():
-                if offline.seal_read(store.root) != marker:
+                retained=offline.seal_read(store.root)
+                if retained not in (marker,{**marker,"externalQuarantine":True}):
                     raise ValueError("shared birth fence seal conflict")
                 if not table_exists:
                     raise ValueError("shared birth fenced row missing")
@@ -102,7 +103,10 @@ def stage(master, source, target, value, key, pins, repo, *, confirm, now=None):
             else:
                 if table_exists or store.db.execute("SELECT 1 FROM sqlite_master WHERE name=?", (fence.BIRTH_PEER_TABLE,)).fetchone():
                     raise ValueError("shared birth fence row without seal")
-                # Seal before signing: any interruption keeps startup closed.
+                fence.require_unsealed(store.root)
+                fence.require_unreserved(store.db)
+                marker["externalQuarantine"]=True
+                authority.hold(store.root,marker,key,create=True)
                 offline.seal_create(store.root, marker)
                 proof = keys.sign(key, transcript(value, owner)).hex()
                 verify(value, owner, proof, pins)
@@ -141,8 +145,15 @@ def _evidence(store, scope, request, key, pins):
     expected = {"version":1,"kind":"shared_birth_fenced_v1","owner":owner,
                 "id":request,"head":own["revision"],"digest":own["headDigest"],
                 "proposalDigest":value["digest"],"epoch":epoch}
-    if seal != expected:
+    if seal=={**expected,"externalQuarantine":True}:
+        authority.hold(store.root,seal,key,create=False)
+    elif seal!=expected:
         raise ValueError("shared birth fence seal conflict")
+    else:
+        from deployment.software_release import shared_external_fence
+        path=shared_external_fence(store.root)
+        if path.parent.exists() or path.parent.is_symlink():
+            raise ValueError("shared birth legacy seal with external quarantine")
     current = store.load()
     if (not current or current["recovered"] is not False
             or current["snapshotId"] != own["revision"] or current["headSnapshotId"] != own["revision"]
@@ -197,3 +208,61 @@ def acknowledge(master, request, key, pins, peer_proof, *, confirm):
                 store.db.execute("INSERT INTO shared_birth_fenced_peer_v1 VALUES(?,?)",(request,peer_proof))
             return _status(value, local, peer_proof)
     return fence.with_stopped_active(master, run)
+
+
+def engine_prepare(master,request,key,pins,repo,godot_bin,*,confirm):
+    """Check the exact fenced parent using the actual engine without ticking.
+
+    A signed readiness observation is not a conception or funding permit.
+    """
+    import math
+    import os
+    import subprocess
+    import tempfile
+    from . import shared_settlement as settlement, shared_v2_capsule as cap
+    from deployment.software_release import shared_external_fence
+    offline.require_confirmation(confirm)
+    def run(store,scope):
+        with store.db:
+            store.db.execute("BEGIN IMMEDIATE")
+            value,owner,peer,local,remote=_evidence(store,scope,request,key,pins)
+            if remote is None:
+                raise ValueError("shared birth requires dual fenced receipts")
+            if offline.seal_read(store.root).get("externalQuarantine") is not True:
+                raise ValueError("shared birth engine requires external quarantine")
+            body=value["body"]
+            role="mother" if body["mother"]["owner"]==owner else "father"
+            endpoint=body[role]
+            path=shared_external_fence(store.root).parent
+            current=store.load()
+            with tempfile.TemporaryDirectory(prefix="neonocean-birth-") as temporary:
+                root=Path(temporary)
+                (root/"input.json").write_bytes(canonical({"data":current["data"],"uuid":endpoint["uuid"],"role":role}))
+                env={**os.environ,"NEONOCEAN_NATIVE":"1","NEONOCEAN_REQUIRE_NATIVE":"1",
+                     "NEONOCEAN_SHARED_BIRTH_CHECK_DIR":temporary}
+                result=subprocess.run([str(godot_bin),"--headless","--path",str(Path(repo)/"godot"),
+                    "--script","res://core/shared_birth_preflight.gd"],env=env,
+                    stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=120)
+                if result.returncode or "SCRIPT ERROR" in result.stdout or "ERROR:" in result.stdout:
+                    raise ValueError("shared birth engine preflight failed")
+                check=json.loads((root/"result.json").read_text())
+            fields={"eligible","reasons","reserve","tissue","gestationSeconds"}
+            if (not isinstance(check,dict) or set(check)!=fields or type(check["eligible"]) is not bool
+                    or not isinstance(check["reasons"],list) or any(not isinstance(r,str) for r in check["reasons"])
+                    or check["eligible"]!=(not check["reasons"])
+                    or any(type(check[k]) not in (int,float) or not math.isfinite(check[k]) or not 0<=check[k]<=1e12
+                           for k in ("reserve","tissue","gestationSeconds"))):
+                raise ValueError("shared birth engine receipt schema")
+            observation={"version":1,"request":request,"proposalDigest":value["digest"],
+                         "owner":owner,"role":role,"head":endpoint["revision"],
+                         "headDigest":endpoint["headDigest"],"check":check}
+            if store.load()!=current:
+                raise ValueError("shared birth engine head changed")
+            if not check["eligible"]:
+                return {"observation":observation,"proof":None,"birthAllowed":False,"ecologyWrites":False}
+            envelope=cap.signed("birth-engine-ready-v1",observation,key)
+            if cap.verify("birth-engine-ready-v1",envelope,owner,pins)!=observation:
+                raise ValueError("shared birth engine receipt binding")
+            settlement.put_once(path,"birth-engine-ready.json",envelope)
+            return {"observation":observation,"proof":envelope,"birthAllowed":False,"ecologyWrites":False}
+    return fence.with_stopped_active(master,run)

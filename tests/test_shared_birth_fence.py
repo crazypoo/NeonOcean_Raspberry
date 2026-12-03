@@ -179,14 +179,14 @@ class SharedBirthFenceTests(unittest.TestCase):
         from deployment.software_release import require_no_shared_reservation
         self.stage()
         (self.mother/fence.SEAL).unlink()
-        with self.assertRaisesRegex(ValueError,"birth reservation active"):
+        with self.assertRaisesRegex(ValueError,"external quarantine"):
             fence.require_startable(self.mother)
-        with self.assertRaisesRegex(ValueError,"birth reservation active"):
+        with self.assertRaisesRegex(ValueError,"external quarantine"):
             require_no_shared_reservation(self.mother/"world.sqlite3")
         store = WorldStore(self.mother)
         try:
             for action in (lambda:store.save(self.snapshots[0]["data"]),store.reset):
-                with self.assertRaisesRegex(ValueError,"birth reservation active"): action()
+                with self.assertRaisesRegex(ValueError,"external quarantine"): action()
             self.assertEqual(store.load(),self.snapshots[0])
         finally: store.close()
         with self.assertRaisesRegex(ValueError,"row without seal"): self.stage()
@@ -200,3 +200,50 @@ class SharedBirthFenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"birth reservation active"):
             require_no_shared_reservation(self.mother/"world.sqlite3")
         with self.assertRaisesRegex(ValueError,"row without seal"): self.stage()
+
+
+    def test_world_only_rollback_keeps_external_birth_quarantine(self):
+        import shutil
+        from deployment.software_release import require_no_shared_reservation
+        backup=self.root/"before-birth"
+        shutil.copytree(self.mother,backup)
+        self.stage()
+        shutil.rmtree(self.mother)
+        shutil.copytree(backup,self.mother)
+        with self.assertRaisesRegex(ValueError,"external quarantine"):
+            fence.require_startable(self.mother)
+        with self.assertRaisesRegex(ValueError,"external quarantine"):
+            require_no_shared_reservation(self.mother/"world.sqlite3")
+        with self.assertRaisesRegex(ValueError,"external quarantine"):
+            self.stage()
+
+    def test_engine_readiness_requires_dual_receipts_and_binds_exact_head(self):
+        import json
+        import subprocess
+        from services import shared_v2_capsule as cap
+        self.stage();peer=self.stage(self.father,self.fk)
+        rid=self.value["body"]["requestId"]
+        def prepare():
+            return birth.engine_prepare(self.mother,rid,self.mk,self.pins,lab.REPO,"godot",confirm=offline.CONFIRM)
+        with patch("subprocess.run") as launch:
+            with self.assertRaisesRegex(ValueError,"dual fenced"): prepare()
+            launch.assert_not_called()
+        birth.acknowledge(self.mother,rid,self.mk,self.pins,peer["proof"],confirm=offline.CONFIRM)
+        check={"eligible":True,"reasons":[],"reserve":3,"tissue":2,"gestationSeconds":25000000}
+        def engine(args,**kwargs):
+            root=Path(kwargs["env"]["NEONOCEAN_SHARED_BIRTH_CHECK_DIR"])
+            value=json.loads((root/"input.json").read_text())
+            self.assertEqual(value["data"],self.snapshots[0]["data"])
+            self.assertEqual(value["uuid"],self.value["body"]["mother"]["uuid"])
+            (root/"result.json").write_text(json.dumps(check))
+            return subprocess.CompletedProcess(args,0,"")
+        with patch("subprocess.run",side_effect=engine):
+            result=prepare()
+            self.assertEqual(result,prepare())
+            self.assertFalse(result["birthAllowed"])
+            self.assertFalse(result["ecologyWrites"])
+            self.assertEqual(cap.verify("birth-engine-ready-v1",result["proof"],self.m,self.pins),result["observation"])
+            self.assertEqual(result["observation"]["headDigest"],self.value["body"]["mother"]["headDigest"])
+        store=WorldStore(self.mother)
+        try: self.assertEqual(store.load(),self.snapshots[0])
+        finally: store.close()
