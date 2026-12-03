@@ -199,8 +199,10 @@ def commit(root,runtime,config,base,repo):
             if event["kind"]=="export" and time.time()>=event["capsule"]["body"]["offer"]["body"]["expiresAt"]:
                 return reject_before_commit(runtime,base,"v2 frame offer expired before commit")
             from . import shared_control
-            master=control_master(root)
-            with shared_control.transaction_admission(master) as admitted:
+            try: master=control_master(root)
+            except (ValueError,OSError):
+                return reject_before_commit(runtime,base,"world activation changed","precommit_paused")
+            with shared_control.transaction_admission(master,os.environ.get("NEONOCEAN_SHARED_POLICY")) as admitted:
                 if not admitted or not policy_allowed(config):
                     return reject_before_commit(runtime,base,"sharing paused, policy denied or control busy","precommit_paused")
                 try: scope,control=control_context(root)
