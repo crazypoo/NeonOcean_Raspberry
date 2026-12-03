@@ -17,6 +17,8 @@ def summarize(root,scope,peer_pins):
         anchor=v2.ota_anchor(root,store.db)
         log=v2.events(store.db)
         pending=verified=refunded=unverified=0
+        breakdown={kind:{"pending":0,"delivered":0,"refunded":0,"unverified":0}
+                   for kind in ("stock","organic","mineral")}
         from . import shared_resource_journal as resource
         for id,kind,_,_,*generation in log:
             if kind=="resource_debit":
@@ -26,14 +28,15 @@ def summarize(root,scope,peer_pins):
                 body,_,historical=resource.verify(event)
                 terminal=resource.existing(store.db,"resource_settle",body["id"])
                 refund=resource.existing(store.db,"resource_refund",body["id"])
+                stats=breakdown[body["kind"]]
                 if terminal is None and refund is None:
-                    pending+=1
+                    pending+=1;stats["pending"]+=1
                 elif any(pins.get(peer)!=pub for peer,pub in historical.items()):
-                    unverified+=1
+                    pending+=1;unverified+=1;stats["pending"]+=1;stats["unverified"]+=1
                 elif refund is not None:
-                    refunded+=1
+                    refunded+=1;stats["refunded"]+=1
                 else:
-                    verified+=1
+                    verified+=1;stats["delivered"]+=1
                 continue
             if kind!="export": continue
             event=v2.existing(store.db,id,kind)
@@ -50,14 +53,19 @@ def summarize(root,scope,peer_pins):
                     if cap.hash_value(receipt)!=anchor["receipts"][id]: raise ValueError("v2 leave receipt changed")
                     verify_receipt(receipt,capsule,offer,pins)
                 except (ValueError,OSError,TypeError,KeyError):
-                    unverified+=1
+                    unverified+=1;pending+=1
                 else:
                     verified+=1
                     continue
             pending+=1
         if v2.ota_anchor(root,store.db)!=anchor: raise ValueError("v2 leave evidence changed")
-        return {"available":True,"pendingExports":pending,"verifiedDeliveries":verified,
+        result={"available":True,"pendingExports":pending,"verifiedDeliveries":verified,
                 "refundedExports":refunded,"unverifiedReceipts":unverified}
+        # Keep the legacy wire shape when no resource debit exists.
+        if any(any(row.values()) for row in breakdown.values()):
+            result["historyCapacity"]=v2.MAX_EVENTS+v2.MAX_RESOURCE_EVENTS
+            result["resourceBreakdown"]=breakdown
+        return result
     finally: store.close()
 
 def query(master,scope,env):
