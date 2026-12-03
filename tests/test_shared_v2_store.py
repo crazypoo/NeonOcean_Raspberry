@@ -706,3 +706,56 @@ class SharedV2StoreTests(unittest.TestCase):
                 self.assertEqual(cap.verify("delivered",record["proof"],self.a,self.pins)["receiptDigest"],cap.hash_value(receipt))
                 self.assertEqual(self.arrival(capsule),receipt)
             finally: listener.close();worker.join(7)
+
+    def test_code_only_ota_signed_activation_rollback_retains_latest_v2_head(self):
+        import hashlib
+        import subprocess
+        import zipfile
+        from deployment import software_release as release
+        from services.shared_tls import certificate
+        release_root=self.root/"release";release_root.mkdir(mode=0o700)
+        release.point(release_root/"current",REPO)
+        # Carry a genuinely committed export into the update.
+        capsule=self.export(self.offer())
+        self.arrival(capsule)
+        # Sign a fixture bundle containing actual candidate Python readers and
+        # ecological reference data. Renderer smoke is independently tested.
+        files={}
+        for folder in ("services","deployment","godot/data"):
+            for path in (REPO/folder).rglob("*"):
+                name=path.relative_to(REPO).as_posix()
+                if path.is_file() and release.safe_name(name) and "__pycache__" not in name and path.suffix in (".py",".json",".csv",".txt",".gd",".tres"):
+                    files[name]=path.read_bytes()
+        files["godot/project.godot"]=(REPO/"godot/project.godot").read_bytes()
+        signing=self.root/"release-key.pem";public=self.root/"release-public.pem"
+        subprocess.run(["openssl","genpkey","-algorithm","ED25519","-out",str(signing)],check=True,capture_output=True)
+        subprocess.run(["openssl","pkey","-in",str(signing),"-pubout","-out",str(public)],check=True,capture_output=True)
+        manifest={"format":1,"build":1,"version":"1.0.0","architecture":"any","launcherAPI":1,"worldSchema":2,
+                  "files":{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}
+        msg=self.root/"manifest";sig=self.root/"signature";msg.write_bytes(release.canonical(manifest))
+        subprocess.run(["openssl","pkeyutl","-sign","-inkey",str(signing),"-rawin","-in",str(msg),"-out",str(sig)],check=True,capture_output=True)
+        with zipfile.ZipFile(release_root/"candidate.zip","w",compression=zipfile.ZIP_DEFLATED) as z:
+            z.writestr("manifest.json",msg.read_bytes());z.writestr("signature.bin",sig.read_bytes())
+            for name,raw in files.items(): z.writestr(name,raw)
+        release.state(release_root,phase=release.QUEUED,candidate=1)
+        env={"NEONOCEAN_SHARED_OTA_CODE_ONLY":"1","NEONOCEAN_LAUNCHER_SHARED_CODE_ONLY":"1",
+             "XDG_DATA_HOME":str(self.root/"data"),"NEONOCEAN_SCENE_ROOT":str(self.root/"scenes"),
+             "NEONOCEAN_ECOLOGY_ROOT":str(self.root/"ecology")}
+        with patch.object(release,"smoke"),patch.object(release,"cognition_trial_preflight"):
+            journal=release.activate(release_root,self.src,public,env)
+        self.assertIn("sharedCodeOnlyAnchor",journal)
+        self.assertEqual((release_root/"current").resolve(),Path(journal["new"]))
+        before=self.read(self.src)
+        self.save(self.src,lambda d:d["world"].update(elapsed=250),1004)
+        latest=self.read(self.src)
+        self.assertGreater(latest["snapshotId"],before["snapshotId"])
+        self.assertFalse(latest["data"]["world"]["creatures"])
+        # A failed candidate may be rolled back to the old executable, never
+        # to the old SQLite snapshot or ownership checkpoint.
+        release.rollback(release_root,self.src)
+        self.assertEqual((release_root/"current").resolve(),REPO.resolve())
+        self.assertEqual(self.read(self.src),latest)
+        self.assertFalse((release_root/"trial.json").exists())
+        self.assertEqual(release.read(release_root/"software-state.json")["phase"],release.ROLLED_BACK)
+        self.assertEqual(self.export(self.offer()),capsule)
+
