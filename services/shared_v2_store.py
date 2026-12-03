@@ -45,11 +45,19 @@ def head(db):
 def events(db):
     rows=db.execute("SELECT id,kind,subject,payload,digest FROM "+TABLE+" ORDER BY id LIMIT ?",(MAX_EVENTS+1,)).fetchall()
     if len(rows)>MAX_EVENTS: raise ValueError("v2 journal capacity")
-    records={};summary=[]
+    from . import shared_resource_journal as resource
+    records={};summary=[];resources=[]
     for id,kind,uid,raw,digest in rows:
-        if kind not in ("export","import","refusal","refund") or not wire.hex64(id) or len(raw)>cap.LIMIT*2 or sha(raw)!=digest:
+        if kind not in ("export","import","refusal","refund",*resource.KINDS) or not wire.hex64(id) or len(raw)>cap.LIMIT*2 or sha(raw)!=digest:
             raise ValueError("v2 journal integrity")
         value=json.loads(raw)
+        if kind in resource.KINDS:
+            if tx.canonical(value)!=raw or (value["id"],value["kind"],value["subject"])!=(id,kind,uid):
+                raise ValueError("v2 resource journal record")
+            resource.verify(value)
+            resources.append(value)
+            summary.append([id,kind,uid,digest])
+            continue
         if tx.canonical(value)!=raw or set(value)!={"id","kind","subject","capsule","receipt"} or (value["id"],value["kind"],value["subject"])!=(id,kind,uid):
             raise ValueError("v2 journal record")
         records[id]=value
@@ -60,7 +68,9 @@ def events(db):
         summary.append([id,kind,uid,digest,generation] if generation else [id,kind,uid,digest])
     subjects={}
     for row in summary:
-        subjects.setdefault(row[2],[]).append(row)
+        if row[1] not in resource.KINDS:
+            subjects.setdefault(row[2],[]).append(row)
+    if resources: resource.verify_history(resources,resource.enrollment(db))
     for group in subjects.values():
         chain=sorted(group,key=lambda row:row[4] if len(row)==5 else 0)
         if [r[4] if len(r)==5 else 0 for r in chain]!=list(range(len(chain))):
@@ -254,6 +264,7 @@ def verify_ota_reader(master,backup,record,candidate_repo,*,confirmation):
 def latest_roles(log):
     roles={}
     for row in log:
+        if row[1] not in ("export","import","refusal","refund"): continue
         generation=row[4] if len(row)==5 else 0
         if row[2] not in roles or generation>roles[row[2]][0]:
             roles[row[2]]=(generation,row[1])
@@ -457,6 +468,11 @@ def validate_save(db,data,event):
     if event is None: return
     if len(log)>=MAX_EVENTS or any(event["id"]==r[0] for r in log):
         raise ValueError("v2 subject or transaction already used")
+    from . import shared_resource_journal as resource
+    if event["kind"] in resource.KINDS:
+        no_resurrection(data,log)
+        resource.validate_event(db,current,data,event)
+        return
     body=event["capsule"]["body"];offer=body["offer"]["body"]
     if event["kind"] in ("refund","refusal"):
         verify_terminal_event(event)
@@ -495,6 +511,11 @@ def append(db,event,sid,data,stamp):
     if event is None: return
     raw=tx.canonical(event)
     if len(raw)>cap.LIMIT*2: raise ValueError("v2 journal event size")
+    from . import shared_resource_journal as resource
+    if event["kind"] in resource.KINDS:
+        db.execute("INSERT INTO "+TABLE+" VALUES(?,?,?,?,?)",(event["id"],event["kind"],event["subject"],raw,sha(raw)))
+        db.execute("INSERT OR REPLACE INTO metadata VALUES(\'migration_floor\',?)",(str(sid),))
+        return
     if event["kind"]=="refund" or "returnOf" in event["capsule"]["body"]["offer"]["body"]:
         # Migrate the legacy UNIQUE(subject) table inside the same SQLite
         # transaction as the first return and retained checkpoint publication.
