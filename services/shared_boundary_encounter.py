@@ -1,0 +1,96 @@
+"""Owner-local cross-region encounter prerequisites, never a damage command.
+
+The two snapshots must already come from a trusted owner-local workflow.
+No remote sample is promoted to a resident. Only the existing authoritative
+migration/engine transaction may establish a local ecological interaction.
+"""
+import json
+import math
+from pathlib import Path
+from . import shared_runtime as runtime, shared_transfer_plan as plan
+from . import shared_eligibility as eligibility
+from .ocean_catalog import query
+from .scale_roster import UUID
+from .world_store import validate
+
+# Same shelter preference table as territory_engine.gd. The conservative
+# preview does not implement strength, displacement or ownership transfer.
+PREFERRED={"octopus":("cave",),"crab":("cave",),"hermit":("shell",),"clownfish":("anemone",),"seahorse":("weed",)}
+EDGE=165.0
+
+def point(raw):
+    if not isinstance(raw,dict) or set(raw)!={"$vec2"}: raise ValueError("boundary position")
+    p=raw["$vec2"]
+    if not isinstance(p,list) or len(p)!=2 or any(type(x) not in (float,int) or not math.isfinite(x) for x in p) or not 0<=p[0]<=1280 or not 0<=p[1]<=720:
+        raise ValueError("boundary position")
+    return p
+
+def resident(data,uid):
+    if not isinstance(uid,str) or not UUID.fullmatch(uid): raise ValueError("boundary resident identity")
+    c=next((r for r in data["world"]["creatures"] if r["uuid"]==uid),None)
+    row=data["life"]["lineage"].get(uid)
+    if c is None or row is None or row.get("death_at") is not None or row.get("removed_at") is not None:
+        raise ValueError("boundary resident unavailable")
+    if c.get("protected") or c.get("favorite") or c.get("companion_name") or c.get("stage")!="adult" or not 0<float(c.get("health",0))<=100:
+        raise ValueError("boundary resident protected or unavailable")
+    return c
+
+def preview(left,right,actor_uid,target_uid,repo,*,kind,side="left",site_id=None,now=None):
+    """Pure encounter preview tied to two committed heads and a facing seam."""
+    if kind not in ("pursuit","territory") or side not in ("left","right"):
+        raise ValueError("boundary encounter kind")
+    ls,ld=runtime.project(left,repo,now);rs,rd=runtime.project(right,repo,now)
+    a,b=left["data"],right["data"]
+    validate(a);validate(b)
+    if ld!=rd or ld["mode"]!="natural" or any(d["balance"].get("boundaryMode")!="open" or not d["ecology"].get("environment_enabled") for d in (a,b)):
+        raise ValueError("boundary encounter incompatible or protected")
+    src,dst=(a,b) if side=="left" else (b,a)
+    source,target=(left,right) if side=="left" else (right,left)
+    actor=resident(src,actor_uid);victim=resident(dst,target_uid)
+    if actor_uid==target_uid or any(r["uuid"]==actor_uid for r in dst["world"]["creatures"]) or any(r["uuid"]==target_uid for r in src["world"]["creatures"]):
+        raise ValueError("boundary encounter ownership conflict")
+    ap,bp=point(actor["pos"]),point(victim["pos"])
+    if side=="left":
+        dx=1280-ap[0]+bp[0]
+    else:
+        dx=ap[0]+1280-bp[0]
+    distance=math.hypot(dx,ap[1]-bp[1])
+    reasons=[]
+    if distance>EDGE: reasons.append("outside_facing_boundary")
+    species=(actor["spec"]["id"],victim["spec"]["id"])
+    biome=query({"op":"ocean_biome","biomeId":ld["biome"]})["biome"]
+    allowed=set(biome["seedPopulation"])|set(biome["availableSpecies"])|set(biome["visitorSpecies"])
+    if any(s not in allowed or s in src["world"]["installed_specs"] or s in dst["world"]["installed_specs"] for s in species):
+        reasons.append("habitat_or_custom_species")
+    site=None
+    if kind=="pursuit":
+        path=Path(repo)/"godot"/"data"/"food_web_v1.json"
+        if path.stat().st_size>runtime.MAX_CATALOG: raise ValueError("boundary food web budget")
+        food=json.loads(path.read_bytes())
+        if species[0]==species[1] or species[1] not in food["diet"].get(species[0],[]):
+            reasons.append("not_authored_prey")
+        if not src["ecology"].get("predation_enabled") or not dst["ecology"].get("predation_enabled"):
+            reasons.append("predation_disabled")
+    else:
+        sites=[row for row in dst["territory"]["sites"] if row.get("id")==site_id]
+        if len(sites)!=1 or sites[0].get("owner")!=target_uid:
+            reasons.append("territory_owner_unavailable")
+        else:
+            s=sites[0];p=point(s["pos"])
+            radius=s.get("radius")
+            if type(radius) not in (int,float) or not math.isfinite(radius) or not 20<=radius<=180:
+                raise ValueError("boundary shelter radius")
+            if s.get("kind") not in PREFERRED.get(actor["spec"].get("shape"),()) or s.get("kind") not in PREFERRED.get(victim["spec"].get("shape"),()):
+                reasons.append("shelter_incompatible")
+            if math.hypot(p[0]-bp[0],p[1]-bp[1])>radius or (p[0] if side=="left" else 1280-p[0])>radius:
+                reasons.append("territory_not_at_facing_edge")
+            site={"id":site_id,"owner":target_uid,"kind":s["kind"],"position":p,"radius":radius}
+    handoff=eligibility.preview(source,target,actor_uid,repo,now)
+    # A passing candidate merely identifies a meaningful encounter. Native
+    # stage diet, combat/pack, habitat, cooldown and contact rules still run
+    # on the new local authority after an independent validated migration.
+    return {"version":1,"kind":kind,"actor":actor_uid,"target":target_uid,"site":site,
+            "leftHead":ls,"rightHead":rs,"leftDigest":plan.hash_snapshot(a),"rightDigest":plan.hash_snapshot(b),
+            "distance":distance,"candidate":not reasons,"reasons":sorted(set(reasons)),
+            "handoffCandidate":not reasons and handoff["candidate"],"handoffReasons":handoff["reasons"],
+            "ecologyWrites":False,"damageAllowed":False,"territoryTransferAllowed":False}
