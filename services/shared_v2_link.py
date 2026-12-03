@@ -132,6 +132,16 @@ class Endpoint:
         self.require_policy()
         self.authenticate(sock)
         request=tls.receive(sock,2048)
+        if request=={**self.request(),"kind":"escrow_delivered_v2"}:
+            if self.role!="source": raise ValueError("v2 delivery acknowledgement role")
+            state=self.state()
+            if state["phase"]!="delivered": raise ValueError("v2 delivery not acknowledged")
+            proof=cap.signed("delivered",{"version":2,"id":self.id,"offerDigest":cap.hash_value(self.offered),
+                "receiptDigest":cap.hash_value(state["receipt"])},self.key)
+            self.require_policy()
+            if Worlds(self.master).context()!=self.scope: raise ValueError("v2 delivery world activation changed")
+            tls.send(sock,proof,4096)
+            return
         if request=={"kind":"escrow_offer_discovery_v2","source":self.remote,"target":self.owner}:
             import time
             if self.role!="target" or self.bundle_provider is None or self.state()["phase"]!="waiting":
@@ -202,6 +212,28 @@ class Endpoint:
         self.require_policy()
         if Worlds(self.master).context()!=self.scope: raise ValueError("v2 delivery world activation changed")
         cap.verify_admission(proof,self.offered,self.pins,nonce)
+        return proof
+
+    def confirm_delivered(self,address,port):
+        """Target verifies the source has durably retained the exact receipt."""
+        state=self.state()
+        if self.role!="target" or state["phase"]!="imported":
+            raise ValueError("v2 delivery confirmation unavailable")
+        self.require_policy()
+        address=peer.private_endpoint(address,self.network)
+        if type(port) is not int or not 1<=port<=65535: raise ValueError("v2 delivery port")
+        with socket.create_connection((address,port),timeout=3) as raw:
+            with self.client_ctx.wrap_socket(raw,server_hostname=None) as sock:
+                self.authenticate(sock)
+                self.require_policy()
+                tls.send(sock,{**self.request(),"kind":"escrow_delivered_v2"},2048)
+                proof=tls.receive(sock,4096)
+        expected={"version":2,"id":self.id,"offerDigest":cap.hash_value(self.offered),
+                  "receiptDigest":cap.hash_value(state["receipt"])}
+        if cap.verify("delivered",proof,self.remote,self.pins)!=expected:
+            raise ValueError("v2 delivered proof binding")
+        self.require_policy()
+        if Worlds(self.master).context()!=self.scope: raise ValueError("v2 delivery world activation changed")
         return proof
 
     def fetch_bundle(self,address,port):
