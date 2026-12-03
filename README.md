@@ -1,5 +1,7 @@
 # NeonOcean Raspberry Pi
 
+[☕ Buy me a coffee · 请开发者喝杯咖啡 · Invítame a un café](SUPPORT.md)
+
 Raspberry Pi 4B (8 GB), Godot 4.3+ Compatibility renderer, Raspberry Pi OS 64-bit Desktop.
 Phase 00/01 foundation plus Phase 02 BLE feeding draft; not the complete V1.0 ecosystem.
 
@@ -75,4 +77,13 @@ The Linux supervisor detects MemTotal <= 2 GiB and defaults to six cached poses 
 
 ## Support the developer · 支持独立开发者 · Apoya el proyecto
 
-Enjoy NeonOcean? A GitHub Star, feedback or a share is always welcome. See [Support NeonOcean / 请开发者喝杯咖啡](SUPPORT.md) for voluntary support information in English, 简体中文, 繁體中文, Español and 閩南語.
+Enjoy NeonOcean? A GitHub Star, feedback or a share is always welcome. If you would like to support independent development, you can voluntarily buy the developer a coffee (CNY 25) via WeChat Pay or Alipay. No payment is required to support or use the project.
+
+| WeChat Pay · 微信支付 | Alipay · 支付宝 |
+| :---: | :---: |
+| <a href="wechat-pay.png"><img src="wechat-pay.png" width="220" alt="WeChat Pay — CNY 25"></a> | <a href="alipay.jpg"><img src="alipay.jpg" width="220" alt="Alipay — CNY 25"></a> |
+| [Original QR](wechat-pay.png) | [Original QR](alipay.jpg) |
+
+Verify the recipient and amount in the payment app before confirming.
+
+[Support NeonOcean / 请开发者喝杯咖啡](SUPPORT.md) — English · 简体中文 · 繁體中文 · Español · 閩南語.
