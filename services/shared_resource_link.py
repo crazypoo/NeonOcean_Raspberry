@@ -120,6 +120,7 @@ class Endpoint:
                 now=time.time()
                 snapshot=store.load()
                 resource.current(snapshot,self.repo,self.offer,now)
+                resource.check_auto_policy(snapshot["data"],self.offer,"admission")
                 resource.candidate(snapshot["data"],self.offer,"credit")
                 result=resource.admission(self.offered,self.key,self.pins,activation,nonce,now=now)
             elif row is None:
