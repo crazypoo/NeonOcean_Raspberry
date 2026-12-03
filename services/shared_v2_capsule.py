@@ -129,6 +129,19 @@ def recheck_receipt(before,after,moved,direction):
     b["sixPoolGate"]=g
     require_inventory(after)
 
+def verify_admission(proof,offered,pins,nonce=None):
+    offer=read_offer(offered,pins)
+    body=verify("admission",proof,offer["target"],pins)
+    if (not isinstance(body,dict) or set(body)!={"version","id","offerDigest","nonce","activation"}
+            or type(body["version"]) is not int or body["version"]!=2
+            or body["id"]!=offer["id"] or body["offerDigest"]!=hash_value(offered)
+            or not wire.hex64(body["nonce"]) or (nonce is not None and body["nonce"]!=nonce)):
+        raise ValueError("v2 admission proof binding")
+    activation=validate_activation(body["activation"])
+    if "targetActivation" in offer and activation!=offer["targetActivation"]:
+        raise ValueError("v2 stale target activation")
+    return body
+
 def debit(source,target,offered,key,pins,world_scope,repo,now=None,*,returning=False):
     """Return detached candidate and signed capsule; caller MUST commit
     both atomically before releasing the capsule to another owner."""
