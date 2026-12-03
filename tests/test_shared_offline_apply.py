@@ -968,3 +968,74 @@ class SharedOfflineApplyTests(unittest.TestCase):
             self.assertEqual(fence.require_startable(self.source,independent_release=True),permit)
             delivery.write_bytes(exact)
             self.assertFalse(restarted.state()["deliveryPending"])
+
+
+    def test_target_committed_import_resumes_without_source_reconnect(self):
+        from unittest.mock import patch
+        prepared=self.stage()
+        a,b=self.terminal_endpoints()
+        exported=self.run_apply(self.source,self.ak,prepared)
+        imported=self.run_apply(self.target,self.bk,exported["receipt"])
+        before=self.read(self.target)
+        self.assertFalse(b.state()["released"])
+        with patch.object(b,"pull",side_effect=AssertionError("network must not be needed")):
+            state=b.tick()
+            self.assertTrue(state["released"])
+            self.assertEqual(state["receipt"],imported["receipt"])
+            self.assertEqual(b.tick(),state)
+        self.assertEqual(self.read(self.target),before)
+        self.assertEqual(fence.require_startable(self.target,independent_release=True)["phase"],"imported")
+        self.assertEqual(self.read(self.source)["data"]["world"]["creatures"],[])
+        self.assertEqual(before["data"]["world"]["creatures"][0]["uuid"],UID)
+
+    def test_target_abort_release_publication_recovers_exact_anchor_offline(self):
+        from unittest.mock import patch
+        from services import shared_independent_release as release
+        self.stage()
+        a,b=self.terminal_endpoints()
+        out=apply.abort(self.source,self.id,self.ak,self.pins,confirm=self.confirm)
+        ack=apply.abort(self.target,self.id,self.bk,self.pins,confirm=self.confirm,source_abort=out["receipt"])
+        real=release.settlement.put_once
+        def interrupted(root,name,value):
+            if name=="release.json": raise OSError("power loss before permit publication")
+            return real(root,name,value)
+        with patch.object(release.settlement,"put_once",side_effect=interrupted):
+            with self.assertRaises(OSError):
+                b.tick()
+        self.assertFalse(release.present(self.target))
+        self.assertTrue(release.checkpoint_path(self.target).is_file())
+        with self.assertRaises(ValueError): fence.require_startable(self.target,independent_release=True)
+        with sqlite3.connect(self.target/"world.sqlite3") as db:
+            anchor=db.execute("SELECT value FROM metadata WHERE key=?",(release.KEY,)).fetchone()
+        restarted=self.terminal_endpoints()[1]
+        with patch.object(restarted,"pull",side_effect=AssertionError("network must not be needed")):
+            state=restarted.tick()
+        self.assertTrue(state["released"])
+        self.assertEqual(state["receipt"],ack["receipt"])
+        self.assertEqual(release.location(self.target).read_text(),anchor[0])
+        self.assertEqual(self.read(self.target),self.snapshots[1])
+
+    def test_source_committed_bilateral_release_publication_recovers_without_peer(self):
+        from unittest.mock import patch
+        from services import shared_independent_release as release
+        prepared=self.stage()
+        out=self.run_apply(self.source,self.ak,prepared)
+        inc=self.run_apply(self.target,self.bk,out["receipt"])
+        real=release.settlement.put_once
+        def interrupted(root,name,value):
+            if name=="head.json": raise OSError("power loss before checkpoint")
+            return real(root,name,value)
+        with patch.object(release.settlement,"put_once",side_effect=interrupted):
+            with self.assertRaises(OSError):
+                release.release(self.source,self.id,self.ak,self.pins,inc["receipt"],confirm=self.confirm)
+        self.assertFalse(release.present(self.source))
+        self.assertFalse(release.checkpoint_path(self.source).exists())
+        with sqlite3.connect(self.source/"world.sqlite3") as db:
+            anchor=db.execute("SELECT value FROM metadata WHERE key=?",(release.KEY,)).fetchone()
+        a,_=self.terminal_endpoints()
+        with patch.object(a,"pull",side_effect=AssertionError("network must not be needed")):
+            state=a.tick()
+        self.assertTrue(state["released"])
+        self.assertNotIn("deliveryPending",state)
+        self.assertEqual(release.location(self.source).read_text(),anchor[0])
+        self.assertEqual(fence.require_startable(self.source,independent_release=True)["peerReceipt"],inc["receipt"])
