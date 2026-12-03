@@ -207,3 +207,66 @@ class SharedV2StoreTests(unittest.TestCase):
         self.assertEqual(self.read(self.src)["data"]["world"]["creatures"],[])
         self.assertEqual(self.read(self.dst)["data"]["world"]["creatures"][0]["uuid"],UID)
         self.assertEqual(self.read(self.dst)["data"]["world"]["elapsed"],300)
+
+
+    def test_frame_mailbox_exact_plan_commit_and_busy_slot(self):
+        import os
+        import time
+        from services import shared_v2_frame as frame, shared_tls as tls, shared_transaction as tx
+        from services.shared_independent_release import atomic_private
+        stamp=time.time()
+        self.save(self.src,lambda d:None,stamp)
+        self.save(self.dst,lambda d:None,stamp)
+        target=self.read(self.dst)
+        offered=v2.offer(self.dst,self.bk,self.a,UID,self.id,REPO,confirmation=self.confirm,now=stamp+0.01)
+        request={"kind":"export","offer":offered,"targetSnapshot":target}
+        runtime=self.root/"frame-runtime";runtime.mkdir(mode=0o700)
+        cfg=self.root/"frame-config.json"
+        atomic_private(cfg,tx.canonical({"version":2,"confirmation":self.confirm,"identityRoot":str(self.root/"a"),
+            "peerCertificate":tls.certificate(self.root/"b")[3].read_text(),"worldRoot":str(self.src)}))
+        env={"NEONOCEAN_SHARED_V2_FRAME":"1","NEONOCEAN_RUNTIME_DIR":str(runtime),"NEONOCEAN_SHARED_V2_FRAME_CONFIG":str(cfg)}
+        with patch.dict(os.environ,env,clear=True):
+            self.assertTrue(frame.enqueue(runtime,request))
+            self.assertFalse(frame.enqueue(runtime,{"kind":"import","capsule":{}}))
+            base=self.read(self.src)
+            prepared=frame.plan(self.src,runtime,cfg,base["snapshotId"],REPO)
+            self.assertEqual(self.read(self.src),base)
+            # An intervening fenced save invalidates the candidate.
+            head=self.save(self.src,lambda d:d["world"].update(elapsed=200),time.time())
+            with self.assertRaisesRegex(ValueError,"head changed"):
+                frame.commit(self.src,runtime,cfg,base["snapshotId"],REPO)
+            prepared=frame.plan(self.src,runtime,cfg,head,REPO)
+            result=frame.commit(self.src,runtime,cfg,head,REPO)
+            self.assertTrue(result["changed"])
+            self.assertEqual(self.read(self.src)["data"]["world"]["elapsed"],200)
+            self.assertEqual(self.read(self.src)["data"]["world"]["creatures"],[])
+            # Exact replay returns existing receipt, never debits twice.
+            frame.plan(self.src,runtime,cfg,result["snapshotId"],REPO)
+            repeated=frame.commit(self.src,runtime,cfg,result["snapshotId"],REPO)
+            self.assertFalse(repeated["changed"])
+            self.assertEqual(repeated["snapshotId"],result["snapshotId"])
+        self.arrival(prepared["event"]["capsule"],time.time())
+
+    def test_frame_delivery_queues_without_acquiring_target_engine_lock(self):
+        import fcntl
+        import ipaddress
+        import threading
+        from services import shared_v2_link as link, shared_tls as tls, shared_v2_frame as frame
+        o=self.offer();c=self.export(o)
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        a=link.Endpoint(self.src,self.root/"a",tls.Trust([tls.certificate(self.root/"b")[3].read_text()]),o,net,REPO,confirmation=self.confirm)
+        b=link.Endpoint(self.dst,self.root/"b",tls.Trust([tls.certificate(self.root/"a")[3].read_text()]),o,net,REPO,confirmation=self.confirm)
+        runtime=self.root/"target-runtime";runtime.mkdir(mode=0o700)
+        with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+            server=link.Listener(a,"127.0.0.1",0);thread=threading.Thread(target=server.serve,daemon=True);thread.start()
+            try:
+                with (self.dst/"engine.lock").open("a") as lock:
+                    fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                    before=self.read(self.dst)
+                    self.assertEqual(b.tick("127.0.0.1",server.port,frame_runtime=runtime)["phase"],"waiting")
+                    request=frame.read_private(runtime/"v2-frame-request.json",frame.REQUEST_LIMIT)
+                    self.assertEqual(request,{"kind":"import","capsule":c})
+                    self.assertEqual(b.tick("127.0.0.1",server.port,frame_runtime=runtime)["phase"],"waiting")
+                    self.assertEqual(frame.read_private(runtime/"v2-frame-request.json",frame.REQUEST_LIMIT),request)
+                    self.assertEqual(self.read(self.dst),before)
+            finally: server.close();thread.join(7)
