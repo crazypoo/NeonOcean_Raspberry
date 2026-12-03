@@ -548,6 +548,9 @@ def activate_locked(root,world,key,env,world_id="legacy",revision=0,roots=None):
     old=current.resolve(strict=True)
     old_state=read(root/"software-state.json")
     require(old_state.get("phase")==QUEUED,"no queued release")
+    # Reject escrow and other retained authority before extracting or smoking a candidate.
+    roots=roots or {world_id:Path(world)}
+    for world_root in roots.values(): require_no_shared_reservation(Path(world_root)/"world.sqlite3")
     state(root,phase=INSTALLING,error=0)
     releases=root/"releases"
     releases.mkdir(exist_ok=True)
@@ -691,6 +694,11 @@ def launch(root,ble):
         trial=None
         while not stopping:
             dest=(root/"current").resolve(strict=True)
+            # A trial child can never acquire shared write authority, even if
+            # its readiness later commits the release. A fresh boot is required.
+            env.pop("NEONOCEAN_SHARED_STABLE_RUNTIME",None)
+            if trial is None and not (root/"trial.json").exists():
+                env["NEONOCEAN_SHARED_STABLE_RUNTIME"]="1"
             with tempfile.TemporaryDirectory(dir=root,prefix=".boot-") as tmp:
                 ready=Path(tmp)/"ready"
                 env["NEONOCEAN_LAUNCH_READY"]=str(ready)
