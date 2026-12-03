@@ -26,6 +26,7 @@ class Endpoint:
         v2.confirm(confirmation)
         self.master=Path(master);self.repo=Path(repo);self.network=network
         self.trust=trust;self.confirmation=confirmation
+        self.policy_guard=lambda:True
         self.server_ctx,local=tls.context(identity_root,trust,True)
         self.client_ctx,other=tls.context(identity_root,trust,False)
         if local!=other: raise ValueError("v2 local TLS identity changed")
@@ -83,21 +84,28 @@ class Endpoint:
     def request(self):
         return {"kind":"escrow_query_v2","id":self.id,"digest":cap.hash_value(self.offered)}
 
+    def require_policy(self):
+        if not self.policy_guard(): raise ValueError("v2 sharing paused")
+
     def handle(self,sock):
+        self.require_policy()
         self.authenticate(sock)
         if tls.receive(sock,2048)!=self.request(): raise ValueError("v2 delivery request binding")
         state=self.state()
         # Source serves only its committed escrow; target serves only its
         # committed receipt. Neither side exposes a world snapshot.
         payload=state["capsule"] if self.role=="source" else state["receipt"]
+        self.require_policy()
         tls.send(sock,{**self.request(),"kind":"escrow_result_v2","payload":payload},LIMIT)
 
     def pull(self,address,port):
+        self.require_policy()
         address=peer.private_endpoint(address,self.network)
         if type(port) is not int or not 1<=port<=65535: raise ValueError("v2 delivery port")
         with socket.create_connection((address,port),timeout=3) as raw:
             with self.client_ctx.wrap_socket(raw,server_hostname=None) as sock:
                 self.authenticate(sock)
+                self.require_policy()
                 tls.send(sock,self.request(),2048)
                 result=tls.receive(sock,LIMIT)
         if set(result)!={"kind","id","digest","payload"} or result["kind"]!="escrow_result_v2" or result["id"]!=self.id or result["digest"]!=cap.hash_value(self.offered):
@@ -106,11 +114,13 @@ class Endpoint:
 
     def tick(self,address=None,port=None,*,now=None,frame_runtime=None):
         state=self.state()
+        if not self.policy_guard(): return state
         if address is None or state["phase"] in ("delivered","imported") or (self.role=="source" and state["phase"]=="waiting"):
             return state
         try: payload=self.pull(address,port)
         except (OSError,EOFError): return state
         if payload is None: return state
+        self.require_policy()
         if self.role=="source":
             return self.state(ack=payload)
         body,o=cap.read_capsule(payload,self.pins)
