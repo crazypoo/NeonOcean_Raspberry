@@ -192,3 +192,41 @@ class SharedResourceV2Tests(unittest.TestCase):
         finally:
             for listener in listeners: listener.close()
             for thread in threads: thread.join(7)
+
+
+    def test_automatic_stock_policy_rechecks_donor_reserve(self):
+        from services import shared_resource_auto as auto
+        target=self.read(self.dst)
+        rows=auto.choose(target["data"],{"phyto":0,"zoo":0,"krill":100},self.id)
+        self.assertEqual(rows,[{"id":self.id,"stock":"krill","amount":4.0}])
+        self.assertIsNone(auto.choose(target["data"],{"phyto":0,"zoo":0,"krill":50},self.id))
+        offered=resource.offer(target,REPO,self.bk,self.pins,source=self.a,
+            source_scope=self.scopes[self.src],target_scope=self.scopes[self.dst],activation=self.activation,
+            id=self.id,kind="stock",rows=rows,source_index=0,now=1001,auto_stock=True)
+        self.assertTrue(resource.read_offer(offered,self.pins)["autoStock"])
+        donor=deepcopy(self.read(self.src)["data"])
+        donor["balance"]["stocks"]["krill"]=52
+        with self.assertRaisesRegex(ValueError,"donor reserve"):
+            resource.check_auto_policy(donor,offered["body"],"debit")
+        after,proof=resource.debit(self.read(self.src),REPO,self.ak,self.pins,offered,self.scopes[self.src],now=1001)
+        self.assertEqual(after["balance"]["stocks"]["krill"],96)
+        # Credit of already committed mass does not require the target
+        # to remain below its original demand threshold.
+        updated=deepcopy(target["data"])
+        updated["balance"]["stocks"]["krill"]=25
+        with self.assertRaisesRegex(ValueError,"target demand"):
+            resource.check_auto_policy(updated,offered["body"],"admission")
+
+    def test_resource_debit_reserves_terminal_journal_slot(self):
+        offered=self.offered()
+        with patch.object(v2,"MAX_EVENTS",1):
+            before=self.read(self.src)
+            with self.assertRaisesRegex(ValueError,"reserved"):
+                self.apply(self.src,self.ak,{"kind":"resource_debit","offer":offered},1001)
+            self.assertEqual(self.read(self.src),before)
+        with patch.object(v2,"MAX_EVENTS",2):
+            debit=self.apply(self.src,self.ak,{"kind":"resource_debit","offer":offered},1001)
+            credit=self.apply(self.dst,self.bk,{"kind":"resource_credit","debit":debit["debit"]},1002)
+            settled=self.apply(self.src,self.ak,{"kind":"resource_settle","debit":debit["debit"],"receipt":credit["receipt"]},1003)
+            self.assertEqual(settled["kind"],"resource_settle")
+            self.assertEqual(self.read(self.src)["data"]["balance"]["stocks"]["krill"],85)
