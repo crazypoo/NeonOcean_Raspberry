@@ -23,7 +23,8 @@ def summarize(root,scope,peer_pins):
         for id,kind,_,_,*generation in log:
             if kind=="resource_debit":
                 import json
-                raw=store.db.execute("SELECT payload FROM "+v2.TABLE+" WHERE id=?",(id,)).fetchone()[0]
+                from . import shared_resource_archive as archive
+                raw=archive.lookup(store.db,v2.TABLE,id)[0]
                 event=json.loads(raw)
                 body,_,historical=resource.verify(event)
                 terminal=resource.existing(store.db,"resource_settle",body["id"])
@@ -64,6 +65,7 @@ def summarize(root,scope,peer_pins):
         # Keep the legacy wire shape when no resource debit exists.
         if any(any(row.values()) for row in breakdown.values()):
             result["historyCapacity"]=v2.MAX_EVENTS+v2.MAX_RESOURCE_EVENTS
+            result["retainedResourceEvents"]=sum(row[1] in resource.KINDS for row in log)
             result["resourceBreakdown"]=breakdown
         return result
     finally: store.close()
