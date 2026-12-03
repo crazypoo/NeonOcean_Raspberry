@@ -1,0 +1,140 @@
+"""Software integration of the real peer listener and autonomous dialer.
+
+Only the private-address gate is patched for CI loopback, not TLS, session
+admission, heartbeat, descriptor checks, discovery candidate scheduling or
+cleanup. Physical Wi-Fi and Avahi remain separate acceptance.
+"""
+import ipaddress
+import re
+import socket
+import ssl
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from services import shared_auto as auto, shared_peer as peer, shared_tls as tls
+from services import shared_discovery as dns, shared_contract as wire
+from test_shared_transport import descriptor
+
+
+class SharedLiveNetworkTests(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name)
+        self.net=ipaddress.IPv4Network("192.168.1.0/24")
+        self.loopback=patch.object(peer,"private_endpoint",return_value="127.0.0.1")
+        self.loopback.start()
+        self.addCleanup(self.loopback.stop)
+        self.a,self.b,self.c=(self.root/x for x in ("a","b","c"))
+        _,self.aid,_,ac,_=tls.certificate(self.a)
+        _,self.bid,_,bc,_=tls.certificate(self.b)
+        self.at=tls.Trust([bc.read_text()])
+        self.bt=tls.Trust([ac.read_text()])
+        self.ct=tls.Trust([bc.read_text()])
+
+    def listener(self,root,trust,desc):
+        server=peer.Server(root,trust,"127.0.0.1",self.net,desc,ordered=True,projection_enabled=True)
+        server.update_projection(1,[])
+        thread=threading.Thread(target=server.serve,daemon=True)
+        thread.start()
+        def cleanup():
+            server.close()
+            thread.join(5)
+        self.addCleanup(cleanup)
+        return server,thread
+
+    def manager(self,root,trust,desc):
+        server,thread=self.listener(root,trust,desc)
+        owner=auto.Auto(root,root,root,root)
+        owner.server,owner.listener=server,thread
+        owner.context,owner.identity=tls.context(root,trust,False)
+        self.addCleanup(owner.close)
+        return owner
+
+    def wait_for(self,predicate):
+        deadline=time.monotonic()+5
+        while time.monotonic()<deadline:
+            if predicate(): return
+            time.sleep(.02)
+        self.assertTrue(predicate(),"timed out waiting for session state")
+
+    def test_simultaneous_discovery_keeps_one_session_and_reconnects(self):
+        a,b=self.manager(self.a,self.at,descriptor()),self.manager(self.b,self.bt,descriptor())
+        low,high=sorted((a,b),key=lambda x:x.identity[1])
+        target=[{"address":"127.0.0.1","port":high.server.port}]
+        reverse=[{"address":"127.0.0.1","port":low.server.port}]
+        now=time.monotonic()
+        high.connect_candidate(high.server,"127.0.0.1",reverse,now)
+        low.connect_candidate(low.server,"127.0.0.1",target,now)
+        self.wait_for(lambda:low.status()["members"]==high.status()["members"]==1)
+        self.wait_for(lambda:len(low.status().get("projections",[]))==len(high.status().get("projections",[]))==1)
+        with low.server.lock:
+            token=low.server.sessions.rows[high.identity[1]]["session"]
+        for i in range(5):
+            low.connect_candidate(low.server,"127.0.0.1",target,now+i+1)
+        self.assertEqual(len(low.outbound),1)
+        with low.server.lock:
+            self.assertEqual(low.server.sessions.rows[high.identity[1]]["session"],token)
+        duplicate=threading.Thread(target=low.connect,args=(low.server,low.context,low.identity,"127.0.0.1",high.server.port),daemon=True)
+        duplicate.start();duplicate.join(5)
+        self.assertFalse(duplicate.is_alive())
+        self.assertEqual(low.status()["members"],1)
+        self.assertEqual(high.status()["members"],1)
+        with low.server.lock:
+            self.assertEqual(low.server.sessions.rows[high.identity[1]]["session"],token)
+        # Abrupt TCP loss clears both leases; a newly created connection
+        # must start with new session identity rather than restore old state.
+        with low.server.lock:
+            sockets=list(low.server.sockets)
+            for sock in sockets:
+                try: sock.shutdown(socket.SHUT_RDWR)
+                except OSError: pass
+        self.wait_for(lambda:low.status()["members"]==high.status()["members"]==0)
+        self.wait_for(lambda:all(not t.is_alive() for t in low.outbound.values()))
+        low.outbound.clear();low.cooldown.clear()
+        low.server.update_projection(2,[])
+        high.server.update_projection(2,[])
+        low.connect_candidate(low.server,"127.0.0.1",target,time.monotonic())
+        self.wait_for(lambda:low.status()["members"]==high.status()["members"]==1)
+        with low.server.lock:
+            self.assertNotEqual(low.server.sessions.rows[high.identity[1]]["session"],token)
+        self.assertFalse(low.status()["ecologyWrites"])
+
+    def test_different_ocean_rejected_after_authentication(self):
+        a,b=self.manager(self.a,self.at,descriptor()),self.manager(self.b,self.bt,descriptor(ocean="pacific",biome="pacific_kelp"))
+        low,high=sorted((a,b),key=lambda x:x.identity[1])
+        worker=threading.Thread(target=low.connect,args=(low.server,low.context,low.identity,"127.0.0.1",high.server.port),daemon=True)
+        worker.start();worker.join(6)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(low.status()["members"],0)
+        self.assertEqual(high.status()["members"],0)
+
+    def test_untrusted_certificate_cannot_reach_session_admission(self):
+        server,_=self.listener(self.b,self.bt,descriptor())
+        ctx,local=tls.context(self.c,self.ct,False)
+        with socket.create_connection(("127.0.0.1",server.port),timeout=3) as raw:
+            with self.assertRaises((ssl.SSLError,EOFError,OSError)):
+                with ctx.wrap_socket(raw,server_hostname=None) as secured:
+                    tls.handshake(secured,local,self.ct,wire.Admission(),initiator=True,enabled=True)
+        self.wait_for(lambda:not server.workers)
+        self.assertEqual(server.sessions.status()["members"],0)
+
+    def test_discovery_publisher_and_parser_exact_metadata(self):
+        with patch.object(dns.shutil,"which",return_value="/usr/bin/avahi-publish-service"),patch.object(dns.subprocess,"Popen") as launch:
+            dns.publish(18543);dns.publish(18543)
+            args=[call.args[0] for call in launch.call_args_list]
+            for argv in args:
+                self.assertEqual(argv[0],"avahi-publish-service")
+                self.assertRegex(argv[1],r"^NeonShare-[0-9a-f]{12}$")
+                self.assertEqual(argv[2:4],[wire.SERVICE,"18543"])
+                self.assertEqual(set(argv[4:]),{"v=1","role=guest_observe"})
+            self.assertNotEqual(args[0][1],args[1][1])
+        def row(ip,txt):
+            return f"=;eth0;IPv4;NeonShare-a;{wire.SERVICE};local;host.local;{ip};18543;{txt}"
+        good='"v=1" "role=guest_observe"'
+        payload="\n".join([row("192.168.1.2",good),row("192.168.1.0",good),row("192.168.1.255",good),
+                           row("192.168.1.3",good+' "owner=private"'),row("192.168.1.4",good+' "v=1"')]).encode()
+        self.assertEqual(dns.parse(payload,self.net),[{"address":"192.168.1.2","port":18543}])
