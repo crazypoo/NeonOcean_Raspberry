@@ -113,7 +113,7 @@ def select(master,key,pins,repo,inventory,*,source_index,now=None,boundary=False
         snapshot=store.load()
         _,desc=runtime.project(snapshot,repo,stamp)
         if desc!=inventory["descriptor"] or desc["mode"]!="natural": return None
-        count,pending=v2.resource_capacity(v2.events(store.db,verify_resources=False))
+        count,pending=v2.resource_capacity(v2.events(store.db,verify_resources=False),store.db)
         if count+pending>=v2.MAX_RESOURCE_EVENTS: return None
         id=secrets.token_hex(32)
         selected=candidates(snapshot["data"],inventory,id,source_index,boundary=boundary,rotation=count)
