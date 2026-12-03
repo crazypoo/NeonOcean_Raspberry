@@ -400,16 +400,22 @@ def bootstrap_resource_source(master,cfg,net,fc,repo,policy_guard):
 
 
 def advance_resource_cycle(endpoint,cfg,net,fc,runtime):
-    """Rotate only after the source has durably settled the exact credit."""
+    """Rotate only after durable bilateral settlement, cancellation or refund."""
     from services import shared_resource_link, shared_resource_v2 as resource
     if not endpoint.policy_guard() or (runtime/"v2-frame-request.json").exists(): return False
     state=endpoint.state()
-    if endpoint.role=="target" and state["phase"]=="credited" and "resourceAutoTargetPath" in cfg:
-        proof=endpoint.confirm_settled(cfg["peerAddress"],cfg["peerPort"])
+    if endpoint.role=="target" and "resourceAutoTargetPath" in cfg:
+        if state["phase"]=="credited":
+            proof=endpoint.confirm_settled(cfg["peerAddress"],cfg["peerPort"])
+        elif state["phase"]=="refused":
+            proof=endpoint.confirm_refunded(cfg["peerAddress"],cfg["peerPort"])
+        elif state["phase"]=="waiting" and time.time()>=endpoint.offer["expiresAt"]:
+            proof=endpoint.confirm_cancelled(cfg["peerAddress"],cfg["peerPort"])
+        else: return False
         if not endpoint.policy_guard() or endpoint.state()!=state: return False
         retire_resource_offer(cfg["resourceAutoTargetPath"],endpoint.offered,proof)
         return True
-    if endpoint.role=="source" and state["phase"]=="settled" and cfg.get("resourceCycle"):
+    if endpoint.role=="source" and state["phase"] in ("settled","cancelled","refunded") and cfg.get("resourceCycle"):
         next_offer=shared_resource_link.discover(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"])
         b=resource.read_offer(next_offer,endpoint.pins)
         if b["id"]==endpoint.id: return False
