@@ -716,7 +716,8 @@ class SharedV2StoreTests(unittest.TestCase):
         release_root=self.root/"release";release_root.mkdir(mode=0o700)
         release.point(release_root/"current",REPO)
         # Carry a genuinely committed export into the update.
-        capsule=self.export(self.offer())
+        offered=self.offer()
+        capsule=self.export(offered)
         self.arrival(capsule)
         # Sign a fixture bundle containing actual candidate Python readers and
         # ecological reference data. Renderer smoke is independently tested.
@@ -757,7 +758,7 @@ class SharedV2StoreTests(unittest.TestCase):
         self.assertEqual(self.read(self.src),latest)
         self.assertFalse((release_root/"trial.json").exists())
         self.assertEqual(release.read(release_root/"software-state.json")["phase"],release.ROLLED_BACK)
-        self.assertEqual(self.export(self.offer()),capsule)
+        self.assertEqual(self.export(offered),capsule)
 
     def test_source_snapshot_bootstrap_selects_without_local_source_file(self):
         import ipaddress
