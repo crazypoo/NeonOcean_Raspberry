@@ -11,6 +11,7 @@ import sqlite3
 KEY="shared_maintenance_v1"
 SEAL="shared-ownership-seal-v1.json"
 APPLY_TABLE="shared_offline_apply_v1"
+MINERAL_TABLE="shared_mineral_escrow_v1"
 BIRTH_TABLE="shared_birth_fenced_v1"
 BIRTH_PEER_TABLE="shared_birth_fenced_peer_v1"
 
@@ -43,7 +44,7 @@ def require_no_birth(db,schema="main"):
 
 def require_no_apply(db,schema="main"):
     if schema not in ("main","target"): raise ValueError("shared fence schema")
-    if db.execute("SELECT 1 FROM "+schema+".sqlite_master WHERE name=?",(APPLY_TABLE,)).fetchone():
+    if db.execute("SELECT 1 FROM "+schema+".sqlite_master WHERE name IN (?,?)",(APPLY_TABLE,MINERAL_TABLE)).fetchone():
         raise ValueError("shared migration evidence active; offline recovery required")
 
 def require_unreserved(db,schema="main"):

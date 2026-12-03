@@ -326,7 +326,7 @@ def require_no_shared_reservation(path):
                 "shared birth reservation active; offline recovery required")
         require(not db.execute("SELECT 1 FROM sqlite_master WHERE name='shared_resident_escrow_v2'").fetchone(),
                 "shared v2 enrollment active; coordinated recovery required")
-        require(not db.execute("SELECT 1 FROM sqlite_master WHERE name='shared_offline_apply_v1'").fetchone(),
+        require(not db.execute("SELECT 1 FROM sqlite_master WHERE name IN ('shared_offline_apply_v1','shared_mineral_escrow_v1')").fetchone(),
                 "shared migration evidence active; offline recovery required")
         if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='metadata'").fetchone():
             require(not db.execute("SELECT 1 FROM metadata WHERE key='shared_maintenance_v1'").fetchone(),
