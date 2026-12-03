@@ -12,6 +12,7 @@ import math
 import os
 import stat
 import time
+import tempfile
 from pathlib import Path
 from . import shared_v2_store as v2, shared_v2_capsule as cap
 from . import shared_identity as keys, shared_tls as tls, shared_transaction as tx
@@ -32,6 +33,25 @@ def read_private(path,limit):
     value=json.loads(raw)
     if len(raw)>limit or raw!=tx.canonical(value): raise ValueError("v2 frame canonical file")
     return value
+
+def enqueue(runtime,request):
+    """Single-slot atomic no-overwrite publication by the local owner worker.
+
+    The frame owns removal; multiple producers cannot overwrite a pending
+    command. A source may retain a committed capsule indefinitely if busy.
+    """
+    runtime=keys.private_dir(runtime)
+    raw=tx.canonical(request)
+    if len(raw)>REQUEST_LIMIT: raise ValueError("v2 frame request budget")
+    fd,temp=tempfile.mkstemp(prefix=".v2-frame-",dir=runtime)
+    try:
+        with os.fdopen(fd,"wb") as stream:
+            stream.write(raw);stream.flush();os.fsync(stream.fileno())
+        try: os.link(temp,runtime/"v2-frame-request.json")
+        except FileExistsError: return False
+        settlement.sync_dir(runtime)
+        return True
+    finally: Path(temp).unlink(missing_ok=True)
 
 def context(root,runtime,config):
     if os.environ.get("NEONOCEAN_SHARED_V2_FRAME")!="1" or os.environ.get("NEONOCEAN_MANAGED_RELEASE")=="1" or os.environ.get("NEONOCEAN_RELEASE_ROOT"):
