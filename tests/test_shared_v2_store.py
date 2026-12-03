@@ -487,9 +487,14 @@ class SharedV2StoreTests(unittest.TestCase):
         record=v2.backup_ota_candidate(self.src,backup,confirmation=self.confirm)
         self.assertEqual(file_digest(backup),record["sha256"])
         self.assertEqual(backup.stat().st_mode&0o777,0o600)
+        self.assertTrue(v2.verify_ota_reader(self.src,backup,record,REPO,confirmation=self.confirm))
+        with self.assertRaisesRegex(ValueError,"lacks ownership reader"):
+            v2.verify_ota_reader(self.src,backup,record,self.root,confirmation=self.confirm)
         with closing(sqlite3.connect(backup.resolve().as_uri()+"?mode=ro",uri=True)) as db:
             self.assertEqual(v2.ota_anchor(self.src,db),record["anchor"])
         self.save(self.src,lambda d:d["world"].update(elapsed=201),1002)
+        with self.assertRaisesRegex(ValueError,"frozen anchor changed"):
+            v2.verify_ota_reader(self.src,backup,record,REPO,confirmation=self.confirm)
         with closing(sqlite3.connect((self.src/"world.sqlite3").resolve().as_uri()+"?mode=ro",uri=True)) as db:
             self.assertTrue(v2.require_ota_ownership_unchanged(record["anchor"],v2.ota_anchor(self.src,db)))
         v2.export(self.src,self.ak,self.pins,before_offer,self.before[1],REPO,confirmation=self.confirm,now=1003)
