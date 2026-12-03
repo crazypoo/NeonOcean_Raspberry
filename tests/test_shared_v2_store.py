@@ -1620,6 +1620,10 @@ class SharedV2StoreTests(unittest.TestCase):
         from test_shared_boundary_encounter import BoundaryEncounterTests, OTHER
         from services.shared_ledger_gate import require_inventory
         a,b=BoundaryEncounterTests().pair("pursuit")
+        from services.shared_boundary_encounter import pursuit_target
+        self.assertIsNone(pursuit_target(a,b,UID,REPO,side="left",now=1001))
+        b["data"]["world"]["creatures"][0]["spec"].update(id="seal",shape="seal")
+        b["data"]["life"]["lineage"][OTHER]["species_id"]="seal"
         source,target=self.root/"pursuit-source",self.root/"pursuit-target"
         for path,key,snapshot in ((source,self.ak,a),(target,self.bk,b)):
             store=WorldStore(path)

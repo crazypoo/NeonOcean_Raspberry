@@ -872,3 +872,73 @@ class SharedEngineRestoreTests(unittest.TestCase):
                     stream.seek(0)
                     print(stream.read())
                     stream.close()
+
+
+    @unittest.skipUnless(os.environ.get("NEONOCEAN_SHARED_PARTITION_NATIVE")=="1","actual native engine required")
+    def test_actual_pursuit_escrow_engine_restore(self):
+        from services import shared_v2_store as v2
+        from services import shared_boundary_encounter as encounter
+        import time
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            def run(phase):
+                result=subprocess.run([os.environ["GODOT_BIN"],"--headless","--path",str(REPO/"godot"),
+                    "--script","res://tests/shared_world_restore_test.gd"],
+                    env={**os.environ,"NEONOCEAN_NATIVE":"1","NEONOCEAN_REQUIRE_NATIVE":"1",
+                         "NEONOCEAN_SHARED_RESTORE_DIR":tmp,"NEONOCEAN_SHARED_RESTORE_PHASE":phase},
+                    stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=120)
+                self.assertEqual(result.returncode,0,result.stdout)
+                self.assertNotIn("SCRIPT ERROR",result.stdout)
+                self.assertNotIn("ERROR:",result.stdout)
+            def read(path):
+                store=WorldStore(path,readonly=True)
+                try: return store.load()
+                finally: store.close()
+            run("generate_pursuit")
+            paths=[root/"source",root/"target"]
+            devices=[keys.device(root/"pursuit-owner-"+str(i)) for i in range(2)]
+            pins={owner:pub for _,owner,pub in devices}
+            ids=[json.loads((root/f"pursuit-{i}.json").read_text())["uuid"] for i in range(2)]
+            stamp=time.time()
+            for i,path in enumerate(paths):
+                data=json.loads((root/f"before-{i}.json").read_text())
+                require_inventory(data)
+                store=WorldStore(path)
+                try: store.save(data,now=stamp)
+                finally: store.close()
+                v2.enroll(path,devices[i][0],confirmation=v2.CONFIRM)
+            before=[read(path) for path in paths]
+            self.assertIsNotNone(encounter.pursuit_target(*before,ids[0],REPO,side="left",now=stamp+1))
+            selected=v2.select_offer(paths[1],devices[1][0],devices[0][1],before[0],"9"*64,REPO,
+                confirmation=v2.CONFIRM,now=stamp+1,entry_side="left",pursuit_only=True)
+            self.assertIsNotNone(selected)
+            offered=selected["offer"]
+            actor=offered["body"]["subject"];prey=offered["body"]["pursuitTarget"]
+            old_prey=next(c for c in before[1]["data"]["world"]["creatures"] if c["uuid"]==prey)
+            self.assertEqual(old_prey["spec"]["id"],"seal")
+            self.assertEqual([read(path) for path in paths],before)
+            capsule=v2.export(paths[0],devices[0][0],pins,offered,selected["targetSnapshot"],REPO,
+                confirmation=v2.CONFIRM,now=stamp+1)
+            receipt=v2.import_resident(paths[1],devices[1][0],pins,capsule,REPO,
+                confirmation=v2.CONFIRM,now=stamp+2)
+            arrived=[read(path) for path in paths]
+            self.assertEqual(v2.import_resident(paths[1],devices[1][0],pins,capsule,REPO,
+                confirmation=v2.CONFIRM,now=stamp+3),receipt)
+            self.assertEqual([read(path) for path in paths],arrived)
+            self.assertEqual(next(c for c in arrived[1]["data"]["world"]["creatures"] if c["uuid"]==prey),old_prey)
+            moved=sum(capsule["body"]["mass"].values())
+            for i,sign in ((0,-1),(1,1)):
+                require_inventory(arrived[i]["data"])
+                self.assertAlmostEqual(arrived[i]["data"]["balance"]["sixPoolGate"]["current"]-
+                    before[i]["data"]["balance"]["sixPoolGate"]["current"],sign*moved,places=6)
+            # Actual production persistence restores native authority and
+            # continues local behavior, without a forced remote strike.
+            run("resume")
+            for i,path in enumerate(paths):
+                current=read(path)
+                require_inventory(current["data"])
+                self.assertGreater(current["snapshotId"],arrived[i]["snapshotId"])
+                self.assertGreater(current["data"]["world"]["elapsed"],arrived[i]["data"]["world"]["elapsed"])
+                residents=[c for c in current["data"]["world"]["creatures"] if c["uuid"]==actor]
+                self.assertEqual(len(residents),i)
+                if i: self.assertEqual(residents[0]["spec"]["id"],"orca")

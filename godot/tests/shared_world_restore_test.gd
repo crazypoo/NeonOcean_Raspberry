@@ -13,7 +13,7 @@ func save_json(path:String,body:Dictionary) -> bool:
 	file.close()
 	return true
 
-func generate(root:String,organic:bool=false,birth_pair:bool=false) -> bool:
+func generate(root:String,organic:bool=false,birth_pair:bool=false,pursuit_pair:bool=false) -> bool:
 	for i in range(2):
 		var sim=Sim.new()
 		if not sim.setup(731+i,false):
@@ -26,7 +26,24 @@ func generate(root:String,organic:bool=false,birth_pair:bool=false) -> bool:
 			return false
 		sim.world_ready=true
 		sim.ecology.balance.set_flags(5)
-		if i==0 or birth_pair:
+		if pursuit_pair:
+			var Vitals=preload("res://core/vital_state.gd")
+			var sid:String="orca" if i==0 else "seal"
+			var subject:Dictionary=sim._spawn_individual(sim.bundled_region_specs[sid],Vector2(1250 if i==0 else 30,250),1.0)
+			if subject.is_empty():
+				push_error("shared pursuit fixture registration "+sid)
+				return false
+			Vitals.set_value(subject,Vitals.HEALTH,95.0,sim.vitals_kernel)
+			Vitals.set_value(subject,Vitals.ENERGY,90.0,sim.vitals_kernel)
+			Vitals.set_value(subject,Vitals.SATIETY,80.0,sim.vitals_kernel)
+			Vitals.set_value(subject,Vitals.STRESS,0.0,sim.vitals_kernel)
+			subject.action="cruise"
+			sim.ecology.predation_enabled=true
+			if not sim.region_index.sync(sim.creatures) or not sim.graph_consistent() or not partition_native_ready(sim):
+				return false
+			if not save_json(root.path_join("pursuit-"+str(i)+".json"),{"uuid":subject.uuid}):
+				return false
+		elif i==0 or birth_pair:
 			var migrant:Dictionary=sim._spawn_individual(sim.bundled_region_specs["humpback_whale"],Vector2(600,250),1.0)
 			if migrant.is_empty():
 				push_error("shared restore fixture migrant")
@@ -206,7 +223,7 @@ func partition_session(root:String,name:String) -> bool:
 func _initialize() -> void:
 	var root:=OS.get_environment("NEONOCEAN_SHARED_RESTORE_DIR")
 	var phase:=OS.get_environment("NEONOCEAN_SHARED_RESTORE_PHASE")
-	if root.is_empty() or not DirAccess.dir_exists_absolute(root) or phase not in ["generate","generate_organic","generate_birth","restore","mineral_restore","resume","resume_source","resume_target","frame_source","frame_target","partition_source","partition_target"]:
+	if root.is_empty() or not DirAccess.dir_exists_absolute(root) or phase not in ["generate","generate_organic","generate_birth","generate_pursuit","restore","mineral_restore","resume","resume_source","resume_target","frame_source","frame_target","partition_source","partition_target"]:
 		push_error("shared disposable fixture parameters")
 		quit(1)
 		return
@@ -219,6 +236,8 @@ func _initialize() -> void:
 		ok=generate(root,true)
 	elif phase=="generate_birth":
 		ok=generate(root,false,true)
+	elif phase=="generate_pursuit":
+		ok=generate(root,false,false,true)
 	elif phase=="mineral_restore":
 		ok=restore_pair(root,true)
 	else:

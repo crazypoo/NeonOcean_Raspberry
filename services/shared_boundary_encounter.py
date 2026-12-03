@@ -119,7 +119,10 @@ def pursuit_target(source,target,actor_uid,repo,*,side,now=None,required=None):
     for row in dst["world"]["creatures"]:
         uid=row["uuid"]
         if required is not None and uid!=required: continue
-        if row["spec"]["id"] not in ("seal","humpback_whale"): continue
+        # A single transferred orca is not a coordinated hunting pack.
+        # Adult whales require pack assessment in native combat; do not
+        # advertise a lone actor as an eligible whale pursuit.
+        if row["spec"]["id"]!="seal": continue
         if row.get("protected") or row.get("favorite") or row.get("companion_name") or row.get("stage")!="adult":
             continue
         bp=point(row["pos"])
