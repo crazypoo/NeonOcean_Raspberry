@@ -10,6 +10,7 @@ import sqlite3
 
 KEY="shared_maintenance_v1"
 SEAL="shared-ownership-seal-v1.json"
+BIRTH_TABLE="shared_birth_fenced_v1"
 
 def require_unsealed(root):
     from pathlib import Path
@@ -29,7 +30,15 @@ def read(db,schema="main"):
         raise ValueError("invalid shared maintenance fence")
     return value
 
+def require_no_birth(db,schema="main"):
+    if schema not in ("main","target"): raise ValueError("shared fence schema")
+    if db.execute("SELECT 1 FROM "+schema+".sqlite_master WHERE name=?",(BIRTH_TABLE,)).fetchone():
+        # A birth fence table is only ever created as part of a stage.
+        # Empty/corrupt evidence must also block after seal loss.
+        raise ValueError("shared birth reservation active; offline recovery required")
+
 def require_unreserved(db,schema="main"):
+    require_no_birth(db,schema)
     if read(db,schema) is not None:
         raise ValueError("shared maintenance reservation active; explicit offline cancellation required")
 
@@ -64,6 +73,7 @@ def reserve(store,intent,manifest,prepare,pins,local_owner,local_epoch):
         raw,digest=store.db.execute("SELECT payload,digest FROM snapshots WHERE id=?",(head,)).fetchone()
         if hashlib.sha256(raw).hexdigest()!=digest or digest!=marker["digest"]:
             raise ValueError("shared maintenance digest changed")
+        require_no_birth(store.db)
         old=read(store.db)
         if old is not None and old!=marker: raise ValueError("shared maintenance already reserved")
         store.db.execute("INSERT OR REPLACE INTO metadata VALUES(?,?)",(KEY,tx.canonical(marker).decode("ascii")))
@@ -76,6 +86,7 @@ def cancel(store,txid):
     require_unsealed(store.root)
     with store.db:
         store.db.execute("BEGIN IMMEDIATE")
+        require_no_birth(store.db)
         marker=read(store.db)
         if marker is None: return False
         if marker["id"]!=txid: raise ValueError("shared maintenance cancellation mismatch")
