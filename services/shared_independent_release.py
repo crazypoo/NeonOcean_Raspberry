@@ -6,6 +6,8 @@ network migration, second migration, reset, OTA or arbitrary restore.
 """
 import hashlib
 import json
+import os
+import tempfile
 from pathlib import Path
 from . import shared_offline_apply as offline, shared_world_fence as fence
 from . import shared_migration_authority as authority, shared_identity as keys
@@ -39,6 +41,37 @@ def no_resurrection(data,body):
         uid=body["intent"]["subject"]
         if any(c["uuid"]==uid for c in data["world"]["creatures"]):
             raise ValueError("shared release exported resident cannot return")
+
+def checkpoint_path(root):
+    return location(root).with_name("head.json")
+
+def checkpoint_value(envelope,head,digest):
+    return {"version":1,"releaseDigest":hashlib.sha256(tx.canonical(envelope)).hexdigest(),
+            "head":head,"digest":digest}
+
+def advance_checkpoint(root,db,body,previous,next_head,digest):
+    """Called last in the SQLite write transaction, before COMMIT.
+
+    Publish the external revision first. A failed commit may quarantine
+    the world, but can never make an older DB eligible again. This is
+    owner-private rollback evidence, not a hardware monotonic counter.
+    """
+    envelope=settlement.private_read(location(root))
+    if envelope["body"]!=body or type(next_head) is not int or next_head<=previous or not wire.hex64(digest):
+        raise ValueError("shared release checkpoint transition")
+    path=checkpoint_path(root)
+    old=settlement.private_read(path)
+    if old["head"]!=previous or old!=checkpoint_value(envelope,previous,old["digest"]):
+        raise ValueError("shared release checkpoint conflict")
+    value=checkpoint_value(envelope,next_head,digest)
+    fd,name=tempfile.mkstemp(prefix=".head-",dir=path.parent)
+    try:
+        with os.fdopen(fd,"wb") as stream:
+            stream.write(tx.canonical(value));stream.flush();os.fsync(stream.fileno())
+        os.replace(name,path)
+        settlement.sync_dir(path.parent)
+    finally:
+        Path(name).unlink(missing_ok=True)
 
 def guard(root,db):
     """Require retained independent release plus exact DB anchor and current head.
@@ -98,6 +131,9 @@ def guard(root,db):
         head=db.execute("SELECT id,payload,digest FROM snapshots ORDER BY id DESC LIMIT 1").fetchone()
         if not head or head[0]<body["head"] or hashlib.sha256(head[1]).hexdigest()!=head[2] or db.execute("SELECT value FROM metadata WHERE key='last_snapshot'").fetchone()!=(str(head[0]),):
             raise ValueError("shared release current head mismatch")
+        checkpoint=settlement.private_read(checkpoint_path(root))
+        if checkpoint!=checkpoint_value(envelope,head[0],head[2]):
+            raise ValueError("shared release latest external head mismatch")
         data=json.loads(head[1])
         if validate(data)!=head[1]: raise ValueError("shared release current payload")
         no_resurrection(data,body)
@@ -149,6 +185,7 @@ def release(master,id,key,pins,peer_receipt,*,confirm):
             if old is not None and old!=(encoded,): raise ValueError("shared release anchor conflict")
             store.db.execute("INSERT OR REPLACE INTO metadata VALUES(?,?)",(KEY,encoded))
             store.db.execute("INSERT OR REPLACE INTO metadata VALUES('migration_floor',?)",(str(head),))
+        settlement.put_once(path.parent,"head.json",checkpoint_value(envelope,head,digest))
         settlement.put_once(path.parent,path.name,envelope)
         return guard(store.root,store.db)
     return fence.with_stopped_active(master,run)
