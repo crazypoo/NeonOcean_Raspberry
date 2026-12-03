@@ -119,7 +119,7 @@ def record(store,path,plan,role,outcome,ack,pins):
             "resumeAllowed":False,"ecologyWrites":False}
 
 
-def export(master,request,key,pins,*,confirm,ack=None):
+def export(master,request,key,pins,*,confirm,ack=None,expected_terminal=None):
     offline.require_confirmation(confirm)
     def run(store,scope):
         with store.db:
@@ -127,7 +127,10 @@ def export(master,request,key,pins,*,confirm,ack=None):
             plan,role,path,_=parent.committed(store,scope,request,key,pins)
             if role!="mother": raise ValueError("shared birth outcome mother owner")
             value=local_terminal(store,plan,path,pins)
-            return record(store,path,plan,role,cap.signed(DOMAIN,value,key),ack,pins)
+            proof=cap.signed(DOMAIN,value,key)
+            if expected_terminal is not None and expected_terminal!=proof:
+                raise ValueError("shared birth terminal exchange conflict")
+            return record(store,path,plan,role,proof,ack,pins)
     return fence.with_stopped_active(master,run)
 
 
