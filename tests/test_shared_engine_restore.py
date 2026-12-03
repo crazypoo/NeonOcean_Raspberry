@@ -58,8 +58,44 @@ class SharedEngineRestoreTests(unittest.TestCase):
             for path,key in zip(paths,(ak,bk)):
                 staged=apply.stage(path,*snapshots,value,proof,pins,key,REPO,confirm=apply.CONFIRM,now=1001)
             exported=apply.apply(paths[0],value["id"],ak,pins,staged["prepared"],confirm=apply.CONFIRM)
-            imported=apply.apply(paths[1],value["id"],bk,pins,exported["receipt"],confirm=apply.CONFIRM)
-            self.assertEqual(imported,apply.apply(paths[1],value["id"],bk,pins,exported["receipt"],confirm=apply.CONFIRM))
+            # Actual terminal receipt network round trip, not direct
+            # in-process delivery. Initial stage and export remain local.
+            import ipaddress
+            import threading
+            from unittest.mock import patch
+            from services import shared_terminal_link as link, shared_tls as tls
+            ac=tls.certificate(root/"identity-a")[3]
+            bc=tls.certificate(root/"identity-b")[3]
+            net=ipaddress.IPv4Network("192.168.1.0/24")
+            source=link.Endpoint(paths[0],root/"identity-a",tls.Trust([bc.read_text()]),value,net,confirm=apply.CONFIRM)
+            target=link.Endpoint(paths[1],root/"identity-b",tls.Trust([ac.read_text()]),value,net,confirm=apply.CONFIRM)
+            # Before peer reconnection, exported source remains fenced.
+            self.assertFalse(source.state()["released"])
+            self.assertEqual(target.state()["phase"],"staged")
+            with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+                listeners=[];threads=[]
+                try:
+                    for endpoint in (source,target):
+                        listener=link.Listener(endpoint,"127.0.0.1",0)
+                        listeners.append(listener)
+                        thread=threading.Thread(target=listener.serve,daemon=True)
+                        threads.append(thread);thread.start()
+                    imported=target.tick("127.0.0.1",listeners[0].port)
+                    self.assertEqual(imported["phase"],"imported")
+                    self.assertTrue(imported["released"])
+                    # Drop the target listener before the source learns the
+                    # ACK. The source must stay fenced until a fresh query.
+                    listeners[1].close();threads[1].join(7)
+                    self.assertFalse(source.tick("127.0.0.1",listeners[1].port)["released"])
+                    retry=link.Listener(target,"127.0.0.1",0)
+                    listeners.append(retry)
+                    thread=threading.Thread(target=retry.serve,daemon=True)
+                    threads.append(thread);thread.start()
+                    self.assertTrue(source.tick("127.0.0.1",retry.port)["released"])
+                    self.assertEqual(target.tick("127.0.0.1",listeners[0].port),imported)
+                finally:
+                    for listener in listeners: listener.close()
+                    for thread in threads: thread.join(7)
             for i,path in enumerate(paths):
                 store=WorldStore(path,readonly=True)
                 try: after=store.load()["data"]
@@ -81,13 +117,10 @@ class SharedEngineRestoreTests(unittest.TestCase):
             for path in paths:
                 with self.assertRaises(ValueError): fence.require_startable(path)
 
-            # Release only after both authoritative terminal receipts.
-            # Keep original seals, external holds and DB history.
-            from services import shared_independent_release as release
-            permits=[]
-            for path,key,proof in ((paths[0],ak,imported["receipt"]),(paths[1],bk,exported["receipt"])):
-                permits.append(release.release(path,value["id"],key,pins,proof,confirm=apply.CONFIRM))
-                self.assertEqual(fence.require_startable(path,independent_release=True),permits[-1])
+            # Both permits were issued by owner-side network ticks.
+            # Strict administrative guards remain blocked.
+            permits=[fence.require_startable(path,independent_release=True) for path in paths]
+            self.assertEqual([p["phase"] for p in permits],["exported","imported"])
             godot("resume")
             for i,path in enumerate(paths):
                 store=WorldStore(path,readonly=True)
