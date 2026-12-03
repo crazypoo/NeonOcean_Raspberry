@@ -19,6 +19,28 @@ from .shared_ledger_gate import require_inventory
 LIMIT=256*1024
 OFFER_SECONDS=120
 CLOCK_SKEW=5
+MAX_GENERATION=31
+
+def generation(offer):
+    """Legacy first transfer=0, legacy return=1; subsequent returns explicit."""
+    prior=offer.get("returnOf")
+    if prior is None: return 0
+    if not isinstance(prior,dict) or set(prior) not in ({"id","capsuleDigest"},{"id","capsuleDigest","generation"}):
+        raise ValueError("v2 return generation")
+    if not all(wire.hex64(prior[k]) for k in ("id","capsuleDigest")) or prior["id"]==offer["id"]:
+        raise ValueError("v2 return generation")
+    n=prior.get("generation",1)
+    if type(n) is not int or not 1<=n<=MAX_GENERATION or ("generation" in prior and n<2):
+        raise ValueError("v2 return generation")
+    return n
+
+def next_reference(capsule):
+    offer=capsule["body"]["offer"]["body"]
+    n=generation(offer)+1
+    if n>MAX_GENERATION: raise ValueError("v2 return generation capacity")
+    ref={"id":offer["id"],"capsuleDigest":hash_value(capsule)}
+    if n>=2: ref["generation"]=n
+    return ref
 
 def hash_value(value):
     return hashlib.sha256(tx.canonical(value)).hexdigest()
@@ -69,9 +91,8 @@ def read_offer(envelope,pins):
     if any(type(body[k]) not in (int,float) or not math.isfinite(body[k]) or body[k]<0 for k in ("headSavedAt","issuedAt","expiresAt")) or body["expiresAt"]!=body["issuedAt"]+OFFER_SECONDS or not 0<=body["issuedAt"]-body["headSavedAt"]<=120:
         raise ValueError("v2 offer clock binding")
     if "returnOf" in body:
-        prior=body["returnOf"]
-        if not isinstance(prior,dict) or set(prior)!={"id","capsuleDigest"} or not all(wire.hex64(v) for v in prior.values()) or prior["id"]==body["id"]:
-            raise ValueError("v2 return generation")
+        if body["returnOf"] is None: raise ValueError("v2 return generation")
+        generation(body)
     from .shared_session import descriptor
     if descriptor(body["descriptor"])!=body["descriptor"]: raise ValueError("v2 offer descriptor")
     return verify("offer",envelope,body["target"],pins)
