@@ -708,6 +708,12 @@ class SharedV2StoreTests(unittest.TestCase):
             finally: listener.close();worker.join(7)
 
     def test_code_only_ota_signed_activation_rollback_retains_latest_v2_head(self):
+        self.run_code_only_ota_fixture(False)
+
+    def test_code_only_ota_multiworld_rollback_retains_all_heads(self):
+        self.run_code_only_ota_fixture(True)
+
+    def run_code_only_ota_fixture(self,multi):
         import hashlib
         import subprocess
         import zipfile
@@ -719,6 +725,21 @@ class SharedV2StoreTests(unittest.TestCase):
         offered=self.offer()
         capsule=self.export(offered)
         self.arrival(capsule)
+        other=None
+        if multi:
+            uid="12345678-1234-4234-8234-123456789abc"
+            worlds=Worlds(self.src)
+            manifest=worlds.read()
+            manifest["worlds"][uid]={"id":uid,"config":{"catalogVersion":1,"oceanId":"pacific","biomeId":"pacific_reef","mode":"pet","timeScale":30,"acceptProvisional":True}}
+            manifest["active"]=uid
+            other=worlds.world_root(uid)
+            store=WorldStore(other)
+            try: store.save(data(False),now=1000)
+            finally: store.close()
+            release.atomic(worlds.path,manifest)
+            v2.enroll(self.src,self.ak,confirmation=self.confirm)
+            manifest["active"]="legacy"
+            release.atomic(worlds.path,manifest)
         # Sign a fixture bundle containing actual candidate Python readers and
         # ecological reference data. Renderer smoke is independently tested.
         files={}
@@ -744,7 +765,11 @@ class SharedV2StoreTests(unittest.TestCase):
              "NEONOCEAN_ECOLOGY_ROOT":str(self.root/"ecology")}
         with patch.object(release,"smoke"),patch.object(release,"cognition_trial_preflight"):
             journal=release.activate(release_root,self.src,public,env)
-        self.assertIn("sharedCodeOnlyAnchor",journal)
+        if multi:
+            self.assertEqual(set(journal["sharedCodeOnlyAnchors"]),{"legacy",uid})
+            self.save(other,lambda d:d["world"].update(elapsed=245),1004)
+            other_latest=self.read(other)
+        else: self.assertIn("sharedCodeOnlyAnchor",journal)
         self.assertEqual((release_root/"current").resolve(),Path(journal["new"]))
         before=self.read(self.src)
         self.save(self.src,lambda d:d["world"].update(elapsed=250),1004)
@@ -768,6 +793,7 @@ class SharedV2StoreTests(unittest.TestCase):
         self.assertGreater(recovered["snapshotId"],latest["snapshotId"])
         self.assertEqual(recovered["data"]["world"]["elapsed"],260)
         self.assertFalse(recovered["data"]["world"]["creatures"])
+        if multi: self.assertEqual(self.read(other),other_latest)
         self.assertFalse((release_root/"trial.json").exists())
         self.assertEqual(release.read(release_root/"software-state.json")["phase"],release.ROLLED_BACK)
         self.assertEqual(self.export(offered),capsule)
