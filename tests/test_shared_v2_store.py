@@ -374,3 +374,49 @@ class SharedV2StoreTests(unittest.TestCase):
         self.assertEqual([self.read(self.src),self.read(self.dst)],before)
         self.assertNotIn(UID,{c["uuid"] for c in before[0]["data"]["world"]["creatures"]})
         self.assertIn(UID,{c["uuid"] for c in before[1]["data"]["world"]["creatures"]})
+
+    def test_authorized_return_preserves_resident_and_journal_generation(self):
+        first=self.offer();outbound=self.export(first);arrival=self.arrival(outbound)
+        self.save(self.src,lambda d:d["world"].update(elapsed=200),1004)
+        self.save(self.dst,lambda d:d["world"].update(elapsed=201),1004)
+        source_open=self.read(self.src)
+        return_id="4"*64
+        offered=v2.return_offer(self.src,self.ak,self.b,UID,return_id,REPO,confirmation=self.confirm,now=1005)
+        self.assertEqual(offered["body"]["returnOf"],{"id":self.id,"capsuleDigest":cap.hash_value(outbound)})
+        bad=deepcopy(offered["body"]);bad["returnOf"]["capsuleDigest"]="0"*64
+        with self.assertRaisesRegex(ValueError,"generation binding"):
+            v2.export(self.dst,self.bk,self.pins,cap.signed("offer",bad,self.ak),source_open,REPO,confirmation=self.confirm,now=1005)
+        returned=v2.export(self.dst,self.bk,self.pins,offered,source_open,REPO,confirmation=self.confirm,now=1005)
+        self.assertEqual(v2.export(self.dst,self.bk,self.pins,offered,source_open,REPO,confirmation=self.confirm,now=1006),returned)
+        # The original import remains an idempotent historical receipt.
+        self.assertEqual(self.arrival(outbound,1006),arrival)
+        self.assertFalse(self.read(self.src)["data"]["world"]["creatures"])
+        self.assertFalse(self.read(self.dst)["data"]["world"]["creatures"])
+        self.save(self.src,lambda d:d["world"].update(elapsed=300),1006)
+        self.save(self.dst,lambda d:d["world"].update(elapsed=301),1006)
+        receipt=v2.import_resident(self.src,self.ak,self.pins,returned,REPO,confirmation=self.confirm,now=1007)
+        after=[self.read(self.src),self.read(self.dst)]
+        self.assertEqual(v2.import_resident(self.src,self.ak,self.pins,returned,REPO,confirmation=self.confirm,now=1008),receipt)
+        self.assertEqual([self.read(self.src),self.read(self.dst)],after)
+        self.assertEqual(after[0]["data"]["world"]["creatures"][0]["uuid"],UID)
+        self.assertEqual(after[0]["data"]["world"]["elapsed"],300)
+        self.assertEqual(after[1]["data"]["world"]["elapsed"],301)
+        self.assertEqual(plan.totals(after[0]["data"]),{"digest":2,"gut":3,"body":12.5})
+        self.assertEqual(plan.totals(after[1]["data"]),{"digest":0,"gut":0,"body":0})
+        for path in (self.src,self.dst):
+            store=WorldStore(path,readonly=True)
+            try:
+                v2.guard(path,store.db)
+                rows=v2.events(store.db)
+                self.assertEqual(len(rows),2)
+                self.assertEqual(sum(len(row)==5 for row in rows),1)
+            finally: store.close()
+            Worlds(path).renew_activation()
+        with self.assertRaisesRegex(ValueError,"generation unavailable"):
+            v2.return_offer(self.dst,self.bk,self.a,UID,"5"*64,REPO,confirmation=self.confirm,now=1009)
+        # Reject copying the returned resident back into the departed world.
+        store=WorldStore(self.dst)
+        try:
+            with self.assertRaisesRegex(ValueError,"exported resident"):
+                store.save(after[0]["data"],expected_head=after[1]["snapshotId"])
+        finally: store.close()
