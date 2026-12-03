@@ -443,10 +443,14 @@ class SharedEngineRestoreTests(unittest.TestCase):
     def test_actual_stock_escrow_engine_restore(self):
         self.resource_escrow_engine_restore(True)
 
+    @unittest.skipUnless(os.environ.get("NEONOCEAN_SHARED_PARTITION_NATIVE")=="1","actual native engine required")
+    def test_actual_feeding_escrow_engine_restore(self):
+        self.resource_escrow_engine_restore(True,feeding_supply=True)
+
     def test_actual_detritus_escrow_engine_restore(self):
         self.resource_escrow_engine_restore(False,organic=True)
 
-    def resource_escrow_engine_restore(self,stock_transfer,organic=False):
+    def resource_escrow_engine_restore(self,stock_transfer,organic=False,feeding_supply=False):
         """Commit real engine-generated inventory; recapture under the selected backend.
 
         Keep the production world sealed. This test restores only detached
@@ -469,7 +473,7 @@ class SharedEngineRestoreTests(unittest.TestCase):
                 self.assertNotIn("SCRIPT ERROR",result.stdout)
                 self.assertNotIn("ERROR:",result.stdout)
                 self.assertIn("SHARED actual engine migration "+phase+": PASS",result.stdout)
-            godot("generate_organic" if organic else "generate")
+            godot("generate_feeding" if feeding_supply else "generate_organic" if organic else "generate")
             before=[json.loads((root/f"before-{i}.json").read_text()) for i in range(2)]
             worlds=[root/"source",root/"target"]
             identities=[keys.device(root/f"mineral-identity-{i}") for i in range(2)]
@@ -496,6 +500,12 @@ class SharedEngineRestoreTests(unittest.TestCase):
                             owners=owners,epochs=epochs,request=request,confirm=apply.CONFIRM,now=1001)
                         for i,w in enumerate(worlds)]
                 self.assertAlmostEqual(stages[0]["body"]["mass"],7)
+            elif feeding_supply:
+                from services import shared_feeding_plan as feeding
+                subject=json.loads((root/"feeding-subject.json").read_text())["uuid"]
+                stages=[feeding.stage_supply(w,*opening,subject,REPO,identities[i][0],pins,source_index=0,
+                            owners=owners,epochs=epochs,request=request,confirm=apply.CONFIRM,now=1001)
+                        for i,w in enumerate(worlds)]
             elif stock_transfer:
                 rows=[]
                 for n,k in enumerate(("phyto","zoo","krill"),1):
@@ -561,6 +571,19 @@ class SharedEngineRestoreTests(unittest.TestCase):
             from services import shared_resource_release as resource
             permits=[resource.issue(w,request,identities[i][0],pins,confirm=apply.CONFIRM)
                      for i,w in enumerate(worlds)]
+            if feeding_supply:
+                credited=read(1)["data"]
+                godot("feeding_consume")
+                receipt=json.loads((root/"feeding-result.json").read_text())
+                fed=read(1);after=fed["data"]
+                self.assertEqual(fed["snapshotId"],receipt["head"])
+                self.assertAlmostEqual(credited["balance"]["stocks"]["krill"]-after["balance"]["stocks"]["krill"],receipt["taken"],places=6)
+                self.assertEqual(credited["balance"]["materialLedger"]["externalInput"],after["balance"]["materialLedger"]["externalInput"])
+                self.assertAlmostEqual(credited["balance"]["sixPoolGate"]["current"],after["balance"]["sixPoolGate"]["current"],places=6)
+                before_whale=next(c for c in credited["world"]["creatures"] if c["uuid"]==subject)
+                after_whale=next(c for c in after["world"]["creatures"] if c["uuid"]==subject)
+                self.assertGreater(after_whale["digest_mass"],before_whale["digest_mass"])
+                require_inventory(after)
             godot("resume")
             for i,w in enumerate(worlds):
                 resumed=read(i)

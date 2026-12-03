@@ -73,3 +73,19 @@ class SharedFeedingPlanTests(unittest.TestCase):
         b["life"]["lineage"][UID]["death_at"] = 5
         with self.assertRaisesRegex(ValueError,"inactive"):
             feeding.feed(a,b,UID,claim("a",4))
+
+
+    def test_actual_supply_is_bounded_by_native_demand_without_ingestion(self):
+        a,b=pair()
+        b["world"]["creatures"][0]["digest"]=.5
+        before=copy.deepcopy((a,b))
+        row=feeding.supply_request(a,b,UID,"a"*64)
+        self.assertEqual(row,claim("a",2))
+        self.assertEqual((a,b),before)
+        out=stock.batch(a,b,[row])
+        self.assertEqual(out["targetAfter"]["balance"]["stocks"]["krill"],22)
+        self.assertEqual(out["targetAfter"]["world"],b["world"])
+        for edit in ({"digest":2.5},{"protected":True},{"satiety":80}):
+            x,y=copy.deepcopy(before)
+            y["world"]["creatures"][0].update(edit)
+            with self.assertRaises(ValueError): feeding.supply_request(x,y,UID,"a"*64)

@@ -14,7 +14,7 @@ func save_json(path:String,body:Dictionary) -> bool:
 	file.close()
 	return true
 
-func generate(root:String,organic:bool=false,birth_pair:bool=false,pursuit_pair:bool=false) -> bool:
+func generate(root:String,organic:bool=false,birth_pair:bool=false,pursuit_pair:bool=false,feeding_pair:bool=false) -> bool:
 	for i in range(2):
 		var sim=Sim.new()
 		if not sim.setup(731+i,false):
@@ -27,7 +27,15 @@ func generate(root:String,organic:bool=false,birth_pair:bool=false,pursuit_pair:
 			return false
 		sim.world_ready=true
 		sim.ecology.balance.set_flags(5)
-		if pursuit_pair:
+		if feeding_pair and i==1:
+			var whale:Dictionary=sim._spawn_individual(sim.bundled_region_specs["blue_whale"],Vector2(600,250),1.0)
+			if whale.is_empty():
+				return false
+			Vitals.set_value(whale,Vitals.SATIETY,60.0,sim.vitals_kernel)
+			whale.action="cruise"
+			if not save_json(root.path_join("feeding-subject.json"),{"uuid":whale.uuid}):
+				return false
+		elif pursuit_pair:
 			var sid:String="orca" if i==0 else "seal"
 			var subject:Dictionary=sim._spawn_individual(sim.bundled_region_specs[sid],Vector2(1250 if i==0 else 30,250),1.0)
 			if subject.is_empty():
@@ -214,6 +222,43 @@ func pursuit_capture(root:String) -> bool:
 		return false
 	return save_json(root.path_join("pursuit-capture-result.json"),{"injured":injured,"deaths":sim.life.deaths,"head":persistence.fenced_head})
 
+# Consume credited food using the normal native forage implementation.
+# This disposable fixture controls when to invoke the ordinary local path,
+# not how much food is assimilated or which ledger receives it.
+func feeding_consume(root:String) -> bool:
+	var Persistence=preload("res://core/persistence.gd")
+	var sim=Sim.new()
+	if not sim.setup(954,false):
+		return false
+	var scenes=Scenes.new()
+	scenes.start(sim)
+	var persistence=Persistence.new()
+	if not persistence.start(sim,scenes,root.path_join("target"),false,false,true) or not persistence.restored or not partition_native_ready(sim):
+		return false
+	var request:Variant=JSON.parse_string(FileAccess.get_file_as_string(root.path_join("feeding-subject.json")))
+	if not request is Dictionary:
+		return false
+	var whale:Dictionary={}
+	for c in sim.creatures:
+		if c.uuid==request.uuid:
+			whale=c
+	if whale.is_empty() or whale.spec.id!="blue_whale" or sim.life.mode!="natural":
+		return false
+	var balance=sim.ecology.balance
+	var options:Array=balance.individual_stock_options(whale)
+	if options!=["krill"]:
+		return false
+	var demand:float=clampf(2.5-float(whale.digest),0.0,2.5)*maxf(0.5,sqrt(balance.biomass(whale)))/8.0
+	var opening:float=float(balance.stocks.krill)
+	var opening_head:int=persistence.fenced_head
+	var result:Dictionary=balance.feed_from_stocks(sim,sim.ecology,whale,options,demand)
+	if result.is_empty() or float(result.taken)<=0.0 or absf(opening-float(balance.stocks.krill)-float(result.taken))>0.000001:
+		return false
+	var captured:Dictionary=Snapshot.capture(sim,scenes)
+	if captured.is_empty() or not captured.balance.sixPoolGate.passed or not partition_native_ready(sim) or not persistence.flush() or persistence.fenced_head<=opening_head:
+		return false
+	return save_json(root.path_join("feeding-result.json"),{"head":persistence.fenced_head,"taken":result.taken,"uuid":whale.uuid})
+
 func frame_transaction(root:String,name:String) -> bool:
 	var Persistence=preload("res://core/persistence.gd")
 	var sim=Sim.new()
@@ -310,7 +355,7 @@ func partition_session(root:String,name:String) -> bool:
 func _initialize() -> void:
 	var root:=OS.get_environment("NEONOCEAN_SHARED_RESTORE_DIR")
 	var phase:=OS.get_environment("NEONOCEAN_SHARED_RESTORE_PHASE")
-	if root.is_empty() or not DirAccess.dir_exists_absolute(root) or phase not in ["generate","generate_organic","generate_birth","generate_pursuit","pursuit_capture","restore","mineral_restore","resume","resume_source","resume_target","frame_source","frame_target","partition_source","partition_target"]:
+	if root.is_empty() or not DirAccess.dir_exists_absolute(root) or phase not in ["generate","generate_organic","generate_birth","generate_pursuit","pursuit_capture","generate_feeding","feeding_consume","restore","mineral_restore","resume","resume_source","resume_target","frame_source","frame_target","partition_source","partition_target"]:
 		push_error("shared disposable fixture parameters")
 		quit(1)
 		return
@@ -327,6 +372,10 @@ func _initialize() -> void:
 		ok=generate(root,false,false,true)
 	elif phase=="pursuit_capture":
 		ok=pursuit_capture(root)
+	elif phase=="generate_feeding":
+		ok=generate(root,false,false,false,true)
+	elif phase=="feeding_consume":
+		ok=feeding_consume(root)
 	elif phase=="mineral_restore":
 		ok=restore_pair(root,true)
 	else:

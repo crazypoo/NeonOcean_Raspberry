@@ -86,3 +86,50 @@ def plan(source, target, subject, request, repo, now=None):
     result = feed(src, dst, subject, request)
     return {**result, "sourceRevision": left, "targetRevision": right,
             "before": {"source": hash_snapshot(src), "target": hash_snapshot(dst)}}
+
+
+def supply_request(source,target,subject,request_id):
+    """Bound an actual stock donation by the native adult whale food demand.
+
+    No individual reserves are written here. The signed stock escrow remains
+    the only cross-owner debit/credit authority, and the target's ordinary
+    engine can consume the stock or allocate it to other eligible residents.
+    """
+    if not isinstance(subject,str) or not UID.fullmatch(subject):
+        raise ValueError("shared feeding subject")
+    stock.reconcile(source);stock.reconcile(target)
+    candidates=[c for c in target["world"]["creatures"] if c["uuid"]==subject]
+    if len(candidates)!=1 or any(c["uuid"]==subject for c in source["world"]["creatures"]):
+        raise ValueError("shared feeding owner conflict")
+    c=candidates[0];lineage=target["life"]["lineage"].get(subject)
+    if (not isinstance(lineage,dict) or lineage.get("death_at") is not None or lineage.get("removed_at") is not None
+            or c["spec"]["id"]!="blue_whale" or "blue_whale" in target["world"]["installed_specs"]
+            or c.get("stage")!="adult" or c.get("protected") is not False or c.get("favorite")
+            or c.get("companion_name") or c.get("brooding") or c.get("action") not in ("cruise","feed")
+            or stock.number(c["health"],100)<75 or stock.number(c["satiety"],100)>=80):
+        raise ValueError("shared feeding resident ineligible")
+    body=stock.number(c["structural_mass"])
+    if body<=0: raise ValueError("shared feeding structural mass")
+    demand=max(0.,2.5-stock.number(c["digest"],100))*max(.5,math.sqrt(body))/8.
+    amount=min(4.,demand,stock.number(source["balance"]["stocks"]["krill"],stock.LIMIT),
+               stock.LIMIT-stock.number(target["balance"]["stocks"]["krill"],stock.LIMIT))
+    row=stock.request({"id":request_id,"stock":"krill","amount":amount})
+    result=stock.batch(source,target,[row])
+    if not result["receipts"][0]["accepted"]:
+        raise ValueError("shared feeding supply rejected: "+result["receipts"][0]["reason"])
+    return row
+
+
+def stage_supply(master,left,right,subject,repo,key,pins,*,source_index,owners,epochs,request,confirm,now=None):
+    """Stage a stopped-world supply using the existing exact-head escrow.
+
+    This is not a feeding RPC or a guarantee that a particular whale eats.
+    Both participants calculate the same bounded donation independently.
+    """
+    from . import shared_mineral_escrow as escrow
+    if type(source_index) is not int or source_index not in (0,1):
+        raise ValueError("shared feeding supply direction")
+    src,dst=(left,right) if source_index==0 else (right,left)
+    row=supply_request(src["data"],dst["data"],subject,request)
+    return escrow.stage_stock(master,left,right,repo,[row],key,pins,source_index=source_index,
+        owners=owners,epochs=epochs,request=request,confirm=confirm,now=now)
