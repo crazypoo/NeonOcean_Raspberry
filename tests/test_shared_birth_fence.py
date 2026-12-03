@@ -285,3 +285,67 @@ class SharedBirthFenceTests(unittest.TestCase):
             store=WorldStore(root)
             try: self.assertEqual(store.load(),self.snapshots[i])
             finally: store.close()
+
+
+    def test_gestation_commit_reserves_single_maternal_slot_and_keeps_heads(self):
+        import json
+        import subprocess
+        from services import shared_gestation_commit as gestation
+        from services import shared_v2_capsule as cap
+        from deployment.software_release import shared_external_fence
+        a=self.stage();b=self.stage(self.father,self.fk)
+        rid=self.value["body"]["requestId"]
+        for root,key,proof in ((self.mother,self.mk,b["proof"]),(self.father,self.fk,a["proof"])):
+            birth.acknowledge(root,rid,key,self.pins,proof,confirm=offline.CONFIRM)
+        def engine(args,**kwargs):
+            path=Path(kwargs["env"]["NEONOCEAN_SHARED_BIRTH_CHECK_DIR"])
+            (path/"result.json").write_text(json.dumps({"eligible":True,"reasons":[],"reserve":3,
+                "tissue":2,"gestationSeconds":25000000}))
+            return subprocess.CompletedProcess(args,0,"")
+        with patch.object(birth,"run_engine",side_effect=engine):
+            proofs=[birth.engine_prepare(root,rid,key,self.pins,lab.REPO,"godot",confirm=offline.CONFIRM)["proof"]
+                    for root,key in ((self.mother,self.mk),(self.father,self.fk))]
+        birth.pair_engine_ready(self.mother,rid,self.mk,self.pins,proofs[1],confirm=offline.CONFIRM)
+        birth.pair_engine_ready(self.father,rid,self.fk,self.pins,proofs[0],confirm=offline.CONFIRM)
+        def commit(root,key,peer=None):
+            return gestation.commit(root,rid,key,self.pins,peer,confirm=offline.CONFIRM)
+        def inspect(root,key):
+            return gestation.inspect(root,rid,key,self.pins,confirm=offline.CONFIRM)
+        self.assertEqual(inspect(self.mother,self.mk)["state"],"ready")
+        with self.assertRaises(ValueError): commit(self.mother,self.mk)
+        with patch.object(gestation,"status",side_effect=RuntimeError("interrupted commit")):
+            with self.assertRaises(RuntimeError): commit(self.father,self.fk)
+        with self.assertRaisesRegex(ValueError,"requires commit retry"): inspect(self.father,self.fk)
+        father=commit(self.father,self.fk)
+        self.assertEqual(father,commit(self.father,self.fk))
+        self.assertEqual(father["reservedOffspring"],0)
+        self.assertEqual(father["state"],"father_committed")
+        wrong=cap.signed(gestation.DOMAIN,{**father["localProof"]["body"],"planDigest":"a"*64},self.fk)
+        with self.assertRaises(ValueError): commit(self.mother,self.mk,wrong)
+        mother=commit(self.mother,self.mk,father["localProof"])
+        self.assertEqual(mother["reservedOffspring"],1)
+        self.assertEqual(mother,commit(self.mother,self.mk,father["localProof"]))
+        self.assertEqual(mother["plan"]["childUUID"],self.value["body"]["childUUID"])
+        self.assertEqual(mother["plan"]["childOwner"],self.m)
+        done=gestation.acknowledge(self.father,rid,self.fk,self.pins,mother["localProof"],confirm=offline.CONFIRM)
+        self.assertEqual(done["state"],"dual_committed")
+        self.assertEqual(done,inspect(self.father,self.fk))
+        self.assertEqual(mother,inspect(self.mother,self.mk))
+        for i,(root,state) in enumerate(((self.mother,mother),(self.father,done))):
+            self.assertEqual(state["gestationElapsed"],0)
+            self.assertFalse(state["birthAllowed"])
+            self.assertFalse(state["resumeAllowed"])
+            with self.assertRaises(ValueError): fence.require_startable(root)
+            store=WorldStore(root)
+            try: self.assertEqual(store.load(),self.snapshots[i])
+            finally: store.close()
+        (shared_external_fence(self.father).parent/"birth-gestation-ack.json").write_bytes(b"{}")
+        with self.assertRaises(ValueError): inspect(self.father,self.fk)
+
+    def test_orphan_gestation_table_blocks_start_and_ota(self):
+        from deployment.software_release import require_no_shared_reservation
+        with sqlite3.connect(self.mother/"world.sqlite3") as db:
+            db.execute("CREATE TABLE "+fence.GESTATION_TABLE+"(request TEXT)")
+        with self.assertRaisesRegex(ValueError,"birth reservation active"): fence.require_startable(self.mother)
+        with self.assertRaisesRegex(ValueError,"birth reservation active"):
+            require_no_shared_reservation(self.mother/"world.sqlite3")
