@@ -29,6 +29,11 @@ def managed_runtime_allowed(env):
 def configure_runtime(env,authority):
     """Defaults never create enrollment, certificates or sharing policy."""
     if not managed_runtime_allowed(env): return
+    if env.get("NEONOCEAN_SHARED_OBSERVATION")=="0":
+        # Explicit global sharing opt-out also disables ecological delivery.
+        env["NEONOCEAN_SHARED_V2_OBSERVATION"]="0"
+        env["NEONOCEAN_SHARED_V2_FRAME"]="0"
+        return
     if env.get("NEONOCEAN_SHARED_POLICY"):
         env.setdefault("NEONOCEAN_SHARED_OBSERVATION","1")
     if not authority or authority.get("kind")!="resident_escrow_v2": return
