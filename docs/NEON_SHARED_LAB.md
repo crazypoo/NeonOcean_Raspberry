@@ -678,3 +678,47 @@ cannot safely choose an outcome. Actual shared-ecology partition,
 repeated migration and physical Wi-Fi/engine power-loss tests remain
 unimplemented. No automatic release of an already exported source on
 timeout, no arbitrary force-abort, and no OTA change.
+
+
+## Batch 44 — explicit terminal receipt network link
+
+`services.shared_terminal_link` adds a separate mutual TLS 1.3 ALPN
+(`neonocean-terminal-v1`) for ONE already staged disposable transaction.
+Both local owners explicitly configure their existing device identity,
+the exact remote certificate and the same canonical intent. It binds to a
+private LAN endpoint, uses bounded 2048-byte messages, and serves only
+read-only terminal receipt queries for that intent. It does not advertise
+an ecological write capability or accept remote stage/export requests.
+The local owner tick verifies the remote receipt before using the existing
+reconcile/release executor. Failed network reads do not choose an outcome.
+Once released, a read-only consistent current-head validation can return
+the original signed terminal receipt even while the foreground engine
+holds its locks. The endpoint will refuse a mismatched checkpoint.
+
+Example on each owner (use different local/remote addresses and the
+corresponding existing identity and pinned certificate):
+
+```sh
+python3 -m services.shared_terminal_link \
+  --master <disposable-world-master> --identity-root <identity-root> \
+  --intent <canonical-intent-json-file> --peer-cert <pinned-peer-certificate> \
+  --network <private-ipv4-subnet> --address <local-ip> --port <local-port> \
+  --peer-address <peer-ip> --peer-port <peer-port> \
+  --confirm DISPOSABLE_STOPPED_WORLD_ONLY --seconds 600
+```
+
+The bounded worker serves and retries terminal queries during its configured
+runtime. Start it explicitly on both owners; restarting it does not renew
+the immutable source timeout. A source still staged at timeout can issue its
+own abort and release. A target only reconciles a signed source outcome;
+an exported source only releases after the target import receipt. The
+source does not initiate export automatically. The listener can serve
+the historical receipt after release without opening a new transaction.
+
+This transport is NOT installed by default, does not discover peers, does
+not support repeated migrations or provide live-engine migration,
+and cannot resolve a prepared target whose source is permanently lost.
+The actual Godot disposable migration integration now delivers export and
+import receipts over this link, intentionally loses the target listener
+before acknowledgement, retries, then restores/ticks/flushes both worlds.
+The supported one-shot path is not yet a distributed live ecology.
