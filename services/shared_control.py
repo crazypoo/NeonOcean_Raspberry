@@ -28,7 +28,12 @@ def managed_runtime_allowed(env):
 
 def configure_runtime(env,authority):
     """Defaults never create enrollment, certificates or sharing policy."""
-    if not managed_runtime_allowed(env): return
+    if not managed_runtime_allowed(env):
+        # A stale or externally provided explicit flag must not start even
+        # observation during a managed trial or through an obsolete launcher.
+        for flag in ("NEONOCEAN_SHARED_OBSERVATION","NEONOCEAN_SHARED_V2_OBSERVATION","NEONOCEAN_SHARED_V2_FRAME"):
+            if env.get(flag)=="1": env[flag]="0"
+        return
     if env.get("NEONOCEAN_SHARED_OBSERVATION")=="0":
         # Explicit global sharing opt-out also disables ecological delivery.
         env["NEONOCEAN_SHARED_V2_OBSERVATION"]="0"
