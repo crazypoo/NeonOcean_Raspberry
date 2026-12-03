@@ -22,18 +22,24 @@ from services import shared_control
 def config(path):
     cfg=settlement.private_read(path)
     required={"version","network","address","port","peerAddress","peerPort"}
-    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"resourceOffer","resourceDiscoverPath","offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath","selectSourceSnapshotPath","selectedBundlePath","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers","entrySide","pursuitOnly"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
+    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"resourceOffer","resourceDiscoverPath","resourceAutoTargetPath","resourceSourceIndex","resourceCycle","offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath","selectSourceSnapshotPath","selectedBundlePath","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers","entrySide","pursuitOnly"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
         raise ValueError("v2 delivery config")
     net=ipaddress.IPv4Network(cfg["network"],strict=True)
     for k in ("address","peerAddress"): link.peer.private_endpoint(cfg[k],net)
     for k in ("port","peerPort"):
         if type(cfg[k]) is not int or not 1<=cfg[k]<=65535: raise ValueError("v2 delivery port")
     if (cfg["address"],cfg["port"])==(cfg["peerAddress"],cfg["peerPort"]): raise ValueError("v2 self endpoint")
-    if "resourceOffer" in cfg or "resourceDiscoverPath" in cfg:
-        if set(cfg)==required|{"resourceOffer"} and isinstance(cfg["resourceOffer"],dict):
+    if set(cfg)&{"resourceOffer","resourceDiscoverPath","resourceAutoTargetPath","resourceSourceIndex","resourceCycle"}:
+        extras=set(cfg)-required
+        if extras=={"resourceOffer"} and isinstance(cfg["resourceOffer"],dict):
             return cfg,net
-        if (set(cfg)==required|{"resourceDiscoverPath"} and isinstance(cfg["resourceDiscoverPath"],str)
-                and Path(cfg["resourceDiscoverPath"]).is_absolute()):
+        if (extras in ({"resourceDiscoverPath"},{"resourceDiscoverPath","resourceCycle"})
+                and isinstance(cfg["resourceDiscoverPath"],str) and Path(cfg["resourceDiscoverPath"]).is_absolute()
+                and ("resourceCycle" not in cfg or type(cfg["resourceCycle"]) is bool)):
+            return cfg,net
+        if (extras=={"resourceAutoTargetPath","resourceSourceIndex"} and isinstance(cfg["resourceAutoTargetPath"],str)
+                and Path(cfg["resourceAutoTargetPath"]).is_absolute() and type(cfg["resourceSourceIndex"]) is int
+                and cfg["resourceSourceIndex"] in (0,1)):
             return cfg,net
         raise ValueError("resource delivery configuration must be exclusive")
     if "targetSnapshotPath" in cfg and (not isinstance(cfg["targetSnapshotPath"],str) or not Path(cfg["targetSnapshotPath"]).is_absolute()):
@@ -324,7 +330,99 @@ def resolve_resource_offer(cfg,net,fc,policy_guard):
     return frame.read_private(path,shared_resource_link.LIMIT)
 
 
-def run_resource(endpoint,cfg,runtime):
+def cache_resource_offer(path,offered):
+    """Private immutable active invitation; never replace unresolved escrow."""
+    import tempfile
+    from services import shared_resource_link, shared_identity as keys, shared_transaction as tx
+    path=Path(path);keys.private_dir(path.parent)
+    raw=tx.canonical(offered)
+    if len(raw)>shared_resource_link.LIMIT: raise ValueError("resource discovery budget")
+    fd,tmp=tempfile.mkstemp(prefix=".resource-offer-",dir=path.parent)
+    try:
+        with os.fdopen(fd,"wb") as stream:
+            stream.write(raw);stream.flush();os.fsync(stream.fileno())
+        try: os.link(tmp,path)
+        except FileExistsError: pass
+        settlement.sync_dir(path.parent)
+    finally: Path(tmp).unlink(missing_ok=True)
+    return frame.read_private(path,shared_resource_link.LIMIT)
+
+
+def retire_resource_offer(path,offered,proof,replacement=None):
+    """Archive exact completed offer before unlinking or atomically replacing."""
+    from services import shared_resource_link, shared_identity as keys, shared_transaction as tx
+    from services.shared_independent_release import atomic_private
+    path=Path(path);history=keys.private_dir(path.parent/(path.name+".history"))
+    if frame.read_private(path,shared_resource_link.LIMIT)!=offered:
+        raise ValueError("resource active offer changed")
+    archive=history/(offered["body"]["id"]+".json")
+    record={"offer":offered,"proof":proof}
+    limit=shared_resource_link.LIMIT*2
+    if archive.exists() or archive.is_symlink():
+        if frame.read_private(archive,limit)!=record: raise ValueError("resource archive conflict")
+    else:
+        if sum(1 for _ in history.iterdir())>=v2.MAX_EVENTS: raise ValueError("resource archive capacity")
+        atomic_private(archive,tx.canonical(record))
+    if replacement is None:
+        path.unlink();settlement.sync_dir(path.parent)
+    else:
+        atomic_private(path,tx.canonical(replacement))
+
+
+def resolve_auto_target(master,cfg,net,fc,key,pins,repo,policy_guard):
+    from services import shared_resource_link, shared_resource_auto
+    path=Path(cfg["resourceAutoTargetPath"])
+    if not policy_guard(): raise ValueError("resource auto target paused")
+    try: return frame.read_private(path,shared_resource_link.LIMIT)
+    except FileNotFoundError: pass
+    inventory=shared_resource_link.fetch_inventory(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"])
+    offered=shared_resource_auto.select(master,key,pins,repo,inventory,source_index=cfg["resourceSourceIndex"])
+    if offered is None: return None
+    if not policy_guard(): raise ValueError("resource auto target policy changed")
+    return cache_resource_offer(path,offered)
+
+
+def bootstrap_resource_source(master,cfg,net,fc,repo,policy_guard):
+    from services import shared_resource_link
+    path=Path(cfg["resourceDiscoverPath"])
+    try: return frame.read_private(path,shared_resource_link.LIMIT)
+    except FileNotFoundError: pass
+    endpoint=shared_resource_link.InventoryEndpoint(master,fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,repo,policy_guard)
+    server=link.Listener(endpoint,cfg["address"],cfg["port"],peer_address=cfg["peerAddress"])
+    worker=threading.Thread(target=server.serve,daemon=True);worker.start()
+    try:
+        deadline=time.monotonic()+25
+        while worker.is_alive() and time.monotonic()<deadline and policy_guard():
+            try: return resolve_resource_offer(cfg,net,fc,policy_guard)
+            except (OSError,EOFError,ValueError,sqlite3.Error): time.sleep(1)
+        return None
+    finally: server.close();worker.join(7)
+
+
+def advance_resource_cycle(endpoint,cfg,net,fc,runtime):
+    """Rotate only after the source has durably settled the exact credit."""
+    from services import shared_resource_link, shared_resource_v2 as resource
+    if not endpoint.policy_guard() or (runtime/"v2-frame-request.json").exists(): return False
+    state=endpoint.state()
+    if endpoint.role=="target" and state["phase"]=="credited" and "resourceAutoTargetPath" in cfg:
+        proof=endpoint.confirm_settled(cfg["peerAddress"],cfg["peerPort"])
+        if not endpoint.policy_guard() or endpoint.state()!=state: return False
+        retire_resource_offer(cfg["resourceAutoTargetPath"],endpoint.offered,proof)
+        return True
+    if endpoint.role=="source" and state["phase"]=="settled" and cfg.get("resourceCycle"):
+        next_offer=shared_resource_link.discover(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"])
+        b=resource.read_offer(next_offer,endpoint.pins)
+        if b["id"]==endpoint.id: return False
+        if (not b.get("autoStock") or b["sourceScope"]!=endpoint.offer["sourceScope"]
+                or b["targetScope"]!=endpoint.offer["targetScope"]):
+            raise ValueError("resource cycle replacement scope")
+        if not endpoint.policy_guard() or endpoint.state()!=state: return False
+        retire_resource_offer(cfg["resourceDiscoverPath"],endpoint.offered,state["receipt"],next_offer)
+        return True
+    return False
+
+
+def run_resource(endpoint,cfg,runtime,net=None,fc=None):
     """Use the same supervisor-owned process and single frame mailbox."""
     from services import shared_resource_link
     stop=threading.Event()
@@ -337,6 +435,7 @@ def run_resource(endpoint,cfg,runtime):
         while not stop.is_set() and worker.is_alive() and endpoint.policy_guard():
             try:
                 shared_resource_link.tick(endpoint,cfg["peerAddress"],cfg["peerPort"],runtime)
+                if advance_resource_cycle(endpoint,cfg,net,fc,runtime): return
             except (OSError,EOFError,ValueError,sqlite3.Error,TypeError,KeyError,AttributeError):
                 (runtime/frame.EXPORT_LEASE).unlink(missing_ok=True)
             stop.wait(2)
@@ -366,20 +465,33 @@ def main():
         return (shared_control.revision_allowed(a.master,opening_control) and shared_control.managed_runtime_allowed(os.environ) and frame.policy_allowed(a.frame_config)
                 and worlds.context()==opening_scope and not worlds.transitioning()
                 and config(a.delivery_config)[0]==original_cfg and settlement.private_read(a.frame_config)==fc)
-    if "resourceOffer" in cfg or "resourceDiscoverPath" in cfg:
+    if set(cfg)&{"resourceOffer","resourceDiscoverPath","resourceAutoTargetPath"}:
         if os.environ.get("NEONOCEAN_SHARED_RESOURCE_FRAME")!="1":
             raise ValueError("resource delivery frame opt-in required")
         from services import shared_resource_link
-        if "resourceDiscoverPath" in cfg and Path(cfg["resourceDiscoverPath"]).resolve() in (a.delivery_config.resolve(),a.frame_config.resolve()):
-            raise ValueError("resource discovery cache overlaps configuration")
-        offered=resolve_resource_offer(cfg,net,fc,policy_guard)
+        repo=Path(__file__).resolve().parents[1]
+        for name in ("resourceDiscoverPath","resourceAutoTargetPath"):
+            if name in cfg and Path(cfg[name]).resolve() in (a.delivery_config.resolve(),a.frame_config.resolve()):
+                raise ValueError("resource cache overlaps configuration")
+        if "resourceAutoTargetPath" in cfg:
+            offered=resolve_auto_target(a.master,cfg,net,fc,key,pins,repo,policy_guard)
+        elif cfg.get("resourceCycle"):
+            offered=bootstrap_resource_source(a.master,cfg,net,fc,repo,policy_guard)
+        else:
+            offered=resolve_resource_offer(cfg,net,fc,policy_guard)
+        if offered is None: return
         endpoint=shared_resource_link.Endpoint(a.master,fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),
-            offered,net,Path(__file__).resolve().parents[1],confirmation=fc["confirmation"],policy_guard=policy_guard)
+            offered,net,repo,confirmation=fc["confirmation"],policy_guard=policy_guard)
         if "resourceDiscoverPath" in cfg and endpoint.role!="source":
             raise ValueError("resource discovery donor role")
+        if "resourceAutoTargetPath" in cfg and (endpoint.role!="target" or not endpoint.offer.get("autoStock")):
+            raise ValueError("resource auto target role")
+        if cfg.get("resourceCycle") and not endpoint.offer.get("autoStock"):
+            raise ValueError("resource cycle requires automatic stock offer")
         if endpoint.key!=key or endpoint.pins!=pins or endpoint.scope!=opening_scope:
             raise ValueError("resource delivery frame binding")
-        return run_resource(endpoint,cfg,a.runtime)
+        endpoint.publish_inventory=bool(cfg.get("resourceCycle"))
+        return run_resource(endpoint,cfg,a.runtime,net,fc)
     if "discoverOfferPath" in cfg and Path(cfg["discoverOfferPath"]).resolve() in (a.delivery_config.resolve(),a.frame_config.resolve()):
         raise ValueError("v2 discovery cache overlaps configuration")
     repo=Path(__file__).resolve().parents[1]
