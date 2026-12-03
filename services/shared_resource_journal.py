@@ -105,7 +105,8 @@ def verify_history(records,auth):
 
 def existing(db,kind,request):
     from . import shared_v2_store as v2
-    row=db.execute("SELECT payload,digest FROM "+v2.TABLE+" WHERE id=?",(event_id(kind,request),)).fetchone()
+    from . import shared_resource_archive as archive
+    row=archive.lookup(db,v2.TABLE,event_id(kind,request))
     if row is None: return None
     value=json.loads(row[0])
     if v2.sha(row[0])!=row[1] or tx.canonical(value)!=row[0] or value["kind"]!=kind:
