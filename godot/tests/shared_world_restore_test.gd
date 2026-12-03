@@ -80,13 +80,49 @@ func resume_pair(root:String,names:Array=["source","target"]) -> bool:
 			return false
 	return true
 
+func frame_transaction(root:String,name:String) -> bool:
+	var Persistence=preload("res://core/persistence.gd")
+	var sim=Sim.new()
+	if not sim.setup(951,false):
+		return false
+	var scenes=Scenes.new()
+	scenes.start(sim)
+	var persistence=Persistence.new()
+	if not persistence.start(sim,scenes,root.path_join(name),false,false,true):
+		return false
+	var opening:int=sim.creatures.size()
+	var elapsed:float=sim.elapsed
+	for i in range(10):
+		sim.tick()
+	var before:float=sim.elapsed
+	# Use the exact idle persistence entry invoked by the foreground loop.
+	persistence.poll(0.1)
+	var expect:int=-1 if name=="source" else 1
+	if persistence.failed or not sim.world_ready or sim.creatures.size()!=opening+expect or sim.elapsed<before:
+		push_error("shared V2 frame adoption failed "+name)
+		return false
+	var head:int=persistence.fenced_head
+	for i in range(10):
+		sim.tick()
+	if sim.elapsed<=before or before<=elapsed or not sim.graph_consistent() or not persistence.flush() or persistence.fenced_head<=head:
+		push_error("shared V2 continuation failed "+name)
+		return false
+	var captured:Dictionary=Snapshot.capture(sim,scenes)
+	if captured.is_empty() or not captured.balance.sixPoolGate.passed:
+		return false
+	return true
+
 func _initialize() -> void:
 	var root:=OS.get_environment("NEONOCEAN_SHARED_RESTORE_DIR")
 	var phase:=OS.get_environment("NEONOCEAN_SHARED_RESTORE_PHASE")
-	if root.is_empty() or not DirAccess.dir_exists_absolute(root) or phase not in ["generate","restore","resume","resume_source","resume_target"]:
+	if root.is_empty() or not DirAccess.dir_exists_absolute(root) or phase not in ["generate","restore","resume","resume_source","resume_target","frame_source","frame_target"]:
 		push_error("shared disposable fixture parameters")
 		quit(1)
 		return
-	var ok:bool=generate(root) if phase=="generate" else (restore_pair(root) if phase=="restore" else resume_pair(root,["source"] if phase=="resume_source" else (["target"] if phase=="resume_target" else ["source","target"])))
+	var ok:bool=false
+	if phase=="frame_source" or phase=="frame_target":
+		ok=frame_transaction(root,"source" if phase=="frame_source" else "target")
+	else:
+		ok=generate(root) if phase=="generate" else (restore_pair(root) if phase=="restore" else resume_pair(root,["source"] if phase=="resume_source" else (["target"] if phase=="resume_target" else ["source","target"])))
 	print("SHARED actual engine migration "+phase+": "+("PASS" if ok else "FAIL"))
 	quit(0 if ok else 1)
