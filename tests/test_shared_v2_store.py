@@ -503,3 +503,66 @@ class SharedV2StoreTests(unittest.TestCase):
         # The new anchor is not a permission to restore older ownership.
         with self.assertRaises(ValueError):
             require_no_shared_reservation(self.src/"world.sqlite3")
+
+    def test_target_activation_admission_rejects_old_offer_and_keeps_committed_delivery(self):
+        import ipaddress
+        import threading
+        import time
+        from services import shared_v2_link as link, shared_tls as tls, shared_v2_frame as frame
+        from services import shared_control
+        stamp=time.time()
+        self.save(self.src,lambda d:None,stamp)
+        self.save(self.dst,lambda d:None,stamp)
+        offered=v2.offer(self.dst,self.bk,self.a,UID,self.id,REPO,
+                         confirmation=self.confirm,now=stamp,bind_activation=True)
+        target_snapshot=self.read(self.dst)
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        def endpoints(offer):
+            return (link.Endpoint(self.src,self.root/"a",tls.Trust([tls.certificate(self.root/"b")[3].read_text()]),offer,net,REPO,confirmation=self.confirm),
+                    link.Endpoint(self.dst,self.root/"b",tls.Trust([tls.certificate(self.root/"a")[3].read_text()]),offer,net,REPO,confirmation=self.confirm))
+        runtime=self.root/"admission-runtime";runtime.mkdir(mode=0o700)
+        listeners=[]
+        def listen(endpoint):
+            server=link.Listener(endpoint,"127.0.0.1",0)
+            thread=threading.Thread(target=server.serve,daemon=True);thread.start()
+            listeners.append((server,thread))
+            return server.port
+        with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+            try:
+                source,target=endpoints(offered)
+                port=listen(target)
+                proof=source.probe_admission("127.0.0.1",port)
+                self.assertEqual(cap.verify_admission(proof,offered,self.pins)["activation"],offered["body"]["targetActivation"])
+                with self.assertRaisesRegex(ValueError,"binding"):
+                    cap.verify_admission(proof,offered,self.pins,"0"*64)
+                with self.assertRaisesRegex(ValueError,"signed admission"):
+                    frame.publish_export_lease(runtime,offered,source.scope,0)
+                frame.publish_export_lease(runtime,offered,source.scope,0,proof=proof,pins=self.pins)
+                self.assertTrue(frame.export_lease_valid(runtime,offered,source.scope,0,self.pins))
+                before=self.read(self.src)
+                Worlds(self.dst).renew_activation()
+                source,new_target=endpoints(offered)
+                port=listen(new_target)
+                with self.assertRaises((OSError,EOFError,ValueError)):
+                    source.probe_admission("127.0.0.1",port)
+                with patch.object(frame.time,"monotonic",return_value=time.monotonic()+7):
+                    self.assertFalse(frame.export_lease_valid(runtime,offered,source.scope,0,self.pins))
+                self.assertEqual(self.read(self.src),before)
+                new_offer=v2.offer(self.dst,self.bk,self.a,UID,"3"*64,REPO,
+                    confirmation=self.confirm,now=time.time(),bind_activation=True)
+                source,target=endpoints(new_offer)
+                port=listen(target)
+                fresh=source.probe_admission("127.0.0.1",port)
+                with self.assertRaisesRegex(ValueError,"binding"):
+                    cap.verify_admission(proof,new_offer,self.pins)
+                self.assertNotEqual(fresh["body"]["activation"],proof["body"]["activation"])
+                capsule=v2.export(self.src,self.ak,self.pins,new_offer,target_snapshot,REPO,
+                                  confirmation=self.confirm,now=time.time())
+                Worlds(self.dst).renew_activation()
+                source,target=endpoints(new_offer)
+                source_port=listen(source)
+                self.assertEqual(target.tick("127.0.0.1",source_port)["phase"],"imported")
+                self.assertEqual(self.read(self.dst)["data"]["world"]["creatures"][0]["uuid"],UID)
+                self.assertFalse(self.read(self.src)["data"]["world"]["creatures"])
+            finally:
+                for server,thread in listeners: server.close();thread.join(7)
