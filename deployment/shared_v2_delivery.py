@@ -361,7 +361,7 @@ def retire_resource_offer(path,offered,proof,replacement=None):
     if archive.exists() or archive.is_symlink():
         if frame.read_private(archive,limit)!=record: raise ValueError("resource archive conflict")
     else:
-        if sum(1 for _ in history.iterdir())>=v2.MAX_EVENTS: raise ValueError("resource archive capacity")
+        if sum(1 for _ in history.iterdir())>=v2.MAX_RESOURCE_EVENTS: raise ValueError("resource archive capacity")
         atomic_private(archive,tx.canonical(record))
     if replacement is None:
         path.unlink();settlement.sync_dir(path.parent)
