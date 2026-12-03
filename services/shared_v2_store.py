@@ -61,7 +61,7 @@ def events(db,*,verify_resources=True):
     for id,kind,uid,raw,digest,cold in rows:
         if previous==id: raise ValueError("v2 duplicate retained journal id")
         previous=id
-        if cold and kind not in resource.KINDS: raise ValueError("v2 archive kind")
+        if (cold==1 and kind not in resource.KINDS) or (cold==2 and kind not in archive.RESIDENT_KINDS): raise ValueError("v2 archive kind")
         if kind not in ("export","import","refusal","refund",*resource.KINDS) or not wire.hex64(id) or len(raw)>cap.LIMIT*2 or sha(raw)!=digest:
             raise ValueError("v2 journal integrity")
         if kind in resource.KINDS:
@@ -77,8 +77,8 @@ def events(db,*,verify_resources=True):
                 resource.add_history(resources,value,resource_auth)
             summary.append([id,kind,uid,digest])
             continue
-        resident_count+=1
-        if resident_count>MAX_EVENTS: raise ValueError("v2 resident journal capacity")
+        if not cold: resident_count+=1
+        if resident_count>2*MAX_EVENTS: raise ValueError("v2 resident journal capacity")
         value=json.loads(raw)
         if tx.canonical(value)!=raw or set(value)!={"id","kind","subject","capsule","receipt"} or (value["id"],value["kind"],value["subject"])!=(id,kind,uid):
             raise ValueError("v2 journal record")
@@ -311,7 +311,7 @@ def verify_return_pair(previous,kind,offer,local_scope,*,source_scope=None):
     return True
 
 def authorize_generation(db,kind,offer,local_scope,*,source_scope=None):
-    rows=db.execute("SELECT payload FROM "+TABLE+" WHERE subject=?",(offer["subject"],)).fetchall()
+    rows=[(raw,) for raw in resident_subject_payloads(db,offer["subject"])]
     if "returnOf" not in offer:
         if rows: raise ValueError("v2 subject or transaction already used")
         return False
@@ -342,7 +342,7 @@ def return_offer(master,key,source,subject,id,repo,*,confirmation,now=None,bind_
     try:
         store.db.execute("BEGIN")
         enrollment=owner_scope(store,scope,key)
-        rows=store.db.execute("SELECT payload FROM "+TABLE+" WHERE subject=?",(subject,)).fetchall()
+        rows=[(raw,) for raw in resident_subject_payloads(store.db,subject)]
         if not rows or retained_id(store.db,id):
             raise ValueError("v2 return ownership generation unavailable")
         if any(json.loads(row[0])["kind"] in ("refund","refusal") for row in rows): raise ValueError("v2 terminal refund subject")
@@ -518,8 +518,10 @@ def validate_save(db,data,event):
         delta=1 if event["kind"]=="resource_debit" else -1 if event["kind"] in ("resource_settle","resource_refund") else 0
         if count+1+pending+delta>MAX_RESOURCE_EVENTS or pending+delta>MAX_RESOURCE_PENDING or pending+delta<0:
             raise ValueError("v2 resource journal capacity reserved for committed resource settlements")
-    elif sum(r[1] not in resource.KINDS for r in log)>=MAX_EVENTS:
+    elif event["kind"]!="refund" and resident_active_count(db)>=MAX_EVENTS:
         raise ValueError("v2 resident journal capacity")
+    elif event["kind"]=="refund" and resident_active_count(db)>=2*MAX_EVENTS:
+        raise ValueError("v2 resident emergency terminal capacity")
     if event["kind"] in resource.KINDS:
         no_resurrection(data,log)
         resource.validate_event(db,current,data,event)
@@ -627,7 +629,7 @@ def offer(master,key,source,subject,id,repo,*,confirmation,now=None,bind_activat
     try:
         store.db.execute("BEGIN")
         enrollment=owner_scope(store,scope,key)
-        if (retained_id(store.db,id) or store.db.execute("SELECT 1 FROM "+TABLE+" WHERE subject=?",(subject,)).fetchone()) or store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(subject,)).fetchone():
+        if (retained_id(store.db,id) or next(resident_subject_payloads(store.db,subject),None) is not None) or store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(subject,)).fetchone():
             raise ValueError("v2 target subject already used")
         result=cap.offer(store.load(),repo,key,enrollment["scope"],source,subject,id,now,target_activation=target_activation(master,scope) if bind_activation else None)
     finally: store.close()
@@ -656,14 +658,14 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
         enrollment=owner_scope(store,scope,key)
         if retained_id(store.db,id):
             raise ValueError("v2 transaction already used")
-        if len(latest_resident_events(events(store.db,verify_resources=False)))>=MAX_EVENTS: raise ValueError("v2 resident journal capacity")
+        if resident_active_count(store.db)>=MAX_EVENTS: raise ValueError("v2 resident journal capacity")
         target=store.load()
         validate(source_snapshot["data"])
         # Bound work to the validated population. Deterministic selection
         # prevents competing workers from choosing different subjects.
         for resident in sorted(source_snapshot["data"]["world"]["creatures"],key=lambda row:row["uuid"]):
             uid=resident["uuid"]
-            previous=[json.loads(r[0]) for r in store.db.execute("SELECT payload FROM "+TABLE+" WHERE subject=?",(uid,))]
+            previous=[json.loads(raw) for raw in resident_subject_payloads(store.db,uid)]
             reference=None
             archived=None
             if previous:
@@ -699,6 +701,23 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
     finally: store.close()
     if target_activation(master,scope)!=activation: raise ValueError("v2 target scope changed")
     return result
+
+def resident_subject_payloads(db,subject):
+    from . import shared_resource_archive as archive
+    return archive.subject_payloads(db,TABLE,subject)
+
+
+def resident_active_count(db):
+    return db.execute("SELECT COUNT(*) FROM "+TABLE+" WHERE kind IN ('export','import','refusal','refund')").fetchone()[0]
+
+
+def retained_kind(db,id):
+    from . import shared_resource_archive as archive
+    row=archive.lookup(db,TABLE,id)
+    if row is None: return None
+    if sha(row[0])!=row[1]: raise ValueError("v2 retained journal payload digest")
+    return json.loads(row[0])["kind"]
+
 
 def retained_id(db,id):
     from . import shared_resource_archive as archive
@@ -736,8 +755,8 @@ def prepare_cancel(store,enrollment,key,pins,offered):
     old=cancelled_offer(store.root,enrollment,offered,pins)
     if old is not None: return old
     path=directory(store.root)
-    if sum(1 for p in path.glob("v2-cancelled-offer-*.json"))>=MAX_EVENTS:
-        raise ValueError("v2 cancellation evidence capacity")
+    # Keep cancellation evidence indefinitely; the active resident budget
+    # must not count historical no-debit cancellations.
     return cap.signed("cancelled_before_debit",{"version":2,"id":o["id"],"offerDigest":cap.hash_value(offered),
                      "sourceScope":enrollment["scope"]},key)
 
