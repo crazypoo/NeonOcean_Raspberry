@@ -72,7 +72,7 @@ def terminal_data(store,plan,role,path,pins,value):
     return data
 
 
-def guard(root,db,envelope,*,replay=False):
+def guard(root,db,envelope,*,replay=False,publication=False):
     body=envelope["body"]
     if (set(body)!={"version","kind","plan","role","head","digest","localPublic","peerPublic","outcome","ack","holdDigest"}
             or type(body["version"]) is not int or body["version"]!=1 or body["kind"]!=KIND or body["role"] not in ("mother","father")):
@@ -130,6 +130,10 @@ def guard(root,db,envelope,*,replay=False):
     current=json.loads(head[1])
     if validate(current)!=head[1]: raise ValueError("shared birth release current payload")
     require_continuation(current,body)
+    if publication:
+        if head[0]!=body["head"] or head[2]!=body["digest"]:
+            raise ValueError("shared birth release unpublished head changed")
+        return body
     checkpoint=settlement.private_read(release.checkpoint_path(root))
     if not release.checkpoint_matches(checkpoint,envelope,head[0],head[2]):
         if not replay: raise ValueError("shared birth release external head mismatch")
@@ -183,8 +187,39 @@ def issue(master,request,key,pins,*,confirm):
                 store.db.execute("INSERT OR REPLACE INTO metadata VALUES('migration_floor',?)",(str(sid),))
         # After local commit, recover a crash without inserting a second
         # snapshot. Keep the external hold permanently; normal start remains denied.
-        settlement.put_once(path.parent,"head.json",release.checkpoint_value(envelope,body["head"],body["digest"]))
-        guard(root,store.db,envelope)
-        settlement.put_once(path.parent,path.name,envelope)
-        return release.guard(root,store.db)
+        return publish_committed(root,store.db,envelope)
     return fence.with_stopped_active(master,run)
+
+
+def publish_committed(root,db,envelope):
+    """Finish the existing committed permit, without minting a signature."""
+    body=guard(root,db,envelope,publication=True)
+    path=release.location(root)
+    settlement.put_once(path.parent,"head.json",release.checkpoint_value(envelope,body["head"],body["digest"]))
+    guard(root,db,envelope)
+    settlement.put_once(path.parent,path.name,envelope)
+    return release.guard(root,db)
+
+
+def recover_publication(root):
+    """Engine-lock owner only. Finish the exact committed terminal permit."""
+    from pathlib import Path
+    from .world_store import WorldStore
+    root=Path(root)
+    if release.present(root) or not (root/"world.sqlite3").is_file():
+        return None
+    store=WorldStore(root)
+    try:
+        with store.db:
+            store.db.execute("BEGIN IMMEDIATE")
+            row=store.db.execute("SELECT value FROM metadata WHERE key=?",(release.KEY,)).fetchone()
+            if row is None:
+                return None
+            envelope=json.loads(row[0])
+            if not isinstance(envelope,dict) or not isinstance(envelope.get("body"),dict):
+                raise ValueError("shared birth unpublished permit")
+            if envelope["body"].get("kind")!=KIND:
+                return None
+            return publish_committed(root,store.db,envelope)
+    finally:
+        store.close()

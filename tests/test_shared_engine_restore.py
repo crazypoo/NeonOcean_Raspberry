@@ -51,7 +51,7 @@ class SharedEngineRestoreTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
             env={**os.environ,"NEONOCEAN_NATIVE":"1","NEONOCEAN_REQUIRE_NATIVE":"1",
-                 "NEONOCEAN_SHARED_RESTORE_DIR":tmp,"NEONOCEAN_SHARED_RESTORE_PHASE":"generate"}
+                 "NEONOCEAN_SHARED_RESTORE_DIR":tmp,"NEONOCEAN_SHARED_RESTORE_PHASE":"generate_birth"}
             def run(script):
                 result=subprocess.run([os.environ["GODOT_BIN"],"--headless","--path",str(REPO/"godot"),
                     "--script",script],env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=120)
@@ -65,13 +65,40 @@ class SharedEngineRestoreTests(unittest.TestCase):
             mother.update(sex="female",health=95,energy=90,satiety=90,stress=0,stage="adult",brooding=False,partner_uuid="")
             data["life"]["lineage"][mother["uuid"]]["sex"]="female"
             genes=exact_genome(mother,"genome")
-            father="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-            child="bbbbbbbb-bbbb-5bbb-8bbb-bbbbbbbbbbbb"
+            from services import shared_birth_identity as identity, shared_v2_capsule as cap
+            from services import shared_birth_outcome as outcome, shared_birth_release as birth_release
+            from services import shared_gestation_progress as progress, shared_independent_release as independent
+            from services import shared_migration_authority as authority
+            from unittest.mock import patch
+            paternal=json.loads((root/"before-1.json").read_text())
+            dad=next(c for c in paternal["world"]["creatures"] if c["spec"]["id"]=="humpback_whale")
+            father=dad["uuid"]
+            dad["sex"]="male"
+            paternal["life"]["lineage"][father]["sex"]="male"
+            paternal_genes=exact_genome(dad,"genome")
+            worlds=[root/"source",root/"target"]
+            devices=[keys.device(root/"birth-mother"),keys.device(root/"birth-father")]
+            pins={owner:pub for _,owner,pub in devices}
+            opening=[]
+            for path,snapshot in zip(worlds,(data,paternal)):
+                store=WorldStore(path)
+                try:
+                    store.save(snapshot,now=1000)
+                    opening.append(store.load())
+                finally: store.close()
+            endpoints=[{"owner":devices[i][1],"epoch":fence.maintenance_epoch(Worlds(worlds[i]).context(),devices[i][1]),
+                        "revision":opening[i]["snapshotId"],"headDigest":planner.hash_snapshot(opening[i]["data"]),
+                        "uuid":uid} for i,uid in enumerate((mother["uuid"],father))]
+            proposal=identity.proposal("a"*64,*endpoints)
+            child=proposal["body"]["childUUID"]
             duration=31557600*11/12
-            row={"kind":"live","carrier":mother["uuid"],"parents":[mother["uuid"],father],"generation":max(mother["generation"],0)+1,
-                 "count":1,"spec":mother["spec"],"genome_a":genes,"genome_b":genes,"geneticsVersion":1,
+            full_plan={"version":1,"request":"a"*64,"proposalDigest":proposal["digest"],"pairDigest":"e"*64,
+                       "mother":endpoints[0],"father":endpoints[1],"childUUID":child,"childOwner":devices[0][1],
+                       "species":"humpback_whale","reservedOffspring":1,"gestationSeconds":duration}
+            row={"kind":"live","carrier":mother["uuid"],"parents":[mother["uuid"],father],"generation":max(mother["generation"],dad["generation"])+1,
+                 "count":1,"spec":mother["spec"],"genome_a":genes,"genome_b":paternal_genes,"geneticsVersion":1,
                  "pos":mother["pos"],"remaining_biological":duration,"due":data["life"]["clock"]+duration,
-                 "sharedGestation":{"father":father,"generation":0,"genome":genes,"childUUID":child,"planDigest":"a"*64}}
+                 "sharedGestation":{father":father,"generation":dad["generation"],"genome":paternal_genes,"childUUID":child,"planDigest":cap.hash_value(full_plan)}}
             for target,key in ((row,"genome_a"),(row,"genome_b"),(row["sharedGestation"],"genome")):
                 target[key+"F64"]={trait:struct.pack("<d",target[key][trait]).hex() for trait in BOUNDS}
             (root/"input.json").write_text(json.dumps({"data":data,"brood":row},allow_nan=False))
@@ -86,9 +113,9 @@ class SharedEngineRestoreTests(unittest.TestCase):
             self.assertEqual(held[0]["parents"],row["parents"])
             for k in ("father","generation","childUUID","planDigest"):
                 self.assertEqual(held[0]["sharedGestation"][k],row["sharedGestation"][k])
-            self.assertEqual(exact_genome(held[0]["sharedGestation"],"genome"),genes)
+            self.assertEqual(exact_genome(held[0]["sharedGestation"],"genome"),paternal_genes)
             self.assertEqual(exact_genome(held[0],"genome_a"),genes)
-            self.assertEqual(exact_genome(held[0],"genome_b"),genes)
+            self.assertEqual(exact_genome(held[0],"genome_b"),paternal_genes)
             self.assertEqual(held[0]["remaining_biological"],duration)
             self.assertTrue(next(c for c in after["world"]["creatures"] if c["uuid"]==mother["uuid"])["brooding"])
             self.assertAlmostEqual(data["balance"]["sixPoolGate"]["current"],after["balance"]["sixPoolGate"]["current"],places=6)
@@ -137,6 +164,73 @@ class SharedEngineRestoreTests(unittest.TestCase):
             self.assertEqual(remote["uuid"],child)
             self.assertEqual(remote["genome"],exact_genome(calf,"genome"))
             self.assertEqual(remote["parents"],row["parents"])
+            # Boundary fixture: actual terminal native capture substitutes
+            # for months of gestation. Upstream commitment is seeded; all
+            # promotion, signature, hold, save and restart paths are real.
+            receipt=cap.signed(progress.DOMAIN,{"version":1,"request":full_plan["request"],
+                "planDigest":cap.hash_value(full_plan),"childUUID":child,"sequence":1,
+                "previousDigest":cap.hash_value(after),"snapshotDigest":cap.hash_value(delivered),
+                "ticks":90,"state":"born","remaining":0},devices[0][0])
+            terminal=cap.signed(outcome.DOMAIN,{"version":1,"request":full_plan["request"],
+                "planDigest":cap.hash_value(full_plan),"childUUID":child,"childOwner":full_plan["childOwner"],
+                "progress":receipt,"child":remote},devices[0][0])
+            ack=cap.signed(outcome.ACK,outcome.statement(full_plan,terminal),devices[1][0])
+            evidence=[]
+            for i,path in enumerate(worlds):
+                ep=endpoints[i];role=("mother","father")[i];key=devices[i][0]
+                seal={"version":1,"kind":"shared_birth_fenced_v1","owner":ep["owner"],"id":full_plan["request"],
+                      "head":ep["revision"],"digest":ep["headDigest"],"proposalDigest":proposal["digest"],
+                      "epoch":ep["epoch"],"externalQuarantine":True}
+                authority.hold(path,seal,key,create=True)
+                apply.seal_create(path,seal)
+                evidence.append(independent.location(path).parent)
+                store=WorldStore(path)
+                try:
+                    with store.db:
+                        if i==0:
+                            store.db.execute("CREATE TABLE "+progress.TABLE+"(request TEXT PRIMARY KEY,payload BLOB NOT NULL,receipt BLOB NOT NULL)")
+                            store.db.execute("INSERT INTO "+progress.TABLE+" VALUES(?,?,?)",
+                                             (full_plan["request"],tx.canonical(delivered),tx.canonical(receipt)))
+                            independent.atomic_private(evidence[i]/"birth-gestation-progress.json",tx.canonical({"data":delivered,"receipt":receipt}))
+                        outcome.record(store,evidence[i],full_plan,role,terminal,ack,pins)
+                finally: store.close()
+                with self.assertRaises(ValueError): fence.require_startable(path,independent_release=True)
+            permits=[]
+            for i,path in enumerate(worlds):
+                role=("mother","father")[i]
+                with patch.object(birth_release.parent,"committed",return_value=(full_plan,role,evidence[i],None)):
+                    if i==0:
+                        with patch.object(birth_release,"publish_committed",side_effect=RuntimeError("power loss after commit")):
+                            with self.assertRaisesRegex(RuntimeError,"power loss"):
+                                birth_release.issue(path,full_plan["request"],devices[i][0],pins,confirm=apply.CONFIRM)
+                        self.assertFalse(independent.present(path))
+                        with self.assertRaises(ValueError): fence.require_startable(path,independent_release=True)
+                        permit=birth_release.recover_publication(path)
+                        self.assertIsNotNone(permit)
+                    else:
+                        permit=birth_release.issue(path,full_plan["request"],devices[i][0],pins,confirm=apply.CONFIRM)
+                permits.append(permit)
+                self.assertEqual(permit,birth_release.issue(path,full_plan["request"],devices[i][0],pins,confirm=apply.CONFIRM))
+                self.assertEqual(permit,fence.require_startable(path,independent_release=True))
+                self.assertIsNone(birth_release.recover_publication(path))
+                with self.assertRaises(ValueError): fence.require_startable(path)
+            self.assertGreater(permits[0]["head"],opening[0]["snapshotId"])
+            self.assertEqual(permits[1]["head"],opening[1]["snapshotId"])
+            env.pop("NEONECEAN_SHARED_GESTATION_DIR",None)
+            env.pop("NEONECEAN_SHARED_GESTATION_BIRTH",None)
+            env["NEONECEAN_SHARED_RESTORE_PHASE"]="resume"
+            for _ in range(2):
+                run("res://tests/shared_world_restore_test.gd")
+            for i,path in enumerate(worlds):
+                store=WorldStore(path)
+                try:
+                    current=store.load()
+                    require_inventory(current["data"])
+                    self.assertGreater(current["snapshotId"],permits[i]["head"])
+                    self.assertEqual(independent.guard(path,store.db),permits[i])
+                    self.assertEqual(sum(c["uuid"]==child for c in current["data"]["world"]["creatures"]),1 if i==0 else 0)
+                    with self.assertRaises(ValueError): store.save(current["data"])
+                finally: store.close()
 
     def test_actual_engine_migration_restore(self):
         with tempfile.TemporaryDirectory() as tmp:
