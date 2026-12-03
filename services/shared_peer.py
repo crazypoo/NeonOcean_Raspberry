@@ -131,7 +131,11 @@ class Server:
                         raw.close();self.slots.release();break
                     self.sockets.add(raw)
                     worker=threading.Thread(target=self.worker,args=(raw,),daemon=True)
-                    self.workers.add(worker);worker.start()
+                    self.workers.add(worker)
+                    try: worker.start()
+                    except RuntimeError:
+                        self.workers.discard(worker);self.sockets.discard(raw)
+                        raw.close();self.slots.release()
         finally:
             self.close()
             if publisher is not None:
