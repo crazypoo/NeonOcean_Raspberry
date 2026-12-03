@@ -327,6 +327,16 @@ class Endpoint:
             activation=v2.target_activation(self.master,self.scope)
             if "targetActivation" in self.offer and activation!=self.offer["targetActivation"]:
                 raise ValueError("v2 stale target activation")
+            if "breedingTarget" in self.offer:
+                from .shared_boundary_encounter import breeding_receiver_ready
+                worlds=Worlds(self.master)
+                store=WorldStore(worlds.world_root(self.scope["worldId"]),readonly=True)
+                try:
+                    store.db.execute("BEGIN")
+                    auth=v2.owner_scope(store,self.scope,self.key)
+                    if auth["scope"]!=self.offer["targetScope"] or not breeding_receiver_ready(store.load(),self.offer,self.repo):
+                        raise ValueError("v2 maternal rendezvous unavailable")
+                finally: store.close()
             proof=cap.signed("admission",{"version":2,"id":self.id,"offerDigest":cap.hash_value(self.offered),
                     "nonce":nonce,"activation":activation},self.key)
             self.require_policy()
