@@ -807,3 +807,34 @@ worlds. Production/managed release admission, repeat migration,
 running-engine mutation, and permanently unavailable prepared peer
 resolution remain unsupported. Existing physical acceptance gates
 are unchanged.
+
+
+## Batch 47 — independent source continuation while a migrant is in transit
+
+Optional `resumeInTransit: true` in the explicit source-only disposable
+supervisor configuration authorizes continuation **after** the source has
+durably committed its irreversible export. Default false retains the
+bilateral import-confirmation requirement. The new permit is distinctly
+signed as `independent_release_in_transit`, binds the exact debited
+terminal head, local export receipt and existing target prepared proof,
+and retains the external hold, migration floor and latest-head checkpoint.
+The source must not reintroduce the exported UUID. This does not authorize
+an undecided source, a target, or a second migration to start.
+
+The migrant remains in transit until a valid target import receipt is
+obtained. The source can continue local simulation and strict-head saves
+even while the target is unreachable. Terminal ticks continue pulling
+through the pinned TLS link, including after restart and with the
+foreground engine lock held. The late signed import receipt is recorded
+in a separate immutable owner-private `delivery.json`, bound to the
+original permit, without changing the permit, latest-head checkpoint,
+world snapshot or ecology history. State exposes `deliveryPending` to
+the local worker; this is not a new production/iOS capability.
+
+The target still requires the signed export receipt and exact reserved
+snapshot before importing. If the source is permanently lost before
+delivery, the target cannot invent the missing decision. The migrant may
+remain in transit indefinitely; the source does not restore it by timeout.
+This is single-transaction independent continuation, not concurrent live
+mutation of a distributed world. Whole-host rollback, repeated migration,
+physical power loss and Wi-Fi performance remain outside this acceptance.
