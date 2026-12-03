@@ -200,11 +200,36 @@ class SharedLiveNetworkTests(unittest.TestCase):
             trust=tls.Trust([row[3].read_text() for j,row in enumerate(identities) if i!=j])
             owners.append(self.manager(root,trust,descriptor(),address=f"127.0.0.{i+1}"))
         owners.sort(key=lambda x:x.identity[1])
-        for low,high in reversed(list(combinations(owners,2))):
+        from services.world_store import WorldStore
+        from test_shared_transfer_lab import data
+        from services import shared_projection as projection
+        stores=[WorldStore(self.root/("topology-world-"+str(i))) for i in range(3)]
+        for store in stores: self.addCleanup(store.close)
+        def advance(i,elapsed):
+            store=stores[i]
+            old=store.load()
+            value=old["data"] if old else data(True)
+            value["world"]["elapsed"]=elapsed
+            value["world"]["creatures"][0]["pos"]={"$vec2":[600,250]}
+            sid=store.save(value,expected_head=old["snapshotId"] if old else None)
+            owners[i].server.update_projection(sid+1,projection.sample(value))
+        def dial(low,high):
             address=low.server.listener.getsockname()[0]
             target=high.server.listener.getsockname()[0]
             low.connect_candidate(low.server,address,[{"address":target,"port":high.server.port}],time.monotonic())
+        for i in range(3): advance(i,130+i)
+        dial(owners[0],owners[1])
+        self.wait_for(lambda:all(o.status()["members"]==1 and len(o.status().get("projections",[]))==1 for o in owners[:2]))
+        original=[o.status()["topology"] for o in owners[:2]]
+        self.assertEqual(original[0],original[1])
+        before=[store.load() for store in stores]
+        # A third actual peer joins after the original pair, not before.
+        for low in reversed(owners[:2]): dial(low,owners[2])
         self.wait_for(lambda:all(o.status()["members"]==2 and len(o.status().get("projections",[]))==2 for o in owners))
+        self.assertEqual([store.load() for store in stores],before)
+        self.assertEqual([r["id"] for r in owners[0].status()["topology"]["regions"][:2]],[r["id"] for r in original[0]["regions"]])
+        for i in range(3):advance(i,200+i)
+        joined=[store.load() for store in stores]
         topologies=[o.status()["topology"] for o in owners]
         self.assertEqual(topologies,[topologies[0]]*3)
         ids=[r["id"] for r in topologies[0]["regions"]]
@@ -218,6 +243,13 @@ class SharedLiveNetworkTests(unittest.TestCase):
             after=o.status()["topology"]
             self.assertEqual([r["id"] for r in after["regions"]],ids[:2])
             self.assertNotEqual(after["revision"],topologies[0]["revision"])
+        self.assertEqual([store.load() for store in stores],joined)
+        for i in range(2): advance(i,300+i)
+        for i in range(2):
+            current=stores[i].load()
+            self.assertEqual(current["data"]["world"]["elapsed"],300+i)
+            self.assertEqual(current["data"]["world"]["creatures"][0]["uuid"],joined[i]["data"]["world"]["creatures"][0]["uuid"])
+        self.assertEqual(stores[2].load(),joined[2])
 
 
     def test_unverified_source_flood_preserves_other_peer_admission(self):

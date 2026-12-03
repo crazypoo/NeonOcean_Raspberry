@@ -35,6 +35,42 @@ class SharedContractTests(unittest.TestCase):
             self.assertEqual(result["role"],"guest_observe")
             self.assertIsNone(h.authenticate(gate,**args))
 
+    def test_pi_cloned_identity_directory_uses_new_board_key_and_certificate(self):
+        from unittest.mock import patch
+        from shutil import copytree
+        from services import shared_tls as tls
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);first=root/"first";clone=root/"clone"
+            serial=Path("/proc/device-tree/serial-number");model=Path("/proc/device-tree/model")
+            serial_value=[b"0123456789abcdef\x00"]
+            serial_present=[True]
+            original_exists=Path.exists;original_read=Path.read_bytes
+            def exists(path):
+                if path==serial:return serial_present[0]
+                if path==model:return True
+                return original_exists(path)
+            def read(path):
+                if path==serial:return serial_value[0]
+                if path==model:return b"Raspberry Pi 4 Model B"
+                return original_read(path)
+            with patch.object(Path,"exists",exists),patch.object(Path,"read_bytes",read):
+                a=tls.certificate(first)
+                copytree(first,clone)
+                same=tls.certificate(clone)
+                self.assertEqual(same[1:],(a[1],a[2],clone/a[3].relative_to(first),a[4]))
+                serial_value[0]=b"fedcba9876543210\x00"
+                b=tls.certificate(clone)
+                self.assertNotEqual(a[1],b[1])
+                self.assertNotEqual(a[2],b[2])
+                self.assertNotEqual(a[4],b[4])
+                self.assertEqual(tls.certificate(clone)[1],b[1])
+                self.assertEqual(tls.Trust([a[3].read_text()]).identify(a[4])[0],a[1])
+                with self.assertRaisesRegex(ValueError,"unknown TLS peer"):
+                    tls.Trust([a[3].read_text()]).identify(b[4])
+                serial_present[0]=False
+                with self.assertRaisesRegex(ValueError,"board identity unavailable"):
+                    tls.certificate(clone)
+
     def test_rate_and_expiry(self):
         now=[0]
         gate=w.Admission(lambda:now[0])
