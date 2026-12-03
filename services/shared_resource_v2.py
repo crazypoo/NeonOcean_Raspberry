@@ -15,6 +15,11 @@ from .shared_transaction import MAX_REV
 DOMAIN="resource-v2-"
 KINDS=("stock","organic","mineral")
 OFFER_SECONDS=120
+# Conservative experimental stock-only policy, not scientific equilibrium targets.
+AUTO_LOW=25.0
+AUTO_RESERVE=50.0
+AUTO_BATCH=4.0
+AUTO_MIN=1.0
 
 
 def owner(key):
@@ -64,11 +69,14 @@ def payload(kind,rows,source_index):
 def read_offer(proof,pins):
     b=proof["body"]
     fields={"version","id","kind","source","target","sourceScope","targetScope","sourceIndex","rows","mass","descriptor","targetActivation","issuedAt","expiresAt"}
-    if not isinstance(b,dict) or set(b)!=fields or type(b["version"]) is not int or b["version"]!=2:
+    if not isinstance(b,dict) or set(b) not in (fields,fields|{"autoStock"}) or type(b["version"]) is not int or b["version"]!=2:
         raise ValueError("resource v2 offer fields")
     if not all(wire.hex64(b[k]) for k in ("id","source","target","sourceScope","targetScope")) or b["source"]==b["target"]:
         raise ValueError("resource v2 offer identity")
     rows,mass=payload(b["kind"],b["rows"],b["sourceIndex"])
+    if "autoStock" in b and (b["autoStock"] is not True or b["kind"]!="stock" or mass>AUTO_BATCH
+            or any(r["amount"]<AUTO_MIN for r in rows)):
+        raise ValueError("resource automatic stock budget")
     if rows!=b["rows"] or type(b["mass"]) not in (float,int) or mass!=b["mass"]:
         raise ValueError("resource v2 offer payload")
     from .shared_session import descriptor
@@ -80,7 +88,19 @@ def read_offer(proof,pins):
     return cap.verify(DOMAIN+"offer",proof,b["target"],pins)
 
 
+def check_auto_policy(data,b,direction):
+    if not b.get("autoStock"): return
+    balances=data["balance"]["stocks"];amounts={}
+    for row in b["rows"]: amounts[row["stock"]]=amounts.get(row["stock"],0)+row["amount"]
+    for kind,amount in amounts.items():
+        if direction=="debit" and balances[kind]-amount<AUTO_RESERVE-1e-8:
+            raise ValueError("resource automatic donor reserve")
+        if direction=="admission" and balances[kind]+amount>AUTO_LOW+1e-8:
+            raise ValueError("resource automatic target demand")
+
+
 def candidate(data,b,direction):
+    if direction=="debit": check_auto_policy(data,b,direction)
     if b["kind"]=="stock":
         result=stock.local_candidate(data,b["rows"],direction=direction)
     elif b["kind"]=="organic":
@@ -92,7 +112,8 @@ def candidate(data,b,direction):
     return result["data"]
 
 
-def offer(snapshot,repo,key,pins,*,source,source_scope,target_scope,activation,id,kind,rows,source_index,now=None):
+def offer(snapshot,repo,key,pins,*,source,source_scope,target_scope,activation,id,kind,rows,source_index,now=None,auto_stock=False):
+    if type(auto_stock) is not bool: raise ValueError("resource automatic policy")
     stamp=time.time() if now is None else now
     _,desc=runtime.project(snapshot,repo,stamp)
     normalized,mass=payload(kind,rows,source_index)
@@ -100,8 +121,10 @@ def offer(snapshot,repo,key,pins,*,source,source_scope,target_scope,activation,i
        "sourceScope":source_scope,"targetScope":target_scope,"targetActivation":activation,
        "sourceIndex":source_index,"rows":normalized,"mass":mass,"descriptor":desc,
        "issuedAt":stamp,"expiresAt":stamp+OFFER_SECONDS}
+    if auto_stock: b["autoStock"]=True
     result=cap.signed(DOMAIN+"offer",b,key)
     read_offer(result,pins)
+    check_auto_policy(snapshot["data"],b,"admission")
     candidate(snapshot["data"],b,"credit")
     return result
 
