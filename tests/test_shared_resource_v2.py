@@ -230,3 +230,43 @@ class SharedResourceV2Tests(unittest.TestCase):
             settled=self.apply(self.src,self.ak,{"kind":"resource_settle","debit":debit["debit"],"receipt":credit["receipt"]},1003)
             self.assertEqual(settled["kind"],"resource_settle")
             self.assertEqual(self.read(self.src)["data"]["balance"]["stocks"]["krill"],85)
+
+
+    def test_resource_cycle_archives_only_after_settlement(self):
+        from types import SimpleNamespace
+        from deployment import shared_v2_delivery as delivery
+        from services import shared_v2_capsule as cap
+        offered=self.offered()
+        next_offer=resource.offer(self.read(self.dst),REPO,self.bk,self.pins,source=self.a,
+            source_scope=self.scopes[self.src],target_scope=self.scopes[self.dst],activation=self.activation,
+            id="d"*64,kind="stock",rows=[{"id":"e"*64,"stock":"krill","amount":4}],
+            source_index=0,now=1001,auto_stock=True)
+        src=self.root/"cycle-source"/"offer.json"
+        dst=self.root/"cycle-target"/"offer.json"
+        runtime=self.root/"cycle-runtime";runtime.mkdir()
+        self.assertEqual(delivery.cache_resource_offer(src,offered),offered)
+        self.assertEqual(delivery.cache_resource_offer(dst,offered),offered)
+        debit=self.apply(self.src,self.ak,{"kind":"resource_debit","offer":offered},1001)
+        credit=self.apply(self.dst,self.bk,{"kind":"resource_credit","debit":debit["debit"]},1002)
+        pending={"phase":"in_transit","debit":debit["debit"],"receipt":None}
+        source=SimpleNamespace(role="source",id=self.id,offered=offered,offer=offered["body"],
+            pins=self.pins,state=lambda:pending,policy_guard=lambda:True)
+        cfg={"resourceDiscoverPath":str(src),"resourceCycle":True,"peerAddress":"127.0.0.1","peerPort":1234}
+        self.assertFalse(delivery.advance_resource_cycle(source,cfg,None,{},runtime))
+        self.assertTrue(src.exists())
+        settled=self.apply(self.src,self.ak,{"kind":"resource_settle","debit":debit["debit"],"receipt":credit["receipt"]},1003)
+        pending.update(phase="settled",receipt=settled["receipt"])
+        proof=cap.signed("resource-v2-settled",{"version":2,"id":self.id,"offerDigest":cap.hash_value(offered),
+            "receiptDigest":cap.hash_value(credit["receipt"])},self.ak)
+        target=SimpleNamespace(role="target",offered=offered,policy_guard=lambda:True,
+            state=lambda:{"phase":"credited"},confirm_settled=lambda *_:proof)
+        self.assertTrue(delivery.advance_resource_cycle(target,{"resourceAutoTargetPath":str(dst),
+            "peerAddress":"127.0.0.1","peerPort":1234},None,{},runtime))
+        self.assertFalse(dst.exists())
+        self.assertTrue((dst.parent/(dst.name+".history")/(self.id+".json")).exists())
+        from services import shared_resource_link as link, shared_tls as tls
+        fc={"identityRoot":str(self.root/"a"),"peerCertificate":tls.certificate(self.root/"b")[3].read_text()}
+        with patch.object(link,"discover",return_value=next_offer):
+            self.assertTrue(delivery.advance_resource_cycle(source,cfg,None,fc,runtime))
+        self.assertEqual(delivery.cache_resource_offer(src,offered),next_offer)
+        self.assertTrue((src.parent/(src.name+".history")/(self.id+".json")).exists())
