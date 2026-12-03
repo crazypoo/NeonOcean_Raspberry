@@ -354,3 +354,74 @@ class SharedResourceV2Tests(unittest.TestCase):
                 with self.assertRaises(ValueError): v2.guard(self.src,store.db)
                 with self.assertRaises(ValueError): v2.events(store.db)
             finally: store.close()
+
+
+    def test_organic_and_mineral_refund_restore_original_donor_geometry(self):
+        from services import shared_detritus_plan as organic, shared_boundary_flux as flux
+        item={"kind":"feces","amount":3,"pos":{"$vec2":[1250,250]}}
+        for root in (self.src,self.dst):
+            store=WorldStore(root)
+            try:
+                snap=store.load();d=deepcopy(snap["data"])
+                n=d["ecology"]["nutrients"]
+                d["regionalEnvironment"]["waterColumn"]=[{"id":"surface","minDepth":0,"maxDepth":100,
+                    "nutrients":n,"horizontalWeights":[.125]*8}]
+                if root==self.src:
+                    d["ecology"]["detritus"]=[deepcopy(item)]
+                    b=d["balance"]
+                    b["resourceLedger"]["detritusOpening"]+=3
+                    b["materialLedger"]["totalOpening"]+=3
+                    b["sixPoolGate"]["opening"]+=3
+                    b["sixPoolGate"]["current"]+=3
+                store.save(d,now=1000,expected_head=snap["snapshotId"])
+            finally: store.close()
+        baseline=self.read(self.src)["data"]
+        geometry,grid=flux.cells({"data":baseline})
+        mineral=[{"id":ident,"minDepth":top,"maxDepth":bottom,"amount":row[-1]*.05}
+            for (ident,top,bottom),row in zip(geometry,grid)]
+        stamp=1001
+        for kind,rows,id in (("organic",[organic.particle(item,0,0)],"c"*64),("mineral",mineral,"d"*64)):
+            with self.subTest(kind=kind):
+                source=self.read(self.src);target=self.read(self.dst)
+                offered=resource.offer(target,REPO,self.bk,self.pins,source=self.a,
+                    source_scope=self.scopes[self.src],target_scope=self.scopes[self.dst],activation=self.activation,
+                    id=id,kind=kind,rows=rows,source_index=0,now=stamp)
+                debit=self.apply(self.src,self.ak,{"kind":"resource_debit","offer":offered},stamp)
+                deadline=offered["body"]["expiresAt"]+resource.REFUSAL_GRACE
+                for root in (self.src,self.dst):
+                    store=WorldStore(root)
+                    try:
+                        snap=store.load();store.save(snap["data"],now=deadline,expected_head=snap["snapshotId"])
+                    finally: store.close()
+                rejected=self.apply(self.dst,self.bk,{"kind":"resource_refuse","debit":debit["debit"]},deadline)
+                req={"kind":"resource_refund","debit":debit["debit"],"refusal":rejected["receipt"]}
+                returned=self.apply(self.src,self.ak,req,deadline)
+                self.assertEqual(returned,self.apply(self.src,self.ak,req,deadline+1))
+                resource.read_refund(debit["debit"],returned["receipt"],self.pins)
+                restored=self.read(self.src)["data"]
+                self.assertEqual(restored["ecology"]["detritus"],[item])
+                actual_geometry,actual_grid=flux.cells({"data":restored})
+                self.assertEqual(actual_geometry,geometry)
+                for actual,wanted in zip(actual_grid,grid):
+                    for a,b in zip(actual,wanted): self.assertAlmostEqual(a,b)
+                self.assertAlmostEqual(restored["balance"]["sixPoolGate"]["current"],
+                    source["data"]["balance"]["sixPoolGate"]["current"])
+                self.assertEqual(self.read(self.dst)["data"],target["data"])
+                require_inventory(restored)
+                stamp=deadline+1
+
+    def test_refund_candidates_do_not_use_destination_seam_or_overfill(self):
+        from services import shared_detritus_plan as organic, shared_boundary_flux as flux
+        d=data(False);item={"kind":"detritus","amount":2,"pos":{"$vec2":[24,250]}}
+        rows=[organic.particle(item,0,1)]
+        result=organic.local_candidate(d,rows,source_index=1,direction="refund")
+        self.assertEqual(result["data"]["ecology"]["detritus"],[item])
+        self.assertNotEqual(item,rows[0]["arrival"])
+        n=d["ecology"]["nutrients"]
+        d["regionalEnvironment"]["waterColumn"]=[{"id":"surface","minDepth":0,"maxDepth":100,
+            "nutrients":n,"horizontalWeights":[.125]*8}]
+        payload=[{"id":"surface","minDepth":0,"maxDepth":100,"amount":.05}]
+        result=flux.local_candidate(d,payload,source_index=1,direction="refund")
+        _,before=flux.cells({"data":d});_,after=flux.cells(result)
+        self.assertAlmostEqual(after[0][0]-before[0][0],.05)
+        self.assertAlmostEqual(after[0][-1],before[0][-1])
