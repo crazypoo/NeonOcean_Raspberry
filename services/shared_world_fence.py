@@ -76,6 +76,23 @@ def require_startable(root,*,independent_release=False):
             require_unsealed(root)
             require_unreserved(db)
 
+def require_activation_ready(root):
+    """Read-only preflight BEFORE renewing the maintenance activation epoch.
+
+    An unresolved stage cannot be invalidated by a supervisor restart.
+    A released world may have an exact pending save for _run_session to
+    replay under its engine lock; no other mismatch is admitted here.
+    """
+    from pathlib import Path
+    from contextlib import closing
+    from . import shared_independent_release as release
+    path=Path(root)/"world.sqlite3"
+    if not release.present(root) or not path.is_file():
+        return require_startable(root)
+    with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=1)) as db:
+        db.execute("BEGIN")
+        release.guard(root,db,replay=True)
+
 def reserve(store,intent,manifest,prepare,pins,local_owner,local_epoch):
     """Caller must own master and engine locks. Persists reservation only."""
     from . import shared_transaction as tx, shared_contract as wire
