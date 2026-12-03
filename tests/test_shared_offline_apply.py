@@ -730,3 +730,74 @@ class SharedOfflineApplyTests(unittest.TestCase):
             self.assertEqual([self.read(path)["snapshotId"] for path in (self.source,self.target)],heads)
             self.assertEqual(self.read(self.source)["data"]["world"]["creatures"],[])
             self.assertEqual(self.read(self.target)["data"]["world"]["creatures"][0]["uuid"],UID)
+
+
+    def test_supervisor_failed_activation_preserves_staged_epoch(self):
+        prepared=self.stage()
+        for path,key in ((self.source,self.ak),(self.target,self.bk)):
+            worlds=Worlds(path)
+            old=worlds.context()
+            for _ in range(2):
+                with self.assertRaises(ValueError): worlds.renew_activation()
+                self.assertEqual(Worlds(path).context(),old)
+                self.assertEqual(self.inspect(path,key)["phase"],"staged")
+        out=self.run_apply(self.source,self.ak,prepared)
+        self.assertEqual(out["phase"],"exported")
+
+    def test_supervisor_terminal_lifecycle_recovers_before_epoch_and_serves_after_launch(self):
+        import os
+        import socket
+        import time
+        import fcntl
+        from unittest.mock import patch
+        from deployment import supervisor
+        from services import shared_migration_authority as authority
+        from services import shared_terminal_link as link, shared_tls as tls
+        self.stage()
+        _,target=self.terminal_endpoints()
+        expires=authority.deadline(self.source,self.value,self.ak,self.prepare,self.pins)
+        old_scope=Worlds(self.source).context()
+        with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+            listener,_=self.terminal_listener(target)
+            with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as temp:
+                temp.bind(("127.0.0.1",0));port=temp.getsockname()[1]
+            config={"version":1,"confirm":self.confirm,"worldId":"legacy",
+                    "identityRoot":str(self.root/"identity-a"),"intent":self.value,
+                    "peerCertificate":tls.certificate(self.root/"identity-b")[3].read_text(),
+                    "network":"192.168.1.0/24","address":"192.168.1.2","port":port,
+                    "peerAddress":"192.168.1.3","peerPort":listener.port}
+            path=self.root/"terminal-config.json"
+            path.write_bytes(tx.canonical(config));path.chmod(0o600)
+            started=[]
+            def engine_session(ble,headless,extra,env,worlds,active,migration_attempted):
+                self.assertEqual(active,"legacy")
+                self.assertGreater(worlds.context()["worldEpoch"],old_scope["worldEpoch"])
+                self.assertEqual(fence.require_startable(self.source,independent_release=True)["phase"],"aborted")
+                with (self.source/"engine.lock").open("a") as engine:
+                    fcntl.flock(engine,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                    store=WorldStore(self.source)
+                    try:
+                        before=store.load()
+                        head=store.save(before["data"],expected_head=before["snapshotId"])
+                        end=time.monotonic()+10
+                        while True:
+                            result=target.tick("127.0.0.1",port)
+                            if result["released"]: break
+                            if time.monotonic()>end: self.fail("target did not recover from running source")
+                            time.sleep(.1)
+                        self.assertEqual(result["phase"],"abort_acknowledged")
+                        self.assertEqual(store.load()["snapshotId"],head)
+                        self.assertEqual(store.load()["data"],self.snapshots[0]["data"])
+                        self.assertEqual(self.read(self.target)["data"],self.snapshots[1]["data"])
+                    finally: store.close()
+                started.append(True)
+                return 0
+            env={"PATH":os.environ.get("PATH","/usr/bin:/bin"),"HOME":str(self.root),
+                 "NEONOCEAN_WORLD_ROOT":str(self.source),"NEONOCEAN_SHARED_TERMINAL_CONFIG":str(path)}
+            with patch.dict(os.environ,env,clear=True),patch.object(supervisor,"check_script",return_value=0),patch.object(supervisor,"_run_session",side_effect=engine_session),patch.object(apply.time,"time",return_value=expires+1):
+                self.assertEqual(supervisor.run(headless=True),0)
+            self.assertEqual(started,[True])
+            # Listener is torn down with the owning supervisor.
+            with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as probe:
+                probe.settimeout(.5)
+                self.assertNotEqual(probe.connect_ex(("127.0.0.1",port)),0)
