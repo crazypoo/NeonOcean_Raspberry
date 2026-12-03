@@ -333,18 +333,19 @@ def require_no_shared_reservation(path):
                     "shared maintenance reservation active; cancel offline before software trial or recovery")
 
 def v2_code_only_requested(roots,env):
-    """Explicit bounded pilot: one legacy V2 world, no legacy seal or hold."""
+    """Explicit code-only trial for a fully enrolled, bounded V2 world set."""
     if env.get("NEONOCEAN_SHARED_OTA_CODE_ONLY")!="1" or env.get("NEONOCEAN_LAUNCHER_SHARED_CODE_ONLY")!="1":
         return False
-    if set(roots)!={"legacy"}: return False
-    world=Path(roots["legacy"]);directory=shared_external_fence(world).parent
-    marker=directory/"v2.json"
-    if not marker.is_file() or marker.is_symlink(): return False
-    require(not (world/"shared-ownership-seal-v1.json").exists() and not (world/"shared-ownership-seal-v1.json").is_symlink(),"shared legacy seal active")
-    require(not (directory/"hold.json").exists() and not (directory/"hold.json").is_symlink(),"shared legacy hold active")
-    st=directory.lstat()
-    require(stat.S_ISDIR(st.st_mode) and st.st_uid==os.getuid() and not st.st_mode&0o077,"shared V2 directory invalid")
-    require((world/"world.sqlite3").is_file() and not (world/"world.sqlite3").is_symlink(),"shared V2 DB missing")
+    if not roots or len(roots)>32: return False
+    for world in roots.values():
+        world=Path(world);directory=shared_external_fence(world).parent
+        marker=directory/"v2.json"
+        if not marker.is_file() or marker.is_symlink(): return False
+        require(not (world/"shared-ownership-seal-v1.json").exists() and not (world/"shared-ownership-seal-v1.json").is_symlink(),"shared legacy seal active")
+        require(not (directory/"hold.json").exists() and not (directory/"hold.json").is_symlink(),"shared legacy hold active")
+        st=directory.lstat()
+        require(stat.S_ISDIR(st.st_mode) and st.st_uid==os.getuid() and not st.st_mode&0o077,"shared V2 directory invalid")
+        require((world/"world.sqlite3").is_file() and not (world/"world.sqlite3").is_symlink(),"shared V2 DB missing")
     return True
 
 def v2_reader_anchor(repo,world,database):
@@ -424,18 +425,26 @@ if pending is not None:
         raise ValueError("shared V2 trial pending save recovery refused") from exc
 
 def validate_v2_trial_locked(root,world,j,roots,*,both=True):
-    require(set(roots)=={"legacy"} and j["worldId"]=="legacy" and roots["legacy"]==Path(world),"shared V2 trial world set changed")
-    backup=Path(root)/"trial-worlds"/"legacy.sqlite3"
-    require(backup.is_file() and not backup.is_symlink() and file_digest(backup)==j["worldBackups"]["legacy"]["sha256"],
-            "shared V2 frozen backup digest mismatch")
-    live=Path(world)/"world.sqlite3"
-    recover_v2_trial_save_locked(j["old"],world,j["sharedCodeOnlyAnchor"])
-    old=v2_reader_anchor(j["old"],world,live)
-    if both:
-        new=v2_reader_anchor(j["new"],world,live)
-        require(old==new,"shared V2 trial readers disagree")
-    require_v2_monotonic_trial(j["sharedCodeOnlyAnchor"],old)
-    return old
+    anchors=j.get("sharedCodeOnlyAnchors")
+    if anchors is None: anchors={"legacy":j["sharedCodeOnlyAnchor"]}
+    require(isinstance(anchors,dict) and set(roots)==set(anchors)==set(j["worldBackups"])
+            and roots.get(j["worldId"])==Path(world),"shared V2 trial world set changed")
+    # Check every frozen digest before attempting any exact pending replay.
+    for uid in roots:
+        backup=Path(root)/"trial-worlds"/(uid+".sqlite3")
+        require(backup.is_file() and not backup.is_symlink() and file_digest(backup)==j["worldBackups"][uid]["sha256"],
+                "shared V2 frozen backup digest mismatch")
+    result={}
+    for uid,path in roots.items():
+        live=Path(path)/"world.sqlite3"
+        recover_v2_trial_save_locked(j["old"],path,anchors[uid])
+        old=v2_reader_anchor(j["old"],path,live)
+        if both:
+            new=v2_reader_anchor(j["new"],path,live)
+            require(old==new,"shared V2 trial readers disagree")
+        require_v2_monotonic_trial(anchors[uid],old)
+        result[uid]=old
+    return result
 
 def backup_world_set(root,roots,*,v2_code_only=False):
     # Stage the entire set before the trial journal is published. A crash
@@ -444,7 +453,7 @@ def backup_world_set(root,roots,*,v2_code_only=False):
     destination=root/"trial-worlds"
     require(not (root/"trial.json").exists(),"unresolved trial")
     if v2_code_only:
-        require(set(roots)=={"legacy"},"shared V2 backup world set")
+        require(bool(roots) and len(roots)<=32,"shared V2 backup world set")
     else:
         for world in roots.values(): require_no_shared_reservation(Path(world)/"world.sqlite3")
     if destination.exists():
@@ -664,7 +673,8 @@ def activate_locked(root,world,key,env,world_id="legacy",revision=0,roots=None):
     roots=roots or {world_id:Path(world)}
     code_only=v2_code_only_requested(roots,env)
     if code_only:
-        anchor=v2_reader_anchor(old,world,Path(world)/"world.sqlite3")
+        anchors={uid:v2_reader_anchor(old,path,Path(path)/"world.sqlite3") for uid,path in roots.items()}
+        require(len({a["scope"] for a in anchors.values()})==len(anchors),"shared V2 duplicate authority scope")
     else:
         for world_root in roots.values(): require_no_shared_reservation(Path(world_root)/"world.sqlite3")
     state(root,phase=INSTALLING,error=0)
@@ -695,13 +705,18 @@ def activate_locked(root,world,key,env,world_id="legacy",revision=0,roots=None):
     require(shutil.disk_usage(root).free>=db_bytes*2+config_bytes*2+64*1024*1024,"insufficient world backup space")
     records=backup_world_set(root,roots,v2_code_only=code_only)
     if code_only:
-        backup=root/"trial-worlds"/"legacy.sqlite3"
-        require(v2_reader_anchor(old,world,backup)==anchor and v2_reader_anchor(dest,world,backup)==anchor
-                and v2_reader_anchor(old,world,Path(world)/"world.sqlite3")==anchor,"shared V2 frozen candidate mismatch")
+        for uid,path in roots.items():
+            backup=root/"trial-worlds"/(uid+".sqlite3")
+            anchor=anchors[uid]
+            require(v2_reader_anchor(old,path,backup)==anchor and v2_reader_anchor(dest,path,backup)==anchor
+                    and v2_reader_anchor(old,path,Path(path)/"world.sqlite3")==anchor,"shared V2 frozen candidate mismatch")
     cognition_trial_preflight(root,dest,records,env)
     config_records=backup_trial_configs(root,config_paths)
     journal={"old":str(old),"new":str(dest),"oldBuild":old_state.get("current",0),"newBuild":m["build"],"worldExisted":records[world_id]["existed"],"worldId":world_id,"worldRevision":revision,"worldBackups":records,"configBackups":config_records,"configScope":config_scope}
-    if code_only: journal["sharedCodeOnlyAnchor"]=anchor
+    if code_only:
+        # Keep the legacy single-world journal readable by the prior launcher.
+        if set(anchors)=={"legacy"}: journal["sharedCodeOnlyAnchor"]=anchors["legacy"]
+        else: journal["sharedCodeOnlyAnchors"]=anchors
     atomic(root/"trial.json",journal)
     state(root,phase=TRIAL,highest=m["build"],candidate=m["build"])
     point(root/"previous",old)
@@ -732,7 +747,7 @@ def rollback_locked(root,world,roots=None,env=None):
     if not j: return
     # On interrupted activation, the pointer may still be old and world unmodified.
     if (root/"current").resolve(strict=True)==Path(j["new"]):
-        if "sharedCodeOnlyAnchor" in j:
+        if "sharedCodeOnlyAnchor" in j or "sharedCodeOnlyAnchors" in j:
             # Code-only rollback intentionally retains the latest ecological
             # saves, configuration and authoritative external checkpoint.
             # Rewinding either SQLite or the retained head is forbidden.
@@ -759,7 +774,7 @@ def rollback_locked(root,world,roots=None,env=None):
 
 def commit(root,j,world=None):
     root=Path(root)
-    if "sharedCodeOnlyAnchor" in j and read(root/"committed.json").get("build")!=j["newBuild"]:
+    if ("sharedCodeOnlyAnchor" in j or "sharedCodeOnlyAnchors" in j) and read(root/"committed.json").get("build")!=j["newBuild"]:
         require(world is not None,"shared V2 commit requires stopped world")
         import fcntl
         master=Path(world)
@@ -769,9 +784,10 @@ def commit(root,j,world=None):
             roots=trial_roots(master)
             uid,revision,selected=trial_world(master)
             require(uid==j["worldId"] and revision==j["worldRevision"],"shared V2 trial manifest changed")
-            require(set(roots)=={"legacy"},"shared V2 trial world set changed")
-            with (selected/"engine.lock").open("a") as engine:
-                fcntl.flock(engine,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            with ExitStack() as stack:
+                for path in roots.values():
+                    engine=stack.enter_context((path/"engine.lock").open("a"))
+                    fcntl.flock(engine,fcntl.LOCK_EX|fcntl.LOCK_NB)
                 validate_v2_trial_locked(root,selected,j,roots)
                 atomic(root/"committed.json",{"build":j["newBuild"]})
     # Durable commit marker: after this, restart recovery must not restore the old world.
