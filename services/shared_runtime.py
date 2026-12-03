@@ -55,21 +55,26 @@ def project(snapshot,repo,now=None):
         "mode":life["mode"],"clockRatio":whole(life["time_scale"],1,1000000000)})
     return sid,value
 
-def active(master,repo,now=None,*,allow_v2=False):
+def active(master,repo,now=None,*,allow_v2=False,allow_settled=False):
     worlds=Worlds(master)
     before=worlds.context()
     if worlds.transitioning(): raise ValueError("shared world transitioning")
     from .shared_world_fence import require_unsealed, require_unreserved
-    from . import shared_v2_store as v2
+    from . import shared_v2_store as v2, shared_independent_release as release
     root=worlds.world_root(before["worldId"])
     enrolled=v2.present(root)
-    if not enrolled or not allow_v2: require_unsealed(root)
+    settled=allow_settled and release.present(root) and not enrolled
+    if not settled and (not enrolled or not allow_v2): require_unsealed(root)
     store=WorldStore(root,readonly=True)
     try:
         store.db.execute("BEGIN")
         if enrolled and allow_v2:
             authority=v2.guard(root,store.db)
             if authority["worldId"]!=before["worldId"]: raise ValueError("shared v2 projection scope")
+        elif settled:
+            authority=release.guard(root,store.db)
+            if authority.get("kind") not in ("resource_independent_release","birth_independent_release"):
+                raise ValueError("shared observation requires settled resource or birth release")
         else: require_unreserved(store.db)
         snapshot=store.load()
         sid,value=project(snapshot,repo,now)

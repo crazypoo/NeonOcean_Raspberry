@@ -43,6 +43,8 @@ class SharedLifecycle:
         from services.shared_control import managed_runtime_allowed
         if self.env.get("NEONOCEAN_SHARED_V2_OBSERVATION")=="1" and managed_runtime_allowed(self.env):
             child_env["NEONOCEAN_SHARED_V2_OBSERVATION"]="1"
+        if self.env.get("NEONOCEAN_SHARED_SETTLED_OBSERVATION")=="1" and managed_runtime_allowed(self.env):
+            child_env["NEONOCEAN_SHARED_SETTLED_OBSERVATION"]="1"
         # A new worker must not inherit the previous worker's published lease.
         self.remove_status()
         self.opening_control=control

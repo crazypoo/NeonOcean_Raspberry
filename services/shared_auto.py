@@ -138,7 +138,8 @@ class Auto:
             # Revoke old trust before any potentially slow world-store read.
             if self.server is not None and (self.fence is None or cfg!=self.fence[0]):
                 self.close()
-            committed=runtime.active(self.master,self.repo,allow_v2=os.getenv("NEONOCEAN_SHARED_V2_OBSERVATION")=="1")
+            committed=runtime.active(self.master,self.repo,allow_v2=os.getenv("NEONOCEAN_SHARED_V2_OBSERVATION")=="1",
+                                     allow_settled=os.getenv("NEONOCEAN_SHARED_SETTLED_OBSERVATION")=="1")
             if not self.policy_matches(cfg):
                 self.close();return
             # Snapshot ID changes on every save; only scope and descriptor

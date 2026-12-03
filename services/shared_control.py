@@ -28,6 +28,9 @@ def managed_runtime_allowed(env):
 
 def configure_runtime(env,authority):
     """Defaults never create enrollment, certificates or sharing policy."""
+    # This flag is derived only from the verified active authority; do not
+    # inherit an old renderer or manually supplied observation exception.
+    env.pop("NEONOCEAN_SHARED_SETTLED_OBSERVATION",None)
     if not managed_runtime_allowed(env):
         # A stale or externally provided explicit flag must not start even
         # observation during a managed trial or through an obsolete launcher.
@@ -41,6 +44,13 @@ def configure_runtime(env,authority):
         return
     if env.get("NEONOCEAN_SHARED_POLICY"):
         env.setdefault("NEONOCEAN_SHARED_OBSERVATION","1")
+    if authority and authority.get("kind") in ("birth_independent_release","resource_independent_release"):
+        if env.get("NEONOCEAN_SHARED_POLICY") and env.get("NEONOCEAN_SHARED_OBSERVATION")=="1":
+            env["NEONOCEAN_SHARED_SETTLED_OBSERVATION"]="1"
+        # A terminal permit is never a resident-frame write authority.
+        env["NEONOCEAN_SHARED_V2_OBSERVATION"]="0"
+        env["NEONOCEAN_SHARED_V2_FRAME"]="0"
+        return
     if not authority or authority.get("kind")!="resident_escrow_v2": return
     if env.get("NEONOCEAN_SHARED_POLICY"):
         env.setdefault("NEONOCEAN_SHARED_V2_OBSERVATION","1")

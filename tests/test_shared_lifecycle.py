@@ -249,3 +249,29 @@ class SharedLifecycleTests(unittest.TestCase):
                 atomic_private(path,canonical({**common,**fields,"cycleOffers":False}))
                 self.assertFalse(config(path)[0]["cycleOffers"])
 
+
+
+    def test_settled_observation_derived_from_verified_authority_only(self):
+        from services import shared_control
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            env={"NEONOCEAN_SHARED_POLICY":str(root/"policy"),
+                 "NEONOCEAN_WORLD_MASTER":str(root),"NEONOCEAN_SHARED_V2_FRAME":"1",
+                 "NEONOCEAN_SHARED_SETTLED_OBSERVATION":"1"}
+            shared_control.configure_runtime(env,None)
+            self.assertNotIn("NEONOCEAN_SHARED_SETTLED_OBSERVATION",env)
+            for kind in ("birth_independent_release","resource_independent_release"):
+                shared_control.configure_runtime(env,{"kind":kind})
+                self.assertEqual(env["NEONOCEAN_SHARED_SETTLED_OBSERVATION"],"1")
+                self.assertEqual(env["NEONOCEAN_SHARED_V2_FRAME"],"0")
+                self.assertEqual(env["NEONOCEAN_SHARED_V2_OBSERVATION"],"0")
+                manager=SharedLifecycle(env,root,root,root)
+                child=MagicMock();child.pid=321;child.poll.return_value=None
+                with patch("deployment.shared_lifecycle.subprocess.Popen",return_value=child) as start, patch("deployment.shared_lifecycle.os.killpg"):
+                    manager.tick()
+                    self.assertEqual(start.call_args.kwargs["env"]["NEONOCEAN_SHARED_SETTLED_OBSERVATION"],"1")
+                    self.assertNotIn("NEONOCEAN_SHARED_V2_FRAME",start.call_args.kwargs["env"])
+                    manager.stop()
+            env["NEONOCEAN_SHARED_OBSERVATION"]="0"
+            shared_control.configure_runtime(env,{"kind":"birth_independent_release"})
+            self.assertNotIn("NEONOCEAN_SHARED_SETTLED_OBSERVATION",env)

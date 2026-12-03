@@ -228,6 +228,10 @@ class SharedEngineRestoreTests(unittest.TestCase):
                     require_inventory(current["data"])
                     self.assertGreater(current["snapshotId"],permits[i]["head"])
                     self.assertEqual(independent.guard(path,store.db),permits[i])
+                    from services import shared_runtime
+                    view=shared_runtime.active(path,REPO,allow_settled=True)
+                    self.assertEqual(view["snapshotId"],current["snapshotId"])
+                    with self.assertRaises(ValueError): shared_runtime.active(path,REPO)
                     self.assertEqual(sum(c["uuid"]==child for c in current["data"]["world"]["creatures"]),1 if i==0 else 0)
                     with self.assertRaises(ValueError): store.save(current["data"])
                 finally: store.close()
@@ -550,6 +554,10 @@ class SharedEngineRestoreTests(unittest.TestCase):
                 self.assertGreater(resumed["snapshotId"],terminals[i]["snapshotId"])
                 require_inventory(resumed["data"])
                 self.assertEqual(fence.require_startable(w,independent_release=True),permits[i])
+                from services import shared_runtime
+                view=shared_runtime.active(w,REPO,allow_settled=True)
+                self.assertEqual(view["snapshotId"],resumed["snapshotId"])
+                with self.assertRaises(ValueError): shared_runtime.active(w,REPO)
                 with self.assertRaises(ValueError): fence.require_startable(w)
 
 
