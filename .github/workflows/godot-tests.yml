@@ -62,12 +62,15 @@ jobs:
           python3 - <<'PY'
           import json
           from pathlib import Path
-          from services.shared_ledger_gate import require_calibration
+          from services.shared_ledger_gate import require_calibration, require_inventory
           lines=[s.removeprefix("SHARED_LEDGER_RECEIPTS=") for s in Path("/tmp/shared-ledger-receipts.log").read_text().splitlines() if s.startswith("SHARED_LEDGER_RECEIPTS=")]
           assert len(lines)==1
           initial,changed,invalid=json.loads(lines[0])
           assert require_calibration(initial)=="five-parallel-six-calibration"
           assert require_calibration(changed)=="five-parallel-six-calibration"
+          for balance in (initial,changed):
+              balance["bodyShadowMasses"]={}
+              assert require_inventory({"balance":balance,"world":{"creatures":[]},"ecology":{"nutrients":12,"detritus":[]}})=="five-parallel-six-calibration"
           assert changed["stocks"]["krill"]-initial["stocks"]["krill"]==2
           assert changed["materialLedger"]["externalInput"]-initial["materialLedger"]["externalInput"]==4
           assert changed["materialLedger"]["externalOutput"]-initial["materialLedger"]["externalOutput"]==2
