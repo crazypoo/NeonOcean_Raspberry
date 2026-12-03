@@ -410,8 +410,12 @@ def run(ble=False,headless=False,extra=()):
     master=Path(env.get("NEONOCEAN_WORLD_ROOT",str(base/"world")))
     master.mkdir(parents=True,exist_ok=True,mode=0o700)
     worlds=Worlds(master)
+    # Explicit disposable terminal maintenance can reconcile BEFORE
+    # the supervisor takes the master lock. It remains available to
+    # return signed receipts after independent engine launch.
+    from deployment.shared_terminal_lifecycle import TerminalLifecycle
     # One supervisor across all world roots; each engine also holds its old lock.
-    with (master/"supervisor.lock").open("a") as lock:
+    with TerminalLifecycle(env,worlds), (master/"supervisor.lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         env["NEONOCEAN_LEGACY_SCENE_ROOT"]=env.get("NEONOCEAN_SCENE_ROOT",str(base/"scenes"))
         env["NEONOCEAN_LEGACY_ECOLOGY_ROOT"]=env.get("NEONOCEAN_ECOLOGY_ROOT",str(base/"ecology"))
