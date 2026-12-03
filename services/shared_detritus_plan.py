@@ -1,8 +1,8 @@
-"""Detached transfer of one exact organic particle, no local decomposition.
+"""Organic particle transport candidates; no decomposition or commit authority.
 
 Source export is distinct from scavenging, mineralization and overflow.
-Old snapshots omit the optional export counter and retain their original
-meaning. No automatic flow, packet transport or release authority.
+Local debit and credit can be recomputed separately; a durable transaction
+journal is still required before any candidate becomes authoritative.
 """
 import math
 from copy import deepcopy
@@ -13,6 +13,84 @@ from .world_store import validate
 
 KINDS=("feces","detritus")
 MAX_PARTICLES=96
+
+
+def require_boundary(data):
+    if (data["balance"]["boundaryMode"]!="open" or data["ecology"]["environment_enabled"] is not True
+            or data["life"]["mode"]!="natural"):
+        raise ValueError("shared detritus boundary")
+
+
+def particle(item,index,source_index):
+    if type(index) is not int or index<0 or type(source_index) is not int or source_index not in (0,1):
+        raise ValueError("shared detritus identity")
+    if not isinstance(item,dict) or set(item)!={"kind","amount","pos"} or item["kind"] not in KINDS:
+        raise ValueError("shared detritus type")
+    mass=stock.number(item["amount"],25)
+    if mass<.001: raise ValueError("shared detritus mass")
+    pos=item["pos"]
+    if not isinstance(pos,dict) or set(pos)!={"$vec2"} or not isinstance(pos["$vec2"],list) or len(pos["$vec2"])!=2:
+        raise ValueError("shared detritus position")
+    px,py=pos["$vec2"]
+    px=stock.number(px,1268);py=stock.number(py,690)
+    if px<12 or py<35 or (source_index==0 and px<1165) or (source_index==1 and px>115):
+        raise ValueError("shared detritus not at facing seam")
+    arrival=deepcopy(item)
+    arrival["pos"]={"$vec2":[24.0 if source_index==0 else 1256.0,py]}
+    return {"index":index,"kind":item["kind"],"amount":mass,"before":deepcopy(item),"arrival":arrival}
+
+
+def local_candidate(data,particles,*,source_index,direction):
+    """Debit exact local particles or admit them against current target capacity.
+
+    Particle descriptors bind the original source index, type, mass and
+    facing seam; receiver recomputes the arrival geometry. Indices are
+    never interpreted as target indices. All-or-nothing, no input mutation.
+    """
+    if (type(source_index) is not int or source_index not in (0,1)
+            or direction not in ("debit","credit") or not isinstance(particles,list)
+            or not 1<=len(particles)<=16):
+        raise ValueError("shared detritus local identity")
+    require_boundary(data);require_inventory(data)
+    verified=[]
+    for row in particles:
+        if not isinstance(row,dict) or set(row)!={"index","kind","amount","before","arrival"}:
+            raise ValueError("shared detritus particle schema")
+        expected=particle(row["before"],row["index"],source_index)
+        if row!=expected:
+            raise ValueError("shared detritus particle binding")
+        verified.append(expected)
+    verified.sort(key=lambda row:row["index"])
+    indices=[row["index"] for row in verified]
+    if len(set(indices))!=len(indices):
+        raise ValueError("shared detritus duplicate index")
+    after=deepcopy(data);rows=after["ecology"]["detritus"]
+    credit=direction=="credit";sign=1 if credit else -1
+    if credit:
+        if len(rows)+len(verified)>MAX_PARTICLES:
+            raise ValueError("shared detritus target capacity")
+        rows.extend(deepcopy(p["arrival"]) for p in verified)
+    else:
+        if any(i>=len(rows) or rows[i]!=p["before"] for i,p in zip(indices,verified)):
+            raise ValueError("shared detritus source particle changed")
+        for i in reversed(indices): rows.pop(i)
+    mass=math.fsum(p["amount"] for p in verified)
+    bal=after["balance"];r=bal["resourceLedger"];m=bal["materialLedger"];g=bal["sixPoolGate"]
+    if credit: r["detritusAdded"]+=mass
+    else: r["detritusExported"]=r.get("detritusExported",0)+mass
+    m["externalInput" if credit else "externalOutput"]+=mass
+    g["current"]+=sign*mass
+    g["input" if credit else "output"]+=mass
+    g["residual"]=g["current"]-(g["opening"]+g["input"]-g["output"])
+    g["tolerance"]=max(.005,max(abs(g["input"]),abs(g["output"]))*1e-8)
+    g["poolChecks"]["detritus"]["tolerance"]=max(.001,r["detritusAdded"]*1e-8)
+    g["poolChecks"]["five"]["tolerance"]=max(.005,m["externalInput"]*1e-8)
+    bal.pop("sixPoolShadow",None);after.pop("commitJournal",None)
+    require_inventory(after);validate(after)
+    if not close(g["current"]-data["balance"]["sixPoolGate"]["current"],sign*mass):
+        raise ValueError("shared detritus conservation")
+    return {"data":after,"particles":verified,"mass":mass,"direction":direction,
+            "before":hash_snapshot(data),"after":hash_snapshot(after),"ecologyWrites":False}
 
 
 def prepare(source,target,index,repo,*,source_index,now=None):
@@ -31,53 +109,11 @@ def prepare_batch(source,target,indices,repo,*,source_index,now=None):
     _,a=runtime.project(source,repo,now);_,b=runtime.project(target,repo,now)
     if a!=b or a["mode"]!="natural":
         raise ValueError("shared detritus descriptor")
-    before=[source["data"],target["data"]]
-    for d in before:
-        if d["balance"]["boundaryMode"]!="open" or d["ecology"]["environment_enabled"] is not True:
-            raise ValueError("shared detritus boundary")
-    x,y=deepcopy(before)
-    rows=x["ecology"]["detritus"];dest=y["ecology"]["detritus"]
-    if any(not 0<=index<len(rows) for index in indices) or len(dest)+len(indices)>MAX_PARTICLES:
-        raise ValueError("shared detritus capacity or index")
-    particles=[]
-    for index in sorted(indices):
-        item=rows[index]
-        if not isinstance(item,dict) or set(item)!={"kind","amount","pos"} or item["kind"] not in KINDS:
-            raise ValueError("shared detritus type")
-        mass=stock.number(item["amount"],25)
-        if mass<.001: raise ValueError("shared detritus mass")
-        pos=item["pos"]
-        if not isinstance(pos,dict) or set(pos)!={"$vec2"} or not isinstance(pos["$vec2"],list) or len(pos["$vec2"])!=2:
-            raise ValueError("shared detritus position")
-        px,py=pos["$vec2"]
-        px=stock.number(px,1268);py=stock.number(py,690)
-        if px<12 or py<35 or (source_index==0 and px<1165) or (source_index==1 and px>115):
-            raise ValueError("shared detritus not at facing seam")
-        arrival=deepcopy(item)
-        arrival["pos"]={"$vec2":[24.0 if source_index==0 else 1256.0,py]}
-        particles.append({"index":index,"kind":item["kind"],"amount":mass,"before":deepcopy(item),"arrival":arrival})
-    # Mutate detached copies only after every member passes admission.
-    for index in sorted(indices,reverse=True):
-        rows.pop(index)
-    dest.extend(deepcopy(p["arrival"]) for p in particles)
-    mass=math.fsum(p["amount"] for p in particles)
-    for i,d in enumerate((x,y)):
-        s=-1 if i==0 else 1
-        bal=d["balance"];r=bal["resourceLedger"];m=bal["materialLedger"];g=bal["sixPoolGate"]
-        if i==0:
-            r["detritusExported"]=r.get("detritusExported",0)+mass
-        else:
-            r["detritusAdded"]+=mass
-        m["externalInput" if i else "externalOutput"]+=mass
-        g["current"]+=s*mass
-        g["input" if i else "output"]+=mass
-        g["residual"]=g["current"]-(g["opening"]+g["input"]-g["output"])
-        g["tolerance"]=max(.005,max(abs(g["input"]),abs(g["output"]))*1e-8)
-        g["poolChecks"]["detritus"]["tolerance"]=max(.001,r["detritusAdded"]*1e-8)
-        g["poolChecks"]["five"]["tolerance"]=max(.005,m["externalInput"]*1e-8)
-        bal.pop("sixPoolShadow",None);d.pop("commitJournal",None)
-        require_inventory(d);validate(d)
-        if not close(g["current"]-before[i]["balance"]["sixPoolGate"]["current"],s*mass):
-            raise ValueError("shared detritus conservation")
-    return {"sourceAfter":x,"targetAfter":y,"moved":mass,
+    rows=source["data"]["ecology"]["detritus"]
+    if any(not 0<=index<len(rows) for index in indices):
+        raise ValueError("shared detritus index")
+    particles=[particle(rows[i],i,source_index) for i in sorted(indices)]
+    debit=local_candidate(source["data"],particles,source_index=source_index,direction="debit")
+    credit=local_candidate(target["data"],particles,source_index=source_index,direction="credit")
+    return {"sourceAfter":debit["data"],"targetAfter":credit["data"],"moved":debit["mass"],
             "particles":particles,"applyAllowed":False}
