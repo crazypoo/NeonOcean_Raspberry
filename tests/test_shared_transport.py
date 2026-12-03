@@ -80,3 +80,64 @@ class SharedTransportTests(unittest.TestCase):
         sessions.clear()
         self.assertNotEqual(sessions.status()["epoch"],epoch)
         self.assertEqual(sessions.status()["members"],0)
+
+
+    def test_negotiated_delta_on_real_tls_worker(self):
+        import copy
+        import time
+        from unittest.mock import patch
+        from services import shared_peer as peer, shared_projection as projection
+        with tempfile.TemporaryDirectory() as tmp:
+            a,b=Path(tmp)/"a",Path(tmp)/"b"
+            _,aid,_,ac,_=tls.certificate(a)
+            _,bid,_,bc,_=tls.certificate(b)
+            at,bt=tls.Trust([bc.read_text()]),tls.Trust([ac.read_text()])
+            client,local=tls.context(a,at,False)
+            # Only bind admission is substituted; all TLS, worker, frame,
+            # signed capability and sequence logic is the actual implementation.
+            with patch.object(peer,"private_endpoint",return_value="127.0.0.1"):
+                server=peer.Server(b,bt,"127.0.0.1",ipaddress.IPv4Network("192.168.1.0/24"),
+                                   descriptor(),projection_enabled=True)
+            rows=[{"uuid":f"{i:08x}-1234-4234-8234-123456789abc","species":"orca","position":[100.,200.]} for i in range(8)]
+            server.update_projection(1,rows)
+            x,y=socket.socketpair()
+            x.settimeout(5);y.settimeout(5)
+            self.assertTrue(server.slots.acquire(False))
+            worker=threading.Thread(target=server.worker,args=(y,),daemon=True)
+            with server.lock:
+                server.sockets.add(y);server.workers.add(worker)
+            worker.start()
+            try:
+                with client.wrap_socket(x,server_hostname=None) as sock:
+                    proof=tls.handshake(sock,local,at,wire.Admission(),initiator=True,enabled=True,local_offer=wire.offer(True,delta=True))
+                    agreed=proof["agreed"];limit=agreed["maxFrameBytes"]
+                    self.assertIn(wire.DELTA_CAP,agreed["capabilities"])
+                    peer.exchange(sock,descriptor(),limit,True)
+                    ready=tls.receive(sock,limit)
+                    remote={"agreed":agreed,"deadline":time.monotonic()+15}
+                    full={"owner":aid,"activation":"a"*64,"revision":1,"capacity":100,"rows":rows}
+                    tls.send(sock,{"kind":"heartbeat","session":ready["session"],"sequence":1,"projection":full},limit)
+                    ack=tls.receive(sock,limit)
+                    self.assertEqual(ack["sequence"],1)
+                    opening=projection.accept(remote,ack["projection"],bid,time.monotonic())
+                    self.assertNotIn("baseRevision",ack["projection"])
+                    changed=copy.deepcopy(rows);changed[0]["position"]=[120.,220.]
+                    server.update_projection(2,changed)
+                    second={**full,"revision":2,"rows":changed}
+                    delta=projection.encode(second,full,agreed)
+                    self.assertEqual(delta["baseRevision"],1)
+                    time.sleep(.25)
+                    tls.send(sock,{"kind":"heartbeat","session":ready["session"],"sequence":2,"projection":delta},limit)
+                    ack=tls.receive(sock,limit)
+                    self.assertEqual(ack["projection"]["baseRevision"],opening["revision"])
+                    self.assertEqual(projection.accept(remote,ack["projection"],bid,time.monotonic())["rows"],changed)
+                    with server.lock:
+                        self.assertEqual(server.sessions.rows[aid]["projection"],second)
+                    # Unsupported write messages are not admitted as heartbeats.
+                    tls.send(sock,{"kind":"attack","session":ready["session"],"sequence":3},limit)
+                    with self.assertRaises((EOFError,OSError)):
+                        tls.receive(sock,limit)
+            finally:
+                x.close();server.close();worker.join(timeout=12);y.close()
+            self.assertFalse(worker.is_alive())
+            self.assertEqual(server.sessions.status()["members"],0)
