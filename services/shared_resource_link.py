@@ -38,9 +38,14 @@ def stock_summary(endpoint,nonce):
         # cannot retain both its debit and eventual terminal event.
         if count+pending+2>v2.MAX_RESOURCE_EVENTS or pending>=v2.MAX_RESOURCE_PENDING:
             raise ValueError("resource donor history capacity")
-        result=cap.signed("resource-v2-inventory",{"version":2,"source":endpoint.owner,"target":endpoint.remote,
+        body={"version":2,"source":endpoint.owner,"target":endpoint.remote,
             "nonce":nonce,"sourceScope":auth["scope"],"descriptor":desc,
-            "stocks":{k:stock.number(snapshot["data"]["balance"]["stocks"][k],stock.LIMIT) for k in stock.TRANSPORT}},endpoint.key)
+            "stocks":{k:stock.number(snapshot["data"]["balance"]["stocks"][k],stock.LIMIT) for k in stock.TRANSPORT}}
+        side=getattr(endpoint,"boundary_source_index",None)
+        if side is not None:
+            from . import shared_resource_auto
+            body["boundary"]=shared_resource_auto.boundary_inventory(snapshot["data"],side)
+        result=cap.signed("resource-v2-inventory",body,endpoint.key)
     finally: store.close()
     endpoint.require_policy()
     return result
@@ -250,6 +255,8 @@ def tick(endpoint,address,port,runtime):
     endpoint.require_policy()
     state=endpoint.state();phase=state["phase"]
     if endpoint.role=="source" and phase=="waiting":
+        if endpoint.offer.get("autoBoundary") and getattr(endpoint,"boundary_source_index",None)!=endpoint.offer["sourceIndex"]:
+            raise ValueError("resource automatic donor boundary not authorized")
         if time.time()>=endpoint.offer["expiresAt"]:
             lease.unlink(missing_ok=True)
             if mailbox.exists(): return False
@@ -274,7 +281,7 @@ def tick(endpoint,address,port,runtime):
         _,offer=resource.read_debit(proof,endpoint.pins)
         if proof["body"]["offer"]!=endpoint.offered or offer!=endpoint.offer:
             raise ValueError("resource link debit offer mismatch")
-        refuse_enabled=offer.get("autoStock") or getattr(endpoint,"refuse_expired",False)
+        refuse_enabled=resource.is_automatic(offer) or getattr(endpoint,"refuse_expired",False)
         request={"kind":"resource_refuse" if refuse_enabled and time.time()>=offer["expiresAt"]+resource.REFUSAL_GRACE else "resource_credit","debit":proof}
     elif endpoint.role=="source" and phase=="in_transit":
         try:
@@ -331,9 +338,13 @@ def fetch_inventory(identity_root,trust,network,address,port):
             tls.send(sock,{"kind":"resource_stock_inventory_v2","source":remote,"target":owner,"nonce":nonce},2048)
             proof=tls.receive(sock,LIMIT)
     b=cap.verify("resource-v2-inventory",proof,remote,pins)
-    if (set(b)!={"version","source","target","nonce","sourceScope","descriptor","stocks"} or type(b["version"]) is not int or b["version"]!=2
+    fields={"version","source","target","nonce","sourceScope","descriptor","stocks"}
+    if (set(b) not in (fields,fields|{"boundary"}) or type(b["version"]) is not int or b["version"]!=2
             or (b["source"],b["target"],b["nonce"])!=(remote,owner,nonce) or not wire.hex64(b["sourceScope"])
             or descriptor(b["descriptor"])!=b["descriptor"] or set(b["stocks"])!=set(stock.TRANSPORT)):
         raise ValueError("resource inventory proof binding")
     for value in b["stocks"].values(): stock.number(value,stock.LIMIT)
+    if "boundary" in b:
+        from . import shared_resource_auto
+        shared_resource_auto.validate_boundary(b["boundary"],b["boundary"]["sourceIndex"])
     return b
