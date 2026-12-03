@@ -1,0 +1,122 @@
+"""Explicit one-shot terminal maintenance lifecycle owned by the supervisor.
+
+Starts before the supervisor lock/activation epoch is acquired, so the
+existing stopped-world transaction executor can obtain its own locks.
+No production migration initiation or automatic trust/discovery.
+"""
+import ipaddress
+import sqlite3
+import threading
+import time
+from pathlib import Path
+from services import shared_offline_apply as offline, shared_world_fence as fence
+from services import shared_terminal_link as link, shared_tls as tls
+from services import shared_settlement as settlement, shared_transaction as tx
+from services.worlds import Worlds
+
+FIELDS={"version","confirm","worldId","identityRoot","intent","peerCertificate",
+        "network","address","port","peerAddress","peerPort"}
+
+def configuration(path,world_id):
+    value=settlement.private_read(path)
+    if not isinstance(value,dict) or set(value)!=FIELDS or type(value["version"]) is not int or value["version"]!=1 or value["worldId"]!=world_id:
+        raise ValueError("terminal lifecycle config scope")
+    offline.require_confirmation(value["confirm"])
+    if not isinstance(value["identityRoot"],str) or not Path(value["identityRoot"]).is_absolute():
+        raise ValueError("terminal lifecycle identity path")
+    tx.intent(value["intent"])
+    net=ipaddress.IPv4Network(value["network"],strict=True)
+    for name in ("address","peerAddress"):
+        link.peer.private_endpoint(value[name],net)
+    for name in ("port","peerPort"):
+        if type(value[name]) is not int or not 1<=value[name]<=65535:
+            raise ValueError("terminal lifecycle port")
+    if (value["address"],value["port"])==(value["peerAddress"],value["peerPort"]):
+        raise ValueError("terminal lifecycle self endpoint")
+    return value,net
+
+class TerminalLifecycle:
+    def __init__(self,env,worlds,*,startup_budget=600):
+        self.worlds=worlds;self.env=env
+        self.path=Path(env["NEONOCEAN_SHARED_TERMINAL_CONFIG"]) if env.get("NEONOCEAN_SHARED_TERMINAL_CONFIG") else None
+        self.stop_event=threading.Event();self.worker=None
+        self.startup_budget=startup_budget
+        self.endpoint=None
+        self.listener=None
+        self.listener_thread=None
+        self.failure=None
+
+    def __enter__(self):
+        if self.path is None: return self
+        try:
+            # This is deliberately not a production/OTA feature.
+            if self.env.get("NEONOCEAN_MANAGED_RELEASE")=="1" or self.env.get("NEONOCEAN_RELEASE_ROOT"):
+                raise ValueError("terminal lifecycle requires disposable developer session")
+            self.world_id=self.worlds.context()["worldId"]
+            self.config,net=configuration(self.path,self.world_id)
+            self.endpoint=link.Endpoint(self.worlds.root,self.config["identityRoot"],
+                tls.Trust([self.config["peerCertificate"]]),self.config["intent"],net,
+                confirm=self.config["confirm"])
+            self.worker=threading.Thread(target=self.run,daemon=True)
+            self.worker.start()
+            end=time.monotonic()+self.startup_budget
+            # No master/engine lock held here. The maintenance worker can
+            # complete the exact staged transaction before engine activation.
+            while True:
+                if self.failure is not None: raise ValueError("terminal lifecycle stopped")
+                if self.worlds.context()["worldId"]!=self.world_id or self.worlds.transitioning():
+                    raise ValueError("terminal lifecycle world changed")
+                try:
+                    fence.require_activation_ready(self.worlds.world_root(self.world_id))
+                    return self
+                except (OSError,ValueError,sqlite3.Error):
+                    if time.monotonic()>=end: raise ValueError("terminal lifecycle startup pending")
+                    self.stop_event.wait(.25)
+        except BaseException:
+            self.close();raise
+
+    def close_listener(self):
+        if self.listener is not None:
+            self.listener.close()
+            self.listener=None
+        if self.listener_thread is not None:
+            self.listener_thread.join(7)
+            if not self.listener_thread.is_alive(): self.listener_thread=None
+
+    def run(self):
+        try:
+            while not self.stop_event.is_set():
+                # Config removal/replacement stops this pinned worker. Never
+                # silently follow another intent, world, or peer certificate.
+                try:
+                    current,_=configuration(self.path,self.world_id)
+                    if current!=self.config or self.worlds.context()["worldId"]!=self.world_id or self.worlds.transitioning():
+                        raise ValueError("terminal lifecycle config or world changed")
+                except (OSError,ValueError,TypeError,KeyError):
+                    self.failure="configuration_changed";return
+                if self.listener_thread is None or not self.listener_thread.is_alive():
+                    self.close_listener()
+                    try:
+                        self.listener=link.Listener(self.endpoint,self.config["address"],self.config["port"])
+                        self.listener_thread=threading.Thread(target=self.listener.serve,daemon=True)
+                        self.listener_thread.start()
+                    except OSError:
+                        # A disconnected interface must not postpone a local
+                        # irreversible timeout decision. Retry the bind later.
+                        self.close_listener()
+                try:
+                    self.endpoint.tick(self.config["peerAddress"],self.config["peerPort"])
+                except (OSError,EOFError,ValueError,sqlite3.Error):
+                    # Fail closed and retry; no new authority based on network
+                    # errors, busy locks, or mismatched external evidence.
+                    pass
+                self.stop_event.wait(1)
+        finally:
+            self.close_listener()
+
+    def close(self):
+        self.stop_event.set()
+        if self.worker is not None: self.worker.join(20)
+
+    def __exit__(self,*exc):
+        self.close()
