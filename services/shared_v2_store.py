@@ -562,7 +562,7 @@ def offer(master,key,source,subject,id,repo,*,confirmation,now=None,bind_activat
     if worlds.context()!=scope or worlds.transitioning() or (bind_activation and result["body"]["targetActivation"]!=target_activation(master,scope)): raise ValueError("v2 target scope changed")
     return result
 
-def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=None,allow_returns=False,entry_side=None):
+def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=None,allow_returns=False,entry_side=None,pursuit_only=False):
     """Owner-local automatic selection against an exact private source snapshot.
 
     Selects unused eligible founders, or explicitly enabled prior-owner returns. Returns a signed
@@ -576,6 +576,8 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
     worlds=Worlds(master);scope=worlds.context()
     activation=target_activation(master,scope)
     if entry_side is not None and entry_side not in ("left","right"): raise ValueError("v2 entry side")
+    if type(pursuit_only) is not bool or (pursuit_only and (entry_side is None or allow_returns)):
+        raise ValueError("v2 pursuit selection requires a facing seam and first transfer")
     store=WorldStore(worlds.world_root(scope["worldId"]),readonly=True)
     try:
         store.db.execute("BEGIN")
@@ -612,7 +614,13 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
             if entry_side is not None:
                 try: cap.entry_position(resident,entry_side)
                 except ValueError: continue
-            offered=cap.offer(target,repo,key,enrollment["scope"],source,uid,id,now,return_of=reference,target_activation=activation,entry_side=entry_side,archived_tombstone=archived)
+            prey=None
+            if pursuit_only:
+                from .shared_boundary_encounter import pursuit_target
+                try: prey=pursuit_target(source_snapshot,target,uid,repo,side=entry_side,now=now)
+                except ValueError: continue
+                if prey is None: continue
+            offered=cap.offer(target,repo,key,enrollment["scope"],source,uid,id,now,return_of=reference,target_activation=activation,entry_side=entry_side,archived_tombstone=archived,pursuit_target=prey)
             result={"offer":offered,"targetSnapshot":target}
             break
         else: result=None

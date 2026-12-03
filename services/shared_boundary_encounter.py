@@ -94,3 +94,42 @@ def preview(left,right,actor_uid,target_uid,repo,*,kind,side="left",site_id=None
             "distance":distance,"candidate":not reasons,"reasons":sorted(set(reasons)),
             "handoffCandidate":not reasons and handoff["candidate"],"handoffReasons":handoff["reasons"],
             "ecologyWrites":False,"damageAllowed":False,"territoryTransferAllowed":False}
+
+
+def pursuit_target(source,target,actor_uid,repo,*,side,now=None,required=None):
+    """Select an authored facing-edge prey for an eligible orca handoff.
+
+    This only selects the migration purpose. The receiving native engine
+    retains ordinary pursuit/contact/defense/feeding authority; a prey that
+    swims away after source debit is not chased by remote damage commands.
+    """
+    src,dst=source["data"],target["data"]
+    actor=resident(src,actor_uid)
+    eco=src["ecology"]
+    if (actor["spec"]["id"]!="orca" or actor.get("satiety",100)>=90
+            or actor.get("action") not in ("cruise","pursuit")
+            or actor_uid in eco.get("hunt_cooldown",{})
+            or actor.get("combat_recover_until",0)>eco.get("clock",0)):
+        return None
+    if side not in ("left","right"): raise ValueError("boundary pursuit side")
+    ap=point(actor["pos"])
+    if (side=="left" and ap[0]<1165) or (side=="right" and ap[0]>115):
+        return None
+    candidates=[]
+    for row in dst["world"]["creatures"]:
+        uid=row["uuid"]
+        if required is not None and uid!=required: continue
+        if row["spec"]["id"] not in ("seal","humpback_whale"): continue
+        if row.get("protected") or row.get("favorite") or row.get("companion_name") or row.get("stage")!="adult":
+            continue
+        bp=point(row["pos"])
+        dx=1280-ap[0]+bp[0] if side=="left" else ap[0]+1280-bp[0]
+        distance=math.hypot(dx,ap[1]-bp[1])
+        if distance<=EDGE: candidates.append((distance,uid))
+    for _,uid in sorted(candidates)[:8]:
+        try:
+            checked=preview(source,target,actor_uid,uid,repo,kind="pursuit",side=side,now=now)
+        except ValueError:
+            continue
+        if checked["handoffCandidate"]: return uid
+    return None

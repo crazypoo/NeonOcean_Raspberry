@@ -1614,3 +1614,54 @@ class SharedV2StoreTests(unittest.TestCase):
         self.assertEqual(cap.entry_position(opposite,"right")["$vec2"],[1256.0,y])
         opposite["pos"]["$vec2"][1]=721
         with self.assertRaises(ValueError):cap.entry_position(opposite,"right")
+
+
+    def test_pursuit_handoff_selects_facing_prey_and_commits_only_resident(self):
+        from test_shared_boundary_encounter import BoundaryEncounterTests, OTHER
+        from services.shared_ledger_gate import require_inventory
+        a,b=BoundaryEncounterTests().pair("pursuit")
+        source,target=self.root/"pursuit-source",self.root/"pursuit-target"
+        for path,key,snapshot in ((source,self.ak,a),(target,self.bk,b)):
+            store=WorldStore(path)
+            try:
+                snapshot["data"]["world"]["creatures"][0]["action"]="cruise"
+                store.save(snapshot["data"],now=1000)
+            finally: store.close()
+            v2.enroll(path,key,confirmation=self.confirm)
+        before=[self.read(source),self.read(target)]
+        def select():
+            return v2.select_offer(target,self.bk,self.a,self.read(source),self.id,REPO,
+                confirmation=self.confirm,now=1001,entry_side="left",pursuit_only=True)
+        selected=select()
+        self.assertIsNotNone(selected)
+        offered=selected["offer"]
+        self.assertEqual(offered["body"]["pursuitTarget"],OTHER)
+        self.assertEqual(offered["body"]["subject"],UID)
+        self.assertEqual([self.read(source),self.read(target)],before)
+        forged=deepcopy(offered);forged["body"]["pursuitTarget"]="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        with self.assertRaises(ValueError): cap.read_offer(forged,self.pins)
+        self.save(source,lambda d:d["world"]["creatures"][0].update(satiety=95),1001)
+        self.assertIsNone(select())
+        blocked=[self.read(source),self.read(target)]
+        with self.assertRaisesRegex(ValueError,"pursuit"):
+            v2.export(source,self.ak,self.pins,offered,selected["targetSnapshot"],REPO,confirmation=self.confirm,now=1001)
+        self.assertEqual([self.read(source),self.read(target)],blocked)
+        self.save(source,lambda d:d["world"]["creatures"][0].update(satiety=80),1001)
+        capsule=v2.export(source,self.ak,self.pins,offered,selected["targetSnapshot"],REPO,confirmation=self.confirm,now=1001)
+        self.assertEqual(self.read(source)["data"]["world"]["creatures"],[])
+        prey=deepcopy(self.read(target)["data"]["world"]["creatures"][0])
+        # Prey can leave the seam after debit; complete ownership transfer
+        # rather than hold mass hostage or apply remote injury.
+        self.save(target,lambda d:d["world"]["creatures"][0].update(pos={"$vec2":[640,300]}),1002)
+        prey["pos"]={"$vec2":[640,300]}
+        receipt=v2.import_resident(target,self.bk,self.pins,capsule,REPO,confirmation=self.confirm,now=1003)
+        arrived=self.read(target)
+        self.assertEqual(v2.import_resident(target,self.bk,self.pins,capsule,REPO,confirmation=self.confirm,now=1004),receipt)
+        self.assertEqual(arrived,self.read(target))
+        rows={row["uuid"]:row for row in arrived["data"]["world"]["creatures"]}
+        self.assertEqual(set(rows),{UID,OTHER})
+        self.assertEqual(rows[OTHER],prey)
+        self.assertEqual(rows[UID]["pos"]["$vec2"],[24,300])
+        self.assertEqual(rows[UID]["action"],"cruise")
+        for path in (source,target): require_inventory(self.read(path)["data"])
+        self.assertEqual(plan.totals(arrived["data"]),{"digest":4,"gut":6,"body":25})
