@@ -32,7 +32,7 @@ func start(simulation,scene_engine,world_root:Variant=null,allow_offline:bool=tr
 	scenes=scene_engine
 	sim.life.observe_wall_time=false
 	sim.life.observe_event_times.clear()
-	strict_head=require_head
+	strict_head=require_head or (world_root==null and OS.get_environment("NEONOCEAN_SHARED_INDEPENDENT_RELEASE")=="1")
 	root=OS.get_environment("NEONOCEAN_WORLD_ROOT") if world_root==null else str(world_root)
 	if root.is_empty():
 		return true
