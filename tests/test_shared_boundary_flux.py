@@ -76,3 +76,26 @@ class BoundaryFluxTests(unittest.TestCase):
             after_total=sum(result[label+"After"]["balance"]["sixPoolGate"]["current"] for label in ("left","right"))
             self.assertAlmostEqual(before_total,after_total)
             self.assertEqual((a,b),before)
+
+
+    def test_local_flux_rechecks_current_seam_and_depth(self):
+        from services.shared_boundary_flux import local_candidate
+        from services.shared_ledger_gate import require_inventory
+        a,b=self.pair()
+        before=deepcopy((a,b))
+        p=preview(a,b,REPO,32,1,now=1001)
+        rows=[{"id":"surface","minDepth":0,"maxDepth":100,"amount":p["bands"][0]["amount"]}]
+        for direction,snapshot in (("debit",a),("credit",b)):
+            result=local_candidate(snapshot["data"],rows,source_index=0,direction=direction)
+            require_inventory(result["data"])
+            self.assertFalse(result["ecologyWrites"])
+            paired=prepare(a,b,REPO,32,1,now=1001)
+            self.assertEqual(result["data"],paired["leftAfter" if direction=="debit" else "rightAfter"])
+        moved=deepcopy(a["data"])
+        moved["regionalEnvironment"]["waterColumn"][0]["horizontalWeights"]=[1.,0.,0.,0.,0.,0.,0.,0.]
+        with self.assertRaisesRegex(ValueError,"donor cell fraction"):
+            local_candidate(moved,rows,source_index=0,direction="debit")
+        altered=deepcopy(rows);altered[0]["maxDepth"]=101
+        with self.assertRaisesRegex(ValueError,"band binding"):
+            local_candidate(b["data"],altered,source_index=0,direction="credit")
+        self.assertEqual((a,b),before)
