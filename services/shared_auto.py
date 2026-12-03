@@ -192,7 +192,8 @@ class Auto:
     def status(self):
         if self.server is None: return {"state":"independent","members":0,"ecologyWrites":False}
         with self.server.lock:
-            base={"state":"observation_only",**self.server.sessions.status()}
+            base=self.server.sessions.status()
+            base["state"]="observation_only" if base["members"] else "independent"
             if self.server.local_frame is not None and time.monotonic()<self.server.local_deadline:
                 base.update(projection.export(self.server.sessions,self.server.local_frame,self.server.descriptor,time.monotonic()))
             return base
