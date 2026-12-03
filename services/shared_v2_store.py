@@ -175,7 +175,7 @@ def ota_anchor(root,db):
         if entry.name in ("v2.json","v2-head.json","v2-pending.json"): continue
         if entry.name.startswith("v2-cancelled-offer-") and entry.name.endswith(".json"):
             id=entry.name.removeprefix("v2-cancelled-offer-").removesuffix(".json")
-            if not wire.hex64(id) or db.execute("SELECT 1 FROM "+TABLE+" WHERE id=?",(id,)).fetchone():
+            if not wire.hex64(id) or retained_id(db,id):
                 raise ValueError("v2 OTA cancellation identity")
             proof=settlement.private_read(entry)
             body=cap.verify("cancelled_before_debit",proof,authority["owner"],{authority["owner"]:bytes.fromhex(authority["public"])})
@@ -343,7 +343,7 @@ def return_offer(master,key,source,subject,id,repo,*,confirmation,now=None,bind_
         store.db.execute("BEGIN")
         enrollment=owner_scope(store,scope,key)
         rows=store.db.execute("SELECT payload FROM "+TABLE+" WHERE subject=?",(subject,)).fetchall()
-        if not rows or store.db.execute("SELECT 1 FROM "+TABLE+" WHERE id=?",(id,)).fetchone():
+        if not rows or retained_id(store.db,id):
             raise ValueError("v2 return ownership generation unavailable")
         if any(json.loads(row[0])["kind"] in ("refund","refusal") for row in rows): raise ValueError("v2 terminal refund subject")
         old=max((json.loads(row[0]) for row in rows),key=lambda event:cap.generation(event["capsule"]["body"]["offer"]["body"]))
@@ -627,7 +627,7 @@ def offer(master,key,source,subject,id,repo,*,confirmation,now=None,bind_activat
     try:
         store.db.execute("BEGIN")
         enrollment=owner_scope(store,scope,key)
-        if store.db.execute("SELECT 1 FROM "+TABLE+" WHERE id=? OR subject=?",(id,subject)).fetchone() or store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(subject,)).fetchone():
+        if (retained_id(store.db,id) or store.db.execute("SELECT 1 FROM "+TABLE+" WHERE subject=?",(subject,)).fetchone()) or store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(subject,)).fetchone():
             raise ValueError("v2 target subject already used")
         result=cap.offer(store.load(),repo,key,enrollment["scope"],source,subject,id,now,target_activation=target_activation(master,scope) if bind_activation else None)
     finally: store.close()
@@ -654,7 +654,7 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
     try:
         store.db.execute("BEGIN")
         enrollment=owner_scope(store,scope,key)
-        if store.db.execute("SELECT 1 FROM "+TABLE+" WHERE id=?",(id,)).fetchone():
+        if retained_id(store.db,id):
             raise ValueError("v2 transaction already used")
         if len(latest_resident_events(events(store.db,verify_resources=False)))>=MAX_EVENTS: raise ValueError("v2 resident journal capacity")
         target=store.load()
@@ -699,6 +699,11 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
     finally: store.close()
     if target_activation(master,scope)!=activation: raise ValueError("v2 target scope changed")
     return result
+
+def retained_id(db,id):
+    from . import shared_resource_archive as archive
+    return archive.lookup(db,TABLE,id) is not None
+
 
 def existing(db,id,kind):
     from . import shared_resource_archive as archive
