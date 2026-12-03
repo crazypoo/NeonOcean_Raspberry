@@ -37,6 +37,29 @@ def verify_receipt(receipt,capsule,offer,pins):
         raise ValueError("v2 delivery receipt binding")
     return receipt
 
+def discover_offer(identity_root,trust,network,address,port):
+    """Fetch one explicitly published offer, without a pre-known transaction ID."""
+    import time
+    ctx,local=tls.context(identity_root,trust,False)
+    key,owner,pub=local
+    if len(trust.pins)!=1 or owner in trust.pins: raise ValueError("v2 exact peer pin")
+    remote=next(iter(trust.pins))
+    pins={owner:pub,remote:bytes.fromhex(trust.pins[remote])}
+    ctx.set_alpn_protocols([ALPN])
+    address=peer.private_endpoint(address,network)
+    if type(port) is not int or not 1<=port<=65535: raise ValueError("v2 delivery port")
+    with socket.create_connection((address,port),timeout=3) as raw:
+        with ctx.wrap_socket(raw,server_hostname=None) as sock:
+            identified,remote_pub=trust.identify(sock.getpeercert(binary_form=True))
+            if identified!=remote or remote_pub!=pins[remote] or sock.selected_alpn_protocol()!=ALPN:
+                raise ValueError("v2 discovery TLS binding")
+            tls.send(sock,{"kind":"escrow_offer_discovery_v2","source":owner,"target":remote},2048)
+            offered=tls.receive(sock,cap.LIMIT)
+    offer=cap.read_offer(offered,pins)
+    if offer["source"]!=owner or offer["target"]!=remote or "targetActivation" not in offer or time.time()>=offer["expiresAt"]:
+        raise ValueError("v2 discovered offer scope or expiry")
+    return offered
+
 class Endpoint:
     def __init__(self,master,identity_root,trust,offered,network,repo,*,confirmation):
         v2.confirm(confirmation)
@@ -108,6 +131,18 @@ class Endpoint:
         self.require_policy()
         self.authenticate(sock)
         request=tls.receive(sock,2048)
+        if request=={"kind":"escrow_offer_discovery_v2","source":self.remote,"target":self.owner}:
+            import time
+            if self.role!="target" or self.bundle_provider is None or self.state()["phase"]!="waiting":
+                raise ValueError("v2 offer discovery unavailable")
+            if time.time()>=self.offer["expiresAt"] or "targetActivation" not in self.offer or v2.target_activation(self.master,self.scope)!=self.offer["targetActivation"]:
+                raise ValueError("v2 stale discovered offer")
+            validate_bundle(self.bundle_provider(),self.offered,self.pins)
+            self.require_policy()
+            if v2.target_activation(self.master,self.scope)!=self.offer["targetActivation"]:
+                raise ValueError("v2 offer discovery activation changed")
+            tls.send(sock,self.offered,cap.LIMIT)
+            return
         if request=={**self.request(),"kind":"escrow_bundle_v2"}:
             if self.role!="target" or self.bundle_provider is None or self.state()["phase"]!="waiting":
                 raise ValueError("v2 offer bundle unavailable")
