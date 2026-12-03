@@ -86,3 +86,21 @@ def pending(master,value,key,prepare,pins):
     body=envelope["body"]
     decision(master,value,key,prepare,pins,body["phase"],body["peerProof"],create=False)
     return body["phase"]
+
+
+def hold(world,seal,key,*,create):
+    """Path-derived independent startup barrier, never a resume permit."""
+    from deployment.software_release import shared_external_fence
+    path=shared_external_fence(world)
+    expected=_signed({"version":1,"kind":"world_quarantine",
+                      "worldPathDigest":path.parent.name.removeprefix(".neonocean-shared-quarantine-"),
+                      "seal":seal},key)
+    if create:
+        from deployment.software_release import require_shared_external_clear
+        require_shared_external_clear(world)
+        root=keys.private_dir(path.parent)
+        # Persist the directory entry itself before any world effect.
+        settlement.sync_dir(root.parent)
+        settlement.put_once(root,path.name,expected)
+    if settlement.private_read(path)!=expected:
+        raise ValueError("shared external quarantine evidence mismatch")
