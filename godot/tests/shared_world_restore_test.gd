@@ -112,15 +112,65 @@ func frame_transaction(root:String,name:String) -> bool:
 		return false
 	return true
 
+# Two concurrently running disposable engines; the test driver advances each
+# at explicit local barriers so network loss cannot be confused with restart.
+func partition_session(root:String,name:String) -> bool:
+	var Persistence=preload("res://core/persistence.gd")
+	var sim=Sim.new()
+	if not sim.setup(952,false):
+		return false
+	var scenes=Scenes.new()
+	scenes.start(sim)
+	var persistence=Persistence.new()
+	if not persistence.start(sim,scenes,root.path_join(name),false,false,true):
+		return false
+	var runtime:=OS.get_environment("NEONOCEAN_RUNTIME_DIR")
+	var serial:int=0
+	var deadline:int=Time.get_ticks_msec()+110000
+	while Time.get_ticks_msec()<deadline:
+		var command:=runtime.path_join("partition-command-"+str(serial))
+		if not FileAccess.file_exists(command):
+			OS.delay_msec(10)
+			continue
+		var action:=FileAccess.get_file_as_string(command).strip_edges()
+		if action=="stop":
+			return true
+		if action!="advance":
+			return false
+		var elapsed:float=sim.elapsed
+		var head:int=persistence.fenced_head
+		for i in range(10):
+			sim.tick()
+		var before:float=sim.elapsed
+		persistence.poll(0.1)
+		if persistence.failed or not sim.world_ready or sim.elapsed<before or before<=elapsed or not sim.graph_consistent() or not persistence.flush() or persistence.fenced_head<=head:
+			push_error("SHARED partition continuation "+name+" stage="+persistence.shared_v2_error)
+			return false
+		var snapshot:Dictionary=Snapshot.capture(sim,scenes)
+		if snapshot.is_empty() or not snapshot.balance.sixPoolGate.passed:
+			return false
+		var ids:Array=[]
+		for resident in sim.creatures:
+			ids.append(resident.uuid)
+		var out:=runtime.path_join("partition-result-"+str(serial)+".json")
+		if not save_json(out+".tmp",{"head":persistence.fenced_head,"elapsed":sim.elapsed,"ids":ids,"revision":persistence.shared_v2_revision}):
+			return false
+		if DirAccess.rename_absolute(out+".tmp",out)!=OK:
+			return false
+		serial+=1
+	return false
+
 func _initialize() -> void:
 	var root:=OS.get_environment("NEONOCEAN_SHARED_RESTORE_DIR")
 	var phase:=OS.get_environment("NEONOCEAN_SHARED_RESTORE_PHASE")
-	if root.is_empty() or not DirAccess.dir_exists_absolute(root) or phase not in ["generate","restore","resume","resume_source","resume_target","frame_source","frame_target"]:
+	if root.is_empty() or not DirAccess.dir_exists_absolute(root) or phase not in ["generate","restore","resume","resume_source","resume_target","frame_source","frame_target","partition_source","partition_target"]:
 		push_error("shared disposable fixture parameters")
 		quit(1)
 		return
 	var ok:bool=false
-	if phase=="frame_source" or phase=="frame_target":
+	if phase=="partition_source" or phase=="partition_target":
+		ok=partition_session(root,"source" if phase=="partition_source" else "target")
+	elif phase=="frame_source" or phase=="frame_target":
 		ok=frame_transaction(root,"source" if phase=="frame_source" else "target")
 	else:
 		ok=generate(root) if phase=="generate" else (restore_pair(root) if phase=="restore" else resume_pair(root,["source"] if phase=="resume_source" else (["target"] if phase=="resume_target" else ["source","target"])))
