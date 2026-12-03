@@ -197,6 +197,9 @@ class Listener:
         self.endpoint=endpoint;self.stop=threading.Event()
         self.sock=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
         try:
+            # Permit a stopped single listener to rebind after its TLS
+            # connections drain; never use SO_REUSEPORT or concurrent listeners.
+            self.sock.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
             self.sock.bind((peer.private_endpoint(address,endpoint.network),port))
             self.sock.listen(2);self.sock.settimeout(.25)
         except BaseException:
