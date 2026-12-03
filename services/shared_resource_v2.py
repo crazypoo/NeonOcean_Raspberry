@@ -218,3 +218,49 @@ def verify_admission(proof,offered,pins,nonce=None):
             or not wire.hex64(p["nonce"]) or (nonce is not None and p["nonce"]!=nonce)):
         raise ValueError("resource v2 admission proof binding")
     return p
+
+# Terminal proofs are domain-separated and bound to exact invitation/debit.
+REFUSAL_GRACE=120
+
+def cancel(offered,key,pins,scope,now):
+    b=read_offer(offered,pins)
+    if owner(key)!=b["source"] or scope!=b["sourceScope"] or now<b["expiresAt"]:
+        raise ValueError("resource cancellation admission")
+    return cap.signed(DOMAIN+"cancel",{"id":b["id"],"offerDigest":cap.hash_value(offered)},key)
+
+def read_cancel(offered,proof,pins):
+    b=read_offer(offered,pins)
+    if cap.verify(DOMAIN+"cancel",proof,b["source"],pins)!={"id":b["id"],"offerDigest":cap.hash_value(offered)}:
+        raise ValueError("resource cancellation binding")
+    return b
+
+def refuse(debited,key,pins,scope,now):
+    _,b=read_debit(debited,pins)
+    if b["kind"]!="stock" or owner(key)!=b["target"] or scope!=b["targetScope"] or now<b["expiresAt"]+REFUSAL_GRACE:
+        raise ValueError("resource refusal admission")
+    return cap.signed(DOMAIN+"refuse",{"id":b["id"],"debitDigest":cap.hash_value(debited)},key)
+
+def read_refusal(debited,proof,pins):
+    _,b=read_debit(debited,pins)
+    if b["kind"]!="stock" or cap.verify(DOMAIN+"refuse",proof,b["target"],pins)!={"id":b["id"],"debitDigest":cap.hash_value(debited)}:
+        raise ValueError("resource refusal binding")
+    return b
+
+def refund(snapshot,repo,key,pins,debited,refusal,scope,now):
+    b=read_refusal(debited,refusal,pins)
+    if owner(key)!=b["source"] or scope!=b["sourceScope"]:
+        raise ValueError("resource refund scope")
+    current(snapshot,repo,b,now)
+    after=candidate(snapshot["data"],b,"credit")
+    proof=cap.signed(DOMAIN+"refund",{"id":b["id"],"refusalDigest":cap.hash_value(refusal),
+        "transition":transition(snapshot,after)},key)
+    return after,{"refusal":refusal,"refund":proof}
+
+def read_refund(debited,receipt,pins):
+    if not isinstance(receipt,dict) or set(receipt)!={"refusal","refund"}:
+        raise ValueError("resource refund fields")
+    b=read_refusal(debited,receipt["refusal"],pins)
+    p=cap.verify(DOMAIN+"refund",receipt["refund"],b["source"],pins)
+    if set(p)!={"id","refusalDigest","transition"} or p["id"]!=b["id"] or p["refusalDigest"]!=cap.hash_value(receipt["refusal"]):
+        raise ValueError("resource refund binding")
+    return check_transition(p["transition"])
