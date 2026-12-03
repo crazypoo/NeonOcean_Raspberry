@@ -33,7 +33,7 @@ def read_policy(path):
     address=peer.private_endpoint(value["address"],net)
     port=value["port"]
     certs=value["certificates"]
-    if type(port) is not int or not 1<=port<=65535 or not isinstance(certs,list) or not 1<=len(certs)<=w.MAX_PEERS or any(not isinstance(x,str) or len(x)>8192 for x in certs):
+    if type(port) is not int or not 1<=port<=65535 or not isinstance(certs,list) or not (1 if value["enabled"] else 0)<=len(certs)<=w.MAX_PEERS or any(not isinstance(x,str) or len(x)>8192 for x in certs):
         raise ValueError("shared policy limits")
     return value,address,net
 
