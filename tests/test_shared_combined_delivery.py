@@ -49,3 +49,41 @@ class CombinedDeliveryTests(unittest.TestCase):
         request.unlink()
         self.assertTrue(frame.enqueue(self.runtime,{"kind":"unknown"}))
         self.assertIsNone(combined.choose_lane(self.runtime,active,0))
+
+
+    def test_group_configuration_and_exact_peer_mailbox_routing(self):
+        from services import shared_tls as tls, shared_identity as keys
+        from services import shared_v2_store as v2, shared_contract as wire
+        from types import SimpleNamespace
+        key,owner,pub=keys.device(self.root/"owner")
+        _,a,ap=keys.device(self.root/"a")
+        _,b,bp=keys.device(self.root/"b")
+        certs=[tls.certificate(self.root/peer)[3].read_text() for peer in ("a","b")]
+        fc={"version":2,"confirmation":v2.CONFIRM,"identityRoot":str(self.root/"owner"),
+            "worldRoot":str(self.root/"world"),"peerCertificates":certs}
+        atomic_private(self.frame,tx.canonical(fc))
+        group={"version":2,"lanes":[{"peer":a,"kind":"resident","config":str(self.resident)},
+            {"peer":b,"kind":"resource","config":str(self.resource)}]}
+        atomic_private(self.parent,tx.canonical(group))
+        self.resource_cfg["peerAddress"]="192.168.1.12"
+        self.write_configs()
+        all_pins={owner:pub,a:ap,b:bp}
+        _,lanes=combined.group_configurations(self.parent,self.frame,fc,all_pins)
+        self.assertEqual(lanes[0][-1],{owner:pub,a:ap})
+        self.assertEqual(lanes[1][-1],{owner:pub,b:bp})
+        offer_a={"body":{"source":owner,"target":a,"id":"a"*64}}
+        offer_b={"body":{"source":owner,"target":b,"id":"b"*64}}
+        request={"kind":"resource_debit","offer":offer_b}
+        self.assertEqual(frame.bilateral_pins(request,key,all_pins),{owner:pub,b:bp})
+        with self.assertRaises(ValueError): frame.bilateral_pins(request,key,{owner:pub,a:ap})
+        active={0:(SimpleNamespace(offered=offer_a),),1:(SimpleNamespace(offered=offer_b),)}
+        self.assertTrue(frame.enqueue(self.runtime,request))
+        self.assertEqual(combined.request_lane(self.runtime,owner,lanes,active,0),1)
+        self.assertIsNone(combined.request_lane(self.runtime,owner,lanes,{0:active[0]},0))
+        self.assertIsNone(combined.request_lane(self.runtime,owner,lanes,{1:(SimpleNamespace(offered=offer_a),)},0))
+        (self.runtime/"v2-frame-request.json").unlink()
+        self.assertEqual(combined.request_lane(self.runtime,owner,lanes,active,0),0)
+        self.assertEqual(combined.request_lane(self.runtime,owner,lanes,active,1),1)
+        group["lanes"][1]["peer"]="c"*64
+        atomic_private(self.parent,tx.canonical(group))
+        with self.assertRaises(ValueError): combined.group_configurations(self.parent,self.frame,fc,all_pins)
