@@ -37,7 +37,7 @@ def verify_receipt(receipt,capsule,offer,pins):
         raise ValueError("v2 delivery receipt binding")
     return receipt
 
-def discover_offer(identity_root,trust,network,address,port):
+def discover_offer(identity_root,trust,network,address,port,*,accept_expired=False):
     """Fetch one explicitly published offer, without a pre-known transaction ID."""
     import time
     ctx,local=tls.context(identity_root,trust,False)
@@ -53,10 +53,10 @@ def discover_offer(identity_root,trust,network,address,port):
             identified,remote_pub=trust.identify(sock.getpeercert(binary_form=True))
             if identified!=remote or remote_pub!=pins[remote] or sock.selected_alpn_protocol()!=ALPN:
                 raise ValueError("v2 discovery TLS binding")
-            tls.send(sock,{"kind":"escrow_offer_discovery_v2","source":owner,"target":remote},2048)
+            tls.send(sock,{"kind":"escrow_offer_recovery_v2" if accept_expired else "escrow_offer_discovery_v2","source":owner,"target":remote},2048)
             offered=tls.receive(sock,cap.LIMIT)
     offer=cap.read_offer(offered,pins)
-    if offer["source"]!=owner or offer["target"]!=remote or "targetActivation" not in offer or time.time()>=offer["expiresAt"]:
+    if offer["source"]!=owner or offer["target"]!=remote or "targetActivation" not in offer or (not accept_expired and time.time()>=offer["expiresAt"]):
         raise ValueError("v2 discovered offer scope or expiry")
     return offered
 
@@ -248,6 +248,17 @@ class Endpoint:
             self.require_policy()
             if Worlds(self.master).context()!=self.scope: raise ValueError("v2 delivery world activation changed")
             tls.send(sock,proof,4096)
+            return
+        if request=={"kind":"escrow_offer_recovery_v2","source":self.remote,"target":self.owner}:
+            # Source may discover an expired invitation only to retain its
+            # exact ID and prove cancellation or recover committed escrow.
+            # This does not grant admission or expose a stale snapshot.
+            if self.role!="target" or self.bundle_provider is None or self.state()["phase"]!="waiting":
+                raise ValueError("v2 offer recovery unavailable")
+            validate_bundle(self.bundle_provider(),self.offered,self.pins)
+            self.require_policy()
+            if Worlds(self.master).context()!=self.scope: raise ValueError("v2 recovery scope changed")
+            tls.send(sock,self.offered,cap.LIMIT)
             return
         if request=={"kind":"escrow_offer_discovery_v2","source":self.remote,"target":self.owner}:
             import time
