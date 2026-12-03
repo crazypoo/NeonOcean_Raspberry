@@ -95,7 +95,7 @@ def local_candidate(data,bands,*,source_index,direction):
     from .shared_ledger_gate import require_inventory
     from .shared_stock_plan import SCALE
     if (type(source_index) is not int or source_index not in (0,1)
-            or direction not in ("debit","credit") or not isinstance(bands,list)):
+            or direction not in ("debit","credit","refund") or not isinstance(bands,list)):
         raise ValueError("shared boundary local identity")
     if (data["balance"]["boundaryMode"]!="open" or data["ecology"]["environment_enabled"] is not True
             or data["life"]["mode"]!="natural"):
@@ -109,9 +109,11 @@ def local_candidate(data,bands,*,source_index,direction):
         if not isinstance(row,dict) or set(row)!={"id","minDepth","maxDepth","amount"} or (row["id"],row["minDepth"],row["maxDepth"])!=band:
             raise ValueError("shared boundary band binding")
         amounts.append(number(row["amount"],0,100*MAX_FRACTION))
+    if math.fsum(amounts)>100*MAX_FRACTION+1e-10:
+        raise ValueError("shared boundary batch fraction")
     moved=math.fsum(amounts)/SCALE
-    credit=direction=="credit";sign=1 if credit else -1
-    cell=(0 if source_index==0 else COLUMNS-1) if credit else (COLUMNS-1 if source_index==0 else 0)
+    credit=direction in ("credit","refund");sign=1 if credit else -1
+    cell=(0 if source_index==0 else COLUMNS-1) if direction=="credit" else (COLUMNS-1 if source_index==0 else 0)
     after=deepcopy(data)
     if moved==0:
         return {"data":after,"mass":0,"direction":direction,"ecologyWrites":False}
