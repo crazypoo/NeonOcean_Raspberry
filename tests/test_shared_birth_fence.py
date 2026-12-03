@@ -95,3 +95,71 @@ class SharedBirthFenceTests(unittest.TestCase):
             db.execute("UPDATE "+birth.TABLE+" SET proof=?",("0"*128,))
         with self.assertRaisesRegex(ValueError,"fenced proof"): self.stage()
         with self.assertRaisesRegex(ValueError,"seal active"): fence.require_startable(self.mother)
+
+
+    def test_dual_fenced_receipts_recover_without_fresh_snapshot(self):
+        a = self.stage()
+        b = self.stage(self.father,self.fk)
+        rid = self.value["body"]["requestId"]
+        def inspect(root,key):
+            return birth.inspect(root,rid,key,self.pins,confirm=offline.CONFIRM)
+        def ack(root,key,proof):
+            return birth.acknowledge(root,rid,key,self.pins,proof,confirm=offline.CONFIRM)
+        self.assertEqual(inspect(self.mother,self.mk)["state"],"local_fenced")
+        with self.assertRaises(ValueError): ack(self.mother,self.mk,a["proof"])
+        fake = keys.sign(self.fk,detached.transcript(self.value,self.f)).hex()
+        with self.assertRaises(ValueError): ack(self.mother,self.mk,fake)
+        x = ack(self.mother,self.mk,b["proof"])
+        y = ack(self.father,self.fk,a["proof"])
+        self.assertEqual(x["state"],"dual_fenced")
+        self.assertEqual(x,inspect(self.mother,self.mk))
+        self.assertEqual(y,inspect(self.father,self.fk))
+        self.assertEqual(x,ack(self.mother,self.mk,b["proof"]))
+        self.assertEqual(a,self.stage())
+        self.assertFalse(x["birthAllowed"])
+        self.assertFalse(x["resumeAllowed"])
+        for i,root in enumerate((self.mother,self.father)):
+            store = WorldStore(root)
+            try: self.assertEqual(store.load(),self.snapshots[i])
+            finally: store.close()
+
+    def test_peer_proof_failure_rolls_back_and_corruption_blocks(self):
+        self.stage()
+        b = self.stage(self.father,self.fk)
+        rid = self.value["body"]["requestId"]
+        with patch.object(birth,"_status",side_effect=RuntimeError("fault")):
+            with self.assertRaisesRegex(RuntimeError,"fault"):
+                birth.acknowledge(self.mother,rid,self.mk,self.pins,b["proof"],confirm=offline.CONFIRM)
+        self.assertEqual(birth.inspect(self.mother,rid,self.mk,self.pins,confirm=offline.CONFIRM)["state"],"local_fenced")
+        birth.acknowledge(self.mother,rid,self.mk,self.pins,b["proof"],confirm=offline.CONFIRM)
+        with sqlite3.connect(self.mother/"world.sqlite3") as db:
+            db.execute("UPDATE "+fence.BIRTH_PEER_TABLE+" SET proof=?",("0"*128,))
+        with self.assertRaisesRegex(ValueError,"fenced proof"):
+            birth.inspect(self.mother,rid,self.mk,self.pins,confirm=offline.CONFIRM)
+        with self.assertRaisesRegex(ValueError,"fenced proof"): self.stage()
+
+    def test_lost_seal_blocks_start_save_reset_and_ota(self):
+        from deployment.software_release import require_no_shared_reservation
+        self.stage()
+        (self.mother/fence.SEAL).unlink()
+        with self.assertRaisesRegex(ValueError,"birth reservation active"):
+            fence.require_startable(self.mother)
+        with self.assertRaisesRegex(ValueError,"birth reservation active"):
+            require_no_shared_reservation(self.mother/"world.sqlite3")
+        store = WorldStore(self.mother)
+        try:
+            for action in (lambda:store.save(self.snapshots[0]["data"]),store.reset):
+                with self.assertRaisesRegex(ValueError,"birth reservation active"): action()
+            self.assertEqual(store.load(),self.snapshots[0])
+        finally: store.close()
+        with self.assertRaisesRegex(ValueError,"row without seal"): self.stage()
+
+    def test_orphan_peer_table_blocks_without_seal(self):
+        from deployment.software_release import require_no_shared_reservation
+        with sqlite3.connect(self.mother/"world.sqlite3") as db:
+            db.execute("CREATE TABLE "+fence.BIRTH_PEER_TABLE+"(request TEXT,proof TEXT)")
+        with self.assertRaisesRegex(ValueError,"birth reservation active"):
+            fence.require_startable(self.mother)
+        with self.assertRaisesRegex(ValueError,"birth reservation active"):
+            require_no_shared_reservation(self.mother/"world.sqlite3")
+        with self.assertRaisesRegex(ValueError,"row without seal"): self.stage()
