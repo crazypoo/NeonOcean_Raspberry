@@ -741,6 +741,9 @@ class SharedOfflineApplyTests(unittest.TestCase):
                 with self.assertRaises(ValueError): worlds.renew_activation()
                 self.assertEqual(Worlds(path).context(),old)
                 self.assertEqual(self.inspect(path,key)["phase"],"staged")
+                with worlds.locked():
+                    with self.assertRaises(ValueError): worlds.commit(worlds.read())
+                self.assertEqual(Worlds(path).context(),old)
         out=self.run_apply(self.source,self.ak,prepared)
         self.assertEqual(out["phase"],"exported")
 
