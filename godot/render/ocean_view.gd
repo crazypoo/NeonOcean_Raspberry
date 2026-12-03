@@ -708,9 +708,11 @@ func draw_shared_observation(font:Font) -> void:
 			var padding:=Vector2(inset,inset)
 			var p:Vector2=region.position+padding+Vector2(row.position.x/1280.0,row.position.y/720.0)*(region.size-padding*2.0)
 			# Clearly symbolic remote visitor, never an ecological resident.
-			draw_circle(p,5.0,Color("#a2e8ff"))
-			draw_line(p-Vector2(10,4),p-Vector2(4,0),Color("#a2e8ff"),2.0)
-			draw_line(p-Vector2(10,-4),p-Vector2(4,0),Color("#a2e8ff"),2.0)
+			var tint:=Color("#a2e8ff")
+			tint.a=clampf(float(row.get("alpha",1.0)),0.0,1.0)
+			draw_circle(p,5.0,tint)
+			draw_line(p-Vector2(10,4),p-Vector2(4,0),tint,2.0)
+			draw_line(p-Vector2(10,-4),p-Vector2(4,0),tint,2.0)
 
 # Local opt-in full-screen symbolic atlas. It is never an ecological
 # interaction surface; no input is routed to remote or local residents here.
@@ -738,7 +740,9 @@ func draw_shared_atlas(font:Font,now:int,rows:Array[Dictionary]) -> bool:
 			draw_atlas_sample(local_region,p,Color("#c2edc0"))
 	for row in rows:
 		if regions.has(row.peer):
-			draw_atlas_sample(regions[row.peer],row.position,Color("#a2e8ff"))
+			var tint:=Color("#a2e8ff")
+			tint.a=clampf(float(row.get("alpha",1.0)),0.0,1.0)
+			draw_atlas_sample(regions[row.peer],row.position,tint)
 	hud_text(font,"Local sample: "+str(count)+" | Remote sample: "+str(rows.size())+" | Shift+F7: exit",Rect2(safe.position+Vector2(0,safe.size.y-34),Vector2(safe.size.x,34)),22,Color("#b5e8f5"))
 	return true
 
