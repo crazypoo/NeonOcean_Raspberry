@@ -1442,3 +1442,41 @@ class SharedV2StoreTests(unittest.TestCase):
         self.assertEqual([self.read(self.src),self.read(self.dst)],after)
         self.assertEqual(summarize(self.src,scope,self.pins)["pendingExports"],0)
         self.assertEqual(after[1]["data"]["world"]["creatures"][0]["uuid"],UID)
+
+    def test_signed_horizontal_entry_uses_committed_edge_and_preserves_depth(self):
+        def position(x):
+            def change(d):
+                c=d["world"]["creatures"][0]
+                c["pos"]={"$vec2":[x,(c["spec"]["min_y"]+c["spec"]["max_y"])/2]}
+            return change
+        self.save(self.src,position(640),1001)
+        self.assertIsNone(v2.select_offer(self.dst,self.bk,self.a,self.read(self.src),self.id,REPO,confirmation=self.confirm,now=1001,entry_side="left"))
+        self.save(self.src,position(1250),1002)
+        before=self.read(self.src)
+        selected=v2.select_offer(self.dst,self.bk,self.a,before,self.id,REPO,confirmation=self.confirm,now=1002,entry_side="left")
+        offered=selected["offer"]
+        self.assertEqual(offered["body"]["entrySide"],"left")
+        self.assertEqual(offered["body"]["targetActivation"],v2.target_activation(self.dst))
+        self.assertEqual(self.read(self.src),before)
+        wrong=deepcopy(offered);wrong["body"]["entrySide"]="right"
+        with self.assertRaises(ValueError): cap.read_offer(wrong,self.pins)
+        self.save(self.src,position(640),1003)
+        old=[self.read(self.src),self.read(self.dst)]
+        with self.assertRaisesRegex(ValueError,"facing edge"):
+            v2.export(self.src,self.ak,self.pins,offered,selected["targetSnapshot"],REPO,confirmation=self.confirm,now=1003)
+        self.assertEqual([self.read(self.src),self.read(self.dst)],old)
+        self.save(self.src,position(1240),1004)
+        y=self.read(self.src)["data"]["world"]["creatures"][0]["pos"]["$vec2"][1]
+        capsule=v2.export(self.src,self.ak,self.pins,offered,selected["targetSnapshot"],REPO,confirmation=self.confirm,now=1004)
+        receipt=self.arrival(capsule,1005)
+        result=self.read(self.dst)
+        resident=result["data"]["world"]["creatures"][0]
+        self.assertEqual(resident["uuid"],UID)
+        self.assertEqual(resident["pos"]["$vec2"],[24.0,y])
+        self.assertEqual(plan.totals(result["data"]),{"digest":2,"gut":3,"body":12.5})
+        self.assertEqual(self.arrival(capsule,1006),receipt)
+        self.assertEqual(self.read(self.dst),result)
+        opposite=deepcopy(resident);opposite["pos"]["$vec2"][0]=20
+        self.assertEqual(cap.entry_position(opposite,"right")["$vec2"],[1256.0,y])
+        opposite["pos"]["$vec2"][1]=721
+        with self.assertRaises(ValueError):cap.entry_position(opposite,"right")

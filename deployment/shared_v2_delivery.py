@@ -22,7 +22,7 @@ from services import shared_control
 def config(path):
     cfg=settlement.private_read(path)
     required={"version","network","address","port","peerAddress","peerPort"}
-    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath","selectSourceSnapshotPath","selectedBundlePath","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
+    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath","selectSourceSnapshotPath","selectedBundlePath","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers","entrySide"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
         raise ValueError("v2 delivery config")
     net=ipaddress.IPv4Network(cfg["network"],strict=True)
     for k in ("address","peerAddress"): link.peer.private_endpoint(cfg[k],net)
@@ -63,6 +63,8 @@ def config(path):
         raise ValueError("v2 offer cycling requires durable cache")
     if cfg.get("returnOffers") and "selectedBundlePath" not in cfg:
         raise ValueError("v2 return selection role")
+    if "entrySide" in cfg and (cfg["entrySide"] not in ("left","right") or "selectedBundlePath" not in cfg):
+        raise ValueError("v2 entry side selection role")
     return cfg,net
 
 def retire_completed_cache(path,expected,offer,proof,replacement=None):
@@ -147,7 +149,7 @@ def resolve_selected_bundle(master,cfg,key,pins,repo,confirmation,policy_guard,*
     except FileNotFoundError:
         source=next(iter(set(pins)-{wire.identity(keys.public_key(key))}))
         snapshot=source_fetch() if source_fetch is not None else frame.read_private(Path(cfg["selectSourceSnapshotPath"]),frame.REQUEST_LIMIT)
-        bundle=v2.select_offer(master,key,source,snapshot,secrets.token_hex(32),repo,confirmation=confirmation,allow_returns=bool(cfg.get("returnOffers")))
+        bundle=v2.select_offer(master,key,source,snapshot,secrets.token_hex(32),repo,confirmation=confirmation,allow_returns=bool(cfg.get("returnOffers")),entry_side=cfg.get("entrySide"))
         if bundle is None: raise ValueError("v2 no eligible candidate")
         if not policy_guard(): raise ValueError("v2 sharing paused")
         raw=tx.canonical(bundle)

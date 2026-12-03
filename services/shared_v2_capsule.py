@@ -65,7 +65,7 @@ def scope(owner,world_id,path_digest):
         raise ValueError("v2 world identity")
     return hash_value({"owner":owner,"world":world_id,"pathDigest":path_digest})
 
-def offer(snapshot,repo,key,world_scope,source,subject,id,now=None,*,return_of=None,target_activation=None):
+def offer(snapshot,repo,key,world_scope,source,subject,id,now=None,*,return_of=None,target_activation=None,entry_side=None):
     owner=wire.identity(keys.public_key(key))
     if not all(wire.hex64(v) for v in (source,id,world_scope)) or source==owner or not isinstance(subject,str) or not UUID.fullmatch(subject):
         raise ValueError("v2 offer identity")
@@ -82,6 +82,9 @@ def offer(snapshot,repo,key,world_scope,source,subject,id,now=None,*,return_of=N
         "issuedAt":stamp,"expiresAt":stamp+OFFER_SECONDS,"descriptor":desc}
     if return_of is not None: body["returnOf"]=return_of
     if target_activation is not None: body["targetActivation"]=validate_activation(target_activation)
+    if entry_side is not None:
+        if entry_side not in ("left","right") or target_activation is None: raise ValueError("v2 entry side or activation")
+        body["entrySide"]=entry_side
     return signed("offer",body,key)
 
 def validate_activation(value):
@@ -94,7 +97,7 @@ def validate_activation(value):
 def read_offer(envelope,pins):
     body=envelope["body"]
     fields={"version","id","source","target","targetScope","subject","head","headDigest","headSavedAt","issuedAt","expiresAt","descriptor"}
-    if not fields<=set(body) or set(body)-fields-{"returnOf","targetActivation"} or type(body["version"]) is not int or body["version"]!=2 or not all(wire.hex64(body[k]) for k in ("id","source","target","targetScope","headDigest")) or body["source"]==body["target"] or not isinstance(body["subject"],str) or not UUID.fullmatch(body["subject"]) or type(body["head"]) is not int or not 1<=body["head"]<=tx.MAX_REV:
+    if not fields<=set(body) or set(body)-fields-{"returnOf","targetActivation","entrySide"} or type(body["version"]) is not int or body["version"]!=2 or not all(wire.hex64(body[k]) for k in ("id","source","target","targetScope","headDigest")) or body["source"]==body["target"] or not isinstance(body["subject"],str) or not UUID.fullmatch(body["subject"]) or type(body["head"]) is not int or not 1<=body["head"]<=tx.MAX_REV:
         raise ValueError("v2 offer fields")
     if any(type(body[k]) not in (int,float) or not math.isfinite(body[k]) or body[k]<0 for k in ("headSavedAt","issuedAt","expiresAt")) or body["expiresAt"]!=body["issuedAt"]+OFFER_SECONDS or not 0<=body["issuedAt"]-body["headSavedAt"]<=120:
         raise ValueError("v2 offer clock binding")
@@ -102,6 +105,7 @@ def read_offer(envelope,pins):
         if body["returnOf"] is None: raise ValueError("v2 return generation")
         generation(body)
     if "targetActivation" in body: validate_activation(body["targetActivation"])
+    if "entrySide" in body and (body["entrySide"] not in ("left","right") or "targetActivation" not in body): raise ValueError("v2 entry side or activation")
     from .shared_session import descriptor
     if descriptor(body["descriptor"])!=body["descriptor"]: raise ValueError("v2 offer descriptor")
     return verify("offer",envelope,body["target"],pins)
@@ -142,6 +146,23 @@ def verify_admission(proof,offered,pins,nonce=None):
         raise ValueError("v2 stale target activation")
     return body
 
+def entry_position(c,side):
+    """Map a committed facing-edge resident to the opposite region's entry.
+
+    This is an explicit horizontal logical seam for a configured pair,
+    not proof of physical display adjacency. Do not clamp bad habitat
+    positions or extrapolate a crossing from an interior snapshot.
+    """
+    if side not in ("left","right"): raise ValueError("v2 entry side")
+    pos=c["pos"]["$vec2"]
+    lo,hi=c["spec"]["min_y"],c["spec"]["max_y"]
+    if not isinstance(pos,list) or len(pos)!=2 or any(type(x) not in (int,float) or not math.isfinite(x) for x in (*pos,lo,hi)):
+        raise ValueError("v2 entry position")
+    x,y=pos
+    if not 0<=lo<=y<=hi<=720 or not 0<=x<=1280 or (side=="left" and x<1165) or (side=="right" and x>115):
+        raise ValueError("v2 source outside facing edge or habitat")
+    return {"$vec2":[24.0 if side=="left" else 1256.0,float(y)]}
+
 def debit(source,target,offered,key,pins,world_scope,repo,now=None,*,returning=False):
     """Return detached candidate and signed capsule; caller MUST commit
     both atomically before releasing the capsule to another owner."""
@@ -160,6 +181,7 @@ def debit(source,target,offered,key,pins,world_scope,repo,now=None,*,returning=F
     if not p["candidate"]: raise ValueError("v2 source eligibility: "+",".join(p["reasons"]))
     data=source["data"];uid=o["subject"]
     c=next(c for c in data["world"]["creatures"] if c["uuid"]==uid)
+    if "entrySide" in o: entry_position(c,o["entrySide"])
     moved=p["manifest"]["moved"]
     body={"version":2,"offer":offered,"sourceScope":world_scope,
           "sourceHead":sid,"sourceDigest":plan.hash_snapshot(data),
@@ -188,6 +210,7 @@ def read_capsule(capsule,pins):
     if moved!=body["mass"] or moved["body"]>10000: raise ValueError("v2 escrow mass")
     if c.get("protected") or c.get("favorite") or c.get("companion_name") or c.get("stage")!="adult" or c.get("brooding") or c.get("partner_uuid") or c.get("health",0)<75 or c.get("energy",0)<50 or c.get("satiety",0)<60:
         raise ValueError("v2 escrow dependent resident")
+    if "entrySide" in o: entry_position(c,o["entrySide"])
     return body,o
 
 def refusal_body(capsule):
@@ -235,7 +258,8 @@ def credit(snapshot,capsule,key,pins,world_scope,repo,now=None,*,returning=False
         if c.get(k,0)>0: c[k]=max(0,float(c[k])-old)+new
     for k in ("last_expression","last_action"):
         if k in c: c[k]=float(c[k])-clocks["world"]+w["elapsed"]
-    c.update(id=int(w["next_id"]),pos={"$vec2":[640.0,(float(c["spec"]["min_y"])+float(c["spec"]["max_y"]))/2]},vel={"$vec2":[0.0,0.0]},action="cruise",offscreen_dt=0.0)
+    position=entry_position(c,o["entrySide"]) if not refund and "entrySide" in o else {"$vec2":[640.0,(float(c["spec"]["min_y"])+float(c["spec"]["max_y"]))/2]}
+    c.update(id=int(w["next_id"]),pos=position,vel={"$vec2":[0.0,0.0]},action="cruise",offscreen_dt=0.0)
     w["next_id"]=c["id"]+1
     w["creatures"].append(c)
     row=deepcopy(body["lineage"]);row.pop("migration_to",None);row.pop("age_at_removal",None)
