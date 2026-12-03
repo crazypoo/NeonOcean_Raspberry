@@ -489,6 +489,16 @@ func _spawn_individual(spec: Dictionary, pos: Vector2, dir: float, parents: Arra
 func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[],genome:Dictionary={},generation:int=0,immigrant:bool=false,birth_label:String="",reservation:Dictionary={}) -> Dictionary:
 	if lifecycle_fault or (immigrant and not parents.is_empty()):
 		return {}
+	var shared_child: String=""
+	if reservation.has("sharedGestation"):
+		if OS.get_environment("NEONOCEAN_SHARED_GESTATION_DIR").is_empty() or OS.get_environment("NEONOCEAN_SHARED_GESTATION_BIRTH")!="1" or life.mode!="natural" or not ecology.balance.native_lifecycle_available(self,"birth_graph_commit") or float(reservation.get("remaining_biological",-1))!=0.0:
+			return {}
+		shared_child=str(reservation.sharedGestation.get("childUUID",""))
+		if shared_child.is_empty() or life._lineage.has(shared_child) or not Life.Genetics.valid_parent_sources(reservation,life._lineage):
+			return {}
+		for resident in creatures:
+			if resident.uuid==shared_child or resident.uuid==reservation.sharedGestation.father:
+				return {}
 	# Reject invalid new natural offspring before any RNG, material, ID
 	# or graph commit. Legacy imported genomes are not rewritten here.
 	if life.mode=="natural" and not parents.is_empty():
@@ -540,6 +550,8 @@ func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[]
 			# Prepare the newborn without publishing lineage or consuming its ID.
 			var old_life_rng:int=life.rng.state
 			life.register(c,parents,genome,generation,false)
+			if not shared_child.is_empty():
+				c.uuid=shared_child
 			c.structural_mass=Ecology.Balance.structural_mass(c)
 			c.body_growth_target=0.35
 			if not birth_label.is_empty():

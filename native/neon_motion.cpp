@@ -30,6 +30,7 @@
 #include <godot_cpp/variant/packed_vector3_array.hpp>
 #include <godot_cpp/variant/vector4.hpp>
 #include <limits>
+#include <cstdlib>
 using namespace godot;
 class NeonMotionKernel : public RefCounted {
     GDCLASS(NeonMotionKernel,RefCounted)
@@ -572,7 +573,16 @@ public:
             bool found=false;
             for(int i=0;i<broods.size();++i)if(UtilityFunctions::is_same(broods[i],reservation)){reservation=owned[i];found=true;break;}
             Variant raw=reservation.get("count",Variant());
-            if(!found||reservation.has("sharedGestation")||(raw.get_type()!=Variant::INT&&raw.get_type()!=Variant::FLOAT))return PackedFloat64Array();
+            if(!found||(raw.get_type()!=Variant::INT&&raw.get_type()!=Variant::FLOAT))return PackedFloat64Array();
+            if(reservation.has("sharedGestation")){
+                // Only the detached delivery worker may consume a mature shared reservation.
+                const char *scope=std::getenv("NEONOCEAN_SHARED_GESTATION_DIR");
+                const char *delivery=std::getenv("NEONOCEAN_SHARED_GESTATION_BIRTH");
+                double remaining=0;
+                if(!scope||!*scope||!delivery||std::string(delivery)!="1"||!hereditary_sources(reservation,lineage)||!hereditary_integer(reservation.get("remaining_biological",Variant()),0,0,remaining))return PackedFloat64Array();
+                Dictionary shared=reservation["sharedGestation"];
+                if(shared.get("childUUID",Variant())!=child||parents.size()!=2||ids.size()!=1||ids[0]!=String(parents[0])||!identities.members.count(native_id(String(parents[0])))||identities.members.count(native_id(String(parents[1])))||!std::isfinite(mass)||mass<=0)return PackedFloat64Array();
+            }
             const double amount=raw;
             // JSON restores integral generation fields as FLOAT while
             // a newly registered child's generation is INT. Compare

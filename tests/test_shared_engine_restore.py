@@ -92,6 +92,28 @@ class SharedEngineRestoreTests(unittest.TestCase):
             self.assertEqual(held[0]["remaining_biological"],duration)
             self.assertTrue(next(c for c in after["world"]["creatures"] if c["uuid"]==mother["uuid"])["brooding"])
             self.assertAlmostEqual(data["balance"]["sixPoolGate"]["current"],after["balance"]["sixPoolGate"]["current"],places=6)
+            # The detached fixture represents an already mature conception.
+            # The delivery worker itself never shortens a biological countdown.
+            env["NEONOCEAN_SHARED_GESTATION_BIRTH"]="1"
+            row["remaining_biological"]=0
+            row["due"]=data["life"]["clock"]
+            (root/"input.json").write_text(json.dumps({"data":data,"brood":row,"deliver":True},allow_nan=False))
+            run("res://core/shared_gestation_materialize.gd")
+            delivered=json.loads((root/"result.json").read_text());require_inventory(delivered)
+            self.assertEqual({c["uuid"] for c in delivered["world"]["creatures"]},
+                             {c["uuid"] for c in data["world"]["creatures"]}|{child})
+            calf=next(c for c in delivered["world"]["creatures"] if c["uuid"]==child)
+            self.assertEqual(calf["parents"],row["parents"])
+            self.assertEqual(calf["stage"],"juvenile")
+            self.assertNotIn(father,delivered["life"]["lineage"])
+            self.assertIn(child,delivered["life"]["lineage"][mother["uuid"]]["children"])
+            self.assertFalse(any(b.get("sharedGestation") for b in delivered["life"]["broods"]))
+            self.assertEqual(delivered["life"]["births"],data["life"]["births"]+1)
+            actual_mother=next(c for c in delivered["world"]["creatures"] if c["uuid"]==mother["uuid"])
+            self.assertFalse(actual_mother["brooding"])
+            funding=mother["structural_mass"]+mother["digest_mass"]-actual_mother["structural_mass"]-actual_mother["digest_mass"]
+            self.assertAlmostEqual(funding,calf["structural_mass"],places=6)
+            self.assertAlmostEqual(data["balance"]["sixPoolGate"]["current"],delivered["balance"]["sixPoolGate"]["current"],places=6)
 
     def test_actual_engine_migration_restore(self):
         with tempfile.TemporaryDirectory() as tmp:

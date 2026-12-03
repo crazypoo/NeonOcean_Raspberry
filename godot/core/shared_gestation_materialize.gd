@@ -38,6 +38,25 @@ func materialize(input:Dictionary) -> Dictionary:
 	if recaptured.is_empty() or not recaptured.balance.sixPoolGate.passed:
 		push_error("shared gestation recaptured ledger")
 		return {}
+	if input.get("deliver",false)==true:
+		# The production materializer never sets deliver. This detached path
+		# only accepts a mature reservation; it cannot shorten gestation.
+		var held:Dictionary={}
+		for brood in restored.life._broods:
+			if brood.get("sharedGestation",{}).get("childUUID")==row.sharedGestation.childUUID:
+				held=brood
+				break
+		if held.is_empty() or float(held.remaining_biological)!=0.0:
+			push_error("shared gestation delivery not mature")
+			return {}
+		var child:Dictionary=restored.life.deliver_shared_gestation(restored,held)
+		if child.is_empty() or child.uuid!=row.sharedGestation.childUUID or not restored.life.deliver_shared_gestation(restored,held).is_empty() or not native_ready(restored):
+			push_error("shared gestation delivery or duplicate protection")
+			return {}
+		recaptured=Snapshot.capture(restored,scenes)
+		if recaptured.is_empty() or not recaptured.balance.sixPoolGate.passed:
+			push_error("shared gestation delivered ledger")
+			return {}
 	return recaptured
 
 func _initialize() -> void:

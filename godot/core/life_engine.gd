@@ -1723,3 +1723,30 @@ func stage_shared_gestation(sim,brood:Dictionary) -> bool:
 		return false
 	mother.brooding=true
 	return true
+
+
+# Detached worker only: a mature, owned reservation funds the single calf
+# through the same atomic native material / identity / graph commit as local
+# birth. Remote paternal identity contributes genetics, not local mass.
+func deliver_shared_gestation(sim,brood:Dictionary) -> Dictionary:
+	if OS.get_environment("NEONOCEAN_SHARED_GESTATION_DIR").is_empty() or OS.get_environment("NEONOCEAN_SHARED_GESTATION_BIRTH")!="1" or mode!="natural" or not owns_reservation(brood) or not brood.has("sharedGestation") or float(brood.get("remaining_biological",-1))!=0.0 or not Genetics.valid_parent_sources(brood,_lineage):
+		return {}
+	var mother:Dictionary={}
+	for resident in sim.creatures:
+		if resident.uuid==brood.carrier:
+			mother=resident
+		if resident.uuid==brood.sharedGestation.father or resident.uuid==brood.sharedGestation.childUUID:
+			return {}
+	if mother.is_empty() or not mother.brooding or float(mother.health)<=0.0 or not breeding_habitat(mother,sim.ecology):
+		return {}
+	var opening_rng:int=rng.state
+	var genes:=inherit(brood.genome_a,brood.genome_b,brood.spec)
+	var child:Dictionary=sim.spawn_child(brood.spec,mother.pos,brood.parents,genes,int(brood.generation),"Hello!",brood)
+	if child.is_empty():
+		rng.state=opening_rng
+		return {}
+	# Native commit consumed the exact single slot. Remove its zero-count
+	# projection before capture. Other reservations retain their identity.
+	Graph.remove(graph_kernel,"broods",_broods,brood)
+	release_brood_carriers(sim,brood,mother)
+	return child
