@@ -149,7 +149,12 @@ def read_debit(proof,pins):
 def credit(snapshot,repo,key,pins,debited,scope,*,activation,now=None):
     stamp=time.time() if now is None else now
     _,b=read_debit(debited,pins)
-    if owner(key)!=b["target"] or scope!=b["targetScope"] or activation!=b["targetActivation"]:
+    activation=cap.validate_activation(activation)
+    old=b["targetActivation"]
+    # A committed in-transit debit survives pause/resume and a later
+    # activation of the same world. It never authorizes a different world.
+    if (owner(key)!=b["target"] or scope!=b["targetScope"] or activation["worldId"]!=old["worldId"]
+            or activation["worldEpoch"]<old["worldEpoch"] or activation["controlRevision"]<old["controlRevision"]):
         raise ValueError("resource v2 credit admission")
     current(snapshot,repo,b,stamp)
     after=candidate(snapshot["data"],b,"credit")
@@ -167,4 +172,26 @@ def read_credit(debited,receipt,pins):
             or p["debitDigest"]!=cap.hash_value(debited)):
         raise ValueError("resource v2 credit binding")
     check_transition(p["transition"])
+    return p
+
+
+def admission(offered,key,pins,activation,nonce,*,now=None):
+    """Target-local response to a fresh authenticated admission challenge."""
+    b=read_offer(offered,pins)
+    stamp=time.time() if now is None else now
+    if (owner(key)!=b["target"] or activation!=b["targetActivation"] or not wire.hex64(nonce)
+            or not b["issuedAt"]-cap.CLOCK_SKEW<=stamp<b["expiresAt"]):
+        raise ValueError("resource v2 admission unavailable")
+    return cap.signed(DOMAIN+"admission",{"version":2,"id":b["id"],"offerDigest":cap.hash_value(offered),
+        "nonce":nonce,"activation":activation},key)
+
+
+def verify_admission(proof,offered,pins,nonce=None):
+    b=read_offer(offered,pins)
+    p=cap.verify(DOMAIN+"admission",proof,b["target"],pins)
+    if (not isinstance(p,dict) or set(p)!={"version","id","offerDigest","nonce","activation"}
+            or type(p["version"]) is not int or p["version"]!=2 or p["id"]!=b["id"]
+            or p["offerDigest"]!=cap.hash_value(offered) or p["activation"]!=b["targetActivation"]
+            or not wire.hex64(p["nonce"]) or (nonce is not None and p["nonce"]!=nonce)):
+        raise ValueError("resource v2 admission proof binding")
     return p
