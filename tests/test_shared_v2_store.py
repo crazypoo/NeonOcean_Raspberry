@@ -1185,3 +1185,47 @@ class SharedV2StoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"source descriptor"):
             v2.export(self.src,self.ak,self.pins,offered,before[1],REPO,confirmation=self.confirm,now=1001)
         self.assertEqual([self.read(self.src),self.read(self.dst)],before)
+
+    def test_72_hour_logical_clock_escrow_soak_preserves_single_resident_and_mass(self):
+        """Accelerated storage/protocol soak, not 72h of native ecology ticks."""
+        from services.shared_v2_audit import inspect
+        offer=self.offer();capsule=self.export(offer)
+        arrival=self.arrival(capsule)
+        owner=1
+        worlds=(self.src,self.dst);keys_by_world=(self.ak,self.bk);ids=(self.a,self.b)
+        capsules=[(owner,capsule,arrival)]
+        expected={"digest":2,"gut":3,"body":12.5}
+        for hour in range(6,73,6):
+            stamp=1004+hour*3600
+            for world in worlds:
+                def advance(d):
+                    d["world"]["elapsed"]+=21600
+                    d["life"]["clock"]+=21600
+                    d["ecology"]["clock"]+=21600
+                self.save(world,advance,stamp)
+                Worlds(world).renew_activation()
+            # Replay all historical arrivals after ordinary snapshot retention
+            # advances. An old receipt must never recreate the subject.
+            for dest,old_capsule,old_receipt in capsules:
+                self.assertEqual(v2.import_resident(worlds[dest],keys_by_world[dest],self.pins,
+                    old_capsule,REPO,confirmation=self.confirm,now=stamp+1),old_receipt)
+            if hour%24==0:
+                dest=1-owner
+                opening=self.read(worlds[dest])
+                offered=v2.return_offer(worlds[dest],keys_by_world[dest],ids[owner],UID,format(hour,"064x"),
+                    REPO,confirmation=self.confirm,now=stamp+1)
+                capsule=v2.export(worlds[owner],keys_by_world[owner],self.pins,offered,opening,REPO,
+                    confirmation=self.confirm,now=stamp+1)
+                self.assertTrue(all(not self.read(w)["data"]["world"]["creatures"] for w in worlds))
+                self.assertEqual(capsule["body"]["mass"],expected)
+                receipt=v2.import_resident(worlds[dest],keys_by_world[dest],self.pins,capsule,REPO,
+                    confirmation=self.confirm,now=stamp+2)
+                capsules.append((dest,capsule,receipt));owner=dest
+            snapshots=[self.read(w)["data"] for w in worlds]
+            self.assertEqual([c["uuid"] for d in snapshots for c in d["world"]["creatures"]],[UID])
+            self.assertEqual({k:sum(plan.totals(d)[k] for d in snapshots) for k in expected},expected)
+            for i,world in enumerate(worlds):
+                audit=inspect(world,self.pins)
+                self.assertEqual(audit["subjects"][0]["localStatus"],"live" if i==owner else "departed")
+        self.assertEqual(len(capsules),4)
+        self.assertEqual(cap.generation(capsules[-1][1]["body"]["offer"]["body"]),3)
