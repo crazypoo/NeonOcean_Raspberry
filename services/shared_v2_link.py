@@ -90,7 +90,25 @@ class Endpoint:
     def handle(self,sock):
         self.require_policy()
         self.authenticate(sock)
-        if tls.receive(sock,2048)!=self.request(): raise ValueError("v2 delivery request binding")
+        request=tls.receive(sock,2048)
+        if isinstance(request,dict) and request.get("kind")=="escrow_admission_v2":
+            from .shared_contract import hex64
+            nonce=request.get("nonce")
+            if (self.role!="target" or not hex64(nonce)
+                    or request!={**self.request(),"kind":"escrow_admission_v2","nonce":nonce}
+                    or self.state()["phase"]!="waiting"):
+                raise ValueError("v2 admission request binding")
+            activation=v2.target_activation(self.master,self.scope)
+            if "targetActivation" in self.offer and activation!=self.offer["targetActivation"]:
+                raise ValueError("v2 stale target activation")
+            proof=cap.signed("admission",{"version":2,"id":self.id,"offerDigest":cap.hash_value(self.offered),
+                    "nonce":nonce,"activation":activation},self.key)
+            self.require_policy()
+            if v2.target_activation(self.master,self.scope)!=activation:
+                raise ValueError("v2 admission changed")
+            tls.send(sock,proof,4096)
+            return
+        if request!=self.request(): raise ValueError("v2 delivery request binding")
         state=self.state()
         # Source serves only its committed escrow; target serves only its
         # committed receipt. Neither side exposes a world snapshot.
@@ -98,6 +116,27 @@ class Endpoint:
         self.require_policy()
         if Worlds(self.master).context()!=self.scope: raise ValueError("v2 delivery world activation changed")
         tls.send(sock,{**self.request(),"kind":"escrow_result_v2","payload":payload},LIMIT)
+
+    def probe_admission(self,address,port):
+        """Fresh authenticated target authority; not a delivery or debit."""
+        import secrets
+        import time
+        if self.role!="source" or self.state()["phase"]!="waiting" or time.time()>=self.offer["expiresAt"]:
+            raise ValueError("v2 admission source unavailable")
+        self.require_policy()
+        address=peer.private_endpoint(address,self.network)
+        if type(port) is not int or not 1<=port<=65535: raise ValueError("v2 delivery port")
+        nonce=secrets.token_hex(32)
+        with socket.create_connection((address,port),timeout=3) as raw:
+            with self.client_ctx.wrap_socket(raw,server_hostname=None) as sock:
+                self.authenticate(sock)
+                self.require_policy()
+                tls.send(sock,{**self.request(),"kind":"escrow_admission_v2","nonce":nonce},2048)
+                proof=tls.receive(sock,4096)
+        self.require_policy()
+        if Worlds(self.master).context()!=self.scope: raise ValueError("v2 delivery world activation changed")
+        cap.verify_admission(proof,self.offered,self.pins,nonce)
+        return proof
 
     def pull(self,address,port):
         self.require_policy()
