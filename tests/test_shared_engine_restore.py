@@ -124,9 +124,32 @@ class SharedEngineRestoreTests(unittest.TestCase):
                     require_inventory(current_source["data"])
                     self.assertEqual(Worlds(paths[1]).snapshot("legacy"),snapshots[1])
                     self.assertTrue(source.tick("127.0.0.1",listeners[1].port)["deliveryPending"])
-                    imported=target.tick("127.0.0.1",listeners[0].port)
+                    # Import commits the verified source proof and terminal
+                    # snapshot before independent permit publication. Simulate
+                    # interruption at this exact barrier and then lose source.
+                    from services import shared_independent_release as release
+                    real_publish=release.settlement.put_once
+                    def interrupted(directory,name,value):
+                        if name=="release.json": raise OSError("interrupted target permit publication")
+                        return real_publish(directory,name,value)
+                    with patch.object(release.settlement,"put_once",side_effect=interrupted):
+                        with self.assertRaises(OSError):
+                            target.tick("127.0.0.1",listeners[0].port)
+                    terminal_target=Worlds(paths[1]).snapshot("legacy")
+                    self.assertEqual(target.state()["phase"],"imported")
+                    self.assertFalse(target.state()["released"])
+                    listeners[0].close();threads[0].join(7)
+                    restarted=link.Endpoint(paths[1],root/"identity-b",tls.Trust([ac.read_text()]),value,net,confirm=apply.CONFIRM)
+                    imported=restarted.tick()
                     self.assertEqual(imported["phase"],"imported")
                     self.assertTrue(imported["released"])
+                    self.assertEqual(Worlds(paths[1]).snapshot("legacy"),terminal_target)
+                    godot("resume_target")
+                    current_target=Worlds(paths[1]).snapshot("legacy")
+                    self.assertGreater(current_target["snapshotId"],terminal_target["snapshotId"])
+                    self.assertEqual(identities(current_target["data"]),ids[1]|{uid})
+                    require_inventory(current_target["data"])
+                    target=restarted
                     retry=link.Listener(target,"127.0.0.1",0)
                     listeners.append(retry)
                     thread=threading.Thread(target=retry.serve,daemon=True)
@@ -135,7 +158,8 @@ class SharedEngineRestoreTests(unittest.TestCase):
                     self.assertTrue(acknowledged["released"])
                     self.assertFalse(acknowledged["deliveryPending"])
                     self.assertEqual(worlds.snapshot("legacy"),current_source)
-                    self.assertEqual(target.tick("127.0.0.1",listeners[0].port),imported)
+                    self.assertEqual(target.tick(),imported)
+                    self.assertEqual(Worlds(paths[1]).snapshot("legacy"),current_target)
                 finally:
                     for listener in listeners: listener.close()
                     for thread in threads: thread.join(7)
@@ -145,7 +169,7 @@ class SharedEngineRestoreTests(unittest.TestCase):
                 finally: store.close()
                 # Verify exact transfer conservation at terminal snapshots,
                 # before independent ticks introduce normal ecological flux.
-                if i==0: after=terminal_source["data"]
+                after=(terminal_source if i==0 else terminal_target)["data"]
                 (root/f"after-{i}.json").write_text(json.dumps(after,allow_nan=False))
             godot("restore")
             restored=[json.loads((root/f"restored-{i}.json").read_text()) for i in range(2)]
