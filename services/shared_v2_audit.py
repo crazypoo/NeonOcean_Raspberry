@@ -51,7 +51,8 @@ def inspect(master,peer_pins):
         rows=[];health=[];resource_rows=[]
         for id,kind,uid,digest,*generation in log:
             if kind in resource.KINDS:
-                raw=store.db.execute("SELECT payload FROM "+v2.TABLE+" WHERE id=?",(id,)).fetchone()[0]
+                from . import shared_resource_archive as archive
+                raw=archive.lookup(store.db,v2.TABLE,id)[0]
                 event=json.loads(raw)
                 body,_,historical=resource.verify(event)
                 if any(pins.get(peer)!=pub for peer,pub in historical.items()):
