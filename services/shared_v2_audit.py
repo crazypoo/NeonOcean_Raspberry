@@ -17,6 +17,7 @@ def inspect(master,peer_pins):
     worlds=Worlds(master);scope=worlds.context()
     if worlds.transitioning(): raise ValueError("v2 audit world transitioning")
     root=worlds.world_root(scope["worldId"])
+    if not v2.present(root): raise ValueError("v2 audit requires enrollment")
     store=WorldStore(root,readonly=True)
     try:
         store.db.execute("BEGIN")
