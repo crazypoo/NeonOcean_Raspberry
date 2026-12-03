@@ -339,7 +339,7 @@ func mutate_population(raw:Dictionary) -> Dictionary:
 # The private owner mailbox is not a BLE/phone/peer command endpoint.
 func shared_v2_frame() -> bool:
 	shared_v2_error="disabled_or_not_ready"
-	if not enabled or failed or not strict_head or not sim.world_ready or OS.get_environment("NEONOCEAN_SHARED_V2_FRAME")!="1" or OS.get_environment("NEONOCEAN_MANAGED_RELEASE")=="1" or OS.has_environment("NEONOCEAN_RELEASE_ROOT"):
+	if not enabled or failed or not strict_head or not sim.world_ready or OS.get_environment("NEONOCEAN_SHARED_V2_FRAME")!="1" or ((OS.get_environment("NEONOCEAN_MANAGED_RELEASE")=="1" or OS.has_environment("NEONOCEAN_RELEASE_ROOT")) and OS.get_environment("NEONOCEAN_SHARED_STABLE_RUNTIME")!="1"):
 		return false
 	var runtime:=OS.get_environment("NEONOCEAN_RUNTIME_DIR")
 	var config:=OS.get_environment("NEONOCEAN_SHARED_V2_FRAME_CONFIG")
