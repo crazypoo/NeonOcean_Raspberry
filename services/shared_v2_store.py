@@ -56,7 +56,7 @@ def events(db,*,verify_resources=True):
     rows=db.execute("SELECT id,kind,subject,payload,digest FROM "+TABLE+" ORDER BY id LIMIT ?",(MAX_EVENTS+MAX_RESOURCE_EVENTS+1,))
     resident_count=resource_count=0
     from . import shared_resource_journal as resource
-    records={};summary=[];resources=[]
+    records={};summary=[];resources={};resource_auth=None
     for id,kind,uid,raw,digest in rows:
         if kind not in ("export","import","refusal","refund",*resource.KINDS) or not wire.hex64(id) or len(raw)>cap.LIMIT*2 or sha(raw)!=digest:
             raise ValueError("v2 journal integrity")
@@ -68,7 +68,8 @@ def events(db,*,verify_resources=True):
                 value=json.loads(raw)
                 if tx.canonical(value)!=raw or (value["id"],value["kind"],value["subject"])!=(id,kind,uid):
                     raise ValueError("v2 resource journal record")
-                resources.append(value)
+                if resource_auth is None: resource_auth=resource.enrollment(db)
+                resource.add_history(resources,value,resource_auth)
             summary.append([id,kind,uid,digest])
             continue
         resident_count+=1
@@ -86,7 +87,7 @@ def events(db,*,verify_resources=True):
     for row in summary:
         if row[1] not in resource.KINDS:
             subjects.setdefault(row[2],[]).append(row)
-    if resources: resource.verify_history(resources,resource.enrollment(db))
+    if resources: resource.verify_groups(resources)
     for group in subjects.values():
         chain=sorted(group,key=lambda row:row[4] if len(row)==5 else 0)
         if [r[4] if len(r)==5 else 0 for r in chain]!=list(range(len(chain))):
