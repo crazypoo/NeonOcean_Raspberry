@@ -40,7 +40,8 @@ def exchange(sock,local,limit,initiator):
     return other
 
 class Server:
-    def __init__(self,root,trust,address,network,descriptor,port=0,ordered=False,projection_enabled=False):
+    def __init__(self,root,trust,address,network,descriptor,port=0,ordered=False,projection_enabled=False,policy_guard=None):
+        self.policy_guard=policy_guard
         self.network=network;self.descriptor=session.descriptor(descriptor);self.ordered=ordered;self.projection_enabled=projection_enabled
         self.activation=secrets.token_hex(32);self.local_frame=None;self.local_deadline=0
         self.context,self.identity=tls.context(root,trust,True);self.trust=trust
@@ -51,6 +52,9 @@ class Server:
         self.listener.bind((private_endpoint(address,network),port));self.listener.listen(w.MAX_PEERS)
         self.listener.settimeout(.5);self.port=self.listener.getsockname()[1]
         self.accept_window=time.monotonic();self.accept_count=0
+    def require_policy(self):
+        if self.stop.is_set() or (self.policy_guard is not None and not self.policy_guard()):
+            raise ValueError("shared trust policy changed")
     def update_projection(self,sid,rows):
         frame=projection.validate({"owner":self.identity[1],"activation":self.activation,"revision":sid,
             "capacity":projection.RELEASE_RESIDENTS,"rows":rows},self.identity[1],projection.PER_PEER)
@@ -71,7 +75,9 @@ class Server:
             with self.lock:
                 self.sockets.discard(raw);self.sockets.add(secured)
             if self.stop.is_set(): return
+            self.require_policy()
             secured.do_handshake()
+            self.require_policy()
             # TLS has already verified certificate possession and the CA pin.
             # Drop reverse-direction and already-connected peers before
             # spending single-use application challenge/rate-limit capacity.
@@ -88,12 +94,16 @@ class Server:
             remote=exchange(secured,self.descriptor,limit,False)
             with self.lock:
                 if self.stop.is_set(): return
+                self.require_policy()
                 token=self.sessions.admit(proof,self.descriptor,remote)
+            self.require_policy()
             tls.send(secured,{"kind":"ready","session":token,"lease":lease,"ecologyWrites":False},limit)
             projection_enabled=w.PROJECTION_CAP in proof["agreed"]["capabilities"]
             last_heartbeat=None;last_sent=None
             while not self.stop.is_set():
+                self.require_policy()
                 msg=tls.receive(secured,limit,timeout=lease)
+                self.require_policy()
                 fields={"kind","session","sequence"}
                 if projection_enabled and msg.get("kind")=="heartbeat": fields.add("projection")
                 if set(msg)!=fields or msg["kind"] not in ("heartbeat","leave") or msg["session"]!=token: raise ValueError("shared message rejected")
@@ -108,6 +118,7 @@ class Server:
                         projection.accept(self.sessions.rows[peer],msg["projection"],peer,time.monotonic())
                         full=self.frame_for(proof["agreed"])
                         ack["projection"]=projection.encode(full,last_sent,proof["agreed"])
+                self.require_policy()
                 tls.send(secured,ack,limit)
                 if projection_enabled and msg["kind"]=="heartbeat": last_sent=full
                 if msg["kind"]=="leave": break
