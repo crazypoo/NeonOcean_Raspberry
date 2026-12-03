@@ -1,14 +1,15 @@
-"""Conservative stock-only automatic offer selection for a pinned pair.
+"""Conservative automatic stock and boundary offer selection for a pinned pair.
 
 The target requests a bounded amount only when below the pilot low-water
 mark and the donor has a surplus. The signed offer causes the engine to
 recheck the donor reserve at the exact debit head. No automatic trust.
 """
+import math
 import secrets
 import time
 from . import shared_resource_v2 as resource, shared_stock_plan as stock
 from . import shared_v2_store as v2, shared_runtime as runtime
-from . import shared_contract as wire
+from . import shared_contract as wire, shared_boundary_flux as flux, shared_detritus_plan as organic
 from .worlds import Worlds
 from .world_store import WorldStore
 
@@ -37,7 +38,69 @@ def choose(data,remote_stocks,id):
     return [{"id":id,"stock":kind,"amount":amount}]
 
 
-def select(master,key,pins,repo,inventory,*,source_index,now=None):
+def boundary_inventory(data,source_index):
+    """Export only bounded facing seam candidates; no resident snapshots."""
+    result={"sourceIndex":source_index,"organic":[],"mineral":[]}
+    fraction=resource.boundary_fraction(data,source_index)
+    if fraction<=0: return result
+    total=0.0
+    for index,item in enumerate(data["ecology"]["detritus"]):
+        try: row=organic.particle(item,index,source_index)
+        except ValueError: continue
+        if total+row["amount"]>resource.AUTO_ORGANIC_MASS: continue
+        result["organic"].append(row);total+=row["amount"]
+        if len(result["organic"])>=resource.AUTO_ORGANIC_COUNT: break
+    try: geometry,grid=flux.cells({"data":data})
+    except (ValueError,KeyError): return result
+    cell=flux.COLUMNS-1 if source_index==0 else 0
+    # Leave half of the one-step allowance for movement before debit.
+    rows=[{"id":ident,"minDepth":top,"maxDepth":bottom,"amount":values[cell]*fraction*.5}
+          for (ident,top,bottom),values in zip(geometry,grid)]
+    if math.fsum(r["amount"] for r in rows)/stock.SCALE>=resource.AUTO_MINERAL_MIN:
+        result["mineral"]=rows
+    return result
+
+
+def validate_boundary(value,source_index):
+    if (not isinstance(value,dict) or set(value)!={"sourceIndex","organic","mineral"}
+            or type(value["sourceIndex"]) is not int or value["sourceIndex"]!=source_index
+            or source_index not in (0,1)):
+        raise ValueError("resource boundary inventory")
+    for kind in ("organic","mineral"):
+        rows=value[kind]
+        if not isinstance(rows,list): raise ValueError("resource boundary inventory rows")
+        if not rows: continue
+        normalized,mass=resource.payload(kind,rows,source_index)
+        if normalized!=rows: raise ValueError("resource boundary inventory normalization")
+        if kind=="organic" and (len(rows)>resource.AUTO_ORGANIC_COUNT or mass>resource.AUTO_ORGANIC_MASS):
+            raise ValueError("resource boundary inventory organic budget")
+        if kind=="mineral" and (mass<resource.AUTO_MINERAL_MIN or math.fsum(r["amount"] for r in rows)>100*min(flux.MAX_FRACTION,4.5*resource.AUTO_MINERAL_STEP/flux.CELL_STEP)):
+            raise ValueError("resource boundary inventory mineral budget")
+    return value
+
+
+def candidates(data,inventory,id,source_index,*,boundary=False,rotation=0):
+    """Round-robin among admissible resource classes on one owner mailbox."""
+    options={"stock":choose(data,inventory["stocks"],id)}
+    if boundary and "boundary" in inventory:
+        view=validate_boundary(inventory["boundary"],source_index)
+        for kind in ("organic","mineral"): options[kind]=view[kind]
+    order=resource.KINDS
+    for kind in order[rotation%len(order):]+order[:rotation%len(order)]:
+        rows=options.get(kind)
+        if not rows: continue
+        body={"kind":kind,"rows":rows,"sourceIndex":source_index,
+              "mass":resource.payload(kind,rows,source_index)[1]}
+        body["autoStock" if kind=="stock" else "autoBoundary"]=True
+        try:
+            resource.check_auto_policy(data,body,"admission")
+            resource.candidate(data,body,"credit")
+        except (ValueError,KeyError): continue
+        return kind,rows
+    return None
+
+
+def select(master,key,pins,repo,inventory,*,source_index,now=None,boundary=False):
     stamp=time.time() if now is None else now
     worlds=Worlds(master);scope=worlds.context()
     activation=v2.target_activation(master,scope)
@@ -53,10 +116,14 @@ def select(master,key,pins,repo,inventory,*,source_index,now=None):
         count,pending=v2.resource_capacity(v2.events(store.db,verify_resources=False))
         if count+pending>=v2.MAX_RESOURCE_EVENTS: return None
         id=secrets.token_hex(32)
-        rows=choose(snapshot["data"],inventory["stocks"],id)
-        result=None if rows is None else resource.offer(snapshot,repo,key,pins,
-            source=inventory["source"],source_scope=inventory["sourceScope"],target_scope=auth["scope"],
-            activation=activation,id=id,kind="stock",rows=rows,source_index=source_index,now=stamp,auto_stock=True)
+        selected=candidates(snapshot["data"],inventory,id,source_index,boundary=boundary,rotation=count)
+        if selected is None: result=None
+        else:
+            kind,rows=selected
+            result=resource.offer(snapshot,repo,key,pins,
+                source=inventory["source"],source_scope=inventory["sourceScope"],target_scope=auth["scope"],
+                activation=activation,id=id,kind=kind,rows=rows,source_index=source_index,now=stamp,
+                auto_stock=kind=="stock",auto_boundary=kind!="stock")
     finally: store.close()
     if v2.target_activation(master,scope)!=activation:
         raise ValueError("resource auto target activation changed")
