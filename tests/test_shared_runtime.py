@@ -6,13 +6,28 @@ import unittest
 from pathlib import Path
 from services import shared_runtime as runtime, shared_topology as topology, shared_auto
 
+def calibration_fixture(body=0.0, digest=0.0, gut=0.0, mineral=0.0):
+    # Synthetic opening-only calibration receipt matching native field names
+    # and tolerances; not a claim of real Godot science acceptance.
+    material={"digestOpening":digest,"gutOpening":gut,"mineralOpening":mineral,
+              "digestIn":0,"gutIn":0,"mineralIn":0,"digestOut":0,"gutOut":0,"mineralOut":0,
+              "externalInput":0,"externalOutput":0,"totalOpening":digest+gut+mineral}
+    structural=dict.fromkeys(("founders","births","growth","immigration","shrinkage","deaths","removals","emigration","explicitDeathExport"),0)
+    structural["opening"]=body
+    total=body+digest+gut+mineral
+    gate=dict.fromkeys(("input","output","residual","poolMaxResidual","stockResidual","detritusResidual","fiveResidual","bodyResidual","transferMismatch","unclassifiedGrowth","unclassifiedShrinkage","unclassifiedDeath","explicitDeathExport"),0)
+    gate.update(mode="parallel_calibration",passed=True,opening=total,current=total,tolerance=.005,bodyTolerance=.002,poolTolerance=.002,
+                poolChecks={k:{"residual":0,"tolerance":t} for k,t in (("digest",.002),("gut",.002),("mineral",.002),("stock",.001),("detritus",.001),("five",.005))})
+    return {"materialLedger":material,"resourceLedger":{"stockAdded":0,"detritusAdded":0},"bodyShadow":structural,"bodyShadowCurrent":body,"sixPoolGate":gate}
+
+
 class SharedRuntimeTests(unittest.TestCase):
     def fixture(self):
         return {"snapshotId":5,"headSnapshotId":5,"savedAt":1000,"recovered":False,
                 "data":{"bootstrap":{"config":{"oceanId":"atlantic","biomeId":"atlantic_shelf"}},
                         "world":{"installed_specs":{}},
                         "life":{"mode":"pet","time_scale":10},
-                        "balance":{"materialLedger":{},"sixPoolGate":{"mode":"parallel_calibration"}},
+                        "balance":calibration_fixture(),
                         "lifeProfileVersion":1,"foodWebRevision":1}}
     def test_projection_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -136,3 +151,26 @@ class SharedRuntimeTests(unittest.TestCase):
                 manager.scan_tick("192.168.1.2",network,12)
                 self.assertIs(manager.server,server)
                 connect.assert_called_once_with(server,"192.168.1.2",[],12)
+
+
+    def test_committed_native_calibration_gate_never_promotes_shadow(self):
+        import copy
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);catalog=root/"godot"/"data";catalog.mkdir(parents=True)
+            for name in runtime.CATALOGS: (catalog/name).write_text("{}")
+            base=self.fixture()
+            self.assertEqual(runtime.project(base,root,1001)[1]["ledger"],"five-parallel-six-calibration")
+            for key,value in (("mode","six_authoritative"),("passed",False),("passed",1),("residual",.01),
+                              ("bodyResidual",.01),("unclassifiedDeath",.01),("tolerance",100),
+                              ("poolTolerance",100),("bodyTolerance",100),("poolMaxResidual",.01),
+                              ("input",float("inf")),("current",1)):
+                with self.subTest(key=key,value=value):
+                    bad=copy.deepcopy(base);bad["data"]["balance"]["sixPoolGate"][key]=value
+                    with self.assertRaises(ValueError): runtime.project(bad,root,1001)
+            for pool in ("digest","gut","mineral","stock","detritus","five"):
+                bad=copy.deepcopy(base);bad["data"]["balance"]["sixPoolGate"]["poolChecks"][pool]["residual"]=.01
+                with self.assertRaises(ValueError): runtime.project(bad,root,1001)
+            bad=copy.deepcopy(base);bad["data"]["balance"]["materialLedger"]["digestIn"]=1000000
+            with self.assertRaises(ValueError): runtime.project(bad,root,1001)
+            bad=copy.deepcopy(base);del bad["data"]["balance"]["sixPoolGate"]["passed"]
+            with self.assertRaises(ValueError): runtime.project(bad,root,1001)
