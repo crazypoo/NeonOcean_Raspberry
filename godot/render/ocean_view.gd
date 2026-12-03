@@ -337,7 +337,26 @@ func _process(delta: float) -> void:
 		scenes.poll(maintenance_debt)
 		if before!=scenes.visual:
 			scale_mode=int(scenes.visual.scale)
+		var shared_revision:int=persistence.shared_v2_revision
 		persistence.poll(maintenance_debt)
+		if persistence.failed:
+			push_error("Shared frame persistence uncertain; stopping without another save")
+			get_tree().quit(1)
+			return
+		if persistence.shared_v2_revision!=shared_revision:
+			# Publish the committed roster before dispatching another tick.
+			# Never render/interpolate the departed resident from an old frame.
+			if async_sim:
+				var old_render:Dictionary=render_world
+				render_world=pipeline.snapshot()
+				pipeline.recycle(old_render)
+			else:
+				render_world=sim
+			last_tick_positions.clear()
+			current_tick_positions.clear()
+			visual_positions.clear()
+			capture_positions(render_world.creatures)
+			queue_redraw()
 		maintenance_debt=0.0
 		if not sim.world_ready:
 			uninitialized_seconds+=accumulator
