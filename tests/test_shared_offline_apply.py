@@ -483,3 +483,59 @@ class SharedOfflineApplyTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"latest external head mismatch"):
                 store.save(data,expected_head=permit["head"])
         finally: store.close()
+        # Supervisor recovery owns engine.lock; the same recovery helper is
+        # exercised here under the stopped-world lock.
+        def resume(store,scope):
+            return release.recover_pending(store.root)
+        head=fence.with_stopped_active(self.source,resume)
+        self.assertGreater(head,permit["head"])
+        self.assertEqual(self.read(self.source)["snapshotId"],head)
+        self.assertEqual(fence.require_startable(self.source,independent_release=True),permit)
+        self.assertIsNone(fence.with_stopped_active(self.source,resume))
+
+
+
+    def test_pending_replay_rejects_corrupt_candidate_and_unrelated_older_backup(self):
+        from services import shared_independent_release as release
+        from unittest.mock import patch
+        prepared=self.stage()
+        out=self.run_apply(self.source,self.ak,prepared)
+        inc=self.run_apply(self.target,self.bk,out["receipt"])
+        permit=release.release(self.target,self.id,self.bk,self.pins,out["receipt"],confirm=self.confirm)
+        store=WorldStore(self.target)
+        try:
+            old=self.root/"old-after-release.sqlite3"
+            store.backup(old)
+            first=store.load()["data"]
+            first["world"]["elapsed"]+=1
+            head=store.save(first,expected_head=permit["head"])
+            latest=self.root/"previous-head.sqlite3"
+            store.backup(latest)
+            candidate=store.load()["data"]
+            candidate["world"]["elapsed"]+=2
+            real=release.advance_checkpoint
+            def interrupted(*args):
+                real(*args)
+                raise OSError("simulated crash after external publication")
+            with patch.object(release,"advance_checkpoint",side_effect=interrupted):
+                with self.assertRaises(OSError):
+                    store.save(candidate,now=1234,expected_head=head)
+            path=release.pending_path(self.target)
+            exact=path.read_bytes()
+            path.write_bytes(exact+b" ")
+            with self.assertRaisesRegex(ValueError,"pending digest mismatch"):
+                release.recover_pending(self.target)
+            path.write_bytes(exact)
+        finally: store.close()
+        with sqlite3.connect(old) as db1,sqlite3.connect(self.target/"world.sqlite3") as db2:
+            db1.backup(db2)
+        with self.assertRaisesRegex(ValueError,"pending transition mismatch"):
+            release.recover_pending(self.target)
+        with sqlite3.connect(latest) as db1,sqlite3.connect(self.target/"world.sqlite3") as db2:
+            db1.backup(db2)
+        recovered=fence.with_stopped_active(self.target,lambda store,scope:release.recover_pending(store.root))
+        final=self.read(self.target)
+        self.assertEqual(final["snapshotId"],recovered)
+        self.assertEqual(final["data"],candidate)
+        self.assertEqual(final["savedAt"],1234)
+        self.assertIsNone(fence.with_stopped_active(self.target,lambda store,scope:release.recover_pending(store.root)))
