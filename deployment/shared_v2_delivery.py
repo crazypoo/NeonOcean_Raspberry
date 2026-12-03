@@ -22,24 +22,28 @@ from services import shared_control
 def config(path):
     cfg=settlement.private_read(path)
     required={"version","network","address","port","peerAddress","peerPort"}
-    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"resourceOffer","resourceDiscoverPath","resourceAutoTargetPath","resourceSourceIndex","resourceCycle","resourceRefuseExpired","offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath","selectSourceSnapshotPath","selectedBundlePath","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers","entrySide","pursuitOnly"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
+    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"resourceOffer","resourceDiscoverPath","resourceAutoTargetPath","resourceSourceIndex","resourceCycle","resourceRefuseExpired","resourceBoundary","offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath","selectSourceSnapshotPath","selectedBundlePath","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers","entrySide","pursuitOnly"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
         raise ValueError("v2 delivery config")
     net=ipaddress.IPv4Network(cfg["network"],strict=True)
     for k in ("address","peerAddress"): link.peer.private_endpoint(cfg[k],net)
     for k in ("port","peerPort"):
         if type(cfg[k]) is not int or not 1<=cfg[k]<=65535: raise ValueError("v2 delivery port")
     if (cfg["address"],cfg["port"])==(cfg["peerAddress"],cfg["peerPort"]): raise ValueError("v2 self endpoint")
-    if set(cfg)&{"resourceOffer","resourceDiscoverPath","resourceAutoTargetPath","resourceSourceIndex","resourceCycle","resourceRefuseExpired"}:
+    if set(cfg)&{"resourceOffer","resourceDiscoverPath","resourceAutoTargetPath","resourceSourceIndex","resourceCycle","resourceRefuseExpired","resourceBoundary"}:
         extras=set(cfg)-required
         if "resourceRefuseExpired" in cfg and type(cfg["resourceRefuseExpired"]) is not bool:
             raise ValueError("resource refusal policy flag")
         if extras in ({"resourceOffer"},{"resourceOffer","resourceRefuseExpired"}) and isinstance(cfg["resourceOffer"],dict):
             return cfg,net
+        if (extras=={"resourceDiscoverPath","resourceCycle","resourceBoundary","resourceSourceIndex"} and cfg["resourceCycle"] is True
+                and cfg["resourceBoundary"] is True and type(cfg["resourceSourceIndex"]) is int and cfg["resourceSourceIndex"] in (0,1)
+                and isinstance(cfg["resourceDiscoverPath"],str) and Path(cfg["resourceDiscoverPath"]).is_absolute()):
+            return cfg,net
         if (extras in ({"resourceDiscoverPath"},{"resourceDiscoverPath","resourceCycle"})
                 and isinstance(cfg["resourceDiscoverPath"],str) and Path(cfg["resourceDiscoverPath"]).is_absolute()
                 and ("resourceCycle" not in cfg or type(cfg["resourceCycle"]) is bool)):
             return cfg,net
-        if (extras=={"resourceAutoTargetPath","resourceSourceIndex"} and isinstance(cfg["resourceAutoTargetPath"],str)
+        if (extras in ({"resourceAutoTargetPath","resourceSourceIndex"},{"resourceAutoTargetPath","resourceSourceIndex","resourceBoundary"}) and cfg.get("resourceBoundary",True) is True and isinstance(cfg["resourceAutoTargetPath"],str)
                 and Path(cfg["resourceAutoTargetPath"]).is_absolute() and type(cfg["resourceSourceIndex"]) is int
                 and cfg["resourceSourceIndex"] in (0,1)):
             return cfg,net
@@ -378,7 +382,7 @@ def resolve_auto_target(master,cfg,net,fc,key,pins,repo,policy_guard):
     try: return frame.read_private(path,shared_resource_link.LIMIT)
     except FileNotFoundError: pass
     inventory=shared_resource_link.fetch_inventory(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"])
-    offered=shared_resource_auto.select(master,key,pins,repo,inventory,source_index=cfg["resourceSourceIndex"])
+    offered=shared_resource_auto.select(master,key,pins,repo,inventory,source_index=cfg["resourceSourceIndex"],boundary=bool(cfg.get("resourceBoundary")))
     if offered is None: return None
     if not policy_guard(): raise ValueError("resource auto target policy changed")
     return cache_resource_offer(path,offered)
@@ -390,6 +394,7 @@ def bootstrap_resource_source(master,cfg,net,fc,repo,policy_guard):
     try: return frame.read_private(path,shared_resource_link.LIMIT)
     except FileNotFoundError: pass
     endpoint=shared_resource_link.InventoryEndpoint(master,fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,repo,policy_guard)
+    endpoint.boundary_source_index=cfg["resourceSourceIndex"] if cfg.get("resourceBoundary") else None
     server=link.Listener(endpoint,cfg["address"],cfg["port"],peer_address=cfg["peerAddress"])
     worker=threading.Thread(target=server.serve,daemon=True);worker.start()
     try:
@@ -421,7 +426,8 @@ def advance_resource_cycle(endpoint,cfg,net,fc,runtime):
         next_offer=shared_resource_link.discover(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"])
         b=resource.read_offer(next_offer,endpoint.pins)
         if b["id"]==endpoint.id: return False
-        if (not b.get("autoStock") or b["sourceScope"]!=endpoint.offer["sourceScope"]
+        if (not resource.is_automatic(b) or (b.get("autoBoundary") and (not cfg.get("resourceBoundary") or b["sourceIndex"]!=cfg["resourceSourceIndex"]))
+                or b["sourceScope"]!=endpoint.offer["sourceScope"]
                 or b["targetScope"]!=endpoint.offer["targetScope"]):
             raise ValueError("resource cycle replacement scope")
         if not endpoint.policy_guard() or endpoint.state()!=state: return False
@@ -476,7 +482,7 @@ def main():
     if set(cfg)&{"resourceOffer","resourceDiscoverPath","resourceAutoTargetPath"}:
         if os.environ.get("NEONOCEAN_SHARED_RESOURCE_FRAME")!="1":
             raise ValueError("resource delivery frame opt-in required")
-        from services import shared_resource_link
+        from services import shared_resource_link, shared_resource_v2 as resource
         repo=Path(__file__).resolve().parents[1]
         for name in ("resourceDiscoverPath","resourceAutoTargetPath"):
             if name in cfg and Path(cfg[name]).resolve() in (a.delivery_config.resolve(),a.frame_config.resolve()):
@@ -492,10 +498,13 @@ def main():
             offered,net,repo,confirmation=fc["confirmation"],policy_guard=policy_guard)
         if "resourceDiscoverPath" in cfg and endpoint.role!="source":
             raise ValueError("resource discovery donor role")
-        if "resourceAutoTargetPath" in cfg and (endpoint.role!="target" or not endpoint.offer.get("autoStock")):
+        if "resourceAutoTargetPath" in cfg and (endpoint.role!="target" or not resource.is_automatic(endpoint.offer)):
             raise ValueError("resource auto target role")
-        if cfg.get("resourceCycle") and not endpoint.offer.get("autoStock"):
-            raise ValueError("resource cycle requires automatic stock offer")
+        if cfg.get("resourceCycle") and not resource.is_automatic(endpoint.offer):
+            raise ValueError("resource cycle requires automatic offer")
+        if endpoint.offer.get("autoBoundary") and (not cfg.get("resourceBoundary") or endpoint.offer["sourceIndex"]!=cfg.get("resourceSourceIndex")):
+            raise ValueError("resource boundary offer not authorized by local topology")
+        endpoint.boundary_source_index=cfg["resourceSourceIndex"] if cfg.get("resourceBoundary") and endpoint.role=="source" else None
         if endpoint.key!=key or endpoint.pins!=pins or endpoint.scope!=opening_scope:
             raise ValueError("resource delivery frame binding")
         if cfg.get("resourceRefuseExpired") and endpoint.role!="target":
