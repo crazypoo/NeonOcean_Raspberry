@@ -203,6 +203,88 @@ class SharedEngineRestoreTests(unittest.TestCase):
                 self.assertEqual(fence.require_startable(path,independent_release=True),permits[i])
 
 
+    def test_actual_mineral_escrow_engine_restore(self):
+        """Commit real engine-generated inventory; recapture under the selected backend.
+
+        Keep the production world sealed. This test restores only detached
+        terminal data into a disposable simulation and never publishes a
+        release permit.
+        """
+        from services import shared_mineral_escrow as mineral, shared_boundary_flux as flux
+        from services.shared_transfer_plan import hash_snapshot
+        native=os.environ.get("NEONOCEAN_SHARED_PARTITION_NATIVE")=="1"
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            def godot(phase):
+                env={**os.environ,"NEONOCEAN_NATIVE":"1" if native else "0",
+                     "NEONOCEAN_REQUIRE_NATIVE":"1" if native else "0",
+                     "NEONOCEAN_SHARED_RESTORE_DIR":tmp,"NEONOCEAN_SHARED_RESTORE_PHASE":phase}
+                result=subprocess.run([os.environ["GODOT_BIN"],"--headless","--path",str(REPO/"godot"),
+                    "--script","res://tests/shared_world_restore_test.gd"],env=env,stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,text=True,timeout=120)
+                self.assertEqual(result.returncode,0,result.stdout)
+                self.assertNotIn("SCRIPT ERROR",result.stdout)
+                self.assertNotIn("ERROR:",result.stdout)
+                self.assertIn("SHARED actual engine migration "+phase+": PASS",result.stdout)
+            godot("generate")
+            before=[json.loads((root/f"before-{i}.json").read_text()) for i in range(2)]
+            worlds=[root/"source",root/"target"]
+            identities=[keys.device(root/f"mineral-identity-{i}") for i in range(2)]
+            owners=[row[1] for row in identities]
+            pins={owner:pub for _,owner,pub in identities}
+            def read(i):
+                store=WorldStore(worlds[i],readonly=True)
+                try: return store.load()
+                finally: store.close()
+            for i in range(2):
+                require_inventory(before[i])
+                self.assertGreater(before[i]["ecology"]["nutrients"],0)
+                store=WorldStore(worlds[i])
+                try: store.save(before[i],now=1000)
+                finally: store.close()
+            opening=[read(i) for i in range(2)]
+            epochs=[fence.maintenance_epoch(Worlds(w).context(),o) for w,o in zip(worlds,owners)]
+            request="c"*64
+            stages=[mineral.stage(w,*opening,REPO,32,1,identities[i][0],pins,
+                        owners=owners,epochs=epochs,request=request,confirm=apply.CONFIRM,now=1001)
+                    for i,w in enumerate(worlds)]
+            self.assertEqual(stages[0]["body"],stages[1]["body"])
+            def commit(i,proof):
+                return mineral.apply(worlds[i],request,identities[i][0],pins,proof,confirm=apply.CONFIRM)
+            debit=commit(0,stages[1]["prepared"])
+            credit=commit(1,debit["receipt"])
+            ack=mineral.settle(worlds[0],request,identities[0][0],pins,credit["receipt"],confirm=apply.CONFIRM)
+            self.assertTrue(mineral.settle(worlds[1],request,identities[1][0],pins,ack["settlement"],confirm=apply.CONFIRM)["settled"])
+            terminals=[read(i) for i in range(2)]
+            for i,snap in enumerate(terminals):
+                self.assertEqual(hash_snapshot(snap["data"]),stages[0]["body"]["ends"][i]["after"])
+                (root/f"after-{i}.json").write_text(json.dumps(snap["data"],allow_nan=False))
+            godot("mineral_restore")
+            captured=[json.loads((root/f"restored-{i}.json").read_text()) for i in range(2)]
+            advanced=[json.loads((root/f"advanced-{i}.json").read_text()) for i in range(2)]
+            def total(rows):
+                return sum(d["balance"]["sixPoolGate"]["current"] for d in rows)
+            self.assertAlmostEqual(total(before),total(captured),places=6)
+            for i,(expected,actual,next_tick) in enumerate(zip((s["data"] for s in terminals),captured,advanced)):
+                require_inventory(actual);require_inventory(next_tick)
+                self.assertEqual({c["uuid"] for c in actual["world"]["creatures"]},
+                                 {c["uuid"] for c in before[i]["world"]["creatures"]})
+                self.assertAlmostEqual(actual["ecology"]["nutrients"],expected["ecology"]["nutrients"],places=7)
+                bands,wanted=flux.cells({"data":expected})
+                actual_bands,grid=flux.cells({"data":actual})
+                self.assertEqual(bands,actual_bands)
+                for row,reference in zip(grid,wanted):
+                    for cell,value in zip(row,reference):
+                        self.assertAlmostEqual(cell,value,places=7)
+                for key in ("mineralIn","mineralOut","externalInput","externalOutput"):
+                    self.assertAlmostEqual(actual["balance"]["materialLedger"][key],
+                                           expected["balance"]["materialLedger"][key],places=6)
+                self.assertGreater(next_tick["world"]["elapsed"],actual["world"]["elapsed"])
+                with self.assertRaises(ValueError):
+                    fence.require_startable(worlds[i],independent_release=True)
+            self.assertEqual([read(i) for i in range(2)],terminals)
+
+
     def test_actual_v2_resident_escrow_latest_target(self):
         from services import shared_v2_store as v2
         import time

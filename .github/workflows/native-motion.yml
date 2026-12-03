@@ -80,6 +80,15 @@ jobs:
           NEONOCEAN_NATIVE: '1'
           NEONOCEAN_REQUIRE_NATIVE: '1'
         run: python3 -m unittest discover -s tests -p 'test_shared_engine_restore.py' -k test_actual_v2_partition_two_live_engines_reconnect -v
+      - name: SHARED-057 and 060 actual native mineral escrow restore
+        if: ${{ !cancelled() && steps.godot_path.outcome == 'success' }}
+        timeout-minutes: 5
+        env:
+          NEONOCEAN_RUN_SHARED_RESTORE: '1'
+          NEONOCEAN_SHARED_PARTITION_NATIVE: '1'
+          NEONOCEAN_NATIVE: '1'
+          NEONOCEAN_REQUIRE_NATIVE: '1'
+        run: python3 -m unittest discover -s tests -p 'test_shared_engine_restore.py' -k test_actual_mineral_escrow_engine_restore -v
       - name: MICRO regional Native acceptance smoke
         run: |
           set -euo pipefail

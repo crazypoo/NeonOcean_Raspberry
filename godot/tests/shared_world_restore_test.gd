@@ -40,7 +40,7 @@ func generate(root:String) -> bool:
 			return false
 	return true
 
-func restore_pair(root:String) -> bool:
+func restore_pair(root:String,mineral:bool=false) -> bool:
 	for i in range(2):
 		var raw:Variant=JSON.parse_string(FileAccess.get_file_as_string(root.path_join("after-"+str(i)+".json")))
 		if not raw is Dictionary:
@@ -52,6 +52,9 @@ func restore_pair(root:String) -> bool:
 		if not Snapshot.restore(sim,raw,diagnostic):
 			push_error("shared actual engine restore rejected "+str(i)+" "+str(diagnostic))
 			return false
+		if mineral and (not partition_native_ready(sim) or not sim.graph_consistent()):
+			push_error("SHARED mineral restore native or graph authority")
+			return false
 		var scenes=Scenes.new()
 		var captured:Dictionary=Snapshot.capture(sim,scenes)
 		if captured.is_empty() or not captured.balance.sixPoolGate.passed:
@@ -59,6 +62,19 @@ func restore_pair(root:String) -> bool:
 			return false
 		if not save_json(root.path_join("restored-"+str(i)+".json"),captured):
 			return false
+		if mineral:
+			var elapsed:float=sim.elapsed
+			for step in range(10):
+				sim.tick()
+			if sim.elapsed<=elapsed or not sim.graph_consistent() or not partition_native_ready(sim):
+				push_error("SHARED mineral restored engine did not advance")
+				return false
+			var advanced:Dictionary=Snapshot.capture(sim,scenes)
+			if advanced.is_empty() or not advanced.balance.sixPoolGate.passed:
+				push_error("SHARED mineral restored engine inventory")
+				return false
+			if not save_json(root.path_join("advanced-"+str(i)+".json"),advanced):
+				return false
 	return true
 
 func resume_pair(root:String,names:Array=["source","target"]) -> bool:
@@ -176,7 +192,7 @@ func partition_session(root:String,name:String) -> bool:
 func _initialize() -> void:
 	var root:=OS.get_environment("NEONOCEAN_SHARED_RESTORE_DIR")
 	var phase:=OS.get_environment("NEONOCEAN_SHARED_RESTORE_PHASE")
-	if root.is_empty() or not DirAccess.dir_exists_absolute(root) or phase not in ["generate","restore","resume","resume_source","resume_target","frame_source","frame_target","partition_source","partition_target"]:
+	if root.is_empty() or not DirAccess.dir_exists_absolute(root) or phase not in ["generate","restore","mineral_restore","resume","resume_source","resume_target","frame_source","frame_target","partition_source","partition_target"]:
 		push_error("shared disposable fixture parameters")
 		quit(1)
 		return
@@ -185,6 +201,8 @@ func _initialize() -> void:
 		ok=partition_session(root,"source" if phase=="partition_source" else "target")
 	elif phase=="frame_source" or phase=="frame_target":
 		ok=frame_transaction(root,"source" if phase=="frame_source" else "target")
+	elif phase=="mineral_restore":
+		ok=restore_pair(root,true)
 	else:
 		ok=generate(root) if phase=="generate" else (restore_pair(root) if phase=="restore" else resume_pair(root,["source"] if phase=="resume_source" else (["target"] if phase=="resume_target" else ["source","target"])))
 	print("SHARED actual engine migration "+phase+": "+("PASS" if ok else "FAIL"))
