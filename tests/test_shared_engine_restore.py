@@ -334,7 +334,10 @@ class SharedEngineRestoreTests(unittest.TestCase):
             root=Path(tmp)
             command=[os.environ["GODOT_BIN"],"--headless","--path",str(REPO/"godot"),
                      "--script","res://tests/shared_world_restore_test.gd"]
-            env={**os.environ,"NEONOCEAN_NATIVE":"0","NEONOCEAN_SHARED_RESTORE_DIR":tmp}
+            native=os.environ.get("NEONOCEAN_SHARED_PARTITION_NATIVE")=="1"
+            env={**os.environ,"NEONOCEAN_NATIVE":"1" if native else "0",
+                 "NEONOCEAN_REQUIRE_NATIVE":"1" if native else "0",
+                 "NEONOCEAN_SHARED_RESTORE_DIR":tmp}
             generated=subprocess.run(command,env={**env,"NEONOCEAN_SHARED_RESTORE_PHASE":"generate"},
                                      capture_output=True,text=True,timeout=120)
             self.assertEqual(generated.returncode,0,generated.stdout+generated.stderr)
@@ -375,6 +378,7 @@ class SharedEngineRestoreTests(unittest.TestCase):
                         self.assertLess(time.monotonic(),deadline,f"engine {i} barrier timeout")
                         time.sleep(.02)
                     row=json.loads(result.read_text())
+                    if native: self.assertNotEqual(row["backend"],"gdscript")
                     committed=read(i)
                     self.assertEqual(row["head"],committed["snapshotId"])
                     self.assertEqual(set(row["ids"]),ids(committed["data"]))
