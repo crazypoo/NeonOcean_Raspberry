@@ -219,12 +219,12 @@ class SharedResourceV2Tests(unittest.TestCase):
 
     def test_resource_debit_reserves_terminal_journal_slot(self):
         offered=self.offered()
-        with patch.object(v2,"MAX_EVENTS",1):
+        with patch.object(v2,"MAX_RESOURCE_EVENTS",1):
             before=self.read(self.src)
             with self.assertRaisesRegex(ValueError,"reserved"):
                 self.apply(self.src,self.ak,{"kind":"resource_debit","offer":offered},1001)
             self.assertEqual(self.read(self.src),before)
-        with patch.object(v2,"MAX_EVENTS",2):
+        with patch.object(v2,"MAX_RESOURCE_EVENTS",2):
             debit=self.apply(self.src,self.ak,{"kind":"resource_debit","offer":offered},1001)
             credit=self.apply(self.dst,self.bk,{"kind":"resource_credit","debit":debit["debit"]},1002)
             settled=self.apply(self.src,self.ak,{"kind":"resource_settle","debit":debit["debit"],"receipt":credit["receipt"]},1003)
