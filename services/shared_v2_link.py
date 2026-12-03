@@ -94,7 +94,8 @@ class Endpoint:
             event=v2.existing(store.db,self.id,"export" if self.role=="source" else "import")
             if event is None:
                 if ack is not None: raise ValueError("v2 delivery missing export")
-                result={"phase":"waiting","capsule":None,"receipt":None}
+                cancelled=self.role=="source" and v2.cancelled_offer(root,body,self.offered,self.pins) is not None
+                result={"phase":"cancelled" if cancelled else "waiting","capsule":None,"receipt":None}
             else:
                 capsule=event["capsule"]
                 payload,o=cap.read_capsule(capsule,self.pins)
@@ -238,7 +239,7 @@ class Endpoint:
     def tick(self,address=None,port=None,*,now=None,frame_runtime=None):
         state=self.state()
         if not self.policy_guard(): return state
-        if address is None or state["phase"] in ("delivered","imported") or (self.role=="source" and state["phase"]=="waiting"):
+        if address is None or state["phase"] in ("delivered","imported","cancelled") or (self.role=="source" and state["phase"]=="waiting"):
             return state
         try: payload=self.pull(address,port)
         except (OSError,EOFError): return state
