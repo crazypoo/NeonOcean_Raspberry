@@ -153,7 +153,7 @@ def main():
         # Rejection here cannot have applied an ecological transaction.
         try: plan(a.root,a.runtime,a.config,a.head,repo)
         except (ValueError,KeyError,TypeError,OSError,AttributeError) as exc:
-            atomic_private(a.runtime/"v2-frame-result.json",tx.canonical({"version":2,"ok":False,"error":"plan_rejected"}))
+            atomic_private(a.runtime/"v2-frame-result.json",tx.canonical({"version":2,"ok":False,"error":"plan_rejected","detail":str(exc)[:240]}))
             return
     else: commit(a.root,a.runtime,a.config,a.head,repo)
 
