@@ -193,8 +193,12 @@ class Endpoint:
 
 class Listener:
     """Single bounded read-only request at a time, no remote mutation."""
-    def __init__(self,endpoint,address,port):
+    def __init__(self,endpoint,address,port,*,peer_address=None):
         self.endpoint=endpoint;self.stop=threading.Event()
+        # A configured delivery pair already has an exact LAN endpoint.
+        # Reject other IPs before spending TLS/SQLite work; still require
+        # certificate pins and signatures, since IP is not identity.
+        self.peer_address=peer.private_endpoint(peer_address,endpoint.network) if peer_address is not None else None
         self.sock=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
         try:
             # Permit a stopped single listener to rebind after its TLS
@@ -212,6 +216,8 @@ class Listener:
             except OSError:
                 if self.stop.is_set(): return
                 raise
+            if self.peer_address is not None and addr[0]!=self.peer_address:
+                raw.close();continue
             try:
                 with raw:
                     peer.private_endpoint(addr[0],self.endpoint.network)
