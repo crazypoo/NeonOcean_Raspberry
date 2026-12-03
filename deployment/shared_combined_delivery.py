@@ -240,29 +240,45 @@ def run(args,key,pins,fc):
     signal.signal(signal.SIGTERM,lambda *_:stop.set())
     signal.signal(signal.SIGINT,lambda *_:stop.set())
     repo=Path(__file__).resolve().parents[1]
-    active={};futures={};next_index=0
+    active={};futures={};tokens={};next_index=0
     pool=concurrent.futures.ThreadPoolExecutor(max_workers=min(4,len(lanes)),thread_name_prefix="shared-bootstrap")
     def close_lane(i):
+        # Revoke bootstrap/handler authority before closing the socket.
+        tokens.pop(i,None)
         entry=active.pop(i,None)
         if entry is not None:
             _,_,server,worker=entry
             server.close();worker.join(7)
     try:
         while guard():
+            approved=frame.allowed_certificates(args.frame_config)
             for i,(peer,kind,cfg,net,lane_fc,lane_pins) in enumerate(lanes):
+                pem=lane_fc["peerCertificate"]
+                if pem not in approved:
+                    close_lane(i)
+                    # Drain cancelled bootstrap work before opening a new
+                    # lane. Its captured token is permanently invalid.
+                    if i in futures and (futures[i].cancel() or futures[i].done()):
+                        futures.pop(i)
+                    continue
                 if i in active and not active[i][3].is_alive(): close_lane(i)
                 if i in active: continue
                 if i not in futures:
+                    token=object();tokens[i]=token
+                    def lane_guard(index=i,expected=token,certificate=pem):
+                        return (tokens.get(index) is expected and guard()
+                            and certificate in frame.allowed_certificates(args.frame_config))
                     prepare=prepare_resident if kind=="resident" else prepare_resources
-                    futures[i]=pool.submit(prepare,args.master,cfg,net,lane_fc,key,lane_pins,repo,guard)
+                    futures[i]=pool.submit(prepare,args.master,cfg,net,lane_fc,key,lane_pins,repo,lane_guard)
                     continue
                 future=futures[i]
                 if not future.done(): continue
                 del futures[i]
                 try:
                     prepared=future.result()
-                    if prepared is None or not guard(): continue
+                    if prepared is None or i not in tokens or not guard(): continue
                     endpoint,active_cfg=prepared
+                    if not endpoint.policy_guard(): continue
                     if endpoint.key!=key or endpoint.pins!=lane_pins or endpoint.scope!=scope:
                         raise ValueError("combined lane frame binding")
                     server=link.Listener(endpoint,cfg["address"],cfg["port"],peer_address=cfg["peerAddress"])
