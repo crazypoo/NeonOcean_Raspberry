@@ -519,3 +519,36 @@ physical BLE/LAN tests remain unverified. SHARED-085 remains open:
 existing observe_archive filters production local migration history;
 disposable shared_offline receipts are not exposed as actual life history.
 No user preference changed, no actual world touched, no OTA.
+
+
+## Batch 31 — local owner trust management
+
+For an already provisioned private observation policy (existing regular
+0600 file in a private owner directory), the local administrator can use:
+
+```sh
+python3 -m services.shared_trust_policy --policy /path/to/policy.json inspect
+python3 -m services.shared_trust_policy --policy /path/to/policy.json grant --expected REVISION --certificate /path/to/verified-peer.pem
+python3 -m services.shared_trust_policy --policy /path/to/policy.json revoke --expected REVISION --peer PEER_FINGERPRINT
+```
+
+Inspect returns the policy digest, enabled flag and pinned public identity
+fingerprints only, not certificate contents. Verify the peer certificate
+out of band before granting. Use the revision from inspect, not a guessed
+value. Concurrent edits using this utility serialize under a private
+lock; stale revisions fail. External manual editors are not coordinated
+by that lock. Revoking the last certificate sets enabled=false; granting
+a certificate never enables a disabled policy. Existing provisioning
+and explicit enablement remain required. No phone or guest management
+endpoint, no automatic enrollment and no ecological write authority.
+
+The managed peer listener and dialer check the current owner policy at
+admission and around heartbeat traffic. The manager closes an old policy
+generation before reading world state when it observes a change. A
+policy replacement can invalidate all links, including unchanged peers;
+the manager must establish fresh sessions. This is not instantaneous
+network revocation: bytes already in flight, blocking socket reads,
+manager scheduling and renderer/remote lease expiry can delay visible
+separation. Do not use a manual policy change to settle an ecological
+transaction. No production default-on or irreversible cross-device write
+is introduced.
