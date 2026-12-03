@@ -244,6 +244,7 @@ class WorldStore:
                 # Compact only terminal resource groups inside this same CAS transaction.
                 from . import shared_resource_archive as resource_archive
                 resource_archive.compact(self.db,v2.TABLE)
+                resource_archive.compact_residents(self.db,v2.TABLE,self.root)
                 v2.validate_save(self.db,data,_v2_event)
             elif _v2_event is not None or _v2_replay:
                 raise ValueError("v2 enrollment required")
