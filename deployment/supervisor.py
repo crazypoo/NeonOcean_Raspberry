@@ -108,7 +108,10 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
     lock=(world/"engine.lock").open("a")
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     from services.shared_world_fence import require_startable
-    try: require_startable(world,independent_release=True)
+    try:
+        released=require_startable(world,independent_release=True)
+        if released is not None: env["NEONOCEAN_SHARED_INDEPENDENT_RELEASE"]="1"
+        else: env.pop("NEONOCEAN_SHARED_INDEPENDENT_RELEASE",None)
     except BaseException:
         lock.close();raise
     try:
