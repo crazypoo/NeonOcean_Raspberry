@@ -33,6 +33,11 @@ def stock_summary(endpoint,nonce):
         stamp=time.time()
         _,desc=shared_runtime.project(snapshot,endpoint.repo,stamp)
         stock.reconcile(snapshot["data"])
+        count,pending=v2.resource_capacity(v2.events(store.db,verify_resources=False))
+        # Do not induce a target to publish an invitation if the donor
+        # cannot retain both its debit and eventual terminal event.
+        if count+pending+2>v2.MAX_RESOURCE_EVENTS or pending>=v2.MAX_RESOURCE_PENDING:
+            raise ValueError("resource donor history capacity")
         result=cap.signed("resource-v2-inventory",{"version":2,"source":endpoint.owner,"target":endpoint.remote,
             "nonce":nonce,"sourceScope":auth["scope"],"descriptor":desc,
             "stocks":{k:stock.number(snapshot["data"]["balance"]["stocks"][k],stock.LIMIT) for k in stock.TRANSPORT}},endpoint.key)
