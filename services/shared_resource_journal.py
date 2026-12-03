@@ -10,7 +10,7 @@ from . import shared_contract as wire, shared_identity as keys
 from . import shared_transaction as tx
 from .shared_transfer_plan import hash_snapshot
 
-KINDS=("resource_debit","resource_credit","resource_settle")
+KINDS=("resource_debit","resource_credit","resource_settle","resource_cancel","resource_refuse","resource_refund")
 
 
 def event_id(kind,request):
@@ -18,7 +18,7 @@ def event_id(kind,request):
 
 
 def make(kind,debited,pins,receipt=None):
-    _,b=resource.read_debit(debited,pins)
+    b=resource.read_offer(debited,pins) if kind=="resource_cancel" else resource.read_debit(debited,pins)[1]
     value={"id":event_id(kind,b["id"]),"kind":kind,"subject":"resource:"+event_id(kind,b["id"]),
            "debit":debited,"receipt":receipt,
            "pins":{uid:pins[uid].hex() for uid in (b["source"],b["target"])}}
@@ -37,12 +37,19 @@ def verify(value):
         pub=bytes.fromhex(encoded)
         if wire.identity(pub)!=uid: raise ValueError("resource journal pin identity")
         pins[uid]=pub
-    proof,b=resource.read_debit(value["debit"],pins)
+    kind=value["kind"]
+    if kind=="resource_cancel":
+        b=resource.read_cancel(value["debit"],value["receipt"],pins);proof=None
+    else: proof,b=resource.read_debit(value["debit"],pins)
     if set(pins)!={b["source"],b["target"]} or value["id"]!=event_id(value["kind"],b["id"]) or value["subject"]!="resource:"+value["id"]:
         raise ValueError("resource journal identity")
     if value["kind"]=="resource_debit":
         if value["receipt"] is not None: raise ValueError("resource journal debit receipt")
         transition=proof["transition"]
+    elif kind=="resource_cancel": transition=None
+    elif kind=="resource_refuse":
+        resource.read_refusal(value["debit"],value["receipt"],pins);transition=None
+    elif kind=="resource_refund": transition=resource.read_refund(value["debit"],value["receipt"],pins)
     else:
         receipt=resource.read_credit(value["debit"],value["receipt"],pins)
         transition=receipt["transition"] if value["kind"]=="resource_credit" else None
@@ -57,7 +64,7 @@ def enrollment(db):
 
 
 def bind_owner(value,b,pins,auth):
-    side="target" if value["kind"]=="resource_credit" else "source"
+    side="target" if value["kind"] in ("resource_credit","resource_refuse") else "source"
     if (auth["owner"]!=b[side] or auth["scope"]!=b[side+"Scope"]
             or auth["public"]!=pins[auth["owner"]].hex()):
         raise ValueError("resource journal local scope")
@@ -72,10 +79,15 @@ def verify_history(records,auth):
         groups.setdefault(b["id"],{})[value["kind"]]=value
     for group in groups.values():
         debit=group.get("resource_debit");credit=group.get("resource_credit");settled=group.get("resource_settle")
-        if credit is not None and (debit is not None or settled is not None):
+        cancelled=group.get("resource_cancel");refused=group.get("resource_refuse");refund=group.get("resource_refund")
+        if cancelled is not None and len(group)!=1: raise ValueError("resource journal cancelled conflict")
+        if credit is not None and len(group)!=1 or refused is not None and len(group)!=1:
             raise ValueError("resource journal mixed role")
-        if settled is not None and (debit is None or settled["debit"]!=debit["debit"] or settled["pins"]!=debit["pins"]):
-            raise ValueError("resource journal settlement without debit")
+        if settled is not None and refund is not None: raise ValueError("resource journal terminal conflict")
+        for terminal in (settled,refund):
+            if terminal is not None and (debit is None or terminal["debit"]!=debit["debit"] or terminal["pins"]!=debit["pins"]):
+                raise ValueError("resource journal terminal without debit")
+
 
 
 def existing(db,kind,request):
@@ -95,14 +107,23 @@ def validate_event(db,current,data,value):
     kind=value["kind"]
     if existing(db,kind,b["id"]) is not None:
         raise ValueError("resource journal duplicate event")
-    if kind=="resource_settle":
+    conflicts={
+        "resource_cancel":("resource_debit","resource_settle","resource_refund","resource_credit","resource_refuse"),
+        "resource_debit":("resource_cancel","resource_credit","resource_refuse","resource_settle","resource_refund"),
+        "resource_credit":("resource_refuse","resource_debit","resource_cancel","resource_settle","resource_refund"),
+        "resource_refuse":("resource_credit","resource_debit","resource_cancel","resource_settle","resource_refund"),
+        "resource_settle":("resource_refund","resource_cancel","resource_credit","resource_refuse"),
+        "resource_refund":("resource_settle","resource_cancel","resource_credit","resource_refuse"),
+    }
+    if any(existing(db,k,b["id"]) is not None for k in conflicts[kind]):
+        raise ValueError("resource journal terminal or role conflict")
+    if kind in ("resource_settle","resource_refund"):
         prior=existing(db,"resource_debit",b["id"])
-        if prior is None or prior["debit"]!=value["debit"] or prior["pins"]!=value["pins"] or current!=data:
-            raise ValueError("resource journal settlement must preserve ecology")
+        if prior is None or prior["debit"]!=value["debit"] or prior["pins"]!=value["pins"]:
+            raise ValueError("resource journal terminal requires exact debit")
+    if kind in ("resource_cancel","resource_refuse","resource_settle"):
+        if current!=data: raise ValueError("resource journal terminal must preserve ecology")
         return
-    opposite="resource_credit" if kind=="resource_debit" else "resource_debit"
-    if existing(db,opposite,b["id"]) is not None:
-        raise ValueError("resource journal role conflict")
     from . import shared_v2_store as v2
     if transition["head"]!=v2.head(db)[0] or transition["before"]!=hash_snapshot(current) or transition["after"]!=hash_snapshot(data):
         raise ValueError("resource journal exact head binding")
@@ -122,6 +143,25 @@ def prepare(store,request,key,pins,repo,enrollment_body,now,activation):
     if not isinstance(request,dict): raise ValueError("resource journal request")
     kind=request.get("kind")
     current=store.load();scope=enrollment_body["scope"]
+    if kind in ("resource_cancel","resource_refuse","resource_refund"):
+        expected={"kind","offer"} if kind=="resource_cancel" else ({"kind","debit","refusal"} if kind=="resource_refund" else {"kind","debit"})
+        if set(request)!=expected: raise ValueError("resource terminal request fields")
+        evidence=request["offer"] if kind=="resource_cancel" else request["debit"]
+        b=resource.read_offer(evidence,pins) if kind=="resource_cancel" else resource.read_debit(evidence,pins)[1]
+        old=existing(store.db,kind,b["id"])
+        if old is not None:
+            bind_owner(old,b,pins,enrollment_body)
+            if old["debit"]!=evidence or (kind=="resource_refund" and old["receipt"]["refusal"]!=request["refusal"]):
+                raise ValueError("resource terminal replay conflict")
+            return None,old
+        after=current["data"]
+        if kind=="resource_cancel": receipt=resource.cancel(evidence,key,pins,scope,now)
+        elif kind=="resource_refuse":
+            receipt=resource.refuse(evidence,key,pins,scope,now)
+        else: after,receipt=resource.refund(current,repo,key,pins,evidence,request["refusal"],scope,now)
+        event=make(kind,evidence,pins,receipt)
+        validate_event(store.db,current["data"],after,event)
+        return after,event
     if kind=="resource_debit" and set(request)=={"kind","offer"}:
         b=resource.read_offer(request["offer"],pins)
         if enrollment_body["owner"]!=b["source"] or scope!=b["sourceScope"]:
