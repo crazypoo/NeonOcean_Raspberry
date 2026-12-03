@@ -6,6 +6,7 @@ an unsuitable destination leaves the capsule in transit.
 """
 import hashlib
 import math
+import time
 from copy import deepcopy
 from . import shared_transaction as tx, shared_contract as wire, shared_identity as keys
 from . import shared_runtime as runtime, shared_transfer_plan as plan, capacity_contract as capacity
@@ -16,6 +17,8 @@ from .scale_roster import UUID
 from .shared_ledger_gate import require_inventory
 
 LIMIT=256*1024
+OFFER_SECONDS=120
+CLOCK_SKEW=5
 
 def hash_value(value):
     return hashlib.sha256(tx.canonical(value)).hexdigest()
@@ -44,17 +47,21 @@ def offer(snapshot,repo,key,world_scope,source,subject,id,now=None):
     owner=wire.identity(keys.public_key(key))
     if not all(wire.hex64(v) for v in (source,id,world_scope)) or source==owner or not isinstance(subject,str) or not UUID.fullmatch(subject):
         raise ValueError("v2 offer identity")
-    sid,desc=runtime.project(snapshot,repo,now)
+    stamp=time.time() if now is None else now
+    sid,desc=runtime.project(snapshot,repo,stamp)
     data=snapshot["data"]
     if subject in data["life"]["lineage"]: raise ValueError("v2 destination identity")
     return signed("offer",{"version":2,"id":id,"source":source,"target":owner,
         "targetScope":world_scope,"subject":subject,"head":sid,
-        "headDigest":plan.hash_snapshot(data),"descriptor":desc},key)
+        "headDigest":plan.hash_snapshot(data),"headSavedAt":snapshot["savedAt"],
+        "issuedAt":stamp,"expiresAt":stamp+OFFER_SECONDS,"descriptor":desc},key)
 
 def read_offer(envelope,pins):
     body=envelope["body"]
-    if set(body)!={"version","id","source","target","targetScope","subject","head","headDigest","descriptor"} or type(body["version"]) is not int or body["version"]!=2 or not all(wire.hex64(body[k]) for k in ("id","source","target","targetScope","headDigest")) or body["source"]==body["target"] or not isinstance(body["subject"],str) or not UUID.fullmatch(body["subject"]) or type(body["head"]) is not int or not 1<=body["head"]<=tx.MAX_REV:
+    if set(body)!={"version","id","source","target","targetScope","subject","head","headDigest","headSavedAt","issuedAt","expiresAt","descriptor"} or type(body["version"]) is not int or body["version"]!=2 or not all(wire.hex64(body[k]) for k in ("id","source","target","targetScope","headDigest")) or body["source"]==body["target"] or not isinstance(body["subject"],str) or not UUID.fullmatch(body["subject"]) or type(body["head"]) is not int or not 1<=body["head"]<=tx.MAX_REV:
         raise ValueError("v2 offer fields")
+    if any(type(body[k]) not in (int,float) or not math.isfinite(body[k]) or body[k]<0 for k in ("headSavedAt","issuedAt","expiresAt")) or body["expiresAt"]!=body["issuedAt"]+OFFER_SECONDS or not 0<=body["issuedAt"]-body["headSavedAt"]<=120:
+        raise ValueError("v2 offer clock binding")
     from .shared_session import descriptor
     if descriptor(body["descriptor"])!=body["descriptor"]: raise ValueError("v2 offer descriptor")
     return verify("offer",envelope,body["target"],pins)
@@ -87,7 +94,10 @@ def debit(source,target,offered,key,pins,world_scope,repo,now=None):
     both atomically before releasing the capsule to another owner."""
     o=read_offer(offered,pins);owner=wire.identity(keys.public_key(key))
     if owner!=o["source"] or not wire.hex64(world_scope): raise ValueError("v2 source owner")
-    if target["snapshotId"]!=o["head"] or plan.hash_snapshot(target["data"])!=o["headDigest"]:
+    stamp=time.time() if now is None else now
+    if type(stamp) not in (int,float) or not math.isfinite(stamp) or not o["issuedAt"]-CLOCK_SKEW<=stamp<o["expiresAt"]:
+        raise ValueError("v2 offer expired or clock skew")
+    if target["snapshotId"]!=o["head"] or target["savedAt"]!=o["headSavedAt"] or plan.hash_snapshot(target["data"])!=o["headDigest"]:
         raise ValueError("v2 offered snapshot changed")
     sid,desc=runtime.project(source,repo,now)
     if desc!=o["descriptor"]: raise ValueError("v2 source descriptor")
