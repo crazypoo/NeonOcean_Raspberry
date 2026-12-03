@@ -131,3 +131,23 @@ class SharedLifecycleTests(unittest.TestCase):
             self.assertFalse(shared_control.managed_runtime_allowed(trial))
             shared_control.configure_runtime(trial,auth)
             self.assertNotIn("NEONOCEAN_SHARED_V2_FRAME",trial)
+            forced={**trial,"NEONOCEAN_SHARED_OBSERVATION":"1","NEONOCEAN_SHARED_V2_OBSERVATION":"1","NEONOCEAN_SHARED_V2_FRAME":"1"}
+            shared_control.configure_runtime(forced,auth)
+            for key in ("NEONOCEAN_SHARED_OBSERVATION","NEONOCEAN_SHARED_V2_OBSERVATION","NEONOCEAN_SHARED_V2_FRAME"):
+                self.assertEqual(forced[key],"0")
+
+    def test_configured_live_snapshot_pair_defaults_cycle_preserves_opt_out(self):
+        from deployment.shared_v2_delivery import config
+        from services.shared_independent_release import atomic_private
+        from services.shared_transaction import canonical
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);path=root/"delivery.json"
+            common={"version":2,"network":"192.168.1.0/24","address":"192.168.1.2","port":47832,
+                    "peerAddress":"192.168.1.3","peerPort":47832}
+            for fields in ({"discoverOfferPath":str(root/"offer.json"),"publishSourceSnapshot":True,"fetchTargetSnapshot":True},
+                           {"selectedBundlePath":str(root/"bundle.json"),"fetchSourceSnapshot":True,"publishTargetSnapshot":True}):
+                atomic_private(path,canonical({**common,**fields}))
+                self.assertTrue(config(path)[0]["cycleOffers"])
+                atomic_private(path,canonical({**common,**fields,"cycleOffers":False}))
+                self.assertFalse(config(path)[0]["cycleOffers"])
+
