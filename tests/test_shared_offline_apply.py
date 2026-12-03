@@ -960,3 +960,11 @@ class SharedOfflineApplyTests(unittest.TestCase):
             restarted,_=self.terminal_endpoints()
             self.assertFalse(restarted.state()["deliveryPending"])
             self.assertEqual(restarted.state()["receipt"],waiting["receipt"])
+            delivery=release.location(self.source).with_name("delivery.json")
+            exact=delivery.read_bytes()
+            delivery.write_bytes(b"{}")
+            with self.assertRaisesRegex(ValueError,"delivery evidence shape"): restarted.state()
+            # Delivery metadata is not a license to mutate ecology.
+            self.assertEqual(fence.require_startable(self.source,independent_release=True),permit)
+            delivery.write_bytes(exact)
+            self.assertFalse(restarted.state()["deliveryPending"])
