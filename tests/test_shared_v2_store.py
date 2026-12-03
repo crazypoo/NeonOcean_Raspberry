@@ -478,3 +478,28 @@ class SharedV2StoreTests(unittest.TestCase):
         self.assertEqual(frame.read_private(runtime/"v2-frame-request.json",frame.REQUEST_LIMIT),
             {"kind":"export","offer":offer,"targetSnapshot":snapshot})
         self.assertEqual(self.read(self.src)["data"]["world"]["creatures"][0]["uuid"],UID)
+
+    def test_ota_candidate_anchor_preserves_journal_and_detects_new_ownership(self):
+        from contextlib import closing
+        from deployment.software_release import file_digest
+        before_offer=self.offer()
+        backup=self.root/"ota-stage.sqlite3"
+        record=v2.backup_ota_candidate(self.src,backup,confirmation=self.confirm)
+        self.assertEqual(file_digest(backup),record["sha256"])
+        self.assertEqual(backup.stat().st_mode&0o777,0o600)
+        with closing(sqlite3.connect(backup.resolve().as_uri()+"?mode=ro",uri=True)) as db:
+            self.assertEqual(v2.ota_anchor(self.src,db),record["anchor"])
+        self.save(self.src,lambda d:d["world"].update(elapsed=201),1002)
+        with closing(sqlite3.connect((self.src/"world.sqlite3").resolve().as_uri()+"?mode=ro",uri=True)) as db:
+            self.assertTrue(v2.require_ota_ownership_unchanged(record["anchor"],v2.ota_anchor(self.src,db)))
+        self.export(before_offer)
+        with closing(sqlite3.connect((self.src/"world.sqlite3").resolve().as_uri()+"?mode=ro",uri=True)) as db:
+            with self.assertRaisesRegex(ValueError,"ownership changed"):
+                v2.require_ota_ownership_unchanged(record["anchor"],v2.ota_anchor(self.src,db))
+        with closing(sqlite3.connect(backup.resolve().as_uri()+"?mode=ro",uri=True)) as db:
+            with self.assertRaisesRegex(ValueError,"external head mismatch"):
+                v2.ota_anchor(self.src,db)
+        self.assertFalse(self.read(self.src)["data"]["world"]["creatures"])
+        # The new anchor is not a permission to restore older ownership.
+        with self.assertRaises(ValueError):
+            require_no_shared_reservation(self.src/"world.sqlite3")
