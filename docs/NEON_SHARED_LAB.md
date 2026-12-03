@@ -576,3 +576,26 @@ authority directory, or a malicious owner. Claims are not reusable even
 after abort. No automatic claim cleanup, safe unseal, real engine resume,
 network apply endpoint, production ecology writes or return migration.
 Do not remove files to force an opposite decision or restart.
+
+
+## Batch 35 — independent startup quarantine
+
+New disposable migration stages publish a signed hold in a private sibling
+directory outside the world master, before writing the intra-world seal.
+The path is derived from the canonical world path; instance worlds use the
+same master-parent boundary as legacy worlds but have distinct path digests.
+The stable launcher and application WorldStore guards share that derivation.
+Even a partially created hold directory or malformed hold is a quarantine,
+not permission to launch. Official migration records must match the signed
+external hold exactly before any effect, abort or settlement. A restored
+pre-transaction world directory at the same path stays blocked while the
+external quarantine is retained.
+
+This is not a restart protocol. Keep the hold, identity-side authority and
+world files together; do not relocate the world, delete the hold, or use an
+older launcher to bypass it. Simultaneous loss of the external hold and world
+evidence, restoring a complete host image, path relocation or older installed
+launchers are not protected by this version. Earlier staged test data without
+the new hold remains quarantined; do not silently synthesize missing evidence.
+Other worlds' path-specific holds are independent. No production defaults
+or automatic unseal have changed.
