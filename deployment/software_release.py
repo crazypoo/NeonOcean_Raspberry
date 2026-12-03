@@ -717,6 +717,7 @@ def activate_locked(root,world,key,env,world_id="legacy",revision=0,roots=None):
         # Keep the legacy single-world journal readable by the prior launcher.
         if set(anchors)=={"legacy"}: journal["sharedCodeOnlyAnchor"]=anchors["legacy"]
         else: journal["sharedCodeOnlyAnchors"]=anchors
+    require(len(canonical(journal))<=65536,"trial journal exceeds stable reader budget")
     atomic(root/"trial.json",journal)
     state(root,phase=TRIAL,highest=m["build"],candidate=m["build"])
     point(root/"previous",old)
