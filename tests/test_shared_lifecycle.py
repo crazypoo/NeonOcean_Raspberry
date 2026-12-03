@@ -93,3 +93,36 @@ class SharedLifecycleTests(unittest.TestCase):
                 now[0]=30
                 manager.tick()
                 self.assertEqual(start.call_count,2)
+
+    def test_stable_launcher_default_gate_and_explicit_opt_out(self):
+        from services import shared_control
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            auth={"kind":"resident_escrow_v2"}
+            base={"NEONOCEAN_MANAGED_RELEASE":"1","NEONOCEAN_RELEASE_ROOT":str(root),
+                  "NEONOCEAN_SHARED_POLICY":str(root/"policy"),"NEONOCEAN_SHARED_V2_FRAME_CONFIG":str(root/"frame")}
+            env=dict(base)
+            shared_control.configure_runtime(env,auth)
+            self.assertNotIn("NEONOCEAN_SHARED_V2_FRAME",env)
+            env["NEONOCEAN_SHARED_STABLE_RUNTIME"]="1"
+            self.assertTrue(shared_control.managed_runtime_allowed(env))
+            shared_control.configure_runtime(env,auth)
+            for key in ("NEONOCEAN_SHARED_OBSERVATION","NEONOCEAN_SHARED_V2_OBSERVATION","NEONOCEAN_SHARED_V2_FRAME"):
+                self.assertEqual(env[key],"1")
+            disabled={**base,"NEONOCEAN_SHARED_STABLE_RUNTIME":"1","NEONOCEAN_SHARED_V2_FRAME":"0",
+                      "NEONOCEAN_SHARED_OBSERVATION":"0","NEONOCEAN_SHARED_V2_OBSERVATION":"0"}
+            shared_control.configure_runtime(disabled,auth)
+            self.assertEqual(disabled["NEONOCEAN_SHARED_V2_FRAME"],"0")
+            self.assertEqual(disabled["NEONOCEAN_SHARED_OBSERVATION"],"0")
+            self.assertEqual(disabled["NEONOCEAN_SHARED_V2_OBSERVATION"],"0")
+            unprovisioned={"NEONOCEAN_SHARED_STABLE_RUNTIME":"1"}
+            shared_control.configure_runtime(unprovisioned,auth)
+            self.assertNotIn("NEONOCEAN_SHARED_V2_FRAME",unprovisioned)
+            not_enrolled={**base,"NEONOCEAN_SHARED_STABLE_RUNTIME":"1"}
+            shared_control.configure_runtime(not_enrolled,None)
+            self.assertNotIn("NEONOCEAN_SHARED_V2_FRAME",not_enrolled)
+            (root/"trial.json").write_text("{}")
+            trial={**base,"NEONOCEAN_SHARED_STABLE_RUNTIME":"1"}
+            self.assertFalse(shared_control.managed_runtime_allowed(trial))
+            shared_control.configure_runtime(trial,auth)
+            self.assertNotIn("NEONOCEAN_SHARED_V2_FRAME",trial)
