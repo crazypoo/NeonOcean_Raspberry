@@ -15,6 +15,8 @@ LEASE_SECONDS=15
 CAPABILITIES=("observe_v1",)
 PROJECTION_CAP="projection_v1"
 SUPPORTED=CAPABILITIES+(PROJECTION_CAP,)
+DELTA_CAP="projection_delta_v1"
+EXTENDED=SUPPORTED+(DELTA_CAP,)
 HEX64=re.compile(r"[0-9a-f]{64}\Z")
 
 def hex64(value):
@@ -37,8 +39,8 @@ def validate_discovery(value):
 def challenge():
     return secrets.token_hex(32)
 
-def offer(projection=False):
-    return {"version":VERSION,"capabilities":list(SUPPORTED if projection else CAPABILITIES),"maxVisitors":MAX_VISITORS,"maxFrameBytes":MAX_FRAME_BYTES,"leaseSeconds":LEASE_SECONDS}
+def offer(projection=False,delta=False):
+    return {"version":VERSION,"capabilities":list(EXTENDED if projection and delta else SUPPORTED if projection else CAPABILITIES),"maxVisitors":MAX_VISITORS,"maxFrameBytes":MAX_FRAME_BYTES,"leaseSeconds":LEASE_SECONDS}
 
 def validate_offer(value):
     if not isinstance(value,dict) or set(value)!=set(offer()) or type(value["version"]) is not int or value["version"]!=VERSION:
@@ -55,16 +57,17 @@ def validate_offer(value):
 
 def negotiate(local,remote):
     a,b=validate_offer(local),validate_offer(remote)
-    caps=sorted(set(a["capabilities"])&set(b["capabilities"])&set(SUPPORTED))
+    caps=sorted(set(a["capabilities"])&set(b["capabilities"])&set(EXTENDED))
     if "observe_v1" not in caps: raise ValueError("no compatible shared capability")
     if min(a["maxFrameBytes"],b["maxFrameBytes"])<4096 and PROJECTION_CAP in caps: caps.remove(PROJECTION_CAP)
+    if PROJECTION_CAP not in caps and DELTA_CAP in caps: caps.remove(DELTA_CAP)
     return {"version":VERSION,"capabilities":caps,**{k:min(a[k],b[k]) for k in ("maxVisitors","maxFrameBytes","leaseSeconds")}}
 
 def transcript(initiator,responder,initiator_nonce,responder_nonce,signer,agreed):
     if not all(hex64(x) for x in (initiator,responder,initiator_nonce,responder_nonce,signer)) or initiator==responder or initiator_nonce==responder_nonce or signer not in (initiator,responder):
         raise ValueError("shared transcript identity")
     agreed=validate_offer(agreed)
-    if agreed["capabilities"] not in (list(CAPABILITIES),list(SUPPORTED)):
+    if agreed["capabilities"] not in (list(CAPABILITIES),list(SUPPORTED),list(EXTENDED)):
         raise ValueError("shared transcript capabilities")
     # Fixed ASCII transcript, signed independently by each endpoint.
     fields=("NeonOcean-SHARED-V1",initiator,responder,initiator_nonce,responder_nonce,signer,"guest_observe",",".join(agreed["capabilities"]),str(agreed["maxVisitors"]),str(agreed["maxFrameBytes"]),str(agreed["leaseSeconds"]))
