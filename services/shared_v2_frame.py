@@ -101,8 +101,19 @@ def prepare(store,request,key,pins,repo,base,now):
     v2.validate_save(store.db,after,event)
     return after,event
 
+def control_master(root):
+    from .worlds import Worlds
+    master=Path(os.environ.get("NEONOCEAN_WORLD_MASTER") or root)
+    worlds=Worlds(master)
+    if worlds.world_root(worlds.context()["worldId"]).resolve()!=root.resolve() or worlds.transitioning():
+        raise ValueError("v2 frame control scope")
+    return master
+
 def plan(root,runtime,config,base,repo,now=None):
     key,pins=context(root,runtime,config)
+    from . import shared_control
+    if not shared_control.allowed(control_master(root)):
+        raise ValueError("v2 sharing paused")
     request=read_private(runtime/"v2-frame-request.json",REQUEST_LIMIT)
     stamp=time.time() if now is None else now
     store=WorldStore(root,readonly=True)
@@ -118,10 +129,10 @@ def plan(root,runtime,config,base,repo,now=None):
     atomic_private(runtime/"v2-frame-plan.json",raw)
     return value
 
-def reject_before_commit(runtime,base,detail):
+def reject_before_commit(runtime,base,detail,error="precommit_expired"):
     # Only call before any authoritative write has been attempted.
     # The engine may keep the already-flushed head and retry independently.
-    result={"version":2,"ok":False,"base":base,"error":"precommit_expired","detail":detail}
+    result={"version":2,"ok":False,"base":base,"error":error,"detail":detail}
     atomic_private(runtime/"v2-frame-result.json",tx.canonical(result))
     return result
 
@@ -141,7 +152,14 @@ def commit(root,runtime,config,base,repo):
             # Recheck deadline at actual debit, not only candidate preparation.
             if event["kind"]=="export" and time.time()>=event["capsule"]["body"]["offer"]["body"]["expiresAt"]:
                 return reject_before_commit(runtime,base,"v2 frame offer expired before commit")
-            sid=store.save(data,expected_head=base,_v2_event=event)
+            from . import shared_control
+            master=control_master(root)
+            with shared_control.transaction_admission(master) as admitted:
+                if not admitted:
+                    return reject_before_commit(runtime,base,"sharing paused or control busy","precommit_paused")
+                if event["kind"]=="export" and time.time()>=event["capsule"]["body"]["offer"]["body"]["expiresAt"]:
+                    return reject_before_commit(runtime,base,"v2 frame offer expired before commit")
+                sid=store.save(data,expected_head=base,_v2_event=event)
         else: sid=base
         result={"version":2,"ok":True,"base":base,"snapshotId":sid,"id":event["id"],"changed":data is not None}
         atomic_private(runtime/"v2-frame-result.json",tx.canonical(result))
