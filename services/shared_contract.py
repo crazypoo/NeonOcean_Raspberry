@@ -16,7 +16,7 @@ CAPABILITIES=("observe_v1",)
 PROJECTION_CAP="projection_v1"
 SUPPORTED=CAPABILITIES+(PROJECTION_CAP,)
 DELTA_CAP="projection_delta_v1"
-EXTENDED=SUPPORTED+(DELTA_CAP,)
+EXTENDED=tuple(sorted(SUPPORTED+(DELTA_CAP,)))
 HEX64=re.compile(r"[0-9a-f]{64}\Z")
 
 def hex64(value):
