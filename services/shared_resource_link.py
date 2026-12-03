@@ -92,7 +92,13 @@ class Endpoint:
     def handle(self,sock):
         self.require_policy();self.authenticate(sock)
         req=tls.receive(sock,2048)
-        if req==self.request("resource_query_v2"):
+        if req=={"kind":"resource_offer_discovery_v2","source":self.remote,"target":self.owner}:
+            # Expired invitations may still identify committed escrow. The
+            # donor checks expiry before debit; discovery is not admission.
+            if self.role!="target": raise ValueError("resource link discovery role")
+            self.state()
+            reply=self.offered
+        elif req==self.request("resource_query_v2"):
             state=self.state()
             payload=state["debit"] if self.role=="source" else state["receipt"]
             reply={**self.request("resource_result_v2"),"payload":payload}
@@ -166,3 +172,26 @@ def tick(endpoint,address,port,runtime):
     endpoint.require_policy()
     if endpoint.state()!=state: return False
     return frame.enqueue(runtime,request)
+
+
+def discover(identity_root,trust,network,address,port):
+    """Read one target-published signed offer via the pinned resource ALPN."""
+    ctx,local=tls.context(identity_root,trust,False)
+    _,owner,pub=local
+    if len(trust.pins)!=1 or owner in trust.pins: raise ValueError("resource discovery peer pin")
+    remote=next(iter(trust.pins))
+    pins={owner:pub,remote:bytes.fromhex(trust.pins[remote])}
+    ctx.set_alpn_protocols([ALPN])
+    address=peer.private_endpoint(address,network)
+    if type(port) is not int or not 1<=port<=65535: raise ValueError("resource discovery port")
+    with socket.create_connection((address,port),timeout=3) as raw:
+        with ctx.wrap_socket(raw,server_hostname=None) as sock:
+            identity,remote_pub=trust.identify(sock.getpeercert(binary_form=True))
+            if identity!=remote or remote_pub!=pins[remote] or sock.selected_alpn_protocol()!=ALPN:
+                raise ValueError("resource discovery TLS binding")
+            tls.send(sock,{"kind":"resource_offer_discovery_v2","source":owner,"target":remote},2048)
+            offered=tls.receive(sock,LIMIT)
+    b=resource.read_offer(offered,pins)
+    if (b["source"],b["target"])!=(owner,remote):
+        raise ValueError("resource discovered offer role")
+    return offered
