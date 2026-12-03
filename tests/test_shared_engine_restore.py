@@ -315,5 +315,10 @@ class SharedEngineRestoreTests(unittest.TestCase):
             frame(1,{"kind":"import","capsule":capsule})
             final=[read(p) for p in paths]
             for x in final: require_inventory(x["data"])
+            from services import shared_runtime
+            for path in paths:
+                with self.assertRaises(ValueError): shared_runtime.active(path,REPO)
+                view=shared_runtime.active(path,REPO,allow_v2=True)
+                self.assertEqual(view["snapshotId"],read(path)["snapshotId"])
             self.assertNotIn(uid,{c["uuid"] for c in final[0]["data"]["world"]["creatures"]})
             self.assertIn(uid,{c["uuid"] for c in final[1]["data"]["world"]["creatures"]})
