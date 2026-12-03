@@ -161,7 +161,8 @@ def export_lease_valid(runtime,offer,scope,revision,pins=None):
 
 def managed_export_allowed(runtime,event,scope,revision,pins):
     if not os.environ.get("NEONOCEAN_RELEASE_ROOT") or event["kind"]!="export": return True
-    return export_lease_valid(runtime,event["capsule"]["body"]["offer"],scope,revision,pins)
+    offered=event["capsule"]["body"]["offer"]
+    return "targetActivation" in offered["body"] and export_lease_valid(runtime,offered,scope,revision,pins)
 
 def plan(root,runtime,config,base,repo,now=None):
     key,pins=context(root,runtime,config)
