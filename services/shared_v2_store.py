@@ -80,7 +80,7 @@ def guard(root,db,*,replay=False):
         path=directory(root)
         keys.private_dir(path)
         envelope=settlement.private_read(path/"v2.json");body=envelope["body"]
-        if set(body)!={"version","kind","owner","public","scope","worldId","pathDigest"} or type(body["version"]) is not int or body["version"]!=2 or body["kind"]!="resident_escrow_v2" or body["pathDigest"]!=path.name.removeprefix(".neonocean-shared-quarantine-") or body["scope"]!=cap.scope(body["owner"],body["worldId"]):
+        if set(body)!={"version","kind","owner","public","scope","worldId","pathDigest"} or type(body["version"]) is not int or body["version"]!=2 or body["kind"]!="resident_escrow_v2" or body["pathDigest"]!=path.name.removeprefix(".neonocean-shared-quarantine-") or body["scope"]!=cap.scope(body["owner"],body["worldId"],body["pathDigest"]):
             raise ValueError("v2 enrollment binding")
         pub=bytes.fromhex(body["public"])
         cap.verify("enroll",envelope,body["owner"],{body["owner"]:pub})
@@ -115,7 +115,7 @@ def enroll(master,key,*,confirmation):
         pub=keys.public_key(key);owner=wire.identity(pub)
         path=directory(store.root)
         body={"version":2,"kind":"resident_escrow_v2","owner":owner,"public":pub.hex(),
-              "scope":cap.scope(owner,scope["worldId"]),"worldId":scope["worldId"],
+              "scope":cap.scope(owner,scope["worldId"],path.name.removeprefix(".neonocean-shared-quarantine-")),"worldId":scope["worldId"],
               "pathDigest":path.name.removeprefix(".neonocean-shared-quarantine-")}
         envelope=cap.signed("enroll",body,key)
         with store.db:
@@ -203,10 +203,10 @@ def offer(master,key,source,subject,id,repo,*,confirmation,now=None):
     store=WorldStore(worlds.world_root(scope["worldId"]),readonly=True)
     try:
         store.db.execute("BEGIN")
-        owner_scope(store,scope,key)
+        enrollment=owner_scope(store,scope,key)
         if store.db.execute("SELECT 1 FROM "+TABLE+" WHERE id=? OR subject=?",(id,subject)).fetchone() or store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(subject,)).fetchone():
             raise ValueError("v2 target subject already used")
-        result=cap.offer(store.load(),repo,key,scope["worldId"],source,subject,id,now)
+        result=cap.offer(store.load(),repo,key,enrollment["scope"],source,subject,id,now)
     finally: store.close()
     if worlds.context()!=scope or worlds.transitioning(): raise ValueError("v2 target scope changed")
     return result
@@ -222,13 +222,13 @@ def export(master,key,pins,offered,target_snapshot,repo,*,confirmation,now=None)
     """Debit only the current source. No export proof is returned before COMMIT."""
     confirm(confirmation);o=cap.read_offer(offered,pins)
     def run(store,scope):
-        owner_scope(store,scope,key)
+        enrollment=owner_scope(store,scope,key)
         old=existing(store.db,o["id"],"export")
         if old is not None:
             if old["capsule"]["body"]["offer"]!=offered: raise ValueError("v2 export replay conflict")
             return old["capsule"]
         current=store.load()
-        after,capsule=cap.debit(current,target_snapshot,offered,key,pins,scope["worldId"],repo,now)
+        after,capsule=cap.debit(current,target_snapshot,offered,key,pins,enrollment["scope"],repo,now)
         event={"id":o["id"],"kind":"export","subject":o["subject"],"capsule":capsule,"receipt":None}
         store.save(after,now=now,expected_head=current["snapshotId"],_v2_event=event)
         return capsule
@@ -238,7 +238,7 @@ def import_resident(master,key,pins,capsule,repo,*,confirmation,now=None):
     """Credit to the latest target head, or leave the capsule in transit."""
     confirm(confirmation);body,o=cap.read_capsule(capsule,pins)
     def run(store,scope):
-        owner_scope(store,scope,key)
+        enrollment=owner_scope(store,scope,key)
         old=existing(store.db,o["id"],"import")
         if old is not None:
             if old["capsule"]!=capsule: raise ValueError("v2 import replay conflict")
@@ -246,7 +246,7 @@ def import_resident(master,key,pins,capsule,repo,*,confirmation,now=None):
         if store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(o["subject"],)).fetchone():
             raise ValueError("v2 archived subject conflict")
         current=store.load()
-        after=cap.credit(current,capsule,key,pins,scope["worldId"],repo,now)
+        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now)
         receipt=cap.signed("imported",{"version":2,"id":o["id"],"capsuleDigest":cap.hash_value(capsule),"targetScope":o["targetScope"]},key)
         event={"id":o["id"],"kind":"import","subject":o["subject"],"capsule":capsule,"receipt":receipt}
         store.save(after,now=now,expected_head=current["snapshotId"],_v2_event=event)
