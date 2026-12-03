@@ -52,14 +52,29 @@ def require_unreserved(db,schema="main"):
     if read(db,schema) is not None:
         raise ValueError("shared maintenance reservation active; explicit offline cancellation required")
 
-def require_startable(root):
-    from pathlib import Path
+def engine_guard(root,db):
+    # Narrow exception for one-shot independent simulation only. All
+    # administrative, migration, reset and OTA guards stay strict.
+    from . import shared_independent_release as release
+    if release.present(root):
+        return release.guard(root,db)
     require_unsealed(root)
+    require_unreserved(db)
+    return None
+
+def require_startable(root,*,independent_release=False):
+    from pathlib import Path
     path=Path(root)/"world.sqlite3"
-    if not path.exists(): return
+    if not path.exists():
+        require_unsealed(root)
+        return
     from contextlib import closing
     with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=1)) as db:
-        require_unreserved(db)
+        if independent_release:
+            engine_guard(root,db)
+        else:
+            require_unsealed(root)
+            require_unreserved(db)
 
 def reserve(store,intent,manifest,prepare,pins,local_owner,local_epoch):
     """Caller must own master and engine locks. Persists reservation only."""
