@@ -53,6 +53,60 @@ def enqueue(runtime,request):
         return True
     finally: Path(temp).unlink(missing_ok=True)
 
+def certificates(cfg):
+    base={"version","confirmation","identityRoot","worldRoot"}
+    if not isinstance(cfg,dict) or set(cfg) not in (base|{"peerCertificate"},base|{"peerCertificates"}):
+        raise ValueError("v2 frame config schema")
+    values=[cfg["peerCertificate"]] if "peerCertificate" in cfg else cfg["peerCertificates"]
+    from .shared_contract import MAX_PEERS
+    if (not isinstance(values,list) or not 1<=len(values)<=MAX_PEERS
+            or any(not isinstance(pem,str) or not 1<=len(pem)<=8192 for pem in values)
+            or len(set(values))!=len(values)):
+        raise ValueError("v2 frame certificate capacity")
+    return values
+
+
+def read_config(path):
+    cfg=read_private(Path(path),32768)
+    certificates(cfg)
+    if (type(cfg["version"]) is not int or cfg["version"]!=2
+            or not isinstance(cfg["worldRoot"],str) or not Path(cfg["worldRoot"]).is_absolute()
+            or not isinstance(cfg["identityRoot"],str) or not Path(cfg["identityRoot"]).is_absolute()):
+        raise ValueError("v2 frame config schema")
+    v2.confirm(cfg["confirmation"])
+    return cfg
+
+
+def request_offer(request):
+    """Extract the untrusted signed offer for *routing only*.
+
+    The selected bilateral keys are subsequently used to verify the entire
+    offer, capsule/debit and terminal proof. No field here grants authority.
+    """
+    if not isinstance(request,dict): raise ValueError("v2 frame request")
+    kind=request.get("kind")
+    if kind in ("export","cancel_expired","resource_debit","resource_cancel"):
+        return request["offer"]
+    if kind in ("import","refuse","refund"):
+        return request["capsule"]["body"]["offer"]
+    if kind in ("resource_credit","resource_refuse","resource_refund","resource_settle"):
+        return request["debit"]["body"]["offer"]
+    raise ValueError("v2 frame request kind")
+
+
+def bilateral_pins(request,key,pins):
+    from .shared_contract import identity,hex64
+    owner=identity(keys.public_key(key))
+    b=request_offer(request)["body"]
+    source,target=b["source"],b["target"]
+    if not hex64(source) or not hex64(target) or source==target or owner not in (source,target):
+        raise ValueError("v2 frame bilateral owner")
+    remote=target if source==owner else source
+    if owner not in pins or remote not in pins or pins[owner]!=keys.public_key(key):
+        raise ValueError("v2 frame peer not pinned")
+    return {owner:pins[owner],remote:pins[remote]}
+
+
 def context(root,runtime,config):
     from .shared_control import managed_runtime_allowed
     if os.environ.get("NEONOCEAN_SHARED_V2_FRAME")!="1" or not managed_runtime_allowed(os.environ):
@@ -62,12 +116,11 @@ def context(root,runtime,config):
     keys.private_dir(runtime)
     if Path(os.environ["NEONOCEAN_SHARED_V2_FRAME_CONFIG"]).resolve()!=config.resolve():
         raise ValueError("v2 frame config binding")
-    cfg=settlement.private_read(config)
-    if set(cfg)!={"version","confirmation","identityRoot","peerCertificate","worldRoot"} or type(cfg["version"]) is not int or cfg["version"]!=2 or str(root.resolve())!=cfg["worldRoot"] or not Path(cfg["identityRoot"]).is_absolute():
-        raise ValueError("v2 frame config schema")
-    v2.confirm(cfg["confirmation"])
+    cfg=read_config(config)
+    if str(root.resolve())!=cfg["worldRoot"]:
+        raise ValueError("v2 frame config world")
     key,owner,pub=keys.device(cfg["identityRoot"])
-    trust=tls.Trust([cfg["peerCertificate"]])
+    trust=tls.Trust(certificates(cfg))
     if owner in trust.pins: raise ValueError("v2 frame self peer")
     return key,{owner:pub,**{k:bytes.fromhex(v) for k,v in trust.pins.items()}}
 
@@ -78,6 +131,7 @@ def prepare(store,request,key,pins,repo,base,now):
     if current["snapshotId"]!=base or current["headSnapshotId"]!=base or current["recovered"]:
         raise ValueError("v2 frame head changed")
     if not isinstance(request,dict): raise ValueError("v2 frame request")
+    pins=bilateral_pins(request,key,pins)
     kind=request.get("kind")
     from . import shared_resource_journal as resource
     if kind in resource.KINDS:
@@ -160,9 +214,9 @@ def policy_allowed(config,env=os.environ):
     path=env.get("NEONOCEAN_SHARED_POLICY")
     if not path: return not env.get("NEONOCEAN_RELEASE_ROOT")
     try:
-        cfg=settlement.private_read(config)
+        cfg=read_config(config)
         policy,_,_=read_policy(Path(path))
-        return policy["enabled"] and cfg["peerCertificate"] in policy["certificates"]
+        return policy["enabled"] and set(certificates(cfg))<=set(policy["certificates"])
     except (ValueError,OSError,KeyError,TypeError,RecursionError):
         return False
 
@@ -223,6 +277,7 @@ def plan(root,runtime,config,base,repo,now=None):
     if control["paused"] or not policy_allowed(config):
         raise ValueError("v2 sharing paused or policy denied")
     request=read_private(runtime/"v2-frame-request.json",REQUEST_LIMIT)
+    pins=bilateral_pins(request,key,pins)
     stamp=time.time() if now is None else now
     store=WorldStore(root,readonly=True)
     try:
@@ -264,6 +319,7 @@ def terminal_too_early(event,now):
 def commit(root,runtime,config,base,repo):
     key,pins=context(root,runtime,config)
     request=read_private(runtime/"v2-frame-request.json",REQUEST_LIMIT)
+    pins=bilateral_pins(request,key,pins)
     value=read_private(runtime/"v2-frame-plan.json",PLAN_LIMIT)
     if set(value)!={"version","base","stamp","requestDigest","data","event","scope","controlRevision"} or type(value["version"]) is not int or value["version"]!=2 or value["base"]!=base or value["requestDigest"]!=cap.hash_value(request):
         raise ValueError("v2 frame plan binding")
@@ -289,6 +345,12 @@ def commit(root,runtime,config,base,repo):
                     return reject_before_commit(runtime,base,"world activation changed","precommit_paused")
                 if scope!=value["scope"] or control["revision"]!=value["controlRevision"]:
                     return reject_before_commit(runtime,base,"stale activation or owner control revision","precommit_paused")
+                try:
+                    fresh_key,fresh_pins=context(root,runtime,config)
+                    if fresh_key!=key or bilateral_pins(request,fresh_key,fresh_pins)!=pins:
+                        raise ValueError("v2 frame peer authority changed")
+                except (ValueError,OSError,KeyError,TypeError):
+                    return reject_before_commit(runtime,base,"peer authority changed","precommit_paused")
                 if not managed_export_allowed(runtime,event,scope,control["revision"],pins):
                     return reject_before_commit(runtime,base,"peer lease expired","precommit_paused")
                 if debit_expired(event,time.time()):
