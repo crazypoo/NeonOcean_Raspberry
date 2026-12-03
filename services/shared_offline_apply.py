@@ -104,7 +104,8 @@ def stage(master,source,target,value,prepare,pins,key,repo,*,confirm,now=None,ti
                     raise ValueError("official source prepared receipt conflict")
                 if role=="source":
                     # A retry cannot extend an already published deadline.
-                    authority.deadline(master,value,key,prepare,pins,create=True,seconds=timeout_seconds)
+                    if authority.deadline(master,value,key,prepare,pins) is None:
+                        raise ValueError("official source deadline missing; manual abort only")
                 if authority.pending(master,value,key,prepare,pins) is not None:
                     raise ValueError("shared migration authority already decided")
                 return {"role":role,"state":"staged","prepared":row[8],"quarantined":True}
@@ -182,7 +183,9 @@ def apply(master,id,key,pins,peer_receipt,*,confirm):
             if role=="source":
                 retained=authority.pending(master,value,key,row[3],pins)
                 expires=authority.deadline(master,value,key,row[3],pins)
-                if retained is None and expires is not None and time.time()>=expires:
+                if retained is None and expires is None:
+                    raise ValueError("official source deadline missing; manual abort only")
+                if retained is None and time.time()>=expires:
                     raise ValueError("official source timeout; reconcile before export")
             # Persist the chosen outcome outside SQLite before the mutation.
             authority.decision(master,value,key,row[3],pins,phase,peer_receipt,create=True)
