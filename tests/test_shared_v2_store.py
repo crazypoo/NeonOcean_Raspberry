@@ -648,3 +648,27 @@ class SharedV2StoreTests(unittest.TestCase):
                     resolve_offer(cfg,net,fc,lambda:False)
             finally:
                 listener.close();worker.join(7)
+
+    def test_cancel_uncommitted_offer_survives_activation_and_rejects_committed_reclaim(self):
+        import ipaddress
+        from contextlib import closing
+        from services import shared_v2_link as link, shared_tls as tls
+        offered=self.offer()
+        before=self.read(self.src)
+        proof=v2.cancel_uncommitted_offer(self.src,self.ak,self.pins,offered,confirmation=self.confirm)
+        self.assertEqual(proof,v2.cancel_uncommitted_offer(self.src,self.ak,self.pins,offered,confirmation=self.confirm))
+        Worlds(self.src).renew_activation()
+        with self.assertRaisesRegex(ValueError,"cancelled before debit"):
+            self.export(offered)
+        self.assertEqual(self.read(self.src),before)
+        endpoint=link.Endpoint(self.src,self.root/"a",tls.Trust([tls.certificate(self.root/"b")[3].read_text()]),offered,
+                              ipaddress.IPv4Network("192.168.1.0/24"),REPO,confirmation=self.confirm)
+        self.assertEqual(endpoint.state()["phase"],"cancelled")
+        with closing(sqlite3.connect((self.src/"world.sqlite3").resolve().as_uri()+"?mode=ro",uri=True)) as db:
+            self.assertEqual(v2.ota_anchor(self.src,db)["cancellations"],{self.id:cap.hash_value(proof)})
+        replacement=v2.offer(self.dst,self.bk,self.a,UID,"2"*64,REPO,confirmation=self.confirm,now=1002)
+        capsule=v2.export(self.src,self.ak,self.pins,replacement,self.before[1],REPO,confirmation=self.confirm,now=1002)
+        with self.assertRaisesRegex(ValueError,"committed export"):
+            v2.cancel_uncommitted_offer(self.src,self.ak,self.pins,replacement,confirmation=self.confirm)
+        self.assertFalse(self.read(self.src)["data"]["world"]["creatures"])
+        self.assertEqual(self.arrival(capsule)["body"]["id"],"2"*64)
