@@ -526,9 +526,22 @@ public:
         Variant species=spec.get("id",Variant());
         if(species.get_type()!=Variant::STRING||parents.size()<1||parents.size()>2||!hereditary_genome(brood.get("genome_a",Variant()))||!hereditary_genome(brood.get("genome_b",Variant())))return false;
         if(parents.size()==2&&parents[0]==parents[1])return false;
+        const bool shared=brood.has("sharedGestation");
+        Dictionary remote;
+        if(shared){
+            Variant r=brood["sharedGestation"];
+            double count=0,rg=0;
+            if(r.get_type()!=Variant::DICTIONARY||parents.size()!=2||species!=String("humpback_whale")||brood.get("kind",Variant())!=String("live")||brood.get("carrier",Variant())!=parents[0]||!hereditary_integer(brood.get("count",Variant()),1,1,count))return false;
+            remote=r;
+            if(remote.size()!=5||remote.get("father",Variant())!=parents[1]||lineage.has(parents[1])||!hereditary_integer(remote.get("generation",Variant()),0,generation-1,rg)||!hereditary_equal(remote.get("genome",Variant()),brood["genome_b"]))return false;
+            for(auto key:{"childUUID","planDigest"})if(remote.get(key,Variant()).get_type()!=Variant::STRING)return false;
+            String child=remote["childUUID"],digest=remote["planDigest"];
+            if(child.length()!=36||digest.length()!=64||child==String(parents[0])||child==String(parents[1])||lineage.has(child))return false;
+        }
         double maximum=-1;
         for(int i=0;i<parents.size();++i){
             Variant uid=parents[i];
+            if(shared&&i==1){maximum=std::max(maximum,double(remote["generation"]));continue;}
             if(uid.get_type()!=Variant::STRING||String(uid).is_empty()||!lineage.has(uid)||Variant(lineage[uid]).get_type()!=Variant::DICTIONARY)return false;
             Dictionary row=lineage[uid];double previous=0;
             if(row.get("species_id",Variant())!=species||!hereditary_integer(row.get("generation",Variant()),0,generation-1,previous)||!hereditary_equal(row.get("genome",Variant()),brood.get(i==0?"genome_a":"genome_b",Variant())))return false;
@@ -559,7 +572,7 @@ public:
             bool found=false;
             for(int i=0;i<broods.size();++i)if(UtilityFunctions::is_same(broods[i],reservation)){reservation=owned[i];found=true;break;}
             Variant raw=reservation.get("count",Variant());
-            if(!found||(raw.get_type()!=Variant::INT&&raw.get_type()!=Variant::FLOAT))return PackedFloat64Array();
+            if(!found||reservation.has("sharedGestation")||(raw.get_type()!=Variant::INT&&raw.get_type()!=Variant::FLOAT))return PackedFloat64Array();
             const double amount=raw;
             // JSON restores integral generation fields as FLOAT while
             // a newly registered child's generation is INT. Compare
@@ -1013,11 +1026,20 @@ public:
             Array parents=raw;
             if(parents.size()<1||parents.size()>2)return false;
             if(!hereditary_sources(row,Dictionary(graph_roots["lineage"])))return false;
+            if(row.has("sharedGestation")){
+                for(int i=0;i<broods.size();++i){
+                    Dictionary old=broods[i];
+                    if(old.get("carrier",Variant())==row.get("carrier",Variant()))return false;
+                    if(old.has("sharedGestation")&&Dictionary(old["sharedGestation"]).get("childUUID",Variant())==Dictionary(row["sharedGestation"]).get("childUUID",Variant()))return false;
+                }
+            }
             std::set<std::string> seen;
             for(int i=0;i<parents.size();++i){
                 if(Variant(parents[i]).get_type()!=Variant::STRING)return false;
                 auto id=native_id(String(parents[i]));
-                if(!identities.members.count(id)||!seen.insert(id).second)return false;
+                if(!seen.insert(id).second)return false;
+                if(row.has("sharedGestation")&&i==1){if(identities.members.count(id)||!previous.is_empty())return false;}
+                else if(!identities.members.count(id))return false;
             }
         }
         int index=-1;int64_t credit=0;
@@ -1127,7 +1149,7 @@ public:
                 Dictionary row=canonical;
                 if(row.has("geneticsVersion")){
                     if(op==7)return false;
-                    for(auto k:{"geneticsVersion","genome_a","genome_b","generation","parents","spec"}){
+                    for(auto k:{"geneticsVersion","genome_a","genome_b","generation","parents","spec","sharedGestation"}){
                         if((op==0||op==1)&&key==String(k))return false;
                         if(op==6&&value.get_type()==Variant::DICTIONARY&&Dictionary(value).has(k))return false;
                     }
@@ -1142,7 +1164,7 @@ public:
                 if(Variant(broods[i]).get_type()!=Variant::DICTIONARY)continue;
                 Dictionary row=broods[i];
                 if(!row.has("geneticsVersion"))continue;
-                for(auto k:{"genome_a","genome_b","parents","spec"}){
+                for(auto k:{"genome_a","genome_b","parents","spec","sharedGestation"}){
                     Variant source=row.get(k,Variant()),found;
                     if(graph_target(source,source,canonical,found))return false;
                 }

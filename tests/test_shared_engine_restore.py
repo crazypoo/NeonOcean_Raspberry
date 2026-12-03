@@ -44,6 +44,48 @@ class SharedEngineRestoreTests(unittest.TestCase):
             self.assertAlmostEqual(result["gestationSeconds"],31557600*11/12)
             self.assertEqual((root/"input.json").read_text(),payload)
 
+    @unittest.skipUnless(os.environ.get("NEONOCEAN_SHARED_PARTITION_NATIVE")=="1","actual native engine required")
+    def test_actual_birth_engine_preflight_shared_reservation(self):
+        from services.evolution_contract import exact_genome
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            env={**os.environ,"NEONOCEAN_NATIVE":"1","NEONOCEAN_REQUIRE_NATIVE":"1",
+                 "NEONOCEAN_SHARED_RESTORE_DIR":tmp,"NEONOCEAN_SHARED_RESTORE_PHASE":"generate"}
+            def run(script):
+                result=subprocess.run([os.environ["GODOT_BIN"],"--headless","--path",str(REPO/"godot"),
+                    "--script",script],env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=120)
+                self.assertEqual(result.returncode,0,result.stdout)
+                self.assertNotIn("SCRIPT ERROR",result.stdout)
+                self.assertNotIn("ERROR:",result.stdout)
+            run("res://tests/shared_world_restore_test.gd")
+            data=json.loads((root/"before-0.json").read_text())
+            mother=next(c for c in data["world"]["creatures"] if c["spec"]["id"]=="humpback_whale")
+            # Explicit isolated fixture: no local father, one ready mother.
+            mother.update(sex="female",health=95,energy=90,satiety=90,stress=0,stage="adult",brooding=False,partner_uuid="")
+            data["life"]["lineage"][mother["uuid"]]["sex"]="female"
+            genes=exact_genome(mother,"genome")
+            father="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+            child="bbbbbbbb-bbbb-5bbb-8bbb-bbbbbbbbbbbb"
+            duration=31557600*11/12
+            row={"kind":"live","carrier":mother["uuid"],"parents":[mother["uuid"],father],"generation":max(mother["generation"],0)+1,
+                 "count":1,"spec":mother["spec"],"genome_a":genes,"genome_b":genes,"geneticsVersion":1,
+                 "pos":mother["pos"],"remaining_biological":duration,"due":data["life"]["clock"]+duration,
+                 "sharedGestation":{"father":father,"generation":0,"genome":genes,"childUUID":child,"planDigest":"a"*64}}
+            (root/"input.json").write_text(json.dumps({"data":data,"brood":row},allow_nan=False))
+            env["NEONOCEAN_SHARED_GESTATION_DIR"]=tmp
+            run("res://core/shared_gestation_materialize.gd")
+            after=json.loads((root/"result.json").read_text());require_inventory(after)
+            self.assertEqual({c["uuid"] for c in data["world"]["creatures"]},{c["uuid"] for c in after["world"]["creatures"]})
+            self.assertNotIn(father,after["life"]["lineage"])
+            self.assertNotIn(child,after["life"]["lineage"])
+            held=[b for b in after["life"]["broods"] if b.get("sharedGestation")]
+            self.assertEqual(len(held),1)
+            self.assertEqual(held[0]["parents"],row["parents"])
+            self.assertEqual(held[0]["sharedGestation"],row["sharedGestation"])
+            self.assertEqual(held[0]["remaining_biological"],duration)
+            self.assertTrue(next(c for c in after["world"]["creatures"] if c["uuid"]==mother["uuid"])["brooding"])
+            self.assertAlmostEqual(data["balance"]["sixPoolGate"]["current"],after["balance"]["sixPoolGate"]["current"],places=6)
+
     def test_actual_engine_migration_restore(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)

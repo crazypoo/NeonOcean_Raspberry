@@ -504,8 +504,16 @@ static func validate_runtime_fields(w:Dictionary,l:Dictionary,e:Dictionary) -> b
 			if not finite_range(brood.get("blocked_since"),0.0,float(l.clock)) or not brood.get("blocked_reason") in ["nursery_unavailable","birth_resources_or_placement"]:
 				return false
 		for uid in brood.parents:
-			if not uid is String or not l.lineage.has(uid):
+			if not uid is String:
 				return false
+			if not l.lineage.has(uid) and (not brood.has("sharedGestation") or not brood.sharedGestation is Dictionary or uid!=brood.sharedGestation.get("father")):
+				return false
+		if brood.has("sharedGestation") and (not brood.has("geneticsVersion") or OS.get_environment("NEONOCEAN_SHARED_GESTATION_DIR").is_empty()):
+			return false
+		if brood.has("sharedGestation"):
+			for resident in w.creatures:
+				if resident.uuid==brood.sharedGestation.get("father") or resident.uuid==brood.sharedGestation.get("childUUID"):
+					return false
 		if brood.has("geneticsVersion") and (brood.geneticsVersion!=Life.Genetics.VERSION or not Life.Genetics.valid_parent_sources(brood,l.lineage)):
 			return false
 		reserved+=int(brood.count)

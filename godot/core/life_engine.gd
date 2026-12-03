@@ -1473,6 +1473,11 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			ready_to_birth=float(brood.remaining_biological)<=0.0
 		# Breeding setting stops new conceptions, not existing pregnancies.
 		# View mode freezes the entire biological clock before reaching this.
+		# A distributed reservation can advance its countdown in a detached
+		# engine, but only a future signed funding executor may deliver it.
+		if brood.has("sharedGestation"):
+			pending.append(brood)
+			continue
 		if not ready_to_birth:
 			clear_brood_wait(sim,brood,carrier)
 			pending.append(brood)
@@ -1701,3 +1706,20 @@ func nursery_goal(c:Dictionary,eco) -> Dictionary:
 			continue
 		return {"pos":eco.habitat.nursery_target(kind,c.spec),"kind":kind}
 	return {}
+
+
+func stage_shared_gestation(sim,brood:Dictionary) -> bool:
+	if OS.get_environment("NEONOCEAN_SHARED_GESTATION_DIR").is_empty() or mode!="natural" or graph_kernel==null or not graph_kernel.graph_active() or not brood.has("sharedGestation") or not Genetics.valid_parent_sources(brood,_lineage):
+		return false
+	var mother:Dictionary={}
+	for resident in sim.creatures:
+		if resident.uuid==brood.carrier:
+			mother=resident
+		if resident.uuid==brood.sharedGestation.father or resident.uuid==brood.sharedGestation.childUUID:
+			return false
+	if mother.is_empty() or mother.sex!="female" or mother.spec!=brood.spec or mother.brooding or mother.partner_uuid!="" or mother.stage!="adult" or not conception_condition(mother):
+		return false
+	if not _reserve(sim,"broods",brood):
+		return false
+	mother.brooding=true
+	return true

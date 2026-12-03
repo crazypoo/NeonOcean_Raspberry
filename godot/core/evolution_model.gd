@@ -99,10 +99,25 @@ static func valid_parent_sources(brood:Dictionary,lineage:Dictionary) -> bool:
 		return false
 	if not valid_genome(brood.get("genome_a")) or not valid_genome(brood.get("genome_b")):
 		return false
+	var remote:Dictionary={}
+	if brood.has("sharedGestation"):
+		if OS.get_environment("NEONOCEAN_SHARED_GESTATION_DIR").is_empty() or not brood.sharedGestation is Dictionary or parents.size()!=2 or spec.id!="humpback_whale" or brood.get("kind")!="live" or brood.get("carrier")!=parents[0] or float(brood.get("count",0))!=1.0:
+			return false
+		remote=brood.sharedGestation
+		if remote.size()!=5 or remote.get("father")!=parents[1] or lineage.has(parents[1]) or not equal_genome(remote.get("genome"),brood.genome_b):
+			return false
+		var child:Variant=remote.get("childUUID")
+		var digest:Variant=remote.get("planDigest")
+		var gen:Variant=remote.get("generation")
+		if not child is String or child.length()!=36 or child in parents or lineage.has(child) or not digest is String or digest.length()!=64 or not (gen is int or gen is float) or not is_finite(float(gen)) or float(gen)<0.0 or float(gen)>=float(generation) or float(gen)!=float(int(gen)):
+			return false
 	var maximum:int=-1
 	var seen:Dictionary={}
 	for i in range(parents.size()):
 		var uid:Variant=parents[i]
+		if not remote.is_empty() and i==1:
+			maximum=maxi(maximum,int(remote.generation))
+			continue
 		if not uid is String or uid.is_empty() or seen.has(uid) or not lineage.has(uid):
 			return false
 		seen[uid]=true

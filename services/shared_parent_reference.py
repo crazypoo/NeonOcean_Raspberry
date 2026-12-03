@@ -145,3 +145,88 @@ def prepare_maternal(master,request,key,pins,father_reference=None,*,confirm):
             settlement.put_once(path,retained_path.name,envelope)
             return envelope
     return fence.with_stopped_active(master,run)
+
+
+def native_brood(candidate):
+    """Translate a signed maternal candidate into an engine-held brood."""
+    body=candidate["body"]
+    row=deepcopy(body["broodCandidate"])
+    f=body["fatherReference"]["body"]
+    row["sharedGestation"]={"father":f["endpoint"]["uuid"],"generation":f["generation"],
+                            "genome":f["genome"],"childUUID":body["childUUID"],"planDigest":body["planDigest"]}
+    return row
+
+
+def materialize_native(master,request,key,pins,repo,godot_bin,*,confirm):
+    """Produce and durably retain an actual detached Native graph snapshot.
+
+    The active WorldStore head is untouched. This candidate is deliberately
+    not a valid ordinary save; no release or birth authority is conferred.
+    """
+    import hashlib
+    import json
+    import os
+    import subprocess
+    import tempfile
+    from pathlib import Path
+    from .shared_transaction import canonical
+    from .shared_transfer_plan import hash_snapshot, close
+    offline.require_confirmation(confirm)
+    def run(store,scope):
+        with store.db:
+            store.db.execute("BEGIN IMMEDIATE")
+            plan,role,path,_=committed(store,scope,request,key,pins)
+            if role!="mother": raise ValueError("shared native gestation owner")
+            candidate=settlement.private_read(path/"birth-maternal-candidate.json")
+            body=cap.verify(CANDIDATE_DOMAIN,candidate,plan["childOwner"],pins)
+            if body.get("planDigest")!=cap.hash_value(plan) or body.get("childUUID")!=plan["childUUID"]:
+                raise ValueError("shared native gestation candidate binding")
+            m=verify(plan,"mother",body["motherReference"],pins)
+            verify(plan,"father",body["fatherReference"],pins)
+            current=store.load()
+            if projection(current["data"],plan,"mother")!=m:
+                raise ValueError("shared native gestation stale mother")
+            row=native_brood(candidate)
+            table="shared_native_gestation_candidate_v1"
+            exists=store.db.execute("SELECT 1 FROM sqlite_master WHERE name=?",(table,)).fetchone()
+            if exists:
+                rows=store.db.execute("SELECT request,payload,receipt FROM "+table+" LIMIT 2").fetchall()
+                if len(rows)!=1 or rows[0][0]!=request: raise ValueError("shared native gestation record")
+                raw=rows[0][1];receipt=json.loads(rows[0][2])
+                if settlement.private_read(path/"birth-native-gestation.json")!=receipt:
+                    raise ValueError("shared native gestation receipt mismatch")
+                value=cap.verify("birth-native-gestation-v1",receipt,plan["childOwner"],pins)
+                if value.get("snapshotDigest")!=hashlib.sha256(raw).hexdigest() or value.get("candidateDigest")!=cap.hash_value(candidate):
+                    raise ValueError("shared native gestation digest")
+                return receipt
+            with tempfile.TemporaryDirectory(prefix="neonocean-gestation-") as temporary:
+                root=Path(temporary)
+                (root/"input.json").write_bytes(canonical({"data":current["data"],"brood":row}))
+                env={**os.environ,"NEONOCEAN_NATIVE":"1","NEONOCEAN_REQUIRE_NATIVE":"1",
+                     "NEONOCEAN_SHARED_GESTATION_DIR":temporary}
+                proc=subprocess.run([str(godot_bin),"--headless","--path",str(Path(repo)/"godot"),
+                    "--script","res://core/shared_gestation_materialize.gd"],env=env,
+                    stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=120)
+                if proc.returncode or "SCRIPT ERROR" in proc.stdout or "ERROR:" in proc.stdout:
+                    raise ValueError("shared native gestation engine rejected")
+                after=json.loads((root/"result.json").read_text())
+            before=current["data"];require_inventory(after)
+            if not close(before["balance"]["sixPoolGate"]["current"],after["balance"]["sixPoolGate"]["current"]):
+                raise ValueError("shared native gestation mass changed")
+            if {c["uuid"] for c in before["world"]["creatures"]}!={c["uuid"] for c in after["world"]["creatures"]}:
+                raise ValueError("shared native gestation population changed")
+            held=[b for b in after["life"]["broods"] if b.get("sharedGestation")==row["sharedGestation"]]
+            if len(held)!=1 or held[0]["parents"]!=row["parents"] or held[0]["count"]!=1 or held[0]["remaining_biological"]!=row["remaining_biological"]:
+                raise ValueError("shared native gestation missing reservation")
+            if store.load()!=current: raise ValueError("shared native gestation head changed")
+            raw=canonical(after)
+            value={"version":1,"request":request,"candidateDigest":cap.hash_value(candidate),
+                   "snapshotDigest":hashlib.sha256(raw).hexdigest(),"headDigest":hash_snapshot(before),
+                   "childUUID":plan["childUUID"],"nativeCandidate":True,"birthAllowed":False,
+                   "resumeAllowed":False,"ecologyWrites":False}
+            receipt=cap.signed("birth-native-gestation-v1",value,key)
+            settlement.put_once(path,"birth-native-gestation.json",receipt)
+            store.db.execute("CREATE TABLE "+table+"(request TEXT PRIMARY KEY,payload BLOB NOT NULL,receipt BLOB NOT NULL)")
+            store.db.execute("INSERT INTO "+table+" VALUES(?,?,?)",(request,raw,canonical(receipt)))
+            return receipt
+    return fence.with_stopped_active(master,run)
