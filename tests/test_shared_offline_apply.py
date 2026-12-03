@@ -175,3 +175,63 @@ class SharedOfflineApplyTests(unittest.TestCase):
         (self.target/fence.SEAL).unlink()
         with self.assertRaisesRegex(ValueError,"stage evidence without seal"):
             apply.stage(self.target,*self.snapshots,self.value,self.prepare,self.pins,self.bk,REPO,confirm=self.confirm,now=1001)
+
+
+    def test_terminal_abort_before_debit_is_idempotent_and_blocks_apply(self):
+        prepared=self.stage()
+        with self.assertRaises(ValueError):
+            apply.abort(self.target,self.id,self.bk,self.pins,confirm=self.confirm,source_abort=prepared)
+        aborted=apply.abort(self.source,self.id,self.ak,self.pins,confirm=self.confirm)
+        self.assertEqual(aborted["phase"],"aborted")
+        self.assertEqual(aborted,apply.abort(self.source,self.id,self.ak,self.pins,confirm=self.confirm))
+        self.assertEqual(self.inspect(self.source,self.ak)["receipt"],aborted["receipt"])
+        target=apply.abort(self.target,self.id,self.bk,self.pins,confirm=self.confirm,source_abort=aborted["receipt"])
+        self.assertEqual(target["phase"],"abort_acknowledged")
+        self.assertEqual(target,apply.abort(self.target,self.id,self.bk,self.pins,confirm=self.confirm,source_abort=aborted["receipt"]))
+        self.assertEqual(self.inspect(self.target,self.bk)["peerReceipt"],aborted["receipt"])
+        with self.assertRaises(ValueError): self.run_apply(self.source,self.ak,prepared)
+        with self.assertRaises(ValueError): self.run_apply(self.target,self.bk,aborted["receipt"])
+        for root,key,original in ((self.source,self.ak,self.snapshots[0]),(self.target,self.bk,self.snapshots[1])):
+            self.assertEqual(self.read(root),original)
+            with self.assertRaises(ValueError):
+                apply.stage(root,*self.snapshots,self.value,self.prepare,self.pins,key,REPO,confirm=self.confirm,now=1001)
+            with self.assertRaisesRegex(ValueError,"seal active"): fence.require_startable(root)
+        self.assertFalse(target["resumeAllowed"])
+
+    def test_abort_rejected_after_export_and_rollback_on_write_fault(self):
+        prepared=self.stage()
+        with sqlite3.connect(self.source/"world.sqlite3") as db:
+            db.execute("CREATE TRIGGER fail_abort BEFORE UPDATE ON "+apply.TABLE+
+                       " WHEN NEW.phase='aborted' BEGIN SELECT RAISE(ABORT,'fault'); END")
+        with self.assertRaises(sqlite3.IntegrityError):
+            apply.abort(self.source,self.id,self.ak,self.pins,confirm=self.confirm)
+        self.assertEqual(self.inspect(self.source,self.ak)["phase"],"staged")
+        self.assertEqual(self.read(self.source),self.snapshots[0])
+        with sqlite3.connect(self.source/"world.sqlite3") as db:
+            db.execute("DROP TRIGGER fail_abort")
+        exported=self.run_apply(self.source,self.ak,prepared)
+        with self.assertRaisesRegex(ValueError,"abort after ownership transfer"):
+            apply.abort(self.source,self.id,self.ak,self.pins,confirm=self.confirm)
+        self.assertEqual(self.run_apply(self.target,self.bk,exported["receipt"])["phase"],"imported")
+
+    def test_migration_evidence_blocks_cancel_restore_and_ota_without_seal(self):
+        self.stage()
+        (self.source/fence.SEAL).unlink()
+        for action in (lambda:fence.cancel_active(self.source,self.id),
+                       lambda:fence.reserve_active(self.source,self.value,self.plan["manifest"],self.prepare,self.pins,self.a),
+                       lambda:fence.require_startable(self.source),
+                       lambda:require_no_shared_reservation(self.source/"world.sqlite3")):
+            with self.assertRaisesRegex(ValueError,"migration evidence active"): action()
+        # The migration evidence itself is a durable independent barrier,
+        # even when the normal maintenance marker is also missing.
+        with sqlite3.connect(self.source/"world.sqlite3") as db:
+            db.execute("DELETE FROM metadata WHERE key=?",(fence.KEY,))
+        with self.assertRaisesRegex(ValueError,"migration evidence active"): fence.require_startable(self.source)
+        with self.assertRaisesRegex(ValueError,"migration evidence active"):
+            require_no_shared_reservation(self.source/"world.sqlite3")
+        store=WorldStore(self.source)
+        try:
+            for action in (lambda:store.save(self.snapshots[0]["data"]),store.reset):
+                with self.assertRaisesRegex(ValueError,"migration evidence active"): action()
+            self.assertEqual(store.load(),self.snapshots[0])
+        finally: store.close()
