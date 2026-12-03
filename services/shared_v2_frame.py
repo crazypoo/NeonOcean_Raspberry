@@ -252,6 +252,15 @@ def debit_expired(event,now):
     return event["kind"]=="export" and now>=event["capsule"]["body"]["offer"]["body"]["expiresAt"]
 
 
+def terminal_too_early(event,now):
+    from .shared_resource_v2 import REFUSAL_GRACE
+    if event["kind"]=="resource_cancel":
+        return now<event["debit"]["body"]["expiresAt"]
+    if event["kind"]=="resource_refuse":
+        return now<event["debit"]["body"]["offer"]["body"]["expiresAt"]+REFUSAL_GRACE
+    return False
+
+
 def commit(root,runtime,config,base,repo):
     key,pins=context(root,runtime,config)
     request=read_private(runtime/"v2-frame-request.json",REQUEST_LIMIT)
@@ -284,6 +293,8 @@ def commit(root,runtime,config,base,repo):
                     return reject_before_commit(runtime,base,"peer lease expired","precommit_paused")
                 if debit_expired(event,time.time()):
                     return reject_before_commit(runtime,base,"v2 frame offer expired before commit")
+                if terminal_too_early(event,time.time()):
+                    return reject_before_commit(runtime,base,"resource terminal deadline changed")
                 if event["kind"]=="cancel_expired":
                     if time.time()<request["offer"]["body"]["expiresAt"]:
                         return reject_before_commit(runtime,base,"v2 expiry clock changed")
