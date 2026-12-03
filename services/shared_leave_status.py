@@ -25,10 +25,13 @@ def summarize(root,scope,peer_pins):
                 event=json.loads(raw)
                 body,_,historical=resource.verify(event)
                 terminal=resource.existing(store.db,"resource_settle",body["id"])
-                if terminal is None:
+                refund=resource.existing(store.db,"resource_refund",body["id"])
+                if terminal is None and refund is None:
                     pending+=1
                 elif any(pins.get(peer)!=pub for peer,pub in historical.items()):
                     unverified+=1
+                elif refund is not None:
+                    refunded+=1
                 else:
                     verified+=1
                 continue
