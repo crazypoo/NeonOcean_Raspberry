@@ -45,14 +45,25 @@ def head(db):
 def events(db):
     rows=db.execute("SELECT id,kind,subject,payload,digest FROM "+TABLE+" ORDER BY id LIMIT ?",(MAX_EVENTS+1,)).fetchall()
     if len(rows)>MAX_EVENTS: raise ValueError("v2 journal capacity")
-    seen=set();summary=[]
+    records={};summary=[]
     for id,kind,uid,raw,digest in rows:
-        if kind not in ("export","import") or not wire.hex64(id) or uid in seen or len(raw)>cap.LIMIT*2 or sha(raw)!=digest:
+        if kind not in ("export","import") or not wire.hex64(id) or len(raw)>cap.LIMIT*2 or sha(raw)!=digest:
             raise ValueError("v2 journal integrity")
         value=json.loads(raw)
         if tx.canonical(value)!=raw or set(value)!={"id","kind","subject","capsule","receipt"} or (value["id"],value["kind"],value["subject"])!=(id,kind,uid):
             raise ValueError("v2 journal record")
-        seen.add(uid);summary.append([id,kind,uid,digest])
+        records[id]=value
+        prior=value["capsule"]["body"]["offer"]["body"].get("returnOf")
+        summary.append([id,kind,uid,digest,1] if prior is not None else [id,kind,uid,digest])
+    subjects={}
+    for row in summary:
+        subjects.setdefault(row[2],[]).append(row)
+    for group in subjects.values():
+        original=[r for r in group if len(r)==4];returns=[r for r in group if len(r)==5]
+        if len(original)!=1 or len(returns)>1: raise ValueError("v2 journal generation integrity")
+        if returns:
+            first,second=records[original[0][0]],records[returns[0][0]]
+            verify_return_pair(first,second["kind"],second["capsule"]["body"]["offer"]["body"],second["capsule"]["body"]["sourceScope"] if second["kind"]=="export" else second["capsule"]["body"]["offer"]["body"]["targetScope"])
     return summary
 
 def checkpoint(envelope,sid,digest,log):
@@ -98,10 +109,61 @@ def guard(root,db,*,replay=False):
     except (KeyError,TypeError,AttributeError,OSError) as exc:
         raise ValueError("v2 evidence missing or invalid") from exc
 
+def latest_roles(log):
+    roles={}
+    for row in log:
+        generation=1 if len(row)==5 else 0
+        if row[2] not in roles or generation>roles[row[2]][0]:
+            roles[row[2]]=(generation,row[1])
+    return roles
+
 def no_resurrection(data,log):
     live={c["uuid"] for c in data["world"]["creatures"]}
-    if any(kind=="export" and uid in live for _,kind,uid,_ in log):
+    if any(kind=="export" and uid in live for uid,(_,kind) in latest_roles(log).items()):
         raise ValueError("v2 exported resident cannot return")
+
+def verify_return_pair(previous,kind,offer,local_scope):
+    prior=previous["capsule"]["body"];old=prior["offer"]["body"]
+    ref=offer.get("returnOf")
+    if ("returnOf" in old or ref!={"id":previous["id"],"capsuleDigest":cap.hash_value(previous["capsule"])}
+            or previous["subject"]!=offer["subject"] or previous["kind"]==kind
+            or (offer["source"],offer["target"])!=(old["target"],old["source"])
+            or offer["targetScope"]!=prior["sourceScope"]
+            or local_scope!=(old["targetScope"] if kind=="export" else prior["sourceScope"])):
+        raise ValueError("v2 return ownership generation binding")
+    return True
+
+def authorize_generation(db,kind,offer,local_scope):
+    rows=db.execute("SELECT payload FROM "+TABLE+" WHERE subject=?",(offer["subject"],)).fetchall()
+    if "returnOf" not in offer:
+        if rows: raise ValueError("v2 subject or transaction already used")
+        return False
+    if len(rows)!=1: raise ValueError("v2 return ownership generation unavailable")
+    previous=json.loads(rows[0][0])
+    return verify_return_pair(previous,kind,offer,local_scope)
+
+def return_offer(master,key,source,subject,id,repo,*,confirmation,now=None):
+    """Explicit original-owner return offer, never a unilateral resurrection."""
+    confirm(confirmation)
+    from .worlds import Worlds
+    from .world_store import WorldStore
+    worlds=Worlds(master);scope=worlds.context()
+    if worlds.transitioning(): raise ValueError("v2 target transitioning")
+    store=WorldStore(worlds.world_root(scope["worldId"]),readonly=True)
+    try:
+        store.db.execute("BEGIN")
+        enrollment=owner_scope(store,scope,key)
+        rows=store.db.execute("SELECT payload FROM "+TABLE+" WHERE subject=?",(subject,)).fetchall()
+        if len(rows)!=1 or store.db.execute("SELECT 1 FROM "+TABLE+" WHERE id=?",(id,)).fetchone():
+            raise ValueError("v2 return ownership generation unavailable")
+        old=json.loads(rows[0][0]);prior=old["capsule"]["body"]["offer"]["body"]
+        if old["kind"]!="export" or "returnOf" in prior or prior["target"]!=source:
+            raise ValueError("v2 return original owner binding")
+        result=cap.offer(store.load(),repo,key,enrollment["scope"],source,subject,id,now,
+            return_of={"id":old["id"],"capsuleDigest":cap.hash_value(old["capsule"])})
+    finally: store.close()
+    if worlds.context()!=scope or worlds.transitioning(): raise ValueError("v2 target scope changed")
+    return result
 
 def enroll(master,key,*,confirmation):
     confirm(confirmation)
@@ -132,10 +194,15 @@ def enroll(master,key,*,confirmation):
     return fence.with_stopped_active(master,run)
 
 def validate_save(db,data,event):
-    log=events(db);no_resurrection(data,log)
-    if event is None: return
-    if len(log)>=MAX_EVENTS or any(event["id"]==r[0] or event["subject"]==r[2] for r in log):
+    log=events(db)
+    if event is None:
+        no_resurrection(data,log);return
+    if len(log)>=MAX_EVENTS or any(event["id"]==r[0] for r in log):
         raise ValueError("v2 subject or transaction already used")
+    body=event["capsule"]["body"];offer=body["offer"]["body"]
+    returning=authorize_generation(db,event["kind"],offer,body["sourceScope"] if event["kind"]=="export" else offer["targetScope"])
+    prospective=[event["id"],event["kind"],event["subject"],""]+([1] if returning else [])
+    no_resurrection(data,log+[prospective])
     current=json.loads(head(db)[1])
     before={c["uuid"] for c in current["world"]["creatures"]}
     after={c["uuid"] for c in data["world"]["creatures"]};uid=event["subject"]
@@ -155,6 +222,16 @@ def append(db,event,sid,data,stamp):
     if event is None: return
     raw=tx.canonical(event)
     if len(raw)>cap.LIMIT*2: raise ValueError("v2 journal event size")
+    if "returnOf" in event["capsule"]["body"]["offer"]["body"]:
+        # Migrate the legacy UNIQUE(subject) table inside the same SQLite
+        # transaction as the first return and retained checkpoint publication.
+        # Old readers reject the second subject record rather than resurrect it.
+        schema=db.execute("SELECT sql FROM sqlite_master WHERE name=?",(TABLE,)).fetchone()[0]
+        if "subject TEXT NOT NULL UNIQUE" in schema:
+            db.execute("ALTER TABLE "+TABLE+" RENAME TO "+TABLE+"_legacy")
+            db.execute("CREATE TABLE "+TABLE+"(id TEXT PRIMARY KEY,kind TEXT NOT NULL,subject TEXT NOT NULL,payload BLOB NOT NULL,digest TEXT NOT NULL)")
+            db.execute("INSERT INTO "+TABLE+" SELECT * FROM "+TABLE+"_legacy")
+            db.execute("DROP TABLE "+TABLE+"_legacy")
     db.execute("INSERT INTO "+TABLE+" VALUES(?,?,?,?,?)",(event["id"],event["kind"],event["subject"],raw,sha(raw)))
     db.execute("CREATE TABLE IF NOT EXISTS observe_migration_history(snapshot_id INTEGER NOT NULL,uid TEXT NOT NULL,direction TEXT NOT NULL,recorded_at REAL NOT NULL,life_clock REAL,reason TEXT NOT NULL,PRIMARY KEY(snapshot_id,uid))")
     db.execute("INSERT INTO observe_migration_history VALUES(?,?,?,?,?,?)",(sid,event["subject"],"departure" if event["kind"]=="export" else "arrival",stamp,data["life"].get("clock"),"shared_v2"))
@@ -228,7 +305,8 @@ def export(master,key,pins,offered,target_snapshot,repo,*,confirmation,now=None)
             if old["capsule"]["body"]["offer"]!=offered: raise ValueError("v2 export replay conflict")
             return old["capsule"]
         current=store.load()
-        after,capsule=cap.debit(current,target_snapshot,offered,key,pins,enrollment["scope"],repo,now)
+        returning=authorize_generation(store.db,"export",o,enrollment["scope"])
+        after,capsule=cap.debit(current,target_snapshot,offered,key,pins,enrollment["scope"],repo,now,returning=returning)
         event={"id":o["id"],"kind":"export","subject":o["subject"],"capsule":capsule,"receipt":None}
         store.save(after,now=now,expected_head=current["snapshotId"],_v2_event=event)
         return capsule
@@ -243,10 +321,11 @@ def import_resident(master,key,pins,capsule,repo,*,confirmation,now=None):
         if old is not None:
             if old["capsule"]!=capsule: raise ValueError("v2 import replay conflict")
             return old["receipt"]
-        if store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(o["subject"],)).fetchone():
+        returning=authorize_generation(store.db,"import",o,enrollment["scope"])
+        if not returning and store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(o["subject"],)).fetchone():
             raise ValueError("v2 archived subject conflict")
         current=store.load()
-        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now)
+        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,returning=returning)
         receipt=cap.signed("imported",{"version":2,"id":o["id"],"capsuleDigest":cap.hash_value(capsule),"targetScope":o["targetScope"]},key)
         event={"id":o["id"],"kind":"import","subject":o["subject"],"capsule":capsule,"receipt":receipt}
         store.save(after,now=now,expected_head=current["snapshotId"],_v2_event=event)
