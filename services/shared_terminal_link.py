@@ -105,7 +105,7 @@ class Endpoint:
         else: raise ValueError("terminal remote phase")
         return result
 
-    def tick(self,address,port):
+    def tick(self,address=None,port=None):
         """Local owner tick. Network failures never invent a decision."""
         state=self.state()
         if not state["released"]:
@@ -115,7 +115,7 @@ class Endpoint:
             if self.role=="source" and state["phase"]=="aborted":
                 release.release(self.master,self.id,self.key,self.pins,None,confirm=self.confirm)
                 state=self.state()
-        if state["released"]: return state
+        if state["released"] or address is None: return state
         try: remote=self.pull(address,port)
         except (OSError,EOFError): return state
         phase,proof=remote["phase"],remote["receipt"]
