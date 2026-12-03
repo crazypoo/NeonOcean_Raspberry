@@ -36,7 +36,10 @@ def feed(source, target, subject, request):
     if body <= 0:
         raise ValueError("shared feeding structural mass")
     factor = 8.0 / max(.5, math.sqrt(max(.001, body)))
-    digest = stock.number(c["digest"], 100)
+    # Native snapshots may omit the optional zero-valued digest index.
+    # The normal engine reads get("digest", 0.0); the mass ledger remains
+    # independently checked and is never inferred from this index.
+    digest = stock.number(c.get("digest", 0.0), 100)
     reserve = stock.number(c["digest_mass"])
     gut = stock.number(c["gut_waste"], 25)
     efficiency = stock.number(c["spec"].get("metabolism", {}).get("assimilation", .75), 1)
@@ -110,7 +113,7 @@ def supply_request(source,target,subject,request_id):
         raise ValueError("shared feeding resident ineligible")
     body=stock.number(c["structural_mass"])
     if body<=0: raise ValueError("shared feeding structural mass")
-    demand=max(0.,2.5-stock.number(c["digest"],100))*max(.5,math.sqrt(body))/8.
+    demand=max(0.,2.5-stock.number(c.get("digest",0.0),100))*max(.5,math.sqrt(body))/8.
     amount=min(4.,demand,stock.number(source["balance"]["stocks"]["krill"],stock.LIMIT),
                stock.LIMIT-stock.number(target["balance"]["stocks"]["krill"],stock.LIMIT))
     row=stock.request({"id":request_id,"stock":"krill","amount":amount})

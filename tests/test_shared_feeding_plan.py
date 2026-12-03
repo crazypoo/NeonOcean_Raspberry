@@ -89,3 +89,24 @@ class SharedFeedingPlanTests(unittest.TestCase):
             x,y=copy.deepcopy(before)
             y["world"]["creatures"][0].update(edit)
             with self.assertRaises(ValueError): feeding.supply_request(x,y,UID,"a"*64)
+
+
+    def test_native_optional_digest_index_defaults_to_zero(self):
+        a,b=pair()
+        whale=b["world"]["creatures"][0]
+        whale.pop("digest")
+        before=copy.deepcopy((a,b))
+        # A native founder can omit the index entirely. Compare exactly
+        # with the explicit-zero form without inventing reserve mass.
+        explicit=copy.deepcopy(b)
+        explicit["world"]["creatures"][0]["digest"]=0.0
+        self.assertEqual(feeding.supply_request(a,b,UID,"a"*64),claim("a",2.5))
+        self.assertEqual(feeding.supply_request(a,b,UID,"a"*64),
+                         feeding.supply_request(a,explicit,UID,"a"*64))
+        self.assertEqual(feeding.feed(a,b,UID,claim("a",4)),
+                         feeding.feed(a,explicit,UID,claim("a",4)))
+        self.assertEqual((a,b),before)
+        for bad in (None,True,float("nan"),-1,101):
+            whale["digest"]=bad
+            with self.assertRaises(ValueError):
+                feeding.supply_request(a,b,UID,"a"*64)

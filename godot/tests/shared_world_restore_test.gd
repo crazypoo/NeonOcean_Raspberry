@@ -265,7 +265,7 @@ func feeding_consume(root:String) -> bool:
 	if options!=["krill"]:
 		push_error("shared feeding native stage diet "+str(options))
 		return false
-	var demand:float=clampf(2.5-float(whale.digest),0.0,2.5)*maxf(0.5,sqrt(balance.biomass(whale)))/8.0
+	var demand:float=clampf(2.5-float(whale.get("digest",0.0)),0.0,2.5)*maxf(0.5,sqrt(balance.biomass(whale)))/8.0
 	var opening:float=float(balance.stocks.krill)
 	var opening_head:int=persistence.fenced_head
 	var result:Dictionary=balance.feed_from_stocks(sim,sim.ecology,whale,options,demand)
