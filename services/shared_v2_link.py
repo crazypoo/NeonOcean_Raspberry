@@ -177,8 +177,8 @@ class Endpoint:
             store.db.execute("BEGIN")
             body=v2.owner_scope(store,scope,self.key)
             if self.role=="target" and body["scope"]!=self.offer["targetScope"]: raise ValueError("v2 delivery target scope")
-            row=store.db.execute("SELECT kind FROM "+v2.TABLE+" WHERE id=?",(self.id,)).fetchone()
-            if self.role=="target" and row==("refusal",):
+            row=v2.retained_kind(store.db,self.id)
+            if self.role=="target" and row=="refusal":
                 event=v2.existing(store.db,self.id,"refusal")
                 if event["capsule"]["body"]["offer"]!=self.offered: raise ValueError("v2 refusal offer conflict")
                 if ack is not None: raise ValueError("v2 refusal cannot accept receipt")
