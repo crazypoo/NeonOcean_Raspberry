@@ -94,7 +94,7 @@ def prepare(store,request,key,pins,repo,base,now):
         if old is not None:
             if old["capsule"]!=capsule: raise ValueError("v2 frame import conflict")
             return None,old
-        returning=v2.authorize_generation(store.db,"import",o,enrollment["scope"])
+        returning=v2.authorize_generation(store.db,"import",o,enrollment["scope"],source_scope=body["sourceScope"])
         if not returning and store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(o["subject"],)).fetchone():
             raise ValueError("v2 archived subject conflict")
         after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,returning=returning)
