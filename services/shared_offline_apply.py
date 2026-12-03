@@ -16,14 +16,14 @@ from .world_store import validate, RETAIN
 from .neonpack import sync_dir
 
 CONFIRM="DISPOSABLE_STOPPED_WORLD_ONLY"
-TABLE="shared_offline_apply_v1"
+TABLE=fence.APPLY_TABLE
 
 def transcript(value,phase):
-    if phase not in ("prepared","exported","imported"): raise ValueError("official phase")
+    if phase not in ("prepared","exported","imported","aborted","abort_acknowledged"): raise ValueError("official phase")
     return b"NeonOcean-SHARED-OFFLINE-APPLY-V1\n"+phase.encode("ascii")+b"\n"+tx.digest(value).encode("ascii")
 
 def verify(value,phase,proof,pins):
-    owner=value["source"] if phase=="exported" else value["target"]
+    owner=value["source"] if phase in ("exported","aborted") else value["target"]
     pub=pins.get(owner)
     if not isinstance(pub,bytes) or wire.identity(pub)!=owner or not isinstance(proof,str) or not tx.HEX128.fullmatch(proof) or not keys.verify(pub,transcript(value,phase),bytes.fromhex(proof)):
         raise ValueError("official receipt rejected")
@@ -71,6 +71,7 @@ def stage(master,source,target,value,prepare,pins,key,repo,*,confirm,now=None):
     m=plan["manifest"];raw=validate(plan[role+"After"])
     def run(store,scope):
         if value[role+"Epoch"]!=fence.maintenance_epoch(scope,owner): raise ValueError("official activation mismatch")
+        fence.require_no_birth(store.db)
         marker=fence.read(store.db)
         expected={"version":1,"id":value["id"],"head":value[role+"Revision"],"digest":m[role+"Before"],
                   "role":role,"intentDigest":tx.digest(value)}
@@ -113,6 +114,7 @@ def stage(master,source,target,value,prepare,pins,key,repo,*,confirm,now=None):
 
 def record(store,id,key,pins,scope):
     if not wire.hex64(id): raise ValueError("official ID")
+    fence.require_no_birth(store.db)
     seal=seal_read(store.root);marker=fence.read(store.db)
     if marker is None or seal.get("id")!=id or seal.get("owner")!=wire.identity(keys.public_key(key)):
         raise ValueError("official seal or identity missing")
@@ -185,6 +187,12 @@ def inspect(master,id,key,pins,*,confirm):
         if phase=="staged":
             expected=value[role+"Revision"];digest=m[role+"Before"]
             if row[5] is not None or row[6] is not None or row[7] is not None: raise ValueError("official staged receipt conflict")
+        elif phase==("aborted" if role=="source" else "abort_acknowledged"):
+            expected=value[role+"Revision"];digest=m[role+"Before"]
+            verify(value,phase,row[5],pins)
+            if row[6] is not None: raise ValueError("official aborted head conflict")
+            if role=="target": verify(value,"aborted",row[7],pins)
+            elif row[7] is not None: raise ValueError("official source abort receipt conflict")
         elif phase==("exported" if role=="source" else "imported"):
             expected=row[6];digest=m[role+"After"]
             require_floor(store,expected)
@@ -231,4 +239,48 @@ def settle(master,id,key,pins,authority_root,*,confirm,imported=None,acknowledge
         entry=settlement.append(root,key,body,proof,pins,row[6],m[role+"After"])
         return {"id":id,"role":role,"settledEvidence":True,"sequence":entry["sequence"],
                 "acknowledgement":proof,"quarantined":True,"resumeAllowed":False}
+    return fence.with_stopped_active(master,run)
+
+
+def abort(master,id,key,pins,*,confirm,source_abort=None):
+    """Terminal cancellation before any local transfer effect.
+
+    Source signs only while its authoritative head is still staged. Target
+    can cancel only with that source receipt. Both persist the terminal
+    decision atomically and keep their seals. An abort is NOT permission
+    to restore an old DB or resume an engine; rollback-safe release is
+    deliberately separate.
+    """
+    require_confirmation(confirm)
+    def run(store,scope):
+        with store.db:
+            store.db.execute("BEGIN IMMEDIATE")
+            value,m,data,role,row=record(store,id,key,pins,scope)
+            phase="aborted" if role=="source" else "abort_acknowledged"
+            if role=="target":
+                verify(value,"prepared",row[8],pins)
+                verify(value,"aborted",source_abort,pins)
+            elif source_abort is not None or row[8] is not None:
+                raise ValueError("official source abort arguments")
+            if row[4] not in ("staged",phase):
+                raise ValueError("official abort after ownership transfer forbidden")
+            current=store.load()
+            head=value[role+"Revision"]
+            if (not current or current["recovered"] or current["snapshotId"]!=head
+                    or current["headSnapshotId"]!=head or planner.hash_snapshot(current["data"])!=m[role+"Before"]):
+                raise ValueError("official abort head mismatch")
+            if row[6] is not None:
+                raise ValueError("official abort applied head conflict")
+            if row[4]==phase:
+                verify(value,phase,row[5],pins)
+                if row[7]!=source_abort: raise ValueError("official abort proof conflict")
+                receipt=row[5]
+            else:
+                if row[5] is not None or row[7] is not None:
+                    raise ValueError("official abort staged receipt conflict")
+                receipt=sign(value,phase,key,pins)
+                store.db.execute("UPDATE "+TABLE+" SET phase=?,receipt=?,peer_receipt=? WHERE id=?",
+                                 (phase,receipt,source_abort,id))
+            return {"phase":phase,"receipt":receipt,"head":head,"quarantined":True,
+                    "resumeAllowed":False,"ecologyWrites":False}
     return fence.with_stopped_active(master,run)
