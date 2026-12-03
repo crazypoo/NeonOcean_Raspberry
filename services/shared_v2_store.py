@@ -22,6 +22,10 @@ CONFIRM="DISPOSABLE_RESIDENT_ESCROW_V2_ONLY"
 KEY="shared_resident_escrow_v2"
 TABLE="shared_resident_escrow_v2"
 MAX_EVENTS=128
+# Separate resident ownership and resource history budgets. Preserve all
+# signed rows and the existing checkpoint digest; no replay evidence deletion.
+MAX_RESOURCE_EVENTS=8192
+MAX_RESOURCE_PENDING=128
 PENDING_LIMIT=MAX_BYTES+cap.LIMIT*2+16384
 
 def confirm(value):
@@ -42,22 +46,34 @@ def head(db):
         raise ValueError("v2 invalid current head")
     return row
 
-def events(db):
-    rows=db.execute("SELECT id,kind,subject,payload,digest FROM "+TABLE+" ORDER BY id LIMIT ?",(MAX_EVENTS+1,)).fetchall()
-    if len(rows)>MAX_EVENTS: raise ValueError("v2 journal capacity")
+def events(db,*,verify_resources=True):
+    """Read the exact sorted digest projection of all retained journal rows.
+
+    Fast callers must bind this projection to the external checkpoint (or
+    already hold the verified writer transaction). Full audit rechecks all
+    resource signatures. Never trust unanchored digest projections alone.
+    """
+    rows=db.execute("SELECT id,kind,subject,payload,digest FROM "+TABLE+" ORDER BY id LIMIT ?",(MAX_EVENTS+MAX_RESOURCE_EVENTS+1,))
+    resident_count=resource_count=0
     from . import shared_resource_journal as resource
     records={};summary=[];resources=[]
     for id,kind,uid,raw,digest in rows:
         if kind not in ("export","import","refusal","refund",*resource.KINDS) or not wire.hex64(id) or len(raw)>cap.LIMIT*2 or sha(raw)!=digest:
             raise ValueError("v2 journal integrity")
-        value=json.loads(raw)
         if kind in resource.KINDS:
-            if tx.canonical(value)!=raw or (value["id"],value["kind"],value["subject"])!=(id,kind,uid):
-                raise ValueError("v2 resource journal record")
-            resource.verify(value)
-            resources.append(value)
+            resource_count+=1
+            if resource_count>MAX_RESOURCE_EVENTS or uid!="resource:"+id:
+                raise ValueError("v2 resource journal capacity or identity")
+            if verify_resources:
+                value=json.loads(raw)
+                if tx.canonical(value)!=raw or (value["id"],value["kind"],value["subject"])!=(id,kind,uid):
+                    raise ValueError("v2 resource journal record")
+                resources.append(value)
             summary.append([id,kind,uid,digest])
             continue
+        resident_count+=1
+        if resident_count>MAX_EVENTS: raise ValueError("v2 resident journal capacity")
+        value=json.loads(raw)
         if tx.canonical(value)!=raw or set(value)!={"id","kind","subject","capsule","receipt"} or (value["id"],value["kind"],value["subject"])!=(id,kind,uid):
             raise ValueError("v2 journal record")
         records[id]=value
@@ -121,7 +137,7 @@ def guard(root,db,*,replay=False):
             raise ValueError("v2 enrollment database missing")
         fence.require_no_birth(db);fence.require_no_apply(db)
         if fence.read(db) is not None: raise ValueError("v2 legacy reservation conflict")
-        sid,raw,digest=head(db);log=events(db)
+        sid,raw,digest=head(db);log=events(db,verify_resources=False)
         no_resurrection(json.loads(raw),log)
         base=checkpoint(envelope,sid,digest,log)
         cp=settlement.private_read(path/"v2-head.json")
@@ -458,27 +474,40 @@ def require_migration_isolation(current,data,event):
                 raise ValueError("v2 migration unrelated ledger changed "+key)
 
 
+def latest_resident_events(log):
+    return [r for r in log if r[1] in ("export","import","refusal","refund")]
+
+
+def resource_capacity(log):
+    """Count exact anchored history and reserve terminal slots without
+    re-verifying every historical signature during each engine save."""
+    from . import shared_resource_journal as resource
+    counts={}
+    for row in log:
+        if row[1] in resource.KINDS: counts[row[1]]=counts.get(row[1],0)+1
+    pending=counts.get("resource_debit",0)-counts.get("resource_settle",0)-counts.get("resource_refund",0)
+    if not 0<=pending<=MAX_RESOURCE_PENDING: raise ValueError("v2 resource unresolved capacity")
+    return sum(counts.values()),pending
+
+
 def validate_save(db,data,event):
-    log=events(db)
+    log=events(db,verify_resources=False)
     current=json.loads(head(db)[1])
     if event is None:
         # Preserve the original exported/refused resident rejection contract.
         no_resurrection(data,log)
     require_life_continuity(db,current,data,log,event)
     if event is None: return
-    if len(log)>=MAX_EVENTS or any(event["id"]==r[0] for r in log):
+    if any(event["id"]==r[0] for r in log):
         raise ValueError("v2 subject or transaction already used")
     from . import shared_resource_journal as resource
-    # A committed resource debit must always have a reserved settlement
-    # slot. All other event types, including resident migration, respect it.
-    pending=0
-    if any(r[1]=="resource_debit" for r in log):
-        for (raw,) in db.execute("SELECT payload FROM "+TABLE+" WHERE kind='resource_debit'"):
-            row=json.loads(raw);b,_,_=resource.verify(row)
-            if resource.existing(db,"resource_settle",b["id"]) is None and resource.existing(db,"resource_refund",b["id"]) is None: pending+=1
-    delta=1 if event["kind"]=="resource_debit" else -1 if event["kind"] in ("resource_settle","resource_refund") else 0
-    if len(log)+1+pending+delta>MAX_EVENTS:
-        raise ValueError("v2 journal capacity reserved for committed resource settlements")
+    if event["kind"] in resource.KINDS:
+        count,pending=resource_capacity(log)
+        delta=1 if event["kind"]=="resource_debit" else -1 if event["kind"] in ("resource_settle","resource_refund") else 0
+        if count+1+pending+delta>MAX_RESOURCE_EVENTS or pending+delta>MAX_RESOURCE_PENDING or pending+delta<0:
+            raise ValueError("v2 resource journal capacity reserved for committed resource settlements")
+    elif sum(r[1] not in resource.KINDS for r in log)>=MAX_EVENTS:
+        raise ValueError("v2 resident journal capacity")
     if event["kind"] in resource.KINDS:
         no_resurrection(data,log)
         resource.validate_event(db,current,data,event)
@@ -545,7 +574,7 @@ def append(db,event,sid,data,stamp):
 def advance(root,db,previous,sid,digest,raw,now,delta_audit,event,candidate):
     path=directory(root);envelope=settlement.private_read(path/"v2.json")
     old=settlement.private_read(path/"v2-head.json")
-    new=checkpoint(envelope,sid,digest,events(db))
+    new=checkpoint(envelope,sid,digest,events(db,verify_resources=False))
     if candidate is not None:
         if new!=candidate["next"] or not matches(old,new): raise ValueError("v2 replay result mismatch")
         guard(root,db);return
@@ -615,7 +644,7 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
         enrollment=owner_scope(store,scope,key)
         if store.db.execute("SELECT 1 FROM "+TABLE+" WHERE id=?",(id,)).fetchone():
             raise ValueError("v2 transaction already used")
-        if len(events(store.db))>=MAX_EVENTS: raise ValueError("v2 journal capacity")
+        if len(latest_resident_events(events(store.db,verify_resources=False)))>=MAX_EVENTS: raise ValueError("v2 resident journal capacity")
         target=store.load()
         validate(source_snapshot["data"])
         # Bound work to the validated population. Deterministic selection
