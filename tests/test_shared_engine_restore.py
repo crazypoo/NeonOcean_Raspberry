@@ -322,3 +322,129 @@ class SharedEngineRestoreTests(unittest.TestCase):
                 self.assertEqual(view["snapshotId"],read(path)["snapshotId"])
             self.assertNotIn(uid,{c["uuid"] for c in final[0]["data"]["world"]["creatures"]})
             self.assertIn(uid,{c["uuid"] for c in final[1]["data"]["world"]["creatures"]})
+
+    def test_actual_v2_partition_two_live_engines_reconnect(self):
+        import ipaddress
+        import threading
+        import time
+        from unittest.mock import patch
+        from services import shared_v2_store as v2, shared_v2_link as link, shared_tls as tls, shared_v2_frame as frame
+        from services.shared_independent_release import atomic_private
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            command=[os.environ["GODOT_BIN"],"--headless","--path",str(REPO/"godot"),
+                     "--script","res://tests/shared_world_restore_test.gd"]
+            env={**os.environ,"NEONOCEAN_NATIVE":"0","NEONOCEAN_SHARED_RESTORE_DIR":tmp}
+            generated=subprocess.run(command,env={**env,"NEONOCEAN_SHARED_RESTORE_PHASE":"generate"},
+                                     capture_output=True,text=True,timeout=120)
+            self.assertEqual(generated.returncode,0,generated.stdout+generated.stderr)
+            paths=[root/"source",root/"target"]
+            runtimes=[root/"partition-a",root/"partition-b"]
+            identity=[root/"identity-a",root/"identity-b"]
+            ak,a,ap=keys.device(identity[0]);bk,b,bp=keys.device(identity[1])
+            certificates=[tls.certificate(p)[3].read_text() for p in identity]
+            initial=[json.loads((root/f"before-{i}.json").read_text()) for i in range(2)]
+            def read(index):
+                store=WorldStore(paths[index],readonly=True)
+                try: return store.load()
+                finally: store.close()
+            def ids(data): return {c["uuid"] for c in data["world"]["creatures"]}
+            uid=next(c["uuid"] for c in initial[0]["world"]["creatures"] if c["spec"]["id"]=="humpback_whale")
+            for i,key in enumerate((ak,bk)):
+                store=WorldStore(paths[i])
+                try: store.save(initial[i])
+                finally: store.close()
+                v2.enroll(paths[i],key,confirmation=v2.CONFIRM)
+            target_open=read(1)
+            offer=v2.offer(paths[1],bk,a,uid,"7"*64,REPO,confirmation=v2.CONFIRM)
+            net=ipaddress.IPv4Network("192.168.1.0/24")
+            source=link.Endpoint(paths[0],identity[0],tls.Trust([certificates[1]]),offer,net,REPO,confirmation=v2.CONFIRM)
+            target=link.Endpoint(paths[1],identity[1],tls.Trust([certificates[0]]),offer,net,REPO,confirmation=v2.CONFIRM)
+            processes=[];listeners=[];threads=[];streams=[]
+            serial=[0,0]
+            def send(index,action):
+                atomic_private(runtimes[index]/f"partition-command-{serial[index]}",action.encode())
+            def advance():
+                for i in range(2): send(i,"advance")
+                results=[]
+                for i in range(2):
+                    result=runtimes[i]/f"partition-result-{serial[i]}.json"
+                    deadline=time.monotonic()+25
+                    while not result.exists():
+                        self.assertIsNone(processes[i].poll(),f"engine {i} exited")
+                        self.assertLess(time.monotonic(),deadline,f"engine {i} barrier timeout")
+                        time.sleep(.02)
+                    row=json.loads(result.read_text())
+                    committed=read(i)
+                    self.assertEqual(row["head"],committed["snapshotId"])
+                    self.assertEqual(set(row["ids"]),ids(committed["data"]))
+                    require_inventory(committed["data"])
+                    serial[i]+=1;results.append(row)
+                return results
+            def listen(endpoint):
+                listener=link.Listener(endpoint,"127.0.0.1",0)
+                thread=threading.Thread(target=listener.serve,daemon=True)
+                listeners.append(listener);threads.append(thread);thread.start()
+                return listener
+            try:
+                for i in range(2):
+                    runtimes[i].mkdir(mode=0o700)
+                    config=root/f"partition-config-{i}.json"
+                    atomic_private(config,tx.canonical({"version":2,"confirmation":v2.CONFIRM,
+                        "identityRoot":str(identity[i]),"peerCertificate":certificates[1-i],"worldRoot":str(paths[i])}))
+                    stream=(root/f"partition-engine-{i}.log").open("w+");streams.append(stream)
+                    processes.append(subprocess.Popen(command,env={**env,"NEONOCEAN_SHARED_RESTORE_PHASE":("partition_source","partition_target")[i],
+                        "NEONOCEAN_SHARED_V2_FRAME":"1","NEONOCEAN_SHARED_V2_FRAME_CONFIG":str(config),
+                        "NEONOCEAN_RUNTIME_DIR":str(runtimes[i])},stdout=stream,stderr=subprocess.STDOUT))
+                opening=advance()
+                self.assertTrue(frame.enqueue(runtimes[0],{"kind":"export","offer":offer,"targetSnapshot":target_open}))
+                exported=advance()
+                self.assertEqual(set(exported[0]["ids"]),set(opening[0]["ids"])-{uid})
+                self.assertEqual(set(exported[1]["ids"]),set(opening[1]["ids"]))
+                self.assertEqual(source.state()["phase"],"in_transit")
+                with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+                    # Open then close the genuine TLS listener: the subsequent
+                    # pull observes a real refused connection, not a mocked result.
+                    offline=listen(source);port=offline.port
+                    offline.close();threads[-1].join(7)
+                    self.assertEqual(target.tick("127.0.0.1",port,frame_runtime=runtimes[1])["phase"],"waiting")
+                    previous=exported
+                    for _ in range(3):
+                        current=advance()
+                        for i in range(2):
+                            self.assertGreater(current[i]["elapsed"],previous[i]["elapsed"])
+                            self.assertGreater(current[i]["head"],previous[i]["head"])
+                            self.assertEqual(set(current[i]["ids"]),set(exported[i]["ids"]))
+                        previous=current
+                    online=listen(source)
+                    self.assertEqual(target.tick("127.0.0.1",online.port,frame_runtime=runtimes[1])["phase"],"waiting")
+                    rejoined=advance()
+                    self.assertEqual(set(rejoined[0]["ids"]),set(exported[0]["ids"]))
+                    self.assertEqual(set(rejoined[1]["ids"]),set(exported[1]["ids"])|{uid})
+                    self.assertEqual(target.state()["phase"],"imported")
+                    # Lose the source again before acknowledgement. Both worlds
+                    # must still advance; retrying the exact capsule is a no-op.
+                    online.close();threads[-1].join(7)
+                    self.assertTrue(frame.enqueue(runtimes[1],{"kind":"import","capsule":source.state()["capsule"]}))
+                    replay=advance()
+                    self.assertEqual(replay[1]["revision"],rejoined[1]["revision"])
+                    self.assertEqual(set(replay[1]["ids"]),set(rejoined[1]["ids"]))
+                    target_listener=listen(target)
+                    self.assertEqual(source.tick("127.0.0.1",target_listener.port)["phase"],"delivered")
+                    final=advance()
+                    for i in range(2):
+                        self.assertGreater(final[i]["elapsed"],replay[i]["elapsed"])
+                        self.assertEqual(set(final[i]["ids"]),set(replay[i]["ids"]))
+                    self.assertFalse(set(final[0]["ids"])&set(final[1]["ids"]))
+                for i in range(2): send(i,"stop")
+                for p in processes: self.assertEqual(p.wait(timeout=10),0)
+            finally:
+                for listener in listeners: listener.close()
+                for thread in threads: thread.join(7)
+                for p in processes:
+                    if p.poll() is None: p.kill()
+                    p.wait(timeout=10)
+                for stream in streams:
+                    stream.seek(0)
+                    print(stream.read())
+                    stream.close()
