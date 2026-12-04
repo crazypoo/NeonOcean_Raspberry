@@ -26,9 +26,11 @@ def choose(data,remote_stocks,id):
         raise ValueError("resource auto import window")
     used=stock.number(b["importUsed"],stock.IMPORT_LIMIT)
     budget=min(resource.AUTO_BATCH,stock.IMPORT_LIMIT-(used if prior==window else 0.0))
+    from .shared_feeding_plan import live_stock_targets
+    targets=live_stock_targets(data,resource.AUTO_LOW)
     candidates=[]
     for kind in stock.TRANSPORT:
-        deficit=max(0.,resource.AUTO_LOW-stock.number(local[kind],stock.LIMIT))
+        deficit=max(0.,targets[kind]-stock.number(local[kind],stock.LIMIT))
         surplus=max(0.,stock.number(remote_stocks[kind],stock.LIMIT)-resource.AUTO_RESERVE)
         amount=min(deficit,surplus,budget)
         if amount>=resource.AUTO_MIN:
