@@ -943,7 +943,9 @@ func release_brood_carriers(sim,brood:Dictionary,carrier:Dictionary) -> void:
 func lose_brood(sim,brood:Dictionary,carrier:Dictionary,reason:String) -> void:
 	release_brood_carriers(sim,brood,carrier)
 	var subject:Dictionary=carrier if not carrier.is_empty() else {"id":0,"uuid":brood.carrier,"pos":brood.pos}
-	emit(sim,"creature.life.brood_loss",subject,"Brood lost",{"parents":brood.parents.duplicate(),"count":int(brood.count),"speciesId":brood.spec.id,"cause":reason})
+	var details:Dictionary=Rendezvous.birth_details(brood,brood.parents)
+	details.merge({"count":int(brood.count),"speciesId":brood.spec.id,"cause":reason})
+	emit(sim,"creature.life.brood_loss",subject,"Brood lost",details)
 
 func defer_brood(sim,brood:Dictionary,carrier:Dictionary,pending:Array[Dictionary],reason:String) -> void:
 	if not brood.has("blocked_since"):
@@ -1602,7 +1604,11 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 					count=sim.ecology.balance.regional_birth_room(sim,best,count)
 				if count<=0:
 					continue
-				if not _reserve(sim,"pairs",{"a":a.uuid,"b":best.uuid,"ready":clock+5.0,"expires":clock+90.0,"count":count}):
+				var pair_row:Dictionary={"a":a.uuid,"b":best.uuid,"ready":clock+5.0,"expires":clock+90.0,"count":count}
+				var origin:Dictionary=Rendezvous.breeding_origin(best,str(a.uuid),clock,by_id,mode=="natural" and breeding_enabled and sim.ecology.environment_enabled)
+				if not origin.is_empty():
+					pair_row["sharedBreedingOrigin"]=origin
+				if not _reserve(sim,"pairs",pair_row):
 					continue
 				a.partner_uuid = best.uuid
 				best.partner_uuid = a.uuid
@@ -1702,6 +1708,10 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int,previous:Dictiona
 		duration=float(real[4])*YEAR_SECONDS/12.0
 		row.remaining_biological=duration
 		row.due=clock+duration/minf(float(time_scale),MAX_REPRODUCTION_SCALE)
+	if previous.has("sharedBreedingOrigin"):
+		if b.is_empty() or not Rendezvous.valid_origin(previous.sharedBreedingOrigin,a.uuid,b.uuid):
+			return false
+		row["sharedBreedingOrigin"]=previous.sharedBreedingOrigin.duplicate(true)
 	# Reservation publication precedes parent side effects. Native transfer
 	# replaces both graph roots in one command and one journal revision.
 	if not _reserve(sim,"broods",row,previous):
@@ -1722,7 +1732,9 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int,previous:Dictiona
 		a.reproductive_ready_at=maxf(float(a.get("reproductive_ready_at",0.0)),clock+maxf(float(real[5])*YEAR_SECONDS,duration)/MAX_REPRODUCTION_SCALE)
 		carrier.reproductive_ready_at=maxf(float(carrier.get("reproductive_ready_at",0.0)),clock+duration/MAX_REPRODUCTION_SCALE)
 	var label := "Eggs!" if kind=="egg" else ("Bud!" if kind=="bud" else ("Brooding" if kind=="male_brood" else "Expecting"))
-	emit(sim,"creature.life.brood",carrier,label,{"parents":parents,"count":count,"kind":kind})
+	var details:Dictionary=Rendezvous.birth_details(row,parents)
+	details.merge({"count":count,"kind":kind})
+	emit(sim,"creature.life.brood",carrier,label,details)
 	return true
 
 # Movement priority is below urgent escape/breathing; no teleported parents.
