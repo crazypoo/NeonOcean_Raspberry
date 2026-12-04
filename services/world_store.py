@@ -85,12 +85,24 @@ def validate_full_world(w,l,e,t):
     for food in w["foods"]:
         if not isinstance(food,dict) or not vector(food.get("pos")) or not numeric(food.get("age"),0) or not numeric(food.get("speed"),0) or not isinstance(food.get("used"),bool):
             raise ValueError("food fields")
+    def breeding_origin(row,parents):
+        if "sharedBreedingOrigin" not in row: return
+        origin=row["sharedBreedingOrigin"]
+        if (not isinstance(origin,dict) or set(origin)!={"request","mother","father"}
+                or len(parents)!=2 or parents[0]==parents[1]
+                or [origin["mother"],origin["father"]]!=parents
+                or not isinstance(origin["request"],str) or len(origin["request"])!=64
+                or any(c not in "0123456789abcdef" for c in origin["request"])
+                or "sharedGestation" in row):
+            raise ValueError("shared breeding origin")
     for pair in l["pairs"]:
         if not isinstance(pair,dict) or not all(isinstance(pair.get(k),str) and pair[k] in l["lineage"] for k in ("a","b")) or pair["a"]==pair["b"]:
             raise ValueError("pair identity")
+        breeding_origin(pair,[pair["a"],pair["b"]])
     for brood in l["broods"]:
         if not isinstance(brood,dict) or not isinstance(brood.get("parents"),list) or not brood["parents"] or not all(isinstance(x,str) and x in l["lineage"] for x in brood["parents"]) or not isinstance(brood.get("spec"),dict) or not vector(brood.get("pos")):
             raise ValueError("brood identity")
+        breeding_origin(brood,brood["parents"])
 
 def validate(data):
     validate_tree(data)
