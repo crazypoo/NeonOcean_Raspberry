@@ -21,6 +21,9 @@ ROSTER_CAP="topology_roster_v1"
 ROSTER_EXTENDED=tuple(sorted(EXTENDED+(ROSTER_CAP,)))
 TILE_CAP="display_tile_v1"
 TILE_EXTENDED=tuple(sorted(ROSTER_EXTENDED+(TILE_CAP,)))
+VIEW_CAP="topology_view_v1"
+VIEW_EXTENDED=tuple(sorted(ROSTER_EXTENDED+(VIEW_CAP,)))
+FULL_EXTENDED=tuple(sorted(TILE_EXTENDED+(VIEW_CAP,)))
 HEX64=re.compile(r"[0-9a-f]{64}\Z")
 
 def hex64(value):
@@ -50,10 +53,12 @@ def roster_digest(identities):
     return hashlib.sha256(("NeonOcean-topology-roster-v1\n"+"\n".join(rows)).encode("ascii")).hexdigest()
 
 def agreed_capabilities(caps):
-    return caps in (list(CAPABILITIES),list(SUPPORTED),list(EXTENDED),list(ROSTER_EXTENDED),list(TILE_EXTENDED))
+    return caps in (list(CAPABILITIES),list(SUPPORTED),list(EXTENDED),list(ROSTER_EXTENDED),list(TILE_EXTENDED),list(VIEW_EXTENDED),list(FULL_EXTENDED))
 
-def offer(projection=False,delta=False,roster=False,tile=False):
-    return {"version":VERSION,"capabilities":list(TILE_EXTENDED if projection and delta and roster and tile else ROSTER_EXTENDED if projection and delta and roster else EXTENDED if projection and delta else SUPPORTED if projection else CAPABILITIES),"maxVisitors":MAX_VISITORS,"maxFrameBytes":MAX_FRAME_BYTES,"leaseSeconds":LEASE_SECONDS}
+def offer(projection=False,delta=False,roster=False,tile=False,view=False):
+    caps=ROSTER_EXTENDED if projection and delta and roster else EXTENDED if projection and delta else SUPPORTED if projection else CAPABILITIES
+    if ROSTER_CAP in caps: caps=tuple(sorted(caps+((TILE_CAP,) if tile else ())+((VIEW_CAP,) if view else ())))
+    return {"version":VERSION,"capabilities":list(caps),"maxVisitors":MAX_VISITORS,"maxFrameBytes":MAX_FRAME_BYTES,"leaseSeconds":LEASE_SECONDS}
 
 def validate_offer(value):
     if not isinstance(value,dict) or set(value)!=set(offer()) or type(value["version"]) is not int or value["version"]!=VERSION:
@@ -70,12 +75,14 @@ def validate_offer(value):
 
 def negotiate(local,remote):
     a,b=validate_offer(local),validate_offer(remote)
-    caps=sorted(set(a["capabilities"])&set(b["capabilities"])&set(TILE_EXTENDED))
+    caps=sorted(set(a["capabilities"])&set(b["capabilities"])&set(FULL_EXTENDED))
     if "observe_v1" not in caps: raise ValueError("no compatible shared capability")
     if min(a["maxFrameBytes"],b["maxFrameBytes"])<4096 and PROJECTION_CAP in caps: caps.remove(PROJECTION_CAP)
     if PROJECTION_CAP not in caps and DELTA_CAP in caps: caps.remove(DELTA_CAP)
     if DELTA_CAP not in caps and ROSTER_CAP in caps: caps.remove(ROSTER_CAP)
-    if ROSTER_CAP not in caps and TILE_CAP in caps: caps.remove(TILE_CAP)
+    if ROSTER_CAP not in caps:
+        for optional in (TILE_CAP,VIEW_CAP):
+            if optional in caps: caps.remove(optional)
     return {"version":VERSION,"capabilities":caps,**{k:min(a[k],b[k]) for k in ("maxVisitors","maxFrameBytes","leaseSeconds")}}
 
 def transcript(initiator,responder,initiator_nonce,responder_nonce,signer,agreed):
