@@ -653,6 +653,14 @@ class SharedResourceV2Tests(unittest.TestCase):
         regional["sharedBoundaryBudget"]["rows"][0]["amount"]=float("nan")
         geometry,_=flux.cells({"data":before})
         with self.assertRaises(ValueError): flux.shared_budget(d,0,geometry)
+        from services.world_store import validate
+        validate(before)
+        for change in ({"direction":True},{"direction":-1},{"rows":[]},
+                       {"rows":[{**row,"maxDepth":101}]},{"rows":[{**row,"amount":11}]}):
+            bad=deepcopy(before)
+            bad["regionalEnvironment"]["sharedBoundaryBudget"].update(change)
+            with self.assertRaises(ValueError): validate(bad)
+
 
     def test_automatic_boundary_direction_and_receiver_opt_in(self):
         from services import shared_resource_auto as auto
