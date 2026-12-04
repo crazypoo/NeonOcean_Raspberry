@@ -119,6 +119,39 @@ def seams(value,preview_value):
     return {"version":1,"revision":model["revision"],"edges":result}
 
 
+def redacted_seams(value,preview_value):
+    """Redact private peer IDs to indices in the exact preview screen order."""
+    redacted_preview(preview_value)
+    if (not isinstance(value,dict) or set(value)!={"version","revision","edges"}
+            or type(value["version"]) is not int or value["version"]!=1
+            or value["revision"]!=preview_value["revision"]
+            or not isinstance(value["edges"],list) or len(value["edges"])>10):
+        raise ValueError("display seams")
+    indices={r["peer"]:i for i,r in enumerate(preview_value["screens"])}
+    seen=set();result=[]
+    for row in value["edges"]:
+        if (not isinstance(row,dict) or set(row)!={"first","second","axis","span"}
+                or row["first"] not in indices or row["second"] not in indices
+                or row["first"]==row["second"] or row["axis"] not in ("horizontal","vertical")):
+            raise ValueError("display seam identity")
+        a,b=indices[row["first"]],indices[row["second"]]
+        key=tuple(sorted((a,b)))
+        if key in seen: raise ValueError("display seam duplicate")
+        seen.add(key)
+        p,q=(preview_value["screens"][i]["rect"] for i in (a,b))
+        dim=0 if row["axis"]=="horizontal" else 1
+        cross=1-dim
+        span=row["span"]
+        low=max(p[cross],q[cross]);high=min(p[cross]+p[cross+2],q[cross]+q[cross+2])
+        if (not isinstance(span,list) or len(span)!=2
+                or not all(type(v) in (int,float) and math.isfinite(v) and 0<=v<=1 for v in span)
+                or high<=low or q[dim]-(p[dim]+p[dim+2])< -1e-6
+                or abs(span[0]-low)>1e-6 or abs(span[1]-high)>1e-6):
+            raise ValueError("display seam geometry")
+        result.append({"first":a,"second":b,"axis":row["axis"],"span":list(span)})
+    return result
+
+
 def read_config(path):
     fd=os.open(Path(path),os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
     with os.fdopen(fd,"rb") as f:
