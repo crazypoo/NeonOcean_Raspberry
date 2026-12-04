@@ -52,6 +52,8 @@ class SharedLifecycle:
                 and self.env.get("NEONOCEAN_SHARED_V2_FRAME_CONFIG")
                 and managed_runtime_allowed(self.env)):
             child_env["NEONOCEAN_SHARED_RECEIPT_FRAME_CONFIG"]=self.env["NEONOCEAN_SHARED_V2_FRAME_CONFIG"]
+            if self.env.get("NEONOCEAN_SHARED_V2_DELIVERY_CONFIG"):
+                child_env["NEONOCEAN_SHARED_OBSERVATION_DELIVERY_CONFIG"]=self.env["NEONOCEAN_SHARED_V2_DELIVERY_CONFIG"]
         # A new worker must not inherit the previous worker's published lease.
         self.remove_status()
         self.opening_control=control
