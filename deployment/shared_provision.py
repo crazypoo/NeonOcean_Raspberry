@@ -131,6 +131,8 @@ def generation_binding(root,manifest,scope,owner,policy,identity_root):
     body={"version":2,"manifest":manifest,"scope":scope,"owner":owner,
           "policyDigest":hashlib.sha256(tx.canonical(policy)).hexdigest(),
           "identityRoot":str(identity_root)}
+    if manifest["version"]==4:
+        body["meshProtocol"]=wire.mesh_digest(wire.roster_digest(manifest["members"]),manifest["basePort"])
     return body,hashlib.sha256(tx.canonical(body)).hexdigest()
 
 
