@@ -946,6 +946,10 @@ func lose_brood(sim,brood:Dictionary,carrier:Dictionary,reason:String) -> void:
 	var subject:Dictionary=carrier if not carrier.is_empty() else {"id":0,"uuid":brood.carrier,"pos":brood.pos}
 	var details:Dictionary=Rendezvous.birth_details(brood,brood.parents)
 	details.merge({"count":int(brood.count),"speciesId":brood.spec.id,"cause":reason})
+	if brood.get("sharedGestation") is Dictionary:
+		details["sharedPlanDigest"]=brood.sharedGestation.planDigest
+		details["sharedChildUUID"]=brood.sharedGestation.childUUID
+		if brood.has("blocked_since"): details["blockedSince"]=brood.blocked_since
 	emit(sim,"creature.life.brood_loss",subject,"Brood lost",details)
 
 func defer_brood(sim,brood:Dictionary,carrier:Dictionary,pending:Array[Dictionary],reason:String) -> void:
@@ -1773,6 +1777,28 @@ func stage_shared_gestation(sim,brood:Dictionary) -> bool:
 # Detached worker only: a mature, owned reservation funds the single calf
 # through the same atomic native material / identity / graph commit as local
 # birth. Remote paternal identity contributes genetics, not local mass.
+# Detached executor uses the normal mature-brood waiting policy. A
+# failed native material admission is not itself a miscarriage, and no
+# synthetic child or refund is created. Only a real elapsed blocked interval
+# can end this exact reservation with a local loss event.
+func attempt_shared_delivery(sim,brood:Dictionary) -> Dictionary:
+	if OS.get_environment("NEONOCEAN_SHARED_GESTATION_DIR").is_empty() or OS.get_environment("NEONOCEAN_SHARED_GESTATION_BIRTH")!="1" or mode!="natural" or graph_kernel==null or not graph_kernel.graph_active() or not owns_reservation(brood) or not brood.has("sharedGestation") or float(brood.get("remaining_biological",-1))!=0.0 or not Genetics.valid_parent_sources(brood,_lineage):
+		return {}
+	var mother:Dictionary={}
+	for resident in sim.creatures:
+		if resident.uuid==brood.carrier: mother=resident
+		if resident.uuid==brood.sharedGestation.father or resident.uuid==brood.sharedGestation.childUUID: return {}
+	if mother.is_empty() or not mother.brooding or float(mother.health)<=0.0:
+		return {}
+	var child:Dictionary=deliver_shared_gestation(sim,brood)
+	if not child.is_empty(): return child
+	if sim.lifecycle_fault: return {}
+	var pending:Array[Dictionary]=[]
+	defer_brood(sim,brood,mother,pending,"birth_resources_or_placement")
+	if pending.is_empty():
+		Graph.remove(graph_kernel,"broods",_broods,brood)
+	return {}
+
 func deliver_shared_gestation(sim,brood:Dictionary) -> Dictionary:
 	if OS.get_environment("NEONOCEAN_SHARED_GESTATION_DIR").is_empty() or OS.get_environment("NEONOCEAN_SHARED_GESTATION_BIRTH")!="1" or mode!="natural" or not owns_reservation(brood) or not brood.has("sharedGestation") or float(brood.get("remaining_biological",-1))!=0.0 or not Genetics.valid_parent_sources(brood,_lineage):
 		return {}
