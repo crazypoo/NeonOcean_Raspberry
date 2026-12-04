@@ -2143,3 +2143,34 @@ class SharedV2StoreTests(unittest.TestCase):
                 self.assertEqual(self.arrival(capsule,1006),receipt)
                 self.assertEqual([self.read(x) for x in (self.src,self.dst)],before)
             finally: listener.close();worker.join(7)
+
+
+    def test_owner_lifecycle_query_rechecks_policy_and_current_route(self):
+        import ipaddress
+        from services import shared_owner_lifecycle as owner, shared_leave_status as leave
+        from services import shared_settlement as settlement
+        from services import shared_lifecycle_link as lifecycle
+        capsule=self.export(self.offer());receipt=self.arrival(capsule)
+        scope=Worlds(self.src).context()
+        self.assertNotIn("recentExports",leave.summarize(self.src,scope,self.pins))
+        settlement.put_once(v2.directory(self.src),"v2-delivery-"+self.id+".json",receipt)
+        summary=leave.summarize(self.src,scope,self.pins)
+        self.assertEqual(summary["recentExports"],[{"id":self.id,"subject":UID,
+            "species":capsule["body"]["creature"]["spec"]["id"],"generation":0,
+            "sourceHead":capsule["body"]["sourceHead"]}])
+        self.assertNotIn("recentExports",leave.summarize(self.src,scope,{}))
+        cmd={"op":owner.OP,**scope,"id":self.id}
+        with self.assertRaises(ValueError): owner.command(self.src,cmd,scope,None,{})
+        with self.assertRaises(ValueError): owner.command(self.src,{**cmd,"address":"127.0.0.1"},scope,"owner",{})
+        self.assertFalse(owner.command(self.src,cmd,scope,"owner",{})["available"])
+        selected=(str(self.root/"a"),"pinned",ipaddress.IPv4Network("192.168.1.0/24"),"192.168.1.8",5001,0,cap.hash_value(capsule))
+        proof={"body":{"subject":UID,"generation":0,"state":"dead",
+                       "death":{"at":123,"age":456,"cause":"predation","evidence":"archive","lineageDigest":"f"*64}}}
+        with patch.object(owner,"route",return_value=selected),patch.object(owner.tls,"Trust"),patch.object(lifecycle,"fetch",return_value=proof):
+            result=owner.command(self.src,cmd,scope,"owner",{})
+            self.assertTrue(result["available"])
+            self.assertEqual(result["death"],{"at":123,"age":456,"cause":"predation"})
+            self.assertFalse(result["ecologyWrites"])
+        with patch.object(owner,"route",side_effect=[selected,ValueError("policy changed")]),patch.object(owner.tls,"Trust"),patch.object(lifecycle,"fetch",return_value=proof):
+            self.assertEqual(owner.command(self.src,cmd,scope,"owner",{}),
+                {"version":1,**scope,"id":self.id,"ecologyWrites":False,"available":False})
