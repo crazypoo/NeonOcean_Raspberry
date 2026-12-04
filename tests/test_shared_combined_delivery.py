@@ -194,13 +194,14 @@ class CombinedDeliveryTests(unittest.TestCase):
         mesh_group={**group,"topologyMesh":mesh,"lanes":rows}
         atomic_private(self.parent,tx.canonical(mesh_group))
         self.assertFalse(eligible()) # legacy mesh has no confirmed component round
-        def confirmed(packet,peer_epoch="a"*64,peer_revision=1):
+        def confirmed(packet,peer_epoch="a"*64,peer_revision=1,term=1):
             generations={owner:{"epoch":packet["epoch"],"revision":packet["revision"]},
                          target:{"epoch":peer_epoch,"revision":peer_revision}}
             agreed=wire.topology_round(digest,mesh,generations)
-            return {**packet,"localDurableRound":{**generations[owner],"digest":agreed["digest"]},
+            vote={"digest":agreed["digest"],"term":term,"voteDigest":agreed["digest"]}
+            return {**packet,"localDurableRound":{**generations[owner],**vote},
                     "authenticatedTopologyRounds":{target:{
-                "epoch":peer_epoch,"revision":peer_revision,"digest":agreed["digest"],"remainingMs":4000}}}
+                "epoch":peer_epoch,"revision":peer_revision,**vote,"remainingMs":4000}}}
         good=confirmed({**packet,"authenticatedMeshGenerations":{target:mesh}})
         shared_status.publish(self.runtime,scope,{k:v for k,v in good.items() if k!="localDurableRound"})
         self.assertFalse(eligible()) # peer echoes cannot substitute for local retained acknowledgement
@@ -225,6 +226,12 @@ class CombinedDeliveryTests(unittest.TestCase):
         self.assertEqual(authority(),(False,None))
         shared_status.publish(self.runtime,scope,good)
         self.assertEqual(authority(),(True,fence))
+        shared_status.publish(self.runtime,scope,confirmed(good,term=2))
+        self.assertTrue(authority()[0]);self.assertNotEqual(authority()[1],fence)
+        mixed={**good,"authenticatedTopologyRounds":{target:{**good["authenticatedTopologyRounds"][target],"term":2}}}
+        shared_status.publish(self.runtime,scope,mixed)
+        self.assertFalse(eligible())
+        shared_status.publish(self.runtime,scope,good)
         for row in rows:
             path=Path(row["config"]); original=frame.read_private(path,32768)
             bad={**original,"peerPort":original["peerPort"]+40}
@@ -242,6 +249,29 @@ class CombinedDeliveryTests(unittest.TestCase):
         self.assertFalse(eligible())
         # The roster gate is a new-debit gate, not an imported-credit gate.
         self.assertTrue(frame.managed_export_allowed(self.runtime,{"kind":"import"},scope,2,{}))
+
+    def test_mesh_minority_cannot_admit_even_with_matching_round(self):
+        import ipaddress
+        from services import shared_contract as w, shared_status as status
+        a,b,c,d,e=[ch*64 for ch in "abcde"];approved={a,b,c,d,e}
+        roster=w.roster_digest(approved);mesh=w.mesh_digest(roster)
+        scope={"worldId":"legacy","worldEpoch":3};net=ipaddress.IPv4Network("192.168.1.0/24")
+        def packet(members):
+            gen={m:{"epoch":m,"revision":1} for m in members}
+            round_=w.topology_round(roster,mesh,gen)
+            vote={"digest":round_["digest"],"term":1,"voteDigest":round_["digest"]}
+            peers=set(members)-{a}
+            return {"members":len(peers),"ecologyWrites":False,"controlRevision":2,**gen[a],
+                    "localMeshGeneration":mesh,"localDurableRound":{**gen[a],**vote},
+                    "authenticatedEndpoints":{m:{"address":"192.168.1."+str(10+i),"remainingMs":5000} for i,m in enumerate(sorted(peers))},
+                    "authenticatedRosters":{m:roster for m in peers},
+                    "authenticatedMeshGenerations":{m:mesh for m in peers},
+                    "authenticatedTopologyViews":{m:{"members":sorted(members),"remainingMs":4000} for m in peers},
+                    "authenticatedTopologyRounds":{m:{**gen[m],**vote,"remainingMs":4000} for m in peers}}
+        status.publish(self.runtime,scope,packet([a,b]),now=1000)
+        self.assertEqual(status.active_group_addresses(self.runtime,scope,2,net,a,approved-{a},1001,mesh=mesh),{})
+        status.publish(self.runtime,scope,packet([a,b,c]),now=1000)
+        self.assertEqual(set(status.active_group_addresses(self.runtime,scope,2,net,a,approved-{a},1001,mesh=mesh)),{b,c})
 
     def test_bootstrap_rotation_does_not_prefer_first_pair_forever(self):
         from deployment.shared_combined_delivery import bootstrap_order

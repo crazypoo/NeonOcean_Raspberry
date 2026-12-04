@@ -100,7 +100,7 @@ def load(root,scope,now=None):
             raise ValueError("shared authenticated mesh evidence")
         status={**status,"authenticatedMeshGenerations":{p:d for p,d in meshes.items() if p in filtered}}
     if "localDurableRound" in status:
-        w.validate_round_report(status["localDurableRound"])
+        w.validate_term_report(status["localDurableRound"])
     if "authenticatedTopologyRounds" in status:
         rounds=status["authenticatedTopologyRounds"]
         if not isinstance(rounds,dict) or len(rounds)>w.MAX_PEERS:
@@ -108,11 +108,11 @@ def load(root,scope,now=None):
         fresh_rounds={}
         for peer,row in rounds.items():
             if (peer not in endpoints or not isinstance(row,dict)
-                    or set(row)!={"epoch","revision","digest","remainingMs"}
+                    or set(row)!={"epoch","revision","digest","term","voteDigest","remainingMs"}
                     or type(row["remainingMs"]) is not int
                     or not 0<row["remainingMs"]<=endpoints[peer]["remainingMs"]):
                 raise ValueError("shared topology round lease")
-            w.validate_round_report({k:v for k,v in row.items() if k!="remainingMs"})
+            w.validate_term_report({k:v for k,v in row.items() if k!="remainingMs"})
             if peer in filtered and age_ms<row["remainingMs"]: fresh_rounds[peer]=row
         status={**status,"authenticatedTopologyRounds":fresh_rounds}
     if "authenticatedTopologyViews" in status:
@@ -148,9 +148,9 @@ def authenticated_addresses(root,scope,revision,network,now=None,*,roster=None):
 def _active_group_evidence(root,scope,revision,network,owner,approved,now=None,*,mesh=None):
     """Require matching live component views before *new* managed debits.
 
-    Partitions may form smaller mutually observed components; a missing
-    intermediate lane is never invented. This is not global consensus or
-    a replacement for the signed ownership/settlement journal.
+    Mesh writes require a strict majority of the fixed approved roster and
+    matching durable term evidence. Legacy non-mesh components retain their
+    previous policy. This is not a global consensus log or an ownership journal.
     """
     from .shared_peer import private_endpoint
     approved=set(approved)
@@ -174,6 +174,7 @@ def _active_group_evidence(root,scope,revision,network,owner,approved,now=None,*
     if any(rosters[p]!=roster or views[p]["members"]!=members for p in peers):
         return {},status
     if mesh is not None:
+        if not w.has_quorum({owner,*approved},members): return {},status
         reports=status.get("authenticatedTopologyRounds",{})
         if set(reports)!=peers: return {},status
         generations={owner:{"epoch":status.get("epoch"),"revision":status.get("revision")}}
@@ -181,9 +182,12 @@ def _active_group_evidence(root,scope,revision,network,owner,approved,now=None,*
         try: agreed_round=w.topology_round(roster,mesh,generations)
         except ValueError: return {},status
         local=status.get("localDurableRound")
-        if local!={**generations[owner],"digest":agreed_round["digest"]}: return {},status
-        if any(r["digest"]!=agreed_round["digest"] for r in reports.values()): return {},status
-        status={**status,"agreedTopologyRound":agreed_round}
+        if (not isinstance(local,dict) or local.get("digest")!=agreed_round["digest"]
+                or any(local.get(k)!=v for k,v in generations[owner].items())): return {},status
+        term=local["term"]
+        if term<1 or any(r["digest"]!=agreed_round["digest"] or r["term"]!=term for r in reports.values()):
+            return {},status
+        status={**status,"agreedTopologyRound":{**agreed_round,"term":term}}
     return {p:private_endpoint(endpoints[p]["address"],network) for p in peers},status
 
 

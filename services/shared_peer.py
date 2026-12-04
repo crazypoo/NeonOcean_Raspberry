@@ -130,50 +130,60 @@ class Server:
             raise ValueError("shared topology view outside approved roster")
         row["topologyView"]=list(value);row["topologyViewDeadline"]=time.monotonic()+5
     def round_report(self):
-        """Caller holds server lock. Echo a round derived from direct,
-        fresh authenticated member generations, never a forwarded claim."""
+        """Direct, fresh majority-component term evidence; caller holds lock."""
         members=self.topology_view()
         local={"epoch":self.sessions.epoch,"revision":self.sessions.revision}
-        result={**local,"digest":None}
-        if self.mesh_digest is None or len(members)<2: return result
+        result={**local,"digest":None,"term":0,"voteDigest":None}
+        if self.mesh_digest is None: return result
+        approved={self.identity[1],*self.trust.pins}
+        from . import shared_term_journal as journal
+        root=Path(self.identity[0]).parent
+        try: retained=journal.read(root,self.identity[1],approved)
+        except (OSError,ValueError,TypeError,KeyError,AttributeError): return result
+        if retained is not None:
+            result.update(term=retained["term"],voteDigest=retained["digest"])
+        # Minority components remain independently alive but cannot obtain
+        # new group write authority under the same fixed approved roster.
+        if not w.has_quorum(approved,members): return result
         generations={self.identity[1]:local}
+        reports={}
         now=time.monotonic()
         for member in members:
             if member==self.identity[1]: continue
             row=self.sessions.rows[member]
             report=row.get("topologyRound")
-            if (row.get("meshGeneration")!=self.mesh_digest
+            if (w.TERM_CAP not in row["agreed"]["capabilities"]
+                    or row.get("meshGeneration")!=self.mesh_digest
+                    or row.get("topologyView")!=members
+                    or now>=row.get("topologyViewDeadline",0)
                     or report is None or now>=row.get("topologyRoundDeadline",0)):
                 return result
+            reports[member]=report
             generations[member]={"epoch":report["epoch"],"revision":report["revision"]}
         agreed=w.topology_round(self.roster,self.mesh_digest,generations)
-        # A non-coordinator must receive the exact proposal directly from
-        # the deterministic coordinator before retaining and echoing it.
         coordinator=agreed["coordinator"]
-        if coordinator!=self.identity[1]:
-            leader=self.sessions.rows[coordinator]
-            if (w.DURABLE_ROUND_CAP not in leader["agreed"]["capabilities"]
-                    or leader["topologyRound"]["digest"]!=agreed["digest"]):
-                return result
-        if any(w.DURABLE_ROUND_CAP not in self.sessions.rows[m]["agreed"]["capabilities"]
-               for m in members if m!=self.identity[1]):
-            return result
-        # No disk write on steady heartbeats; the journal performs an
-        # idempotent read and an fsync only when the round changes.
-        from .shared_round_journal import retain
         try:
-            retain(Path(self.identity[0]).parent,self.identity[1],self.roster,self.mesh_digest,generations)
+            if coordinator==self.identity[1]:
+                term=journal.candidate_term(retained,list(reports.values()),agreed["digest"])
+            else:
+                leader=reports[coordinator]
+                if leader["digest"]!=agreed["digest"]: return result
+                term=leader["term"]
+                if any(r["term"]>term or (r["term"]==term and r["voteDigest"]!=agreed["digest"])
+                       for r in reports.values()):
+                    return result
+            record=journal.vote(root,self.identity[1],approved,self.mesh_digest,generations,term)
         except (OSError,ValueError,TypeError,KeyError,AttributeError):
-            return result # observation and existing settlement remain available
-        result["digest"]=agreed["digest"]
-        return result
+            return result
+        return {**local,"digest":record["digest"],"term":record["term"],"voteDigest":record["digest"]}
 
     def accept_round_report(self,peer,value):
-        value=w.validate_round_report(value)
+        value=w.validate_term_report(value)
         row=self.sessions.rows[peer]
         old=row.get("topologyRound")
-        if old is not None and (old["epoch"]!=value["epoch"] or old["revision"]>value["revision"]):
-            raise ValueError("shared round session regressed")
+        if old is not None and (old["epoch"]!=value["epoch"] or old["revision"]>value["revision"]
+                or old["term"]>value["term"] or (old["term"]==value["term"] and old["voteDigest"]!=value["voteDigest"])):
+            raise ValueError("shared term report regressed")
         row["topologyRound"]=value
         row["topologyRoundDeadline"]=time.monotonic()+5
 
@@ -211,7 +221,7 @@ class Server:
                 self.sessions.expire()
                 if self.stop.is_set() or identified in self.sessions.rows:
                     return
-            proof=tls.handshake(secured,self.identity,self.trust,self.gate,initiator=False,enabled=True,local_offer=w.offer(self.projection_enabled,delta=True,roster=self.roster is not None,tile=self.tile_revision is not None,view=self.roster is not None,mesh=self.mesh_digest is not None,durable_rounds=self.mesh_digest is not None))
+            proof=tls.handshake(secured,self.identity,self.trust,self.gate,initiator=False,enabled=True,local_offer=w.offer(self.projection_enabled,delta=True,roster=self.roster is not None,tile=self.tile_revision is not None,view=self.roster is not None,mesh=self.mesh_digest is not None,terms=self.mesh_digest is not None))
             peer=proof["peer"];limit=proof["agreed"]["maxFrameBytes"];lease=proof["agreed"]["leaseSeconds"]
             if self.ordered and peer>=self.identity[1]: raise ValueError("shared connection direction")
             remote=exchange(secured,self.descriptor,limit,False)
@@ -233,7 +243,7 @@ class Server:
             tls.send(secured,{"kind":"ready","session":token,"lease":lease,"ecologyWrites":False},limit)
             projection_enabled=w.PROJECTION_CAP in proof["agreed"]["capabilities"]
             view_enabled=w.VIEW_CAP in proof["agreed"]["capabilities"]
-            round_enabled=w.DURABLE_ROUND_CAP in proof["agreed"]["capabilities"]
+            round_enabled=w.TERM_CAP in proof["agreed"]["capabilities"]
             last_heartbeat=None;last_sent=None
             while not self.stop.is_set():
                 self.require_policy()

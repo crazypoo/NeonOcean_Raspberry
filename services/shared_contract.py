@@ -33,6 +33,9 @@ ROUND_FULL=tuple(sorted(MESH_FULL+(ROUND_CAP,)))
 DURABLE_ROUND_CAP="topology_round_v2"
 DURABLE_ROUND_EXTENDED=tuple(sorted(MESH_EXTENDED+(DURABLE_ROUND_CAP,)))
 DURABLE_ROUND_FULL=tuple(sorted(MESH_FULL+(DURABLE_ROUND_CAP,)))
+TERM_CAP="topology_round_v3"
+TERM_EXTENDED=tuple(sorted(MESH_EXTENDED+(TERM_CAP,)))
+TERM_FULL=tuple(sorted(MESH_FULL+(TERM_CAP,)))
 HEX64=re.compile(r"[0-9a-f]{64}\Z")
 
 def hex64(value):
@@ -94,15 +97,36 @@ def validate_round_report(value):
     return dict(value)
 
 
-def agreed_capabilities(caps):
-    return caps in (list(CAPABILITIES),list(SUPPORTED),list(EXTENDED),list(ROSTER_EXTENDED),list(TILE_EXTENDED),list(VIEW_EXTENDED),list(FULL_EXTENDED),list(MESH_EXTENDED),list(MESH_FULL),list(ROUND_EXTENDED),list(ROUND_FULL),list(DURABLE_ROUND_EXTENDED),list(DURABLE_ROUND_FULL))
+def has_quorum(approved,members):
+    """Strict majority of the fixed approved roster, including self."""
+    approved=set(approved);members=set(members)
+    roster_digest(approved)
+    return members<=approved and len(members)>len(approved)//2
 
-def offer(projection=False,delta=False,roster=False,tile=False,view=False,mesh=False,rounds=False,durable_rounds=False):
+
+def validate_term_report(value):
+    if not isinstance(value,dict) or set(value)!={"epoch","revision","digest","term","voteDigest"}:
+        raise ValueError("shared term report")
+    validate_round_report({k:value[k] for k in ("epoch","revision","digest")})
+    term=value["term"];vote=value["voteDigest"];active=value["digest"]
+    if (type(term) is not int or not 0<=term<2**53
+            or (term==0 and vote is not None)
+            or (term>0 and not hex64(vote))
+            or (active is not None and (term==0 or active!=vote))):
+        raise ValueError("shared term vote")
+    return dict(value)
+
+
+def agreed_capabilities(caps):
+    return caps in (list(CAPABILITIES),list(SUPPORTED),list(EXTENDED),list(ROSTER_EXTENDED),list(TILE_EXTENDED),list(VIEW_EXTENDED),list(FULL_EXTENDED),list(MESH_EXTENDED),list(MESH_FULL),list(ROUND_EXTENDED),list(ROUND_FULL),list(DURABLE_ROUND_EXTENDED),list(DURABLE_ROUND_FULL),list(TERM_EXTENDED),list(TERM_FULL))
+
+def offer(projection=False,delta=False,roster=False,tile=False,view=False,mesh=False,rounds=False,durable_rounds=False,terms=False):
     caps=ROSTER_EXTENDED if projection and delta and roster else EXTENDED if projection and delta else SUPPORTED if projection else CAPABILITIES
     if ROSTER_CAP in caps: caps=tuple(sorted(caps+((TILE_CAP,) if tile else ())+((VIEW_CAP,) if view else ())))
     if mesh and VIEW_CAP in caps: caps=tuple(sorted(caps+(MESH_CAP,)))
     if MESH_CAP in caps:
-        if durable_rounds: caps=tuple(sorted(caps+(DURABLE_ROUND_CAP,)))
+        if terms: caps=tuple(sorted(caps+(TERM_CAP,)))
+        elif durable_rounds: caps=tuple(sorted(caps+(DURABLE_ROUND_CAP,)))
         elif rounds: caps=tuple(sorted(caps+(ROUND_CAP,)))
     return {"version":VERSION,"capabilities":list(caps),"maxVisitors":MAX_VISITORS,"maxFrameBytes":MAX_FRAME_BYTES,"leaseSeconds":LEASE_SECONDS}
 
@@ -121,7 +145,7 @@ def validate_offer(value):
 
 def negotiate(local,remote):
     a,b=validate_offer(local),validate_offer(remote)
-    caps=sorted(set(a["capabilities"])&set(b["capabilities"])&(set(ROUND_FULL)|set(DURABLE_ROUND_FULL)))
+    caps=sorted(set(a["capabilities"])&set(b["capabilities"])&(set(ROUND_FULL)|set(DURABLE_ROUND_FULL)|set(TERM_FULL)))
     if "observe_v1" not in caps: raise ValueError("no compatible shared capability")
     if min(a["maxFrameBytes"],b["maxFrameBytes"])<4096 and PROJECTION_CAP in caps: caps.remove(PROJECTION_CAP)
     if PROJECTION_CAP not in caps and DELTA_CAP in caps: caps.remove(DELTA_CAP)
@@ -131,9 +155,12 @@ def negotiate(local,remote):
             if optional in caps: caps.remove(optional)
     if VIEW_CAP not in caps and MESH_CAP in caps: caps.remove(MESH_CAP)
     if MESH_CAP not in caps:
+        for optional in (ROUND_CAP,DURABLE_ROUND_CAP,TERM_CAP):
+            if optional in caps: caps.remove(optional)
+    if TERM_CAP in caps:
         for optional in (ROUND_CAP,DURABLE_ROUND_CAP):
             if optional in caps: caps.remove(optional)
-    if ROUND_CAP in caps and DURABLE_ROUND_CAP in caps: caps.remove(ROUND_CAP)
+    elif ROUND_CAP in caps and DURABLE_ROUND_CAP in caps: caps.remove(ROUND_CAP)
     return {"version":VERSION,"capabilities":caps,**{k:min(a[k],b[k]) for k in ("maxVisitors","maxFrameBytes","leaseSeconds")}}
 
 def transcript(initiator,responder,initiator_nonce,responder_nonce,signer,agreed):

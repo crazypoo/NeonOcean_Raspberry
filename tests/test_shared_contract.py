@@ -73,6 +73,35 @@ class SharedContractTests(unittest.TestCase):
             (root/journal.NAME).write_bytes(b"{}")
             with self.assertRaises(ValueError): journal.retain(root,a,roster,mesh,next_generations)
 
+    def test_majority_term_vote_is_durable_and_roster_scoped(self):
+        from services import shared_term_journal as journal
+        a,b,c,d,e=[ch*64 for ch in "abcde"]
+        approved={a,b,c,d,e};roster=w.roster_digest(approved);mesh=w.mesh_digest(roster)
+        gen={m:{"epoch":m,"revision":1} for m in (a,b,c)}
+        other={m:{"epoch":m,"revision":2} for m in (a,d,e)}
+        self.assertTrue(w.has_quorum(approved,gen))
+        self.assertFalse(w.has_quorum(approved,{d,e}))
+        self.assertFalse(w.has_quorum(approved,{a,b,"f"*64}))
+        new=w.offer(True,True,roster=True,tile=True,view=True,mesh=True,terms=True)
+        old=w.offer(True,True,roster=True,tile=True,view=True,mesh=True,durable_rounds=True)
+        self.assertIn(w.TERM_CAP,w.negotiate(new,new)["capabilities"])
+        self.assertNotIn(w.TERM_CAP,w.negotiate(new,old)["capabilities"])
+        self.assertTrue(w.agreed_capabilities(new["capabilities"]))
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            first=journal.vote(root,a,approved,mesh,gen,1)
+            self.assertEqual(journal.read(root,a,approved),first)
+            self.assertEqual(journal.vote(root,a,approved,mesh,gen,1),first)
+            self.assertEqual(journal.candidate_term(first,[],first["digest"]),1)
+            with self.assertRaises(ValueError): journal.vote(root,a,approved,mesh,other,1)
+            with self.assertRaises(ValueError): journal.vote(root,a,approved,mesh,{a:gen[a],b:gen[b]},2)
+            second=journal.vote(root,a,approved,mesh,other,2)
+            with self.assertRaises(ValueError): journal.vote(root,a,approved,mesh,gen,1)
+            self.assertEqual(journal.candidate_term(second,[{"term":3,"voteDigest":first["digest"]}],second["digest"]),4)
+            self.assertIsNone(journal.read(root,a,{a,b,c}))
+            journal.location(root,approved).write_bytes(b"{}")
+            with self.assertRaises(ValueError): journal.vote(root,a,approved,mesh,other,3)
+
     def test_live_topology_view_negotiates_independently_of_display(self):
         view=w.offer(True,True,roster=True,view=True)
         tile=w.offer(True,True,roster=True,tile=True)
