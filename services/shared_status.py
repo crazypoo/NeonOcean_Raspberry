@@ -99,6 +99,20 @@ def load(root,scope,now=None):
                 p not in endpoints or not w.hex64(d) for p,d in meshes.items()):
             raise ValueError("shared authenticated mesh evidence")
         status={**status,"authenticatedMeshGenerations":{p:d for p,d in meshes.items() if p in filtered}}
+    if "authenticatedTopologyRounds" in status:
+        rounds=status["authenticatedTopologyRounds"]
+        if not isinstance(rounds,dict) or len(rounds)>w.MAX_PEERS:
+            raise ValueError("shared topology round budget")
+        fresh_rounds={}
+        for peer,row in rounds.items():
+            if (peer not in endpoints or not isinstance(row,dict)
+                    or set(row)!={"epoch","revision","digest","remainingMs"}
+                    or type(row["remainingMs"]) is not int
+                    or not 0<row["remainingMs"]<=endpoints[peer]["remainingMs"]):
+                raise ValueError("shared topology round lease")
+            w.validate_round_report({k:v for k,v in row.items() if k!="remainingMs"})
+            if peer in filtered and age_ms<row["remainingMs"]: fresh_rounds[peer]=row
+        status={**status,"authenticatedTopologyRounds":fresh_rounds}
     if "authenticatedTopologyViews" in status:
         views=status["authenticatedTopologyViews"]
         if not isinstance(views,dict) or len(views)>w.MAX_PEERS: raise ValueError("shared topology view budget")
@@ -157,6 +171,15 @@ def _active_group_evidence(root,scope,revision,network,owner,approved,now=None,*
     members=sorted({owner,*peers})
     if any(rosters[p]!=roster or views[p]["members"]!=members for p in peers):
         return {},status
+    if mesh is not None:
+        reports=status.get("authenticatedTopologyRounds",{})
+        if set(reports)!=peers: return {},status
+        generations={owner:{"epoch":status.get("epoch"),"revision":status.get("revision")}}
+        generations.update({p:{"epoch":r["epoch"],"revision":r["revision"]} for p,r in reports.items()})
+        try: agreed_round=w.topology_round(roster,mesh,generations)
+        except ValueError: return {},status
+        if any(r["digest"]!=agreed_round["digest"] for r in reports.values()): return {},status
+        status={**status,"agreedTopologyRound":agreed_round}
     return {p:private_endpoint(endpoints[p]["address"],network) for p in peers},status
 
 
@@ -184,7 +207,7 @@ def active_neighbor_authority(root,scope,revision,network,owner,approved,target,
     body={"domain":"NeonOcean-local-debit-topology-v1","scope":scope,
           "controlRevision":revision,"sessionEpoch":epoch,"sessionRevision":session_revision,
           "owner":owner,"target":target,"roster":w.roster_digest({owner,*approved}),
-          "mesh":mesh,"addresses":addresses}
+          "mesh":mesh,"addresses":addresses,"componentRound":status.get("agreedTopologyRound") if mesh is not None else None}
     return hashlib.sha256(json.dumps(body,sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
 
 

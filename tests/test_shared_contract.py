@@ -31,6 +31,23 @@ class SharedContractTests(unittest.TestCase):
         self.assertNotIn(w.MESH_CAP,w.offer(True,True,roster=True,mesh=True)["capabilities"])
         self.assertNotIn(w.MESH_CAP,w.negotiate(full,{**full,"maxFrameBytes":256})["capabilities"])
 
+    def test_round_negotiation_and_component_generation(self):
+        a,b,c="a"*64,"b"*64,"c"*64
+        roster=w.roster_digest([a,b,c]);mesh=w.mesh_digest(roster)
+        generations={a:{"epoch":"1"*64,"revision":2},b:{"epoch":"2"*64,"revision":4}}
+        first=w.topology_round(roster,mesh,generations)
+        self.assertEqual(first["coordinator"],a)
+        self.assertEqual(first,w.topology_round(roster,mesh,dict(reversed(list(generations.items())))))
+        self.assertNotEqual(first,w.topology_round(roster,mesh,{**generations,b:{"epoch":"3"*64,"revision":4}}))
+        self.assertNotEqual(first,w.topology_round(roster,mesh,{**generations,b:{"epoch":"2"*64,"revision":5}}))
+        with self.assertRaises(ValueError): w.topology_round(roster,mesh,{**generations,b:{"epoch":"2"*64,"revision":True}})
+        new=w.offer(True,True,roster=True,tile=True,view=True,mesh=True,rounds=True)
+        old=w.offer(True,True,roster=True,tile=True,view=True,mesh=True)
+        self.assertTrue(w.agreed_capabilities(new["capabilities"]))
+        self.assertIn(w.ROUND_CAP,w.negotiate(new,new)["capabilities"])
+        self.assertEqual(w.negotiate(new,old),old)
+        self.assertNotIn(w.ROUND_CAP,w.negotiate(new,{**new,"maxFrameBytes":256})["capabilities"])
+
     def test_live_topology_view_negotiates_independently_of_display(self):
         view=w.offer(True,True,roster=True,view=True)
         tile=w.offer(True,True,roster=True,tile=True)

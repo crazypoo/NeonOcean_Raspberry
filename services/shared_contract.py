@@ -27,6 +27,9 @@ FULL_EXTENDED=tuple(sorted(TILE_EXTENDED+(VIEW_CAP,)))
 MESH_CAP="topology_mesh_v4"
 MESH_EXTENDED=tuple(sorted(VIEW_EXTENDED+(MESH_CAP,)))
 MESH_FULL=tuple(sorted(FULL_EXTENDED+(MESH_CAP,)))
+ROUND_CAP="topology_round_v1"
+ROUND_EXTENDED=tuple(sorted(MESH_EXTENDED+(ROUND_CAP,)))
+ROUND_FULL=tuple(sorted(MESH_FULL+(ROUND_CAP,)))
 HEX64=re.compile(r"[0-9a-f]{64}\Z")
 
 def hex64(value):
@@ -60,13 +63,42 @@ def mesh_digest(roster,base_port=5100):
         raise ValueError("shared mesh generation")
     return hashlib.sha256(("NeonOcean-mesh-v4\n"+roster+"\n"+str(base_port)).encode("ascii")).hexdigest()
 
-def agreed_capabilities(caps):
-    return caps in (list(CAPABILITIES),list(SUPPORTED),list(EXTENDED),list(ROSTER_EXTENDED),list(TILE_EXTENDED),list(VIEW_EXTENDED),list(FULL_EXTENDED),list(MESH_EXTENDED),list(MESH_FULL))
+def topology_round(roster,mesh,generations):
+    """Canonical component round. The lowest identity coordinates the round,
+    but the digest itself grants no ownership or exclusive write authority."""
+    if not hex64(roster) or mesh!=mesh_digest(roster):
+        raise ValueError("shared round configuration")
+    if not isinstance(generations,dict) or not 2<=len(generations)<=MAX_PEERS+1:
+        raise ValueError("shared round members")
+    rows=[]
+    for identity in generations:
+        if not hex64(identity): raise ValueError("shared round member")
+    for identity in sorted(generations):
+        row=generations[identity]
+        if not isinstance(row,dict) or set(row)!={"epoch","revision"} or not hex64(row["epoch"]) or type(row["revision"]) is not int or not 0<=row["revision"]<2**53:
+            raise ValueError("shared round generation")
+        rows.append(identity+":"+row["epoch"]+":"+str(row["revision"]))
+    digest=hashlib.sha256(("NeonOcean-topology-round-v1\n"+roster+"\n"+mesh+"\n"+"\n".join(rows)).encode("ascii")).hexdigest()
+    return {"coordinator":min(generations),"digest":digest}
 
-def offer(projection=False,delta=False,roster=False,tile=False,view=False,mesh=False):
+
+def validate_round_report(value):
+    if (not isinstance(value,dict) or set(value)!={"epoch","revision","digest"}
+            or not hex64(value["epoch"]) or type(value["revision"]) is not int
+            or not 0<=value["revision"]<2**53
+            or (value["digest"] is not None and not hex64(value["digest"]))):
+        raise ValueError("shared round report")
+    return dict(value)
+
+
+def agreed_capabilities(caps):
+    return caps in (list(CAPABILITIES),list(SUPPORTED),list(EXTENDED),list(ROSTER_EXTENDED),list(TILE_EXTENDED),list(VIEW_EXTENDED),list(FULL_EXTENDED),list(MESH_EXTENDED),list(MESH_FULL),list(ROUND_EXTENDED),list(ROUND_FULL))
+
+def offer(projection=False,delta=False,roster=False,tile=False,view=False,mesh=False,rounds=False):
     caps=ROSTER_EXTENDED if projection and delta and roster else EXTENDED if projection and delta else SUPPORTED if projection else CAPABILITIES
     if ROSTER_CAP in caps: caps=tuple(sorted(caps+((TILE_CAP,) if tile else ())+((VIEW_CAP,) if view else ())))
     if mesh and VIEW_CAP in caps: caps=tuple(sorted(caps+(MESH_CAP,)))
+    if rounds and MESH_CAP in caps: caps=tuple(sorted(caps+(ROUND_CAP,)))
     return {"version":VERSION,"capabilities":list(caps),"maxVisitors":MAX_VISITORS,"maxFrameBytes":MAX_FRAME_BYTES,"leaseSeconds":LEASE_SECONDS}
 
 def validate_offer(value):
@@ -84,7 +116,7 @@ def validate_offer(value):
 
 def negotiate(local,remote):
     a,b=validate_offer(local),validate_offer(remote)
-    caps=sorted(set(a["capabilities"])&set(b["capabilities"])&set(MESH_FULL))
+    caps=sorted(set(a["capabilities"])&set(b["capabilities"])&set(ROUND_FULL))
     if "observe_v1" not in caps: raise ValueError("no compatible shared capability")
     if min(a["maxFrameBytes"],b["maxFrameBytes"])<4096 and PROJECTION_CAP in caps: caps.remove(PROJECTION_CAP)
     if PROJECTION_CAP not in caps and DELTA_CAP in caps: caps.remove(DELTA_CAP)
@@ -93,6 +125,7 @@ def negotiate(local,remote):
         for optional in (TILE_CAP,VIEW_CAP):
             if optional in caps: caps.remove(optional)
     if VIEW_CAP not in caps and MESH_CAP in caps: caps.remove(MESH_CAP)
+    if MESH_CAP not in caps and ROUND_CAP in caps: caps.remove(ROUND_CAP)
     return {"version":VERSION,"capabilities":caps,**{k:min(a[k],b[k]) for k in ("maxVisitors","maxFrameBytes","leaseSeconds")}}
 
 def transcript(initiator,responder,initiator_nonce,responder_nonce,signer,agreed):

@@ -129,6 +129,35 @@ class Server:
         if row.get("topologyRoster")==self.roster and not set(value)<={self.identity[1],*self.trust.pins}:
             raise ValueError("shared topology view outside approved roster")
         row["topologyView"]=list(value);row["topologyViewDeadline"]=time.monotonic()+5
+    def round_report(self):
+        """Caller holds server lock. Echo a round derived from direct,
+        fresh authenticated member generations, never a forwarded claim."""
+        members=self.topology_view()
+        local={"epoch":self.sessions.epoch,"revision":self.sessions.revision}
+        result={**local,"digest":None}
+        if self.mesh_digest is None or len(members)<2: return result
+        generations={self.identity[1]:local}
+        now=time.monotonic()
+        for member in members:
+            if member==self.identity[1]: continue
+            row=self.sessions.rows[member]
+            report=row.get("topologyRound")
+            if (row.get("meshGeneration")!=self.mesh_digest
+                    or report is None or now>=row.get("topologyRoundDeadline",0)):
+                return result
+            generations[member]={"epoch":report["epoch"],"revision":report["revision"]}
+        result["digest"]=w.topology_round(self.roster,self.mesh_digest,generations)["digest"]
+        return result
+
+    def accept_round_report(self,peer,value):
+        value=w.validate_round_report(value)
+        row=self.sessions.rows[peer]
+        old=row.get("topologyRound")
+        if old is not None and (old["epoch"]!=value["epoch"] or old["revision"]>value["revision"]):
+            raise ValueError("shared round session regressed")
+        row["topologyRound"]=value
+        row["topologyRoundDeadline"]=time.monotonic()+5
+
     def frame_for(self,agreed):
         # Called under the server lock; no database access on the TLS thread.
         if self.local_frame is None or time.monotonic()>=self.local_deadline: raise ValueError("shared local projection stale")
@@ -163,7 +192,7 @@ class Server:
                 self.sessions.expire()
                 if self.stop.is_set() or identified in self.sessions.rows:
                     return
-            proof=tls.handshake(secured,self.identity,self.trust,self.gate,initiator=False,enabled=True,local_offer=w.offer(self.projection_enabled,delta=True,roster=self.roster is not None,tile=self.tile_revision is not None,view=self.roster is not None,mesh=self.mesh_digest is not None))
+            proof=tls.handshake(secured,self.identity,self.trust,self.gate,initiator=False,enabled=True,local_offer=w.offer(self.projection_enabled,delta=True,roster=self.roster is not None,tile=self.tile_revision is not None,view=self.roster is not None,mesh=self.mesh_digest is not None,rounds=self.mesh_digest is not None))
             peer=proof["peer"];limit=proof["agreed"]["maxFrameBytes"];lease=proof["agreed"]["leaseSeconds"]
             if self.ordered and peer>=self.identity[1]: raise ValueError("shared connection direction")
             remote=exchange(secured,self.descriptor,limit,False)
@@ -185,6 +214,7 @@ class Server:
             tls.send(secured,{"kind":"ready","session":token,"lease":lease,"ecologyWrites":False},limit)
             projection_enabled=w.PROJECTION_CAP in proof["agreed"]["capabilities"]
             view_enabled=w.VIEW_CAP in proof["agreed"]["capabilities"]
+            round_enabled=w.ROUND_CAP in proof["agreed"]["capabilities"]
             last_heartbeat=None;last_sent=None
             while not self.stop.is_set():
                 self.require_policy()
@@ -193,6 +223,7 @@ class Server:
                 fields={"kind","session","sequence"}
                 if projection_enabled and msg.get("kind")=="heartbeat": fields.add("projection")
                 if view_enabled and msg.get("kind")=="heartbeat": fields.add("topologyView")
+                if round_enabled and msg.get("kind")=="heartbeat": fields.add("topologyRound")
                 if set(msg)!=fields or msg["kind"] not in ("heartbeat","leave") or msg["session"]!=token: raise ValueError("shared message rejected")
                 now=time.monotonic()
                 if msg["kind"]=="heartbeat" and last_heartbeat is not None and now-last_heartbeat<0.2: raise ValueError("shared heartbeat rate")
@@ -204,6 +235,9 @@ class Server:
                     if view_enabled and msg["kind"]=="heartbeat":
                         self.accept_topology_view(peer,msg["topologyView"])
                         ack["topologyView"]=self.topology_view()
+                    if round_enabled and msg["kind"]=="heartbeat":
+                        self.accept_round_report(peer,msg["topologyRound"])
+                        ack["topologyRound"]=self.round_report()
                     if projection_enabled and msg["kind"]=="heartbeat":
                         projection.accept(self.sessions.rows[peer],msg["projection"],peer,time.monotonic())
                         full=self.frame_for(proof["agreed"])

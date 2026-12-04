@@ -193,18 +193,30 @@ class CombinedDeliveryTests(unittest.TestCase):
                 rows.append({"peer":peer,"kind":kind,"direction":combined.lane_direction(cfg,kind),"config":str(path)})
         mesh_group={**group,"topologyMesh":mesh,"lanes":rows}
         atomic_private(self.parent,tx.canonical(mesh_group))
+        self.assertFalse(eligible()) # legacy mesh has no confirmed component round
+        def confirmed(packet,peer_epoch="a"*64,peer_revision=1):
+            generations={owner:{"epoch":packet["epoch"],"revision":packet["revision"]},
+                         target:{"epoch":peer_epoch,"revision":peer_revision}}
+            agreed=wire.topology_round(digest,mesh,generations)
+            return {**packet,"authenticatedTopologyRounds":{target:{
+                "epoch":peer_epoch,"revision":peer_revision,"digest":agreed["digest"],"remainingMs":4000}}}
+        good=confirmed({**packet,"authenticatedMeshGenerations":{target:mesh}})
+        shared_status.publish(self.runtime,scope,good)
         self.assertTrue(eligible())
         self.assertEqual(len(combined.validate_mesh_lanes(mesh_group,owner,trust.pins,self.parent,policy=p)),4)
         def authority():
             return frame.dynamic_peer_admission(self.runtime,offered,scope,2,"resident",env=env)
         ok,fence=authority()
         self.assertTrue(ok);self.assertTrue(wire.hex64(fence))
-        good={**packet,"authenticatedMeshGenerations":{target:mesh}}
         shared_status.publish(self.runtime,scope,good)
         self.assertEqual(authority(),(True,fence))
         shared_status.publish(self.runtime,scope,{**good,"revision":2})
+        self.assertEqual(authority(),(False,None)) # old peer echo
+        shared_status.publish(self.runtime,scope,confirmed({**good,"revision":2}))
         self.assertTrue(authority()[0]);self.assertNotEqual(authority()[1],fence)
-        shared_status.publish(self.runtime,scope,{**good,"epoch":"e"*64})
+        shared_status.publish(self.runtime,scope,confirmed({**good,"epoch":"e"*64}))
+        self.assertTrue(authority()[0]);self.assertNotEqual(authority()[1],fence)
+        shared_status.publish(self.runtime,scope,confirmed(good,peer_epoch="b"*64))
         self.assertTrue(authority()[0]);self.assertNotEqual(authority()[1],fence)
         shared_status.publish(self.runtime,scope,{**good,"revision":True})
         self.assertEqual(authority(),(False,None))
