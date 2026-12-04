@@ -40,22 +40,24 @@ class RetirementPending(ValueError):
 
 
 def automatic_manifest(owner,trust):
-    """Every enrolled member with the same approved roster derives the
-    same logical adjacency and ports without discovery-order dependence."""
+    """Reserve all approved pairs; actual new-debit adjacency follows
+    the fresh mutually observed component, not the offline roster."""
     identities=sorted({owner,*trust.pins})
-    return {"version":3,"basePort":AUTO_PORT,"members":identities}
+    return {"version":4,"basePort":AUTO_PORT,"members":identities}
 
 
 def plan(manifest,policy,network,owner,trust,root):
     if (not isinstance(manifest,dict) or set(manifest)!={"version","basePort","members"}
-            or type(manifest["version"]) is not int or manifest["version"] not in (1,2,3)
+            or type(manifest["version"]) is not int or manifest["version"] not in (1,2,3,4)
             or type(manifest["basePort"]) is not int or not isinstance(manifest["members"],list)
             or not 2<=len(manifest["members"])<=wire.MAX_PEERS+1):
         raise ValueError("shared provision roster")
     rows=manifest["members"];base=manifest["basePort"]
-    dynamic_only=manifest["version"]==3
+    mesh=manifest["version"]==4
+    dynamic_only=manifest["version"] in (3,4)
     width=4 if manifest["version"]>=2 else 2
-    if not 1024<=base<=65535-width*(len(rows)-1)+1:
+    edge_count=len(rows)*(len(rows)-1)//2 if mesh else len(rows)-1
+    if not 1024<=base<=65535-width*edge_count+1:
         raise ValueError("shared provision port range")
     identities=[];addresses=[]
     if dynamic_only:
@@ -73,12 +75,16 @@ def plan(manifest,policy,network,owner,trust,root):
         raise ValueError("shared provision trust roster")
     index=identities.index(owner)
     shared_auto.peer.private_endpoint(policy["address"],network)
-    if addresses[index]!=policy["address"] or policy["port"] in range(base,base+width*(len(rows)-1)):
+    if addresses[index]!=policy["address"] or policy["port"] in range(base,base+width*edge_count):
         raise ValueError("shared provision local address or port overlap")
     result=[]
-    for other in (index-1,index+1):
-        if not 0<=other<len(rows): continue
-        peer=identities[other];edge=min(index,other);left=index==edge
+    for other in (range(len(rows)) if mesh else (index-1,index+1)):
+        if not 0<=other<len(rows) or other==index: continue
+        peer=identities[other];lo,hi=sorted((index,other));left=index==lo
+        # Each unordered pair gets a distinct four-port block. Appending
+        # a larger identity preserves prior pair ports; roster reordering
+        # uses a new immutable generation, not a new escrow namespace.
+        edge=hi*(hi-1)//2+lo if mesh else lo
         prefix=root/peer
         common={"version":2,"network":str(network),"address":addresses[index],"peerAddress":addresses[other]}
         resident={**common,"port":base+width*edge,"peerPort":base+width*edge}
@@ -294,7 +300,7 @@ def configure(env,base,world,authority):
         binding=root/"binding.json"
         if binding.exists() or binding.is_symlink():
             retained=frame.read_private(binding,32768)
-            if retained["manifest"]["version"]!=3:
+            if retained["manifest"]["version"] not in (3,4):
                 return False
         manifest=None
     policy,_,network=shared_auto.read_policy(Path(env["NEONOCEAN_SHARED_POLICY"]))
@@ -321,7 +327,7 @@ def configure(env,base,world,authority):
     else:
         if marker.exists() or marker.is_symlink():
             retained=frame.read_private(marker,32768)
-            if set(retained)!={"manifest","scope","owner"} or retained["manifest"]["version"]!=3 or retained["scope"]!=enrolled["scope"] or retained["owner"]!=owner:
+            if set(retained)!={"manifest","scope","owner"} or retained["manifest"]["version"] not in (3,4) or retained["scope"]!=enrolled["scope"] or retained["owner"]!=owner:
                 raise ValueError("shared provision retained enrollment")
         else: immutable(marker,base_binding)
         old_fc=prior_frame(root,enrolled["scope"],owner)
