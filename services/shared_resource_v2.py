@@ -162,7 +162,8 @@ def candidate(data,b,direction):
     if b["kind"]=="stock":
         result=stock.local_candidate(data,b["rows"],direction=direction)
     elif b["kind"]=="organic":
-        result=organic.local_candidate(data,b["rows"],source_index=b["sourceIndex"],direction=direction)
+        result=organic.local_candidate(data,b["rows"],source_index=b["sourceIndex"],direction=direction,
+            allow_reindex=b.get("autoBoundary") is True)
     elif b["kind"]=="mineral":
         result=flux.local_candidate(data,b["rows"],source_index=b["sourceIndex"],direction=direction)
     else: raise ValueError("resource v2 candidate kind")
