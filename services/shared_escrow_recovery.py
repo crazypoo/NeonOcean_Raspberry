@@ -126,7 +126,7 @@ def fetch(identity_root,trust,network,address,port,kind):
     return read_payload(payload,kind,remote,owner,pins)
 
 
-RESIDENT_QUERIES={"escrow_query_v2","escrow_refused_v2","escrow_refunded_v2","escrow_delivered_v2"}
+RESIDENT_QUERIES={"escrow_query_v2","escrow_refused_v2","escrow_refunded_v2","escrow_delivered_v2","escrow_cancelled_v2"}
 RESOURCE_QUERIES={"resource_query_v2","resource_refunded_v2","resource_settled_v2","resource_cancelled_v2"}
 
 
@@ -139,8 +139,11 @@ def historical(endpoint,request,kind):
     """
     queries=RESIDENT_QUERIES if kind=="resident" else RESOURCE_QUERIES
     digest_key="digest" if kind=="resident" else "offerDigest"
-    if (not isinstance(request,dict) or request.get("kind") not in queries
-            or set(request)!={"kind","id",digest_key} or not wire.hex64(request["id"])
+    if not isinstance(request,dict): return None
+    cancellation=kind=="resident" and request.get("kind")=="escrow_cancelled_v2"
+    fields={"kind","id",digest_key}|({"offer"} if cancellation else set())
+    if (request.get("kind") not in queries
+            or set(request)!=fields or not wire.hex64(request["id"])
             or not wire.hex64(request[digest_key])):
         return None
     endpoint.require_policy()
@@ -153,6 +156,16 @@ def historical(endpoint,request,kind):
         id=request["id"];op=request["kind"]
         if kind=="resident":
             row_kind=v2.retained_kind(store.db,id)
+            if cancellation:
+                offered=request["offer"];o=cap.read_offer(offered,endpoint.pins)
+                if (o["id"]!=id or (o["source"],o["target"])!=(endpoint.owner,endpoint.remote)
+                        or cap.hash_value(offered)!=request[digest_key] or row_kind is not None):
+                    raise ValueError("historical cancellation owner or offer binding")
+                result=v2.cancelled_offer(root,auth,offered,endpoint.pins)
+                if result is None: return None
+                endpoint.require_policy()
+                if worlds.context()!=endpoint.scope or worlds.transitioning(): raise ValueError("historical cancellation activation changed")
+                return result
             if row_kind not in ("export","import","refusal"): return None
             event=v2.existing(store.db,id,row_kind)
             capsule=event["capsule"];body,o=cap.read_capsule(capsule,endpoint.pins)
