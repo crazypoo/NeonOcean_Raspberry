@@ -99,14 +99,21 @@ def events(db,*,verify_resources=True):
         first=records[chain[0][0]]
         first_offer=first["capsule"]["body"]["offer"]["body"]
         offset=cap.generation(first_offer) if first["kind"] in ("import","refusal") and "forwardOf" in first_offer else 0
-        if [r[4] if len(r)==5 else 0 for r in chain]!=list(range(offset,offset+len(chain))):
+        if (chain[0][4] if len(chain[0])==5 else 0)!=offset:
             raise ValueError("v2 journal generation integrity")
         for left,right in zip(chain,chain[1:]):
             first,second=records[left[0]],records[right[0]]
             body=second["capsule"]["body"];offer=body["offer"]["body"]
+            delta=event_generation(second)-event_generation(first)
+            retry="retryOf" in offer and second["kind"]!="refund"
+            expected_delta=2 if retry and first["kind"]=="refusal" else 1
+            if delta!=expected_delta: raise ValueError("v2 journal generation integrity")
             if second["kind"]=="refund":
-                if first["kind"]!="export" or first["capsule"]!=second["capsule"] or right!=chain[-1]:
+                if first["kind"]!="export" or first["capsule"]!=second["capsule"]:
                     raise ValueError("v2 refund journal chain")
+            elif retry:
+                kind="import" if second["kind"]=="refusal" else second["kind"]
+                verify_retry_pair(first,kind,offer,body["sourceScope"] if kind=="export" else offer["targetScope"],source_scope=body["sourceScope"])
             elif first["kind"] in ("refusal","refund"):
                 raise ValueError("v2 terminal migration chain")
             else:
@@ -344,8 +351,39 @@ def verify_forward_pair(previous,offer,local_scope):
         raise ValueError("v2 forward ownership generation binding")
 
 
+def event_generation(event):
+    return cap.generation(event["capsule"]["body"]["offer"]["body"])+(event["kind"]=="refund")
+
+
+def retry_reference(previous):
+    if previous["kind"] not in ("refund","refusal"): raise ValueError("v2 retry terminal required")
+    body=previous["capsule"]["body"];old=body["offer"]["body"]
+    n=cap.generation(old)+2
+    if n>cap.MAX_GENERATION: raise ValueError("v2 retry generation capacity")
+    proof=verify_terminal_event(previous)
+    return {"id":old["id"],"capsuleDigest":cap.hash_value(previous["capsule"]),
+            "generation":n,"sourceScope":body["sourceScope"],"targetScope":old["targetScope"],
+            "refusalDigest":cap.hash_value(proof)}
+
+
+def verify_retry_pair(previous,kind,offer,local_scope,*,source_scope=None):
+    body=previous["capsule"]["body"];old=body["offer"]["body"]
+    if (previous["kind"]!=("refund" if kind=="export" else "refusal")
+            or previous["subject"]!=offer["subject"]
+            or (offer["source"],offer["target"])!=(old["source"],old["target"])
+            or offer["targetScope"]!=old["targetScope"]
+            or local_scope!=(body["sourceScope"] if kind=="export" else old["targetScope"])
+            or (source_scope is not None and source_scope!=body["sourceScope"])
+            or offer["retryOf"]!=retry_reference(previous)):
+        raise ValueError("v2 retry ownership generation binding")
+
+
 def authorize_generation(db,kind,offer,local_scope,*,source_scope=None):
     rows=[json.loads(raw) for raw in resident_subject_payloads(db,offer["subject"])]
+    if "retryOf" in offer:
+        if not rows or kind not in ("export","import"): raise ValueError("v2 retry history unavailable")
+        verify_retry_pair(max(rows,key=event_generation),kind,offer,local_scope,source_scope=source_scope)
+        return cap.generation(offer)
     if "forwardOf" in offer:
         generation=cap.generation(offer);ref=offer["forwardOf"]
         if kind=="import":
@@ -354,9 +392,9 @@ def authorize_generation(db,kind,offer,local_scope,*,source_scope=None):
             if rows or local_scope!=offer["targetScope"] or (source_scope is not None and source_scope!=ref["sourceScope"]):
                 raise ValueError("v2 forward destination ownership conflict")
             return generation
-        if kind!="export" or not rows or any(row["kind"] in ("refund","refusal") for row in rows):
+        if kind!="export" or not rows:
             raise ValueError("v2 forward source arrival unavailable")
-        previous=max(rows,key=lambda row:cap.generation(row["capsule"]["body"]["offer"]["body"]))
+        previous=max(rows,key=event_generation)
         verify_forward_pair(previous,offer,local_scope)
         from .shared_resource_journal import enrollment
         require_forward_arrival_receipt(previous,enrollment(db))
@@ -365,8 +403,8 @@ def authorize_generation(db,kind,offer,local_scope,*,source_scope=None):
         if rows: raise ValueError("v2 subject or transaction already used")
         return False
     if not rows: raise ValueError("v2 return ownership generation unavailable")
-    if any(row["kind"] in ("refund","refusal") for row in rows): raise ValueError("v2 terminal refund subject")
-    previous=max(rows,key=lambda event:cap.generation(event["capsule"]["body"]["offer"]["body"]))
+    previous=max(rows,key=event_generation)
+    if previous["kind"] in ("refund","refusal"): raise ValueError("v2 terminal refund subject")
     verify_return_pair(previous,kind,offer,local_scope,source_scope=source_scope)
     return cap.generation(offer)
 
@@ -389,13 +427,28 @@ def forward_candidates(store,auth,remote,*,limit=32):
                 or c.get("health",0)<75 or c.get("energy",0)<50 or c.get("satiety",0)<60):
             continue
         rows=[json.loads(raw) for raw in resident_subject_payloads(store.db,uid)]
-        if not rows or any(e["kind"] in ("refund","refusal") for e in rows): continue
-        event=max(rows,key=lambda e:cap.generation(e["capsule"]["body"]["offer"]["body"]))
+        if not rows: continue
+        event=max(rows,key=event_generation)
         if event["kind"]!="import": continue
         old=event["capsule"]["body"]["offer"]["body"]
         if old["target"]!=auth["owner"] or old["targetScope"]!=auth["scope"] or old["source"]==remote or cap.generation(old)>=cap.MAX_GENERATION: continue
         require_forward_arrival_receipt(event,auth)
         result[uid]=forward_reference(event)
+        if len(result)>=limit: break
+    return result
+
+
+def retry_candidates(store,auth,remote,*,limit=32):
+    current=store.load();result={}
+    for resident in sorted(current["data"]["world"]["creatures"],key=lambda row:row["uuid"]):
+        uid=resident["uuid"]
+        rows=[json.loads(raw) for raw in resident_subject_payloads(store.db,uid)]
+        if not rows: continue
+        event=max(rows,key=event_generation)
+        if event["kind"]!="refund": continue
+        body=event["capsule"]["body"];old=body["offer"]["body"]
+        if old["source"]!=auth["owner"] or body["sourceScope"]!=auth["scope"] or old["target"]!=remote or cap.generation(old)+2>cap.MAX_GENERATION: continue
+        result[uid]=retry_reference(event)
         if len(result)>=limit: break
     return result
 
@@ -464,8 +517,8 @@ def return_offer(master,key,source,subject,id,repo,*,confirmation,now=None,bind_
         rows=[(raw,) for raw in resident_subject_payloads(store.db,subject)]
         if not rows or retained_id(store.db,id):
             raise ValueError("v2 return ownership generation unavailable")
-        if any(json.loads(row[0])["kind"] in ("refund","refusal") for row in rows): raise ValueError("v2 terminal refund subject")
-        old=max((json.loads(row[0]) for row in rows),key=lambda event:cap.generation(event["capsule"]["body"]["offer"]["body"]))
+        old=max((json.loads(row[0]) for row in rows),key=event_generation)
+        if old["kind"] in ("refund","refusal"): raise ValueError("v2 terminal refund subject")
         prior=old["capsule"]["body"]["offer"]["body"]
         if old["kind"]!="export" or prior["target"]!=source:
             raise ValueError("v2 return original owner binding")
@@ -688,7 +741,7 @@ def append(db,event,sid,data,stamp):
         db.execute("INSERT INTO "+TABLE+" VALUES(?,?,?,?,?)",(event["id"],event["kind"],event["subject"],raw,sha(raw)))
         db.execute("INSERT OR REPLACE INTO metadata VALUES(\'migration_floor\',?)",(str(sid),))
         return
-    if event["kind"]=="refund" or any(k in event["capsule"]["body"]["offer"]["body"] for k in ("returnOf","forwardOf")):
+    if event["kind"]=="refund" or any(k in event["capsule"]["body"]["offer"]["body"] for k in ("returnOf","forwardOf","retryOf")):
         # Migrate the legacy UNIQUE(subject) table inside the same SQLite
         # transaction as the first return and retained checkpoint publication.
         # Old readers reject the second subject record rather than resurrect it.
@@ -790,21 +843,32 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
             previous=[json.loads(raw) for raw in resident_subject_payloads(store.db,uid)]
             reference=None
             onward=None
+            retry=None
             archived=None
             if previous:
-                if not allow_returns or any(e["kind"] in ("refusal","refund") for e in previous): continue
-                old=max(previous,key=lambda e:cap.generation(e["capsule"]["body"]["offer"]["body"]))
+                old=max(previous,key=event_generation)
+                if allow_forwards and old["kind"]=="refusal":
+                    hint=source_snapshot.get("retryCandidates",{}).get(uid)
+                    if hint is None: continue
+                    try:
+                        verify_retry_pair(old,"import",{"id":id,"subject":uid,"source":source,"target":enrollment["owner"],"targetScope":enrollment["scope"],"retryOf":hint},enrollment["scope"])
+                    except ValueError: continue
+                    retry=hint
+                elif not allow_returns or old["kind"] in ("refusal","refund"): continue
                 prior=old["capsule"]["body"]["offer"]["body"]
-                if old["kind"]!="export" or prior["target"]!=source or cap.generation(prior)>=cap.MAX_GENERATION:
+                if retry is None:
+                    if old["kind"]!="export" or prior["target"]!=source or cap.generation(prior)>=cap.MAX_GENERATION:
+                        continue
+                    try:
+                        archived=departure_archive_tombstone(store,target,old["capsule"],operation="return")
+                    except ValueError:
+                        continue
+                    row=target["data"]["life"]["lineage"].get(uid) or archived
+                    if not row or row.get("migration_to")!=source or row.get("death_at") is not None or row.get("removed_at") is None or row.get("children") or row.get("parents"):
+                        continue
+                    reference=cap.next_reference(old["capsule"])
+                elif store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(uid,)).fetchone():
                     continue
-                try:
-                    archived=departure_archive_tombstone(store,target,old["capsule"],operation="return")
-                except ValueError:
-                    continue
-                row=target["data"]["life"]["lineage"].get(uid) or archived
-                if not row or row.get("migration_to")!=source or row.get("death_at") is not None or row.get("removed_at") is None or row.get("children") or row.get("parents"):
-                    continue
-                reference=cap.next_reference(old["capsule"])
             elif store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(uid,)).fetchone():
                 continue
             if not previous:
@@ -832,7 +896,7 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
                 except ValueError: continue
                 if mate is None: continue
             offered=cap.offer(target,repo,key,enrollment["scope"],source,uid,id,now,return_of=reference,target_activation=activation,entry_side=entry_side,archived_tombstone=archived,pursuit_target=prey,breeding_target=mate,forward_of=onward,
-                breeding_species=resident["spec"]["id"] if mate is not None and resident["spec"]["id"]!="humpback_whale" else None)
+                breeding_species=resident["spec"]["id"] if mate is not None and resident["spec"]["id"]!="humpback_whale" else None,retry_of=retry)
             result={"offer":offered,"targetSnapshot":target}
             break
         else: result=None
