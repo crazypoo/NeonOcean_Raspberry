@@ -383,12 +383,42 @@ class SharedBirthFenceTests(unittest.TestCase):
                     for root,key in ((self.mother,self.mk),(self.father,self.fk))]
         birth.pair_engine_ready(self.mother,rid,self.mk,self.pins,proofs[1],confirm=offline.CONFIRM)
         birth.pair_engine_ready(self.father,rid,self.fk,self.pins,proofs[0],confirm=offline.CONFIRM)
-        father=gestation.commit(self.father,rid,self.fk,self.pins,confirm=offline.CONFIRM)
-        mother=gestation.commit(self.mother,rid,self.mk,self.pins,father["localProof"],confirm=offline.CONFIRM)
+        # Automatic commit from independently sealed, engine-ready worlds.
+        # Actual TLS listeners serve only durable proofs; only local ticks
+        # can reserve or acknowledge. Exercise disconnect and replay.
+        import ipaddress
+        import threading
+        from services import shared_birth_terminal_link as link, shared_tls as tls
+        certs=[tls.certificate(self.root/x)[3].read_text() for x in ("m","f")]
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        me=link.Endpoint(self.mother,self.root/"m",tls.Trust([certs[1]]),net,rid,confirm=offline.CONFIRM,auto_prepare=True,auto_commit=True)
+        fe=link.Endpoint(self.father,self.root/"f",tls.Trust([certs[0]]),net,rid,confirm=offline.CONFIRM,auto_prepare=True,auto_commit=True)
+        ml=link.Listener(me,"127.0.0.1",0);fl=link.Listener(fe,"127.0.0.1",0)
+        workers=[threading.Thread(target=x.serve,daemon=True) for x in (ml,fl)]
+        for worker in workers: worker.start()
         def export(root,key):
             return reference.export_parent(root,rid,key,self.pins,confirm=offline.CONFIRM)
-        with self.assertRaisesRegex(ValueError,"dual gestation"): export(self.father,self.fk)
-        gestation.acknowledge(self.father,rid,self.fk,self.pins,mother["localProof"],confirm=offline.CONFIRM)
+        try:
+            with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+                self.assertEqual(me.commitment(),(None,None))
+                self.assertFalse(me.commit_pair("127.0.0.1",fl.port))
+                self.assertIsNone(me.pull_parent("127.0.0.1",fl.port))
+                self.assertFalse(fe.commit_pair("127.0.0.1",ml.port))
+                father=fe.commitment()[0]
+                self.assertIsNotNone(father)
+                with self.assertRaisesRegex(ValueError,"dual gestation"): export(self.father,self.fk)
+                with patch.object(me,"pull_commitment",side_effect=OSError("partition")):
+                    self.assertFalse(me.commit_pair("127.0.0.1",fl.port))
+                    self.assertEqual(me.commitment(),(None,None))
+                self.assertTrue(me.commit_pair("127.0.0.1",fl.port))
+                self.assertTrue(fe.commit_pair("127.0.0.1",ml.port))
+                self.assertEqual(me.commitment(),tuple(reversed(fe.commitment())))
+                self.assertEqual(fe.commitment()[0],father)
+                with patch.object(fe,"pull_commitment",side_effect=AssertionError("unnecessary peer request")):
+                    self.assertTrue(fe.commit_pair("127.0.0.1",ml.port))
+        finally:
+            ml.close();fl.close()
+            for worker in workers: worker.join(7)
         m=export(self.mother,self.mk);f=export(self.father,self.fk)
         self.assertEqual(f,export(self.father,self.fk))
         def candidate(peer=None):
