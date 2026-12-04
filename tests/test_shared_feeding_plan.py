@@ -20,6 +20,51 @@ def pair():
 
 
 class SharedFeedingPlanTests(unittest.TestCase):
+    def test_live_adult_demand_matches_local_feeding_pass(self):
+        _,b=pair()
+        b["life"]["lineage"][UID]["species_id"]="blue_whale"
+        c=b["world"]["creatures"][0]
+        c["digest"]=.5
+        original=copy.deepcopy(b)
+        self.assertEqual(feeding.live_stock_demand(b),{"phyto":0.,"zoo":0.,"krill":2.})
+        self.assertEqual(feeding.live_stock_targets(b),{"phyto":25.,"zoo":25.,"krill":37.})
+        self.assertEqual(b,original)
+        for edit in ({"stage":"juvenile"},{"protected":True},{"satiety":88},{"digest":2.5},{"brooding":True}):
+            x=copy.deepcopy(original);x["world"]["creatures"][0].update(edit)
+            self.assertEqual(feeding.live_stock_targets(x)["krill"],25.)
+        b["world"]["installed_specs"]["blue_whale"]={}
+        self.assertEqual(feeding.live_stock_targets(b)["krill"],25.)
+        b=copy.deepcopy(original)
+        b["world"]["creatures"][0]["spec"]["id"]="humpback_whale"
+        b["life"]["lineage"][UID]["species_id"]="humpback_whale"
+        self.assertAlmostEqual(feeding.live_stock_demand(b)["krill"],2./3.)
+        self.assertAlmostEqual(feeding.live_stock_demand(b)["zoo"],2./3.)
+        b["world"]["creatures"][0]["structural_mass"]=1e6
+        self.assertEqual(feeding.live_stock_targets(b)["krill"],50.)
+
+    def test_live_stock_invitation_rechecks_demand_without_changing_physiology(self):
+        from services import shared_resource_auto as auto, shared_resource_v2 as resource
+        _,b=pair()
+        b["life"]["lineage"][UID]["species_id"]="blue_whale"
+        b["world"]["creatures"][0]["digest"]=.5
+        b["balance"]["stocks"]["krill"]+=5
+        b["balance"]["resourceLedger"]["stockOpening"]+=5
+        b["balance"]["materialLedger"]["totalOpening"]+=5
+        before=copy.deepcopy(b)
+        rows=auto.choose(b,{"phyto":0,"zoo":0,"krill":100},"a"*64)
+        self.assertEqual(rows,[{"id":"a"*64,"stock":"krill","amount":4.}])
+        body={"kind":"stock","autoStock":True,"rows":rows,"mass":4.,"sourceIndex":0}
+        resource.check_auto_policy(b,body,"admission")
+        self.assertEqual(b,before)
+        b["world"]["creatures"][0]["satiety"]=100
+        with self.assertRaisesRegex(ValueError,"target demand"):
+            resource.check_auto_policy(b,body,"admission")
+        self.assertIsNone(auto.choose(b,{"phyto":0,"zoo":0,"krill":100},"b"*64))
+        # Already-debited escrow is independent of later hunger changes.
+        resource.check_auto_policy(b,body,"credit")
+        self.assertEqual(b["world"]["creatures"][0]["satiety"],100)
+        self.assertEqual(b["balance"]["stocks"]["krill"],25.)
+
     def test_conserved_transfer_and_ingestion(self):
         a,b = pair()
         before = copy.deepcopy((a,b))
