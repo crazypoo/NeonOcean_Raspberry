@@ -1316,7 +1316,8 @@ func album_safe() -> bool:
 
 func _presentation_frame_drawn() -> void:
 	shared_tile_presented={}
-	if not shared_tile_drawn.is_empty() and shared_panel_safe() and shared_tile_enabled and draw_world==scope_cache and shared_tile_drawn.scope==scope_cache and Time.get_ticks_msec()<int(shared_observation.current_layout(Time.get_ticks_msec()).get("tileDeadline",-1)):
+	var tile_layout:Dictionary=shared_observation.current_layout(Time.get_ticks_msec())
+	if not shared_tile_drawn.is_empty() and shared_panel_safe() and shared_tile_enabled and draw_world==scope_cache and shared_tile_drawn.scope==scope_cache and shared_tile_drawn.revision==tile_layout.get("revision") and shared_tile_drawn.managerEpoch==shared_observation.manager_epoch and shared_tile_drawn.controlRevision==shared_observation.control_revision and Time.get_ticks_msec()<int(tile_layout.get("tileDeadline",-1)):
 		shared_tile_presented=shared_tile_drawn.duplicate(true)
 		shared_tile_presented["presentedAt"]=Time.get_unix_time_from_system()
 	shared_tile_drawn={}
