@@ -282,7 +282,7 @@ def queue_provisioned_export(endpoint,cfg,runtime,control):
         return False
     offer=endpoint.offer
     if "breedingTarget" in offer and not cfg.get("allowBreedingHandoff"): return False
-    if "forwardOf" in offer and not cfg.get("allowForwardHandoff"): return False
+    if any(k in offer for k in ("forwardOf","retryOf")) and not cfg.get("allowForwardHandoff"): return False
     if time.time()>=offer["expiresAt"] or not frame.export_lease_valid(runtime,cfg["offer"],endpoint.scope,control["revision"],endpoint.pins):
         return False
     if (runtime/"v2-frame-request.json").exists(): return False
