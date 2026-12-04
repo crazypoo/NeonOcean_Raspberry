@@ -199,6 +199,42 @@ def require_retiring_lanes_settled(root,world,scope,key,old_fc,new_peers):
     finally: store.close()
 
 
+def recovery_only(env,base,world):
+    """Keep the local terminal frame available while generation is blocked.
+
+    No delivery worker, no new transfer authority, no active generation
+    replacement. Only still-approved old pins are admitted.
+    """
+    if not control.managed_runtime_allowed(env) or env.get("NEONOCEAN_SHARED_OBSERVATION")=="0": return False
+    policy,_,_=shared_auto.read_policy(Path(env["NEONOCEAN_SHARED_POLICY"]))
+    if not policy["enabled"]: return False
+    identity_root=Path(env.get("NEONOCEAN_SHARED_ROOT",str(Path(base)/"shared-identity"))).resolve()
+    key,owner,_=keys.device(identity_root)
+    worlds=Worlds(env["NEONOCEAN_WORLD_MASTER"]);scope=worlds.context()
+    if worlds.transitioning() or worlds.world_root(scope["worldId"]).resolve()!=Path(world).resolve(): return False
+    store=WorldStore(world,readonly=True)
+    try:
+        store.db.execute("BEGIN")
+        enrolled=v2.owner_scope(store,scope,key)
+    finally: store.close()
+    root=Path(world).resolve()/".shared-provision-v1"
+    prior=prior_frame(root,enrolled["scope"],owner)
+    if prior is None: return False
+    certs=sorted(set(frame.certificates(prior))&set(policy["certificates"]))
+    if not certs: return False
+    cfg={"version":2,"confirmation":v2.CONFIRM,"identityRoot":str(identity_root),
+         "worldRoot":str(Path(world).resolve()),"peerCertificates":certs}
+    from services.shared_v2_capsule import hash_value
+    directory=keys.private_dir(keys.private_dir(root/"generations")/("recovery-"+hash_value(cfg)))
+    path=directory/"frame.json"
+    immutable(path,cfg)
+    if worlds.transitioning() or worlds.context()!=scope or shared_auto.read_policy(Path(env["NEONOCEAN_SHARED_POLICY"]))[0]!=policy:
+        return False
+    env.update(NEONOCEAN_SHARED_V2_FRAME_CONFIG=str(path),NEONOCEAN_SHARED_V2_FRAME="1",
+               NEONOCEAN_SHARED_RESOURCE_FRAME="1",NEONOCEAN_SHARED_TERMINAL_ONLY="1")
+    return True
+
+
 def retirement_ready(env,base,world):
     """Read-only retry check for a previously blocked automatic generation.
 
