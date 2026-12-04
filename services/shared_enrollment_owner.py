@@ -9,7 +9,7 @@ import ipaddress
 import os
 import re
 from pathlib import Path
-from . import shared_enrollment as enrollment, shared_identity as keys
+from . import shared_enrollment as enrollment
 from . import shared_network_rebind as network, shared_discovery as discovery
 from . import shared_tls as tls, shared_control as control, shared_contract as wire
 
@@ -26,6 +26,11 @@ def configuration(env):
     policy=Path(env["NEONOCEAN_SHARED_ENROLLMENT_POLICY"])
     if not root.is_absolute() or not policy.is_absolute(): raise ValueError("shared enrollment path")
     return root,policy
+
+
+def available(env):
+    try: configuration(env);return True
+    except (OSError,ValueError,KeyError,TypeError): return False
 
 
 def local_endpoint(current,rows):
@@ -73,10 +78,6 @@ def command(cmd,scope,actor,env=os.environ,*,rows=None):
     certs=cmd["certificates"]
     if not isinstance(certs,list) or not 1<=len(certs)<=wire.MAX_PEERS:
         raise ValueError("shared enrollment peers")
-    if current is not None and not current["enabled"]:
-        # Owner explicitly requested a new roster through this command.
-        # The separate global supervisor opt-out is still enforced above.
-        pass
     bundle={"version":1,"owner":owner,"expectedPolicyRevision":cmd["expectedPolicyRevision"],
             "address":address,"network":net,"port":port,"certificates":[cert.read_text(),*certs]}
     target=enrollment.desired(bundle,owner,der)
