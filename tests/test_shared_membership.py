@@ -61,6 +61,37 @@ class MembershipTests(unittest.TestCase):
         self.assertIn(w.EPOCH_CAP,w.negotiate(new,new)["capabilities"])
         self.assertNotIn(w.EPOCH_CAP,w.negotiate(new,old)["capabilities"])
 
+    def test_first_activation_requires_full_cohort_and_survives_majority_round(self):
+        from unittest.mock import patch
+        a,b,c,d,e=[x*64 for x in "abcde"]
+        approved={a,b,c,d,e};mesh=w.mesh_digest(w.roster_digest(approved))
+        gen={x:{"epoch":x,"revision":1} for x in approved}
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            partial=journal.vote(root,a,approved,mesh,{x:gen[x] for x in (a,b,c)},1)
+            epoch=partial["membershipEpoch"]
+            self.assertFalse(journal.activated(root,a,approved,epoch))
+            with self.assertRaises(ValueError): journal.activate_cohort(root,a,approved,partial,{})
+            full=journal.vote(root,a,approved,mesh,gen,2)
+            reports={x:{**gen[x],"membershipEpoch":epoch,"term":2,"digest":full["digest"],"voteDigest":full["digest"]} for x in approved-{a}}
+            with patch.object(journal,"boot_id",return_value="11111111-1111-1111-1111-111111111111"),patch.object(journal.time,"monotonic_ns",return_value=100*10**9):
+                journal.grant(root,a,approved,full)
+                with self.assertRaises(ValueError): journal.activate_cohort(root,a,approved,full,{b:reports[b]})
+                with self.assertRaises(ValueError): journal.activate_cohort(root,a,approved,full,{**reports,b:{**reports[b],"digest":None}})
+                self.assertFalse(journal.activated(root,a,approved,epoch))
+                self.assertTrue(journal.activate_cohort(root,a,approved,full,reports))
+            with patch.object(journal,"boot_id",return_value="11111111-1111-1111-1111-111111111111"),patch.object(journal.time,"monotonic_ns",return_value=125*10**9):
+                later=journal.vote(root,a,approved,mesh,{x:gen[x] for x in (a,b,c)},3)
+                journal.grant(root,a,approved,later)
+                self.assertTrue(journal.activated(root,a,approved,epoch))
+                self.assertFalse(journal.activated(root,a,approved,"f"*64))
+        current=w.offer(True,True,roster=True,tile=True,view=True,mesh=True,activation=True)
+        previous=w.offer(True,True,roster=True,tile=True,view=True,mesh=True,epochs=True)
+        self.assertTrue(w.agreed_capabilities(current["capabilities"]))
+        self.assertIn(w.ACTIVATION_CAP,w.negotiate(current,current)["capabilities"])
+        self.assertNotIn(w.ACTIVATION_CAP,w.negotiate(current,previous)["capabilities"])
+        self.assertNotIn(w.EPOCH_CAP,w.negotiate(current,previous)["capabilities"])
+
     def test_membership_capability_downgrades_to_observation(self):
         new=w.offer(True,True,roster=True,tile=True,view=True,mesh=True,membership=True)
         old=w.offer(True,True,roster=True,tile=True,view=True,mesh=True,leased_rounds=True)

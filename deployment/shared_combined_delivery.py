@@ -358,7 +358,13 @@ def run(args,key,pins,fc):
     def new_neighbor(identity,net):
         if "topologyMesh" not in raw: return True
         try:
-            return identity in shared_status.active_neighbor_addresses(args.runtime,scope,control["revision"],net,owner,set(pins)-{owner},mesh=raw["topologyMesh"])
+            from services import shared_membership, shared_term_journal as journal
+            membership=shared_membership.require(key.parent,owner,set(pins))
+            if os.environ.get("NEONOCEAN_SHARED_MEMBERSHIP_EPOCH",membership["epoch"])!=membership["epoch"]: return False
+            retained=journal.read(key.parent,owner,set(pins))
+            if retained is None or retained.get("membershipEpoch")!=membership["epoch"] or not journal.active_hold(key.parent,owner,retained): return False
+            if not journal.activated(key.parent,owner,set(pins),membership["epoch"]): return False
+            return shared_status.active_neighbor_authority(args.runtime,scope,control["revision"],net,owner,set(pins)-{owner},identity,mesh=raw["topologyMesh"],retained=retained,require_retained=True) is not None
         except ERRORS: return False
     bootstrap_limit=min(4,len(lanes))
     pool=concurrent.futures.ThreadPoolExecutor(max_workers=bootstrap_limit,thread_name_prefix="shared-bootstrap")

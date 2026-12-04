@@ -112,7 +112,7 @@ class Auto:
             with server.lock:
                 server.sessions.expire()
                 if remote_id in server.sessions.rows: return
-            proof=tls.handshake(secured,identity,server.trust,server.gate,initiator=True,enabled=True,local_offer=w.offer(server.projection_enabled,delta=True,roster=server.roster is not None,tile=server.tile_revision is not None,view=server.roster is not None,mesh=server.mesh_digest is not None,epochs=server.mesh_digest is not None))
+            proof=tls.handshake(secured,identity,server.trust,server.gate,initiator=True,enabled=True,local_offer=w.offer(server.projection_enabled,delta=True,roster=server.roster is not None,tile=server.tile_revision is not None,view=server.roster is not None,mesh=server.mesh_digest is not None,activation=server.mesh_digest is not None))
             limit=proof["agreed"]["maxFrameBytes"]
             other=peer.exchange(secured,server.descriptor,limit,True)
             roster=peer.exchange_roster(secured,server.roster,limit,True) if w.ROSTER_CAP in proof["agreed"]["capabilities"] else None
@@ -131,7 +131,7 @@ class Auto:
                 server.sessions.rows[remote_id]["authenticatedAddress"]=peer.private_endpoint(secured.getpeername()[0],server.network)
             seq=0;last_sent=None;round_echo=None
             view_enabled=w.VIEW_CAP in proof["agreed"]["capabilities"]
-            round_enabled=w.EPOCH_CAP in proof["agreed"]["capabilities"]
+            round_enabled=w.ACTIVATION_CAP in proof["agreed"]["capabilities"]
             while not server.stop.is_set():
                 seq+=1
                 msg={"kind":"heartbeat","session":ready["session"],"sequence":seq}
@@ -308,6 +308,9 @@ class Auto:
     def status(self):
         if self.server is None: return {"state":"independent","members":0,"ecologyWrites":False}
         with self.server.lock:
+            # Round evaluation may expire sessions. Sample the published
+            # session generation afterwards, not before it.
+            local_round=self.server.activated_round() if getattr(self.server,"mesh_digest",None) is not None else None
             base=self.server.sessions.status()
             base["state"]="observation_only" if base["members"] else "independent"
             # Private IPC only: never published via discovery or phone summary.
@@ -326,7 +329,7 @@ class Auto:
                     if view_ms>0: views[identity]={"members":row["topologyView"],"remainingMs":view_ms}
                     round_ms=min(remaining,int((row.get("topologyRoundDeadline",0)-now)*1000))
                     if round_ms>0 and "topologyRound" in row:
-                        if w.EPOCH_CAP in row["agreed"]["capabilities"]:
+                        if w.ACTIVATION_CAP in row["agreed"]["capabilities"]:
                             rounds[identity]={**row["topologyRound"],"remainingMs":round_ms}
             if endpoints: base["authenticatedEndpoints"]=endpoints
             if rosters: base["authenticatedRosters"]=rosters
@@ -336,8 +339,7 @@ class Auto:
             if rounds: base["authenticatedTopologyRounds"]=rounds
             if getattr(self.server,"mesh_digest",None) is not None:
                 base["localMeshGeneration"]=self.server.mesh_digest
-                local_round=self.server.round_report()
-                if local_round["digest"] is not None:
+                if local_round is not None and local_round["epoch"]==base["epoch"] and local_round["revision"]==base["revision"]:
                     base["localDurableRound"]=local_round
             if self.server.roster is not None:
                 base["localRoster"]={"digest":self.server.roster,"approved":len(self.server.trust.pins)}

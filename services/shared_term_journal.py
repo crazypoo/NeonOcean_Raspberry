@@ -166,6 +166,51 @@ def vote(root,owner,approved,mesh,generations,term):
         return candidate
 
 
+def activation_path(root,epoch):
+    if not wire.hex64(epoch): raise ValueError("shared activation epoch")
+    return keys.private_dir(root)/("topology-activation-"+epoch+".json")
+
+
+def activated(root,owner,approved,epoch):
+    """Historical full-cohort readiness, not a current lease.
+    Live majority, membership, term and hold checks remain mandatory."""
+    try: value=settlement.private_read(activation_path(root,epoch),limit=LIMIT)
+    except FileNotFoundError: return False
+    record=validate(value,owner,approved)
+    if record.get("membershipEpoch")!=epoch or set(record["generations"])!=set(approved):
+        raise ValueError("shared activation binding")
+    return True
+
+
+def activate_cohort(root,owner,approved,record,reports):
+    """Record first readiness only after all approved peers echo the exact
+    full-cohort term. Caller supplies fresh authenticated TLS reports;
+    this function does not accept network packets or unsigned remote files."""
+    from . import shared_membership
+    from .shared_independent_release import atomic_private
+    approved=set(approved)
+    record=validate(record,owner,approved)
+    epoch=record.get("membershipEpoch")
+    if not wire.hex64(epoch) or set(record["generations"])!=approved or set(reports)!=approved-{owner}:
+        raise ValueError("shared activation incomplete cohort")
+    for peer,value in reports.items():
+        report=wire.validate_term_report(value)
+        if (report.get("membershipEpoch")!=epoch or report["term"]!=record["term"]
+                or report["digest"]!=record["digest"]
+                or any(report[k]!=v for k,v in record["generations"][peer].items())):
+            raise ValueError("shared activation mismatched peer")
+    with admission(root) as held:
+        if not held: raise ValueError("shared activation lock busy")
+        if (shared_membership.require(root,owner,approved)["epoch"]!=epoch
+                or read(root,owner,approved)!=record or not active_hold(root,owner,record)):
+            raise ValueError("shared activation authority changed")
+        if not activated(root,owner,approved,epoch):
+            raw=tx.canonical(record)
+            if len(raw)>LIMIT: raise ValueError("shared activation budget")
+            atomic_private(activation_path(root,epoch),raw)
+        return True
+
+
 def candidate_term(retained,reports,digest):
     """Leader selects a new term only when necessary; no steady-state churn."""
     highest=max([retained["term"] if retained else 0,*[r["term"] for r in reports]])

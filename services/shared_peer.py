@@ -152,12 +152,14 @@ class Server:
             if self.membership_epoch is not None and epoch!=self.membership_epoch: return result
             result["membershipEpoch"]=epoch
             retained=journal.read(root,self.identity[1],approved)
+            activated=journal.activated(root,self.identity[1],approved,epoch)
         except (OSError,ValueError,TypeError,KeyError,AttributeError): return result
         if retained is not None:
             result.update(term=retained["term"],voteDigest=retained["digest"])
         # Minority components remain independently alive but cannot obtain
         # new group write authority under the same fixed approved roster.
         if not w.has_quorum(approved,members): return result
+        if not activated and set(members)!=approved: return result
         generations={self.identity[1]:local}
         reports={}
         now=time.monotonic()
@@ -165,7 +167,7 @@ class Server:
             if member==self.identity[1]: continue
             row=self.sessions.rows[member]
             report=row.get("topologyRound")
-            if (w.EPOCH_CAP not in row["agreed"]["capabilities"]
+            if (w.ACTIVATION_CAP not in row["agreed"]["capabilities"]
                     or row.get("meshGeneration")!=self.mesh_digest
                     or row.get("topologyView")!=members
                     or now>=row.get("topologyViewDeadline",0)
@@ -187,10 +189,28 @@ class Server:
                     return result
             record=journal.vote(root,self.identity[1],approved,self.mesh_digest,generations,term)
             journal.grant(root,self.identity[1],approved,record)
+            if not activated and all(r["digest"]==record["digest"] and r["term"]==record["term"] for r in reports.values()):
+                # Preliminary full-cohort term echoes are necessary to
+                # converge. They are not published as local debit authority.
+                if all(time.monotonic()<min(self.sessions.rows[member]["deadline"],self.sessions.rows[member]["topologyRoundDeadline"],self.sessions.rows[member]["topologyViewDeadline"]) for member in reports):
+                    journal.activate_cohort(root,self.identity[1],approved,record,reports)
         except (OSError,ValueError,TypeError,KeyError,AttributeError):
             return result
         if record.get("membershipEpoch")!=epoch or record["digest"]!=agreed["digest"]: return result
         return {**local,"digest":record["digest"],"term":record["term"],"voteDigest":record["digest"],"membershipEpoch":epoch}
+
+    def activated_round(self):
+        """Only the local private debit mailbox requires completed cohort
+        activation; preliminary authenticated heartbeat echoes remain live."""
+        report=self.round_report()
+        if report["digest"] is None: return None
+        from . import shared_term_journal as journal
+        try:
+            if journal.activated(Path(self.identity[0]).parent,self.identity[1],
+                                 {self.identity[1],*self.trust.pins},report["membershipEpoch"]):
+                return report
+        except (OSError,ValueError,TypeError,KeyError): pass
+        return None
 
     def accept_round_report(self,peer,packet,expected):
         value,remote_challenge,deadline=w.read_round_exchange(packet,expected)
@@ -246,7 +266,7 @@ class Server:
                 self.sessions.expire()
                 if self.stop.is_set() or identified in self.sessions.rows:
                     return
-            proof=tls.handshake(secured,self.identity,self.trust,self.gate,initiator=False,enabled=True,local_offer=w.offer(self.projection_enabled,delta=True,roster=self.roster is not None,tile=self.tile_revision is not None,view=self.roster is not None,mesh=self.mesh_digest is not None,epochs=self.mesh_digest is not None))
+            proof=tls.handshake(secured,self.identity,self.trust,self.gate,initiator=False,enabled=True,local_offer=w.offer(self.projection_enabled,delta=True,roster=self.roster is not None,tile=self.tile_revision is not None,view=self.roster is not None,mesh=self.mesh_digest is not None,activation=self.mesh_digest is not None))
             peer=proof["peer"];limit=proof["agreed"]["maxFrameBytes"];lease=proof["agreed"]["leaseSeconds"]
             if self.ordered and peer>=self.identity[1]: raise ValueError("shared connection direction")
             remote=exchange(secured,self.descriptor,limit,False)
@@ -268,7 +288,7 @@ class Server:
             tls.send(secured,{"kind":"ready","session":token,"lease":lease,"ecologyWrites":False},limit)
             projection_enabled=w.PROJECTION_CAP in proof["agreed"]["capabilities"]
             view_enabled=w.VIEW_CAP in proof["agreed"]["capabilities"]
-            round_enabled=w.EPOCH_CAP in proof["agreed"]["capabilities"]
+            round_enabled=w.ACTIVATION_CAP in proof["agreed"]["capabilities"]
             last_heartbeat=None;last_sent=None;round_expected=None
             while not self.stop.is_set():
                 self.require_policy()

@@ -245,6 +245,9 @@ class CombinedDeliveryTests(unittest.TestCase):
         boot="11111111-1111-1111-1111-111111111111"
         with patch.object(journal,"boot_id",return_value=boot),patch.object(journal.time,"monotonic_ns",return_value=100*10**9):
             journal.grant(root,owner,{owner,target},first)
+            self.assertEqual(actual(),(False,None)) # full cohort not activated
+            peer_report={k:v for k,v in good["authenticatedTopologyRounds"][target].items() if k!="remainingMs"}
+            journal.activate_cohort(root,owner,{owner,target},first,{target:peer_report})
             self.assertEqual(actual(),(True,fence))
             with self.assertRaises(ValueError): journal.vote(root,owner,{owner,target},mesh,gen,2)
         with patch.object(journal,"boot_id",return_value=boot),patch.object(journal.time,"monotonic_ns",return_value=125*10**9):
