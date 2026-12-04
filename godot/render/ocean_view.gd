@@ -787,17 +787,18 @@ func draw_shared_tile(now:int) -> bool:
 	var bottom:Color=SharedObservation.tile_water_color(physical.end.y/extent.y)
 	draw_polygon(PackedVector2Array([canvas.position,Vector2(canvas.end.x,canvas.position.y),canvas.end,Vector2(canvas.position.x,canvas.end.y)]),PackedColorArray([top,top,bottom,bottom]))
 	shared_tile_camera=camera
-	var ordered:Array=render_world.creatures.duplicate()
-	ordered.sort_custom(func(a:Dictionary,b:Dictionary)->bool: return a.pos.y<b.pos.y)
-	for creature in ordered:
-		_draw_creature(creature)
-	shared_tile_camera={}
-	draw_set_transform_matrix(Transform2D.IDENTITY)
-	# Mask any sliver of a centered fit outside the physical active area.
-	for rect in [Rect2(visible.position,Vector2(visible.size.x,canvas.position.y-visible.position.y)),Rect2(Vector2(visible.position.x,canvas.end.y),Vector2(visible.size.x,visible.end.y-canvas.end.y)),Rect2(Vector2(visible.position.x,canvas.position.y),Vector2(canvas.position.x-visible.position.x,canvas.size.y)),Rect2(Vector2(canvas.end.x,canvas.position.y),Vector2(visible.end.x-canvas.end.x,canvas.size.y))]:
-		if rect.has_area(): draw_rect(rect,Color("#020e24"))
 	shared_panel_rect=visible
 	return true
+
+func finish_shared_tile() -> void:
+	var canvas:Rect2=shared_tile_camera.canvas
+	var visible:Rect2=shared_panel_rect
+	shared_tile_camera={}
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+	# All actual local scene layers have now been drawn. Mask the physical
+	# active-area fit margins; the viewport clips the outer screen edge.
+	for rect in [Rect2(visible.position,Vector2(visible.size.x,canvas.position.y-visible.position.y)),Rect2(Vector2(visible.position.x,canvas.end.y),Vector2(visible.size.x,visible.end.y-canvas.end.y)),Rect2(Vector2(visible.position.x,canvas.position.y),Vector2(canvas.position.x-visible.position.x,canvas.size.y)),Rect2(Vector2(canvas.end.x,canvas.position.y),Vector2(visible.end.x-canvas.end.x,canvas.size.y))]:
+		if rect.has_area(): draw_rect(rect,Color("#020e24"))
 
 func draw_atlas_sample(region:Rect2,p:Vector2,tint:Color) -> void:
 	var radius:float=minf(4.0,minf(region.size.x,region.size.y)*0.12)
@@ -1439,11 +1440,22 @@ func set_observation(center:Vector2,zoom:float) -> bool:
 	return true
 
 # Compose presentation transforms without touching Node2D/simulation/world coordinates.
-func world_draw_transform(pos:Vector2=Vector2.ZERO,rotation:float=0.0,scale_value:Vector2=Vector2.ONE) -> void:
+func world_draw_transform() -> void:
+	if not shared_tile_camera.is_empty():
+		draw_set_transform_matrix(SharedObservation.tile_scene_matrix(shared_tile_camera))
+		return
+	draw_set_transform_matrix(observation.matrix())
+
+func object_draw_transform(pos:Vector2,rotation:float,scale_value:Vector2) -> void:
 	if not shared_tile_camera.is_empty():
 		draw_set_transform_matrix(Transform2D(rotation,scale_value*float(shared_tile_camera.scale),0.0,SharedObservation.tile_point(shared_tile_camera,pos)))
 		return
 	draw_set_transform_matrix(observation.matrix()*Transform2D(rotation,scale_value,0.0,pos))
+
+func scene_visible(pos:Vector2,radius:float) -> bool:
+	if not shared_tile_camera.is_empty():
+		return Rect2(Vector2.ZERO,SIZE).grow(radius).has_point(pos)
+	return observation.visible(pos,radius)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if render_suspended or not switch_phase.is_empty():
@@ -1649,12 +1661,12 @@ func _draw() -> void:
 		album_draw_meta={"scope":draw_world.duplicate(true),"capturedAt":Time.get_unix_time_from_system(),"lifeClock":float(render_world.life.clock),"cameraMode":observation.mode,"cameraTargetUUID":observation.target_uuid,"directorEventKind":observation.last_event,"cameraRevision":observation.revision}
 	var draw_started:=Time.get_ticks_usec()
 	presentation_draw_key=presentation_geometry_key
-	if draw_shared_tile(Time.get_ticks_msec()):
-		draw_us=Time.get_ticks_usec()-draw_started
-		return
+	shared_tile_camera={}
+	shared_panel_rect=Rect2()
+	var tiled:bool=draw_shared_tile(Time.get_ticks_msec())
 	world_draw_transform()
 	var t := visual_time
-	if weed_layer==null:
+	if weed_layer==null or tiled:
 		for i in range(ceili(float(scenes.visual.get("seaweed",16))*quality.density())):
 			var x := 25.0+float(i)*1230.0/maxf(1.0,float(ceili(float(scenes.visual.get("seaweed",16))*quality.density())))
 			var h := float(45 + (i * 29) % 95)
@@ -1694,7 +1706,7 @@ func _draw() -> void:
 		var props:Array=render_world.get("cognitionObjects",[]) if async_sim else sim.micro_runtime.objects.projection()
 		for prop in props:
 			var pos:Vector2=prop.position
-			if observation.visible(pos,8.0):
+			if scene_visible(pos,8.0):
 				draw_circle(pos,4.0,Color("#D9BD99"))
 				draw_arc(pos,4.0,0.0,PI,8,Color("#FFF0D0"),1.0,true)
 	# Mineral structure is independent of living creature sprites and persists
@@ -1740,15 +1752,17 @@ func _draw() -> void:
 		if brood.kind not in ["egg","bud"]:
 			continue
 		var p: Vector2 = brood.pos
-		if not observation.visible(p,30.0):
+		if not scene_visible(p,30.0):
 			continue
 		for i in range(int(brood.count)):
 			ring(p+Vector2((i-(float(brood.count)-1.0)/2.0)*10.0,8.0+sin(i*2.0)*3.0),3.5,Color("#F4BB75"),1.3)
 	var projected_scale:=maxf(0.01,minf(float(get_window().size.x)/SIZE.x,float(get_window().size.y)/SIZE.y))
-	var render_plan:Dictionary=render_lod.plan(render_world.creatures,visual_positions,observation,projected_scale)
+	# The bounded tile path is not culled using the independent zoom
+	# camera. Ordinary rendering keeps its existing LOD and batching.
+	var render_plan:Dictionary={"individual":render_world.creatures.duplicate(),"schools":[]} if tiled else render_lod.plan(render_world.creatures,visual_positions,observation,projected_scale)
 	var ordered: Array = render_plan.individual
 	ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.pos.y < b.pos.y)
-	if batch_creatures:
+	if batch_creatures and not tiled:
 		sprite_batch.begin()
 		for band in range(4):
 			for creature in ordered:
@@ -1781,7 +1795,7 @@ func _draw() -> void:
 		var pos: Vector2=visual_positions.get(c.uuid,c.pos)
 		if c.action not in ["courtship","challenge","defend","intervene","combat_retreat"] and not c.brooding:
 			continue
-		if not observation.visible(pos,30.0):
+		if not scene_visible(pos,30.0):
 			continue
 		if scenes.shows_event("creature.life.courtship") and c.action=="courtship":
 			var center: Vector2=pos+Vector2(0,-34.0+sin(visual_time*3.0)*3.0)
@@ -1799,7 +1813,7 @@ func _draw() -> void:
 		var label: String = event.text
 		if not scenes.shows_event(str(event.type)):
 			continue
-		if not observation.visible(pos,50.0):
+		if not scene_visible(pos,50.0):
 			continue
 		var tint := Color("#FFDA73")
 		if str(event.type).begins_with("creature.life."):
@@ -1851,6 +1865,10 @@ func _draw() -> void:
 		var size:=clampi(ceili(11.0/screen_scale),16,34)
 		pos += Vector2(-font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x * 0.5, -35.0 - float(event.age) * 16.0)
 		draw_string(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(tint, maxf(0.0,1.0 - float(event.age) / float(event.duration))))
+	if tiled:
+		finish_shared_tile()
+		draw_us=Time.get_ticks_usec()-draw_started
+		return
 	# HUD and pairing always use unzoomed coordinates. Night dimming
 	# changes pixels only and leaves pairing controls readable.
 	draw_set_transform(Vector2.ZERO)
@@ -1920,7 +1938,7 @@ func draw_pairing() -> void:
 func _draw_decoration(d: Dictionary) -> void:
 	var p := Vector2(float(d.x)*1280.0,float(d.y)*720.0)
 	var c := Color(str(d.color))
-	world_draw_transform(p,deg_to_rad(float(d.rotation)),Vector2.ONE*float(d.scale))
+	object_draw_transform(p,deg_to_rad(float(d.rotation)),Vector2.ONE*float(d.scale))
 	var kind: String=d.kind
 	var tex: Texture2D=null
 	if cached_renderer:
@@ -1965,7 +1983,7 @@ func _draw_creature(c: Dictionary,band: int=-1) -> void:
 		world_draw_transform()
 		draw_circle(render_pos,maxf(1.5,s*15.0),color)
 		return
-	world_draw_transform(render_pos,0.0,Vector2(s * direction * pulse,s / pulse))
+	object_draw_transform(render_pos,0.0,Vector2(s * direction * pulse,s / pulse))
 	var visual_shape: String=Geometry.visual_key(spec)
 	var frame: int=creature_cache.frame_for(visual_shape,visual_time,float(c.phase))
 	var tier: int=quality.tier if float(scenes.visual.get("glow",1.0))>0.0 else 0
