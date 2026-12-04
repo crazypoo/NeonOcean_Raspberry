@@ -775,6 +775,8 @@ def validate_save(db,data,event):
         # Preserve the original exported/refused resident rejection contract.
         no_resurrection(data,log)
     require_life_continuity(db,current,data,log,event)
+    from .shared_territory_contact import validate_change as validate_territory_lease
+    validate_territory_lease(current,data,event)
     if event is None: return
     if any(event["id"]==r[0] for r in log):
         raise ValueError("v2 subject or transaction already used")

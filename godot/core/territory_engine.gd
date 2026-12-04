@@ -83,6 +83,17 @@ func remove_site_at(index:int) -> void:
 	Graph.erase(graph_kernel,"contests",_contests,_sites[index].id)
 	Graph.remove_at(graph_kernel,"sites",_sites,index)
 
+# Local owner remains authoritative; remote UUID is never site.owner.
+func active_remote_lease(site:Dictionary) -> Dictionary:
+	var value:Variant=site.get("remoteLease")
+	if not value is Dictionary or value.is_empty():
+		return {}
+	var until:Variant=value.get("until")
+	var expiry:Variant=value.get("expiresAt")
+	if OS.get_environment("NEONOCEAN_SHARED_V2_FRAME")!="1" or value.get("version")!=1 or not (until is int or until is float) or not (expiry is int or expiry is float) or not is_finite(float(until)) or not is_finite(float(expiry)) or float(until)<=clock or float(until)>clock+15.000001 or float(expiry)<=Time.get_unix_time_from_system() or float(expiry)>Time.get_unix_time_from_system()+15.000001:
+		return {}
+	return value
+
 func matches(c: Dictionary, site: Dictionary) -> bool:
 	return PREFERRED.get(c.spec.shape,[]).has(site.kind) and c.stage!="juvenile"
 
@@ -120,6 +131,9 @@ func goal(c: Dictionary) -> Dictionary:
 	var best: Dictionary = {}
 	var score := INF
 	for site in _sites:
+		var lease:=active_remote_lease(site)
+		if not lease.is_empty() and (lease.get("subject")!=c.uuid or lease.get("species")!=c.spec.id):
+			continue
 		if not matches(c,site):
 			continue
 		var d: float = c.pos.distance_to(home_position(c,site))
@@ -231,6 +245,17 @@ func step(sim, live: Dictionary, social, dt: float) -> void:
 		if not live.has(uid) or float(_cooldowns[uid])<=clock:
 			Graph.erase(graph_kernel,"cooldowns",_cooldowns,uid)
 	for site in _sites:
+		var lease:=active_remote_lease(site) if sim.life.mode=="natural" and sim.ecology.environment_enabled else {}
+		if site.has("remoteLease") and lease.is_empty():
+			Graph.put(graph_kernel,"sites",site,"remoteLease",{})
+		if not lease.is_empty():
+			var claimant:Dictionary=live.get(lease.get("subject",""),{})
+			if site.owner=="" and not claimant.is_empty() and claimant.spec.id==lease.get("species") and matches(claimant,site) and claimant.pos.distance_to(home_position(claimant,site))<=float(site.radius) and owned(claimant.uuid).is_empty() and not claimant.get("protected",false) and not claimant.get("favorite",false) and str(claimant.get("companion_name","")).is_empty():
+				set_owner(site,str(claimant.uuid))
+				Graph.put(graph_kernel,"sites",site,"away_since",-1.0)
+				Graph.put(graph_kernel,"sites",site,"remoteLease",{})
+				sim.life.emit(sim,"creature.territory.claim",claimant,"Home!",{"site":site.id})
+			continue
 		if site.owner!="" and (not live.has(site.owner) or not matches(live[site.owner],site)):
 			set_owner(site,"")
 			Graph.put(graph_kernel,"sites",site,"away_since",-1.0)

@@ -287,3 +287,29 @@ class IndependentContactTests(unittest.TestCase):
         self.assertEqual(totals(src),totals(source))
         self.assertEqual(totals(dst),totals(target))
         self.assertEqual(contact.target_candidate(target,{"at":1002,"position":p},b,1023,self.activation),(target,"miss"))
+
+    def test_territory_reservation_candidate_is_local_and_bounded(self):
+        from services import shared_territory_contact as territory
+        value=deepcopy(self.load(self.dst)["data"])
+        row=value["world"]["creatures"][0]
+        row["spec"].update(id="common_octopus",shape="octopus",scale=0.7)
+        row["genome"]["boldness"]=0.1
+        row.setdefault("personality",{})["aggression"]=0.1
+        row["energy"]=40.0
+        value["ecology"]["territory_enabled"]=True
+        t=value["territory"]
+        t.update(sites=[{"id":"edge_cave","kind":"cave","pos":row["pos"],"radius":80.0,"owner":OTHER,"source":"","away_since":-1.0}],contests={},cooldowns={},retreats={})
+        b={"territorySite":"edge_cave","id":"a"*64,"source":self.a,"target":self.b,"actor":UID,"actorSpecies":"common_octopus","expiresAt":1046}
+        d={"territoryStrength":140.0,"at":1002}
+        opening=deepcopy(value)
+        after,outcome=territory.resolve(value,row,d,b,1004)
+        self.assertEqual(outcome,"hit")
+        self.assertEqual(value,opening)
+        self.assertEqual(after["territory"]["sites"][0]["owner"],"")
+        lease=after["territory"]["sites"][0]["remoteLease"]
+        self.assertEqual(lease["subject"],UID)
+        self.assertLessEqual(lease["expiresAt"],1022)
+        self.assertEqual(after["balance"],value["balance"])
+        self.assertEqual(after["life"],value["life"])
+        self.assertEqual(territory.resolve(value,row,{**d,"territoryStrength":0},b,1004),(value,"miss"))
+        with self.assertRaises(ValueError): territory.validate_change(value,after,None)

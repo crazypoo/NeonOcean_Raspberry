@@ -9,7 +9,7 @@ import math
 from copy import deepcopy
 from . import shared_v2_capsule as cap, shared_contract as wire
 from . import shared_runtime as runtime, shared_identity as keys
-from . import shared_boundary_encounter as boundary
+from . import shared_boundary_encounter as boundary, shared_territory_contact as territory
 from .shared_transfer_plan import hash_snapshot
 from .scale_roster import UUID
 
@@ -47,7 +47,8 @@ def uid(x):
 def compatible(data,purpose="pursuit"):
     e=data["ecology"]
     return (data["life"]["mode"]=="natural" and data["balance"]["boundaryMode"]=="open"
-            and e.get("environment_enabled") is True and (purpose=="school" or e.get("predation_enabled") is True)
+            and e.get("environment_enabled") is True and (purpose in ("school","territory") or e.get("predation_enabled") is True)
+            and (purpose!="territory" or e.get("territory_enabled") is True)
             and numeric(e.get("quality"),50,100) and numeric(e.get("oxygen"),45,100))
 
 def resident(data,id,species):
@@ -73,6 +74,7 @@ def school_ready(data,row):
 
 
 def actor_ready(data,row,kind):
+    if kind=="territory": return territory.actor_ready(data,row)
     if kind=="school": return school_ready(data,row)
     e=data["ecology"]
     return (numeric(row.get("energy"),50,100) and numeric(row.get("health"),75,100)
@@ -82,6 +84,7 @@ def actor_ready(data,row,kind):
             and (kind!="pursuit" or numeric(row.get("satiety"),0,79.999)))
 
 def target_ready(data,row,kind,victim,actor_species=None):
+    if kind=="territory": return row["spec"]["id"]==actor_species and territory.defender_site(data,row) is not None
     if kind=="school": return row["spec"]["id"]==actor_species and school_ready(data,row)
     if kind=="pursuit":
         species=row["spec"]["id"]
@@ -109,6 +112,7 @@ TURTLES=frozenset(("sea_turtle","green_sea_turtle","hawksbill_turtle"))
 SCHOOL_SPECIES=frozenset(("neon_fish","pacific_sardine","atlantic_herring","atlantic_mackerel","indian_mackerel","arctic_cod","antarctic_silverfish","capelin"))
 
 def targets(kind,actor):
+    if kind=="territory" and actor in territory.SPECIES: return frozenset((actor,))
     if kind=="school" and actor in SCHOOL_SPECIES: return frozenset((actor,))
     if kind=="pursuit" and actor=="orca":
         return boundary.PURSUIT_PREY|SHARKS|TURTLES
@@ -121,13 +125,14 @@ def targets(kind,actor):
 def offer_pair(b):
     if b["version"]==1:
         return species_pair(b["purpose"])
-    if (b["version"]==3)!=(b["purpose"]=="school"): raise ValueError("contact school version")
+    if (b["version"]==3)!=(b["purpose"]=="school") or (b["version"]==4)!=(b["purpose"]=="territory"): raise ValueError("contact purpose version")
     a,t=b["actorSpecies"],b["targetSpecies"]
     if not isinstance(a,str) or not isinstance(t,str) or t not in targets(b["purpose"],a):
         raise ValueError("contact species pair")
     return a,t
 
 def catalog_pair(food,biome,kind,a,t):
+    if kind=="territory": return a==t and a in territory.SPECIES and a in food["regions"].get(biome,[])
     if kind=="school": return a==t and a in SCHOOL_SPECIES and a in food["regions"].get(biome,[])
     return (a in food["regions"].get(biome,[]) and t in food["regions"].get(biome,[])
             and (food["feedingKind"].get(a)=="predation" and t in food["diet"].get(a,[])
@@ -137,9 +142,10 @@ def read_offer(proof,pins):
     b=proof["body"]
     fields={"version","id","source","target","sourceScope","targetScope","targetActivation","descriptor",
             "actor","victim","purpose","protectedVictim","sourcePosition","targetPosition","issuedAt","expiresAt","nonce"}
-    if b.get("version") in (2,3): fields|={"actorSpecies","targetSpecies"}
+    if b.get("version") in (2,3,4): fields|={"actorSpecies","targetSpecies"}
     if b.get("version")==3: fields.add("schoolDirection")
-    if (set(b)!=fields or type(b["version"]) is not int or b["version"] not in (1,2,3)
+    if b.get("version")==4: fields.add("territorySite")
+    if (set(b)!=fields or type(b["version"]) is not int or b["version"] not in (1,2,3,4)
             or not all(wire.hex64(b[k]) for k in ("id","source","target","sourceScope","targetScope","nonce"))
             or b["source"]==b["target"] or not uid(b["actor"]) or not uid(b["victim"]) or b["actor"]==b["victim"]
             or not numeric(b["issuedAt"],0,253402300799) or b["expiresAt"]!=b["issuedAt"]+TTL):
@@ -148,6 +154,7 @@ def read_offer(proof,pins):
     offer_pair(b)
     if b["version"]==3 and (type(b["schoolDirection"]) is not int or b["schoolDirection"] not in (-1,1)):
         raise ValueError("contact school direction")
+    if b["version"]==4 and not territory.valid_site_id(b["territorySite"]): raise ValueError("contact territory site")
     if b["purpose"]=="defense":
         if not uid(b["protectedVictim"]) or b["protectedVictim"] in (b["actor"],b["victim"]): raise ValueError("contact defended resident")
     elif b["protectedVictim"] is not None: raise ValueError("contact unexpected defended resident")
@@ -196,7 +203,10 @@ def make_offer(snapshot,repo,key,pins,auth,activation,source,source_scope,actor,
        "targetActivation":activation,"descriptor":desc,"actor":actor,"victim":target,"purpose":purpose,"protectedVictim":victim,
        "sourcePosition":position,"targetPosition":pos,"issuedAt":now,"expiresAt":now+TTL,"nonce":nonce}
     if actor_species is not None:
-        b.update(version=3 if purpose=="school" else 2,actorSpecies=a,targetSpecies=t)
+        b.update(version=4 if purpose=="territory" else 3 if purpose=="school" else 2,actorSpecies=a,targetSpecies=t)
+    if purpose=="territory":
+        chosen=next(row for row in data["world"]["creatures"] if row["uuid"]==target)
+        b["territorySite"]=territory.defender_site(data,chosen)["id"]
     if purpose=="school":
         chosen=next(row for row in data["world"]["creatures"] if row["uuid"]==target)
         vy=chosen.get("vel",{}).get("$vec2",[0,0])[1]
@@ -225,6 +235,11 @@ def source_candidate(data,b,now):
         school_hint(c,b,data["ecology"]["clock"],min(b["expiresAt"],now+CONTACT_TTL),True)
         after["world"].get("lifeSummaries",{}).pop(c["uuid"],None)
         return after,p
+    if b["purpose"]=="territory":
+        c["energy"]=float(c["energy"])-8.0
+        after["territory"]["cooldowns"][c["uuid"]]=float(data["territory"]["clock"])+25.0
+        after["world"].get("lifeSummaries",{}).pop(c["uuid"],None)
+        return after,p
     c["energy"]=float(c["energy"])-ENERGY_COST
     c["combat_strike_until"]=float(data["ecology"]["clock"])+10.0
     if b["purpose"]=="pursuit":
@@ -244,9 +259,12 @@ def check_transition(value):
 
 def read_attempt(proof,pins):
     d=proof["body"];b=read_offer(d["offer"],pins)
-    if (set(d)!={"version","offer","position","at","transition"} or type(d["version"]) is not int or d["version"]!=1
+    fields={"version","offer","position","at","transition"}
+    if b["version"]==4: fields.add("territoryStrength")
+    if (set(d)!=fields or type(d["version"]) is not int or d["version"]!=1
             or not numeric(d["at"],b["issuedAt"],b["expiresAt"]) or d["at"]>=b["expiresAt"]):
         raise ValueError("contact attempt fields")
+    if b["version"]==4 and not numeric(d["territoryStrength"],0,150): raise ValueError("territory strength")
     check_transition(d["transition"])
     if d["transition"]["before"]==d["transition"]["after"]: raise ValueError("contact attempt must pay local energy")
     p=point(d["position"]);side=seam(b["source"],b["target"])
@@ -263,6 +281,7 @@ def target_candidate(data,d,b,now,activation):
         if not target_ready(data,c,b["purpose"],b["protectedVictim"],b.get("actorSpecies")) or not edge(p,side,False) or distance(d["position"],p,side)>REACH:
             return data,"miss"
     except (ValueError,KeyError,TypeError): return data,"miss"
+    if b["purpose"]=="territory": return territory.resolve(data,c,d,b,now)
     result=deepcopy(data);result.pop("commitJournal",None)
     row=next(r for r in result["world"]["creatures"] if r["uuid"]==b["victim"])
     if b["purpose"]=="school":
@@ -355,6 +374,8 @@ def validate_event(db,current,after,value,repo):
     if kind=="contact_attempt":
         expected,p=source_candidate(current,b,d["at"])
         if p!=d["position"]: raise ValueError("contact position binding")
+        if b["version"]==4 and d["territoryStrength"]!=territory.strength(resident(current,b["actor"],offer_pair(b)[0]),False):
+            raise ValueError("territory strength exact source binding")
         tr=d["transition"]
     else:
         expected,outcome=target_candidate(current,d,b,r["at"],r["activation"])
@@ -448,6 +469,7 @@ def prepare(store,request,key,pins,repo,auth,now,activation):
         local_descriptor(current,repo,b,now)
         after,p=source_candidate(data,b,now)
         body={"version":1,"offer":offered,"position":p,"at":now,"transition":transition(current["snapshotId"],data,after)}
+        if b["version"]==4: body["territoryStrength"]=territory.strength(resident(data,b["actor"],offer_pair(b)[0]),False)
         attempt=cap.signed("contact-attempt-v1",body,key)
         value=event(kind,attempt,None,pins)
     else:
