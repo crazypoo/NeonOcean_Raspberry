@@ -77,17 +77,26 @@ def load(root,scope,now=None):
         if age_ms<remaining: filtered[identity]=row
     if "authenticatedEndpoints" in status:
         status={**status,"authenticatedEndpoints":filtered}
+    if "authenticatedRosters" in status:
+        rosters=status["authenticatedRosters"]
+        if not isinstance(rosters,dict) or len(rosters)>w.MAX_PEERS or any(
+                peer not in endpoints or not w.hex64(digest) for peer,digest in rosters.items()):
+            raise ValueError("shared authenticated roster evidence")
+        status={**status,"authenticatedRosters":{p:d for p,d in rosters.items() if p in filtered}}
     return status
 
 
-def authenticated_addresses(root,scope,revision,network,now=None):
+def authenticated_addresses(root,scope,revision,network,now=None,*,roster=None):
     """Return current local TLS-derived addresses, never public status data."""
     from .shared_peer import private_endpoint
     status=load(root,scope,now)
     if status.get("controlRevision")!=revision or status.get("ecologyWrites") is not False:
         raise ValueError("shared authenticated address activation")
+    if roster is not None and not w.hex64(roster): raise ValueError("shared expected roster")
+    evidence=status.get("authenticatedRosters",{})
     return {identity:private_endpoint(row["address"],network)
-            for identity,row in status.get("authenticatedEndpoints",{}).items()}
+            for identity,row in status.get("authenticatedEndpoints",{}).items()
+            if roster is None or evidence.get(identity)==roster}
 
 def summary(status):
     if not isinstance(status,dict) or status.get("ecologyWrites") is not False: raise ValueError("shared status")
