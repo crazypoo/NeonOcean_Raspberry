@@ -46,14 +46,19 @@ inline bool capture_death_transaction(VitalState &v,MaterialState &m,IdentityTra
     WaterState &water,StockState &stocks,const std::string &id,const VitalState::Physiology &before,
     const std::array<double,17> &expected,const std::vector<CaptureDonor> &donors,
     int stock_slot,double stock_opening,double requested,bool environment,int detritus_count,
-    double nutrients,int carcass_layer,int mineral_layer,CaptureReceipt &receipt){
+    double nutrients,int carcass_layer,int mineral_layer,CaptureReceipt &receipt,int remote_members=0){
     if(donors.empty()||donors.size()>size_t(release_residents)||!m.ready||m.values!=expected||
        !identity.members_ready||!identity.members.count(id)||!std::isfinite(requested)||requested<0||
        stock_slot< -1||stock_slot>=StockState::size||!VitalState::valid_phys(before)||
        (environment&&(!water.ready||water.total!=nutrients)))return false;
     VitalState::Physiology prey{};
     if(!v.phys_read(id,prey)||prey!=before||v.rows.at(id).vital[0]!=0.0)return false;
-    if(stock_slot<0&&std::abs(requested-before[5]*0.65)>1e-8*std::max(1.0,before[5]))return false;
+    // Remote participants are not native donors. One authenticated remote
+    // hunter may leave its share in the actual carcass for organic escrow.
+    // The ordinary local and proxy paths retain the original exact contract.
+    if(remote_members<0||remote_members>1||(remote_members!=0&&stock_slot>=0))return false;
+    const double local_requested=before[5]*0.65*double(donors.size())/double(donors.size()+remote_members);
+    if(stock_slot<0&&std::abs(requested-local_requested)>1e-8*std::max(1.0,before[5]))return false;
     if(stock_slot>=0&&(!stocks.ready||stocks.values[stock_slot]!=stock_opening||before[5]!=0))return false;
     auto nv=v;auto nm=m;auto ni=identity;auto nw=water;auto ns=stocks;
     CaptureReceipt next;next.predators.reserve(donors.size());

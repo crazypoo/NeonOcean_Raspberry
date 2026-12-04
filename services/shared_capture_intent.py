@@ -77,6 +77,23 @@ def validate_execution(current,after,event):
             raise ValueError("native capture execution identity")
         outcome="killed" if e["type"]=="creature.life.death" else "injured"
         if e.get("sharedOutcome")!=outcome: raise ValueError("native capture execution outcome")
+        cooperation=e.get("sharedCooperation")
+        max_damage=16.0
+        if cooperation is not None:
+            from .scale_roster import UUID
+            if not isinstance(cooperation,dict) or set(cooperation)!={"members","teamSize","unguardedDamage"}:
+                raise ValueError("native shared hunt evidence shape")
+            members=cooperation["members"];damage=cooperation["unguardedDamage"]
+            local={c["uuid"]:c for c in current["world"]["creatures"]}
+            if (not isinstance(members,list) or not 1<=len(members)<=3
+                    or not all(isinstance(m,str) and UUID.fullmatch(m) and m not in (uid,intent["actor"]) and m in local and local[m]["spec"]["id"]=="orca" for m in members)
+                    or len(set(members))!=len(members)
+                    or type(cooperation["teamSize"]) is not int or cooperation["teamSize"]!=len(members)+1
+                    or type(damage) not in (int,float) or not math.isfinite(damage)
+                    or not 0<damage<=float(intent.get("power",0))*1.4+1e-9
+                    or not all(k in intent for k in ("recipientScope","donorScope","donor","mealExpiresAt"))):
+                raise ValueError("native shared hunt evidence bounds")
+            max_damage=22.4
         defense=e.get("sharedDefense")
         if defense is not None:
             from .scale_roster import UUID
@@ -88,7 +105,8 @@ def validate_execution(current,after,event):
                     or not all(isinstance(m,str) and UUID.fullmatch(m) and m not in (uid,intent["actor"]) for m in members)
                     or len(set(members))!=len(members)
                     or any(type(v) not in (int,float) or not math.isfinite(v) for v in (a,b))
-                    or not 0<b<a<=16 or b<a*.35-1e-9):
+                    or not 0<b<a<=max_damage+1e-9 or b<a*.35-1e-9
+                    or cooperation is not None and abs(a-cooperation["unguardedDamage"])>1e-9):
                 raise ValueError("native capture defense evidence bounds")
             # Local live lineage at the opening head is required. A guard
             # can die later in the same simulation interval; it must never

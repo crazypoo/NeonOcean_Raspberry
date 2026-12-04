@@ -718,11 +718,45 @@ static func school_defense_factor(predator:Dictionary,prey:Dictionary,live:Dicti
 
 # Only a committed signed target frame can install sharedCapture. The
 # remote participant is never added to the native local entity table.
+# The remote strike has already paid its own owner-local energy. Only
+# actual locally planned, reachable orcas can join its single resolution.
+func shared_hunt_members(sim,prey:Dictionary,live:Dictionary) -> Array[Dictionary]:
+	var members:Array[Dictionary]=[]
+	for uid in hunt_targets:
+		if hunt_targets[uid]!=prey.uuid or not live.has(uid) or hunt_cooldown.has(uid):
+			continue
+		var c:Dictionary=live[uid]
+		if c.spec.id!="orca" or c.stage!="adult" or c.protected or c.get("favorite",false) or not str(c.get("companion_name","")).is_empty() or c.get("brooding",false) or not str(c.get("partner_uuid","")).is_empty() or c.get("environment_risk",false) or c.get("air_risk",false) or float(c.health)<75.0 or float(c.energy)<50.0 or float(c.satiety)>=hunt_threshold(sim) or combat.recovering(c,clock) or float(c.get("combat_strike_until",0.0))>clock or not StageDiet.can_hunt(c):
+			continue
+		if c.action not in ["cruise","idle","pursuit"] or not eligible_encounter(c,prey) or not eats(c,prey):
+			continue
+		var reach:float=22.0+minf(35.0,float(c.spec.scale)*12.0)
+		if c.pos.distance_to(prey.pos)>reach or not sim.micro_runtime.allow_contact(c,prey,reach):
+			continue
+		if sim.cognition.supports_team(sim,c) and not sim.cognition.hunt_ready(c):
+			continue
+		members.append(c)
+	members.sort_custom(func(a:Dictionary,b:Dictionary)->bool:
+		var x:float=combat.power(a)
+		var y:float=combat.power(b)
+		return x>y or (x==y and str(a.uuid)<str(b.uuid)))
+	if members.size()>3:
+		members.resize(3)
+	return members
+
+func shared_capture_pending(sim,c:Dictionary) -> bool:
+	var hint:Variant=c.get("sharedCapture")
+	if not hint is Dictionary or hint.get("version")!=1:
+		return false
+	var expiry:Variant=hint.get("expiresAt")
+	return OS.get_environment("NEONOCEAN_SHARED_V2_FRAME")=="1" and sim.life.mode=="natural" and sim.life.natural_death and predation_enabled and lethal_predation and environment_enabled and combat.intensity>0 and balance.boundary_mode(self)=="open" and c.spec.id==hint.get("species") and c.spec.shape=="seal" and (expiry is int or expiry is float) and is_finite(float(expiry)) and float(expiry)>Time.get_unix_time_from_system() and float(expiry)<=Time.get_unix_time_from_system()+20.000001 and hint.has("recipientScope") and hint.has("donorScope") and hint.has("donor") and hint.has("mealExpiresAt")
+
 func resolve_shared_captures(sim,live:Dictionary) -> bool:
 	var dead:Array[String]=[]
 	for c in sim.creatures:
 		if not c.has("sharedCapture"):
 			continue
+		var cooperative:bool=shared_capture_pending(sim,c)
 		var hint:Variant=c.get("sharedCapture")
 		c.erase("sharedCapture")
 		if not hint is Dictionary or hint.get("version")!=1:
@@ -751,9 +785,13 @@ func resolve_shared_captures(sim,live:Dictionary) -> bool:
 		for other in live.values():
 			if other.spec.id==c.spec.id:
 				count+=1
+		var members:Array[Dictionary]=[]
+		if cooperative and sim.graph_kernel!=null and sim.graph_kernel.has_method("scale_atomic_predation") and sim.graph_kernel.graph_active():
+			members=shared_hunt_members(sim,c,live)
 		var guards:Array[Dictionary]=combat.shared_guard_members(c,live,self,sim)
 		var factor:float=combat.shared_guard_factor(guards)
-		var unguarded:float=float(power)*scarcity_factor(count)
+		# Capped native team bonus, not a second strike for each participant.
+		var unguarded:float=float(power)*scarcity_factor(count)*(1.0 if members.is_empty() else 1.4)
 		var amount:float=unguarded*factor
 		var before:float=float(c.health)
 		Health.injury(c,"predation",amount,0.0,sim.vitals_kernel)
@@ -761,6 +799,19 @@ func resolve_shared_captures(sim,live:Dictionary) -> bool:
 			continue
 		Vitals.adjust(c,Vitals.STRESS,8.0,sim.vitals_kernel)
 		var evidence:Dictionary={"sharedRequest":request,"sharedActor":remote,"sharedTarget":c.uuid,"sharedOutcome":"killed" if float(c.health)<=0.0 else "injured"}
+		if not members.is_empty():
+			var participants:Array[String]=[]
+			for member in members:
+				var energy_before:float=float(member.energy)
+				Vitals.adjust(member,Vitals.ENERGY,-4.0,sim.vitals_kernel)
+				if not is_equal_approx(float(member.energy),energy_before-4.0):
+					sim.lifecycle_fault=true
+					return false
+				hunt_cooldown[member.uuid]=clock+combat.attack_interval()
+				member.combat_strike_until=clock+combat.attack_interval()
+				participants.append(str(member.uuid))
+			evidence["sharedCooperation"]={"members":participants,"teamSize":participants.size()+1,"unguardedDamage":unguarded}
+			cooperative_captures+=1
 		if not guards.is_empty():
 			var paid:Array[String]=combat.commit_shared_guards(sim,guards,clock)
 			if sim.lifecycle_fault or paid.size()!=guards.size():
@@ -772,7 +823,8 @@ func resolve_shared_captures(sim,live:Dictionary) -> bool:
 			# its retained carcass to the original predator and owner scopes.
 			if hint.has("recipientScope") and hint.has("donorScope") and hint.has("donor") and hint.has("mealExpiresAt"):
 				evidence["sharedMeal"]={"version":1,"request":request,"actor":remote,"victim":c.uuid,"recipient":source,"recipientScope":hint.recipientScope,"donor":hint.donor,"donorScope":hint.donorScope,"expiresAt":hint.mealExpiresAt,"phase":"donor"}
-			if not sim.life.record_death(sim,c,"predation",0.0,[],evidence):
+			var local_mass:float=Balance.structural_mass(c)*0.65*float(members.size())/float(members.size()+1)
+			if not sim.life.record_death(sim,c,"predation",local_mass,members,evidence):
 				sim.lifecycle_fault=true
 				return false
 			dead.append(c.uuid)
@@ -799,6 +851,10 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 			continue
 		var predator: Dictionary = live[uid]
 		var prey: Dictionary = live.get(hunt_targets[uid],{})
+		# Reserve this one signed encounter for the target-owned shared
+		# resolver; the local orca cannot independently strike it first.
+		if not prey.is_empty() and predator.spec.id=="orca" and shared_capture_pending(sim,prey):
+			continue
 		if prey.is_empty() or float(prey.health)<=0.0 or float(predator.health)<=0.0 or not eats(predator,prey) or combat.recovering(predator,clock) or not combat.can_target(predator,prey,live) or not eligible_encounter(predator,prey):
 			continue
 		if pack_targets.get(uid,{}).has("role") and sim.cognition.supports_team(sim,predator) and not sim.cognition.hunt_ready(predator):

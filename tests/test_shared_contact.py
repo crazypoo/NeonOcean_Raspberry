@@ -419,3 +419,18 @@ class IndependentContactTests(unittest.TestCase):
         e["sharedDefense"]["members"]=["00000000-0000-4000-8000-000000000999"]
         e["sharedDefense"]["appliedDamage"]=0.0
         with self.assertRaises(ValueError): capture.validate_execution(opening,after,None)
+
+    def test_native_cooperation_rejects_remote_or_duplicate_local_hunter(self):
+        from services import shared_capture_intent as capture
+        opening=deepcopy(self.load(self.dst)["data"])
+        opening["world"]["creatures"][0]["sharedCapture"]={"request":"d"*64,"actor":UID,"power":12.0,
+            "recipientScope":self.source["scope"],"donorScope":self.target["scope"],"donor":self.b,"mealExpiresAt":1122.0}
+        after=deepcopy(opening);after["world"]["creatures"][0].pop("sharedCapture")
+        e={"type":"creature.eco.shared_injury","uuid":OTHER,"sharedRequest":"d"*64,
+            "sharedActor":UID,"sharedTarget":OTHER,"sharedOutcome":"injured",
+            "sharedCooperation":{"members":[UID],"teamSize":2,"unguardedDamage":16.0}}
+        after["life"]["events"].append(e)
+        with self.assertRaises(ValueError): capture.validate_execution(opening,after,None)
+        e["sharedCooperation"]["members"]=[OTHER,OTHER]
+        e["sharedCooperation"]["teamSize"]=3
+        with self.assertRaises(ValueError): capture.validate_execution(opening,after,None)

@@ -32,4 +32,26 @@ int main(){
         assert(!capture_death_transaction(v,m,identity,w,stocks,"prey",prey,closed,donors,proxy?2:-1,stocks.values[2],13,environment,0,w.total,-1,-1,receipt));
         assert(m.values==closed&&stocks.values==stock_closed&&w.total==water_closed);
     }
+    // A remote hunter is not inserted in the local vital/identity stores.
+    // One local donor receives half of the existing 65% edible fraction.
+    {
+        VitalState v;MaterialState m;IdentityTransactions identity;WaterState w;StockState stocks;
+        std::string ids[]={"prey","local"};
+        double rows[20]{};
+        rows[1]=50;rows[3]=50;rows[9]=20;
+        rows[10]=100;rows[11]=50;rows[13]=50;rows[19]=10;
+        double opening[17]{};
+        assert(v.sync(ids,rows,2,10)&&identity.sync_members(ids,2)&&m.sync(opening,17)&&w.sync(12,nullptr,0));
+        VitalState::Physiology prey{},local{};
+        assert(v.phys_read("prey",prey)&&v.phys_read("local",local));
+        std::vector<CaptureDonor> donors={{"local",local,2,0.75}};
+        CaptureReceipt receipt;const auto before=m.values;
+        assert(!capture_death_transaction(v,m,identity,w,stocks,"prey",prey,before,donors,-1,0,13,true,0,12,-1,-1,receipt,1));
+        assert(!capture_death_transaction(v,m,identity,w,stocks,"prey",prey,before,donors,-1,0,6.5,true,0,12,-1,-1,receipt,2));
+        assert(v.rows.size()==2&&m.values==before);
+        assert(capture_death_transaction(v,m,identity,w,stocks,"prey",prey,before,donors,-1,0,6.5,true,0,12,-1,-1,receipt,1));
+        assert(std::abs(receipt.captured-6.5)<1e-9&&std::abs(receipt.death.amount-13.5)<1e-9);
+        assert(v.rows.size()==1&&identity.members.size()==1&&v.rows.count("local"));
+        assert(!capture_death_transaction(v,m,identity,w,stocks,"prey",prey,m.values,donors,-1,0,6.5,true,0,w.total,-1,-1,receipt,1));
+    }
 }

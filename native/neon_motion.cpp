@@ -673,10 +673,20 @@ public:
                 donor.factor=double(row.get("factor",0.0));donor.efficiency=double(row.get("efficiency",-1.0));
                 donors.push_back(donor);
             }
+            int remote_members=0;
+            if(event.has("sharedCooperation")){
+                if(!event.has("sharedMeal")||Variant(event["sharedCooperation"]).get_type()!=Variant::DICTIONARY)return out;
+                Dictionary cooperation=event["sharedCooperation"];
+                if(Variant(cooperation.get("members",Variant())).get_type()!=Variant::ARRAY)return out;
+                Array members=cooperation["members"];
+                if(members.size()!=rows.size()||members.size()>3)return out;
+                for(int i=0;i<rows.size();++i){Dictionary row=rows[i];if(members[i]!=row["id"])return out;}
+                remote_members=1;
+            }
             if(!neon::capture_death_transaction(vitals,material,identities,water,stocks,native_id(id),before,expected,donors,
                 int(graph.get("stockSlot",-2)),double(graph.get("stockOpening",0.0)),double(graph.get("requested",-1.0)),
                 environment,detritus.size(),double(graph.get("nutrients",0.0)),int(graph.get("layer",-1)),
-                int(graph.get("mineralLayer",-1)),capture))return out;
+                int(graph.get("mineralLayer",-1)),capture,remote_members))return out;
             receipt=capture.death;
             PackedFloat64Array predator_rows;predator_rows.resize(donors.size()*6);
             for(size_t i=0;i<donors.size();++i)std::copy(capture.predators[i].begin(),capture.predators[i].end(),predator_rows.ptrw()+i*6);
