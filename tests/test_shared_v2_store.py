@@ -2216,3 +2216,41 @@ class SharedV2StoreTests(unittest.TestCase):
             self.assertEqual(result["departures"],[row])
         with patch.object(leave,"query",return_value={"available":False}):
             self.assertFalse(owner.history(self.src,cmd,scope,"owner",env)["available"])
+
+    def test_leave_and_history_reject_revocation_during_verified_scan(self):
+        from services import shared_leave_status as leave, shared_tls as tls
+        from services import shared_settlement as settlement
+        from services.shared_independent_release import atomic_private
+        from services.shared_transaction import canonical
+        capsule=self.export(self.offer());receipt=self.arrival(capsule)
+        scope=Worlds(self.src).context()
+        settlement.put_once(v2.directory(self.src),"v2-delivery-"+self.id+".json",receipt)
+        pem=tls.certificate(self.root/"b")[3].read_text()
+        fp=self.root/"frame-policy-fence.json";pp=self.root/"leave-policy-fence.json"
+        atomic_private(fp,canonical({"version":2,"confirmation":self.confirm,"identityRoot":str(self.root/"a"),
+                                    "worldRoot":str(self.src.resolve()),"peerCertificate":pem}))
+        policy={"enabled":True,"address":"192.168.1.10","network":"192.168.1.0/24","port":5001,"certificates":[pem]}
+        atomic_private(pp,canonical(policy))
+        env={"NEONOCEAN_SHARED_V2_FRAME_CONFIG":str(fp),"NEONOCEAN_SHARED_POLICY":str(pp)}
+        original=leave.summarize
+        for paged in (False,True):
+            atomic_private(pp,canonical(policy))
+            stable=leave.query(self.src,scope,env,paged=paged)
+            self.assertTrue(stable["available"])
+            self.assertEqual(len(stable["departures" if paged else "recentExports"]),1)
+            def revoke(*args,**kwargs):
+                result=original(*args,**kwargs)
+                atomic_private(pp,canonical({**policy,"enabled":False,"certificates":[]}))
+                return result
+            with patch.object(leave,"summarize",side_effect=revoke):
+                self.assertEqual(leave.query(self.src,scope,env,paged=paged),{"available":False})
+            disabled=leave.query(self.src,scope,env,paged=True)
+            self.assertTrue(disabled["available"])
+            self.assertEqual(disabled["departures"],[])
+        # A managed release must not implicitly trust configured certificates
+        # if its separate local authorization policy is absent.
+        managed=leave.query(self.src,scope,{"NEONOCEAN_SHARED_V2_FRAME_CONFIG":str(fp),
+                                           "NEONOCEAN_RELEASE_ROOT":str(self.root)},paged=True)
+        self.assertTrue(managed["available"])
+        self.assertEqual(managed["departures"],[])
+
