@@ -1791,3 +1791,21 @@ class SharedV2StoreTests(unittest.TestCase):
             finally: server.close();worker.join(7)
         self.assertFalse(self.read(self.src)["data"]["world"]["creatures"])
         self.assertEqual(self.read(self.dst)["data"]["world"]["creatures"][0]["uuid"],UID)
+
+
+    def test_live_receiver_admission_checks_current_capacity_without_mutation(self):
+        offered=self.offer()
+        before=self.read(self.dst)
+        store=WorldStore(self.dst,readonly=True)
+        try:
+            store.db.execute("BEGIN")
+            auth=v2.guard(self.dst,store.db)
+            self.assertTrue(v2.receiver_admission(store,auth,offered["body"],REPO,now=1001))
+            with patch.object(v2,"MAX_EVENTS",0):
+                with self.assertRaisesRegex(ValueError,"history capacity"):
+                    v2.receiver_admission(store,auth,offered["body"],REPO,now=1001)
+            with self.assertRaisesRegex(ValueError,"owner or descriptor"):
+                v2.receiver_admission(store,auth,{**offered["body"],"targetScope":"0"*64},REPO,now=1001)
+        finally: store.close()
+        self.assertEqual(self.read(self.dst),before)
+        self.assertEqual(self.read(self.src),self.before[0])
