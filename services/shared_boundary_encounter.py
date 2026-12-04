@@ -142,17 +142,19 @@ def pursuit_target(source,target,actor_uid,repo,*,side,now=None,required=None):
 
 
 def breeding_target(source,target,actor_uid,repo,*,side,now=None,required=None):
-    """Select a ready female humpback at the receiving seam.
+    """Select a ready female of the same supported whale species at the receiving seam.
 
     Only a free adult male founder migrates; conception, maternal funding,
     native courtship, gestation and birth remain entirely target-local.
     This is not a cross-owner birth permit or a remote mating command.
     """
     from . import capacity_contract as capacity
+    from .world_migration import THERMAL
     src,dst=source["data"],target["data"]
     actor=resident(src,actor_uid)
     if side not in ("left","right"): raise ValueError("boundary breeding side")
-    if actor["spec"]["id"]!="humpback_whale" or actor.get("sex")!="male": return None
+    species=actor["spec"]["id"]
+    if species not in THERMAL or actor.get("sex")!="male": return None
     ap=point(actor["pos"])
     if (side=="left" and ap[0]<1165) or (side=="right" and ap[0]>115): return None
     reserved=sum(runtime.whole(p["count"],1,capacity.RELEASE_RESIDENTS) for p in dst["life"]["pairs"]+dst["life"]["broods"])
@@ -164,14 +166,14 @@ def breeding_target(source,target,actor_uid,repo,*,side,now=None,required=None):
     for candidate in dst["world"]["creatures"]:
         uid=candidate["uuid"]
         if required is not None and uid!=required: continue
-        if candidate["spec"]["id"]!="humpback_whale" or candidate.get("sex")!="female": continue
+        if candidate["spec"]["id"]!=species or candidate.get("sex")!="female": continue
         try: mate=resident(dst,uid);bp=point(mate["pos"])
         except ValueError: continue
         dx=1280-ap[0]+bp[0] if side=="left" else ap[0]+1280-bp[0]
         distance=math.hypot(dx,ap[1]-bp[1])
         if distance<=EDGE: options.append((distance,uid))
     for _,uid in sorted(options):
-        if eligibility.breeding_preview(source,target,actor_uid,uid,repo,now)["candidate"]:
+        if eligibility.breeding_preview(source,target,actor_uid,uid,repo,now,species=species)["candidate"]:
             return uid
     return None
 
@@ -189,7 +191,8 @@ def breeding_receiver_ready(snapshot,offer,repo,now=None):
     if desc!=offer["descriptor"] or desc["mode"]!="natural" or not life.get("breeding_enabled") or d["balance"]["boundaryMode"]!="open" or not eco.get("environment_enabled"):
         return False
     mate=resident(d,offer["breedingTarget"])
-    if mate["spec"]["id"]!="humpback_whale" or mate.get("sex")!="female": return False
+    species=offer.get("breedingSpecies","humpback_whale")
+    if species not in THERMAL or mate["spec"]["id"]!=species or mate.get("sex")!="female" or species in d["world"].get("installed_specs",{}): return False
     x,_=point(mate["pos"])
     if (offer["entrySide"]=="left" and x>115) or (offer["entrySide"]=="right" and x<1165): return False
     if (mate.get("brooding") is not False or mate.get("partner_uuid")!=""
@@ -202,7 +205,7 @@ def breeding_receiver_ready(snapshot,offer,repo,now=None):
             or not eligibility._finite_at_least(mate,"breeding_age_until",0)
             or not eligibility._finite_at_least(mate,"age_seconds",mate["breeding_age_until"])):
         return False
-    if not eligibility._finite_at_least(eco,"quality",50) or not eligibility._finite_at_least(eco,"oxygen",45) or not THERMAL["humpback_whale"][0]<=eco["temperature"]<=THERMAL["humpback_whale"][1]:
+    if not eligibility._finite_at_least(eco,"quality",50) or not eligibility._finite_at_least(eco,"oxygen",45) or not THERMAL[species][0]<=eco["temperature"]<=THERMAL[species][1]:
         return False
     uid=mate["uuid"]
     if any(uid in p.get("parents",[]) or uid in (p.get("a"),p.get("b"),p.get("carrier")) for p in life["pairs"]+life["broods"]):
