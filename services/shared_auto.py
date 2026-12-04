@@ -45,12 +45,13 @@ class Auto:
         # Only one browse thread, including across policy/world changes.
         self.scan=None
         self.receipt_worker=None;self.receipt_cursor=0;self.next_receipt=0.0
-        self.receipt_cursors={}
+        self.receipt_cursors={};self.resource_receipt_cursors={};self.receipt_runtime=None
+        self.receipt_turn=0
         self.opening_control=None
     def close(self):
         server=self.server
         self.server=None;self.fence=None;self.cooldown.clear()
-        self.receipt_cursors={}
+        self.receipt_cursors={};self.resource_receipt_cursors={}
         if server is not None: server.close()
         deadline=time.monotonic()+6
         for worker in [self.listener,*self.outbound.values(),self.receipt_worker]:
@@ -203,14 +204,21 @@ class Auto:
         endpoint=endpoints[self.receipt_cursor%len(endpoints)]
         self.receipt_cursor+=1;self.next_receipt=now+30
         master,scope=server.receipt_scope
-        cursors=self.receipt_cursors
+        cursors=self.receipt_cursors;resource_cursors=self.resource_receipt_cursors
+        runtime=self.receipt_runtime
+        frame_config=os.getenv("NEONOCEAN_SHARED_RECEIPT_FRAME_CONFIG")
+        # Alternate kind per complete endpoint sweep, so each peer is
+        # eligible for both classes even when the roster size is even.
+        kind="resource" if frame_config and runtime is not None and self.receipt_turn%2 else "resident"
+        if self.receipt_cursor%len(endpoints)==0: self.receipt_turn+=1
         def guard():
             return (self.server is server and not server.stop.is_set()
                     and server.policy_guard is not None and server.policy_guard())
         def recover():
             from .shared_escrow_recovery import recover_receipt
             try:
-                recover_receipt(master,scope,self.root,server.trust,server.network,*endpoint,self.policy,guard,cursors=cursors)
+                recover_receipt(master,scope,self.root,server.trust,server.network,*endpoint,self.policy,guard,
+                    cursors=resource_cursors if kind=="resource" else cursors,kind=kind,runtime=runtime,frame_config=frame_config)
             except (OSError,ValueError,EOFError,TypeError,KeyError,AttributeError,sqlite3.Error,RecursionError):
                 pass
         self.receipt_worker=threading.Thread(target=recover,daemon=True)
@@ -289,7 +297,9 @@ def main():
     p.add_argument("--runtime",type=Path,help="explicit active private renderer runtime for local observation IPC")
     p.add_argument("--layout",type=Path,help="optional owner-only physical display calibration JSON")
     args=p.parse_args();owner=Auto(args.root,args.policy,args.master,args.repo)
-    if args.runtime is not None: status_ipc.private_root(args.runtime)
+    if args.runtime is not None:
+        status_ipc.private_root(args.runtime)
+        owner.receipt_runtime=args.runtime
     events=shared_events.Events()
     from .shared_event_replay import Replay
     replay=Replay(args.master)
