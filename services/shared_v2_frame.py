@@ -281,12 +281,37 @@ def verify_export_admission(proof,offer,pins):
     return cap.verify_admission(proof,offer,pins)
 
 
+def dynamic_peer_available(runtime,offered,scope,revision,kind,env=os.environ):
+    """Opt-in dynamic topology must still be fresh at actual donor commit.
+
+    No network operations under the frame lock. Committed credits and
+    terminal recovery do not depend on observation visibility.
+    """
+    path=env.get("NEONOCEAN_SHARED_V2_DELIVERY_CONFIG")
+    if not path: return True
+    try:
+        cfg=read_private(Path(path),32768)
+        if not cfg.get("dynamicPeerAddresses",False): return True
+        if cfg["dynamicPeerAddresses"] is not True: return False
+        from deployment.shared_v2_delivery import config as lane_config
+        from .shared_status import authenticated_addresses
+        remote=offered["body"]["target"]
+        lanes=[row for row in cfg["lanes"] if row["peer"]==remote and row["kind"]==kind]
+        if len(lanes)!=1: return False
+        _,network=lane_config(Path(lanes[0]["config"]))
+        return remote in authenticated_addresses(runtime,scope,revision,network)
+    except (OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError):
+        return False
+
+
 def managed_export_allowed(runtime,event,scope,revision,pins):
     if event["kind"]=="resource_debit":
         offered=event["debit"]["body"]["offer"]
-        return export_lease_valid(runtime,offered,scope,revision,pins)
-    if not os.environ.get("NEONOCEAN_RELEASE_ROOT") or event["kind"]!="export": return True
+        return dynamic_peer_available(runtime,offered,scope,revision,"resource") and export_lease_valid(runtime,offered,scope,revision,pins)
+    if event["kind"]!="export": return True
     offered=event["capsule"]["body"]["offer"]
+    if not dynamic_peer_available(runtime,offered,scope,revision,"resident"): return False
+    if not os.environ.get("NEONOCEAN_RELEASE_ROOT"): return True
     return "targetActivation" in offered["body"] and export_lease_valid(runtime,offered,scope,revision,pins)
 
 def plan(root,runtime,config,base,repo,now=None):
