@@ -360,11 +360,9 @@ def credit(snapshot,capsule,key,pins,world_scope,repo,now=None,*,returning=False
     # or conception command. Native planners independently choose viable
     # targets. A refund or later move never carries the old hint.
     if not refund:
-        for field,kind,domain in (("pursuitTarget","pursuit",e),("breedingTarget","breeding",l)):
-            if field in o and any(r["uuid"]==o[field] for r in w["creatures"]):
-                c["sharedRendezvous"]={"version":1,"kind":kind,"target":o[field],
-                    "request":o["id"],"until":float(domain["clock"])+30.0}
-                break
+        from .shared_boundary_encounter import arrival_rendezvous
+        hint=arrival_rendezvous(before,o,c)
+        if hint is not None: c["sharedRendezvous"]=hint
     w["next_id"]=c["id"]+1
     w["creatures"].append(c)
     row=deepcopy(body["lineage"]);row.pop("migration_to",None);row.pop("age_at_removal",None)
