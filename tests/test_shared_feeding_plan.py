@@ -110,3 +110,28 @@ class SharedFeedingPlanTests(unittest.TestCase):
             whale["digest"]=bad
             with self.assertRaises(ValueError):
                 feeding.supply_request(a,b,UID,"a"*64)
+
+    def test_supply_uses_remaining_import_window_without_reopening_it(self):
+        a,b=pair()
+        b["world"]["creatures"][0]["digest"]=.5
+        b["balance"]["importUsed"]=3599.25
+        before=copy.deepcopy((a,b))
+        row=feeding.supply_request(a,b,UID,"a"*64)
+        self.assertEqual(row,claim("a",.75))
+        out=stock.batch(a,b,[row])
+        self.assertTrue(out["receipts"][0]["accepted"])
+        self.assertEqual(out["targetAfter"]["balance"]["importUsed"],3600)
+        self.assertEqual(out["targetAfter"]["world"],b["world"])
+        self.assertEqual((a,b),before)
+        b["balance"]["importUsed"]=3600
+        with self.assertRaises(ValueError):
+            feeding.supply_request(a,b,UID,"a"*64)
+        # A genuine next simulated hour can use a fresh import budget;
+        # a malformed or future saved window must never be reset silently.
+        b["ecology"]["clock"]=3600
+        self.assertEqual(feeding.supply_request(a,b,UID,"a"*64),claim("a",2))
+        for bad in (True,-1,2,0.5,float("nan")):
+            b["balance"]["importWindow"]=bad
+            with self.assertRaises(ValueError):
+                feeding.supply_request(a,b,UID,"a"*64)
+
