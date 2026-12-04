@@ -192,17 +192,17 @@ def compact(db,active_table):
     return len(selected)
 
 
-def compact_contacts(db,active_table):
-    """Compress only complete contact chains and standalone target receipts.
-    Unacknowledged attempts retain their live recovery slot. Logical IDs
-    and digests are unchanged; archive lookup still rejects all replays.
+def compact_contacts(db,active_table,*,now=None):
+    """Compress terminal records and long-expired unconfirmed attempts.
+    Retirement is storage-only, never a remote result or energy refund.
+    Logical IDs and digests are unchanged; late ACKs remain admissible.
     """
     if not db.in_transaction: raise ValueError("contact archive requires writer transaction")
     from . import shared_contact as contact
     from .shared_v2_store import sha
     marks=",".join("?" for _ in contact.KINDS)
     count=db.execute("SELECT COUNT(*) FROM "+active_table+" WHERE kind IN ("+marks+")",contact.KINDS).fetchone()[0]
-    if count<CONTACT_THRESHOLD: return 0
+    if count==0 or count<CONTACT_THRESHOLD and now is None: return 0
     groups={};rows={}
     for id,kind,subject,raw,digest in db.execute(
             "SELECT id,kind,subject,payload,digest FROM "+active_table+" WHERE kind IN ("+marks+") ORDER BY id",contact.KINDS):
@@ -211,11 +211,22 @@ def compact_contacts(db,active_table):
         if tx.canonical(value)!=raw: raise ValueError("contact archive canonical row")
         request=contact.project(groups,value,id,kind,subject)
         rows.setdefault(request,[]).append((id,kind,subject,raw,digest))
-    contact.verify_groups(groups)
+    # A newly received ACK may have its exact attempt in cold storage.
     selected=[];verified={}
     auth=resource.enrollment(db)
     for request,group in sorted(groups.items()):
-        if set(group)=={"contact_attempt"}: continue
+        roles=set(group)
+        if roles=={"contact_attempt"}:
+            value=json.loads(rows[request][0][3]);d,b,_,_=contact.verify(value,auth)
+            if now is None or now<max(b["expiresAt"],d["at"]+contact.CONTACT_TTL)+contact.OFFLINE_RETENTION: continue
+        elif roles=={"contact_ack"}:
+            if not contact.cold_attempt(db,request): raise ValueError("contact cold ACK missing attempt")
+            old=contact.existing(db,"contact_attempt",request)
+            contact.verify(old,auth)
+            contact.project(verified,old,old["id"],old["kind"],old["subject"])
+        else:
+            contact.verify_groups({request:group},closed=True)
+            if count<CONTACT_THRESHOLD: continue
         if len(selected)+len(rows[request])>MAX_BATCH: break
         for row in rows[request]:
             id,kind,subject,raw,digest=row
@@ -223,7 +234,7 @@ def compact_contacts(db,active_table):
             contact.verify(value,auth)
             contact.project(verified,value,id,kind,subject)
             selected.append(row)
-    contact.verify_groups(verified,closed=True)
+    contact.verify_groups(verified,closed=True,allow_expired=True)
     if not selected: return 0
     db.execute("CREATE TABLE IF NOT EXISTS "+CONTACT_TABLE+"(id TEXT PRIMARY KEY,kind TEXT NOT NULL,subject TEXT NOT NULL UNIQUE,payload BLOB NOT NULL,digest TEXT NOT NULL)")
     for id,kind,subject,raw,digest in selected:

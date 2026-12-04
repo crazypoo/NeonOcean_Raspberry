@@ -218,3 +218,44 @@ class IndependentContactTests(unittest.TestCase):
         self.assertEqual(rows[0]["contactTargetSpecies"],"gray_seal")
         old=shared_activity.page(self.dst,scope,self.pins,contacts=True)["events"]
         self.assertNotIn("contactTargetSpecies",old[0])
+
+    def test_offline_retirement_preserves_unknown_and_late_ack(self):
+        from services import shared_resource_archive as archive, shared_leave_status as leave
+        attempt=self.frame(self.src,self.ak,self.source,{"kind":"contact_attempt","offer":self.offer()},1002)
+        # Remote actually committed a hit before the network was lost.
+        result=self.frame(self.dst,self.bk,self.target,{"kind":"contact_result","attempt":attempt["attempt"]},1004)
+        store=WorldStore(self.src)
+        try:
+            before=v2.events(store.db);data=store.load()["data"]
+            with store.db:
+                store.db.execute("BEGIN IMMEDIATE")
+                self.assertEqual(archive.compact_contacts(store.db,v2.TABLE,now=1005),0)
+                self.assertEqual(archive.compact_contacts(store.db,v2.TABLE,now=1100+contact.OFFLINE_RETENTION),1)
+                self.assertEqual(v2.events(store.db),before)
+                self.assertEqual(list(contact.unresolved(store.db)),[])
+                retained,_=contact.cold_page(store.db,self.b)
+                self.assertEqual(retained,attempt)
+                v2.guard(self.src,store.db)
+            self.assertEqual(store.load()["data"],data)
+        finally: store.close()
+        scope={"worldId":self.source["worldId"]}
+        summary=leave.summarize(self.src,scope,self.pins)["contactBreakdown"]
+        self.assertEqual(summary["unknownExpired"],1)
+        self.assertEqual(summary["pending"],0)
+        self.assertEqual(summary["confirmedMisses"],0)
+        ack=self.frame(self.src,self.ak,self.source,
+            {"kind":"contact_ack","attempt":attempt["attempt"],"result":result["result"]},1200+contact.OFFLINE_RETENTION)
+        self.assertEqual(ack["result"],result["result"])
+        store=WorldStore(self.src)
+        try:
+            before=v2.events(store.db)
+            with store.db:
+                store.db.execute("BEGIN IMMEDIATE")
+                self.assertEqual(archive.compact_contacts(store.db,v2.TABLE,now=1300+contact.OFFLINE_RETENTION),1)
+                self.assertEqual(v2.events(store.db),before)
+                v2.guard(self.src,store.db)
+                self.assertIsNone(contact.cold_page(store.db,self.b)[0])
+        finally: store.close()
+        confirmed=leave.summarize(self.src,scope,self.pins)["contactBreakdown"]
+        self.assertEqual(confirmed["confirmedHits"],1)
+        self.assertNotIn("unknownExpired",confirmed)

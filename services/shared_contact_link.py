@@ -24,6 +24,7 @@ class Context:
         self.master=Path(master);self.scope=dict(scope);self.policy=Path(policy);self.repo=Path(repo)
         self.runtime=Path(runtime);self.frame_config=Path(frame_config);self.delivery=Path(delivery)
         self.epoch=epoch
+        self.cold_cursors={};self.recovery_turn=0
         self.env={"NEONOCEAN_SHARED_POLICY":str(self.policy),"NEONOCEAN_SHARED_V2_DELIVERY_CONFIG":str(self.delivery),
                   "NEONOCEAN_SHARED_MEMBERSHIP_EPOCH":epoch}
     def root(self,key,remote,guard):
@@ -119,10 +120,17 @@ def exchange(context,identity_root,trust,network,address,port,guard):
                 prior=next(contact.unresolved(store.db,remote),None)
                 current=store.load()
                 receipt_only=False
+                # Alternate cold receipt-only recovery with normal contact.
+                # Never redeliver a retired attempt as a new strike.
+                context.recovery_turn+=1
+                if prior is None and context.recovery_turn%2==0:
+                    prior,cursor=contact.cold_page(store.db,remote,context.cold_cursors.get(remote,""))
+                    context.cold_cursors[remote]=cursor
+                    receipt_only=prior is not None
                 if prior is not None:
                     d,b,_,_=contact.verify(prior,auth)
                     if b["version"]==2 and not extended: return False
-                    if time.time()<min(b["expiresAt"],d["at"]+contact.CONTACT_TTL):
+                    if not receipt_only and time.time()<min(b["expiresAt"],d["at"]+contact.CONTACT_TTL):
                         # Do not deliver a live hit after the source has moved
                         # away or lost its resident. After expiry only miss.
                         try:

@@ -17,6 +17,8 @@ KINDS=("contact_attempt","contact_result","contact_ack")
 MAX_EVENTS=1024
 TTL=45
 CONTACT_TTL=20
+# Expired attempts are not misses. Retire only the live recovery slot.
+OFFLINE_RETENTION=86400
 REACH=65.0
 ENERGY_COST=5.0
 FLOOR=45.0
@@ -334,11 +336,11 @@ def project(groups,value,id,kind,subject):
     return request
 
 
-def verify_groups(groups,*,closed=False):
+def verify_groups(groups,*,closed=False,allow_expired=False):
     for group in groups.values():
         roles=set(group)
         allowed=({"contact_attempt","contact_ack"},{"contact_result"})
-        if roles not in allowed and (closed or roles!={"contact_attempt"}):
+        if roles not in allowed and (roles!={"contact_attempt"} or closed and not allow_expired):
             raise ValueError("contact journal role chain")
         if len(set(group.values()))!=1: raise ValueError("contact journal exact attempt chain")
 
@@ -353,11 +355,36 @@ def unresolved(db,remote=None):
             yield value
 
 
-def capacity(db,kind):
+def cold_attempt(db,id):
+    from . import shared_resource_archive as archive
+    return archive.present(db,archive.CONTACT_TABLE) and db.execute(
+        "SELECT 1 FROM "+archive.CONTACT_TABLE+" WHERE id=? AND kind='contact_attempt'",
+        (event_id("contact_attempt",id),)).fetchone() is not None
+
+
+def cold_page(db,remote,after="",limit=32):
+    """Bounded scan of retired attempts, for receipt-only recovery."""
+    import json
+    from . import shared_resource_archive as archive, shared_v2_store as v2
+    if not archive.present(db,archive.CONTACT_TABLE): return None,""
+    rows=db.execute("SELECT id,payload,digest FROM "+archive.CONTACT_TABLE+
+        " WHERE kind='contact_attempt' AND id>? ORDER BY id LIMIT ?",(after,limit)).fetchall()
+    for id,packed,digest in rows:
+        raw=archive.unpack(packed)
+        if v2.sha(raw)!=digest: raise ValueError("contact cold pending integrity")
+        value=json.loads(raw);d,b,_,_=verify(value)
+        if b["target"]==remote and existing(db,"contact_ack",b["id"]) is None:
+            return value,id
+    return None,rows[-1][0] if len(rows)==limit else ""
+
+
+def capacity(db,kind,request_id=None):
     from . import shared_v2_store as v2
     counts=dict(db.execute("SELECT kind,COUNT(*) FROM "+v2.TABLE+" WHERE kind IN (?,?,?) GROUP BY kind",KINDS))
-    pending=counts.get("contact_attempt",0)-counts.get("contact_ack",0)
-    delta=1 if kind=="contact_attempt" else -1 if kind=="contact_ack" else 0
+    # ACKs can arrive after their original attempt was archived. Count
+    # only unresolved active attempts rather than subtracting all ACKs.
+    pending=sum(1 for _ in unresolved(db))
+    delta=1 if kind=="contact_attempt" else -1 if kind=="contact_ack" and request_id is not None and not cold_attempt(db,request_id) else 0
     if pending+delta<0 or pending+delta>32 or sum(counts.values())+1+pending+delta>MAX_EVENTS:
         raise ValueError("contact retained journal capacity")
 
@@ -397,6 +424,6 @@ def prepare(store,request,key,pins,repo,auth,now,activation):
             body={"version":1,"attemptDigest":cap.hash_value(attempt),"at":now,"activation":activation,
                   "outcome":outcome,"transition":transition(current["snapshotId"],data,after)}
             value=event(kind,attempt,cap.signed("contact-result-v1",body,key),pins)
-    capacity(store.db,kind)
+    capacity(store.db,kind,b["id"])
     validate_event(store.db,data,after,value,repo)
     return after,value

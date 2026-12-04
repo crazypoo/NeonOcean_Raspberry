@@ -35,7 +35,9 @@ def summarize(root,scope,peer_pins,*,paged=False,before=None):
                 d,b,_,_=contact.verify(value,auth)
                 ack=contact.existing(store.db,"contact_ack",b["id"])
                 if ack is None:
-                    contacts["pending"]+=1
+                    if contact.cold_attempt(store.db,b["id"]):
+                        contacts["unknownExpired"]=contacts.get("unknownExpired",0)+1
+                    else: contacts["pending"]+=1
                 else:
                     try:
                         row=contact.audit_record(ack,auth,pins)

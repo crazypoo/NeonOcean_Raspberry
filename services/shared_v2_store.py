@@ -105,7 +105,7 @@ def events(db,*,verify_resources=True):
             subjects.setdefault(row[2],[]).append(row)
     archive.verify_closed(cold_groups)
     contact.verify_groups(contacts)
-    contact.verify_groups(cold_contacts,closed=True)
+    contact.verify_groups(cold_contacts,closed=True,allow_expired=True)
     if resources: resource.verify_groups(resources)
     for group in subjects.values():
         chain=sorted(group,key=lambda row:row[4] if len(row)==5 else 0)
@@ -781,7 +781,8 @@ def validate_save(db,data,event):
     from . import shared_resource_journal as resource, shared_contact as contact
     if event["kind"] in contact.KINDS:
         no_resurrection(data,log)
-        contact.capacity(db,event["kind"])
+        request_id=event["attempt"]["body"]["offer"]["body"]["id"]
+        contact.capacity(db,event["kind"],request_id)
         contact.validate_event(db,current,data,event,Path(__file__).resolve().parents[1])
         return
     if event["kind"] in resource.KINDS:
