@@ -265,8 +265,11 @@ def main():
             if args.layout is not None and owner.server is not None and "topology" in current:
                 from . import shared_display
                 try:
-                    calibrated=shared_display.preview(shared_display.read_config(args.layout),current["topology"],owner.server.identity[1])
-                    if calibrated is not None: current["displayLayout"]=calibrated
+                    config=shared_display.read_config(args.layout)
+                    calibrated=shared_display.preview(config,current["topology"],owner.server.identity[1])
+                    if calibrated is not None:
+                        current["displayLayout"]=calibrated
+                        current["displaySeams"]=shared_display.seams(config,calibrated)
                 except (OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError):
                     pass # Fall back to normal observation; do not alter ecology.
             summary=status_ipc.summary(current)
