@@ -162,12 +162,50 @@ class CombinedDeliveryTests(unittest.TestCase):
         self.assertFalse(eligible())
         shared_status.publish(self.runtime,scope,{**base,"authenticatedRosters":{target:wire.roster_digest([owner,target,extra])}})
         self.assertFalse(eligible())
-        shared_status.publish(self.runtime,scope,{**base,"authenticatedRosters":{target:digest}})
+        matching={**base,"authenticatedRosters":{target:digest}}
+        shared_status.publish(self.runtime,scope,matching)
+        self.assertFalse(eligible()) # old roster-only observation cannot authorize new debit
+        shared_status.publish(self.runtime,scope,{**matching,"authenticatedTopologyViews":{
+            target:{"members":[target],"remainingMs":4000}}})
+        self.assertFalse(eligible())
+        shared_status.publish(self.runtime,scope,{**matching,"authenticatedTopologyViews":{
+            target:{"members":sorted([owner,target]),"remainingMs":4000}}})
         self.assertTrue(eligible())
         atomic_private(policy,tx.canonical({**p,"certificates":[certificate.read_text(),third.read_text()]}))
         self.assertFalse(eligible())
         # The roster gate is a new-debit gate, not an imported-credit gate.
         self.assertTrue(frame.managed_export_allowed(self.runtime,{"kind":"import"},scope,2,{}))
+
+    def test_live_component_requires_every_observed_peer_to_agree_and_expires(self):
+        import ipaddress
+        from services import shared_status as status,shared_contract as wire
+        owner,a,b="a"*64,"b"*64,"c"*64
+        roster=wire.roster_digest([owner,a,b])
+        scope={"worldId":"legacy","worldEpoch":3}
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        addresses={a:"192.168.1.20",b:"192.168.1.21"}
+        base={"members":2,"ecologyWrites":False,"controlRevision":2,
+              "authenticatedEndpoints":{p:{"address":address,"remainingMs":5000} for p,address in addresses.items()},
+              "authenticatedRosters":{p:roster for p in addresses},
+              "authenticatedTopologyViews":{p:{"members":[owner,a,b],"remainingMs":3000} for p in addresses}}
+        def check(packet,expected,now=1001):
+            status.publish(self.runtime,scope,packet,now=1000)
+            self.assertEqual(status.active_group_addresses(self.runtime,scope,2,net,owner,{a,b},now),expected)
+        check(base,addresses)
+        check(base,{},1003)
+        check({**base,"authenticatedTopologyViews":{a:base["authenticatedTopologyViews"][a]}},{})
+        check({**base,"authenticatedTopologyViews":{**base["authenticatedTopologyViews"],
+            b:{"members":[a,b],"remainingMs":3000}}},{})
+        # A partition may settle into a smaller component, but an old
+        # three-member assertion cannot authorize a new two-member debit.
+        smaller={**base,"members":1,"authenticatedEndpoints":{a:base["authenticatedEndpoints"][a]},
+                 "authenticatedRosters":{a:roster},"authenticatedTopologyViews":{a:base["authenticatedTopologyViews"][a]}}
+        check(smaller,{})
+        smaller["authenticatedTopologyViews"]={a:{"members":[owner,a],"remainingMs":3000}}
+        check(smaller,{a:addresses[a]})
+        self.assertNotIn("authenticatedTopologyViews",status.summary(base))
+        bad={**base,"authenticatedTopologyViews":{a:{"members":[owner,a],"remainingMs":5001}}}
+        with self.assertRaises(ValueError): check(bad,{})
 
     def test_roster_status_is_redacted_and_expires_with_endpoints(self):
         from services import shared_status as status
