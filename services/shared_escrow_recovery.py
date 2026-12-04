@@ -17,13 +17,15 @@ LIMIT=cap.LIMIT+8192
 REQUEST="shared_pending_escrow_v2"
 
 
-def pending(master,key,pins,remote,kind,*,scope=None,target_scope=None):
+def pending(master,key,pins,remote,kind,*,scope=None,target_scope=None,after_id=None):
     """Read one unresolved donor transaction from the active, anchored DB.
 
     Historical settled rows are not candidates. A missing or incompatible
     pin is an error, never evidence that a transaction was refunded.
     """
     if kind not in ("resident","resource"): raise ValueError("escrow recovery kind")
+    if after_id is not None and (kind!="resident" or not wire.hex64(after_id)):
+        raise ValueError("escrow recovery cursor")
     if target_scope is not None and not wire.hex64(target_scope):
         raise ValueError("escrow recovery target scope")
     worlds=Worlds(master);opening=worlds.context()
@@ -37,7 +39,12 @@ def pending(master,key,pins,remote,kind,*,scope=None,target_scope=None):
         if set(pins)!={owner,remote}: raise ValueError("escrow recovery bilateral keys")
         if kind=="resident":
             # Unresolved departures are deliberately never cold-archived.
-            rows=store.db.execute("SELECT id FROM "+v2.TABLE+" WHERE kind='export' ORDER BY id LIMIT ?",(2*v2.MAX_EVENTS+1,))
+            if after_id is None:
+                rows=store.db.execute("SELECT id FROM "+v2.TABLE+" WHERE kind='export' ORDER BY id LIMIT ?",(2*v2.MAX_EVENTS+1,))
+            else:
+                # Wrap at the end; a permanently absent receipt must not
+                # starve later committed departures for the same peer.
+                rows=store.db.execute("SELECT id FROM "+v2.TABLE+" WHERE kind='export' ORDER BY CASE WHEN id>? THEN 0 ELSE 1 END,id LIMIT ?",(after_id,2*v2.MAX_EVENTS+1))
             for (id,) in rows:
                 event=v2.existing(store.db,id,"export")
                 capsule=event["capsule"];offer=capsule["body"]["offer"]["body"]
@@ -215,7 +222,7 @@ def retain_receipt(master,scope,key,pins,capsule,receipt,policy,guard):
     return True
 
 
-def recover_receipt(master,scope,identity_root,trust,network,address,port,policy,guard):
+def recover_receipt(master,scope,identity_root,trust,network,address,port,policy,guard,*,cursors=None):
     """One bounded authenticated query, using a discovered endpoint as a hint.
 
     Only send the request after the exact TLS certificate identifies an
@@ -229,7 +236,7 @@ def recover_receipt(master,scope,identity_root,trust,network,address,port,policy
     for remote,pin in trust.pins.items():
         if not guard(): return False
         pins={owner:pub,remote:bytes.fromhex(pin)}
-        capsule=pending(master,key,pins,remote,"resident",scope=scope)
+        capsule=pending(master,key,pins,remote,"resident",scope=scope,after_id=cursors.get(remote) if cursors is not None else None)
         if capsule is not None: candidates[remote]=(pins,capsule)
     if not candidates: return False
     if type(port) is not int or not 1<=port<=65535: raise ValueError("receipt recovery port")
@@ -242,6 +249,7 @@ def recover_receipt(master,scope,identity_root,trust,network,address,port,policy
             pins,capsule=candidates[remote]
             if pins[remote]!=remote_pub: raise ValueError("receipt recovery pin")
             body,o=cap.read_capsule(capsule,pins)
+            if cursors is not None: cursors[remote]=o["id"]
             nonce=secrets.token_hex(32)
             request={"kind":"resident_receipt_query","id":o["id"],"digest":cap.hash_value(body["offer"]),
                      "targetScope":o["targetScope"],"nonce":nonce}
