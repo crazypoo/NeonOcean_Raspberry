@@ -103,6 +103,26 @@ class BackgroundOutboxTests(unittest.TestCase):
         self.assertEqual(stream(db,"legacy",1,cursor,1)["error"],"unavailable")
 
 
+    def test_shared_breeding_outbox_requires_exact_parent_order_and_child_identity(self):
+        from services.background_events import decode_encounter,encounter_payload
+        father="00000000-0000-4000-8000-000000000001"
+        mother="00000000-0000-4000-8000-000000000002"
+        child="00000000-0000-4000-8000-000000000003"
+        base={"sharedRequest":"a"*64,"sharedActor":father,"sharedTarget":mother,
+              "parents":[mother,father],"life_time":5}
+        db=sqlite3.connect(":memory:");self.addCleanup(db.close)
+        create(db)
+        for seq,kind,uid,outcome in ((1,"creature.life.brood",mother,"conception"),
+                                    (2,"creature.life.birth",child,"birth"),
+                                    (3,"creature.life.brood_loss",mother,"brood_loss")):
+            event={**base,"type":kind,"uuid":uid,"sequence":seq}
+            raw=encounter_payload(event)
+            self.assertEqual(decode_encounter(raw,kind,uid)["outcome"],outcome)
+            self.assertIsNone(encounter_payload({**event,"parents":[father,mother]}))
+            with db: append(db,{"life":{"events":[event]}},seq,recorded_at=100+seq)
+        self.assertEqual(db.execute("SELECT count(*) FROM background_event_outbox WHERE shared_encounter IS NOT NULL").fetchone()[0],3)
+        self.assertIsNone(encounter_payload({**base,"type":"creature.life.birth","uuid":father}))
+
     def test_shared_encounter_projection_is_committed_and_retained(self):
         from services.background_events import decode_encounter,restore_history
         db=sqlite3.connect(":memory:");other=sqlite3.connect(":memory:")
