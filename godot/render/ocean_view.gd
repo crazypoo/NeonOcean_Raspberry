@@ -99,6 +99,8 @@ const SharedObservation=preload("res://render/shared_observation.gd")
 var shared_observation=SharedObservation.new()
 var shared_panel_enabled:bool=false
 var shared_atlas_enabled:bool=false
+var shared_tile_enabled:bool=false
+var shared_tile_camera:Dictionary={}
 var shared_panel_rect:=Rect2()
 const DisplayContract=preload("res://render/display_contract.gd")
 const RenderLOD=preload("res://render/scale_render_lod.gd")
@@ -646,7 +648,7 @@ func read_small_json(path: String) -> Dictionary:
 	return data if data is Dictionary else {}
 
 func shared_panel_safe() -> bool:
-	return (shared_panel_enabled or shared_atlas_enabled) and live_capture_safe() and not observation.child_filter and not observe_map_open and not debug_visible and not observation_album.pending and observation_album.worker==null and live_capture.lease_id.is_empty() and not live_capture.pending and live_capture.worker==null and not scope_cache.is_empty()
+	return (shared_panel_enabled or shared_atlas_enabled or shared_tile_enabled) and live_capture_safe() and not observation.child_filter and not observe_map_open and not debug_visible and not observation_album.pending and observation_album.worker==null and live_capture.lease_id.is_empty() and not live_capture.pending and live_capture.worker==null and not scope_cache.is_empty()
 
 func poll_shared_observation() -> void:
 	if not shared_panel_safe() or runtime_dir.is_empty():
@@ -755,6 +757,46 @@ func draw_shared_atlas(font:Font,now:int,rows:Array[Dictionary]) -> bool:
 		cue.a=0.25*float(link.alpha)
 		draw_dashed_line(link.from,link.to,cue,1.0,5.0)
 	hud_text(font,"Local sample: "+str(count)+" | Remote sample: "+str(rows.size())+" | Shift+F7: exit",Rect2(safe.position+Vector2(0,safe.size.y-34),Vector2(safe.size.x,34)),22,Color("#b5e8f5"))
+	return true
+
+# Real local resident geometry on a common calibrated physical water
+# field. No remote ghost, invented motion or remote feeding target.
+func draw_shared_tile(now:int) -> bool:
+	if not shared_tile_enabled or not shared_panel_safe() or not ObservationAlbum.scope_matches(shared_observation.scope,scope_cache) or presentation_orientation!=0 or DisplayServer.get_name()=="headless":
+		return false
+	var window:=get_window()
+	if window.mode not in [Window.MODE_FULLSCREEN,Window.MODE_EXCLUSIVE_FULLSCREEN]:
+		return false
+	var visible:Rect2=DisplayContract.local_visible_rect(get_viewport().get_visible_rect(),get_global_transform())
+	var output:Vector2=Vector2(window.size)
+	if output.x<=0.0 or output.y<=0.0 or absf((visible.size.x/visible.size.y)/(output.x/output.y)-1.0)>0.01:
+		return false # Letterboxing or portrait breaks physical calibration.
+	var camera:Dictionary=shared_observation.tile(now,visible)
+	if camera.is_empty():
+		return false
+	# Hard bound independent of remote sampling. Do not silently truncate
+	# the home ecosystem; dense worlds fall back to normal LOD rendering.
+	if render_world.creatures.size()>256:
+		return false
+	var canvas:Rect2=camera.canvas
+	var physical:Rect2=camera.physical
+	var extent:Vector2=camera.extent
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+	draw_rect(visible,Color("#020e24"))
+	var top:Color=SharedObservation.tile_water_color(physical.position.y/extent.y)
+	var bottom:Color=SharedObservation.tile_water_color(physical.end.y/extent.y)
+	draw_polygon(PackedVector2Array([canvas.position,Vector2(canvas.end.x,canvas.position.y),canvas.end,Vector2(canvas.position.x,canvas.end.y)]),PackedColorArray([top,top,bottom,bottom]))
+	shared_tile_camera=camera
+	var ordered:Array=render_world.creatures.duplicate()
+	ordered.sort_custom(func(a:Dictionary,b:Dictionary)->bool: return a.pos.y<b.pos.y)
+	for creature in ordered:
+		_draw_creature(creature)
+	shared_tile_camera={}
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+	# Mask any sliver of a centered fit outside the physical active area.
+	for rect in [Rect2(visible.position,Vector2(visible.size.x,canvas.position.y-visible.position.y)),Rect2(Vector2(visible.position.x,canvas.end.y),Vector2(visible.size.x,visible.end.y-canvas.end.y)),Rect2(Vector2(visible.position.x,canvas.position.y),Vector2(canvas.position.x-visible.position.x,canvas.size.y)),Rect2(Vector2(canvas.end.x,canvas.position.y),Vector2(visible.end.x-canvas.end.x,canvas.size.y))]:
+		if rect.has_area(): draw_rect(rect,Color("#020e24"))
+	shared_panel_rect=visible
 	return true
 
 func draw_atlas_sample(region:Rect2,p:Vector2,tint:Color) -> void:
@@ -1398,6 +1440,9 @@ func set_observation(center:Vector2,zoom:float) -> bool:
 
 # Compose presentation transforms without touching Node2D/simulation/world coordinates.
 func world_draw_transform(pos:Vector2=Vector2.ZERO,rotation:float=0.0,scale_value:Vector2=Vector2.ONE) -> void:
+	if not shared_tile_camera.is_empty():
+		draw_set_transform_matrix(Transform2D(rotation,scale_value*float(shared_tile_camera.scale),0.0,SharedObservation.tile_point(shared_tile_camera,pos)))
+		return
 	draw_set_transform_matrix(observation.matrix()*Transform2D(rotation,scale_value,0.0,pos))
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1428,16 +1473,25 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Keep existing debug shortcuts: modified keys are presentation only.
 		if event.shift_pressed:
 			match event.keycode:
+				KEY_F5:
+					shared_tile_enabled=not shared_tile_enabled
+					if shared_tile_enabled: shared_atlas_enabled=false
+					if not shared_tile_enabled and not shared_atlas_enabled and not shared_panel_enabled:
+						shared_observation.hide()
+					shared_panel_rect=Rect2()
+					queue_redraw()
+					return
 				KEY_F6:
 					shared_panel_enabled=not shared_panel_enabled
-					if not shared_panel_enabled and not shared_atlas_enabled:
+					if not shared_panel_enabled and not shared_atlas_enabled and not shared_tile_enabled:
 						shared_observation.hide()
 						shared_panel_rect=Rect2()
 					queue_redraw()
 					return
 				KEY_F7:
 					shared_atlas_enabled=not shared_atlas_enabled
-					if not shared_atlas_enabled and not shared_panel_enabled:
+					if shared_atlas_enabled: shared_tile_enabled=false
+					if not shared_atlas_enabled and not shared_panel_enabled and not shared_tile_enabled:
 						shared_observation.hide()
 					shared_panel_rect=Rect2()
 					queue_redraw()
@@ -1595,6 +1649,9 @@ func _draw() -> void:
 		album_draw_meta={"scope":draw_world.duplicate(true),"capturedAt":Time.get_unix_time_from_system(),"lifeClock":float(render_world.life.clock),"cameraMode":observation.mode,"cameraTargetUUID":observation.target_uuid,"directorEventKind":observation.last_event,"cameraRevision":observation.revision}
 	var draw_started:=Time.get_ticks_usec()
 	presentation_draw_key=presentation_geometry_key
+	if draw_shared_tile(Time.get_ticks_msec()):
+		draw_us=Time.get_ticks_usec()-draw_started
+		return
 	world_draw_transform()
 	var t := visual_time
 	if weed_layer==null:
@@ -1904,7 +1961,7 @@ func _draw_creature(c: Dictionary,band: int=-1) -> void:
 	if shape in ["jelly", "anemone", "octopus"]:
 		pulse += sin(visual_time * 2.5 + float(c.phase)) * 0.09
 	var render_pos: Vector2=visual_positions.get(c.uuid,c.pos) if interpolate_motion else c.pos
-	if render_lod.simplified.get(c.uuid,false):
+	if shared_tile_camera.is_empty() and render_lod.simplified.get(c.uuid,false):
 		world_draw_transform()
 		draw_circle(render_pos,maxf(1.5,s*15.0),color)
 		return
