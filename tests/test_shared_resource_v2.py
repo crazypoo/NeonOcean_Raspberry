@@ -541,3 +541,39 @@ class SharedResourceV2Tests(unittest.TestCase):
                 store.db.execute("UPDATE "+archive.TABLE+" SET payload=? WHERE id=?",(b"broken",debit["id"]))
             with self.assertRaises(ValueError): v2.guard(self.src,store.db)
         finally: store.close()
+
+
+    def test_resource_missing_invitation_recovered_and_historic_terminal_proof(self):
+        import ipaddress
+        import threading
+        from services import shared_escrow_recovery as recovery, shared_tls as tls, shared_resource_link as link
+        from services import shared_v2_capsule as cap
+        from deployment.shared_v2_delivery import recover_donor_offer, recover_receiver_offer
+        offered=self.offered()
+        debit=self.apply(self.src,self.ak,{"kind":"resource_debit","offer":offered},1001)
+        self.assertEqual(recovery.pending(self.src,self.ak,self.pins,self.b,"resource"),debit["debit"])
+        donor_cfg={"resourceDiscoverPath":str(self.root/"lost-resource-offer.json")}
+        donor_fc={"identityRoot":str(self.root/"a"),"peerCertificate":tls.certificate(self.root/"b")[3].read_text()}
+        self.assertEqual(recover_donor_offer(self.src,donor_cfg,donor_fc,lambda:True,"resource"),offered)
+        receiver_fc={"identityRoot":str(self.root/"b"),"peerCertificate":tls.certificate(self.root/"a")[3].read_text()}
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        endpoint=link.InventoryEndpoint(self.src,self.root/"a",tls.Trust([donor_fc["peerCertificate"]]),net,REPO,lambda:True)
+        from services.shared_terminal_link import Listener
+        with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+            server=Listener(endpoint,"127.0.0.1",0)
+            worker=threading.Thread(target=server.serve,daemon=True);worker.start()
+            try:
+                cfg={"resourceAutoTargetPath":str(self.root/"lost-target.json"),"peerAddress":"127.0.0.1","peerPort":server.port}
+                self.assertEqual(recover_receiver_offer(cfg,net,receiver_fc,lambda:True,"resource"),offered)
+                credit=self.apply(self.dst,self.bk,{"kind":"resource_credit","debit":debit["debit"]},1002)
+                self.apply(self.src,self.ak,{"kind":"resource_settle","debit":debit["debit"],"receipt":credit["receipt"]},1003)
+                self.assertIsNone(recover_receiver_offer(cfg,net,receiver_fc,lambda:True,"resource"))
+                query={"kind":"resource_settled_v2","id":self.id,"offerDigest":cap.hash_value(offered)}
+                proof=recovery.historical(endpoint,query,"resource")
+                self.assertEqual(cap.verify("resource-v2-settled",proof,self.a,self.pins)["receiptDigest"],cap.hash_value(credit["receipt"]))
+                target=link.Endpoint(self.dst,self.root/"b",tls.Trust([receiver_fc["peerCertificate"]]),offered,net,REPO,confirmation=v2.CONFIRM,policy_guard=lambda:True)
+                self.assertEqual(target.confirm_settled("127.0.0.1",server.port),proof)
+                with self.assertRaises(ValueError): recovery.historical(endpoint,{**query,"offerDigest":"0"*64},"resource")
+            finally: server.close();worker.join(7)
+        self.assertEqual(self.read(self.src)["data"]["balance"]["stocks"]["krill"],85)
+        self.assertEqual(self.read(self.dst)["data"]["balance"]["stocks"]["krill"],35)
