@@ -70,8 +70,18 @@ class Auto:
         trust=tls.Trust(policy["certificates"])
         self.context,self.identity=tls.context(self.root,trust,False)
         receipt_scope=(self.master,committed["scope"]) if os.getenv("NEONOCEAN_SHARED_V2_OBSERVATION")=="1" else None
+        mesh=None
+        config=os.getenv("NEONOCEAN_SHARED_OBSERVATION_DELIVERY_CONFIG")
+        if config:
+            from .shared_v2_frame import read_private
+            try:
+                delivery=read_private(Path(config),32768)
+                roster=w.roster_digest({self.identity[1],*trust.pins})
+                if delivery.get("topologyRoster")==roster and delivery.get("topologyMesh")==w.mesh_digest(roster):
+                    mesh=delivery["topologyMesh"]
+            except (OSError,ValueError,KeyError,TypeError,AttributeError): pass
         self.server=peer.Server(self.root,trust,address,net,committed["descriptor"],policy["port"],ordered=True,projection_enabled=True,
-                                policy_guard=lambda:self.policy_matches(policy),roster_enabled=True,receipt_scope=receipt_scope,tile_revision=self.tile_revision)
+                                policy_guard=lambda:self.policy_matches(policy),roster_enabled=True,receipt_scope=receipt_scope,tile_revision=self.tile_revision,mesh_digest=mesh)
         self.server.update_projection(committed["snapshotId"],committed["projectionRows"])
         server=self.server
         self.listener=threading.Thread(target=server.serve,kwargs={"advertise":True},daemon=True)
@@ -98,11 +108,12 @@ class Auto:
             with server.lock:
                 server.sessions.expire()
                 if remote_id in server.sessions.rows: return
-            proof=tls.handshake(secured,identity,server.trust,server.gate,initiator=True,enabled=True,local_offer=w.offer(server.projection_enabled,delta=True,roster=server.roster is not None,tile=server.tile_revision is not None,view=server.roster is not None))
+            proof=tls.handshake(secured,identity,server.trust,server.gate,initiator=True,enabled=True,local_offer=w.offer(server.projection_enabled,delta=True,roster=server.roster is not None,tile=server.tile_revision is not None,view=server.roster is not None,mesh=server.mesh_digest is not None))
             limit=proof["agreed"]["maxFrameBytes"]
             other=peer.exchange(secured,server.descriptor,limit,True)
             roster=peer.exchange_roster(secured,server.roster,limit,True) if w.ROSTER_CAP in proof["agreed"]["capabilities"] else None
             tile=peer.exchange_tile_revision(secured,server.tile_revision,limit,True) if w.TILE_CAP in proof["agreed"]["capabilities"] else None
+            mesh=peer.exchange_mesh(secured,server.mesh_digest,limit,True) if w.MESH_CAP in proof["agreed"]["capabilities"] else None
             ready=tls.receive(secured,limit)
             if set(ready)!={"kind","session","lease","ecologyWrites"} or ready["kind"]!="ready" or not w.hex64(ready["session"]) or ready["lease"]!=proof["agreed"]["leaseSeconds"] or ready["ecologyWrites"] is not False:
                 raise ValueError("shared ready")
@@ -112,6 +123,7 @@ class Auto:
                 local_token=server.sessions.admit(proof,server.descriptor,other)
                 if roster is not None: server.sessions.rows[remote_id]["topologyRoster"]=roster
                 if tile is not None: server.sessions.rows[remote_id]["tileRevision"]=tile
+                if mesh is not None: server.sessions.rows[remote_id]["meshGeneration"]=mesh
                 server.sessions.rows[remote_id]["authenticatedAddress"]=peer.private_endpoint(secured.getpeername()[0],server.network)
             seq=0;last_sent=None
             view_enabled=w.VIEW_CAP in proof["agreed"]["capabilities"]
@@ -266,7 +278,7 @@ class Auto:
             base["state"]="observation_only" if base["members"] else "independent"
             # Private IPC only: never published via discovery or phone summary.
             now=time.monotonic()
-            endpoints={};rosters={};tiles={};views={}
+            endpoints={};rosters={};tiles={};views={};meshes={}
             for identity,row in self.server.sessions.rows.items():
                 address=row.get("authenticatedAddress")
                 remaining=min(5000,int((row["deadline"]-now)*1000))
@@ -275,12 +287,15 @@ class Auto:
                     endpoints[identity]={"address":address,"remainingMs":remaining}
                     if w.hex64(row.get("topologyRoster")): rosters[identity]=row["topologyRoster"]
                     if w.hex64(row.get("tileRevision")): tiles[identity]=row["tileRevision"]
+                    if w.hex64(row.get("meshGeneration")): meshes[identity]=row["meshGeneration"]
                     view_ms=min(remaining,int((row.get("topologyViewDeadline",0)-now)*1000))
                     if view_ms>0: views[identity]={"members":row["topologyView"],"remainingMs":view_ms}
             if endpoints: base["authenticatedEndpoints"]=endpoints
             if rosters: base["authenticatedRosters"]=rosters
             if tiles: base["authenticatedTileRevisions"]=tiles
             if views: base["authenticatedTopologyViews"]=views
+            if meshes: base["authenticatedMeshGenerations"]=meshes
+            if getattr(self.server,"mesh_digest",None) is not None: base["localMeshGeneration"]=self.server.mesh_digest
             if self.server.roster is not None:
                 base["localRoster"]={"digest":self.server.roster,"approved":len(self.server.trust.pins)}
             if self.server.local_frame is not None and time.monotonic()<self.server.local_deadline:
