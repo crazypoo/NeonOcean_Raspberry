@@ -19,6 +19,7 @@ def summarize(root,scope,peer_pins):
         pending=verified=refunded=unverified=0
         def counts(): return {"pending":0,"delivered":0,"refunded":0,"unverified":0}
         breakdown={kind:counts() for kind in ("stock","organic","mineral")}
+        carcass=counts();recent=[];roles=v2.latest_roles(log)
         peer_breakdown={peer:counts() for peer in sorted(set(peer_pins)-{auth["owner"]})}
         def peer_counts(peer):
             # Retired identities are aggregated, not leaked as an unbounded
@@ -35,15 +36,20 @@ def summarize(root,scope,peer_pins):
                 terminal=resource.existing(store.db,"resource_settle",body["id"])
                 refund=resource.existing(store.db,"resource_refund",body["id"])
                 stats=breakdown[body["kind"]];peer_stats=peer_counts(body["target"])
+                has_carcass=body["kind"]=="organic" and any(row["kind"]=="carcass" for row in body["rows"])
                 if terminal is None and refund is None:
                     pending+=1;stats["pending"]+=1;peer_stats["pending"]+=1
+                    if has_carcass: carcass["pending"]+=1
                 elif any(pins.get(peer)!=pub for peer,pub in historical.items()):
                     pending+=1;unverified+=1;stats["pending"]+=1;stats["unverified"]+=1
                     peer_stats["pending"]+=1;peer_stats["unverified"]+=1
+                    if has_carcass: carcass["pending"]+=1;carcass["unverified"]+=1
                 elif refund is not None:
                     refunded+=1;stats["refunded"]+=1;peer_stats["refunded"]+=1
+                    if has_carcass: carcass["refunded"]+=1
                 else:
                     verified+=1;stats["delivered"]+=1;peer_stats["delivered"]+=1
+                    if has_carcass: carcass["delivered"]+=1
                 continue
             if kind!="export": continue
             event=v2.existing(store.db,id,kind)
@@ -74,6 +80,9 @@ def summarize(root,scope,peer_pins):
                     continue
                 else:
                     verified+=1;peer_stats["delivered"]+=1
+                    if roles.get(offer["subject"])==(cap.generation(offer),"export"):
+                        recent.append({"id":id,"subject":offer["subject"],"species":body["creature"]["spec"]["id"],"generation":cap.generation(offer),"sourceHead":body["sourceHead"]})
+                        recent=sorted(recent,key=lambda r:(-r["sourceHead"],r["id"]))[:6]
                     continue
             pending+=1;peer_stats["pending"]+=1
         if v2.ota_anchor(root,store.db)!=anchor: raise ValueError("v2 leave evidence changed")
@@ -93,6 +102,8 @@ def summarize(root,scope,peer_pins):
             result["retainedResidentEvents"]=retained_residents
         if len(peer_breakdown)>1 or "resourceBreakdown" in result or "retainedResidentEvents" in result:
             result["peerBreakdown"]=peer_breakdown
+        if any(carcass.values()): result["carcassTransfers"]=carcass
+        if recent: result["recentExports"]=recent
         return result
     finally: store.close()
 
