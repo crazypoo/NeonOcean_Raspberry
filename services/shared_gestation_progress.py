@@ -124,7 +124,32 @@ def verify_record(data,receipt,plan,pins):
             or body["state"] not in ("gestating","mature","born","lost")
             or body["snapshotDigest"]!=digest(canonical(data))):
         raise ValueError("shared gestation progress receipt")
+    from .shared_contract import hex64
+    if type(body["version"]) is not int or not hex64(body["previousDigest"]):
+        raise ValueError("shared gestation progress version or previous digest")
     require_inventory(data)
+    child=plan["childUUID"];mother=plan["mother"]["uuid"];father=plan["father"]["uuid"]
+    life=data["life"]
+    if father in life["lineage"] or any(c["uuid"]==father for c in data["world"]["creatures"]):
+        raise ValueError("shared gestation progress paternal ownership")
+    state=body["state"];remaining=body["remaining"]
+    reservation=held(data,child)
+    if state in ("gestating","mature"):
+        if (type(remaining) not in (int,float) or not math.isfinite(remaining)
+                or (remaining<=0 if state=="gestating" else remaining!=0)
+                or reservation is None or reservation["remaining_biological"]!=remaining
+                or reservation["parents"]!=[mother,father] or reservation["carrier"]!=mother
+                or reservation["count"]!=1 or child in life["lineage"]
+                or not any(c["uuid"]==mother and c["brooding"] for c in data["world"]["creatures"])):
+            raise ValueError("shared gestation progress reservation evidence")
+        if reservation["sharedGestation"]["planDigest"]!=body["planDigest"]:
+            raise ValueError("shared gestation progress reservation plan")
+    else:
+        if (state=="born" and (type(remaining) not in (int,float) or remaining!=0)
+                or state=="lost" and remaining is not None):
+            raise ValueError("shared gestation terminal remaining")
+        from .shared_birth_outcome import project
+        project(data,plan,state)
     return body
 
 
