@@ -2049,3 +2049,52 @@ class SharedV2StoreTests(unittest.TestCase):
                 self.assertTrue(v2.guard(path,store.db))
                 self.assertEqual(v2.latest_roles(v2.events(store.db))[UID],(3,role))
             finally: store.close()
+
+
+    def test_refunded_resident_can_divert_to_unvisited_third_owner(self):
+        first=self.export(self.offer())
+        refusal=v2.refuse_resident(self.dst,self.bk,self.pins,first,confirmation=self.confirm,now=1002)
+        v2.refund_resident(self.src,self.ak,self.pins,first,refusal,REPO,confirmation=self.confirm,now=1003)
+        self.save(self.src,lambda d:d["world"]["creatures"][0].update(pos={"$vec2":[1250,220]}),1004)
+        ck,c,cp=keys.device(self.root/"c")
+        third=self.root/"third"
+        store=WorldStore(third)
+        try: store.save(data(False),now=1004)
+        finally: store.close()
+        v2.enroll(third,ck,confirmation=self.confirm)
+        store=WorldStore(self.src,readonly=True)
+        try:
+            store.db.execute("BEGIN")
+            auth=v2.guard(self.src,store.db)
+            hints=v2.forward_candidates(store,auth,c)
+            self.assertEqual(hints[UID]["generation"],2)
+            self.assertIs(hints[UID]["refunded"],True)
+            self.assertEqual(hints[UID]["receiptDigest"],cap.hash_value(refusal))
+            self.assertEqual(v2.forward_candidates(store,auth,self.b),{})
+            self.assertEqual(v2.retry_candidates(store,auth,c),{})
+        finally: store.close()
+        snap={**self.read(self.src),"forwardCandidates":hints}
+        selected=v2.select_offer(third,ck,self.a,snap,"7"*64,REPO,confirmation=self.confirm,
+                                 now=1005,entry_side="left",allow_forwards=True)
+        self.assertIsNotNone(selected)
+        offered=selected["offer"];pins={self.a:self.pins[self.a],c:cp}
+        bad=deepcopy(offered["body"]);bad["forwardOf"]["receiptDigest"]="0"*64
+        before=self.read(self.src)
+        with self.assertRaises(ValueError):
+            v2.export(self.src,self.ak,pins,cap.signed("offer",bad,ck),selected["targetSnapshot"],REPO,
+                      confirmation=self.confirm,now=1005)
+        self.assertEqual(self.read(self.src),before)
+        capsule=v2.export(self.src,self.ak,pins,offered,selected["targetSnapshot"],REPO,
+                          confirmation=self.confirm,now=1005)
+        receipt=v2.import_resident(third,ck,pins,capsule,REPO,confirmation=self.confirm,now=1006)
+        self.assertEqual(v2.import_resident(third,ck,pins,capsule,REPO,confirmation=self.confirm,now=1007),receipt)
+        self.assertEqual(plan.totals(self.read(third)["data"]),{"digest":2,"gut":3,"body":12.5})
+        self.assertEqual(self.read(self.src)["data"]["world"]["creatures"],[])
+        self.assertEqual(self.read(self.dst)["data"]["world"]["creatures"],[])
+        with self.assertRaises(ValueError): self.arrival(first,1007)
+        for path,generation,role in ((self.src,2,"export"),(self.dst,0,"refusal"),(third,2,"import")):
+            store=WorldStore(path,readonly=True)
+            try:
+                self.assertTrue(v2.guard(path,store.db))
+                self.assertEqual(v2.latest_roles(v2.events(store.db))[UID],(generation,role))
+            finally: store.close()
