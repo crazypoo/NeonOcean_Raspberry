@@ -137,6 +137,14 @@ class SharedEngineRestoreTests(unittest.TestCase):
             state,next_remaining=validate_step(advanced,resumed,plan,90)
             self.assertEqual(state,"gestating")
             self.assertLess(next_remaining,remaining)
+            checkpoint_body={"version":1,"request":full_plan["request"],"planDigest":cap.hash_value(full_plan),
+                "childUUID":child,"sequence":1,"previousDigest":cap.hash_value(after),
+                "snapshotDigest":cap.hash_value(advanced),"ticks":90,"state":"gestating","remaining":remaining}
+            self.assertEqual(progress.verify_record(advanced,cap.signed(progress.DOMAIN,checkpoint_body,devices[0][0]),full_plan,pins),checkpoint_body)
+            for change in ({"remaining":remaining+1},{"state":"mature","remaining":0},{"state":"born","remaining":0},
+                           {"previousDigest":"invalid"},{"version":True}):
+                forged=cap.signed(progress.DOMAIN,{**checkpoint_body,**change},devices[0][0])
+                with self.assertRaises(ValueError): progress.verify_record(advanced,forged,full_plan,pins)
             # The detached fixture represents an already mature conception.
             # The delivery worker itself never shortens a biological countdown.
             env["NEONOCEAN_SHARED_GESTATION_BIRTH"]="1"
