@@ -110,7 +110,7 @@ class Auto:
             with server.lock:
                 server.sessions.expire()
                 if remote_id in server.sessions.rows: return
-            proof=tls.handshake(secured,identity,server.trust,server.gate,initiator=True,enabled=True,local_offer=w.offer(server.projection_enabled,delta=True,roster=server.roster is not None,tile=server.tile_revision is not None,view=server.roster is not None,mesh=server.mesh_digest is not None,leased_rounds=server.mesh_digest is not None))
+            proof=tls.handshake(secured,identity,server.trust,server.gate,initiator=True,enabled=True,local_offer=w.offer(server.projection_enabled,delta=True,roster=server.roster is not None,tile=server.tile_revision is not None,view=server.roster is not None,mesh=server.mesh_digest is not None,membership=server.mesh_digest is not None))
             limit=proof["agreed"]["maxFrameBytes"]
             other=peer.exchange(secured,server.descriptor,limit,True)
             roster=peer.exchange_roster(secured,server.roster,limit,True) if w.ROSTER_CAP in proof["agreed"]["capabilities"] else None
@@ -129,7 +129,7 @@ class Auto:
                 server.sessions.rows[remote_id]["authenticatedAddress"]=peer.private_endpoint(secured.getpeername()[0],server.network)
             seq=0;last_sent=None;round_echo=None
             view_enabled=w.VIEW_CAP in proof["agreed"]["capabilities"]
-            round_enabled=w.LEASE_ROUND_CAP in proof["agreed"]["capabilities"]
+            round_enabled=w.MEMBERSHIP_CAP in proof["agreed"]["capabilities"]
             while not server.stop.is_set():
                 seq+=1
                 msg={"kind":"heartbeat","session":ready["session"],"sequence":seq}
@@ -300,7 +300,7 @@ class Auto:
                     if view_ms>0: views[identity]={"members":row["topologyView"],"remainingMs":view_ms}
                     round_ms=min(remaining,int((row.get("topologyRoundDeadline",0)-now)*1000))
                     if round_ms>0 and "topologyRound" in row:
-                        if w.LEASE_ROUND_CAP in row["agreed"]["capabilities"]:
+                        if w.MEMBERSHIP_CAP in row["agreed"]["capabilities"]:
                             rounds[identity]={**row["topologyRound"],"remainingMs":round_ms}
             if endpoints: base["authenticatedEndpoints"]=endpoints
             if rosters: base["authenticatedRosters"]=rosters

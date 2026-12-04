@@ -1,0 +1,211 @@
+"""Explicit owner-approved joint-majority roster transition.
+
+The local state and transition promise share the term admission lock. A
+certificate is portable signed evidence, not an enrollment or remote command.
+No unsigned change can replace an established mesh roster. First-use
+bootstrap still depends on owner-approved trust and cannot prove the absence
+of an earlier history on a new/reimaged identity.
+"""
+import argparse
+import hashlib
+from pathlib import Path
+from . import shared_contract as wire, shared_identity as keys
+from . import shared_settlement as settlement, shared_transaction as tx
+
+NAME="topology-membership-v1.json"
+LIMIT=32768
+
+
+def roster(value):
+    if not isinstance(value,list) or not all(wire.hex64(x) for x in value) or value!=sorted(set(value)):
+        raise ValueError("shared membership roster")
+    wire.roster_digest(value)
+    return value
+
+
+def genesis(members):
+    return hashlib.sha256(b"NeonOcean-membership-genesis-v1\n"+wire.roster_digest(members).encode()).hexdigest()
+
+
+def proposal(value):
+    if (not isinstance(value,dict) or set(value)!={"version","old","new","parent"}
+            or type(value["version"]) is not int or value["version"]!=1 or not wire.hex64(value["parent"])):
+        raise ValueError("shared membership proposal")
+    roster(value["old"]);roster(value["new"])
+    if value["old"]==value["new"] or not set(value["old"])&set(value["new"]):
+        raise ValueError("shared membership transition overlap")
+    return value
+
+
+def digest(value):
+    return hashlib.sha256(b"NeonOcean-membership-transition-v1\n"+tx.canonical(proposal(value))).hexdigest()
+
+
+def transcript(value):
+    return b"NeonOcean-membership-vote-v1\n"+digest(value).encode("ascii")
+
+
+def verify_certificate(value):
+    if not isinstance(value,dict) or set(value)!={"proposal","votes"}:
+        raise ValueError("shared membership certificate")
+    body=proposal(value["proposal"]);votes=value["votes"]
+    union=set(body["old"])|set(body["new"])
+    if not isinstance(votes,dict) or not set(votes)<=union:
+        raise ValueError("shared membership votes")
+    for owner,row in votes.items():
+        if (not isinstance(row,dict) or set(row)!={"public","signature"}
+                or not wire.hex64(row["public"]) or not isinstance(row["signature"],str)
+                or not tx.HEX128.fullmatch(row["signature"])):
+            raise ValueError("shared membership signature shape")
+        pub=bytes.fromhex(row["public"])
+        if wire.identity(pub)!=owner or not keys.verify(pub,transcript(body),bytes.fromhex(row["signature"])):
+            raise ValueError("shared membership signature")
+    signers=set(votes)
+    if not (wire.has_quorum(body["old"],signers&set(body["old"]))
+            and wire.has_quorum(body["new"],signers&set(body["new"]))):
+        raise ValueError("shared membership joint majority required")
+    return body
+
+
+def read(root,owner):
+    try: value=settlement.private_read(keys.private_dir(root)/NAME,limit=LIMIT)
+    except FileNotFoundError: return None
+    if (not isinstance(value,dict) or set(value)!={"version","owner","members","epoch","pending"}
+            or type(value["version"]) is not int or value["version"]!=1
+            or value["owner"]!=owner or not wire.hex64(value["epoch"])):
+        raise ValueError("shared membership record")
+    roster(value["members"])
+    pending=value["pending"]
+    if pending is not None:
+        proposal(pending)
+        if (pending["parent"]!=value["epoch"] or pending["old"]!=value["members"]
+                or owner not in set(pending["old"])|set(pending["new"])):
+            raise ValueError("shared membership pending binding")
+    elif owner not in value["members"]:
+        # Retired identities keep the completed new roster as a tombstone.
+        if value["epoch"]==genesis(value["members"]):
+            raise ValueError("shared membership retired genesis")
+    return value
+
+
+def store(root,value):
+    from .shared_independent_release import atomic_private
+    raw=tx.canonical(value)
+    if len(raw)>LIMIT: raise ValueError("shared membership record budget")
+    atomic_private(keys.private_dir(root)/NAME,raw)
+
+
+def initial(root,owner,members):
+    """Migration from pre-membership versions: never silently choose among
+    multiple previously used roster histories."""
+    from . import shared_term_journal as journal
+    members=roster(sorted(members))
+    if owner not in members: raise ValueError("shared membership owner")
+    expected=journal.location(root,members)
+    history=list(Path(root).glob("topology-term-*.json"))
+    if any(path!=expected for path in history):
+        raise ValueError("shared membership prior roster requires recovery")
+    old=journal.read_hold(root,owner)
+    if old is not None and old["roster"]!=wire.roster_digest(members):
+        raise ValueError("shared membership prior hold roster")
+    value={"version":1,"owner":owner,"members":members,"epoch":genesis(members),"pending":None}
+    store(root,value)
+    return value
+
+
+def require(root,owner,members,*,initialize=False):
+    """Caller holds identity admission lock when initializing or voting."""
+    state=read(root,owner)
+    if state is None and initialize:
+        state=initial(root,owner,members)
+    if (state is None or state["members"]!=sorted(members)
+            or owner not in state["members"] or state["pending"] is not None):
+        raise ValueError("shared membership transition required")
+    return state
+
+
+def drained(root,owner):
+    from . import shared_term_journal as journal
+    old=journal.read_hold(root,owner)
+    if old is not None and journal.hold_remaining(old,journal.boot_id(),journal.time.monotonic_ns()):
+        raise ValueError("shared membership authority draining")
+
+
+def matching_policy(owner,body,approved):
+    members=sorted(approved)
+    if owner not in members or members not in (body["old"],body["new"]):
+        raise ValueError("shared membership local policy mismatch")
+
+
+def promise(root,key,owner,pub,body,approved):
+    """Persist irrevocable local transition intent before producing a signature.
+    Old members may sign only their exact active parent. New-only members
+    must have no prior mesh history and an explicitly approved new roster."""
+    from . import shared_term_journal as journal
+    body=proposal(body);matching_policy(owner,body,approved)
+    if wire.identity(pub)!=owner or keys.public_key(key)!=pub: raise ValueError("shared membership identity")
+    with journal.admission(root) as held:
+        if not held: raise ValueError("shared membership lock busy")
+        state=read(root,owner)
+        if state is None:
+            if owner in body["old"]:
+                if sorted(approved)!=body["old"]: raise ValueError("shared old roster required")
+                state=initial(root,owner,body["old"])
+            else:
+                if owner not in body["new"] or sorted(approved)!=body["new"] or list(Path(root).glob("topology-term-*.json")) or journal.read_hold(root,owner) is not None:
+                    raise ValueError("shared membership join history")
+                state={"version":1,"owner":owner,"members":body["old"],"epoch":body["parent"],"pending":body}
+        if state["members"]!=body["old"] or state["epoch"]!=body["parent"] or state["pending"] not in (None,body):
+            raise ValueError("shared membership conflicting transition")
+        drained(root,owner)
+        store(root,{**state,"pending":body})
+        return {"public":pub.hex(),"signature":keys.sign(key,transcript(body)).hex()}
+
+
+def activate(root,owner,certificate,approved):
+    """Apply signed joint-majority transition locally, including retirement.
+    A pending vote has no cancellation path; recovery needs its certificate."""
+    from . import shared_term_journal as journal
+    body=verify_certificate(certificate)
+    matching_policy(owner,body,approved)
+    if owner not in set(body["old"])|set(body["new"]): raise ValueError("shared membership unrelated identity")
+    with journal.admission(root) as held:
+        if not held: raise ValueError("shared membership lock busy")
+        state=read(root,owner);epoch=digest(body)
+        if state is not None and state["members"]==body["new"] and state["epoch"]==epoch and state["pending"] is None:
+            return state
+        if state is None:
+            if owner in body["old"] or sorted(approved)!=body["new"] or list(Path(root).glob("topology-term-*.json")) or journal.read_hold(root,owner) is not None:
+                raise ValueError("shared membership join history")
+        elif state["members"]!=body["old"] or state["epoch"]!=body["parent"] or state["pending"] not in (None,body):
+            raise ValueError("shared membership parent conflict")
+        drained(root,owner)
+        state={"version":1,"owner":owner,"members":body["new"],"epoch":epoch,"pending":None}
+        store(root,state)
+        return state
+
+
+def main():
+    import json
+    from . import shared_auto, shared_tls
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--identity-root",type=Path,required=True)
+    parser.add_argument("--policy",type=Path,required=True)
+    sub=parser.add_subparsers(dest="action",required=True)
+    sub.add_parser("inspect")
+    for name in ("promise","activate"):
+        command=sub.add_parser(name);command.add_argument("--evidence",type=Path,required=True)
+    args=parser.parse_args()
+    key,owner,pub=keys.device(args.identity_root);root=key.parent
+    policy,_,_=shared_auto.read_policy(args.policy)
+    approved={owner,*(shared_tls.Trust(policy["certificates"]).pins if policy["certificates"] else {})}
+    if args.action=="inspect": result=read(root,owner)
+    else:
+        with args.evidence.open("rb") as stream: raw=stream.read(LIMIT+1)
+        if len(raw)>LIMIT: raise ValueError("shared membership evidence budget")
+        value=json.loads(raw)
+        result=promise(root,key,owner,pub,value,approved) if args.action=="promise" else activate(root,owner,value,approved)
+    print(json.dumps(result,separators=(",",":")))
+
+
+if __name__=="__main__": main()

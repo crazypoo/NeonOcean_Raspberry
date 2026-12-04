@@ -104,6 +104,8 @@ def grant(root,owner,approved,record):
     root=keys.private_dir(root)
     with admission(root) as held:
         if not held: raise ValueError("shared authority lock busy")
+        from . import shared_membership
+        shared_membership.require(root,owner,approved)
         current=read(root,owner,approved)
         if current is None or current!=record: raise ValueError("shared authority vote changed")
         boot=boot_id();now=time.monotonic_ns()
@@ -137,6 +139,8 @@ def vote(root,owner,approved,mesh,generations,term):
     path=location(root,approved)
     with admission(root) as held:
         if not held: raise ValueError("shared term lock busy or invalid")
+        from . import shared_membership
+        shared_membership.require(root,owner,approved,initialize=True)
         old=read(root,owner,approved)
         if old is not None:
             if term<old["term"] or (term==old["term"] and candidate!=old):

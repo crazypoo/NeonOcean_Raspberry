@@ -152,7 +152,7 @@ class Server:
             if member==self.identity[1]: continue
             row=self.sessions.rows[member]
             report=row.get("topologyRound")
-            if (w.LEASE_ROUND_CAP not in row["agreed"]["capabilities"]
+            if (w.MEMBERSHIP_CAP not in row["agreed"]["capabilities"]
                     or row.get("meshGeneration")!=self.mesh_digest
                     or row.get("topologyView")!=members
                     or now>=row.get("topologyViewDeadline",0)
@@ -223,7 +223,7 @@ class Server:
                 self.sessions.expire()
                 if self.stop.is_set() or identified in self.sessions.rows:
                     return
-            proof=tls.handshake(secured,self.identity,self.trust,self.gate,initiator=False,enabled=True,local_offer=w.offer(self.projection_enabled,delta=True,roster=self.roster is not None,tile=self.tile_revision is not None,view=self.roster is not None,mesh=self.mesh_digest is not None,leased_rounds=self.mesh_digest is not None))
+            proof=tls.handshake(secured,self.identity,self.trust,self.gate,initiator=False,enabled=True,local_offer=w.offer(self.projection_enabled,delta=True,roster=self.roster is not None,tile=self.tile_revision is not None,view=self.roster is not None,mesh=self.mesh_digest is not None,membership=self.mesh_digest is not None))
             peer=proof["peer"];limit=proof["agreed"]["maxFrameBytes"];lease=proof["agreed"]["leaseSeconds"]
             if self.ordered and peer>=self.identity[1]: raise ValueError("shared connection direction")
             remote=exchange(secured,self.descriptor,limit,False)
@@ -245,7 +245,7 @@ class Server:
             tls.send(secured,{"kind":"ready","session":token,"lease":lease,"ecologyWrites":False},limit)
             projection_enabled=w.PROJECTION_CAP in proof["agreed"]["capabilities"]
             view_enabled=w.VIEW_CAP in proof["agreed"]["capabilities"]
-            round_enabled=w.LEASE_ROUND_CAP in proof["agreed"]["capabilities"]
+            round_enabled=w.MEMBERSHIP_CAP in proof["agreed"]["capabilities"]
             last_heartbeat=None;last_sent=None;round_expected=None
             while not self.stop.is_set():
                 self.require_policy()
