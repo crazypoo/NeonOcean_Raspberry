@@ -362,6 +362,7 @@ def configure(env,base,world,authority):
     delivery_config={"version":3 if bidirectional else 2,"lanes":rows,"dynamicPeerAddresses":True}
     if not explicit:
         delivery_config["topologyRoster"]=wire.roster_digest(manifest["members"])
+        delivery_config["topologyMesh"]=wire.mesh_digest(delivery_config["topologyRoster"],manifest["basePort"])
     immutable(dp,delivery_config)
     combined.group_configurations(dp,fp,frame.read_config(fp),pins)
     if worlds.transitioning() or worlds.context()!=scope or shared_auto.read_policy(Path(env["NEONOCEAN_SHARED_POLICY"]))[0]!=policy:
