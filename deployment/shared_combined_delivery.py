@@ -92,7 +92,7 @@ def group_configurations(path,frame_path,fc,pins):
         cfg_path=Path(row["config"]).resolve()
         if cfg_path in reserved: raise ValueError("shared group configuration overlap")
         reserved.add(cfg_path)
-        cfg,net=delivery.config(cfg_path)
+        cfg,net=delivery.config(cfg_path,dynamic_addresses=directed and raw.get("dynamicPeerAddresses",False))
         if bool(set(cfg)&RESOURCE_KEYS)!=(row["kind"]=="resource"):
             raise ValueError("shared group lane kind mismatch")
         if directed and lane_direction(cfg,row["kind"])!=direction:
@@ -100,7 +100,8 @@ def group_configurations(path,frame_path,fc,pins):
         if common_network is None: common_network=net;common_address=cfg["address"]
         if net!=common_network or cfg["address"]!=common_address:
             raise ValueError("shared group local network mismatch")
-        local=(cfg["address"],cfg["port"]);remote=(cfg["peerAddress"],cfg["peerPort"])
+        local=(cfg["address"],cfg["port"])
+        remote=(row["peer"] if cfg["peerAddress"] is None else cfg["peerAddress"],cfg["peerPort"])
         if local in local_endpoints or remote in remote_endpoints:
             raise ValueError("shared group duplicate endpoint")
         local_endpoints.add(local);remote_endpoints.add(remote)
@@ -253,7 +254,7 @@ def run(args,key,pins,fc):
                 return False
             return (frame.read_private(args.delivery_config,32768)==raw
                 and tuple(p.resolve() for p in config_paths)==opening_paths
-                and tuple(delivery.config(p)[0] for p in config_paths)==opening_configs)
+                and tuple(delivery.config(p,dynamic_addresses=grouped and raw["version"]==3 and raw.get("dynamicPeerAddresses",False))[0] for p in config_paths)==opening_configs)
         except ERRORS: return False
     signal.signal(signal.SIGTERM,lambda *_:stop.set())
     signal.signal(signal.SIGINT,lambda *_:stop.set())

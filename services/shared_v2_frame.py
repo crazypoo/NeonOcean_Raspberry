@@ -299,7 +299,7 @@ def dynamic_peer_available(runtime,offered,scope,revision,kind,env=os.environ):
         lanes=[row for row in cfg["lanes"] if row["peer"]==remote and row["kind"]==kind
                and (cfg.get("version")==2 or row.get("direction")=="source")]
         if len(lanes)!=1: return False
-        _,network=lane_config(Path(lanes[0]["config"]))
+        _,network=lane_config(Path(lanes[0]["config"]),dynamic_addresses=cfg["version"]==3)
         return remote in authenticated_addresses(runtime,scope,revision,network)
     except (OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError):
         return False

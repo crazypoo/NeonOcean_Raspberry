@@ -2,9 +2,11 @@
 
 No enrollment, certificate approval, remote writes or change to an existing
 world. The supervisor calls this only while holding the local engine lock.
-Both peers use the same ordered roster and base port. Each adjacent pair has
-one resident lane (left to right) and one resource lane (right to left).
-Dynamic authenticated addresses replace the initial address hints at runtime.
+Both peers use the same ordered roster and base port. Version 1 retains
+the original unidirectional arrangement; version 2 adds reverse lanes.
+Version 3 derives a deterministic logical order from approved identities,
+without any configured remote address. No physical screen order is inferred.
+Dynamic authenticated addresses are required before a lane can start.
 """
 import os
 from pathlib import Path
@@ -29,25 +31,43 @@ def immutable(path,value,limit=32768):
         atomic_private(path,raw)
 
 
+AUTO_PORT=5100
+
+
+def automatic_manifest(owner,trust):
+    """Every enrolled member with the same approved roster derives the
+    same logical adjacency and ports without discovery-order dependence."""
+    identities=sorted({owner,*trust.pins})
+    return {"version":3,"basePort":AUTO_PORT,"members":identities}
+
+
 def plan(manifest,policy,network,owner,trust,root):
     if (not isinstance(manifest,dict) or set(manifest)!={"version","basePort","members"}
-            or type(manifest["version"]) is not int or manifest["version"] not in (1,2)
+            or type(manifest["version"]) is not int or manifest["version"] not in (1,2,3)
             or type(manifest["basePort"]) is not int or not isinstance(manifest["members"],list)
             or not 2<=len(manifest["members"])<=wire.MAX_PEERS+1):
         raise ValueError("shared provision roster")
     rows=manifest["members"];base=manifest["basePort"]
-    width=4 if manifest["version"]==2 else 2
+    dynamic_only=manifest["version"]==3
+    width=4 if manifest["version"]>=2 else 2
     if not 1024<=base<=65535-width*(len(rows)-1)+1:
         raise ValueError("shared provision port range")
     identities=[];addresses=[]
-    for row in rows:
-        if not isinstance(row,dict) or set(row)!={"peer","address"} or not wire.hex64(row["peer"]):
-            raise ValueError("shared provision member")
-        identities.append(row["peer"])
-        addresses.append(shared_auto.peer.private_endpoint(row["address"],network))
-    if len(set(identities))!=len(rows) or len(set(addresses))!=len(rows) or set(identities)!={owner,*trust.pins}:
+    if dynamic_only:
+        if any(not wire.hex64(row) for row in rows) or rows!=sorted(rows):
+            raise ValueError("shared provision canonical identity order")
+        identities=list(rows)
+        addresses=[policy["address"] if identity==owner else None for identity in rows]
+    else:
+        for row in rows:
+            if not isinstance(row,dict) or set(row)!={"peer","address"} or not wire.hex64(row["peer"]):
+                raise ValueError("shared provision member")
+            identities.append(row["peer"])
+            addresses.append(shared_auto.peer.private_endpoint(row["address"],network))
+    if len(set(identities))!=len(rows) or (not dynamic_only and len(set(addresses))!=len(rows)) or set(identities)!={owner,*trust.pins}:
         raise ValueError("shared provision trust roster")
     index=identities.index(owner)
+    shared_auto.peer.private_endpoint(policy["address"],network)
     if addresses[index]!=policy["address"] or policy["port"] in range(base,base+width*(len(rows)-1)):
         raise ValueError("shared provision local address or port overlap")
     result=[]
@@ -71,7 +91,7 @@ def plan(manifest,policy,network,owner,trust,root):
             resource.update(resourceDiscoverPath=str(prefix/"resource-offer.json"),
                             resourceCycle=True,resourceSourceIndex=1,resourceBoundary=True)
         result.append((peer,resident,resource))
-        if manifest["version"]==2:
+        if manifest["version"]>=2:
             # Separate durable caches and ports for the reverse direction.
             # Seam index describes the donor's actual facing boundary.
             reverse_resident={**common,"port":base+width*edge+2,"peerPort":base+width*edge+2}
@@ -98,22 +118,36 @@ def plan(manifest,policy,network,owner,trust,root):
 def configure(env,base,world,authority):
     """Return false when unconfigured. Refuse partial/manual config overlap."""
     name="NEONOCEAN_SHARED_TOPOLOGY"
-    if not env.get(name): return False
+    explicit=bool(env.get(name))
+    if not explicit and env.get("NEONOCEAN_SHARED_AUTO_TOPOLOGY","1")!="1": return False
     if (not control.managed_runtime_allowed(env) or env.get("NEONOCEAN_SHARED_OBSERVATION")=="0"
             or not authority or authority.get("kind")!="resident_escrow_v2"):
         return False
     if any(env.get(k) for k in ("NEONOCEAN_SHARED_V2_FRAME_CONFIG","NEONOCEAN_SHARED_V2_DELIVERY_CONFIG")):
-        raise ValueError("shared provision manual configuration overlap")
+        if explicit: raise ValueError("shared provision manual configuration overlap")
+        return False
     if not env.get("NEONOCEAN_SHARED_POLICY") or not env.get("NEONOCEAN_WORLD_MASTER"):
-        raise ValueError("shared provision needs existing trust policy")
-    path=Path(env[name])
-    if not path.is_absolute(): raise ValueError("shared provision topology path")
-    manifest=frame.read_private(path,32768)
+        if explicit: raise ValueError("shared provision needs existing trust policy")
+        return False
+    root=Path(world).resolve()/".shared-provision-v1"
+    if explicit:
+        path=Path(env[name])
+        if not path.is_absolute(): raise ValueError("shared provision topology path")
+        manifest=frame.read_private(path,32768)
+    else:
+        # Never silently reinterpret an existing manually ordered world.
+        binding=root/"binding.json"
+        if binding.exists() or binding.is_symlink():
+            retained=frame.read_private(binding,32768)
+            if retained["manifest"]["version"]!=3:
+                return False
+        manifest=None
     policy,_,network=shared_auto.read_policy(Path(env["NEONOCEAN_SHARED_POLICY"]))
     if not policy["enabled"]: return False
     identity_root=Path(env.get("NEONOCEAN_SHARED_ROOT",str(Path(base)/"shared-identity"))).resolve()
     key,owner,pub=keys.device(identity_root)
     trust=tls.Trust(policy["certificates"])
+    if manifest is None: manifest=automatic_manifest(owner,trust)
     worlds=Worlds(env["NEONOCEAN_WORLD_MASTER"]);scope=worlds.context()
     if worlds.transitioning() or worlds.world_root(scope["worldId"]).resolve()!=Path(world).resolve():
         raise ValueError("shared provision active world")
@@ -122,7 +156,6 @@ def configure(env,base,world,authority):
         store.db.execute("BEGIN")
         enrolled=v2.owner_scope(store,scope,key)
     finally: store.close()
-    root=Path(world).resolve()/".shared-provision-v1"
     lanes=plan(manifest,policy,network,owner,trust,root)
     keys.private_dir(root)
     # Freeze topology and enrollment before any lane publication. Changes
@@ -132,7 +165,7 @@ def configure(env,base,world,authority):
     certs=[]
     rows=[]
     from deployment import shared_combined_delivery as combined
-    bidirectional=manifest["version"]==2
+    bidirectional=manifest["version"]>=2
     for peer,resident,resource in lanes:
         directory=keys.private_dir(root/peer)
         pem=trust.certificates[peer][1]
@@ -153,6 +186,8 @@ def configure(env,base,world,authority):
     combined.group_configurations(dp,fp,frame.read_config(fp),pins)
     if worlds.transitioning() or worlds.context()!=scope or shared_auto.read_policy(Path(env["NEONOCEAN_SHARED_POLICY"]))[0]!=policy:
         raise ValueError("shared provision authority changed")
+    if explicit and frame.read_private(path,32768)!=manifest:
+        raise ValueError("shared provision manifest changed")
     env.update(NEONOCEAN_SHARED_V2_FRAME_CONFIG=str(fp),NEONOCEAN_SHARED_V2_DELIVERY_CONFIG=str(dp),
                NEONOCEAN_SHARED_RESOURCE_FRAME="1")
     return True

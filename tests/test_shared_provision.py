@@ -111,3 +111,58 @@ class SharedProvisionTests(unittest.TestCase):
                             target=a if direction=="target" else b
                             self.assertTrue(target["returnOffers"])
                             self.assertEqual(target["entrySide"],"right" if direction=="target" else "left")
+
+
+    def test_automatic_identity_roster_no_remote_ip_and_direction_bound(self):
+        from deployment import shared_combined_delivery as combined
+        from services import shared_identity as keys, shared_tls as tls, shared_v2_store as v2
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            identities=[keys.device(root/str(i)) for i in range(3)]
+            certs=[tls.certificate(root/str(i))[3].read_text() for i in range(3)]
+            owners=sorted(item[1] for item in identities)
+            net=ipaddress.IPv4Network("192.168.1.0/24")
+            plans={}
+            for i,(_,owner,pub) in enumerate(identities):
+                trust=tls.Trust([certs[j] for j in range(3) if j!=i])
+                manifest=provision.automatic_manifest(owner,trust)
+                self.assertEqual(manifest["members"],owners)
+                policy={"address":"192.168.1."+str(i+10),"port":5000}
+                lanes=provision.plan(manifest,policy,net,owner,trust,root/owner)
+                rows=[];pems=[];pins={owner:pub};planned={}
+                for peer,r,x in lanes:
+                    if peer not in pins:
+                        pins[peer]=bytes.fromhex(trust.pins[peer]);pems.append(trust.certificates[peer][1])
+                    for kind,cfg in (("resident",r),("resource",x)):
+                        self.assertIsNone(cfg["peerAddress"])
+                        self.assertEqual(cfg["address"],policy["address"])
+                        direction=combined.lane_direction(cfg,kind)
+                        path=root/(owner+peer+kind+direction)
+                        provision.immutable(path,cfg)
+                        with self.assertRaisesRegex(ValueError,"unresolved peer"):
+                            delivery.config(path)
+                        self.assertEqual(delivery.config(path,dynamic_addresses=True)[0],cfg)
+                        rows.append({"peer":peer,"kind":kind,"direction":direction,"config":str(path)})
+                        planned[(peer,kind,direction)]=cfg
+                fc={"version":2,"confirmation":v2.CONFIRM,"identityRoot":str(root/str(i)),
+                    "worldRoot":str(root/owner),"peerCertificates":pems}
+                fp=root/(owner+"frame");dp=root/(owner+"delivery")
+                provision.immutable(fp,fc)
+                provision.immutable(dp,{"version":3,"lanes":rows,"dynamicPeerAddresses":True})
+                self.assertEqual(len(combined.group_configurations(dp,fp,fc,pins)[1]),8 if owner==owners[1] else 4)
+                plans[owner]=planned
+                with self.assertRaises(ValueError):
+                    provision.plan({**manifest,"members":list(reversed(owners))},policy,net,owner,trust,root/owner)
+            for left,right in zip(owners,owners[1:]):
+                for kind in ("resident","resource"):
+                    for role,opposite in (("source","target"),("target","source")):
+                        self.assertEqual(plans[left][(right,kind,role)]["port"],
+                                         plans[right][(left,kind,opposite)]["peerPort"])
+
+    def test_automatic_provision_does_not_replace_manual_or_unenrolled_world(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env={"NEONOCEAN_SHARED_POLICY":str(Path(tmp)/"policy")}
+            self.assertFalse(provision.configure(env,tmp,tmp,None))
+            env["NEONOCEAN_SHARED_AUTO_TOPOLOGY"]="0"
+            self.assertFalse(provision.configure(env,tmp,tmp,{"kind":"resident_escrow_v2"}))
+            self.assertNotIn("NEONOCEAN_SHARED_V2_FRAME_CONFIG",env)

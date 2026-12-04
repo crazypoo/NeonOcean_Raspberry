@@ -118,11 +118,13 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
         if released is not None: env["NEONOCEAN_SHARED_INDEPENDENT_RELEASE"]="1"
         else: env.pop("NEONOCEAN_SHARED_INDEPENDENT_RELEASE",None)
         from services.shared_control import configure_runtime, managed_runtime_allowed
-        if env.get("NEONOCEAN_SHARED_TOPOLOGY"):
-            from deployment.shared_provision import configure as provision_shared
+        if env.get("NEONOCEAN_SHARED_TOPOLOGY") or (env.get("NEONOCEAN_SHARED_AUTO_TOPOLOGY","1")=="1"
+                and env.get("NEONOCEAN_SHARED_POLICY") and released and released.get("kind")=="resident_escrow_v2"
+                and not any(env.get(k) for k in ("NEONOCEAN_SHARED_V2_FRAME_CONFIG","NEONOCEAN_SHARED_V2_DELIVERY_CONFIG"))):
             try:
+                from deployment.shared_provision import configure as provision_shared
                 provision_shared(env,base,world,released)
-            except (OSError,ValueError,sqlite3.Error,KeyError,TypeError) as exc:
+            except (OSError,ValueError,sqlite3.Error,KeyError,TypeError,AttributeError) as exc:
                 # A provisioning failure must not prevent independent life.
                 # Do not inherit partial mutation flags from a failed plan.
                 print("NeonOcean shared provisioning rejected: "+type(exc).__name__,flush=True)

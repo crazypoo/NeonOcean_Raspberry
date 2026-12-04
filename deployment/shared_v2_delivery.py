@@ -19,13 +19,17 @@ from services import shared_v2_store as v2, shared_settlement as settlement, sha
 from services.worlds import Worlds
 from services import shared_control
 
-def config(path):
+def config(path,*,dynamic_addresses=False):
     cfg=settlement.private_read(path)
     required={"version","network","address","port","peerAddress","peerPort"}
     if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"resourceOffer","resourceDiscoverPath","resourceAutoTargetPath","resourceSourceIndex","resourceCycle","resourceRefuseExpired","resourceBoundary","offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath","selectSourceSnapshotPath","selectedBundlePath","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers","entrySide","pursuitOnly","breedingOnly","allowBreedingHandoff","forwardOffers","allowForwardHandoff","ecologyCycle"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
         raise ValueError("v2 delivery config")
     net=ipaddress.IPv4Network(cfg["network"],strict=True)
-    for k in ("address","peerAddress"): link.peer.private_endpoint(cfg[k],net)
+    link.peer.private_endpoint(cfg["address"],net)
+    if cfg["peerAddress"] is None:
+        if not dynamic_addresses: raise ValueError("v2 unresolved peer requires authenticated dynamic group")
+    else:
+        link.peer.private_endpoint(cfg["peerAddress"],net)
     for k in ("port","peerPort"):
         if type(cfg[k]) is not int or not 1<=cfg[k]<=65535: raise ValueError("v2 delivery port")
     if (cfg["address"],cfg["port"])==(cfg["peerAddress"],cfg["peerPort"]): raise ValueError("v2 self endpoint")
