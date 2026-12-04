@@ -357,6 +357,9 @@ def delivery_step(endpoint,cfg,net,fc,runtime,worlds):
                 if not mailbox.exists() and endpoint.policy_guard():
                     frame.enqueue(runtime,{"kind":"cancel_expired","offer":cfg["offer"]})
                 return False
+            if not frame.dynamic_peer_available(runtime,endpoint.offered,endpoint.scope,control["revision"],"resident"):
+                lease.unlink(missing_ok=True)
+                return False
             if mailbox.exists():
                 # A pending export still requires a fresh lease at commit;
                 # renew only the current offer, without downloading again.
