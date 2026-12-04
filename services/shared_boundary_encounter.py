@@ -159,6 +159,23 @@ def pursuit_target(source,target,actor_uid,repo,*,side,now=None,required=None):
     return None
 
 
+def pending_mate_claims(data):
+    """Return locally active immigrant preferences, not mating reservations.
+
+    A third device must not advertise another new handoff for a female
+    already approached by a live immigrant. Existing committed transfers
+    still settle normally; the native pairing path resolves competition.
+    """
+    claimed=set()
+    for actor in data["world"]["creatures"]:
+        if actor.get("sex")!="male" or actor.get("brooding") or actor.get("partner_uuid") or not eligibility._finite_at_least(actor,"health",75):
+            continue
+        hint=eligibility.active_rendezvous(data,actor)
+        if hint is not None and hint["kind"]=="breeding":
+            claimed.add(hint["target"])
+    return claimed
+
+
 def breeding_target(source,target,actor_uid,repo,*,side,now=None,required=None):
     """Select a ready female of the same supported whale species at the receiving seam.
 
@@ -181,10 +198,11 @@ def breeding_target(source,target,actor_uid,repo,*,side,now=None,required=None):
     if not capacity.admits(len(dst["world"]["creatures"]),reserved,len(dst["life"]["lineage"]),amount=2): return None
     if not eligibility.preview(source,target,actor_uid,repo,now)["candidate"]: return None
     options=[]
+    claimed=pending_mate_claims(dst)
     for candidate in dst["world"]["creatures"]:
         uid=candidate["uuid"]
         if required is not None and uid!=required: continue
-        if candidate["spec"]["id"]!=species or candidate.get("sex")!="female": continue
+        if uid in claimed or candidate["spec"]["id"]!=species or candidate.get("sex")!="female": continue
         try: mate=resident(dst,uid);bp=point(mate["pos"])
         except ValueError: continue
         dx=1280-ap[0]+bp[0] if side=="left" else ap[0]+1280-bp[0]
@@ -208,6 +226,7 @@ def breeding_receiver_ready(snapshot,offer,repo,now=None):
     d=snapshot["data"];life=d["life"];eco=d["ecology"]
     if desc!=offer["descriptor"] or desc["mode"]!="natural" or not life.get("breeding_enabled") or d["balance"]["boundaryMode"]!="open" or not eco.get("environment_enabled"):
         return False
+    if offer["breedingTarget"] in pending_mate_claims(d): return False
     try: mate=resident(d,offer["breedingTarget"])
     except ValueError: return False
     species=offer.get("breedingSpecies","humpback_whale")
