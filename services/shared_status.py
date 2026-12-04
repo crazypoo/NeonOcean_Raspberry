@@ -115,6 +115,10 @@ def summary(status):
             layout=redacted_preview(status["displayLayout"])
             peers={r["peer"] for r in status["displayLayout"]["screens"]}
             if len(layout["screens"])==len(rows)+1 and peers=={r["peer"] for r in regions} and len(peers)<=count+1 and all(r["compatible"] for r in rows):
+                if "displaySeams" in status:
+                    from .shared_display import redacted_seams
+                    try: layout["seams"]=redacted_seams(status["displaySeams"],status["displayLayout"])
+                    except (ValueError,TypeError,KeyError,AttributeError): pass
                 result["displayLayout"]=layout
         except (ValueError,TypeError,KeyError,AttributeError): pass
     if "eventFeed" in status:
