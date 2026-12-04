@@ -1898,3 +1898,36 @@ class SharedV2StoreTests(unittest.TestCase):
                 self.assertTrue(v2.guard(path,store.db))
                 self.assertEqual(v2.latest_roles(v2.events(store.db))[UID],(generation,role))
             finally: store.close()
+
+
+    def test_onward_snapshot_hints_require_explicit_pinned_publication(self):
+        import ipaddress
+        import threading
+        import time
+        from services import shared_v2_link as link, shared_tls as tls
+        third,ck,c,pins,source,selected=self.onward_fixture()
+        self.save(self.dst,lambda d:None,time.time())
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        trust_b=tls.Trust([tls.certificate(self.root/"c")[3].read_text()])
+        trust_c=tls.Trust([tls.certificate(self.root/"b")[3].read_text()])
+        endpoint=link.SnapshotEndpoint(self.dst,self.root/"b",trust_b,net,lambda:True)
+        with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+            server=link.Listener(endpoint,"127.0.0.1",0)
+            worker=threading.Thread(target=server.serve,daemon=True);worker.start()
+            try:
+                with self.assertRaises((OSError,EOFError,ValueError)):
+                    link.fetch_source_snapshot(self.root/"c",trust_c,net,"127.0.0.1",server.port,allow_forwards=True)
+                endpoint.publish_forward_candidates=True
+                snap=link.fetch_source_snapshot(self.root/"c",trust_c,net,"127.0.0.1",server.port,allow_forwards=True)
+                self.assertEqual(snap["forwardCandidates"][UID],selected["offer"]["body"]["forwardOf"])
+                legacy=link.fetch_source_snapshot(self.root/"c",trust_c,net,"127.0.0.1",server.port)
+                self.assertNotIn("forwardCandidates",legacy)
+            finally: server.close();worker.join(7)
+
+    def test_generation_counter_no_longer_stops_at_31_and_reserves_refund(self):
+        offer={"id":"a"*64,"returnOf":{"id":"b"*64,"capsuleDigest":"c"*64,"generation":32}}
+        self.assertEqual(cap.generation(offer),32)
+        offer["returnOf"]["generation"]=cap.MAX_GENERATION
+        self.assertEqual(cap.generation(offer),2147483645)
+        offer["returnOf"]["generation"]+=1
+        with self.assertRaises(ValueError): cap.generation(offer)
