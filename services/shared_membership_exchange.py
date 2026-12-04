@@ -62,6 +62,14 @@ def step(local,approved,incoming=None):
     if history is not None: return None
     candidate=local_candidate(state,approved,owner)
     remote_body=None if incoming is None else membership.verify_votes(incoming)
+    # A certified successor has precedence over an incomplete local proposal.
+    # Stage it even if the final policy is not yet approved, fencing the old
+    # parent until the owner policy matches. Never sign a competing proposal.
+    if (state is not None and remote_body is not None and membership.joint_majority(incoming)
+            and state["epoch"]==remote_body["parent"] and state["members"]==remote_body["old"]
+            and candidate!=remote_body):
+        accept_history(local,approved,{"head":membership.digest(remote_body),"certificates":[incoming]})
+        return incoming
     # A current certificate can finish an older peer's pending transition.
     # Do not let stale incoming proposals override the established pointer.
     if candidate is None and remote_body is not None and owner in remote_body["new"] and sorted(approved)==remote_body["new"]:
@@ -132,7 +140,17 @@ def accept_history(local,approved,page):
             or not isinstance(page["certificates"],list) or len(page["certificates"])>3):
         raise ValueError("shared membership history page")
     state,progress=history_progress(root,owner)
-    if state is None or not page["certificates"]: return False
+    if state is None: return False
+    if not page["certificates"]:
+        # A previous peer may have advertised an unreachable later head.
+        # Only accept an actual certified cursor as a head confirmed by a
+        # peer; never discard verified history or resume the old parent.
+        if progress is None or page["head"]!=membership.digest(progress["certificates"][-1]["proposal"]): return False
+        epoch,members=membership.validate_history(state,progress["certificates"])
+        if owner in members and members!=sorted(approved): return False
+        try: membership.activate_history(root,owner,state,progress["certificates"],approved,epoch)
+        except (OSError,ValueError): return True
+        return True
     if not wire.hex64(page["head"]): raise ValueError("shared membership history head")
     # Different peers may be at different heads. Never concatenate pages
     # belonging to incompatible branches; restart from the durable anchor.

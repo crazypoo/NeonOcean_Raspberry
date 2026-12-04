@@ -205,6 +205,30 @@ def history_page(root,owner,after,*,limit=3):
     return {"head":head,"certificates":[]}
 
 
+def check_successor(anchor,certificate,body):
+    """A full joint certificate can supersede a minority promise, not a
+    conflicting signature by this identity or an unrelated parent.
+    Assumes old-roster voters do not equivocate."""
+    if body["parent"]!=anchor["epoch"] or body["old"]!=anchor["members"]:
+        raise ValueError("shared membership successor parent")
+    pending=anchor["pending"]
+    if pending is not None and pending!=body and anchor["owner"] in certificate["votes"]:
+        raise ValueError("shared membership conflicting local signature")
+
+
+def retain_displaced_promise(root,anchor,certificate):
+    body=verify_certificate(certificate)
+    check_successor(anchor,certificate,body)
+    pending=anchor["pending"]
+    if pending is None or pending==body: return
+    # Preserve evidence before moving the active pointer. No second vote for
+    # this parent is produced; retries publish the same immutable audit.
+    directory=keys.private_dir(keys.private_dir(root)/"membership-displaced")
+    settlement.put_once(directory,anchor["epoch"]+".json",
+        {"version":1,"owner":anchor["owner"],"parent":anchor["epoch"],
+         "promise":pending,"successor":digest(body)},limit=LIMIT)
+
+
 def validate_history(anchor,certificates):
     if not isinstance(certificates,list) or not 1<=len(certificates)<=MAX_HISTORY:
         raise ValueError("shared membership history length")
@@ -215,8 +239,8 @@ def validate_history(anchor,certificates):
             raise ValueError("shared membership history discontinuity")
         # Absence is an authenticated retirement, not a new genesis.
         # A later inclusion must itself carry a joint-majority certificate.
-        if epoch==anchor["epoch"] and anchor["pending"] not in (None,body):
-            raise ValueError("shared membership history conflicts with promise")
+        if epoch==anchor["epoch"]:
+            check_successor(anchor,cert,body)
         epoch=digest(body);members=body["new"]
         if epoch in seen: raise ValueError("shared membership history cycle")
         seen.add(epoch)
@@ -239,6 +263,7 @@ def activate_history(root,owner,anchor,certificates,approved,head):
         if current!=anchor: raise ValueError("shared membership history anchor changed")
         drained(root,owner)
         for cert in certificates: retain_certificate(root,cert,cert["proposal"])
+        retain_displaced_promise(root,anchor,certificates[0])
         state={"version":1,"owner":owner,"members":members,"epoch":epoch,"pending":None}
         store(root,state)
         return state
@@ -299,7 +324,8 @@ def promise(root,key,owner,pub,body,approved):
 
 def activate(root,owner,certificate,approved):
     """Apply signed joint-majority transition locally, including retirement.
-    A pending vote has no cancellation path; recovery needs its certificate."""
+    A pending vote has no unilateral cancellation path. A verified joint
+    successor may displace a minority promise without casting another vote."""
     from . import shared_term_journal as journal
     body=verify_certificate(certificate)
     matching_policy(owner,body,approved)
@@ -315,11 +341,13 @@ def activate(root,owner,certificate,approved):
         if state is None:
             if owner in body["old"] or sorted(approved)!=body["new"] or list(Path(root).glob("topology-term-*.json")) or journal.read_hold(root,owner) is not None:
                 raise ValueError("shared membership join history")
-        elif not unused_join_genesis(root,owner,state,body,approved) and (state["members"]!=body["old"] or state["epoch"]!=body["parent"] or state["pending"] not in (None,body)):
-            raise ValueError("shared membership parent conflict")
+        elif not unused_join_genesis(root,owner,state,body,approved):
+            check_successor(state,certificate,body)
         drained(root,owner)
-        state={"version":1,"owner":owner,"members":body["new"],"epoch":epoch,"pending":None}
         retain_certificate(root,certificate,body)
+        if state is not None and state["epoch"]==body["parent"] and state["members"]==body["old"]:
+            retain_displaced_promise(root,state,certificate)
+        state={"version":1,"owner":owner,"members":body["new"],"epoch":epoch,"pending":None}
         store(root,state)
         return state
 

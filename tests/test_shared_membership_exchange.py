@@ -128,6 +128,44 @@ class MembershipExchangeTests(unittest.TestCase):
             self.assertEqual(m.require(root,a,old)["epoch"],head)
             self.assertEqual(m.retained_certificate(root,m.digest(remove)),first)
 
+    def test_certified_successor_displaces_minority_promise_without_double_vote(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            devices=[keys.device(Path(tmp)/str(i)) for i in range(5)]
+            a,b,c,d,e=[row[1] for row in devices]
+            old=sorted([a,b,c,d,e]);losing=sorted([a,b,c,d]);winning=sorted([a,c,d,e])
+            root=devices[0][0].parent
+            for key,owner,pub in devices: m.active_epoch(key.parent,owner,old)
+            parent=m.genesis(old)
+            loser={"version":1,"old":old,"new":losing,"parent":parent}
+            winner={"version":1,"old":old,"new":winning,"parent":parent}
+            key,owner,pub=devices[0]
+            m.promise(root,key,owner,pub,loser,losing)
+            with self.assertRaises(ValueError): m.promise(root,key,owner,pub,winner,winning)
+            votes={owner:m.promise(key.parent,key,owner,pub,winner,winning)
+                   for key,owner,pub in devices[2:]}
+            cert={"proposal":winner,"votes":votes}
+            self.assertTrue(m.joint_majority(cert))
+            # A local conflicting signature is evidence of equivocation or
+            # rollback, not permission to clear the old promise.
+            forged_local={**cert,"votes":{**votes,a:{"public":pub.hex(),"signature":keys.sign(key,m.transcript(winner)).hex()}}}
+            with self.assertRaises(ValueError): m.validate_history(m.read(root,a),[forged_local])
+            self.assertEqual(m.read(root,a)["pending"],loser)
+            exchange.step(devices[0],set(losing),cert)
+            self.assertEqual(m.read(root,a)["pending"],loser)
+            with self.assertRaises(ValueError): m.require(root,a,old)
+            # After policy approval, the complete durable staged certificate
+            # can activate without another vote or downloading a new page.
+            self.assertTrue(exchange.accept_history(devices[0],set(winning),{"head":m.digest(winner),"certificates":[]}))
+            state=m.require(root,a,winning)
+            self.assertEqual(state["epoch"],m.digest(winner))
+            self.assertEqual(m.retained_certificate(root,state["epoch"]),cert)
+            from services import shared_settlement as settlement
+            audit=settlement.private_read(root/"membership-displaced"/(parent+".json"))
+            self.assertEqual(audit["promise"],loser)
+            self.assertEqual(audit["successor"],state["epoch"])
+            with self.assertRaises(ValueError): m.promise(root,key,owner,pub,loser,losing)
+            self.assertEqual(m.require(root,a,winning),state)
+
     def test_voted_join_genesis_is_not_replaced(self):
         with tempfile.TemporaryDirectory() as tmp:
             devices=[keys.device(Path(tmp)/str(i)) for i in range(4)]
