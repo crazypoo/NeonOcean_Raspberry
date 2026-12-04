@@ -86,6 +86,47 @@ def preview(left,right,repo,flow_x,dt,*,now=None):
             "beforeTotal":before,"afterTotal":after,"leftCells":lc,"rightCells":rc}
 
 
+def shared_budget(data,source_index,geometry):
+    """Optional integrated opportunity, in nutrient index units, not mass.
+
+    Absent means legacy snapshot. Present empty/wrong direction means no
+    opportunity. Malformed state fails closed instead of legacy fallback.
+    """
+    regional=data["regionalEnvironment"]
+    if "sharedBoundaryBudget" not in regional: return None
+    value=regional["sharedBoundaryBudget"]
+    if (not isinstance(value,dict) or set(value)!={"version","direction","rows"}
+            or type(value["version"]) not in (int,float) or value["version"]!=1
+            or type(value["direction"]) not in (int,float) or value["direction"] not in (-1,0,1)
+            or not isinstance(value["rows"],list)):
+        raise ValueError("shared boundary integrated budget")
+    direction=value["direction"];rows=value["rows"]
+    if direction==-1:
+        if rows: raise ValueError("shared boundary empty integrated budget")
+        return [0.0]*len(geometry)
+    if len(rows)!=len(geometry): raise ValueError("shared boundary integrated geometry")
+    amounts=[]
+    for row,band in zip(rows,geometry):
+        if (not isinstance(row,dict) or set(row)!={"id","minDepth","maxDepth","amount"}
+                or (row["id"],row["minDepth"],row["maxDepth"])!=band):
+            raise ValueError("shared boundary integrated band")
+        amounts.append(number(row["amount"],0,10))
+    return amounts if direction==source_index else [0.0]*len(geometry)
+
+
+def consume_shared_budget(before,after,bands,source_index):
+    geometry,_=cells({"data":before})
+    amounts=shared_budget(before,source_index,geometry)
+    if amounts is None: return
+    if len(bands)!=len(amounts) or any(row["amount"]>amount+1e-10 for row,amount in zip(bands,amounts)):
+        raise ValueError("shared boundary integrated budget exhausted")
+    value=after["regionalEnvironment"]["sharedBoundaryBudget"]
+    if value["direction"]!=source_index:
+        raise ValueError("shared boundary integrated direction")
+    for row,amount,requested in zip(value["rows"],amounts,bands):
+        row["amount"]=max(0.,amount-requested["amount"])
+
+
 def local_candidate(data,bands,*,source_index,direction):
     """Apply a bounded, exact band payload to the current local facing cell.
 
