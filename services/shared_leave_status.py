@@ -6,7 +6,7 @@ from .shared_v2_link import verify_receipt
 from .world_store import WorldStore
 from .worlds import Worlds
 
-def summarize(root,scope,peer_pins):
+def summarize(root,scope,peer_pins,*,paged=False,before=None):
     """Bound to the exact retained head. Unverified receipts remain unresolved."""
     store=WorldStore(root,readonly=True)
     try:
@@ -81,8 +81,10 @@ def summarize(root,scope,peer_pins):
                 else:
                     verified+=1;peer_stats["delivered"]+=1
                     if roles.get(offer["subject"])==(cap.generation(offer),"export"):
-                        recent.append({"id":id,"subject":offer["subject"],"species":body["creature"]["spec"]["id"],"generation":cap.generation(offer),"sourceHead":body["sourceHead"]})
-                        recent=sorted(recent,key=lambda r:(-r["sourceHead"],r["id"]))[:6]
+                        row={"id":id,"subject":offer["subject"],"species":body["creature"]["spec"]["id"],"generation":cap.generation(offer),"sourceHead":body["sourceHead"]}
+                        if before is None or (-row["sourceHead"],id)>(-before["sourceHead"],before["id"]):
+                            recent.append(row)
+                            recent=sorted(recent,key=lambda r:(-r["sourceHead"],r["id"]))[:7 if paged else 6]
                     continue
             pending+=1;peer_stats["pending"]+=1
         if v2.ota_anchor(root,store.db)!=anchor: raise ValueError("v2 leave evidence changed")
@@ -103,11 +105,14 @@ def summarize(root,scope,peer_pins):
         if len(peer_breakdown)>1 or "resourceBreakdown" in result or "retainedResidentEvents" in result:
             result["peerBreakdown"]=peer_breakdown
         if any(carcass.values()): result["carcassTransfers"]=carcass
-        if recent: result["recentExports"]=recent
+        if paged:
+            result["departures"]=recent[:6]
+            result["next"]={k:recent[5][k] for k in ("sourceHead","id")} if len(recent)>6 else None
+        elif recent: result["recentExports"]=recent
         return result
     finally: store.close()
 
-def query(master,scope,env):
+def query(master,scope,env,*,paged=False,before=None):
     """Never report an unavailable/corrupt V2 ledger as settled."""
     try:
         worlds=Worlds(master)
@@ -129,7 +134,7 @@ def query(master,scope,env):
                 if not trust_certs: trust=None
                 else: trust=tls.Trust(trust_certs)
             pins={peer:bytes.fromhex(pub) for peer,pub in trust.pins.items()} if trust is not None else {}
-        result=summarize(root,scope,pins)
+        result=summarize(root,scope,pins,paged=paged,before=before)
         if worlds.context()!=scope or worlds.transitioning(): raise ValueError("v2 leave activation changed")
         return result
     except (OSError,ValueError,TypeError,KeyError,AttributeError,sqlite3.Error,RecursionError):
