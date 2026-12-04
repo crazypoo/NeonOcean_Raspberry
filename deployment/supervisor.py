@@ -118,13 +118,15 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
         if released is not None: env["NEONOCEAN_SHARED_INDEPENDENT_RELEASE"]="1"
         else: env.pop("NEONOCEAN_SHARED_INDEPENDENT_RELEASE",None)
         from services.shared_control import configure_runtime, managed_runtime_allowed
+        retirement_pending=False
         if env.get("NEONOCEAN_SHARED_TOPOLOGY") or (env.get("NEONOCEAN_SHARED_AUTO_TOPOLOGY","1")=="1"
                 and env.get("NEONOCEAN_SHARED_POLICY") and released and released.get("kind")=="resident_escrow_v2"
                 and not any(env.get(k) for k in ("NEONOCEAN_SHARED_V2_FRAME_CONFIG","NEONOCEAN_SHARED_V2_DELIVERY_CONFIG"))):
             try:
-                from deployment.shared_provision import configure as provision_shared
+                from deployment.shared_provision import configure as provision_shared, RetirementPending
                 provision_shared(env,base,world,released)
             except (OSError,ValueError,sqlite3.Error,KeyError,TypeError,AttributeError) as exc:
+                retirement_pending=isinstance(exc,RetirementPending) and not env.get("NEONOCEAN_SHARED_TOPOLOGY")
                 # A provisioning failure must not prevent independent life.
                 # Do not inherit partial mutation flags from a failed plan.
                 print("NeonOcean shared provisioning rejected: "+type(exc).__name__,flush=True)
@@ -181,6 +183,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                 topology_policy=None
         except (OSError,ValueError,TypeError,KeyError): pass
     topology_poll=0.0
+    retirement_poll=0.0
     with tempfile.TemporaryDirectory(prefix="neonocean-",dir=env.get("XDG_RUNTIME_DIR") or None) as runtime:
         env["NEONOCEAN_RUNTIME_DIR"]=runtime
         command=[env.get("GODOT_BIN","godot"),"--path",str(repo/"godot")]
@@ -373,7 +376,12 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                     try:
                         from services.shared_control import managed_runtime_allowed
                         current_policy=read_policy(Path(env["NEONOCEAN_SHARED_POLICY"]))[0]
-                        if (current_policy!=topology_policy and managed_runtime_allowed(env)
+                        retry_ready=False
+                        if retirement_pending and current_policy==topology_policy and time.monotonic()>=retirement_poll:
+                            retirement_poll=time.monotonic()+30
+                            from deployment.shared_provision import retirement_ready
+                            retry_ready=retirement_ready(env,base,world)
+                        if ((current_policy!=topology_policy or retry_ready) and managed_runtime_allowed(env)
                                 and worlds is not None and not worlds.transitioning()
                                 and health.exists() and time.time()-health.stat().st_mtime<5):
                             sample=json.loads(health.read_text())
