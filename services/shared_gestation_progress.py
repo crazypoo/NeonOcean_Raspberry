@@ -35,6 +35,29 @@ def held(data,child):
     return rows[0] if rows else None
 
 
+BROOD_BLOCK_SECONDS=7*86400
+
+
+def blocked_loss(data,plan):
+    """Owner-local mature-brood failure evidence, not a network timeout.
+    Match the exact reservation, carrier and real simulation clock.
+    """
+    mother=plan["mother"]["uuid"];father=plan["father"]["uuid"]
+    life=data["life"]
+    if not any(c["uuid"]==mother and c.get("brooding") is False and c.get("health",0)>0 for c in data["world"]["creatures"]):
+        return None
+    for event in reversed(life.get("events",[])):
+        if (event.get("type")!="creature.life.brood_loss" or event.get("uuid")!=mother
+                or event.get("parents")!=[mother,father] or event.get("cause")!="birth_resources_or_placement"
+                or event.get("sharedPlanDigest")!=cap.hash_value(plan)
+                or event.get("sharedChildUUID")!=plan["childUUID"] or event.get("count")!=1):
+            continue
+        start=event.get("blockedSince");end=event.get("life_time");clock=life.get("clock")
+        if all(type(v) in (int,float) and math.isfinite(v) for v in (start,end,clock)) and 0<=start<=end<=clock and end-start>=BROOD_BLOCK_SECONDS:
+            return event
+    return None
+
+
 def validate_step(before,after,plan,ticks):
     if type(ticks) is not int or not 30<=ticks<=300:
         raise ValueError("shared gestation tick budget")
@@ -66,6 +89,16 @@ def validate_step(before,after,plan,ticks):
         ar=a["sharedGestation"];br=b["sharedGestation"]
         if any(ar[k]!=br[k] for k in ("father","generation","childUUID","planDigest")) or genetics.exact_genome(ar,"genome")!=genetics.exact_genome(br,"genome"):
             raise ValueError("shared gestation paternal change")
+        if "blocked_since" in b or "blocked_reason" in b:
+            since=b.get("blocked_since")
+            if (r!=0 or b.get("blocked_reason")!="birth_resources_or_placement"
+                    or type(since) not in (int,float) or not math.isfinite(since) or not 0<=since<=life["clock"]
+                    or ("blocked_since" in a and a["blocked_since"]!=since)
+                    or ("blocked_since" not in a and since!=life["clock"])
+                    or life["clock"]-since>=BROOD_BLOCK_SECONDS):
+                raise ValueError("shared gestation mature wait evidence")
+        elif "blocked_since" in a:
+            raise ValueError("shared gestation wait reset without delivery")
         return ("mature" if r==0 else "gestating"),r
     row=life["lineage"].get(child)
     calves=[c for c in after["world"]["creatures"] if c["uuid"]==child]
@@ -75,6 +108,14 @@ def validate_step(before,after,plan,ticks):
                 or child not in life["lineage"][mother]["children"]):
             raise ValueError("shared gestation terminal birth")
         return "born",0
+    blocked=blocked_loss(after,plan)
+    if blocked is not None:
+        if (remain!=0 or a.get("blocked_reason")!="birth_resources_or_placement"
+                or a.get("blocked_since")!=blocked["blockedSince"]
+                or not previous["clock"]<blocked["life_time"]<=life["clock"]
+                or a["sharedGestation"].get("planDigest")!=cap.hash_value(plan)):
+            raise ValueError("shared gestation blocked loss transition")
+        return "lost",None
     # A lost carrier cannot silently erase a reservation. Preserve only
     # an actual engine death and brood-loss event, not an inferred outcome.
     carrier=life["lineage"].get(mother,{})
