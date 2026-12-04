@@ -91,6 +91,34 @@ def preview(value,topology,local_peer):
     return {"revision":model["revision"],"extent":model["extent"],"localPeer":local_peer,
             "screens":[{"peer":s["peer"],"rect":s["rect"]} for s in model["screens"]],"ecologyWrites":False}
 
+def seams(value,preview_value):
+    """Exact calibrated active-screen facing spans for local rendering.
+
+    Geometry is derived from touching physical chassis, not a guessed
+    distance threshold. The normalized shared camera keeps bezel gaps;
+    vertical/offset screens are retained without authorizing migration.
+    """
+    model=layout(value)
+    if preview_value["revision"]!=model["revision"] or preview_value["screens"]!=[
+            {"peer":r["peer"],"rect":r["rect"]} for r in model["screens"]]:
+        raise ValueError("display seam revision")
+    screens={r["peer"]:r for r in model["screens"]}
+    result=[]
+    for a,b,axis in model["edges"]:
+        first,second=screens[a],screens[b]
+        dim=0 if axis=="horizontal" else 1
+        cross=1-dim
+        if first["outer"][dim]>second["outer"][dim]: first,second=second,first
+        p,q=first["rect"],second["rect"]
+        low=max(p[cross],q[cross])
+        high=min(p[cross+2]+p[cross],q[cross+2]+q[cross])
+        # A chassis may touch while its active displays do not overlap.
+        if high-low<=1e-9: continue
+        result.append({"first":first["peer"],"second":second["peer"],"axis":axis,
+                       "span":[low,high]})
+    return {"version":1,"revision":model["revision"],"edges":result}
+
+
 def read_config(path):
     fd=os.open(Path(path),os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
     with os.fdopen(fd,"rb") as f:
