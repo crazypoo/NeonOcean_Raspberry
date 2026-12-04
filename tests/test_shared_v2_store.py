@@ -343,6 +343,13 @@ class SharedV2StoreTests(unittest.TestCase):
                     self.assertEqual(self.read(self.src),base)
                 frame.publish_export_lease(runtime,offered,current_scope,2,proof=proof,pins=self.pins)
                 frame.plan(self.src,runtime,cfg,base["snapshotId"],REPO)
+                from services import shared_term_journal as journal
+                with journal.admission(Path(self.ak).parent) as held:
+                    self.assertTrue(held)
+                    blocked=frame.commit(self.src,runtime,cfg,base["snapshotId"],REPO)
+                    self.assertEqual(blocked["error"],"precommit_paused")
+                    self.assertIn("term vote or commit busy",blocked["detail"])
+                    self.assertEqual(self.read(self.src),base)
                 import fcntl
                 fd=os.open(policy.parent/".shared-trust-edit.lock",os.O_CREAT|os.O_RDWR,0o600)
                 try:

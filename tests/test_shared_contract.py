@@ -92,6 +92,11 @@ class SharedContractTests(unittest.TestCase):
             first=journal.vote(root,a,approved,mesh,gen,1)
             self.assertEqual(journal.read(root,a,approved),first)
             self.assertEqual(journal.vote(root,a,approved,mesh,gen,1),first)
+            with journal.admission(root) as held:
+                self.assertTrue(held)
+                with journal.admission(root) as again: self.assertFalse(again)
+                with self.assertRaises(ValueError): journal.vote(root,a,approved,mesh,other,2)
+                self.assertEqual(journal.read(root,a,approved),first)
             self.assertEqual(journal.candidate_term(first,[],first["digest"]),1)
             with self.assertRaises(ValueError): journal.vote(root,a,approved,mesh,other,1)
             with self.assertRaises(ValueError): journal.vote(root,a,approved,mesh,{a:gen[a],b:gen[b]},2)

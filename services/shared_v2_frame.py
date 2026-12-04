@@ -283,7 +283,7 @@ def verify_export_admission(proof,offer,pins):
     return cap.verify_admission(proof,offer,pins)
 
 
-def dynamic_peer_admission(runtime,offered,scope,revision,kind,env=os.environ):
+def dynamic_peer_admission(runtime,offered,scope,revision,kind,env=os.environ,*,identity_root=None):
     """Opt-in dynamic topology must still be fresh at actual donor commit.
 
     No network operations under the frame lock. Committed credits and
@@ -321,7 +321,13 @@ def dynamic_peer_admission(runtime,offered,scope,revision,kind,env=os.environ):
                 from deployment.shared_combined_delivery import validate_mesh_lanes
                 mesh_lanes=validate_mesh_lanes(cfg,source,current.pins,Path(path),policy=policy)
                 _,network=mesh_lanes[(remote,kind,"source")]
-            fence=active_neighbor_authority(runtime,scope,revision,network,source,current.pins,remote,mesh=cfg.get("topologyMesh"))
+            retained=None
+            require_retained=identity_root is not None and "topologyMesh" in cfg
+            if require_retained:
+                from . import shared_term_journal as journal
+                retained=journal.read(identity_root,source,{source,*current.pins})
+            fence=active_neighbor_authority(runtime,scope,revision,network,source,current.pins,remote,
+                mesh=cfg.get("topologyMesh"),retained=retained,require_retained=require_retained)
             if fence is None: return False,None
             # Bind the exact local lane configuration as well as the session
             # generation. Retained terminal receipts need neither.
@@ -341,14 +347,14 @@ def dynamic_peer_available(runtime,offered,scope,revision,kind,env=os.environ):
     return dynamic_peer_admission(runtime,offered,scope,revision,kind,env)[0]
 
 
-def managed_export_authority(runtime,event,scope,revision,pins):
+def managed_export_authority(runtime,event,scope,revision,pins,*,identity_root=None):
     if event["kind"]=="resource_debit":
         offered=event["debit"]["body"]["offer"]
-        allowed,fence=dynamic_peer_admission(runtime,offered,scope,revision,"resource")
+        allowed,fence=dynamic_peer_admission(runtime,offered,scope,revision,"resource",identity_root=identity_root)
         return allowed and export_lease_valid(runtime,offered,scope,revision,pins),fence
     if event["kind"]!="export": return True,None
     offered=event["capsule"]["body"]["offer"]
-    allowed,fence=dynamic_peer_admission(runtime,offered,scope,revision,"resident")
+    allowed,fence=dynamic_peer_admission(runtime,offered,scope,revision,"resident",identity_root=identity_root)
     if not allowed: return False,None
     if not os.environ.get("NEONOCEAN_RELEASE_ROOT"): return True,fence
     return "targetActivation" in offered["body"] and export_lease_valid(runtime,offered,scope,revision,pins),fence
@@ -375,7 +381,7 @@ def plan(root,runtime,config,base,repo,now=None):
             offered=event["capsule"]["body"]["offer"]["body"]
             if trail.historical(offered): trail.require_current_trust(offered,trail.trust_view(pins)[0])
         if data is not None:
-            allowed,topology_fence=managed_export_authority(runtime,event,scope,control["revision"],pins)
+            allowed,topology_fence=managed_export_authority(runtime,event,scope,control["revision"],pins,identity_root=Path(key).parent)
             if not allowed: raise ValueError("v2 fresh peer lease required")
     finally: store.close()
     # The uncommitted signature remains in this private local candidate.
@@ -456,23 +462,32 @@ def commit(root,runtime,config,base,repo):
                         raise ValueError("v2 frame peer authority changed")
                 except (ValueError,OSError,KeyError,TypeError):
                     return reject_before_commit(runtime,base,"peer authority changed","precommit_paused")
-                allowed,topology_fence=managed_export_authority(runtime,event,scope,control["revision"],pins)
-                if not allowed:
-                    return reject_before_commit(runtime,base,"peer lease expired","precommit_paused")
-                if topology_fence!=value.get("topologyFence"):
-                    return reject_before_commit(runtime,base,"shared topology generation changed; replan","precommit_paused")
-                if debit_expired(event,time.time()):
-                    return reject_before_commit(runtime,base,"v2 frame offer expired before commit")
-                if terminal_too_early(event,time.time()):
-                    return reject_before_commit(runtime,base,"resource terminal deadline changed")
-                if event["kind"]=="cancel_expired":
-                    if time.time()<request["offer"]["body"]["expiresAt"]:
-                        return reject_before_commit(runtime,base,"v2 expiry clock changed")
-                    enrollment=v2.guard(store.root,store.db)
-                    v2.persist_cancel(store,enrollment,key,pins,request["offer"],event["proof"])
-                    sid=base
-                else:
-                    sid=store.save(data,expected_head=base,_v2_event=event)
+                from contextlib import nullcontext
+                from . import shared_term_journal as journal
+                new_debit=data is not None and event["kind"] in ("export","resource_debit")
+                # Hold the same identity lock as voting through SQLite save.
+                # Terminal settlement does not depend on this lock.
+                gate=journal.admission(Path(key).parent) if new_debit else nullcontext(True)
+                with gate as term_admitted:
+                    if not term_admitted:
+                        return reject_before_commit(runtime,base,"shared term vote or commit busy","precommit_paused")
+                    allowed,topology_fence=managed_export_authority(runtime,event,scope,control["revision"],pins,identity_root=Path(key).parent)
+                    if not allowed:
+                        return reject_before_commit(runtime,base,"peer lease expired","precommit_paused")
+                    if topology_fence!=value.get("topologyFence"):
+                        return reject_before_commit(runtime,base,"shared topology generation changed; replan","precommit_paused")
+                    if debit_expired(event,time.time()):
+                        return reject_before_commit(runtime,base,"v2 frame offer expired before commit")
+                    if terminal_too_early(event,time.time()):
+                        return reject_before_commit(runtime,base,"resource terminal deadline changed")
+                    if event["kind"]=="cancel_expired":
+                        if time.time()<request["offer"]["body"]["expiresAt"]:
+                            return reject_before_commit(runtime,base,"v2 expiry clock changed")
+                        enrollment=v2.guard(store.root,store.db)
+                        v2.persist_cancel(store,enrollment,key,pins,request["offer"],event["proof"])
+                        sid=base
+                    else:
+                        sid=store.save(data,expected_head=base,_v2_event=event)
         else: sid=base
         result={"version":2,"ok":True,"base":base,"snapshotId":sid,"id":event["id"],"changed":data is not None}
         atomic_private(runtime/"v2-frame-result.json",tx.canonical(result))

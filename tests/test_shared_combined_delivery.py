@@ -226,7 +226,19 @@ class CombinedDeliveryTests(unittest.TestCase):
         self.assertEqual(authority(),(False,None))
         shared_status.publish(self.runtime,scope,good)
         self.assertEqual(authority(),(True,fence))
+        from services import shared_term_journal as journal
+        root=self.root/"term-owner";root.mkdir(mode=0o700)
+        def actual():
+            return frame.dynamic_peer_admission(self.runtime,offered,scope,2,"resident",env=env,identity_root=root)
+        self.assertEqual(actual(),(False,None))
+        gen={owner:{"epoch":good["epoch"],"revision":good["revision"]},
+             target:{"epoch":"a"*64,"revision":1}}
+        journal.vote(root,owner,{owner,target},mesh,gen,1)
+        self.assertEqual(actual(),(True,fence))
+        journal.vote(root,owner,{owner,target},mesh,gen,2)
+        self.assertEqual(actual(),(False,None))
         shared_status.publish(self.runtime,scope,confirmed(good,term=2))
+        self.assertTrue(actual()[0])
         self.assertTrue(authority()[0]);self.assertNotEqual(authority()[1],fence)
         mixed={**good,"authenticatedTopologyRounds":{target:{**good["authenticatedTopologyRounds"][target],"term":2}}}
         shared_status.publish(self.runtime,scope,mixed)
@@ -272,6 +284,19 @@ class CombinedDeliveryTests(unittest.TestCase):
         self.assertEqual(status.active_group_addresses(self.runtime,scope,2,net,a,approved-{a},1001,mesh=mesh),{})
         status.publish(self.runtime,scope,packet([a,b,c]),now=1000)
         self.assertEqual(set(status.active_group_addresses(self.runtime,scope,2,net,a,approved-{a},1001,mesh=mesh)),{b,c})
+
+    def test_monotonic_mailbox_age_cannot_be_extended_by_wall_clock(self):
+        import time
+        from services import shared_status as status
+        scope={"worldId":"legacy","worldEpoch":3}
+        peer="a"*64
+        packet={"authenticatedEndpoints":{peer:{"address":"192.168.1.11","remainingMs":1000}}}
+        sample=time.monotonic()
+        status.publish(self.runtime,scope,packet,now=1000,sampled_monotonic=sample)
+        self.assertIn(peer,status.load(self.runtime,scope,now=1000,monotonic_now=sample+.5)["authenticatedEndpoints"])
+        self.assertNotIn(peer,status.load(self.runtime,scope,now=1000,monotonic_now=sample+1.1)["authenticatedEndpoints"])
+        with self.assertRaises(ValueError): status.load(self.runtime,scope,now=1000,monotonic_now=sample+7)
+        with self.assertRaises(ValueError): status.load(self.runtime,scope,now=1000,monotonic_now=sample-.1)
 
     def test_bootstrap_rotation_does_not_prefer_first_pair_forever(self):
         from deployment.shared_combined_delivery import bootstrap_order

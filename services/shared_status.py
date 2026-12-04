@@ -19,10 +19,14 @@ def private_root(root):
     if not stat.S_ISDIR(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077: raise ValueError("shared private runtime")
     return root
 
-def publish(root,scope,status,now=None):
+def publish(root,scope,status,now=None,*,sampled_monotonic=None):
     root=private_root(root)
     if not isinstance(scope,dict) or set(scope)!={"worldId","worldEpoch"}: raise ValueError("shared scope")
-    value={"version":1,"scope":scope,"publishedAt":time.time() if now is None else now,"status":status}
+    monotonic=time.monotonic()
+    sampled=monotonic if sampled_monotonic is None else sampled_monotonic
+    if not projection.number(sampled,0,monotonic): raise ValueError("shared IPC monotonic sample")
+    value={"version":1,"scope":scope,"publishedAt":time.time() if now is None else now,
+           "sampledMonotonic":sampled,"status":status}
     raw=json.dumps(value,separators=(",",":"),allow_nan=False).encode()
     if len(raw)>MAX_BYTES: raise ValueError("shared IPC budget")
     fd,tmp=tempfile.mkstemp(prefix=".shared-",dir=root)
@@ -36,8 +40,9 @@ def remove(root):
     try: (private_root(root)/NAME).unlink(missing_ok=True)
     except (OSError,ValueError): pass
 
-def load(root,scope,now=None):
+def load(root,scope,now=None,*,monotonic_now=None):
     now=time.time() if now is None else now
+    monotonic_now=time.monotonic() if monotonic_now is None else monotonic_now
     root=private_root(root)
     fd=os.open(root/NAME,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
     with os.fdopen(fd,"rb") as f:
@@ -46,7 +51,8 @@ def load(root,scope,now=None):
         raw=f.read(MAX_BYTES+1)
     if len(raw)>MAX_BYTES: raise ValueError("shared IPC budget")
     value=strict_json(raw)
-    if not isinstance(value,dict) or set(value)!={"version","scope","publishedAt","status"} or type(value["version"]) is not int or value["version"]!=1 or value["scope"]!=scope or not projection.number(value["publishedAt"],now-TTL,now):
+    fields={"version","scope","publishedAt","status"}
+    if not isinstance(value,dict) or set(value) not in (fields,fields|{"sampledMonotonic"}) or type(value["version"]) is not int or value["version"]!=1 or value["scope"]!=scope or not projection.number(value["publishedAt"],now-TTL,now):
         raise ValueError("shared IPC scope/freshness")
     status=value["status"]
     if not isinstance(status,dict): raise ValueError("shared IPC status")
@@ -55,6 +61,13 @@ def load(root,scope,now=None):
     # The mailbox itself lives six seconds, but a visitor may expire sooner.
     # Never let a phone refresh resurrect a layout after that visitor lease.
     age_ms=(now-value["publishedAt"])*1000
+    sampled=value.get("sampledMonotonic")
+    if "sampledMonotonic" in value:
+        if not projection.number(sampled,max(0,monotonic_now-TTL),monotonic_now):
+            raise ValueError("shared IPC monotonic freshness")
+        age_ms=max(age_ms,(monotonic_now-sampled)*1000)
+    elif "localMeshGeneration" in status:
+        raise ValueError("shared mesh monotonic evidence required")
     fresh=[]
     for frame in frames:
         if not isinstance(frame,dict): raise ValueError("shared IPC frame")
@@ -196,7 +209,7 @@ def active_group_addresses(root,scope,revision,network,owner,approved,now=None,*
     return addresses
 
 
-def active_neighbor_authority(root,scope,revision,network,owner,approved,target,now=None,*,mesh=None):
+def active_neighbor_authority(root,scope,revision,network,owner,approved,target,now=None,*,mesh=None,retained=None,require_retained=False):
     """Private local fence for a new debit, not a distributed consensus epoch.
 
     The observation session manager changes revision on admission/removal
@@ -206,6 +219,15 @@ def active_neighbor_authority(root,scope,revision,network,owner,approved,target,
     """
     addresses,status=_active_group_evidence(root,scope,revision,network,owner,approved,now,mesh=mesh)
     if target not in addresses: return None
+    if mesh is not None and require_retained:
+        agreed=status.get("agreedTopologyRound")
+        generations={owner:{"epoch":status.get("epoch"),"revision":status.get("revision")}}
+        generations.update({p:{"epoch":r["epoch"],"revision":r["revision"]}
+                            for p,r in status["authenticatedTopologyRounds"].items()})
+        if (retained is None or agreed is None
+                or retained["mesh"]!=mesh or retained["generations"]!=generations
+                or any(retained[k]!=v for k,v in agreed.items())):
+            return None
     members=sorted({owner,*addresses})
     if abs(members.index(owner)-members.index(target))!=1: return None
     epoch=status.get("epoch")

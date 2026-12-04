@@ -366,6 +366,7 @@ def main():
                 owner.close();owner.tile_revision=revision
             owner.tick()
             if not shared_control.managed_runtime_allowed(os.environ) or not shared_control.revision_allowed(args.master,owner.opening_control): break
+            sampled_monotonic=time.monotonic()
             current=owner.status()
             if config is not None and owner.server is not None and "topology" in current:
                 from . import shared_display
@@ -399,7 +400,7 @@ def main():
             if not shared_control.managed_runtime_allowed(os.environ) or not shared_control.revision_allowed(args.master,owner.opening_control): break
             if args.runtime is not None:
                 if owner.fence is None: status_ipc.remove(args.runtime)
-                else: status_ipc.publish(args.runtime,owner.fence[1],current)
+                else: status_ipc.publish(args.runtime,owner.fence[1],current,sampled_monotonic=sampled_monotonic)
             print(json.dumps(status_ipc.summary(current),separators=(",",":")),flush=True)
             # Local cadence only: never wait for another renderer or catch up
             # with a burst after a slow cycle.
