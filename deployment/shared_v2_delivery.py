@@ -22,7 +22,7 @@ from services import shared_control
 def config(path):
     cfg=settlement.private_read(path)
     required={"version","network","address","port","peerAddress","peerPort"}
-    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"resourceOffer","resourceDiscoverPath","resourceAutoTargetPath","resourceSourceIndex","resourceCycle","resourceRefuseExpired","resourceBoundary","offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath","selectSourceSnapshotPath","selectedBundlePath","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers","entrySide","pursuitOnly","breedingOnly","allowBreedingHandoff"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
+    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"resourceOffer","resourceDiscoverPath","resourceAutoTargetPath","resourceSourceIndex","resourceCycle","resourceRefuseExpired","resourceBoundary","offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath","selectSourceSnapshotPath","selectedBundlePath","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers","entrySide","pursuitOnly","breedingOnly","allowBreedingHandoff","forwardOffers","allowForwardHandoff"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
         raise ValueError("v2 delivery config")
     net=ipaddress.IPv4Network(cfg["network"],strict=True)
     for k in ("address","peerAddress"): link.peer.private_endpoint(cfg[k],net)
@@ -50,7 +50,7 @@ def config(path):
         raise ValueError("resource delivery configuration must be exclusive")
     if "targetSnapshotPath" in cfg and (not isinstance(cfg["targetSnapshotPath"],str) or not Path(cfg["targetSnapshotPath"]).is_absolute()):
         raise ValueError("v2 local target snapshot path")
-    for flag in ("publishTargetSnapshot","fetchTargetSnapshot","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers","pursuitOnly","breedingOnly","allowBreedingHandoff"):
+    for flag in ("publishTargetSnapshot","fetchTargetSnapshot","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers","pursuitOnly","breedingOnly","allowBreedingHandoff","forwardOffers","allowForwardHandoff"):
         if flag in cfg and type(cfg[flag]) is not bool: raise ValueError("v2 snapshot distribution flag")
     if cfg.get("publishTargetSnapshot") and (not (cfg.get("targetSnapshotPath") or cfg.get("selectedBundlePath")) or cfg.get("fetchTargetSnapshot")):
         raise ValueError("v2 snapshot distribution role")
@@ -90,6 +90,10 @@ def config(path):
         raise ValueError("v2 breeding selection requires first-transfer seam")
     if cfg.get("allowBreedingHandoff") and not (cfg.get("targetSnapshotPath") or cfg.get("fetchTargetSnapshot")):
         raise ValueError("v2 breeding donor requires target snapshot")
+    if cfg.get("forwardOffers") and not (cfg.get("fetchSourceSnapshot") and cfg.get("selectedBundlePath") and cfg.get("entrySide")):
+        raise ValueError("v2 onward selection requires live signed source snapshot and seam")
+    if cfg.get("allowForwardHandoff") and not (cfg.get("publishSourceSnapshot") and cfg.get("discoverOfferPath") and cfg.get("fetchTargetSnapshot")):
+        raise ValueError("v2 onward donor requires live configured publication")
     return cfg,net
 
 def retire_completed_cache(path,expected,offer,proof,replacement=None):
@@ -180,7 +184,7 @@ def resolve_selected_bundle(master,cfg,key,pins,repo,confirmation,policy_guard,*
     except FileNotFoundError:
         source=next(iter(set(pins)-{wire.identity(keys.public_key(key))}))
         snapshot=source_fetch() if source_fetch is not None else frame.read_private(Path(cfg["selectSourceSnapshotPath"]),frame.REQUEST_LIMIT)
-        bundle=v2.select_offer(master,key,source,snapshot,secrets.token_hex(32),repo,confirmation=confirmation,allow_returns=bool(cfg.get("returnOffers")),entry_side=cfg.get("entrySide"),pursuit_only=bool(cfg.get("pursuitOnly")),breeding_only=bool(cfg.get("breedingOnly")))
+        bundle=v2.select_offer(master,key,source,snapshot,secrets.token_hex(32),repo,confirmation=confirmation,allow_returns=bool(cfg.get("returnOffers")),entry_side=cfg.get("entrySide"),pursuit_only=bool(cfg.get("pursuitOnly")),breeding_only=bool(cfg.get("breedingOnly")),allow_forwards=bool(cfg.get("forwardOffers")))
         if bundle is None: raise ValueError("v2 no eligible candidate")
         if not policy_guard(): raise ValueError("v2 sharing paused")
         raw=tx.canonical(bundle)
@@ -255,6 +259,7 @@ def resolve_bootstrap_offer(master,cfg,net,fc,policy_guard):
     if not cfg.get("publishSourceSnapshot") or Path(cfg["discoverOfferPath"]).exists():
         return resolve_offer(cfg,net,fc,policy_guard)
     endpoint=link.SnapshotEndpoint(master,fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,policy_guard)
+    endpoint.publish_forward_candidates=bool(cfg.get("allowForwardHandoff"))
     listener=link.Listener(endpoint,cfg["address"],cfg["port"],peer_address=cfg["peerAddress"])
     thread=threading.Thread(target=listener.serve,daemon=True);thread.start()
     try:
@@ -277,6 +282,7 @@ def queue_provisioned_export(endpoint,cfg,runtime,control):
         return False
     offer=endpoint.offer
     if "breedingTarget" in offer and not cfg.get("allowBreedingHandoff"): return False
+    if "forwardOf" in offer and not cfg.get("allowForwardHandoff"): return False
     if time.time()>=offer["expiresAt"] or not frame.export_lease_valid(runtime,cfg["offer"],endpoint.scope,control["revision"],endpoint.pins):
         return False
     if (runtime/"v2-frame-request.json").exists(): return False
@@ -579,7 +585,7 @@ def main():
         if "selectSourceSnapshotPath" in cfg: reserved.append(Path(cfg["selectSourceSnapshotPath"]).resolve())
         if path in reserved:
             raise ValueError("v2 selection cache overlaps configuration")
-        source_fetch=(lambda:link.fetch_source_snapshot(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"])) if cfg.get("fetchSourceSnapshot") else None
+        source_fetch=(lambda:link.fetch_source_snapshot(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"],allow_forwards=bool(cfg.get("forwardOffers")))) if cfg.get("fetchSourceSnapshot") else None
         recovered=recover_receiver_offer(cfg,net,fc,policy_guard,"resident")
         if recovered is not None:
             cfg={**cfg,"offer":recovered,"_recoveredCommittedOffer":True}
@@ -591,6 +597,7 @@ def main():
     e=link.Endpoint(a.master,fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),cfg["offer"],net,Path(__file__).resolve().parents[1],confirmation=fc["confirmation"])
     e.policy_guard=policy_guard
     e.publish_source_snapshot=bool(cfg.get("publishSourceSnapshot"))
+    e.publish_forward_candidates=bool(cfg.get("allowForwardHandoff"))
     if e.key!=key or e.pins!=pins: raise ValueError("v2 delivery frame owner binding")
     if cfg.get("publishTargetSnapshot") and not cfg.get("_recoveredCommittedOffer"):
         if e.role!="target": raise ValueError("v2 snapshot publisher role")
