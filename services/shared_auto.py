@@ -50,13 +50,14 @@ class Auto:
         self.opening_control=None
         self.tile_revision=None
         self.membership_worker=None;self.membership_cursor=0;self.next_membership=0.0
+        self.contact_worker=None;self.contact_cursor=0;self.next_contact=0.0
     def close(self):
         server=self.server
         self.server=None;self.fence=None;self.cooldown.clear()
         self.receipt_cursors={};self.resource_receipt_cursors={}
         if server is not None: server.close()
         deadline=time.monotonic()+6
-        for worker in [self.listener,*self.outbound.values(),self.receipt_worker,self.membership_worker]:
+        for worker in [self.listener,*self.outbound.values(),self.receipt_worker,self.membership_worker,self.contact_worker]:
             if worker is not None: worker.join(timeout=max(0,deadline-time.monotonic()))
         self.listener=None;self.outbound={};self.next_scan=0
     def policy_matches(self,expected):
@@ -83,9 +84,14 @@ class Auto:
                     validate_mesh_lanes(delivery,self.identity[1],trust.pins,Path(config),policy=policy)
                     mesh=delivery["topologyMesh"]
             except (OSError,ValueError,KeyError,TypeError,AttributeError): pass
+        from .shared_contact_link import Context as ContactContext
+        frame_config=os.getenv("NEONOCEAN_SHARED_RECEIPT_FRAME_CONFIG")
+        epoch=os.getenv("NEONOCEAN_SHARED_MEMBERSHIP_EPOCH")
+        contact_scope=(ContactContext(self.master,committed["scope"],self.policy,self.repo,self.receipt_runtime,frame_config,config,epoch)
+                       if receipt_scope is not None and self.receipt_runtime is not None and frame_config and config and epoch else None)
         self.server=peer.Server(self.root,trust,address,net,committed["descriptor"],policy["port"],ordered=True,projection_enabled=True,
                                 policy_guard=lambda:self.policy_matches(policy),roster_enabled=True,receipt_scope=receipt_scope,tile_revision=self.tile_revision,mesh_digest=mesh,membership_scope=(self.master,self.policy),
-                                membership_epoch=os.getenv("NEONOCEAN_SHARED_MEMBERSHIP_EPOCH"))
+                                membership_epoch=os.getenv("NEONOCEAN_SHARED_MEMBERSHIP_EPOCH"),contact_scope=contact_scope)
         self.server.update_projection(committed["snapshotId"],committed["projectionRows"])
         server=self.server
         self.listener=threading.Thread(target=server.serve,kwargs={"advertise":True},daemon=True)
@@ -216,6 +222,7 @@ class Auto:
                     self.connect_candidate(server,address,result,now)
                 self.recover_candidate(server,address,result,now)
                 self.membership_candidate(server,address,result,now)
+                self.contact_candidate(server,address,result,now)
         if now<self.next_scan or (len(self.outbound)>=w.MAX_PEERS and getattr(server,"receipt_scope",None) is None and getattr(server,"membership_scope",None) is None): return
         self.next_scan=now+5
         result=[]
@@ -228,6 +235,26 @@ class Auto:
         try: worker.start()
         except RuntimeError:
             self.scan=None # Preserve existing sessions; retry after cooldown.
+    def contact_candidate(self,server,address,candidates,now):
+        context=getattr(server,"contact_scope",None)
+        if server is not self.server or server.stop.is_set() or context is None or now<self.next_contact: return
+        if self.contact_worker is not None:
+            if self.contact_worker.is_alive(): return
+            self.contact_worker.join(timeout=0);self.contact_worker=None
+        endpoints=sorted({(r["address"],r["port"]) for r in candidates if (r["address"],r["port"])!=(address,server.port)})
+        if not endpoints: return
+        endpoint=endpoints[self.contact_cursor%len(endpoints)]
+        self.contact_cursor+=1;self.next_contact=now+5
+        def guard():
+            return self.server is server and not server.stop.is_set() and server.policy_guard is not None and server.policy_guard()
+        def work():
+            from .shared_contact_link import exchange
+            try: exchange(context,self.root,server.trust,server.network,*endpoint,guard)
+            except (OSError,ValueError,EOFError,TypeError,KeyError,AttributeError,sqlite3.Error,RecursionError,subprocess.SubprocessError): pass
+        self.contact_worker=threading.Thread(target=work,daemon=True)
+        try: self.contact_worker.start()
+        except RuntimeError: self.contact_worker=None
+
     def membership_candidate(self,server,address,candidates,now):
         # Independent of ecological descriptor and active mesh provisioning;
         # a policy change may temporarily leave observation as the only route.

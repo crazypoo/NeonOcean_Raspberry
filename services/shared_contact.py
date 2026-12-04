@@ -16,7 +16,7 @@ from .scale_roster import UUID
 KINDS=("contact_attempt","contact_result","contact_ack")
 MAX_EVENTS=1024
 TTL=45
-CONTACT_TTL=12
+CONTACT_TTL=20
 REACH=65.0
 ENERGY_COST=5.0
 FLOOR=45.0
@@ -91,6 +91,7 @@ def read_offer(proof,pins):
             or b["source"]==b["target"] or not uid(b["actor"]) or not uid(b["victim"]) or b["actor"]==b["victim"]
             or not numeric(b["issuedAt"],0,253402300799) or b["expiresAt"]!=b["issuedAt"]+TTL):
         raise ValueError("contact offer fields")
+    if b["id"]!=cap.hash_value({"domain":"contact-offer-v1",**{k:v for k,v in b.items() if k!="id"}}): raise ValueError("contact offer id")
     species_pair(b["purpose"])
     if b["purpose"]=="defense":
         if not uid(b["protectedVictim"]) or b["protectedVictim"] in (b["actor"],b["victim"]): raise ValueError("contact defended resident")
@@ -145,7 +146,8 @@ def source_candidate(data,b,now):
     side=seam(b["source"],b["target"])
     if not actor_ready(data,row,b["purpose"]) or not edge(p,side,True) or distance(p,b["targetPosition"],side)>REACH:
         raise ValueError("contact actor moved or unavailable")
-    after=deepcopy(data);c=next(r for r in after["world"]["creatures"] if r["uuid"]==b["actor"])
+    after=deepcopy(data);after.pop("commitJournal",None)
+    c=next(r for r in after["world"]["creatures"] if r["uuid"]==b["actor"])
     c["energy"]=float(c["energy"])-ENERGY_COST
     c["combat_strike_until"]=float(data["ecology"]["clock"])+10.0
     return after,p
@@ -178,7 +180,8 @@ def target_candidate(data,d,b,now,activation):
         if not target_ready(data,c,b["purpose"],b["protectedVictim"]) or not edge(p,side,False) or distance(d["position"],p,side)>REACH:
             return data,"miss"
     except (ValueError,KeyError,TypeError): return data,"miss"
-    result=deepcopy(data);row=next(r for r in result["world"]["creatures"] if r["uuid"]==b["victim"])
+    result=deepcopy(data);result.pop("commitJournal",None)
+    row=next(r for r in result["world"]["creatures"] if r["uuid"]==b["victim"])
     # Explicit conservative nonlethal gameplay contact, no nutritional gain.
     # Never fake native lethal capture by setting health to zero.
     damage=min(6.0 if b["purpose"]=="pursuit" else 4.0,float(row["health"])-FLOOR)
@@ -202,6 +205,7 @@ def read_result(proof,attempt,pins):
             or not numeric(r["at"],d["at"],253402300799)):
         raise ValueError("contact result binding")
     cap.validate_activation(r["activation"]);check_transition(r["transition"])
+    if (r["transition"]["before"]==r["transition"]["after"])!=(r["outcome"]=="miss"): raise ValueError("contact result mutation binding")
     if r["outcome"]=="hit" and (r["activation"]!=b["targetActivation"] or r["at"]>=min(b["expiresAt"],d["at"]+CONTACT_TTL)):
         raise ValueError("contact late hit")
     return cap.verify("contact-result-v1",proof,b["target"],pins)
@@ -257,6 +261,16 @@ def validate_event(db,current,after,value,repo):
     from .shared_ledger_gate import require_inventory
     require_inventory(current);require_inventory(after)
 
+def unresolved(db,remote=None):
+    from . import shared_v2_store as v2
+    for raw,digest in db.execute("SELECT payload,digest FROM "+v2.TABLE+" WHERE kind='contact_attempt' ORDER BY id"):
+        import json
+        if v2.sha(raw)!=digest: raise ValueError("contact pending integrity")
+        value=json.loads(raw);d,b,_,_=verify(value)
+        if (remote is None or b["target"]==remote) and existing(db,"contact_ack",b["id"]) is None:
+            yield value
+
+
 def capacity(db,kind):
     from . import shared_v2_store as v2
     counts=dict(db.execute("SELECT kind,COUNT(*) FROM "+v2.TABLE+" WHERE kind IN (?,?,?) GROUP BY kind",KINDS))
@@ -276,6 +290,8 @@ def prepare(store,request,key,pins,repo,auth,now,activation):
             if prior["attempt"]["body"]["offer"]!=offered: raise ValueError("contact attempt conflict")
             verify(prior,auth);return None,prior
         if auth["owner"]!=b["source"] or auth["scope"]!=b["sourceScope"]: raise ValueError("contact source scope")
+        if any(row["attempt"]["body"]["offer"]["body"]["actor"]==b["actor"] or row["attempt"]["body"]["offer"]["body"]["target"]==b["target"] for row in unresolved(store.db)):
+            raise ValueError("contact actor or peer already pending")
         local_descriptor(current,repo,b,now)
         after,p=source_candidate(data,b,now)
         body={"version":1,"offer":offered,"position":p,"at":now,"transition":transition(current["snapshotId"],data,after)}

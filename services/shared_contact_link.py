@@ -1,0 +1,165 @@
+"""Pinned owner-to-owner contact delivery; never writes a remote world.
+
+Only the local frame mailbox can initiate an attempt, resolve a hit/miss,
+or acknowledge a committed receipt. Network operations do not hold control,
+term, or SQLite writer locks.
+"""
+import secrets
+import socket
+import time
+from pathlib import Path
+from . import shared_contact as contact, shared_v2_store as v2, shared_v2_frame as frame
+from . import shared_control as control, shared_tls as tls, shared_contract as wire
+from . import shared_identity as keys, shared_boundary_encounter as boundary
+from .worlds import Worlds
+from .world_store import WorldStore
+
+ALPN="neonocean-contact-v1"
+LIMIT=16384
+
+class Context:
+    def __init__(self,master,scope,policy,repo,runtime,frame_config,delivery,epoch):
+        self.master=Path(master);self.scope=dict(scope);self.policy=Path(policy);self.repo=Path(repo)
+        self.runtime=Path(runtime);self.frame_config=Path(frame_config);self.delivery=Path(delivery)
+        self.epoch=epoch
+        self.env={"NEONOCEAN_SHARED_POLICY":str(self.policy),"NEONOCEAN_SHARED_V2_DELIVERY_CONFIG":str(self.delivery),
+                  "NEONOCEAN_SHARED_MEMBERSHIP_EPOCH":epoch}
+    def root(self,key,remote,guard):
+        if not guard(): raise ValueError("contact policy")
+        worlds=Worlds(self.master)
+        if worlds.transitioning() or worlds.context()!=self.scope: raise ValueError("contact activation")
+        root=worlds.world_root(self.scope["worldId"])
+        cfg=frame.read_config(self.frame_config)
+        if cfg["worldRoot"]!=str(root.resolve()) or keys.device(cfg["identityRoot"])[0]!=key:
+            raise ValueError("contact frame binding")
+        if not frame.policy_allowed(self.frame_config,self.env,peer=remote): raise ValueError("contact peer policy")
+        return root
+    def authority(self,key,owner,remote,guard):
+        self.root(key,remote,guard)
+        rev=control.read(self.master)["revision"]
+        allowed,fence=frame.dynamic_peer_admission(self.runtime,{"body":{"source":owner,"target":remote}},
+            self.scope,rev,"resident",self.env,identity_root=Path(key).parent)
+        return allowed and fence is not None
+    def queue(self,key,remote,request,guard):
+        with control.transaction_admission(self.master,self.policy) as admitted:
+            if not admitted or not guard(): return False
+            self.root(key,remote,guard)
+            return frame.enqueue(self.runtime,request)
+
+def reply(context,sock,local,remote,pins,guard):
+    key,owner,pub=local
+    request=tls.receive(sock,LIMIT)
+    if not isinstance(request,dict) or not wire.hex64(request.get("nonce")):
+        raise ValueError("contact request nonce")
+    nonce=request["nonce"];kind=request.get("kind")
+    root=context.root(key,remote,guard)
+    if kind=="contact_offer":
+        if set(request)!={"kind","nonce","sourceScope","actor","purpose","position"}:
+            raise ValueError("contact offer request")
+        offered=None
+        if context.authority(key,owner,remote,guard):
+            store=WorldStore(root,readonly=True)
+            try:
+                store.db.execute("BEGIN")
+                auth=v2.owner_scope(store,context.scope,key);current=store.load()
+                offered=contact.make_offer(current,context.repo,key,pins,auth,v2.target_activation(context.master,context.scope),
+                    remote,request["sourceScope"],request["actor"],request["purpose"],request["position"],nonce,time.time())
+            finally: store.close()
+        context.root(key,remote,guard)
+        tls.send(sock,{"kind":"contact_offer_result","nonce":nonce,"offer":offered},LIMIT)
+        return
+    if kind!="contact_deliver" or set(request)!={"kind","nonce","attempt"}:
+        raise ValueError("contact delivery request")
+    attempt=request["attempt"];d,b=contact.read_attempt(attempt,pins)
+    if (b["source"],b["target"])!=(remote,owner): raise ValueError("contact delivery peer")
+    store=WorldStore(root,readonly=True)
+    try:
+        store.db.execute("BEGIN")
+        auth=v2.owner_scope(store,context.scope,key)
+        if auth["scope"]!=b["targetScope"]: raise ValueError("contact delivery scope")
+        prior=contact.existing(store.db,"contact_result",b["id"])
+        if prior is not None:
+            contact.verify(prior,auth)
+            if prior["attempt"]!=attempt: raise ValueError("contact delivery conflict")
+            result=prior["result"]
+        else: result=None
+    finally: store.close()
+    if result is None:
+        now=time.time()
+        # A late attempt may be resolved as a miss without a new topology
+        # grant; a live hit always needs a fresh retained term at frame commit.
+        if now>=d["at"] and (now>=min(b["expiresAt"],d["at"]+contact.CONTACT_TTL) or context.authority(key,owner,remote,guard)):
+            context.queue(key,remote,{"kind":"contact_result","attempt":attempt},guard)
+    context.root(key,remote,guard)
+    tls.send(sock,{"kind":"contact_delivery_result","nonce":nonce,"result":result},LIMIT)
+
+def exchange(context,identity_root,trust,network,address,port,guard):
+    from .shared_peer import private_endpoint
+    if not guard() or type(port) is not int or not 1<=port<=65535: return False
+    ctx,local=tls.context(identity_root,trust,False)
+    key,owner,pub=local;ctx.set_alpn_protocols([ALPN])
+    with socket.create_connection((private_endpoint(address,network),port),timeout=3) as raw:
+        with ctx.wrap_socket(raw,server_hostname=None) as sock:
+            remote,remote_pub=trust.identify(sock.getpeercert(binary_form=True))
+            if remote==owner or sock.selected_alpn_protocol()!=ALPN or not guard(): return False
+            pins={owner:pub,remote:remote_pub}
+            root=context.root(key,remote,guard)
+            store=WorldStore(root,readonly=True)
+            try:
+                store.db.execute("BEGIN")
+                auth=v2.owner_scope(store,context.scope,key)
+                prior=next(contact.unresolved(store.db,remote),None)
+                current=store.load()
+                if prior is not None:
+                    d,b,_,_=contact.verify(prior,auth)
+                    if time.time()<min(b["expiresAt"],d["at"]+contact.CONTACT_TTL):
+                        # Do not deliver a live hit after the source has moved
+                        # away or lost its resident. After expiry only miss.
+                        try:
+                            row=contact.resident(current["data"],b["actor"],contact.species_pair(b["purpose"])[0])
+                            p=boundary.point(row["pos"])
+                            if not contact.edge(p,contact.seam(owner,remote),True) or contact.distance(p,b["targetPosition"],contact.seam(owner,remote))>contact.REACH:
+                                return False
+                        except (ValueError,KeyError,TypeError): return False
+                    attempt=prior["attempt"]
+                else:
+                    attempt=None
+                    if (context.runtime/"v2-frame-request.json").exists() or not contact.compatible(current["data"]): return False
+                    side=contact.seam(owner,remote);options=[]
+                    for row in current["data"]["world"]["creatures"]:
+                        purpose={"orca":"pursuit","humpback_whale":"defense"}.get(row["spec"]["id"])
+                        if purpose is None: continue
+                        try:
+                            row=contact.resident(current["data"],row["uuid"],row["spec"]["id"])
+                            p=boundary.point(row["pos"])
+                            if contact.edge(p,side,True) and contact.actor_ready(current["data"],row,purpose):
+                                options.append((1280-p[0] if side=="left" else p[0],row["uuid"],purpose,p))
+                        except (ValueError,KeyError,TypeError): continue
+                    if not options: return False
+                    _,actor,purpose,position=min(options)
+            finally: store.close()
+            nonce=secrets.token_hex(32)
+            if attempt is not None:
+                tls.send(sock,{"kind":"contact_deliver","nonce":nonce,"attempt":attempt},LIMIT)
+                response=tls.receive(sock,LIMIT)
+                if set(response)!={"kind","nonce","result"} or response["kind"]!="contact_delivery_result" or response["nonce"]!=nonce:
+                    raise ValueError("contact delivery response")
+                result=response["result"]
+                if result is None: return False
+                contact.read_result(result,attempt,pins)
+                request={"kind":"contact_ack","attempt":attempt,"result":result}
+            else:
+                if not context.authority(key,owner,remote,guard): return False
+                tls.send(sock,{"kind":"contact_offer","nonce":nonce,"sourceScope":auth["scope"],"actor":actor,
+                    "purpose":purpose,"position":position},LIMIT)
+                response=tls.receive(sock,LIMIT)
+                if set(response)!={"kind","nonce","offer"} or response["kind"]!="contact_offer_result" or response["nonce"]!=nonce:
+                    raise ValueError("contact offer response")
+                offered=response["offer"]
+                if offered is None: return False
+                b=contact.read_offer(offered,pins)
+                if (b["source"],b["target"],b["sourceScope"],b["actor"],b["purpose"],b["sourcePosition"],b["nonce"])!=(owner,remote,auth["scope"],actor,purpose,position,nonce):
+                    raise ValueError("contact offer request binding")
+                if not context.authority(key,owner,remote,guard): return False
+                request={"kind":"contact_attempt","offer":offered}
+    return context.queue(key,remote,request,guard)
