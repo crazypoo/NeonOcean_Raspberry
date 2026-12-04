@@ -268,6 +268,29 @@ def validate_event(db,current,after,value,repo):
     from .shared_ledger_gate import require_inventory
     require_inventory(current);require_inventory(after)
 
+def project(groups,value,id,kind,subject):
+    # Fast digest-only journal projection; the caller has already checked
+    # canonical raw bytes and checkpoint identity. Full audits verify proof.
+    if set(value)!={"id","kind","subject","attempt","result","pins"} or (value["id"],value["kind"],value["subject"])!=(id,kind,subject):
+        raise ValueError("contact journal projection")
+    request=value["attempt"]["body"]["offer"]["body"]["id"]
+    if not wire.hex64(request) or id!=event_id(kind,request) or subject!="contact:"+id:
+        raise ValueError("contact journal request binding")
+    group=groups.setdefault(request,{})
+    if kind in group: raise ValueError("contact duplicate journal role")
+    group[kind]=(cap.hash_value(value["attempt"]),cap.hash_value(value["pins"]))
+    return request
+
+
+def verify_groups(groups,*,closed=False):
+    for group in groups.values():
+        roles=set(group)
+        allowed=({"contact_attempt","contact_ack"},{"contact_result"})
+        if roles not in allowed and (closed or roles!={"contact_attempt"}):
+            raise ValueError("contact journal role chain")
+        if len(set(group.values()))!=1: raise ValueError("contact journal exact attempt chain")
+
+
 def unresolved(db,remote=None):
     from . import shared_v2_store as v2
     for raw,digest in db.execute("SELECT payload,digest FROM "+v2.TABLE+" WHERE kind='contact_attempt' ORDER BY id"):

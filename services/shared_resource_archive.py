@@ -12,6 +12,8 @@ from . import shared_resource_journal as resource
 
 TABLE="shared_resource_archive_v1"
 RESIDENT_TABLE="shared_resident_archive_v1"
+CONTACT_TABLE="shared_contact_archive_v1"
+CONTACT_THRESHOLD=128
 RESIDENT_KINDS=("export","import","refusal","refund")
 RESIDENT_THRESHOLD=64
 ACTIVE_THRESHOLD=512
@@ -43,6 +45,8 @@ def logical_rows(db,active_table):
         select+=" UNION ALL SELECT id,kind,subject,payload,digest,1 AS cold FROM "+TABLE
     if present(db,RESIDENT_TABLE):
         select+=" UNION ALL SELECT id,kind,subject,payload,digest,2 AS cold FROM "+RESIDENT_TABLE
+    if present(db,CONTACT_TABLE):
+        select+=" UNION ALL SELECT id,kind,subject,payload,digest,3 AS cold FROM "+CONTACT_TABLE
     for id,kind,subject,payload,digest,cold in db.execute(select+" ORDER BY id"):
         yield id,kind,subject,unpack(payload) if cold else payload,digest,cold
 
@@ -51,7 +55,8 @@ def lookup(db,active_table,id):
     active=db.execute("SELECT payload,digest FROM "+active_table+" WHERE id=?",(id,)).fetchone()
     cold=db.execute("SELECT payload,digest FROM "+TABLE+" WHERE id=?",(id,)).fetchone() if present(db) else None
     resident=db.execute("SELECT payload,digest FROM "+RESIDENT_TABLE+" WHERE id=?",(id,)).fetchone() if present(db,RESIDENT_TABLE) else None
-    found=[row for row in (active,cold,resident) if row is not None]
+    contact=db.execute("SELECT payload,digest FROM "+CONTACT_TABLE+" WHERE id=?",(id,)).fetchone() if present(db,CONTACT_TABLE) else None
+    found=[row for row in (active,cold,resident,contact) if row is not None]
     if len(found)>1: raise ValueError("archive duplicate id")
     if not found: return None
     return active if active is not None else (unpack(found[0][0]),found[0][1])
@@ -184,4 +189,47 @@ def compact(db,active_table):
         db.execute("INSERT INTO "+TABLE+" VALUES(?,?,?,?,?)",(id,kind,subject,packed,digest))
         deleted=db.execute("DELETE FROM "+active_table+" WHERE id=? AND digest=?",(id,digest))
         if deleted.rowcount!=1: raise ValueError("resource archive source changed")
+    return len(selected)
+
+
+def compact_contacts(db,active_table):
+    """Compress only complete contact chains and standalone target receipts.
+    Unacknowledged attempts retain their live recovery slot. Logical IDs
+    and digests are unchanged; archive lookup still rejects all replays.
+    """
+    if not db.in_transaction: raise ValueError("contact archive requires writer transaction")
+    from . import shared_contact as contact
+    from .shared_v2_store import sha
+    marks=",".join("?" for _ in contact.KINDS)
+    count=db.execute("SELECT COUNT(*) FROM "+active_table+" WHERE kind IN ("+marks+")",contact.KINDS).fetchone()[0]
+    if count<CONTACT_THRESHOLD: return 0
+    groups={};rows={}
+    for id,kind,subject,raw,digest in db.execute(
+            "SELECT id,kind,subject,payload,digest FROM "+active_table+" WHERE kind IN ("+marks+") ORDER BY id",contact.KINDS):
+        if len(raw)>MAX_RAW or sha(raw)!=digest: raise ValueError("contact archive source digest")
+        value=json.loads(raw)
+        if tx.canonical(value)!=raw: raise ValueError("contact archive canonical row")
+        request=contact.project(groups,value,id,kind,subject)
+        rows.setdefault(request,[]).append((id,kind,subject,raw,digest))
+    contact.verify_groups(groups)
+    selected=[];verified={}
+    auth=resource.enrollment(db)
+    for request,group in sorted(groups.items()):
+        if set(group)=={"contact_attempt"}: continue
+        if len(selected)+len(rows[request])>MAX_BATCH: break
+        for row in rows[request]:
+            id,kind,subject,raw,digest=row
+            value=json.loads(raw)
+            contact.verify(value,auth)
+            contact.project(verified,value,id,kind,subject)
+            selected.append(row)
+    contact.verify_groups(verified,closed=True)
+    if not selected: return 0
+    db.execute("CREATE TABLE IF NOT EXISTS "+CONTACT_TABLE+"(id TEXT PRIMARY KEY,kind TEXT NOT NULL,subject TEXT NOT NULL UNIQUE,payload BLOB NOT NULL,digest TEXT NOT NULL)")
+    for id,kind,subject,raw,digest in selected:
+        packed=zlib.compress(raw,level=6)
+        if unpack(packed)!=raw: raise ValueError("contact archive round trip")
+        db.execute("INSERT INTO "+CONTACT_TABLE+" VALUES(?,?,?,?,?)",(id,kind,subject,packed,digest))
+        if db.execute("DELETE FROM "+active_table+" WHERE id=? AND digest=?",(id,digest)).rowcount!=1:
+            raise ValueError("contact archive source changed")
     return len(selected)

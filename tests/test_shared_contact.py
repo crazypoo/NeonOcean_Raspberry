@@ -95,6 +95,35 @@ class IndependentContactTests(unittest.TestCase):
                 self.assertEqual(list(contact.unresolved(store.db)),[])
             finally: store.close()
 
+    def test_cold_archive_retains_exact_checkpoint_and_replay(self):
+        from unittest.mock import patch
+        from services import shared_resource_archive as archive
+        offered=self.offer()
+        request={"kind":"contact_attempt","offer":offered}
+        attempt=self.frame(self.src,self.ak,self.source,request,1002)
+        with patch.object(archive,"CONTACT_THRESHOLD",1):
+            store=WorldStore(self.src)
+            try:
+                with store.db:
+                    store.db.execute("BEGIN IMMEDIATE")
+                    self.assertEqual(archive.compact_contacts(store.db,v2.TABLE),0)
+            finally: store.close()
+        result=self.frame(self.dst,self.bk,self.target,{"kind":"contact_result","attempt":attempt["attempt"]},1004)
+        self.frame(self.src,self.ak,self.source,{"kind":"contact_ack","attempt":attempt["attempt"],"result":result["result"]},1005)
+        for root,count in ((self.src,2),(self.dst,1)):
+            store=WorldStore(root)
+            try:
+                before=v2.events(store.db)
+                with patch.object(archive,"CONTACT_THRESHOLD",1),store.db:
+                    store.db.execute("BEGIN IMMEDIATE")
+                    self.assertEqual(archive.compact_contacts(store.db,v2.TABLE),count)
+                    self.assertEqual(v2.events(store.db),before)
+                    v2.guard(root,store.db)
+                self.assertTrue(archive.present(store.db,archive.CONTACT_TABLE))
+            finally: store.close()
+        self.assertEqual(self.frame(self.src,self.ak,self.source,request,1006),attempt)
+        self.assertEqual(self.frame(self.dst,self.bk,self.target,{"kind":"contact_result","attempt":attempt["attempt"]},1006),result)
+
     def test_expired_and_protected_targets_never_take_damage(self):
         offer=self.offer()
         attempted=self.frame(self.src,self.ak,self.source,{"kind":"contact_attempt","offer":offer},1002)

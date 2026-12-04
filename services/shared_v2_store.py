@@ -59,18 +59,20 @@ def events(db,*,verify_resources=True):
     resident_count=resource_count=contact_count=0
     from . import shared_contact as contact
     from . import shared_resource_journal as resource
-    records={};summary=[];resources={};resource_auth=None;cold_groups={};previous=None
+    records={};summary=[];resources={};resource_auth=None;cold_groups={};contacts={};cold_contacts={};previous=None
     for id,kind,uid,raw,digest,cold in rows:
         if previous==id: raise ValueError("v2 duplicate retained journal id")
         previous=id
-        if (cold==1 and kind not in resource.KINDS) or (cold==2 and kind not in archive.RESIDENT_KINDS): raise ValueError("v2 archive kind")
+        if (cold==1 and kind not in resource.KINDS) or (cold==2 and kind not in archive.RESIDENT_KINDS) or (cold==3 and kind not in contact.KINDS): raise ValueError("v2 archive kind")
         if kind not in ("export","import","refusal","refund",*resource.KINDS,*contact.KINDS) or not wire.hex64(id) or len(raw)>cap.LIMIT*2 or sha(raw)!=digest:
             raise ValueError("v2 journal integrity")
         if kind in contact.KINDS:
-            contact_count+=1
+            if not cold: contact_count+=1
             value=json.loads(raw)
-            if cold or contact_count>contact.MAX_EVENTS or uid!="contact:"+id or tx.canonical(value)!=raw or (value["id"],value["kind"],value["subject"])!=(id,kind,uid):
+            if cold not in (0,3) or contact_count>contact.MAX_EVENTS or tx.canonical(value)!=raw:
                 raise ValueError("contact journal integrity")
+            contact.project(contacts,value,id,kind,uid)
+            if cold: contact.project(cold_contacts,value,id,kind,uid)
             if verify_resources: contact.verify(value,resource.enrollment(db))
             summary.append([id,kind,uid,digest]);continue
         if kind in resource.KINDS:
@@ -102,6 +104,8 @@ def events(db,*,verify_resources=True):
         if row[1] not in (*resource.KINDS,*contact.KINDS):
             subjects.setdefault(row[2],[]).append(row)
     archive.verify_closed(cold_groups)
+    contact.verify_groups(contacts)
+    contact.verify_groups(cold_contacts,closed=True)
     if resources: resource.verify_groups(resources)
     for group in subjects.values():
         chain=sorted(group,key=lambda row:row[4] if len(row)==5 else 0)
