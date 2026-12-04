@@ -133,3 +133,70 @@ class SharedBirthOutcomeTests(unittest.TestCase):
                 release.settle_and_release(*args,terminal,role="mother",confirm=confirm)
             with self.assertRaises(ValueError):
                 release.settle_and_release(*args,terminal,role="father",confirm=confirm,ack=ack)
+
+
+    def test_birth_terminal_tls_and_owner_ticks(self):
+        import ipaddress
+        import threading
+        from unittest.mock import patch
+        from services import shared_birth_terminal_link as link, shared_tls as tls
+        from services import shared_birth_release as release
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            mk,m,mp=keys.device(root/"m");fk,f,fp=keys.device(root/"f")
+            pins={m:mp,f:fp}
+            plan={"request":"a"*64,"childUUID":"b"*36,"childOwner":m,
+                  "mother":{"uuid":"c"*36,"owner":m},"father":{"uuid":"d"*36,"owner":f},
+                  "species":"humpback_whale"}
+            binding={k:plan[k] for k in ("request","childUUID","childOwner")}
+            binding["planDigest"]=cap.hash_value(plan)
+            receipt=cap.signed(progress.DOMAIN,{"version":1,
+                **{k:binding[k] for k in ("request","childUUID","planDigest")},
+                "sequence":2,"previousDigest":"e"*64,"snapshotDigest":"f"*64,
+                "ticks":90,"state":"lost","remaining":None},mk)
+            terminal=cap.signed(outcome.DOMAIN,{"version":1,**binding,"progress":receipt,"child":None},mk)
+            ack=cap.signed(outcome.ACK,outcome.statement(plan,terminal),fk)
+            states={m:{"outcome":None,"ack":None,"released":False},f:{"outcome":None,"ack":None,"released":False}}
+            def read_local(endpoint):
+                return plan,"mother" if endpoint.owner==m else "father",states[endpoint.owner].copy()
+            def advance(*args,**kwargs):
+                states[m]["outcome"]=terminal
+                return {"state":"lost","outcome":terminal}
+            def settle(master,request,key,pins,proof,*,role,confirm,ack=None):
+                self.assertEqual(request,plan["request"]);self.assertEqual(proof,terminal)
+                owner=m if role=="mother" else f
+                if role=="mother": self.assertEqual(ack,outcome_ack)
+                else: self.assertIsNone(ack)
+                states[owner]={"outcome":terminal,"ack":outcome_ack,"released":True}
+            outcome_ack=ack
+            net=ipaddress.IPv4Network("192.168.1.0/24")
+            certs=[tls.certificate(root/x)[3].read_text() for x in ("m","f")]
+            confirm=outcome.offline.CONFIRM
+            with patch.object(link.Worlds,"context",return_value={"worldId":"legacy","worldEpoch":1}), \
+                 patch.object(link.Worlds,"transitioning",return_value=False), \
+                 patch.object(link.Endpoint,"read_local",read_local), \
+                 patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"), \
+                 patch.object(outcome,"advance_and_export",side_effect=advance) as advancing, \
+                 patch.object(release,"settle_and_release",side_effect=settle) as settling:
+                mother=link.Endpoint(root/"m",root/"m",tls.Trust([certs[1]]),net,plan["request"],confirm=confirm)
+                father=link.Endpoint(root/"f",root/"f",tls.Trust([certs[0]]),net,plan["request"],confirm=confirm)
+                ml=link.Listener(mother,"127.0.0.1",0);fl=link.Listener(father,"127.0.0.1",0)
+                workers=[threading.Thread(target=x.serve,daemon=True) for x in (ml,fl)]
+                for w in workers: w.start()
+                try:
+                    self.assertFalse(father.tick("127.0.0.1",ml.port,root,"godot")["released"])
+                    advancing.assert_not_called();settling.assert_not_called()
+                    self.assertFalse(mother.tick("127.0.0.1",fl.port,root,"godot")["released"])
+                    self.assertTrue(father.tick("127.0.0.1",ml.port,root,"godot")["released"])
+                    self.assertTrue(mother.tick("127.0.0.1",fl.port,root,"godot")["released"])
+                    self.assertTrue(mother.pull("127.0.0.1",fl.port)["released"])
+                    self.assertTrue(father.pull("127.0.0.1",ml.port)["released"])
+                    mother.tick("127.0.0.1",fl.port,root,"godot")
+                    father.tick("127.0.0.1",ml.port,root,"godot")
+                    self.assertEqual(advancing.call_count,1)
+                    self.assertEqual(settling.call_count,2)
+                    father.policy_guard=lambda:False
+                    with self.assertRaises(ValueError): father.tick("127.0.0.1",ml.port,root,"godot")
+                finally:
+                    ml.close();fl.close()
+                    for w in workers: w.join(7)
