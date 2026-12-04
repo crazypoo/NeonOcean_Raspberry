@@ -578,11 +578,25 @@ class SharedEngineRestoreTests(unittest.TestCase):
                 fed=read(1);after=fed["data"]
                 self.assertEqual(fed["snapshotId"],receipt["head"])
                 self.assertAlmostEqual(credited["balance"]["stocks"]["krill"]-after["balance"]["stocks"]["krill"],receipt["taken"],places=6)
-                self.assertEqual(credited["balance"]["materialLedger"]["externalInput"],after["balance"]["materialLedger"]["externalInput"])
+                # Godot JSON round-trips IEEE-754 values at its own decimal
+                # precision. Permit only serialization-level drift here,
+                # not an extra external mass contribution.
+                before_material=credited["balance"]["materialLedger"]
+                after_material=after["balance"]["materialLedger"]
+                for key in ("externalInput","externalOutput"):
+                    self.assertAlmostEqual(before_material[key],after_material[key],delta=1e-12)
                 self.assertAlmostEqual(credited["balance"]["sixPoolGate"]["current"],after["balance"]["sixPoolGate"]["current"],places=6)
+                self.assertAlmostEqual(after["balance"]["resourceLedger"]["stockRemoved"]-credited["balance"]["resourceLedger"]["stockRemoved"],receipt["taken"],places=6)
+                self.assertAlmostEqual(after["balance"]["consumed"]-credited["balance"]["consumed"],receipt["taken"],places=6)
                 before_whale=next(c for c in credited["world"]["creatures"] if c["uuid"]==subject)
                 after_whale=next(c for c in after["world"]["creatures"] if c["uuid"]==subject)
-                self.assertGreater(after_whale["digest_mass"],before_whale["digest_mass"])
+                retained=after_whale["digest_mass"]-before_whale["digest_mass"]
+                waste=after_whale["gut_waste"]-before_whale["gut_waste"]
+                self.assertGreater(retained,0)
+                self.assertGreaterEqual(waste,0)
+                self.assertAlmostEqual(retained+waste,receipt["taken"],places=6)
+                self.assertAlmostEqual(after_material["digestIn"]-before_material["digestIn"],retained,places=6)
+                self.assertAlmostEqual(after_material["gutIn"]-before_material["gutIn"],waste,places=6)
                 require_inventory(after)
             godot("resume")
             for i,w in enumerate(worlds):
