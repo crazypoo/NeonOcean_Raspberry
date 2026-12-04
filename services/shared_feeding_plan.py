@@ -114,8 +114,20 @@ def supply_request(source,target,subject,request_id):
     body=stock.number(c["structural_mass"])
     if body<=0: raise ValueError("shared feeding structural mass")
     demand=max(0.,2.5-stock.number(c.get("digest",0.0),100))*max(.5,math.sqrt(body))/8.
+    # A donation is optional, so reduce a new request to the receiver's
+    # remaining native import window rather than rejecting usable capacity.
+    # Never change an already signed request or relax the current-head gate.
+    window=int(stock.number(target["ecology"]["clock"])/3600)
+    balance=target["balance"]
+    prior=balance["importWindow"]
+    if (type(prior) not in (int,float) or not math.isfinite(prior)
+            or not 0<=prior<=window or prior!=int(prior)):
+        raise ValueError("shared stock import window")
+    used=stock.number(balance["importUsed"],stock.IMPORT_LIMIT)
+    stock.number(balance["stockImported"])
+    remaining=stock.IMPORT_LIMIT-(used if prior==window else 0.)
     amount=min(4.,demand,stock.number(source["balance"]["stocks"]["krill"],stock.LIMIT),
-               stock.LIMIT-stock.number(target["balance"]["stocks"]["krill"],stock.LIMIT))
+               stock.LIMIT-stock.number(balance["stocks"]["krill"],stock.LIMIT),remaining)
     row=stock.request({"id":request_id,"stock":"krill","amount":amount})
     result=stock.batch(source,target,[row])
     if not result["receipts"][0]["accepted"]:
