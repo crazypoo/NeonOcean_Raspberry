@@ -65,13 +65,15 @@ def group_configurations(path,frame_path,fc,pins):
     """
     from services import shared_contract as wire, shared_identity as keys
     raw=frame.read_private(path,32768)
-    if (not isinstance(raw,dict) or set(raw) not in ({"version","lanes"},{"version","lanes","dynamicPeerAddresses"},{"version","lanes","dynamicPeerAddresses","topologyRoster"}) or type(raw["version"]) is not int
+    if (not isinstance(raw,dict) or set(raw) not in ({"version","lanes"},{"version","lanes","dynamicPeerAddresses"},{"version","lanes","dynamicPeerAddresses","topologyRoster"},{"version","lanes","dynamicPeerAddresses","topologyRoster","topologyMesh"}) or type(raw["version"]) is not int
             or raw["version"] not in (2,3) or not isinstance(raw["lanes"],list)
             or not 1<=len(raw["lanes"])<=wire.MAX_PEERS*(4 if raw["version"]==3 else 2)
             or type(raw.get("dynamicPeerAddresses",False)) is not bool):
         raise ValueError("shared group configuration")
     if "topologyRoster" in raw and (raw["version"]!=3 or raw.get("dynamicPeerAddresses") is not True or not wire.hex64(raw["topologyRoster"])):
         raise ValueError("shared group roster evidence")
+    if "topologyMesh" in raw and raw["topologyMesh"]!=wire.mesh_digest(raw["topologyRoster"]):
+        raise ValueError("shared group mesh generation")
     trust=tls.Trust(frame.certificates(fc))
     owner=wire.identity(keys.device(fc["identityRoot"])[2])
     if owner in trust.pins or set(pins)!={owner,*trust.pins}:
