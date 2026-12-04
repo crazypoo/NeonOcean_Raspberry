@@ -84,7 +84,8 @@ class Auto:
                     mesh=delivery["topologyMesh"]
             except (OSError,ValueError,KeyError,TypeError,AttributeError): pass
         self.server=peer.Server(self.root,trust,address,net,committed["descriptor"],policy["port"],ordered=True,projection_enabled=True,
-                                policy_guard=lambda:self.policy_matches(policy),roster_enabled=True,receipt_scope=receipt_scope,tile_revision=self.tile_revision,mesh_digest=mesh,membership_scope=(self.master,self.policy))
+                                policy_guard=lambda:self.policy_matches(policy),roster_enabled=True,receipt_scope=receipt_scope,tile_revision=self.tile_revision,mesh_digest=mesh,membership_scope=(self.master,self.policy),
+                                membership_epoch=os.getenv("NEONOCEAN_SHARED_MEMBERSHIP_EPOCH"))
         self.server.update_projection(committed["snapshotId"],committed["projectionRows"])
         server=self.server
         self.listener=threading.Thread(target=server.serve,kwargs={"advertise":True},daemon=True)

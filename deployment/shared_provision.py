@@ -126,14 +126,51 @@ def plan(manifest,policy,network,owner,trust,root):
     return result
 
 
-def generation_binding(root,manifest,scope,owner,policy,identity_root):
+def generation_binding(root,manifest,scope,owner,policy,identity_root,*,membership_epoch=None):
     """Immutable generation identity; never use it as an escrow namespace."""
     body={"version":2,"manifest":manifest,"scope":scope,"owner":owner,
           "policyDigest":hashlib.sha256(tx.canonical(policy)).hexdigest(),
           "identityRoot":str(identity_root)}
     if manifest["version"]==4:
         body["meshProtocol"]=wire.mesh_digest(wire.roster_digest(manifest["members"]),manifest["basePort"])
+    if membership_epoch is not None:
+        if manifest["version"]!=4 or not wire.hex64(membership_epoch): raise ValueError("shared provision membership epoch")
+        body["membershipEpoch"]=membership_epoch
     return body,hashlib.sha256(tx.canonical(body)).hexdigest()
+
+
+class MembershipPending(ValueError):
+    """Approved policy is awaiting a matching durable membership epoch."""
+
+
+def membership_epoch(env,base,policy):
+    """Supervisor readiness probe; never initializes membership."""
+    from services import shared_membership
+    if not policy["enabled"]: return None
+    identity_root=Path(env.get("NEONOCEAN_SHARED_ROOT",str(Path(base)/"shared-identity"))).resolve()
+    try:
+        key,owner,_=keys.device(identity_root)
+        trust=tls.Trust(policy["certificates"])
+        return shared_membership.require(key.parent,owner,{owner,*trust.pins})["epoch"]
+    except (OSError,ValueError,TypeError,KeyError,AttributeError):
+        return None
+
+
+def publish_generation(root,scope,owner,generation,policy,policy_path,master,key,approved,epoch,worlds,world_scope):
+    """Lock order matches frame commits and membership reconciliation."""
+    from services import shared_membership, shared_term_journal
+    with control.transaction_admission(master,policy_path) as admitted:
+        if not admitted: raise MembershipPending("shared provision owner admission")
+        with shared_term_journal.admission(key.parent) as held:
+            if not held: raise MembershipPending("shared provision term admission")
+            if (worlds.transitioning() or worlds.context()!=world_scope
+                    or shared_auto.read_policy(Path(policy_path))[0]!=policy):
+                raise MembershipPending("shared provision activation changed")
+            try: current=shared_membership.require(key.parent,owner,approved)["epoch"]
+            except (OSError,ValueError): raise MembershipPending("shared provision membership changed")
+            if current!=epoch: raise MembershipPending("shared provision membership changed")
+            atomic_private(root/"active-generation.json",tx.canonical({"version":1,"generation":generation,
+                                "scope":scope,"owner":owner}))
 
 
 def prior_frame(root,scope,owner):
@@ -311,6 +348,11 @@ def configure(env,base,world,authority):
     key,owner,pub=keys.device(identity_root)
     trust=tls.Trust(policy["certificates"])
     if manifest is None: manifest=automatic_manifest(owner,trust)
+    epoch=None
+    if not explicit:
+        from services import shared_membership
+        try: epoch=shared_membership.active_epoch(key.parent,owner,{owner,*trust.pins})
+        except (OSError,ValueError) as exc: raise MembershipPending("shared provision membership pending") from exc
     worlds=Worlds(env["NEONOCEAN_WORLD_MASTER"]);scope=worlds.context()
     if worlds.transitioning() or worlds.world_root(scope["worldId"]).resolve()!=Path(world).resolve():
         raise ValueError("shared provision active world")
@@ -334,7 +376,7 @@ def configure(env,base,world,authority):
         else: immutable(marker,base_binding)
         old_fc=prior_frame(root,enrolled["scope"],owner)
         require_retiring_lanes_settled(root,world,scope,key,old_fc,{peer for peer,_,_ in lanes})
-        binding,generation=generation_binding(root,manifest,enrolled["scope"],owner,policy,identity_root)
+        binding,generation=generation_binding(root,manifest,enrolled["scope"],owner,policy,identity_root,membership_epoch=epoch)
         generations=keys.private_dir(root/"generations")
         config_root=keys.private_dir(generations/generation)
         immutable(config_root/"binding.json",binding)
@@ -374,8 +416,9 @@ def configure(env,base,world,authority):
     if not explicit:
         # Publish only after full configuration and policy/scope validation.
         # Previous generation remains immutable for auditing/recovery.
-        atomic_private(root/"active-generation.json",tx.canonical({"version":1,"generation":generation,
-                            "scope":enrolled["scope"],"owner":owner}))
+        publish_generation(root,enrolled["scope"],owner,generation,policy,env["NEONOCEAN_SHARED_POLICY"],
+                           env["NEONOCEAN_WORLD_MASTER"],key,{owner,*trust.pins},epoch,worlds,scope)
+        env["NEONOCEAN_SHARED_MEMBERSHIP_EPOCH"]=epoch
     env.update(NEONOCEAN_SHARED_V2_FRAME_CONFIG=str(fp),NEONOCEAN_SHARED_V2_DELIVERY_CONFIG=str(dp),
                NEONOCEAN_SHARED_RESOURCE_FRAME="1")
     return True

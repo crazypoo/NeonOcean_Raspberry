@@ -119,14 +119,17 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
         else: env.pop("NEONOCEAN_SHARED_INDEPENDENT_RELEASE",None)
         from services.shared_control import configure_runtime, managed_runtime_allowed
         retirement_pending=False
+        membership_pending=False
+        env.pop("NEONOCEAN_SHARED_MEMBERSHIP_EPOCH",None)
         if env.get("NEONOCEAN_SHARED_TOPOLOGY") or (env.get("NEONOCEAN_SHARED_AUTO_TOPOLOGY","1")=="1"
                 and env.get("NEONOCEAN_SHARED_POLICY") and released and released.get("kind")=="resident_escrow_v2"
                 and not any(env.get(k) for k in ("NEONOCEAN_SHARED_V2_FRAME_CONFIG","NEONOCEAN_SHARED_V2_DELIVERY_CONFIG"))):
             try:
-                from deployment.shared_provision import configure as provision_shared, RetirementPending
+                from deployment.shared_provision import configure as provision_shared, RetirementPending, MembershipPending
                 provision_shared(env,base,world,released)
             except (OSError,ValueError,sqlite3.Error,KeyError,TypeError,AttributeError) as exc:
                 retirement_pending=isinstance(exc,RetirementPending) and not env.get("NEONOCEAN_SHARED_TOPOLOGY")
+                membership_pending=isinstance(exc,MembershipPending) and not env.get("NEONOCEAN_SHARED_TOPOLOGY")
                 # A provisioning failure must not prevent independent life.
                 # Do not inherit partial mutation flags from a failed plan.
                 print("NeonOcean shared provisioning rejected: "+type(exc).__name__,flush=True)
@@ -134,7 +137,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                 env["NEONOCEAN_SHARED_RESOURCE_FRAME"]="0"
                 env.pop("NEONOCEAN_SHARED_V2_FRAME_CONFIG",None)
                 env.pop("NEONOCEAN_SHARED_V2_DELIVERY_CONFIG",None)
-                if retirement_pending:
+                if retirement_pending or membership_pending:
                     try:
                         from deployment.shared_provision import recovery_only
                         recovery_only(env,base,world)
@@ -178,6 +181,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
     # Capture policy once at launch, even if provisioning was blocked by a
     # pending retired debit. New changes may safely retry on a fresh session.
     topology_policy=None
+    topology_epoch=env.get("NEONOCEAN_SHARED_MEMBERSHIP_EPOCH")
     if (not env.get("NEONOCEAN_SHARED_TOPOLOGY") and env.get("NEONOCEAN_SHARED_AUTO_TOPOLOGY","1")=="1"
             and env.get("NEONOCEAN_SHARED_POLICY") and released and released.get("kind")=="resident_escrow_v2"):
         try:
@@ -382,12 +386,16 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                     try:
                         from services.shared_control import managed_runtime_allowed
                         current_policy=read_policy(Path(env["NEONOCEAN_SHARED_POLICY"]))[0]
+                        from deployment.shared_provision import membership_epoch
+                        current_epoch=membership_epoch(env,base,current_policy)
+                        epoch_ready=(current_epoch is not None and current_epoch!=topology_epoch
+                                     and (membership_pending or topology_epoch is not None))
                         retry_ready=False
                         if retirement_pending and current_policy==topology_policy and time.monotonic()>=retirement_poll:
                             retirement_poll=time.monotonic()+30
                             from deployment.shared_provision import retirement_ready
                             retry_ready=retirement_ready(env,base,world)
-                        if ((current_policy!=topology_policy or retry_ready) and managed_runtime_allowed(env)
+                        if ((current_policy!=topology_policy or retry_ready or epoch_ready) and managed_runtime_allowed(env)
                                 and worlds is not None and not worlds.transitioning()
                                 and health.exists() and time.time()-health.stat().st_mtime<5):
                             sample=json.loads(health.read_text())

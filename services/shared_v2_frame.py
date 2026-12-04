@@ -327,6 +327,11 @@ def dynamic_peer_admission(runtime,offered,scope,revision,kind,env=os.environ,*,
                 from . import shared_term_journal as journal
                 from . import shared_membership
                 membership=shared_membership.require(identity_root,source,{source,*current.pins})
+                configured_epoch=env.get("NEONOCEAN_SHARED_MEMBERSHIP_EPOCH")
+                if configured_epoch is not None and configured_epoch!=membership["epoch"]: return False,None
+                # Managed generated lanes must carry the supervisor epoch.
+                if ".shared-provision-v1" in Path(path).parts and "generations" in Path(path).parts:
+                    if configured_epoch!=membership["epoch"]: return False,None
                 retained=journal.read(identity_root,source,{source,*current.pins})
                 if retained is None or retained.get("membershipEpoch")!=membership["epoch"]: return False,None
                 if not journal.active_hold(identity_root,source,retained): return False,None

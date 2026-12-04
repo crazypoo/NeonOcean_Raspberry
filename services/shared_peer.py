@@ -79,10 +79,12 @@ def exchange_mesh(sock,digest,limit,initiator):
 
 
 class Server:
-    def __init__(self,root,trust,address,network,descriptor,port=0,ordered=False,projection_enabled=False,policy_guard=None,roster_enabled=False,receipt_scope=None,tile_revision=None,mesh_digest=None,membership_scope=None):
+    def __init__(self,root,trust,address,network,descriptor,port=0,ordered=False,projection_enabled=False,policy_guard=None,roster_enabled=False,receipt_scope=None,tile_revision=None,mesh_digest=None,membership_scope=None,membership_epoch=None):
         self.policy_guard=policy_guard
         self.receipt_scope=receipt_scope
         self.membership_scope=membership_scope
+        if membership_epoch is not None and not w.hex64(membership_epoch): raise ValueError("shared configured membership epoch")
+        self.membership_epoch=membership_epoch
         if tile_revision is not None and (not roster_enabled or not w.hex64(tile_revision)): raise ValueError("display tile revision")
         self.tile_revision=tile_revision
         if mesh_digest is not None and (not roster_enabled or not w.hex64(mesh_digest)): raise ValueError("shared mesh generation")
@@ -147,6 +149,7 @@ class Server:
         from . import shared_membership
         try:
             epoch=shared_membership.active_epoch(root,self.identity[1],approved)
+            if self.membership_epoch is not None and epoch!=self.membership_epoch: return result
             result["membershipEpoch"]=epoch
             retained=journal.read(root,self.identity[1],approved)
         except (OSError,ValueError,TypeError,KeyError,AttributeError): return result

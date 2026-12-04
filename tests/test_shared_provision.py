@@ -255,3 +255,35 @@ class SharedProvisionTests(unittest.TestCase):
             self.assertEqual(len(new_lanes),4)
             _,third=provision.generation_binding(root,new,"d"*64,owner,{**policy,"address":"192.168.1.20"},root/"identity")
             self.assertNotEqual(second,third)
+            one_epoch,fourth=provision.generation_binding(root,new,"d"*64,owner,policy,root/"identity",membership_epoch="a"*64)
+            _,fifth=provision.generation_binding(root,new,"d"*64,owner,policy,root/"identity",membership_epoch="b"*64)
+            self.assertEqual(one_epoch["membershipEpoch"],"a"*64)
+            self.assertNotEqual(second,fourth);self.assertNotEqual(fourth,fifth)
+            self.assertEqual((one_epoch,fourth),provision.generation_binding(root,new,"d"*64,owner,policy,root/"identity",membership_epoch="a"*64))
+            with self.assertRaises(ValueError): provision.generation_binding(root,new,"d"*64,owner,policy,root/"identity",membership_epoch="bad")
+
+
+    def test_membership_generation_publish_requires_exact_epoch(self):
+        from unittest.mock import patch, MagicMock
+        from services import shared_membership as membership, shared_identity as keys
+        from contextlib import nullcontext
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);key,owner,_=keys.device(root/"identity")
+            peer="a"*64 if owner!="a"*64 else "b"*64
+            approved={owner,peer}
+            epoch=membership.active_epoch(key.parent,owner,approved)
+            policy={"enabled":True};worlds=MagicMock()
+            worlds.transitioning.return_value=False
+            worlds.context.return_value={"worldId":"legacy","worldEpoch":3}
+            scope=worlds.context()
+            def publish(value):
+                return provision.publish_generation(root,"d"*64,owner,"e"*64,policy,root/"policy",
+                    root,key,approved,value,worlds,scope)
+            with patch.object(provision.control,"transaction_admission",side_effect=lambda *args:nullcontext(True)), \
+                 patch.object(provision.shared_auto,"read_policy",return_value=(policy,None,None)):
+                with self.assertRaises(provision.MembershipPending): publish("f"*64)
+                self.assertFalse((root/"active-generation.json").exists())
+                publish(epoch)
+                before=(root/"active-generation.json").read_bytes()
+                with self.assertRaises(provision.MembershipPending): publish("f"*64)
+                self.assertEqual((root/"active-generation.json").read_bytes(),before)
