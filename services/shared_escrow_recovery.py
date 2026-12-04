@@ -17,13 +17,15 @@ LIMIT=cap.LIMIT+8192
 REQUEST="shared_pending_escrow_v2"
 
 
-def pending(master,key,pins,remote,kind,*,scope=None):
+def pending(master,key,pins,remote,kind,*,scope=None,target_scope=None):
     """Read one unresolved donor transaction from the active, anchored DB.
 
     Historical settled rows are not candidates. A missing or incompatible
     pin is an error, never evidence that a transaction was refunded.
     """
     if kind not in ("resident","resource"): raise ValueError("escrow recovery kind")
+    if target_scope is not None and not wire.hex64(target_scope):
+        raise ValueError("escrow recovery target scope")
     worlds=Worlds(master);opening=worlds.context()
     if worlds.transitioning() or (scope is not None and opening!=scope):
         raise ValueError("escrow recovery activation")
@@ -41,6 +43,7 @@ def pending(master,key,pins,remote,kind,*,scope=None):
                 capsule=event["capsule"];offer=capsule["body"]["offer"]["body"]
                 if (offer["source"],offer["target"])!=(owner,remote): continue
                 body,o=cap.read_capsule(capsule,pins)
+                if target_scope is not None and o["targetScope"]!=target_scope: continue
                 if body["sourceScope"]!=auth["scope"]: raise ValueError("escrow recovery source scope")
                 if v2.existing(store.db,v2.refund_id(capsule),"refund") is not None: continue
                 from . import shared_settlement as settlement
@@ -63,6 +66,7 @@ def pending(master,key,pins,remote,kind,*,scope=None):
                 body,_,historical=journal.verify(event)
                 if historical!=pins or body["sourceScope"]!=auth["scope"] or event["id"]!=id:
                     raise ValueError("resource recovery source scope")
+                if target_scope is not None and body["targetScope"]!=target_scope: continue
                 if journal.existing(store.db,"resource_settle",body["id"]) is not None or journal.existing(store.db,"resource_refund",body["id"]) is not None: continue
                 result=event["debit"];break
             else: result=None
@@ -71,33 +75,40 @@ def pending(master,key,pins,remote,kind,*,scope=None):
     return result
 
 
-def read_payload(payload,kind,source,target,pins):
+def read_payload(payload,kind,source,target,pins,*,target_scope=None):
     if payload is None: return None
     if kind=="resident": body,offer=cap.read_capsule(payload,pins)
     elif kind=="resource": body,offer=resource.read_debit(payload,pins)
     else: raise ValueError("escrow recovery kind")
     if (offer["source"],offer["target"])!=(source,target):
         raise ValueError("escrow recovery payload role")
+    if target_scope is not None and offer["targetScope"]!=target_scope:
+        raise ValueError("escrow recovery payload target scope")
     return body["offer"]
 
 
 def reply(endpoint,sock,request,kind):
     """Used only after mutual TLS and exact peer authentication."""
-    if (not isinstance(request,dict) or set(request)!={"kind","lane","source","target","nonce"}
+    fields={"kind","lane","source","target","nonce"}
+    if (not isinstance(request,dict) or set(request) not in (fields,fields|{"targetScope"})
             or request["kind"]!=REQUEST or request["lane"]!=kind
             or (request["source"],request["target"])!=(endpoint.owner,endpoint.remote)
-            or not wire.hex64(request["nonce"])):
+            or not wire.hex64(request["nonce"])
+            or ("targetScope" in request and not wire.hex64(request["targetScope"]))):
         raise ValueError("escrow recovery query")
     endpoint.require_policy()
-    payload=pending(endpoint.master,endpoint.key,endpoint.pins,endpoint.remote,kind,scope=endpoint.scope)
-    proof=cap.signed("pending-escrow-recovery",{"version":2,"lane":kind,"source":endpoint.owner,
-        "target":endpoint.remote,"nonce":request["nonce"],"payloadDigest":cap.hash_value(payload)},endpoint.key)
+    payload=pending(endpoint.master,endpoint.key,endpoint.pins,endpoint.remote,kind,
+                    scope=endpoint.scope,target_scope=request.get("targetScope"))
+    body={"version":2,"lane":kind,"source":endpoint.owner,"target":endpoint.remote,
+          "nonce":request["nonce"],"payloadDigest":cap.hash_value(payload)}
+    if "targetScope" in request: body["targetScope"]=request["targetScope"]
+    proof=cap.signed("pending-escrow-recovery",body,endpoint.key)
     endpoint.require_policy()
     if Worlds(endpoint.master).context()!=endpoint.scope: raise ValueError("escrow recovery world changed")
     tls.send(sock,{"payload":payload,"proof":proof},LIMIT)
 
 
-def fetch(identity_root,trust,network,address,port,kind):
+def fetch(identity_root,trust,network,address,port,kind,*,target_scope=None):
     """Read a nonce-bound pending proof from a configured donor only."""
     from .shared_v2_link import ALPN as resident_alpn
     from .shared_resource_link import ALPN as resource_alpn
@@ -111,19 +122,24 @@ def fetch(identity_root,trust,network,address,port,kind):
     address=peer.private_endpoint(address,network)
     if type(port) is not int or not 1<=port<=65535: raise ValueError("escrow recovery port")
     nonce=secrets.token_hex(32)
+    request={"kind":REQUEST,"lane":kind,"source":remote,"target":owner,"nonce":nonce}
+    if target_scope is not None:
+        if not wire.hex64(target_scope): raise ValueError("escrow recovery target scope")
+        request["targetScope"]=target_scope
     with socket.create_connection((address,port),timeout=3) as raw:
         with ctx.wrap_socket(raw,server_hostname=None) as sock:
             identity,remote_pub=trust.identify(sock.getpeercert(binary_form=True))
             if identity!=remote or remote_pub!=pins[remote] or sock.selected_alpn_protocol()!=alpn:
                 raise ValueError("escrow recovery TLS identity")
-            tls.send(sock,{"kind":REQUEST,"lane":kind,"source":remote,"target":owner,"nonce":nonce},2048)
+            tls.send(sock,request,2048)
             answer=tls.receive(sock,LIMIT)
     if not isinstance(answer,dict) or set(answer)!={"payload","proof"}: raise ValueError("escrow recovery envelope")
     payload=answer["payload"]
     expected={"version":2,"lane":kind,"source":remote,"target":owner,"nonce":nonce,"payloadDigest":cap.hash_value(payload)}
+    if target_scope is not None: expected["targetScope"]=target_scope
     if cap.verify("pending-escrow-recovery",answer["proof"],remote,pins)!=expected:
         raise ValueError("escrow recovery proof binding")
-    return read_payload(payload,kind,remote,owner,pins)
+    return read_payload(payload,kind,remote,owner,pins,target_scope=target_scope)
 
 
 RESIDENT_QUERIES={"escrow_query_v2","escrow_refused_v2","escrow_refunded_v2","escrow_delivered_v2","escrow_cancelled_v2"}

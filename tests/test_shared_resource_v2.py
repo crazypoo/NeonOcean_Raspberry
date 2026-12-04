@@ -576,6 +576,11 @@ class SharedResourceV2Tests(unittest.TestCase):
             try:
                 cfg={"resourceAutoTargetPath":str(self.root/"lost-target.json"),"peerAddress":"127.0.0.1","peerPort":server.port}
                 self.assertEqual(recover_receiver_offer(cfg,net,receiver_fc,lambda:True,"resource"),offered)
+                self.assertEqual(recover_receiver_offer(cfg,net,receiver_fc,lambda:True,"resource",master=self.dst),offered)
+                self.assertIsNone(recovery.fetch(receiver_fc["identityRoot"],tls.Trust([receiver_fc["peerCertificate"]]),
+                    net,"127.0.0.1",server.port,"resource",target_scope="0"*64))
+                with self.assertRaisesRegex(ValueError,"target scope"):
+                    recovery.read_payload(debit["debit"],"resource",self.a,self.b,self.pins,target_scope="0"*64)
                 credit=self.apply(self.dst,self.bk,{"kind":"resource_credit","debit":debit["debit"]},1002)
                 self.apply(self.src,self.ak,{"kind":"resource_settle","debit":debit["debit"],"receipt":credit["receipt"]},1003)
                 self.assertIsNone(recover_receiver_offer(cfg,net,receiver_fc,lambda:True,"resource"))
@@ -687,3 +692,26 @@ class SharedResourceV2Tests(unittest.TestCase):
             require_inventory(new["data"])
         self.assertAlmostEqual(sum(s["data"]["balance"]["sixPoolGate"]["current"] for s in before),
                                sum(s["data"]["balance"]["sixPoolGate"]["current"] for s in after))
+
+
+    def test_pending_resource_recovery_distinguishes_two_target_worlds(self):
+        from services import shared_escrow_recovery as recovery
+        first=self.offered()
+        a=self.apply(self.src,self.ak,{"kind":"resource_debit","offer":first},1001)["debit"]
+        other=self.root/"other-target"
+        store=WorldStore(other)
+        try: store.save(self.read(self.dst)["data"],now=1000)
+        finally: store.close()
+        other_scope=v2.enroll(other,self.bk,confirmation=v2.CONFIRM)["scope"]
+        self.assertNotEqual(other_scope,self.scopes[self.dst])
+        second=resource.offer(self.read(other),REPO,self.bk,self.pins,source=self.a,
+            source_scope=self.scopes[self.src],target_scope=other_scope,activation=v2.target_activation(other),
+            id="e"*64,kind="stock",rows=[{"id":"f"*64,"stock":"krill","amount":2}],
+            source_index=0,now=1001)
+        b=self.apply(self.src,self.ak,{"kind":"resource_debit","offer":second},1001)["debit"]
+        self.assertEqual(recovery.pending(self.src,self.ak,self.pins,self.b,"resource",target_scope=self.scopes[self.dst]),a)
+        self.assertEqual(recovery.pending(self.src,self.ak,self.pins,self.b,"resource",target_scope=other_scope),b)
+        self.assertIsNone(recovery.pending(self.src,self.ak,self.pins,self.b,"resource",target_scope="0"*64))
+        self.assertEqual(self.read(self.src)["data"]["balance"]["stocks"]["krill"],83)
+        self.assertEqual(self.read(self.dst)["data"]["balance"]["stocks"]["krill"],20)
+        self.assertEqual(self.read(other)["data"]["balance"]["stocks"]["krill"],20)

@@ -1777,6 +1777,11 @@ class SharedV2StoreTests(unittest.TestCase):
                 receiver_cfg={"selectedBundlePath":str(self.root/"lost-bundle.json"),"fetchSourceSnapshot":True,
                               "peerAddress":"127.0.0.1","peerPort":server.port}
                 self.assertEqual(recover_receiver_offer(receiver_cfg,net,receiver_fc,lambda:True,"resident"),offered)
+                self.assertEqual(recover_receiver_offer(receiver_cfg,net,receiver_fc,lambda:True,"resident",master=self.dst),offered)
+                self.assertIsNone(recovery.fetch(receiver_fc["identityRoot"],tls.Trust([receiver_fc["peerCertificate"]]),
+                    net,"127.0.0.1",server.port,"resident",target_scope="0"*64))
+                with self.assertRaisesRegex(ValueError,"target scope"):
+                    recovery.read_payload(capsule,"resident",self.a,self.b,self.pins,target_scope="0"*64)
                 self.assertFalse(Path(receiver_cfg["selectedBundlePath"]).exists())
                 receipt=self.arrival(capsule)
                 settlement.put_once(v2.directory(self.src),"v2-delivery-"+self.id+".json",receipt)

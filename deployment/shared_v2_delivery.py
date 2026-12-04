@@ -240,7 +240,7 @@ def recover_donor_offer(master,cfg,fc,policy_guard,kind):
     return settlement.private_read(path)
 
 
-def recover_receiver_offer(cfg,net,fc,policy_guard,kind):
+def recover_receiver_offer(cfg,net,fc,policy_guard,kind,*,master=None):
     """A missing receiver cache is not proof that the donor never debited."""
     from services import shared_escrow_recovery as recovery
     if not policy_guard(): raise ValueError("escrow recovery policy")
@@ -248,8 +248,24 @@ def recover_receiver_offer(cfg,net,fc,policy_guard,kind):
     if name not in cfg or (kind=="resident" and not cfg.get("fetchSourceSnapshot")): return None
     path=Path(cfg[name])
     if path.exists() or path.is_symlink(): return None
-    offered=recovery.fetch(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"],kind)
-    if not policy_guard(): raise ValueError("escrow recovery policy changed")
+    trust=tls.Trust([fc["peerCertificate"]])
+    target_scope=None
+    opening=None
+    if master is not None:
+        from services import shared_identity as keys, shared_v2_store as v2
+        from services.world_store import WorldStore
+        worlds=Worlds(master);opening=worlds.context()
+        if worlds.transitioning(): raise ValueError("escrow recovery transitioning")
+        key,_,_=keys.device(fc["identityRoot"])
+        store=WorldStore(worlds.world_root(opening["worldId"]),readonly=True)
+        try:
+            store.db.execute("BEGIN")
+            target_scope=v2.owner_scope(store,opening,key)["scope"]
+        finally: store.close()
+    offered=recovery.fetch(fc["identityRoot"],trust,net,cfg["peerAddress"],cfg["peerPort"],kind,
+                           target_scope=target_scope)
+    if not policy_guard() or (opening is not None and (worlds.context()!=opening or worlds.transitioning())):
+        raise ValueError("escrow recovery policy or world changed")
     return offered
 
 
@@ -435,7 +451,7 @@ def resolve_auto_target(master,cfg,net,fc,key,pins,repo,policy_guard):
     if not policy_guard(): raise ValueError("resource auto target paused")
     try: return frame.read_private(path,shared_resource_link.LIMIT)
     except FileNotFoundError: pass
-    recovered=recover_receiver_offer(cfg,net,fc,policy_guard,"resource")
+    recovered=recover_receiver_offer(cfg,net,fc,policy_guard,"resource",master=master)
     if recovered is not None: return cache_resource_offer(path,recovered)
     inventory=shared_resource_link.fetch_inventory(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"])
     offered=shared_resource_auto.select(master,key,pins,repo,inventory,source_index=cfg["resourceSourceIndex"],boundary=bool(cfg.get("resourceBoundary")))
@@ -586,7 +602,7 @@ def main():
         if path in reserved:
             raise ValueError("v2 selection cache overlaps configuration")
         source_fetch=(lambda:link.fetch_source_snapshot(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"],allow_forwards=bool(cfg.get("forwardOffers")))) if cfg.get("fetchSourceSnapshot") else None
-        recovered=recover_receiver_offer(cfg,net,fc,policy_guard,"resident")
+        recovered=recover_receiver_offer(cfg,net,fc,policy_guard,"resident",master=a.master)
         if recovered is not None:
             cfg={**cfg,"offer":recovered,"_recoveredCommittedOffer":True}
         else:

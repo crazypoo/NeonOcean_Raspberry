@@ -133,7 +133,7 @@ def prepare_resident(master,cfg,net,fc,key,pins,repo,guard):
     if "selectedBundlePath" in cfg:
         fetch=(lambda:link.fetch_source_snapshot(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),
             net,cfg["peerAddress"],cfg["peerPort"],allow_forwards=bool(cfg.get("forwardOffers")))) if cfg.get("fetchSourceSnapshot") else None
-        recovered=delivery.recover_receiver_offer(cfg,net,fc,guard,"resident")
+        recovered=delivery.recover_receiver_offer(cfg,net,fc,guard,"resident",master=master)
         if recovered is not None:
             offered=recovered;cfg={**cfg,"_recoveredCommittedOffer":True}
         else:
