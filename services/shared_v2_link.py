@@ -83,7 +83,9 @@ def source_snapshot_reply(endpoint,sock,request):
         body={"version":2,"source":endpoint.owner,"target":endpoint.remote,
             "nonce":nonce,"activation":activation,"sourceScope":enrollment["scope"],"head":snapshot["snapshotId"],
             "savedAt":snapshot["savedAt"],"digest":hash_snapshot(snapshot["data"])}
-        if forwards: body["forwardCandidates"]=v2.forward_candidates(store,enrollment,endpoint.remote)
+        if forwards:
+            body["forwardCandidates"]=v2.forward_candidates(store,enrollment,endpoint.remote)
+            body["retryCandidates"]=v2.retry_candidates(store,enrollment,endpoint.remote)
         proof=cap.signed("source_snapshot",body,endpoint.key)
     finally: store.close()
     endpoint.require_policy()
@@ -148,7 +150,9 @@ def fetch_source_snapshot(identity_root,trust,network,address,port,*,allow_forwa
     body=cap.verify("source_snapshot",reply["proof"],remote,pins)
     from .shared_contract import hex64
     fields={"version","source","target","nonce","activation","sourceScope","head","savedAt","digest"}
-    if allow_forwards: fields.add("forwardCandidates")
+    if allow_forwards:
+        fields.add("forwardCandidates")
+        if "retryCandidates" in body: fields.add("retryCandidates")
     if (set(body)!=fields
             or type(body["version"]) is not int or body["version"]!=2 or body["source"]!=remote or body["target"]!=owner
             or body["nonce"]!=nonce or not hex64(body["sourceScope"])
@@ -167,7 +171,13 @@ def fetch_source_snapshot(identity_root,trust,network,address,port,*,allow_forwa
             cap.generation({"id":"","source":remote,"target":owner,"forwardOf":ref})
             if ref["sourceScope"]!=body["sourceScope"]:
                 raise ValueError("v2 forward snapshot source scope")
-        snapshot={**snapshot,"forwardCandidates":refs}
+        retries=body.get("retryCandidates",{})
+        if not isinstance(retries,dict) or len(retries)>32 or not set(retries)<=live or set(retries)&set(refs):
+            raise ValueError("v2 retry candidate budget")
+        for uid,ref in retries.items():
+            cap.generation({"id":"","source":remote,"target":owner,"targetScope":ref["targetScope"],"retryOf":ref})
+            if ref["sourceScope"]!=body["sourceScope"]: raise ValueError("v2 retry snapshot source scope")
+        snapshot={**snapshot,"forwardCandidates":refs,"retryCandidates":retries}
     return snapshot
 
 class Endpoint:
