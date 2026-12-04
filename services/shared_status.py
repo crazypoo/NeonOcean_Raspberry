@@ -146,6 +146,18 @@ def active_group_addresses(root,scope,revision,network,owner,approved,now=None):
     return {p:private_endpoint(endpoints[p]["address"],network) for p in peers}
 
 
+def active_neighbor_addresses(root,scope,revision,network,owner,approved,now=None):
+    """Select at most two facing logical seams from an agreed live component.
+    All pair lanes may service historical receipts, but new movement must
+    follow this ordered adjacency.
+    """
+    addresses=active_group_addresses(root,scope,revision,network,owner,approved,now)
+    members=sorted({owner,*addresses})
+    index=members.index(owner)
+    adjacent={members[i] for i in (index-1,index+1) if 0<=i<len(members)}
+    return {p:addresses[p] for p in adjacent}
+
+
 def summary(status):
     if not isinstance(status,dict) or status.get("ecologyWrites") is not False: raise ValueError("shared status")
     count=status.get("members")
