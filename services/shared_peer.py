@@ -67,12 +67,25 @@ def exchange_tile_revision(sock,revision,limit,initiator):
     return remote["revision"]
 
 
+def exchange_mesh(sock,digest,limit,initiator):
+    if not w.hex64(digest): raise ValueError("shared local mesh generation")
+    message={"kind":"mesh_generation","digest":digest}
+    if initiator: tls.send(sock,message,limit)
+    remote=tls.receive(sock,limit)
+    if set(remote)!={"kind","digest"} or remote["kind"]!="mesh_generation" or not w.hex64(remote["digest"]):
+        raise ValueError("shared remote mesh generation")
+    if not initiator: tls.send(sock,message,limit)
+    return remote["digest"]
+
+
 class Server:
-    def __init__(self,root,trust,address,network,descriptor,port=0,ordered=False,projection_enabled=False,policy_guard=None,roster_enabled=False,receipt_scope=None,tile_revision=None):
+    def __init__(self,root,trust,address,network,descriptor,port=0,ordered=False,projection_enabled=False,policy_guard=None,roster_enabled=False,receipt_scope=None,tile_revision=None,mesh_digest=None):
         self.policy_guard=policy_guard
         self.receipt_scope=receipt_scope
         if tile_revision is not None and (not roster_enabled or not w.hex64(tile_revision)): raise ValueError("display tile revision")
         self.tile_revision=tile_revision
+        if mesh_digest is not None and (not roster_enabled or not w.hex64(mesh_digest)): raise ValueError("shared mesh generation")
+        self.mesh_digest=mesh_digest
         self.network=network;self.descriptor=session.descriptor(descriptor);self.ordered=ordered;self.projection_enabled=projection_enabled
         self.activation=secrets.token_hex(32);self.local_frame=None;self.local_deadline=0
         self.context,self.identity=tls.context(root,trust,True);self.trust=trust
@@ -150,18 +163,20 @@ class Server:
                 self.sessions.expire()
                 if self.stop.is_set() or identified in self.sessions.rows:
                     return
-            proof=tls.handshake(secured,self.identity,self.trust,self.gate,initiator=False,enabled=True,local_offer=w.offer(self.projection_enabled,delta=True,roster=self.roster is not None,tile=self.tile_revision is not None,view=self.roster is not None))
+            proof=tls.handshake(secured,self.identity,self.trust,self.gate,initiator=False,enabled=True,local_offer=w.offer(self.projection_enabled,delta=True,roster=self.roster is not None,tile=self.tile_revision is not None,view=self.roster is not None,mesh=self.mesh_digest is not None))
             peer=proof["peer"];limit=proof["agreed"]["maxFrameBytes"];lease=proof["agreed"]["leaseSeconds"]
             if self.ordered and peer>=self.identity[1]: raise ValueError("shared connection direction")
             remote=exchange(secured,self.descriptor,limit,False)
             roster=exchange_roster(secured,self.roster,limit,False) if w.ROSTER_CAP in proof["agreed"]["capabilities"] else None
             tile=exchange_tile_revision(secured,self.tile_revision,limit,False) if w.TILE_CAP in proof["agreed"]["capabilities"] else None
+            mesh=exchange_mesh(secured,self.mesh_digest,limit,False) if w.MESH_CAP in proof["agreed"]["capabilities"] else None
             with self.lock:
                 if self.stop.is_set(): return
                 self.require_policy()
                 token=self.sessions.admit(proof,self.descriptor,remote)
                 if roster is not None: self.sessions.rows[peer]["topologyRoster"]=roster
                 if tile is not None: self.sessions.rows[peer]["tileRevision"]=tile
+                if mesh is not None: self.sessions.rows[peer]["meshGeneration"]=mesh
                 if source is not None:
                     # Local socket address, not peer-advertised metadata.
                     self.sessions.rows[peer]["authenticatedAddress"]=private_endpoint(secured.getpeername()[0],self.network)
