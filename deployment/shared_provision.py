@@ -118,7 +118,7 @@ def plan(manifest,policy,network,owner,trust,root):
 
 def generation_binding(root,manifest,scope,owner,policy,identity_root):
     """Immutable generation identity; never use it as an escrow namespace."""
-    body={"version":1,"manifest":manifest,"scope":scope,"owner":owner,
+    body={"version":2,"manifest":manifest,"scope":scope,"owner":owner,
           "policyDigest":hashlib.sha256(tx.canonical(policy)).hexdigest(),
           "identityRoot":str(identity_root)}
     return body,hashlib.sha256(tx.canonical(body)).hexdigest()
@@ -278,7 +278,10 @@ def configure(env,base,world,authority):
         "worldRoot":str(Path(world).resolve()),"peerCertificates":certs}
     fp=config_root/"frame.json";dp=config_root/"delivery.json"
     immutable(fp,fc)
-    immutable(dp,{"version":3 if bidirectional else 2,"lanes":rows,"dynamicPeerAddresses":True})
+    delivery_config={"version":3 if bidirectional else 2,"lanes":rows,"dynamicPeerAddresses":True}
+    if not explicit:
+        delivery_config["topologyRoster"]=wire.roster_digest(manifest["members"])
+    immutable(dp,delivery_config)
     combined.group_configurations(dp,fp,frame.read_config(fp),pins)
     if worlds.transitioning() or worlds.context()!=scope or shared_auto.read_policy(Path(env["NEONOCEAN_SHARED_POLICY"]))[0]!=policy:
         raise ValueError("shared provision authority changed")
