@@ -167,11 +167,41 @@ def summary(status):
         except (ValueError,TypeError,KeyError,AttributeError): pass
     return result
 
+def rendered_tile(root,scope,status,now):
+    """Fresh frame-post-draw evidence, not merely calibration agreement."""
+    from .shared_projection import number
+    fd=os.open(private_root(root)/"health.json",os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(fd,"rb") as f:
+        st=os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_size>65536:
+            return False
+        raw=f.read(65537)
+    if len(raw)>65536: return False
+    health=strict_json(raw)
+    if not isinstance(health,dict) or health.get("worldScope")!=scope or health.get("frameWorldScope")!=scope or not number(health.get("timestamp"),now-6,now):
+        return False
+    display=health.get("displayV1")
+    if not isinstance(display,dict) or display.get("headless") is not False or display.get("renderSuspended") is not False:
+        return False
+    tile=display.get("sharedTile")
+    if not isinstance(tile,dict) or set(tile)!={"revision","managerEpoch","controlRevision","scope","presentedAt"}:
+        return False
+    return (tile["scope"]==scope and tile["revision"]==status["displayLayout"]["revision"]
+            and tile["managerEpoch"]==status.get("epoch") and tile["controlRevision"]==status.get("controlRevision")
+            and number(tile["presentedAt"],now-3,now))
+
+
 def query(root,scope,now=None,*,control_revision=None):
     try:
         status=load(root,scope,now)
         if control_revision is not None and (type(status.get("controlRevision")) is not int or status["controlRevision"]!=control_revision):
             raise ValueError("shared IPC control revision changed")
-        return summary(status)
+        result=summary(status)
+        if result.get("displayTileAgreement") is not None:
+            result["displayTilePresented"]=False
+            if result["displayTileAgreement"]:
+                try: result["displayTilePresented"]=rendered_tile(root,scope,status,time.time() if now is None else now)
+                except (OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError): pass
+        return result
     except (OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError):
         return {"available":False,"version":1,"ecologyWrites":False}
