@@ -502,9 +502,13 @@ static func validate_runtime_fields(w:Dictionary,l:Dictionary,e:Dictionary) -> b
 	for pair in l.pairs:
 		if not pair is Dictionary or not pair.get("a") is String or not pair.get("b") is String or pair.a==pair.b or not l.lineage.has(pair.a) or not l.lineage.has(pair.b) or not finite_range(pair.get("count"),1.0,Capacity.RELEASE_RESIDENTS) or pair.count!=int(pair.count):
 			return false
+		if pair.has("sharedBreedingOrigin") and not Life.Rendezvous.valid_origin(pair.sharedBreedingOrigin,pair.a,pair.b):
+			return false
 		reserved+=int(pair.count)
 	for brood in l.broods:
 		if not brood is Dictionary or not brood.get("parents") is Array or brood.parents.is_empty() or not brood.get("spec") is Dictionary or not decode(brood.get("pos")) is Vector2 or not finite_range(brood.get("count"),1.0,Capacity.RELEASE_RESIDENTS) or brood.count!=int(brood.count):
+			return false
+		if brood.has("sharedBreedingOrigin") and (brood.parents.size()!=2 or brood.has("sharedGestation") or not Life.Rendezvous.valid_origin(brood.sharedBreedingOrigin,brood.parents[0],brood.parents[1])):
 			return false
 		if brood.has("incubator"):
 			var builtin_handoff:bool=brood.spec.get("id")=="emperor_penguin" and brood.get("nursery")=="ice"
