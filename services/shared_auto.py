@@ -376,6 +376,10 @@ class Auto:
                     base["localDurableRound"]=local_round
             if self.server.roster is not None:
                 base["localRoster"]={"digest":self.server.roster,"approved":len(self.server.trust.pins)}
+            context=getattr(self.server,"contact_scope",None)
+            if context is not None:
+                view=context.group_views.summary(local_round,{self.server.identity[1],*endpoints})
+                if view is not None: base["ecologyGroupView"]=view
             if self.server.local_frame is not None and time.monotonic()<self.server.local_deadline:
                 base.update(projection.export(self.server.sessions,self.server.local_frame,self.server.descriptor,time.monotonic()))
             return base

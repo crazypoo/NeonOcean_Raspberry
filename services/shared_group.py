@@ -94,7 +94,7 @@ def acknowledge(data,b,d,r):
     after=deepcopy(data);after.pop("commitJournal",None)
     c=next(c for c in after["world"]["creatures"] if c["uuid"]==uid)
     c.pop("sharedGroupProposal",None)
-    if r["outcome"]=="hit":
+    if r["outcome"]=="hit" and r.get("at",d["at"])<candidate["expiresAt"]:
         install(c,b,d,True,r.get("at",d["at"]))
     after["world"].get("lifeSummaries",{}).pop(uid,None)
     return after
@@ -129,5 +129,6 @@ def validate_change(current,after,event):
                 raise ValueError("shared group neighbor requires signed acceptance")
             b=event["attempt"]["body"]["offer"]["body"]
             source=event["kind"]=="contact_ack"
-            if b.get("purpose")!="group" or row["uuid"]!=b["actor" if source else "victim"] or owner!=b["target" if source else "source"] or edge.get("request")!=b["id"]:
+            if (b.get("purpose")!="group" or row["uuid"]!=b["actor" if source else "victim"]
+                    or owner!=b["target" if source else "source"] or edge.get("request")!=b["id"]):
                 raise ValueError("shared group neighbor acceptance binding")

@@ -20,7 +20,8 @@ ALPN_V3="neonocean-contact-v3"
 ALPN_V4="neonocean-contact-v4"
 ALPN_CAPTURE="neonocean-contact-native-capture-v1"
 ALPN_GROUP="neonocean-contact-group-v1"
-PROTOCOLS=(ALPN_GROUP,ALPN_CAPTURE,ALPN_V4,ALPN_V3,ALPN_V2,ALPN)
+ALPN_GROUP_VIEW="neonocean-contact-group-view-v1"
+PROTOCOLS=(ALPN_GROUP_VIEW,ALPN_GROUP,ALPN_CAPTURE,ALPN_V4,ALPN_V3,ALPN_V2,ALPN)
 LIMIT=16384
 
 class Context:
@@ -30,6 +31,8 @@ class Context:
         self.epoch=epoch
         self.cold_cursors={};self.recovery_turns={}
         self.execution_cursors={};self.execution_turns={}
+        from .shared_group_view import Cache
+        self.group_views=Cache();self.group_turns={}
         self.env={"NEONOCEAN_SHARED_POLICY":str(self.policy),"NEONOCEAN_SHARED_V2_DELIVERY_CONFIG":str(self.delivery),
                   "NEONOCEAN_SHARED_MEMBERSHIP_EPOCH":epoch}
     def root(self,key,remote,guard):
@@ -48,6 +51,32 @@ class Context:
         allowed,fence=frame.dynamic_peer_admission(self.runtime,{"body":{"source":owner,"target":remote}},
             self.scope,rev,"resident",self.env,identity_root=Path(key).parent)
         return allowed and fence is not None
+    def group_round(self,key,owner,remote,guard):
+        from . import shared_term_journal as journal, shared_group_view as view
+        from .shared_auto import read_policy
+        if not self.authority(key,owner,remote,guard): return None,None
+        policy,_,_=read_policy(self.policy)
+        approved=tls.Trust(policy["certificates"])
+        pins={owner:keys.public_key(key),**{p:bytes.fromhex(v) for p,v in approved.pins.items()}}
+        record=journal.read(Path(key).parent,owner,pins)
+        if record is None or record.get("membershipEpoch")!=self.epoch or remote not in record["generations"] or not journal.active_hold(Path(key).parent,owner,record):
+            return None,None
+        return view.round_id(record),pins
+    def group_observation(self,key,owner,remote,nonce,guard):
+        from . import shared_group_view as view
+        rv,pins=self.group_round(key,owner,remote,guard)
+        if rv is None: return None,None,None
+        store=WorldStore(self.root(key,remote,guard),readonly=True)
+        try:
+            store.db.execute("BEGIN")
+            auth=v2.owner_scope(store,self.scope,key);snap=store.load()
+            stamp=time.time()
+            _,desc=contact.runtime.project(snap,self.repo,stamp)
+            proof=view.issue(store,snap,auth,key,pins,rv,remote,nonce,stamp)
+        finally: store.close()
+        fresh,_=self.group_round(key,owner,remote,guard)
+        if fresh!=rv: return None,None,None
+        return proof,rv,pins
     def queue(self,key,remote,request,guard):
         with control.transaction_admission(self.master,self.policy) as admitted:
             if not admitted or not guard(): return False
@@ -61,12 +90,19 @@ def reply(context,sock,local,remote,pins,guard):
         raise ValueError("contact request nonce")
     nonce=request["nonce"];kind=request.get("kind")
     root=context.root(key,remote,guard)
+    if kind=="group_view":
+        if sock.selected_alpn_protocol()!=ALPN_GROUP_VIEW or set(request)!={"kind","nonce"}:
+            raise ValueError("shared group view request")
+        proof,_,_=context.group_observation(key,owner,remote,nonce,guard)
+        context.root(key,remote,guard)
+        tls.send(sock,{"kind":"group_view_result","nonce":nonce,"view":proof},LIMIT)
+        return
     if kind=="contact_offer":
-        extended=sock.selected_alpn_protocol() in (ALPN_V2,ALPN_V3,ALPN_V4,ALPN_CAPTURE,ALPN_GROUP)
-        if request.get("purpose")=="group" and sock.selected_alpn_protocol()!=ALPN_GROUP: raise ValueError("shared group negotiation")
-        if request.get("purpose")=="capture" and sock.selected_alpn_protocol() not in (ALPN_CAPTURE,ALPN_GROUP): raise ValueError("native capture negotiation")
-        if request.get("purpose")=="territory" and sock.selected_alpn_protocol() not in (ALPN_V4,ALPN_CAPTURE,ALPN_GROUP): raise ValueError("contact territory negotiation")
-        if request.get("purpose")=="school" and sock.selected_alpn_protocol() not in (ALPN_V3,ALPN_V4,ALPN_CAPTURE,ALPN_GROUP): raise ValueError("contact school negotiation")
+        extended=sock.selected_alpn_protocol() in (ALPN_V2,ALPN_V3,ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW)
+        if request.get("purpose")=="group" and sock.selected_alpn_protocol() not in (ALPN_GROUP,ALPN_GROUP_VIEW): raise ValueError("shared group negotiation")
+        if request.get("purpose")=="capture" and sock.selected_alpn_protocol() not in (ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW): raise ValueError("native capture negotiation")
+        if request.get("purpose")=="territory" and sock.selected_alpn_protocol() not in (ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW): raise ValueError("contact territory negotiation")
+        if request.get("purpose")=="school" and sock.selected_alpn_protocol() not in (ALPN_V3,ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW): raise ValueError("contact school negotiation")
         expected={"kind","nonce","sourceScope","actor","purpose","position"}
         if extended: expected.add("actorSpecies")
         if set(request)!=expected or extended and not isinstance(request["actorSpecies"],str):
@@ -85,7 +121,7 @@ def reply(context,sock,local,remote,pins,guard):
         tls.send(sock,{"kind":"contact_offer_result","nonce":nonce,"offer":offered},LIMIT)
         return
     if kind=="native_capture_execution":
-        if sock.selected_alpn_protocol() not in (ALPN_CAPTURE,ALPN_GROUP) or set(request)!={"kind","nonce","attempt","admission"}:
+        if sock.selected_alpn_protocol() not in (ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW) or set(request)!={"kind","nonce","attempt","admission"}:
             raise ValueError("native execution request")
         attempt=request["attempt"];admission=request["admission"];_,b=contact.read_attempt(attempt,pins)
         if (b["source"],b["target"])!=(remote,owner): raise ValueError("native execution peer")
@@ -103,7 +139,7 @@ def reply(context,sock,local,remote,pins,guard):
     if kind not in ("contact_deliver","contact_receipt") or set(request)!={"kind","nonce","attempt"}:
         raise ValueError("contact delivery request")
     attempt=request["attempt"];d,b=contact.read_attempt(attempt,pins)
-    if b["version"]==6 and sock.selected_alpn_protocol()!=ALPN_GROUP or b["version"]==5 and sock.selected_alpn_protocol() not in (ALPN_CAPTURE,ALPN_GROUP) or b["version"]==4 and sock.selected_alpn_protocol() not in (ALPN_V4,ALPN_CAPTURE,ALPN_GROUP) or b["version"]==3 and sock.selected_alpn_protocol() not in (ALPN_V3,ALPN_V4,ALPN_CAPTURE,ALPN_GROUP) or b["version"]==2 and sock.selected_alpn_protocol()==ALPN: raise ValueError("contact version negotiation")
+    if b["version"]==6 and sock.selected_alpn_protocol() not in (ALPN_GROUP,ALPN_GROUP_VIEW) or b["version"]==5 and sock.selected_alpn_protocol() not in (ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW) or b["version"]==4 and sock.selected_alpn_protocol() not in (ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW) or b["version"]==3 and sock.selected_alpn_protocol() not in (ALPN_V3,ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW) or b["version"]==2 and sock.selected_alpn_protocol()==ALPN: raise ValueError("contact version negotiation")
     if (b["source"],b["target"])!=(remote,owner): raise ValueError("contact delivery peer")
     store=WorldStore(root,readonly=True)
     try:
@@ -135,13 +171,39 @@ def exchange(context,identity_root,trust,network,address,port,guard):
         with ctx.wrap_socket(raw,server_hostname=None) as sock:
             remote,remote_pub=trust.identify(sock.getpeercert(binary_form=True))
             if remote==owner or sock.selected_alpn_protocol() not in PROTOCOLS or not guard(): return False
-            extended=sock.selected_alpn_protocol() in (ALPN_V2,ALPN_V3,ALPN_V4,ALPN_CAPTURE,ALPN_GROUP)
-            school=sock.selected_alpn_protocol() in (ALPN_V3,ALPN_V4,ALPN_CAPTURE,ALPN_GROUP)
-            territorial=sock.selected_alpn_protocol() in (ALPN_V4,ALPN_CAPTURE,ALPN_GROUP)
-            native_capture=sock.selected_alpn_protocol() in (ALPN_CAPTURE,ALPN_GROUP)
-            persistent_group=sock.selected_alpn_protocol()==ALPN_GROUP
+            extended=sock.selected_alpn_protocol() in (ALPN_V2,ALPN_V3,ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW)
+            school=sock.selected_alpn_protocol() in (ALPN_V3,ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW)
+            territorial=sock.selected_alpn_protocol() in (ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW)
+            native_capture=sock.selected_alpn_protocol() in (ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW)
+            persistent_group=sock.selected_alpn_protocol() in (ALPN_GROUP,ALPN_GROUP_VIEW)
             pins={owner:pub,remote:remote_pub}
             root=context.root(key,remote,guard)
+            # Reuse the existing bounded worker, without interrupting a
+            # live contact delivery or adding a separate network thread.
+            context.group_turns[remote]=(context.group_turns.get(remote,0)+1)%3
+            if sock.selected_alpn_protocol()==ALPN_GROUP_VIEW and context.group_turns[remote]==0:
+                probe=WorldStore(root,readonly=True)
+                try:
+                    probe.db.execute("BEGIN")
+                    pending=next(contact.unresolved(probe.db,remote),None)
+                finally: probe.close()
+                if pending is None:
+                    from . import shared_group_view as view
+                    nonce=secrets.token_hex(32)
+                    proof,rv,all_pins=context.group_observation(key,owner,remote,nonce,guard)
+                    if proof is not None:
+                        tls.send(sock,{"kind":"group_view","nonce":nonce},LIMIT)
+                        response=tls.receive(sock,LIMIT)
+                        if set(response)!={"kind","nonce","view"} or response["kind"]!="group_view_result" or response["nonce"]!=nonce:
+                            raise ValueError("shared group view response")
+                        if response["view"] is None: return False
+                        fresh,_=context.group_round(key,owner,remote,guard)
+                        if fresh!=rv: return False
+                        stamp=time.time()
+                        local_body=view.read(proof,owner,remote,nonce,all_pins,rv,stamp)
+                        remote_body=view.read(response["view"],remote,owner,nonce,all_pins,rv,stamp)
+                        context.group_views.retain(rv,local_body,remote_body)
+                        return True
             store=WorldStore(root,readonly=True)
             try:
                 store.db.execute("BEGIN")
