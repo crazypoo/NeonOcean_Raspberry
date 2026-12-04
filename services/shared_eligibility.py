@@ -8,6 +8,38 @@ from .ocean_catalog import query
 from .scale_roster import UUID
 from .world_migration import THERMAL, validate_body_index
 
+def active_rendezvous(data,resident):
+    """A bounded local encounter preference, never a remote reservation.
+
+    A live imported actor should finish its short local encounter window
+    before a new automatic export. Invalid/expired hints, missing local
+    partners and disabled ecology do not keep a resident captive.
+    """
+    from .shared_contract import hex64
+    hint=resident.get("sharedRendezvous")
+    if not isinstance(hint,dict) or set(hint)!={"version","kind","target","request","until"} or type(hint["version"]) is not int or hint["version"]!=1 or not hex64(hint["request"]):
+        return None
+    kind=hint["kind"];uid=hint["target"]
+    if kind not in ("pursuit","breeding") or not isinstance(uid,str) or not UUID.fullmatch(uid) or uid==resident["uuid"]:
+        return None
+    life=data["life"];eco=data["ecology"]
+    if life["mode"]!="natural" or eco.get("environment_enabled") is not True:
+        return None
+    if kind=="pursuit" and eco.get("predation_enabled") is not True or kind=="breeding" and life.get("breeding_enabled") is not True:
+        return None
+    clock=(life if kind=="breeding" else eco)["clock"]
+    until=hint["until"]
+    if type(until) not in (int,float) or not math.isfinite(until) or not clock<until<=clock+30.000001:
+        return None
+    target=next((c for c in data["world"]["creatures"] if c["uuid"]==uid),None)
+    if target is None or not _finite_at_least(target,"health",0.000001) or target.get("protected") or target.get("favorite") or target.get("companion_name"):
+        return None
+    row=life["lineage"].get(uid)
+    if not row or row.get("death_at") is not None or row.get("removed_at") is not None:
+        return None
+    return hint
+
+
 def preview(source,target,uid,repo,now=None,*,returning=False):
     if not isinstance(uid,str) or not UUID.fullmatch(uid): raise ValueError("shared subject")
     source_sid,a=runtime.project(source,repo,now)
@@ -29,6 +61,8 @@ def preview(source,target,uid,repo,now=None,*,returning=False):
         reasons.append("subject_unavailable")
     else:
         species=c["spec"]["id"]
+        if active_rendezvous(src,c) is not None:
+            reasons.append("active_local_encounter")
         # First supported transfer class reuses the audited whale/orca thermal
         # bounds. Unknown species cannot pass a generic water-quality check.
         if species not in THERMAL:
