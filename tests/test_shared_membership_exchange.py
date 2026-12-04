@@ -34,6 +34,39 @@ class MembershipExchangeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 exchange.step(devices[1],new,{"proposal":{**first["proposal"],"parent":"f"*64},"votes":first["votes"]})
 
+    def test_paged_history_recovers_two_missed_transitions_without_intermediate_activation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            devices=[keys.device(Path(tmp)/str(i)) for i in range(4)]
+            a,b,c,d=[row[1] for row in devices]
+            old=sorted([a,b,c]);middle=sorted([a,b,c,d]);new=sorted([a,b,d])
+            anchor={"version":1,"owner":a,"members":old,"epoch":m.genesis(old),"pending":None}
+            m.store(devices[0][0].parent,anchor)
+            first={"version":1,"old":old,"new":middle,"parent":anchor["epoch"]}
+            second={"version":1,"old":middle,"new":new,"parent":m.digest(first)}
+            def certificate(body,indices):
+                votes={}
+                for i in indices:
+                    key,owner,pub=devices[i]
+                    votes[owner]={"public":pub.hex(),"signature":keys.sign(key,m.transcript(body)).hex()}
+                result={"proposal":body,"votes":votes};m.verify_certificate(result);return result
+            one=certificate(first,[0,1,2]);two=certificate(second,[0,1,3])
+            source=devices[1][0].parent
+            m.retain_certificate(source,one,first);m.retain_certificate(source,two,second)
+            m.store(source,{"version":1,"owner":b,"members":new,"epoch":m.digest(second),"pending":None})
+            page=m.history_page(source,b,anchor["epoch"],limit=1)
+            self.assertEqual(page["certificates"],[one])
+            self.assertTrue(exchange.accept_history(devices[0],set(new),page))
+            self.assertEqual(m.read(devices[0][0].parent,a),anchor)
+            self.assertIsNone(exchange.step(devices[0],set(new))) # no direct competing promise
+            cursor=exchange.history_cursor(devices[0])
+            self.assertEqual(cursor,m.digest(first))
+            page=m.history_page(source,b,cursor,limit=1)
+            self.assertTrue(exchange.accept_history(devices[0],set(new),page))
+            self.assertEqual(m.require(devices[0][0].parent,a,new)["epoch"],m.digest(second))
+            self.assertEqual(m.retained_certificate(devices[0][0].parent,m.digest(first)),one)
+            with self.assertRaises(ValueError): m.validate_history(anchor,[two,one])
+            self.assertEqual(m.history_page(source,b,"f"*64)["certificates"],[])
+
     def test_voted_join_genesis_is_not_replaced(self):
         with tempfile.TemporaryDirectory() as tmp:
             devices=[keys.device(Path(tmp)/str(i)) for i in range(4)]

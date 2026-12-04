@@ -14,6 +14,8 @@ from .shared_independent_release import atomic_private
 ALPN="neonocean-membership-v1"
 LIMIT=16384
 NAME="membership-exchange-v1.json"
+HISTORY_NAME="membership-history-progress-v1.json"
+HISTORY_LIMIT=262144
 
 
 def load_progress(root):
@@ -54,6 +56,10 @@ def step(local,approved,incoming=None):
     """
     key,owner,pub=local;root=Path(key).parent;approved=set(approved)
     state=membership.read(root,owner)
+    # Do not promise a direct replacement while a verified forward chain
+    # is staged for the exact current parent. Recover the chain first.
+    _,history=history_progress(root,owner)
+    if history is not None: return None
     candidate=local_candidate(state,approved,owner)
     remote_body=None if incoming is None else membership.verify_votes(incoming)
     # A current certificate can finish an older peer's pending transition.
@@ -95,6 +101,53 @@ def step(local,approved,incoming=None):
     return evidence
 
 
+def history_progress(root,owner):
+    state=membership.read(root,owner)
+    if state is None: return state,None
+    try: progress=settlement.private_read(root/HISTORY_NAME,limit=HISTORY_LIMIT)
+    except FileNotFoundError: return state,None
+    if not isinstance(progress,dict) or set(progress)!={"anchor","head","certificates"}:
+        raise ValueError("shared membership history progress")
+    if progress["anchor"]!=state: return state,None
+    if not wire.hex64(progress["head"]): raise ValueError("shared membership history head")
+    membership.validate_history(state,progress["certificates"])
+    return state,progress
+
+
+def history_cursor(local):
+    key,owner,_=local;root=Path(key).parent
+    state,progress=history_progress(root,owner)
+    if state is None: return None
+    if progress is None: return state["epoch"]
+    return membership.digest(progress["certificates"][-1]["proposal"])
+
+
+def accept_history(local,approved,page):
+    key,owner,_=local;root=Path(key).parent
+    if (not isinstance(page,dict) or set(page)!={"head","certificates"}
+            or page["head"] is not None and not wire.hex64(page["head"])
+            or not isinstance(page["certificates"],list) or len(page["certificates"])>3):
+        raise ValueError("shared membership history page")
+    state,progress=history_progress(root,owner)
+    if state is None or not page["certificates"]: return False
+    # Different peers may be at different heads. Never concatenate pages
+    # belonging to incompatible branches; restart from the durable anchor.
+    chain=list(progress["certificates"]) if progress is not None else []
+    cursor=membership.digest(chain[-1]["proposal"]) if chain else state["epoch"]
+    if page["certificates"][0]["proposal"]["parent"]!=cursor:
+        raise ValueError("shared membership history cursor")
+    chain.extend(page["certificates"])
+    epoch,members=membership.validate_history(state,chain)
+    record={"anchor":state,"head":page["head"],"certificates":chain}
+    raw=tx.canonical(record)
+    if len(raw)>HISTORY_LIMIT: raise ValueError("shared membership history budget")
+    atomic_private(root/HISTORY_NAME,raw)
+    if epoch==page["head"] and members==sorted(approved):
+        try: membership.activate_history(root,owner,state,chain,approved,epoch)
+        except (OSError,ValueError): return True
+    return True
+
+
 def reconcile(master,policy,local,approved,guard,incoming=None):
     with control.transaction_admission(master,policy) as admitted:
         if not admitted or not guard(): raise ValueError("shared membership local admission")
@@ -104,11 +157,45 @@ def reconcile(master,policy,local,approved,guard,incoming=None):
 def reply(sock,master,policy,local,approved,guard):
     if not guard(): raise ValueError("shared membership policy")
     request=tls.receive(sock,LIMIT)
+    if set(request)=={"kind","nonce","after"} and request["kind"]=="membership_history" and wire.hex64(request["nonce"]):
+        page=membership.history_page(Path(local[0]).parent,local[1],request["after"])
+        if not guard(): raise ValueError("shared membership policy changed")
+        tls.send(sock,{"kind":"membership_history_result","nonce":request["nonce"],"page":page},LIMIT)
+        return
     if set(request)!={"kind","nonce","evidence"} or request["kind"]!="membership_exchange" or not wire.hex64(request["nonce"]):
         raise ValueError("shared membership exchange request")
     result=reconcile(master,policy,local,approved,guard,request["evidence"])
     if not guard(): raise ValueError("shared membership policy changed")
     tls.send(sock,{"kind":"membership_result","nonce":request["nonce"],"evidence":result},LIMIT)
+
+
+def synchronize_history(master,policy,ctx,local,trust,network,address,port,guard):
+    from .shared_peer import private_endpoint
+    approved={local[1],*trust.pins}
+    with control.transaction_admission(master,policy) as admitted:
+        if not admitted or not guard(): return False
+        cursor=history_cursor(local)
+        # Retry a completed staged chain after the previous hold drains,
+        # even when the peer has no more pages.
+        state,progress=history_progress(Path(local[0]).parent,local[1])
+        if progress is not None and cursor==progress["head"]:
+            try:
+                membership.activate_history(Path(local[0]).parent,local[1],state,progress["certificates"],approved,cursor)
+                return True
+            except (ValueError,OSError): pass
+    if cursor is None: return False
+    with socket.create_connection((private_endpoint(address,network),port),timeout=3) as raw:
+        with ctx.wrap_socket(raw,server_hostname=None) as sock:
+            remote,_=trust.identify(sock.getpeercert(binary_form=True))
+            if remote==local[1] or sock.selected_alpn_protocol()!=ALPN or not guard(): return False
+            nonce=wire.challenge()
+            tls.send(sock,{"kind":"membership_history","nonce":nonce,"after":cursor},LIMIT)
+            result=tls.receive(sock,LIMIT)
+    if set(result)!={"kind","nonce","page"} or result["kind"]!="membership_history_result" or result["nonce"]!=nonce:
+        raise ValueError("shared membership history reply")
+    with control.transaction_admission(master,policy) as admitted:
+        if not admitted or not guard() or history_cursor(local)!=cursor: return False
+        return accept_history(local,approved,result["page"])
 
 
 def exchange(master,policy,identity_root,trust,network,address,port,guard):
@@ -117,6 +204,10 @@ def exchange(master,policy,identity_root,trust,network,address,port,guard):
     ctx,local=tls.context(identity_root,trust,False)
     approved={local[1],*trust.pins}
     ctx.set_alpn_protocols([ALPN])
+    try:
+        if synchronize_history(master,policy,ctx,local,trust,network,address,port,guard): return True
+    except (OSError,EOFError): pass # older peer may not support history queries
+    if not guard(): return False
     with socket.create_connection((private_endpoint(address,network),port),timeout=3) as raw:
         with ctx.wrap_socket(raw,server_hostname=None) as sock:
             remote,_=trust.identify(sock.getpeercert(binary_form=True))

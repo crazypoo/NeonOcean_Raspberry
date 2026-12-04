@@ -167,6 +167,63 @@ def retained_certificate(root,epoch):
     return value
 
 
+MAX_HISTORY=64
+
+
+def history_page(root,owner,after,*,limit=3):
+    """Return only a forward page from the locally installed history.
+    A missing anchor or incomplete retained chain never invents a transition."""
+    if not wire.hex64(after) or type(limit) is not int or not 1<=limit<=3:
+        raise ValueError("shared membership history query")
+    state=read(root,owner)
+    if state is None: return {"head":None,"certificates":[]}
+    head=state["epoch"];cursor=head;back=[]
+    for _ in range(MAX_HISTORY+1):
+        if cursor==after:
+            return {"head":head,"certificates":list(reversed(back))[:limit]}
+        if len(back)>=MAX_HISTORY: break
+        try: cert=retained_certificate(root,cursor)
+        except FileNotFoundError: break
+        back.append(cert);cursor=cert["proposal"]["parent"]
+    return {"head":head,"certificates":[]}
+
+
+def validate_history(anchor,certificates):
+    if not isinstance(certificates,list) or not 1<=len(certificates)<=MAX_HISTORY:
+        raise ValueError("shared membership history length")
+    epoch=anchor["epoch"];members=anchor["members"];seen={epoch}
+    for cert in certificates:
+        body=verify_certificate(cert)
+        if body["parent"]!=epoch or body["old"]!=members:
+            raise ValueError("shared membership history discontinuity")
+        if anchor["owner"] not in body["new"]:
+            raise ValueError("shared membership retirement needs explicit rejoin")
+        if epoch==anchor["epoch"] and anchor["pending"] not in (None,body):
+            raise ValueError("shared membership history conflicts with promise")
+        epoch=digest(body);members=body["new"]
+        if epoch in seen: raise ValueError("shared membership history cycle")
+        seen.add(epoch)
+    return epoch,members
+
+
+def activate_history(root,owner,anchor,certificates,approved,head):
+    """Verify every signed link, retain all certificates, then publish once.
+    Intermediate rosters never become the active local authorization."""
+    from . import shared_term_journal as journal
+    epoch,members=validate_history(anchor,certificates)
+    if epoch!=head or members!=sorted(approved) or owner!=anchor["owner"]:
+        raise ValueError("shared membership history final policy")
+    with journal.admission(root) as held:
+        if not held: raise ValueError("shared membership lock busy")
+        current=read(root,owner)
+        if current!=anchor: raise ValueError("shared membership history anchor changed")
+        drained(root,owner)
+        for cert in certificates: retain_certificate(root,cert,cert["proposal"])
+        state={"version":1,"owner":owner,"members":members,"epoch":epoch,"pending":None}
+        store(root,state)
+        return state
+
+
 def drained(root,owner):
     from . import shared_term_journal as journal
     old=journal.read_hold(root,owner)
