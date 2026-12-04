@@ -300,7 +300,21 @@ def dynamic_peer_available(runtime,offered,scope,revision,kind,env=os.environ):
                and (cfg.get("version")==2 or row.get("direction")=="source")]
         if len(lanes)!=1: return False
         _,network=lane_config(Path(lanes[0]["config"]),dynamic_addresses=cfg["version"]==3)
-        return remote in authenticated_addresses(runtime,scope,revision,network)
+        roster=cfg.get("topologyRoster")
+        if "topologyRoster" in cfg:
+            from . import shared_contract as wire
+            from .shared_auto import read_policy
+            if not wire.hex64(roster) or cfg["version"]!=3 or not env.get("NEONOCEAN_SHARED_POLICY"):
+                return False
+            # A locally stale generation must not debit even if the peer's
+            # prior matching assertion is still within its mailbox lease.
+            policy,_,_=read_policy(Path(env["NEONOCEAN_SHARED_POLICY"]))
+            if not policy["enabled"]: return False
+            current=tls.Trust(policy["certificates"])
+            source=offered["body"]["source"]
+            if source in current.pins or remote not in current.pins or wire.roster_digest({source,*current.pins})!=roster:
+                return False
+        return remote in authenticated_addresses(runtime,scope,revision,network,roster=roster)
     except (OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError):
         return False
 
