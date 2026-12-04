@@ -91,6 +91,65 @@ def plan(source, target, subject, request, repo, now=None):
             "before": {"source": hash_snapshot(src), "target": hash_snapshot(dst)}}
 
 
+# The adult filter/grazing subset of EcoBalance.stock_options, deliberately
+# exclude predators, custom species, milk-dependent juveniles and proxies.
+# Include non-transport options in the divisor, as the local engine does.
+LIVE_STOCK_DIETS={
+    "blue_whale":("krill",),
+    "humpback_whale":("krill","zoo","forage"),
+    "north_atlantic_right_whale":("zoo","krill"),
+    "bowhead_whale":("zoo","krill"),
+    "reef_manta_ray":("zoo","krill"),
+    "whale_shark":("zoo","krill"),
+    "crabeater_seal":("krill",),
+    "giant_clam":("zoo",),
+    "shrimp":("phyto","benthos"),
+}
+
+
+def live_stock_demand(data):
+    """Owner-local estimated demand per normal ecology feeding pass.
+
+    Uses the committed structural mass and digestive index, not screen
+    samples or remote physiology. This is scheduling evidence, not a
+    reservation or a direct feeding instruction. The native consumer still
+    checks its actual diet and stock at the time of ingestion.
+    """
+    demand={k:0.0 for k in stock.TRANSPORT}
+    if (data["life"]["mode"]!="natural" or data["ecology"].get("environment_enabled") is not True
+            or data["balance"].get("boundaryMode")!="open"):
+        return demand
+    installed=data["world"].get("installed_specs",{})
+    lineage=data["life"]["lineage"]
+    terms={k:[] for k in demand}
+    for c in data["world"]["creatures"]:
+        species=c["spec"]["id"];options=LIVE_STOCK_DIETS.get(species)
+        if options is None or species in installed or c.get("stage") not in ("adult","elder"):
+            continue
+        row=lineage.get(c["uuid"])
+        if not row or row.get("species_id")!=species or row.get("death_at") is not None or row.get("removed_at") is not None:
+            continue
+        if (c.get("protected") or c.get("favorite") or c.get("companion_name") or c.get("brooding")
+                or stock.number(c.get("health",0),100)<=0 or stock.number(c.get("satiety",100),100)>=88):
+            continue
+        body=stock.number(c.get("structural_mass",0))
+        if body<=0: continue
+        need=max(0.,2.5-stock.number(c.get("digest",0),100))
+        share=need*max(.5,math.sqrt(body))/8./len(options)
+        for kind in options:
+            if kind in terms: terms[kind].append(share)
+    return {k:math.fsum(v) for k,v in terms.items()}
+
+
+def live_stock_targets(data,baseline=25.0):
+    """Bound the local food-buffer policy to six feeding passes and +25 units.
+
+    Preserve existing low-water supply for unmodeled guilds. No change to
+    the signed four-unit batch or donor reserve; not extra ecological mass.
+    """
+    return {k:baseline+min(25.,6.*n) for k,n in live_stock_demand(data).items()}
+
+
 def supply_request(source,target,subject,request_id):
     """Bound an actual stock donation by the native adult whale food demand.
 
