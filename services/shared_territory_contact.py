@@ -4,7 +4,7 @@ import math
 from . import shared_boundary_encounter as boundary
 
 SPECIES=frozenset(("octopus","common_octopus","giant_pacific_octopus","clownfish","crab","hermit_crab","seahorse","japanese_spider_crab","american_lobster","caribbean_spiny_lobster"))
-LEASE_SECONDS=15.0
+LEASE_SECONDS=60.0
 
 def valid_site_id(value):
     return isinstance(value,str) and 1<=len(value)<=128 and all(c.isalnum() or c in "_-" for c in value)
@@ -58,9 +58,10 @@ def resolve(data,row,d,b,now):
     t=after["territory"];clock=float(t["clock"])
     out=next(s for s in t["sites"] if s["id"]==site["id"])
     out["owner"]="";out["away_since"]=-1.0
-    out["remoteLease"]={"version":1,"request":b["id"],"device":b["source"],"subject":b["actor"],
+    out["remoteLease"]={"version":2,"request":b["id"],"device":b["source"],"subject":b["actor"],
+                        "sourceScope":b["sourceScope"],"targetScope":b["targetScope"],"defender":b["victim"],
                         "species":b["actorSpecies"],"until":clock+LEASE_SECONDS,
-                        "expiresAt":min(b["expiresAt"],d["at"]+20,now+LEASE_SECONDS)}
+                        "expiresAt":now+LEASE_SECONDS}
     defender=next(c for c in after["world"]["creatures"] if c["uuid"]==row["uuid"])
     defender["energy"]=max(0.0,float(defender["energy"])-8.0)
     defender["stress"]=min(100.0,float(defender["stress"])+8.0)
@@ -83,3 +84,70 @@ def validate_change(current,after,event):
         b=event["attempt"]["body"]["offer"]["body"]
         if b.get("purpose")!="territory" or b.get("territorySite")!=id or b["id"]!=lease.get("request"):
             raise ValueError("territory lease result binding")
+
+
+def reservation(data,actor,side,*,now=None):
+    """An existing paid contest grants a bounded arrival opportunity,
+    never ownership of a foreign resident or permission to duplicate it."""
+    import time
+    from . import shared_contract as wire
+    stamp=time.time() if now is None else now
+    if (data["life"]["mode"]!="natural" or data["balance"]["boundaryMode"]!="open"
+            or data["ecology"].get("environment_enabled") is not True or data["ecology"].get("territory_enabled") is not True
+            or side not in ("left","right")): return None
+    t=data["territory"]
+    found=[]
+    for site in t["sites"]:
+        lease=site.get("remoteLease",{})
+        if not isinstance(lease,dict) or lease.get("version")!=2 or site.get("owner") or site["id"] in t.get("contests",{}): continue
+        if lease.get("subject")!=actor["uuid"] or lease.get("species")!=actor["spec"]["id"]: continue
+        if not all(wire.hex64(lease.get(k)) for k in ("request","device","sourceScope","targetScope")): continue
+        if not number(lease.get("expiresAt"),stamp,stamp+LEASE_SECONDS) or lease["expiresAt"]<=stamp or not number(lease.get("until"),t["clock"],t["clock"]+LEASE_SECONDS) or lease["until"]<=t["clock"]: continue
+        if site["kind"] not in boundary.PREFERRED.get(actor["spec"]["shape"],()): continue
+        x,y=boundary.point(site["pos"])
+        radius=site["radius"]
+        if not number(radius,20,180) or (x if side=="left" else 1280-x)>radius: continue
+        ax,ay=boundary.point(actor["pos"])
+        if math.hypot(ax-x,ay-y)>boundary.EDGE: continue
+        found.append((site,lease))
+    return found[0] if len(found)==1 else None
+
+def claim_candidate(data,actor,side,now=None):
+    row=reservation(data,actor,side,now=now)
+    if row is None: return None
+    site,lease=row
+    return {"kind":"territory","target":lease["defender"],"actorSpecies":lease["species"],
+            "targetSpecies":lease["species"],"site":site["id"],"claimRequest":lease["request"]}
+
+def offer_binding(data,offer,source_scope=None):
+    value=offer.get("interaction",{})
+    if "claimRequest" not in value: return True
+    site=next((s for s in data["territory"]["sites"] if s["id"]==value["site"]),{})
+    lease=site.get("remoteLease",{})
+    return (lease.get("version")==2 and not site.get("owner")
+            and (lease.get("request"),lease.get("device"),lease.get("targetScope"),lease.get("subject"),lease.get("defender"),lease.get("species"))==
+                (value["claimRequest"],offer["source"],offer["targetScope"],offer["subject"],value["target"],value["actorSpecies"])
+            and (source_scope is None or lease.get("sourceScope")==source_scope))
+
+def arrival_claim(data,offer,source_scope):
+    # Recompute from committed target state in credit and migration
+    # validation. Wall expiry is independently checked by native claim.
+    value=offer.get("interaction",{})
+    if "claimRequest" not in value or not offer_binding(data,offer,source_scope): return None
+    site=next(s for s in data["territory"]["sites"] if s["id"]==value["site"])
+    lease=site["remoteLease"]
+    return {"version":1,"request":lease["request"],"site":site["id"],
+            "transfer":offer["id"],"source":offer["source"],"sourceScope":source_scope,
+            "targetScope":offer["targetScope"],"expiresAt":lease["expiresAt"]}
+
+def validate_claims(current,after,event):
+    before={c["uuid"]:c for c in current["world"]["creatures"]}
+    for c in after["world"]["creatures"]:
+        marker=c.get("sharedTerritoryClaim")
+        previous=before.get(c["uuid"],{}).get("sharedTerritoryClaim")
+        if marker is None or marker==previous: continue
+        if not event or event["kind"]!="import" or event["subject"]!=c["uuid"]:
+            raise ValueError("territory arrival claim requires exact import")
+        body=event["capsule"]["body"]
+        if marker!=arrival_claim(current,body["offer"]["body"],body["sourceScope"]):
+            raise ValueError("territory arrival claim binding")

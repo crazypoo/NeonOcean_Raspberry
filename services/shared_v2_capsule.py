@@ -279,6 +279,8 @@ def debit(source,target,offered,key,pins,world_scope,repo,now=None,*,returning=F
     if "interaction" in o:
         from .shared_boundary_encounter import interaction_candidates
         wanted=o["interaction"]
+        from .shared_territory_contact import offer_binding
+        if not offer_binding(target["data"],o,world_scope): raise ValueError("v2 reserved territory source scope")
         if interaction_candidates(source,target,uid,repo,side=o["entrySide"],now=now,required=wanted).get(wanted["kind"])!=wanted:
             raise ValueError("v2 interaction no longer eligible")
     moved=p["manifest"]["moved"]
@@ -386,6 +388,9 @@ def credit(snapshot,capsule,key,pins,world_scope,repo,now=None,*,returning=False
         from .shared_boundary_encounter import arrival_rendezvous
         hint=arrival_rendezvous(before,o,c,repo)
         if hint is not None: c["sharedRendezvous"]=hint
+        from .shared_territory_contact import arrival_claim
+        claim=arrival_claim(before,o,body["sourceScope"])
+        if claim is not None: c["sharedTerritoryClaim"]=claim
     w["next_id"]=c["id"]+1
     w["creatures"].append(c)
     row=deepcopy(body["lineage"]);row.pop("migration_to",None);row.pop("age_at_removal",None)

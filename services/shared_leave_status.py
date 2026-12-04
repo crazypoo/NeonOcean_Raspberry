@@ -33,7 +33,9 @@ def summarize(root,scope,peer_pins,*,paged=False,before=None):
                 from . import shared_resource_archive as archive
                 value=json.loads(archive.lookup(store.db,v2.TABLE,id)[0])
                 d,b,_,_=contact.verify(value,auth)
-                if b["purpose"] in ("school","territory","capture","group"): continue
+                # All contact admissions must be accounted for during leave.
+                # A capture hit remains admission, not a confirmed kill.
+                is_combat=b["purpose"] in ("pursuit","defense")
                 ack=contact.existing(store.db,"contact_ack",b["id"])
                 if ack is None:
                     if contact.cold_attempt(store.db,b["id"]):
@@ -46,7 +48,7 @@ def summarize(root,scope,peer_pins,*,paged=False,before=None):
                         contacts["pending"]+=1
                         contacts["unverified"]+=1
                     else:
-                        contacts["confirmedHits" if row["outcome"]=="hit" else "confirmedMisses"]+=1
+                        if is_combat: contacts["confirmedHits" if row["outcome"]=="hit" else "confirmedMisses"]+=1
                 continue
             if kind=="resource_debit":
                 import json

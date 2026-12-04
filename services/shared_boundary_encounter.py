@@ -264,6 +264,10 @@ def interaction(value,subject):
     kind=value.get("kind")
     fields={"kind","target","actorSpecies","targetSpecies"}
     extra={"site"} if kind=="territory" else {"victim"} if kind=="defense" else set()
+    if kind=="territory" and "claimRequest" in value:
+        from .shared_contract import hex64
+        if not hex64(value["claimRequest"]): raise ValueError("shared territory claim identity")
+        extra.add("claimRequest")
     if kind not in INTERACTIONS or set(value)!=fields|extra:
         raise ValueError("shared interaction fields")
     if (not isinstance(value["target"],str) or not UUID.fullmatch(value["target"]) or value["target"]==subject
@@ -313,6 +317,13 @@ def interaction_target_ready(data,value,side,food,biome,actor=None):
     if (data["life"]["mode"]!="natural" or data["balance"]["boundaryMode"]!="open"
             or eco.get("environment_enabled") is not True or side not in ("left","right")):
         return False
+    if kind=="territory" and "claimRequest" in value:
+        from . import shared_territory_contact as territory
+        if actor is None:
+            site=next((s for s in data["territory"]["sites"] if s["id"]==value["site"]),{})
+            lease=site.get("remoteLease",{})
+            return (lease.get("version")==2 and lease.get("request")==value["claimRequest"] and lease.get("defender")==value["target"] and lease.get("species")==species and species in food["regions"].get(biome,[]) and not site.get("owner"))
+        return territory.claim_candidate(data,actor,side)==value
     try: other=resident(data,value["target"]);x,y=point(other["pos"])
     except (ValueError,KeyError,TypeError): return False
     if (other["spec"]["id"]!=value["targetSpecies"] or other["spec"]["id"] in data["world"]["installed_specs"]
@@ -384,7 +395,6 @@ def interaction_candidates(source,target,actor_uid,repo,*,side,now=None,required
     species=actor["spec"]["id"]
     if species not in eligibility.TRANSFER_THERMAL: return {}
     purposes=[kind for kind in INTERACTIONS if ready_actor(src,actor,kind)]
-    if not purposes: return {}
     _,desc=runtime.project(target,repo,now)
     food=food_web(repo,dst)
     if food["revision"]!=src["foodWebRevision"]: return {}
@@ -394,12 +404,18 @@ def interaction_candidates(source,target,actor_uid,repo,*,side,now=None,required
     rebase(mapped,snapshot_clocks(src),snapshot_clocks(dst))
     mapped.update(pos={"$vec2":[24 if side=="left" else 1256,ap[1]]},action="cruise")
     options={}
+    from . import shared_territory_contact as territory
+    claim=territory.claim_candidate(dst,mapped,side,now)
+    if claim is not None and (required is None or required==claim) and species in food["regions"].get(desc["biome"],[]):
+        options["territory"]=((-1.0,claim["target"]),claim)
+    if not purposes and not options: return {}
     for row in dst["world"]["creatures"]:
         try: other=resident(dst,row["uuid"]);bp=point(other["pos"])
         except ValueError: continue
         distance=math.hypot(1280-ap[0]+bp[0] if side=="left" else ap[0]+1280-bp[0],ap[1]-bp[1])
         if distance>EDGE: continue
         for kind in purposes:
+            if kind=="territory" and claim is not None: continue
             value={"kind":kind,"target":other["uuid"],"actorSpecies":species,"targetSpecies":other["spec"]["id"]}
             if kind=="defense":
                 victim=dst["ecology"].get("hunt_targets",{}).get(other["uuid"])
@@ -424,6 +440,9 @@ def interaction_candidates(source,target,actor_uid,repo,*,side,now=None,required
 def interaction_receiver_ready(snapshot,offer,repo,now=None):
     _,desc=runtime.project(snapshot,repo,now)
     value=interaction(offer["interaction"],offer["subject"])
+    if "claimRequest" in value:
+        from .shared_territory_contact import offer_binding
+        if not offer_binding(snapshot["data"],offer): return False
     return (desc==offer["descriptor"] and interaction_target_ready(snapshot["data"],value,offer["entrySide"],
             food_web(repo,snapshot["data"]),desc["biome"]))
 
@@ -431,6 +450,7 @@ def interaction_receiver_ready(snapshot,offer,repo,now=None):
 def interaction_arrival(data,offer,actor,repo):
     try:
         value=interaction(offer["interaction"],actor["uuid"])
+        if "claimRequest" in value: return None # exact import marker is separate
         if not interaction_target_ready(data,value,offer["entrySide"],food_web(repo,data),offer["descriptor"]["biome"],actor):
             return None
         kind=value["kind"];clock=data["territory" if kind=="territory" else "ecology"]["clock"]

@@ -729,6 +729,10 @@ def require_migration_isolation(current,data,event,*,repo=None):
             expected=arrival_rendezvous(current,offer,actor,repo or Path(__file__).resolve().parents[1])
         if resident.get("sharedRendezvous")!=expected:
             raise ValueError("v2 migration rendezvous binding")
+        from .shared_territory_contact import arrival_claim
+        claim=arrival_claim(current,offer,capsule["sourceScope"]) if event["kind"]=="import" else None
+        if resident.get("sharedTerritoryClaim")!=claim:
+            raise ValueError("v2 migration territory claim binding")
     moved=capsule["mass"]
     incoming=event["kind"] in ("import","refund")
     direction="In" if incoming else "Out"
@@ -777,6 +781,8 @@ def validate_save(db,data,event):
     require_life_continuity(db,current,data,log,event)
     from .shared_territory_contact import validate_change as validate_territory_lease
     validate_territory_lease(current,data,event)
+    from .shared_territory_contact import validate_claims
+    validate_claims(current,data,event)
     from .shared_capture_intent import validate_change as validate_capture_intent, validate_execution
     validate_capture_intent(current,data,event)
     validate_execution(current,data,event)
@@ -1071,7 +1077,11 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
                     choices.setdefault("breeding",(uid,{**common,"breeding_target":mate,
                         "breeding_species":resident["spec"]["id"] if resident["spec"]["id"]!="humpback_whale" else None}))
                 for purpose,value in interactions.items():
-                    choices.setdefault(purpose,(uid,{**common,"interaction":value}))
+                    if "claimRequest" in value:
+                        from .shared_territory_contact import offer_binding
+                        if not offer_binding(target["data"],{"interaction":value,"source":source,"subject":uid,"targetScope":enrollment["scope"]}): continue
+                        choices[purpose]=(uid,{**common,"interaction":value})
+                    else: choices.setdefault(purpose,(uid,{**common,"interaction":value}))
                 if ordinary: choices.setdefault("migration",(uid,common))
                 if len(choices)==6: break
                 continue
