@@ -56,7 +56,8 @@ def route(master,scope,id,env):
     raw=frame.read_private(path,32768)
     if "lanes" in raw:
         group,lanes=combined.group_configurations(path,fp,fc,pins)
-        matches=[(cfg,net) for p,kind,cfg,net,*_ in lanes if p==remote and kind=="resident"]
+        matches=[(cfg,net) for p,kind,cfg,net,*_ in lanes if p==remote and kind=="resident"
+                 and (group["version"]==2 or combined.lane_direction(cfg,kind)=="source")]
         if len(matches)!=1: raise ValueError("shared lifecycle resident lane unavailable")
         cfg,net=matches[0]
         address=cfg["peerAddress"]

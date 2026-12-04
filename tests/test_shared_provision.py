@@ -58,3 +58,56 @@ class SharedProvisionTests(unittest.TestCase):
             self.assertNotIn("NEONOCEAN_SHARED_V2_FRAME_CONFIG",env)
             env["NEONOCEAN_SHARED_OBSERVATION"]="0"
             self.assertFalse(provision.configure(env,tmp,tmp,{"kind":"resident_escrow_v2"}))
+
+
+    def test_bidirectional_roster_generates_four_exact_lanes_per_neighbor(self):
+        from deployment import shared_combined_delivery as combined
+        from services import shared_identity as keys, shared_tls as tls, shared_v2_store as v2
+        from services.shared_independent_release import atomic_private
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            local=[keys.device(root/str(i)) for i in range(3)]
+            ids=[item[1] for item in local]
+            members=[{"peer":peer,"address":"192.168.1."+str(i+10)} for i,peer in enumerate(ids)]
+            manifest={"version":2,"basePort":5100,"members":members}
+            net=ipaddress.IPv4Network("192.168.1.0/24")
+            all_plans=[]
+            for i,owner in enumerate(ids):
+                others=[j for j in range(3) if j!=i]
+                certs=[tls.certificate(root/str(j))[3].read_text() for j in others]
+                trust=tls.Trust(certs)
+                policy={"address":members[i]["address"],"port":5000}
+                configs=provision.plan(manifest,policy,net,owner,trust,root/owner)
+                rows=[];pins={owner:local[i][2]};pems=[];planned={}
+                for peer,r,x in configs:
+                    if peer not in pins:
+                        pins[peer]=bytes.fromhex(trust.pins[peer]);pems.append(trust.certificates[peer][1])
+                    for kind,cfg in (("resident",r),("resource",x)):
+                        direction=combined.lane_direction(cfg,kind)
+                        path=root/(owner+peer+kind+direction)
+                        provision.immutable(path,cfg)
+                        rows.append({"peer":peer,"kind":kind,"direction":direction,"config":str(path)})
+                        planned[(peer,kind,direction)]=cfg
+                fc={"version":2,"confirmation":v2.CONFIRM,"identityRoot":str(root/str(i)),
+                    "worldRoot":str(root/owner),"peerCertificates":pems}
+                fp=root/(owner+"frame");dp=root/(owner+"delivery")
+                atomic_private(fp,canonical(fc))
+                group={"version":3,"lanes":rows,"dynamicPeerAddresses":True}
+                atomic_private(dp,canonical(group))
+                _,lanes=combined.group_configurations(dp,fp,fc,pins)
+                self.assertEqual(len(lanes),4 if i!=1 else 8)
+                all_plans.append(planned)
+                bad={**group,"lanes":[{**rows[0],"direction":"target" if rows[0]["direction"]=="source" else "source"},*rows[1:]]}
+                atomic_private(dp,canonical(bad))
+                with self.assertRaises(ValueError): combined.group_configurations(dp,fp,fc,pins)
+            for i in range(2):
+                for kind in ("resident","resource"):
+                    for direction,opposite in (("source","target"),("target","source")):
+                        a=all_plans[i][(ids[i+1],kind,direction)]
+                        b=all_plans[i+1][(ids[i],kind,opposite)]
+                        self.assertEqual(a["port"],b["peerPort"])
+                        if kind=="resource": self.assertEqual(a["resourceSourceIndex"],b["resourceSourceIndex"])
+                        else:
+                            target=a if direction=="target" else b
+                            self.assertTrue(target["returnOffers"])
+                            self.assertEqual(target["entrySide"],"right" if direction=="target" else "left")

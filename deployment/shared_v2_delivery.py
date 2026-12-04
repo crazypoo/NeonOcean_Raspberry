@@ -43,7 +43,7 @@ def config(path):
                 and isinstance(cfg["resourceDiscoverPath"],str) and Path(cfg["resourceDiscoverPath"]).is_absolute()
                 and ("resourceCycle" not in cfg or type(cfg["resourceCycle"]) is bool)):
             return cfg,net
-        if (extras in ({"resourceAutoTargetPath","resourceSourceIndex"},{"resourceAutoTargetPath","resourceSourceIndex","resourceBoundary"}) and cfg.get("resourceBoundary",True) is True and isinstance(cfg["resourceAutoTargetPath"],str)
+        if (extras-{"resourceRefuseExpired"} in ({"resourceAutoTargetPath","resourceSourceIndex"},{"resourceAutoTargetPath","resourceSourceIndex","resourceBoundary"}) and cfg.get("resourceBoundary",True) is True and isinstance(cfg["resourceAutoTargetPath"],str)
                 and Path(cfg["resourceAutoTargetPath"]).is_absolute() and type(cfg["resourceSourceIndex"]) is int
                 and cfg["resourceSourceIndex"] in (0,1)):
             return cfg,net

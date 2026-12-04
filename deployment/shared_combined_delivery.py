@@ -50,6 +50,13 @@ def configurations(path,frame_path):
     return raw,(resident,rnet),(resources,xnet)
 
 
+def lane_direction(cfg,kind):
+    """Infer a configured live lane's local role; fixed offers are legacy-only."""
+    source,target=("discoverOfferPath","selectedBundlePath") if kind=="resident" else ("resourceDiscoverPath","resourceAutoTargetPath")
+    if (source in cfg)==(target in cfg): return None
+    return "source" if source in cfg else "target"
+
+
 def group_configurations(path,frame_path,fc,pins):
     """Explicit owner-configured topology. Every lane has one pinned peer.
 
@@ -59,8 +66,8 @@ def group_configurations(path,frame_path,fc,pins):
     from services import shared_contract as wire, shared_identity as keys
     raw=frame.read_private(path,32768)
     if (not isinstance(raw,dict) or set(raw) not in ({"version","lanes"},{"version","lanes","dynamicPeerAddresses"}) or type(raw["version"]) is not int
-            or raw["version"]!=2 or not isinstance(raw["lanes"],list)
-            or not 1<=len(raw["lanes"])<=wire.MAX_PEERS*2
+            or raw["version"] not in (2,3) or not isinstance(raw["lanes"],list)
+            or not 1<=len(raw["lanes"])<=wire.MAX_PEERS*(4 if raw["version"]==3 else 2)
             or type(raw.get("dynamicPeerAddresses",False)) is not bool):
         raise ValueError("shared group configuration")
     trust=tls.Trust(frame.certificates(fc))
@@ -71,12 +78,15 @@ def group_configurations(path,frame_path,fc,pins):
     if len(reserved)!=2: raise ValueError("shared group config overlap")
     seen=set();local_endpoints=set();remote_endpoints=set();lanes=[]
     common_network=None;common_address=None
+    directed=raw["version"]==3
     for row in raw["lanes"]:
-        if (not isinstance(row,dict) or set(row)!={"peer","kind","config"} or row["peer"] not in trust.pins
+        if (not isinstance(row,dict) or set(row)!=({"peer","kind","config","direction"} if directed else {"peer","kind","config"}) or row["peer"] not in trust.pins
                 or row["kind"] not in ("resident","resource") or not isinstance(row["config"],str)
                 or not Path(row["config"]).is_absolute()):
             raise ValueError("shared group lane")
-        identity=(row["peer"],row["kind"])
+        direction=row.get("direction")
+        if directed and direction not in ("source","target"): raise ValueError("shared group direction")
+        identity=(row["peer"],row["kind"],direction)
         if identity in seen: raise ValueError("shared group duplicate lane")
         seen.add(identity)
         cfg_path=Path(row["config"]).resolve()
@@ -85,6 +95,8 @@ def group_configurations(path,frame_path,fc,pins):
         cfg,net=delivery.config(cfg_path)
         if bool(set(cfg)&RESOURCE_KEYS)!=(row["kind"]=="resource"):
             raise ValueError("shared group lane kind mismatch")
+        if directed and lane_direction(cfg,row["kind"])!=direction:
+            raise ValueError("shared group lane direction mismatch")
         if common_network is None: common_network=net;common_address=cfg["address"]
         if net!=common_network or cfg["address"]!=common_address:
             raise ValueError("shared group local network mismatch")
@@ -261,8 +273,9 @@ def run(args,key,pins,fc):
         try:
             request=frame.read_private(args.runtime/"v2-frame-request.json",frame.REQUEST_LIMIT)
             offered=frame.request_offer(request)["body"]
-            remote,kind,*_=lanes[i]
-            if request.get("kind")==("export" if kind=="resident" else "resource_debit") and offered["source"]==owner and offered["target"]==remote:
+            remote,kind,cfg,*_=lanes[i]
+            # A reverse target lane must never revoke a source lane's lease.
+            if lane_direction(cfg,kind)!="target" and request.get("kind")==("export" if kind=="resident" else "resource_debit") and offered["source"]==owner and offered["target"]==remote:
                 (args.runtime/frame.EXPORT_LEASE).unlink(missing_ok=True)
         except ERRORS: pass
         if entry is not None:
@@ -303,6 +316,9 @@ def run(args,key,pins,fc):
                     if prepared is None or i not in tokens or not guard(): continue
                     endpoint,active_cfg=prepared
                     if not endpoint.policy_guard(): continue
+                    expected_role=lane_direction(cfg,kind)
+                    if expected_role is not None and endpoint.role!=expected_role:
+                        raise ValueError("combined lane role binding")
                     if endpoint.key!=key or endpoint.pins!=lane_pins or endpoint.scope!=scope:
                         raise ValueError("combined lane frame binding")
                     server=link.Listener(endpoint,cfg["address"],cfg["port"],peer_address=cfg["peerAddress"])

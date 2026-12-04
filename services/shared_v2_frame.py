@@ -296,7 +296,8 @@ def dynamic_peer_available(runtime,offered,scope,revision,kind,env=os.environ):
         from deployment.shared_v2_delivery import config as lane_config
         from .shared_status import authenticated_addresses
         remote=offered["body"]["target"]
-        lanes=[row for row in cfg["lanes"] if row["peer"]==remote and row["kind"]==kind]
+        lanes=[row for row in cfg["lanes"] if row["peer"]==remote and row["kind"]==kind
+               and (cfg.get("version")==2 or row.get("direction")=="source")]
         if len(lanes)!=1: return False
         _,network=lane_config(Path(lanes[0]["config"]))
         return remote in authenticated_addresses(runtime,scope,revision,network)

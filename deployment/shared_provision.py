@@ -31,12 +31,13 @@ def immutable(path,value,limit=32768):
 
 def plan(manifest,policy,network,owner,trust,root):
     if (not isinstance(manifest,dict) or set(manifest)!={"version","basePort","members"}
-            or type(manifest["version"]) is not int or manifest["version"]!=1
+            or type(manifest["version"]) is not int or manifest["version"] not in (1,2)
             or type(manifest["basePort"]) is not int or not isinstance(manifest["members"],list)
             or not 2<=len(manifest["members"])<=wire.MAX_PEERS+1):
         raise ValueError("shared provision roster")
     rows=manifest["members"];base=manifest["basePort"]
-    if not 1024<=base<=65535-2*(len(rows)-1)+1:
+    width=4 if manifest["version"]==2 else 2
+    if not 1024<=base<=65535-width*(len(rows)-1)+1:
         raise ValueError("shared provision port range")
     identities=[];addresses=[]
     for row in rows:
@@ -47,7 +48,7 @@ def plan(manifest,policy,network,owner,trust,root):
     if len(set(identities))!=len(rows) or len(set(addresses))!=len(rows) or set(identities)!={owner,*trust.pins}:
         raise ValueError("shared provision trust roster")
     index=identities.index(owner)
-    if addresses[index]!=policy["address"] or policy["port"] in range(base,base+2*(len(rows)-1)):
+    if addresses[index]!=policy["address"] or policy["port"] in range(base,base+width*(len(rows)-1)):
         raise ValueError("shared provision local address or port overlap")
     result=[]
     for other in (index-1,index+1):
@@ -55,8 +56,8 @@ def plan(manifest,policy,network,owner,trust,root):
         peer=identities[other];edge=min(index,other);left=index==edge
         prefix=root/peer
         common={"version":2,"network":str(network),"address":addresses[index],"peerAddress":addresses[other]}
-        resident={**common,"port":base+2*edge,"peerPort":base+2*edge}
-        resource={**common,"port":base+2*edge+1,"peerPort":base+2*edge+1}
+        resident={**common,"port":base+width*edge,"peerPort":base+width*edge}
+        resource={**common,"port":base+width*edge+1,"peerPort":base+width*edge+1}
         if left:
             resident.update(discoverOfferPath=str(prefix/"resident-offer.json"),fetchTargetSnapshot=True,
                 publishSourceSnapshot=True,cycleOffers=True,refundRefused=True,
@@ -70,6 +71,27 @@ def plan(manifest,policy,network,owner,trust,root):
             resource.update(resourceDiscoverPath=str(prefix/"resource-offer.json"),
                             resourceCycle=True,resourceSourceIndex=1,resourceBoundary=True)
         result.append((peer,resident,resource))
+        if manifest["version"]==2:
+            # Separate durable caches and ports for the reverse direction.
+            # Seam index describes the donor's actual facing boundary.
+            reverse_resident={**common,"port":base+width*edge+2,"peerPort":base+width*edge+2}
+            reverse_resource={**common,"port":base+width*edge+3,"peerPort":base+width*edge+3}
+            if left:
+                reverse_resident.update(selectedBundlePath=str(prefix/"resident-reverse-bundle.json"),
+                    fetchSourceSnapshot=True,publishTargetSnapshot=True,cycleOffers=True,entrySide="right",
+                    ecologyCycle=True,returnOffers=True,forwardOffers=True,refuseExpiredEscrow=True)
+                reverse_resource.update(resourceDiscoverPath=str(prefix/"resource-reverse-offer.json"),
+                    resourceCycle=True,resourceSourceIndex=0,resourceBoundary=True)
+                resident["allowForwardHandoff"]=True
+                resource["resourceRefuseExpired"]=True
+            else:
+                reverse_resident.update(discoverOfferPath=str(prefix/"resident-reverse-offer.json"),
+                    fetchTargetSnapshot=True,publishSourceSnapshot=True,cycleOffers=True,
+                    refundRefused=True,allowBreedingHandoff=True,allowForwardHandoff=True)
+                reverse_resource.update(resourceAutoTargetPath=str(prefix/"resource-reverse-offer.json"),
+                    resourceSourceIndex=0,resourceBoundary=True,resourceRefuseExpired=True)
+                resident["returnOffers"]=True
+            result.append((peer,reverse_resident,reverse_resource))
     return result
 
 
@@ -109,20 +131,25 @@ def configure(env,base,world,authority):
     pins={owner:pub}
     certs=[]
     rows=[]
+    from deployment import shared_combined_delivery as combined
+    bidirectional=manifest["version"]==2
     for peer,resident,resource in lanes:
         directory=keys.private_dir(root/peer)
         pem=trust.certificates[peer][1]
-        certs.append(pem);pins[peer]=bytes.fromhex(trust.pins[peer])
+        if peer not in pins:
+            certs.append(pem);pins[peer]=bytes.fromhex(trust.pins[peer])
         for kind,cfg in (("resident",resident),("resource",resource)):
-            location=directory/(kind+".json")
+            direction=combined.lane_direction(cfg,kind)
+            location=directory/(kind+("-"+direction if bidirectional else "")+".json")
             immutable(location,cfg,settlement.MAX_BYTES)
-            rows.append({"peer":peer,"kind":kind,"config":str(location)})
+            row={"peer":peer,"kind":kind,"config":str(location)}
+            if bidirectional: row["direction"]=direction
+            rows.append(row)
     fc={"version":2,"confirmation":v2.CONFIRM,"identityRoot":str(identity_root),
         "worldRoot":str(Path(world).resolve()),"peerCertificates":certs}
     fp=root/"frame.json";dp=root/"delivery.json"
     immutable(fp,fc)
-    immutable(dp,{"version":2,"lanes":rows,"dynamicPeerAddresses":True})
-    from deployment import shared_combined_delivery as combined
+    immutable(dp,{"version":3 if bidirectional else 2,"lanes":rows,"dynamicPeerAddresses":True})
     combined.group_configurations(dp,fp,frame.read_config(fp),pins)
     if worlds.transitioning() or worlds.context()!=scope or shared_auto.read_policy(Path(env["NEONOCEAN_SHARED_POLICY"]))[0]!=policy:
         raise ValueError("shared provision authority changed")
