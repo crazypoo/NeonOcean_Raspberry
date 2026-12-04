@@ -11,6 +11,9 @@ from test_shared_boundary_encounter import OTHER
 
 class IndependentContactTests(unittest.TestCase):
     def setUp(self):
+        self.setup_pair()
+
+    def setup_pair(self,prey_species="seal"):
         tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
         self.root=Path(tmp.name);self.src=self.root/"source";self.dst=self.root/"target"
         self.ak,self.a,ap=keys.device(self.root/"a");self.bk,self.b,bp=keys.device(self.root/"b")
@@ -18,7 +21,7 @@ class IndependentContactTests(unittest.TestCase):
         self.side=contact.seam(self.a,self.b)
         self.activation={"worldId":"legacy","worldEpoch":1,"controlRevision":0}
         x,y=1245 if self.side=="left" else 35,20 if self.side=="left" else 1260
-        for root,key,species,shape,id,pos in ((self.src,self.ak,"orca","orca",UID,x),(self.dst,self.bk,"seal","seal",OTHER,y)):
+        for root,key,species,shape,id,pos in ((self.src,self.ak,"orca","orca",UID,x),(self.dst,self.bk,prey_species,"seal",OTHER,y)):
             value=data(True)
             row=value["world"]["creatures"][0]
             row.update(uuid=id,pos={"$vec2":[pos,300]},health=90.0,energy=80.0,stress=10.0,satiety=70.0,
@@ -197,3 +200,21 @@ class IndependentContactTests(unittest.TestCase):
         self.assertNotIn("orca",contact.targets("pursuit","shark"))
         with self.assertRaises(ValueError):
             contact.offer_pair({**body,"targetSpecies":"blue_whale"})
+
+    def test_extended_gray_seal_real_store_and_history(self):
+        from services import shared_activity
+        self.setup_pair("gray_seal")
+        pos=self.load(self.src)["data"]["world"]["creatures"][0]["pos"]["$vec2"]
+        offered=contact.make_offer(self.load(self.dst),REPO,self.bk,self.pins,self.target,self.activation,self.a,
+            self.source["scope"],UID,"pursuit",pos,"c"*64,1001,actor_species="orca")
+        self.assertIsNotNone(offered)
+        self.assertEqual(contact.offer_pair(contact.read_offer(offered,self.pins)),("orca","gray_seal"))
+        attempt=self.frame(self.src,self.ak,self.source,{"kind":"contact_attempt","offer":offered},1002)
+        result=self.frame(self.dst,self.bk,self.target,{"kind":"contact_result","attempt":attempt["attempt"]},1004)
+        self.assertEqual(result["result"]["body"]["outcome"],"hit")
+        self.assertEqual(self.load(self.dst)["data"]["world"]["creatures"][0]["health"],84.0)
+        scope={"worldId":self.target["worldId"]}
+        rows=shared_activity.page(self.dst,scope,self.pins,contacts=True,contact_species=True)["events"]
+        self.assertEqual(rows[0]["contactTargetSpecies"],"gray_seal")
+        old=shared_activity.page(self.dst,scope,self.pins,contacts=True)["events"]
+        self.assertNotIn("contactTargetSpecies",old[0])
