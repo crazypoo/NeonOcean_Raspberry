@@ -32,7 +32,7 @@ def cursor(value):
     return value
 
 
-def page(root,scope,peer_pins,before=None):
+def page(root,scope,peer_pins,before=None,*,encounters=False):
     """A consistent local page; no network calls or writer lock."""
     store=WorldStore(root,readonly=True)
     try:
@@ -85,6 +85,36 @@ def page(root,scope,peer_pins,before=None):
                     # A later durable receipt is a distinct immutable event.
                     add({"id":cap.hash_value({"domain":"shared-activity-delivery-v1","request":o["id"],"receipt":receipt}),
                          "kind":"resident_delivery",**common})
+        if encounters:
+            from . import background_events as outbox
+            columns={row[1] for row in store.db.execute("PRAGMA table_info(background_event_outbox)")}
+            if "shared_encounter" in columns:
+                sid=store.load()["snapshotId"]
+                for key,event_sid,kind,actor,raw,stamp in store.db.execute(
+                        "SELECT event_key,snapshot_id,kind,creature,shared_encounter,recorded_at FROM background_event_outbox WHERE shared_encounter IS NOT NULL AND snapshot_id<=? ORDER BY id DESC",(sid,)):
+                    evidence=outbox.decode_encounter(raw,kind,actor)
+                    arrival=v2.existing(store.db,evidence["request"],"import")
+                    if arrival is None: continue
+                    capsule=arrival["capsule"];offer=capsule["body"]["offer"]["body"]
+                    peer=offer["source"]
+                    if peer not in peer_pins: continue
+                    pair={owner:pins[owner],peer:pins[peer]}
+                    body,offer=cap.read_capsule(capsule,pair)
+                    verify_receipt(arrival["receipt"],capsule,offer,pair)
+                    target=offer.get("pursuitTarget") if kind=="creature.eco.capture" else offer.get("breedingTarget")
+                    if (offer["target"],offer["targetScope"],offer["subject"],target)!=(owner,auth["scope"],evidence["actor"],evidence["target"]):
+                        continue
+                    # Arrival history is persisted in the same transaction as
+                    # the import. Require the outcome to follow an arrival,
+                    # not an earlier event carried in the incoming snapshot.
+                    if not store.db.execute("SELECT 1 FROM observe_migration_history WHERE uid=? AND direction='arrival' AND reason='shared_v2' AND snapshot_id<? LIMIT 1",(evidence["actor"],event_sid)).fetchone():
+                        continue
+                    stamp=outbox.valid_recorded_at(stamp)
+                    if stamp is None: continue
+                    add({"id":cap.hash_value({"domain":"shared-encounter-v1","eventKey":key,"request":offer["id"]}),
+                         "request":offer["id"],"kind":"resident_"+evidence["outcome"],"peer":peer,"issuedAt":stamp,
+                         "resident":{"subject":offer["subject"],"species":body["creature"]["spec"]["id"],
+                                     "generation":cap.generation(offer)}})
         if v2.ota_anchor(root,store.db)!=opening:
             raise ValueError("shared activity receipt evidence changed")
         return {"events":rows[:PAGE],"next":{k:rows[PAGE-1][k] for k in ("id","issuedAt")} if len(rows)>PAGE else None}
@@ -94,7 +124,7 @@ def page(root,scope,peer_pins,before=None):
 def command(master,cmd,scope,owner,env=os.environ):
     base={"op","worldId","worldEpoch"}
     if (not isinstance(owner,str) or not owner or not isinstance(cmd,dict) or set(cmd) not in (base,base|{"before"})
-            or cmd["op"]!=OP or any(type(cmd.get(k)) is not type(v) or cmd[k]!=v for k,v in scope.items())):
+            or cmd["op"] not in (OP,"shared_encounter_history_v1") or any(type(cmd.get(k)) is not type(v) or cmd[k]!=v for k,v in scope.items())):
         raise ValueError("shared activity owner request")
     before=cursor(cmd["before"]) if "before" in cmd else None
     result={"version":1,**scope,"ecologyWrites":False}
@@ -105,7 +135,7 @@ def command(master,cmd,scope,owner,env=os.environ):
         if worlds.transitioning() or worlds.context()!=scope: raise ValueError("shared activity activation")
         root=worlds.world_root(scope["worldId"])
         opening=control.read(master);trusted=leave._trusted_pins(root,env)
-        value=page(root,scope,trusted[0],before)
+        value=page(root,scope,trusted[0],before,encounters=cmd["op"]=="shared_encounter_history_v1")
         if worlds.transitioning() or worlds.context()!=scope or control.read(master)!=opening or leave._trusted_pins(root,env)!=trusted:
             raise ValueError("shared activity authority changed")
         return {**result,"available":True,**value}

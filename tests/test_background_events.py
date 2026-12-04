@@ -101,3 +101,24 @@ class BackgroundOutboxTests(unittest.TestCase):
         self.assertTrue(result["available"])
         self.assertEqual([row["sequence"] for row in result["events"]],[2])
         self.assertEqual(stream(db,"legacy",1,cursor,1)["error"],"unavailable")
+
+
+    def test_shared_encounter_projection_is_committed_and_retained(self):
+        from services.background_events import decode_encounter,restore_history
+        db=sqlite3.connect(":memory:");other=sqlite3.connect(":memory:")
+        self.addCleanup(db.close);self.addCleanup(other.close)
+        create(db);create(other);db.commit()
+        actor="00000000-0000-4000-8000-000000000001";target="00000000-0000-4000-8000-000000000002"
+        event={"type":"creature.eco.capture","uuid":actor,"sequence":1,"life_time":5,"target":target,
+               "sharedRequest":"a"*64,"sharedActor":actor,"sharedTarget":target,"sharedOutcome":"killed"}
+        data={"life":{"events":[event]}}
+        db.execute("BEGIN");append(db,data,1,recorded_at=100);db.rollback()
+        self.assertEqual(db.execute("SELECT count(*) FROM background_event_outbox").fetchone()[0],0)
+        with db: append(db,data,1,recorded_at=100);append(db,data,2,recorded_at=101)
+        row=db.execute("SELECT snapshot_id,shared_encounter FROM background_event_outbox").fetchone()
+        self.assertEqual(row[0],1)
+        self.assertEqual(decode_encounter(row[1],event["type"],actor)["outcome"],"killed")
+        with other: restore_history(other,db,1,3)
+        self.assertEqual(other.execute("SELECT shared_encounter FROM background_event_outbox").fetchone()[0],row[1])
+        with db: append(db,{"life":{"events":[dict(event,sequence=2,sharedActor=target)]}},2)
+        self.assertEqual(db.execute("SELECT count(*) FROM background_event_outbox WHERE shared_encounter IS NOT NULL").fetchone()[0],1)

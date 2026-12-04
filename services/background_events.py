@@ -22,6 +22,8 @@ def create(db,schema="main"):
         db.execute("ALTER TABLE "+table(schema)+" ADD COLUMN recorded_at REAL")
     if "occurred_at" not in {r[1] for r in db.execute("PRAGMA "+schema+".table_info("+TABLE+")")}:
         db.execute("ALTER TABLE "+table(schema)+" ADD COLUMN occurred_at REAL")
+    if "shared_encounter" not in {r[1] for r in db.execute("PRAGMA "+schema+".table_info("+TABLE+")")}:
+        db.execute("ALTER TABLE "+table(schema)+" ADD COLUMN shared_encounter BLOB")
     db.execute("CREATE INDEX IF NOT EXISTS "+schema+".background_event_identity ON "+TABLE+"(kind,lower(creature),sequence,life_time)")
 
     db.execute("CREATE TABLE IF NOT EXISTS "+schema+".background_event_cursor(singleton INTEGER PRIMARY KEY CHECK(singleton=1),epoch TEXT NOT NULL,floor INTEGER NOT NULL)")
@@ -56,9 +58,10 @@ def restore_history(db,source,source_sid,new_sid):
     if source.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(TABLE,)).fetchone():
         column="recorded_at" if "recorded_at" in {r[1] for r in source.execute("PRAGMA table_info("+TABLE+")")} else "NULL"
         occurrence="occurred_at" if "occurred_at" in {r[1] for r in source.execute("PRAGMA table_info("+TABLE+")")} else "NULL"
-        rows=source.execute("SELECT event_key,kind,creature,sequence,life_time,"+column+","+occurrence+" FROM "+TABLE+" WHERE snapshot_id<=? ORDER BY id DESC LIMIT ?",(source_sid,LIMIT)).fetchall()
+        encounter="shared_encounter" if "shared_encounter" in {r[1] for r in source.execute("PRAGMA table_info("+TABLE+")")} else "NULL"
+        rows=source.execute("SELECT event_key,kind,creature,sequence,life_time,"+column+","+occurrence+","+encounter+" FROM "+TABLE+" WHERE snapshot_id<=? ORDER BY id DESC LIMIT ?",(source_sid,LIMIT)).fetchall()
     db.execute("DELETE FROM "+TABLE)
-    for key,kind,uid,seq,at,recorded,occurred in reversed(rows):
+    for key,kind,uid,seq,at,recorded,occurred,encounter in reversed(rows):
         if not isinstance(key,str) or not re.fullmatch(r"[0-9a-f]{64}",key) or identity(kind,uid,seq,at) is None:
             raise ValueError("invalid backup outbox row")
         # SQLite REAL round-trips integer clock as float. Accept old canonical
@@ -66,12 +69,44 @@ def restore_history(db,source,source_sid,new_sid):
         expected=identity(kind,uid,seq,at)
         if key!=expected and not (float(at).is_integer() and key==identity(kind,uid,seq,int(at))):
             raise ValueError("backup outbox digest")
-        db.execute("INSERT INTO "+TABLE+"(event_key,snapshot_id,kind,creature,sequence,life_time,recorded_at,occurred_at) VALUES(?,?,?,?,?,?,?,?)",(key,new_sid,kind,uid,seq,at,valid_recorded_at(recorded),valid_recorded_at(occurred)))
+        if encounter is not None: decode_encounter(encounter,kind,uid)
+        db.execute("INSERT INTO "+TABLE+"(event_key,snapshot_id,kind,creature,sequence,life_time,recorded_at,occurred_at,shared_encounter) VALUES(?,?,?,?,?,?,?,?,?)",(key,new_sid,kind,uid,seq,at,valid_recorded_at(recorded),valid_recorded_at(occurred),encounter))
     trim(db)
     rotate(db)
 
 def valid_recorded_at(value):
     return value if type(value) in (int,float) and math.isfinite(value) and 0<=value<=253402300799 else None
+
+def encounter_payload(event):
+    """Only a completed native-facing event may carry a rendezvous result.
+    This is a derived observation, not a signed authority to change a world."""
+    request=event.get("sharedRequest")
+    actor=event.get("sharedActor");target=event.get("sharedTarget")
+    kind=event.get("type");uid=event.get("uuid")
+    if not isinstance(request,str) or not re.fullmatch(r"[0-9a-f]{64}",request): return None
+    if not valid_request_id(actor) or not valid_request_id(target) or actor==target: return None
+    if kind=="creature.eco.capture":
+        if uid!=actor or event.get("target")!=target: return None
+        outcome=event.get("sharedOutcome","encounter")
+        if outcome not in ("encounter","injured","killed"): return None
+    elif kind=="creature.life.courtship":
+        if uid!=target or event.get("partner_uuid")!=actor: return None
+        outcome="courtship"
+    else: return None
+    return canonical({"version":1,"request":request,"actor":actor,"target":target,"outcome":outcome})
+
+
+def decode_encounter(raw,kind,uid):
+    import json
+    if not isinstance(raw,bytes) or not 1<=len(raw)<=1024: raise ValueError("shared encounter outbox budget")
+    body=json.loads(raw)
+    if not isinstance(body,dict) or set(body)!={"version","request","actor","target","outcome"} or type(body["version"]) is not int or body["version"]!=1:
+        raise ValueError("shared encounter outbox schema")
+    event={"type":kind,"uuid":uid,"sharedRequest":body["request"],"sharedActor":body["actor"],
+           "sharedTarget":body["target"],"target":body["target"],"partner_uuid":body["actor"],"sharedOutcome":body["outcome"]}
+    if encounter_payload(event)!=raw: raise ValueError("shared encounter outbox identity")
+    return body
+
 
 def append(db,data,sid,recovery_source=None,reset_history=False,schema="main",recorded_at=None):
     name=table(schema)
@@ -95,7 +130,8 @@ def append(db,data,sid,recovery_source=None,reset_history=False,schema="main",re
             occurred=valid_recorded_at(receipt.get("occurredAt"))
         committed=valid_recorded_at(recorded_at)
         if occurred is not None and committed is not None and occurred>committed: occurred=None
-        db.execute("INSERT OR IGNORE INTO "+name+"(event_key,snapshot_id,kind,creature,sequence,life_time,recorded_at,occurred_at) VALUES(?,?,?,?,?,?,?,?)",(key,sid,kind,uid.lower(),seq,at,committed,occurred))
+        evidence=encounter_payload(event)
+        db.execute("INSERT OR IGNORE INTO "+name+"(event_key,snapshot_id,kind,creature,sequence,life_time,recorded_at,occurred_at,shared_encounter) VALUES(?,?,?,?,?,?,?,?,?)",(key,sid,kind,uid.lower(),seq,at,committed,occurred,evidence))
     trim(db,schema)
 
 def page(db,world,snapshot,offset,limit):

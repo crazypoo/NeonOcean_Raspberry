@@ -774,7 +774,10 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 			# selection or an externally requested damage amount.
 			var Rendezvous=preload("res://core/shared_rendezvous.gd")
 			var participants:Dictionary={str(prey.uuid):prey}
-			extra.merge(Rendezvous.complete(predator,"pursuit",str(prey.uuid),clock,participants,sim.life.mode=="natural" and predation_enabled and environment_enabled))
+			var encounter:Dictionary=Rendezvous.complete(predator,"pursuit",str(prey.uuid),clock,participants,sim.life.mode=="natural" and predation_enabled and environment_enabled)
+			if not encounter.is_empty():
+				encounter["sharedOutcome"]="killed" if lethal and float(prey.health)<=0.0 else "injured"
+				extra.merge(encounter)
 			var accepted_roles:Dictionary={}
 			if sim.cognition.supports_team(sim,predator) and members.size()>1:
 				extra["cognitionRoles"]=sim.cognition.committed_roles(members,pack_targets,str(prey.uuid),sim.cognition.clock_for(sim),accepted_roles)
