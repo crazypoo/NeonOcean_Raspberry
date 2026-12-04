@@ -641,14 +641,20 @@ func phase_transition(axis:String,value:String) -> void:
 	history(value,"start")
 
 func step(sim,eco,dt:float) -> void:
+	var shared_flow:bool=OS.get_environment("NEONOCEAN_SHARED_V2_FRAME")=="1" and OS.get_environment("NEONOCEAN_SHARED_RESOURCE_FRAME")=="1" and OS.get_environment("NEONOCEAN_SHARED_TERMINAL_ONLY")!="1" and sim.life.mode=="natural" and eco.environment_enabled and eco.balance.boundary_mode(eco)=="open"
 	if not active() or not is_finite(dt) or dt<=0.0 or sim.life.mode=="view" or not eco.environment_enabled:
+		if not column.shared_boundary_budget.is_empty() or shared_flow: column.reset_shared_boundary()
 		return
 	clock+=dt
 	sync_column(eco)
 	column.mix(clampf((0.05 if event=="storm" else 0.025)*(1.0-sea_ice*0.6)*dt/10.0,0.0,0.1))
-	if sim.micro_runtime.enabled:
-		# Uses the same previous-step regional current as reference movement.
-		sim.micro_runtime.transport_receipt=column.advect_2d(sim.current,dt)
+	if shared_flow:
+		# Same previous-step flow and dt as the native finite-volume solver.
+		sim.micro_runtime.transport_receipt=column.advect_shared_boundary(sim.current,dt)
+	else:
+		if not column.shared_boundary_budget.is_empty(): column.reset_shared_boundary()
+		if sim.micro_runtime.enabled:
+			sim.micro_runtime.transport_receipt=column.advect_2d(sim.current,dt)
 	var bal=eco.balance
 	var polar:bool=profile.oceanId in ["arctic","southern"]
 	var southern:bool=profile.oceanId=="southern" or profile.oceanId=="indian"
