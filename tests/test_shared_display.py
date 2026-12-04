@@ -100,6 +100,29 @@ class SharedDisplayTests(unittest.TestCase):
         self.assertFalse(d.tile_agreement(view,{**status,"members":3},roster,revision))
         self.assertFalse(d.tile_agreement(view,status,roster,"f"*64))
 
+    def test_recent_tile_presentation_is_not_calibration_alone(self):
+        from services.shared_status import rendered_tile
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            scope={"worldId":"legacy","worldEpoch":2}
+            status={"displayLayout":{"revision":A},"epoch":B,"controlRevision":3}
+            tile={"revision":A,"managerEpoch":B,"controlRevision":3,
+                  "scope":scope,"presentedAt":1000}
+            health={"worldScope":scope,"frameWorldScope":scope,"timestamp":1001,
+                    "displayV1":{"headless":False,"renderSuspended":False,"sharedTile":tile}}
+            def write(value):
+                (root/"health.json").write_text(json.dumps(value))
+            write(health)
+            self.assertTrue(rendered_tile(root,scope,status,1001))
+            self.assertFalse(rendered_tile(root,scope,status,1004))
+            for field,value in (("revision",C),("managerEpoch",C),("controlRevision",4)):
+                bad=copy.deepcopy(health);bad["displayV1"]["sharedTile"][field]=value
+                write(bad);self.assertFalse(rendered_tile(root,scope,status,1001))
+            bad=copy.deepcopy(health);bad["displayV1"]["renderSuspended"]=True
+            write(bad);self.assertFalse(rendered_tile(root,scope,status,1001))
+            bad=copy.deepcopy(health);bad["displayV1"].pop("sharedTile")
+            write(bad);self.assertFalse(rendered_tile(root,scope,status,1001))
+
     def test_private_config(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/"layout.json"
