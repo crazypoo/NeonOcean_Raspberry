@@ -52,6 +52,14 @@ class SharedDisplayTests(unittest.TestCase):
         with self.assertRaises(ValueError): d.seams(cfg,bad)
         reverse=config(*reversed(cfg["screens"]))
         self.assertEqual(d.seams(reverse,view),result)
+        redacted=d.redacted_seams(result,view)
+        self.assertEqual(len(redacted),2)
+        self.assertEqual(redacted[0]["axis"],result["edges"][0]["axis"])
+        for peer in (A,B,C): self.assertNotIn(peer,json.dumps(redacted))
+        wrong=copy.deepcopy(result);wrong["edges"][0]["span"]=[0,1]
+        with self.assertRaises(ValueError): d.redacted_seams(wrong,view)
+        wrong=copy.deepcopy(result);wrong["edges"].append(wrong["edges"][0])
+        with self.assertRaises(ValueError): d.redacted_seams(wrong,view)
 
     def test_touching_chassis_without_active_overlap(self):
         cfg=config(screen(A,[0,0],bezel=[5,5,5,100]),
