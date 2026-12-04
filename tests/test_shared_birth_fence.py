@@ -479,6 +479,19 @@ class SharedBirthFenceTests(unittest.TestCase):
             me.policy_guard=lambda:False
             with self.assertRaisesRegex(ValueError,"policy"):
                 me.prepare_native("127.0.0.1",listener.port,lab.REPO,"godot")
+        # Reopen the actual bootstrap endpoint after both commitments and
+        # the exact maternal candidate have been retained. It must not
+        # require a fresh readiness packet merely to advance local ticks.
+        resumed=bootstrap.BootstrapEndpoint(self.mother,self.root/"m",tls.Trust([certs[1]]),net,rid,confirm=offline.CONFIRM)
+        self.assertTrue(resumed.terminal.can_continue_locally())
+        state={"released":False,"outcome":None,"ack":None}
+        with patch.object(resumed,"pull",side_effect=AssertionError("unnecessary readiness network request")), \
+             patch.object(resumed.terminal,"tick",return_value=state) as advance:
+            self.assertEqual(resumed.tick("127.0.0.1",1,lab.REPO,"godot"),state)
+            advance.assert_called_once_with("127.0.0.1",1,lab.REPO,"godot",ticks=300,max_steps=1)
+        resumed.policy_guard=lambda:False
+        with self.assertRaisesRegex(ValueError,"policy"):
+            resumed.tick("127.0.0.1",1,lab.REPO,"godot")
         result=candidate(f);body=result["body"];brood=body["broodCandidate"]
         self.assertEqual(result,candidate())
         self.assertEqual(result,candidate(f))
