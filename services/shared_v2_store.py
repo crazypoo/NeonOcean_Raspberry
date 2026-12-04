@@ -114,7 +114,7 @@ def events(db,*,verify_resources=True):
             elif retry:
                 kind="import" if second["kind"]=="refusal" else second["kind"]
                 verify_retry_pair(first,kind,offer,body["sourceScope"] if kind=="export" else offer["targetScope"],source_scope=body["sourceScope"])
-            elif first["kind"] in ("refusal","refund"):
+            elif first["kind"] in ("refusal","refund") and not (first["kind"]=="refund" and second["kind"]=="export" and "forwardOf" in offer):
                 raise ValueError("v2 terminal migration chain")
             else:
                 kind="import" if second["kind"]=="refusal" else second["kind"]
@@ -325,29 +325,41 @@ def verify_return_pair(previous,kind,offer,local_scope,*,source_scope=None):
     return True
 
 def forward_reference(previous):
-    """Current holder's exact committed arrival; never derived from a visitor."""
-    if previous["kind"]!="import": raise ValueError("v2 forward requires committed arrival")
+    """Current holder's exact committed arrival or restored escrow."""
+    if previous["kind"] not in ("import","refund"): raise ValueError("v2 forward requires committed ownership")
     body=previous["capsule"]["body"];old=body["offer"]["body"]
-    n=cap.generation(old)+1
+    n=event_generation(previous)+1
     if n>cap.MAX_GENERATION: raise ValueError("v2 forward generation capacity")
-    return {"id":old["id"],"capsuleDigest":cap.hash_value(previous["capsule"]),
-            "generation":n,"previousSource":old["source"],"sourceScope":old["targetScope"],
-            "receiptDigest":cap.hash_value(previous["receipt"])}
+    refunded=previous["kind"]=="refund"
+    receipt=verify_terminal_event(previous) if refunded else previous["receipt"]
+    result={"id":old["id"],"capsuleDigest":cap.hash_value(previous["capsule"]),
+            "generation":n,"previousSource":old["target"] if refunded else old["source"],
+            "sourceScope":body["sourceScope"] if refunded else old["targetScope"],
+            "receiptDigest":cap.hash_value(receipt)}
+    if refunded: result["refunded"]=True
+    return result
 
 
 def require_forward_arrival_receipt(previous,auth):
-    old=previous["capsule"]["body"]["offer"]["body"]
+    body=previous["capsule"]["body"];old=body["offer"]["body"]
+    if previous["kind"]=="refund":
+        if old["source"]!=auth["owner"] or body["sourceScope"]!=auth["scope"] or previous["receipt"]["sourcePublic"]!=auth["public"]:
+            raise ValueError("v2 forward refund owner")
+        verify_terminal_event(previous)
+        return
     expected={"version":2,"id":old["id"],"capsuleDigest":cap.hash_value(previous["capsule"]),"targetScope":auth["scope"]}
-    if (old["target"]!=auth["owner"] or old["targetScope"]!=auth["scope"]
+    if (previous["kind"]!="import" or old["target"]!=auth["owner"] or old["targetScope"]!=auth["scope"]
             or cap.verify("imported",previous["receipt"],auth["owner"],{auth["owner"]:bytes.fromhex(auth["public"])})!=expected):
         raise ValueError("v2 forward arrival receipt")
 
 
 def verify_forward_pair(previous,offer,local_scope):
     old=previous["capsule"]["body"]["offer"]["body"]
-    if (previous["subject"]!=offer["subject"] or offer["source"]!=old["target"]
-            or local_scope!=old["targetScope"] or offer["target"] in (old["source"],old["target"])
-            or offer["forwardOf"]!=forward_reference(previous)):
+    ref=forward_reference(previous)
+    owner=old["source"] if previous["kind"]=="refund" else old["target"]
+    if (previous["subject"]!=offer["subject"] or offer["source"]!=owner
+            or local_scope!=ref["sourceScope"] or offer["target"] in (old["source"],old["target"])
+            or offer["forwardOf"]!=ref):
         raise ValueError("v2 forward ownership generation binding")
 
 
@@ -432,9 +444,9 @@ def forward_candidates(store,auth,remote,*,limit=32):
         rows=[json.loads(raw) for raw in resident_subject_payloads(store.db,uid)]
         if not rows: continue
         event=max(rows,key=event_generation)
-        if event["kind"]!="import": continue
+        if event["kind"] not in ("import","refund"): continue
         old=event["capsule"]["body"]["offer"]["body"]
-        if old["target"]!=auth["owner"] or old["targetScope"]!=auth["scope"] or old["source"]==remote or cap.generation(old)>=cap.MAX_GENERATION: continue
+        if remote in (old["source"],old["target"]) or event_generation(event)>=cap.MAX_GENERATION: continue
         require_forward_arrival_receipt(event,auth)
         result[uid]=forward_reference(event)
         if len(result)>=limit: break
@@ -755,6 +767,7 @@ def append(db,event,sid,data,stamp):
             db.execute("CREATE TABLE "+TABLE+"(id TEXT PRIMARY KEY,kind TEXT NOT NULL,subject TEXT NOT NULL,payload BLOB NOT NULL,digest TEXT NOT NULL)")
             db.execute("INSERT INTO "+TABLE+" SELECT * FROM "+TABLE+"_legacy")
             db.execute("DROP TABLE "+TABLE+"_legacy")
+    db.execute("CREATE INDEX IF NOT EXISTS shared_v2_resident_subject ON "+TABLE+"(subject)")
     db.execute("INSERT INTO "+TABLE+" VALUES(?,?,?,?,?)",(event["id"],event["kind"],event["subject"],raw,sha(raw)))
     if event["kind"]=="refusal": return
     db.execute("CREATE TABLE IF NOT EXISTS observe_migration_history(snapshot_id INTEGER NOT NULL,uid TEXT NOT NULL,direction TEXT NOT NULL,recorded_at REAL NOT NULL,life_clock REAL,reason TEXT NOT NULL,PRIMARY KEY(snapshot_id,uid))")
