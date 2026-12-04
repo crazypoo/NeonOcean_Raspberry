@@ -73,6 +73,9 @@ class InventoryEndpoint:
         if owner!=self.remote or pub!=self.pins[self.remote] or sock.selected_alpn_protocol()!=ALPN:
             raise ValueError("resource inventory TLS binding")
         req=tls.receive(sock,2048)
+        from . import shared_escrow_recovery as recovery
+        if isinstance(req,dict) and req.get("kind")==recovery.REQUEST:
+            return recovery.reply(self,sock,req,"resource")
         if not isinstance(req,dict) or req!={"kind":"resource_stock_inventory_v2","source":self.owner,"target":self.remote,"nonce":req.get("nonce")}:
             raise ValueError("resource inventory request")
         tls.send(sock,stock_summary(self,req["nonce"]),LIMIT)
@@ -183,6 +186,9 @@ class Endpoint:
     def handle(self,sock):
         self.require_policy();self.authenticate(sock)
         req=tls.receive(sock,2048)
+        from . import shared_escrow_recovery as recovery
+        if isinstance(req,dict) and req.get("kind")==recovery.REQUEST:
+            return recovery.reply(self,sock,req,"resource")
         if isinstance(req,dict) and req=={"kind":"resource_stock_inventory_v2","source":self.owner,"target":self.remote,"nonce":req.get("nonce")}:
             if self.role!="source" or not getattr(self,"publish_inventory",False): raise ValueError("resource inventory disabled")
             reply=stock_summary(self,req["nonce"])
