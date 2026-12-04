@@ -39,12 +39,29 @@ def exchange(sock,local,limit,initiator):
     if not result["allowed"]: raise ValueError(result["reason"])
     return other
 
+def exchange_roster(sock,local,limit,initiator):
+    """Exchange roster evidence only inside the negotiated pinned TLS session.
+
+    This is a peer assertion of its configured trust roster, not enrollment
+    or a quorum certificate. A disagreement still permits observation.
+    """
+    if not w.hex64(local): raise ValueError("shared local roster digest")
+    message={"kind":"topology_roster","digest":local}
+    if initiator: tls.send(sock,message,limit)
+    remote=tls.receive(sock,limit)
+    if set(remote)!={"kind","digest"} or remote["kind"]!="topology_roster" or not w.hex64(remote["digest"]):
+        raise ValueError("shared topology roster envelope")
+    if not initiator: tls.send(sock,message,limit)
+    return remote["digest"]
+
+
 class Server:
-    def __init__(self,root,trust,address,network,descriptor,port=0,ordered=False,projection_enabled=False,policy_guard=None):
+    def __init__(self,root,trust,address,network,descriptor,port=0,ordered=False,projection_enabled=False,policy_guard=None,roster_enabled=False):
         self.policy_guard=policy_guard
         self.network=network;self.descriptor=session.descriptor(descriptor);self.ordered=ordered;self.projection_enabled=projection_enabled
         self.activation=secrets.token_hex(32);self.local_frame=None;self.local_deadline=0
         self.context,self.identity=tls.context(root,trust,True);self.trust=trust
+        self.roster=w.roster_digest({self.identity[1],*trust.pins}) if roster_enabled else None
         self.gate=LockedAdmission();self.sessions=session.Sessions();self.lock=threading.Lock()
         self.stop=threading.Event();self.slots=threading.BoundedSemaphore(w.MAX_PEERS)
         self.sockets=set();self.workers=set()
@@ -89,14 +106,16 @@ class Server:
                 self.sessions.expire()
                 if self.stop.is_set() or identified in self.sessions.rows:
                     return
-            proof=tls.handshake(secured,self.identity,self.trust,self.gate,initiator=False,enabled=True,local_offer=w.offer(self.projection_enabled,delta=True))
+            proof=tls.handshake(secured,self.identity,self.trust,self.gate,initiator=False,enabled=True,local_offer=w.offer(self.projection_enabled,delta=True,roster=self.roster is not None))
             peer=proof["peer"];limit=proof["agreed"]["maxFrameBytes"];lease=proof["agreed"]["leaseSeconds"]
             if self.ordered and peer>=self.identity[1]: raise ValueError("shared connection direction")
             remote=exchange(secured,self.descriptor,limit,False)
+            roster=exchange_roster(secured,self.roster,limit,False) if w.ROSTER_CAP in proof["agreed"]["capabilities"] else None
             with self.lock:
                 if self.stop.is_set(): return
                 self.require_policy()
                 token=self.sessions.admit(proof,self.descriptor,remote)
+                if roster is not None: self.sessions.rows[peer]["topologyRoster"]=roster
                 if source is not None:
                     # Local socket address, not peer-advertised metadata.
                     self.sessions.rows[peer]["authenticatedAddress"]=private_endpoint(secured.getpeername()[0],self.network)
