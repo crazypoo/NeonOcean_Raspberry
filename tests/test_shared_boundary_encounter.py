@@ -27,6 +27,27 @@ class BoundaryEncounterTests(unittest.TestCase):
             b["territory"]["sites"]=[{"id":"cave_edge","owner":OTHER,"kind":"cave","pos":{"$vec2":[40,300]},"radius":80,"source":"","away_since":-1}]
         return snapshot(a,1),snapshot(b,2)
 
+    def test_arrival_drops_stale_hunt_without_mutating_either_resident(self):
+        from services.shared_boundary_encounter import arrival_rendezvous
+        a,b=self.pair("pursuit")
+        d=b["data"];prey=d["world"]["creatures"][0]
+        prey["spec"].update(id="seal",shape="seal")
+        d["life"]["lineage"][OTHER]["species_id"]="seal"
+        actor=deepcopy(a["data"]["world"]["creatures"][0])
+        actor.update(pos={"$vec2":[24,300]},satiety=70,action="cruise")
+        offer={"id":"a"*64,"pursuitTarget":OTHER,"entrySide":"left"}
+        before=deepcopy((d,actor))
+        self.assertEqual(arrival_rendezvous(d,offer,actor),
+            {"version":1,"kind":"pursuit","target":OTHER,"request":"a"*64,"until":d["ecology"]["clock"]+30.})
+        self.assertEqual((d,actor),before)
+        for changes in ({"pos":{"$vec2":[640,300]}},{"pos":{"$vec2":[30,700]}},
+                        {"protected":True},{"combat_recover_until":d["ecology"]["clock"]+1},
+                        {"brooding":True},{"partner_uuid":UID}):
+            changed=deepcopy(d);changed["world"]["creatures"][0].update(changes)
+            self.assertIsNone(arrival_rendezvous(changed,offer,actor))
+        d["ecology"]["predation_enabled"]=False
+        self.assertIsNone(arrival_rendezvous(d,offer,actor))
+
     def test_pursuit_candidate_preserves_both_heads_and_rejects_protected(self):
         a,b=self.pair("pursuit");before=deepcopy((a,b))
         p=preview(a,b,UID,OTHER,REPO,kind="pursuit",now=1001)
