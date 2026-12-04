@@ -101,6 +101,8 @@ var shared_panel_enabled:bool=false
 var shared_atlas_enabled:bool=false
 var shared_tile_enabled:bool=false
 var shared_tile_camera:Dictionary={}
+var shared_tile_drawn:Dictionary={}
+var shared_tile_presented:Dictionary={}
 var shared_panel_rect:=Rect2()
 const DisplayContract=preload("res://render/display_contract.gd")
 const RenderLOD=preload("res://render/scale_render_lod.gd")
@@ -791,6 +793,10 @@ func draw_shared_tile(now:int) -> bool:
 	return true
 
 func finish_shared_tile() -> void:
+	var layout:Dictionary=shared_observation.current_layout(Time.get_ticks_msec())
+	if not layout.is_empty() and Time.get_ticks_msec()<int(layout.get("tileDeadline",-1)):
+		shared_tile_drawn={"revision":layout.revision,"managerEpoch":shared_observation.manager_epoch,
+			"controlRevision":shared_observation.control_revision,"scope":scope_cache.duplicate(true)}
 	var canvas:Rect2=shared_tile_camera.canvas
 	var visible:Rect2=shared_panel_rect
 	shared_tile_camera={}
@@ -1309,6 +1315,11 @@ func album_safe() -> bool:
 	return DisplayServer.get_name()!="headless" and live_capture_safe() and not debug_visible and not territory_visible and not scope_cache.is_empty() and foreground_scope()==scope_cache and live_capture.lease_id.is_empty() and not live_capture.pending and live_capture.worker==null and album_browser_worker==null
 
 func _presentation_frame_drawn() -> void:
+	shared_tile_presented={}
+	if not shared_tile_drawn.is_empty() and shared_panel_safe() and shared_tile_enabled and draw_world==scope_cache and shared_tile_drawn.scope==scope_cache and Time.get_ticks_msec()<int(shared_observation.current_layout(Time.get_ticks_msec()).get("tileDeadline",-1)):
+		shared_tile_presented=shared_tile_drawn.duplicate(true)
+		shared_tile_presented["presentedAt"]=Time.get_unix_time_from_system()
+	shared_tile_drawn={}
 	if not album_browser_open and not album_draw_private and album_public_drawn and not draw_world.is_empty() and draw_world==scope_cache:
 		album_private_frame=false
 	album_public_drawn=false
@@ -1379,6 +1390,8 @@ func _exit_tree() -> void:
 func display_snapshot() -> Dictionary:
 	var state:=DisplayContract.snapshot(get_window())
 	state["renderSuspended"]=render_suspended
+	if not shared_tile_presented.is_empty() and shared_tile_enabled and shared_panel_safe() and shared_tile_presented.scope==scope_cache and Time.get_ticks_msec()<int(shared_observation.current_layout(Time.get_ticks_msec()).get("tileDeadline",-1)):
+		state["sharedTile"]=shared_tile_presented.duplicate(true)
 	var monitor:=read_small_json(runtime_dir.path_join("display.json"))
 	if int(monitor.get("version",0))==1:
 		for key in ["revision","connected","settled","connectorCount","sessionAvailable","activeModes"]:
@@ -1641,6 +1654,7 @@ func ring(pos: Vector2, radius: float, color: Color, width: float = 1.6) -> void
 	draw_arc(pos, radius, 0, TAU, quality.arc_segments(), color, width, quality.tier>0)
 
 func _draw() -> void:
+	shared_tile_drawn={}
 	if not switch_phase.is_empty() and switch_phase not in ["frame","verify_frame","verified"]:
 		draw_rect(Rect2(Vector2.ZERO,SIZE),BG)
 		return
