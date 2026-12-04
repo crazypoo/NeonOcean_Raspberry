@@ -21,7 +21,8 @@ ALPN_V4="neonocean-contact-v4"
 ALPN_CAPTURE="neonocean-contact-native-capture-v1"
 ALPN_GROUP="neonocean-contact-group-v1"
 ALPN_GROUP_VIEW="neonocean-contact-group-view-v1"
-PROTOCOLS=(ALPN_GROUP_VIEW,ALPN_GROUP,ALPN_CAPTURE,ALPN_V4,ALPN_V3,ALPN_V2,ALPN)
+ALPN_GROUP_DECISION="neonocean-contact-group-decision-v1"
+PROTOCOLS=(ALPN_GROUP_DECISION,ALPN_GROUP_VIEW,ALPN_GROUP,ALPN_CAPTURE,ALPN_V4,ALPN_V3,ALPN_V2,ALPN)
 LIMIT=16384
 
 class Context:
@@ -90,6 +91,23 @@ def reply(context,sock,local,remote,pins,guard):
         raise ValueError("contact request nonce")
     nonce=request["nonce"];kind=request.get("kind")
     root=context.root(key,remote,guard)
+    if kind=="group_decision":
+        if sock.selected_alpn_protocol()!=ALPN_GROUP_DECISION or set(request)!={"kind","nonce","view","vote"}:
+            raise ValueError("shared group decision request")
+        from . import shared_group_view as view, shared_group_decision as decision
+        proof,rv,all_pins=context.group_observation(key,owner,remote,nonce,guard)
+        endorsement=None
+        if proof is not None:
+            stamp=time.time()
+            local_body=view.read(proof,owner,remote,nonce,all_pins,rv,stamp)
+            remote_body=view.read(request["view"],remote,owner,nonce,all_pins,rv,stamp)
+            context.group_views.retain(rv,local_body,remote_body)
+            context.group_views.retain_vote(request["vote"],remote,all_pins,rv,stamp)
+            endorsement=decision.issue(key,all_pins,context.group_views.current_candidate(rv,stamp),stamp)
+            context.group_views.retain_vote(endorsement,owner,all_pins,rv,stamp)
+        context.root(key,remote,guard)
+        tls.send(sock,{"kind":"group_decision_result","nonce":nonce,"view":proof,"vote":endorsement},LIMIT)
+        return
     if kind=="group_view":
         if sock.selected_alpn_protocol()!=ALPN_GROUP_VIEW or set(request)!={"kind","nonce"}:
             raise ValueError("shared group view request")
@@ -98,11 +116,11 @@ def reply(context,sock,local,remote,pins,guard):
         tls.send(sock,{"kind":"group_view_result","nonce":nonce,"view":proof},LIMIT)
         return
     if kind=="contact_offer":
-        extended=sock.selected_alpn_protocol() in (ALPN_V2,ALPN_V3,ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW)
-        if request.get("purpose")=="group" and sock.selected_alpn_protocol() not in (ALPN_GROUP,ALPN_GROUP_VIEW): raise ValueError("shared group negotiation")
-        if request.get("purpose")=="capture" and sock.selected_alpn_protocol() not in (ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW): raise ValueError("native capture negotiation")
-        if request.get("purpose")=="territory" and sock.selected_alpn_protocol() not in (ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW): raise ValueError("contact territory negotiation")
-        if request.get("purpose")=="school" and sock.selected_alpn_protocol() not in (ALPN_V3,ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW): raise ValueError("contact school negotiation")
+        extended=sock.selected_alpn_protocol() in (ALPN_V2,ALPN_V3,ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW,ALPN_GROUP_DECISION)
+        if request.get("purpose")=="group" and sock.selected_alpn_protocol() not in (ALPN_GROUP,ALPN_GROUP_VIEW,ALPN_GROUP_DECISION): raise ValueError("shared group negotiation")
+        if request.get("purpose")=="capture" and sock.selected_alpn_protocol() not in (ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW,ALPN_GROUP_DECISION): raise ValueError("native capture negotiation")
+        if request.get("purpose")=="territory" and sock.selected_alpn_protocol() not in (ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW,ALPN_GROUP_DECISION): raise ValueError("contact territory negotiation")
+        if request.get("purpose")=="school" and sock.selected_alpn_protocol() not in (ALPN_V3,ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW,ALPN_GROUP_DECISION): raise ValueError("contact school negotiation")
         expected={"kind","nonce","sourceScope","actor","purpose","position"}
         if extended: expected.add("actorSpecies")
         if set(request)!=expected or extended and not isinstance(request["actorSpecies"],str):
@@ -121,7 +139,7 @@ def reply(context,sock,local,remote,pins,guard):
         tls.send(sock,{"kind":"contact_offer_result","nonce":nonce,"offer":offered},LIMIT)
         return
     if kind=="native_capture_execution":
-        if sock.selected_alpn_protocol() not in (ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW) or set(request)!={"kind","nonce","attempt","admission"}:
+        if sock.selected_alpn_protocol() not in (ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW,ALPN_GROUP_DECISION) or set(request)!={"kind","nonce","attempt","admission"}:
             raise ValueError("native execution request")
         attempt=request["attempt"];admission=request["admission"];_,b=contact.read_attempt(attempt,pins)
         if (b["source"],b["target"])!=(remote,owner): raise ValueError("native execution peer")
@@ -139,7 +157,7 @@ def reply(context,sock,local,remote,pins,guard):
     if kind not in ("contact_deliver","contact_receipt") or set(request)!={"kind","nonce","attempt"}:
         raise ValueError("contact delivery request")
     attempt=request["attempt"];d,b=contact.read_attempt(attempt,pins)
-    if b["version"]==6 and sock.selected_alpn_protocol() not in (ALPN_GROUP,ALPN_GROUP_VIEW) or b["version"]==5 and sock.selected_alpn_protocol() not in (ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW) or b["version"]==4 and sock.selected_alpn_protocol() not in (ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW) or b["version"]==3 and sock.selected_alpn_protocol() not in (ALPN_V3,ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW) or b["version"]==2 and sock.selected_alpn_protocol()==ALPN: raise ValueError("contact version negotiation")
+    if b["version"]==6 and sock.selected_alpn_protocol() not in (ALPN_GROUP,ALPN_GROUP_VIEW,ALPN_GROUP_DECISION) or b["version"]==5 and sock.selected_alpn_protocol() not in (ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW,ALPN_GROUP_DECISION) or b["version"]==4 and sock.selected_alpn_protocol() not in (ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW,ALPN_GROUP_DECISION) or b["version"]==3 and sock.selected_alpn_protocol() not in (ALPN_V3,ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW,ALPN_GROUP_DECISION) or b["version"]==2 and sock.selected_alpn_protocol()==ALPN: raise ValueError("contact version negotiation")
     if (b["source"],b["target"])!=(remote,owner): raise ValueError("contact delivery peer")
     store=WorldStore(root,readonly=True)
     try:
@@ -171,17 +189,18 @@ def exchange(context,identity_root,trust,network,address,port,guard):
         with ctx.wrap_socket(raw,server_hostname=None) as sock:
             remote,remote_pub=trust.identify(sock.getpeercert(binary_form=True))
             if remote==owner or sock.selected_alpn_protocol() not in PROTOCOLS or not guard(): return False
-            extended=sock.selected_alpn_protocol() in (ALPN_V2,ALPN_V3,ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW)
-            school=sock.selected_alpn_protocol() in (ALPN_V3,ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW)
-            territorial=sock.selected_alpn_protocol() in (ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW)
-            native_capture=sock.selected_alpn_protocol() in (ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW)
-            persistent_group=sock.selected_alpn_protocol() in (ALPN_GROUP,ALPN_GROUP_VIEW)
+            extended=sock.selected_alpn_protocol() in (ALPN_V2,ALPN_V3,ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW,ALPN_GROUP_DECISION)
+            school=sock.selected_alpn_protocol() in (ALPN_V3,ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW,ALPN_GROUP_DECISION)
+            territorial=sock.selected_alpn_protocol() in (ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW,ALPN_GROUP_DECISION)
+            native_capture=sock.selected_alpn_protocol() in (ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW,ALPN_GROUP_DECISION)
+            persistent_group=sock.selected_alpn_protocol() in (ALPN_GROUP,ALPN_GROUP_VIEW,ALPN_GROUP_DECISION)
             pins={owner:pub,remote:remote_pub}
             root=context.root(key,remote,guard)
             # Reuse the existing bounded worker, without interrupting a
             # live contact delivery or adding a separate network thread.
-            context.group_turns[remote]=(context.group_turns.get(remote,0)+1)%3
-            if sock.selected_alpn_protocol()==ALPN_GROUP_VIEW and context.group_turns[remote]==0:
+            decision_supported=sock.selected_alpn_protocol()==ALPN_GROUP_DECISION
+            context.group_turns[remote]=(context.group_turns.get(remote,0)+1)%(2 if decision_supported else 3)
+            if sock.selected_alpn_protocol() in (ALPN_GROUP_VIEW,ALPN_GROUP_DECISION) and context.group_turns[remote]==0:
                 probe=WorldStore(root,readonly=True)
                 try:
                     probe.db.execute("BEGIN")
@@ -192,9 +211,19 @@ def exchange(context,identity_root,trust,network,address,port,guard):
                     nonce=secrets.token_hex(32)
                     proof,rv,all_pins=context.group_observation(key,owner,remote,nonce,guard)
                     if proof is not None:
-                        tls.send(sock,{"kind":"group_view","nonce":nonce},LIMIT)
+                        if decision_supported:
+                            from . import shared_group_decision as decision
+                            stamp=time.time()
+                            local_body=view.read(proof,owner,remote,nonce,all_pins,rv,stamp)
+                            context.group_views.retain(rv,local_body)
+                            endorsement=decision.issue(key,all_pins,context.group_views.current_candidate(rv,stamp),stamp)
+                            context.group_views.retain_vote(endorsement,owner,all_pins,rv,stamp)
+                            tls.send(sock,{"kind":"group_decision","nonce":nonce,"view":proof,"vote":endorsement},LIMIT)
+                        else:
+                            tls.send(sock,{"kind":"group_view","nonce":nonce},LIMIT)
                         response=tls.receive(sock,LIMIT)
-                        if set(response)!={"kind","nonce","view"} or response["kind"]!="group_view_result" or response["nonce"]!=nonce:
+                        expected={"kind","nonce","view","vote"} if decision_supported else {"kind","nonce","view"}
+                        if set(response)!=expected or response["kind"]!=("group_decision_result" if decision_supported else "group_view_result") or response["nonce"]!=nonce:
                             raise ValueError("shared group view response")
                         if response["view"] is None: return False
                         fresh,_=context.group_round(key,owner,remote,guard)
@@ -203,6 +232,10 @@ def exchange(context,identity_root,trust,network,address,port,guard):
                         local_body=view.read(proof,owner,remote,nonce,all_pins,rv,stamp)
                         remote_body=view.read(response["view"],remote,owner,nonce,all_pins,rv,stamp)
                         context.group_views.retain(rv,local_body,remote_body)
+                        if decision_supported:
+                            context.group_views.retain_vote(response["vote"],remote,all_pins,rv,stamp)
+                            endorsement=decision.issue(key,all_pins,context.group_views.current_candidate(rv,stamp),stamp)
+                            context.group_views.retain_vote(endorsement,owner,all_pins,rv,stamp)
                         return True
             store=WorldStore(root,readonly=True)
             try:

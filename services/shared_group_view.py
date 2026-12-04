@@ -38,7 +38,8 @@ def rows(store,snapshot,auth,pins,round_value,now):
             d,b,result,historical=contact.verify(event,auth)
             if b["purpose"]!="group" or result is None or result["outcome"]!="hit" or any(pins.get(p)!=v for p,v in historical.items()): continue
             source=event["kind"]=="contact_ack"
-            if c["uuid"]!=b["actor" if source else "victim"]: continue
+            expected_subject=b["actor"] if source else b["victim"]
+            if c["uuid"]!=expected_subject: continue
             expected={**group.membership(b,d,source),"localRank":d["sourceRank"] if source else b["targetRank"],
                       "peerRank":b["targetRank"] if source else d["sourceRank"]}
             if edge!=expected: continue
@@ -98,18 +99,28 @@ def project(views,round_value,now):
             if row["expiresAt"]<=now: continue
             a=(owner,b["scope"],row["subject"]);z=(row["peerOwner"],row["peerScope"],row["peer"])
             index[(a,z)]=row
-    graph={};ranks={};species={}
+    graph={};ranks={};species={};species_seen={};reciprocal=[]
+    consistent=True
     for (a,z),row in sorted(index.items()):
         rev=index.get((z,a))
-        if rev is None or any(row[k]!=rev[k] for k in ("group","request","species","expiresAt")) or (row["localRank"],row["peerRank"])!=(rev["peerRank"],rev["localRank"]): continue
+        if rev is None or any(row[k]!=rev[k] for k in ("group","request","species","expiresAt")) or (row["localRank"],row["peerRank"])!=(rev["peerRank"],rev["localRank"]):
+            consistent=False
+            continue
+        if a<z: reciprocal.append({"source":list(a),"target":list(z),"edge":row})
+        species_seen.setdefault(a,set()).add(row["species"])
+        species_seen.setdefault(z,set()).add(row["species"])
         graph.setdefault(a,set()).add(z);graph.setdefault(z,set()).add(a)
         ranks[a]=max(ranks.get(a,0),row["localRank"]);ranks[z]=max(ranks.get(z,0),row["peerRank"])
         species[a]=row["species"];species[z]=row["species"]
     # A duplicated UUID or inconsistent species is ambiguous, not a member.
-    conflicts={a for a in graph if sum(z[2]==a[2] for z in graph)>1}
+    counts={}
+    for a in graph: counts[a[2]]=counts.get(a[2],0)+1
+    conflicts={a for a in graph if counts[a[2]]>1 or len(species_seen[a])!=1}
+    if conflicts: consistent=False
     for a in conflicts:
-        for z in graph[a]: graph[z].discard(a)
-        del graph[a]
+        for z in graph.get(a,set()):
+            if z in graph: graph[z].discard(a)
+        graph.pop(a,None)
     components=[];visited=set()
     for seed in sorted(graph):
         if seed in visited or not graph[seed]: continue
@@ -119,26 +130,48 @@ def project(views,round_value,now):
             if node in nodes: continue
             nodes.add(node);todo.extend(graph[node]-nodes)
         visited.update(nodes)
-        if len({species[n] for n in nodes})!=1: continue
+        if len({species[n] for n in nodes})!=1:
+            consistent=False
+            continue
         members=sorted(nodes)
         leader=min(members,key=lambda n:(-ranks[n],n[2],n[0],n[1]))
         edge_ids=sorted({index[(a,z)]["request"] for a in nodes for z in graph[a] if z in nodes})
         components.append({"id":cap.hash_value({"species":species[seed],"members":members}),
                            "species":species[seed],"members":len(nodes),"owners":len({n[0] for n in nodes}),
                            "leader":leader[2],"leaderOwner":leader[0],"evidenceDigest":cap.hash_value(edge_ids)})
-    return {"version":1,"complete":complete,"observedOwners":len(views),"expectedOwners":len(round_value["members"]),
-            "components":components,"writes":False}
+    return {"version":1,"complete":complete,"consistent":consistent,"observedOwners":len(views),"expectedOwners":len(round_value["members"]),
+            "components":components,"edgeDigest":cap.hash_value(reciprocal),
+            "edgeExpiresAt":min((x["edge"]["expiresAt"] for x in reciprocal),default=None),"writes":False}
 
 class Cache:
     def __init__(self):
-        self.lock=Lock();self.round=None;self.views={}
+        self.lock=Lock();self.round=None;self.views={};self.votes={}
     def retain(self,round_value,*bodies):
         with self.lock:
-            if self.round!=round_value: self.round=round_value;self.views={}
+            if self.round!=round_value:
+                self.round=round_value;self.views={};self.votes={}
             for b in bodies:
                 prior=self.views.get(b["owner"])
                 if prior is None or (b["head"],b["issuedAt"])>=(prior[0]["head"],prior[0]["issuedAt"]):
                     self.views[b["owner"]]=(b,time.monotonic())
+    def current_candidate(self,round_value,now):
+        from . import shared_group_decision as decision
+        with self.lock:
+            if self.round!=round_value: return None
+            bodies={o:b for o,(b,t) in self.views.items() if time.monotonic()-t<TTL}
+        return decision.candidate(project(bodies,round_value,now),round_value,now)
+    def retain_vote(self,proof,owner,pins,round_value,now):
+        from . import shared_group_decision as decision
+        if proof is None: return
+        body=decision.read_vote(proof,owner,pins,round_value,now)
+        with self.lock:
+            if self.round!=round_value: return
+            old=self.votes.get(owner)
+            if old is not None and old["body"]["decision"]["slot"]==body["decision"]["slot"] and old!=proof:
+                # Conflicting signed observations must not be counted.
+                self.votes.pop(owner,None)
+                raise ValueError("shared group conflicting endorsement")
+            self.votes[owner]=proof
     def summary(self,local_round,online,now=None):
         stamp=time.time() if now is None else now
         with self.lock:
@@ -146,7 +179,15 @@ class Cache:
             if rv is None or local_round is None or any(local_round.get(k)!=rv[k] for k in ("digest","term","membershipEpoch")):
                 return None
             bodies={o:b for o,(b,t) in self.views.items() if o in online and time.monotonic()-t<TTL}
+            votes=dict(self.votes)
         result=project(bodies,rv,stamp)
+        from . import shared_group_decision as decision
+        proposed=decision.candidate(result,rv,stamp)
+        accepted=decision.matching_voters(proposed,votes) if proposed else []
+        result["decision"]={"state":"confirmed" if proposed and accepted==rv["members"] else "unconfirmed",
+                            "confirmedOwners":len(accepted),"expectedOwners":len(rv["members"]),"writes":False}
+        if proposed and accepted==rv["members"]:
+            result["decision"].update(digest=proposed["digest"],expiresAt=proposed["expiresAt"])
         # Keep the private status mailbox small; no raw peer roster exported.
         result["componentCount"]=len(result["components"])
         result["components"]=result["components"][:8]

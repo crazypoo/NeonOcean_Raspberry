@@ -129,6 +129,8 @@ def validate_change(current,after,event):
                 raise ValueError("shared group neighbor requires signed acceptance")
             b=event["attempt"]["body"]["offer"]["body"]
             source=event["kind"]=="contact_ack"
-            if (b.get("purpose")!="group" or row["uuid"]!=b["actor" if source else "victim"]
-                    or owner!=b["target" if source else "source"] or edge.get("request")!=b["id"]):
+            expected_subject=b["actor"] if source else b["victim"]
+            expected_owner=b["target"] if source else b["source"]
+            if (b.get("purpose")!="group" or row["uuid"]!=expected_subject
+                    or owner!=expected_owner or edge.get("request")!=b["id"]):
                 raise ValueError("shared group neighbor acceptance binding")

@@ -33,6 +33,13 @@ class GroupViewTests(unittest.TestCase):
         opening=self.opening();opening[C]["rows"][0]["request"]="3"*64
         self.assertEqual(view.project(opening,RV,1010)["components"][0]["members"],2)
         self.assertEqual(view.project(self.opening(),RV,1041)["components"],[])
+    def test_duplicate_uuid_conflict_fails_closed(self):
+        opening=self.opening()
+        opening[C]["rows"]=[edge(C,B,U,V,"2"*64,160,120)]
+        opening[B]["rows"][1]=edge(B,C,V,U,"2"*64,120,160)
+        result=view.project(opening,RV,1010)
+        self.assertFalse(result["consistent"])
+        self.assertEqual(result["components"],[])
     def test_truncated_is_not_complete(self):
         opening=self.opening();opening[B]["truncated"]=True
         self.assertFalse(view.project(opening,RV,1010)["complete"])
