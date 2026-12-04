@@ -38,7 +38,7 @@ func advance(input:Dictionary) -> Dictionary:
 	held=held_brood(sim,child)
 	if not held.is_empty() and float(held.remaining_biological)==0.0:
 		# No accelerated or invented time: delivery only after actual ticks.
-		sim.life.deliver_shared_gestation(sim,held)
+		sim.life.attempt_shared_delivery(sim,held)
 	if not native_ready(sim):
 		return {}
 	var data:Dictionary=Snapshot.capture(sim,Scenes.new())
