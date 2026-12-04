@@ -114,7 +114,7 @@ class SnapshotEndpoint:
         owner,pub=self.trust.identify(sock.getpeercert(binary_form=True))
         if owner!=self.remote or pub!=self.pins[self.remote] or sock.selected_alpn_protocol()!=ALPN:
             raise ValueError("v2 snapshot TLS binding")
-        request=tls.receive(sock,2048)
+        request=tls.receive(sock,8192)
         from . import shared_escrow_recovery as recovery
         if isinstance(request,dict) and request.get("kind")==recovery.REQUEST:
             return recovery.reply(self,sock,request,"resident")
@@ -266,7 +266,7 @@ class Endpoint:
     def handle(self,sock):
         self.require_policy()
         self.authenticate(sock)
-        request=tls.receive(sock,2048)
+        request=tls.receive(sock,8192)
         from . import shared_escrow_recovery as recovery
         if isinstance(request,dict) and request.get("kind")==recovery.REQUEST:
             return recovery.reply(self,sock,request,"resident")
@@ -461,7 +461,9 @@ class Endpoint:
             with self.client_ctx.wrap_socket(raw,server_hostname=None) as sock:
                 self.authenticate(sock)
                 self.require_policy()
-                tls.send(sock,{**self.request(),"kind":"escrow_cancelled_v2"},2048)
+                # The original signed offer authenticates historical
+                # cancellation ownership even when the donor has rotated.
+                tls.send(sock,{**self.request(),"kind":"escrow_cancelled_v2","offer":self.offered},8192)
                 proof=tls.receive(sock,4096)
         body=cap.verify("cancelled_before_debit",proof,self.remote,self.pins)
         if (not isinstance(body,dict) or set(body)!={"version","id","offerDigest","sourceScope"}
