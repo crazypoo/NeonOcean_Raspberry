@@ -42,7 +42,34 @@ def particle(item,index,source_index):
     return {"index":index,"kind":item["kind"],"amount":mass,"before":deepcopy(item),"arrival":arrival}
 
 
-def local_candidate(data,particles,*,source_index,direction):
+def resolve_source_indices(rows,verified,*,allow_reindex=False):
+    """Resolve exact particle values in a changing local organic pool.
+
+    Automatic offers may outlive removals of unrelated earlier entries.
+    No approximation of position, amount or kind is permitted. A relocated
+    value must be unique, and a current entry may be consumed only once.
+    Exact original indices remain authoritative when still valid.
+    """
+    selected=set();unresolved=[]
+    for p in verified:
+        i=p["index"]
+        if i<len(rows) and rows[i]==p["before"]:
+            selected.add(i)
+        else:
+            unresolved.append(p)
+    if unresolved and not allow_reindex:
+        raise ValueError("shared detritus source particle changed")
+    for p in unresolved:
+        matches=[i for i,row in enumerate(rows) if row==p["before"]]
+        if len(matches)!=1 or matches[0] in selected:
+            raise ValueError("shared detritus source particle changed or ambiguous")
+        selected.add(matches[0])
+    if len(selected)!=len(verified):
+        raise ValueError("shared detritus source particle conflict")
+    return sorted(selected,reverse=True)
+
+
+def local_candidate(data,particles,*,source_index,direction,allow_reindex=False):
     """Debit exact local particles or admit them against current target capacity.
 
     Particle descriptors bind the original source index, type, mass and
@@ -75,9 +102,8 @@ def local_candidate(data,particles,*,source_index,direction):
         # opposite sea\'s arrival geometry or a stale particle index.
         rows.extend(deepcopy(p["before"] if direction=="refund" else p["arrival"]) for p in verified)
     else:
-        if any(i>=len(rows) or rows[i]!=p["before"] for i,p in zip(indices,verified)):
-            raise ValueError("shared detritus source particle changed")
-        for i in reversed(indices): rows.pop(i)
+        for i in resolve_source_indices(rows,verified,allow_reindex=allow_reindex):
+            rows.pop(i)
     mass=math.fsum(p["amount"] for p in verified)
     bal=after["balance"];r=bal["resourceLedger"];m=bal["materialLedger"];g=bal["sixPoolGate"]
     if credit: r["detritusAdded"]+=mass
