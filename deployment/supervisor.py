@@ -165,6 +165,22 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
     switch_requested=False
     migration_requested=False
     display_restart=None
+    topology_restart=False
+    # Observe only supported automatic configurations, not manual topology.
+    # Capture policy once at launch, even if provisioning was blocked by a
+    # pending retired debit. New changes may safely retry on a fresh session.
+    topology_policy=None
+    if (not env.get("NEONOCEAN_SHARED_TOPOLOGY") and env.get("NEONOCEAN_SHARED_AUTO_TOPOLOGY","1")=="1"
+            and env.get("NEONOCEAN_SHARED_POLICY") and released and released.get("kind")=="resident_escrow_v2"):
+        try:
+            from services.shared_auto import read_policy
+            topology_policy=read_policy(Path(env["NEONOCEAN_SHARED_POLICY"]))[0]
+            # Explicit configurations are never restarted by this path.
+            configured_path=env.get("NEONOCEAN_SHARED_V2_FRAME_CONFIG")
+            if configured_path and ".shared-provision-v1/generations/" not in configured_path:
+                topology_policy=None
+        except (OSError,ValueError,TypeError,KeyError): pass
+    topology_poll=0.0
     with tempfile.TemporaryDirectory(prefix="neonocean-",dir=env.get("XDG_RUNTIME_DIR") or None) as runtime:
         env["NEONOCEAN_RUNTIME_DIR"]=runtime
         command=[env.get("GODOT_BIN","godot"),"--path",str(repo/"godot")]
@@ -350,6 +366,21 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                         pass  # Display observation cannot terminate the ecology session.
                     if env.get("NEONOCEAN_PI_PROFILE")=="1":
                         atomic_json(Path(runtime)/"thermal.json",thermal.read())
+                # Owner policy changes are rare; restart only with a healthy
+                # saved world, never during a pending switch or OTA trial.
+                if topology_policy is not None and time.monotonic()>=topology_poll:
+                    topology_poll=time.monotonic()+5
+                    try:
+                        from services.shared_control import managed_runtime_allowed
+                        current_policy=read_policy(Path(env["NEONOCEAN_SHARED_POLICY"]))[0]
+                        if (current_policy!=topology_policy and managed_runtime_allowed(env)
+                                and worlds is not None and not worlds.transitioning()
+                                and health.exists() and time.time()-health.stat().st_mtime<5):
+                            sample=json.loads(health.read_text())
+                            if sample.get("worldInitialized") is True and sample.get("saveErrors")==0 and float(sample.get("savedAt",0))>=started_wall:
+                                topology_restart=True
+                                break
+                    except (OSError,ValueError,TypeError,KeyError,sqlite3.Error): pass
                 marker=Path(runtime)/"software-restart"
                 if env.get("NEONOCEAN_MANAGED_RELEASE")=="1" and marker.exists() and time.time()-marker.stat().st_mtime>=1.0:
                     update_requested=True
@@ -433,6 +464,8 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
             background.close()
         if display_restart is not None:
             result=(78 if display_restart else 79) if not result and Path(runtime,"save-ok").exists() else 1
+        elif topology_restart:
+            result=81 if not result and Path(runtime,"save-ok").exists() else 1
         elif switch_requested:
             if not result and Path(runtime,"save-ok").exists(): result=76
             else: result=1
@@ -494,7 +527,7 @@ def run(ble=False,headless=False,extra=()):
                 child["NEONOCEAN_ECOLOGY_ROOT"]=str(root/"ecology")
                 child["NEONOCEAN_OFFLINE_LIFE"]="0"
             result=_run_session(ble,headless,extra,child,worlds,active,migration_attempted)
-            if result==80:
+            if result in (80,81):
                 continue
             if result in (78,79):
                 headless=result==78

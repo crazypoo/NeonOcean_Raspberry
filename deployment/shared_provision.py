@@ -9,6 +9,7 @@ without any configured remote address. No physical screen order is inferred.
 Dynamic authenticated addresses are required before a lane can start.
 """
 import os
+import hashlib
 from pathlib import Path
 from services import shared_auto, shared_identity as keys, shared_tls as tls
 from services import shared_v2_frame as frame, shared_v2_store as v2
@@ -115,6 +116,85 @@ def plan(manifest,policy,network,owner,trust,root):
     return result
 
 
+def generation_binding(root,manifest,scope,owner,policy,identity_root):
+    """Immutable generation identity; never use it as an escrow namespace."""
+    body={"version":1,"manifest":manifest,"scope":scope,"owner":owner,
+          "policyDigest":hashlib.sha256(tx.canonical(policy)).hexdigest(),
+          "identityRoot":str(identity_root)}
+    return body,hashlib.sha256(tx.canonical(body)).hexdigest()
+
+
+def prior_frame(root,scope,owner):
+    marker=root/"active-generation.json"
+    if marker.exists() or marker.is_symlink():
+        value=frame.read_private(marker,32768)
+        if (not isinstance(value,dict) or set(value)!={"version","generation","scope","owner"}
+                or type(value["version"]) is not int or value["version"]!=1
+                or value["scope"]!=scope or value["owner"]!=owner or not wire.hex64(value["generation"])):
+            raise ValueError("shared provision active generation")
+        directory=root/"generations"/value["generation"]
+        binding=frame.read_private(directory/"binding.json",32768)
+        if (hashlib.sha256(tx.canonical(binding)).hexdigest()!=value["generation"]
+                or binding["scope"]!=scope or binding["owner"]!=owner):
+            raise ValueError("shared provision generation binding")
+        return frame.read_config(directory/"frame.json")
+    legacy=root/"frame.json"
+    if legacy.exists() or legacy.is_symlink():
+        return frame.read_config(legacy)
+    return None
+
+
+def require_retiring_lanes_settled(root,world,scope,key,old_fc,new_peers):
+    """A removed lane may not strand an unresolved local debit.
+
+    Historical keys are used only to verify terminal evidence, never to
+    authorize a new connection. Incoming unknown remote debits cannot be
+    inferred or refunded here; their original evidence remains retained.
+    """
+    if old_fc is None: return
+    from services import shared_resource_journal as resource
+    from services.shared_v2_link import verify_receipt
+    import json
+    trust=tls.Trust(frame.certificates(old_fc))
+    retired=set(trust.pins)-set(new_peers)
+    if not retired: return
+    store=WorldStore(world,readonly=True)
+    try:
+        store.db.execute("BEGIN")
+        auth=v2.owner_scope(store,scope,key)
+        owner=auth["owner"]
+        if old_fc["worldRoot"]!=str(Path(world).resolve()):
+            raise ValueError("shared provision previous world")
+        # Unresolved rows remain in the active journal by design.
+        for id,kind,raw in store.db.execute("SELECT id,kind,payload FROM "+v2.TABLE+" WHERE kind IN ('export','resource_debit')"):
+            event=json.loads(raw)
+            if kind=="resource_debit":
+                body,_,historical=resource.verify(event)
+                if body["target"] not in retired: continue
+                resource.bind_owner(event,body,historical,auth)
+                if historical.get(body["target"])!=bytes.fromhex(trust.pins[body["target"]]):
+                    raise ValueError("shared provision retired resource pin")
+                if resource.existing(store.db,"resource_settle",body["id"]) is None and resource.existing(store.db,"resource_refund",body["id"]) is None:
+                    raise ValueError("shared provision retiring resource escrow pending")
+            else:
+                capsule=event["capsule"]
+                remote=capsule["body"]["offer"]["body"]["target"]
+                if remote not in retired: continue
+                from services import shared_v2_capsule as cap
+                pins={owner:bytes.fromhex(auth["public"]),remote:bytes.fromhex(trust.pins[remote])}
+                body,offer=cap.read_capsule(capsule,pins)
+                if body["sourceScope"]!=auth["scope"] or offer["source"]!=owner:
+                    raise ValueError("shared provision retired resident scope")
+                refund=v2.existing(store.db,v2.refund_id(capsule),"refund")
+                if refund is not None:
+                    cap.verify_refusal(capsule,v2.verify_terminal_event(refund),pins)
+                else:
+                    try: receipt=settlement.private_read(v2.directory(world)/("v2-delivery-"+id+".json"))
+                    except FileNotFoundError as exc: raise ValueError("shared provision retiring resident escrow pending") from exc
+                    verify_receipt(receipt,capsule,offer,pins)
+    finally: store.close()
+
+
 def configure(env,base,world,authority):
     """Return false when unconfigured. Refuse partial/manual config overlap."""
     name="NEONOCEAN_SHARED_TOPOLOGY"
@@ -158,16 +238,32 @@ def configure(env,base,world,authority):
     finally: store.close()
     lanes=plan(manifest,policy,network,owner,trust,root)
     keys.private_dir(root)
-    # Freeze topology and enrollment before any lane publication. Changes
-    # need an explicit safe reprovision after outstanding escrow settles.
-    immutable(root/"binding.json",{"manifest":manifest,"scope":enrolled["scope"],"owner":owner})
+    base_binding={"manifest":manifest,"scope":enrolled["scope"],"owner":owner}
+    marker=root/"binding.json"
+    if explicit:
+        immutable(marker,base_binding)
+        config_root=root
+    else:
+        if marker.exists() or marker.is_symlink():
+            retained=frame.read_private(marker,32768)
+            if set(retained)!={"manifest","scope","owner"} or retained["manifest"]["version"]!=3 or retained["scope"]!=enrolled["scope"] or retained["owner"]!=owner:
+                raise ValueError("shared provision retained enrollment")
+        else: immutable(marker,base_binding)
+        old_fc=prior_frame(root,enrolled["scope"],owner)
+        require_retiring_lanes_settled(root,world,scope,key,old_fc,{peer for peer,_,_ in lanes})
+        binding,generation=generation_binding(root,manifest,enrolled["scope"],owner,policy,identity_root)
+        generations=keys.private_dir(root/"generations")
+        config_root=keys.private_dir(generations/generation)
+        immutable(config_root/"binding.json",binding)
     pins={owner:pub}
     certs=[]
     rows=[]
     from deployment import shared_combined_delivery as combined
     bidirectional=manifest["version"]>=2
     for peer,resident,resource in lanes:
-        directory=keys.private_dir(root/peer)
+        # Cache namespace stays exactly the same across topology versions.
+        keys.private_dir(root/peer)
+        directory=keys.private_dir(config_root/peer)
         pem=trust.certificates[peer][1]
         if peer not in pins:
             certs.append(pem);pins[peer]=bytes.fromhex(trust.pins[peer])
@@ -180,7 +276,7 @@ def configure(env,base,world,authority):
             rows.append(row)
     fc={"version":2,"confirmation":v2.CONFIRM,"identityRoot":str(identity_root),
         "worldRoot":str(Path(world).resolve()),"peerCertificates":certs}
-    fp=root/"frame.json";dp=root/"delivery.json"
+    fp=config_root/"frame.json";dp=config_root/"delivery.json"
     immutable(fp,fc)
     immutable(dp,{"version":3 if bidirectional else 2,"lanes":rows,"dynamicPeerAddresses":True})
     combined.group_configurations(dp,fp,frame.read_config(fp),pins)
@@ -188,6 +284,11 @@ def configure(env,base,world,authority):
         raise ValueError("shared provision authority changed")
     if explicit and frame.read_private(path,32768)!=manifest:
         raise ValueError("shared provision manifest changed")
+    if not explicit:
+        # Publish only after full configuration and policy/scope validation.
+        # Previous generation remains immutable for auditing/recovery.
+        atomic_private(root/"active-generation.json",tx.canonical({"version":1,"generation":generation,
+                            "scope":enrolled["scope"],"owner":owner}))
     env.update(NEONOCEAN_SHARED_V2_FRAME_CONFIG=str(fp),NEONOCEAN_SHARED_V2_DELIVERY_CONFIG=str(dp),
                NEONOCEAN_SHARED_RESOURCE_FRAME="1")
     return True

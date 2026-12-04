@@ -166,3 +166,25 @@ class SharedProvisionTests(unittest.TestCase):
             env["NEONOCEAN_SHARED_AUTO_TOPOLOGY"]="0"
             self.assertFalse(provision.configure(env,tmp,tmp,{"kind":"resident_escrow_v2"}))
             self.assertNotIn("NEONOCEAN_SHARED_V2_FRAME_CONFIG",env)
+
+
+    def test_generation_changes_preserve_pair_cache_names(self):
+        ids=[x*64 for x in "abc"]
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            owner=ids[0]
+            policy={"address":"192.168.1.10","port":5000}
+            trust=SimpleNamespace(pins={ids[1]:None})
+            old=provision.automatic_manifest(owner,trust)
+            one,first=provision.generation_binding(root,old,"d"*64,owner,policy,root/"identity")
+            trust=SimpleNamespace(pins={ids[1]:None,ids[2]:None})
+            new=provision.automatic_manifest(owner,trust)
+            two,second=provision.generation_binding(root,new,"d"*64,owner,policy,root/"identity")
+            self.assertNotEqual(first,second)
+            self.assertEqual((two,second),provision.generation_binding(root,new,"d"*64,owner,policy,root/"identity"))
+            old_lanes=provision.plan(old,policy,net,owner,SimpleNamespace(pins={ids[1]:None}),root)
+            new_lanes=provision.plan(new,policy,net,owner,trust,root)
+            self.assertEqual(old_lanes,new_lanes)
+            _,third=provision.generation_binding(root,new,"d"*64,owner,{**policy,"address":"192.168.1.20"},root/"identity")
+            self.assertNotEqual(second,third)
