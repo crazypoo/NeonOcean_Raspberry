@@ -782,6 +782,8 @@ def validate_save(db,data,event):
     validate_execution(current,data,event)
     from .shared_capture_meal import validate_change as validate_capture_meal
     validate_capture_meal(current,data,event)
+    from .shared_group import validate_change as validate_shared_group
+    validate_shared_group(current,data,event)
     if event is None: return
     if any(event["id"]==r[0] for r in log):
         raise ValueError("v2 subject or transaction already used")

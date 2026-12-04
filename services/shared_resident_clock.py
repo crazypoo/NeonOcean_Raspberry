@@ -39,4 +39,6 @@ def rebase(resident,source,target):
     resident.pop("sharedRendezvous",None)
     resident.pop("sharedSchool",None)
     resident.pop("sharedCapture",None)
+    resident.pop("sharedGroup",None)
+    resident.pop("sharedGroupProposal",None)
     return resident

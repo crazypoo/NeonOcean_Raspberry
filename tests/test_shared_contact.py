@@ -377,3 +377,28 @@ class IndependentContactTests(unittest.TestCase):
         event={"kind":"resource_debit","debit":{"body":{"offer":{"body":offer}}}}
         self.assertFalse(frame.debit_expired(event,1121.9))
         self.assertTrue(frame.debit_expired(event,1122.0))
+
+    def test_group_stable_identity_leader_and_ack(self):
+        from services import shared_group as group
+        value=deepcopy(self.load(self.src)["data"])
+        row=value["world"]["creatures"][0]
+        row["genome"]={"boldness":0.5}
+        b={"purpose":"group","id":"a"*64,"source":self.a,"sourceScope":self.source["scope"],"target":self.b,
+           "targetScope":self.target["scope"],"actor":UID,"victim":OTHER,"actorSpecies":"atlantic_herring","targetRank":200.0,"schoolDirection":1}
+        d={"at":1002.0,"sourceRank":group.rank(row)}
+        group.propose(value,row,b,1002.0)
+        self.assertNotIn("sharedGroup",row)
+        target=group.membership(b,d,False)
+        self.assertEqual(row["sharedGroupProposal"]["leader"],OTHER)
+        self.assertEqual(target["group"],row["sharedGroupProposal"]["group"])
+        after=group.acknowledge(value,b,d,{"outcome":"hit"})
+        active=after["world"]["creatures"][0]["sharedGroup"]
+        self.assertEqual(active["leader"],target["leader"])
+        self.assertEqual(active["group"],target["group"])
+        self.assertFalse(group.permits(after["world"]["creatures"][0],OTHER,self.b,self.target["scope"],1010))
+        self.assertTrue(group.permits(after["world"]["creatures"][0],OTHER,self.b,self.target["scope"],1040))
+        self.assertFalse(group.permits(after["world"]["creatures"][0],OTHER,self.b,"0"*64,1040))
+        self.assertEqual(group.identity({**b,"id":"b"*64}),active["group"])
+        missed=group.acknowledge(value,b,d,{"outcome":"miss"})
+        self.assertNotIn("sharedGroup",missed["world"]["creatures"][0])
+        with self.assertRaises(ValueError): group.validate_change(value,after,None)
