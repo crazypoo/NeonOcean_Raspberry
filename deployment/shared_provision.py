@@ -35,6 +35,10 @@ def immutable(path,value,limit=32768):
 AUTO_PORT=5100
 
 
+class RetirementPending(ValueError):
+    """An exact old-lane debit still requires its terminal evidence."""
+
+
 def automatic_manifest(owner,trust):
     """Every enrolled member with the same approved roster derives the
     same logical adjacency and ports without discovery-order dependence."""
@@ -175,7 +179,7 @@ def require_retiring_lanes_settled(root,world,scope,key,old_fc,new_peers):
                 if historical.get(body["target"])!=bytes.fromhex(trust.pins[body["target"]]):
                     raise ValueError("shared provision retired resource pin")
                 if resource.existing(store.db,"resource_settle",body["id"]) is None and resource.existing(store.db,"resource_refund",body["id"]) is None:
-                    raise ValueError("shared provision retiring resource escrow pending")
+                    raise RetirementPending("shared provision retiring resource escrow pending")
             else:
                 capsule=event["capsule"]
                 remote=capsule["body"]["offer"]["body"]["target"]
@@ -190,9 +194,44 @@ def require_retiring_lanes_settled(root,world,scope,key,old_fc,new_peers):
                     cap.verify_refusal(capsule,v2.verify_terminal_event(refund),pins)
                 else:
                     try: receipt=settlement.private_read(v2.directory(world)/("v2-delivery-"+id+".json"))
-                    except FileNotFoundError as exc: raise ValueError("shared provision retiring resident escrow pending") from exc
+                    except FileNotFoundError as exc: raise RetirementPending("shared provision retiring resident escrow pending") from exc
                     verify_receipt(receipt,capsule,offer,pins)
     finally: store.close()
+
+
+def retirement_ready(env,base,world):
+    """Read-only retry check for a previously blocked automatic generation.
+
+    Never writes configs, changes the active generation, or restarts a
+    healthy engine merely because a remote terminal receipt is missing.
+    The final stopped-engine provisioning path repeats every check.
+    """
+    if (not control.managed_runtime_allowed(env) or not control.allowed(env["NEONOCEAN_WORLD_MASTER"])
+            or env.get("NEONOCEAN_SHARED_OBSERVATION")=="0"):
+        return False
+    policy,_,network=shared_auto.read_policy(Path(env["NEONOCEAN_SHARED_POLICY"]))
+    if not policy["enabled"]: return False
+    identity_root=Path(env.get("NEONOCEAN_SHARED_ROOT",str(Path(base)/"shared-identity"))).resolve()
+    key,owner,_=keys.device(identity_root)
+    trust=tls.Trust(policy["certificates"])
+    root=Path(world).resolve()/".shared-provision-v1"
+    worlds=Worlds(env["NEONOCEAN_WORLD_MASTER"]);scope=worlds.context()
+    if worlds.transitioning() or worlds.world_root(scope["worldId"]).resolve()!=Path(world).resolve():
+        return False
+    store=WorldStore(world,readonly=True)
+    try:
+        store.db.execute("BEGIN")
+        enrolled=v2.owner_scope(store,scope,key)
+    finally: store.close()
+    lanes=plan(automatic_manifest(owner,trust),policy,network,owner,trust,root)
+    old_fc=prior_frame(root,enrolled["scope"],owner)
+    if old_fc is None: return False
+    try:
+        require_retiring_lanes_settled(root,world,scope,key,old_fc,{peer for peer,_,_ in lanes})
+    except RetirementPending:
+        return False
+    return (not worlds.transitioning() and worlds.context()==scope
+            and shared_auto.read_policy(Path(env["NEONOCEAN_SHARED_POLICY"]))[0]==policy)
 
 
 def configure(env,base,world,authority):
