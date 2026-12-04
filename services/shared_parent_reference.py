@@ -161,6 +161,80 @@ def native_brood(candidate):
     return row
 
 
+NATIVE_DOMAIN="birth-native-gestation-v1"
+NATIVE_RECEIPT="birth-native-gestation.json"
+NATIVE_CHECKPOINT="birth-native-gestation-checkpoint.json"
+
+
+def verify_native_initial(data,receipt,plan,candidate,current,pins):
+    """Verify the exact sealed head, genetic references and reserved brood.
+    Shared by first materialization, crash recovery and the progress reader."""
+    import hashlib
+    from .shared_transaction import canonical
+    from .shared_transfer_plan import hash_snapshot,close
+    from .world_store import MAX_BYTES
+    before=current["data"]
+    raw=canonical(data)
+    if len(raw)>MAX_BYTES: raise ValueError("shared native gestation payload budget")
+    expected={"version":1,"request":plan["request"],"candidateDigest":cap.hash_value(candidate),
+              "snapshotDigest":hashlib.sha256(raw).hexdigest(),"headDigest":hash_snapshot(before),
+              "childUUID":plan["childUUID"],"nativeCandidate":True,"birthAllowed":False,
+              "resumeAllowed":False,"ecologyWrites":False}
+    if cap.verify(NATIVE_DOMAIN,receipt,plan["childOwner"],pins)!=expected:
+        raise ValueError("shared native gestation digest")
+    body=cap.verify(CANDIDATE_DOMAIN,candidate,plan["childOwner"],pins)
+    if body.get("planDigest")!=cap.hash_value(plan) or body.get("childUUID")!=plan["childUUID"]:
+        raise ValueError("shared native gestation candidate binding")
+    m=verify(plan,"mother",body["motherReference"],pins)
+    f=verify(plan,"father",body["fatherReference"],pins)
+    if projection(before,plan,"mother")!=m or m["specDigest"]!=f["specDigest"]:
+        raise ValueError("shared native gestation parent binding")
+    require_inventory(before);require_inventory(data)
+    if not close(before["balance"]["sixPoolGate"]["current"],data["balance"]["sixPoolGate"]["current"]):
+        raise ValueError("shared native gestation mass changed")
+    if {c["uuid"] for c in before["world"]["creatures"]}!={c["uuid"] for c in data["world"]["creatures"]}:
+        raise ValueError("shared native gestation population changed")
+    if any(uid in data["life"]["lineage"] for uid in (plan["father"]["uuid"],plan["childUUID"])):
+        raise ValueError("shared native gestation foreign lineage")
+    row=native_brood(candidate)
+    held=[b for b in data["life"]["broods"] if isinstance(b.get("sharedGestation"),dict) and b["sharedGestation"].get("childUUID")==plan["childUUID"]]
+    expected_remote=row["sharedGestation"]
+    if (len(held)!=1 or held[0]["parents"]!=row["parents"] or held[0]["count"]!=1
+            or held[0]["carrier"]!=row["carrier"] or held[0]["generation"]!=row["generation"]
+            or held[0]["remaining_biological"]!=row["remaining_biological"]
+            or genetics.exact_genome(held[0],"genome_a")!=genetics.exact_genome(row,"genome_a")
+            or genetics.exact_genome(held[0],"genome_b")!=genetics.exact_genome(row,"genome_b")
+            or genetics.exact_genome(held[0]["sharedGestation"],"genome")!=genetics.exact_genome(expected_remote,"genome")
+            or any(held[0]["sharedGestation"].get(k)!=expected_remote[k] for k in ("father","generation","childUUID","planDigest"))):
+        raise ValueError("shared native gestation missing reservation")
+    if not any(c["uuid"]==row["carrier"] and c.get("brooding") is True for c in data["world"]["creatures"]):
+        raise ValueError("shared native gestation carrier not reserved")
+    return raw
+
+
+def read_native_checkpoint(path):
+    import json,os,stat
+    from .world_store import MAX_BYTES
+    from .shared_transaction import canonical
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(fd,"rb") as stream:
+        st=os.fstat(stream.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077 or st.st_nlink!=1 or st.st_size>MAX_BYTES+8192:
+            raise ValueError("shared native gestation checkpoint file")
+        raw=stream.read(MAX_BYTES+8193)
+    value=json.loads(raw)
+    if len(raw)>MAX_BYTES+8192 or canonical(value)!=raw or not isinstance(value,dict) or set(value)!={"data","receipt"}:
+        raise ValueError("shared native gestation checkpoint schema")
+    return value
+
+
+def persist_native_initial(store,path,request,raw,receipt):
+    from .shared_transaction import canonical
+    settlement.put_once(path,NATIVE_RECEIPT,receipt)
+    store.db.execute("CREATE TABLE "+fence.NATIVE_GESTATION_TABLE+"(request TEXT PRIMARY KEY,payload BLOB NOT NULL,receipt BLOB NOT NULL)")
+    store.db.execute("INSERT INTO "+fence.NATIVE_GESTATION_TABLE+" VALUES(?,?,?)",(request,raw,canonical(receipt)))
+
+
 def materialize_native(master,request,key,pins,repo,godot_bin,*,confirm):
     """Produce and durably retain an actual detached Native graph snapshot.
 
@@ -193,19 +267,28 @@ def materialize_native(master,request,key,pins,repo,godot_bin,*,confirm):
             row=native_brood(candidate)
             table=fence.NATIVE_GESTATION_TABLE
             exists=store.db.execute("SELECT 1 FROM sqlite_master WHERE name=?",(table,)).fetchone()
+            checkpoint=path/NATIVE_CHECKPOINT
+            retained=read_native_checkpoint(checkpoint) if checkpoint.exists() or checkpoint.is_symlink() else None
             if exists:
                 rows=store.db.execute("SELECT request,payload,receipt FROM "+table+" LIMIT 2").fetchall()
                 if len(rows)!=1 or rows[0][0]!=request: raise ValueError("shared native gestation record")
-                raw=rows[0][1];receipt=json.loads(rows[0][2])
-                if settlement.private_read(path/"birth-native-gestation.json")!=receipt:
+                raw=rows[0][1];receipt=json.loads(rows[0][2]);data=json.loads(raw)
+                if settlement.private_read(path/NATIVE_RECEIPT)!=receipt:
                     raise ValueError("shared native gestation receipt mismatch")
-                value=cap.verify("birth-native-gestation-v1",receipt,plan["childOwner"],pins)
-                if (value.get("snapshotDigest")!=hashlib.sha256(raw).hexdigest() or value.get("candidateDigest")!=cap.hash_value(candidate)
-                        or value.get("request")!=request or value.get("childUUID")!=plan["childUUID"]
-                        or value.get("headDigest")!=hash_snapshot(current["data"]) or value.get("nativeCandidate") is not True
-                        or any(value.get(k) is not False for k in ("birthAllowed","resumeAllowed","ecologyWrites"))):
-                    raise ValueError("shared native gestation digest")
+                if verify_native_initial(data,receipt,plan,candidate,current,pins)!=raw:
+                    raise ValueError("shared native gestation canonical payload")
+                if retained is not None and retained!={"data":data,"receipt":receipt}:
+                    raise ValueError("shared native gestation checkpoint mismatch")
                 return receipt
+            if retained is not None:
+                # The detached engine already ran. Recover exact bytes instead
+                # of recomputing a potentially different native reservation.
+                raw=verify_native_initial(retained["data"],retained["receipt"],plan,candidate,current,pins)
+                persist_native_initial(store,path,request,raw,retained["receipt"])
+                return retained["receipt"]
+            if (path/NATIVE_RECEIPT).exists() or (path/NATIVE_RECEIPT).is_symlink():
+                # Legacy partial publication cannot be reconstructed safely.
+                raise ValueError("shared native gestation receipt without recoverable payload")
             with tempfile.TemporaryDirectory(prefix="neonocean-gestation-") as temporary:
                 root=Path(temporary)
                 (root/"input.json").write_bytes(canonical({"data":current["data"],"brood":row}))
@@ -216,30 +299,24 @@ def materialize_native(master,request,key,pins,repo,godot_bin,*,confirm):
                     stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=120)
                 if proc.returncode or "SCRIPT ERROR" in proc.stdout or "ERROR:" in proc.stdout:
                     raise ValueError("shared native gestation engine rejected")
-                after=json.loads((root/"result.json").read_text())
-            before=current["data"];require_inventory(after)
-            if not close(before["balance"]["sixPoolGate"]["current"],after["balance"]["sixPoolGate"]["current"]):
-                raise ValueError("shared native gestation mass changed")
-            if {c["uuid"] for c in before["world"]["creatures"]}!={c["uuid"] for c in after["world"]["creatures"]}:
-                raise ValueError("shared native gestation population changed")
-            held=[b for b in after["life"]["broods"] if isinstance(b.get("sharedGestation"),dict) and b["sharedGestation"].get("childUUID")==plan["childUUID"]]
-            expected_remote=row["sharedGestation"]
-            if (len(held)!=1 or held[0]["parents"]!=row["parents"] or held[0]["count"]!=1
-                    or held[0]["remaining_biological"]!=row["remaining_biological"]
-                    or genetics.exact_genome(held[0],"genome_a")!=genetics.exact_genome(row,"genome_a")
-                    or genetics.exact_genome(held[0],"genome_b")!=genetics.exact_genome(row,"genome_b")
-                    or genetics.exact_genome(held[0]["sharedGestation"],"genome")!=genetics.exact_genome(expected_remote,"genome")
-                    or any(held[0]["sharedGestation"].get(k)!=expected_remote[k] for k in ("father","generation","childUUID","planDigest"))):
-                raise ValueError("shared native gestation missing reservation")
+                from .world_store import MAX_BYTES
+                raw=(root/"result.json").read_bytes()
+                if len(raw)>MAX_BYTES: raise ValueError("shared native gestation payload budget")
+                after=json.loads(raw)
+            before=current["data"]
             if store.load()!=current: raise ValueError("shared native gestation head changed")
             raw=canonical(after)
             value={"version":1,"request":request,"candidateDigest":cap.hash_value(candidate),
                    "snapshotDigest":hashlib.sha256(raw).hexdigest(),"headDigest":hash_snapshot(before),
                    "childUUID":plan["childUUID"],"nativeCandidate":True,"birthAllowed":False,
                    "resumeAllowed":False,"ecologyWrites":False}
-            receipt=cap.signed("birth-native-gestation-v1",value,key)
-            settlement.put_once(path,"birth-native-gestation.json",receipt)
-            store.db.execute("CREATE TABLE "+table+"(request TEXT PRIMARY KEY,payload BLOB NOT NULL,receipt BLOB NOT NULL)")
-            store.db.execute("INSERT INTO "+table+" VALUES(?,?,?)",(request,raw,canonical(receipt)))
+            receipt=cap.signed(NATIVE_DOMAIN,value,key)
+            if verify_native_initial(after,receipt,plan,candidate,current,pins)!=raw:
+                raise ValueError("shared native gestation payload changed")
+            encoded=canonical({"data":after,"receipt":receipt})
+            if len(encoded)>MAX_BYTES+8192: raise ValueError("shared native gestation checkpoint budget")
+            from .shared_independent_release import atomic_private
+            atomic_private(checkpoint,encoded)
+            persist_native_initial(store,path,request,raw,receipt)
             return receipt
     return fence.with_stopped_active(master,run)

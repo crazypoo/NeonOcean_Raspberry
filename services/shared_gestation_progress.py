@@ -148,6 +148,13 @@ def advance(master,request,key,pins,repo,godot_bin,*,expected_sequence,ticks,con
                     or proof["headDigest"]!=hash_snapshot(store.load()["data"]) or proof["snapshotDigest"]!=digest(raw)):
                 raise ValueError("shared gestation initial anchor")
             data=json.loads(raw);require_inventory(data)
+            # New initial checkpoints must agree with the SQLite payload and
+            # legacy signed receipt; legacy complete rows remain readable.
+            checkpoint_initial=path/parent.NATIVE_CHECKPOINT
+            if checkpoint_initial.exists() or checkpoint_initial.is_symlink():
+                retained=parent.read_native_checkpoint(checkpoint_initial)
+                if retained!={"data":data,"receipt":initial} or parent.verify_native_initial(data,initial,plan,candidate,store.load(),pins)!=raw:
+                    raise ValueError("shared gestation initial checkpoint mismatch")
             sequence=0;last=None
             exists=store.db.execute("SELECT 1 FROM sqlite_master WHERE name=?",(TABLE,)).fetchone()
             if exists:

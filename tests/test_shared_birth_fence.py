@@ -470,6 +470,34 @@ class SharedBirthFenceTests(unittest.TestCase):
         self.assertFalse(body["nativeApplyAllowed"])
         self.assertFalse(body["birthAllowed"])
         self.assertFalse(body["ecologyWrites"])
+        # Simulate engine output using the existing canonical fixture. Native
+        # execution itself is tested separately. Crash after receipt publish
+        # but before SQLite commit; recovery must not execute Godot again.
+        from copy import deepcopy
+        after=deepcopy(self.snapshots[0]["data"])
+        row=reference.native_brood(result)
+        after["life"]["broods"].append(row)
+        after["world"]["creatures"][0]["brooding"]=True
+        def native(args,**kwargs):
+            path=Path(kwargs["env"]["NEONOCEAN_SHARED_GESTATION_DIR"])
+            (path/"result.json").write_text(json.dumps(after))
+            return subprocess.CompletedProcess(args,0,"")
+        def materialize():
+            return reference.materialize_native(self.mother,rid,self.mk,self.pins,lab.REPO,"godot",confirm=offline.CONFIRM)
+        real=reference.persist_native_initial
+        def interrupted(*args):
+            real(*args)
+            raise OSError("crash before sqlite commit")
+        with patch.object(subprocess,"run",side_effect=native),patch.object(reference,"persist_native_initial",side_effect=interrupted):
+            with self.assertRaisesRegex(OSError,"crash before sqlite commit"): materialize()
+        with patch.object(subprocess,"run",side_effect=AssertionError("native engine rerun")):
+            recovered=materialize()
+            self.assertEqual(recovered,materialize())
+        with sqlite3.connect(self.mother/"world.sqlite3") as db:
+            rows=db.execute("SELECT payload,receipt FROM "+fence.NATIVE_GESTATION_TABLE).fetchall()
+            self.assertEqual(len(rows),1)
+            self.assertEqual(json.loads(rows[0][0]),after)
+            self.assertEqual(json.loads(rows[0][1]),recovered)
         for i,root in enumerate((self.mother,self.father)):
             store=WorldStore(root)
             try: self.assertEqual(store.load(),self.snapshots[i])
