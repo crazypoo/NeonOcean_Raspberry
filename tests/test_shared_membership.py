@@ -33,6 +33,7 @@ class MembershipTests(unittest.TestCase):
                 state=membership.activate(key.parent,owner,certificate,policy)
                 self.assertEqual(state["epoch"],membership.digest(body))
                 self.assertEqual(membership.activate(key.parent,owner,certificate,policy),state)
+                self.assertEqual(membership.retained_certificate(key.parent,state["epoch"]),certificate)
                 if owner==a:
                     with self.assertRaises(ValueError): membership.require(key.parent,owner,old)
                 else:
@@ -41,6 +42,24 @@ class MembershipTests(unittest.TestCase):
                 membership.verify_certificate({"proposal":{**body,"parent":"f"*64},"votes":votes})
             key,owner,pub=devices[1]
             with self.assertRaises(ValueError): membership.promise(key.parent,key,owner,pub,body,new)
+
+    def test_epoch_changes_round_even_with_identical_roster(self):
+        a,b="a"*64,"b"*64
+        roster=w.roster_digest([a,b]);mesh=w.mesh_digest(roster)
+        gen={m:{"epoch":m,"revision":1} for m in (a,b)}
+        first=w.topology_round(roster,mesh,gen,membership_epoch="1"*64)
+        self.assertNotEqual(first,w.topology_round(roster,mesh,gen,membership_epoch="2"*64))
+        self.assertNotEqual(first,w.topology_round(roster,mesh,gen))
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            retained=journal.vote(root,a,{a,b},mesh,gen,1)
+            self.assertEqual(retained["membershipEpoch"],membership.genesis([a,b]))
+            self.assertEqual(retained["digest"],w.topology_round(roster,mesh,gen,membership_epoch=retained["membershipEpoch"])["digest"])
+        new=w.offer(True,True,roster=True,tile=True,view=True,mesh=True,epochs=True)
+        old=w.offer(True,True,roster=True,tile=True,view=True,mesh=True,membership=True)
+        self.assertTrue(w.agreed_capabilities(new["capabilities"]))
+        self.assertIn(w.EPOCH_CAP,w.negotiate(new,new)["capabilities"])
+        self.assertNotIn(w.EPOCH_CAP,w.negotiate(new,old)["capabilities"])
 
     def test_membership_capability_downgrades_to_observation(self):
         new=w.offer(True,True,roster=True,tile=True,view=True,mesh=True,membership=True)

@@ -124,6 +124,41 @@ def require(root,owner,members,*,initialize=False):
     return state
 
 
+def active_epoch(root,owner,members):
+    """Initialize first use before exchanging epochs; never initialize over
+    a pending or retired record. All mutations share the identity lock."""
+    from . import shared_term_journal as journal
+    with journal.admission(root) as held:
+        if not held: raise ValueError("shared membership lock busy")
+        return require(root,owner,members,initialize=True)["epoch"]
+
+
+def certificate_path(root,epoch):
+    if not wire.hex64(epoch): raise ValueError("shared membership certificate epoch")
+    return keys.private_dir(keys.private_dir(root)/"membership-certificates")/(epoch+".json")
+
+
+def retain_certificate(root,certificate,body):
+    """Keep the certificate before publishing the active membership pointer.
+    Interrupted activation can retry with the same signed proposal."""
+    from .shared_independent_release import atomic_private
+    path=certificate_path(root,digest(body))
+    try: previous=settlement.private_read(path,limit=LIMIT)
+    except FileNotFoundError: previous=None
+    if previous is not None:
+        if verify_certificate(previous)!=body: raise ValueError("shared membership retained certificate conflict")
+        return
+    raw=tx.canonical(certificate)
+    if len(raw)>LIMIT: raise ValueError("shared membership certificate budget")
+    atomic_private(path,raw)
+
+
+def retained_certificate(root,epoch):
+    value=settlement.private_read(certificate_path(root,epoch),limit=LIMIT)
+    if digest(verify_certificate(value))!=epoch: raise ValueError("shared membership certificate binding")
+    return value
+
+
 def drained(root,owner):
     from . import shared_term_journal as journal
     old=journal.read_hold(root,owner)
@@ -173,6 +208,7 @@ def activate(root,owner,certificate,approved):
         if not held: raise ValueError("shared membership lock busy")
         state=read(root,owner);epoch=digest(body)
         if state is not None and state["members"]==body["new"] and state["epoch"]==epoch and state["pending"] is None:
+            retain_certificate(root,certificate,body)
             return state
         if state is None:
             if owner in body["old"] or sorted(approved)!=body["new"] or list(Path(root).glob("topology-term-*.json")) or journal.read_hold(root,owner) is not None:
@@ -181,6 +217,7 @@ def activate(root,owner,certificate,approved):
             raise ValueError("shared membership parent conflict")
         drained(root,owner)
         state={"version":1,"owner":owner,"members":body["new"],"epoch":epoch,"pending":None}
+        retain_certificate(root,certificate,body)
         store(root,state)
         return state
 
@@ -193,6 +230,7 @@ def main():
     parser.add_argument("--policy",type=Path,required=True)
     sub=parser.add_subparsers(dest="action",required=True)
     sub.add_parser("inspect")
+    export=sub.add_parser("certificate");export.add_argument("--epoch",required=True)
     for name in ("promise","activate"):
         command=sub.add_parser(name);command.add_argument("--evidence",type=Path,required=True)
     args=parser.parse_args()
@@ -200,6 +238,7 @@ def main():
     policy,_,_=shared_auto.read_policy(args.policy)
     approved={owner,*(shared_tls.Trust(policy["certificates"]).pins if policy["certificates"] else {})}
     if args.action=="inspect": result=read(root,owner)
+    elif args.action=="certificate": result=retained_certificate(root,args.epoch)
     else:
         with args.evidence.open("rb") as stream: raw=stream.read(LIMIT+1)
         if len(raw)>LIMIT: raise ValueError("shared membership evidence budget")

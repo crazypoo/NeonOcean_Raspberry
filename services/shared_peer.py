@@ -133,12 +133,16 @@ class Server:
         """Direct, fresh majority-component term evidence; caller holds lock."""
         members=self.topology_view()
         local={"epoch":self.sessions.epoch,"revision":self.sessions.revision}
-        result={**local,"digest":None,"term":0,"voteDigest":None}
+        result={**local,"digest":None,"term":0,"voteDigest":None,"membershipEpoch":None}
         if self.mesh_digest is None: return result
         approved={self.identity[1],*self.trust.pins}
         from . import shared_term_journal as journal
         root=Path(self.identity[0]).parent
-        try: retained=journal.read(root,self.identity[1],approved)
+        from . import shared_membership
+        try:
+            epoch=shared_membership.active_epoch(root,self.identity[1],approved)
+            result["membershipEpoch"]=epoch
+            retained=journal.read(root,self.identity[1],approved)
         except (OSError,ValueError,TypeError,KeyError,AttributeError): return result
         if retained is not None:
             result.update(term=retained["term"],voteDigest=retained["digest"])
@@ -152,15 +156,15 @@ class Server:
             if member==self.identity[1]: continue
             row=self.sessions.rows[member]
             report=row.get("topologyRound")
-            if (w.MEMBERSHIP_CAP not in row["agreed"]["capabilities"]
+            if (w.EPOCH_CAP not in row["agreed"]["capabilities"]
                     or row.get("meshGeneration")!=self.mesh_digest
                     or row.get("topologyView")!=members
                     or now>=row.get("topologyViewDeadline",0)
-                    or report is None or now>=row.get("topologyRoundDeadline",0)):
+                    or report is None or report.get("membershipEpoch")!=epoch or now>=row.get("topologyRoundDeadline",0)):
                 return result
             reports[member]=report
             generations[member]={"epoch":report["epoch"],"revision":report["revision"]}
-        agreed=w.topology_round(self.roster,self.mesh_digest,generations)
+        agreed=w.topology_round(self.roster,self.mesh_digest,generations,membership_epoch=epoch)
         coordinator=agreed["coordinator"]
         try:
             if coordinator==self.identity[1]:
@@ -176,13 +180,15 @@ class Server:
             journal.grant(root,self.identity[1],approved,record)
         except (OSError,ValueError,TypeError,KeyError,AttributeError):
             return result
-        return {**local,"digest":record["digest"],"term":record["term"],"voteDigest":record["digest"]}
+        if record.get("membershipEpoch")!=epoch or record["digest"]!=agreed["digest"]: return result
+        return {**local,"digest":record["digest"],"term":record["term"],"voteDigest":record["digest"],"membershipEpoch":epoch}
 
     def accept_round_report(self,peer,packet,expected):
         value,remote_challenge,deadline=w.read_round_exchange(packet,expected)
+        if "membershipEpoch" not in value: raise ValueError("shared membership epoch missing")
         row=self.sessions.rows[peer]
         old=row.get("topologyRound")
-        if old is not None and (old["epoch"]!=value["epoch"] or old["revision"]>value["revision"]
+        if old is not None and old.get("membershipEpoch")==value["membershipEpoch"] and (old["epoch"]!=value["epoch"] or old["revision"]>value["revision"]
                 or old["term"]>value["term"] or (old["term"]==value["term"] and old["voteDigest"]!=value["voteDigest"])):
             raise ValueError("shared term report regressed")
         row["topologyRound"]=value
@@ -223,7 +229,7 @@ class Server:
                 self.sessions.expire()
                 if self.stop.is_set() or identified in self.sessions.rows:
                     return
-            proof=tls.handshake(secured,self.identity,self.trust,self.gate,initiator=False,enabled=True,local_offer=w.offer(self.projection_enabled,delta=True,roster=self.roster is not None,tile=self.tile_revision is not None,view=self.roster is not None,mesh=self.mesh_digest is not None,membership=self.mesh_digest is not None))
+            proof=tls.handshake(secured,self.identity,self.trust,self.gate,initiator=False,enabled=True,local_offer=w.offer(self.projection_enabled,delta=True,roster=self.roster is not None,tile=self.tile_revision is not None,view=self.roster is not None,mesh=self.mesh_digest is not None,epochs=self.mesh_digest is not None))
             peer=proof["peer"];limit=proof["agreed"]["maxFrameBytes"];lease=proof["agreed"]["leaseSeconds"]
             if self.ordered and peer>=self.identity[1]: raise ValueError("shared connection direction")
             remote=exchange(secured,self.descriptor,limit,False)
@@ -245,7 +251,7 @@ class Server:
             tls.send(secured,{"kind":"ready","session":token,"lease":lease,"ecologyWrites":False},limit)
             projection_enabled=w.PROJECTION_CAP in proof["agreed"]["capabilities"]
             view_enabled=w.VIEW_CAP in proof["agreed"]["capabilities"]
-            round_enabled=w.MEMBERSHIP_CAP in proof["agreed"]["capabilities"]
+            round_enabled=w.EPOCH_CAP in proof["agreed"]["capabilities"]
             last_heartbeat=None;last_sent=None;round_expected=None
             while not self.stop.is_set():
                 self.require_policy()

@@ -121,7 +121,7 @@ def load(root,scope,now=None,*,monotonic_now=None):
         fresh_rounds={}
         for peer,row in rounds.items():
             if (peer not in endpoints or not isinstance(row,dict)
-                    or set(row)!={"epoch","revision","digest","term","voteDigest","remainingMs"}
+                    or set(row)!={"epoch","revision","digest","term","voteDigest","membershipEpoch","remainingMs"}
                     or type(row["remainingMs"]) is not int
                     or not 0<row["remainingMs"]<=endpoints[peer]["remainingMs"]):
                 raise ValueError("shared topology round lease")
@@ -192,15 +192,17 @@ def _active_group_evidence(root,scope,revision,network,owner,approved,now=None,*
         if set(reports)!=peers: return {},status
         generations={owner:{"epoch":status.get("epoch"),"revision":status.get("revision")}}
         generations.update({p:{"epoch":r["epoch"],"revision":r["revision"]} for p,r in reports.items()})
-        try: agreed_round=w.topology_round(roster,mesh,generations)
-        except ValueError: return {},status
         local=status.get("localDurableRound")
+        epoch=local.get("membershipEpoch") if isinstance(local,dict) else None
+        if not w.hex64(epoch) or any(r.get("membershipEpoch")!=epoch for r in reports.values()): return {},status
+        try: agreed_round=w.topology_round(roster,mesh,generations,membership_epoch=epoch)
+        except ValueError: return {},status
         if (not isinstance(local,dict) or local.get("digest")!=agreed_round["digest"]
                 or any(local.get(k)!=v for k,v in generations[owner].items())): return {},status
         term=local["term"]
         if term<1 or any(r["digest"]!=agreed_round["digest"] or r["term"]!=term for r in reports.values()):
             return {},status
-        status={**status,"agreedTopologyRound":{**agreed_round,"term":term}}
+        status={**status,"agreedTopologyRound":{**agreed_round,"term":term,"membershipEpoch":epoch}}
     return {p:private_endpoint(endpoints[p]["address"],network) for p in peers},status
 
 

@@ -197,8 +197,10 @@ class CombinedDeliveryTests(unittest.TestCase):
         def confirmed(packet,peer_epoch="a"*64,peer_revision=1,term=1):
             generations={owner:{"epoch":packet["epoch"],"revision":packet["revision"]},
                          target:{"epoch":peer_epoch,"revision":peer_revision}}
-            agreed=wire.topology_round(digest,mesh,generations)
-            vote={"digest":agreed["digest"],"term":term,"voteDigest":agreed["digest"]}
+            from services.shared_membership import genesis
+            epoch=genesis([owner,target])
+            agreed=wire.topology_round(digest,mesh,generations,membership_epoch=epoch)
+            vote={"digest":agreed["digest"],"term":term,"voteDigest":agreed["digest"],"membershipEpoch":epoch}
             return {**packet,"localDurableRound":{**generations[owner],**vote},
                     "authenticatedTopologyRounds":{target:{
                 "epoch":peer_epoch,"revision":peer_revision,**vote,"remainingMs":4000}}}
@@ -207,6 +209,10 @@ class CombinedDeliveryTests(unittest.TestCase):
         self.assertFalse(eligible()) # peer echoes cannot substitute for local retained acknowledgement
         shared_status.publish(self.runtime,scope,good)
         self.assertTrue(eligible())
+        mismatch={**good,"authenticatedTopologyRounds":{target:{**good["authenticatedTopologyRounds"][target],"membershipEpoch":"f"*64}}}
+        shared_status.publish(self.runtime,scope,mismatch)
+        self.assertFalse(eligible())
+        shared_status.publish(self.runtime,scope,good)
         self.assertEqual(len(combined.validate_mesh_lanes(mesh_group,owner,trust.pins,self.parent,policy=p)),4)
         def authority():
             return frame.dynamic_peer_admission(self.runtime,offered,scope,2,"resident",env=env)
@@ -279,8 +285,10 @@ class CombinedDeliveryTests(unittest.TestCase):
         scope={"worldId":"legacy","worldEpoch":3};net=ipaddress.IPv4Network("192.168.1.0/24")
         def packet(members):
             gen={m:{"epoch":m,"revision":1} for m in members}
-            round_=w.topology_round(roster,mesh,gen)
-            vote={"digest":round_["digest"],"term":1,"voteDigest":round_["digest"]}
+            from services.shared_membership import genesis
+            epoch=genesis(sorted(approved))
+            round_=w.topology_round(roster,mesh,gen,membership_epoch=epoch)
+            vote={"digest":round_["digest"],"term":1,"voteDigest":round_["digest"],"membershipEpoch":epoch}
             peers=set(members)-{a}
             return {"members":len(peers),"ecologyWrites":False,"controlRevision":2,**gen[a],
                     "localMeshGeneration":mesh,"localDurableRound":{**gen[a],**vote},

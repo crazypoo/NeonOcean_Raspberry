@@ -42,6 +42,9 @@ LEASE_ROUND_FULL=tuple(sorted(MESH_FULL+(LEASE_ROUND_CAP,)))
 MEMBERSHIP_CAP="topology_round_v5"
 MEMBERSHIP_EXTENDED=tuple(sorted(MESH_EXTENDED+(MEMBERSHIP_CAP,)))
 MEMBERSHIP_FULL=tuple(sorted(MESH_FULL+(MEMBERSHIP_CAP,)))
+EPOCH_CAP="topology_round_v6"
+EPOCH_EXTENDED=tuple(sorted(MESH_EXTENDED+(EPOCH_CAP,)))
+EPOCH_FULL=tuple(sorted(MESH_FULL+(EPOCH_CAP,)))
 ROUND_CHALLENGE_SECONDS=8
 HEX64=re.compile(r"[0-9a-f]{64}\Z")
 
@@ -76,7 +79,7 @@ def mesh_digest(roster,base_port=5100):
         raise ValueError("shared mesh generation")
     return hashlib.sha256(("NeonOcean-mesh-v4\n"+roster+"\n"+str(base_port)).encode("ascii")).hexdigest()
 
-def topology_round(roster,mesh,generations):
+def topology_round(roster,mesh,generations,*,membership_epoch=None):
     """Canonical component round. The lowest identity coordinates the round,
     but the digest itself grants no ownership or exclusive write authority."""
     if not hex64(roster) or mesh!=mesh_digest(roster):
@@ -92,6 +95,9 @@ def topology_round(roster,mesh,generations):
             raise ValueError("shared round generation")
         rows.append(identity+":"+row["epoch"]+":"+str(row["revision"]))
     digest=hashlib.sha256(("NeonOcean-topology-round-v1\n"+roster+"\n"+mesh+"\n"+"\n".join(rows)).encode("ascii")).hexdigest()
+    if membership_epoch is not None:
+        if not hex64(membership_epoch): raise ValueError("shared membership epoch")
+        digest=hashlib.sha256(("NeonOcean-topology-membership-round-v1\n"+membership_epoch+"\n"+digest).encode("ascii")).hexdigest()
     return {"coordinator":min(generations),"digest":digest}
 
 
@@ -112,7 +118,8 @@ def has_quorum(approved,members):
 
 
 def validate_term_report(value):
-    if not isinstance(value,dict) or set(value)!={"epoch","revision","digest","term","voteDigest"}:
+    fields={"epoch","revision","digest","term","voteDigest"}
+    if not isinstance(value,dict) or set(value) not in (fields,fields|{"membershipEpoch"}):
         raise ValueError("shared term report")
     validate_round_report({k:value[k] for k in ("epoch","revision","digest")})
     term=value["term"];vote=value["voteDigest"];active=value["digest"]
@@ -121,6 +128,8 @@ def validate_term_report(value):
             or (term>0 and not hex64(vote))
             or (active is not None and (term==0 or active!=vote))):
         raise ValueError("shared term vote")
+    if "membershipEpoch" in value and (value["membershipEpoch"] is not None and not hex64(value["membershipEpoch"]) or active is not None and value["membershipEpoch"] is None):
+        raise ValueError("shared term membership epoch")
     return dict(value)
 
 
@@ -152,14 +161,15 @@ def read_round_exchange(packet,expected,now=None):
 
 
 def agreed_capabilities(caps):
-    return caps in (list(CAPABILITIES),list(SUPPORTED),list(EXTENDED),list(ROSTER_EXTENDED),list(TILE_EXTENDED),list(VIEW_EXTENDED),list(FULL_EXTENDED),list(MESH_EXTENDED),list(MESH_FULL),list(ROUND_EXTENDED),list(ROUND_FULL),list(DURABLE_ROUND_EXTENDED),list(DURABLE_ROUND_FULL),list(TERM_EXTENDED),list(TERM_FULL),list(LEASE_ROUND_EXTENDED),list(LEASE_ROUND_FULL),list(MEMBERSHIP_EXTENDED),list(MEMBERSHIP_FULL))
+    return caps in (list(CAPABILITIES),list(SUPPORTED),list(EXTENDED),list(ROSTER_EXTENDED),list(TILE_EXTENDED),list(VIEW_EXTENDED),list(FULL_EXTENDED),list(MESH_EXTENDED),list(MESH_FULL),list(ROUND_EXTENDED),list(ROUND_FULL),list(DURABLE_ROUND_EXTENDED),list(DURABLE_ROUND_FULL),list(TERM_EXTENDED),list(TERM_FULL),list(LEASE_ROUND_EXTENDED),list(LEASE_ROUND_FULL),list(MEMBERSHIP_EXTENDED),list(MEMBERSHIP_FULL),list(EPOCH_EXTENDED),list(EPOCH_FULL))
 
-def offer(projection=False,delta=False,roster=False,tile=False,view=False,mesh=False,rounds=False,durable_rounds=False,terms=False,leased_rounds=False,membership=False):
+def offer(projection=False,delta=False,roster=False,tile=False,view=False,mesh=False,rounds=False,durable_rounds=False,terms=False,leased_rounds=False,membership=False,epochs=False):
     caps=ROSTER_EXTENDED if projection and delta and roster else EXTENDED if projection and delta else SUPPORTED if projection else CAPABILITIES
     if ROSTER_CAP in caps: caps=tuple(sorted(caps+((TILE_CAP,) if tile else ())+((VIEW_CAP,) if view else ())))
     if mesh and VIEW_CAP in caps: caps=tuple(sorted(caps+(MESH_CAP,)))
     if MESH_CAP in caps:
-        if membership: caps=tuple(sorted(caps+(MEMBERSHIP_CAP,)))
+        if epochs: caps=tuple(sorted(caps+(EPOCH_CAP,)))
+        elif membership: caps=tuple(sorted(caps+(MEMBERSHIP_CAP,)))
         elif leased_rounds: caps=tuple(sorted(caps+(LEASE_ROUND_CAP,)))
         elif terms: caps=tuple(sorted(caps+(TERM_CAP,)))
         elif durable_rounds: caps=tuple(sorted(caps+(DURABLE_ROUND_CAP,)))
@@ -181,7 +191,7 @@ def validate_offer(value):
 
 def negotiate(local,remote):
     a,b=validate_offer(local),validate_offer(remote)
-    caps=sorted(set(a["capabilities"])&set(b["capabilities"])&(set(ROUND_FULL)|set(DURABLE_ROUND_FULL)|set(TERM_FULL)|set(LEASE_ROUND_FULL)|set(MEMBERSHIP_FULL)))
+    caps=sorted(set(a["capabilities"])&set(b["capabilities"])&(set(ROUND_FULL)|set(DURABLE_ROUND_FULL)|set(TERM_FULL)|set(LEASE_ROUND_FULL)|set(MEMBERSHIP_FULL)|set(EPOCH_FULL)))
     if "observe_v1" not in caps: raise ValueError("no compatible shared capability")
     if min(a["maxFrameBytes"],b["maxFrameBytes"])<4096 and PROJECTION_CAP in caps: caps.remove(PROJECTION_CAP)
     if PROJECTION_CAP not in caps and DELTA_CAP in caps: caps.remove(DELTA_CAP)
@@ -191,9 +201,12 @@ def negotiate(local,remote):
             if optional in caps: caps.remove(optional)
     if VIEW_CAP not in caps and MESH_CAP in caps: caps.remove(MESH_CAP)
     if MESH_CAP not in caps:
+        for optional in (ROUND_CAP,DURABLE_ROUND_CAP,TERM_CAP,LEASE_ROUND_CAP,MEMBERSHIP_CAP,EPOCH_CAP):
+            if optional in caps: caps.remove(optional)
+    if EPOCH_CAP in caps:
         for optional in (ROUND_CAP,DURABLE_ROUND_CAP,TERM_CAP,LEASE_ROUND_CAP,MEMBERSHIP_CAP):
             if optional in caps: caps.remove(optional)
-    if MEMBERSHIP_CAP in caps:
+    elif MEMBERSHIP_CAP in caps:
         for optional in (ROUND_CAP,DURABLE_ROUND_CAP,TERM_CAP,LEASE_ROUND_CAP):
             if optional in caps: caps.remove(optional)
     elif LEASE_ROUND_CAP in caps:

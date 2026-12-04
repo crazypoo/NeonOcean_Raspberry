@@ -28,13 +28,16 @@ def location(root,approved):
 def validate(record,owner,approved):
     approved=set(approved)
     fields={"version","owner","term","roster","mesh","generations","coordinator","digest"}
-    if (not isinstance(record,dict) or set(record)!=fields
-            or type(record["version"]) is not int or record["version"]!=1
+    if (not isinstance(record,dict) or set(record) not in (fields,fields|{"membershipEpoch"})
+            or type(record["version"]) is not int or record["version"] not in (1,2)
             or owner not in approved or record["owner"]!=owner
             or record["roster"]!=wire.roster_digest(approved)
             or type(record["term"]) is not int or not 1<=record["term"]<2**53):
         raise ValueError("shared retained term")
-    agreed=wire.topology_round(record["roster"],record["mesh"],record["generations"])
+    epoch=record.get("membershipEpoch")
+    if (record["version"]==2 and not wire.hex64(epoch)) or (record["version"]==1 and "membershipEpoch" in record):
+        raise ValueError("shared retained membership epoch")
+    agreed=wire.topology_round(record["roster"],record["mesh"],record["generations"],membership_epoch=epoch)
     if (owner not in record["generations"] or not wire.has_quorum(approved,record["generations"])
             or any(record[k]!=agreed[k] for k in agreed)):
         raise ValueError("shared retained term binding")
@@ -105,7 +108,8 @@ def grant(root,owner,approved,record):
     with admission(root) as held:
         if not held: raise ValueError("shared authority lock busy")
         from . import shared_membership
-        shared_membership.require(root,owner,approved)
+        membership=shared_membership.require(root,owner,approved)
+        if record.get("membershipEpoch")!=membership["epoch"]: raise ValueError("shared authority membership epoch changed")
         current=read(root,owner,approved)
         if current is None or current!=record: raise ValueError("shared authority vote changed")
         boot=boot_id();now=time.monotonic_ns()
@@ -133,14 +137,15 @@ def vote(root,owner,approved,mesh,generations,term):
     from .shared_independent_release import atomic_private
     approved=set(approved);root=keys.private_dir(root)
     roster=wire.roster_digest(approved)
-    agreed=wire.topology_round(roster,mesh,generations)
-    candidate=validate({"version":1,"owner":owner,"term":term,"roster":roster,
-                        "mesh":mesh,"generations":generations,**agreed},owner,approved)
     path=location(root,approved)
     with admission(root) as held:
         if not held: raise ValueError("shared term lock busy or invalid")
         from . import shared_membership
-        shared_membership.require(root,owner,approved,initialize=True)
+        membership=shared_membership.require(root,owner,approved,initialize=True)
+        epoch=membership["epoch"]
+        agreed=wire.topology_round(roster,mesh,generations,membership_epoch=epoch)
+        candidate=validate({"version":2,"owner":owner,"term":term,"roster":roster,
+                            "mesh":mesh,"generations":generations,"membershipEpoch":epoch,**agreed},owner,approved)
         old=read(root,owner,approved)
         if old is not None:
             if term<old["term"] or (term==old["term"] and candidate!=old):
