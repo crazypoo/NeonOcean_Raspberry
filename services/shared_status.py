@@ -118,6 +118,19 @@ def summary(status):
     result={"available":True,"version":1,"state":"observation_only" if count else "independent",
             "members":count,"visitors":total,"visitorLimit":w.MAX_VISITORS,"regions":rows,
             "ecologyWrites":False}
+    if "localRoster" in status:
+        local=status["localRoster"]
+        endpoints=status.get("authenticatedEndpoints",{})
+        evidence=status.get("authenticatedRosters",{})
+        if (not isinstance(local,dict) or set(local)!={"digest","approved"} or not w.hex64(local["digest"])
+                or type(local["approved"]) is not int or not 1<=local["approved"]<=w.MAX_PEERS
+                or not isinstance(endpoints,dict) or not isinstance(evidence,dict)
+                or len(endpoints)>min(count,local["approved"])
+                or any(p not in endpoints or not w.hex64(d) for p,d in evidence.items())):
+            raise ValueError("shared roster summary evidence")
+        matching=sum(d==local["digest"] for d in evidence.values())
+        result["rosterStatus"]={"approved":local["approved"],"compatibleOnline":len(endpoints),
+            "matching":matching,"different":len(evidence)-matching,"legacy":len(endpoints)-len(evidence)}
     if "displayLayout" in status:
         from .shared_display import redacted_preview
         try:
