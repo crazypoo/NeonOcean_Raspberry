@@ -58,3 +58,20 @@ class BoundaryEncounterTests(unittest.TestCase):
         self.assertFalse(p["handoffCandidate"])
         with self.assertRaisesRegex(ValueError,"stale snapshot"):
             preview(a,b,UID,OTHER,REPO,kind="pursuit",now=1201)
+
+
+    def test_regional_pinniped_selection_and_protection(self):
+        from services.shared_boundary_encounter import pursuit_target
+        a,b=self.pair("pursuit")
+        actor=a["data"]["world"]["creatures"][0]
+        actor.update(satiety=70,action="cruise")
+        prey=b["data"]["world"]["creatures"][0]
+        for species,expected in (("seal",OTHER),("gray_seal",OTHER),("harp_seal",OTHER),
+                ("ringed_seal",None),("humpback_whale",None)):
+            prey["spec"].update(id=species,shape="seal" if species!="humpback_whale" else "humpback")
+            b["data"]["life"]["lineage"][OTHER]["species_id"]=species
+            self.assertEqual(pursuit_target(a,b,UID,REPO,side="left",now=1001),expected,species)
+        prey["spec"].update(id="gray_seal",shape="seal")
+        b["data"]["life"]["lineage"][OTHER]["species_id"]="gray_seal"
+        prey["protected"]=True
+        self.assertIsNone(pursuit_target(a,b,UID,REPO,side="left",now=1001))

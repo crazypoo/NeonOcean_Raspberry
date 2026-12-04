@@ -1617,13 +1617,19 @@ class SharedV2StoreTests(unittest.TestCase):
 
 
     def test_pursuit_handoff_selects_facing_prey_and_commits_only_resident(self):
+        self.pursuit_handoff("seal")
+
+    def test_pursuit_handoff_regional_gray_seal(self):
+        self.pursuit_handoff("gray_seal")
+
+    def pursuit_handoff(self,prey_species):
         from test_shared_boundary_encounter import BoundaryEncounterTests, OTHER
         from services.shared_ledger_gate import require_inventory
         a,b=BoundaryEncounterTests().pair("pursuit")
         from services.shared_boundary_encounter import pursuit_target
         self.assertIsNone(pursuit_target(a,b,UID,REPO,side="left",now=1001))
-        b["data"]["world"]["creatures"][0]["spec"].update(id="seal",shape="seal")
-        b["data"]["life"]["lineage"][OTHER]["species_id"]="seal"
+        b["data"]["world"]["creatures"][0]["spec"].update(id=prey_species,shape="seal")
+        b["data"]["life"]["lineage"][OTHER]["species_id"]=prey_species
         source,target=self.root/"pursuit-source",self.root/"pursuit-target"
         for path,key,snapshot in ((source,self.ak,a),(target,self.bk,b)):
             store=WorldStore(path)
@@ -1643,6 +1649,11 @@ class SharedV2StoreTests(unittest.TestCase):
         self.assertEqual(offered["body"]["pursuitTarget"],OTHER)
         self.assertEqual(offered["body"]["subject"],UID)
         self.assertEqual([self.read(source),self.read(target)],before)
+        from services.shared_boundary_encounter import pursuit_receiver_ready
+        self.assertTrue(pursuit_receiver_ready(before[1],offered["body"],REPO,1001))
+        blocked_target=deepcopy(before[1])
+        blocked_target["data"]["world"]["creatures"][0]["combat_recover_until"]=blocked_target["data"]["ecology"]["clock"]+1
+        self.assertFalse(pursuit_receiver_ready(blocked_target,offered["body"],REPO,1001))
         forged=deepcopy(offered);forged["body"]["pursuitTarget"]="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
         with self.assertRaises(ValueError): cap.read_offer(forged,self.pins)
         self.save(source,lambda d:d["world"]["creatures"][0].update(satiety=95),1001)

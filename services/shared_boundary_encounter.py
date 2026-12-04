@@ -17,6 +17,25 @@ from .world_store import validate
 # preview does not implement strength, displacement or ownership transfer.
 PREFERRED={"octopus":("cave",),"crab":("cave",),"hermit":("shell",),"clownfish":("anemone",),"seahorse":("weed",)}
 EDGE=165.0
+# Explicit adult pinniped subset of the authored orca diet. Adult whales,
+# large group-defense encounters and stock proxies are not a solo pilot.
+# The live native engine always remains the final hunt authority.
+PURSUIT_PREY=frozenset(("seal","gray_seal","harp_seal","ringed_seal","bearded_seal",
+    "hooded_seal","hawaiian_monk_seal","leopard_seal","crabeater_seal",
+    "weddell_seal","southern_elephant_seal","california_sea_lion"))
+
+def pursuit_prey_ready(data,row,repo,biome):
+    species=row["spec"]["id"]
+    if species not in PURSUIT_PREY or row["spec"].get("shape")!="seal" or species in data["world"]["installed_specs"]:
+        return False
+    path=Path(repo)/"godot"/"data"/"food_web_v1.json"
+    if path.stat().st_size>runtime.MAX_CATALOG: raise ValueError("boundary food web budget")
+    food=json.loads(path.read_bytes())
+    if (food["revision"]!=data["foodWebRevision"] or food["feedingKind"].get("orca")!="predation"
+            or species not in food["diet"].get("orca",[]) or species not in food["regions"].get(biome,[])):
+        return False
+    return (row.get("combat_recover_until",0)<=data["ecology"]["clock"]
+            and row.get("brooding") is False and not row.get("partner_uuid"))
 
 def point(raw):
     if not isinstance(raw,dict) or set(raw)!={"$vec2"}: raise ValueError("boundary position")
@@ -97,7 +116,7 @@ def preview(left,right,actor_uid,target_uid,repo,*,kind,side="left",site_id=None
 
 
 def pursuit_target(source,target,actor_uid,repo,*,side,now=None,required=None):
-    """Select an authored facing-edge prey for an eligible orca handoff.
+    """Select an authored facing-edge pinniped for an eligible orca handoff.
 
     This only selects the migration purpose. The receiving native engine
     retains ordinary pursuit/contact/defense/feeding authority; a prey that
@@ -116,16 +135,15 @@ def pursuit_target(source,target,actor_uid,repo,*,side,now=None,required=None):
     if (side=="left" and ap[0]<1165) or (side=="right" and ap[0]>115):
         return None
     candidates=[]
+    _,descriptor=runtime.project(target,repo,now)
     for row in dst["world"]["creatures"]:
         uid=row["uuid"]
         if required is not None and uid!=required: continue
-        # A single transferred orca is not a coordinated hunting pack.
-        # Adult whales require pack assessment in native combat; do not
-        # advertise a lone actor as an eligible whale pursuit.
-        if row["spec"]["id"]!="seal": continue
-        if row.get("protected") or row.get("favorite") or row.get("companion_name") or row.get("stage")!="adult":
-            continue
-        bp=point(row["pos"])
+        if row["spec"]["id"] not in PURSUIT_PREY: continue
+        try: prey=resident(dst,uid)
+        except ValueError: continue
+        if not pursuit_prey_ready(dst,prey,repo,descriptor["biome"]): continue
+        bp=point(prey["pos"])
         dx=1280-ap[0]+bp[0] if side=="left" else ap[0]+1280-bp[0]
         distance=math.hypot(dx,ap[1]-bp[1])
         if distance<=EDGE: candidates.append((distance,uid))
@@ -228,6 +246,6 @@ def pursuit_receiver_ready(snapshot,offer,repo,now=None):
         return False
     try: prey=resident(d,offer["pursuitTarget"])
     except ValueError: return False
-    if prey["spec"]["id"]!="seal" or prey["spec"]["id"] in d["world"]["installed_specs"]: return False
+    if not pursuit_prey_ready(d,prey,repo,desc["biome"]): return False
     x,_=point(prey["pos"])
     return (offer["entrySide"]=="left" and x<=115) or (offer["entrySide"]=="right" and x>=1165)

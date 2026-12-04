@@ -42,7 +42,10 @@ func generate(root:String,organic:bool=false,birth_pair:bool=false,pursuit_pair:
 			if not save_json(root.path_join("feeding-subject.json"),{"uuid":whale.uuid}):
 				return false
 		elif pursuit_pair:
-			var sid:String="orca" if i==0 else "seal"
+			var prey_species:String=OS.get_environment("NEONOCEAN_SHARED_PURSUIT_PREY")
+			if prey_species.is_empty(): prey_species="seal"
+			if prey_species not in ["seal","gray_seal"]: return false
+			var sid:String="orca" if i==0 else prey_species
 			var subject:Dictionary=sim._spawn_individual(sim.bundled_region_specs[sid],Vector2(1250 if i==0 else 30,250),1.0)
 			if subject.is_empty():
 				push_error("shared pursuit fixture registration "+sid)
@@ -162,7 +165,7 @@ func pursuit_capture(root:String) -> bool:
 		live[resident.uuid]=resident
 	var actor:Dictionary=live.get(request.actor,{})
 	var prey:Dictionary=live.get(request.prey,{})
-	if actor.is_empty() or prey.is_empty() or actor.spec.id!="orca" or prey.spec.id!="seal" or sim.life.mode!="natural" or prey.protected:
+	if actor.is_empty() or prey.is_empty() or actor.spec.id!="orca" or prey.spec.id not in ["seal","gray_seal"] or sim.life.mode!="natural" or prey.protected:
 		push_error("shared capture local identities")
 		return false
 	# Explicit fixture contact and vital setup, not simulated natural pursuit

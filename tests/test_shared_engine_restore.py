@@ -1008,6 +1008,13 @@ class SharedEngineRestoreTests(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("NEONOCEAN_SHARED_PARTITION_NATIVE")=="1","actual native engine required")
     def test_actual_pursuit_native_capture_restore(self):
+        self.pursuit_native_capture_restore("seal")
+
+    @unittest.skipUnless(os.environ.get("NEONOCEAN_SHARED_PARTITION_NATIVE")=="1","actual native engine required")
+    def test_actual_pursuit_native_capture_restore_gray_seal(self):
+        self.pursuit_native_capture_restore("gray_seal")
+
+    def pursuit_native_capture_restore(self,prey_species):
         from services import shared_v2_store as v2
         from services import shared_boundary_encounter as encounter
         import time
@@ -1017,7 +1024,8 @@ class SharedEngineRestoreTests(unittest.TestCase):
                 result=subprocess.run([os.environ["GODOT_BIN"],"--headless","--path",str(REPO/"godot"),
                     "--script","res://tests/shared_world_restore_test.gd"],
                     env={**os.environ,"NEONOCEAN_NATIVE":"1","NEONOCEAN_REQUIRE_NATIVE":"1",
-                         "NEONOCEAN_SHARED_RESTORE_DIR":tmp,"NEONOCEAN_SHARED_RESTORE_PHASE":phase},
+                         "NEONOCEAN_SHARED_RESTORE_DIR":tmp,"NEONOCEAN_SHARED_RESTORE_PHASE":phase,
+                         "NEONOCEAN_SHARED_PURSUIT_PREY":prey_species},
                     stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=120)
                 self.assertEqual(result.returncode,0,result.stdout)
                 self.assertNotIn("SCRIPT ERROR",result.stdout)
@@ -1047,7 +1055,7 @@ class SharedEngineRestoreTests(unittest.TestCase):
             offered=selected["offer"]
             actor=offered["body"]["subject"];prey=offered["body"]["pursuitTarget"]
             old_prey=next(c for c in before[1]["data"]["world"]["creatures"] if c["uuid"]==prey)
-            self.assertEqual(old_prey["spec"]["id"],"seal")
+            self.assertEqual(old_prey["spec"]["id"],prey_species)
             self.assertEqual([read(path) for path in paths],before)
             capsule=v2.export(paths[0],devices[0][0],pins,offered,selected["targetSnapshot"],REPO,
                 confirmation=v2.CONFIRM,now=stamp+1)
