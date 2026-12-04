@@ -176,6 +176,26 @@ class SharedBreedingPreviewTests(unittest.TestCase):
             self.assertEqual(arrived["life"]["broods"],self.dst["life"]["broods"])
             self.assertEqual(read(src)["data"]["world"]["creatures"],[])
             self.assertEqual(planner.totals(arrived),{"digest":4,"gut":6,"body":25})
+            # The actual committed immigrant is not available for immediate
+            # return/forward migration while the local encounter is pending.
+            from services.shared_eligibility import active_rendezvous,preview
+            from services.shared_boundary_encounter import pending_mate_claims,breeding_receiver_ready
+            actor=next(c for c in arrived["world"]["creatures"] if c["uuid"]==UID)
+            hint=active_rendezvous(arrived,actor)
+            self.assertIsNotNone(hint)
+            self.assertEqual(hint["target"],self.OTHER)
+            self.assertIn("active_local_encounter",preview(read(dst),read(src),UID,REPO,1002,returning=True)["reasons"])
+            self.assertEqual(pending_mate_claims(arrived),{self.OTHER})
+            third={**selected["offer"]["body"],"subject":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"}
+            self.assertFalse(breeding_receiver_ready(read(dst),third,REPO,now=1002))
+            # No permanent reservation. Expired or disabled hints release
+            # the local preference without inventing a successful mating.
+            expired=copy.deepcopy(arrived)
+            expired["life"]["clock"]=hint["until"]
+            self.assertEqual(pending_mate_claims(expired),set())
+            disabled=copy.deepcopy(arrived)
+            disabled["life"]["breeding_enabled"]=False
+            self.assertEqual(pending_mate_claims(disabled),set())
             store=WorldStore(dst,readonly=True)
             try:
                 store.db.execute("BEGIN")
