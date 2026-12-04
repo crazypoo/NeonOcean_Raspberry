@@ -21,6 +21,16 @@ class SharedContractTests(unittest.TestCase):
         self.assertNotIn(w.TILE_CAP,w.negotiate(full,{**full,"maxFrameBytes":256})["capabilities"])
         self.assertNotIn(w.TILE_CAP,w.offer(True,True,roster=False,tile=True)["capabilities"])
 
+    def test_mesh_generation_negotiation_and_digest(self):
+        roster=w.roster_digest(["a"*64,"b"*64])
+        self.assertNotEqual(w.mesh_digest(roster),w.mesh_digest(roster,5200))
+        full=w.offer(True,True,roster=True,tile=True,view=True,mesh=True)
+        old=w.offer(True,True,roster=True,tile=True,view=True)
+        self.assertTrue(w.agreed_capabilities(full["capabilities"]))
+        self.assertEqual(w.negotiate(full,old),old)
+        self.assertNotIn(w.MESH_CAP,w.offer(True,True,roster=True,mesh=True)["capabilities"])
+        self.assertNotIn(w.MESH_CAP,w.negotiate(full,{**full,"maxFrameBytes":256})["capabilities"])
+
     def test_live_topology_view_negotiates_independently_of_display(self):
         view=w.offer(True,True,roster=True,view=True)
         tile=w.offer(True,True,roster=True,tile=True)
