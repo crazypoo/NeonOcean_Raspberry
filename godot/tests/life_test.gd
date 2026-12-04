@@ -188,6 +188,23 @@ func shared_rendezvous_case() -> void:
 	steps(sim,1)
 	check(sim.life.pairs.size()==1 and male.partner_uuid==intended.uuid and first.partner_uuid=="","eligible immigrant pairing priority")
 	check(not male.has("sharedRendezvous"),"completed local courtship consumes hint")
+	if sim.life.pairs.size()!=1:
+		return
+	var origin:Dictionary={"request":"a".repeat(64),"mother":intended.uuid,"father":male.uuid}
+	check(sim.life.pairs[0].get("sharedBreedingOrigin")==origin,"native courtship reservation retains exact origin")
+	intended.pos=Vector2(600,clampf(360.0,float(intended.spec.min_y),float(intended.spec.max_y)))
+	male.pos=intended.pos+Vector2(12,0)
+	steps(sim,5)
+	check(sim.life.broods.size()==1,"migrated pair enters actual local conception")
+	if sim.life.broods.is_empty():
+		return
+	var brood:Dictionary=sim.life.broods[0]
+	check(brood.get("sharedBreedingOrigin")==origin,"pair-to-brood keeps exact origin")
+	var details:Dictionary=rendezvous.birth_details(brood,brood.parents)
+	check(details.get("sharedRequest")==origin.request and details.get("sharedActor")==male.uuid and details.get("sharedTarget")==intended.uuid,"newborn event references original migrated pair")
+	check(not rendezvous.valid_origin(origin,male.uuid,intended.uuid),"swapped parents cannot inherit origin")
+	check(not rendezvous.birth_details(brood,[male.uuid,intended.uuid]).has("sharedRequest"),"invalid parents do not get shared birth attribution")
+
 
 func _initialize() -> void:
 	shared_rendezvous_case()
