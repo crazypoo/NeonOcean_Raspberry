@@ -602,8 +602,6 @@ func plan_hunts(sim, live: Dictionary) -> void:
 				prey=other
 		if not prey.is_empty():
 			hunt_targets[c.uuid]=prey.uuid
-			if prey.uuid==intended:
-				Rendezvous.consume(c,"pursuit")
 		if FoodWeb.cooperative(c.spec):
 			orcas.append(c)
 	# Nearby orcas converge on one prey with alternating flank goals.
@@ -772,6 +770,11 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 		# has completed. It never initiates resource or relationship writes.
 		if not sim.lifecycle_fault:
 			var extra:Dictionary={"target":prey.uuid,"cooperative":members.size()>1,"predatorSpecies":predator.spec.id,"preySpecies":prey.spec.id,"edgeKind":FoodWeb.edge_kind(predator.spec,prey.spec)}
+			# Correlate only a completed local encounter, not a target
+			# selection or an externally requested damage amount.
+			var Rendezvous=preload("res://core/shared_rendezvous.gd")
+			var participants:Dictionary={str(prey.uuid):prey}
+			extra.merge(Rendezvous.complete(predator,"pursuit",str(prey.uuid),clock,participants,sim.life.mode=="natural" and predation_enabled and environment_enabled))
 			var accepted_roles:Dictionary={}
 			if sim.cognition.supports_team(sim,predator) and members.size()>1:
 				extra["cognitionRoles"]=sim.cognition.committed_roles(members,pack_targets,str(prey.uuid),sim.cognition.clock_for(sim),accepted_roles)

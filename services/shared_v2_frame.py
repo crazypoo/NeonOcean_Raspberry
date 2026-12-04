@@ -327,6 +327,10 @@ def plan(root,runtime,config,base,repo,now=None):
     try:
         store.db.execute("BEGIN")
         data,event=prepare(store,request,key,pins,repo,base,stamp)
+        if data is not None and event["kind"]=="export":
+            from . import shared_ownership_trail as trail
+            offered=event["capsule"]["body"]["offer"]["body"]
+            if trail.historical(offered): trail.require_current_trust(offered,trail.trust_view(pins)[0])
         if data is not None and not managed_export_allowed(runtime,event,scope,control["revision"],pins):
             raise ValueError("v2 fresh peer lease required")
     finally: store.close()
@@ -384,6 +388,13 @@ def commit(root,runtime,config,base,repo):
             with shared_control.transaction_admission(master,os.environ.get("NEONOCEAN_SHARED_POLICY")) as admitted:
                 if not admitted or not policy_allowed(config,peer=remote_peer(key,pins)):
                     return reject_before_commit(runtime,base,"sharing paused, policy denied or control busy","precommit_paused")
+                if data is not None and event["kind"]=="export":
+                    from . import shared_ownership_trail as trail
+                    offered=event["capsule"]["body"]["offer"]["body"]
+                    if trail.historical(offered):
+                        try: trail.require_current_trust(offered,trail.trust_view(pins)[0])
+                        except (OSError,ValueError,KeyError,TypeError):
+                            return reject_before_commit(runtime,base,"historical intermediary trust denied","precommit_paused")
                 try: scope,control=control_context(root)
                 except (ValueError,OSError):
                     return reject_before_commit(runtime,base,"world activation changed","precommit_paused")

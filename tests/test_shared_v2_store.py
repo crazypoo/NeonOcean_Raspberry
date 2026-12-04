@@ -1935,7 +1935,7 @@ class SharedV2StoreTests(unittest.TestCase):
             self.assertEqual(trail.candidates(s,auth,self.a,self.pins),{})
         finally: s.close()
         historical=v2.select_offer(self.src,self.ak,self.b,{**current,"returnCandidates":witnesses},"5"*64,REPO,
-                                   confirmation=self.confirm,now=1010,allow_returns=True)
+                                   confirmation=self.confirm,now=1010,allow_returns=True,historical_pins=all_pins)
         self.assertIsNotNone(historical)
         offer=historical["offer"]
         self.assertEqual(offer["body"]["returnOf"],witnesses[UID])
@@ -1949,7 +1949,9 @@ class SharedV2StoreTests(unittest.TestCase):
             _,evt=frame.prepare(s,{"kind":"export","offer":offer,"targetSnapshot":historical["targetSnapshot"]},
                                 self.bk,self.pins,REPO,self.read(self.dst)["snapshotId"],1010)
         finally:s.close()
-        final=v2.export(self.dst,self.bk,self.pins,offer,historical["targetSnapshot"],REPO,confirmation=self.confirm,now=1010)
+        with self.assertRaisesRegex(ValueError,"intermediary not approved"):
+            v2.export(self.dst,self.bk,self.pins,offer,historical["targetSnapshot"],REPO,confirmation=self.confirm,now=1010)
+        final=v2.export(self.dst,self.bk,all_pins,offer,historical["targetSnapshot"],REPO,confirmation=self.confirm,now=1010)
         self.assertEqual(evt["capsule"],final)
         final_receipt=v2.import_resident(self.src,self.ak,self.pins,final,REPO,confirmation=self.confirm,now=1011)
         self.assertEqual(final_receipt,v2.import_resident(self.src,self.ak,self.pins,final,REPO,confirmation=self.confirm,now=1012))
@@ -2406,3 +2408,15 @@ class SharedV2StoreTests(unittest.TestCase):
         evt={"kind":"import","subject":UID,"capsule":capsule}
         with self.assertRaisesRegex(ValueError,"rendezvous binding"):
             v2.require_migration_isolation(self.before[1]["data"],forged,evt)
+
+
+    def test_large_historical_offer_cache_is_bounded_and_immutable(self):
+        from services import shared_settlement as settlement
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            value={"witness":"a"*16384}
+            with self.assertRaises(ValueError): settlement.put_once(root,"offer.json",value)
+            settlement.put_once(root,"offer.json",value,limit=cap.LIMIT)
+            self.assertEqual(settlement.private_read(root/"offer.json",limit=cap.LIMIT),value)
+            with self.assertRaises(ValueError): settlement.private_read(root/"offer.json")
+            with self.assertRaises(ValueError): settlement.put_once(root,"offer.json",{"witness":"different"},limit=cap.LIMIT)

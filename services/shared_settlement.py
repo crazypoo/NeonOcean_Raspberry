@@ -16,30 +16,31 @@ from .neonpack import sync_dir
 MAX_RECORDS=4096
 MAX_BYTES=8192
 
-def private_read(path):
+def private_read(path,*,limit=MAX_BYTES):
+    if type(limit) is not int or not 1<=limit<=256*1024: raise ValueError("shared evidence limit")
     fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
     with os.fdopen(fd,"rb") as f:
         st=os.fstat(f.fileno())
-        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077 or st.st_nlink!=1 or st.st_size>MAX_BYTES:
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077 or st.st_nlink!=1 or st.st_size>limit:
             raise ValueError("shared settlement evidence file")
-        raw=f.read(MAX_BYTES+1)
+        raw=f.read(limit+1)
     value=json.loads(raw)
-    if len(raw)>MAX_BYTES or raw!=tx.canonical(value): raise ValueError("shared settlement canonical evidence")
+    if len(raw)>limit or raw!=tx.canonical(value): raise ValueError("shared settlement canonical evidence")
     return value
 
-def put_once(root,name,value):
+def put_once(root,name,value,*,limit=MAX_BYTES):
     """Immutable publication: fsync before exclusive hard-link and directory sync."""
     root=Path(root)
     path=root/name
     raw=tx.canonical(value)
-    if len(raw)>MAX_BYTES: raise ValueError("shared settlement evidence budget")
+    if type(limit) is not int or not 1<=limit<=256*1024 or len(raw)>limit: raise ValueError("shared settlement evidence budget")
     fd,temp=tempfile.mkstemp(prefix=".pending-",dir=root)
     try:
         with os.fdopen(fd,"wb") as f:
             f.write(raw);f.flush();os.fsync(f.fileno())
         try: os.link(temp,path)
         except FileExistsError:
-            if private_read(path)!=value: raise ValueError("shared settlement immutable conflict")
+            if private_read(path,limit=limit)!=value: raise ValueError("shared settlement immutable conflict")
     finally:
         os.unlink(temp)
     sync_dir(root)

@@ -92,11 +92,11 @@ def source_snapshot_reply(endpoint,sock,request):
             if returns: body["returnCandidates"]=v2.return_candidates(store,enrollment,endpoint.remote)
             if revisits:
                 import os
-                from . import shared_ownership_trail as trail, shared_leave_status as leave
-                # Historical intermediary keys must already be approved by
-                # the local owner. Never learn a new pin from discovery.
-                opening_trust=leave._trusted_pins(root,os.environ)
-                approved={**opening_trust[0],**endpoint.pins}
+                from . import shared_ownership_trail as trail
+                # Full owner-approved roster, not only adjacent lane pins.
+                # Intermediate owners do not receive transport authority.
+                opening_trust=trail.trust_view(endpoint.pins,os.environ)
+                approved=opening_trust[0]
                 extra=trail.candidates(store,enrollment,endpoint.remote,approved)
                 if extra:
                     for uid,ref in extra.items():
@@ -107,7 +107,7 @@ def source_snapshot_reply(endpoint,sock,request):
         proof=cap.signed("source_snapshot",body,endpoint.key)
     finally: store.close()
     endpoint.require_policy()
-    if opening_trust is not None and leave._trusted_pins(root,os.environ)!=opening_trust:
+    if opening_trust is not None and trail.trust_view(endpoint.pins,os.environ)!=opening_trust:
         raise ValueError("v2 historical return intermediary trust changed")
     if v2.target_activation(endpoint.master,endpoint.scope)!=activation:
         raise ValueError("v2 source snapshot activation changed")
@@ -411,6 +411,9 @@ class Endpoint:
             activation=v2.target_activation(self.master,self.scope)
             if "targetActivation" in self.offer and activation!=self.offer["targetActivation"]:
                 raise ValueError("v2 stale target activation")
+            from . import shared_ownership_trail as trail
+            witness_trust=trail.trust_view(self.pins) if trail.historical(self.offer) else None
+            if witness_trust is not None: trail.require_current_trust(self.offer,witness_trust[0])
             if "targetActivation" in self.offer:
                 worlds=Worlds(self.master)
                 store=WorldStore(worlds.world_root(self.scope["worldId"]),readonly=True)
@@ -422,6 +425,8 @@ class Endpoint:
             proof=cap.signed("admission",{"version":2,"id":self.id,"offerDigest":cap.hash_value(self.offered),
                     "nonce":nonce,"activation":activation},self.key)
             self.require_policy()
+            if witness_trust is not None and trail.trust_view(self.pins)!=witness_trust:
+                raise ValueError("v2 historical admission trust changed")
             if v2.target_activation(self.master,self.scope)!=activation:
                 raise ValueError("v2 admission changed")
             tls.send(sock,proof,4096)

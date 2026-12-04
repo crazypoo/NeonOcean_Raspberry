@@ -44,6 +44,37 @@ def matches_export(capsule,ref):
     return ref["id"]==capsule["body"]["offer"]["body"]["id"] and ref["capsuleDigest"]==cap.hash_value(capsule)
 
 
+def trust_view(pair,env=None):
+    """New historical offers require the full explicit local trust policy.
+    Transport stays bilateral; intermediary keys are not network routes.
+    Without a managed policy, only explicitly supplied keys are allowed."""
+    import os
+    from pathlib import Path
+    from . import shared_tls as tls
+    from .shared_auto import read_policy
+    env=os.environ if env is None else env
+    path=env.get("NEONOCEAN_SHARED_POLICY")
+    if not path:
+        if env.get("NEONOCEAN_RELEASE_ROOT"): raise ValueError("historical return policy unavailable")
+        return dict(pair),None
+    policy,_,network=read_policy(Path(path))
+    if not policy["enabled"]: raise ValueError("historical return policy disabled")
+    approved={k:bytes.fromhex(v) for k,v in tls.Trust(policy["certificates"]).pins.items()}
+    # The local owner is not in its own peer certificate roster. The
+    # bilateral caller already authenticated and authorized the other peer.
+    approved.update(pair)
+    return approved,(policy,str(network))
+
+
+def require_current_trust(offer,approved):
+    if not historical(offer): return
+    if not isinstance(approved,dict): raise ValueError("historical return explicit trust required")
+    witness=shape(reference(offer))
+    if any(approved.get(owner)!=bytes.fromhex(pub) for owner,pub in witness["pins"].items()):
+        raise ValueError("historical return intermediary not approved")
+    verify(offer,approved)
+
+
 def verify(offer,approved=None):
     ref=reference(offer);trail=shape(ref)
     pins={}

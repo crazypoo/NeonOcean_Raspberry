@@ -1583,8 +1583,9 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 					continue
 				a.partner_uuid = best.uuid
 				best.partner_uuid = a.uuid
-				Rendezvous.consume(best,"breeding")
-				emit(sim,"creature.life.courtship",a,"<3 <3",{"partner_uuid":best.uuid})
+				var details:Dictionary={"partner_uuid":best.uuid}
+				details.merge(Rendezvous.complete(best,"breeding",str(a.uuid),clock,by_id,mode=="natural" and breeding_enabled))
+				emit(sim,"creature.life.courtship",a,"<3 <3",details)
 
 # Shared quota for automatic courtship and direct natural conception.
 # Only the exact transferred pair can credit an existing reservation.

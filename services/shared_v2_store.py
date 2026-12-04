@@ -900,7 +900,7 @@ def resident_purpose_counts(db,source,target):
     return counts
 
 
-def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=None,allow_returns=False,entry_side=None,pursuit_only=False,breeding_only=False,allow_forwards=False,ecology_cycle=False):
+def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=None,allow_returns=False,entry_side=None,pursuit_only=False,breeding_only=False,allow_forwards=False,ecology_cycle=False,historical_pins=None):
     """Owner-local automatic selection against an exact private source snapshot.
 
     Selects unused eligible founders, or explicitly enabled prior-owner returns. Returns a signed
@@ -962,6 +962,8 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
                                   "targetScope":enrollment["scope"],"returnOf":hint}
                         try:
                             cap.generation(proposed)
+                            from .shared_ownership_trail import require_current_trust
+                            require_current_trust(proposed,historical_pins)
                             verify_return_pair(old,"import",proposed,enrollment["scope"])
                         except (ValueError,TypeError,KeyError): continue
                         reference=hint
@@ -1130,6 +1132,8 @@ def export(master,key,pins,offered,target_snapshot,repo,*,confirmation,now=None)
             return old["capsule"]
         if cancelled_offer(store.root,enrollment,offered,pins) is not None:
             raise ValueError("v2 offer cancelled before debit")
+        from .shared_ownership_trail import require_current_trust
+        require_current_trust(o,pins)
         current=store.load()
         returning=authorize_generation(store.db,"export",o,enrollment["scope"])
         after,capsule=cap.debit(current,target_snapshot,offered,key,pins,enrollment["scope"],repo,now,returning=cap.is_return(o))

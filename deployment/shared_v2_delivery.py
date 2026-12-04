@@ -188,7 +188,11 @@ def resolve_selected_bundle(master,cfg,key,pins,repo,confirmation,policy_guard,*
     except FileNotFoundError:
         source=next(iter(set(pins)-{wire.identity(keys.public_key(key))}))
         snapshot=source_fetch() if source_fetch is not None else frame.read_private(Path(cfg["selectSourceSnapshotPath"]),frame.REQUEST_LIMIT)
-        bundle=v2.select_offer(master,key,source,snapshot,secrets.token_hex(32),repo,confirmation=confirmation,allow_returns=bool(cfg.get("returnOffers")),entry_side=cfg.get("entrySide"),pursuit_only=bool(cfg.get("pursuitOnly")),breeding_only=bool(cfg.get("breedingOnly")),allow_forwards=bool(cfg.get("forwardOffers")),ecology_cycle=bool(cfg.get("ecologyCycle")))
+        from services import shared_ownership_trail as trail
+        historical_trust=trail.trust_view(pins) if any(isinstance(ref,dict) and "trail" in ref for ref in snapshot.get("returnCandidates",{}).values()) else None
+        bundle=v2.select_offer(master,key,source,snapshot,secrets.token_hex(32),repo,confirmation=confirmation,allow_returns=bool(cfg.get("returnOffers")),entry_side=cfg.get("entrySide"),pursuit_only=bool(cfg.get("pursuitOnly")),breeding_only=bool(cfg.get("breedingOnly")),allow_forwards=bool(cfg.get("forwardOffers")),ecology_cycle=bool(cfg.get("ecologyCycle")),historical_pins=historical_trust[0] if historical_trust else None)
+        if historical_trust is not None and trail.trust_view(pins)!=historical_trust:
+            raise ValueError("historical selection trust changed")
         if bundle is None: raise ValueError("v2 no eligible candidate")
         if not policy_guard(): raise ValueError("v2 sharing paused")
         raw=tx.canonical(bundle)
@@ -216,11 +220,12 @@ def resolve_offer(cfg,net,fc,policy_guard):
     path=Path(cfg["discoverOfferPath"])
     keys.private_dir(path.parent)
     if not policy_guard(): raise ValueError("v2 sharing paused")
-    try: return settlement.private_read(path)
+    from services import shared_v2_capsule as cap
+    try: return settlement.private_read(path,limit=cap.LIMIT)
     except FileNotFoundError: pass
     offered=link.discover_offer(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"],accept_expired=bool(cfg.get("cycleOffers")))
     if not policy_guard(): raise ValueError("v2 sharing paused")
-    settlement.put_once(path.parent,path.name,offered)
+    settlement.put_once(path.parent,path.name,offered,limit=cap.LIMIT)
     return offered
 
 def recover_donor_offer(master,cfg,fc,policy_guard,kind):
@@ -239,9 +244,10 @@ def recover_donor_offer(master,cfg,fc,policy_guard,kind):
     if offered is None: return None
     if not policy_guard(): raise ValueError("escrow recovery policy changed")
     if kind=="resource": return cache_resource_offer(path,offered)
+    from services import shared_v2_capsule as cap
     keys.private_dir(path.parent)
-    settlement.put_once(path.parent,path.name,offered)
-    return settlement.private_read(path)
+    settlement.put_once(path.parent,path.name,offered,limit=cap.LIMIT)
+    return settlement.private_read(path,limit=cap.LIMIT)
 
 
 def recover_receiver_offer(cfg,net,fc,policy_guard,kind,*,master=None):

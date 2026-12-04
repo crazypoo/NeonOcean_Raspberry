@@ -26,3 +26,18 @@ static func consume(c:Dictionary,kind:String) -> void:
 	var hint:Variant=c.get("sharedRendezvous")
 	if hint is Dictionary and hint.get("kind")==kind:
 		c.erase("sharedRendezvous")
+
+
+# An event is emitted only by the existing successful native-facing
+# encounter path. A selected target is not a completed encounter.
+static func complete(c:Dictionary,kind:String,uid:String,clock:float,live:Dictionary,enabled:bool) -> Dictionary:
+	if target(c,kind,clock,live,enabled)!=uid:
+		return {}
+	var hint:Dictionary=c.sharedRendezvous
+	var request:Variant=hint.get("request")
+	if not request is String or request.length()!=64:
+		consume(c,kind)
+		return {}
+	var evidence:Dictionary={"sharedRequest":request,"sharedActor":str(c.uuid),"sharedTarget":uid}
+	consume(c,kind)
+	return evidence
