@@ -175,6 +175,12 @@ class Scenes:
             except (OSError,ValueError):
                 # A dropped connection after mutation is ambiguous. Never resend automatically.
                 return {"ok":False,"error":"engine_uncertain"}
+        if op=="shared_history_v1":
+            if self.worlds is None or not isinstance(owner,str) or not owner:
+                raise ValueError("shared history owner required")
+            self.worlds.require_context(cmd,os.getenv("NEONOCEAN_WORLD_ID"))
+            from .shared_owner_lifecycle import history
+            return history(self.worlds.root,cmd,self.worlds.context(),owner,os.environ)
         if op=="shared_lifecycle_v1":
             if self.worlds is None or not isinstance(owner,str) or not owner:
                 raise ValueError("shared lifecycle owner required")
