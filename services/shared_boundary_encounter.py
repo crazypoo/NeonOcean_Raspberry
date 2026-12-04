@@ -211,3 +211,20 @@ def breeding_receiver_ready(snapshot,offer,repo,now=None):
         return False
     reserved=sum(runtime.whole(p["count"],1,capacity.RELEASE_RESIDENTS) for p in life["pairs"]+life["broods"])
     return capacity.admits(len(d["world"]["creatures"]),reserved,len(life["lineage"]),amount=2)
+
+
+def pursuit_receiver_ready(snapshot,offer,repo,now=None):
+    """Recheck the live receiving prey and seam before authorizing a debit.
+
+    The eventual native hunt is still decided by the receiving engine.
+    A committed escrow is never invalidated merely because prey moved.
+    """
+    _,desc=runtime.project(snapshot,repo,now)
+    d=snapshot["data"];eco=d["ecology"]
+    if desc!=offer["descriptor"] or desc["mode"]!="natural" or d["balance"]["boundaryMode"]!="open" or not eco.get("environment_enabled") or not eco.get("predation_enabled"):
+        return False
+    try: prey=resident(d,offer["pursuitTarget"])
+    except ValueError: return False
+    if prey["spec"]["id"]!="seal" or prey["spec"]["id"] in d["world"]["installed_specs"]: return False
+    x,_=point(prey["pos"])
+    return (offer["entrySide"]=="left" and x<=115) or (offer["entrySide"]=="right" and x>=1165)
