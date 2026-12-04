@@ -5,7 +5,39 @@ var rows:Array[Dictionary]=[]
 var native_kernel=null
 var native_total:float=0.0
 # Bounded owner-local transport opportunity, not a second mineral pool.
-var shared_boundary_budget:Dictionary={}
+# Detached restore staging only; after binding, the native checkpoint
+# supplies the live read projection. There is no script accumulator.
+var _boundary_restore:Dictionary={}
+var shared_boundary_budget:Dictionary:
+	get:
+		if native_kernel!=null and native_kernel.has_method("water_boundary_checkpoint"):
+			return boundary_projection(native_kernel.water_boundary_checkpoint())
+		return _boundary_restore.duplicate(true)
+
+func boundary_projection(packed:PackedFloat64Array) -> Dictionary:
+	if packed.is_empty(): return {}
+	var direction:int=int(packed[0])
+	if direction==-1 and packed.size()==1:
+		return {"version":1,"direction":-1,"rows":[]}
+	if direction not in [0,1] or packed.size()!=rows.size()+1 or rows.is_empty():
+		return {"version":1,"direction":-1,"rows":[]}
+	var bands:Array=[]
+	for i in range(rows.size()):
+		var row:Dictionary=rows[i]
+		bands.append({"id":row.id,"minDepth":row.minDepth,"maxDepth":row.maxDepth,"amount":packed[i+1]})
+	return {"version":1,"direction":direction,"rows":bands}
+
+func packed_boundary() -> PackedFloat64Array:
+	if native_kernel!=null and native_kernel.has_method("water_boundary_checkpoint"):
+		return native_kernel.water_boundary_checkpoint()
+	return pack_boundary(_boundary_restore)
+
+static func pack_boundary(value:Dictionary) -> PackedFloat64Array:
+	var result:=PackedFloat64Array()
+	if value.is_empty(): return result
+	result.append(float(value.direction))
+	for row in value.rows: result.append(float(row.amount))
+	return result
 static func uniform_weights() -> Array[float]:
 	var weights: Array[float] = []
 	for x in range(HORIZONTAL_COLUMNS):
@@ -46,7 +78,7 @@ func apply_spatial(values:PackedFloat64Array) -> bool:
 
 func clear() -> void:
 	rows.clear()
-	shared_boundary_budget.clear()
+	clear_shared_boundary()
 	if native_kernel!=null:
 		sync_native(native_total)
 
@@ -59,9 +91,9 @@ func bind_native(motion,nutrients:float) -> void:
 		if not kernel.has_method(method):
 			return
 	native_kernel=kernel
-	sync_native(nutrients)
+	sync_native(nutrients,true)
 
-func sync_native(nutrients:float) -> void:
+func sync_native(nutrients:float,restore_boundary:bool=false) -> void:
 	native_total=nutrients
 	if native_kernel==null:
 		return
@@ -72,6 +104,15 @@ func sync_native(nutrients:float) -> void:
 	var accepted:bool = native_kernel.water_sync_spatial(nutrients,packed,packed_spatial()) if native_kernel.has_method("water_sync_spatial") else native_kernel.water_sync(nutrients,packed)
 	if not accepted:
 		native_kernel=null
+		_boundary_restore={"version":1,"direction":-1,"rows":[]}
+		return
+	if native_kernel.has_method("water_boundary_restore"):
+		if restore_boundary and not native_kernel.water_boundary_restore(pack_boundary(_boundary_restore)):
+			native_kernel.water_boundary_restore(PackedFloat64Array([-1.0]))
+		_boundary_restore.clear()
+	else:
+		# Old ABI cannot own accumulated permits.
+		_boundary_restore={"version":1,"direction":-1,"rows":[]} if not rows.is_empty() else {}
 
 func apply_native_transfer(receipt:PackedFloat64Array) -> void:
 	native_total=receipt[1]
@@ -79,7 +120,7 @@ func apply_native_transfer(receipt:PackedFloat64Array) -> void:
 		rows[i].nutrients=receipt[i+2]
 func configure(bands:Array,nutrients:float) -> void:
 	rows.clear()
-	shared_boundary_budget.clear()
+	clear_shared_boundary()
 	var span:=0.0
 	for band in bands:
 		span+=float(band.maxDepth)-float(band.minDepth)
@@ -174,12 +215,23 @@ func advect_2d(flow:Vector2,dt:float) -> Dictionary:
 		rows[i].nutrients=result[i]
 	return {"ok":true,"backend":"native","before":before,"after":total(),"closedBoundary":true,"axes":"logical_x_depth","columns":HORIZONTAL_COLUMNS}
 
+func clear_shared_boundary() -> void:
+	_boundary_restore.clear()
+	if native_kernel!=null and native_kernel.has_method("water_boundary_restore"):
+		native_kernel.water_boundary_restore(PackedFloat64Array())
+
 func reset_shared_boundary() -> void:
-	shared_boundary_budget={"version":1,"direction":-1,"rows":[]}
+	if native_kernel!=null and native_kernel.has_method("water_boundary_restore"):
+		var prior:PackedFloat64Array=native_kernel.water_boundary_checkpoint()
+		if prior!=PackedFloat64Array([-1.0]):
+			native_kernel.water_boundary_restore(PackedFloat64Array([-1.0]))
+		_boundary_restore.clear()
+	else:
+		_boundary_restore={"version":1,"direction":-1,"rows":[]}
 
 func restore_shared_boundary(raw:Variant) -> bool:
 	if raw==null:
-		shared_boundary_budget={}
+		clear_shared_boundary()
 		return true
 	if not raw is Dictionary or raw.size()!=3 or raw.get("version")!=1 or not raw.get("direction") in [-1,0,1] or not raw.get("rows") is Array:
 		return false
@@ -196,44 +248,26 @@ func restore_shared_boundary(raw:Variant) -> bool:
 			var amount:Variant=row.get("amount")
 			if not (amount is int or amount is float) or not is_finite(float(amount)) or amount<0.0 or amount>10.0:
 				return false
-	shared_boundary_budget=raw.duplicate(true)
+	if native_kernel!=null:
+		if not native_kernel.has_method("water_boundary_restore"):
+			reset_shared_boundary()
+			return true
+		return native_kernel.water_boundary_restore(pack_boundary(raw))
+	_boundary_restore=raw.duplicate(true)
 	return true
 
 func advect_shared_boundary(flow:Vector2,dt:float) -> Dictionary:
-	# Capture the actual pre-step finite-volume face. Only a successful
-	# native solver step accrues opportunity; no nutrient is removed here.
-	if native_kernel==null or not flow.is_finite() or not is_finite(dt) or dt<=0.0 or rows.is_empty():
+	if native_kernel==null or not native_kernel.has_method("water_advect_shared") or not native_kernel.has_method("water_boundary_checkpoint"):
 		reset_shared_boundary()
 		return advect_2d(flow,dt)
-	var direction:int=0 if flow.x>0.0 else (1 if flow.x<0.0 else -1)
-	var cell:int=HORIZONTAL_COLUMNS-1 if direction==0 else 0
-	var fraction:float=minf(0.1,minf(absf(flow.x),4.5)*dt/320.0)
-	var proposal:Array=[]
-	if direction>=0:
-		for row in rows:
-			if not valid_weights(row.get("horizontalWeights")):
-				reset_shared_boundary()
-				return advect_2d(flow,dt)
-			proposal.append({"id":row.id,"minDepth":row.minDepth,"maxDepth":row.maxDepth,
-				"amount":float(row.nutrients)*float(row.horizontalWeights[cell])*fraction})
-	var receipt:Dictionary=advect_2d(flow,dt)
-	if not receipt.get("ok",false) or receipt.get("backend")!="native" or direction<0:
+	var before:float=total()
+	var result:PackedFloat64Array=native_kernel.water_advect_shared(flow.x,flow.y,dt)
+	if rows.is_empty() or result.size()!=rows.size() or not apply_spatial(native_kernel.water_spatial()):
 		reset_shared_boundary()
-		return receipt
-	var old:Dictionary=shared_boundary_budget
-	for i in range(proposal.size()):
-		var row:Dictionary=proposal[i]
-		var prior:float=0.0
-		if old.get("direction")==direction and old.get("rows",[]).size()==proposal.size():
-			var previous:Dictionary=old.rows[i]
-			if previous.id==row.id and previous.minDepth==row.minDepth and previous.maxDepth==row.maxDepth:
-				prior=float(previous.amount)
-		# Bounded backlog: never accumulate more than 10% of the current
-		# outward-facing cell. Geometry or reversal discards old opportunity.
-		var cap:float=minf(10.0,float(rows[i].nutrients)*float(rows[i].horizontalWeights[cell])*0.1)
-		row.amount=minf(cap,prior+float(row.amount))
-	shared_boundary_budget={"version":1,"direction":direction,"rows":proposal}
-	return receipt
+		return {"ok":false,"reason":"native_boundary_rejected"}
+	for i in range(rows.size()):
+		rows[i].nutrients=result[i]
+	return {"ok":true,"backend":"native","before":before,"after":total(),"closedBoundary":true,"axes":"logical_x_depth","columns":HORIZONTAL_COLUMNS}
 
 func reference_advect(vertical_flow:float,dt:float) -> Dictionary:
 	return reference_advect_2d(Vector2(0.0,vertical_flow),dt)
