@@ -91,6 +91,22 @@ def preview(value,topology,local_peer):
     return {"revision":model["revision"],"extent":model["extent"],"localPeer":local_peer,
             "screens":[{"peer":s["peer"],"rect":s["rect"]} for s in model["screens"]],"ecologyWrites":False}
 
+def tile_agreement(preview_value,status,local_roster,local_revision):
+    """Require the complete calibrated group to assert the same revision.
+
+    Read-only presentation admission; no new ownership or write authority.
+    """
+    redacted_preview(preview_value)
+    if not isinstance(local_roster,str) or not PEER.fullmatch(local_roster) or local_revision!=preview_value["revision"]:
+        return False
+    peers={row["peer"] for row in preview_value["screens"]}-{preview_value["localPeer"]}
+    endpoints=status.get("authenticatedEndpoints",{})
+    rosters=status.get("authenticatedRosters",{})
+    tiles=status.get("authenticatedTileRevisions",{})
+    return (set(endpoints)==peers and set(rosters)==peers and set(tiles)==peers
+            and all(rosters[p]==local_roster and tiles[p]==local_revision for p in peers))
+
+
 def seams(value,preview_value):
     """Exact calibrated active-screen facing spans for local rendering.
 
