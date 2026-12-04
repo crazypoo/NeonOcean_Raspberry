@@ -13,6 +13,8 @@ struct WorldRestoreInput {
     double nutrients=0;
     const double *water=nullptr,*water_spatial=nullptr;
     int layers=0;
+    int boundary_direction=-2,boundary_count=0;
+    const double *boundary_budget=nullptr;
 };
 inline bool restore_numeric_world(NativeWorldState &world,const WorldRestoreInput &in){
     if(in.count<0||in.count>capacity||(in.width!=10&&in.width!=14)||in.layers<0||in.layers>WaterState::limit)return false;
@@ -28,6 +30,7 @@ inline bool restore_numeric_world(NativeWorldState &world,const WorldRestoreInpu
        !next.stocks.sync(in.stocks.data(),6)||!next.environment.sync(in.environment.data(),6)||
        !next.material.sync(in.material.data(),17)||!next.water.sync(in.nutrients,in.water,in.layers))return false;
     if(in.water_spatial&&!next.water.restore_spatial(in.water_spatial,in.layers*WaterState::columns))return false;
+    if(!next.water.restore_boundary(in.boundary_direction,in.boundary_budget,in.boundary_count))return false;
     next.journal.mark(WorldJournal::full);
     world=std::move(next);return true;
 }
