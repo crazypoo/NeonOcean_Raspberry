@@ -733,6 +733,9 @@ class SharedEngineRestoreTests(unittest.TestCase):
 
     def test_actual_v2_partition_two_live_engines_reconnect(self):
         import ipaddress
+        from services import shared_resource_v2 as resource, shared_resource_link as resource_link
+        from services import shared_resource_journal as resource_journal, shared_stock_plan as stock
+        from services.shared_transfer_plan import hash_snapshot
         import threading
         import time
         from unittest.mock import patch
@@ -811,6 +814,7 @@ class SharedEngineRestoreTests(unittest.TestCase):
                     processes.append(subprocess.Popen(command,env={**env,"NEONOCEAN_SHARED_RESTORE_PHASE":("partition_source","partition_target")[i],
                         "NEONOCEAN_SHARED_V2_FRAME":"1","NEONOCEAN_SHARED_V2_FRAME_CONFIG":str(config),
                         "NEONOCEAN_RUNTIME_DIR":str(runtimes[i]),"NEONOCEAN_MANAGED_RELEASE":"1",
+                        "NEONOCEAN_SHARED_RESOURCE_FRAME":"1",
                         "NEONOCEAN_RELEASE_ROOT":str(release),"NEONOCEAN_SHARED_STABLE_RUNTIME":"1",
                         "NEONOCEAN_SHARED_POLICY":str(policy)},stdout=stream,stderr=subprocess.STDOUT))
                 opening=advance()
@@ -897,6 +901,97 @@ class SharedEngineRestoreTests(unittest.TestCase):
                     self.assertEqual(set(old_replay[1]["ids"]),set(home[1]["ids"]))
                     receipt_listener=listen(returning_target)
                     self.assertEqual(returning_source.tick("127.0.0.1",receipt_listener.port)["phase"],"delivered")
+                    # Keep the SAME two native engines running. Transfer actual
+                    # water-column resources via TLS and the frame mailbox, not
+                    # an offline Python write or detached engine reconstruction.
+                    left,right=read(0),read(1)
+                    scopes=[]
+                    for path in paths:
+                        store=WorldStore(path,readonly=True)
+                        try: scopes.append(v2.guard(path,store.db)["scope"])
+                        finally: store.close()
+                    rows=[]
+                    for char,kind in zip("abc",stock.TRANSPORT):
+                        amount=min(.25,left["data"]["balance"]["stocks"][kind]/4,
+                                   (stock.LIMIT-right["data"]["balance"]["stocks"][kind])/4)
+                        self.assertGreaterEqual(amount,.001)
+                        rows.append({"id":char*64,"stock":kind,"amount":amount})
+                    offered=resource.offer(right,REPO,bk,source.pins,source=a,
+                        source_scope=scopes[0],target_scope=scopes[1],activation=v2.target_activation(paths[1]),
+                        id="9"*64,kind="stock",rows=rows,source_index=0)
+                    donor=resource_link.Endpoint(paths[0],identity[0],tls.Trust([certificates[1]]),
+                        offered,net,REPO,confirmation=v2.CONFIRM,policy_guard=lambda:True)
+                    receiver=resource_link.Endpoint(paths[1],identity[1],tls.Trust([certificates[0]]),
+                        offered,net,REPO,confirmation=v2.CONFIRM,policy_guard=lambda:True)
+
+                    def committed_transition(index,transition,sign):
+                        # Inspect the exact before/after SQLite snapshots
+                        # named by the signed frame proof. Ordinary ecological
+                        # ticks before or after this frame are not charged to it.
+                        store=WorldStore(paths[index],readonly=True)
+                        try:
+                            data=[]
+                            for sid in (transition["head"],transition["head"]+1):
+                                row=store.db.execute("SELECT payload FROM snapshots WHERE id=?",(sid,)).fetchone()
+                                self.assertIsNotNone(row)
+                                data.append(json.loads(row[0]))
+                        finally: store.close()
+                        old,new=data
+                        self.assertEqual(hash_snapshot(old),transition["before"])
+                        self.assertEqual(hash_snapshot(new),transition["after"])
+                        for r in rows:
+                            k=r["stock"]
+                            self.assertAlmostEqual(new["balance"]["stocks"][k]-old["balance"]["stocks"][k],sign*r["amount"],places=6)
+                        mass=sum(r["amount"] for r in rows)
+                        self.assertAlmostEqual(new["balance"]["sixPoolGate"]["current"]-old["balance"]["sixPoolGate"]["current"],sign*mass,places=6)
+                        self.assertEqual(old["world"],new["world"])
+                        require_inventory(old);require_inventory(new)
+
+                    resource_admission=listen(receiver)
+                    self.assertTrue(resource_link.tick(donor,"127.0.0.1",resource_admission.port,runtimes[0]))
+                    debited=advance()
+                    state=donor.state()
+                    self.assertEqual(state["phase"],"in_transit")
+                    self.assertEqual(receiver.state()["phase"],"waiting")
+                    self.assertGreater(debited[0]["revision"],old_replay[0]["revision"])
+                    debit=state["debit"]
+                    committed_transition(0,debit["body"]["transition"],-1)
+                    resource_admission.close();threads[-1].join(7)
+                    offline=listen(donor);offline_port=offline.port
+                    offline.close();threads[-1].join(7)
+                    with self.assertRaises(OSError):
+                        resource_link.tick(receiver,"127.0.0.1",offline_port,runtimes[1])
+                    partitioned=advance()
+                    self.assertEqual(donor.state(),state)
+                    self.assertEqual(receiver.state()["phase"],"waiting")
+                    for i in range(2):
+                        self.assertGreater(partitioned[i]["elapsed"],debited[i]["elapsed"])
+                        self.assertEqual(set(partitioned[i]["ids"]),set(debited[i]["ids"]))
+                    resource_source=listen(donor)
+                    self.assertTrue(resource_link.tick(receiver,"127.0.0.1",resource_source.port,runtimes[1]))
+                    credited=advance()
+                    state_target=receiver.state()
+                    self.assertEqual(state_target["phase"],"credited")
+                    self.assertGreater(credited[1]["revision"],partitioned[1]["revision"])
+                    committed_transition(1,state_target["receipt"]["body"]["transition"],1)
+                    self.assertTrue(frame.enqueue(runtimes[1],{"kind":"resource_credit","debit":debit}))
+                    repeated=advance()
+                    self.assertEqual(repeated[1]["revision"],credited[1]["revision"])
+                    self.assertEqual(receiver.state(),state_target)
+                    target_online=listen(receiver)
+                    self.assertTrue(resource_link.tick(donor,"127.0.0.1",target_online.port,runtimes[0]))
+                    settled=advance()
+                    self.assertEqual(donor.state()["phase"],"settled")
+                    receiver.confirm_settled("127.0.0.1",resource_source.port)
+                    for i in range(2):
+                        self.assertEqual(set(settled[i]["ids"]),set(opening[i]["ids"]))
+                        self.assertGreater(settled[i]["elapsed"],repeated[i]["elapsed"])
+                        store=WorldStore(paths[i],readonly=True)
+                        try:
+                            self.assertIsNotNone(resource_journal.existing(store.db,
+                                ("resource_settle","resource_credit")[i],offered["body"]["id"]))
+                            self.assertTrue(v2.guard(paths[i],store.db))
+                        finally: store.close()
                 for i in range(2): send(i,"stop")
                 for p in processes: self.assertEqual(p.wait(timeout=10),0)
             finally:

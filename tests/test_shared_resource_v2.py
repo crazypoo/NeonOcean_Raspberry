@@ -715,3 +715,17 @@ class SharedResourceV2Tests(unittest.TestCase):
         self.assertEqual(self.read(self.src)["data"]["balance"]["stocks"]["krill"],83)
         self.assertEqual(self.read(self.dst)["data"]["balance"]["stocks"]["krill"],20)
         self.assertEqual(self.read(other)["data"]["balance"]["stocks"]["krill"],20)
+
+
+    def test_automatic_boundary_does_not_starve_large_carcass_behind_small_particles(self):
+        from services import shared_resource_auto as auto, shared_detritus_plan as organic
+        d=deepcopy(self.read(self.src)["data"])
+        d["regionalEnvironment"].update(clock=0,seasonal=0,event="")
+        small=[{"kind":"feces","amount":1,"pos":{"$vec2":[1250,250+i]}} for i in range(4)]
+        carcass={"kind":"carcass","amount":12.5,"pos":{"$vec2":[1250,300]}}
+        d["ecology"]["detritus"]=small+[carcass]
+        view=auto.boundary_inventory(d,0)
+        self.assertEqual(view["organic"],[organic.particle(carcass,4,0)])
+        self.assertEqual(auto.validate_boundary(view,0),view)
+        d["ecology"]["detritus"]=small
+        self.assertEqual(len(auto.boundary_inventory(d,0)["organic"]),4)

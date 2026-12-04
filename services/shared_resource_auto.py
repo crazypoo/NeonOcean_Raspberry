@@ -66,14 +66,23 @@ def boundary_inventory(data,source_index):
     result={"sourceIndex":source_index,"organic":[],"mineral":[]}
     fraction=resource.boundary_fraction(data,source_index)
     if fraction<=0: return result
+    # Whole large carcasses cannot share the ordinary four-unit batch.
+    # Reserve an exclusive turn for one, rather than letting earlier small
+    # particles continually starve it. Small particles retain their old cap.
     total=0.0
+    large=None
     for index,item in enumerate(data["ecology"]["detritus"]):
         try: row=organic.particle(item,index,source_index)
         except ValueError: continue
+        if row["kind"]=="carcass" and row["amount"]>resource.AUTO_ORGANIC_MASS:
+            if resource.automatic_organic_budget([row],row["amount"]) and (large is None or row["amount"]>large["amount"]):
+                large=row
+            continue
+        if len(result["organic"])>=resource.AUTO_ORGANIC_COUNT: continue
         proposed=result["organic"]+[row]
         if not resource.automatic_organic_budget(proposed,total+row["amount"]): continue
         result["organic"].append(row);total+=row["amount"]
-        if len(result["organic"])>=resource.AUTO_ORGANIC_COUNT: break
+    if large is not None: result["organic"]=[large]
     try: geometry,grid=flux.cells({"data":data})
     except (ValueError,KeyError): return result
     cell=flux.COLUMNS-1 if source_index==0 else 0

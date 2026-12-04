@@ -334,7 +334,8 @@ func partition_session(root:String,name:String) -> bool:
 		return false
 	var runtime:=OS.get_environment("NEONOCEAN_RUNTIME_DIR")
 	var serial:int=0
-	var deadline:int=Time.get_ticks_msec()+110000
+	# Resident and resource partition phases share the same two processes.
+	var deadline:int=Time.get_ticks_msec()+180000
 	while Time.get_ticks_msec()<deadline:
 		var command:=runtime.path_join("partition-command-"+str(serial))
 		if not FileAccess.file_exists(command):
