@@ -107,7 +107,11 @@ class SnapshotEndpoint:
         owner,pub=self.trust.identify(sock.getpeercert(binary_form=True))
         if owner!=self.remote or pub!=self.pins[self.remote] or sock.selected_alpn_protocol()!=ALPN:
             raise ValueError("v2 snapshot TLS binding")
-        source_snapshot_reply(self,sock,tls.receive(sock,2048))
+        request=tls.receive(sock,2048)
+        from . import shared_escrow_recovery as recovery
+        if isinstance(request,dict) and request.get("kind")==recovery.REQUEST:
+            return recovery.reply(self,sock,request,"resident")
+        source_snapshot_reply(self,sock,request)
 
 def fetch_source_snapshot(identity_root,trust,network,address,port):
     import secrets
@@ -232,6 +236,9 @@ class Endpoint:
         self.require_policy()
         self.authenticate(sock)
         request=tls.receive(sock,2048)
+        from . import shared_escrow_recovery as recovery
+        if isinstance(request,dict) and request.get("kind")==recovery.REQUEST:
+            return recovery.reply(self,sock,request,"resident")
         if isinstance(request,dict) and request.get("kind")=="escrow_source_snapshot_v2":
             if self.role!="source": raise ValueError("v2 snapshot publisher role")
             source_snapshot_reply(self,sock,request)
