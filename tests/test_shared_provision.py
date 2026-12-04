@@ -160,6 +160,38 @@ class SharedProvisionTests(unittest.TestCase):
                         self.assertEqual(plans[left][(right,kind,role)]["port"],
                                          plans[right][(left,kind,opposite)]["peerPort"])
 
+    def test_five_member_mesh_ports_and_legacy_pair_caches(self):
+        from deployment import shared_combined_delivery as combined
+        ids=[x*64 for x in "abcde"]
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);plans={}
+            for index,owner in enumerate(ids):
+                trust=SimpleNamespace(pins={p:None for p in ids if p!=owner})
+                policy={"address":"192.168.1."+str(index+10),"port":5000}
+                manifest=provision.automatic_manifest(owner,trust)
+                self.assertEqual(manifest["version"],4)
+                mesh=provision.plan(manifest,policy,net,owner,trust,root/owner)
+                self.assertEqual(len(mesh),8)
+                ports=[cfg["port"] for _,r,x in mesh for cfg in (r,x)]
+                self.assertEqual(len(set(ports)),16)
+                self.assertTrue(all(5100<=port<5140 for port in ports))
+                legacy=provision.plan({**manifest,"version":3},policy,net,owner,trust,root/owner)
+                table={(peer,kind,combined.lane_direction(cfg,kind)):cfg
+                       for peer,r,x in mesh for kind,cfg in (("resident",r),("resource",x))}
+                for peer,r,x in legacy:
+                    for kind,cfg in (("resident",r),("resource",x)):
+                        new=table[(peer,kind,combined.lane_direction(cfg,kind))]
+                        self.assertEqual({k:v for k,v in cfg.items() if k not in ("port","peerPort")},
+                                         {k:v for k,v in new.items() if k not in ("port","peerPort")})
+                plans[owner]=table
+                with self.assertRaises(ValueError):
+                    provision.plan(manifest,{**policy,"port":5139},net,owner,trust,root/owner)
+            for owner,table in plans.items():
+                for (peer,kind,role),cfg in table.items():
+                    other=plans[peer][(owner,kind,"target" if role=="source" else "source")]
+                    self.assertEqual(cfg["port"],other["peerPort"])
+
     def test_automatic_provision_does_not_replace_manual_or_unenrolled_world(self):
         with tempfile.TemporaryDirectory() as tmp:
             env={"NEONOCEAN_SHARED_POLICY":str(Path(tmp)/"policy")}
