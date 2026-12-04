@@ -82,6 +82,24 @@ func _initialize() -> void:
 	bad.status.displayLayout.screens[1].rect=[0.10,0.02,0.44,0.46]
 	check(calibrated.ingest(bad,scope,121.0,21000),"invalid layout does not discard ordinary observation")
 	check(calibrated.current_layout(21000).is_empty() and calibrated.projections(21000).size()==1,"overlap falls back to normal observation")
+	# Actual local tile mode is gated by a shorter authenticated layout
+	# lease and refuses letterboxed or incompatible local geometry.
+	var tile_packet:Dictionary=sample.duplicate(true)
+	tile_packet.status.displayTile={"version":1,"revision":sample.status.displayLayout.revision,"ecologyWrites":false,"remainingMs":2000}
+	var tiled=Adapter.new()
+	check(tiled.ingest(tile_packet,scope,120.0,20000),"tile marker accepted")
+	var camera:Dictionary=tiled.tile(20000,Rect2(0,0,440,460))
+	check(not camera.is_empty(),"matching active tile geometry")
+	if not camera.is_empty():
+		check(Adapter.tile_point(camera,Vector2(640,360)).is_equal_approx(Vector2(220,230)),"real resident center maps to tile center")
+		check(is_equal_approx(float(camera.scale),1000.0/1280.0),"common global world scale")
+		check(Adapter.tile_water_color(camera.physical.position.y/float(camera.extent.y))==Adapter.tile_water_color(0.02/0.5),"continuous global depth field")
+	check(tiled.tile(20000,Rect2(0,0,1280,720)).is_empty(),"aspect mismatch rejects tile")
+	check(tiled.tile(22000,Rect2(0,0,440,460)).is_empty(),"tile lease expires independently")
+	check(not tiled.current_layout(22000).is_empty(),"expired tile retains atlas observation")
+	tile_packet.publishedAt=121
+	tile_packet.status.displayTile.revision="f".repeat(64)
+	check(tiled.ingest(tile_packet,scope,121.0,23000) and tiled.tile(23000,Rect2(0,0,440,460)).is_empty(),"mismatched calibration denies tile")
 	var missing:Dictionary=sample.duplicate(true)
 	missing.publishedAt=122
 	missing.status.displayLayout.screens[1].peer="f".repeat(64)
