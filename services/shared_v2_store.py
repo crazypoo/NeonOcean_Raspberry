@@ -358,16 +358,15 @@ def event_generation(event):
 def retry_reference(previous):
     if previous["kind"] not in ("refund","refusal"): raise ValueError("v2 retry terminal required")
     body=previous["capsule"]["body"];old=body["offer"]["body"]
-    # A refusing destination that previously owned the subject has a
-    # departure tombstone. Reentry there still requires a separate proof
-    # of that historical departure; do not reinterpret it as a new UUID.
-    if "returnOf" in old: raise ValueError("v2 retry of historical return unsupported")
     n=cap.generation(old)+2
     if n>cap.MAX_GENERATION: raise ValueError("v2 retry generation capacity")
     proof=verify_terminal_event(previous)
-    return {"id":old["id"],"capsuleDigest":cap.hash_value(previous["capsule"]),
+    ref={"id":old["id"],"capsuleDigest":cap.hash_value(previous["capsule"]),
             "generation":n,"sourceScope":body["sourceScope"],"targetScope":old["targetScope"],
             "refusalDigest":cap.hash_value(proof)}
+    if cap.is_return(old):
+        ref["returnOf"]=old["returnOf"] if "returnOf" in old else old["retryOf"]["returnOf"]
+    return ref
 
 
 def verify_retry_pair(previous,kind,offer,local_scope,*,source_scope=None):
@@ -486,7 +485,7 @@ def receiver_admission(store,auth,offer,repo,now=None):
         raise ValueError("v2 receiver admission history capacity")
     uid=offer["subject"]
     authorize_generation(store.db,"import",offer,auth["scope"])
-    returning="returnOf" in offer
+    returning=cap.is_return(offer)
     if any(c["uuid"]==uid for c in d["world"]["creatures"]): raise ValueError("v2 receiver admission resident exists")
     tombstone=life["lineage"].get(uid)
     if returning:
@@ -872,6 +871,14 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
                     if not row or row.get("migration_to")!=source or row.get("death_at") is not None or row.get("removed_at") is None or row.get("children") or row.get("parents"):
                         continue
                     reference=cap.next_reference(old["capsule"])
+                elif "returnOf" in retry:
+                    retry_offer={"id":id,"subject":uid,"source":source,"target":enrollment["owner"],
+                                 "targetScope":enrollment["scope"],"retryOf":retry}
+                    try: archived=return_archive_tombstone(store,target,retry_offer)
+                    except ValueError: continue
+                    row=target["data"]["life"]["lineage"].get(uid) or archived
+                    if not row or row.get("migration_to")!=source or row.get("death_at") is not None or row.get("removed_at") is None or row.get("children") or row.get("parents"):
+                        continue
                 elif store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(uid,)).fetchone():
                     continue
             elif store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(uid,)).fetchone():
@@ -884,7 +891,7 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
                 if onward is not None:
                     try: cap.generation({"id":id,"source":source,"target":enrollment["owner"],"forwardOf":onward})
                     except ValueError: continue
-            if not preview(source_snapshot,target,uid,repo,now,returning=reference is not None)["candidate"]: continue
+            if not preview(source_snapshot,target,uid,repo,now,returning=reference is not None or (retry is not None and "returnOf" in retry))["candidate"]: continue
             if entry_side is not None:
                 try: cap.entry_position(resident,entry_side)
                 except ValueError: continue
@@ -1000,7 +1007,7 @@ def export(master,key,pins,offered,target_snapshot,repo,*,confirmation,now=None)
             raise ValueError("v2 offer cancelled before debit")
         current=store.load()
         returning=authorize_generation(store.db,"export",o,enrollment["scope"])
-        after,capsule=cap.debit(current,target_snapshot,offered,key,pins,enrollment["scope"],repo,now,returning="returnOf" in o)
+        after,capsule=cap.debit(current,target_snapshot,offered,key,pins,enrollment["scope"],repo,now,returning=cap.is_return(o))
         event={"id":o["id"],"kind":"export","subject":o["subject"],"capsule":capsule,"receipt":None}
         store.save(after,now=now,expected_head=current["snapshotId"],_v2_event=event)
         return capsule
@@ -1016,11 +1023,11 @@ def import_resident(master,key,pins,capsule,repo,*,confirmation,now=None):
             if old["capsule"]!=capsule: raise ValueError("v2 import replay conflict")
             return old["receipt"]
         returning=authorize_generation(store.db,"import",o,enrollment["scope"],source_scope=body["sourceScope"])
-        if "returnOf" not in o and store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(o["subject"],)).fetchone():
+        if not cap.is_return(o) and store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(o["subject"],)).fetchone():
             raise ValueError("v2 archived subject conflict")
         current=store.load()
-        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,returning="returnOf" in o,
-                         return_tombstone=return_archive_tombstone(store,current,o) if "returnOf" in o else None)
+        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,returning=cap.is_return(o),
+                         return_tombstone=return_archive_tombstone(store,current,o) if cap.is_return(o) else None)
         receipt=cap.signed("imported",{"version":2,"id":o["id"],"capsuleDigest":cap.hash_value(capsule),"targetScope":o["targetScope"]},key)
         event={"id":o["id"],"kind":"import","subject":o["subject"],"capsule":capsule,"receipt":receipt}
         store.save(after,now=now,expected_head=current["snapshotId"],_v2_event=event)
@@ -1048,7 +1055,7 @@ def refuse_resident(master,key,pins,capsule,*,confirmation,now=None):
         return proof
     return fence.with_stopped_active(master,run)
 
-def departure_archive_tombstone(store,current,capsule,*,operation):
+def departure_archive_tombstone(store,current,capsule,*,operation,expected_role=None):
     """Resolve a pruned departure from the owner archive, not remote input.
 
     The caller binds the exact committed export and normal signed return or
@@ -1058,7 +1065,7 @@ def departure_archive_tombstone(store,current,capsule,*,operation):
     uid=o["subject"]
     if uid in current["data"]["life"]["lineage"]:
         return None
-    if latest_roles(events(store.db)).get(uid)!=(cap.generation(o),"export"):
+    if latest_roles(events(store.db)).get(uid)!=(expected_role if expected_role is not None else (cap.generation(o),"export")):
         raise ValueError("v2 "+operation+" source ownership")
     row=store.archived_lineage(uid,current["data"],current["snapshotId"])
     if (not isinstance(row,dict) or row.get("uuid")!=uid
@@ -1074,10 +1081,19 @@ def refund_archive_tombstone(store,current,capsule):
 
 
 def return_archive_tombstone(store,current,offer):
-    prior=existing(store.db,offer["returnOf"]["id"],"export")
-    if prior is None or cap.next_reference(prior["capsule"])!=offer["returnOf"]:
+    reference=offer["returnOf"] if "returnOf" in offer else offer["retryOf"]["returnOf"]
+    prior=existing(store.db,reference["id"],"export")
+    if prior is None or cap.next_reference(prior["capsule"])!=reference:
         raise ValueError("v2 return prior export binding")
-    return departure_archive_tombstone(store,current,prior["capsule"],operation="return")
+    expected_role=None
+    if "retryOf" in offer:
+        refused=existing(store.db,offer["retryOf"]["id"],"refusal")
+        if refused is None: raise ValueError("v2 retry return refusal missing")
+        verify_retry_pair(refused,"import",offer,offer["targetScope"])
+        expected_role=(event_generation(refused),"refusal")
+        if latest_roles(events(store.db)).get(offer["subject"])!=expected_role:
+            raise ValueError("v2 retry return refusal not latest")
+    return departure_archive_tombstone(store,current,prior["capsule"],operation="return",expected_role=expected_role)
 
 
 def refund_resident(master,key,pins,capsule,proof,repo,*,confirmation,now=None):
@@ -1098,7 +1114,7 @@ def refund_resident(master,key,pins,capsule,proof,repo,*,confirmation,now=None):
         delivery=directory(store.root)/("v2-delivery-"+o["id"]+".json")
         if delivery.exists() or delivery.is_symlink(): raise ValueError("v2 refund already delivered")
         current=store.load()
-        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,returning="returnOf" in o,refusal=proof,
+        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,returning=cap.is_return(o),refusal=proof,
                          refund_tombstone=refund_archive_tombstone(store,current,capsule))
         store.save(after,now=now,expected_head=current["snapshotId"],_v2_event=event)
         return proof
