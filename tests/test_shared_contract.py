@@ -13,6 +13,14 @@ class SharedContractTests(unittest.TestCase):
         for bad in (dict(remote,version=True),dict(remote,maxVisitors=33),dict(remote,capabilities=["write"]),dict(remote,maxFrameBytes=0)):
             with self.assertRaises(ValueError): w.negotiate(w.offer(),bad)
 
+    def test_tile_capability_requires_roster_and_preserves_legacy_negotiation(self):
+        full=w.offer(True,True,roster=True,tile=True)
+        roster=w.offer(True,True,roster=True)
+        self.assertIn(w.TILE_CAP,w.negotiate(full,full)["capabilities"])
+        self.assertEqual(w.negotiate(full,roster),roster)
+        self.assertNotIn(w.TILE_CAP,w.negotiate(full,{**full,"maxFrameBytes":256})["capabilities"])
+        self.assertNotIn(w.TILE_CAP,w.offer(True,True,roster=False,tile=True)["capabilities"])
+
     def test_roster_capability_and_canonical_membership(self):
         a,b,cid="a"*64,"b"*64,"c"*64
         self.assertEqual(w.roster_digest([a,b]),w.roster_digest([b,a]))
