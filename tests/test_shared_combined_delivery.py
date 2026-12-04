@@ -179,6 +179,32 @@ class CombinedDeliveryTests(unittest.TestCase):
         shared_status.publish(self.runtime,scope,{**packet,"authenticatedMeshGenerations":{target:"f"*64}})
         self.assertFalse(eligible())
         shared_status.publish(self.runtime,scope,{**packet,"authenticatedMeshGenerations":{target:mesh}})
+        self.assertFalse(eligible())  # digest alone is not a complete mesh
+        import ipaddress
+        from deployment import shared_provision
+        trust=tls.Trust(p["certificates"])
+        plan=shared_provision.plan(shared_provision.automatic_manifest(owner,trust),p,
+            ipaddress.IPv4Network(p["network"]),owner,trust,self.root/"cache")
+        rows=[]
+        for index,(peer,resident,resources) in enumerate(plan):
+            for kind,cfg in (("resident",resident),("resource",resources)):
+                path=self.root/("mesh-%d-%s.json"%(index,kind))
+                atomic_private(path,tx.canonical(cfg))
+                rows.append({"peer":peer,"kind":kind,"direction":combined.lane_direction(cfg,kind),"config":str(path)})
+        mesh_group={**group,"topologyMesh":mesh,"lanes":rows}
+        atomic_private(self.parent,tx.canonical(mesh_group))
+        self.assertTrue(eligible())
+        self.assertEqual(len(combined.validate_mesh_lanes(mesh_group,owner,trust.pins,self.parent,policy=p)),4)
+        for row in rows:
+            path=Path(row["config"]); original=frame.read_private(path,32768)
+            bad={**original,"peerPort":original["peerPort"]+40}
+            atomic_private(path,tx.canonical(bad))
+            self.assertFalse(eligible())  # even a different lane invalidates this generation
+            atomic_private(path,tx.canonical(original))
+        self.assertTrue(eligible())
+        atomic_private(self.parent,tx.canonical({**mesh_group,"lanes":rows[:-1]}))
+        self.assertFalse(eligible())
+        atomic_private(self.parent,tx.canonical(mesh_group))
         self.assertTrue(eligible())
         shared_status.publish(self.runtime,scope,{**packet,"localMeshGeneration":"f"*64,"authenticatedMeshGenerations":{target:mesh}})
         self.assertFalse(eligible())

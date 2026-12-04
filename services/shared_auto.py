@@ -78,6 +78,8 @@ class Auto:
                 delivery=read_private(Path(config),32768)
                 roster=w.roster_digest({self.identity[1],*trust.pins})
                 if delivery.get("topologyRoster")==roster and delivery.get("topologyMesh")==w.mesh_digest(roster):
+                    from deployment.shared_combined_delivery import validate_mesh_lanes
+                    validate_mesh_lanes(delivery,self.identity[1],trust.pins,Path(config),policy=policy)
                     mesh=delivery["topologyMesh"]
             except (OSError,ValueError,KeyError,TypeError,AttributeError): pass
         self.server=peer.Server(self.root,trust,address,net,committed["descriptor"],policy["port"],ordered=True,projection_enabled=True,

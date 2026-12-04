@@ -57,6 +57,83 @@ def lane_direction(cfg,kind):
     return "source" if source in cfg else "target"
 
 
+def validate_mesh_lanes(raw,owner,approved,path,*,policy=None,frame_path=None):
+    """Validate the entire configured V4 generation, not only its digest.
+
+    The mesh digest is a deterministic port-plan assertion, not listener
+    reachability or distributed consensus. All four directed lanes per
+    approved pair must match the same canonical generation. No network
+    I/O or mutation is performed; legacy configurations do not use this gate.
+    """
+    from services import shared_contract as wire
+    approved=set(approved)
+    if owner in approved: raise ValueError("shared mesh owner in peer set")
+    identities=sorted({owner,*approved})
+    roster=wire.roster_digest(identities)
+    if (not isinstance(raw,dict) or set(raw)!={"version","lanes","dynamicPeerAddresses","topologyRoster","topologyMesh"}
+            or type(raw["version"]) is not int or raw["version"]!=3
+            or raw["dynamicPeerAddresses"] is not True or raw["topologyRoster"]!=roster
+            or raw["topologyMesh"]!=wire.mesh_digest(roster)
+            or not isinstance(raw["lanes"],list) or len(raw["lanes"])!=4*len(approved)):
+        raise ValueError("shared mesh generation completeness")
+    # Automatic V4 uses the fixed base port committed by mesh_digest.
+    index=identities.index(owner)
+    expected={}
+    for peer in approved:
+        other=identities.index(peer)
+        lo,hi=sorted((index,other))
+        port=5100+4*(hi*(hi-1)//2+lo)
+        left=index==lo
+        expected[(peer,"resident","source" if left else "target")]=(port,None)
+        expected[(peer,"resident","target" if left else "source")]=(port+2,None)
+        expected[(peer,"resource","target" if left else "source")]=(port+1,1)
+        expected[(peer,"resource","source" if left else "target")]=(port+3,0)
+    reserved={Path(path).resolve()}
+    if frame_path is not None:
+        fp=Path(frame_path).resolve()
+        if fp in reserved: raise ValueError("shared mesh config overlap")
+        reserved.add(fp)
+    result={}
+    common=None
+    for row in raw["lanes"]:
+        if (not isinstance(row,dict) or set(row)!={"peer","kind","direction","config"}
+                or not isinstance(row["config"],str) or not Path(row["config"]).is_absolute()):
+            raise ValueError("shared mesh lane shape")
+        identity=(row["peer"],row["kind"],row["direction"])
+        if identity not in expected or identity in result:
+            raise ValueError("shared mesh lane identity")
+        lane_path=Path(row["config"]).resolve()
+        if lane_path in reserved: raise ValueError("shared mesh lane path overlap")
+        reserved.add(lane_path)
+        cfg,net=delivery.config(Path(row["config"]),dynamic_addresses=True)
+        port,source_index=expected[identity]
+        peer,kind,direction=identity
+        if (cfg["peerAddress"] is not None or cfg["port"]!=port or cfg["peerPort"]!=port
+                or lane_direction(cfg,kind)!=direction):
+            raise ValueError("shared mesh lane binding")
+        if kind=="resource" and (cfg.get("resourceBoundary") is not True
+                or cfg.get("resourceSourceIndex")!=source_index):
+            raise ValueError("shared mesh resource seam")
+        if kind=="resident" and direction=="target":
+            side="right" if index<identities.index(peer) else "left"
+            if cfg.get("entrySide")!=side: raise ValueError("shared mesh resident seam")
+        endpoint=(cfg["address"],net)
+        if common is None: common=endpoint
+        if endpoint!=common: raise ValueError("shared mesh local endpoint")
+        if policy is not None and (policy["enabled"] is not True or cfg["address"]!=policy["address"]
+                or str(net)!=policy["network"]
+                or policy["port"] in range(5100,5100+2*len(identities)*(len(identities)-1))):
+            raise ValueError("shared mesh policy endpoint")
+        for name in PATH_KEYS:
+            if name in cfg:
+                cache=Path(cfg[name]).resolve()
+                if cache in reserved: raise ValueError("shared mesh cache overlap")
+                reserved.add(cache)
+        result[identity]=(cfg,net)
+    if set(result)!=set(expected): raise ValueError("shared mesh missing lane")
+    return result
+
+
 def group_configurations(path,frame_path,fc,pins):
     """Explicit owner-configured topology. Every lane has one pinned peer.
 
@@ -78,6 +155,8 @@ def group_configurations(path,frame_path,fc,pins):
     owner=wire.identity(keys.device(fc["identityRoot"])[2])
     if owner in trust.pins or set(pins)!={owner,*trust.pins}:
         raise ValueError("shared group trust binding")
+    if "topologyMesh" in raw:
+        validate_mesh_lanes(raw,owner,trust.pins,path,frame_path=frame_path)
     reserved={Path(path).resolve(),Path(frame_path).resolve()}
     if len(reserved)!=2: raise ValueError("shared group config overlap")
     seen=set();local_endpoints=set();remote_endpoints=set();lanes=[]
