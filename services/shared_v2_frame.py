@@ -155,7 +155,7 @@ def prepare(store,request,key,pins,repo,base,now):
         if v2.cancelled_offer(store.root,enrollment,offered,pins) is not None:
             raise ValueError("v2 offer cancelled before debit")
         returning=v2.authorize_generation(store.db,"export",o,enrollment["scope"])
-        after,capsule=cap.debit(current,request["targetSnapshot"],offered,key,pins,enrollment["scope"],repo,now,returning="returnOf" in o)
+        after,capsule=cap.debit(current,request["targetSnapshot"],offered,key,pins,enrollment["scope"],repo,now,returning=cap.is_return(o))
         event={"id":o["id"],"kind":"export","subject":o["subject"],"capsule":capsule,"receipt":None}
     elif kind=="refuse" and set(request)=={"kind","capsule"}:
         capsule=request["capsule"];body,o=cap.read_capsule(capsule,pins)
@@ -182,7 +182,7 @@ def prepare(store,request,key,pins,repo,base,now):
         if prior is None or prior["capsule"]!=capsule: raise ValueError("v2 refund source export missing")
         delivery=v2.directory(store.root)/("v2-delivery-"+o["id"]+".json")
         if delivery.exists() or delivery.is_symlink(): raise ValueError("v2 refund already delivered")
-        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,returning="returnOf" in o,refusal=proof,
+        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,returning=cap.is_return(o),refusal=proof,
                          refund_tombstone=v2.refund_archive_tombstone(store,current,capsule))
     elif kind=="import" and set(request)=={"kind","capsule"}:
         capsule=request["capsule"];body,o=cap.read_capsule(capsule,pins)
@@ -191,10 +191,10 @@ def prepare(store,request,key,pins,repo,base,now):
             if old["capsule"]!=capsule: raise ValueError("v2 frame import conflict")
             return None,old
         returning=v2.authorize_generation(store.db,"import",o,enrollment["scope"],source_scope=body["sourceScope"])
-        if "returnOf" not in o and store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(o["subject"],)).fetchone():
+        if not cap.is_return(o) and store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(o["subject"],)).fetchone():
             raise ValueError("v2 archived subject conflict")
-        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,returning="returnOf" in o,
-                         return_tombstone=v2.return_archive_tombstone(store,current,o) if "returnOf" in o else None)
+        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,returning=cap.is_return(o),
+                         return_tombstone=v2.return_archive_tombstone(store,current,o) if cap.is_return(o) else None)
         receipt=cap.signed("imported",{"version":2,"id":o["id"],"capsuleDigest":cap.hash_value(capsule),"targetScope":o["targetScope"]},key)
         event={"id":o["id"],"kind":"import","subject":o["subject"],"capsule":capsule,"receipt":receipt}
     else: raise ValueError("v2 frame request kind")
