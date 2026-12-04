@@ -95,7 +95,7 @@ def _finite_at_least(row,key,limit):
     value=row.get(key)
     return type(value) in (int,float) and math.isfinite(value) and value>=limit
 
-def breeding_preview(source,target,source_uid,target_uid,repo,now=None):
+def breeding_preview(source,target,source_uid,target_uid,repo,now=None,*,species="humpback_whale"):
     """Read-only cross-owner breeding prerequisites on two committed heads.
 
     A passing candidate does not authorize courtship, create offspring or
@@ -103,6 +103,7 @@ def breeding_preview(source,target,source_uid,target_uid,repo,now=None):
     """
     if any(not isinstance(uid,str) or not UUID.fullmatch(uid) for uid in (source_uid,target_uid)):
         raise ValueError("shared breeding subject")
+    if species not in THERMAL: raise ValueError("shared breeding migration species")
     source_sid,a=runtime.project(source,repo,now)
     target_sid,b=runtime.project(target,repo,now)
     src,dst=source["data"],target["data"]
@@ -120,14 +121,14 @@ def breeding_preview(source,target,source_uid,target_uid,repo,now=None):
     for descriptor,data in ((a,src),(b,dst)):
         e=data["ecology"]
         temp=e.get("temperature")
-        lo,hi=THERMAL["humpback_whale"]
+        lo,hi=THERMAL[species]
         if (e.get("environment_enabled") is not True or not _finite_at_least(e,"oxygen",40)
                 or not _finite_at_least(e,"quality",45) or type(temp) not in (int,float)
                 or not math.isfinite(temp) or not lo<=temp<=hi):
             reasons.add("breeding_water_conditions")
         biome=query({"op":"ocean_biome","biomeId":descriptor["biome"]})["biome"]
         if (not biome["runtime"]["ready"] or not biome["runtime"]["surfaceAccess"]
-                or "humpback_whale" not in set(biome["seedPopulation"])|set(biome["availableSpecies"])|set(biome["visitorSpecies"])):
+                or species not in set(biome["seedPopulation"])|set(biome["availableSpecies"])|set(biome["visitorSpecies"])):
             reasons.add("breeding_habitat_incompatible")
     owners=[]
     for d,peer_data,uid in ((src,dst,source_uid),(dst,src,target_uid)):
@@ -138,7 +139,7 @@ def breeding_preview(source,target,source_uid,target_uid,repo,now=None):
             continue
         if any(v["uuid"]==uid for v in peer_data["world"]["creatures"]):
             reasons.add("parent_ownership_conflict")
-        if c["spec"]["id"]!="humpback_whale" or c["spec"]["id"] in d["world"].get("installed_specs",{}):
+        if c["spec"]["id"]!=species or c["spec"]["id"] in d["world"].get("installed_specs",{}):
             reasons.add("species_not_in_pilot")
         life=d["life"]
         if (c.get("stage")!="adult" or c.get("protected") is not False or c.get("favorite") or c.get("companion_name")
