@@ -367,3 +367,13 @@ class IndependentContactTests(unittest.TestCase):
         opening=deepcopy(self.load(self.dst)["data"])
         after=deepcopy(opening);after["ecology"]["detritus"].append(particle)
         with self.assertRaises(ValueError): meal.validate_change(opening,after,None)
+
+    def test_capture_meal_precommit_deadline(self):
+        from services import shared_detritus_plan as organic, shared_v2_frame as frame
+        tag={"version":1,"request":"e"*64,"actor":UID,"victim":OTHER,"recipient":self.a,"recipientScope":self.source["scope"],"donor":self.b,"donorScope":self.target["scope"],"expiresAt":1122.0,"phase":"donor"}
+        side=1 if self.side=="left" else 0
+        row=organic.particle({"kind":"carcass","amount":3.0,"pos":{"$vec2":[20 if side==1 else 1260,300]},"sharedMeal":tag},0,side)
+        offer={"kind":"organic","rows":[row],"source":self.b,"sourceScope":self.target["scope"],"target":self.a,"targetScope":self.source["scope"],"issuedAt":1010,"expiresAt":1130}
+        event={"kind":"resource_debit","debit":{"body":{"offer":{"body":offer}}}}
+        self.assertFalse(frame.debit_expired(event,1121.9))
+        self.assertTrue(frame.debit_expired(event,1122.0))

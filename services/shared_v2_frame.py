@@ -430,7 +430,10 @@ def debit_expired(event,now):
         d=event["attempt"]["body"]
         return now>=min(d["offer"]["body"]["expiresAt"],d["at"]+CONTACT_TTL)
     if event["kind"]=="resource_debit":
-        return now>=event["debit"]["body"]["offer"]["body"]["expiresAt"]
+        from .shared_capture_meal import bind_offer
+        offer=event["debit"]["body"]["offer"]["body"]
+        tag=bind_offer(offer)
+        return now>=min(offer["expiresAt"],tag["expiresAt"]) if tag is not None else now>=offer["expiresAt"]
     return event["kind"]=="export" and now>=event["capsule"]["body"]["offer"]["body"]["expiresAt"]
 
 

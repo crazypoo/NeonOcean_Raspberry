@@ -205,7 +205,20 @@ def select(master,key,pins,repo,inventory,*,source_index,now=None,boundary=False
         # not reset the receiving resource-class scheduler.
         rotation=sum(row[1] in ("resource_credit","resource_refuse") for row in log)
         id=secrets.token_hex(32)
-        selected=candidates(snapshot["data"],inventory,id,source_index,boundary=boundary,rotation=rotation)
+        # Do not let a stale directed particle block otherwise admissible
+        # stock/mineral scheduling, including a changed target world scope.
+        view=inventory
+        if boundary and "boundary" in inventory:
+            from .shared_capture_meal import valid
+            rows=inventory["boundary"]["organic"]
+            filtered=[]
+            for row in rows:
+                if "sharedMeal" in row["before"]:
+                    tag=valid(row["before"]["sharedMeal"])
+                    if (tag["recipient"],tag["recipientScope"],tag["donor"],tag["donorScope"])!=(auth["owner"],auth["scope"],inventory["source"],inventory["sourceScope"]) or stamp>=tag["expiresAt"]: continue
+                filtered.append(row)
+            view={**inventory,"boundary":{**inventory["boundary"],"organic":filtered}}
+        selected=candidates(snapshot["data"],view,id,source_index,boundary=boundary,rotation=rotation)
         if selected is None: result=None
         else:
             kind,rows=selected
