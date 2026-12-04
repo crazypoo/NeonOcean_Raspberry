@@ -134,6 +134,12 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                 env["NEONOCEAN_SHARED_RESOURCE_FRAME"]="0"
                 env.pop("NEONOCEAN_SHARED_V2_FRAME_CONFIG",None)
                 env.pop("NEONOCEAN_SHARED_V2_DELIVERY_CONFIG",None)
+                if retirement_pending:
+                    try:
+                        from deployment.shared_provision import recovery_only
+                        recovery_only(env,base,world)
+                    except (OSError,ValueError,sqlite3.Error,KeyError,TypeError,AttributeError):
+                        pass # Remain independent if terminal-only admission fails.
         configure_runtime(env,released)
         from services.shared_control import configured as sharing_configured
         if sharing_configured(env):
