@@ -42,6 +42,23 @@ static func consume(c:Dictionary,kind:String) -> void:
 		c.erase("sharedRendezvous")
 
 
+# Durable local conception provenance, NOT the detached sharedGestation
+# authority. Both parents remain actual local residents at conception.
+static func breeding_origin(c:Dictionary,mate:String,clock:float,live:Dictionary,enabled:bool) -> Dictionary:
+	if target(c,"breeding",clock,live,enabled)!=mate:
+		return {}
+	return {"request":c.sharedRendezvous.request,"father":str(c.uuid),"mother":mate}
+
+static func valid_origin(raw:Variant,mother:Variant,father:Variant) -> bool:
+	return raw is Dictionary and raw.size()==3 and valid_request(raw.get("request")) and mother is String and father is String and mother!=father and raw.get("mother")==mother and raw.get("father")==father
+
+static func birth_details(reservation:Dictionary,parents:Array) -> Dictionary:
+	var result:Dictionary={"parents":parents.duplicate()}
+	var origin:Variant=reservation.get("sharedBreedingOrigin")
+	if parents.size()==2 and valid_origin(origin,parents[0],parents[1]):
+		result.merge({"sharedRequest":origin.request,"sharedActor":origin.father,"sharedTarget":origin.mother})
+	return result
+
 # An event is emitted only by the existing successful native-facing
 # encounter path. A selected target is not a completed encounter.
 static func complete(c:Dictionary,kind:String,uid:String,clock:float,live:Dictionary,enabled:bool) -> Dictionary:
