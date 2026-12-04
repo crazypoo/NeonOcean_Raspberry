@@ -247,6 +247,9 @@ static func capture(sim,scenes) -> Dictionary:
 	for i in range(environment_keys.size()):
 		ecology_state[environment_keys[i]]=environment[i]
 	var regional_state:Dictionary=sim.ecology.habitat.state()
+	var boundary:Dictionary=sim.ecology.habitat.column.shared_boundary_budget
+	if not boundary.is_empty():
+		regional_state["sharedBoundaryBudget"]=boundary.duplicate(true)
 	if graph.has("bed"):
 		regional_state.bed=encode(graph.bed)
 	if not graph.is_empty() and graph.has("environmentHistory"):
@@ -860,6 +863,12 @@ static func restore_in_place(sim,data: Dictionary,diagnostic:Dictionary={}) -> b
 		if not sim.ecology.habitat.column.restore(column,sim.ecology.habitat.bands(),float(sim.ecology.nutrients)):
 			diagnostic["reason"]="water_column_56"
 			return false
+		if not sim.ecology.habitat.column.restore_shared_boundary(regional.get("sharedBoundaryBudget") if regional is Dictionary else null):
+			diagnostic["reason"]="shared_boundary_budget"
+			return false
+	elif data.get("regionalEnvironment",{}).has("sharedBoundaryBudget"):
+		diagnostic["reason"]="shared_boundary_inactive"
+		return false
 	sim.ecology.sync_region(sim)
 	sim.life.reconcile_reproductive_policy(sim)
 	# Old shape-based transient goals are never restored into the new policy.
