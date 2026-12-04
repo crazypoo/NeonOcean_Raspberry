@@ -168,6 +168,39 @@ class SharedProvisionTests(unittest.TestCase):
             self.assertNotIn("NEONOCEAN_SHARED_V2_FRAME_CONFIG",env)
 
 
+    def test_blocked_retirement_readiness_rechecks_terminal_evidence(self):
+        from unittest.mock import patch, MagicMock
+        from services import shared_tls as tls, shared_identity as keys
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);world=root/"world";identity=root/"identity"
+            key,owner,pub=keys.device(identity)
+            _,peer,_,cert,_=tls.certificate(root/"peer")
+            policy={"enabled":True,"address":"192.168.1.10","network":"192.168.1.0/24",
+                    "port":5000,"certificates":[cert.read_text()]}
+            net=ipaddress.IPv4Network(policy["network"])
+            scope={"worldId":"legacy","worldEpoch":3}
+            env={"NEONOCEAN_WORLD_MASTER":str(world),"NEONOCEAN_SHARED_ROOT":str(identity),
+                 "NEONOCEAN_SHARED_POLICY":str(root/"policy")}
+            worlds=MagicMock()
+            worlds.context.return_value=scope
+            worlds.transitioning.return_value=False
+            worlds.world_root.return_value=world
+            store=MagicMock()
+            with patch.object(provision,"Worlds",return_value=worlds), \
+                 patch.object(provision,"WorldStore",return_value=store), \
+                 patch.object(provision.control,"allowed",return_value=True), \
+                 patch.object(provision.shared_auto,"read_policy",return_value=(policy,policy["address"],net)), \
+                 patch.object(provision.v2,"owner_scope",return_value={"scope":"d"*64}), \
+                 patch.object(provision,"prior_frame",return_value={"retained":True}), \
+                 patch.object(provision,"require_retiring_lanes_settled",side_effect=[provision.RetirementPending("pending"),None]) as check:
+                self.assertFalse(provision.retirement_ready(env,root,world))
+                self.assertTrue(provision.retirement_ready(env,root,world))
+                self.assertEqual(check.call_count,2)
+                self.assertFalse((world/".shared-provision-v1").exists())
+                worlds.transitioning.return_value=True
+                self.assertFalse(provision.retirement_ready(env,root,world))
+                self.assertEqual(check.call_count,2)
+
     def test_generation_changes_preserve_pair_cache_names(self):
         ids=[x*64 for x in "abc"]
         net=ipaddress.IPv4Network("192.168.1.0/24")
