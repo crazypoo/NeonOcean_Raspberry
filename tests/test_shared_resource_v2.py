@@ -620,6 +620,40 @@ class SharedResourceV2Tests(unittest.TestCase):
             self.assertEqual(auto.receiver_boundary_rows(d,"mineral",rows),[])
             self.assertEqual(auto.receiver_boundary_rows(d,"mineral",list(reversed(rows))),[])
 
+    def test_integrated_boundary_budget_is_consumed_only_on_exact_debit(self):
+        from services import shared_resource_auto as auto, shared_boundary_flux as flux
+        d=deepcopy(self.read(self.src)["data"])
+        d["world"]["current"]={"$vec2":[4.5,0]}
+        n=d["ecology"]["nutrients"]
+        regional=d["regionalEnvironment"]
+        regional["waterColumn"]=[{"id":"surface","minDepth":0,"maxDepth":100,
+            "nutrients":n,"horizontalWeights":[.125]*8}]
+        legacy=auto.boundary_inventory(d,0)["mineral"]
+        self.assertTrue(legacy)
+        row={**legacy[0],"amount":legacy[0]["amount"]/2}
+        regional["sharedBoundaryBudget"]={"version":1,"direction":0,"rows":[row]}
+        proposal=auto.boundary_inventory(d,0)["mineral"]
+        self.assertEqual(proposal,[row])
+        body={"kind":"mineral","rows":proposal,"sourceIndex":0,
+              "mass":resource.payload("mineral",proposal,0)[1],"autoBoundary":True}
+        before=deepcopy(d)
+        after=resource.candidate(d,body,"debit")
+        self.assertEqual(d,before)
+        self.assertEqual(after["regionalEnvironment"]["sharedBoundaryBudget"]["rows"][0]["amount"],0)
+        self.assertEqual(auto.boundary_inventory(after,0)["mineral"],[])
+        with self.assertRaisesRegex(ValueError,"current budget"):
+            resource.candidate(after,body,"debit")
+        self.assertAlmostEqual(d["ecology"]["nutrients"]-after["ecology"]["nutrients"],row["amount"])
+        refunded=resource.candidate(after,body,"refund")
+        self.assertAlmostEqual(refunded["ecology"]["nutrients"],d["ecology"]["nutrients"])
+        self.assertEqual(refunded["regionalEnvironment"]["sharedBoundaryBudget"]["rows"][0]["amount"],0)
+        regional["sharedBoundaryBudget"]["direction"]=1
+        self.assertEqual(auto.boundary_inventory(d,0)["mineral"],[])
+        regional["sharedBoundaryBudget"]["direction"]=0
+        regional["sharedBoundaryBudget"]["rows"][0]["amount"]=float("nan")
+        geometry,_=flux.cells({"data":before})
+        with self.assertRaises(ValueError): flux.shared_budget(d,0,geometry)
+
     def test_automatic_boundary_direction_and_receiver_opt_in(self):
         from services import shared_resource_auto as auto
         d=deepcopy(self.read(self.src)["data"])
