@@ -48,6 +48,31 @@ class SharedContractTests(unittest.TestCase):
         self.assertEqual(w.negotiate(new,old),old)
         self.assertNotIn(w.ROUND_CAP,w.negotiate(new,{**new,"maxFrameBytes":256})["capabilities"])
 
+    def test_durable_round_capability_and_retained_order(self):
+        from services import shared_round_journal as journal
+        a,b="a"*64,"b"*64
+        roster=w.roster_digest([a,b]);mesh=w.mesh_digest(roster)
+        generations={a:{"epoch":"1"*64,"revision":2},b:{"epoch":"2"*64,"revision":4}}
+        new=w.offer(True,True,roster=True,tile=True,view=True,mesh=True,durable_rounds=True)
+        old=w.offer(True,True,roster=True,tile=True,view=True,mesh=True,rounds=True)
+        self.assertTrue(w.agreed_capabilities(new["capabilities"]))
+        self.assertEqual(len(new["capabilities"]),len(old["capabilities"]))
+        self.assertIn(w.DURABLE_ROUND_CAP,w.negotiate(new,new)["capabilities"])
+        self.assertNotIn(w.DURABLE_ROUND_CAP,w.negotiate(new,old)["capabilities"])
+        self.assertNotIn(w.ROUND_CAP,w.negotiate(new,old)["capabilities"])
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            first=journal.retain(root,a,roster,mesh,generations)
+            self.assertEqual(first["serial"],1)
+            self.assertEqual(journal.retain(root,a,roster,mesh,generations),first)
+            next_generations={**generations,b:{"epoch":"2"*64,"revision":5}}
+            second=journal.retain(root,a,roster,mesh,next_generations)
+            self.assertEqual(second["serial"],2)
+            with self.assertRaises(ValueError): journal.retain(root,a,roster,mesh,generations)
+            self.assertEqual(journal.retain(root,a,roster,mesh,next_generations),second)
+            (root/journal.NAME).write_bytes(b"{}")
+            with self.assertRaises(ValueError): journal.retain(root,a,roster,mesh,next_generations)
+
     def test_live_topology_view_negotiates_independently_of_display(self):
         view=w.offer(True,True,roster=True,view=True)
         tile=w.offer(True,True,roster=True,tile=True)

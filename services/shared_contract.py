@@ -30,6 +30,9 @@ MESH_FULL=tuple(sorted(FULL_EXTENDED+(MESH_CAP,)))
 ROUND_CAP="topology_round_v1"
 ROUND_EXTENDED=tuple(sorted(MESH_EXTENDED+(ROUND_CAP,)))
 ROUND_FULL=tuple(sorted(MESH_FULL+(ROUND_CAP,)))
+DURABLE_ROUND_CAP="topology_round_v2"
+DURABLE_ROUND_EXTENDED=tuple(sorted(MESH_EXTENDED+(DURABLE_ROUND_CAP,)))
+DURABLE_ROUND_FULL=tuple(sorted(MESH_FULL+(DURABLE_ROUND_CAP,)))
 HEX64=re.compile(r"[0-9a-f]{64}\Z")
 
 def hex64(value):
@@ -92,13 +95,15 @@ def validate_round_report(value):
 
 
 def agreed_capabilities(caps):
-    return caps in (list(CAPABILITIES),list(SUPPORTED),list(EXTENDED),list(ROSTER_EXTENDED),list(TILE_EXTENDED),list(VIEW_EXTENDED),list(FULL_EXTENDED),list(MESH_EXTENDED),list(MESH_FULL),list(ROUND_EXTENDED),list(ROUND_FULL))
+    return caps in (list(CAPABILITIES),list(SUPPORTED),list(EXTENDED),list(ROSTER_EXTENDED),list(TILE_EXTENDED),list(VIEW_EXTENDED),list(FULL_EXTENDED),list(MESH_EXTENDED),list(MESH_FULL),list(ROUND_EXTENDED),list(ROUND_FULL),list(DURABLE_ROUND_EXTENDED),list(DURABLE_ROUND_FULL))
 
-def offer(projection=False,delta=False,roster=False,tile=False,view=False,mesh=False,rounds=False):
+def offer(projection=False,delta=False,roster=False,tile=False,view=False,mesh=False,rounds=False,durable_rounds=False):
     caps=ROSTER_EXTENDED if projection and delta and roster else EXTENDED if projection and delta else SUPPORTED if projection else CAPABILITIES
     if ROSTER_CAP in caps: caps=tuple(sorted(caps+((TILE_CAP,) if tile else ())+((VIEW_CAP,) if view else ())))
     if mesh and VIEW_CAP in caps: caps=tuple(sorted(caps+(MESH_CAP,)))
-    if rounds and MESH_CAP in caps: caps=tuple(sorted(caps+(ROUND_CAP,)))
+    if MESH_CAP in caps:
+        if durable_rounds: caps=tuple(sorted(caps+(DURABLE_ROUND_CAP,)))
+        elif rounds: caps=tuple(sorted(caps+(ROUND_CAP,)))
     return {"version":VERSION,"capabilities":list(caps),"maxVisitors":MAX_VISITORS,"maxFrameBytes":MAX_FRAME_BYTES,"leaseSeconds":LEASE_SECONDS}
 
 def validate_offer(value):
@@ -116,7 +121,7 @@ def validate_offer(value):
 
 def negotiate(local,remote):
     a,b=validate_offer(local),validate_offer(remote)
-    caps=sorted(set(a["capabilities"])&set(b["capabilities"])&set(ROUND_FULL))
+    caps=sorted(set(a["capabilities"])&set(b["capabilities"])&(set(ROUND_FULL)|set(DURABLE_ROUND_FULL)))
     if "observe_v1" not in caps: raise ValueError("no compatible shared capability")
     if min(a["maxFrameBytes"],b["maxFrameBytes"])<4096 and PROJECTION_CAP in caps: caps.remove(PROJECTION_CAP)
     if PROJECTION_CAP not in caps and DELTA_CAP in caps: caps.remove(DELTA_CAP)
@@ -125,7 +130,10 @@ def negotiate(local,remote):
         for optional in (TILE_CAP,VIEW_CAP):
             if optional in caps: caps.remove(optional)
     if VIEW_CAP not in caps and MESH_CAP in caps: caps.remove(MESH_CAP)
-    if MESH_CAP not in caps and ROUND_CAP in caps: caps.remove(ROUND_CAP)
+    if MESH_CAP not in caps:
+        for optional in (ROUND_CAP,DURABLE_ROUND_CAP):
+            if optional in caps: caps.remove(optional)
+    if ROUND_CAP in caps and DURABLE_ROUND_CAP in caps: caps.remove(ROUND_CAP)
     return {"version":VERSION,"capabilities":caps,**{k:min(a[k],b[k]) for k in ("maxVisitors","maxFrameBytes","leaseSeconds")}}
 
 def transcript(initiator,responder,initiator_nonce,responder_nonce,signer,agreed):

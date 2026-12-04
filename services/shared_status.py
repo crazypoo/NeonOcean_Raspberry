@@ -99,6 +99,8 @@ def load(root,scope,now=None):
                 p not in endpoints or not w.hex64(d) for p,d in meshes.items()):
             raise ValueError("shared authenticated mesh evidence")
         status={**status,"authenticatedMeshGenerations":{p:d for p,d in meshes.items() if p in filtered}}
+    if "localDurableRound" in status:
+        w.validate_round_report(status["localDurableRound"])
     if "authenticatedTopologyRounds" in status:
         rounds=status["authenticatedTopologyRounds"]
         if not isinstance(rounds,dict) or len(rounds)>w.MAX_PEERS:
@@ -178,6 +180,8 @@ def _active_group_evidence(root,scope,revision,network,owner,approved,now=None,*
         generations.update({p:{"epoch":r["epoch"],"revision":r["revision"]} for p,r in reports.items()})
         try: agreed_round=w.topology_round(roster,mesh,generations)
         except ValueError: return {},status
+        local=status.get("localDurableRound")
+        if local!={**generations[owner],"digest":agreed_round["digest"]}: return {},status
         if any(r["digest"]!=agreed_round["digest"] for r in reports.values()): return {},status
         status={**status,"agreedTopologyRound":agreed_round}
     return {p:private_endpoint(endpoints[p]["address"],network) for p in peers},status

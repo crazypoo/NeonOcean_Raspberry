@@ -146,7 +146,26 @@ class Server:
                     or report is None or now>=row.get("topologyRoundDeadline",0)):
                 return result
             generations[member]={"epoch":report["epoch"],"revision":report["revision"]}
-        result["digest"]=w.topology_round(self.roster,self.mesh_digest,generations)["digest"]
+        agreed=w.topology_round(self.roster,self.mesh_digest,generations)
+        # A non-coordinator must receive the exact proposal directly from
+        # the deterministic coordinator before retaining and echoing it.
+        coordinator=agreed["coordinator"]
+        if coordinator!=self.identity[1]:
+            leader=self.sessions.rows[coordinator]
+            if (w.DURABLE_ROUND_CAP not in leader["agreed"]["capabilities"]
+                    or leader["topologyRound"]["digest"]!=agreed["digest"]):
+                return result
+        if any(w.DURABLE_ROUND_CAP not in self.sessions.rows[m]["agreed"]["capabilities"]
+               for m in members if m!=self.identity[1]):
+            return result
+        # No disk write on steady heartbeats; the journal performs an
+        # idempotent read and an fsync only when the round changes.
+        from .shared_round_journal import retain
+        try:
+            retain(Path(self.identity[0]).parent,self.identity[1],self.roster,self.mesh_digest,generations)
+        except (OSError,ValueError,TypeError,KeyError,AttributeError):
+            return result # observation and existing settlement remain available
+        result["digest"]=agreed["digest"]
         return result
 
     def accept_round_report(self,peer,value):
@@ -192,7 +211,7 @@ class Server:
                 self.sessions.expire()
                 if self.stop.is_set() or identified in self.sessions.rows:
                     return
-            proof=tls.handshake(secured,self.identity,self.trust,self.gate,initiator=False,enabled=True,local_offer=w.offer(self.projection_enabled,delta=True,roster=self.roster is not None,tile=self.tile_revision is not None,view=self.roster is not None,mesh=self.mesh_digest is not None,rounds=self.mesh_digest is not None))
+            proof=tls.handshake(secured,self.identity,self.trust,self.gate,initiator=False,enabled=True,local_offer=w.offer(self.projection_enabled,delta=True,roster=self.roster is not None,tile=self.tile_revision is not None,view=self.roster is not None,mesh=self.mesh_digest is not None,durable_rounds=self.mesh_digest is not None))
             peer=proof["peer"];limit=proof["agreed"]["maxFrameBytes"];lease=proof["agreed"]["leaseSeconds"]
             if self.ordered and peer>=self.identity[1]: raise ValueError("shared connection direction")
             remote=exchange(secured,self.descriptor,limit,False)
@@ -214,7 +233,7 @@ class Server:
             tls.send(secured,{"kind":"ready","session":token,"lease":lease,"ecologyWrites":False},limit)
             projection_enabled=w.PROJECTION_CAP in proof["agreed"]["capabilities"]
             view_enabled=w.VIEW_CAP in proof["agreed"]["capabilities"]
-            round_enabled=w.ROUND_CAP in proof["agreed"]["capabilities"]
+            round_enabled=w.DURABLE_ROUND_CAP in proof["agreed"]["capabilities"]
             last_heartbeat=None;last_sent=None
             while not self.stop.is_set():
                 self.require_policy()

@@ -198,9 +198,12 @@ class CombinedDeliveryTests(unittest.TestCase):
             generations={owner:{"epoch":packet["epoch"],"revision":packet["revision"]},
                          target:{"epoch":peer_epoch,"revision":peer_revision}}
             agreed=wire.topology_round(digest,mesh,generations)
-            return {**packet,"authenticatedTopologyRounds":{target:{
+            return {**packet,"localDurableRound":{**generations[owner],"digest":agreed["digest"]},
+                    "authenticatedTopologyRounds":{target:{
                 "epoch":peer_epoch,"revision":peer_revision,"digest":agreed["digest"],"remainingMs":4000}}}
         good=confirmed({**packet,"authenticatedMeshGenerations":{target:mesh}})
+        shared_status.publish(self.runtime,scope,{k:v for k,v in good.items() if k!="localDurableRound"})
+        self.assertFalse(eligible()) # peer echoes cannot substitute for local retained acknowledgement
         shared_status.publish(self.runtime,scope,good)
         self.assertTrue(eligible())
         self.assertEqual(len(combined.validate_mesh_lanes(mesh_group,owner,trust.pins,self.parent,policy=p)),4)
