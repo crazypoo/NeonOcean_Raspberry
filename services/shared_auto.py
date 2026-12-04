@@ -45,10 +45,12 @@ class Auto:
         # Only one browse thread, including across policy/world changes.
         self.scan=None
         self.receipt_worker=None;self.receipt_cursor=0;self.next_receipt=0.0
+        self.receipt_cursors={}
         self.opening_control=None
     def close(self):
         server=self.server
         self.server=None;self.fence=None;self.cooldown.clear()
+        self.receipt_cursors={}
         if server is not None: server.close()
         deadline=time.monotonic()+6
         for worker in [self.listener,*self.outbound.values(),self.receipt_worker]:
@@ -175,7 +177,7 @@ class Auto:
                 if len(self.outbound)<w.MAX_PEERS:
                     self.connect_candidate(server,address,result,now)
                 self.recover_candidate(server,address,result,now)
-        if now<self.next_scan or (len(self.outbound)>=w.MAX_PEERS and server.receipt_scope is None): return
+        if now<self.next_scan or (len(self.outbound)>=w.MAX_PEERS and getattr(server,"receipt_scope",None) is None): return
         self.next_scan=now+5
         result=[]
         def browse():
@@ -190,7 +192,7 @@ class Auto:
     def recover_candidate(self,server,address,candidates,now):
         # No blocking network/SQLite work on the observation manager tick.
         # Keep at most one worker even across a world/policy change.
-        if server is not self.server or server.stop.is_set() or server.receipt_scope is None or now<self.next_receipt:
+        if server is not self.server or server.stop.is_set() or getattr(server,"receipt_scope",None) is None or now<self.next_receipt:
             return
         if self.receipt_worker is not None:
             if self.receipt_worker.is_alive(): return
@@ -201,13 +203,14 @@ class Auto:
         endpoint=endpoints[self.receipt_cursor%len(endpoints)]
         self.receipt_cursor+=1;self.next_receipt=now+30
         master,scope=server.receipt_scope
+        cursors=self.receipt_cursors
         def guard():
             return (self.server is server and not server.stop.is_set()
                     and server.policy_guard is not None and server.policy_guard())
         def recover():
             from .shared_escrow_recovery import recover_receipt
             try:
-                recover_receipt(master,scope,self.root,server.trust,server.network,*endpoint,self.policy,guard)
+                recover_receipt(master,scope,self.root,server.trust,server.network,*endpoint,self.policy,guard,cursors=cursors)
             except (OSError,ValueError,EOFError,TypeError,KeyError,AttributeError,sqlite3.Error,RecursionError):
                 pass
         self.receipt_worker=threading.Thread(target=recover,daemon=True)
