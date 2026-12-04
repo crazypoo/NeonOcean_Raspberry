@@ -90,6 +90,14 @@ def load(root,scope,now=None):
                 peer not in endpoints or not w.hex64(digest) for peer,digest in tiles.items()):
             raise ValueError("shared authenticated tile evidence")
         status={**status,"authenticatedTileRevisions":{p:d for p,d in tiles.items() if p in filtered}}
+    if "localMeshGeneration" in status and not w.hex64(status["localMeshGeneration"]):
+        raise ValueError("shared local mesh generation")
+    if "authenticatedMeshGenerations" in status:
+        meshes=status["authenticatedMeshGenerations"]
+        if not isinstance(meshes,dict) or len(meshes)>w.MAX_PEERS or any(
+                p not in endpoints or not w.hex64(d) for p,d in meshes.items()):
+            raise ValueError("shared authenticated mesh evidence")
+        status={**status,"authenticatedMeshGenerations":{p:d for p,d in meshes.items() if p in filtered}}
     if "authenticatedTopologyViews" in status:
         views=status["authenticatedTopologyViews"]
         if not isinstance(views,dict) or len(views)>w.MAX_PEERS: raise ValueError("shared topology view budget")
@@ -120,7 +128,7 @@ def authenticated_addresses(root,scope,revision,network,now=None,*,roster=None):
             for identity,row in status.get("authenticatedEndpoints",{}).items()
             if roster is None or evidence.get(identity)==roster}
 
-def active_group_addresses(root,scope,revision,network,owner,approved,now=None):
+def active_group_addresses(root,scope,revision,network,owner,approved,now=None,*,mesh=None):
     """Require matching live component views before *new* managed debits.
 
     Partitions may form smaller mutually observed components; a missing
@@ -140,18 +148,23 @@ def active_group_addresses(root,scope,revision,network,owner,approved,now=None):
     peers=set(endpoints)
     if not peers or not peers<=approved or set(rosters)!=peers or set(views)!=peers:
         return {}
+    if mesh is not None:
+        if mesh!=w.mesh_digest(roster) or status.get("localMeshGeneration")!=mesh:
+            return {}
+        generations=status.get("authenticatedMeshGenerations",{})
+        if set(generations)!=peers or any(d!=mesh for d in generations.values()): return {}
     members=sorted({owner,*peers})
     if any(rosters[p]!=roster or views[p]["members"]!=members for p in peers):
         return {}
     return {p:private_endpoint(endpoints[p]["address"],network) for p in peers}
 
 
-def active_neighbor_addresses(root,scope,revision,network,owner,approved,now=None):
+def active_neighbor_addresses(root,scope,revision,network,owner,approved,now=None,*,mesh=None):
     """Select at most two facing logical seams from an agreed live component.
     All pair lanes may service historical receipts, but new movement must
     follow this ordered adjacency.
     """
-    addresses=active_group_addresses(root,scope,revision,network,owner,approved,now)
+    addresses=active_group_addresses(root,scope,revision,network,owner,approved,now,mesh=mesh)
     members=sorted({owner,*addresses})
     index=members.index(owner)
     adjacent={members[i] for i in (index-1,index+1) if 0<=i<len(members)}
