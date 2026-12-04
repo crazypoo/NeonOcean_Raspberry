@@ -577,3 +577,60 @@ class SharedResourceV2Tests(unittest.TestCase):
             finally: server.close();worker.join(7)
         self.assertEqual(self.read(self.src)["data"]["balance"]["stocks"]["krill"],85)
         self.assertEqual(self.read(self.dst)["data"]["balance"]["stocks"]["krill"],35)
+
+
+    def test_native_carcass_particle_transport_and_refund(self):
+        from services import shared_detritus_plan as organic, shared_resource_auto as auto
+        item={"kind":"carcass","amount":12.5,"pos":{"$vec2":[1250,250]}}
+        store=WorldStore(self.src)
+        try:
+            snap=store.load();d=deepcopy(snap["data"]);b=d["balance"]
+            d["ecology"]["detritus"]=[deepcopy(item)]
+            d["regionalEnvironment"]["clock"]=0
+            d["regionalEnvironment"]["seasonal"]=0
+            d["regionalEnvironment"]["event"]=""
+            b["resourceLedger"]["detritusOpening"]+=item["amount"]
+            b["materialLedger"]["totalOpening"]+=item["amount"]
+            b["sixPoolGate"]["opening"]+=item["amount"]
+            b["sixPoolGate"]["current"]+=item["amount"]
+            store.save(d,now=1000,expected_head=snap["snapshotId"])
+        finally: store.close()
+        source=self.read(self.src)["data"];target=self.read(self.dst)["data"]
+        row=organic.particle(item,0,0)
+        self.assertEqual(auto.boundary_inventory(source,0)["organic"],[row])
+        self.assertTrue(resource.automatic_organic_budget([row],12.5))
+        self.assertFalse(resource.automatic_organic_budget([{**row,"kind":"feces"}],12.5))
+        self.assertFalse(resource.automatic_organic_budget([row,row],25))
+        self.assertEqual(resource.payload("organic",[row],0),([row],12.5))
+        before=sum(x["balance"]["sixPoolGate"]["current"] for x in (source,target))
+        def offer(id,stamp):
+            return resource.offer(self.read(self.dst),REPO,self.bk,self.pins,source=self.a,
+                source_scope=self.scopes[self.src],target_scope=self.scopes[self.dst],activation=self.activation,
+                id=id,kind="organic",rows=[row],source_index=0,now=stamp,auto_boundary=True)
+        first=offer("c"*64,1001)
+        debit=self.apply(self.src,self.ak,{"kind":"resource_debit","offer":first},1001)
+        self.assertEqual(self.read(self.src)["data"]["ecology"]["detritus"],[])
+        deadline=first["body"]["expiresAt"]+resource.REFUSAL_GRACE
+        for root in (self.src,self.dst):
+            store=WorldStore(root)
+            try:
+                snap=store.load();store.save(snap["data"],now=deadline,expected_head=snap["snapshotId"])
+            finally: store.close()
+        refusal=self.apply(self.dst,self.bk,{"kind":"resource_refuse","debit":debit["debit"]},deadline)
+        refund={"kind":"resource_refund","debit":debit["debit"],"refusal":refusal["receipt"]}
+        restored=self.apply(self.src,self.ak,refund,deadline)
+        self.assertEqual(self.apply(self.src,self.ak,refund,deadline+1),restored)
+        self.assertEqual(self.read(self.src)["data"]["ecology"]["detritus"],[item])
+        second=offer("d"*64,deadline+1)
+        debit=self.apply(self.src,self.ak,{"kind":"resource_debit","offer":second},deadline+1)
+        credit={"kind":"resource_credit","debit":debit["debit"]}
+        received=self.apply(self.dst,self.bk,credit,deadline+2)
+        self.assertEqual(self.apply(self.dst,self.bk,credit,deadline+3),received)
+        self.apply(self.src,self.ak,{"kind":"resource_settle","debit":debit["debit"],"receipt":received["receipt"]},deadline+3)
+        after=[self.read(root)["data"] for root in (self.src,self.dst)]
+        self.assertEqual(after[0]["ecology"]["detritus"],[])
+        self.assertEqual(after[1]["ecology"]["detritus"],[row["arrival"]])
+        self.assertAlmostEqual(sum(d["balance"]["sixPoolGate"]["current"] for d in after),before)
+        for d in after:
+            self.assertEqual(d["world"]["creatures"],[])
+            require_inventory(d)
