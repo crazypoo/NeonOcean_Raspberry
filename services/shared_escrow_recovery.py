@@ -24,7 +24,7 @@ def pending(master,key,pins,remote,kind,*,scope=None,target_scope=None,after_id=
     pin is an error, never evidence that a transaction was refunded.
     """
     if kind not in ("resident","resource"): raise ValueError("escrow recovery kind")
-    if after_id is not None and (kind!="resident" or not wire.hex64(after_id)):
+    if after_id is not None and not wire.hex64(after_id):
         raise ValueError("escrow recovery cursor")
     if target_scope is not None and not wire.hex64(target_scope):
         raise ValueError("escrow recovery target scope")
@@ -63,7 +63,10 @@ def pending(master,key,pins,remote,kind,*,scope=None,target_scope=None,after_id=
                 result=capsule;break
             else: result=None
         else:
-            rows=store.db.execute("SELECT id,payload FROM "+v2.TABLE+" WHERE kind='resource_debit' ORDER BY id LIMIT ?",(v2.MAX_RESOURCE_EVENTS+1,))
+            if after_id is None:
+                rows=store.db.execute("SELECT id,payload FROM "+v2.TABLE+" WHERE kind='resource_debit' ORDER BY id LIMIT ?",(v2.MAX_RESOURCE_EVENTS+1,))
+            else:
+                rows=store.db.execute("SELECT id,payload FROM "+v2.TABLE+" WHERE kind='resource_debit' ORDER BY CASE WHEN id>? THEN 0 ELSE 1 END,id LIMIT ?",(journal.event_id("resource_debit",after_id),v2.MAX_RESOURCE_EVENTS+1))
             import json
             for id,raw in rows:
                 value=json.loads(raw)
@@ -163,7 +166,7 @@ def receipt_reply(master,scope,key,owner,remote,pins,sock,guard):
     if not guard(): raise ValueError("receipt recovery policy")
     request=tls.receive(sock,RECEIPT_LIMIT)
     if (set(request)!={"kind","id","digest","targetScope","nonce"}
-            or request["kind"]!="resident_receipt_query"
+            or request["kind"] not in ("resident_receipt_query","resource_receipt_query")
             or any(not wire.hex64(request[k]) for k in ("id","digest","targetScope","nonce"))
             or set(pins)!={owner,remote}):
         raise ValueError("receipt recovery query")
@@ -176,7 +179,20 @@ def receipt_reply(master,scope,key,owner,remote,pins,sock,guard):
         if auth["owner"]!=owner or auth["scope"]!=request["targetScope"]:
             raise ValueError("receipt recovery target scope")
         receipt=None
-        if v2.retained_kind(store.db,request["id"])=="import":
+        if request["kind"]=="resource_receipt_query":
+            credit=journal.existing(store.db,"resource_credit",request["id"])
+            refusal=journal.existing(store.db,"resource_refuse",request["id"])
+            if credit is not None and refusal is not None:
+                raise ValueError("resource recovery conflicting terminal records")
+            event=credit if credit is not None else refusal
+            if event is not None:
+                o,_,historical_pins=journal.verify(event)
+                journal.bind_owner(event,o,historical_pins,auth)
+                if (historical_pins!=pins or (o["source"],o["target"],o["targetScope"])!=(remote,owner,auth["scope"])
+                        or cap.hash_value(event["debit"]["body"]["offer"])!=request["digest"]):
+                    raise ValueError("resource recovery exact debit binding")
+                receipt=event["receipt"]
+        elif v2.retained_kind(store.db,request["id"])=="import":
             event=v2.existing(store.db,request["id"],"import")
             capsule=event["capsule"];body,o=cap.read_capsule(capsule,pins)
             if ((o["source"],o["target"],o["targetScope"])!=(remote,owner,auth["scope"])
@@ -187,7 +203,7 @@ def receipt_reply(master,scope,key,owner,remote,pins,sock,guard):
     finally: store.close()
     if not guard() or worlds.context()!=scope or worlds.transitioning():
         raise ValueError("receipt recovery activation changed")
-    tls.send(sock,{"kind":"resident_receipt_result","id":request["id"],"nonce":request["nonce"],"receipt":receipt},RECEIPT_LIMIT)
+    tls.send(sock,{"kind":request["kind"].replace("_query","_result"),"id":request["id"],"nonce":request["nonce"],"receipt":receipt},RECEIPT_LIMIT)
 
 
 def retain_receipt(master,scope,key,pins,capsule,receipt,policy,guard):
@@ -222,21 +238,23 @@ def retain_receipt(master,scope,key,pins,capsule,receipt,policy,guard):
     return True
 
 
-def recover_receipt(master,scope,identity_root,trust,network,address,port,policy,guard,*,cursors=None):
+def recover_receipt(master,scope,identity_root,trust,network,address,port,policy,guard,*,cursors=None,kind="resident",runtime=None,frame_config=None):
     """One bounded authenticated query, using a discovered endpoint as a hint.
 
     Only send the request after the exact TLS certificate identifies an
     already approved peer with a pending local export. No remote result
     (including absence) can authorize a refund or a new transfer.
     """
+    if kind not in ("resident","resource"): raise ValueError("receipt recovery kind")
     if not guard(): return False
+    if kind=="resource" and (runtime is None or frame_config is None): return False
     ctx,local=tls.context(identity_root,trust,False)
     key,owner,pub=local
     candidates={}
     for remote,pin in trust.pins.items():
         if not guard(): return False
         pins={owner:pub,remote:bytes.fromhex(pin)}
-        capsule=pending(master,key,pins,remote,"resident",scope=scope,after_id=cursors.get(remote) if cursors is not None else None)
+        capsule=pending(master,key,pins,remote,kind,scope=scope,after_id=cursors.get(remote) if cursors is not None else None)
         if capsule is not None: candidates[remote]=(pins,capsule)
     if not candidates: return False
     if type(port) is not int or not 1<=port<=65535: raise ValueError("receipt recovery port")
@@ -248,18 +266,55 @@ def recover_receipt(master,scope,identity_root,trust,network,address,port,policy
                 return False
             pins,capsule=candidates[remote]
             if pins[remote]!=remote_pub: raise ValueError("receipt recovery pin")
-            body,o=cap.read_capsule(capsule,pins)
+            body,o=(cap.read_capsule(capsule,pins) if kind=="resident" else resource.read_debit(capsule,pins))
             if cursors is not None: cursors[remote]=o["id"]
             nonce=secrets.token_hex(32)
-            request={"kind":"resident_receipt_query","id":o["id"],"digest":cap.hash_value(body["offer"]),
+            request={"kind":kind+"_receipt_query","id":o["id"],"digest":cap.hash_value(body["offer"]),
                      "targetScope":o["targetScope"],"nonce":nonce}
             tls.send(sock,request,RECEIPT_LIMIT)
             reply=tls.receive(sock,RECEIPT_LIMIT)
-    if (set(reply)!={"kind","id","nonce","receipt"} or reply["kind"]!="resident_receipt_result"
+    if (set(reply)!={"kind","id","nonce","receipt"} or reply["kind"]!=kind+"_receipt_result"
             or reply["id"]!=o["id"] or reply["nonce"]!=nonce):
         raise ValueError("receipt recovery response binding")
     if reply["receipt"] is None: return False
+    if kind=="resource":
+        return queue_resource_terminal(master,scope,key,pins,capsule,reply["receipt"],policy,guard,runtime,frame_config)
     return retain_receipt(master,scope,key,pins,capsule,reply["receipt"],policy,guard)
+
+
+def queue_resource_terminal(master,scope,key,pins,debit,receipt,policy,guard,runtime,frame_config):
+    """Queue only an exact terminal proof; the owner frame alone commits it."""
+    from . import shared_control as control, shared_v2_frame as frame
+    _,o=resource.read_debit(debit,pins)
+    try:
+        resource.read_credit(debit,receipt,pins)
+        request={"kind":"resource_settle","debit":debit,"receipt":receipt}
+    except (ValueError,KeyError,TypeError):
+        resource.read_refusal(debit,receipt,pins)
+        request={"kind":"resource_refund","debit":debit,"refusal":receipt}
+    worlds=Worlds(master)
+    with control.transaction_admission(master,policy) as admitted:
+        if not admitted or not guard() or worlds.context()!=scope or worlds.transitioning(): return False
+        root=worlds.world_root(scope["worldId"])
+        cfg=frame.read_config(frame_config)
+        if cfg["worldRoot"]!=str(root.resolve()) or cfg["identityRoot"]!=str(Path(key).parent.resolve()):
+            raise ValueError("resource recovery frame binding")
+        if not frame.policy_allowed(frame_config,{"NEONOCEAN_SHARED_POLICY":str(policy)},peer=o["target"]):
+            return False
+        store=WorldStore(root,readonly=True)
+        try:
+            store.db.execute("BEGIN")
+            auth=v2.owner_scope(store,scope,key)
+            prior=journal.existing(store.db,"resource_debit",o["id"])
+            if prior is None or prior["debit"]!=debit: raise ValueError("resource recovery missing exact debit")
+            b,_,historical_pins=journal.verify(prior)
+            journal.bind_owner(prior,b,historical_pins,auth)
+            if historical_pins!=pins or any(journal.existing(store.db,k,o["id"]) is not None for k in ("resource_settle","resource_refund")):
+                return False
+            if not guard() or worlds.context()!=scope or worlds.transitioning(): return False
+            return frame.enqueue(Path(runtime),request)
+        finally: store.close()
+
 
 
 RESIDENT_QUERIES={"escrow_query_v2","escrow_refused_v2","escrow_refunded_v2","escrow_delivered_v2","escrow_cancelled_v2"}
