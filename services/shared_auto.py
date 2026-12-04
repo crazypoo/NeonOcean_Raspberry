@@ -44,13 +44,14 @@ class Auto:
         self.fence=None;self.next_scan=0;self.cooldown={};self.cursor=0
         # Only one browse thread, including across policy/world changes.
         self.scan=None
+        self.receipt_worker=None;self.receipt_cursor=0;self.next_receipt=0.0
         self.opening_control=None
     def close(self):
         server=self.server
         self.server=None;self.fence=None;self.cooldown.clear()
         if server is not None: server.close()
         deadline=time.monotonic()+6
-        for worker in [self.listener,*self.outbound.values()]:
+        for worker in [self.listener,*self.outbound.values(),self.receipt_worker]:
             if worker is not None: worker.join(timeout=max(0,deadline-time.monotonic()))
         self.listener=None;self.outbound={};self.next_scan=0
     def policy_matches(self,expected):
@@ -64,8 +65,9 @@ class Auto:
     def open(self,policy,address,net,committed):
         trust=tls.Trust(policy["certificates"])
         self.context,self.identity=tls.context(self.root,trust,False)
+        receipt_scope=(self.master,committed["scope"]) if os.getenv("NEONOCEAN_SHARED_V2_OBSERVATION")=="1" else None
         self.server=peer.Server(self.root,trust,address,net,committed["descriptor"],policy["port"],ordered=True,projection_enabled=True,
-                                policy_guard=lambda:self.policy_matches(policy),roster_enabled=True)
+                                policy_guard=lambda:self.policy_matches(policy),roster_enabled=True,receipt_scope=receipt_scope)
         self.server.update_projection(committed["snapshotId"],committed["projectionRows"])
         server=self.server
         self.listener=threading.Thread(target=server.serve,kwargs={"advertise":True},daemon=True)
@@ -169,9 +171,11 @@ class Auto:
             worker.join(timeout=0)
             self.scan=None
             # Never use a previous world/policy's scan or an old result.
-            if origin is server and 0<=now-started<=8 and len(self.outbound)<w.MAX_PEERS:
-                self.connect_candidate(server,address,result,now)
-        if now<self.next_scan or len(self.outbound)>=w.MAX_PEERS: return
+            if origin is server and 0<=now-started<=8:
+                if len(self.outbound)<w.MAX_PEERS:
+                    self.connect_candidate(server,address,result,now)
+                self.recover_candidate(server,address,result,now)
+        if now<self.next_scan or (len(self.outbound)>=w.MAX_PEERS and server.receipt_scope is None): return
         self.next_scan=now+5
         result=[]
         def browse():
@@ -183,6 +187,33 @@ class Auto:
         try: worker.start()
         except RuntimeError:
             self.scan=None # Preserve existing sessions; retry after cooldown.
+    def recover_candidate(self,server,address,candidates,now):
+        # No blocking network/SQLite work on the observation manager tick.
+        # Keep at most one worker even across a world/policy change.
+        if server is not self.server or server.stop.is_set() or server.receipt_scope is None or now<self.next_receipt:
+            return
+        if self.receipt_worker is not None:
+            if self.receipt_worker.is_alive(): return
+            self.receipt_worker.join(timeout=0);self.receipt_worker=None
+        endpoints=sorted({(r["address"],r["port"]) for r in candidates
+                          if (r["address"],r["port"])!=(address,server.port)})
+        if not endpoints: return
+        endpoint=endpoints[self.receipt_cursor%len(endpoints)]
+        self.receipt_cursor+=1;self.next_receipt=now+30
+        master,scope=server.receipt_scope
+        def guard():
+            return (self.server is server and not server.stop.is_set()
+                    and server.policy_guard is not None and server.policy_guard())
+        def recover():
+            from .shared_escrow_recovery import recover_receipt
+            try:
+                recover_receipt(master,scope,self.root,server.trust,server.network,*endpoint,self.policy,guard)
+            except (OSError,ValueError,EOFError,TypeError,KeyError,AttributeError,sqlite3.Error,RecursionError):
+                pass
+        self.receipt_worker=threading.Thread(target=recover,daemon=True)
+        try: self.receipt_worker.start()
+        except RuntimeError: self.receipt_worker=None
+
     def reap_outbound(self):
         # Retain cooldowns independently of the worker's lifetime. Finished
         # attempts must never occupy a discovery slot or prevent a later
