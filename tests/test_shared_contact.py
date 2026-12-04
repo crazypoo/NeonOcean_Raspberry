@@ -402,3 +402,20 @@ class IndependentContactTests(unittest.TestCase):
         missed=group.acknowledge(value,b,d,{"outcome":"miss"})
         self.assertNotIn("sharedGroup",missed["world"]["creatures"][0])
         with self.assertRaises(ValueError): group.validate_change(value,after,None)
+
+    def test_native_capture_rejects_forged_defender(self):
+        from services import shared_capture_intent as capture
+        opening=deepcopy(self.load(self.dst)["data"])
+        opening["world"]["creatures"][0]["sharedCapture"]={"request":"d"*64,"actor":UID}
+        after=deepcopy(opening)
+        after["world"]["creatures"][0].pop("sharedCapture")
+        e={"type":"creature.eco.shared_injury","uuid":OTHER,"sharedRequest":"d"*64,
+           "sharedActor":UID,"sharedTarget":OTHER,"sharedOutcome":"injured",
+           "sharedDefense":{"members":["00000000-0000-4000-8000-000000000999"],"unguardedDamage":12.0,"appliedDamage":8.0}}
+        after["life"]["events"].append(e)
+        with self.assertRaises(ValueError): capture.validate_execution(opening,after,None)
+        e["sharedDefense"]["members"]=[OTHER]
+        with self.assertRaises(ValueError): capture.validate_execution(opening,after,None)
+        e["sharedDefense"]["members"]=["00000000-0000-4000-8000-000000000999"]
+        e["sharedDefense"]["appliedDamage"]=0.0
+        with self.assertRaises(ValueError): capture.validate_execution(opening,after,None)

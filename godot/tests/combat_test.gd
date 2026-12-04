@@ -51,8 +51,46 @@ func lethal_shark_case() -> void:
 	check(gate.passed and sim.graph_consistent(),"lethal shark six pool and graph "+str(gate.residual))
 	print("ADAPTATION_COMBAT_DEATH "+JSON.stringify({"deaths":sim.life.deaths,"cause":sim.life.lineage[uid].get("death_cause",""),"fault":sim.lifecycle_fault,"residual":gate.residual,"passed":gate.passed}))
 
+# Detached deterministic selection fixture; native integration uses the
+# same selector and then charges each actual local defender.
+func shared_guard_case() -> void:
+	var sim=Sim.new()
+	if not sim.setup(42):
+		check(false,"shared guard fixture setup")
+		return
+	sim.ecology.biome_id="atlantic_shelf"
+	sim.ecology.combat.intensity=2
+	var seal:Dictionary=pick(sim,"seal")[0].duplicate(true)
+	var hump:Dictionary=pick(sim,"humpback_whale")[0].duplicate(true)
+	place(seal,Vector2(30,220),90.0)
+	place(hump,Vector2(48,220),90.0)
+	for c in [seal,hump]:
+		c.stage="adult"
+		c.protected=false
+		c.favorite=false
+		c.companion_name=""
+		c.brooding=false
+		c.environment_risk=false
+		c.air_risk=false
+		c.combat_recover_until=0.0
+		c.combat_strike_until=0.0
+	var live:Dictionary={seal.uuid:seal,hump.uuid:hump}
+	var members:Array[Dictionary]=sim.ecology.combat.shared_guard_members(seal,live,sim.ecology)
+	check(members.size()==1 and members[0].uuid==hump.uuid,"shared remote capture local rescue")
+	var factor:float=sim.ecology.combat.shared_guard_factor(members)
+	check(factor>=0.35 and factor<1.0,"shared guard reduces real damage")
+	hump.energy=20.0
+	check(sim.ecology.combat.shared_guard_members(seal,live,sim.ecology).is_empty(),"exhausted rescuer excluded")
+	hump.energy=90.0
+	hump.pos=Vector2(600,220)
+	check(sim.ecology.combat.shared_guard_members(seal,live,sim.ecology).is_empty(),"distant rescuer excluded")
+	hump.pos=Vector2(48,220)
+	hump.combat_strike_until=sim.ecology.clock+5.0
+	check(sim.ecology.combat.shared_guard_members(seal,live,sim.ecology).is_empty(),"guard cannot repeat during cooldown")
+
 func _initialize() -> void:
 	lethal_shark_case()
+	shared_guard_case()
 	var sim=Sim.new()
 	sim.setup(42)
 	var original_turtle:Dictionary=pick(sim,"sea_turtle")[0]

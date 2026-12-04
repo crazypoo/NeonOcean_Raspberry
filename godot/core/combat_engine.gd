@@ -149,6 +149,61 @@ func plan(live:Dictionary,eco,sim=null) -> void:
 			goals[defender.uuid]={"target":best.uuid,"action":"defend"}
 			if sim!=null and sim.cognition.enabled() and sim.micro_runtime.enabled:
 				goals[defender.uuid]["protected"]=str(eco.hunt_targets.get(best.uuid,""))
+# A remote strike is represented by a committed intent, never by a
+# fabricated local predator. Select actual defenders on this owner only.
+# This is a bounded protective-interception model, not a remote hit.
+func shared_guard_members(victim:Dictionary,live:Dictionary,eco,sim=null) -> Array[Dictionary]:
+	var candidates:Array[Dictionary]=[]
+	if intensity<=0:
+		return candidates
+	for c in live.values():
+		if c.uuid==victim.uuid or c.stage!="adult" or not c.pos.is_finite() or c.get("protected",false) or c.get("favorite",false) or not str(c.get("companion_name","")).is_empty() or c.get("brooding",false) or c.get("environment_risk",false) or c.get("air_risk",false) or recovering(c,eco.clock) or float(c.get("combat_strike_until",0.0))>eco.clock or float(c.health)<55.0 or float(c.energy)<35.0:
+			continue
+		if c.action in ["escape","surface","combat_retreat","combat_rest","retreat","pursuit","courtship"] or not eco.runtime_region_pair(c.spec,victim.spec):
+			continue
+		var rescue:bool=c.spec.id=="humpback_whale" and FoodWeb.DEFENSE.get(c.spec.id,[]).has("orca") and victim.spec.shape=="seal"
+		var group_defense:bool=c.spec.id==victim.spec.id and bool(c.spec.get("combat",{}).get("defendGroup",false)) and bool(c.spec.get("school",false))
+		if not rescue and not group_defense:
+			continue
+		var reach:float=clampf(30.0+float(c.spec.scale)*20.0,30.0,95.0)
+		if c.pos.distance_squared_to(victim.pos)>reach*reach:
+			continue
+		if sim!=null and sim.cognition.enabled() and sim.micro_runtime.enabled:
+			# A defender may respond to the local prey, not an imaginary
+			# remote perception target.
+			if not sim.cognition.guard_ready(c) or sim.habitat_refuges.has(c.uuid) or not sim.micro_runtime.frame_current(sim) or not sim.micro_runtime.can_detect(sim,c,victim) or not sim.micro_runtime.allow_contact(c,victim,reach):
+				continue
+		candidates.append(c)
+	candidates.sort_custom(func(a:Dictionary,b:Dictionary)->bool:
+		var x:float=power(a)
+		var y:float=power(b)
+		return x>y or (x==y and str(a.uuid)<str(b.uuid)))
+	if candidates.size()>3:
+		candidates.resize(3)
+	return candidates
+
+func shared_guard_factor(members:Array[Dictionary]) -> float:
+	# Preserve nonzero damage and cap the combined reduction at 65%.
+	var reduction:float=0.0
+	for member in members:
+		reduction+=clampf(power(member)*0.18,0.08,0.30)
+	return 1.0-minf(0.65,reduction)
+
+func commit_shared_guards(sim,members:Array[Dictionary],clock:float) -> Array[String]:
+	var paid:Array[String]=[]
+	for member in members:
+		var before:float=float(member.energy)
+		Vitals.adjust(member,Vitals.ENERGY,-5.0,sim.vitals_kernel)
+		if not is_equal_approx(float(member.energy),before-5.0):
+			sim.lifecycle_fault=true
+			return paid
+		member.combat_strike_until=clock+attack_interval()
+		paid.append(str(member.uuid))
+		defenses+=1
+		if member.spec.id=="humpback_whale":
+			interventions+=1
+	return paid
+
 func retreat(c:Dictionary,attacker:Dictionary,clock:float) -> void:
 	var delta:Vector2=c.pos-attacker.pos
 	if delta.length_squared()<1.0:

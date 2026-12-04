@@ -751,13 +751,22 @@ func resolve_shared_captures(sim,live:Dictionary) -> bool:
 		for other in live.values():
 			if other.spec.id==c.spec.id:
 				count+=1
-		var amount:float=float(power)*scarcity_factor(count)
+		var guards:Array[Dictionary]=combat.shared_guard_members(c,live,self,sim)
+		var factor:float=combat.shared_guard_factor(guards)
+		var unguarded:float=float(power)*scarcity_factor(count)
+		var amount:float=unguarded*factor
 		var before:float=float(c.health)
 		Health.injury(c,"predation",amount,0.0,sim.vitals_kernel)
 		if float(c.health)>=before:
 			continue
 		Vitals.adjust(c,Vitals.STRESS,8.0,sim.vitals_kernel)
 		var evidence:Dictionary={"sharedRequest":request,"sharedActor":remote,"sharedTarget":c.uuid,"sharedOutcome":"killed" if float(c.health)<=0.0 else "injured"}
+		if not guards.is_empty():
+			var paid:Array[String]=combat.commit_shared_guards(sim,guards,clock)
+			if sim.lifecycle_fault or paid.size()!=guards.size():
+				sim.lifecycle_fault=true
+				return false
+			evidence["sharedDefense"]={"members":paid,"unguardedDamage":unguarded,"appliedDamage":amount}
 		if float(c.health)<=0.0:
 			# The native death creates the only transferable material. Bind
 			# its retained carcass to the original predator and owner scopes.

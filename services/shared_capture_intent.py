@@ -77,6 +77,30 @@ def validate_execution(current,after,event):
             raise ValueError("native capture execution identity")
         outcome="killed" if e["type"]=="creature.life.death" else "injured"
         if e.get("sharedOutcome")!=outcome: raise ValueError("native capture execution outcome")
+        defense=e.get("sharedDefense")
+        if defense is not None:
+            from .scale_roster import UUID
+            if not isinstance(defense,dict) or set(defense)!={"members","unguardedDamage","appliedDamage"}:
+                raise ValueError("native capture defense evidence shape")
+            members=defense["members"]
+            a,b=defense["unguardedDamage"],defense["appliedDamage"]
+            if (not isinstance(members,list) or not 1<=len(members)<=3
+                    or not all(isinstance(m,str) and UUID.fullmatch(m) and m not in (uid,intent["actor"]) for m in members)
+                    or len(set(members))!=len(members)
+                    or any(type(v) not in (int,float) or not math.isfinite(v) for v in (a,b))
+                    or not 0<b<a<=16 or b<a*.35-1e-9):
+                raise ValueError("native capture defense evidence bounds")
+            # Local live lineage at the opening head is required. A guard
+            # can die later in the same simulation interval; it must never
+            # be a forged or exported remote identity.
+            local={c["uuid"]:c for c in current["world"]["creatures"]}
+            if any(m not in local for m in members):
+                raise ValueError("native capture defense member not local")
+            prey=local[uid]
+            for m in members:
+                c=local[m];spec=c["spec"]
+                if spec["id"]!="humpback_whale" and not (spec["id"]==prey["spec"]["id"] and spec.get("school") is True and spec.get("combat",{}).get("defendGroup") is True):
+                    raise ValueError("native capture defense species")
         if outcome=="killed":
             row=after["life"]["lineage"].get(uid,{})
             if row.get("death_at") is None or row.get("death_cause")!="predation" or row.get("sharedCaptureOrigin")!=origin(intent,uid):
