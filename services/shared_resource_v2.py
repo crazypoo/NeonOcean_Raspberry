@@ -142,9 +142,11 @@ def check_auto_policy(data,b,direction):
             if b["kind"]=="mineral":
                 geometry,grid=flux.cells({"data":data})
                 cell=flux.COLUMNS-1 if b["sourceIndex"]==0 else 0
+                integrated=flux.shared_budget(data,b["sourceIndex"],geometry)
                 if len(geometry)!=len(b["rows"]) or any(
                     (row["id"],row["minDepth"],row["maxDepth"])!=band or row["amount"]>values[cell]*fraction+1e-10
-                    for row,band,values in zip(b["rows"],geometry,grid)):
+                    or (integrated is not None and row["amount"]>integrated[i]+1e-10)
+                    for i,(row,band,values) in enumerate(zip(b["rows"],geometry,grid))):
                     raise ValueError("resource automatic mineral current budget")
         return
     if not b.get("autoStock"): return
@@ -166,6 +168,8 @@ def candidate(data,b,direction):
             allow_reindex=b.get("autoBoundary") is True)
     elif b["kind"]=="mineral":
         result=flux.local_candidate(data,b["rows"],source_index=b["sourceIndex"],direction=direction)
+        if direction=="debit" and b.get("autoBoundary") is True:
+            flux.consume_shared_budget(data,result["data"],b["rows"],b["sourceIndex"])
     else: raise ValueError("resource v2 candidate kind")
     if not close(result["mass"],b["mass"]): raise ValueError("resource v2 candidate mass")
     return result["data"]
