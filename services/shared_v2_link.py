@@ -85,6 +85,7 @@ def source_snapshot_reply(endpoint,sock,request):
         body={"version":2,"source":endpoint.owner,"target":endpoint.remote,
             "nonce":nonce,"activation":activation,"sourceScope":enrollment["scope"],"head":snapshot["snapshotId"],
             "savedAt":snapshot["savedAt"],"digest":hash_snapshot(snapshot["data"])}
+        opening_trust=None
         if forwards:
             body["forwardCandidates"]=v2.forward_candidates(store,enrollment,endpoint.remote)
             body["retryCandidates"]=v2.retry_candidates(store,enrollment,endpoint.remote)
@@ -94,8 +95,8 @@ def source_snapshot_reply(endpoint,sock,request):
                 from . import shared_ownership_trail as trail, shared_leave_status as leave
                 # Historical intermediary keys must already be approved by
                 # the local owner. Never learn a new pin from discovery.
-                approved,_=leave._trusted_pins(root,os.environ)
-                approved={**approved,**endpoint.pins}
+                opening_trust=leave._trusted_pins(root,os.environ)
+                approved={**opening_trust[0],**endpoint.pins}
                 extra=trail.candidates(store,enrollment,endpoint.remote,approved)
                 if extra:
                     for uid,ref in extra.items():
@@ -106,6 +107,8 @@ def source_snapshot_reply(endpoint,sock,request):
         proof=cap.signed("source_snapshot",body,endpoint.key)
     finally: store.close()
     endpoint.require_policy()
+    if opening_trust is not None and leave._trusted_pins(root,os.environ)!=opening_trust:
+        raise ValueError("v2 historical return intermediary trust changed")
     if v2.target_activation(endpoint.master,endpoint.scope)!=activation:
         raise ValueError("v2 source snapshot activation changed")
     tls.send(sock,{"snapshot":snapshot,"proof":proof},OFFER_BUNDLE_LIMIT)

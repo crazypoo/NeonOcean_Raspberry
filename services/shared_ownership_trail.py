@@ -14,7 +14,7 @@ MAX_TRAIL_BYTES=96*1024
 
 
 def reference(offer):
-    return offer.get("returnOf",offer.get("retryOf",{}).get("returnOf"))
+    return offer.get("returnOf") or (offer.get("retryOf") or {}).get("returnOf")
 
 
 def historical(offer):
