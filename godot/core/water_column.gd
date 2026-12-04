@@ -4,6 +4,8 @@ const HORIZONTAL_COLUMNS: int = 8
 var rows:Array[Dictionary]=[]
 var native_kernel=null
 var native_total:float=0.0
+# Bounded owner-local transport opportunity, not a second mineral pool.
+var shared_boundary_budget:Dictionary={}
 static func uniform_weights() -> Array[float]:
 	var weights: Array[float] = []
 	for x in range(HORIZONTAL_COLUMNS):
@@ -44,6 +46,7 @@ func apply_spatial(values:PackedFloat64Array) -> bool:
 
 func clear() -> void:
 	rows.clear()
+	shared_boundary_budget.clear()
 	if native_kernel!=null:
 		sync_native(native_total)
 
@@ -76,6 +79,7 @@ func apply_native_transfer(receipt:PackedFloat64Array) -> void:
 		rows[i].nutrients=receipt[i+2]
 func configure(bands:Array,nutrients:float) -> void:
 	rows.clear()
+	shared_boundary_budget.clear()
 	var span:=0.0
 	for band in bands:
 		span+=float(band.maxDepth)-float(band.minDepth)
@@ -169,6 +173,67 @@ func advect_2d(flow:Vector2,dt:float) -> Dictionary:
 	for i in range(rows.size()):
 		rows[i].nutrients=result[i]
 	return {"ok":true,"backend":"native","before":before,"after":total(),"closedBoundary":true,"axes":"logical_x_depth","columns":HORIZONTAL_COLUMNS}
+
+func reset_shared_boundary() -> void:
+	shared_boundary_budget={"version":1,"direction":-1,"rows":[]}
+
+func restore_shared_boundary(raw:Variant) -> bool:
+	if raw==null:
+		shared_boundary_budget={}
+		return true
+	if not raw is Dictionary or raw.size()!=3 or raw.get("version")!=1 or not raw.get("direction") in [-1,0,1] or not raw.get("rows") is Array:
+		return false
+	var direction:int=int(raw.direction)
+	if direction==-1:
+		if not raw.rows.is_empty(): return false
+	else:
+		if rows.is_empty() or raw.rows.size()!=rows.size(): return false
+		for i in range(rows.size()):
+			var row:Variant=raw.rows[i]
+			var band:Dictionary=rows[i]
+			if not row is Dictionary or row.size()!=4 or row.get("id")!=band.id or row.get("minDepth")!=band.minDepth or row.get("maxDepth")!=band.maxDepth:
+				return false
+			var amount:Variant=row.get("amount")
+			if not (amount is int or amount is float) or not is_finite(float(amount)) or amount<0.0 or amount>10.0:
+				return false
+	shared_boundary_budget=raw.duplicate(true)
+	return true
+
+func advect_shared_boundary(flow:Vector2,dt:float) -> Dictionary:
+	# Capture the actual pre-step finite-volume face. Only a successful
+	# native solver step accrues opportunity; no nutrient is removed here.
+	if native_kernel==null or not flow.is_finite() or not is_finite(dt) or dt<=0.0 or rows.is_empty():
+		reset_shared_boundary()
+		return advect_2d(flow,dt)
+	var direction:int=0 if flow.x>0.0 else (1 if flow.x<0.0 else -1)
+	var cell:int=HORIZONTAL_COLUMNS-1 if direction==0 else 0
+	var fraction:float=minf(0.1,minf(absf(flow.x),4.5)*dt/320.0)
+	var proposal:Array=[]
+	if direction>=0:
+		for row in rows:
+			if not valid_weights(row.get("horizontalWeights")):
+				reset_shared_boundary()
+				return advect_2d(flow,dt)
+			proposal.append({"id":row.id,"minDepth":row.minDepth,"maxDepth":row.maxDepth,
+				"amount":float(row.nutrients)*float(row.horizontalWeights[cell])*fraction})
+	var receipt:Dictionary=advect_2d(flow,dt)
+	if not receipt.get("ok",false) or receipt.get("backend")!="native" or direction<0:
+		reset_shared_boundary()
+		return receipt
+	var old:Dictionary=shared_boundary_budget
+	for i in range(proposal.size()):
+		var row:Dictionary=proposal[i]
+		var prior:float=0.0
+		if old.get("direction")==direction and old.get("rows",[]).size()==proposal.size():
+			var previous:Dictionary=old.rows[i]
+			if previous.id==row.id and previous.minDepth==row.minDepth and previous.maxDepth==row.maxDepth:
+				prior=float(previous.amount)
+		# Bounded backlog: never accumulate more than 10% of the current
+		# outward-facing cell. Geometry or reversal discards old opportunity.
+		var cap:float=minf(10.0,float(rows[i].nutrients)*float(rows[i].horizontalWeights[cell])*0.1)
+		row.amount=minf(cap,prior+float(row.amount))
+	shared_boundary_budget={"version":1,"direction":direction,"rows":proposal}
+	return receipt
 
 func reference_advect(vertical_flow:float,dt:float) -> Dictionary:
 	return reference_advect_2d(Vector2(0.0,vertical_flow),dt)
