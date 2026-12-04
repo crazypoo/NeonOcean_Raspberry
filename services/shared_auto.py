@@ -225,6 +225,8 @@ class Auto:
                     if w.hex64(row.get("topologyRoster")): rosters[identity]=row["topologyRoster"]
             if endpoints: base["authenticatedEndpoints"]=endpoints
             if rosters: base["authenticatedRosters"]=rosters
+            if self.server.roster is not None:
+                base["localRoster"]={"digest":self.server.roster,"approved":len(self.server.trust.pins)}
             if self.server.local_frame is not None and time.monotonic()<self.server.local_deadline:
                 base.update(projection.export(self.server.sessions,self.server.local_frame,self.server.descriptor,time.monotonic()))
             return base
