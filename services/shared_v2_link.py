@@ -66,7 +66,8 @@ def source_snapshot_reply(endpoint,sock,request):
     from .shared_transfer_plan import hash_snapshot
     nonce=request.get("nonce")
     expected={"kind":"escrow_source_snapshot_v2","source":endpoint.owner,"target":endpoint.remote,"nonce":nonce}
-    returns=request=={**expected,"forward":True,"returns":True}
+    revisits=request=={**expected,"forward":True,"returns":True,"revisits":True}
+    returns=request=={**expected,"forward":True,"returns":True} or revisits
     forwards=request=={**expected,"forward":True} or returns
     if (not getattr(endpoint,"publish_source_snapshot",False) or not hex64(nonce)
             or (request!=expected and not forwards)
@@ -88,6 +89,20 @@ def source_snapshot_reply(endpoint,sock,request):
             body["forwardCandidates"]=v2.forward_candidates(store,enrollment,endpoint.remote)
             body["retryCandidates"]=v2.retry_candidates(store,enrollment,endpoint.remote)
             if returns: body["returnCandidates"]=v2.return_candidates(store,enrollment,endpoint.remote)
+            if revisits:
+                import os
+                from . import shared_ownership_trail as trail, shared_leave_status as leave
+                # Historical intermediary keys must already be approved by
+                # the local owner. Never learn a new pin from discovery.
+                approved,_=leave._trusted_pins(root,os.environ)
+                approved={**approved,**endpoint.pins}
+                extra=trail.candidates(store,enrollment,endpoint.remote,approved)
+                if extra:
+                    for uid,ref in extra.items():
+                        body["forwardCandidates"].pop(uid,None)
+                        body["retryCandidates"].pop(uid,None)
+                        if len(body["returnCandidates"])>=32: continue
+                        body["returnCandidates"][uid]=ref
         proof=cap.signed("source_snapshot",body,endpoint.key)
     finally: store.close()
     endpoint.require_policy()
@@ -126,11 +141,12 @@ class SnapshotEndpoint:
         if historical is not None: return tls.send(sock,historical,recovery.LIMIT)
         source_snapshot_reply(self,sock,request)
 
-def fetch_source_snapshot(identity_root,trust,network,address,port,*,allow_forwards=False,return_hints=False):
+def fetch_source_snapshot(identity_root,trust,network,address,port,*,allow_forwards=False,return_hints=False,revisit_hints=False):
     import secrets
     import time
     from .shared_transfer_plan import hash_snapshot
     from .world_store import validate
+    if type(revisit_hints) is not bool or (revisit_hints and not return_hints): raise ValueError("v2 revisit hint negotiation")
     if type(return_hints) is not bool or (return_hints and not allow_forwards):
         raise ValueError("v2 return hint negotiation")
     ctx,local=tls.context(identity_root,trust,False)
@@ -150,6 +166,7 @@ def fetch_source_snapshot(identity_root,trust,network,address,port,*,allow_forwa
             request={"kind":"escrow_source_snapshot_v2","source":remote,"target":owner,"nonce":nonce}
             if allow_forwards: request["forward"]=True
             if return_hints: request["returns"]=True
+            if revisit_hints: request["revisits"]=True
             tls.send(sock,request,2048)
             reply=tls.receive(sock,OFFER_BUNDLE_LIMIT)
     if set(reply)!={"snapshot","proof"}: raise ValueError("v2 source snapshot envelope")
@@ -191,8 +208,16 @@ def fetch_source_snapshot(identity_root,trust,network,address,port,*,allow_forwa
             if (not isinstance(returns,dict) or len(returns)>32 or not set(returns)<=live
                     or set(returns)&(set(refs)|set(retries))):
                 raise ValueError("v2 return candidate budget")
-            for ref in returns.values():
+            for uid,ref in returns.items():
                 if cap.generation({"id":"","returnOf":ref})<1: raise ValueError("v2 return candidate generation")
+                if "trail" in ref:
+                    if not revisit_hints: raise ValueError("v2 unnegotiated historical return")
+                    from . import shared_ownership_trail as trail
+                    initial=trail.shape(ref)["legs"][0]["capsule"]["body"]
+                    offered={"id":"","source":remote,"target":owner,"subject":uid,
+                             "targetScope":initial["sourceScope"],"returnOf":ref}
+                    if trail.verify(offered,pins)[2]!=body["sourceScope"]:
+                        raise ValueError("v2 historical return source snapshot scope")
             snapshot["returnCandidates"]=returns
     return snapshot
 

@@ -302,7 +302,8 @@ def queue_provisioned_export(endpoint,cfg,runtime,control):
         return False
     offer=endpoint.offer
     if "breedingTarget" in offer and not cfg.get("allowBreedingHandoff"): return False
-    if any(k in offer for k in ("forwardOf","retryOf")) and not cfg.get("allowForwardHandoff"): return False
+    from services.shared_ownership_trail import historical
+    if (any(k in offer for k in ("forwardOf","retryOf")) or historical(offer)) and not cfg.get("allowForwardHandoff"): return False
     if time.time()>=offer["expiresAt"] or not frame.export_lease_valid(runtime,cfg["offer"],endpoint.scope,control["revision"],endpoint.pins):
         return False
     if (runtime/"v2-frame-request.json").exists(): return False
@@ -605,7 +606,7 @@ def main():
         if "selectSourceSnapshotPath" in cfg: reserved.append(Path(cfg["selectSourceSnapshotPath"]).resolve())
         if path in reserved:
             raise ValueError("v2 selection cache overlaps configuration")
-        source_fetch=(lambda:link.fetch_source_snapshot(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"],allow_forwards=bool(cfg.get("forwardOffers")),return_hints=bool(cfg.get("forwardOffers") and cfg.get("returnOffers")))) if cfg.get("fetchSourceSnapshot") else None
+        source_fetch=(lambda:link.fetch_source_snapshot(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"],allow_forwards=bool(cfg.get("forwardOffers")),return_hints=bool(cfg.get("forwardOffers") and cfg.get("returnOffers")),revisit_hints=bool(cfg.get("forwardOffers") and cfg.get("returnOffers")))) if cfg.get("fetchSourceSnapshot") else None
         recovered=recover_receiver_offer(cfg,net,fc,policy_guard,"resident",master=a.master)
         if recovered is not None:
             cfg={**cfg,"offer":recovered,"_recoveredCommittedOffer":True}

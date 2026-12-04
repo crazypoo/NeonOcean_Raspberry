@@ -49,11 +49,14 @@ def generation(offer):
         return ref["generation"]
     prior=offer.get("returnOf")
     if prior is None: return 0
-    if not isinstance(prior,dict) or set(prior) not in ({"id","capsuleDigest"},{"id","capsuleDigest","generation"}):
+    if not isinstance(prior,dict) or set(prior) not in ({"id","capsuleDigest"},{"id","capsuleDigest","generation"},{"id","capsuleDigest","generation","trail"}):
         raise ValueError("v2 return generation")
     if not all(wire.hex64(prior[k]) for k in ("id","capsuleDigest")) or prior["id"]==offer["id"]:
         raise ValueError("v2 return generation")
     n=prior.get("generation",1)
+    if "trail" in prior:
+        from .shared_ownership_trail import shape
+        shape(prior)
     if type(n) is not int or not 1<=n<=MAX_GENERATION or ("generation" in prior and n<2):
         raise ValueError("v2 return generation")
     return n
@@ -106,7 +109,9 @@ def offer(snapshot,repo,key,world_scope,source,subject,id,now=None,*,return_of=N
             raise ValueError("v2 archived return tombstone binding")
         tombstone=archived_tombstone
     if not returning and tombstone is not None: raise ValueError("v2 destination identity")
-    if returning and (not tombstone or tombstone.get("removed_at") is None or tombstone.get("death_at") is not None or tombstone.get("migration_to")!=source):
+    from .shared_ownership_trail import original_destination
+    expected_departure=original_destination({"source":source,"returnOf":return_of,"retryOf":retry_of or {}}) if returning else source
+    if returning and (not tombstone or tombstone.get("removed_at") is None or tombstone.get("death_at") is not None or tombstone.get("migration_to")!=expected_departure):
         raise ValueError("v2 return tombstone")
     body={"version":2,"id":id,"source":source,"target":owner,
         "targetScope":world_scope,"subject":subject,"head":sid,
@@ -172,7 +177,10 @@ def read_offer(envelope,pins):
         raise ValueError("v2 breeding species")
     from .shared_session import descriptor
     if descriptor(body["descriptor"])!=body["descriptor"]: raise ValueError("v2 offer descriptor")
-    return verify("offer",envelope,body["target"],pins)
+    verified=verify("offer",envelope,body["target"],pins)
+    from . import shared_ownership_trail as trail
+    if trail.historical(body): trail.verify(body,pins)
+    return verified
 
 def recheck_receipt(before,after,moved,direction):
     """Recalculate only the transfer-related diagnostic equations.
@@ -276,6 +284,9 @@ def read_capsule(capsule,pins):
     o=read_offer(body["offer"],pins);verify("escrow",capsule,o["source"],pins)
     if "forwardOf" in o and o["forwardOf"]["sourceScope"]!=body["sourceScope"]: raise ValueError("v2 forward capsule scope")
     if "retryOf" in o and o["retryOf"]["sourceScope"]!=body["sourceScope"]: raise ValueError("v2 retry capsule scope")
+    from . import shared_ownership_trail as trail
+    if trail.historical(o) and trail.verify(o,pins)[2]!=body["sourceScope"]:
+        raise ValueError("v2 historical return capsule scope")
     c=body["creature"];row=body["lineage"]
     validate_tree(body)
     if c["uuid"]!=o["subject"] or row["uuid"]!=o["subject"] or c["spec"]["id"]!=row["species_id"] or row.get("death_at") is not None or row.get("removed_at") is not None or c.get("parents") or row.get("parents") or row.get("children"):
@@ -335,7 +346,8 @@ def credit(snapshot,capsule,key,pins,world_scope,repo,now=None,*,returning=False
             raise ValueError("v2 archived refund tombstone binding")
         tombstone=refund_tombstone
     if any(x["uuid"]==uid for x in w["creatures"]) or (tombstone is not None and not (returning or refund)): raise ValueError("v2 target duplicate subject")
-    if (returning or refund) and (not tombstone or tombstone.get("removed_at") is None or tombstone.get("death_at") is not None or tombstone.get("migration_to")!=(o["target"] if refund else o["source"]) or tombstone.get("children")):
+    from .shared_ownership_trail import original_destination
+    if (returning or refund) and (not tombstone or tombstone.get("removed_at") is None or tombstone.get("death_at") is not None or tombstone.get("migration_to")!=(o["target"] if refund else original_destination(o)) or tombstone.get("children")):
         raise ValueError("v2 return tombstone")
     reserved=sum(runtime.whole(p["count"],1,capacity.RELEASE_RESIDENTS) for p in l["pairs"]+l["broods"])
     if not capacity.admits(len(w["creatures"]),reserved,len(l["lineage"])) or int(w["next_id"])>=2147483646 or int(w.get("population_revision",0))>=2147483646:

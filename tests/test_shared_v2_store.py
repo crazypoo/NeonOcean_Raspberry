@@ -1918,9 +1918,50 @@ class SharedV2StoreTests(unittest.TestCase):
         finally: store.close()
         current={**self.read(self.dst),"returnCandidates":{}}
         before=self.read(self.src)
-        self.assertIsNone(v2.select_offer(self.src,self.ak,self.b,current,"9"*64,REPO,
+        self.assertIsNone(v2.select_offer(self.src,self.ak,self.b,current,"6"*64,REPO,
                           confirmation=self.confirm,now=1010,allow_returns=True))
         self.assertEqual(self.read(self.src),before)
+        # Complete the historical-owner return using exact prior signed legs.
+        from services import shared_ownership_trail as trail, shared_settlement as settlement
+        from services import shared_v2_frame as frame
+        all_pins={**self.pins,**pins}
+        settlement.put_once(v2.directory(self.dst),"v2-delivery-"+offered["body"]["id"]+".json",receipt)
+        s=WorldStore(self.dst,readonly=True)
+        try:
+            s.db.execute("BEGIN");auth=v2.owner_scope(s,Worlds(self.dst).context(),self.bk)
+            witnesses=trail.candidates(s,auth,self.a,all_pins)
+            self.assertEqual(witnesses[UID]["generation"],3)
+            self.assertEqual(len(witnesses[UID]["trail"]["legs"]),3)
+            self.assertEqual(trail.candidates(s,auth,self.a,self.pins),{})
+        finally: s.close()
+        historical=v2.select_offer(self.src,self.ak,self.b,{**current,"returnCandidates":witnesses},"5"*64,REPO,
+                                   confirmation=self.confirm,now=1010,allow_returns=True)
+        self.assertIsNotNone(historical)
+        offer=historical["offer"]
+        self.assertEqual(offer["body"]["returnOf"],witnesses[UID])
+        bad=deepcopy(offer["body"]);bad["returnOf"]["trail"]["legs"][1]["receipt"]["proof"]="0"*128
+        with self.assertRaises(ValueError):
+            v2.export(self.dst,self.bk,self.pins,cap.signed("offer",bad,self.ak),historical["targetSnapshot"],REPO,
+                      confirmation=self.confirm,now=1010)
+        s=WorldStore(self.dst,readonly=True)
+        try:
+            s.db.execute("BEGIN")
+            _,evt=frame.prepare(s,{"kind":"export","offer":offer,"targetSnapshot":historical["targetSnapshot"]},
+                                self.bk,self.pins,REPO,self.read(self.dst)["snapshotId"],1010)
+        finally:s.close()
+        final=v2.export(self.dst,self.bk,self.pins,offer,historical["targetSnapshot"],REPO,confirmation=self.confirm,now=1010)
+        self.assertEqual(evt["capsule"],final)
+        final_receipt=v2.import_resident(self.src,self.ak,self.pins,final,REPO,confirmation=self.confirm,now=1011)
+        self.assertEqual(final_receipt,v2.import_resident(self.src,self.ak,self.pins,final,REPO,confirmation=self.confirm,now=1012))
+        self.assertEqual(plan.totals(self.read(self.src)["data"]),{"digest":2,"gut":3,"body":12.5})
+        self.assertEqual(self.read(self.dst)["data"]["world"]["creatures"],[])
+        self.assertEqual(self.read(third)["data"]["world"]["creatures"],[])
+        for root,role in ((self.src,"import"),(self.dst,"export")):
+            s=WorldStore(root,readonly=True)
+            try:
+                self.assertTrue(v2.guard(root,s.db))
+                self.assertEqual(v2.latest_roles(v2.events(s.db))[UID],(3,role))
+            finally:s.close()
 
     def test_onward_refusal_refund_preserves_original_owner_tombstone(self):
         third,ck,c,pins,source,selected=self.onward_fixture()

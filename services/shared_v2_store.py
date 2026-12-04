@@ -107,7 +107,11 @@ def events(db,*,verify_resources=True):
             delta=event_generation(second)-event_generation(first)
             retry="retryOf" in offer and second["kind"]!="refund"
             expected_delta=2 if retry and first["kind"]=="refusal" else 1
-            if delta!=expected_delta: raise ValueError("v2 journal generation integrity")
+            from . import shared_ownership_trail as trail
+            if trail.historical(offer) and not retry and second["kind"] in ("import","refusal") and first["kind"]=="export":
+                verify_return_pair(first,"import",offer,offer["targetScope"],source_scope=body["sourceScope"])
+                expected_delta=cap.generation(offer)-event_generation(first)
+            if delta!=expected_delta or delta<=0: raise ValueError("v2 journal generation integrity")
             if second["kind"]=="refund":
                 if first["kind"]!="export" or first["capsule"]!=second["capsule"]:
                     raise ValueError("v2 refund journal chain")
@@ -315,6 +319,18 @@ def no_resurrection(data,log):
 def verify_return_pair(previous,kind,offer,local_scope,*,source_scope=None):
     prior=previous["capsule"]["body"];old=prior["offer"]["body"]
     ref=offer.get("returnOf")
+    from . import shared_ownership_trail as trail
+    if trail.historical(offer):
+        opening,latest,holder_scope=trail.verify(offer)
+        if kind=="export":
+            valid=(previous["kind"]=="import" and previous["capsule"]==latest["capsule"]
+                   and previous["receipt"]==latest["receipt"] and local_scope==holder_scope)
+        else:
+            valid=(kind=="import" and previous["kind"]=="export" and previous["capsule"]==opening["capsule"]
+                   and local_scope==offer["targetScope"] and (source_scope is None or source_scope==holder_scope))
+        if not valid or previous["subject"]!=offer["subject"]:
+            raise ValueError("v2 historical return local ownership binding")
+        return True
     if (ref!=cap.next_reference(previous["capsule"])
             or previous["subject"]!=offer["subject"] or previous["kind"]==kind
             or (offer["source"],offer["target"])!=(old["target"],old["source"])
@@ -520,8 +536,9 @@ def receiver_admission(store,auth,offer,repo,now=None):
     tombstone=life["lineage"].get(uid)
     if returning:
         tombstone=tombstone or return_archive_tombstone(store,current,offer)
+        from .shared_ownership_trail import original_destination
         if (not tombstone or tombstone.get("removed_at") is None or tombstone.get("death_at") is not None
-                or tombstone.get("migration_to")!=offer["source"] or tombstone.get("children")):
+                or tombstone.get("migration_to")!=original_destination(offer) or tombstone.get("children")):
             raise ValueError("v2 receiver admission return lineage")
     elif tombstone is not None or store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(uid,)).fetchone():
         raise ValueError("v2 receiver admission identity conflict")
@@ -924,19 +941,26 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
                 elif not allow_returns or old["kind"] in ("refusal","refund"): continue
                 prior=old["capsule"]["body"]["offer"]["body"]
                 if retry is None:
-                    if old["kind"]!="export" or prior["target"]!=source or cap.generation(prior)>=cap.MAX_GENERATION:
+                    if old["kind"]!="export" or cap.generation(prior)>=cap.MAX_GENERATION:
+                        continue
+                    reference=cap.next_reference(old["capsule"])
+                    hint=source_snapshot.get("returnCandidates",{}).get(uid)
+                    if isinstance(hint,dict) and "trail" in hint:
+                        proposed={"id":id,"subject":uid,"source":source,"target":enrollment["owner"],
+                                  "targetScope":enrollment["scope"],"returnOf":hint}
+                        try:
+                            cap.generation(proposed)
+                            verify_return_pair(old,"import",proposed,enrollment["scope"])
+                        except (ValueError,TypeError,KeyError): continue
+                        reference=hint
+                    elif prior["target"]!=source or ("returnCandidates" in source_snapshot and hint!=reference):
                         continue
                     try:
                         archived=departure_archive_tombstone(store,target,old["capsule"],operation="return")
                     except ValueError:
                         continue
                     row=target["data"]["life"]["lineage"].get(uid) or archived
-                    if not row or row.get("migration_to")!=source or row.get("death_at") is not None or row.get("removed_at") is None or row.get("children") or row.get("parents"):
-                        continue
-                    reference=cap.next_reference(old["capsule"])
-                    # Negotiated signed source hints prevent repeatedly issuing
-                    # stale direct-return invitations after a multi-sea detour.
-                    if "returnCandidates" in source_snapshot and source_snapshot["returnCandidates"].get(uid)!=reference:
+                    if not row or row.get("migration_to")!=prior["target"] or row.get("death_at") is not None or row.get("removed_at") is None or row.get("children") or row.get("parents"):
                         continue
                 elif "returnOf" in retry:
                     retry_offer={"id":id,"subject":uid,"source":source,"target":enrollment["owner"],
@@ -944,7 +968,8 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
                     try: archived=return_archive_tombstone(store,target,retry_offer)
                     except ValueError: continue
                     row=target["data"]["life"]["lineage"].get(uid) or archived
-                    if not row or row.get("migration_to")!=source or row.get("death_at") is not None or row.get("removed_at") is None or row.get("children") or row.get("parents"):
+                    from .shared_ownership_trail import original_destination
+                    if not row or row.get("migration_to")!=original_destination(retry_offer) or row.get("death_at") is not None or row.get("removed_at") is None or row.get("children") or row.get("parents"):
                         continue
                 elif store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(uid,)).fetchone():
                     continue
@@ -1171,8 +1196,11 @@ def refund_archive_tombstone(store,current,capsule):
 def return_archive_tombstone(store,current,offer):
     reference=offer["returnOf"] if "returnOf" in offer else offer["retryOf"]["returnOf"]
     prior=existing(store.db,reference["id"],"export")
-    if prior is None or cap.next_reference(prior["capsule"])!=reference:
+    from . import shared_ownership_trail as trail
+    if prior is None or not trail.matches_export(prior["capsule"],reference):
         raise ValueError("v2 return prior export binding")
+    if trail.historical(offer) and trail.verify(offer)[0]["capsule"]!=prior["capsule"]:
+        raise ValueError("v2 historical return archived export binding")
     expected_role=None
     if "retryOf" in offer:
         refused=existing(store.db,offer["retryOf"]["id"],"refusal")
