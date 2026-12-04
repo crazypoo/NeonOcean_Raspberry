@@ -111,20 +111,26 @@ def is_automatic(body):
 
 
 def boundary_fraction(data,source_index):
-    """Quiet-water reference direction from persisted regional clock.
+    """Use the current actually captured by the active simulation.
 
-    Storms are deferred: their intensity and scene modifiers are not fully
-    represented by this projection. One reference step, not elapsed wall
-    time or a claim of native current parity.
+    The native water column uses the same horizontal velocity and cell
+    step. Retain the V2 one-reference-step wire budget (4.5 units/s)
+    even for amplified scene/storm currents; this is not elapsed-time
+    integration. Legacy or unavailable current evidence cannot export.
     """
     organic.require_boundary(data)
-    region=data["regionalEnvironment"]
-    if region.get("event")=="storm": return 0.0
-    clock=stock.number(region["clock"])
-    season=flux.number(region["seasonal"],-1,1)
-    flow=math.cos((clock%86400)/86400*math.tau)*(2.5+abs(season)*2.0)
+    if type(source_index) is not int or source_index not in (0,1):
+        raise ValueError("resource automatic boundary direction")
+    current=data["world"].get("current")
+    if not isinstance(current,dict) or set(current)!={"$vec2"}:
+        return 0.0
+    velocity=current["$vec2"]
+    if not isinstance(velocity,list) or len(velocity)!=2 or any(
+            type(v) not in (int,float) or not math.isfinite(v) for v in velocity):
+        return 0.0
+    flow=float(velocity[0])
     if (source_index==0 and flow<=0) or (source_index==1 and flow>=0): return 0.0
-    return min(flux.MAX_FRACTION,abs(flow)*AUTO_MINERAL_STEP/flux.CELL_STEP)
+    return min(flux.MAX_FRACTION,min(abs(flow),4.5)*AUTO_MINERAL_STEP/flux.CELL_STEP)
 
 
 def check_auto_policy(data,b,direction):
