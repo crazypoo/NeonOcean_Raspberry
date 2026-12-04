@@ -45,6 +45,19 @@ func _initialize() -> void:
 	check(not restored.restore(invalid_saved,bands,initial),"invalid spatial save rejected")
 	var unchanged: Array[Dictionary] = column.rows.duplicate(true)
 	check(not bool(column.reference_advect(20.0,-1.0).ok) and column.rows==unchanged,"invalid flux leaves owner unchanged")
+	# Reference or unavailable native solver cannot create a transport permit.
+	var no_native:Dictionary=column.advect_shared_boundary(Vector2(4.5,0.0),1.0)
+	check(bool(no_native.ok) and column.shared_boundary_budget=={"version":1,"direction":-1,"rows":[]},"reference flux does not accrue native opportunity")
+	var opportunity:Array=[]
+	for row in column.rows:
+		opportunity.append({"id":row.id,"minDepth":row.minDepth,"maxDepth":row.maxDepth,"amount":0.01})
+	var budget:Dictionary={"version":1,"direction":0,"rows":opportunity}
+	check(column.restore_shared_boundary(budget) and column.shared_boundary_budget==budget,"exact integrated opportunity restore")
+	var invalid:Dictionary=budget.duplicate(true)
+	invalid.rows[0].maxDepth+=1
+	check(not column.restore_shared_boundary(invalid) and column.shared_boundary_budget==budget,"invalid integrated geometry rejects without mutation")
+	column.reset_shared_boundary()
+	check(column.shared_boundary_budget.rows.is_empty(),"reset discards unused opportunity")
 	var bed = Bed.new()
 	var seed_bed: Dictionary = bed.state()
 	seed_bed.cells["17"]={"reef":0.0,"sediment":4.0,"grass":0.0,"algae":0.0}
