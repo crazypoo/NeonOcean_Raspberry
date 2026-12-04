@@ -13,6 +13,19 @@ class SharedContractTests(unittest.TestCase):
         for bad in (dict(remote,version=True),dict(remote,maxVisitors=33),dict(remote,capabilities=["write"]),dict(remote,maxFrameBytes=0)):
             with self.assertRaises(ValueError): w.negotiate(w.offer(),bad)
 
+    def test_roster_capability_and_canonical_membership(self):
+        a,b,cid="a"*64,"b"*64,"c"*64
+        self.assertEqual(w.roster_digest([a,b]),w.roster_digest([b,a]))
+        self.assertNotEqual(w.roster_digest([a,b]),w.roster_digest([a,b,cid]))
+        for bad in ([a],[a,a],[a,"bad"]):
+            with self.assertRaises(ValueError): w.roster_digest(bad)
+        extended=w.offer(True,True,roster=True)
+        legacy=w.offer(True,True)
+        self.assertIn(w.ROSTER_CAP,w.negotiate(extended,extended)["capabilities"])
+        self.assertEqual(w.negotiate(extended,legacy),legacy)
+        self.assertNotIn(w.ROSTER_CAP,w.negotiate(extended,{**extended,"maxFrameBytes":256})["capabilities"])
+        self.assertIn(w.ROSTER_CAP.encode(),w.transcript(a,b,"1"*64,"2"*64,a,w.negotiate(extended,extended)))
+
     def test_real_signature_and_single_use_challenge(self):
         with tempfile.TemporaryDirectory() as tmp:
             base=Path(tmp)
