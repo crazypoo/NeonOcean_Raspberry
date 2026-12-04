@@ -65,8 +65,11 @@ def source_snapshot_reply(endpoint,sock,request):
     from .shared_contract import hex64
     from .shared_transfer_plan import hash_snapshot
     nonce=request.get("nonce")
+    expected={"kind":"escrow_source_snapshot_v2","source":endpoint.owner,"target":endpoint.remote,"nonce":nonce}
+    forwards=request=={**expected,"forward":True}
     if (not getattr(endpoint,"publish_source_snapshot",False) or not hex64(nonce)
-            or request!={"kind":"escrow_source_snapshot_v2","source":endpoint.owner,"target":endpoint.remote,"nonce":nonce}):
+            or (request!=expected and not forwards)
+            or (forwards and not getattr(endpoint,"publish_forward_candidates",False))):
         raise ValueError("v2 source snapshot request binding")
     endpoint.require_policy()
     activation=v2.target_activation(endpoint.master,endpoint.scope)
@@ -77,9 +80,11 @@ def source_snapshot_reply(endpoint,sock,request):
         store.db.execute("BEGIN")
         enrollment=v2.owner_scope(store,endpoint.scope,endpoint.key)
         snapshot=store.load()
-        proof=cap.signed("source_snapshot",{"version":2,"source":endpoint.owner,"target":endpoint.remote,
+        body={"version":2,"source":endpoint.owner,"target":endpoint.remote,
             "nonce":nonce,"activation":activation,"sourceScope":enrollment["scope"],"head":snapshot["snapshotId"],
-            "savedAt":snapshot["savedAt"],"digest":hash_snapshot(snapshot["data"])},endpoint.key)
+            "savedAt":snapshot["savedAt"],"digest":hash_snapshot(snapshot["data"])}
+        if forwards: body["forwardCandidates"]=v2.forward_candidates(store,enrollment,endpoint.remote)
+        proof=cap.signed("source_snapshot",body,endpoint.key)
     finally: store.close()
     endpoint.require_policy()
     if v2.target_activation(endpoint.master,endpoint.scope)!=activation:
@@ -115,7 +120,7 @@ class SnapshotEndpoint:
         if historical is not None: return tls.send(sock,historical,recovery.LIMIT)
         source_snapshot_reply(self,sock,request)
 
-def fetch_source_snapshot(identity_root,trust,network,address,port):
+def fetch_source_snapshot(identity_root,trust,network,address,port,*,allow_forwards=False):
     import secrets
     import time
     from .shared_transfer_plan import hash_snapshot
@@ -134,13 +139,17 @@ def fetch_source_snapshot(identity_root,trust,network,address,port):
             identified,remote_pub=trust.identify(sock.getpeercert(binary_form=True))
             if identified!=remote or remote_pub!=pins[remote] or sock.selected_alpn_protocol()!=ALPN:
                 raise ValueError("v2 snapshot TLS binding")
-            tls.send(sock,{"kind":"escrow_source_snapshot_v2","source":remote,"target":owner,"nonce":nonce},2048)
+            request={"kind":"escrow_source_snapshot_v2","source":remote,"target":owner,"nonce":nonce}
+            if allow_forwards: request["forward"]=True
+            tls.send(sock,request,2048)
             reply=tls.receive(sock,OFFER_BUNDLE_LIMIT)
     if set(reply)!={"snapshot","proof"}: raise ValueError("v2 source snapshot envelope")
     snapshot=reply["snapshot"]
     body=cap.verify("source_snapshot",reply["proof"],remote,pins)
     from .shared_contract import hex64
-    if (set(body)!={"version","source","target","nonce","activation","sourceScope","head","savedAt","digest"}
+    fields={"version","source","target","nonce","activation","sourceScope","head","savedAt","digest"}
+    if allow_forwards: fields.add("forwardCandidates")
+    if (set(body)!=fields
             or type(body["version"]) is not int or body["version"]!=2 or body["source"]!=remote or body["target"]!=owner
             or body["nonce"]!=nonce or not hex64(body["sourceScope"])
             or body["head"]!=snapshot.get("snapshotId") or body["savedAt"]!=snapshot.get("savedAt")
@@ -149,6 +158,16 @@ def fetch_source_snapshot(identity_root,trust,network,address,port):
         raise ValueError("v2 source snapshot proof binding or expiry")
     cap.validate_activation(body["activation"])
     validate(snapshot["data"])
+    if allow_forwards:
+        refs=body["forwardCandidates"]
+        live={c["uuid"] for c in snapshot["data"]["world"]["creatures"]}
+        if not isinstance(refs,dict) or len(refs)>32 or not set(refs)<=live:
+            raise ValueError("v2 forward candidate budget")
+        for uid,ref in refs.items():
+            cap.generation({"id":"","source":remote,"target":owner,"forwardOf":ref})
+            if ref["sourceScope"]!=body["sourceScope"]:
+                raise ValueError("v2 forward snapshot source scope")
+        snapshot={**snapshot,"forwardCandidates":refs}
     return snapshot
 
 class Endpoint:
