@@ -135,6 +135,34 @@ class CombinedDeliveryTests(unittest.TestCase):
         with self.assertRaises(ValueError): shared_status.authenticated_addresses(self.runtime,scope,2,net,now=1003)
 
 
+    def test_matching_roster_is_required_only_for_roster_bound_addresses(self):
+        import ipaddress
+        from services import shared_status, shared_contract as wire
+        peer="a"*64;owner="b"*64
+        scope={"worldId":"legacy","worldEpoch":3}
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        digest=wire.roster_digest([peer,owner])
+        other=wire.roster_digest([peer,owner,"c"*64])
+        base={"members":1,"ecologyWrites":False,"controlRevision":2,
+              "authenticatedEndpoints":{peer:{"address":"192.168.1.20","remainingMs":4000}}}
+        def addresses(roster=None,now=1001):
+            return shared_status.authenticated_addresses(self.runtime,scope,2,net,now=now,roster=roster)
+        shared_status.publish(self.runtime,scope,base,now=1000)
+        self.assertEqual(addresses(),{peer:"192.168.1.20"})
+        self.assertEqual(addresses(digest),{})
+        mismatch={**base,"authenticatedRosters":{peer:other}}
+        shared_status.publish(self.runtime,scope,mismatch,now=1000)
+        self.assertEqual(addresses(digest),{})
+        self.assertEqual(addresses(),{peer:"192.168.1.20"})
+        matching={**base,"authenticatedRosters":{peer:digest}}
+        shared_status.publish(self.runtime,scope,matching,now=1000)
+        self.assertEqual(addresses(digest),{peer:"192.168.1.20"})
+        self.assertEqual(addresses(digest,1004),{})
+        self.assertNotIn("authenticatedRosters",shared_status.summary(matching))
+        invalid={**base,"authenticatedRosters":{"f"*64:digest}}
+        shared_status.publish(self.runtime,scope,invalid,now=1000)
+        with self.assertRaises(ValueError): addresses(digest)
+
     def test_ecology_cycle_requires_live_repeating_seam_and_no_exclusive_purpose(self):
         from deployment import shared_v2_delivery as delivery
         self.resident_cfg={**self.base,"selectedBundlePath":str(self.root/"bundle"),
