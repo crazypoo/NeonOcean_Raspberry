@@ -108,6 +108,28 @@ func _initialize() -> void:
 		quit(1)
 		return
 	check(sim.micro_runtime.enabled and sim.ecology.habitat.active() and sim.creatures.size()==80,"regional MICRO activation and opening cohort")
+	if expect_native and boundary=="open":
+		# Detached from the timed run. Actual native water steps, not an
+		# approximation from elapsed wall time or a synthetic signed offer.
+		var probe=Sim.new()
+		check(probe.setup(731,false) and Snapshot.restore(probe,decoded),"native boundary fixture")
+		var column=probe.ecology.habitat.column
+		check(column.native_kernel!=null,"native boundary owner")
+		if column.native_kernel!=null and not column.rows.is_empty():
+			var before:float=column.total()
+			var first:Dictionary=column.advect_shared_boundary(Vector2(4.5,0),0.25)
+			check(bool(first.get("ok",false)) and first.get("backend")=="native" and column.shared_boundary_budget.get("direction")==0,"native boundary first interval")
+			var amount:float=0.0
+			for row in column.shared_boundary_budget.get("rows",[]): amount+=float(row.amount)
+			column.advect_shared_boundary(Vector2(4.5,0),0.25)
+			var cumulative:float=0.0
+			for row in column.shared_boundary_budget.get("rows",[]): cumulative+=float(row.amount)
+			check(amount>0.0 and cumulative>amount and absf(column.total()-before)<0.000001,"native elapsed intervals accrue without mass debit")
+			column.advect_shared_boundary(Vector2(-4.5,0),0.25)
+			check(column.shared_boundary_budget.get("direction")==1,"native boundary reversal replaces direction")
+			column.advect_shared_boundary(Vector2.ZERO,0.25)
+			check(column.shared_boundary_budget.get("rows",[]).is_empty(),"native zero current clears opportunity")
+
 	var samples:Array[int]=[]
 	var start_population:int=sim.creatures.size()
 	var opening_orca_models:Dictionary={}
