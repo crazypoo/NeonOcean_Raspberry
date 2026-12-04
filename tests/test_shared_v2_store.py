@@ -2379,8 +2379,9 @@ class SharedV2StoreTests(unittest.TestCase):
                 if expected:
                     self.assertEqual(row["kind"],"import")
                     sid=store.load()["snapshotId"]
-                    self.assertFalse(shared_activity.encounter_after_arrival(store.db,UID,sid))
-                    self.assertTrue(shared_activity.encounter_after_arrival(store.db,UID,sid+1))
+                    self.assertFalse(shared_activity.encounter_after_arrival(store.db,UID,sid,row))
+                    self.assertTrue(shared_activity.encounter_after_arrival(store.db,UID,sid+1,row))
+                    arrival=row
             finally: store.close()
         db=sqlite3.connect(":memory:")
         self.addCleanup(db.close)
@@ -2388,9 +2389,16 @@ class SharedV2StoreTests(unittest.TestCase):
         db.executemany("INSERT INTO observe_migration_history VALUES(?,?,?,?)",[
             (2,UID,"arrival","shared_v2"),(4,UID,"departure","shared_v2"),
             (6,UID,"arrival","manual"),(8,UID,"arrival","shared_v2")])
+        self.assertFalse(shared_activity.encounter_after_arrival(db,UID,3,arrival))
+        db.execute("CREATE TABLE shared_v2_movement_binding(request TEXT PRIMARY KEY,snapshot_id INTEGER,subject TEXT,kind TEXT,event_digest TEXT)")
+        db.execute("INSERT INTO shared_v2_movement_binding VALUES(?,?,?,?,?)",
+                   (self.id,2,UID,"import",v2.sha(v2.tx.canonical(arrival))))
         for sid,expected in ((1,False),(2,False),(3,True),(4,False),(5,False),
-                             (6,False),(7,False),(8,False),(9,True)):
-            self.assertEqual(shared_activity.encounter_after_arrival(db,UID,sid),expected)
+                             (6,False),(7,False),(8,False),(9,False)):
+            self.assertEqual(shared_activity.encounter_after_arrival(db,UID,sid,arrival),expected)
+        db.execute("UPDATE shared_v2_movement_binding SET event_digest=?",("0"*64,))
+        with self.assertRaisesRegex(ValueError,"movement binding"):
+            shared_activity.encounter_after_arrival(db,UID,3,arrival)
 
 
     def test_resident_clock_rebase_preserves_remaining_native_cooldowns(self):
