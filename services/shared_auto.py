@@ -65,7 +65,7 @@ class Auto:
         trust=tls.Trust(policy["certificates"])
         self.context,self.identity=tls.context(self.root,trust,False)
         self.server=peer.Server(self.root,trust,address,net,committed["descriptor"],policy["port"],ordered=True,projection_enabled=True,
-                                policy_guard=lambda:self.policy_matches(policy))
+                                policy_guard=lambda:self.policy_matches(policy),roster_enabled=True)
         self.server.update_projection(committed["snapshotId"],committed["projectionRows"])
         server=self.server
         self.listener=threading.Thread(target=server.serve,kwargs={"advertise":True},daemon=True)
@@ -92,9 +92,10 @@ class Auto:
             with server.lock:
                 server.sessions.expire()
                 if remote_id in server.sessions.rows: return
-            proof=tls.handshake(secured,identity,server.trust,server.gate,initiator=True,enabled=True,local_offer=w.offer(server.projection_enabled,delta=True))
+            proof=tls.handshake(secured,identity,server.trust,server.gate,initiator=True,enabled=True,local_offer=w.offer(server.projection_enabled,delta=True,roster=server.roster is not None))
             limit=proof["agreed"]["maxFrameBytes"]
             other=peer.exchange(secured,server.descriptor,limit,True)
+            roster=peer.exchange_roster(secured,server.roster,limit,True) if w.ROSTER_CAP in proof["agreed"]["capabilities"] else None
             ready=tls.receive(secured,limit)
             if set(ready)!={"kind","session","lease","ecologyWrites"} or ready["kind"]!="ready" or not w.hex64(ready["session"]) or ready["lease"]!=proof["agreed"]["leaseSeconds"] or ready["ecologyWrites"] is not False:
                 raise ValueError("shared ready")
@@ -102,6 +103,7 @@ class Auto:
                 if server.stop.is_set(): return
                 server.require_policy()
                 local_token=server.sessions.admit(proof,server.descriptor,other)
+                if roster is not None: server.sessions.rows[remote_id]["topologyRoster"]=roster
                 server.sessions.rows[remote_id]["authenticatedAddress"]=peer.private_endpoint(secured.getpeername()[0],server.network)
             seq=0;last_sent=None
             while not server.stop.is_set():
@@ -213,14 +215,16 @@ class Auto:
             base["state"]="observation_only" if base["members"] else "independent"
             # Private IPC only: never published via discovery or phone summary.
             now=time.monotonic()
-            endpoints={}
+            endpoints={};rosters={}
             for identity,row in self.server.sessions.rows.items():
                 address=row.get("authenticatedAddress")
                 remaining=min(5000,int((row["deadline"]-now)*1000))
                 if (address and remaining>0 and not row["compatibility"]["differences"]
                         and not row["compatibility"]["petProtection"]):
                     endpoints[identity]={"address":address,"remainingMs":remaining}
+                    if w.hex64(row.get("topologyRoster")): rosters[identity]=row["topologyRoster"]
             if endpoints: base["authenticatedEndpoints"]=endpoints
+            if rosters: base["authenticatedRosters"]=rosters
             if self.server.local_frame is not None and time.monotonic()<self.server.local_deadline:
                 base.update(projection.export(self.server.sessions,self.server.local_frame,self.server.descriptor,time.monotonic()))
             return base
