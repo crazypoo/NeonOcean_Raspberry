@@ -35,8 +35,8 @@ class SharedLiveNetworkTests(unittest.TestCase):
         self.bt=tls.Trust([ac.read_text()])
         self.ct=tls.Trust([bc.read_text()])
 
-    def listener(self,root,trust,desc,address="127.0.0.1"):
-        server=peer.Server(root,trust,address,self.net,desc,ordered=True,projection_enabled=True)
+    def listener(self,root,trust,desc,address="127.0.0.1",roster=False):
+        server=peer.Server(root,trust,address,self.net,desc,ordered=True,projection_enabled=True,roster_enabled=roster)
         server.update_projection(1,[])
         thread=threading.Thread(target=server.serve,daemon=True)
         thread.start()
@@ -46,8 +46,8 @@ class SharedLiveNetworkTests(unittest.TestCase):
         self.addCleanup(cleanup)
         return server,thread
 
-    def manager(self,root,trust,desc,address="127.0.0.1"):
-        server,thread=self.listener(root,trust,desc,address)
+    def manager(self,root,trust,desc,address="127.0.0.1",roster=False):
+        server,thread=self.listener(root,trust,desc,address,roster=roster)
         owner=auto.Auto(root,root,root,root)
         owner.server,owner.listener=server,thread
         owner.context,owner.identity=tls.context(root,trust,False)
@@ -112,6 +112,21 @@ class SharedLiveNetworkTests(unittest.TestCase):
         with low.server.lock:
             self.assertNotEqual(low.server.sessions.rows[high.identity[1]]["session"],token)
         self.assertFalse(low.status()["ecologyWrites"])
+
+    def test_authenticated_roster_disagreement_preserves_observation(self):
+        _,cid,_,cc,_=tls.certificate(self.c)
+        a_trust=tls.Trust([self.at.certificates[self.bid][1],cc.read_text()])
+        a=self.manager(self.a,a_trust,descriptor(),roster=True)
+        b=self.manager(self.b,self.bt,descriptor(),roster=True)
+        low,high=sorted((a,b),key=lambda x:x.identity[1])
+        low.connect_candidate(low.server,"127.0.0.1",[{"address":"127.0.0.1","port":high.server.port}],time.monotonic())
+        self.wait_for(lambda:a.status().get("authenticatedRosters",{}).get(self.bid) is not None
+                     and b.status().get("authenticatedRosters",{}).get(self.aid) is not None)
+        self.assertEqual(a.status()["authenticatedRosters"][self.bid],wire.roster_digest([self.aid,self.bid]))
+        self.assertEqual(b.status()["authenticatedRosters"][self.aid],wire.roster_digest([self.aid,self.bid,cid]))
+        self.assertNotEqual(a.server.roster,b.server.roster)
+        self.assertEqual((a.status()["members"],b.status()["members"]),(1,1))
+        self.assertFalse(a.status()["ecologyWrites"])
 
     def test_different_ocean_rejected_after_authentication(self):
         a,b=self.manager(self.a,self.at,descriptor()),self.manager(self.b,self.bt,descriptor(ocean="pacific",biome="pacific_kelp"))
