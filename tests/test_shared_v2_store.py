@@ -2174,3 +2174,45 @@ class SharedV2StoreTests(unittest.TestCase):
         with patch.object(owner,"route",side_effect=[selected,ValueError("policy changed")]),patch.object(owner.tls,"Trust"),patch.object(lifecycle,"fetch",return_value=proof):
             self.assertEqual(owner.command(self.src,cmd,scope,"owner",{}),
                 {"version":1,**scope,"id":self.id,"ecologyWrites":False,"available":False})
+
+
+    def test_owner_history_cursor_and_combined_delivery_route(self):
+        from services import shared_owner_lifecycle as owner, shared_leave_status as leave
+        from services import shared_settlement as settlement, shared_tls as tls
+        from services.shared_independent_release import atomic_private
+        from services.shared_transaction import canonical
+        capsule=self.export(self.offer());receipt=self.arrival(capsule)
+        scope=Worlds(self.src).context()
+        settlement.put_once(v2.directory(self.src),"v2-delivery-"+self.id+".json",receipt)
+        page=leave.summarize(self.src,scope,self.pins,paged=True)
+        self.assertEqual(len(page["departures"]),1)
+        self.assertIsNone(page["next"])
+        row=page["departures"][0]
+        cursor={k:row[k] for k in ("sourceHead","id")}
+        self.assertEqual(leave.summarize(self.src,scope,self.pins,paged=True,before=cursor)["departures"],[])
+        self.assertEqual(leave.summarize(self.src,scope,{},paged=True)["departures"],[])
+        pem=tls.certificate(self.root/"b")[3].read_text()
+        fp=self.root/"frame.json";dp=self.root/"combined.json"
+        rp=self.root/"resident.json";xp=self.root/"resource.json"
+        atomic_private(fp,canonical({"version":2,"confirmation":self.confirm,"identityRoot":str(self.root/"a"),
+                                    "worldRoot":str(self.src.resolve()),"peerCertificate":pem}))
+        cfg={"version":2,"network":"192.168.1.0/24","address":"192.168.1.10","peerAddress":"192.168.1.11","port":5001,"peerPort":5001}
+        atomic_private(rp,canonical({**cfg,"offer":capsule["body"]["offer"]}))
+        atomic_private(xp,canonical({**cfg,"port":5002,"peerPort":5002,"resourceOffer":{}}))
+        atomic_private(dp,canonical({"version":2,"residentConfig":str(rp),"resourceConfig":str(xp)}))
+        env={"NEONOCEAN_SHARED_OBSERVATION":"1","NEONOCEAN_WORLD_MASTER":str(self.src),"NEONOCEAN_SHARED_POLICY":"test",
+             "NEONOCEAN_SHARED_V2_FRAME_CONFIG":str(fp),"NEONOCEAN_SHARED_V2_DELIVERY_CONFIG":str(dp)}
+        with patch.object(owner.frame,"allowed_certificates",return_value={pem}):
+            selected=owner.route(self.src,scope,self.id,env)
+            self.assertEqual(selected[3:5],("192.168.1.11",5001))
+        with patch.object(owner.frame,"allowed_certificates",return_value=set()):
+            with self.assertRaises(ValueError): owner.route(self.src,scope,self.id,env)
+        cmd={"op":owner.HISTORY_OP,**scope}
+        with self.assertRaises(ValueError): owner.history(self.src,cmd,scope,None,env)
+        with self.assertRaises(ValueError): owner.history(self.src,{**cmd,"before":{"id":self.id,"sourceHead":True}},scope,"owner",env)
+        with patch.object(leave,"query",return_value=page):
+            result=owner.history(self.src,cmd,scope,"owner",env)
+            self.assertTrue(result["available"])
+            self.assertEqual(result["departures"],[row])
+        with patch.object(leave,"query",return_value={"available":False}):
+            self.assertFalse(owner.history(self.src,cmd,scope,"owner",env)["available"])
