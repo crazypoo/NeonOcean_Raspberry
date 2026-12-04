@@ -328,6 +328,14 @@ def forward_reference(previous):
             "receiptDigest":cap.hash_value(previous["receipt"])}
 
 
+def require_forward_arrival_receipt(previous,auth):
+    old=previous["capsule"]["body"]["offer"]["body"]
+    expected={"version":2,"id":old["id"],"capsuleDigest":cap.hash_value(previous["capsule"]),"targetScope":auth["scope"]}
+    if (old["target"]!=auth["owner"] or old["targetScope"]!=auth["scope"]
+            or cap.verify("imported",previous["receipt"],auth["owner"],{auth["owner"]:bytes.fromhex(auth["public"])})!=expected):
+        raise ValueError("v2 forward arrival receipt")
+
+
 def verify_forward_pair(previous,offer,local_scope):
     old=previous["capsule"]["body"]["offer"]["body"]
     if (previous["subject"]!=offer["subject"] or offer["source"]!=old["target"]
@@ -350,6 +358,8 @@ def authorize_generation(db,kind,offer,local_scope,*,source_scope=None):
             raise ValueError("v2 forward source arrival unavailable")
         previous=max(rows,key=lambda row:cap.generation(row["capsule"]["body"]["offer"]["body"]))
         verify_forward_pair(previous,offer,local_scope)
+        from .shared_resource_journal import enrollment
+        require_forward_arrival_receipt(previous,enrollment(db))
         return generation
     if "returnOf" not in offer:
         if rows: raise ValueError("v2 subject or transaction already used")
@@ -371,17 +381,20 @@ def forward_candidates(store,auth,remote,*,limit=32):
     result={}
     for c in sorted(current["data"]["world"]["creatures"],key=lambda row:row["uuid"]):
         uid=c["uuid"]
+        lineage=current["data"]["life"]["lineage"].get(uid,{})
+        from .world_migration import THERMAL
+        if (c["spec"]["id"] not in THERMAL or c.get("stage")!="adult" or c.get("protected")
+                or c.get("favorite") or c.get("companion_name") or c.get("brooding") or c.get("partner_uuid")
+                or c.get("parents") or lineage.get("parents") or lineage.get("children")
+                or c.get("health",0)<75 or c.get("energy",0)<50 or c.get("satiety",0)<60):
+            continue
         rows=[json.loads(raw) for raw in resident_subject_payloads(store.db,uid)]
         if not rows or any(e["kind"] in ("refund","refusal") for e in rows): continue
         event=max(rows,key=lambda e:cap.generation(e["capsule"]["body"]["offer"]["body"]))
         if event["kind"]!="import": continue
         old=event["capsule"]["body"]["offer"]["body"]
         if old["target"]!=auth["owner"] or old["targetScope"]!=auth["scope"] or old["source"]==remote or cap.generation(old)>=cap.MAX_GENERATION: continue
-        # The local receipt must bind this exact durable capsule.
-        receipt=event["receipt"]
-        expected={"version":2,"id":old["id"],"capsuleDigest":cap.hash_value(event["capsule"]),"targetScope":auth["scope"]}
-        if cap.verify("imported",receipt,auth["owner"],{auth["owner"]:bytes.fromhex(auth["public"])})!=expected:
-            raise ValueError("v2 forward arrival receipt")
+        require_forward_arrival_receipt(event,auth)
         result[uid]=forward_reference(event)
         if len(result)>=limit: break
     return result
