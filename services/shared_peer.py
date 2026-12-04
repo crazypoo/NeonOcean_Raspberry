@@ -4,6 +4,7 @@ import argparse
 import ipaddress
 import json
 import socket
+import sqlite3
 import ssl
 import subprocess
 import secrets
@@ -56,14 +57,18 @@ def exchange_roster(sock,local,limit,initiator):
 
 
 class Server:
-    def __init__(self,root,trust,address,network,descriptor,port=0,ordered=False,projection_enabled=False,policy_guard=None,roster_enabled=False):
+    def __init__(self,root,trust,address,network,descriptor,port=0,ordered=False,projection_enabled=False,policy_guard=None,roster_enabled=False,receipt_scope=None):
         self.policy_guard=policy_guard
+        self.receipt_scope=receipt_scope
         self.network=network;self.descriptor=session.descriptor(descriptor);self.ordered=ordered;self.projection_enabled=projection_enabled
         self.activation=secrets.token_hex(32);self.local_frame=None;self.local_deadline=0
         self.context,self.identity=tls.context(root,trust,True);self.trust=trust
+        if receipt_scope is not None:
+            from .shared_escrow_recovery import RECEIPT_ALPN
+            self.context.set_alpn_protocols([RECEIPT_ALPN])
         self.roster=w.roster_digest({self.identity[1],*trust.pins}) if roster_enabled else None
         self.gate=LockedAdmission();self.sessions=session.Sessions();self.lock=threading.Lock()
-        self.stop=threading.Event();self.slots=threading.BoundedSemaphore(w.MAX_PEERS)
+        self.stop=threading.Event();self.slots=threading.BoundedSemaphore(w.MAX_PEERS+(1 if receipt_scope is not None else 0))
         self.sockets=set();self.workers=set()
         self.listener=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
         self.listener.bind((private_endpoint(address,network),port));self.listener.listen(w.MAX_PEERS)
@@ -99,7 +104,16 @@ class Server:
             # TLS has already verified certificate possession and the CA pin.
             # Drop reverse-direction and already-connected peers before
             # spending single-use application challenge/rate-limit capacity.
-            identified,_=self.trust.identify(secured.getpeercert(binary_form=True))
+            identified,remote_pub=self.trust.identify(secured.getpeercert(binary_form=True))
+            if self.receipt_scope is not None:
+                from . import shared_escrow_recovery as recovery
+                if secured.selected_alpn_protocol()==recovery.RECEIPT_ALPN:
+                    key,owner,pub=self.identity
+                    if identified==owner: raise ValueError("shared receipt self peer")
+                    master,scope=self.receipt_scope
+                    recovery.receipt_reply(master,scope,key,owner,identified,{owner:pub,identified:remote_pub},secured,
+                        lambda:not self.stop.is_set() and (self.policy_guard is None or self.policy_guard()))
+                    return
             if identified==self.identity[1] or (self.ordered and identified>=self.identity[1]):
                 raise ValueError("shared connection direction")
             with self.lock:
@@ -146,7 +160,7 @@ class Server:
                 tls.send(secured,ack,limit)
                 if projection_enabled and msg["kind"]=="heartbeat": last_sent=full
                 if msg["kind"]=="leave": break
-        except (OSError,ValueError,EOFError,TypeError,KeyError,RecursionError): pass
+        except (OSError,ValueError,EOFError,TypeError,KeyError,RecursionError,sqlite3.Error): pass
         finally:
             with self.lock:
                 if peer and token: self.sessions.remove(peer,token)
