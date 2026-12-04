@@ -92,6 +92,11 @@ func _initialize() -> void:
 	check(not camera.is_empty(),"matching active tile geometry")
 	if not camera.is_empty():
 		check(Adapter.tile_point(camera,Vector2(640,360)).is_equal_approx(Vector2(220,230)),"real resident center maps to tile center")
+		var scene_matrix:Transform2D=Adapter.tile_scene_matrix(camera)
+		check((scene_matrix*Vector2(1280,720)).is_equal_approx(camera.canvas.end),"full scene maps to calibrated active edge")
+		check((scene_matrix*Vector2(640,360)).is_equal_approx(Adapter.tile_point(camera,Vector2(640,360))),"scene and creature centers coincide")
+		check(not is_equal_approx(scene_matrix.x.length(),scene_matrix.y.length()),"mixed aspect scene mapping separate from uniform sprite scale")
+		check(tiled.current_layout(20000).revision==tile_packet.status.displayTile.revision,"exact calibration revision retained for frame evidence")
 		check(is_equal_approx(float(camera.scale),1000.0/1280.0),"common global world scale")
 		check(Adapter.tile_water_color(camera.physical.position.y/float(camera.extent.y))==Adapter.tile_water_color(0.02/0.5),"continuous global depth field")
 	check(tiled.tile(20000,Rect2(0,0,1280,720)).is_empty(),"aspect mismatch rejects tile")
