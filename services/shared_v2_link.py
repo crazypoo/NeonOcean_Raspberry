@@ -115,7 +115,9 @@ class SnapshotEndpoint:
         if owner!=self.remote or pub!=self.pins[self.remote] or sock.selected_alpn_protocol()!=ALPN:
             raise ValueError("v2 snapshot TLS binding")
         request=tls.receive(sock,8192)
-        from . import shared_escrow_recovery as recovery
+        from . import shared_escrow_recovery as recovery, shared_lifecycle_link as lifecycle
+        if isinstance(request,dict) and request.get("kind")==lifecycle.REQUEST:
+            return lifecycle.reply(self,sock,request)
         if isinstance(request,dict) and request.get("kind")==recovery.REQUEST:
             return recovery.reply(self,sock,request,"resident")
         historical=recovery.historical(self,request,"resident")
@@ -267,7 +269,9 @@ class Endpoint:
         self.require_policy()
         self.authenticate(sock)
         request=tls.receive(sock,8192)
-        from . import shared_escrow_recovery as recovery
+        from . import shared_escrow_recovery as recovery, shared_lifecycle_link as lifecycle
+        if isinstance(request,dict) and request.get("kind")==lifecycle.REQUEST:
+            return lifecycle.reply(self,sock,request)
         if isinstance(request,dict) and request.get("kind")==recovery.REQUEST:
             return recovery.reply(self,sock,request,"resident")
         if isinstance(request,dict) and request.get("kind")=="escrow_source_snapshot_v2":
