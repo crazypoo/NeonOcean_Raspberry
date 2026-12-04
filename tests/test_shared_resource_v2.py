@@ -505,6 +505,28 @@ class SharedResourceV2Tests(unittest.TestCase):
         self.assertEqual(untrusted["pendingExports"],3)
         self.assertEqual(untrusted["unverifiedReceipts"],3)
 
+    def test_receiver_boundary_capacity_fits_unsigned_rows(self):
+        from services import shared_resource_auto as auto, shared_detritus_plan as organic
+        d=deepcopy(self.read(self.dst)["data"])
+        particles=[organic.particle({"kind":"feces","amount":1,"pos":{"$vec2":[1250,250+i]}},i,0) for i in range(4)]
+        d["ecology"]["detritus"]=[particles[0]["arrival"]]*(organic.MAX_PARTICLES-2)
+        self.assertEqual(auto.receiver_boundary_rows(d,"organic",particles),particles[:2])
+        d["ecology"]["detritus"] += [particles[0]["arrival"]]*2
+        self.assertEqual(auto.receiver_boundary_rows(d,"organic",particles),[])
+        rows=[{"id":"surface","minDepth":0,"maxDepth":100,"amount":.4},
+              {"id":"deep","minDepth":100,"maxDepth":200,"amount":.6}]
+        geometry=[("surface",0,100),("deep",100,200)]
+        d["ecology"]["nutrients"]=99.5
+        with patch.object(auto.flux,"cells",return_value=(geometry,[[49.75],[49.75]])):
+            fitted=auto.receiver_boundary_rows(d,"mineral",rows)
+            self.assertEqual(len(fitted),2)
+            self.assertLess(sum(r["amount"] for r in fitted),.5)
+            self.assertAlmostEqual(fitted[0]["amount"]/fitted[1]["amount"],2/3)
+            self.assertEqual(rows[0]["amount"],.4)
+            d["ecology"]["nutrients"]=100
+            self.assertEqual(auto.receiver_boundary_rows(d,"mineral",rows),[])
+            self.assertEqual(auto.receiver_boundary_rows(d,"mineral",list(reversed(rows))),[])
+
     def test_automatic_boundary_direction_and_receiver_opt_in(self):
         from services import shared_resource_auto as auto
         d=deepcopy(self.read(self.src)["data"])
