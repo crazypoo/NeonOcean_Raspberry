@@ -112,3 +112,24 @@ class CombinedDeliveryTests(unittest.TestCase):
         raw["enabled"]=False
         atomic_private(policy,tx.canonical(raw))
         self.assertFalse(frame.policy_allowed(self.frame,env))
+
+
+    def test_authenticated_address_leases_are_private_and_revision_bound(self):
+        import ipaddress
+        from services import shared_status
+        peer="a"*64;scope={"worldId":"legacy","worldEpoch":3}
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        base={"members":1,"state":"observation_only","ecologyWrites":False,"controlRevision":2,
+              "authenticatedEndpoints":{peer:{"address":"192.168.1.20","remainingMs":4000}}}
+        shared_status.publish(self.runtime,scope,base,now=1000)
+        self.assertEqual(shared_status.authenticated_addresses(self.runtime,scope,2,net,now=1001),{peer:"192.168.1.20"})
+        self.assertNotIn("authenticatedEndpoints",shared_status.summary(base))
+        self.assertEqual(shared_status.authenticated_addresses(self.runtime,scope,2,net,now=1004),{})
+        with self.assertRaises(ValueError): shared_status.authenticated_addresses(self.runtime,scope,3,net,now=1001)
+        with self.assertRaises(ValueError): shared_status.authenticated_addresses(self.runtime,{**scope,"worldEpoch":4},2,net,now=1001)
+        changed={**base,"authenticatedEndpoints":{peer:{"address":"192.168.1.21","remainingMs":4000}}}
+        shared_status.publish(self.runtime,scope,changed,now=1002)
+        self.assertEqual(shared_status.authenticated_addresses(self.runtime,scope,2,net,now=1003),{peer:"192.168.1.21"})
+        invalid={**base,"authenticatedEndpoints":{peer:{"address":"8.8.8.8","remainingMs":4000}}}
+        shared_status.publish(self.runtime,scope,invalid,now=1002)
+        with self.assertRaises(ValueError): shared_status.authenticated_addresses(self.runtime,scope,2,net,now=1003)
