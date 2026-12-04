@@ -777,8 +777,9 @@ def validate_save(db,data,event):
     require_life_continuity(db,current,data,log,event)
     from .shared_territory_contact import validate_change as validate_territory_lease
     validate_territory_lease(current,data,event)
-    from .shared_capture_intent import validate_change as validate_capture_intent
+    from .shared_capture_intent import validate_change as validate_capture_intent, validate_execution
     validate_capture_intent(current,data,event)
+    validate_execution(current,data,event)
     if event is None: return
     if any(event["id"]==r[0] for r in log):
         raise ValueError("v2 subject or transaction already used")

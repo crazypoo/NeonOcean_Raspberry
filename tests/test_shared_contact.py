@@ -335,3 +335,17 @@ class IndependentContactTests(unittest.TestCase):
         self.assertEqual(capture.admit(after,after["world"]["creatures"][0],d,b,1005),(after,"miss"))
         with self.assertRaises(ValueError): capture.validate_change(value,after,None)
         capture.validate_change(value,after,{"kind":"contact_result","attempt":{"body":{"offer":{"body":b}}}})
+
+    def test_native_capture_provenance_requires_consumed_intent(self):
+        from services import shared_capture_intent as capture
+        opening=deepcopy(self.load(self.dst)["data"])
+        row=opening["world"]["creatures"][0]
+        row["sharedCapture"]={"request":"d"*64,"actor":UID}
+        after=deepcopy(opening);after["world"]["creatures"][0].pop("sharedCapture")
+        e={"type":"creature.eco.shared_injury","uuid":OTHER,"sharedRequest":"d"*64,
+           "sharedActor":UID,"sharedTarget":OTHER,"sharedOutcome":"injured"}
+        after["life"]["events"].append(e)
+        capture.validate_execution(opening,after,None)
+        forged=deepcopy(after);forged["life"]["events"][-1]["sharedRequest"]="e"*64
+        with self.assertRaises(ValueError): capture.validate_execution(opening,forged,None)
+        with self.assertRaises(ValueError): capture.validate_execution(opening,after,{"kind":"contact_result"})

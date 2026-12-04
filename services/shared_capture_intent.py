@@ -47,3 +47,41 @@ def validate_change(current,after,event):
         b=event["attempt"]["body"]["offer"]["body"]
         if b.get("purpose")!="capture" or b["victim"]!=uid or b["id"]!=intent.get("request"):
             raise ValueError("native capture target binding")
+
+
+NATIVE_KINDS=("creature.eco.shared_injury","creature.life.death")
+
+def native_events(data):
+    return [e for e in data["life"]["events"] if isinstance(e,dict) and e.get("type") in NATIVE_KINDS and "sharedRequest" in e]
+
+def origin(intent,uid):
+    return {"request":intent["request"],"actor":intent["actor"],"target":uid}
+
+def validate_execution(current,after,event):
+    # Ordinary native saves may consume but cannot manufacture capture
+    # provenance. A single previously committed intent binds the event and
+    # any terminal lineage transition. Previously retained events remain
+    # observations, not new executions.
+    old=intents(current);new=intents(after)
+    prior=native_events(current);seen=set()
+    for e in native_events(after):
+        if e in prior: continue
+        uid=e.get("uuid");intent=old.get(uid)
+        if event is not None or intent is None or uid in new or uid in seen:
+            raise ValueError("native capture execution lacks consumed intent")
+        if (e.get("sharedRequest"),e.get("sharedActor"),e.get("sharedTarget"))!=(intent["request"],intent["actor"],uid):
+            raise ValueError("native capture execution identity")
+        outcome="killed" if e["type"]=="creature.life.death" else "injured"
+        if e.get("sharedOutcome")!=outcome: raise ValueError("native capture execution outcome")
+        if outcome=="killed":
+            row=after["life"]["lineage"].get(uid,{})
+            if row.get("death_at") is None or row.get("death_cause")!="predation" or row.get("sharedCaptureOrigin")!=origin(intent,uid):
+                raise ValueError("native capture death lineage")
+        seen.add(uid)
+    # No added/rewritten death attribution outside the real native event.
+    for uid,row in after["life"]["lineage"].items():
+        value=row.get("sharedCaptureOrigin")
+        previous=current["life"]["lineage"].get(uid,{}).get("sharedCaptureOrigin")
+        if value==previous: continue
+        if event is not None or uid not in seen or uid not in old or value!=origin(old[uid],uid):
+            raise ValueError("native capture lineage provenance changed")

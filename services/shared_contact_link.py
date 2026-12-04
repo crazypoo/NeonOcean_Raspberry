@@ -28,6 +28,7 @@ class Context:
         self.runtime=Path(runtime);self.frame_config=Path(frame_config);self.delivery=Path(delivery)
         self.epoch=epoch
         self.cold_cursors={};self.recovery_turns={}
+        self.execution_cursors={};self.execution_turns={}
         self.env={"NEONOCEAN_SHARED_POLICY":str(self.policy),"NEONOCEAN_SHARED_V2_DELIVERY_CONFIG":str(self.delivery),
                   "NEONOCEAN_SHARED_MEMBERSHIP_EPOCH":epoch}
     def root(self,key,remote,guard):
@@ -81,6 +82,22 @@ def reply(context,sock,local,remote,pins,guard):
         context.root(key,remote,guard)
         tls.send(sock,{"kind":"contact_offer_result","nonce":nonce,"offer":offered},LIMIT)
         return
+    if kind=="native_capture_execution":
+        if sock.selected_alpn_protocol()!=ALPN_CAPTURE or set(request)!={"kind","nonce","attempt","admission"}:
+            raise ValueError("native execution request")
+        attempt=request["attempt"];admission=request["admission"];_,b=contact.read_attempt(attempt,pins)
+        if (b["source"],b["target"])!=(remote,owner): raise ValueError("native execution peer")
+        from . import shared_capture_receipt as execution
+        store=WorldStore(root,readonly=True)
+        try:
+            store.db.execute("BEGIN")
+            auth=v2.owner_scope(store,context.scope,key)
+            if auth["scope"]!=b["targetScope"]: raise ValueError("native execution scope")
+            proof=execution.issue(store,key,attempt,admission,pins)
+        finally: store.close()
+        context.root(key,remote,guard)
+        tls.send(sock,{"kind":"native_capture_execution_result","nonce":nonce,"receipt":proof},LIMIT)
+        return
     if kind not in ("contact_deliver","contact_receipt") or set(request)!={"kind","nonce","attempt"}:
         raise ValueError("contact delivery request")
     attempt=request["attempt"];d,b=contact.read_attempt(attempt,pins)
@@ -129,14 +146,26 @@ def exchange(context,identity_root,trust,network,address,port,guard):
                 prior=next(contact.unresolved(store.db,remote),None)
                 current=store.load()
                 receipt_only=False
+                execution_request=None
+                context.execution_turns[remote]=(context.execution_turns.get(remote,0)+1)%4
+                if native_capture and prior is None and context.execution_turns[remote]==0:
+                    from . import shared_capture_receipt as execution
+                    execution_request,cursor=execution.pending_page(store,remote,pins,context.execution_cursors.get(remote,""))
+                    context.execution_cursors[remote]=cursor
+                if execution_request is not None:
+                    # Read-only socket request while this read transaction
+                    # exists; release it before writing observational files.
+                    pass
                 # Alternate cold receipt-only recovery with normal contact.
                 # Never redeliver a retired attempt as a new strike.
                 context.recovery_turns[remote]=1-context.recovery_turns.get(remote,0)
-                if prior is None and context.recovery_turns[remote]==0:
+                if execution_request is None and prior is None and context.recovery_turns[remote]==0:
                     prior,cursor=contact.cold_page(store.db,remote,context.cold_cursors.get(remote,""))
                     context.cold_cursors[remote]=cursor
                     receipt_only=prior is not None
-                if prior is not None:
+                if execution_request is not None:
+                    attempt=None
+                elif prior is not None:
                     d,b,_,_=contact.verify(prior,auth)
                     if b["version"]==5 and not native_capture or b["version"]==4 and not territorial or b["version"]==3 and not school or b["version"]==2 and not extended: return False
                     if not receipt_only and time.time()<min(b["expiresAt"],d["at"]+contact.CONTACT_TTL):
@@ -175,6 +204,17 @@ def exchange(context,identity_root,trust,network,address,port,guard):
                     _,actor,purpose,position,species=options[int(time.monotonic()//5)%len(options)]
             finally: store.close()
             nonce=secrets.token_hex(32)
+            if execution_request is not None:
+                from . import shared_capture_receipt as execution
+                tls.send(sock,{"kind":"native_capture_execution","nonce":nonce,"attempt":execution_request["attempt"],"admission":execution_request["result"]},LIMIT)
+                response=tls.receive(sock,LIMIT)
+                if set(response)!={"kind","nonce","receipt"} or response["kind"]!="native_capture_execution_result" or response["nonce"]!=nonce:
+                    raise ValueError("native execution response")
+                proof=response["receipt"]
+                if proof is None: return False
+                context.root(key,remote,guard)
+                execution.retain(root,execution_request,proof,pins)
+                return True
             if attempt is not None:
                 # Read-only receipt retrieval may finish a previously committed
                 # hit even after the actor moved; it cannot enqueue damage.

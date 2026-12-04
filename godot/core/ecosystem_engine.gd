@@ -418,13 +418,6 @@ func step(sim, dt: float = STEP) -> void:
 	pack_targets.clear()
 	combat.clear_goals()
 	var combat_started:=Time.get_ticks_usec()
-	if not resolve_shared_captures(sim,live):
-		return
-	# A native capture can remove a resident before ordinary hunt planning.
-	positions.clear()
-	for resident in sim.creatures:
-		positions.append(resident.pos)
-	grid.rebuild(positions)
 	if predation_enabled and combat.intensity>0:
 		plan_hunts(sim,live)
 		combat.plan(live,self,sim)
@@ -435,6 +428,8 @@ func step(sim, dt: float = STEP) -> void:
 			return
 	else:
 		guard_targets.clear()
+	if not resolve_shared_captures(sim,live):
+		return
 	combat_step_us+=Time.get_ticks_usec()-combat_started
 	if territory_enabled:
 		var territory_started:=Time.get_ticks_usec()

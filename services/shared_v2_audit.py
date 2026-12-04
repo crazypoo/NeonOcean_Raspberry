@@ -55,6 +55,16 @@ def inspect(master,peer_pins):
                 raw=archive.lookup(store.db,v2.TABLE,id)[0]
                 event=json.loads(raw)
                 row=contact.audit_record(event,authority,pins)
+                if row["purpose"]=="capture" and event["result"] is not None:
+                    from . import shared_capture_receipt as execution
+                    # A hit in this journal means admission, not injury.
+                    row["admission"]=row.pop("outcome")
+                    if row["admission"]=="hit":
+                        if kind=="contact_result":
+                            row["nativeExecution"]=execution.evidence(store,event["attempt"],event["result"],pins)
+                        elif kind=="contact_ack":
+                            proof=execution.load_receipt(store.root,event,pins)
+                            row["nativeExecution"]=None if proof is None else proof["body"]["evidence"]
                 contact_rows.append({**row,"digest":digest})
                 continue
             if kind in resource.KINDS:

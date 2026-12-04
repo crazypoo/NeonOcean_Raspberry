@@ -1018,6 +1018,8 @@ func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0,capt
 	row.companion_seconds=float(c.get("companion_seconds",0.0))
 	if c.has("health_history"):
 		row.health_history=c.health_history.duplicate(true)
+	if not shared_evidence.is_empty():
+		row["sharedCaptureOrigin"]={"request":shared_evidence.get("sharedRequest"),"actor":shared_evidence.get("sharedActor"),"target":c.uuid}
 	var details:Dictionary={"cause":cause}
 	details.merge(shared_evidence)
 	var event:=prepare_event("creature.life.death",c,"RIP",details)
