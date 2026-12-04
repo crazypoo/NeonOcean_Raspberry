@@ -25,8 +25,26 @@ def summarize(root,scope,peer_pins,*,paged=False,before=None):
             # Retired identities are aggregated, not leaked as an unbounded
             # list of every historic device or certificate.
             return peer_breakdown.setdefault(peer if peer in peer_breakdown else "retained-other",counts())
-        from . import shared_resource_journal as resource
+        from . import shared_resource_journal as resource, shared_contact as contact
+        contacts={"pending":0,"confirmedHits":0,"confirmedMisses":0,"unverified":0}
         for id,kind,_,_,*generation in log:
+            if kind=="contact_attempt":
+                import json
+                from . import shared_resource_archive as archive
+                value=json.loads(archive.lookup(store.db,v2.TABLE,id)[0])
+                d,b,_,_=contact.verify(value,auth)
+                ack=contact.existing(store.db,"contact_ack",b["id"])
+                if ack is None:
+                    contacts["pending"]+=1
+                else:
+                    try:
+                        row=contact.audit_record(ack,auth,pins)
+                    except (ValueError,KeyError,TypeError):
+                        contacts["pending"]+=1
+                        contacts["unverified"]+=1
+                    else:
+                        contacts["confirmedHits" if row["outcome"]=="hit" else "confirmedMisses"]+=1
+                continue
             if kind=="resource_debit":
                 import json
                 from . import shared_resource_archive as archive
@@ -105,6 +123,9 @@ def summarize(root,scope,peer_pins,*,paged=False,before=None):
         if len(peer_breakdown)>1 or "resourceBreakdown" in result or "retainedResidentEvents" in result:
             result["peerBreakdown"]=peer_breakdown
         if any(carcass.values()): result["carcassTransfers"]=carcass
+        # Contact costs are final local energy expenditure, not exported
+        # biomass. Do not conflate unresolved observations with escrow.
+        if any(contacts.values()): result["contactBreakdown"]=contacts
         if paged:
             result["departures"]=recent[:6]
             result["next"]={k:recent[5][k] for k in ("sourceHead","id")} if len(recent)>6 else None

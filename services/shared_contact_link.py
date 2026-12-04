@@ -69,7 +69,7 @@ def reply(context,sock,local,remote,pins,guard):
         context.root(key,remote,guard)
         tls.send(sock,{"kind":"contact_offer_result","nonce":nonce,"offer":offered},LIMIT)
         return
-    if kind!="contact_deliver" or set(request)!={"kind","nonce","attempt"}:
+    if kind not in ("contact_deliver","contact_receipt") or set(request)!={"kind","nonce","attempt"}:
         raise ValueError("contact delivery request")
     attempt=request["attempt"];d,b=contact.read_attempt(attempt,pins)
     if (b["source"],b["target"])!=(remote,owner): raise ValueError("contact delivery peer")
@@ -85,7 +85,7 @@ def reply(context,sock,local,remote,pins,guard):
             result=prior["result"]
         else: result=None
     finally: store.close()
-    if result is None:
+    if result is None and kind=="contact_deliver":
         now=time.time()
         # A late attempt may be resolved as a miss without a new topology
         # grant; a live hit always needs a fresh retained term at frame commit.
@@ -111,6 +111,7 @@ def exchange(context,identity_root,trust,network,address,port,guard):
                 auth=v2.owner_scope(store,context.scope,key)
                 prior=next(contact.unresolved(store.db,remote),None)
                 current=store.load()
+                receipt_only=False
                 if prior is not None:
                     d,b,_,_=contact.verify(prior,auth)
                     if time.time()<min(b["expiresAt"],d["at"]+contact.CONTACT_TTL):
@@ -120,8 +121,8 @@ def exchange(context,identity_root,trust,network,address,port,guard):
                             row=contact.resident(current["data"],b["actor"],contact.species_pair(b["purpose"])[0])
                             p=boundary.point(row["pos"])
                             if not contact.edge(p,contact.seam(owner,remote),True) or contact.distance(p,b["targetPosition"],contact.seam(owner,remote))>contact.REACH:
-                                return False
-                        except (ValueError,KeyError,TypeError): return False
+                                receipt_only=True
+                        except (ValueError,KeyError,TypeError): receipt_only=True
                     attempt=prior["attempt"]
                 else:
                     attempt=None
@@ -142,7 +143,11 @@ def exchange(context,identity_root,trust,network,address,port,guard):
             finally: store.close()
             nonce=secrets.token_hex(32)
             if attempt is not None:
-                tls.send(sock,{"kind":"contact_deliver","nonce":nonce,"attempt":attempt},LIMIT)
+                # Read-only receipt retrieval may finish a previously committed
+                # hit even after the actor moved; it cannot enqueue damage.
+                # Older peers reject this optional query; expiry restores the
+                # original delivery path and its durable hit/miss replay.
+                tls.send(sock,{"kind":"contact_receipt" if receipt_only else "contact_deliver","nonce":nonce,"attempt":attempt},LIMIT)
                 response=tls.receive(sock,LIMIT)
                 if set(response)!={"kind","nonce","result"} or response["kind"]!="contact_delivery_result" or response["nonce"]!=nonce:
                     raise ValueError("contact delivery response")

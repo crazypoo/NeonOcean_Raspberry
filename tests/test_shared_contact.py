@@ -152,3 +152,26 @@ class IndependentContactTests(unittest.TestCase):
             forged=deepcopy(event["attempt"]);forged["body"]["position"][1]+=1
             with self.assertRaises(ValueError): contact.read_attempt(forged,self.pins)
         finally: store.close()
+
+    def test_contact_audit_and_leave_summary_follow_ack_and_pins(self):
+        from services import shared_leave_status as leave
+        attempt=self.frame(self.src,self.ak,self.source,
+            {"kind":"contact_attempt","offer":self.offer()},1002)
+        scope={"worldId":self.source["worldId"]}
+        pending=leave.summarize(self.src,scope,self.pins)
+        self.assertEqual(pending["contactBreakdown"]["pending"],1)
+        self.assertEqual(pending["pendingExports"],0)
+        result=self.frame(self.dst,self.bk,self.target,
+            {"kind":"contact_result","attempt":attempt["attempt"]},1004)
+        ack=self.frame(self.src,self.ak,self.source,
+            {"kind":"contact_ack","attempt":attempt["attempt"],"result":result["result"]},1005)
+        row=contact.audit_record(ack,self.source,self.pins)
+        self.assertEqual((row["actor"],row["victim"],row["outcome"]),(UID,OTHER,"hit"))
+        with self.assertRaises(ValueError):
+            contact.audit_record(ack,self.source,{self.a:self.pins[self.a]})
+        confirmed=leave.summarize(self.src,scope,self.pins)
+        self.assertEqual(confirmed["contactBreakdown"],
+            {"pending":0,"confirmedHits":1,"confirmedMisses":0,"unverified":0})
+        revoked=leave.summarize(self.src,scope,{})
+        self.assertEqual(revoked["contactBreakdown"]["unverified"],1)
+        self.assertEqual(revoked["contactBreakdown"]["pending"],1)

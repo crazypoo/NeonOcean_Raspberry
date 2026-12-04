@@ -244,6 +244,18 @@ def verify(value,auth=None):
             raise ValueError("contact journal local owner")
     return d,b,r,pins
 
+def audit_record(value,auth,pins):
+    """Authenticate retained contact evidence against caller-approved pins."""
+    d,b,r,historical=verify(value,auth)
+    if any(pins.get(peer)!=pub for peer,pub in historical.items()):
+        raise ValueError("contact historical peer pin unavailable")
+    return {"id":value["id"],"request":b["id"],"kind":value["kind"],
+            "source":b["source"],"target":b["target"],"actor":b["actor"],
+            "victim":b["victim"],"purpose":b["purpose"],
+            "attemptAt":d["at"],"outcome":r["outcome"] if r is not None else None,
+            "resultAt":r["at"] if r is not None else None}
+
+
 def existing(db,kind,id):
     from . import shared_v2_store as v2
     return v2.existing(db,event_id(kind,id),kind)

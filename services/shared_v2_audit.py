@@ -47,9 +47,16 @@ def inspect(master,peer_pins):
         snapshot=store.load()
         live={r["uuid"] for r in snapshot["data"]["world"]["creatures"]}
         lineage=snapshot["data"]["life"]["lineage"]
-        from . import shared_resource_journal as resource
-        rows=[];health=[];resource_rows=[]
+        from . import shared_resource_journal as resource, shared_contact as contact
+        rows=[];health=[];resource_rows=[];contact_rows=[]
         for id,kind,uid,digest,*generation in log:
+            if kind in contact.KINDS:
+                from . import shared_resource_archive as archive
+                raw=archive.lookup(store.db,v2.TABLE,id)[0]
+                event=json.loads(raw)
+                row=contact.audit_record(event,authority,pins)
+                contact_rows.append({**row,"digest":digest})
+                continue
             if kind in resource.KINDS:
                 from . import shared_resource_archive as archive
                 raw=archive.lookup(store.db,v2.TABLE,id)[0]
@@ -101,6 +108,7 @@ def inspect(master,peer_pins):
                 "events":rows,"subjects":subjects,"healthEvidence":health,"cancelledOffers":sorted(anchor["cancellations"]),
                 "writes":False,"recoveryAllowed":False}
         if resource_rows: result["resourceEvents"]=resource_rows
+        if contact_rows: result["contactEvents"]=contact_rows
     finally: store.close()
     if worlds.context()!=scope or worlds.transitioning(): raise ValueError("v2 audit activation changed")
     return result
