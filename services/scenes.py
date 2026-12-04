@@ -175,6 +175,13 @@ class Scenes:
             except (OSError,ValueError):
                 # A dropped connection after mutation is ambiguous. Never resend automatically.
                 return {"ok":False,"error":"engine_uncertain"}
+        if op=="shared_lifecycle_v1":
+            if self.worlds is None or not isinstance(owner,str) or not owner:
+                raise ValueError("shared lifecycle owner required")
+            self.worlds.require_context(cmd,os.getenv("NEONOCEAN_WORLD_ID"))
+            context=self.worlds.context()
+            from .shared_owner_lifecycle import command
+            return command(self.worlds.root,cmd,context,owner,os.environ)
         if op=="shared_control_v1":
             # The authenticated owner scene lane is the only caller.
             if self.worlds is None or not isinstance(owner,str) or not owner:
