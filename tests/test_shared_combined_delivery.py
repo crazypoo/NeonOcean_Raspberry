@@ -192,6 +192,9 @@ class CombinedDeliveryTests(unittest.TestCase):
             status.publish(self.runtime,scope,packet,now=1000)
             self.assertEqual(status.active_group_addresses(self.runtime,scope,2,net,owner,{a,b},now),expected)
         check(base,addresses)
+        # In the full group A can debit to B, never jump directly to C.
+        self.assertEqual(status.active_neighbor_addresses(self.runtime,scope,2,net,owner,{a,b},1001),
+                         {a:addresses[a]})
         check(base,{},1003)
         check({**base,"authenticatedTopologyViews":{a:base["authenticatedTopologyViews"][a]}},{})
         check({**base,"authenticatedTopologyViews":{**base["authenticatedTopologyViews"],
@@ -203,6 +206,17 @@ class CombinedDeliveryTests(unittest.TestCase):
         check(smaller,{})
         smaller["authenticatedTopologyViews"]={a:{"members":[owner,a],"remainingMs":3000}}
         check(smaller,{a:addresses[a]})
+        # If the middle device disappears, the retained A-C pair becomes
+        # the facing seam only after both views converge to that component.
+        bypass={**base,"members":1,"authenticatedEndpoints":{b:base["authenticatedEndpoints"][b]},
+                "authenticatedRosters":{b:roster},
+                "authenticatedTopologyViews":{b:{"members":[owner,b],"remainingMs":3000}}}
+        check(bypass,{b:addresses[b]})
+        self.assertEqual(status.active_neighbor_addresses(self.runtime,scope,2,net,owner,{a,b},1001),
+                         {b:addresses[b]})
+        bypass["authenticatedTopologyViews"][b]["members"]=[owner,a,b]
+        check(bypass,{})
+        self.assertEqual(status.active_neighbor_addresses(self.runtime,scope,2,net,owner,{a,b},1001),{})
         self.assertNotIn("authenticatedTopologyViews",status.summary(base))
         bad={**base,"authenticatedTopologyViews":{a:{"members":[owner,a],"remainingMs":5001}}}
         with self.assertRaises(ValueError): check(bad,{})
