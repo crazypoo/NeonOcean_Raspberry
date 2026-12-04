@@ -84,7 +84,7 @@ func plan(live:Dictionary,eco,sim=null) -> void:
 			continue
 		var best:Dictionary={}
 		var distance:float=48400.0
-		var intended:=Rendezvous.target(c,"defense",eco.clock,live,eco.predation_enabled and eco.environment_enabled)
+		var intended:=Rendezvous.target(c,"defense",eco.clock,live,sim!=null and sim.life.mode=="natural" and eco.predation_enabled and eco.environment_enabled)
 		for orca in orcas:
 			if recovering(orca,eco.clock) or not eco.runtime_region_pair(c.spec,orca.spec):
 				continue

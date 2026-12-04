@@ -47,7 +47,7 @@ static func higher_rank(a:Dictionary,b:Dictionary) -> bool:
 	var y:=leader_score(b)
 	return x>y or (x==y and str(a.uuid)<str(b.uuid))
 
-func plan_groups(live:Dictionary,eco) -> void:
+func plan_groups(live:Dictionary,eco,shared_natural:bool=false) -> void:
 	group_targets.clear()
 	var groups:Dictionary={}
 	for c in live.values():
@@ -62,7 +62,7 @@ func plan_groups(live:Dictionary,eco) -> void:
 			var policy:=organization(follower.spec)
 			var radius:float=float(policy.groupRadius)
 			var best:Dictionary={}
-			var intended:=Rendezvous.target(follower,"school",eco.clock,live,eco.environment_enabled)
+			var intended:=Rendezvous.target(follower,"school",eco.clock,live,shared_natural and eco.environment_enabled)
 			for candidate in members:
 				if candidate.uuid==follower.uuid or candidate.spec!=follower.spec or candidate.stage not in ["adult","elder"] or float(candidate.health)<55.0 or float(candidate.energy)<30.0 or not higher_rank(candidate,follower):
 					continue

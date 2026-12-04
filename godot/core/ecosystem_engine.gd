@@ -483,7 +483,7 @@ func step(sim, dt: float = STEP) -> void:
 		social_accumulator-=2.0
 		var social_started:=Time.get_ticks_usec()
 		update_social(sim,live)
-		social.plan_groups(live,self)
+		social.plan_groups(live,self,sim.life.mode=="natural")
 		social.record_shared_schooling(sim,live,self)
 		social_step_us+=Time.get_ticks_usec()-social_started
 	water_accumulator+=dt

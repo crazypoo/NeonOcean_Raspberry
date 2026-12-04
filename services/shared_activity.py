@@ -162,6 +162,8 @@ def page(root,scope,peer_pins,before=None,*,encounters=False,breeding=False,inte
                          "request":offer["id"],"kind":"resident_"+evidence["outcome"],"peer":peer,"issuedAt":stamp,
                          "resident":{"subject":offer["subject"],"species":body["creature"]["spec"]["id"],
                                      "generation":cap.generation(offer)}}
+                    if purpose is not None:
+                        result["encounterTarget"]=evidence["target"]
                     if lifecycle:
                         result["mother"]=evidence["target"]
                         if kind=="creature.life.birth": result["offspring"]=actor
