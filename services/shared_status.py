@@ -84,6 +84,14 @@ def load(root,scope,now=None):
                 peer not in endpoints or not w.hex64(digest) for peer,digest in rosters.items()):
             raise ValueError("shared authenticated roster evidence")
         status={**status,"authenticatedRosters":{p:d for p,d in rosters.items() if p in filtered}}
+    if "authenticatedTileRevisions" in status:
+        tiles=status["authenticatedTileRevisions"]
+        if not isinstance(tiles,dict) or len(tiles)>w.MAX_PEERS or any(
+                peer not in endpoints or not w.hex64(digest) for peer,digest in tiles.items()):
+            raise ValueError("shared authenticated tile evidence")
+        status={**status,"authenticatedTileRevisions":{p:d for p,d in tiles.items() if p in filtered}}
+    if "displayTile" in status and len(filtered)!=len(endpoints):
+        status.pop("displayTile",None)
     return status
 
 
@@ -143,6 +151,15 @@ def summary(status):
                     try: layout["seams"]=redacted_seams(status["displaySeams"],status["displayLayout"])
                     except (ValueError,TypeError,KeyError,AttributeError): pass
                 result["displayLayout"]=layout
+                from .shared_display import tile_agreement
+                marker=status.get("displayTile")
+                revision=status["displayLayout"]["revision"]
+                result["displayTileAgreement"]=bool(
+                    isinstance(marker,dict) and set(marker)=={"version","revision","ecologyWrites","remainingMs"}
+                    and type(marker["version"]) is int and marker["version"]==1
+                    and marker["revision"]==revision and marker["ecologyWrites"] is False
+                    and type(marker["remainingMs"]) is int and 1<=marker["remainingMs"]<=5000
+                    and tile_agreement(status["displayLayout"],status,status.get("localRoster",{}).get("digest"),revision))
         except (ValueError,TypeError,KeyError,AttributeError): pass
     if "eventFeed" in status:
         from .shared_events import validate
