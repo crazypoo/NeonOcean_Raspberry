@@ -98,6 +98,8 @@ class Server:
                 self.require_policy()
                 token=self.sessions.admit(proof,self.descriptor,remote)
                 if source is not None:
+                    # Local socket address, not peer-advertised metadata.
+                    self.sessions.rows[peer]["authenticatedAddress"]=private_endpoint(secured.getpeername()[0],self.network)
                     self.pending_sources.discard(source);source=None
             self.require_policy()
             tls.send(secured,{"kind":"ready","session":token,"lease":lease,"ecologyWrites":False},limit)
