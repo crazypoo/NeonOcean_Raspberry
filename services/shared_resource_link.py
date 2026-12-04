@@ -76,6 +76,8 @@ class InventoryEndpoint:
         from . import shared_escrow_recovery as recovery
         if isinstance(req,dict) and req.get("kind")==recovery.REQUEST:
             return recovery.reply(self,sock,req,"resource")
+        historical=recovery.historical(self,req,"resource")
+        if historical is not None: return tls.send(sock,historical,recovery.LIMIT)
         if not isinstance(req,dict) or req!={"kind":"resource_stock_inventory_v2","source":self.owner,"target":self.remote,"nonce":req.get("nonce")}:
             raise ValueError("resource inventory request")
         tls.send(sock,stock_summary(self,req["nonce"]),LIMIT)
@@ -217,7 +219,9 @@ class Endpoint:
             reply={**self.request("resource_result_v2"),"payload":payload}
         elif isinstance(req,dict) and req=={**self.request("resource_admission_v2"),"nonce":req.get("nonce")}:
             reply=self.state(admission=True,nonce=req["nonce"])
-        else: raise ValueError("resource link request binding")
+        else:
+            reply=recovery.historical(self,req,"resource")
+            if reply is None: raise ValueError("resource link request binding")
         self.require_policy()
         tls.send(sock,reply,LIMIT)
 
