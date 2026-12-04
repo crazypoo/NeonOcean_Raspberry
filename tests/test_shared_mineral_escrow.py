@@ -198,6 +198,21 @@ class MineralEscrowTests(unittest.TestCase):
             sum(v["data"]["balance"]["sixPoolGate"]["current"] for v in (debit,credit)))
         with self.assertRaises(ValueError):
             organic.local_candidate(world([other]),rows,source_index=0,direction="debit")
+        # An unrelated earlier pool entry may shift an unchanged particle.
+        shifted=world([other,item])
+        with self.assertRaises(ValueError):
+            organic.local_candidate(shifted,rows,source_index=0,direction="debit")
+        relocated=organic.local_candidate(shifted,rows,source_index=0,direction="debit",allow_reindex=True)
+        self.assertEqual(relocated["data"]["ecology"]["detritus"],[other])
+        require_inventory(relocated["data"])
+        with self.assertRaises(ValueError):
+            organic.local_candidate(world([other,item,item]),rows,source_index=0,direction="debit",allow_reindex=True)
+        changed=deepcopy(item);changed["amount"]=2.9
+        with self.assertRaises(ValueError):
+            organic.local_candidate(world([other,changed]),rows,source_index=0,direction="debit",allow_reindex=True)
+        duplicate_claim=[organic.particle(item,0,0),organic.particle(item,1,0)]
+        with self.assertRaises(ValueError):
+            organic.local_candidate(shifted,duplicate_claim,source_index=0,direction="debit",allow_reindex=True)
         altered=deepcopy(rows);altered[0]["arrival"]["pos"]["$vec2"][0]=100
         with self.assertRaises(ValueError):
             organic.local_candidate(dst,altered,source_index=0,direction="credit")
