@@ -128,6 +128,12 @@ def advance_completed_cycle(endpoint,cfg,net,fc,phase):
         confirm=endpoint.confirm_delivered if phase=="imported" else endpoint.confirm_refunded
         proof=confirm(cfg["peerAddress"],cfg["peerPort"])
         path=Path(cfg["selectedBundlePath"])
+        if cfg.get("_recoveredCommittedOffer"):
+            # The original target snapshot is not needed for committed escrow.
+            # Both terminal records survive in the signed journal. Never
+            # fabricate a historical snapshot or delete a newly created cache.
+            if path.exists() or path.is_symlink(): raise ValueError("v2 recovered cache conflict")
+            return endpoint.policy_guard() and endpoint.state()==state
         bundle=frame.read_private(path,link.OFFER_BUNDLE_LIMIT)
         link.validate_bundle(bundle,endpoint.offered,endpoint.pins)
         if not endpoint.policy_guard() or endpoint.state()!=state: return False
@@ -209,7 +215,43 @@ def resolve_offer(cfg,net,fc,policy_guard):
     settlement.put_once(path.parent,path.name,offered)
     return offered
 
+def recover_donor_offer(master,cfg,fc,policy_guard,kind):
+    """Rebuild a missing donor cache from exact already-debited evidence."""
+    from services import shared_escrow_recovery as recovery, shared_identity as keys
+    name="discoverOfferPath" if kind=="resident" else "resourceDiscoverPath"
+    if name not in cfg: return None
+    path=Path(cfg[name])
+    if path.exists() or path.is_symlink(): return None
+    if not policy_guard(): raise ValueError("escrow recovery policy")
+    key,owner,pub=keys.device(fc["identityRoot"])
+    trust=tls.Trust([fc["peerCertificate"]])
+    remote=next(iter(trust.pins));pins={owner:pub,remote:bytes.fromhex(trust.pins[remote])}
+    payload=recovery.pending(master,key,pins,remote,kind)
+    offered=recovery.read_payload(payload,kind,owner,remote,pins)
+    if offered is None: return None
+    if not policy_guard(): raise ValueError("escrow recovery policy changed")
+    if kind=="resource": return cache_resource_offer(path,offered)
+    keys.private_dir(path.parent)
+    settlement.put_once(path.parent,path.name,offered)
+    return settlement.private_read(path)
+
+
+def recover_receiver_offer(cfg,net,fc,policy_guard,kind):
+    """A missing receiver cache is not proof that the donor never debited."""
+    from services import shared_escrow_recovery as recovery
+    if not policy_guard(): raise ValueError("escrow recovery policy")
+    name="selectedBundlePath" if kind=="resident" else "resourceAutoTargetPath"
+    if name not in cfg: return None
+    path=Path(cfg[name])
+    if path.exists() or path.is_symlink(): return None
+    offered=recovery.fetch(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"],kind)
+    if not policy_guard(): raise ValueError("escrow recovery policy changed")
+    return offered
+
+
 def resolve_bootstrap_offer(master,cfg,net,fc,policy_guard):
+    restored=recover_donor_offer(master,cfg,fc,policy_guard,"resident")
+    if restored is not None: return restored
     if not cfg.get("publishSourceSnapshot") or Path(cfg["discoverOfferPath"]).exists():
         return resolve_offer(cfg,net,fc,policy_guard)
     endpoint=link.SnapshotEndpoint(master,fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,policy_guard)
@@ -387,6 +429,8 @@ def resolve_auto_target(master,cfg,net,fc,key,pins,repo,policy_guard):
     if not policy_guard(): raise ValueError("resource auto target paused")
     try: return frame.read_private(path,shared_resource_link.LIMIT)
     except FileNotFoundError: pass
+    recovered=recover_receiver_offer(cfg,net,fc,policy_guard,"resource")
+    if recovered is not None: return cache_resource_offer(path,recovered)
     inventory=shared_resource_link.fetch_inventory(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"])
     offered=shared_resource_auto.select(master,key,pins,repo,inventory,source_index=cfg["resourceSourceIndex"],boundary=bool(cfg.get("resourceBoundary")))
     if offered is None: return None
@@ -395,6 +439,8 @@ def resolve_auto_target(master,cfg,net,fc,key,pins,repo,policy_guard):
 
 
 def bootstrap_resource_source(master,cfg,net,fc,repo,policy_guard):
+    restored=recover_donor_offer(master,cfg,fc,policy_guard,"resource")
+    if restored is not None: return restored
     from services import shared_resource_link
     path=Path(cfg["resourceDiscoverPath"])
     try: return frame.read_private(path,shared_resource_link.LIMIT)
@@ -504,7 +550,7 @@ def main():
         elif cfg.get("resourceCycle"):
             offered=bootstrap_resource_source(a.master,cfg,net,fc,repo,policy_guard)
         else:
-            offered=resolve_resource_offer(cfg,net,fc,policy_guard)
+            offered=recover_donor_offer(a.master,cfg,fc,policy_guard,"resource") or resolve_resource_offer(cfg,net,fc,policy_guard)
         if offered is None: return
         endpoint=shared_resource_link.Endpoint(a.master,fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),
             offered,net,repo,confirmation=fc["confirmation"],policy_guard=policy_guard)
@@ -534,15 +580,19 @@ def main():
         if path in reserved:
             raise ValueError("v2 selection cache overlaps configuration")
         source_fetch=(lambda:link.fetch_source_snapshot(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"])) if cfg.get("fetchSourceSnapshot") else None
-        selected=resolve_selected_bundle(a.master,cfg,key,pins,repo,fc["confirmation"],policy_guard,source_fetch=source_fetch)
-        cfg={**cfg,"offer":selected["offer"]}
+        recovered=recover_receiver_offer(cfg,net,fc,policy_guard,"resident")
+        if recovered is not None:
+            cfg={**cfg,"offer":recovered,"_recoveredCommittedOffer":True}
+        else:
+            selected=resolve_selected_bundle(a.master,cfg,key,pins,repo,fc["confirmation"],policy_guard,source_fetch=source_fetch)
+            cfg={**cfg,"offer":selected["offer"]}
     else:
         cfg={**cfg,"offer":resolve_bootstrap_offer(a.master,cfg,net,fc,policy_guard)}
     e=link.Endpoint(a.master,fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),cfg["offer"],net,Path(__file__).resolve().parents[1],confirmation=fc["confirmation"])
     e.policy_guard=policy_guard
     e.publish_source_snapshot=bool(cfg.get("publishSourceSnapshot"))
     if e.key!=key or e.pins!=pins: raise ValueError("v2 delivery frame owner binding")
-    if cfg.get("publishTargetSnapshot"):
+    if cfg.get("publishTargetSnapshot") and not cfg.get("_recoveredCommittedOffer"):
         if e.role!="target": raise ValueError("v2 snapshot publisher role")
         def approved_bundle():
             if config(a.delivery_config)[0]!=original_cfg: raise ValueError("v2 snapshot configuration changed")
