@@ -294,6 +294,9 @@ def tick(endpoint,address,port,runtime):
             return frame.enqueue(runtime,{"kind":"resource_cancel","offer":endpoint.offered})
         control=shared_control.read(endpoint.master)
         if control["paused"]: return False
+        if not frame.dynamic_peer_available(runtime,endpoint.offered,endpoint.scope,control["revision"],"resource"):
+            lease.unlink(missing_ok=True)
+            return False
         if mailbox.exists():
             pending=frame.read_private(mailbox,frame.REQUEST_LIMIT)
             if pending!={"kind":"resource_debit","offer":endpoint.offered}: return False
