@@ -393,7 +393,10 @@ class SharedBirthFenceTests(unittest.TestCase):
         net=ipaddress.IPv4Network("192.168.1.0/24")
         me=link.Endpoint(self.mother,self.root/"m",tls.Trust([certs[1]]),net,rid,confirm=offline.CONFIRM,auto_prepare=True,auto_commit=True)
         fe=link.Endpoint(self.father,self.root/"f",tls.Trust([certs[0]]),net,rid,confirm=offline.CONFIRM,auto_prepare=True,auto_commit=True)
-        ml=link.Listener(me,"127.0.0.1",0);fl=link.Listener(fe,"127.0.0.1",0)
+        # Loopback substitutes for the private LAN only inside this fixture.
+        # The listener validates its bind address before the first client pull.
+        with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+            ml=link.Listener(me,"127.0.0.1",0);fl=link.Listener(fe,"127.0.0.1",0)
         workers=[threading.Thread(target=x.serve,daemon=True) for x in (ml,fl)]
         for worker in workers: worker.start()
         def export(root,key):
