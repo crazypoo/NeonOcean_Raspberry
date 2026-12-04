@@ -136,6 +136,9 @@ protected:
         ClassDB::bind_method(D_METHOD("water_advect","velocity","dt"),&NeonMotionKernel::water_advect);
         ClassDB::bind_method(D_METHOD("water_advect_2d","vx","vy","dt"),&NeonMotionKernel::water_advect_2d);
         ClassDB::bind_method(D_METHOD("water_spatial"),&NeonMotionKernel::water_spatial);
+        ClassDB::bind_method(D_METHOD("water_boundary_checkpoint"),&NeonMotionKernel::water_boundary_checkpoint);
+        ClassDB::bind_method(D_METHOD("water_boundary_restore","budget"),&NeonMotionKernel::water_boundary_restore);
+        ClassDB::bind_method(D_METHOD("water_advect_shared","vx","vy","dt"),&NeonMotionKernel::water_advect_shared);
         ClassDB::bind_method(D_METHOD("water_sync_spatial","total","rows","weights"),&NeonMotionKernel::water_sync_spatial);
         ClassDB::bind_method(D_METHOD("water_transfer","expected","layer","amount","deposit","external","ledger"),&NeonMotionKernel::water_transfer);
         ClassDB::bind_method(D_METHOD("material_sync","rows"),&NeonMotionKernel::material_sync);
@@ -1494,6 +1497,8 @@ public:
             stocks_in=input.get("stocks",PackedFloat64Array()),env=input.get("environment",PackedFloat64Array()),
             ledger=input.get("material",PackedFloat64Array()),water_in=input.get("water",PackedFloat64Array());
         PackedFloat64Array spatial_in=input.get("waterSpatial",PackedFloat64Array());
+        PackedFloat64Array boundary_in=input.get("waterBoundary",PackedFloat64Array());
+        if(!boundary_in.is_empty()&&(boundary_in[0]!=-1&&boundary_in[0]!=0&&boundary_in[0]!=1))return -1;
         if(!spatial_in.is_empty()&&spatial_in.size()!=water_in.size()/2*neon::WaterState::columns)return -1;
         PackedInt32Array layout=input.get("slots",PackedInt32Array());
         const int width=int(input.get("width",0));
@@ -1505,6 +1510,10 @@ public:
         in.ids=names.data();in.vital=vital.ptr();in.age=age.ptr();in.layout=layout.is_empty()?nullptr:layout.ptr();in.count=ids.size();in.width=width;
         std::copy_n(stocks_in.ptr(),6,in.stocks.begin());std::copy_n(env.ptr(),6,in.environment.begin());std::copy_n(ledger.ptr(),17,in.material.begin());
         in.nutrients=double(input.get("nutrients",-1.0));in.water=water_in.ptr();in.layers=water_in.size()/2;in.water_spatial=spatial_in.is_empty()?nullptr:spatial_in.ptr();
+        if(!boundary_in.is_empty()){
+            in.boundary_direction=int(boundary_in[0]);in.boundary_count=boundary_in.size()-1;
+            in.boundary_budget=boundary_in.ptr()+1;
+        }
         if(!neon::restore_numeric_world(state_owner,in))return -1;
         graph_bind(roots,world_random,life_random);
         return residents.revision;
@@ -1527,7 +1536,7 @@ public:
         environment.resize(6);std::copy(state_owner.environment.values.begin(),state_owner.environment.values.end(),environment.ptrw());
         water_rows.resize(water.count*2);for(int i=0;i<water.count;++i){water_rows.set(i*2,water.mass[i]);water_rows.set(i*2+1,water.fraction[i]);}
         out["ids"]=ids;out["vitals"]=vital;out["ages"]=ages;out["slots"]=layout;out["stocks"]=stock_rows;out["material"]=ledger;
-        out["environment"]=environment;out["water"]=water_rows;out["waterSpatial"]=water_spatial();out["nutrients"]=water.total;out["graph"]=graph_checkpoint();
+        out["environment"]=environment;out["water"]=water_rows;out["waterSpatial"]=water_spatial();out["waterBoundary"]=water_boundary_checkpoint();out["nutrients"]=water.total;out["graph"]=graph_checkpoint();
         return out;
     }
     bool water_sync(double total,const PackedFloat64Array &rows){
@@ -1550,6 +1559,25 @@ public:
     PackedFloat64Array water_advect_2d(double vx,double vy,double dt){
         neon::NativeWorldState::NumericFence mutation(state_owner);
         PackedFloat64Array out;if(!water.advect_2d(vx,vy,dt))return out;
+        out.resize(water.count);std::copy_n(water.mass.begin(),water.count,out.ptrw());return out;
+    }
+    PackedFloat64Array water_boundary_checkpoint()const{
+        PackedFloat64Array out;
+        if(!water.ready||water.boundary_direction==-2)return out;
+        out.append(double(water.boundary_direction));
+        if(water.boundary_direction>=0)for(int i=0;i<water.count;++i)out.append(water.boundary_budget[i]);
+        return out;
+    }
+    bool water_boundary_restore(const PackedFloat64Array &budget){
+        neon::NativeWorldState::NumericFence mutation(state_owner);
+        if(!water.ready)return false;
+        if(budget.is_empty())return water.restore_boundary(-2,nullptr,0);
+        if(budget[0]!=-1&&budget[0]!=0&&budget[0]!=1)return false;
+        return water.restore_boundary(int(budget[0]),budget.ptr()+1,budget.size()-1);
+    }
+    PackedFloat64Array water_advect_shared(double vx,double vy,double dt){
+        neon::NativeWorldState::NumericFence mutation(state_owner);
+        PackedFloat64Array out;if(!water.advect_shared(vx,vy,dt))return out;
         out.resize(water.count);std::copy_n(water.mass.begin(),water.count,out.ptrw());return out;
     }
     PackedFloat64Array water_mix(double rate){
