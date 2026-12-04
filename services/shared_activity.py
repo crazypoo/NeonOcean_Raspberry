@@ -32,6 +32,29 @@ def cursor(value):
     return value
 
 
+def encounter_import(db,request):
+    # A completed local event is a projection, not a transaction retry.
+    # Export/refusal/refund/resource records for the request cannot prove
+    # an arrival, but must not invalidate unrelated legitimate history.
+    row=archive.lookup(db,v2.TABLE,request)
+    if row is None: return None
+    raw,digest=row
+    if v2.sha(raw)!=digest: raise ValueError("shared encounter journal digest")
+    event=json.loads(raw)
+    if event["id"]!=request: raise ValueError("shared encounter journal identity")
+    return event if event["kind"]=="import" else None
+
+
+def encounter_after_arrival(db,actor,event_sid):
+    # A prior arrival by itself is insufficient after a later departure.
+    # Reject events carried in an arriving snapshot, as well as events
+    # recorded at/after a departure, even when earlier visits are retained.
+    movement=db.execute(
+        "SELECT snapshot_id,direction,reason FROM observe_migration_history WHERE uid=? AND snapshot_id<=? ORDER BY snapshot_id DESC LIMIT 1",
+        (actor,event_sid)).fetchone()
+    return movement is not None and movement[0]<event_sid and tuple(movement[1:])==("arrival","shared_v2")
+
+
 def page(root,scope,peer_pins,before=None,*,encounters=False):
     """A consistent local page; no network calls or writer lock."""
     store=WorldStore(root,readonly=True)
@@ -93,7 +116,7 @@ def page(root,scope,peer_pins,before=None,*,encounters=False):
                 for key,event_sid,kind,actor,raw,stamp in store.db.execute(
                         "SELECT event_key,snapshot_id,kind,creature,shared_encounter,recorded_at FROM background_event_outbox WHERE shared_encounter IS NOT NULL AND snapshot_id<=? ORDER BY id DESC",(sid,)):
                     evidence=outbox.decode_encounter(raw,kind,actor)
-                    arrival=v2.existing(store.db,evidence["request"],"import")
+                    arrival=encounter_import(store.db,evidence["request"])
                     if arrival is None: continue
                     capsule=arrival["capsule"];offer=capsule["body"]["offer"]["body"]
                     peer=offer["source"]
@@ -107,8 +130,7 @@ def page(root,scope,peer_pins,before=None,*,encounters=False):
                     # Arrival history is persisted in the same transaction as
                     # the import. Require the outcome to follow an arrival,
                     # not an earlier event carried in the incoming snapshot.
-                    if not store.db.execute("SELECT 1 FROM observe_migration_history WHERE uid=? AND direction='arrival' AND reason='shared_v2' AND snapshot_id<? LIMIT 1",(evidence["actor"],event_sid)).fetchone():
-                        continue
+                    if not encounter_after_arrival(store.db,evidence["actor"],event_sid): continue
                     stamp=outbox.valid_recorded_at(stamp)
                     if stamp is None: continue
                     add({"id":cap.hash_value({"domain":"shared-encounter-v1","eventKey":key,"request":offer["id"]}),
