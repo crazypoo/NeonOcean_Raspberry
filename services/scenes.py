@@ -207,7 +207,8 @@ class Scenes:
             with self.worlds.locked():
                 self.worlds.require_context(cmd,os.getenv("NEONOCEAN_WORLD_ID"))
                 return command(self.worlds.root,cmd,self.worlds.context(),owner,os.environ)
-        if op in ("shared_enrollment_info_v1","shared_enrollment_apply_v1"):
+        if op in ("shared_enrollment_info_v1","shared_enrollment_apply_v1",
+                  "shared_enrollment_recovery_seal_v1","shared_enrollment_recovery_install_v1"):
             if self.worlds is None: raise ValueError("shared enrollment worlds unavailable")
             from .shared_enrollment_owner import command
             with self.worlds.locked():

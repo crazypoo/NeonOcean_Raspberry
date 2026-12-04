@@ -30,12 +30,27 @@ def genesis(members):
 
 
 def proposal(value):
-    if (not isinstance(value,dict) or set(value)!={"version","old","new","parent"}
-            or type(value["version"]) is not int or value["version"]!=1 or not wire.hex64(value["parent"])):
+    fields={"version","old","new","parent"}
+    if (not isinstance(value,dict) or type(value.get("version")) is not int
+            or value["version"] not in (1,2)
+            or set(value)!=(fields if value["version"]==1 else fields|{"abandoned"})
+            or not wire.hex64(value["parent"])):
         raise ValueError("shared membership proposal")
     roster(value["old"]);roster(value["new"])
-    if value["old"]==value["new"] or not set(value["old"])&set(value["new"]):
-        raise ValueError("shared membership transition overlap")
+    if value["version"]==1:
+        if value["old"]==value["new"] or not set(value["old"])&set(value["new"]):
+            raise ValueError("shared membership transition overlap")
+    else:
+        choices=value["abandoned"]
+        if (value["old"]!=value["new"] or not isinstance(choices,dict)
+                or set(choices)!=set(value["old"]) or any(c is not None and not wire.hex64(c) for c in choices.values())
+                or not any(c is not None for c in choices.values())):
+            raise ValueError("shared membership recovery choices")
+        # Every old voter has permanently sealed its actual choice. No old
+        # proposal can ever obtain an old majority, including delayed votes.
+        if any(wire.has_quorum(value["old"],{p for p,c in choices.items() if c==choice})
+               for choice in set(choices.values())-{None}):
+            raise ValueError("shared membership recovery possible majority")
     return value
 
 
@@ -60,13 +75,16 @@ def verify_votes(value):
                 or not tx.HEX128.fullmatch(row["signature"])):
             raise ValueError("shared membership signature shape")
         pub=bytes.fromhex(row["public"])
-        if wire.identity(pub)!=owner or not keys.verify(pub,transcript(body),bytes.fromhex(row["signature"])):
+        signed=(transcript(body) if body["version"]==1 else
+                seal_transcript(owner,body["parent"],body["old"],body["abandoned"][owner]))
+        if wire.identity(pub)!=owner or not keys.verify(pub,signed,bytes.fromhex(row["signature"])):
             raise ValueError("shared membership signature")
     return body
 
 
 def joint_majority(value):
     body=value["proposal"];signers=set(value["votes"])
+    if body["version"]==2: return signers==set(body["old"])
     return (wire.has_quorum(body["old"],signers&set(body["old"]))
             and wire.has_quorum(body["new"],signers&set(body["new"])))
 
@@ -88,6 +106,7 @@ def read(root,owner):
     pending=value["pending"]
     if pending is not None:
         proposal(pending)
+        if pending["version"]!=1: raise ValueError("shared membership pending version")
         if (pending["parent"]!=value["epoch"] or pending["old"]!=value["members"]
                 or owner not in set(pending["old"])|set(pending["new"])):
             raise ValueError("shared membership pending binding")
@@ -137,6 +156,67 @@ def staged_history(root,state):
     return value["anchor"]==state
 
 
+def seal_transcript(owner,parent,members,choice):
+    return b"NeonOcean-membership-recovery-seal-v1\n"+tx.canonical(
+        {"owner":owner,"parent":parent,"members":members,"choice":choice})
+
+
+def pending_choice(state):
+    return None if state["pending"] is None else digest(state["pending"])
+
+
+def seal_path(root,parent):
+    if not wire.hex64(parent): raise ValueError("shared membership seal parent")
+    return keys.private_dir(keys.private_dir(root)/"membership-seals")/(parent+".json")
+
+
+def read_seal(root,state):
+    try: value=settlement.private_read(seal_path(root,state["epoch"]),limit=LIMIT)
+    except FileNotFoundError: return None
+    expected={"version":1,"owner":state["owner"],"parent":state["epoch"],
+              "members":state["members"],"choice":pending_choice(state)}
+    if value!=expected: raise ValueError("shared membership seal binding")
+    return value
+
+
+def seal(root,owner,approved,parent,choice):
+    """Owner-requested, irrevocable freeze of the exact old-epoch choice.
+    Persist before releasing the admission lock; even unvoted identities
+    can never vote for a new proposal on this sealed parent.
+    """
+    from . import shared_term_journal as journal
+    with journal.admission(root) as held:
+        if not held: raise ValueError("shared membership seal busy")
+        state=read(root,owner)
+        if (state is None or owner not in state["members"] or state["members"]!=sorted(approved)
+                or state["epoch"]!=parent or pending_choice(state)!=choice or staged_history(root,state)):
+            raise ValueError("shared membership seal changed")
+        value={"version":1,"owner":owner,"parent":parent,"members":state["members"],"choice":choice}
+        if read_seal(root,state) is None:
+            settlement.put_once(seal_path(root,parent).parent,parent+".json",value,limit=LIMIT)
+        return state
+
+
+def recovery_status(root,key,owner,pub):
+    state=read(root,owner)
+    if state is None: return None
+    sealed=read_seal(root,state) is not None
+    vote=None
+    if sealed:
+        try: drained(root,owner)
+        except (OSError,ValueError): pass
+        else:
+            vote={"public":pub.hex(),"signature":keys.sign(key,seal_transcript(owner,state["epoch"],state["members"],pending_choice(state))).hex()}
+    cert=None
+    if state["epoch"]!=genesis(state["members"]):
+        try:
+            current=retained_certificate(root,state["epoch"])
+            if current["proposal"]["version"]==2: cert=current
+        except FileNotFoundError: pass
+    return {"parent":state["epoch"],"members":state["members"],"choice":pending_choice(state),
+            "sealed":sealed,"vote":vote,"certificate":cert}
+
+
 def require(root,owner,members,*,initialize=False):
     """Caller holds identity admission lock when initializing or voting."""
     state=read(root,owner)
@@ -144,7 +224,7 @@ def require(root,owner,members,*,initialize=False):
         state=initial(root,owner,members)
     if (state is None or state["members"]!=sorted(members)
             or owner not in state["members"] or state["pending"] is not None
-            or staged_history(root,state)):
+            or staged_history(root,state) or read_seal(root,state) is not None):
         raise ValueError("shared membership transition required")
     return state
 
@@ -211,6 +291,12 @@ def check_successor(anchor,certificate,body):
     Assumes old-roster voters do not equivocate."""
     if body["parent"]!=anchor["epoch"] or body["old"]!=anchor["members"]:
         raise ValueError("shared membership successor parent")
+    if body["version"]==2:
+        if anchor["owner"] not in body["abandoned"]:
+            return # an identity already retired from the old roster
+        if body["abandoned"][anchor["owner"]]!=pending_choice(anchor):
+            raise ValueError("shared membership recovery local choice")
+        return
     pending=anchor["pending"]
     if pending is not None and pending!=body and anchor["owner"] in certificate["votes"]:
         raise ValueError("shared membership conflicting local signature")
@@ -289,6 +375,7 @@ def unused_join_genesis(root,owner,state,body,approved):
     return (state is not None and owner not in body["old"] and owner in body["new"]
             and sorted(approved)==body["new"] and state["members"]==body["new"]
             and state["epoch"]==genesis(body["new"]) and state["pending"] is None
+            and read_seal(root,state) is None
             and not list(Path(root).glob("topology-term-*.json"))
             and journal.read_hold(root,owner) is None)
 
@@ -299,6 +386,7 @@ def promise(root,key,owner,pub,body,approved):
     must have no prior mesh history and an explicitly approved new roster."""
     from . import shared_term_journal as journal
     body=proposal(body);matching_policy(owner,body,approved)
+    if body["version"]!=1: raise ValueError("shared recovery requires sealed choices")
     if wire.identity(pub)!=owner or keys.public_key(key)!=pub: raise ValueError("shared membership identity")
     with journal.admission(root) as held:
         if not held: raise ValueError("shared membership lock busy")
@@ -317,6 +405,8 @@ def promise(root,key,owner,pub,body,approved):
             state={"version":1,"owner":owner,"members":body["old"],"epoch":body["parent"],"pending":body}
         if state["members"]!=body["old"] or state["epoch"]!=body["parent"] or state["pending"] not in (None,body):
             raise ValueError("shared membership conflicting transition")
+        if read_seal(root,state) is not None and state["pending"]!=body:
+            raise ValueError("shared membership parent sealed")
         drained(root,owner)
         store(root,{**state,"pending":body})
         return {"public":pub.hex(),"signature":keys.sign(key,transcript(body)).hex()}

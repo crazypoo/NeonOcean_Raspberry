@@ -92,6 +92,39 @@ class MembershipTests(unittest.TestCase):
         self.assertNotIn(w.ACTIVATION_CAP,w.negotiate(current,previous)["capabilities"])
         self.assertNotIn(w.EPOCH_CAP,w.negotiate(current,previous)["capabilities"])
 
+    def test_unanimous_sealed_choices_can_roll_parent_without_reusing_votes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            devices=[keys.device(Path(tmp)/str(i)) for i in range(3)]
+            a,b,c=[r[1] for r in devices];old=sorted([a,b,c])
+            parent=membership.genesis(old)
+            left={"version":1,"old":old,"new":sorted([a,b]),"parent":parent}
+            right={"version":1,"old":old,"new":sorted([b,c]),"parent":parent}
+            choices={a:membership.digest(left),b:None,c:membership.digest(right)}
+            for key,owner,pub in devices:
+                membership.active_epoch(key.parent,owner,old)
+                if owner in (a,c):
+                    membership.promise(key.parent,key,owner,pub,left if owner==a else right,old)
+            votes={}
+            for key,owner,pub in devices:
+                membership.seal(key.parent,owner,old,parent,choices[owner])
+                with self.assertRaises(ValueError): membership.require(key.parent,owner,old)
+                with self.assertRaises(ValueError): membership.promise(key.parent,key,owner,pub,right if owner==a else left,old)
+                status=membership.recovery_status(key.parent,key,owner,pub)
+                self.assertTrue(status["sealed"])
+                votes[owner]=status["vote"]
+            body={"version":2,"old":old,"new":old,"parent":parent,"abandoned":choices}
+            cert={"proposal":body,"votes":votes}
+            self.assertEqual(membership.verify_certificate(cert),body)
+            with self.assertRaises(ValueError): membership.verify_certificate({"proposal":body,"votes":{a:votes[a],b:votes[b]}})
+            with self.assertRaises(ValueError): membership.proposal({**body,"abandoned":{a:choices[a],b:choices[a],c:choices[c]}})
+            for key,owner,pub in devices:
+                state=membership.activate(key.parent,owner,cert,old)
+                self.assertNotEqual(state["epoch"],parent)
+                self.assertIsNone(state["pending"])
+                self.assertEqual(membership.require(key.parent,owner,old),state)
+                self.assertEqual(membership.recovery_status(key.parent,key,owner,pub)["certificate"],cert)
+                with self.assertRaises(ValueError): membership.promise(key.parent,key,owner,pub,left,old)
+
     def test_membership_capability_downgrades_to_observation(self):
         new=w.offer(True,True,roster=True,tile=True,view=True,mesh=True,membership=True)
         old=w.offer(True,True,roster=True,tile=True,view=True,mesh=True,leased_rounds=True)
