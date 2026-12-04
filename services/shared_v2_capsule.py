@@ -26,12 +26,16 @@ def generation(offer):
     if "retryOf" in offer:
         ref=offer["retryOf"]
         if ("returnOf" in offer or "forwardOf" in offer or not isinstance(ref,dict)
-                or set(ref)!={"id","capsuleDigest","generation","sourceScope","targetScope","refusalDigest"}
+                or set(ref) not in ({"id","capsuleDigest","generation","sourceScope","targetScope","refusalDigest"},{"id","capsuleDigest","generation","sourceScope","targetScope","refusalDigest","returnOf"})
                 or not all(wire.hex64(ref[k]) for k in ("id","capsuleDigest","sourceScope","targetScope","refusalDigest"))
                 or ref["id"]==offer["id"] or type(ref["generation"]) is not int
                 or not 2<=ref["generation"]<=MAX_GENERATION
                 or ref["targetScope"]!=offer["targetScope"]):
             raise ValueError("v2 retry generation")
+        if "returnOf" in ref:
+            original=generation({"id":ref["id"],"returnOf":ref["returnOf"]})
+            if original<1 or original>=ref["generation"] or (ref["generation"]-original)%2:
+                raise ValueError("v2 retry historical return generation")
         return ref["generation"]
     if "forwardOf" in offer:
         ref=offer["forwardOf"]
@@ -52,6 +56,9 @@ def generation(offer):
     if type(n) is not int or not 1<=n<=MAX_GENERATION or ("generation" in prior and n<2):
         raise ValueError("v2 return generation")
     return n
+
+def is_return(offer):
+    return "returnOf" in offer or ("retryOf" in offer and "returnOf" in offer["retryOf"])
 
 def next_reference(capsule):
     offer=capsule["body"]["offer"]["body"]
@@ -92,12 +99,13 @@ def offer(snapshot,repo,key,world_scope,source,subject,id,now=None,*,return_of=N
     sid,desc=runtime.project(snapshot,repo,stamp)
     data=snapshot["data"]
     tombstone=data["life"]["lineage"].get(subject)
+    returning=return_of is not None or (isinstance(retry_of,dict) and "returnOf" in retry_of)
     if archived_tombstone is not None:
-        if return_of is None or tombstone is not None or archived_tombstone.get("uuid")!=subject:
+        if not returning or tombstone is not None or archived_tombstone.get("uuid")!=subject:
             raise ValueError("v2 archived return tombstone binding")
         tombstone=archived_tombstone
-    if return_of is None and tombstone is not None: raise ValueError("v2 destination identity")
-    if return_of is not None and (not tombstone or tombstone.get("removed_at") is None or tombstone.get("death_at") is not None or tombstone.get("migration_to")!=source):
+    if not returning and tombstone is not None: raise ValueError("v2 destination identity")
+    if returning and (not tombstone or tombstone.get("removed_at") is None or tombstone.get("death_at") is not None or tombstone.get("migration_to")!=source):
         raise ValueError("v2 return tombstone")
     body={"version":2,"id":id,"source":source,"target":owner,
         "targetScope":world_scope,"subject":subject,"head":sid,
@@ -222,7 +230,7 @@ def debit(source,target,offered,key,pins,world_scope,repo,now=None,*,returning=F
     """Return detached candidate and signed capsule; caller MUST commit
     both atomically before releasing the capsule to another owner."""
     o=read_offer(offered,pins);owner=wire.identity(keys.public_key(key))
-    if returning!=("returnOf" in o): raise ValueError("v2 return authorization")
+    if returning!=is_return(o): raise ValueError("v2 return authorization")
     if owner!=o["source"] or not wire.hex64(world_scope): raise ValueError("v2 source owner")
     if "forwardOf" in o and o["forwardOf"]["sourceScope"]!=world_scope: raise ValueError("v2 forward source scope")
     if "retryOf" in o and o["retryOf"]["sourceScope"]!=world_scope: raise ValueError("v2 retry source scope")
@@ -297,7 +305,7 @@ def verify_refusal(capsule,proof,pins):
 
 def credit(snapshot,capsule,key,pins,world_scope,repo,now=None,*,returning=False,refusal=None,refund_tombstone=None,return_tombstone=None):
     body,o=read_capsule(capsule,pins)
-    if returning!=("returnOf" in o): raise ValueError("v2 return authorization")
+    if returning!=is_return(o): raise ValueError("v2 return authorization")
     owner=wire.identity(keys.public_key(key))
     refund=refusal is not None
     if refund:
