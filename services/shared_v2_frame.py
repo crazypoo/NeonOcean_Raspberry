@@ -133,6 +133,8 @@ def prepare(store,request,key,pins,repo,base,now):
     if not isinstance(request,dict): raise ValueError("v2 frame request")
     pins=bilateral_pins(request,key,pins)
     kind=request.get("kind")
+    if os.environ.get("NEONOCEAN_SHARED_TERMINAL_ONLY")=="1" and kind not in ("resource_settle","resource_refund"):
+        raise ValueError("v2 terminal-only frame cannot initiate or accept a new transfer")
     from . import shared_resource_journal as resource
     if kind in resource.KINDS:
         if os.environ.get("NEONOCEAN_SHARED_RESOURCE_FRAME")!="1":
