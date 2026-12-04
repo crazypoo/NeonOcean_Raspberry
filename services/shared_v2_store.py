@@ -56,15 +56,23 @@ def events(db,*,verify_resources=True):
     """
     from . import shared_resource_archive as archive
     rows=archive.logical_rows(db,TABLE)
-    resident_count=resource_count=0
+    resident_count=resource_count=contact_count=0
+    from . import shared_contact as contact
     from . import shared_resource_journal as resource
     records={};summary=[];resources={};resource_auth=None;cold_groups={};previous=None
     for id,kind,uid,raw,digest,cold in rows:
         if previous==id: raise ValueError("v2 duplicate retained journal id")
         previous=id
         if (cold==1 and kind not in resource.KINDS) or (cold==2 and kind not in archive.RESIDENT_KINDS): raise ValueError("v2 archive kind")
-        if kind not in ("export","import","refusal","refund",*resource.KINDS) or not wire.hex64(id) or len(raw)>cap.LIMIT*2 or sha(raw)!=digest:
+        if kind not in ("export","import","refusal","refund",*resource.KINDS,*contact.KINDS) or not wire.hex64(id) or len(raw)>cap.LIMIT*2 or sha(raw)!=digest:
             raise ValueError("v2 journal integrity")
+        if kind in contact.KINDS:
+            contact_count+=1
+            value=json.loads(raw)
+            if cold or contact_count>contact.MAX_EVENTS or uid!="contact:"+id or tx.canonical(value)!=raw or (value["id"],value["kind"],value["subject"])!=(id,kind,uid):
+                raise ValueError("contact journal integrity")
+            if verify_resources: contact.verify(value,resource.enrollment(db))
+            summary.append([id,kind,uid,digest]);continue
         if kind in resource.KINDS:
             if cold: archive.project(cold_groups,id,kind,uid,raw)
             else: resource_count+=1
@@ -91,7 +99,7 @@ def events(db,*,verify_resources=True):
         summary.append([id,kind,uid,digest,generation] if generation else [id,kind,uid,digest])
     subjects={}
     for row in summary:
-        if row[1] not in resource.KINDS:
+        if row[1] not in (*resource.KINDS,*contact.KINDS):
             subjects.setdefault(row[2],[]).append(row)
     archive.verify_closed(cold_groups)
     if resources: resource.verify_groups(resources)
@@ -766,7 +774,12 @@ def validate_save(db,data,event):
     if event is None: return
     if any(event["id"]==r[0] for r in log):
         raise ValueError("v2 subject or transaction already used")
-    from . import shared_resource_journal as resource
+    from . import shared_resource_journal as resource, shared_contact as contact
+    if event["kind"] in contact.KINDS:
+        no_resurrection(data,log)
+        contact.capacity(db,event["kind"])
+        contact.validate_event(db,current,data,event,Path(__file__).resolve().parents[1])
+        return
     if event["kind"] in resource.KINDS:
         count,pending=resource_capacity(log,db)
         delta=1 if event["kind"]=="resource_debit" else -1 if event["kind"] in ("resource_settle","resource_refund") else 0
@@ -818,8 +831,8 @@ def append(db,event,sid,data,stamp):
     if event is None: return
     raw=tx.canonical(event)
     if len(raw)>cap.LIMIT*2: raise ValueError("v2 journal event size")
-    from . import shared_resource_journal as resource
-    if event["kind"] in resource.KINDS:
+    from . import shared_resource_journal as resource, shared_contact as contact
+    if event["kind"] in (*resource.KINDS,*contact.KINDS):
         db.execute("INSERT INTO "+TABLE+" VALUES(?,?,?,?,?)",(event["id"],event["kind"],event["subject"],raw,sha(raw)))
         db.execute("INSERT OR REPLACE INTO metadata VALUES(\'migration_floor\',?)",(str(sid),))
         return

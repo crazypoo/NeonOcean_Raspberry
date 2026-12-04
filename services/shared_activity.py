@@ -86,6 +86,11 @@ def page(root,scope,peer_pins,before=None,*,encounters=False,breeding=False,inte
         for event_id,kind,uid,raw,digest,_ in archive.logical_rows(store.db,v2.TABLE):
             if v2.sha(raw)!=digest: raise ValueError("shared activity digest")
             event=json.loads(raw)
+            from . import shared_contact as contact
+            if kind in contact.KINDS:
+                # Older activity clients must not receive new journal kinds.
+                contact.verify(event,auth)
+                continue
             if kind in resource.KINDS:
                 b,_,historic=resource.verify(event)
                 resource.bind_owner(event,b,historic,auth)

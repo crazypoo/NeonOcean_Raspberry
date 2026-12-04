@@ -85,6 +85,8 @@ def request_offer(request):
     """
     if not isinstance(request,dict): raise ValueError("v2 frame request")
     kind=request.get("kind")
+    if kind=="contact_attempt": return request["offer"]
+    if kind in ("contact_result","contact_ack"): return request["attempt"]["body"]["offer"]
     if kind in ("export","cancel_expired","resource_debit","resource_cancel"):
         return request["offer"]
     if kind in ("import","refuse","refund"):
@@ -135,7 +137,12 @@ def prepare(store,request,key,pins,repo,base,now):
     kind=request.get("kind")
     if os.environ.get("NEONOCEAN_SHARED_TERMINAL_ONLY")=="1" and kind not in ("resource_settle","resource_refund"):
         raise ValueError("v2 terminal-only frame cannot initiate or accept a new transfer")
-    from . import shared_resource_journal as resource
+    from . import shared_resource_journal as resource, shared_contact as contact
+    if kind in contact.KINDS:
+        activation=v2.target_activation(control_master(store.root))
+        after,event=contact.prepare(store,request,key,pins,repo,enrollment,now,activation)
+        if after is not None: v2.validate_save(store.db,after,event)
+        return after,event
     if kind in resource.KINDS:
         if os.environ.get("NEONOCEAN_SHARED_RESOURCE_FRAME")!="1":
             raise ValueError("resource frame opt-in required")
@@ -358,6 +365,12 @@ def dynamic_peer_available(runtime,offered,scope,revision,kind,env=os.environ):
 
 
 def managed_export_authority(runtime,event,scope,revision,pins,*,identity_root=None):
+    if event["kind"]=="contact_attempt" or (event["kind"]=="contact_result" and event["result"]["body"]["outcome"]=="hit"):
+        offered=event["attempt"]["body"]["offer"]
+        if event["kind"]=="contact_result":
+            b=offered["body"];offered={"body":{**b,"source":b["target"],"target":b["source"]}}
+        allowed,fence=dynamic_peer_admission(runtime,offered,scope,revision,"resident",identity_root=identity_root)
+        return allowed and fence is not None,fence
     if event["kind"]=="resource_debit":
         offered=event["debit"]["body"]["offer"]
         allowed,fence=dynamic_peer_admission(runtime,offered,scope,revision,"resource",identity_root=identity_root)
@@ -411,6 +424,11 @@ def reject_before_commit(runtime,base,detail,error="precommit_expired"):
     return result
 
 def debit_expired(event,now):
+    if event["kind"]=="contact_attempt": return now>=event["attempt"]["body"]["offer"]["body"]["expiresAt"]
+    if event["kind"]=="contact_result" and event["result"]["body"]["outcome"]=="hit":
+        from .shared_contact import CONTACT_TTL
+        d=event["attempt"]["body"]
+        return now>=min(d["offer"]["body"]["expiresAt"],d["at"]+CONTACT_TTL)
     if event["kind"]=="resource_debit":
         return now>=event["debit"]["body"]["offer"]["body"]["expiresAt"]
     return event["kind"]=="export" and now>=event["capsule"]["body"]["offer"]["body"]["expiresAt"]
@@ -474,7 +492,7 @@ def commit(root,runtime,config,base,repo):
                     return reject_before_commit(runtime,base,"peer authority changed","precommit_paused")
                 from contextlib import nullcontext
                 from . import shared_term_journal as journal
-                new_debit=data is not None and event["kind"] in ("export","resource_debit")
+                new_debit=data is not None and (event["kind"] in ("export","resource_debit","contact_attempt") or (event["kind"]=="contact_result" and event["result"]["body"]["outcome"]=="hit"))
                 # Hold the same identity lock as voting through SQLite save.
                 # Terminal settlement does not depend on this lock.
                 gate=journal.admission(Path(key).parent) if new_debit else nullcontext(True)
