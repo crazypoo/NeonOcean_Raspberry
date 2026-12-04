@@ -261,7 +261,10 @@ class Endpoint:
 
     def handle(self,sock):
         self.require_policy();self.authenticate(sock)
-        req=tls.receive(sock,2048)
+        return self.dispatch(sock,tls.receive(sock,2048))
+
+    def dispatch(self,sock,req):
+        self.require_policy();self.authenticate(sock)
         nonce=req.get("nonce") if isinstance(req,dict) else None
         if not wire.hex64(nonce): raise ValueError("birth terminal query binding")
         if req==self.commit_query(nonce):
@@ -364,12 +367,20 @@ def main():
     p.add_argument("--ticks",type=int,default=300)
     p.add_argument("--auto-prepare",action="store_true",help="exchange committed parent references and materialize the sealed native candidate locally")
     p.add_argument("--auto-commit",action="store_true",help="exchange and persist gestation commitments after paired engine readiness; implies --auto-prepare")
+    p.add_argument("--auto-bootstrap",action="store_true",help="resume independently staged parents through readiness and terminal settlement")
     a=p.parse_args()
     if not 1<=a.rounds<=32 or not 30<=a.ticks<=300 or not 1<=a.port<=65535 or not 1<=a.peer_port<=65535:
         p.error("birth terminal bounds")
     if a.peer_cert.stat().st_size>8192: p.error("birth terminal certificate budget")
-    e=Endpoint(a.master,a.identity_root,tls.Trust([a.peer_cert.read_text()]),
-               ipaddress.IPv4Network(a.network,strict=True),a.request,confirm=a.confirm,auto_prepare=a.auto_prepare or a.auto_commit,auto_commit=a.auto_commit)
+    if a.auto_bootstrap:
+        from .shared_birth_bootstrap import BootstrapEndpoint
+        endpoint=BootstrapEndpoint
+        flags={}
+    else:
+        endpoint=Endpoint
+        flags={"auto_prepare":a.auto_prepare or a.auto_commit,"auto_commit":a.auto_commit}
+    e=endpoint(a.master,a.identity_root,tls.Trust([a.peer_cert.read_text()]),
+               ipaddress.IPv4Network(a.network,strict=True),a.request,confirm=a.confirm,**flags)
     listener=Listener(e,a.address,a.port,peer_address=a.peer_address)
     worker=threading.Thread(target=listener.serve,daemon=True);worker.start()
     try:
@@ -380,7 +391,8 @@ def main():
                                   "terminal":state["outcome"] is not None,"acknowledged":state["ack"] is not None}),flush=True)
                 if state["released"]:
                     try:
-                        if e.pull(a.peer_address,a.peer_port)["released"]: break
+                        terminal=e.terminal if a.auto_bootstrap else e
+                        if terminal.pull(a.peer_address,a.peer_port)["released"]: break
                     except (OSError,EOFError): pass
             except (OSError,sqlite3.Error): pass
             time.sleep(1)

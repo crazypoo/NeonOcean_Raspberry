@@ -371,18 +371,38 @@ class SharedBirthFenceTests(unittest.TestCase):
         self.value=offspring_preview(*self.snapshots,lab.SharedBreedingPreviewTests.OTHER,lab.UID,lab.REPO,**self.args)["proposal"]
         a=self.stage();b=self.stage(self.father,self.fk)
         rid=self.value["body"]["requestId"]
-        for root,key,proof in ((self.mother,self.mk,b["proof"]),(self.father,self.fk,a["proof"])):
-            birth.acknowledge(root,rid,key,self.pins,proof,confirm=offline.CONFIRM)
         def engine(args,**kwargs):
             path=Path(kwargs["env"]["NEONOCEAN_SHARED_BIRTH_CHECK_DIR"])
             (path/"result.json").write_text(json.dumps({"eligible":True,"reasons":[],"reserve":3,
                 "tissue":2,"gestationSeconds":25000000}))
             return subprocess.CompletedProcess(args,0,"")
-        with patch.object(birth,"run_engine",side_effect=engine):
-            proofs=[birth.engine_prepare(root,rid,key,self.pins,lab.REPO,"godot",confirm=offline.CONFIRM)["proof"]
-                    for root,key in ((self.mother,self.mk),(self.father,self.fk))]
-        birth.pair_engine_ready(self.mother,rid,self.mk,self.pins,proofs[1],confirm=offline.CONFIRM)
-        birth.pair_engine_ready(self.father,rid,self.fk,self.pins,proofs[0],confirm=offline.CONFIRM)
+        import ipaddress
+        import threading
+        from services import shared_birth_bootstrap as bootstrap, shared_birth_terminal_link as link, shared_tls as tls
+        certs=[tls.certificate(self.root/x)[3].read_text() for x in ("m","f")]
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        bm=bootstrap.BootstrapEndpoint(self.mother,self.root/"m",tls.Trust([certs[1]]),net,rid,confirm=offline.CONFIRM)
+        bf=bootstrap.BootstrapEndpoint(self.father,self.root/"f",tls.Trust([certs[0]]),net,rid,confirm=offline.CONFIRM)
+        with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+            lm=link.Listener(bm,"127.0.0.1",0);lf=link.Listener(bf,"127.0.0.1",0)
+            workers=[threading.Thread(target=x.serve,daemon=True) for x in (lm,lf)]
+            for worker in workers: worker.start()
+            try:
+                with patch.object(birth,"run_engine",side_effect=engine) as run:
+                    bm.tick("127.0.0.1",lf.port,lab.REPO,"godot")
+                    bf.tick("127.0.0.1",lm.port,lab.REPO,"godot")
+                    bm.tick("127.0.0.1",lf.port,lab.REPO,"godot")
+                    self.assertEqual(run.call_count,2)
+                    self.assertIsNotNone(bm.terminal)
+                    self.assertIsNotNone(bf.terminal)
+                    self.assertEqual(bm.terminal.plan,bf.terminal.plan)
+                with patch.object(birth,"run_engine",side_effect=AssertionError("duplicate preflight")):
+                    birth.engine_prepare(self.mother,rid,self.mk,self.pins,lab.REPO,"godot",confirm=offline.CONFIRM)
+                    resumed=bootstrap.BootstrapEndpoint(self.mother,self.root/"m",tls.Trust([certs[1]]),net,rid,confirm=offline.CONFIRM)
+                    self.assertEqual(resumed.terminal.plan,bm.terminal.plan)
+            finally:
+                lm.close();lf.close()
+                for worker in workers: worker.join(7)
         # Automatic commit from independently sealed, engine-ready worlds.
         # Actual TLS listeners serve only durable proofs; only local ticks
         # can reserve or acknowledge. Exercise disconnect and replay.

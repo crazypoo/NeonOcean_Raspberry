@@ -236,6 +236,11 @@ def engine_prepare(master,request,key,pins,repo,godot_bin,*,confirm):
             endpoint=body[role]
             path=shared_external_fence(store.root).parent
             current=store.load()
+            ready=path/"birth-engine-ready.json"
+            if ready.exists() or ready.is_symlink():
+                envelope=settlement.private_read(ready)
+                observation=verify_engine_ready(value,role,envelope,pins)
+                return {"observation":observation,"proof":envelope,"birthAllowed":False,"ecologyWrites":False}
             with tempfile.TemporaryDirectory(prefix="neonocean-birth-") as temporary:
                 root=Path(temporary)
                 (root/"input.json").write_bytes(canonical({"data":current["data"],"uuid":endpoint["uuid"],"role":role}))

@@ -585,3 +585,8 @@ Shared offline/V2 migration now uses one explicit three-domain resident clock re
 ## B145 / implementation-first native gestation initialization recovery (2026-12-04)
 
 Seal the exact detached native maternal snapshot and signed receipt in a bounded private fsync-backed checkpoint before SQLite publication. Recover the identical payload after a rollback without another Godot invocation; verify plan, candidate, parent genetic sources, head, reservation, population, six-pool inventory and receipt on first materialization/recovery. Reject legacy receipt-only partial publication rather than guessing state. Progress reader checks new checkpoint against retained SQLite and receipt, retains legacy complete-row compatibility. Added fault-injection regression source (mocked engine, real SQLite). No test execution or OTA per owner request. The existing executor remains stopped-world/isolated, not live independent-owner gestation. Original grade unchanged.
+
+
+## B146 / implementation-first automated fenced birth readiness pipeline (2026-12-04)
+
+Explicit --auto-bootstrap mode resumes independently staged, externally quarantined parents. Pinned TLS exchanges committed fence receipts and signed readiness; owner-local ticks acknowledge, run native preflight once, pair readiness and delegate to the established commitment, materialization, progress and terminal settlement worker. Retained readiness replay and restart from paired/released state. No remote staging, live world mutation, or new production authority. Extended actual TLS test source with mocked native preflight. No tests executed or OTA per owner request. Still isolated stopped-world gestation, not live distributed birth. Original historical grades unchanged.
