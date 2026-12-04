@@ -74,6 +74,8 @@ class Endpoint:
                     raw=rows[0][2];terminal=json.loads(raw)
                     if canonical(terminal)!=raw or settlement.private_read(path/"birth-terminal-outcome.json")!=terminal:
                         raise ValueError("birth terminal local outcome anchor")
+                    if role=="mother" and terminal["body"]!=outcome.local_terminal(store,plan,path,self.pins):
+                        raise ValueError("birth terminal native checkpoint changed")
                     if rows[0][3] is not None:
                         ack=json.loads(rows[0][3])
                         if canonical(ack)!=rows[0][3] or settlement.private_read(path/"birth-terminal-ack.json")!=ack:
@@ -142,6 +144,8 @@ class Endpoint:
     def tick(self,address,port,repo,godot_bin,*,ticks=300,max_steps=1):
         """Only local invocation may advance or release. Repeated ticks recover
         the same terminal proof after a disconnect or interrupted publication."""
+        if type(ticks) is not int or not 30<=ticks<=300 or type(max_steps) is not int or not 1<=max_steps<=32:
+            raise ValueError("birth terminal native tick budget")
         self.require_policy()
         state=self.state()
         if state["released"]: return state
