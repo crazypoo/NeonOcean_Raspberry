@@ -45,14 +45,22 @@ def encounter_import(db,request):
     return event if event["kind"]=="import" else None
 
 
-def encounter_after_arrival(db,actor,event_sid):
-    # A prior arrival by itself is insufficient after a later departure.
-    # Reject events carried in an arriving snapshot, as well as events
-    # recorded at/after a departure, even when earlier visits are retained.
+def encounter_after_arrival(db,actor,event_sid,arrival):
+    # Only the exact imported request may explain the current visit.
+    # Legacy rows have no binding: retain their transaction history but
+    # do not guess which visit produced an ecological encounter.
+    if arrival["kind"]!="import" or arrival["subject"]!=actor: return False
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='shared_v2_movement_binding'").fetchone():
+        return False
+    binding=db.execute("SELECT snapshot_id,subject,kind,event_digest FROM shared_v2_movement_binding WHERE request=?",
+                       (arrival["id"],)).fetchone()
+    if binding is None: return False
+    if tuple(binding[1:])!=(actor,"import",v2.sha(v2.tx.canonical(arrival))):
+        raise ValueError("shared encounter movement binding")
     movement=db.execute(
         "SELECT snapshot_id,direction,reason FROM observe_migration_history WHERE uid=? AND snapshot_id<=? ORDER BY snapshot_id DESC LIMIT 1",
         (actor,event_sid)).fetchone()
-    return movement is not None and movement[0]<event_sid and tuple(movement[1:])==("arrival","shared_v2")
+    return movement is not None and movement[0]<event_sid and tuple(movement)==(binding[0],"arrival","shared_v2")
 
 
 def page(root,scope,peer_pins,before=None,*,encounters=False):
@@ -130,7 +138,7 @@ def page(root,scope,peer_pins,before=None,*,encounters=False):
                     # Arrival history is persisted in the same transaction as
                     # the import. Require the outcome to follow an arrival,
                     # not an earlier event carried in the incoming snapshot.
-                    if not encounter_after_arrival(store.db,evidence["actor"],event_sid): continue
+                    if not encounter_after_arrival(store.db,evidence["actor"],event_sid,arrival): continue
                     stamp=outbox.valid_recorded_at(stamp)
                     if stamp is None: continue
                     add({"id":cap.hash_value({"domain":"shared-encounter-v1","eventKey":key,"request":offer["id"]}),
