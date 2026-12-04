@@ -14,6 +14,7 @@ from .worlds import Worlds
 from .world_store import WorldStore
 
 OP="shared_lifecycle_v1"
+HISTORY_OP="shared_history_v1"
 
 def configured(env):
     return bool(control.configured(env) and env.get("NEONOCEAN_SHARED_V2_FRAME_CONFIG")
@@ -64,7 +65,9 @@ def route(master,scope,id,env):
             if address is None: raise ValueError("shared lifecycle peer offline")
     else:
         if len(all_trust.pins)!=1: raise ValueError("shared lifecycle single lane peer")
-        cfg,net=delivery.config(path)
+        if "residentConfig" in raw or "resourceConfig" in raw:
+            _,(cfg,net),_=combined.configurations(path,fp)
+        else: cfg,net=delivery.config(path)
         if any(k in cfg for k in ("resourceOffer","resourceDiscoverPath","resourceAutoTargetPath")):
             raise ValueError("shared lifecycle resource lane")
         address=cfg["peerAddress"]
@@ -87,3 +90,26 @@ def command(master,cmd,scope,owner,env=os.environ):
                 "state":b["state"],"death":None if b["death"] is None else {k:b["death"][k] for k in ("at","age","cause")}}
     except (OSError,EOFError,ValueError,KeyError,TypeError,AttributeError,sqlite3.Error,RecursionError):
         return {**base,"available":False}
+
+
+def history(master,cmd,scope,owner,env=os.environ):
+    """Keyset pages of current local departures with verified deliveries.
+    A later query always revalidates the exact export; no page is a lease.
+    """
+    base={"op","worldId","worldEpoch"}
+    if not isinstance(owner,str) or not owner or not isinstance(cmd,dict) or set(cmd) not in (base,base|{"before"}) or cmd["op"]!=HISTORY_OP or any(type(cmd.get(k)) is not type(v) or cmd[k]!=v for k,v in scope.items()):
+        raise ValueError("shared history owner request")
+    before=cmd.get("before")
+    if "before" in cmd and (not isinstance(before,dict) or set(before)!={"sourceHead","id"} or type(before["sourceHead"]) is not int or not 1<=before["sourceHead"]<=2**53-1 or not wire.hex64(before["id"])):
+        raise ValueError("shared history cursor")
+    result={"version":1,**scope,"ecologyWrites":False}
+    try:
+        if not configured(env): raise ValueError("shared history unavailable")
+        from .shared_leave_status import query
+        opening=control.read(master)
+        value=query(master,scope,env,paged=True,before=before)
+        if value is None or not value.get("available") or control.read(master)!=opening:
+            raise ValueError("shared history evidence changed")
+        return {**result,"available":True,"departures":value["departures"],"next":value["next"]}
+    except (OSError,ValueError,TypeError,KeyError,AttributeError,sqlite3.Error,RecursionError):
+        return {**result,"available":False}
