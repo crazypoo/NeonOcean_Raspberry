@@ -397,6 +397,35 @@ class SharedBirthFenceTests(unittest.TestCase):
         with self.assertRaises(ValueError): candidate(m)
         wrong=cap.signed(reference.DOMAIN,{**f["body"],"planDigest":"a"*64},self.fk)
         with self.assertRaises(ValueError): candidate(wrong)
+        # Actual pinned TLS exchanges the retained signed genetic reference.
+        # Only the owner-local scheduler can prepare the candidate. Native
+        # invocation is isolated here; actual native fixtures are separate.
+        import ipaddress
+        import threading
+        from services import shared_birth_terminal_link as link, shared_tls as tls
+        certs=[tls.certificate(self.root/x)[3].read_text() for x in ("m","f")]
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        me=link.Endpoint(self.mother,self.root/"m",tls.Trust([certs[1]]),net,rid,confirm=offline.CONFIRM,auto_prepare=True)
+        fe=link.Endpoint(self.father,self.root/"f",tls.Trust([certs[0]]),net,rid,confirm=offline.CONFIRM,auto_prepare=True)
+        with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+            listener=link.Listener(fe,"127.0.0.1",0)
+            worker=threading.Thread(target=listener.serve,daemon=True);worker.start()
+            try:
+                self.assertEqual(me.pull_parent("127.0.0.1",listener.port),f)
+                self.assertEqual(me.preparation(),(m,False,False))
+                with patch.object(reference,"materialize_native") as materialize:
+                    self.assertTrue(me.prepare_native("127.0.0.1",listener.port,lab.REPO,"godot"))
+                    materialize.assert_called_once_with(self.mother,rid,self.mk,self.pins,lab.REPO,"godot",confirm=offline.CONFIRM)
+                self.assertEqual(me.preparation(),(m,True,False))
+            finally:
+                listener.close();worker.join(7)
+            # Retry from the durable maternal candidate without any peer.
+            with patch.object(reference,"materialize_native") as materialize, patch.object(me,"pull_parent",side_effect=AssertionError("unnecessary peer pull")):
+                self.assertTrue(me.prepare_native("127.0.0.1",listener.port,lab.REPO,"godot"))
+                materialize.assert_called_once()
+            me.policy_guard=lambda:False
+            with self.assertRaisesRegex(ValueError,"policy"):
+                me.prepare_native("127.0.0.1",listener.port,lab.REPO,"godot")
         result=candidate(f);body=result["body"];brood=body["broodCandidate"]
         self.assertEqual(result,candidate())
         self.assertEqual(result,candidate(f))

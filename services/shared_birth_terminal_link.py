@@ -25,14 +25,17 @@ from .shared_terminal_link import Listener
 ALPN="neonocean-birth-terminal-v1"
 LIMIT=32768
 DOMAIN="birth-terminal-state-v1"
+PARENT_DOMAIN="birth-terminal-parent-v1"
 
 
 class Endpoint:
-    def __init__(self,master,identity_root,trust,network,request,*,confirm,policy_guard=lambda:True):
+    def __init__(self,master,identity_root,trust,network,request,*,confirm,policy_guard=lambda:True,auto_prepare=False):
         offline.require_confirmation(confirm)
         if not wire.hex64(request): raise ValueError("birth terminal request")
         self.master=Path(master);self.network=network;self.request=request
+        if type(auto_prepare) is not bool: raise ValueError("birth terminal preparation flag")
         self.confirm=confirm;self.trust=trust;self.policy_guard=policy_guard
+        self.auto_prepare=auto_prepare
         self.server_ctx,local=tls.context(identity_root,trust,True)
         self.client_ctx,other=tls.context(identity_root,trust,False)
         if local!=other or len(trust.pins)!=1: raise ValueError("birth terminal exact peer")
@@ -105,11 +108,91 @@ class Endpoint:
     def query(self,nonce):
         return {"kind":"birth_terminal_query_v1","request":self.request,"planDigest":cap.hash_value(self.plan),"nonce":nonce}
 
+    def parent_query(self,nonce):
+        return {**self.query(nonce),"kind":"birth_terminal_parent_v1"}
+
+    def preparation(self):
+        """Read retained evidence only; a TLS handler never creates a parent
+        reference, reserves a parent, or invokes the native engine."""
+        self.require_policy()
+        root=Worlds(self.master).world_root(self.scope["worldId"])
+        store=WorldStore(root,readonly=True)
+        try:
+            store.db.execute("BEGIN")
+            if release.present(root) or release.unpublished_terminal(root,store.db) is not None:
+                return None,False,False
+            plan,role,path,_=parent.committed(store,self.scope,self.request,self.key,self.pins)
+            if plan!=self.plan or role!=self.role: raise ValueError("birth parent preparation binding")
+            try: reference=settlement.private_read(path/"birth-parent-reference.json")
+            except FileNotFoundError: reference=None
+            if reference is not None and parent.verify(plan,role,reference,self.pins)!=parent.projection(store.load()["data"],plan,role):
+                raise ValueError("birth parent preparation stale reference")
+            candidate=path/"birth-maternal-candidate.json"
+            prepared=candidate.exists() or candidate.is_symlink()
+            native=store.db.execute("SELECT 1 FROM sqlite_master WHERE name=?",(parent.fence.NATIVE_GESTATION_TABLE,)).fetchone() is not None
+            if native and (not prepared or reference is None or role!="mother"):
+                raise ValueError("birth parent preparation incomplete native record")
+        finally: store.close()
+        self.require_policy()
+        return reference,prepared,native
+
+    def pull_parent(self,address,port):
+        import secrets
+        self.require_policy()
+        nonce=secrets.token_hex(32)
+        address=peer.private_endpoint(address,self.network)
+        if type(port) is not int or not 1<=port<=65535: raise ValueError("birth parent port")
+        with socket.create_connection((address,port),timeout=3) as raw:
+            with self.client_ctx.wrap_socket(raw,server_hostname=None) as sock:
+                self.authenticate(sock)
+                tls.send(sock,self.parent_query(nonce),2048)
+                proof=tls.receive(sock,LIMIT)
+        value=cap.verify(PARENT_DOMAIN,proof,self.remote,self.pins)
+        other="father" if self.role=="mother" else "mother"
+        expected={"version":1,"request":self.request,"planDigest":cap.hash_value(self.plan),
+                  "nonce":nonce,"role":other}
+        if not isinstance(value,dict) or set(value)!=set(expected)|{"reference"} or any(value[k]!=v for k,v in expected.items()):
+            raise ValueError("birth parent response binding")
+        ref=value["reference"]
+        if ref is not None: parent.verify(self.plan,other,ref,self.pins)
+        self.require_policy()
+        return ref
+
+    def prepare_native(self,address,port,repo,godot_bin):
+        """Advance only a locally opted-in, already dual-committed world.
+        Recover the retained maternal candidate without requesting the peer
+        again. The actual native materialization remains owner-local."""
+        local,prepared,native=self.preparation()
+        if native: return True
+        if local is None:
+            self.require_policy()
+            parent.export_parent(self.master,self.request,self.key,self.pins,confirm=self.confirm)
+        if self.role!="mother": return True
+        incoming=None
+        if not prepared:
+            try: incoming=self.pull_parent(address,port)
+            except (OSError,EOFError): return False
+            if incoming is None: return False
+        self.require_policy()
+        parent.prepare_maternal(self.master,self.request,self.key,self.pins,incoming,confirm=self.confirm)
+        self.require_policy()
+        parent.materialize_native(self.master,self.request,self.key,self.pins,repo,godot_bin,confirm=self.confirm)
+        self.require_policy()
+        return True
+
     def handle(self,sock):
         self.require_policy();self.authenticate(sock)
         req=tls.receive(sock,2048)
         nonce=req.get("nonce") if isinstance(req,dict) else None
-        if not wire.hex64(nonce) or req!=self.query(nonce): raise ValueError("birth terminal query binding")
+        if not wire.hex64(nonce): raise ValueError("birth terminal query binding")
+        if req==self.parent_query(nonce):
+            if not self.auto_prepare: raise ValueError("birth parent exchange disabled")
+            ref,_,_=self.preparation()
+            proof=cap.signed(PARENT_DOMAIN,{"version":1,"request":self.request,"planDigest":cap.hash_value(self.plan),
+                "nonce":nonce,"role":self.role,"reference":ref},self.key)
+            self.require_policy()
+            return tls.send(sock,proof,LIMIT)
+        if req!=self.query(nonce): raise ValueError("birth terminal query binding")
         state=self.state()
         proof=cap.signed(DOMAIN,{"version":1,"request":self.request,"planDigest":cap.hash_value(self.plan),
             "nonce":nonce,"role":self.role,**state},self.key)
@@ -156,6 +239,8 @@ class Endpoint:
             birth.settle_and_release(self.master,self.request,self.key,self.pins,state["outcome"],
                                      role=self.role,confirm=self.confirm,**kwargs)
             return self.state()
+        if self.auto_prepare and state["outcome"] is None:
+            if not self.prepare_native(address,port,repo,godot_bin): return state
         if self.role=="mother" and state["outcome"] is None:
             self.require_policy()
             outcome.advance_and_export(self.master,self.request,self.key,self.pins,repo,godot_bin,
@@ -185,12 +270,13 @@ def main():
         p.add_argument("--"+name,type=int,required=True)
     p.add_argument("--rounds",type=int,default=8)
     p.add_argument("--ticks",type=int,default=300)
+    p.add_argument("--auto-prepare",action="store_true",help="exchange committed parent references and materialize the sealed native candidate locally")
     a=p.parse_args()
     if not 1<=a.rounds<=32 or not 30<=a.ticks<=300 or not 1<=a.port<=65535 or not 1<=a.peer_port<=65535:
         p.error("birth terminal bounds")
     if a.peer_cert.stat().st_size>8192: p.error("birth terminal certificate budget")
     e=Endpoint(a.master,a.identity_root,tls.Trust([a.peer_cert.read_text()]),
-               ipaddress.IPv4Network(a.network,strict=True),a.request,confirm=a.confirm)
+               ipaddress.IPv4Network(a.network,strict=True),a.request,confirm=a.confirm,auto_prepare=a.auto_prepare)
     listener=Listener(e,a.address,a.port,peer_address=a.peer_address)
     worker=threading.Thread(target=listener.serve,daemon=True);worker.start()
     try:
