@@ -247,7 +247,7 @@ static func capture(sim,scenes) -> Dictionary:
 	for i in range(environment_keys.size()):
 		ecology_state[environment_keys[i]]=environment[i]
 	var regional_state:Dictionary=sim.ecology.habitat.state()
-	var boundary:Dictionary=sim.ecology.habitat.column.shared_boundary_budget
+	var boundary:Dictionary=sim.ecology.habitat.column.boundary_projection(checkpoint.waterBoundary) if checkpoint.has("waterBoundary") else sim.ecology.habitat.column.shared_boundary_budget
 	if not boundary.is_empty():
 		regional_state["sharedBoundaryBudget"]=boundary.duplicate(true)
 	if graph.has("bed"):
