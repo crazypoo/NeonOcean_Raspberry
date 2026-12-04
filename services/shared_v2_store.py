@@ -12,6 +12,7 @@ import os
 import stat
 import time
 from pathlib import Path
+from copy import deepcopy
 from . import shared_v2_capsule as cap, shared_transaction as tx, shared_contract as wire
 from . import shared_identity as keys, shared_settlement as settlement, shared_world_fence as fence
 from .shared_independent_release import atomic_private
