@@ -26,6 +26,19 @@ int main(){
     double malformed[16]={};in.water_spatial=malformed;auto grid=w.water.spatial;auto grid_token=w.journal.revision;
     assert(!restore_numeric_world(w,in)&&w.water.spatial==grid&&w.journal.revision==grid_token);
     in.water_spatial=weights;
+    const double budget[]={0.01,0.02};
+    in.boundary_direction=1;in.boundary_count=2;in.boundary_budget=budget;
+    assert(restore_numeric_world(w,in)&&w.water.boundary_direction==1&&w.water.boundary_budget[1]==.02);
+    auto boundary_token=w.journal.revision;
+    {NativeWorldState::NumericFence fence(w);w.water.reset_boundary();}
+    assert(w.journal.since(boundary_token,changes)&&changes[WorldJournal::Water]==(1u<<19));
+    assert(restore_numeric_world(w,in));
+    double invalid_budget[]={0.01,-1};in.boundary_budget=invalid_budget;
+    boundary_token=w.journal.revision;
+    assert(!restore_numeric_world(w,in)&&w.journal.revision==boundary_token&&w.water.boundary_budget[1]==.02);
+    in.boundary_budget=budget;
+    in.boundary_direction=-2;in.boundary_count=0;in.boundary_budget=nullptr;
+    assert(restore_numeric_world(w,in)&&w.water.boundary_direction==-2);
     int32_t bad[]={9,9};in.layout=bad;auto token=w.journal.revision;
     assert(!restore_numeric_world(w,in)&&w.journal.revision==token&&w.ages.order[1]==3);
 }
