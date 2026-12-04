@@ -356,6 +356,15 @@ def credit(snapshot,capsule,key,pins,world_scope,repo,now=None,*,returning=False
     rebase(c,body["clocks"],snapshot_clocks(before))
     position=entry_position(c,o["entrySide"]) if not refund and "entrySide" in o else {"$vec2":[640.0,(float(c["spec"]["min_y"])+float(c["spec"]["max_y"]))/2]}
     c.update(id=int(w["next_id"]),pos=position,vel={"$vec2":[0.0,0.0]},action="cruise",offscreen_dt=0.0)
+    # Retain the signed handoff's intended local encounter, not an attack
+    # or conception command. Native planners independently choose viable
+    # targets. A refund or later move never carries the old hint.
+    if not refund:
+        for field,kind,domain in (("pursuitTarget","pursuit",e),("breedingTarget","breeding",l)):
+            if field in o and any(r["uuid"]==o[field] for r in w["creatures"]):
+                c["sharedRendezvous"]={"version":1,"kind":kind,"target":o[field],
+                    "request":o["id"],"until":float(domain["clock"])+30.0}
+                break
     w["next_id"]=c["id"]+1
     w["creatures"].append(c)
     row=deepcopy(body["lineage"]);row.pop("migration_to",None);row.pop("age_at_removal",None)

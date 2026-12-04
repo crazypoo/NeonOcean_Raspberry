@@ -34,4 +34,7 @@ def rebase(resident,source,target):
             relative=stamp-old
             resident[field]=new+(relative if kind=="history" else max(0.0,relative))
     resident.pop("combat_retreat_pos",None)
+    # A rendezvous refers to a local resident and local clock, never a
+    # permission that can be copied across another ownership transfer.
+    resident.pop("sharedRendezvous",None)
     return resident

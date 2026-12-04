@@ -698,7 +698,19 @@ def require_migration_isolation(current,data,event):
             or current["ecology"]["detritus"]!=data["ecology"]["detritus"]
             or current["ecology"]["nutrients"]!=data["ecology"]["nutrients"]):
         raise ValueError("v2 migration unrelated resource changed")
-    moved=event["capsule"]["body"]["mass"]
+    capsule=event["capsule"]["body"];offer=capsule["offer"]["body"]
+    if event["kind"] in ("import","refund"):
+        resident=next(c for c in data["world"]["creatures"] if c["uuid"]==uid)
+        expected=None
+        if event["kind"]=="import":
+            for field,kind,domain in (("pursuitTarget","pursuit","ecology"),("breedingTarget","breeding","life")):
+                if field in offer and any(c["uuid"]==offer[field] for c in current["world"]["creatures"]):
+                    expected={"version":1,"kind":kind,"target":offer[field],"request":offer["id"],
+                              "until":float(current[domain]["clock"])+30.0}
+                    break
+        if resident.get("sharedRendezvous")!=expected:
+            raise ValueError("v2 migration rendezvous binding")
+    moved=capsule["mass"]
     incoming=event["kind"] in ("import","refund")
     direction="In" if incoming else "Out"
     expected_material={k+direction:moved[k] for k in ("digest","gut")}

@@ -574,8 +574,10 @@ func hunt_threshold(sim) -> float:
 	return minf(95.0,sim.life.hunger_threshold()+(10.0 if combat.intensity==3 else 0.0))
 
 func plan_hunts(sim, live: Dictionary) -> void:
+	var Rendezvous=preload("res://core/shared_rendezvous.gd")
 	var orcas: Array[Dictionary] = []
 	for c in sim.creatures:
+		var intended:String=Rendezvous.target(c,"pursuit",clock,live,sim.life.mode=="natural" and predation_enabled and environment_enabled)
 		if (sim.life.mode=="natural" and not Balance.proxy_stock(c.spec).is_empty()) or diet_for(c.spec).is_empty() or float(c.satiety)>=hunt_threshold(sim) or float(c.energy)<20.0 or hunt_cooldown.has(c.uuid) or c.action in ["escape","surface","retreat","challenge","combat_retreat","combat_rest","defend","intervene"] or combat.recovering(c,clock) or (not str(c.partner_uuid).is_empty() and float(c.satiety)>=55.0) or not StageDiet.can_hunt(c) or not Behavior.visible(c.pos,100.0):
 			continue
 		var prey: Dictionary={}
@@ -591,11 +593,17 @@ func plan_hunts(sim, live: Dictionary) -> void:
 			var d: float=c.pos.distance_squared_to(other.pos)
 			if sim.micro_runtime.enabled and sim.cognition.enabled():
 				d=sim.cognition.hunt_cost(c,other,d,sim.cognition.clock_for(sim))*sim.cognition.confidence_cost(confidence)
+			# Preference applies only after ordinary diet, habitat,
+			# contact perception and native combat admission passed.
+			if other.uuid==intended:
+				d*=Rendezvous.prefer(c,"pursuit",other.uuid)
 			if d<best:
 				best=d
 				prey=other
 		if not prey.is_empty():
 			hunt_targets[c.uuid]=prey.uuid
+			if prey.uuid==intended:
+				Rendezvous.consume(c,"pursuit")
 		if FoodWeb.cooperative(c.spec):
 			orcas.append(c)
 	# Nearby orcas converge on one prey with alternating flank goals.

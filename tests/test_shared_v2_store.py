@@ -2390,3 +2390,19 @@ class SharedV2StoreTests(unittest.TestCase):
         changed=deepcopy(candidate);changed["life"]["lineage"]["unrelated"]={}
         with self.assertRaisesRegex(ValueError,"unrelated lineage changed"):
             v2.require_migration_isolation(self.before[0]["data"],changed,event)
+
+
+    def test_shared_rendezvous_is_local_and_signed_handoff_bound(self):
+        from services.shared_resident_clock import rebase
+        row={"sharedRendezvous":{"version":1,"kind":"pursuit","target":UID,"request":self.id,"until":130}}
+        rebase(row,{"life":100,"ecology":100,"world":120},{"life":200,"ecology":200,"world":220})
+        self.assertNotIn("sharedRendezvous",row)
+        offered=self.offer();capsule=self.export(offered)
+        self.arrival(capsule)
+        arrived=self.read(self.dst)["data"]
+        self.assertNotIn("sharedRendezvous",arrived["world"]["creatures"][0])
+        forged=deepcopy(arrived)
+        forged["world"]["creatures"][0]["sharedRendezvous"]={"version":1,"kind":"pursuit","target":UID,"request":self.id,"until":130}
+        evt={"kind":"import","subject":UID,"capsule":capsule}
+        with self.assertRaisesRegex(ValueError,"rendezvous binding"):
+            v2.require_migration_isolation(self.before[1]["data"],forged,evt)

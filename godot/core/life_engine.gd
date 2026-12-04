@@ -1535,6 +1535,9 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 	if not breeding_enabled:
 		return
 	# Rotate species order per second, and reserve space for rarer sexual species.
+	var Rendezvous=preload("res://core/shared_rendezvous.gd")
+	for resident in sim.creatures:
+		Rendezvous.target(resident,"breeding",clock,by_id,mode=="natural" and breeding_enabled)
 	var species_order: Array=groups.keys()
 	if species_order.is_empty():
 		return
@@ -1562,6 +1565,11 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 				if b.sex!="male" or not compatible_mates(a,b) or not eligible(b) or not breeding_habitat(b,sim.ecology) or not seasonal_conception(b,sim.ecology,mode) or not unrelated(a,b):
 					continue
 				var d: float = a.pos.distance_to(b.pos)
+				# Keep the existing physical search radius; preference
+				# cannot admit a distant or biologically unready mate.
+				if d>=[420.0,1500.0,2400.0][activity]:
+					continue
+				d*=Rendezvous.prefer(b,"breeding",a.uuid)
 				if d<distance:
 					distance = d
 					best = b
@@ -1575,6 +1583,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 					continue
 				a.partner_uuid = best.uuid
 				best.partner_uuid = a.uuid
+				Rendezvous.consume(best,"breeding")
 				emit(sim,"creature.life.courtship",a,"<3 <3",{"partner_uuid":best.uuid})
 
 # Shared quota for automatic courtship and direct natural conception.
