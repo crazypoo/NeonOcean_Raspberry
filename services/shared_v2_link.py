@@ -111,6 +111,8 @@ class SnapshotEndpoint:
         from . import shared_escrow_recovery as recovery
         if isinstance(request,dict) and request.get("kind")==recovery.REQUEST:
             return recovery.reply(self,sock,request,"resident")
+        historical=recovery.historical(self,request,"resident")
+        if historical is not None: return tls.send(sock,historical,recovery.LIMIT)
         source_snapshot_reply(self,sock,request)
 
 def fetch_source_snapshot(identity_root,trust,network,address,port):
@@ -351,7 +353,10 @@ class Endpoint:
                 raise ValueError("v2 admission changed")
             tls.send(sock,proof,4096)
             return
-        if request!=self.request(): raise ValueError("v2 delivery request binding")
+        if request!=self.request():
+            historical=recovery.historical(self,request,"resident")
+            if historical is not None: return tls.send(sock,historical,recovery.LIMIT)
+            raise ValueError("v2 delivery request binding")
         state=self.state()
         # Source serves only its committed escrow; target serves only its
         # committed receipt. Neither side exposes a world snapshot.
