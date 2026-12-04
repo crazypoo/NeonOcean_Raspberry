@@ -83,12 +83,16 @@ def boundary_inventory(data,source_index):
         if not resource.automatic_organic_budget(proposed,total+row["amount"]): continue
         result["organic"].append(row);total+=row["amount"]
     if large is not None: result["organic"]=[large]
-    try: geometry,grid=flux.cells({"data":data})
+    try:
+        geometry,grid=flux.cells({"data":data})
+        integrated=flux.shared_budget(data,source_index,geometry)
     except (ValueError,KeyError): return result
     cell=flux.COLUMNS-1 if source_index==0 else 0
-    # Leave half of the one-step allowance for movement before debit.
-    rows=[{"id":ident,"minDepth":top,"maxDepth":bottom,"amount":values[cell]*fraction*.5}
-          for (ident,top,bottom),values in zip(geometry,grid)]
+    # Keep the original wire-compatible single-debit cap. Integrated
+    # opportunity further restricts it; inventory itself consumes nothing.
+    rows=[{"id":ident,"minDepth":top,"maxDepth":bottom,
+           "amount":min(values[cell]*fraction*.5,integrated[i]) if integrated is not None else values[cell]*fraction*.5}
+          for i,((ident,top,bottom),values) in enumerate(zip(geometry,grid))]
     if math.fsum(r["amount"] for r in rows)/stock.SCALE>=resource.AUTO_MINERAL_MIN:
         result["mineral"]=rows
     return result
