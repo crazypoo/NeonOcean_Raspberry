@@ -145,7 +145,7 @@ def request_lane(runtime,owner,lanes,active,next_index):
     return None
 
 
-def prepare_resident(master,cfg,net,fc,key,pins,repo,guard):
+def prepare_resident(master,cfg,net,fc,key,pins,repo,guard,*,new_offer_guard=None):
     if not guard(): raise ValueError("combined resident policy")
     if "selectedBundlePath" in cfg:
         fetch=(lambda:link.fetch_source_snapshot(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),
@@ -154,7 +154,10 @@ def prepare_resident(master,cfg,net,fc,key,pins,repo,guard):
         if recovered is not None:
             offered=recovered;cfg={**cfg,"_recoveredCommittedOffer":True}
         else:
-            selected=delivery.resolve_selected_bundle(master,cfg,key,pins,repo,fc["confirmation"],guard,source_fetch=fetch)
+            if new_offer_guard is not None and not Path(cfg["selectedBundlePath"]).exists() and not new_offer_guard(): return None
+            def selection_guard():
+                return guard() and (new_offer_guard is None or Path(cfg["selectedBundlePath"]).exists() or new_offer_guard())
+            selected=delivery.resolve_selected_bundle(master,cfg,key,pins,repo,fc["confirmation"],selection_guard,source_fetch=fetch)
             offered=selected["offer"]
     else:
         offered=delivery.resolve_bootstrap_offer(master,cfg,net,fc,guard)
@@ -177,10 +180,10 @@ def prepare_resident(master,cfg,net,fc,key,pins,repo,guard):
     return endpoint,cfg
 
 
-def prepare_resources(master,cfg,net,fc,key,pins,repo,guard):
+def prepare_resources(master,cfg,net,fc,key,pins,repo,guard,*,new_offer_guard=None):
     if not guard(): raise ValueError("combined resource policy")
     if "resourceAutoTargetPath" in cfg:
-        offered=delivery.resolve_auto_target(master,cfg,net,fc,key,pins,repo,guard)
+        offered=delivery.resolve_auto_target(master,cfg,net,fc,key,pins,repo,guard,**({"new_offer_guard":new_offer_guard} if new_offer_guard is not None else {}))
     elif cfg.get("resourceCycle"):
         offered=delivery.bootstrap_resource_source(master,cfg,net,fc,repo,guard)
     else: offered=delivery.recover_donor_offer(master,cfg,fc,guard,"resource") or delivery.resolve_resource_offer(cfg,net,fc,guard)
@@ -223,6 +226,10 @@ def choose_lane(runtime,active,next_index):
     return None
 
 
+def bootstrap_order(count,cursor):
+    return [(cursor+i)%count for i in range(count)] if count else []
+
+
 def run(args,key,pins,fc):
     if os.environ.get("NEONOCEAN_SHARED_RESOURCE_FRAME")!="1":
         raise ValueError("combined resource frame opt-in required")
@@ -263,13 +270,19 @@ def run(args,key,pins,fc):
     signal.signal(signal.SIGTERM,lambda *_:stop.set())
     signal.signal(signal.SIGINT,lambda *_:stop.set())
     repo=Path(__file__).resolve().parents[1]
-    active={};futures={};tokens={};bound_addresses={};next_index=0
+    active={};futures={};tokens={};bound_addresses={};next_index=0;bootstrap_cursor=0
     dynamic=grouped and raw.get("dynamicPeerAddresses",False)
     from services import shared_status
     def addresses(net):
         try: return shared_status.authenticated_addresses(args.runtime,scope,control["revision"],net)
         except (OSError,ValueError,KeyError,TypeError): return {}
-    pool=concurrent.futures.ThreadPoolExecutor(max_workers=min(4,len(lanes)),thread_name_prefix="shared-bootstrap")
+    def new_neighbor(identity,net):
+        if "topologyMesh" not in raw: return True
+        try:
+            return identity in shared_status.active_neighbor_addresses(args.runtime,scope,control["revision"],net,owner,set(pins)-{owner},mesh=raw["topologyMesh"])
+        except ERRORS: return False
+    bootstrap_limit=min(4,len(lanes))
+    pool=concurrent.futures.ThreadPoolExecutor(max_workers=bootstrap_limit,thread_name_prefix="shared-bootstrap")
     def close_lane(i):
         # Revoke bootstrap/handler authority before closing the socket.
         tokens.pop(i,None);bound_addresses.pop(i,None)
@@ -290,7 +303,8 @@ def run(args,key,pins,fc):
         while guard():
             approved=frame.allowed_certificates(args.frame_config)
             observed=addresses(lanes[0][3]) if dynamic else {}
-            for i,(peer,kind,cfg,net,lane_fc,lane_pins) in enumerate(lanes):
+            for i in bootstrap_order(len(lanes),bootstrap_cursor):
+                peer,kind,cfg,net,lane_fc,lane_pins=lanes[i]
                 pem=lane_fc["peerCertificate"]
                 address=observed.get(peer) if dynamic else cfg["peerAddress"]
                 if i in bound_addresses and bound_addresses[i]!=address: close_lane(i)
@@ -305,13 +319,17 @@ def run(args,key,pins,fc):
                 if i in active: continue
                 cfg={**cfg,"peerAddress":address}
                 if i not in futures:
+                    if len(futures)>=bootstrap_limit: continue
                     token=object();tokens[i]=token;bound_addresses[i]=address
                     def lane_guard(index=i,expected=token,certificate=pem,identity=peer,expected_address=address,network=net):
                         return (tokens.get(index) is expected and guard()
                             and certificate in frame.allowed_certificates(args.frame_config)
                             and (not dynamic or addresses(network).get(identity)==expected_address))
                     prepare=prepare_resident if kind=="resident" else prepare_resources
-                    futures[i]=pool.submit(prepare,args.master,cfg,net,lane_fc,key,lane_pins,repo,lane_guard)
+                    def invitation_guard(identity=peer,network=net): return new_neighbor(identity,network)
+                    futures[i]=pool.submit(prepare,args.master,cfg,net,lane_fc,key,lane_pins,repo,lane_guard,
+                        **({"new_offer_guard":invitation_guard} if "topologyMesh" in raw else {}))
+                    bootstrap_cursor=(i+1)%len(lanes)
                     continue
                 future=futures[i]
                 if not future.done(): continue
