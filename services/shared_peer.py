@@ -99,6 +99,23 @@ class Server:
             old=self.local_frame
             if old and (sid<old["revision"] or (sid==old["revision"] and frame!=old)): raise ValueError("shared local revision regressed")
             self.local_frame=frame;self.local_deadline=time.monotonic()+8
+    def topology_view(self):
+        """Caller holds server lock. Local observed component, not a vote granting ownership."""
+        self.sessions.expire()
+        return sorted({self.identity[1],*(p for p,r in self.sessions.rows.items()
+            if r.get("topologyRoster")==self.roster and r.get("authenticatedAddress")
+            and not r["compatibility"]["differences"] and not r["compatibility"]["petProtection"])})
+    def accept_topology_view(self,peer,value):
+        # Authentication and sequence checks precede this method.
+        if (not isinstance(value,list) or not 1<=len(value)<=w.MAX_PEERS+1
+                or not all(w.hex64(p) for p in value) or value!=sorted(set(value))
+                or peer not in value):
+            raise ValueError("shared live topology view")
+        # Differing approved rosters are observation-only, not write authority.
+        row=self.sessions.rows[peer]
+        if row.get("topologyRoster")==self.roster and not set(value)<={self.identity[1],*self.trust.pins}:
+            raise ValueError("shared topology view outside approved roster")
+        row["topologyView"]=list(value);row["topologyViewDeadline"]=time.monotonic()+5
     def frame_for(self,agreed):
         # Called under the server lock; no database access on the TLS thread.
         if self.local_frame is None or time.monotonic()>=self.local_deadline: raise ValueError("shared local projection stale")
@@ -133,7 +150,7 @@ class Server:
                 self.sessions.expire()
                 if self.stop.is_set() or identified in self.sessions.rows:
                     return
-            proof=tls.handshake(secured,self.identity,self.trust,self.gate,initiator=False,enabled=True,local_offer=w.offer(self.projection_enabled,delta=True,roster=self.roster is not None,tile=self.tile_revision is not None))
+            proof=tls.handshake(secured,self.identity,self.trust,self.gate,initiator=False,enabled=True,local_offer=w.offer(self.projection_enabled,delta=True,roster=self.roster is not None,tile=self.tile_revision is not None,view=self.roster is not None))
             peer=proof["peer"];limit=proof["agreed"]["maxFrameBytes"];lease=proof["agreed"]["leaseSeconds"]
             if self.ordered and peer>=self.identity[1]: raise ValueError("shared connection direction")
             remote=exchange(secured,self.descriptor,limit,False)
@@ -152,6 +169,7 @@ class Server:
             self.require_policy()
             tls.send(secured,{"kind":"ready","session":token,"lease":lease,"ecologyWrites":False},limit)
             projection_enabled=w.PROJECTION_CAP in proof["agreed"]["capabilities"]
+            view_enabled=w.VIEW_CAP in proof["agreed"]["capabilities"]
             last_heartbeat=None;last_sent=None
             while not self.stop.is_set():
                 self.require_policy()
@@ -159,6 +177,7 @@ class Server:
                 self.require_policy()
                 fields={"kind","session","sequence"}
                 if projection_enabled and msg.get("kind")=="heartbeat": fields.add("projection")
+                if view_enabled and msg.get("kind")=="heartbeat": fields.add("topologyView")
                 if set(msg)!=fields or msg["kind"] not in ("heartbeat","leave") or msg["session"]!=token: raise ValueError("shared message rejected")
                 now=time.monotonic()
                 if msg["kind"]=="heartbeat" and last_heartbeat is not None and now-last_heartbeat<0.2: raise ValueError("shared heartbeat rate")
@@ -167,6 +186,9 @@ class Server:
                     accepted=self.sessions.heartbeat(peer,token,msg["sequence"])
                     if not accepted: raise ValueError("shared sequence rejected")
                     ack={"kind":"ack","sequence":msg["sequence"]}
+                    if view_enabled and msg["kind"]=="heartbeat":
+                        self.accept_topology_view(peer,msg["topologyView"])
+                        ack["topologyView"]=self.topology_view()
                     if projection_enabled and msg["kind"]=="heartbeat":
                         projection.accept(self.sessions.rows[peer],msg["projection"],peer,time.monotonic())
                         full=self.frame_for(proof["agreed"])
