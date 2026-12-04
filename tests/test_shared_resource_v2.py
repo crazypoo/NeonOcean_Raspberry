@@ -87,6 +87,64 @@ class SharedResourceV2Tests(unittest.TestCase):
                 self.assertEqual(v2.latest_roles(v2.events(store.db)),{})
             finally: store.close()
 
+    def test_independent_resource_receipt_queues_terminal_only_frame(self):
+        import ipaddress
+        import os
+        import threading
+        from services import shared_escrow_recovery as recovery, shared_peer as peer
+        from services import shared_tls as tls, shared_runtime, shared_v2_frame as frame
+        from services.shared_independent_release import atomic_private
+        from services.shared_transaction import canonical
+        offered=self.offered()
+        debit=self.apply(self.src,self.ak,{"kind":"resource_debit","offer":offered},1001)["debit"]
+        source=self.read(self.src)
+        scope=Worlds(self.src).context();target_scope=Worlds(self.dst).context()
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        _,desc=shared_runtime.project(self.read(self.dst),REPO,1001)
+        pem=tls.certificate(self.root/"b")[3].read_text()
+        trust=tls.Trust([pem])
+        target_trust=tls.Trust([tls.certificate(self.root/"a")[3].read_text()])
+        runtime=self.root/"runtime";runtime.mkdir(mode=0o700)
+        config=self.root/"frame.json";policy=self.root/"policy.json"
+        atomic_private(config,canonical({"version":2,"confirmation":v2.CONFIRM,
+            "identityRoot":str(self.root/"a"),"worldRoot":str(self.src),"peerCertificate":pem}))
+        atomic_private(policy,canonical({"enabled":True,"address":"192.168.1.10",
+            "network":str(net),"port":5000,"certificates":[pem]}))
+        env={"NEONOCEAN_SHARED_V2_FRAME":"1","NEONOCEAN_SHARED_RESOURCE_FRAME":"1",
+             "NEONOCEAN_SHARED_TERMINAL_ONLY":"1","NEONOCEAN_RUNTIME_DIR":str(runtime),
+             "NEONOCEAN_SHARED_V2_FRAME_CONFIG":str(config),"NEONOCEAN_SHARED_POLICY":str(policy),
+             "NEONOCEAN_WORLD_MASTER":str(self.src)}
+        with patch.object(peer,"private_endpoint",side_effect=lambda address,network:address):
+            server=peer.Server(self.root/"b",target_trust,"127.0.0.1",net,desc,
+                ordered=True,receipt_scope=(self.dst,target_scope))
+            worker=threading.Thread(target=server.serve,daemon=True);worker.start()
+            try:
+                def recover():
+                    return recovery.recover_receipt(self.src,scope,self.root/"a",trust,net,
+                        "127.0.0.1",server.port,policy,lambda:True,kind="resource",
+                        runtime=runtime,frame_config=config)
+                self.assertFalse(recover())
+                credit=self.apply(self.dst,self.bk,{"kind":"resource_credit","debit":debit},1002)
+                self.assertTrue(recover())
+                request={"kind":"resource_settle","debit":debit,"receipt":credit["receipt"]}
+                self.assertEqual(frame.read_private(runtime/"v2-frame-request.json",frame.REQUEST_LIMIT),request)
+                self.assertFalse(recover())
+                self.assertEqual(self.read(self.src),source)
+                base=source["snapshotId"]
+                with patch.dict(os.environ,env,clear=True):
+                    store=WorldStore(self.src,readonly=True)
+                    try:
+                        with self.assertRaisesRegex(ValueError,"terminal-only"):
+                            frame.prepare(store,{"kind":"resource_debit","offer":offered},self.ak,self.pins,REPO,base,1003)
+                    finally: store.close()
+                    frame.plan(self.src,runtime,config,base,REPO)
+                    frame.commit(self.src,runtime,config,base,REPO)
+                self.assertEqual(self.read(self.src)["data"],source["data"])
+                self.assertIsNone(recovery.pending(self.src,self.ak,self.pins,self.b,"resource"))
+                self.assertFalse(recover())
+            finally:
+                server.close();worker.join(7)
+
     def test_signature_tampering_and_admission_binding(self):
         offered=self.offered()
         proof=resource.admission(offered,self.bk,self.pins,self.activation,"c"*64,now=1001)
