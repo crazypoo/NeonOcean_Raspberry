@@ -165,6 +165,9 @@ func ingest(value:Variant,expected:Dictionary,wall:float,now:int,revision:int=-1
 	if not display_layout.is_empty() and status.has("displaySeams"):
 		# An invalid/newly missing seam list never grants guessed adjacency.
 		display_layout["seams"]=parse_seams(status.displaySeams,display_layout,str(status.displayLayout.revision))
+	var tile:Variant=status.get("displayTile")
+	if not display_layout.is_empty() and tile is Dictionary and tile.size()==4 and integral(tile.get("version"),1,1) and tile.get("revision")==status.displayLayout.revision and tile.get("ecologyWrites")==false and integral(tile.get("remainingMs"),1,5000):
+		display_layout["tileDeadline"]=now+maxi(0,int(tile.remainingMs)-ceili((wall-float(stamp))*1000.0))
 	published=float(stamp)
 	return true
 
@@ -277,6 +280,32 @@ static func atlas_viewport(layout:Dictionary,content:Rect2) -> Dictionary:
 		var mm:Rect2=layout.rects[peer]
 		regions[peer]=Rect2(origin+mm.position*scale,mm.size*scale)
 	return regions
+
+# A calibrated local camera maps the physical active rectangle, not its
+# chassis, to the entire matching-aspect canvas. Its world scale is common
+# across every peer; logical resident positions remain owner-local.
+static func tile_camera(layout:Dictionary,canvas:Rect2) -> Dictionary:
+	if layout.is_empty() or not canvas.has_area() or not canvas.position.is_finite() or not canvas.size.is_finite():
+		return {}
+	var home:Rect2=layout.rects[layout.localPeer]
+	if absf((canvas.size.x/canvas.size.y)/(home.size.x/home.size.y)-1.0)>0.05:
+		return {}
+	var unit:float=minf(canvas.size.x/home.size.x,canvas.size.y/home.size.y)
+	var fitted:=Rect2(canvas.get_center()-home.size*unit*0.5,home.size*unit)
+	return {"canvas":fitted,"physical":home,"extent":layout.extent,"scale":unit/1280.0}
+
+func tile(now:int,canvas:Rect2) -> Dictionary:
+	var layout:Dictionary=current_layout(now)
+	if layout.is_empty() or now>=int(layout.get("tileDeadline",-1)):
+		return {}
+	return tile_camera(layout,canvas)
+
+static func tile_point(camera:Dictionary,position:Vector2) -> Vector2:
+	var canvas:Rect2=camera.canvas
+	return canvas.position+position/Vector2(1280.0,720.0)*canvas.size
+
+static func tile_water_color(global_depth:float) -> Color:
+	return Color("#0b4159").lerp(Color("#020e24"),clampf(global_depth,0.0,1.0))
 
 static func atlas_point(region:Rect2,position:Vector2) -> Vector2:
 	# No invented cross-boundary movement. Each sample remains in its
