@@ -36,7 +36,13 @@ def project(data,plan,state):
                 "generation":row["generation"],"sex":row["sex"],"genome":genome,"bornAt":row["born_at"]}
     if state=="lost":
         carrier=life["lineage"].get(mother,{})
-        if row is not None or calves or carrier.get("death_at") is None or any(c["uuid"]==mother for c in data["world"]["creatures"]) or not any(e.get("type")=="creature.life.brood_loss" and e.get("parents")==[mother,father] for e in life.get("events",[])):
+        if row is not None or calves:
+            raise ValueError("shared birth outcome lost child exists")
+        if progress.blocked_loss(data,plan) is not None:
+            if carrier.get("death_at") is not None or carrier.get("removed_at") is not None:
+                raise ValueError("shared birth outcome blocked carrier identity")
+            return None
+        if carrier.get("death_at") is None or any(c["uuid"]==mother for c in data["world"]["creatures"]) or not any(e.get("type")=="creature.life.brood_loss" and e.get("parents")==[mother,father] for e in life.get("events",[])):
             raise ValueError("shared birth outcome lost carrier")
         return None
     raise ValueError("shared birth outcome nonterminal")
