@@ -63,6 +63,51 @@ class SharedBirthOutcomeTests(unittest.TestCase):
             with self.assertRaises(ValueError): release.require_continuation(data,body)
 
 
+    def test_mature_blocked_loss_requires_exact_elapsed_native_evidence(self):
+        from copy import deepcopy
+        from unittest.mock import patch
+        plan={"request":"a"*64,"childUUID":"child","mother":{"uuid":"mother"},
+              "father":{"uuid":"father"},"species":"humpback_whale"}
+        start=100
+        finish=start+progress.BROOD_BLOCK_SECONDS
+        row={"parents":["mother","father"],"carrier":"mother","count":1,
+             "remaining_biological":0,"blocked_since":start,"blocked_reason":"birth_resources_or_placement",
+             "sharedGestation":{"childUUID":"child","planDigest":cap.hash_value(plan)}}
+        before={"world":{"elapsed":100,"creatures":[{"uuid":"mother","brooding":True,"health":100}]},
+                "life":{"clock":finish-1,"accumulator":0,"mode":"natural","time_scale":1,
+                        "lineage":{"mother":{"death_at":None,"removed_at":None}},"broods":[row],"events":[]}}
+        after=deepcopy(before)
+        after["world"]["elapsed"]+=1
+        after["world"]["creatures"][0]["brooding"]=False
+        after["life"]["clock"]=finish
+        after["life"]["broods"]=[]
+        event={"type":"creature.life.brood_loss","uuid":"mother","parents":["mother","father"],"count":1,
+               "cause":"birth_resources_or_placement","sharedPlanDigest":cap.hash_value(plan),
+               "sharedChildUUID":"child","blockedSince":start,"life_time":finish}
+        after["life"]["events"]=[event]
+        with patch.object(progress,"require_inventory"):
+            self.assertEqual(progress.validate_step(before,after,plan,30),("lost",None))
+            self.assertIsNone(outcome.project(after,plan,"lost"))
+            for change in ({"blockedSince":start+1},{"sharedChildUUID":"other"},
+                           {"sharedPlanDigest":"f"*64},{"cause":"network_timeout"},{"life_time":finish+1}):
+                bad=deepcopy(after);bad["life"]["events"][0].update(change)
+                with self.assertRaises(ValueError): progress.validate_step(before,bad,plan,30)
+                with self.assertRaises(ValueError): outcome.project(bad,plan,"lost")
+            bad=deepcopy(before);bad["life"]["broods"][0]["blocked_since"]=start-1
+            with self.assertRaises(ValueError): progress.validate_step(bad,after,plan,30)
+            bad=deepcopy(after);bad["world"]["creatures"][0]["brooding"]=True
+            with self.assertRaises(ValueError): outcome.project(bad,plan,"lost")
+
+    def test_batch_policy_recheck_prevents_terminal_publication(self):
+        from unittest.mock import patch
+        args=("master","request","key",{},"repo","godot")
+        def revoked(): raise ValueError("policy revoked")
+        with patch.object(progress,"advance_batch",return_value={"body":{"state":"lost"}}) as advance, patch.object(outcome,"export") as publish:
+            with self.assertRaisesRegex(ValueError,"policy revoked"):
+                outcome.advance_and_export(*args,confirm=outcome.offline.CONFIRM,require_policy=revoked)
+            self.assertIs(advance.call_args.kwargs["require_policy"],revoked)
+            publish.assert_not_called()
+
     def test_batch_exports_only_terminal_checkpoint(self):
         from unittest.mock import patch
         args=("master","request","key",{},"repo","godot")
