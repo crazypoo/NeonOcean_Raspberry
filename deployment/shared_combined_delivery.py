@@ -58,9 +58,10 @@ def group_configurations(path,frame_path,fc,pins):
     """
     from services import shared_contract as wire, shared_identity as keys
     raw=frame.read_private(path,32768)
-    if (not isinstance(raw,dict) or set(raw)!={"version","lanes"} or type(raw["version"]) is not int
+    if (not isinstance(raw,dict) or set(raw) not in ({"version","lanes"},{"version","lanes","dynamicPeerAddresses"}) or type(raw["version"]) is not int
             or raw["version"]!=2 or not isinstance(raw["lanes"],list)
-            or not 1<=len(raw["lanes"])<=wire.MAX_PEERS*2):
+            or not 1<=len(raw["lanes"])<=wire.MAX_PEERS*2
+            or type(raw.get("dynamicPeerAddresses",False)) is not bool):
         raise ValueError("shared group configuration")
     trust=tls.Trust(frame.certificates(fc))
     owner=wire.identity(keys.device(fc["identityRoot"])[2])
@@ -244,21 +245,37 @@ def run(args,key,pins,fc):
     signal.signal(signal.SIGTERM,lambda *_:stop.set())
     signal.signal(signal.SIGINT,lambda *_:stop.set())
     repo=Path(__file__).resolve().parents[1]
-    active={};futures={};tokens={};next_index=0
+    active={};futures={};tokens={};bound_addresses={};next_index=0
+    dynamic=grouped and raw.get("dynamicPeerAddresses",False)
+    from services import shared_status
+    def addresses(net):
+        try: return shared_status.authenticated_addresses(args.runtime,scope,control["revision"],net)
+        except (OSError,ValueError,KeyError,TypeError): return {}
     pool=concurrent.futures.ThreadPoolExecutor(max_workers=min(4,len(lanes)),thread_name_prefix="shared-bootstrap")
     def close_lane(i):
         # Revoke bootstrap/handler authority before closing the socket.
-        tokens.pop(i,None)
+        tokens.pop(i,None);bound_addresses.pop(i,None)
         entry=active.pop(i,None)
+        # Revoke only the pending debit lease for this lane.
+        try:
+            request=frame.read_private(args.runtime/"v2-frame-request.json",frame.REQUEST_LIMIT)
+            offered=frame.request_offer(request)["body"]
+            remote,kind,*_=lanes[i]
+            if request.get("kind")==("export" if kind=="resident" else "resource_debit") and offered["source"]==owner and offered["target"]==remote:
+                (args.runtime/frame.EXPORT_LEASE).unlink(missing_ok=True)
+        except ERRORS: pass
         if entry is not None:
             _,_,server,worker=entry
             server.close();worker.join(7)
     try:
         while guard():
             approved=frame.allowed_certificates(args.frame_config)
+            observed=addresses(lanes[0][3]) if dynamic else {}
             for i,(peer,kind,cfg,net,lane_fc,lane_pins) in enumerate(lanes):
                 pem=lane_fc["peerCertificate"]
-                if pem not in approved:
+                address=observed.get(peer) if dynamic else cfg["peerAddress"]
+                if i in bound_addresses and bound_addresses[i]!=address: close_lane(i)
+                if pem not in approved or address is None:
                     close_lane(i)
                     # Drain cancelled bootstrap work before opening a new
                     # lane. Its captured token is permanently invalid.
@@ -267,11 +284,13 @@ def run(args,key,pins,fc):
                     continue
                 if i in active and not active[i][3].is_alive(): close_lane(i)
                 if i in active: continue
+                cfg={**cfg,"peerAddress":address}
                 if i not in futures:
-                    token=object();tokens[i]=token
-                    def lane_guard(index=i,expected=token,certificate=pem):
+                    token=object();tokens[i]=token;bound_addresses[i]=address
+                    def lane_guard(index=i,expected=token,certificate=pem,identity=peer,expected_address=address,network=net):
                         return (tokens.get(index) is expected and guard()
-                            and certificate in frame.allowed_certificates(args.frame_config))
+                            and certificate in frame.allowed_certificates(args.frame_config)
+                            and (not dynamic or addresses(network).get(identity)==expected_address))
                     prepare=prepare_resident if kind=="resident" else prepare_resources
                     futures[i]=pool.submit(prepare,args.master,cfg,net,lane_fc,key,lane_pins,repo,lane_guard)
                     continue
