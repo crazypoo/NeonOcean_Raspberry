@@ -45,6 +45,13 @@ class SharedLifecycle:
             child_env["NEONOCEAN_SHARED_V2_OBSERVATION"]="1"
         if self.env.get("NEONOCEAN_SHARED_SETTLED_OBSERVATION")=="1" and managed_runtime_allowed(self.env):
             child_env["NEONOCEAN_SHARED_SETTLED_OBSERVATION"]="1"
+        # Explicitly scope the observation worker's terminal-only queue
+        # producer to the active frame config. It cannot execute the frame.
+        if (self.env.get("NEONOCEAN_SHARED_V2_FRAME")=="1"
+                and self.env.get("NEONOCEAN_SHARED_RESOURCE_FRAME")=="1"
+                and self.env.get("NEONOCEAN_SHARED_V2_FRAME_CONFIG")
+                and managed_runtime_allowed(self.env)):
+            child_env["NEONOCEAN_SHARED_RECEIPT_FRAME_CONFIG"]=self.env["NEONOCEAN_SHARED_V2_FRAME_CONFIG"]
         # A new worker must not inherit the previous worker's published lease.
         self.remove_status()
         self.opening_control=control
