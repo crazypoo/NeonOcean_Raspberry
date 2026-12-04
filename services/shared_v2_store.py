@@ -331,6 +331,45 @@ def target_activation(master,scope=None):
         raise ValueError("v2 target activation unavailable")
     return cap.validate_activation({**current,"controlRevision":control["revision"]})
 
+def receiver_admission(store,auth,offer,repo,now=None):
+    """Recheck current receiver ownership, capacity and compatible habitat.
+
+    This is a fresh read-only admission gate, not a credit reservation.
+    The eventual frame import still independently validates its current head.
+    """
+    from . import shared_runtime as runtime, capacity_contract as capacity
+    current=store.load()
+    _,desc=runtime.project(current,repo,now)
+    d=current["data"];life=d["life"];eco=d["ecology"]
+    if auth["owner"]!=offer["target"] or auth["scope"]!=offer["targetScope"] or desc!=offer["descriptor"] or desc["mode"]!="natural":
+        raise ValueError("v2 receiver admission owner or descriptor")
+    if d["balance"]["boundaryMode"]!="open" or not eco.get("environment_enabled") or eco["quality"]<50 or eco["oxygen"]<45:
+        raise ValueError("v2 receiver admission water or boundary")
+    if resident_active_count(store.db)>=MAX_EVENTS:
+        raise ValueError("v2 receiver admission history capacity")
+    uid=offer["subject"]
+    returning=authorize_generation(store.db,"import",offer,auth["scope"])
+    if any(c["uuid"]==uid for c in d["world"]["creatures"]): raise ValueError("v2 receiver admission resident exists")
+    tombstone=life["lineage"].get(uid)
+    if returning:
+        tombstone=tombstone or return_archive_tombstone(store,current,offer)
+        if (not tombstone or tombstone.get("removed_at") is None or tombstone.get("death_at") is not None
+                or tombstone.get("migration_to")!=offer["source"] or tombstone.get("children")):
+            raise ValueError("v2 receiver admission return lineage")
+    elif tombstone is not None or store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(uid,)).fetchone():
+        raise ValueError("v2 receiver admission identity conflict")
+    reserved=sum(runtime.whole(p["count"],1,capacity.RELEASE_RESIDENTS) for p in life["pairs"]+life["broods"])
+    if not capacity.admits(len(d["world"]["creatures"]),reserved,len(life["lineage"])) or d["world"]["next_id"]>=2147483646 or d["world"].get("population_revision",0)>=2147483646:
+        raise ValueError("v2 receiver admission population capacity")
+    if "breedingTarget" in offer:
+        from .shared_boundary_encounter import breeding_receiver_ready
+        if not breeding_receiver_ready(current,offer,repo,now): raise ValueError("v2 maternal rendezvous unavailable")
+    if "pursuitTarget" in offer:
+        from .shared_boundary_encounter import pursuit_receiver_ready
+        if not pursuit_receiver_ready(current,offer,repo,now): raise ValueError("v2 prey rendezvous unavailable")
+    return True
+
+
 def return_offer(master,key,source,subject,id,repo,*,confirmation,now=None,bind_activation=False):
     """Explicit original-owner return offer, never a unilateral resurrection."""
     confirm(confirmation)
@@ -518,9 +557,9 @@ def validate_save(db,data,event):
         delta=1 if event["kind"]=="resource_debit" else -1 if event["kind"] in ("resource_settle","resource_refund") else 0
         if count+1+pending+delta>MAX_RESOURCE_EVENTS or pending+delta>MAX_RESOURCE_PENDING or pending+delta<0:
             raise ValueError("v2 resource journal capacity reserved for committed resource settlements")
-    elif event["kind"]!="refund" and resident_active_count(db)>=MAX_EVENTS:
+    elif event["kind"] not in ("refund","refusal") and resident_active_count(db)>=MAX_EVENTS:
         raise ValueError("v2 resident journal capacity")
-    elif event["kind"]=="refund" and resident_active_count(db)>=2*MAX_EVENTS:
+    elif event["kind"] in ("refund","refusal") and resident_active_count(db)>=2*MAX_EVENTS:
         raise ValueError("v2 resident emergency terminal capacity")
     if event["kind"] in resource.KINDS:
         no_resurrection(data,log)
