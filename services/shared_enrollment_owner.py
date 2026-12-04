@@ -68,7 +68,9 @@ def command(cmd,scope,actor,env=os.environ,*,rows=None):
     _,owner,_,cert,der=tls.certificate(root)
     if cmd["op"]=="shared_enrollment_info_v1":
         if set(cmd)!=base: raise ValueError("shared enrollment info fields")
+        pins=tls.Trust(current["certificates"]).certificates if current and current["certificates"] else {}
         return {"version":1,"owner":owner,"certificate":cert.read_text(),
+                "peerPins":{identity:pin.hex() for identity,(pin,_) in sorted(pins.items())},
                 "policyRevision":enrollment.revision(current),"enabled":bool(current and current["enabled"]),
                 "address":address,"network":net,"port":port,**scope}
     if set(cmd)!=base|{"owner","expectedPolicyRevision","certificates"} or cmd["owner"]!=owner:
