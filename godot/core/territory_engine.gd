@@ -271,7 +271,14 @@ func step(sim, live: Dictionary, social, dt: float) -> void:
 			# Preserve nonlethal floor and historical health attribution.
 			Vitals.damage(loser,5.0,1.0,sim.vitals_kernel)
 			social.observe(a,b,"rival",sim.ecology.clock,winner.uuid)
-			sim.life.emit(sim,"creature.territory.clash",winner,"CLASH!",{"opponent":loser.uuid,"site":site.id})
+			var extra:Dictionary={"opponent":loser.uuid,"site":site.id}
+			var hint:Variant=b.get("sharedRendezvous")
+			if not sim.lifecycle_fault and hint is Dictionary and hint.get("kind")=="territory" and hint.get("site")==site.id:
+				var evidence:=Rendezvous.complete(b,"territory",str(a.uuid),clock,live,sim.life.mode=="natural" and sim.ecology.environment_enabled)
+				if not evidence.is_empty():
+					evidence["sharedOutcome"]="territory_won" if winner.uuid==b.uuid else "territory_lost"
+					extra.merge(evidence)
+			sim.life.emit(sim,"creature.territory.clash",winner,"CLASH!",extra)
 			if winner.uuid!=a.uuid:
 				set_owner(site,str(winner.uuid))
 				Graph.put(graph_kernel,"sites",site,"away_since",-1.0)

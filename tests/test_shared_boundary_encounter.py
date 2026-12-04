@@ -106,6 +106,21 @@ class BoundaryEncounterTests(unittest.TestCase):
         prey["protected"]=True
         self.assertIsNone(interaction_arrival(b["data"],offer,actor,REPO))
 
+    def test_completed_interaction_outbox_binds_actual_actor_and_outcome(self):
+        from services import background_events as events
+        base={"sharedRequest":"a"*64,"sharedActor":UID,"sharedTarget":OTHER}
+        for kind,uid,outcome,extra in (
+            ("creature.eco.defense",UID,"defended",{"target":OTHER}),
+            ("creature.social.school",UID,"school_joined",{"target":OTHER}),
+            ("creature.territory.clash",UID,"territory_won",{"opponent":OTHER}),
+            ("creature.territory.clash",OTHER,"territory_lost",{"opponent":UID})):
+            event={**base,"type":kind,"uuid":uid,"sharedOutcome":outcome,**extra}
+            raw=events.encounter_payload(event)
+            self.assertIsNotNone(raw)
+            self.assertEqual(events.decode_encounter(raw,kind,uid)["outcome"],outcome)
+            self.assertIsNone(events.encounter_payload({**event,"sharedOutcome":"killed"}))
+        self.assertIsNone(events.encounter_payload({**base,"type":"creature.territory.clash","uuid":OTHER,"opponent":OTHER,"sharedOutcome":"territory_lost"}))
+
     def test_regional_pinniped_selection_and_protection(self):
         from services.shared_boundary_encounter import pursuit_target
         a,b=self.pair("pursuit")

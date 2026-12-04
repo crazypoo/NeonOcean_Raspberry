@@ -81,6 +81,31 @@ func plan_groups(live:Dictionary,eco) -> void:
 				if not _relations.has(key(follower.uuid,best.uuid)):
 					observe(follower,best,"family" if policy.groupStyle=="family" else "school",eco.clock)
 
+# A derived preference is not a completed school. Record only actual
+# nearby aligned movement of two live local conspecifics.
+func record_shared_schooling(sim,live:Dictionary,eco) -> void:
+	if sim.life.mode!="natural" or not eco.environment_enabled or sim.lifecycle_fault:
+		return
+	for c in live.values():
+		if not c.has("sharedRendezvous") or not bool(c.spec.school):
+			continue
+		var uid:=Rendezvous.target(c,"school",eco.clock,live,true)
+		if uid.is_empty():
+			continue
+		var peer:Dictionary=live[uid]
+		if peer.spec!=c.spec or not eco.runtime_region_pair(c.spec,peer.spec) or float(c.health)<55.0 or float(peer.health)<55.0 or float(c.energy)<30.0 or float(peer.energy)<30.0:
+			continue
+		if c.action not in ["cruise","follow"] or peer.action not in ["cruise","follow"] or c.pos.distance_squared_to(peer.pos)>2025.0:
+			continue
+		var v:Vector2=c.vel
+		var w:Vector2=peer.vel
+		if v.length_squared()<1.0 or w.length_squared()<1.0 or v.normalized().dot(w.normalized())<0.8:
+			continue
+		var evidence:=Rendezvous.complete(c,"school",uid,eco.clock,live,true)
+		if not evidence.is_empty():
+			evidence.merge({"target":uid,"sharedOutcome":"school_joined"})
+			sim.life.emit(sim,"creature.social.school",c,"School!",evidence)
+
 func group_goal(c:Dictionary,live:Dictionary) -> Dictionary:
 	var leader:Dictionary=live.get(group_targets.get(c.uuid,""),{})
 	if leader.is_empty() or leader.spec!=c.spec or float(leader.health)<55.0 or float(leader.energy)<30.0 or leader.action in ["escape","surface","retreat","combat_retreat","defend","intervene","pursuit"] or bool(leader.get("environment_risk",false)) or float(c.energy)<30.0 or float(c.satiety)<55.0:

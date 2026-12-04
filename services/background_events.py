@@ -89,6 +89,14 @@ def encounter_payload(event):
         if uid!=actor or event.get("target")!=target: return None
         outcome=event.get("sharedOutcome","encounter")
         if outcome not in ("encounter","injured","killed"): return None
+    elif kind in ("creature.eco.defense","creature.social.school"):
+        if uid!=actor or event.get("target")!=target: return None
+        outcome="defended" if kind=="creature.eco.defense" else "school_joined"
+        if event.get("sharedOutcome")!=outcome: return None
+    elif kind=="creature.territory.clash":
+        if uid not in (actor,target) or event.get("opponent")!=(target if uid==actor else actor): return None
+        outcome="territory_won" if uid==actor else "territory_lost"
+        if event.get("sharedOutcome")!=outcome: return None
     elif kind=="creature.life.courtship":
         if uid!=target or event.get("partner_uuid")!=actor: return None
         outcome="courtship"
@@ -113,7 +121,8 @@ def decode_encounter(raw,kind,uid):
         raise ValueError("shared encounter outbox schema")
     event={"type":kind,"uuid":uid,"sharedRequest":body["request"],"sharedActor":body["actor"],
            "sharedTarget":body["target"],"target":body["target"],"partner_uuid":body["actor"],"sharedOutcome":body["outcome"],
-           "parents":[body["target"],body["actor"]]}
+           "parents":[body["target"],body["actor"]],
+           "opponent":body["target"] if uid==body["actor"] else body["actor"]}
     if encounter_payload(event)!=raw: raise ValueError("shared encounter outbox identity")
     return body
 

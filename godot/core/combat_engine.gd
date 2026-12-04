@@ -193,7 +193,14 @@ func resolve(sim,live:Dictionary,eco) -> void:
 		if g.action=="intervene":
 			interventions+=1
 		eco.social.observe(defender,attacker,"rival",eco.clock,defender.uuid)
-		sim.life.emit(sim,"creature.eco.defense",defender,"Drive off!" if g.action=="intervene" else "Tail strike!",{"target":attacker.uuid})
+		var extra:Dictionary={"target":attacker.uuid}
+		var hint:Variant=defender.get("sharedRendezvous")
+		if not sim.lifecycle_fault and hint is Dictionary and hint.get("kind")=="defense" and hint.get("victim")==defeated_target:
+			var encounter:=Rendezvous.complete(defender,"defense",str(attacker.uuid),eco.clock,live,sim.life.mode=="natural" and eco.predation_enabled and eco.environment_enabled)
+			if not encounter.is_empty():
+				encounter["sharedOutcome"]="defended"
+				extra.merge(encounter)
+		sim.life.emit(sim,"creature.eco.defense",defender,"Drive off!" if g.action=="intervene" else "Tail strike!",extra)
 		sim.life.emit(sim,"creature.eco.combat_retreat",attacker,"Retreat!",{"target":defender.uuid})
 func record_strike(sim,a:Dictionary,b:Dictionary,team:int,clock:float) -> void:
 	strikes+=1

@@ -673,7 +673,7 @@ def require_life_continuity(db,current,data,log,event):
         if uid in after or (new is not None and not same(new)) or (new is None and not same(archived)):
             raise ValueError("v2 migrated death evidence changed")
 
-def require_migration_isolation(current,data,event):
+def require_migration_isolation(current,data,event,*,repo=None):
     """A resident escrow is not a second ecology tick or stock transaction.
 
     Even an internally balanced candidate must not change unrelated residents,
@@ -714,7 +714,7 @@ def require_migration_isolation(current,data,event):
             if "entrySide" in offer:
                 actor["pos"]=cap.entry_position(actor,offer["entrySide"])
             actor["action"]="cruise"
-            expected=arrival_rendezvous(current,offer,actor,repo)
+            expected=arrival_rendezvous(current,offer,actor,repo or Path(__file__).resolve().parents[1])
         if resident.get("sharedRendezvous")!=expected:
             raise ValueError("v2 migration rendezvous binding")
     moved=capsule["mass"]
@@ -1009,6 +1009,10 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
                 if onward is not None:
                     try: cap.generation({"id":id,"source":source,"target":enrollment["owner"],"forwardOf":onward})
                     except ValueError: continue
+            # Cheap position check before projecting either committed head.
+            if entry_side is not None:
+                try: cap.entry_position(resident,entry_side)
+                except ValueError: continue
             fresh=reference is None and retry is None
             interactions={}
             if ecology_cycle and fresh and any(k not in choices for k in ("pursuit","defense","school","territory")):
@@ -1018,9 +1022,6 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
             historical=reference is not None or onward is not None or retry is not None
             ordinary=preview(source_snapshot,target,uid,repo,now,returning=reference is not None or (retry is not None and "returnOf" in retry),extended=historical)["candidate"]
             if not ordinary and not interactions: continue
-            if entry_side is not None:
-                try: cap.entry_position(resident,entry_side)
-                except ValueError: continue
             prey=mate=None
             if ordinary and (pursuit_only or (ecology_cycle and fresh and "pursuit" not in choices)):
                 from .shared_boundary_encounter import pursuit_target

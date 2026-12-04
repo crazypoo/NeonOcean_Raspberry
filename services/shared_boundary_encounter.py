@@ -297,7 +297,7 @@ def ready_actor(data,actor,kind):
     if kind in ("pursuit","defense") and not eco.get("predation_enabled"): return False
     if kind=="pursuit" and (actor.get("satiety",100)>=80 or actor["uuid"] in eco.get("hunt_cooldown",{})): return False
     if kind=="school" and (not actor["spec"].get("school") or actor.get("satiety",0)<60): return False
-    if kind=="territory" and (actor["spec"].get("shape") not in PREFERRED
+    if kind=="territory" and (eco.get("territory_enabled") is False or actor["spec"].get("shape") not in PREFERRED
             or float(data["territory"].get("cooldowns",{}).get(actor["uuid"],0))>data["territory"]["clock"]
             or actor["uuid"] in data["territory"].get("retreats",{})): return False
     return True
@@ -355,6 +355,7 @@ def interaction_target_ready(data,value,side,food,biome,actor=None):
                 or other.get("environment_risk") or actor is not None and actor["spec"]!=other["spec"]):
             return False
     else:
+        if eco.get("territory_enabled") is False: return False
         sites=[site for site in data["territory"]["sites"] if site.get("id")==value["site"]]
         if len(sites)!=1: return False
         site=sites[0];sx,sy=point(site["pos"]);radius=site["radius"]
@@ -370,21 +371,27 @@ def interaction_target_ready(data,value,side,food,biome,actor=None):
 def interaction_candidates(source,target,actor_uid,repo,*,side,now=None,required=None):
     """Bounded deterministic candidate per purpose; no mutation."""
     src,dst=source["data"],target["data"]
-    _,desc=runtime.project(target,repo,now)
     actor=resident(src,actor_uid);ap=point(actor["pos"])
     if side not in ("left","right") or (side=="left" and ap[0]<1165) or (side=="right" and ap[0]>115): return {}
     species=actor["spec"]["id"]
-    if species not in eligibility.TRANSFER_THERMAL or not eligibility.preview(source,target,actor_uid,repo,now,extended=True)["candidate"]: return {}
+    if species not in eligibility.TRANSFER_THERMAL: return {}
+    purposes=[kind for kind in INTERACTIONS if ready_actor(src,actor,kind)]
+    if not purposes: return {}
+    _,desc=runtime.project(target,repo,now)
     food=food_web(repo,dst)
     if food["revision"]!=src["foodWebRevision"]: return {}
+    from copy import deepcopy
+    from .shared_resident_clock import rebase,snapshot_clocks
+    mapped=deepcopy(actor)
+    rebase(mapped,snapshot_clocks(src),snapshot_clocks(dst))
+    mapped.update(pos={"$vec2":[24 if side=="left" else 1256,ap[1]]},action="cruise")
     options={}
     for row in dst["world"]["creatures"]:
         try: other=resident(dst,row["uuid"]);bp=point(other["pos"])
         except ValueError: continue
         distance=math.hypot(1280-ap[0]+bp[0] if side=="left" else ap[0]+1280-bp[0],ap[1]-bp[1])
         if distance>EDGE: continue
-        for kind in INTERACTIONS:
-            if not ready_actor(src,actor,kind): continue
+        for kind in purposes:
             value={"kind":kind,"target":other["uuid"],"actorSpecies":species,"targetSpecies":other["spec"]["id"]}
             if kind=="defense":
                 victim=dst["ecology"].get("hunt_targets",{}).get(other["uuid"])
@@ -398,11 +405,11 @@ def interaction_candidates(source,target,actor_uid,repo,*,side,now=None,required
             try:
                 interaction(value,actor_uid)
                 # Use the mapped incoming position for all target admission.
-                mapped={**actor,"pos":{"$vec2":[24 if side=="left" else 1256,ap[1]]}}
                 if not interaction_target_ready(dst,value,side,food,desc["biome"],mapped): continue
             except (ValueError,KeyError,TypeError,OverflowError): continue
             score=(distance,other["uuid"])
             if kind not in options or score<options[kind][0]: options[kind]=(score,value)
+    if not options or not eligibility.preview(source,target,actor_uid,repo,now,extended=True)["candidate"]: return {}
     return {kind:row[1] for kind,row in options.items()}
 
 

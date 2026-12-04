@@ -105,6 +105,8 @@ def validate_request(endpoint,raw):
         allowed=required|{"before"}
         if command["op"]=="shared_encounter_history_v1" and command.get("includeBreeding") is True:
             allowed.add("includeBreeding")
+        if command["op"]=="shared_encounter_history_v1" and command.get("includeInteractions") is True:
+            allowed.add("includeInteractions")
         if not required<=set(command)<=allowed:
             raise ValueError("shared history read envelope")
     if command["op"]=="shared_lifecycle_v1" and set(command)!={"op","worldId","worldEpoch","id"}:

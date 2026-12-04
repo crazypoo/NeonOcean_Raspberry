@@ -484,6 +484,7 @@ func step(sim, dt: float = STEP) -> void:
 		var social_started:=Time.get_ticks_usec()
 		update_social(sim,live)
 		social.plan_groups(live,self)
+		social.record_shared_schooling(sim,live,self)
 		social_step_us+=Time.get_ticks_usec()-social_started
 	water_accumulator+=dt
 	if water_accumulator>=10.0:
