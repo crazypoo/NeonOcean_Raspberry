@@ -153,11 +153,12 @@ def verify_record(data,receipt,plan,pins):
     return body
 
 
-def advance(master,request,key,pins,repo,godot_bin,*,expected_sequence,ticks,confirm):
+def advance(master,request,key,pins,repo,godot_bin,*,expected_sequence,ticks,confirm,require_policy=None):
     offline.require_confirmation(confirm)
     if type(expected_sequence) is not int or expected_sequence<0 or type(ticks) is not int or not 30<=ticks<=300:
         raise ValueError("shared gestation progress request")
     def operation(store,scope):
+        if require_policy is not None: require_policy()
         with store.db:
             store.db.execute("BEGIN IMMEDIATE")
             plan,role,path,_=parent.committed(store,scope,request,key,pins)
@@ -204,10 +205,13 @@ def advance(master,request,key,pins,repo,godot_bin,*,expected_sequence,ticks,con
                 store.db.execute("CREATE TABLE IF NOT EXISTS "+TABLE+"(request TEXT PRIMARY KEY,payload BLOB NOT NULL,receipt BLOB NOT NULL)")
                 store.db.execute("INSERT OR REPLACE INTO "+TABLE+" VALUES(?,?,?)",(request,canonical(data),canonical(receipt)))
             if last is not None and sequence==expected_sequence+1 and last["body"]["ticks"]==ticks:
+                if require_policy is not None: require_policy()
                 save(data,last);return last
             if sequence!=expected_sequence or (last is not None and last["body"]["state"] in ("born","lost")):
                 raise ValueError("shared gestation sequence or terminal")
+            if require_policy is not None: require_policy()
             after=run_engine(data,plan["childUUID"],ticks,repo,godot_bin)
+            if require_policy is not None: require_policy()
             state,remaining=validate_step(data,after,plan,ticks)
             payload=canonical(after)
             value={"version":1,"request":request,"planDigest":cap.hash_value(plan),"childUUID":plan["childUUID"],
@@ -217,13 +221,14 @@ def advance(master,request,key,pins,repo,godot_bin,*,expected_sequence,ticks,con
             verify_record(after,receipt,plan,pins)
             encoded=canonical({"data":after,"receipt":receipt})
             if len(encoded)>MAX_BYTES+8192: raise ValueError("shared gestation checkpoint budget")
+            if require_policy is not None: require_policy()
             release.atomic_private(checkpoint,encoded)
             save(after,receipt)
             return receipt
     return fence.with_stopped_active(master,operation)
 
 
-def advance_batch(master,request,key,pins,repo,godot_bin,*,max_steps=8,ticks=300,confirm):
+def advance_batch(master,request,key,pins,repo,godot_bin,*,max_steps=8,ticks=300,confirm,require_policy=None):
     """Advance a committed maternal candidate in bounded native batches.
 
     Each step is an independently recoverable checkpoint; the service never
@@ -265,10 +270,12 @@ def advance_batch(master,request,key,pins,repo,godot_bin,*,max_steps=8,ticks=300
             return seq,ticks,terminal
     last=None
     for _ in range(max_steps):
+        if require_policy is not None: require_policy()
         seq,step_ticks,terminal=fence.with_stopped_active(master,opening)
         if terminal is not None:
             return terminal
-        last=advance(master,request,key,pins,repo,godot_bin,expected_sequence=seq,ticks=step_ticks,confirm=confirm)
+        last=advance(master,request,key,pins,repo,godot_bin,expected_sequence=seq,ticks=step_ticks,confirm=confirm,
+                     **({"require_policy":require_policy} if require_policy is not None else {}))
         if last["body"]["state"] in ("born","lost"):
             return last
     return last
