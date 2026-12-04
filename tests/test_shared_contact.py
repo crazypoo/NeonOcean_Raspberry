@@ -298,7 +298,7 @@ class IndependentContactTests(unittest.TestCase):
         row["energy"]=40.0
         value["ecology"]["territory_enabled"]=True
         t=value["territory"]
-        t.update(sites=[{"id":"edge_cave","kind":"cave","pos":row["pos"],"radius":80.0,"owner":OTHER,"source":"","away_since":-1.0}],contests={},cooldowns={},retreats={})
+        t.update(clock=0.0,sites=[{"id":"edge_cave","kind":"cave","pos":row["pos"],"radius":80.0,"owner":OTHER,"source":"","away_since":-1.0}],contests={},cooldowns={},retreats={})
         b={"territorySite":"edge_cave","id":"a"*64,"source":self.a,"target":self.b,"actor":UID,"actorSpecies":"common_octopus","expiresAt":1046,
            "sourceScope":self.source["scope"],"targetScope":self.target["scope"],"victim":OTHER}
         d={"territoryStrength":140.0,"at":1002}

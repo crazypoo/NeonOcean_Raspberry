@@ -551,6 +551,7 @@ class SharedResourceV2Tests(unittest.TestCase):
                 d["regionalEnvironment"].update(clock=0,seasonal=0,event="",waterColumn=[
                     {"id":"surface","minDepth":0,"maxDepth":100,"nutrients":n,"horizontalWeights":[.125]*8}])
                 if root==self.src:
+                    d["world"]["current"]={"$vec2":[4.5,0]}
                     d["ecology"]["detritus"]=[deepcopy(item)]
                     b=d["balance"]
                     b["resourceLedger"]["detritusOpening"]+=2
@@ -787,6 +788,7 @@ class SharedResourceV2Tests(unittest.TestCase):
         try:
             snap=store.load();d=deepcopy(snap["data"]);b=d["balance"]
             d["ecology"]["detritus"]=[deepcopy(item)]
+            d["world"]["current"]={"$vec2":[4.5,0]}
             d["regionalEnvironment"]["clock"]=0
             d["regionalEnvironment"]["seasonal"]=0
             d["regionalEnvironment"]["event"]=""

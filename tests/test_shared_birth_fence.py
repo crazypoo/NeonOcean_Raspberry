@@ -511,7 +511,10 @@ class SharedBirthFenceTests(unittest.TestCase):
         row=reference.native_brood(result)
         after["life"]["broods"].append(row)
         after["world"]["creatures"][0]["brooding"]=True
+        real_run=subprocess.run
         def native(args,**kwargs):
+            if "res://core/shared_gestation_materialize.gd" not in args:
+                return real_run(args,**kwargs)
             path=Path(kwargs["env"]["NEONOCEAN_SHARED_GESTATION_DIR"])
             (path/"result.json").write_text(json.dumps(after))
             return subprocess.CompletedProcess(args,0,"")
@@ -523,7 +526,11 @@ class SharedBirthFenceTests(unittest.TestCase):
             raise OSError("crash before sqlite commit")
         with patch.object(subprocess,"run",side_effect=native),patch.object(reference,"persist_native_initial",side_effect=interrupted):
             with self.assertRaisesRegex(OSError,"crash before sqlite commit"): materialize()
-        with patch.object(subprocess,"run",side_effect=AssertionError("native engine rerun")):
+        def reject_native_rerun(args,**kwargs):
+            if "res://core/shared_gestation_materialize.gd" in args:
+                raise AssertionError("native engine rerun")
+            return real_run(args,**kwargs)
+        with patch.object(subprocess,"run",side_effect=reject_native_rerun):
             recovered=materialize()
             self.assertEqual(recovered,materialize())
         with sqlite3.connect(self.mother/"world.sqlite3") as db:

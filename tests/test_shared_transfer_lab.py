@@ -209,8 +209,8 @@ class SharedBreedingPreviewTests(unittest.TestCase):
             store=WorldStore(dst,readonly=True)
             try:
                 store.db.execute("BEGIN")
-                self.assertEqual(v2.resident_purpose_counts(store.db,aid,bid),{"pursuit":0,"breeding":1,"migration":0})
-                self.assertEqual(v2.resident_purpose_counts(store.db,bid,aid),{"pursuit":0,"breeding":0,"migration":0})
+                self.assertEqual(v2.resident_purpose_counts(store.db,aid,bid),{"pursuit":0,"defense":0,"school":0,"territory":0,"breeding":1,"migration":0})
+                self.assertEqual(v2.resident_purpose_counts(store.db,bid,aid),{"pursuit":0,"defense":0,"school":0,"territory":0,"breeding":0,"migration":0})
             finally: store.close()
 
     def test_supported_whale_rendezvous_binds_species_without_creating_offspring(self):

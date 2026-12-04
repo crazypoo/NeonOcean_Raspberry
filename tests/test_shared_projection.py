@@ -67,7 +67,7 @@ class SharedProjectionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);scope={"worldId":"legacy","worldEpoch":2}
             status.publish(root,scope,raw,now=100)
-            self.assertEqual(status.query(root,scope,101),out)
+            self.assertEqual(status.query(root,scope,101),{**out,"displayTilePresented":False})
             expired_preview=status.query(root,scope,105.5)
             self.assertTrue(expired_preview["available"])
             self.assertEqual(expired_preview["visitors"],0)
