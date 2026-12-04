@@ -798,7 +798,7 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
                 onward=source_snapshot.get("forwardCandidates",{}).get(uid) if allow_forwards else None
                 # An imported founder requires an exact current-holder hint.
                 source_row=source_snapshot["data"]["life"]["lineage"].get(uid,{})
-                if source_row.get("migration_from") and onward is None: continue
+                if wire.hex64(source_row.get("migration_from")) and onward is None: continue
                 if onward is not None:
                     try: cap.generation({"id":id,"source":source,"target":enrollment["owner"],"forwardOf":onward})
                     except ValueError: continue
@@ -818,7 +818,8 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
                 try: mate=breeding_target(source_snapshot,target,uid,repo,side=entry_side,now=now)
                 except ValueError: continue
                 if mate is None: continue
-            offered=cap.offer(target,repo,key,enrollment["scope"],source,uid,id,now,return_of=reference,target_activation=activation,entry_side=entry_side,archived_tombstone=archived,pursuit_target=prey,breeding_target=mate,forward_of=onward)
+            offered=cap.offer(target,repo,key,enrollment["scope"],source,uid,id,now,return_of=reference,target_activation=activation,entry_side=entry_side,archived_tombstone=archived,pursuit_target=prey,breeding_target=mate,forward_of=onward,
+                breeding_species=resident["spec"]["id"] if mate is not None and resident["spec"]["id"]!="humpback_whale" else None)
             result={"offer":offered,"targetSnapshot":target}
             break
         else: result=None
