@@ -1,5 +1,6 @@
 extends RefCounted
 const Graph=preload("res://core/world_graph.gd")
+const Rendezvous=preload("res://core/shared_rendezvous.gd")
 var graph_kernel=null
 const Vitals=preload("res://core/vital_state.gd")
 ## Artificial life with referenced biological ages for explicitly identified taxa.
@@ -1537,7 +1538,6 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 	if not breeding_enabled:
 		return
 	# Rotate species order per second, and reserve space for rarer sexual species.
-	var Rendezvous=preload("res://core/shared_rendezvous.gd")
 	for resident in sim.creatures:
 		Rendezvous.target(resident,"breeding",clock,by_id,mode=="natural" and breeding_enabled and sim.ecology.environment_enabled)
 	var species_order: Array=groups.keys()
