@@ -162,6 +162,9 @@ func ingest(value:Variant,expected:Dictionary,wall:float,now:int,revision:int=-1
 	visual=next_visual
 	manager_epoch=epoch
 	display_layout=parse_layout(status.get("displayLayout"),next_frames)
+	if not display_layout.is_empty() and status.has("displaySeams"):
+		# An invalid/newly missing seam list never grants guessed adjacency.
+		display_layout["seams"]=parse_seams(status.displaySeams,display_layout,str(status.displayLayout.revision))
 	published=float(stamp)
 	return true
 
@@ -220,6 +223,38 @@ static func parse_layout(value:Variant,peer_frames:Dictionary) -> Dictionary:
 		return {}
 	return {"extent":bounds,"rects":rects,"localPeer":value.localPeer}
 
+static func parse_seams(value:Variant,layout:Dictionary,revision:String) -> Array:
+	var result:Array=[]
+	if not value is Dictionary or value.size()!=3 or not integral(value.get("version"),1,1) or value.get("revision")!=revision:
+		return result
+	var edges:Variant=value.get("edges")
+	if not edges is Array or edges.size()>10:
+		return result
+	var rects:Dictionary=layout.rects
+	var seen:Dictionary={}
+	for edge in edges:
+		if not edge is Dictionary or edge.size()!=4 or not hex64(edge.get("first")) or not hex64(edge.get("second")) or edge.first==edge.second or not rects.has(edge.first) or not rects.has(edge.second) or edge.get("axis") not in ["horizontal","vertical"]:
+			return []
+		var pair:Array=[edge.first,edge.second]
+		pair.sort()
+		var key:String=pair[0]+":"+pair[1]
+		if seen.has(key):
+			return []
+		seen[key]=true
+		var span:Variant=edge.get("span")
+		if not span is Array or span.size()!=2 or not unit_number(span[0]) or not unit_number(span[1]) or float(span[1])<=float(span[0]):
+			return []
+		var a:Rect2=rects[edge.first]
+		var b:Rect2=rects[edge.second]
+		var horizontal:bool=edge.axis=="horizontal"
+		var low:float=maxf(a.position.y,b.position.y) if horizontal else maxf(a.position.x,b.position.x)
+		var high:float=minf(a.end.y,b.end.y) if horizontal else minf(a.end.x,b.end.x)
+		var gap:float=b.position.x-a.end.x if horizontal else b.position.y-a.end.y
+		if gap< -0.00001 or absf(float(span[0])-low)>0.00001 or absf(float(span[1])-high)>0.00001:
+			return []
+		result.append(edge.duplicate(true))
+	return result
+
 func current_layout(now:int) -> Dictionary:
 	if display_layout.is_empty():
 		return {}
@@ -251,7 +286,7 @@ static func atlas_point(region:Rect2,position:Vector2) -> Vector2:
 # Read-only grouping cue on the calibrated overview. It does not steer
 # either animal, grant remote authority, or assert a real social bond.
 # Local sample must be an existing schooling species in the current renderer.
-static func boundary_school_links(regions:Dictionary,local_peer:String,local_samples:Array,remote_samples:Array) -> Array[Dictionary]:
+static func boundary_school_links(regions:Dictionary,local_peer:String,local_samples:Array,remote_samples:Array,seams:Variant=null) -> Array[Dictionary]:
 	var links:Array[Dictionary]=[]
 	if not regions.has(local_peer) or local_samples.size()>32 or remote_samples.size()>32:
 		return links
@@ -278,16 +313,30 @@ static func boundary_school_links(regions:Dictionary,local_peer:String,local_sam
 			var q:Vector2=atlas_point(area,rp)
 			var gap:float=minf(home.size.x,area.size.x)*0.2
 			var adjacent:bool=false
-			# Only face-to-face edge samples. Do not bridge diagonal screens
-			# or a large blank area in the calibrated display.
-			if area.position.x>=home.end.x-0.001 and area.position.x-home.end.x<=gap:
-				adjacent=lp.x>=1165.0 and rp.x<=115.0 and p.y>=area.position.y and p.y<=area.end.y and q.y>=home.position.y and q.y<=home.end.y
-			elif home.position.x>=area.end.x-0.001 and home.position.x-area.end.x<=gap:
-				adjacent=lp.x<=115.0 and rp.x>=1165.0 and p.y>=area.position.y and p.y<=area.end.y and q.y>=home.position.y and q.y<=home.end.y
+			var vertical:bool=false
+			if seams is Array:
+				for edge in seams:
+					var forward:bool=edge.first==local_peer and edge.second==peer
+					var reverse:bool=edge.second==local_peer and edge.first==peer
+					if not forward and not reverse:
+						continue
+					vertical=edge.axis=="vertical"
+					if vertical:
+						adjacent=((forward and lp.y>=655.0 and rp.y<=65.0) or (reverse and lp.y<=65.0 and rp.y>=655.0)) and p.x>=area.position.x and p.x<=area.end.x and q.x>=home.position.x and q.x<=home.end.x
+					else:
+						adjacent=((forward and lp.x>=1165.0 and rp.x<=115.0) or (reverse and lp.x<=115.0 and rp.x>=1165.0)) and p.y>=area.position.y and p.y<=area.end.y and q.y>=home.position.y and q.y<=home.end.y
+					break
+			else:
+				# Older managers expose only rectangles; retain bounded
+				# horizontal cues without inferring vertical adjacency.
+				if area.position.x>=home.end.x-0.001 and area.position.x-home.end.x<=gap:
+					adjacent=lp.x>=1165.0 and rp.x<=115.0 and p.y>=area.position.y and p.y<=area.end.y and q.y>=home.position.y and q.y<=home.end.y
+				elif home.position.x>=area.end.x-0.001 and home.position.x-area.end.x<=gap:
+					adjacent=lp.x<=115.0 and rp.x>=1165.0 and p.y>=area.position.y and p.y<=area.end.y and q.y>=home.position.y and q.y<=home.end.y
 			if not adjacent:
 				continue
-			var distance:float=absf(p.y-q.y)
-			var threshold:float=minf(home.size.y,area.size.y)*115.0/720.0
+			var distance:float=absf(p.x-q.x) if vertical else absf(p.y-q.y)
+			var threshold:float=minf(home.size.x,area.size.x)*115.0/1280.0 if vertical else minf(home.size.y,area.size.y)*115.0/720.0
 			if distance>threshold or distance>=best_distance:
 				continue
 			best_distance=distance
@@ -305,4 +354,4 @@ func atlas(now:int,content:Rect2) -> Dictionary:
 	var regions:Dictionary=atlas_viewport(layout,content)
 	if regions.is_empty():
 		return {}
-	return {"regions":regions,"localPeer":layout.localPeer}
+	return {"regions":regions,"localPeer":layout.localPeer,"seams":layout.get("seams")}
