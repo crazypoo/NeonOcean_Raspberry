@@ -160,14 +160,8 @@ def _transform_checked(a,b,uid,source_id,target_id,c,row):
     moving=deepcopy(c)
     # Keep UUID, age, genome, health, digestion and parasite load. Only local
     # render ID, position and local-clock timestamps are rebased.
-    for k in ("cooldown_until","last_life_event"):
-        if k in moving: moving[k]=float(moving[k])-a["life"]["clock"]+b["life"]["clock"]
-    if moving.get("reproductive_ready_at",0)>0:
-        moving["reproductive_ready_at"]=max(0,float(moving["reproductive_ready_at"])-a["life"]["clock"])+b["life"]["clock"]
-    if moving.get("next_excretion",0)>0:
-        moving["next_excretion"]=max(0,float(moving["next_excretion"])-a["ecology"]["clock"])+b["ecology"]["clock"]
-    for k in ("last_expression","last_action"):
-        if k in moving: moving[k]=float(moving[k])-a["world"]["elapsed"]+b["world"]["elapsed"]
+    from .shared_resident_clock import rebase,snapshot_clocks
+    rebase(moving,snapshot_clocks(a),snapshot_clocks(b))
     moving["id"]=int(b["world"]["next_id"])
     b["world"]["next_id"]=moving["id"]+1
     moving["pos"]={"$vec2":[640.0,(float(moving["spec"]["min_y"])+float(moving["spec"]["max_y"]))/2]}

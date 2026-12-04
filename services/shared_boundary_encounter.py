@@ -208,7 +208,8 @@ def breeding_receiver_ready(snapshot,offer,repo,now=None):
     d=snapshot["data"];life=d["life"];eco=d["ecology"]
     if desc!=offer["descriptor"] or desc["mode"]!="natural" or not life.get("breeding_enabled") or d["balance"]["boundaryMode"]!="open" or not eco.get("environment_enabled"):
         return False
-    mate=resident(d,offer["breedingTarget"])
+    try: mate=resident(d,offer["breedingTarget"])
+    except ValueError: return False
     species=offer.get("breedingSpecies","humpback_whale")
     if species not in THERMAL or mate["spec"]["id"]!=species or mate.get("sex")!="female" or species in d["world"].get("installed_specs",{}): return False
     x,_=point(mate["pos"])

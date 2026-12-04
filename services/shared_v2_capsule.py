@@ -340,13 +340,8 @@ def credit(snapshot,capsule,key,pins,world_scope,repo,now=None,*,returning=False
     reserved=sum(runtime.whole(p["count"],1,capacity.RELEASE_RESIDENTS) for p in l["pairs"]+l["broods"])
     if not capacity.admits(len(w["creatures"]),reserved,len(l["lineage"])) or int(w["next_id"])>=2147483646 or int(w.get("population_revision",0))>=2147483646:
         raise ValueError("v2 target capacity")
-    clocks=body["clocks"]
-    for k in ("cooldown_until","last_life_event"):
-        if k in c: c[k]=float(c[k])-clocks["life"]+l["clock"]
-    for k,old,new in (("reproductive_ready_at",clocks["life"],l["clock"]),("next_excretion",clocks["ecology"],e["clock"])):
-        if c.get(k,0)>0: c[k]=max(0,float(c[k])-old)+new
-    for k in ("last_expression","last_action"):
-        if k in c: c[k]=float(c[k])-clocks["world"]+w["elapsed"]
+    from .shared_resident_clock import rebase,snapshot_clocks
+    rebase(c,body["clocks"],snapshot_clocks(before))
     position=entry_position(c,o["entrySide"]) if not refund and "entrySide" in o else {"$vec2":[640.0,(float(c["spec"]["min_y"])+float(c["spec"]["max_y"]))/2]}
     c.update(id=int(w["next_id"]),pos=position,vel={"$vec2":[0.0,0.0]},action="cruise",offscreen_dt=0.0)
     w["next_id"]=c["id"]+1
@@ -359,7 +354,7 @@ def credit(snapshot,capsule,key,pins,world_scope,repo,now=None,*,returning=False
     if isinstance(body["visual"],dict): w.setdefault("visuals",{})[uid]=deepcopy(body["visual"])
     w["population_revision"]=int(w.get("population_revision",0))+1;w["population_receipts"]={}
     for k in ("currentTrophicCandidates","currentInteractionCandidates"): w.pop(k,None)
-    data.pop("commitJournal",None);b.pop("sixPoolShadow",None)
+    data.pop("commitJournal",None);b.pop("sixPoolShadow",None);b.pop("sixPoolGate",None)
     moved=body["mass"];m=b["materialLedger"]
     for k in ("digest","gut"): m[k+"In"]+=moved[k]
     m["externalInput"]+=moved["digest"]+moved["gut"]

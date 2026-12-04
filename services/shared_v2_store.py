@@ -665,6 +665,18 @@ def require_migration_isolation(current,data,event):
         return {c["uuid"]:c for c in snapshot["world"]["creatures"] if c["uuid"]!=uid}
     if others(current)!=others(data):
         raise ValueError("v2 migration unrelated resident changed")
+    # Migration must not advance any of the three simulation clocks or
+    # rewrite unrelated persistent biological lineage.
+    from .shared_resident_clock import snapshot_clocks
+    if snapshot_clocks(current)!=snapshot_clocks(data):
+        raise ValueError("v2 migration simulation clock changed")
+    def other_lineage(snapshot):
+        return {k:v for k,v in snapshot["life"]["lineage"].items() if k!=uid}
+    if other_lineage(current)!=other_lineage(data):
+        raise ValueError("v2 migration unrelated lineage changed")
+    for domain,fields in (("life",("pairs","broods")),("territory",("sites",)),("world",("foods","installed_specs"))):
+        if any(current[domain].get(k)!=data[domain].get(k) for k in fields):
+            raise ValueError("v2 migration unrelated "+domain+" changed")
     if (old["stocks"]!=new["stocks"] or old["resourceLedger"]!=new["resourceLedger"]
             or current["ecology"]["detritus"]!=data["ecology"]["detritus"]
             or current["ecology"]["nutrients"]!=data["ecology"]["nutrients"]):

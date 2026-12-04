@@ -2322,3 +2322,30 @@ class SharedV2StoreTests(unittest.TestCase):
         tail=shared_activity.page(self.src,source,{self.b:self.pins[self.b]},
                                   {k:first[k] for k in ("issuedAt","id")})
         self.assertEqual(tail["events"],delivered["events"][1:])
+
+
+    def test_resident_clock_rebase_preserves_remaining_native_cooldowns(self):
+        from services.shared_resident_clock import rebase
+        resident={"age_seconds":500,"cooldown_until":1020,"last_life_event":970,
+                  "reproductive_ready_at":0,"next_excretion":2015,
+                  "combat_recover_until":2010,"combat_strike_until":1990,
+                  "combat_retreat_pos":{"$vec2":[1200,50]},"last_action":2995}
+        rebase(resident,{"life":1000,"ecology":2000,"world":3000},
+               {"life":10,"ecology":20,"world":30})
+        self.assertEqual(resident,{"age_seconds":500,"cooldown_until":30,"last_life_event":-20,
+                                   "reproductive_ready_at":0,"next_excretion":35,
+                                   "combat_recover_until":30,"combat_strike_until":20,"last_action":25})
+
+    def test_migration_storage_rejects_clock_and_unrelated_lineage_changes(self):
+        offered=self.offer()
+        reader=WorldStore(self.src,readonly=True)
+        try: scope=v2.guard(self.src,reader.db)["scope"]
+        finally: reader.close()
+        candidate,capsule=cap.debit(self.before[0],self.before[1],offered,self.ak,self.pins,scope,REPO,1001)
+        event={"id":self.id,"kind":"export","subject":UID,"capsule":capsule,"receipt":None}
+        changed=deepcopy(candidate);changed["world"]["elapsed"]+=1
+        with self.assertRaisesRegex(ValueError,"simulation clock changed"):
+            v2.require_migration_isolation(self.before[0]["data"],changed,event)
+        changed=deepcopy(candidate);changed["life"]["lineage"]["unrelated"]={}
+        with self.assertRaisesRegex(ValueError,"unrelated lineage changed"):
+            v2.require_migration_isolation(self.before[0]["data"],changed,event)

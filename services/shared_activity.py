@@ -40,6 +40,9 @@ def page(root,scope,peer_pins,before=None):
         auth=v2.guard(root,store.db)
         if auth["worldId"]!=scope["worldId"]: raise ValueError("shared activity world")
         owner=auth["owner"];pins={**peer_pins,owner:bytes.fromhex(auth["public"])}
+        # Receipts are separate immutable files, not part of the SQLite
+        # read transaction. Recheck the anchor before publishing the page.
+        opening=v2.ota_anchor(root,store.db)
         rows=[]
         def add(row):
             cursor({"id":row["id"],"issuedAt":row["issuedAt"]})
@@ -82,6 +85,8 @@ def page(root,scope,peer_pins,before=None):
                     # A later durable receipt is a distinct immutable event.
                     add({"id":cap.hash_value({"domain":"shared-activity-delivery-v1","request":o["id"],"receipt":receipt}),
                          "kind":"resident_delivery",**common})
+        if v2.ota_anchor(root,store.db)!=opening:
+            raise ValueError("shared activity receipt evidence changed")
         return {"events":rows[:PAGE],"next":{k:rows[PAGE-1][k] for k in ("id","issuedAt")} if len(rows)>PAGE else None}
     finally: store.close()
 
