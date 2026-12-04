@@ -113,6 +113,29 @@ func _initialize() -> void:
 	local_samples[0].school=true
 	seam_regions.remote=Rect2(700,0,400,400)
 	check(Adapter.boundary_school_links(seam_regions,"local",local_samples,remote_samples).is_empty(),"no remote gap bridge")
+	# Actual calibrated chassis may have a wide bezel. Only explicit
+	# seam evidence permits that link; invalid evidence fails closed.
+	var exact:Dictionary=sample.duplicate(true)
+	exact.status.displaySeams={"version":1,"revision":exact.status.displayLayout.revision,
+		"edges":[{"first":local_peer,"second":remote_peer,"axis":"horizontal","span":[0.02,0.48]}]}
+	var exact_adapter=Adapter.new()
+	check(exact_adapter.ingest(exact,scope,120.0,20000),"exact calibrated seam mailbox")
+	var exact_atlas:Dictionary=exact_adapter.atlas(20000,Rect2(0,0,1000,500))
+	check(exact_atlas.get("seams",[]).size()==1,"validated horizontal seam")
+	seam_regions.remote=Rect2(700,0,400,400)
+	check(Adapter.boundary_school_links(seam_regions,"local",local_samples,remote_samples,[{"first":"local","second":"remote","axis":"horizontal"}]).size()==1,"explicit chassis seam supports wide bezel")
+	check(Adapter.boundary_school_links(seam_regions,"local",local_samples,remote_samples,[]).is_empty(),"no guessed link with empty calibrated seam list")
+	exact.publishedAt=121
+	exact.status.displaySeams.revision="f".repeat(64)
+	check(exact_adapter.ingest(exact,scope,121.0,21000),"invalid seam does not remove observations")
+	check(exact_adapter.atlas(21000,Rect2(0,0,1000,500)).get("seams",[]).is_empty(),"wrong seam revision rejected")
+	seam_regions.remote=Rect2(0,420,400,400)
+	local_samples[0].position=Vector2(640,700)
+	remote_samples[0].position=Vector2(650,20)
+	var vertical_seams:Array=[{"first":"local","second":"remote","axis":"vertical"}]
+	check(Adapter.boundary_school_links(seam_regions,"local",local_samples,remote_samples,vertical_seams).size()==1,"vertical facing school observation cue")
+	remote_samples[0].position=Vector2(1050,20)
+	check(Adapter.boundary_school_links(seam_regions,"local",local_samples,remote_samples,vertical_seams).is_empty(),"vertical cue preserves cross-axis proximity")
 	var controlled=Adapter.new()
 	var before_pause:Dictionary=packet(400,1,1,100)
 	before_pause.status.controlRevision=0
